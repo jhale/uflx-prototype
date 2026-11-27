@@ -131,10 +131,8 @@ def _basis_value(operand, q, axis, space, slot, offset, width, order, dim):
     return tensor(tuple(values))[axis]
 
 
-def _tabulate_arguments(integral, arguments, points, q):
-    body = integral.expression
-    cell = integral.integration_domain
-    axes = derived_indices("uflx_basix.form_dof", (integral, arguments, points, q), len(arguments))
+def _argument_dof_layout(arguments, axes):
+    """Assign each reference field a DOF axis and offset, and record each axis width."""
     fields = {}
     widths = {}
     for axis, entry in zip(axes, arguments, strict=True):
@@ -150,7 +148,14 @@ def _tabulate_arguments(integral, arguments, points, q):
             fields[f] = (space, axis, offset)
             offset += space.num_dofs
         widths[axis] = offset
+    return fields, widths
 
+
+def _tabulate_arguments(integral, arguments, points, q):
+    body = integral.expression
+    cell = integral.integration_domain
+    axes = derived_indices("uflx_basix.form_dof", (integral, arguments, points, q), len(arguments))
+    fields, widths = _argument_dof_layout(arguments, axes)
     uses = {}
     replacements = {}
     orders = {}
