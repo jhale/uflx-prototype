@@ -8,6 +8,7 @@ import basix
 import numpy as np
 import pytest
 
+from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.spaces import function_space
 
@@ -65,6 +66,22 @@ def test_native_elements_follow_topology_slots():
             T,
             (basix.create_element(basix.ElementFamily.RT, tri.cell_type, 1), quad),
         )
+
+
+@pytest.mark.parametrize(
+    "slot, error, message",
+    [
+        (-1, ValueError, "basis slot is outside the space"),
+        (1, ValueError, "basis slot is outside the space"),
+        (0.0, TypeError, "cell slot must be an integer"),
+    ],
+)
+def test_basis_rejects_invalid_slots_at_construction(slot, error, message):
+    interval = basix.CellType.interval
+    element = basix.create_element(basix.ElementFamily.P, interval, 1)
+    V = function_space(create_topology(interval), element)
+    with pytest.raises(error, match=message):
+        BasixBasis(V, slot)
 
 
 def interval_element(*points):

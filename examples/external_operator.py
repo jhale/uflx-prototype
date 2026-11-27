@@ -19,7 +19,6 @@ import jax.numpy as jnp
 from jax import export
 
 from uflx.forms import apply, form, function
-from uflx_basix.spaces import real_scalar_space
 from uflx_extensions.external_operators import (
     external_operator,
     jvp,
@@ -27,6 +26,7 @@ from uflx_extensions.external_operators import (
     output_type,
     vjp,
 )
+from uflx_extensions.spaces import real_scalar_space
 from uflx_jax_compiler import emit_c, trace
 
 

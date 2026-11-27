@@ -24,8 +24,6 @@ def test_incompatible_inputs_are_rejected():
     V = function_space(mesh.topology, P1)
     with pytest.raises(ValueError, match="physical mesh cell"):
         interpolate(num(1), V)
-    with pytest.raises(ValueError, match="target space"):
-        interpolate(num(1), function_space(K, P1), cell=mesh[0])
     with pytest.raises(ValueError, match="value shape"):
         interpolate(coordinate(mesh), V)
     with pytest.raises(ValueError, match="domain"):

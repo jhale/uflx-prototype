@@ -14,8 +14,8 @@ from uflx.calculus import coordinate
 from uflx.geometry import domain_map
 from uflx.nodes import GatheredIndex
 
-from .cells import cell
-from .nodes import BasixCell, table
+from ._literals import table
+from .cells import BasixCell, cell
 
 
 def _vertex_orders(cell_type, facet_type, num_vertices):

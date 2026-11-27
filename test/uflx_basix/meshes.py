@@ -12,8 +12,7 @@ import uflx.geometry as geometry
 from uflx.forms import function
 from uflx.geometry import create_mesh
 from uflx.nodes import EuclideanSpace, Mesh
-from uflx_basix.cells import cell, create_topology
-from uflx_basix.nodes import BasixCell
+from uflx_basix.cells import BasixCell, cell, create_topology
 from uflx_basix.spaces import function_space
 
 from ..uflx.spaces import space as field_space

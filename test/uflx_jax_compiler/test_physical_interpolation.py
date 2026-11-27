@@ -154,12 +154,15 @@ def test_interpolation_only_samples_the_selected_cell():
     x = function(function_space(T, P1, shape=(1,)), "x")
     mesh = Mesh(x, EuclideanSpace(1))
     V = function_space(T, P1)
+    reference = function_space(K, P1)
     X = coordinate(mesh.ambient_domain)[0]
     coords = np.array([[1.0], [2.0], [-2.0], [-1.0]])
 
     # Each expression has finite samples only on its own cell.
     for cell, f in zip(mesh, (logarithm(X), logarithm(-X)), strict=True):
-        restriction = interpolate(f, V.on_cell(cell))
+        restriction = interpolate(f, reference, cell=cell)
+        assert restriction.domain is K
+        assert restriction is interpolate(f, V.on_cell(cell))
         for expression in (restriction, lower(restriction)):
             midpoint = jax.jit(reference_trace(expression, x, K))(coords, np.array([0.5]))
             np.testing.assert_allclose(midpoint, np.log(2) / 2)

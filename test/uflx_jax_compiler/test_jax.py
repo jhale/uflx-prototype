@@ -295,8 +295,8 @@ def test_pointwise_jax_binding_is_traced_directly():
 def test_native_basis_values_and_derivatives(cell_name, family, degree):
     import basix
 
+    from uflx_basix.basis import BasixBasis
     from uflx_basix.cells import cell
-    from uflx_basix.nodes import BasixBasis
     from uflx_basix.spaces import function_space
 
     K = cell(basix.CellType[cell_name])

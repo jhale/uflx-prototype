@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Finite-element tabulation for the JAX backend."""
 
-from itertools import combinations_with_replacement, product
+from itertools import combinations_with_replacement
 from math import comb, factorial, prod
 
 import jax
@@ -34,7 +34,8 @@ except ModuleNotFoundError as error:
         raise
     basix = None
 else:
-    from uflx_basix.nodes import BasixBasis, BasixSpace
+    from uflx_basix.basis import BasixBasis, derivative_rows
+    from uflx_basix.spaces import BasixSpace
 
     from ._tabulation import tabulate, tabulate_rows
 
@@ -185,11 +186,7 @@ def tabulated_gradient(gradient, bindings, site, read):
             )
     if rows.shape[0] < comb(dim + order, order):
         raise ValueError(f"runtime basis tabulation needs derivatives through order {order}")
-    # Basix packs mixed partials once. Gradient has one tensor axis per derivative.
-    indices = [
-        basix.index(*(axes.count(i) for i in range(dim)))
-        for axes in product(range(dim), repeat=order)
-    ]
+    indices = derivative_rows(dim, order)
 
     def component(row):
         at = site.at(
@@ -197,7 +194,7 @@ def tabulated_gradient(gradient, bindings, site, read):
         )
         return read(field, at=at)
 
-    values = jax.vmap(component)(rows[np.asarray(indices)])
+    values = jax.vmap(component)(rows[np.asarray(indices, dtype=np.intp)])
     return jnp.moveaxis(values, 0, -1).reshape((*values.shape[1:], *(dim,) * order))
 
 

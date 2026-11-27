@@ -16,7 +16,8 @@ from uflx.forms import form, function
 from uflx.geometry import domain_map, pull_back
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.quadrature import sample_form, weighted_sum
+from uflx_basix.evaluation import evaluate_integrand
+from uflx_basix.quadrature import weighted_sum
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array, runtime_extent
 
@@ -30,7 +31,7 @@ def test_local_samples_share_native_values_and_mixed_partials():
     a = form(integral(v * (u + hessian[0, 1]) * coordinate(K)[0], K), (v, u))
     n, q = runtime_extent("n"), index("q")
     points, weights = runtime_array("points", (n, 2)), runtime_array("weights", (n,))
-    samples, tables = sample_form(a, points, q)
+    samples, tables = evaluate_integrand(a, points, q)
     assert set(tables) == {(p2, 2)}
     basis = tables[p2, 2]
     assert isinstance(basis, RuntimeArray) and basis.value_shape == (6, n, p2.dim, 1)
@@ -63,7 +64,7 @@ def test_product_slot_packs_block_and_vector_elements_and_preserves_value_axes()
     a = form(integral(num(1j) * (v + w), K), ((conjugate(v), w),))
     q = index("q")
     points, _ = basix.make_quadrature(K.cell_type, 2)
-    samples, tables = sample_form(a, points, q)
+    samples, tables = evaluate_integrand(a, points, q)
     assert set(tables) == {(p1, 0), (rt, 0)}
     kernel = uflx_jax_compiler.trace(samples, tables[p1, 0], tables[rt, 0])
     scalar, vector = p1.tabulate(0, points), rt.tabulate(0, points)
@@ -80,7 +81,7 @@ def test_sample_topology_slot_and_unused_argument():
     unused = function(function_space(K, p1), "unused")
     a = form(integral(pull_back(v, T[1]), K), (unused, v))
     pts = np.array([[0.2], [0.6]])
-    samples, tables = sample_form(a, pts, index("q"))
+    samples, tables = evaluate_integrand(a, pts, index("q"))
     assert set(tables) == {(p2, 0)}
     rows = p2.tabulate(0, pts)
     result = uflx_jax_compiler.trace(samples, tables[p2, 0])(rows)
@@ -97,14 +98,14 @@ def test_sampling_boundary_and_distinct_point_operands():
     pts = runtime_array("points", (n, 1))
     load = integral(u, K)
     with pytest.raises(TypeError, match="Form"):
-        sample_form(load, pts, q)
+        evaluate_integrand(load, pts, q)
     shifted = pull_back(u, domain_map(K, coordinate(K) * num(0.5), K))
     with pytest.raises(ValueError, match="sampling point"):
-        sample_form(form(integral(u + shifted, K), (u,)), pts, q)
+        evaluate_integrand(form(integral(u + shifted, K), (u,)), pts, q)
     a = form(load, (u,))
-    tables = sample_form(a, pts, q)[1]
-    assert tables == sample_form(a, pts, index("s"))[1]
-    assert tables != sample_form(a, runtime_array("other points", (n, 1)), q)[1]
+    tables = evaluate_integrand(a, pts, q)[1]
+    assert tables == evaluate_integrand(a, pts, index("s"))[1]
+    assert tables != evaluate_integrand(a, runtime_array("other points", (n, 1)), q)[1]
 
 
 def test_sampling_index_is_free_across_an_integrand_binder():
@@ -114,7 +115,7 @@ def test_sampling_index_is_free_across_an_integrand_binder():
     q = index("q")
     a = form(integral(index_sum(tensor((v, v))[q], (q,)), K), (v,))
     points = np.array([[0.1], [0.4], [0.7]])
-    samples, tables = sample_form(a, points, q)
+    samples, tables = evaluate_integrand(a, points, q)
     rows = p1.tabulate(0, points)
     assert samples.free_indices == ((q, len(points)),)
     np.testing.assert_allclose(
@@ -126,7 +127,7 @@ def test_empty_reference_gradient_uses_no_table():
     K = cell(basix.CellType.point)
     p0 = basix.create_element(basix.ElementFamily.P, K.cell_type, 0)
     v = function(function_space(K, p0), "v")
-    samples, tables = sample_form(
+    samples, tables = evaluate_integrand(
         form(integral(gradient(v, K), K), (v,)), np.empty((3, 0)), index("q")
     )
     assert tables == {}

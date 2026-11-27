@@ -4,9 +4,61 @@
 #
 # SPDX-License-Identifier:    MIT
 
+"""Basix reference cells and local topologies."""
+
+from typing import final
+
 import basix
 
-from .nodes import BasixCell, BasixTopology
+from uflx.nodes import AbstractReferenceCell, AbstractTopology, ScalarType, Zero
+
+from ._literals import table
+
+
+@final
+class BasixCell(AbstractReferenceCell):
+    """A UFLx reference cell with Basix geometry and vertex numbering."""
+
+    identifier = "toy.BasixCell"
+    cell_type_value: int
+
+    @property
+    def cell_type(self):
+        return basix.CellType(self.cell_type_value)
+
+    @property
+    def dimension(self):
+        return len(basix.cell.topology(self.cell_type)) - 1
+
+    @property
+    def num_vertices(self):
+        return len(basix.cell.topology(self.cell_type)[0])
+
+    @property
+    def vertices(self):
+        if self.dimension == 0:
+            return Zero((1, 0), (), (), ScalarType.real)
+        return table(basix.cell.geometry(self.cell_type))
+
+
+@final
+class BasixTopology(AbstractTopology):
+    """An ordered collection of local cells with Basix reference geometry."""
+
+    identifier = "uflx_basix.BasixTopology"
+    _cell_types: tuple[BasixCell, ...]
+
+    @property
+    def cell_types(self) -> tuple[BasixCell, ...]:
+        return self._cell_types
+
+    def _validate(self):
+        if not self.cell_types:
+            raise ValueError("a topology requires at least one cell")
+        if not all(isinstance(K, BasixCell) for K in self.cell_types):
+            raise TypeError("expected Basix reference cells")
+        if any(K.dimension != self.dimension for K in self.cell_types[1:]):
+            raise ValueError("topology cells must have the same dimension")
 
 
 def cell(cell_type: basix.CellType) -> BasixCell:

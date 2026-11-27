@@ -17,8 +17,8 @@ from uflx.forms import form, function
 from uflx.geometry import domain_map, pull_back, push_forward
 from uflx.nodes import EuclideanSpace, Mesh
 from uflx.passes import lower
+from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.nodes import BasixBasis
 from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
 from uflx_extensions.external_operators import external_operator

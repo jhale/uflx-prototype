@@ -27,7 +27,7 @@ from uflx.nodes import (
 from uflx.nodes import Function as SymbolicFunction
 from uflx.typing import ExpressionScalarType, Extent
 from uflx_basix.cells import create_topology
-from uflx_basix.nodes import BasixSpace
+from uflx_basix.spaces import BasixSpace
 from uflx_basix.spaces import function_space as basix_space
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array
 

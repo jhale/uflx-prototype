@@ -23,7 +23,8 @@ from uflx.geometry import create_mesh, euclidean_space
 from uflx.passes import lower
 from uflx.tensors import index
 from uflx_basix.cells import create_topology
-from uflx_basix.quadrature import apply_quadrature, sample_form, weighted_sum
+from uflx_basix.evaluation import evaluate_integrand
+from uflx_basix.quadrature import apply_quadrature, weighted_sum
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 
@@ -46,7 +47,7 @@ points_input = runtime_array("points", (n, cell.dimension))
 weights_input = runtime_array("weights", (n,))
 q = index("q")
 
-samples, tables = sample_form(form(a_ref, (v, u)), points_input, q)
+samples, tables = evaluate_integrand(form(a_ref, (v, u)), points_input, q)
 p2_basis = tables[p2, 1]
 cell_matrix = weighted_sum(samples, weights_input, q)
 stiffness = jax.jit(uflx_jax_compiler.trace(cell_matrix, x, points_input, weights_input, p2_basis))

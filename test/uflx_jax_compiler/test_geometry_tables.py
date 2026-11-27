@@ -17,9 +17,9 @@ from uflx.forms import form, function
 from uflx.geometry import create_mesh, density, euclidean_space, jacobian, push_forward
 from uflx.passes import lower
 from uflx.tensors import index, inverse
+from uflx_basix._literals import table
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.evaluation import evaluate_at_points
-from uflx_basix.nodes import table
 from uflx_basix.quadrature import apply_quadrature, weighted_sum
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent

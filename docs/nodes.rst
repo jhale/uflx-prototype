@@ -23,10 +23,17 @@ Core nodes
 Basix nodes
 -----------
 
-.. automodule:: uflx_basix.nodes
+.. autoclass:: uflx_basix.cells.BasixCell
    :members:
-   :undoc-members:
-   :exclude-members: table
+
+.. autoclass:: uflx_basix.cells.BasixTopology
+   :members:
+
+.. autoclass:: uflx_basix.spaces.BasixSpace
+   :members:
+
+.. autoclass:: uflx_basix.basis.BasixBasis
+   :members:
 
 .. autoclass:: uflx_basix._elements.BuiltinElement
 
@@ -34,6 +41,9 @@ Basix nodes
 
 Extension nodes
 ---------------
+
+.. autoclass:: uflx_extensions.spaces.RealScalarSpace
+   :members:
 
 .. autoclass:: uflx_extensions.external_operators.AbstractOperation
    :members:

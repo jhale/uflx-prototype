@@ -11,8 +11,11 @@ from uflx.geometry import domain_map, pull_back, push_forward, transformation_la
 from uflx.nodes import AbstractExpression, CellMap, Function, MappedSpace, Mesh, PullBack
 from uflx.tensors import component_tensor, index, index_sum
 
+from ._literals import table
+from .basis import BasixBasis
+from .cells import BasixCell
 from .evaluation import evaluate_at_points
-from .nodes import BasixBasis, BasixSpace, table
+from .spaces import BasixSpace
 
 
 def interpolate(
@@ -31,7 +34,8 @@ def interpolate(
 
     A target bound with V.on_cell(mesh[i]) or a source restricted to a physical
     cell supplies the piece. A field on a single-cell mesh also supplies the
-    cell. Otherwise pass cell=. The result lives on V.domain. For a
+    cell. Otherwise pass cell=. With an explicit cell, the target may also be
+    a space on that cell's reference cell. The result lives on V.domain. For a
     topology-wide target it is zero on other slots and can be mapped to
     the physical mesh with push_forward(result, mesh, V.law).
     """
@@ -57,7 +61,11 @@ def interpolate(
         source_cell = f.map
     elif isinstance(f, Function) and isinstance(f.space, BasixSpace):
         source_cell = f.space.cell
-    restricted = V.cell is not None or source_cell is not None
+    restricted = (
+        V.cell is not None
+        or source_cell is not None
+        or (cell is not None and isinstance(V.domain, BasixCell))
+    )
     for restriction in (V.cell, source_cell):
         if restriction is not None:
             if cell is not None and cell != restriction:

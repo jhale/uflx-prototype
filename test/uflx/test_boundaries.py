@@ -78,7 +78,7 @@ def test_package_dependencies(package):
 def test_extension_uses_public_core_modules(package):
     for path in files(package):
         modules = PUBLIC_MODULES
-        if package == "uflx_basix" and path.name != "quadrature.py":
+        if package == "uflx_basix" and path.name not in {"evaluation.py", "quadrature.py"}:
             modules = modules - {"uflx.algorithms"}
         for m in imported(path):
             if m.partition(".")[0] == "uflx":

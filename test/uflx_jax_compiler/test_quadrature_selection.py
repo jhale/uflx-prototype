@@ -80,6 +80,8 @@ def test_one_integral_or_a_bottom_up_traversal_of_nested_integrals():
     assert uflx_jax_compiler.trace(apply_quadrature(outer, *rule), inner)(
         basix.make_quadrature(K.cell_type, 2)
     ) == pytest.approx(1 / 12)
+    empty = apply_quadrature(outer, np.empty((0, K.dimension)), [])
+    assert uflx_jax_compiler.trace(empty)() == 0
 
     def sample(node):
         if isinstance(node, Integral) and node.integration_domain == K:

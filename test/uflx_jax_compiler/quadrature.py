@@ -9,7 +9,7 @@ import basix
 
 from uflx.algorithms import expression_operands, memoized
 from uflx.nodes import Integral, Mesh
-from uflx_basix.nodes import BasixCell
+from uflx_basix.cells import BasixCell
 
 from .reference import reference_trace
 
