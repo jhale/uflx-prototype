@@ -91,6 +91,9 @@ def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
     mesh = Mesh(x, EuclideanSpace(1))
     X = coordinate(mesh.ambient_domain)[0]
     V = function_space(T, (P1, P2))
+    mapped = function_space(mesh, (P1, P2))
+    with pytest.raises(ValueError, match=r"use V\.reference_space"):
+        interpolate(X * X, mapped)
     with pytest.raises(ValueError, match="select a cell"):
         interpolate(coordinate(mesh)[0] ** num(2), V)
 

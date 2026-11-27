@@ -24,30 +24,15 @@ def interpolate(
     *,
     cell: CellMap | None = None,
 ) -> AbstractExpression:
-    """Interpolate into the reference components of V on one cell.
-
-    A mapped target supplies its mesh and returns the physical interpolant.
-    A Basix function on the mesh topology supplies its source transformation
-    law. Pass cell= to supply the geometry for that function.
-    Mesh and ambient expressions, and values restricted to the reference
-    cell, supply physical components directly.
-
-    A target bound with V.on_cell(mesh[i]) or a source restricted to a physical
-    cell supplies the piece. A field on a single-cell mesh also supplies the
-    cell. Otherwise pass cell=. With an explicit cell, the target may also be
-    a space on that cell's reference cell. The result lives on V.domain. For a
-    topology-wide target it is zero on other slots and can be mapped to
-    the physical mesh with push_forward(result, mesh, V.law).
-    """
+    """Interpolate into the reference components of V on one cell."""
     if isinstance(V, MappedSpace):
         if not isinstance(V.reference_space, BasixSpace) or V.law != V.reference_space.law:
             raise ValueError("physical interpolation requires the Basix element mapping law")
+        if len(V.mesh.topology.cell_types) != 1:
+            raise ValueError("for multiple cells, use V.reference_space and pass cell=mesh[i]")
         if cell is not None:
-            raise ValueError("the mapped target specifies the whole physical mesh")
-        pieces = iter(V.mesh)
-        reference = interpolate(f, V.reference_space, cell=next(pieces))
-        for piece in pieces:
-            reference = reference + interpolate(f, V.reference_space, cell=piece)
+            raise ValueError("the mapped target already supplies the physical cell")
+        reference = interpolate(f, V.reference_space, cell=V.mesh[0])
         return push_forward(reference, V.mesh, V.law)
     if not isinstance(V, BasixSpace):
         raise ValueError("interpolation requires a Basix space")
@@ -56,12 +41,24 @@ def interpolate(
     if f.scalar_type != V.scalar_type:
         raise ValueError("input and target scalar types must match")
 
+    cell, target = _resolve_cell_and_target(f, V, cell)
+    values = _pull_back_source(f, target, cell)
+    result = _interpolate_cell(values, target, cell)
+    if V.domain == cell.reference_cell:
+        return pull_back(result, cell.topology[cell.cell_slot])
+    return result
+
+
+def _resolve_cell_and_target(
+    f: AbstractExpression, V: BasixSpace, cell: CellMap | None
+) -> tuple[CellMap, BasixSpace]:
+    """Resolve the physical cell and bind the target space when required."""
     source_cell = None
     if isinstance(f, PullBack) and isinstance(f.map, CellMap) and isinstance(f.map.parent, Mesh):
         source_cell = f.map
     elif isinstance(f, Function) and isinstance(f.space, BasixSpace):
         source_cell = f.space.cell
-    restricted = (
+    restrict_target = (
         V.cell is not None
         or source_cell is not None
         or (cell is not None and isinstance(V.domain, BasixCell))
@@ -83,13 +80,18 @@ def interpolate(
         cell = mesh[0]
     if not isinstance(cell, CellMap) or not isinstance(cell.parent, Mesh):
         raise ValueError("cell must be a physical mesh cell")
+
+    if restrict_target:
+        return cell, V.on_cell(cell)
+    if V.domain != cell.topology:
+        raise ValueError("the target space must be on the mesh topology")
+    return cell, V
+
+
+def _pull_back_source(f: AbstractExpression, V: BasixSpace, cell: CellMap) -> AbstractExpression:
+    """Express the physical source values on the selected reference cell."""
     mesh = cell.parent
     K = cell.reference_cell
-    target_domain = V.domain
-    if restricted:
-        V = V.on_cell(cell)
-    elif V.domain != mesh.topology:
-        raise ValueError("the target space must be on the mesh topology")
     if isinstance(f, Function) and isinstance(f.space, BasixSpace) and f.domain == mesh.topology:
         f = push_forward(f, mesh, f.space.law)
     law = V.law
@@ -101,17 +103,12 @@ def interpolate(
         raise ValueError("input and physical target value shapes must match")
 
     if f.domain == mesh.ambient_domain:
-        values = pull_back(f, domain_map(K, cell.parameterisation, mesh.ambient_domain))
-    elif f.domain in (None, mesh):
-        values = pull_back(f, cell)
-    elif restricted and f.domain == K:
-        values = f
-    else:
-        raise ValueError(
-            "input domain must match the mesh, its ambient domain or the selected cell"
-        )
-    result = _interpolate_cell(values, V, cell)
-    return pull_back(result, mesh.topology[cell.cell_slot]) if target_domain == K else result
+        return pull_back(f, domain_map(K, cell.parameterisation, mesh.ambient_domain))
+    if f.domain in (None, mesh):
+        return pull_back(f, cell)
+    if V.cell is not None and f.domain == K:
+        return f
+    raise ValueError("input domain must match the mesh, its ambient domain or the selected cell")
 
 
 def _interpolate_cell(f, V, cell):
