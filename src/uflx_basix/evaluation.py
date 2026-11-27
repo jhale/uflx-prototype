@@ -151,6 +151,22 @@ def _argument_dof_layout(arguments, axes):
     return fields, widths
 
 
+def _declare_basis_tables(orders, points, dimension):
+    """Declare one runtime array per element at its highest requested derivative order."""
+    tables = {}
+    for data, order in orders.items():
+        element = data.native
+        shape = (
+            comb(dimension + order, order),
+            points.value_shape[0],
+            element.dim,
+            element.value_size,
+        )
+        label = f"basis_{data.digest:032x}_{points.digest:032x}_{order}"
+        tables[element, order] = runtime_array(label, shape)
+    return tables
+
+
 def _tabulate_arguments(integral, arguments, points, q):
     body = integral.expression
     cell = integral.integration_domain
@@ -166,18 +182,7 @@ def _tabulate_arguments(integral, arguments, points, q):
         uses[node] = (f, slot, order)
         data = fields[f][0].element_data[slot]
         orders[data] = max(orders.get(data, 0), order)
-    tables = {
-        (data.native, order): runtime_array(
-            f"basis_{data.digest:032x}_{points.digest:032x}_{order}",
-            (
-                comb(cell.dimension + order, order),
-                points.value_shape[0],
-                data.native.dim,
-                data.native.value_size,
-            ),
-        )
-        for data, order in orders.items()
-    }
+    tables = _declare_basis_tables(orders, points, cell.dimension)
     for node, (f, slot, order) in uses.items():
         space, axis, offset = fields[f]
         data = space.element_data[slot]
