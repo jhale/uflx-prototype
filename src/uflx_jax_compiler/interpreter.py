@@ -10,8 +10,7 @@ from functools import partial
 import jax
 import jax.numpy as jnp
 
-from uflx._src.algorithms.traversal import preorder
-from uflx.algorithms import memoized, operands
+from uflx.algorithms import expression_operands, memoized, operands
 from uflx.nodes import (
     Absolute,
     AbstractDomain,
@@ -32,6 +31,7 @@ from ._external import Pointwise as Pointwise
 from ._finite_elements import local_basis
 from ._reference import reference_tensor_kernel
 from ._semantics import evaluate
+from ._tensors import is_statically_empty_sum
 
 
 def _tabulate_slot(action, position, dim, basis):
@@ -53,6 +53,8 @@ def _check_inputs(expression, inputs):
 
     @memoized
     def visit(walk, node):
+        if is_statically_empty_sum(node):
+            return
         if (
             isinstance(node, Integral)
             and node not in keys
@@ -75,7 +77,13 @@ def _check_inputs(expression, inputs):
 def _shared_jacobians(expression):
     # Find the pair before reference-tensor specialization separates the cell factors.
     densities, inverse_factors = set(), set()
-    for node in preorder(expression):
+    pending, seen = [expression], set()
+    while pending:
+        node = pending.pop()
+        if node in seen or is_statically_empty_sum(node):
+            continue
+        seen.add(node)
+        pending.extend(expression_operands(node))
         match node:
             case Absolute(Determinant(Gradient() as J)) if (
                 J.value_shape in ((2, 2), (3, 3)) and J.scalar_type == "real"

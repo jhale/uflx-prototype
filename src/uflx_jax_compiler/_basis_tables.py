@@ -16,6 +16,7 @@ from uflx.algorithms import expression_operands
 from uflx.tensors import indexed
 
 from . import _finite_elements as elements
+from ._tensors import is_statically_empty_sum
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,8 @@ def sampled_quadrature(node, bindings=()):
     """Read the weighted reference-point sum by its algebra, independently of index labels."""
     match node:
         case nodes.IndexSum(nodes.Product(nodes.Indexed(weights, (w,)), sample), (q,)) if w == q:
+            if is_statically_empty_sum(node):
+                return None
             components = ()
             if isinstance(sample, nodes.Indexed):
                 sample, components = sample.expression, sample.indices
@@ -114,6 +117,8 @@ def basis_tables(expression):
             continue
         seen.add(state)
         node, point_source, domain, slot, order = state
+        if is_statically_empty_sum(node):
+            continue
         sampled = sampled_quadrature(node)
         if sampled is not None:
             expr, cell, points, weights = sampled

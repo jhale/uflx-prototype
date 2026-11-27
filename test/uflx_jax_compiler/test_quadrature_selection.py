@@ -17,7 +17,7 @@ from uflx.forms import form, function
 from uflx.geometry import push_forward
 from uflx.nodes import EuclideanSpace, Integral, Mesh, PullBack
 from uflx.passes import expand_pull_backs, lower
-from uflx.tensors import index, tensor
+from uflx.tensors import broadcast_to, index, index_sum, tensor
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
@@ -89,6 +89,29 @@ def test_one_integral_or_a_bottom_up_traversal_of_nested_integrals():
         return node
 
     assert uflx_jax_compiler.trace(bottom_up(outer, sample))() == pytest.approx(1 / 64)
+
+
+def test_statically_empty_index_sum_preserves_domain_and_free_indices():
+    K = cell(basix.CellType.interval)
+    x = coordinate(K)[0]
+    i, j, k = (index(name) for name in ("i", "j", "k"))
+    samples = broadcast_to(num(1j) * x * integral(x, K), (2, 3, 0))
+    result = index_sum(samples[i, j, k], (j, k))
+    assert result.domain is K
+    assert result.free_indices == ((i, 2),)
+    values = jax.jit(uflx_jax_compiler.trace(result))()
+    assert np.issubdtype(values.dtype, np.complexfloating)
+    np.testing.assert_array_equal(values, np.zeros(2))
+
+
+def test_empty_quadrature_form_needs_no_basis_tables():
+    K = cell(basix.CellType.interval)
+    element = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    v = function(function_space(K, element), "v")
+    empty = apply_quadrature(integral(v, K), np.empty((0, K.dimension)), [])
+    result = form(empty, (v,))
+    assert uflx_jax_compiler.basis_tables(result) == ()
+    np.testing.assert_array_equal(jax.jit(uflx_jax_compiler.trace(result))(), np.zeros(element.dim))
 
 
 def test_point_evaluations_can_be_expanded_after_sampling():

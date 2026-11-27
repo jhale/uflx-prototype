@@ -9,7 +9,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from uflx.nodes import AbstractExtent, ComponentTensor, GatheredIndex, Index, Product
+from uflx.nodes import AbstractExtent, ComponentTensor, GatheredIndex, Index, IndexSum, Product
 
 from ._context import lookup
 
@@ -30,6 +30,12 @@ def shape(node, bindings):
 
 def dtype(node):
     return {"boolean": bool, "complex": complex, "real": float}[node.scalar_type]
+
+
+def is_statically_empty_sum(node):
+    return isinstance(node, IndexSum) and any(
+        extent == 0 for i, extent in node.expression.free_indices if i in node.indices
+    )
 
 
 def align(data, source, target, padding=0):

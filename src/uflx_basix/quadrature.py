@@ -7,7 +7,7 @@
 """Symbolic quadrature on Basix reference cells."""
 
 from uflx.algorithms import derived_index, derived_indices
-from uflx.nodes import Integral, Zero
+from uflx.nodes import Integral
 from uflx.tensors import component_tensor, index_sum, indexed
 
 from .evaluation import _real_array, evaluate_at_points
@@ -19,11 +19,7 @@ def weighted_sum(samples, weights, q):
     if weights.value_shape != (dict(samples.free_indices).get(q),):
         raise ValueError("expected weights of shape (n,) matching the samples' point index")
     axes = derived_indices("uflx_basix.quadrature_component", (samples,), len(samples.value_shape))
-    total = component_tensor(index_sum(weights[q] * indexed(samples, axes), (q,)), axes)
-    if weights.value_shape == (0,):
-        # Drop the integrand and any nested quadrature requirements for an empty rule.
-        return Zero(total.value_shape, total.free_indices, total.argument_spaces, total.scalar_type)
-    return total
+    return component_tensor(index_sum(weights[q] * indexed(samples, axes), (q,)), axes)
 
 
 def apply_quadrature(integral, points, weights):

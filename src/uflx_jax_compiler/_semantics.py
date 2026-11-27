@@ -87,7 +87,7 @@ def needs_eager_samples(node, bindings):
             field = bindings.get(node, bindings.get(f"coefficients:{node.label}"))
             if isinstance(field, (AbstractExpression, dict)):
                 return True
-        else:
+        elif not _tensors.is_statically_empty_sum(node):
             fields = [name for name in node.argument_names if name not in node.labels]
             pending.extend(reversed(node_operands(node, fields)))
     return False
@@ -241,6 +241,8 @@ def _evaluate(node, bindings, site, arguments, memo):
             return jnp.stack(jnp.broadcast_arrays(*parts), axis=len(order))
         case Indexed(x, _):
             return _tensors.indexed(node, value(x, arguments), bindings)
+        case IndexSum() if _tensors.is_statically_empty_sum(node):
+            return jnp.zeros(_tensors.shape(node, bindings), dtype=_tensors.dtype(node))
         case ComponentTensor() | IndexSum():
             sampled = sampled_quadrature(node, bindings)
             if sampled is not None:
