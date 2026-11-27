@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 import uflx_jax_compiler
+from uflx._src.rules.coordinates import transformed
 from uflx.arithmetic import logarithm, num
 from uflx.calculus import coordinate
 from uflx.forms import function
@@ -44,8 +45,9 @@ def test_curved_reversed_triangle_matches_basix(family):
     V = function_space(T, E)
     U = function_space(T, P2, shape=V.value_shape)
     u = function(U, "u")
-    interpolant = interpolate(u, V, cell=mesh[0])
-    assert interpolant == interpolate(push_forward(u, mesh, U.law), V)
+    physical_source = push_forward(u, mesh, U.law)
+    interpolant = interpolate(physical_source, V[0])
+    assert interpolant is interpolate(pull_back(physical_source, mesh[0]), V[0])
 
     r, s = P2.points.T
     coords = np.column_stack((0.25 * r + s, 2 * r + s + 0.3 * r * s))
@@ -60,11 +62,11 @@ def test_curved_reversed_triangle_matches_basix(family):
     samples = E.pull_back(physical[:, None, :], *geometry(E.points))[:, 0, :]
     dofs = E.interpolation_matrix @ samples.T.ravel()
     reference = dofs @ E.tabulate(0, point)[0, 0]
-    local = lower(pull_back(interpolant, T[0]))
+    local = lower(interpolant)
     actual_ref = reference_trace(local, x, u, K)(coords, coeffs.ravel(), point[0])
     np.testing.assert_allclose(actual_ref, reference.reshape(V.value_shape), atol=1e-11)
     expected = E.push_forward(reference[None, None, :], *geometry(point)).reshape(V.value_shape)
-    value = lower(pull_back(push_forward(interpolant, mesh, V.law), mesh[0]))
+    value = lower(transformed(interpolant, V.law, mesh[0]))
     actual = jax.jit(reference_trace(value, x, u, K))(coords, coeffs.ravel(), point[0])
     np.testing.assert_allclose(actual, expected, atol=1e-11)
 
@@ -79,8 +81,8 @@ def test_reference_nedelec_function_uses_its_source_law():
     U = function_space(T, N1E)
     u = function(U, "u")
     V = function_space(T, P1, shape=(3,))
-    result = interpolate(u, V, cell=mesh[0])
-    assert result == interpolate(push_forward(u, mesh, U.law), V)
+    result = interpolate(u, V.on_cell(mesh[0]))
+    assert result is interpolate(push_forward(u, mesh, U.law), V[0])
 
 
 def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
@@ -92,27 +94,24 @@ def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
     X = coordinate(mesh.ambient_domain)[0]
     V = function_space(T, (P1, P2))
     mapped = function_space(mesh, (P1, P2))
-    with pytest.raises(ValueError, match=r"use V\.reference_space"):
+    with pytest.raises(ValueError, match="reference-cell Basix space"):
         interpolate(X * X, mapped)
+    field = coordinate(mesh)[0] ** num(2)
     with pytest.raises(ValueError, match="select a cell"):
-        interpolate(coordinate(mesh)[0] ** num(2), V)
+        interpolate(field, V[0])
 
     coords = np.array([[0.0], [2.0], [2.0], [3.0]])
     for slot, expected in enumerate((2.0, 2.5**2)):
-        result = interpolate(X * X, V, cell=mesh[slot])
-        value = lower(pull_back(result, T[slot]))
-        np.testing.assert_allclose(uflx_jax_compiler.trace(value, x, K)(coords, [0.5]), expected)
         cell = mesh[slot]
         with pytest.raises(TypeError, match="on_cell"):
             function_space(cell, V.element(slot))
         on_cell = V.on_cell(cell)
         assert on_cell is function_space(K, V.element(slot)).on_cell(cell)
-        field = coordinate(mesh)[0] ** num(2)
         restricted = pull_back(field, cell)
         for local in (
             interpolate(field, on_cell),
-            pull_back(interpolate(restricted, V), T[slot]),
-            interpolate(restricted, function_space(K, V.element(slot))),
+            interpolate(X * X, on_cell),
+            interpolate(restricted, V[slot]),
         ):
             assert local.domain is K
             np.testing.assert_allclose(
@@ -134,9 +133,8 @@ def test_cell_bound_rotation_supplies_the_piece_on_a_two_triangle_mesh():
     cell = mesh[1]
     theta = function(function_space(T, P2, shape=(2,)).on_cell(cell), "theta")
     V = function_space(T, N1E)
-    result = interpolate(theta, V)
-    assert result.domain is T
-    result = pull_back(result, T[cell.cell_slot])
+    result = interpolate(theta, V[1])
+    assert result.domain is cell.reference_cell
     with pytest.raises(ValueError, match="different cells"):
         interpolate(theta, V.on_cell(mesh[0]))
 
@@ -157,15 +155,13 @@ def test_interpolation_only_samples_the_selected_cell():
     x = function(function_space(T, P1, shape=(1,)), "x")
     mesh = Mesh(x, EuclideanSpace(1))
     V = function_space(T, P1)
-    reference = function_space(K, P1)
     X = coordinate(mesh.ambient_domain)[0]
     coords = np.array([[1.0], [2.0], [-2.0], [-1.0]])
 
     # Each expression has finite samples only on its own cell.
     for cell, f in zip(mesh, (logarithm(X), logarithm(-X)), strict=True):
-        restriction = interpolate(f, reference, cell=cell)
+        restriction = interpolate(f, V.on_cell(cell))
         assert restriction.domain is K
-        assert restriction is interpolate(f, V.on_cell(cell))
         for expression in (restriction, lower(restriction)):
             midpoint = jax.jit(reference_trace(expression, x, K))(coords, np.array([0.5]))
             np.testing.assert_allclose(midpoint, np.log(2) / 2)
@@ -180,12 +176,12 @@ def test_constant_ambient_vector_interpolated_into_surface_nedelec():
     mesh = Mesh(x, EuclideanSpace(3))
     f = tensor((num(1), num(2), num(4)))
     V = function_space(T, N1E)
-    result = interpolate(f, V, cell=mesh[0])
-    assert result.domain == T and result.value_shape == (2,)
+    result = interpolate(pull_back(f, mesh[0]), V[0])
+    assert result.domain is K and result.value_shape == (2,)
 
     # The tangent plane is spanned by (1, 0, 0) and (0, 1, 1).
     coords = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 1.0]])
-    value = lower(pull_back(push_forward(result, mesh, V.law), mesh[0]))
+    value = lower(transformed(result, V.law, mesh[0]))
     np.testing.assert_allclose(
         uflx_jax_compiler.trace(value, x, K)(coords, [0.2, 0.3]), [1, 3, 3], atol=1e-12
     )
@@ -215,8 +211,8 @@ def test_blocked_density_dofs_on_a_curved_interval():
     X = coordinate(mesh)[0]
     field = tensor((X, X * X))
     V = function_space(T, E, shape=(2,))
-    interpolant = interpolate(field, V, cell=mesh[0])
-    result = lower(pull_back(push_forward(interpolant, mesh, V.law), mesh[0]))
+    interpolant = interpolate(field, V[0])
+    result = lower(transformed(interpolant, V.law, mesh[0]))
 
     # F(r) = 2 - r - r². The density DOFs use F'(0) = -1 and F'(1) = -3.
     r = P2.points

@@ -58,6 +58,21 @@ class BasixSpace(AbstractFunctionSpace):
             if E.value_shape != first.value_shape or E.map_type != first.map_type:
                 raise ValueError("elements must have a common value shape and map type")
 
+    def __getitem__(self, cell_slot: int) -> BasixSpace:
+        """Return the reference-cell space and local DOF layout for a topology slot."""
+        if not isinstance(self.support, AbstractTopology):
+            raise TypeError("cell indexing requires a space on a topology")
+        if type(cell_slot) is not int:
+            raise TypeError("cell slot must be an integer")
+        if not 0 <= cell_slot < len(self.element_data):
+            raise IndexError("cell slot is outside the space")
+        return BasixSpace(
+            self.support.cell_types[cell_slot],
+            (self.element_data[cell_slot],),
+            self.scalar_type,
+            self.block_shape,
+        )
+
     def on_cell(self, cell: CellMap) -> BasixSpace:
         """Select this space's element on one physical cell."""
         if not isinstance(cell, CellMap) or not isinstance(cell.parent, Mesh):
@@ -166,6 +181,7 @@ def function_space(
     """Declare a space on a reference cell, a topology, or a physical mesh.
 
     A single element applies to every topology slot, or supply one per slot.
+    For a space V on a topology, V[i] returns the reference space for slot i.
     A block shape interleaves copies of a scalar element at each DOF.
     On a mesh the space uses the element's value mapping and reference DOF
     layout. To bind a reference space to a mesh cell, use V.on_cell(mesh[i]).

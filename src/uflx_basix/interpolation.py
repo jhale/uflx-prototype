@@ -8,7 +8,7 @@
 import numpy as np
 
 from uflx.geometry import domain_map, pull_back, push_forward, transformation_law
-from uflx.nodes import AbstractExpression, CellMap, Function, MappedSpace, Mesh, PullBack
+from uflx.nodes import AbstractExpression, CellMap, Function, Mesh, PullBack
 from uflx.tensors import component_tensor, index, index_sum
 
 from ._literals import table
@@ -18,74 +18,57 @@ from .evaluation import evaluate_at_points
 from .spaces import BasixSpace
 
 
-def interpolate(
-    f: AbstractExpression,
-    V: BasixSpace | MappedSpace,
-    *,
-    cell: CellMap | None = None,
-) -> AbstractExpression:
-    """Interpolate into the reference components of V on one cell."""
-    if isinstance(V, MappedSpace):
-        if not isinstance(V.reference_space, BasixSpace) or V.law != V.reference_space.law:
-            raise ValueError("physical interpolation requires the Basix element mapping law")
-        if len(V.mesh.topology.cell_types) != 1:
-            raise ValueError("for multiple cells, use V.reference_space and pass cell=mesh[i]")
-        if cell is not None:
-            raise ValueError("the mapped target already supplies the physical cell")
-        reference = interpolate(f, V.reference_space, cell=V.mesh[0])
-        return push_forward(reference, V.mesh, V.law)
-    if not isinstance(V, BasixSpace):
-        raise ValueError("interpolation requires a Basix space")
+def interpolate(f: AbstractExpression, V: BasixSpace) -> AbstractExpression:
+    """Interpolate on the reference cell of V.
+
+    Pass V[i] to select the reference space for a topology slot. A source on
+    a single-slot mesh supplies its cell map. For a multi-slot mesh, pull
+    back the source to the selected cell first. A cell-bound target can also
+    supply the map, for example for a source on the ambient coordinate domain.
+
+    With no cell map, the source values are interpreted as reference components.
+    The result always has the target reference cell as its domain.
+    """
+    if not isinstance(V, BasixSpace) or not isinstance(V.domain, BasixCell):
+        raise ValueError("interpolation requires a reference-cell Basix space; use V[i]")
     if f.argument_spaces:
         raise ValueError("function inputs must be empty")
     if f.scalar_type != V.scalar_type:
         raise ValueError("input and target scalar types must match")
 
-    cell, target = _resolve_cell_and_target(f, V, cell)
-    values = _pull_back_source(f, target, cell)
-    result = _interpolate_cell(values, target, cell)
-    if V.domain == cell.reference_cell:
-        return pull_back(result, cell.topology[cell.cell_slot])
-    return result
+    cell = _interpolation_cell(f, V)
+    if cell is None:
+        if f.domain not in (None, V.domain):
+            raise ValueError("interpolation needs a cell map for a physical source")
+        if f.value_shape != V.value_shape:
+            raise ValueError("input and reference target value shapes must match")
+    else:
+        if V.domain != cell.reference_cell:
+            raise ValueError("the target reference cell must match the source cell")
+        f = _pull_back_source(f, V, cell)
+    if V.cell is not None:
+        V = BasixSpace(V.domain, V.element_data, V.scalar_type, V.block_shape)
+    return _interpolate_cell(f, V, cell)
 
 
-def _resolve_cell_and_target(
-    f: AbstractExpression, V: BasixSpace, cell: CellMap | None
-) -> tuple[CellMap, BasixSpace]:
-    """Resolve the physical cell and bind the target space when required."""
+def _interpolation_cell(f: AbstractExpression, V: BasixSpace) -> CellMap | None:
     source_cell = None
     if isinstance(f, PullBack) and isinstance(f.map, CellMap) and isinstance(f.map.parent, Mesh):
         source_cell = f.map
     elif isinstance(f, Function) and isinstance(f.space, BasixSpace):
         source_cell = f.space.cell
-    restrict_target = (
-        V.cell is not None
-        or source_cell is not None
-        or (cell is not None and isinstance(V.domain, BasixCell))
-    )
-    for restriction in (V.cell, source_cell):
-        if restriction is not None:
-            if cell is not None and cell != restriction:
-                raise ValueError("interpolation restrictions select different cells")
-            cell = restriction
 
-    if cell is None:
-        mesh = f.domain
-        if not isinstance(mesh, Mesh):
-            raise ValueError("interpolation requires a physical mesh cell")
-        if len(mesh.topology.cell_types) != 1:
-            raise ValueError(
-                "select a cell by restricting the target or field, or pass cell=mesh[i]"
-            )
-        cell = mesh[0]
-    if not isinstance(cell, CellMap) or not isinstance(cell.parent, Mesh):
-        raise ValueError("cell must be a physical mesh cell")
-
-    if restrict_target:
-        return cell, V.on_cell(cell)
-    if V.domain != cell.topology:
-        raise ValueError("the target space must be on the mesh topology")
-    return cell, V
+    if V.cell is not None:
+        if source_cell is not None and source_cell != V.cell:
+            raise ValueError("interpolation source and target select different cells")
+        return V.cell
+    if source_cell is not None:
+        return source_cell
+    if isinstance(f.domain, Mesh):
+        if len(f.domain.topology.cell_types) != 1:
+            raise ValueError("select a cell by pulling back the source to a physical mesh cell")
+        return f.domain[0]
+    return None
 
 
 def _pull_back_source(f: AbstractExpression, V: BasixSpace, cell: CellMap) -> AbstractExpression:
@@ -106,23 +89,17 @@ def _pull_back_source(f: AbstractExpression, V: BasixSpace, cell: CellMap) -> Ab
         return pull_back(f, domain_map(K, cell.parameterisation, mesh.ambient_domain))
     if f.domain in (None, mesh):
         return pull_back(f, cell)
-    if V.cell is not None and f.domain == K:
+    if f.domain == K:
         return f
     raise ValueError("input domain must match the mesh, its ambient domain or the selected cell")
 
 
 def _interpolate_cell(f, V, cell):
-    basis = BasixBasis(V, cell.cell_slot)
+    basis = BasixBasis(V, 0)
     E = basis.element
     if E.interpolation_nderivs:
         raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
-    # A DOF weight pairs with a field value, so its axes have the opposite variance.
-    law = V.law
-    dual_law = transformation_law(
-        tuple("contravariant" if v == "covariant" else "covariant" for v in law.variances),
-        -law.weight,
-    )
     a = index(("interpolate", f, basis, "dof"))
 
     def axes(role, shape):
@@ -137,11 +114,17 @@ def _interpolate_cell(f, V, cell):
     q = index(("interpolate", f, basis, "point"))
     weights_at_q = table(np.moveaxis(weights, -1, 0))[q]
 
-    directions = push_forward(weights_at_q, cell.parent, dual_law)
-    physical_weights = pull_back(directions, cell)
+    if cell is not None:
+        # A DOF weight pairs with a field value, so its axes have the opposite variance.
+        law = V.law
+        dual_law = transformation_law(
+            tuple("contravariant" if v == "covariant" else "covariant" for v in law.variances),
+            -law.weight,
+        )
+        weights_at_q = pull_back(push_forward(weights_at_q, cell.parent, dual_law), cell)
 
-    pairing = index_sum(physical_weights[(a, *physical)] * f[(*blocks, *physical)], physical)
-    samples = evaluate_at_points(pairing, E.points, q, cell=cell.reference_cell)
+    pairing = index_sum(weights_at_q[(a, *physical)] * f[(*blocks, *physical)], physical)
+    samples = evaluate_at_points(pairing, E.points, q, cell=V.domain)
     dofs = index_sum(samples, (q,))
 
     return component_tensor(index_sum(dofs * basis[(a, *reference)], (a,)), (*blocks, *reference))

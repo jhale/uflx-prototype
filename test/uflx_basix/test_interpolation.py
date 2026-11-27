@@ -11,6 +11,7 @@ import pytest
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
 from uflx.tensors import tensor
+from uflx_basix.cells import cell
 from uflx_basix.interpolation import interpolate
 from uflx_basix.spaces import function_space
 
@@ -22,17 +23,25 @@ def test_incompatible_inputs_are_rejected():
     K = mesh[0].reference_cell
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     V = function_space(mesh.topology, P1)
-    with pytest.raises(ValueError, match="physical mesh cell"):
+    with pytest.raises(ValueError, match="reference-cell Basix space"):
         interpolate(num(1), V)
     with pytest.raises(ValueError, match="value shape"):
-        interpolate(coordinate(mesh), V)
-    with pytest.raises(ValueError, match="domain"):
-        interpolate(coordinate(K)[0], V, cell=mesh[0])
+        interpolate(coordinate(mesh), V[0])
+    with pytest.raises(ValueError, match="needs a cell map"):
+        interpolate(coordinate(mesh.ambient_domain)[0], V[0])
     with pytest.raises(NotImplementedError, match="derivative DOFs"):
         H = function_space(
             mesh.topology, basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
         )
-        interpolate(num(1), H, cell=mesh[0])
+        interpolate(num(1), H[0])
+
+
+def test_reference_interpolation_needs_no_geometry():
+    K = cell(basix.CellType.interval)
+    P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    V = function_space(K, P1)
+    result = interpolate(coordinate(K)[0] ** num(2), V)
+    assert result.domain is K
 
 
 interpolation_cases = pytest.mark.parametrize(
@@ -53,7 +62,8 @@ interpolation_cases = pytest.mark.parametrize(
 
 def interpolation_case(cell_type, family, degree, shape):
     mesh = single_cell_mesh(cell_type)
-    V = function_space(mesh.topology, basix.create_element(family, cell_type, degree), shape=shape)
+    element = basix.create_element(family, cell_type, degree)
+    V = function_space(mesh.topology, element, shape=shape)[0]
     x = coordinate(mesh)
 
     def expression(shape, offset=1):

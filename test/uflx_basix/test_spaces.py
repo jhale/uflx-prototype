@@ -68,6 +68,26 @@ def test_native_elements_follow_topology_slots():
         )
 
 
+def test_indexing_a_topology_space_selects_a_reference_space_with_local_dofs():
+    interval = basix.CellType.interval
+    T = create_topology(interval, interval)
+    K = T.cell_types[0]
+    p1, p2 = (basix.create_element(basix.ElementFamily.P, interval, degree) for degree in (1, 2))
+    V = function_space(T, (p1, p2), shape=(2,), scalar_type="complex")
+
+    for slot, element in enumerate((p1, p2)):
+        local = V[slot]
+        assert local is function_space(K, element, shape=(2,), scalar_type="complex")
+        assert local.cell_dofs == (tuple(range(2 * element.dim)),)
+
+    with pytest.raises(IndexError, match="slot"):
+        V[2]
+    with pytest.raises(IndexError, match="slot"):
+        V[-1]
+    with pytest.raises(TypeError, match="space on a topology"):
+        V[0][0]
+
+
 @pytest.mark.parametrize(
     "slot, error, message",
     [
