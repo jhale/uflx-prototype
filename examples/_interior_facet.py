@@ -7,7 +7,7 @@
 
 from uflx.geometry import conormal, side_domain, side_map
 from uflx_basix.cells import create_topology
-from uflx_basix.facets import reference_facet
+from uflx_basix.facets import reference_facet, reference_subentity
 
 
 def interior_facet(mesh, local_facets, permutations):
@@ -17,7 +17,9 @@ def interior_facet(mesh, local_facets, permutations):
     into_plus, ref_normal = reference_facet(
         plus_cell.reference_cell, local_facets[0], permutations[0]
     )
-    into_minus, _ = reference_facet(minus_cell.reference_cell, local_facets[1], permutations[1])
+    into_minus = reference_subentity(
+        minus_cell.reference_cell, mesh.dimension - 1, local_facets[1], permutations[1]
+    )
 
     facet_topology = create_topology(into_plus.parameter_domain.cell_type)
     facet = side_domain(mesh, facet_topology, (0, into_plus))

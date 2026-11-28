@@ -12,7 +12,7 @@ import pytest
 
 import uflx_jax_compiler
 from uflx_basix.cells import cell
-from uflx_basix.facets import reference_facet
+from uflx_basix.facets import reference_facet, reference_subentity
 from uflx_extensions.index_tables import index_table
 
 
@@ -83,3 +83,27 @@ def test_one_facet_array_indexes_cells_with_different_numbers_of_facets():
     for i in range(len(plus_normals)):
         for j in range(len(minus_normals)):
             np.testing.assert_allclose(kernel(np.array([i, j])), plus_normals[i] - minus_normals[j])
+
+
+@pytest.mark.parametrize("dimension", [0, 1])
+def test_tetrahedron_subentity_inclusion(dimension):
+    tetrahedron = basix.CellType.tetrahedron
+    K = cell(tetrahedron)
+    entities = basix.cell.topology(tetrahedron)[dimension]
+    vertices = basix.cell.geometry(tetrahedron)
+    entity_local_index = index_table("entity_local_index", (1,))
+    permutation = index_table("quadrature_permutation", (1,))
+    inclusion = reference_subentity(K, dimension, entity_local_index[0], permutation[0])
+    domain = inclusion.parameter_domain
+    points = basix.cell.geometry(domain.cell_type) if dimension else np.empty((1, 0))
+    runtime = uflx_jax_compiler.trace(
+        inclusion.parameterisation, domain, entity_local_index, permutation
+    )
+    for i, entity in enumerate(entities):
+        fixed = reference_subentity(K, dimension, i)
+        expected = vertices[entity]
+        chart = uflx_jax_compiler.trace(fixed.parameterisation, domain)
+        np.testing.assert_allclose(jax.vmap(chart)(points), expected)
+        for code in range(1 + dimension):
+            mapped = jax.vmap(runtime, (0, None, None))(points, np.array([i]), np.array([code]))
+            np.testing.assert_allclose(mapped, expected[::-1] if code else expected)

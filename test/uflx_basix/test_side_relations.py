@@ -15,6 +15,7 @@ from uflx.calculus import coordinate
 from uflx.geometry import cell_map, conormal, create_mesh, domain_map, side_domain, side_map
 from uflx.tensors import index, tensor
 from uflx_basix.cells import BasixCell
+from uflx_basix.facets import reference_subentity
 
 from ..uflx.library import StaticTopology, TabulatedTopology
 from .meshes import vertex_mesh
@@ -25,9 +26,8 @@ def configuration():
     F = BasixCell(basix.CellType.interval.value)
     T = StaticTopology((K, K), ((0, 1, 2), (1, 3, 2)))
     S = TabulatedTopology("edge", (F,))
-    t = coordinate(F)[0]
-    A0 = domain_map(F, tensor((num(1) - t, t)), K)
-    A1 = domain_map(F, tensor((num(0), t)), K)
+    A0 = reference_subentity(K, 1, 0)  # vertices (1, 2)
+    A1 = reference_subentity(K, 1, 1)  # vertices (0, 2)
     D, geometry = vertex_mesh(T, ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)))
     E = side_domain(D, S, (0, A0))
     return K, F, T, S, D, E, A0, A1, geometry
@@ -65,7 +65,7 @@ def test_entries_and_conormals_validate_their_reference_domains():
 
 
 def test_reconstruction_and_fixed_relation_data():
-    K, F, _T, S, D, _, A0, _, _ = configuration()
+    K, F, _T, S, D, _, A0, A1, _ = configuration()
     i = index("relation-data")
     factors = tensor((num(1), num(2)))[i]
     A = domain_map(F, factors * A0.parameterisation, K)
@@ -77,7 +77,6 @@ def test_reconstruction_and_fixed_relation_data():
         conormal(relation, factors * m)
     n = conormal(relation, m)
     assert relation.free_indices == n.free_indices == ()
-    A1 = domain_map(F, tensor((num(0), coordinate(F)[0])), K)
     assert substitute(relation, {A0: A1}) is side_map(S, (D[0], A1))
     assert substitute(n, {m: -m}).side_map is relation
 
