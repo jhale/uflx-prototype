@@ -84,9 +84,11 @@ def integrate(integral, bindings, fn, site, value):
     def on_reference_cell(cell, integrand):
         rule = bindings.get((integral, cell), bindings.get(integral))
         if rule is None:
-            if cell.dimension == 0:
-                return integrand(site.at({cell: jnp.empty(0)}))
-            raise ValueError("supply an explicit quadrature rule for each integral", integral)
+            if cell.dimension:
+                raise ValueError("supply an explicit quadrature rule for each integral", integral)
+            import basix
+
+            rule = basix.make_quadrature(basix.CellType.point, 0)
         return quadrature_sum(
             integral,
             cell,

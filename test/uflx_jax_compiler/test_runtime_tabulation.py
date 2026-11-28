@@ -214,9 +214,9 @@ def test_table_for_a_point_integral_uses_its_declared_rule():
     (table,) = basis_tables(expr)
     with pytest.raises(ValueError, match="explicit quadrature rule"):
         uflx_jax_compiler.trace(expr, table)
-    points = np.empty((1, 0))
+    points, weights = basix.make_quadrature(point.cell_type, 0)
     result = uflx_jax_compiler.trace(expr, expr, table)(
-        (points, np.ones(1)), 2 * element.tabulate(0, points)
+        (points, weights), 2 * element.tabulate(0, points)
     )
     np.testing.assert_allclose(result, [2.0])
 

@@ -39,10 +39,15 @@ class ReferenceSimplex(AbstractReferenceCell):
         return self._dimension
 
     def quadrature(self, degree):
-        cells = (basix.CellType.interval, basix.CellType.triangle, basix.CellType.tetrahedron)
-        if not 1 <= self.dimension <= len(cells):
+        cells = (
+            basix.CellType.point,
+            basix.CellType.interval,
+            basix.CellType.triangle,
+            basix.CellType.tetrahedron,
+        )
+        if not 0 <= self.dimension < len(cells):
             raise NotImplementedError(f"no simplex quadrature in dimension {self.dimension}")
-        return basix.make_quadrature(cells[self.dimension - 1], degree)
+        return basix.make_quadrature(cells[self.dimension], degree)
 
 
 def reference_simplex(n):

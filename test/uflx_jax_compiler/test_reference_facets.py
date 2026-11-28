@@ -32,7 +32,7 @@ from uflx_extensions.index_tables import index_table
 def test_reference_facet_maps_vertices_in_ufcx_order(cell_type, facet, code, order):
     inclusion, normal = reference_facet(cell(cell_type), facet, code)
     F = inclusion.parameter_domain
-    points = basix.cell.geometry(F.cell_type) if F.dimension else np.empty((1, 0))
+    points = basix.cell.geometry(F.cell_type)
     mapped = jax.vmap(uflx_jax_compiler.trace(inclusion.parameterisation, F))(points)
     vertices = basix.cell.topology(cell_type)[-2][facet]
     expected = basix.cell.geometry(cell_type)[vertices]
@@ -95,7 +95,7 @@ def test_tetrahedron_subentity_inclusion(dimension):
     permutation = index_table("quadrature_permutation", (1,))
     inclusion = reference_subentity(K, dimension, entity_local_index[0], permutation[0])
     domain = inclusion.parameter_domain
-    points = basix.cell.geometry(domain.cell_type) if dimension else np.empty((1, 0))
+    points = basix.cell.geometry(domain.cell_type)
     runtime = uflx_jax_compiler.trace(
         inclusion.parameterisation, domain, entity_local_index, permutation
     )

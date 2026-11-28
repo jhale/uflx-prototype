@@ -20,7 +20,7 @@ def integrate_at(expression, bindings, *arguments, degree):
 
     @memoized
     def visit(walk, node):
-        if isinstance(node, Integral) and node.integration_domain.dimension:
+        if isinstance(node, Integral):
             domain = node.integration_domain
             cells = domain.topology.cell_types if isinstance(domain, Mesh) else (domain,)
             for cell in set(cells):

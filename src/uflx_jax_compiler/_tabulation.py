@@ -74,7 +74,8 @@ def tabulate_rows(element, point, order):
     point = jnp.asarray(point, dtype=float)
     dim = len(point)
     if not dim:
-        return jnp.asarray(element.tabulate(order, np.empty((1, 0), dtype=element.dtype))[:, 0])
+        vertices = basix.geometry(element.cell_type).astype(element.dtype, copy=False)
+        return jnp.asarray(element.tabulate(order, vertices)[:, 0])
 
     cell, degree = element.cell_type, element.embedded_superdegree
     simplex = cell in (CellType.triangle, CellType.tetrahedron)

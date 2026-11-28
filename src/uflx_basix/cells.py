@@ -10,7 +10,7 @@ from typing import final
 
 import basix
 
-from uflx.nodes import AbstractReferenceCell, AbstractTopology, ScalarType, Zero
+from uflx.nodes import AbstractReferenceCell, AbstractTopology
 
 from ._literals import table
 
@@ -36,8 +36,6 @@ class BasixCell(AbstractReferenceCell):
 
     @property
     def vertices(self):
-        if self.dimension == 0:
-            return Zero((1, 0), (), (), ScalarType.real)
         return table(basix.cell.geometry(self.cell_type))
 
 

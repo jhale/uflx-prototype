@@ -146,7 +146,12 @@ def test_custom_rule_preserves_tensor_and_free_axes():
 
 
 def test_explicit_weights_on_a_point_cell():
-    expr = integral(num(3), cell(basix.CellType.point))
+    K = cell(basix.CellType.point)
+    assert K.vertices.value_shape == (1, 0)
+    expr = integral(num(3), K)
+    rule = basix.make_quadrature(K.cell_type, 2)
+    assert basix.cell.volume(K.cell_type) == 1
+    assert uflx_jax_compiler.trace(apply_quadrature(expr, *rule))() == 3
     assert uflx_jax_compiler.trace(expr)() == 3
     result = apply_quadrature(expr, np.empty((2, 0)), [0.5, 1.5])
     assert uflx_jax_compiler.trace(result)() == 6
