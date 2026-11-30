@@ -130,3 +130,31 @@ def test_contracted_forms_receive_their_own_slots():
     left, right = form(a[i] * u, (u,)), form(v, (v,))
     total = index_sum(left * right, (i,))
     assert uflx_jax_compiler.trace(total, a)([1.0, 2.0, 3.0], 2.0, 5.0) == 60.0
+
+
+def test_sibling_contractions_share_one_dot_and_preserve_component_order():
+    i, j, k = map(index, "ijk")
+    left = tuple(RuntimeArray(name, (2, 4)) for name in ("a", "b", "c"))
+    right = RuntimeArray("r", (4, 3))
+    blocks = tensor(tuple(index_sum(x[i, k] * right[k, j], (k,)) for x in left))
+    kernel = uflx_jax_compiler.trace(blocks, *left, right)
+    rng = np.random.default_rng(42)
+    a, b, c = rng.normal(size=(3, 2, 4))
+    r = rng.normal(size=(4, 3))
+    expected = np.stack([x @ r for x in (a, b, c)], axis=-1)
+    np.testing.assert_allclose(jax.jit(kernel)(a, b, c, r), expected, atol=1e-6)
+    selected = uflx_jax_compiler.trace(blocks, *left, right, i, k)
+    np.testing.assert_allclose(selected(a, b, c, r, 1, 0), expected[1], atol=1e-6)
+    eqns = jax.make_jaxpr(kernel)(a, b, c, r).jaxpr.eqns
+    assert sum(eqn.primitive.name == "dot_general" for eqn in eqns) == 1
+
+
+def test_sibling_contractions_with_distinct_right_operands():
+    i, j = map(index, "ij")
+    a = RuntimeArray("a", (2, 3))
+    b, c = (RuntimeArray(name, (3,)) for name in ("b", "c"))
+    pair = tensor(tuple(index_sum(a[i, j] * x[j], (j,)) for x in (b, c)))
+    kernel = uflx_jax_compiler.trace(pair, a, b, c)
+    matrix = np.arange(6.0).reshape(2, 3)
+    v, w = np.eye(3)[:2]
+    np.testing.assert_array_equal(kernel(matrix, v, w), matrix[:, :2])

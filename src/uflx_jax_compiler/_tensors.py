@@ -79,6 +79,62 @@ def indexed(node, array, bindings):
     return jnp.asarray(array)[key]
 
 
+def _numerical(expr, data):
+    # Index sums are real or complex even when a runtime array stores integers.
+    return jnp.asarray(data, dtype=jnp.result_type(data, dtype(expr)(0)))
+
+
+def grouped_contractions(entries, bindings, arguments, evaluate):
+    """Stack the varying factor of sibling binary contractions on a fresh output axis."""
+    first = entries[0]
+    if (
+        len(entries) < 2
+        or len(set(entries)) != len(entries)
+        or not isinstance(first, IndexSum)
+        or not isinstance(first.expression, Product)
+    ):
+        return None
+    left, right = first.expression.first, first.expression.second
+    # A nested product already has a multi-factor einsum plan in bind_indices.
+    if isinstance(left, Product) or isinstance(right, Product):
+        return None
+    for entry in entries:
+        if (
+            not isinstance(entry, IndexSum)
+            or entry in bindings
+            or entry.indices != first.indices
+            or not isinstance(entry.expression, Product)
+            or entry.expression.second != right
+            or isinstance(entry.expression.first, Product)
+            or entry.expression.first.free_indices != left.free_indices
+            or entry.expression.first.argument_spaces != left.argument_spaces
+            or entry.free_indices != first.free_indices
+        ):
+            return None
+
+    local = {k: v for k, v in bindings.items() if k not in first.indices}
+    extents = dict(first.expression.free_indices)
+    if any(size(extents[i], local) == 0 for i in first.indices):
+        return None
+    order = axes(first.expression, local)
+
+    def labels(expr):
+        return [order.index(i) for i in axes(expr, local)]
+
+    n = len(left.argument_spaces)
+    factors = []
+    for entry in entries:
+        x = entry.expression.first
+        factors.append(_numerical(x, evaluate(x, local, arguments[:n])))
+    if any(x.dtype != factors[0].dtype or x.shape != factors[0].shape for x in factors):
+        return None
+    common = _numerical(right, evaluate(right, local, arguments[n:]))
+    block = len(order)
+    return jnp.einsum(
+        jnp.stack(factors), [block, *labels(left)], common, labels(right), [*labels(first), block]
+    )
+
+
 def bind_indices(node, bindings, arguments, evaluate):
     """A tensor binder reorders axes or sums them out of its scalar body."""
     body = node.expression
@@ -97,10 +153,8 @@ def bind_indices(node, bindings, arguments, evaluate):
             data = jnp.real(data)
         return jnp.asarray(data, dtype=dtype(node))
 
-    # Index sums are real or complex even when a runtime array stores integers.
     def numerical(expr, slots):
-        data = evaluate(expr, local, slots)
-        return jnp.asarray(data, dtype=jnp.result_type(data, dtype(expr)(0)))
+        return _numerical(expr, evaluate(expr, local, slots))
 
     if isinstance(body, Product):
 

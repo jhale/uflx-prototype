@@ -237,6 +237,19 @@ def _evaluate(node, bindings, site, arguments, memo):
                 return jnp.empty(target, dtype=_tensors.dtype(node))
             return jnp.broadcast_to(operand(x, arguments), target)
         case Tensor(entries):
+            if (
+                not site.tabulations
+                and isinstance(entries[0], IndexSum)
+                and not any(sampled_quadrature(x, bindings) for x in entries)
+            ):
+                grouped = _tensors.grouped_contractions(
+                    entries,
+                    bindings,
+                    arguments,
+                    lambda x, local, slots: evaluate(x, local, site, slots),
+                )
+                if grouped is not None:
+                    return grouped
             parts = [operand(x, arguments, rank=len(x.value_shape)) for x in entries]
             return jnp.stack(jnp.broadcast_arrays(*parts), axis=len(order))
         case Indexed(x, _):
