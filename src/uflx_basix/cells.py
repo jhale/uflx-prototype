@@ -19,7 +19,7 @@ from ._literals import table
 class BasixCell(AbstractReferenceCell):
     """A UFLx reference cell with Basix geometry and vertex numbering."""
 
-    identifier = "toy.BasixCell"
+    identifier = "uflx_basix.BasixCell"
     value_fields = index_fields = labels = binding_fields = scope = ()
     cell_type_value: int
 

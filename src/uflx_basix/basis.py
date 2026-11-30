@@ -20,7 +20,7 @@ from .spaces import BasixSpace
 class BasixBasis(AbstractExpression):
     """The unblocked basis of one cell, extended by zero on other cell slots."""
 
-    identifier = "toy.BasixBasis"
+    identifier = "uflx_basix.BasixBasis"
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
