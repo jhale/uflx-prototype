@@ -25,9 +25,8 @@ import numpy as np
 import uflx_jax_compiler
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
-from uflx.geometry import create_mesh, density, euclidean_space, jacobian, pull_back
+from uflx.geometry import create_mesh, euclidean_space
 from uflx.passes import lower
-from uflx.tensors import inverse, transpose
 from uflx_basix.cells import create_topology
 from uflx_basix.interpolation import interpolate
 from uflx_basix.quadrature import apply_quadrature
@@ -41,11 +40,9 @@ N1E = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 
 x_ref = function(function_space(topology, P1, shape=(2,)), "x")
 mesh = create_mesh(x_ref, euclidean_space(2))
-cell = mesh[0]
-K = cell.reference_cell
 W = function_space(mesh, P1)
 R = function_space(mesh, P2, shape=(2,))
-S = function_space(topology, N1E)[0]
+S = function_space(mesh, N1E)
 
 w, theta = function(W, "w"), function(R, "theta")
 v, eta = function(W, "v"), function(R, "eta")
@@ -58,12 +55,11 @@ v, eta = function(W, "v"), function(R, "eta")
 
 # %%
 def reduced_shear(w, theta):
-    rotation = transpose(inverse(jacobian(cell))) @ interpolate(theta, S)
-    return pull_back(gradient(w, mesh), cell) - rotation
+    return gradient(w, mesh) - interpolate(theta, S)
 
 
 shear = reduced_shear(v, eta) @ reduced_shear(w, theta)
-shear_form = integral(shear * density(cell), K)
+shear_form = integral(shear, mesh)
 # Both reduced shears are affine on this triangle, so degree 2 integrates their product exactly.
 rule = basix.make_quadrature(triangle, degree=2)
 a = form(apply_quadrature(lower(shear_form), *rule), ((v, eta), (w, theta)))

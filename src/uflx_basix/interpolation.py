@@ -8,7 +8,7 @@
 import numpy as np
 
 from uflx.geometry import domain_map, pull_back, push_forward, transformation_law
-from uflx.nodes import AbstractExpression, CellMap, Function, Mesh, PullBack
+from uflx.nodes import AbstractExpression, CellMap, Function, MappedSpace, Mesh, PullBack
 from uflx.tensors import component_tensor, index, index_sum
 
 from ._literals import table
@@ -18,8 +18,11 @@ from .evaluation import evaluate_at_points
 from .spaces import BasixSpace
 
 
-def interpolate(f: AbstractExpression, V: BasixSpace) -> AbstractExpression:
-    """Interpolate on the reference cell of V.
+def interpolate(f: AbstractExpression, V: BasixSpace | MappedSpace) -> AbstractExpression:
+    """Interpolate into a physical mesh space or a reference-cell space.
+
+    A mapped Basix space on a single-slot mesh returns a physical field on
+    that mesh, using the element mapping law.
 
     Pass V[i] to select the reference space for a topology slot. A source on
     a single-slot mesh supplies its cell map. For a multi-slot mesh, pull
@@ -27,8 +30,16 @@ def interpolate(f: AbstractExpression, V: BasixSpace) -> AbstractExpression:
     supply the map, for example for a source on the ambient coordinate domain.
 
     With no cell map, the source values are interpreted as reference components.
-    The result always has the target reference cell as its domain.
+    A reference-cell target returns reference components on that cell.
     """
+    mapped = V if isinstance(V, MappedSpace) else None
+    if isinstance(V, MappedSpace):
+        reference = V.reference_space
+        if not isinstance(reference, BasixSpace) or V.law != reference.law:
+            raise ValueError("physical interpolation requires the Basix element mapping law")
+        if len(V.mesh.topology.cell_types) != 1:
+            raise ValueError("for a multi-slot mesh, use V.reference_space.on_cell(mesh[i])")
+        V = reference.on_cell(V.mesh[0])
     if not isinstance(V, BasixSpace) or not isinstance(V.domain, BasixCell):
         raise ValueError("interpolation requires a reference-cell Basix space; use V[i]")
     if f.argument_spaces:
@@ -46,6 +57,10 @@ def interpolate(f: AbstractExpression, V: BasixSpace) -> AbstractExpression:
         if V.domain != cell.reference_cell:
             raise ValueError("the target reference cell must match the source cell")
         f = _pull_back_source(f, V, cell)
+    if mapped is not None:
+        # Reconstruct on the topology so the result can be transported to the mesh.
+        result = _interpolate_cell(f, mapped.reference_space, cell)
+        return push_forward(result, mapped.mesh, mapped.law)
     if V.cell is not None:
         V = BasixSpace(V.domain, V.element_data, V.scalar_type, V.block_shape)
     return _interpolate_cell(f, V, cell)
@@ -124,7 +139,9 @@ def _interpolate_cell(f, V, cell):
         weights_at_q = pull_back(push_forward(weights_at_q, cell.parent, dual_law), cell)
 
     pairing = index_sum(weights_at_q[(a, *physical)] * f[(*blocks, *physical)], physical)
-    samples = evaluate_at_points(pairing, E.points, q, cell=V.domain)
+    samples = evaluate_at_points(
+        pairing, E.points, q, cell=cell.reference_cell if cell is not None else V.domain
+    )
     dofs = index_sum(samples, (q,))
 
     return component_tensor(index_sum(dofs * basis[(a, *reference)], (a,)), (*blocks, *reference))

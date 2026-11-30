@@ -66,7 +66,9 @@ def test_curved_reversed_triangle_matches_basix(family):
     actual_ref = reference_trace(local, x, u, K)(coords, coeffs.ravel(), point[0])
     np.testing.assert_allclose(actual_ref, reference.reshape(V.value_shape), atol=1e-11)
     expected = E.push_forward(reference[None, None, :], *geometry(point)).reshape(V.value_shape)
-    value = lower(transformed(interpolant, V.law, mesh[0]))
+    physical_interpolant = interpolate(physical_source, function_space(mesh, E))
+    assert physical_interpolant.domain is mesh
+    value = lower(pull_back(physical_interpolant, mesh[0]))
     actual = jax.jit(reference_trace(value, x, u, K))(coords, coeffs.ravel(), point[0])
     np.testing.assert_allclose(actual, expected, atol=1e-11)
 
@@ -94,7 +96,7 @@ def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
     X = coordinate(mesh.ambient_domain)[0]
     V = function_space(T, (P1, P2))
     mapped = function_space(mesh, (P1, P2))
-    with pytest.raises(ValueError, match="reference-cell Basix space"):
+    with pytest.raises(ValueError, match="multi-slot mesh"):
         interpolate(X * X, mapped)
     field = coordinate(mesh)[0] ** num(2)
     with pytest.raises(ValueError, match="select a cell"):
