@@ -24,7 +24,11 @@ class ExternalValue(AbstractExpression):
     """Opaque operator with exposed dependence but no supplied derivative rule."""
 
     identifier = "reproduction355.ExternalValue"
+    is_terminal = False
+    is_pointwise = False
+    requires_matching_domains = False
     value_fields = ("operand",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     operand: AbstractExpression
 
     @property

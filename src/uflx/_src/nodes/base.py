@@ -56,16 +56,15 @@ class Base(metaclass=_Interned):
     # Public construction order, derived from dataclass fields.
     argument_names: ClassVar[tuple[str, ...]] = ()
     # Expression operands evaluated by passes; all construction arguments remain dependencies.
-    value_fields: ClassVar[tuple[str, ...]] = ()
-    is_terminal: ClassVar[bool] = False
+    value_fields: ClassVar[tuple[str, ...]]
     # Index entries selected when instantiating a value, excluding identity labels.
-    index_fields: ClassVar[tuple[str, ...]] = ()
+    index_fields: ClassVar[tuple[str, ...]]
     # Arguments whose nodes identify the node, which a substitution rebuilds.
-    labels: ClassVar[tuple[str, ...]] = ()
+    labels: ClassVar[tuple[str, ...]]
     # A binding node names the arguments where its bound names are in scope.
-    scope: ClassVar[tuple[str, ...]] = ()
+    scope: ClassVar[tuple[str, ...]]
     # Declaration operands are renamed, but are not free occurrences.
-    binding_fields: ClassVar[tuple[str, ...]] = ()
+    binding_fields: ClassVar[tuple[str, ...]]
 
     __dataclass_fields__: ClassVar[dict[str, Field[Construction]]]
     identifier: ClassVar[str]
@@ -90,6 +89,22 @@ class Base(metaclass=_Interned):
         # A private field implements a public abstract property of the same name.
         node_class = dataclass(cls, frozen=True, eq=False, repr=False)
         cls.argument_names = tuple(field.name.removeprefix("_") for field in fields(node_class))
+        if "identifier" in vars(cls):
+            cls._require_field_lists(
+                "value_fields", "index_fields", "labels", "binding_fields", "scope"
+            )
+
+    @classmethod
+    def _require_field_lists(cls, *names: str) -> None:
+        for name in names:
+            value: object = vars(cls).get(name)
+            if not isinstance(value, tuple) or not all(
+                isinstance(field, str) for field in cast("tuple[object, ...]", value)
+            ):
+                raise TypeError(f"{cls.__name__} must declare {name} as a tuple of field names")
+            fields = cast("tuple[str, ...]", value)
+            if len(set(fields)) != len(fields) or not set(fields) <= set(cls.argument_names):
+                raise ValueError(f"{cls.__name__}.{name} contains a repeated or unknown field")
 
     def __post_init__(self) -> None:
         self._validate()

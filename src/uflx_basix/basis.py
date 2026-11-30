@@ -22,6 +22,9 @@ class BasixBasis(AbstractExpression):
 
     identifier = "toy.BasixBasis"
     is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
     space: BasixSpace
     cell_slot: int
     free_indices = ()

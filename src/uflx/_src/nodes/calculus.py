@@ -26,14 +26,19 @@ if TYPE_CHECKING:
 
 @final
 class DirectionalDerivative(BindingExpression["Function"]):
-    value_fields = ("expression", "point", "direction")
     identifier = "uflx.DirectionalDerivative"
+    is_terminal = False
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = ("expression", "point", "direction")
+    binding_fields = ("variable",)
+    scope = ("expression", "variable")
+    index_fields = labels = commuting = ()
     # The variable, the point and the direction are a function and two expressions, or tuples.
     expression: AbstractExpression
     variable: Argument[Function]
     point: Argument[AbstractExpression]
     direction: Argument[AbstractExpression]
-    binding_fields = ("variable",)
 
     @property
     @cached
@@ -80,9 +85,11 @@ class DirectionalDerivative(BindingExpression["Function"]):
 
 @final
 class Coordinate(AbstractExpression):
-    value_fields = ()
-    is_terminal = True
     identifier = "uflx.Coordinate"
+    is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
 
     _domain: AbstractDomain
 
@@ -117,8 +124,12 @@ class Coordinate(AbstractExpression):
 
 @final
 class Gradient(AbstractExpression):
-    value_fields = ("expression",)
     identifier = "uflx.Gradient"
+    is_terminal = False
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = ("expression",)
+    index_fields = labels = binding_fields = scope = commuting = ()
 
     expression: AbstractExpression
     _domain: AbstractDomain
@@ -154,8 +165,12 @@ class Gradient(AbstractExpression):
 
 @final
 class Divergence(AbstractExpression):
-    value_fields = ("expression",)
     identifier = "uflx.Divergence"
+    is_terminal = False
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = ("expression",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     # The trace of the gradient over the last axis of the value shape and the axis of the gradient.
 
     expression: AbstractExpression
@@ -192,8 +207,12 @@ class Divergence(AbstractExpression):
 
 @final
 class Curl(AbstractExpression):
-    value_fields = ("expression",)
     identifier = "uflx.Curl"
+    is_terminal = False
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = ("expression",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     # The curl of a vector field, contracted with the permutation tensor of rank n.
 
     expression: AbstractExpression
@@ -232,8 +251,12 @@ class Curl(AbstractExpression):
 
 @final
 class Integral(AbstractExpression):
-    value_fields = ("expression",)
     identifier = "uflx.Integral"
+    is_terminal = False
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = ("expression",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     expression: AbstractExpression
     integration_domain: AbstractDomain
 

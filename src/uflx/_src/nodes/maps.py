@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 @final
 class DomainMap(Base):
     identifier = "uflx.DomainMap"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     parameter_domain: AbstractCoordinateDomain | AbstractTopology
     parameterisation: AbstractExpression
     ambient_domain: AbstractCoordinateDomain
@@ -54,8 +55,12 @@ class DomainMap(Base):
 
 @final
 class PullBack(AbstractExpression):
-    value_fields = ("expression",)
     identifier = "uflx.PullBack"
+    is_terminal = False
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = ("expression",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     expression: AbstractExpression
     map: DomainMap | SideMap | CellMap
 

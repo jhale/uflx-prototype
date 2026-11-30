@@ -33,6 +33,7 @@ class BasixSpace(AbstractFunctionSpace):
     """A Basix finite element on a reference cell, a mesh cell, or a topology."""
 
     identifier = "toy.BasixSpace"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     support: AbstractTopology | BasixCell | CellMap
     element_data: tuple[BuiltinElement | CustomElement, ...]
     _scalar_type: str

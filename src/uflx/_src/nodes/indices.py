@@ -26,8 +26,9 @@ class AbstractExtent(Base):
 @final
 class Index(Base):
     identifier = "uflx.Index"
-    label: str | tuple[Construction, ...]
     labels = ("label",)
+    value_fields = index_fields = binding_fields = scope = ()
+    label: str | tuple[Construction, ...]
 
 
 class AbstractIndexTable(Base, ABC):
@@ -45,8 +46,9 @@ class AbstractIndexTable(Base, ABC):
 
 @final
 class GatheredIndex(Base):
-    index_fields = ("indices",)
     identifier = "uflx.GatheredIndex"
+    index_fields = ("indices",)
+    value_fields = labels = binding_fields = scope = ()
     # An index read from a table at the given entries, an int or an Index for each axis.
     table: AbstractIndexTable
     indices: tuple[int | Index | GatheredIndex, ...]

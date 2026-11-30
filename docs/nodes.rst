@@ -9,6 +9,20 @@ extension. For example, :func:`uflx.forms.form` creates a
 argument bindings. Concrete node signatures list the construction fields in
 positional order.
 
+A concrete node declares its own ``identifier`` and five ordered tuples of
+construction field names: ``value_fields``, ``index_fields``, ``labels``,
+``binding_fields`` and ``scope``. Use ``()`` for an empty tuple. A binder
+lists the declarations in ``binding_fields`` and every field where they are
+in scope in ``scope``.
+
+Concrete expressions also declare the tuple ``commuting`` and three Boolean
+flags. ``is_terminal`` identifies a leaf of the value traversal.
+``is_pointwise`` allows a pull-back to act on the operands at the same
+spatial point. ``requires_matching_domains`` checks that the value operands
+with a domain share one. Each concrete subclass supplies these declarations
+in its own class body. Python raises an error at class definition if one is
+missing.
+
 Core nodes
 ----------
 

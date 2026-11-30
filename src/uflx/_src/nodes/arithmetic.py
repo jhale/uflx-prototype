@@ -25,10 +25,12 @@ if TYPE_CHECKING:
 
 @final
 class Sum(AbstractExpression):
-    requires_matching_domains = True
-    is_pointwise = True
-    value_fields = ("first", "second")
     identifier = "uflx.Sum"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = True
+    value_fields = ("first", "second")
+    index_fields = labels = binding_fields = scope = commuting = ()
     first: AbstractExpression
     second: AbstractExpression
 
@@ -66,10 +68,12 @@ class Sum(AbstractExpression):
 
 @final
 class Product(AbstractExpression):
-    requires_matching_domains = True
-    is_pointwise = True
-    value_fields = ("first", "second")
     identifier = "uflx.Product"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = True
+    value_fields = ("first", "second")
+    index_fields = labels = binding_fields = scope = commuting = ()
     first: AbstractExpression
     second: AbstractExpression
 
@@ -106,10 +110,12 @@ class Product(AbstractExpression):
 
 @final
 class Division(AbstractExpression):
-    requires_matching_domains = True
-    is_pointwise = True
-    value_fields = ("numerator", "denominator")
     identifier = "uflx.Division"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = True
+    value_fields = ("numerator", "denominator")
+    index_fields = labels = binding_fields = scope = commuting = ()
     numerator: AbstractExpression
     denominator: AbstractExpression
 
@@ -147,10 +153,12 @@ class Division(AbstractExpression):
 
 @final
 class Power(AbstractExpression):
-    requires_matching_domains = True
-    is_pointwise = True
-    value_fields = ("base", "exponent")
     identifier = "uflx.Power"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = True
+    value_fields = ("base", "exponent")
+    index_fields = labels = binding_fields = scope = commuting = ()
     base: AbstractExpression
     exponent: AbstractExpression
 
@@ -190,9 +198,12 @@ class Power(AbstractExpression):
 
 @final
 class Conjugate(AbstractExpression):
-    is_pointwise = True
-    value_fields = ("operand",)
     identifier = "uflx.Conjugate"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = False
+    value_fields = ("operand",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     operand: AbstractExpression
 
     @property
@@ -226,9 +237,12 @@ class Conjugate(AbstractExpression):
 
 @final
 class RealPart(AbstractExpression):
-    is_pointwise = True
-    value_fields = ("operand",)
     identifier = "uflx.RealPart"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = False
+    value_fields = ("operand",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     operand: AbstractExpression
 
     @property
@@ -263,9 +277,12 @@ class RealPart(AbstractExpression):
 
 @final
 class ImaginaryPart(AbstractExpression):
-    is_pointwise = True
-    value_fields = ("operand",)
     identifier = "uflx.ImaginaryPart"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = False
+    value_fields = ("operand",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     operand: AbstractExpression
 
     @property
@@ -300,9 +317,12 @@ class ImaginaryPart(AbstractExpression):
 
 @final
 class Absolute(AbstractExpression):
-    is_pointwise = True
-    value_fields = ("operand",)
     identifier = "uflx.Absolute"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = False
+    value_fields = ("operand",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     operand: AbstractExpression
 
     @property
@@ -337,9 +357,12 @@ class Absolute(AbstractExpression):
 
 @final
 class SquareRoot(AbstractExpression):
-    is_pointwise = True
-    value_fields = ("operand",)
     identifier = "uflx.SquareRoot"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = False
+    value_fields = ("operand",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     operand: AbstractExpression
 
     @property
@@ -374,9 +397,12 @@ class SquareRoot(AbstractExpression):
 
 @final
 class Logarithm(AbstractExpression):
-    is_pointwise = True
-    value_fields = ("operand",)
     identifier = "uflx.Logarithm"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = False
+    value_fields = ("operand",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     operand: AbstractExpression
 
     @property

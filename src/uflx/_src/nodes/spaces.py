@@ -43,6 +43,7 @@ class AbstractFunctionSpace(Base, ABC):
 @final
 class ConjugateSpace(AbstractFunctionSpace):
     identifier = "uflx.ConjugateSpace"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     space: AbstractFunctionSpace
 
     @property
@@ -74,6 +75,7 @@ class ConjugateSpace(AbstractFunctionSpace):
 @final
 class DualSpace(AbstractFunctionSpace):
     identifier = "uflx.DualSpace"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     # The antilinear forms on a space, or on the product of a tuple of spaces.
     space: Argument[AbstractFunctionSpace]
 

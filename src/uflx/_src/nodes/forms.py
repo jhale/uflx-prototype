@@ -46,12 +46,14 @@ def _entry_space(entry: FormEntry) -> Argument[AbstractFunctionSpace]:
 
 @final
 class Function(AbstractExpression):
-    value_fields = ()
-    is_terminal = True
     identifier = "uflx.Function"
+    is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    labels = ("label",)
+    value_fields = index_fields = binding_fields = scope = commuting = ()
     space: AbstractFunctionSpace
     label: str | tuple[Construction, ...]
-    labels = ("label",)
 
     @property
     @cached
@@ -81,11 +83,16 @@ class Function(AbstractExpression):
 
 @final
 class Form(BindingExpression[Function]):
-    value_fields = ("expression",)
     identifier = "uflx.Form"
+    is_terminal = False
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = ("expression",)
+    binding_fields = ("arguments",)
+    scope = ("expression", "arguments")
+    index_fields = labels = commuting = ()
     expression: AbstractExpression
     arguments: tuple[FormEntry, ...]
-    binding_fields = ("arguments",)
 
     @property
     @cached
@@ -130,8 +137,12 @@ class Form(BindingExpression[Function]):
 
 @final
 class Apply(AbstractExpression):
-    value_fields = ("form", "arguments")
     identifier = "uflx.Apply"
+    is_terminal = False
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = ("form", "arguments")
+    index_fields = labels = binding_fields = scope = commuting = ()
     form: AbstractExpression
     arguments: tuple[Argument[AbstractExpression], ...]
 

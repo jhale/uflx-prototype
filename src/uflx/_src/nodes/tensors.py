@@ -29,8 +29,11 @@ class BroadcastTo(AbstractExpression):
     """Repeat a value along leading and singleton axes."""
 
     identifier = "uflx.BroadcastTo"
+    is_terminal = False
     is_pointwise = True
+    requires_matching_domains = False
     value_fields = ("value",)
+    index_fields = labels = binding_fields = scope = commuting = ()
 
     value: AbstractExpression
     _value_shape: tuple[int | AbstractExtent, ...]
@@ -79,10 +82,12 @@ class BroadcastTo(AbstractExpression):
 
 @final
 class Tensor(AbstractExpression):
-    requires_matching_domains = True
-    is_pointwise = True
-    value_fields = ("entries",)
     identifier = "uflx.Tensor"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = True
+    value_fields = ("entries",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     entries: tuple[AbstractExpression, ...]
 
     @property
@@ -127,10 +132,13 @@ class Tensor(AbstractExpression):
 class Indexed(AbstractExpression):
     """A scalar component selected by a nonempty tuple of indices."""
 
-    index_fields = ("indices",)
-    is_pointwise = True
-    value_fields = ("expression",)
     identifier = "uflx.Indexed"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = False
+    value_fields = ("expression",)
+    index_fields = ("indices",)
+    labels = binding_fields = scope = commuting = ()
     expression: AbstractExpression
     indices: tuple[int | Index | GatheredIndex, ...]
 
@@ -176,12 +184,16 @@ class Indexed(AbstractExpression):
 
 @final
 class ComponentTensor(BindingExpression[Index]):
-    is_pointwise = True
-    value_fields = ("expression",)
     identifier = "uflx.ComponentTensor"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = False
+    value_fields = ("expression",)
+    binding_fields = ("indices",)
+    scope = ("expression", "indices")
+    index_fields = labels = commuting = ()
     expression: AbstractExpression
     indices: tuple[Index, ...]
-    binding_fields = ("indices",)
 
     @property
     @cached
@@ -216,12 +228,16 @@ class ComponentTensor(BindingExpression[Index]):
 
 @final
 class IndexSum(BindingExpression[Index]):
-    is_pointwise = True
-    value_fields = ("expression",)
     identifier = "uflx.IndexSum"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = False
+    value_fields = ("expression",)
+    binding_fields = ("indices",)
+    scope = ("expression", "indices")
+    index_fields = labels = commuting = ()
     expression: AbstractExpression
     indices: tuple[Index, ...]
-    binding_fields = ("indices",)
 
     @property
     @cached
@@ -255,9 +271,12 @@ class IndexSum(BindingExpression[Index]):
 
 @final
 class Inverse(AbstractExpression):
-    is_pointwise = True
-    value_fields = ("matrix",)
     identifier = "uflx.Inverse"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = False
+    value_fields = ("matrix",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     matrix: AbstractExpression
 
     @property
@@ -292,9 +311,12 @@ class Inverse(AbstractExpression):
 
 @final
 class Determinant(AbstractExpression):
-    is_pointwise = True
-    value_fields = ("matrix",)
     identifier = "uflx.Determinant"
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = False
+    value_fields = ("matrix",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     matrix: AbstractExpression
 
     @property

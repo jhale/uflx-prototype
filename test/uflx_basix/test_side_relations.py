@@ -36,6 +36,7 @@ def configuration():
 def test_topology_requires_only_reference_cells():
     class Cells(AbstractTopology):
         identifier = "test.only_cells"
+        value_fields = index_fields = labels = binding_fields = scope = ()
         cell_types = (BasixCell(basix.CellType.triangle.value),)
 
     T = Cells()

@@ -99,6 +99,7 @@ class AbstractOperation(Base, ABC):
 @final
 class _JVPAction(AbstractOperation):
     identifier = "uflx.extensions.JVPAction"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     primal: AbstractOperation
 
     @override
@@ -121,6 +122,7 @@ class Pullback(Base):
     """Binding for a callable taking the primal values followed by the output seed."""
 
     identifier = "uflx.extensions.Pullback"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     primal: AbstractOperation
 
     def __getitem__(self, operand: int) -> PullbackComponent:
@@ -132,6 +134,7 @@ class PullbackComponent(AbstractOperation):
     """Symbolic selection of one input cotangent from a pullback."""
 
     identifier = "uflx.extensions.PullbackComponent"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     pullback: Pullback
     operand: int
 
@@ -155,6 +158,7 @@ class PullbackComponent(AbstractOperation):
 @final
 class _NamedOperation(AbstractOperation):
     identifier = "uflx.extensions.NamedOperation"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     name: str
     arity: int
 
@@ -200,7 +204,11 @@ def operation(name: str, arity: int, output_type: _OutputRule) -> AbstractOperat
 @final
 class ExternalOperator(AbstractExpression):
     identifier = "uflx.extensions.ExternalOperator"
+    is_terminal = False
+    is_pointwise = False
+    requires_matching_domains = False
     value_fields = ("operands",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     operation: AbstractOperation
     operands: tuple[AbstractExpression, ...]
 

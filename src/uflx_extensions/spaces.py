@@ -16,6 +16,7 @@ class RealScalarSpace(AbstractFunctionSpace):
     """Space of domain-independent real scalars."""
 
     identifier = "uflx_basix.RealScalarSpace"
+    value_fields = index_fields = labels = binding_fields = scope = ()
 
     @property
     def domain(self) -> None:

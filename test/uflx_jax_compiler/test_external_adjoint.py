@@ -44,6 +44,7 @@ def vector_type(operands):
 
 class Response(AbstractOperation):
     identifier = "test.ResponseVJP"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     output_type = staticmethod(vector_type)
 
 

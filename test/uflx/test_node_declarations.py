@@ -72,7 +72,7 @@ def test_core_node_declarations_agree():
     for path in Path(nodes.__file__).parent.glob("*.py"):
         assert not (errors := declaration_errors(path.read_text())), (path.name, errors)
     for cls in vars(nodes).values():
-        if isinstance(cls, type) and issubclass(cls, nodes.Base):
+        if isinstance(cls, type) and issubclass(cls, nodes.Base) and "identifier" in vars(cls):
             assert set(cls.binding_fields) <= set(cls.scope) <= set(cls.argument_names), cls
 
 

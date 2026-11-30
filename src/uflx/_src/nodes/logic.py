@@ -27,9 +27,11 @@ if TYPE_CHECKING:
 @final
 class LessThan(AbstractExpression):
     identifier = "uflx.LessThan"
+    is_terminal = False
     is_pointwise = True
-    value_fields = ("first", "second")
     requires_matching_domains = True
+    value_fields = ("first", "second")
+    index_fields = labels = binding_fields = scope = commuting = ()
     first: AbstractExpression
     second: AbstractExpression
 
@@ -70,9 +72,11 @@ class LessThan(AbstractExpression):
 @final
 class Conditional(AbstractExpression):
     identifier = "uflx.Conditional"
+    is_terminal = False
     is_pointwise = True
-    value_fields = ("predicate", "true_value", "false_value")
     requires_matching_domains = True
+    value_fields = ("predicate", "true_value", "false_value")
+    index_fields = labels = binding_fields = scope = commuting = ()
     predicate: AbstractExpression
     true_value: AbstractExpression
     false_value: AbstractExpression

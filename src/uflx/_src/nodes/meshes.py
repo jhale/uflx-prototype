@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 @final
 class Mesh(AbstractDomain):
     identifier = "uflx.Mesh"
+    value_fields = index_fields = labels = binding_fields = scope = ()
 
     coordinate_function: AbstractExpression
     _ambient_domain: AbstractCoordinateDomain
@@ -80,6 +81,7 @@ class Mesh(AbstractDomain):
 @final
 class CellMap(Base):
     identifier = "uflx.CellMap"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     parent: AbstractTopology | Mesh
     cell_slot: int
     free_indices: ClassVar[tuple[()]] = ()
@@ -114,6 +116,7 @@ class CellMap(Base):
 @final
 class SideMap(Base):
     identifier = "uflx.SideMap"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     parent: Mesh | AbstractTopology
     source: Mesh | AbstractTopology
     entries: tuple[tuple[int, DomainMap], ...]
@@ -163,6 +166,7 @@ class SideMap(Base):
 @final
 class TransformationLaw(Base):
     identifier = "uflx.TransformationLaw"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     # The transformation law of a tensor density: a variance for each of the last axes, the
     # others unchanged, and a weight.
     variances: tuple[Variance, ...]
@@ -181,6 +185,7 @@ class MappedSpace(AbstractFunctionSpace):
     """The image of a topology space under a mesh's cell transformations."""
 
     identifier = "uflx.MappedSpace"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     reference_space: AbstractFunctionSpace
     mesh: Mesh
     law: TransformationLaw
@@ -223,8 +228,12 @@ class ReferenceValue(AbstractExpression):
     """Reference components of a physical field in a specified mapped representation."""
 
     identifier = "uflx.ReferenceValue"
+    is_terminal = False
+    is_pointwise = False
+    requires_matching_domains = False
     value_fields = ("expression",)
     commuting = ("expression",)
+    index_fields = labels = binding_fields = scope = ()
     expression: AbstractExpression
     space: MappedSpace
 
@@ -258,8 +267,12 @@ class ReferenceValue(AbstractExpression):
 
 @final
 class PushForward(AbstractExpression):
-    value_fields = ("expression",)
     identifier = "uflx.PushForward"
+    is_terminal = False
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = ("expression",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     # The field on a mesh of a function on its topology, carried by a transformation law.
     expression: AbstractExpression
     mesh: Mesh
@@ -300,9 +313,11 @@ class PushForward(AbstractExpression):
 
 @final
 class Conormal(AbstractExpression):
-    value_fields = ()
-    is_terminal = True
     identifier = "uflx.Conormal"
+    is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
     side_map: SideMap
     reference_conormals: tuple[AbstractExpression, ...]
 

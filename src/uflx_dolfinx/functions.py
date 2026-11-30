@@ -34,6 +34,7 @@ from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array
 
 class _MeshIdentity(Base):
     identifier = "uflx_dolfinx.MeshIdentity"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     native_id: int
 
 
@@ -68,6 +69,7 @@ class _ReferenceSpace(BasixSpace):
     """Reference element with the identity of its live DOLFINx function space."""
 
     identifier = "uflx_dolfinx.ReferenceSpace"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     native_id: int
 
     @property
@@ -111,7 +113,6 @@ class _TerminalMeta(type(AbstractExpression)):
 
 
 class _Terminal(AbstractExpression, metaclass=_TerminalMeta):
-    is_terminal = True
     symbol: AbstractExpression
 
     if TYPE_CHECKING:
@@ -144,6 +145,10 @@ class Function(_Terminal):
     """A live DOLFINx field usable as a UFLx expression."""
 
     identifier = "uflx_dolfinx.Function"
+    is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
 
     symbol: SymbolicFunction
 
@@ -184,6 +189,10 @@ class Constant(_Terminal):
     """A real DOLFINx constant with mutable value storage."""
 
     identifier = "uflx_dolfinx.Constant"
+    is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
 
     symbol: RuntimeArray
 

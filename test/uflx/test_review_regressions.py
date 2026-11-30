@@ -26,7 +26,11 @@ from .spaces import space
 
 class ExternalOperation(AbstractExpression):
     identifier = "library.ExternalOperation"
+    is_terminal = False
+    is_pointwise = False
+    requires_matching_domains = False
     value_fields = ("operand",)
+    index_fields = labels = binding_fields = scope = commuting = ()
     operand: AbstractExpression
     value_shape = ()
     free_indices = ()
@@ -39,6 +43,9 @@ class LibraryTerminal(AbstractExpression):
     # Even a core-like identifier has no bearing on terminal status.
     identifier = "uflx.library.Terminal"
     is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
     label: str
     value_shape = ()
     free_indices = ()
@@ -57,6 +64,11 @@ def test_unknown_library_operation_is_not_a_terminal():
 def test_pullback_of_library_operation_respects_its_pointwise_declaration():
     class FieldOperation(ExternalOperation):
         identifier = "library.FieldOperation"
+        is_terminal = False
+        is_pointwise = False
+        requires_matching_domains = False
+        value_fields = ("operand",)
+        index_fields = labels = binding_fields = scope = commuting = ()
 
         @property
         def domain(self):
@@ -64,7 +76,11 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
 
     class PointwiseOperation(FieldOperation):
         identifier = "library.PointwiseOperation"
+        is_terminal = False
         is_pointwise = True
+        requires_matching_domains = False
+        value_fields = ("operand",)
+        index_fields = labels = binding_fields = scope = commuting = ()
 
     line = EuclideanSpace(1)
     u = function(space("scalar field", line, scalar_type="real"), "u")
@@ -110,6 +126,7 @@ def test_construction_dependencies_and_value_operands_are_distinct():
 def test_validation_does_not_dispatch_on_class_name():
     class Index(Base):
         identifier = "library.Index"
+        value_fields = index_fields = labels = binding_fields = scope = ()
         value: int
 
     assert Index(3).value == 3

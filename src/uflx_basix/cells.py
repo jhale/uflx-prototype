@@ -20,6 +20,7 @@ class BasixCell(AbstractReferenceCell):
     """A UFLx reference cell with Basix geometry and vertex numbering."""
 
     identifier = "toy.BasixCell"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     cell_type_value: int
 
     @property
@@ -44,6 +45,7 @@ class BasixTopology(AbstractTopology):
     """An ordered collection of local cells with Basix reference geometry."""
 
     identifier = "uflx_basix.BasixTopology"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     _cell_types: tuple[BasixCell, ...]
 
     @property

@@ -20,6 +20,7 @@ from uflx.nodes import (
 @final
 class IndexTable(AbstractIndexTable):
     identifier = "toy.IndexTable"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     # The toy knows the values, which the specification leaves to a library.
     values: tuple
     _extent: int
@@ -40,14 +41,18 @@ class IndexTable(AbstractIndexTable):
 @final
 class RuntimeExtent(AbstractExtent):
     identifier = "toy.RuntimeExtent"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     # The extent of the cut cell example, known only at assembly.
     label: str
 
 
 @final
 class RuntimeArray(AbstractExpression):
-    is_terminal = True
     identifier = "toy.RuntimeArray"
+    is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
     # A kernel input of the cut cell example, such as quadrature data.
     label: str
     _value_shape: tuple
@@ -64,6 +69,7 @@ class RuntimeArray(AbstractExpression):
 @final
 class StaticTopology(AbstractTopology):
     identifier = "toy.StaticTopology"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     # Vertex labels are library connectivity, not core side or orientation data.
     _cell_types: tuple
     cells: tuple
@@ -76,6 +82,7 @@ class StaticTopology(AbstractTopology):
 @final
 class TabulatedTopology(AbstractTopology):
     identifier = "toy.TabulatedTopology"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     label: str
     _cell_types: tuple
 

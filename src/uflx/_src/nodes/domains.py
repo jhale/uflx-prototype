@@ -44,6 +44,7 @@ class AbstractCoordinateDomain(AbstractDomain, ABC):
 @final
 class EuclideanSpace(AbstractCoordinateDomain):
     identifier = "uflx.EuclideanSpace"
+    value_fields = index_fields = labels = binding_fields = scope = ()
 
     _dimension: int
 

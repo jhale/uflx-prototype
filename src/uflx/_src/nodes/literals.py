@@ -23,9 +23,11 @@ if TYPE_CHECKING:
 
 @final
 class Boolean(AbstractExpression):
-    value_fields = ()
-    is_terminal = True
     identifier = "uflx.Boolean"
+    is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
     value: bool
 
     @override
@@ -61,9 +63,11 @@ class Boolean(AbstractExpression):
 
 @final
 class Integer(AbstractExpression):
-    value_fields = ()
-    is_terminal = True
     identifier = "uflx.Integer"
+    is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
     value: int
 
     @override
@@ -99,9 +103,11 @@ class Integer(AbstractExpression):
 
 @final
 class Float(AbstractExpression):
-    value_fields = ()
-    is_terminal = True
     identifier = "uflx.Float"
+    is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
     value: float
 
     @override
@@ -139,9 +145,11 @@ class Float(AbstractExpression):
 
 @final
 class Complex(AbstractExpression):
-    value_fields = ()
-    is_terminal = True
     identifier = "uflx.Complex"
+    is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
     real: Integer | Float
     imag: Integer | Float
 
@@ -173,9 +181,11 @@ class Complex(AbstractExpression):
 
 @final
 class Zero(AbstractExpression):
-    value_fields = ()
-    is_terminal = True
     identifier = "uflx.Zero"
+    is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
     # The fields are the static type.
 
     _value_shape: tuple[int | AbstractExtent, ...]

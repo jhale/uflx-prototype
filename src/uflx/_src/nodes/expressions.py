@@ -27,8 +27,21 @@ if TYPE_CHECKING:
 
 
 class AbstractExpression(Base, ABC):
+    is_terminal: ClassVar[bool]
+    # Whether the result depends only on the operands' values at the current point.
+    is_pointwise: ClassVar[bool]
+    requires_matching_domains: ClassVar[bool]
     # Additional linear operands declared by extensions; core rules live in rules/.
-    commuting: ClassVar[tuple[str, ...]] = ()
+    commuting: ClassVar[tuple[str, ...]]
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        # A node declares its own identifier when it becomes constructible.
+        if "identifier" in vars(cls):
+            cls._require_field_lists("commuting")
+            for name in ("is_terminal", "is_pointwise", "requires_matching_domains"):
+                if type(vars(cls).get(name)) is not bool:
+                    raise TypeError(f"{cls.__name__} must declare {name} as True or False")
 
     def __post_init__(self) -> None:
         from .structure import common_operand_domain, expression_operands
@@ -43,10 +56,6 @@ class AbstractExpression(Base, ABC):
             raise ValueError("Boolean expressions cannot take arguments")
         if self.requires_matching_domains:
             _ = common_operand_domain(self)
-
-    # Whether the result depends only on the operands' values at the current point.
-    is_pointwise: ClassVar[bool] = False
-    requires_matching_domains: ClassVar[bool] = False
 
     # Every concrete class states its static type, so the abstract class has no defaults.
     @property
@@ -139,11 +148,6 @@ _Name = TypeVar("_Name", bound="Function | Index", default="Function | Index")
 
 class BindingExpression(AbstractExpression, Generic[_Name], ABC):
     """Bind the declared functions or indices in the expression body."""
-
-    def __init_subclass__(cls, **kwargs: object) -> None:
-        super().__init_subclass__(**kwargs)
-        if "binding_fields" in vars(cls) and "scope" not in vars(cls):
-            cls.scope = ("expression", *cls.binding_fields)
 
     def binding_entries(self) -> tuple[BindingEntry, ...]:
         """Outer declarations in order, preserving grouped form entries."""

@@ -88,6 +88,31 @@ def concrete_classes():
     ]
 
 
+EXPRESSION_DECLARATIONS = {
+    "is_terminal": False,
+    "is_pointwise": False,
+    "requires_matching_domains": False,
+    "value_fields": (),
+    "index_fields": (),
+    "labels": (),
+    "binding_fields": (),
+    "scope": (),
+    "commuting": (),
+}
+
+
+@pytest.mark.parametrize("name", EXPRESSION_DECLARATIONS)
+def test_concrete_expressions_must_declare_each_behaviour(name):
+    intermediate = type("Intermediate", (AbstractExpression,), EXPRESSION_DECLARATIONS.copy())
+    declarations = {**EXPRESSION_DECLARATIONS, "identifier": "test.NewExpression"}
+    del declarations[name]
+    with pytest.raises(TypeError, match=name):
+        type("NewExpression", (intermediate,), declarations)
+    declarations[name] = 1
+    with pytest.raises(TypeError, match=name):
+        type("NewExpression", (intermediate,), declarations)
+
+
 def test_every_concrete_class_is_final():
     for cls in concrete_classes():
         assert getattr(cls, "__final__", False), cls.__name__

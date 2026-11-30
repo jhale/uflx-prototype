@@ -132,6 +132,7 @@ def core_examples():
 
     class Cell(nodes.AbstractReferenceCell):
         identifier = "test.OperandCell"
+        value_fields = index_fields = labels = binding_fields = scope = ()
         _dimension: int
 
         @property

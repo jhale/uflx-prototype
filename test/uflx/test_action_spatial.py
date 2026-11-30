@@ -22,6 +22,7 @@ class OperatorSpace(AbstractFunctionSpace):
     """A library-supplied operator with field-valued output and specified slots."""
 
     identifier = "test.OperatorSpace"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     _domain: AbstractDomain
     _argument_spaces: tuple
     value_shape = ()

@@ -20,6 +20,7 @@ class IndexArray(AbstractIndexTable):
     """A symbolic input supplied as an integer array of the declared shape."""
 
     identifier = "uflx_extensions.IndexArray"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     label: str
     _shape: tuple[Extent, ...]
 
@@ -51,6 +52,7 @@ class IndexTable(IndexArray):
     """An index array whose entries all target axes of the declared extent."""
 
     identifier = "uflx_extensions.IndexTable"
+    value_fields = index_fields = labels = binding_fields = scope = ()
     _extent: Extent
 
     @property
