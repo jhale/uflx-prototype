@@ -30,35 +30,35 @@ from .nodes import (
 )
 
 
-def add(first: AbstractExpression, second: AbstractExpression) -> AbstractExpression:
+def add(first: AbstractExpression, second: AbstractExpression) -> Sum:
     return Sum(first, second)
 
 
-def multiply(first: AbstractExpression, second: AbstractExpression) -> AbstractExpression:
+def multiply(first: AbstractExpression, second: AbstractExpression) -> Product:
     return Product(first, second)
 
 
-def divide(numerator: AbstractExpression, denominator: AbstractExpression) -> AbstractExpression:
+def divide(numerator: AbstractExpression, denominator: AbstractExpression) -> Division:
     return Division(numerator, denominator)
 
 
-def negate(operand: AbstractExpression) -> AbstractExpression:
+def negate(operand: AbstractExpression) -> Product:
     return multiply(Integer(-1), operand)
 
 
-def subtract(first: AbstractExpression, second: AbstractExpression) -> AbstractExpression:
+def subtract(first: AbstractExpression, second: AbstractExpression) -> Sum:
     return add(first, negate(second))
 
 
-def power(base: AbstractExpression, exponent: AbstractExpression) -> AbstractExpression:
+def power(base: AbstractExpression, exponent: AbstractExpression) -> Power:
     return Power(base, exponent)
 
 
-def absolute(operand: AbstractExpression) -> AbstractExpression:
+def absolute(operand: AbstractExpression) -> Absolute:
     return Absolute(operand)
 
 
-def conjugate(operand: AbstractExpression) -> AbstractExpression:
+def conjugate(operand: AbstractExpression) -> Conjugate:
     return Conjugate(operand)
 
 
@@ -79,11 +79,11 @@ def imaginary_part(operand: AbstractExpression) -> AbstractExpression:
     return _entrywise("uflx.imaginary_part", ImaginaryPart, operand)
 
 
-def square_root(operand: AbstractExpression) -> AbstractExpression:
+def square_root(operand: AbstractExpression) -> SquareRoot:
     return SquareRoot(operand)
 
 
-def logarithm(operand: AbstractExpression) -> AbstractExpression:
+def logarithm(operand: AbstractExpression) -> Logarithm:
     return Logarithm(operand)
 
 

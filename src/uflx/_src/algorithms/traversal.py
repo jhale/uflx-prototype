@@ -16,6 +16,7 @@ from ..nodes.structure import value_operands
 from ..typing import Argument
 from ..typing.nodes import Construction
 
+_Expression = TypeVar("_Expression", bound=AbstractExpression)
 _P = ParamSpec("_P")
 _R = TypeVar("_R")
 _K = TypeVar("_K", bound=Hashable)
@@ -178,11 +179,11 @@ def everywhere(e: AbstractExpression, holds: Callable[[AbstractExpression], bool
 
 
 def map_values(
-    e: AbstractExpression,
+    e: _Expression,
     fn: Callable[[AbstractExpression], AbstractExpression],
     names: Sequence[str] | None = None,
-) -> AbstractExpression:
+) -> _Expression:
     """Map fn over the immediate value operands, including those in tuple-valued fields."""
     fields = e.value_fields if names is None else names
     mapped = map_fields(e, lambda child: fn(cast("AbstractExpression", child)), fields)
-    return cast("AbstractExpression", mapped)
+    return cast("_Expression", mapped)

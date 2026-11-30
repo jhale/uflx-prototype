@@ -12,11 +12,10 @@ from .nodes import Complex, Float, Integer, Zero
 from .typing.nodes import ArgumentSpaces
 
 if TYPE_CHECKING:
-    from .nodes.expressions import AbstractExpression
     from .nodes.indices import AbstractExtent, Index
 
 
-def num(value: int | float | complex) -> AbstractExpression:
+def num(value: int | float | complex) -> Integer | Float | Complex:
     # A convenience for the interpreter examples; expression factories never convert numbers.
     if isinstance(value, complex):
         return Complex(Float(value.real), Float(value.imag))

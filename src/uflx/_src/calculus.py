@@ -36,15 +36,15 @@ def coordinate(domain: AbstractDomain) -> Coordinate:
     return Coordinate(domain)
 
 
-def gradient(expression: AbstractExpression, domain: AbstractDomain) -> AbstractExpression:
+def gradient(expression: AbstractExpression, domain: AbstractDomain) -> Gradient:
     return Gradient(expression, domain)
 
 
-def divergence(expression: AbstractExpression, domain: AbstractDomain) -> AbstractExpression:
+def divergence(expression: AbstractExpression, domain: AbstractDomain) -> Divergence:
     return Divergence(expression, domain)
 
 
-def curl(expression: AbstractExpression, domain: AbstractDomain) -> AbstractExpression:
+def curl(expression: AbstractExpression, domain: AbstractDomain) -> Curl:
     return Curl(expression, domain)
 
 
@@ -104,9 +104,7 @@ def linearize(residual: Form, wrt: Function) -> Form:
     return form(apply(derivative, (test,)), (direction, test))
 
 
-def integral(
-    expression: AbstractExpression, integration_domain: AbstractDomain
-) -> AbstractExpression:
+def integral(expression: AbstractExpression, integration_domain: AbstractDomain) -> Integral:
     return Integral(expression, integration_domain)
 
 

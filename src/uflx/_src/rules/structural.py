@@ -8,12 +8,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 from ..algorithms.names import derived_index, derived_indices
 from ..algorithms.substitution import freshen
 from ..algorithms.traversal import map_values
 from ..nodes import (
+    AbstractExpression,
     BroadcastTo,
     ComponentTensor,
     Coordinate,
@@ -31,20 +32,21 @@ from .coordinates import chained, piola_law
 
 if TYPE_CHECKING:
     from ..nodes.domains import AbstractDomain
-    from ..nodes.expressions import AbstractExpression
     from ..nodes.indices import Index
 
 
+_Expression = TypeVar("_Expression", bound=AbstractExpression)
+
+
 def commute(
-    f: AbstractExpression,
+    f: _Expression,
     transform: Callable[[AbstractExpression], AbstractExpression],
     fields: tuple[str, ...],
     avoid: Sequence[Construction],
     independent: Callable[[AbstractExpression], bool],
     at: Callable[[AbstractExpression], AbstractExpression] = lambda e: e,
-) -> AbstractExpression:
+) -> _Expression:
     """Move an operation through selected operands, keeping other values fixed."""
-    from ..nodes import AbstractExpression
     from ..nodes.structure import nodes_in
 
     unchanged = tuple(name for name in f.value_fields if name not in fields)
@@ -81,7 +83,7 @@ def retain_gradient(
     f: AbstractExpression,
     P: AbstractDomain,
     partial: Callable[[AbstractExpression, AbstractDomain, Index], AbstractExpression],
-) -> AbstractExpression:
+) -> ComponentTensor:
     """ST08. Reconstruct the gradient from component derivatives."""
     j = derived_index("uflx.apply_gradients", f, P, "j")
     axes = derived_indices("uflx.apply_gradients", (f, P), len(f.value_shape))

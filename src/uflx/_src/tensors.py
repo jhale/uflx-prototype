@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from itertools import combinations
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 from .algorithms.names import derived_indices
 from .arithmetic import multiply
@@ -28,6 +28,9 @@ from .nodes.scalar_types import numerical_type
 
 if TYPE_CHECKING:
     from .nodes.indices import AbstractExtent, GatheredIndex, Index
+
+
+_Expression = TypeVar("_Expression", bound=AbstractExpression)
 
 
 def broadcast_to(
@@ -61,7 +64,7 @@ def index_sum(expression: AbstractExpression, indices: tuple[Index, ...]) -> Abs
     return _empty_indices(expression) if indices == () else IndexSum(expression, indices)
 
 
-def inverse(matrix: AbstractExpression) -> AbstractExpression:
+def inverse(matrix: AbstractExpression) -> Inverse:
     return Inverse(matrix)
 
 
@@ -86,7 +89,7 @@ def permutation_tensor(n: int) -> AbstractExpression:
     return entries(())
 
 
-def transpose(matrix: AbstractExpression) -> AbstractExpression:
+def transpose(matrix: AbstractExpression) -> ComponentTensor:
     _ = numerical_type(matrix.scalar_type)
     k, l = derived_indices("uflx.transpose", (matrix,), 2)
     return ComponentTensor(Indexed(matrix, (k, l)), (l, k))
@@ -113,7 +116,7 @@ def component(
     return Indexed(expression, entries)
 
 
-def determinant(matrix: AbstractExpression) -> AbstractExpression:
+def determinant(matrix: AbstractExpression) -> Determinant:
     return Determinant(matrix)
 
 
@@ -123,7 +126,7 @@ def _sign(p: tuple[int, ...]) -> int:
     return -1 if inversions % 2 == 1 else 1
 
 
-def _empty_indices(expression: AbstractExpression) -> AbstractExpression:
+def _empty_indices(expression: _Expression) -> _Expression:
     if expression.value_shape != ():
         raise ValueError("empty indices require a scalar")
     return expression

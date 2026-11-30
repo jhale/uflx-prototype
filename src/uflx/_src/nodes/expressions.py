@@ -19,6 +19,7 @@ from .scalar_types import ScalarType
 
 if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces, BindingEntry, IndexEntry
+    from .arithmetic import Absolute, Division, Power, Product, Sum
     from .domains import AbstractDomain
     from .forms import Function
     from .indices import AbstractExtent, Index
@@ -69,35 +70,35 @@ class AbstractExpression(Base, ABC):
     def scalar_type(self) -> ExpressionScalarType: ...
 
     # The free functions import the nodes, so each overload imports its free function locally.
-    def __add__(self, other: object) -> AbstractExpression:
+    def __add__(self, other: object) -> Sum:
         from ..arithmetic import add
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
         return add(self, other)
 
-    def __sub__(self, other: object) -> AbstractExpression:
+    def __sub__(self, other: object) -> Sum:
         from ..arithmetic import subtract
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
         return subtract(self, other)
 
-    def __mul__(self, other: object) -> AbstractExpression:
+    def __mul__(self, other: object) -> Product:
         from ..arithmetic import multiply
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
         return multiply(self, other)
 
-    def __truediv__(self, other: object) -> AbstractExpression:
+    def __truediv__(self, other: object) -> Division:
         from ..arithmetic import divide
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
         return divide(self, other)
 
-    def __pow__(self, other: object) -> AbstractExpression:
+    def __pow__(self, other: object) -> Power:
         from ..arithmetic import power
 
         if not isinstance(other, AbstractExpression):
@@ -111,12 +112,12 @@ class AbstractExpression(Base, ABC):
             return NotImplemented
         return matrix_product(self, other)
 
-    def __neg__(self) -> AbstractExpression:
+    def __neg__(self) -> Product:
         from ..arithmetic import negate
 
         return negate(self)
 
-    def __abs__(self) -> AbstractExpression:
+    def __abs__(self) -> Absolute:
         from ..arithmetic import absolute
 
         return absolute(self)

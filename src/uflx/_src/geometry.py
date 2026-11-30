@@ -23,7 +23,7 @@ def euclidean_space(dimension: int) -> EuclideanSpace:
     return EuclideanSpace(dimension)
 
 
-def jacobian(map: DomainMap | CellMap) -> AbstractExpression:
+def jacobian(map: DomainMap | CellMap) -> Gradient:
     source, _ = geometric_map(map)
     return Gradient(map.parameterisation, source)
 

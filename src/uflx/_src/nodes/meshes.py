@@ -25,7 +25,7 @@ from .topology import AbstractTopology
 if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces
     from .indices import AbstractExtent
-    from .maps import DomainMap
+    from .maps import DomainMap, PullBack
 
 
 @final
@@ -94,7 +94,7 @@ class CellMap(Base):
 
     @property
     @cached
-    def parameterisation(self) -> AbstractExpression:
+    def parameterisation(self) -> PullBack:
         from .maps import PullBack
 
         if not isinstance(self.parent, Mesh):
