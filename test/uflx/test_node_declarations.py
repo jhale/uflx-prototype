@@ -76,6 +76,31 @@ def test_core_node_declarations_agree():
             assert set(cls.binding_fields) <= set(cls.scope) <= set(cls.argument_names), cls
 
 
+def test_shipped_class_identifiers_are_qualified_and_unique():
+    # Inspect source so the core suite also covers adapters with optional dependencies.
+    src = Path(__file__).resolve().parents[2] / "src"
+    owners = {}
+    for path in sorted(src.rglob("*.py")):
+        for cls in ast.walk(ast.parse(path.read_text())):
+            if not isinstance(cls, ast.ClassDef):
+                continue
+            for stmt in cls.body:
+                if not isinstance(stmt, (ast.Assign, ast.AnnAssign)) or stmt.value is None:
+                    continue
+                targets = stmt.targets if isinstance(stmt, ast.Assign) else (stmt.target,)
+                if not any(isinstance(t, ast.Name) and t.id == "identifier" for t in targets):
+                    continue
+                owner = f"{path.relative_to(src)}:{cls.name}"
+                identifier = ast.literal_eval(stmt.value)
+                assert isinstance(identifier, str), owner
+                parts = identifier.split(".")
+                assert len(parts) >= 2 and all(part.isidentifier() for part in parts), owner
+                assert identifier not in owners, (identifier, owners.get(identifier), owner)
+                owners[identifier] = owner
+                if path.relative_to(src).parts[0] == "uflx":
+                    assert identifier == f"uflx.{cls.name}", owner
+
+
 def test_dataclasses_supply_constructors_and_patterns():
     for cls in vars(nodes).values():
         if not isinstance(cls, type) or "identifier" not in vars(cls):

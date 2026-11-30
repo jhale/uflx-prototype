@@ -42,6 +42,30 @@ CORE_EXPRESSIONS = {
 }
 
 
+def test_core_pointwise_classes_match_pb06():
+    assert {cls for cls in CORE_EXPRESSIONS if cls.is_pointwise} == {
+        nodes.Sum,
+        nodes.Product,
+        nodes.Division,
+        nodes.Power,
+        nodes.LessThan,
+        nodes.Conditional,
+        nodes.Absolute,
+        nodes.Conjugate,
+        nodes.RealPart,
+        nodes.ImaginaryPart,
+        nodes.SquareRoot,
+        nodes.Logarithm,
+        nodes.Inverse,
+        nodes.Determinant,
+        nodes.Tensor,
+        nodes.BroadcastTo,
+        nodes.Indexed,
+        nodes.ComponentTensor,
+        nodes.IndexSum,
+    }
+
+
 @pytest.mark.parametrize("cls", sorted(CORE_EXPRESSIONS, key=lambda cls: cls.__name__))
 def test_core_binding_declarations_and_scope(cls):
     assert (cls.binding_fields, cls.scope) == BINDERS.get(cls, ((), ()))

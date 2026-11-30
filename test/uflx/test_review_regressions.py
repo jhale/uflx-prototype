@@ -11,12 +11,16 @@ import pytest
 
 from uflx._src.nodes import AbstractExpression, Base
 from uflx._src.nodes.structure import expression_operands, operands
+from uflx.algorithms import occurs_in_values, substitute_values
+from uflx.arithmetic import logarithm
 from uflx.calculus import coordinate
 from uflx.forms import function
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Complex, EuclideanSpace, Integer, ScalarType
 from uflx.passes import expand_pull_backs, lower
+from uflx.tensors import gathered_index, index, tensor
 
+from .library import index_table
 from .spaces import space
 
 
@@ -70,6 +74,26 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
     )
     with pytest.raises(TypeError, match="no pull-back rule"):
         expand_pull_backs(pull_back(FieldOperation(u), mapping))
+
+
+def test_substitution_visits_free_index_inside_gather():
+    i = index("i")
+    table = index_table((1, 0), 2)
+    vector = tensor((Integer(4), Integer(8)))
+    expr = vector[gathered_index(table, (i,))]
+
+    assert occurs_in_values(i, expr)
+    selected = substitute_values(expr, {i: 0})
+    assert selected is vector[gathered_index(table, (0,))]
+    assert not occurs_in_values(i, selected)
+
+
+def test_pullback_of_logarithm_on_a_coordinate_domain():
+    line = EuclideanSpace(1)
+    u = function(space("scalar field", line, scalar_type="real"), "u")
+    mapping = domain_map(line, coordinate(line) * Integer(2), line)
+
+    assert expand_pull_backs(pull_back(logarithm(u), mapping)) is logarithm(pull_back(u, mapping))
 
 
 def test_construction_dependencies_and_value_operands_are_distinct():
