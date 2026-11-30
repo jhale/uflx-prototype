@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           check-latest: true
-      - name: Install LLVM 23 tools for EmitC
+      - name: Install LLVM 23 tools for EmitC and OpenBLAS for Basix
         run: |
           curl -fsSLo /tmp/llvm.asc https://apt.llvm.org/llvm-snapshot.gpg.key
           sudo install -m 644 /tmp/llvm.asc /etc/apt/keyrings/llvm.asc
@@ -31,7 +31,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/llvm-sources"
           cp /etc/apt/sources.list.d/{ubuntu.sources,llvm-23.list} "$RUNNER_TEMP/llvm-sources/"
           sudo apt-get -o Dir::Etc::sourceparts="$RUNNER_TEMP/llvm-sources" update
-          sudo apt-get install -y --no-install-recommends mlir-23-tools clang-format-23
+          sudo apt-get install -y --no-install-recommends mlir-23-tools clang-format-23 libopenblas-dev
           echo /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
       - run: python -m pip install -e '.[test]'
       - run: python -m pytest -n 2
