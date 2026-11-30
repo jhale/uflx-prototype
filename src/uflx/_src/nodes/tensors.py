@@ -230,7 +230,7 @@ class IndexSum(BindingExpression[Index]):
 
     @property
     @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+    def value_shape(self) -> tuple[()]:
         return ()
 
     @property
@@ -272,7 +272,7 @@ class Inverse(AbstractExpression):
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
@@ -299,7 +299,7 @@ class Determinant(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+    def value_shape(self) -> tuple[()]:
         return ()
 
     @property
@@ -309,7 +309,7 @@ class Determinant(AbstractExpression):
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property

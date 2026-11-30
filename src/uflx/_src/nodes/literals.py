@@ -18,9 +18,7 @@ from .scalar_types import ScalarType
 
 if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces
-    from .domains import AbstractDomain
     from .indices import AbstractExtent, Index
-    from .topology import AbstractTopology
 
 
 @final
@@ -37,17 +35,17 @@ class Boolean(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+    def value_shape(self) -> tuple[()]:
         return ()
 
     @property
     @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
+    def free_indices(self) -> tuple[()]:
         return ()
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
@@ -57,7 +55,7 @@ class Boolean(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> None:
         return None
 
 
@@ -75,17 +73,17 @@ class Integer(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+    def value_shape(self) -> tuple[()]:
         return ()
 
     @property
     @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
+    def free_indices(self) -> tuple[()]:
         return ()
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
@@ -95,7 +93,7 @@ class Integer(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> None:
         return None
 
 
@@ -115,17 +113,17 @@ class Float(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+    def value_shape(self) -> tuple[()]:
         return ()
 
     @property
     @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
+    def free_indices(self) -> tuple[()]:
         return ()
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
@@ -135,7 +133,7 @@ class Float(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> None:
         return None
 
 
@@ -149,17 +147,17 @@ class Complex(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+    def value_shape(self) -> tuple[()]:
         return ()
 
     @property
     @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
+    def free_indices(self) -> tuple[()]:
         return ()
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
@@ -169,7 +167,7 @@ class Complex(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> None:
         return None
 
 

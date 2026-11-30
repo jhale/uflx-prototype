@@ -156,7 +156,7 @@ class Power(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+    def value_shape(self) -> tuple[()]:
         return ()
 
     @property
@@ -166,7 +166,7 @@ class Power(AbstractExpression):
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
@@ -233,7 +233,7 @@ class RealPart(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+    def value_shape(self) -> tuple[()]:
         return ()
 
     @property
@@ -243,7 +243,7 @@ class RealPart(AbstractExpression):
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
@@ -270,7 +270,7 @@ class ImaginaryPart(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+    def value_shape(self) -> tuple[()]:
         return ()
 
     @property
@@ -280,7 +280,7 @@ class ImaginaryPart(AbstractExpression):
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
@@ -307,7 +307,7 @@ class Absolute(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+    def value_shape(self) -> tuple[()]:
         return ()
 
     @property
@@ -317,7 +317,7 @@ class Absolute(AbstractExpression):
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
@@ -344,7 +344,7 @@ class SquareRoot(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+    def value_shape(self) -> tuple[()]:
         return ()
 
     @property
@@ -354,7 +354,7 @@ class SquareRoot(AbstractExpression):
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
@@ -381,7 +381,7 @@ class Logarithm(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+    def value_shape(self) -> tuple[()]:
         return ()
 
     @property
@@ -391,7 +391,7 @@ class Logarithm(AbstractExpression):
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property

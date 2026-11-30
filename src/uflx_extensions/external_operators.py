@@ -244,7 +244,7 @@ def _tangent(
     expression: AbstractExpression,
     at: Callable[[AbstractExpression], AbstractExpression],
     derivative: Callable[[AbstractExpression], AbstractExpression],
-) -> AbstractExpression | None:
+) -> ExternalOperator | None:
     if isinstance(expression, ExternalOperator):
         points = tuple(map(at, expression.operands))
         directions = tuple(map(derivative, expression.operands))

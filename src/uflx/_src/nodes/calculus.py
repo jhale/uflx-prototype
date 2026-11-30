@@ -102,12 +102,12 @@ class Coordinate(AbstractExpression):
 
     @property
     @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
+    def free_indices(self) -> tuple[()]:
         return ()
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @override
@@ -255,7 +255,7 @@ class Integral(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> None:
         return None
 
     @property

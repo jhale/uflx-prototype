@@ -70,42 +70,42 @@ class AbstractExpression(Base, ABC):
     def scalar_type(self) -> ExpressionScalarType: ...
 
     # The free functions import the nodes, so each overload imports its free function locally.
-    def __add__(self, other: object) -> Sum:
+    def __add__(self, other: AbstractExpression) -> Sum:
         from ..arithmetic import add
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
         return add(self, other)
 
-    def __sub__(self, other: object) -> Sum:
+    def __sub__(self, other: AbstractExpression) -> Sum:
         from ..arithmetic import subtract
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
         return subtract(self, other)
 
-    def __mul__(self, other: object) -> Product:
+    def __mul__(self, other: AbstractExpression) -> Product:
         from ..arithmetic import multiply
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
         return multiply(self, other)
 
-    def __truediv__(self, other: object) -> Division:
+    def __truediv__(self, other: AbstractExpression) -> Division:
         from ..arithmetic import divide
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
         return divide(self, other)
 
-    def __pow__(self, other: object) -> Power:
+    def __pow__(self, other: AbstractExpression) -> Power:
         from ..arithmetic import power
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
         return power(self, other)
 
-    def __matmul__(self, other: object) -> AbstractExpression:
+    def __matmul__(self, other: AbstractExpression) -> AbstractExpression:
         from ..tensors import matrix_product
 
         if not isinstance(other, AbstractExpression):

@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 
 _T = TypeVar("_T", bound=Base)
 _K = TypeVar("_K", bound=Base)
+_Replacement = TypeVar("_Replacement", bound=Construction)
 _Entry = TypeVar("_Entry", bound="BindingEntry")
 _IndexBinder = TypeVar("_IndexBinder", ComponentTensor, IndexSum)
 _Match = tuple[Base, frozenset[Base]]
@@ -342,16 +343,26 @@ def _substitute(
     return resolve((root, frozenset(mapping), ()), visit, done)
 
 
-def replace(e: Base, mapping: dict[Base, Construction]) -> Construction:
+def replace(e: Base, mapping: Mapping[_K, Construction]) -> Construction:
     """Substitute simultaneously through construction dependencies, respecting binding."""
     return substitute(e, mapping)
 
 
+@overload
 def substitute_values(
-    node: AbstractExpression, mapping: Mapping[_K, Construction]
-) -> AbstractExpression:
+    node: AbstractExpression, mapping: Mapping[Index, Construction]
+) -> AbstractExpression: ...
+
+
+@overload
+def substitute_values(
+    node: AbstractExpression, mapping: Mapping[_K, _Replacement]
+) -> AbstractExpression | _Replacement: ...
+
+
+def substitute_values(node: AbstractExpression, mapping: Mapping[_K, Construction]) -> Construction:
     """Substitute through expression values, preserving binding, geometry and identity metadata."""
-    return cast("AbstractExpression", _substitute(node, mapping, dependencies=False))
+    return _substitute(node, mapping, dependencies=False)
 
 
 def _renamed_label(

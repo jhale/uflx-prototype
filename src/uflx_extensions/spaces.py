@@ -6,7 +6,7 @@
 
 """Domain-independent spaces for symbolic values."""
 
-from typing import final
+from typing import Literal, final
 
 from uflx.nodes import AbstractFunctionSpace, ScalarType
 
@@ -16,10 +16,22 @@ class RealScalarSpace(AbstractFunctionSpace):
     """Space of domain-independent real scalars."""
 
     identifier = "uflx_basix.RealScalarSpace"
-    domain = None
-    value_shape = ()
-    argument_spaces = ()
-    scalar_type = ScalarType.real
+
+    @property
+    def domain(self) -> None:
+        return None
+
+    @property
+    def value_shape(self) -> tuple[()]:
+        return ()
+
+    @property
+    def argument_spaces(self) -> tuple[()]:
+        return ()
+
+    @property
+    def scalar_type(self) -> Literal["real"]:
+        return ScalarType.real
 
 
 def real_scalar_space() -> RealScalarSpace:

@@ -75,7 +75,7 @@ class Function(AbstractExpression):
 
     @property
     @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
+    def free_indices(self) -> tuple[()]:
         return ()
 
 
@@ -142,7 +142,7 @@ class Apply(AbstractExpression):
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
