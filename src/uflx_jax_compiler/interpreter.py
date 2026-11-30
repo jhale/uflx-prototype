@@ -26,7 +26,7 @@ from uflx.nodes import (
 )
 
 from ._basis_tables import BasisTable, basis_tables, fixed_basis_tables
-from ._context import Sample
+from ._context import ReferenceEvaluator, Sample
 from ._external import Pointwise as Pointwise
 from ._finite_elements import local_basis
 from ._reference import reference_tensor_kernel
@@ -139,7 +139,9 @@ def trace(expression: AbstractExpression, *inputs):
     return kernel
 
 
-def _kernel(expression, inputs, *, reference=None, shared_jacobians=frozenset()):
+def _kernel(
+    expression, inputs, *, reference: ReferenceEvaluator | None = None, shared_jacobians=frozenset()
+):
     # Runtime extents are structural types. Bind them from array shapes while
     # tracing, so array lengths do not become additional scalar JIT arguments.
     shaped_inputs = [

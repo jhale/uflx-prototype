@@ -5,8 +5,11 @@
 # SPDX-License-Identifier:    MIT
 """Array inputs for finite-element evaluations at known reference quadrature points."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from math import comb
+from typing import TYPE_CHECKING
 
 import jax.numpy as jnp
 import numpy as np
@@ -18,17 +21,22 @@ from uflx.tensors import indexed
 from . import _finite_elements as elements
 from ._tensors import is_statically_empty_sum
 
+if TYPE_CHECKING:
+    from basix.finite_element import FiniteElement
+
+    from uflx_basix._elements import BuiltinElement, CustomElement
+
 
 @dataclass(frozen=True)
 class BasisTable:
     """A Basix tabulation for an explicit points operand or an integral with a runtime rule."""
 
     point_source: nodes.AbstractExpression
-    _element_data: nodes.Base
+    _element_data: BuiltinElement | CustomElement
     order: int
 
     @property
-    def element(self):
+    def element(self) -> FiniteElement:
         return self._element_data.native
 
 

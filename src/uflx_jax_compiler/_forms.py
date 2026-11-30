@@ -5,12 +5,19 @@
 # SPDX-License-Identifier:    MIT
 """Lexical form slots, supplied fields and simultaneous directional derivatives."""
 
+from typing import TypeAlias
+
 import jax.numpy as jnp
+from jax.typing import ArrayLike
 
 from uflx.nodes import AbstractExpression, Conjugate
+from uflx.typing import Argument
 
 from . import _finite_elements as elements
-from ._context import BoundExpression, as_argument
+from ._context import BoundExpression, OperandSignature, ReadValue, Sample, as_argument
+
+_Signature: TypeAlias = OperandSignature | tuple["_Signature", ...]
+_Supplied: TypeAlias = ArrayLike | BoundExpression | tuple["_Supplied", ...]
 
 
 def conjugated(value):
@@ -53,11 +60,16 @@ def function_value(node, bindings, site, arguments, read):
     return jnp.asarray(value) if isinstance(value, (tuple, list)) else value
 
 
-def supplied(operand, signature, site, value):
-    if isinstance(operand, tuple):
+def supplied(
+    operand: Argument[AbstractExpression], signature: _Signature, site: Sample, value: ReadValue
+) -> _Supplied:
+    if isinstance(operand, tuple) and isinstance(signature, tuple):
         return tuple(supplied(m, s, site, value) for m, s in zip(operand, signature, strict=True))
 
-    def read(at, slots):
+    if isinstance(operand, tuple) or isinstance(signature, tuple):
+        raise TypeError("operand and signature must have matching tuple structures")
+
+    def read(at: Sample, slots: tuple[object, ...]) -> ArrayLike:
         result = value(operand, slots, at=at)
         return jnp.asarray(result, dtype=complex) if signature.scalar_type == "complex" else result
 

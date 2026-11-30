@@ -5,11 +5,27 @@
 # SPDX-License-Identifier:    MIT
 """Sampling locations and the boundary between interpreted operands and callbacks."""
 
-from collections.abc import Callable
-from dataclasses import dataclass, field, replace
-from types import ModuleType
+from __future__ import annotations
 
-from uflx.nodes import AbstractExpression, AbstractFunctionSpace, AbstractTopology, Mesh
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
+from typing import Protocol
+
+from jax import Array
+from jax.typing import ArrayLike
+
+from uflx.nodes import (
+    AbstractDomain,
+    AbstractExpression,
+    AbstractReferenceCell,
+    AbstractTopology,
+    DirectionalDerivative,
+    Function,
+    Mesh,
+    SideMap,
+    TransformationLaw,
+)
+from uflx.typing import ArgumentSpaces, ExpressionScalarType
 
 
 def lookup(bindings, node, label=None):
@@ -33,11 +49,11 @@ class Sample:
     points: dict
     cells: dict
     tabulations: dict = field(default_factory=dict)
-    reference: ModuleType | None = None
+    reference: ReferenceEvaluator | None = None
     shared_jacobians: frozenset[AbstractExpression] = frozenset()
     runtime_table_elements: frozenset = frozenset()
 
-    def require_reference(self, operation):
+    def require_reference(self, operation: str) -> ReferenceEvaluator:
         if self.reference is None:
             raise ValueError(f"{operation} requires lowering before tracing")
         return self.reference
@@ -74,17 +90,96 @@ class Sample:
         return 0
 
 
+class OperandSignature(Protocol):
+    """Properties needed to supply an expression or a function-space slot."""
+
+    @property
+    def domain(self) -> AbstractDomain | AbstractTopology | None: ...
+
+    @property
+    def argument_spaces(self) -> ArgumentSpaces: ...
+
+    @property
+    def scalar_type(self) -> ExpressionScalarType: ...
+
+
 @dataclass(frozen=True)
 class BoundExpression:
     """An operand with its lexical bindings captured in read(site, slots)."""
 
-    signature: AbstractExpression | AbstractFunctionSpace
-    read: Callable
+    signature: OperandSignature
+    read: Callable[[Sample, tuple[object, ...]], ArrayLike]
     needs_eager_samples: bool = True
     is_basis_field: bool = False
 
 
-def as_argument(value, site):
+class ReadValue(Protocol):
+    """Read an expression with optional form slots, sample and binding overrides."""
+
+    def __call__(
+        self,
+        expr: AbstractExpression,
+        slots: tuple[object, ...] = (),
+        /,
+        *,
+        at: Sample = ...,
+        bind: Mapping[Function, BoundExpression] | None = None,
+    ) -> ArrayLike: ...
+
+
+class ReferenceEvaluator(Protocol):
+    """Numerical rules used when tracing expressions before symbolic lowering."""
+
+    def directional(
+        self, node: DirectionalDerivative, arguments: tuple[object, ...], read: ReadValue, /
+    ) -> Array: ...
+
+    def reference_point(
+        self, chart: Callable[[Array], Array], point: Array, dim: int, /
+    ) -> Array: ...
+
+    def gradient(
+        self,
+        x: AbstractExpression,
+        domain: AbstractDomain,
+        arguments: tuple[object, ...],
+        site: Sample,
+        read: ReadValue,
+        point: Array,
+        /,
+    ) -> Array: ...
+
+    def push_forward(
+        self,
+        field: Callable[[Sample], ArrayLike],
+        mesh: Mesh,
+        law: TransformationLaw,
+        site: Sample,
+        read: ReadValue,
+        /,
+    ) -> Array: ...
+
+    def conormal(
+        self,
+        side: SideMap,
+        conormals: tuple[AbstractExpression, ...],
+        site: Sample,
+        read: ReadValue,
+        /,
+    ) -> Array: ...
+
+    def integrate_mesh(
+        self,
+        domain: Mesh,
+        integrand: Callable[[Sample], ArrayLike],
+        site: Sample,
+        read: ReadValue,
+        on_reference_cell: Callable[[AbstractReferenceCell, Callable[[Sample], ArrayLike]], Array],
+        /,
+    ) -> ArrayLike: ...
+
+
+def as_argument(value: object, site: Sample) -> object:
     """Expose an interpreted operand to a numerical function at this site."""
     if isinstance(value, tuple):
         return tuple(as_argument(item, site) for item in value)
