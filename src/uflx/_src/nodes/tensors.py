@@ -125,6 +125,8 @@ class Tensor(AbstractExpression):
 
 @final
 class Indexed(AbstractExpression):
+    """A scalar component selected by a nonempty tuple of indices."""
+
     index_fields = ("indices",)
     is_pointwise = True
     value_fields = ("expression",)
@@ -143,7 +145,7 @@ class Indexed(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+    def value_shape(self) -> tuple[()]:
         return ()
 
     @property

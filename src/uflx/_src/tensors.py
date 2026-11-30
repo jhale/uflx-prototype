@@ -43,9 +43,12 @@ def tensor(entries: tuple[AbstractExpression, ...]) -> Tensor:
 def indexed(
     expression: AbstractExpression, indices: tuple[int | Index | GatheredIndex, ...]
 ) -> AbstractExpression:
-    if indices == () and expression.value_shape != ():
-        raise IndexError("full indexing must cover every axis")
-    return _empty_indices(expression) if indices == () else Indexed(expression, indices)
+    """Select a scalar using one entry per axis. Empty indices select the scalar itself."""
+    if indices == ():
+        if expression.value_shape != ():
+            raise IndexError("full indexing must cover every axis")
+        return expression
+    return Indexed(expression, indices)
 
 
 def component_tensor(
