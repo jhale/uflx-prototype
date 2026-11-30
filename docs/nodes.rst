@@ -37,14 +37,9 @@ Core nodes
 Basix nodes
 -----------
 
-.. autoclass:: uflx_basix.cells.BasixCell
-   :members:
-
-.. autoclass:: uflx_basix.cells.BasixTopology
-   :members:
-
-.. autoclass:: uflx_basix.spaces.BasixSpace
-   :members:
+The Python API documents :class:`~uflx_basix.cells.BasixCell`,
+:class:`~uflx_basix.cells.BasixTopology`, and
+:class:`~uflx_basix.spaces.BasixSpace`.
 
 .. autoclass:: uflx_basix.basis.BasixBasis
    :members:
