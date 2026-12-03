@@ -21,7 +21,7 @@ from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space, pull_back, side_domain, side_map
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
-from uflx_basix.facets import reference_inclusion
+from uflx_basix.facets import subentity
 from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_array
@@ -42,16 +42,16 @@ cell = cell_mesh[0]
 # %%
 local_facet = runtime_array("entity_local_index", shape=(1,), dtype=np.int32)
 permutation = runtime_array("quadrature_permutation", shape=(1,), dtype=np.uint8)
-inclusion = reference_inclusion(
-    cell.reference_cell, dimension=1, local_entity=local_facet[0], permutation=permutation[0]
+facet_on_cell = subentity(
+    cell, dimension=1, local_entity=local_facet[0], permutation=permutation[0]
 )
+_, inclusion = facet_on_cell
 reference_facet_cell = inclusion.parameter_domain
-side_entry = (cell, inclusion)
 
 # The facet mesh inherits its coordinates from the selected parent cell.
-facet_mesh = side_domain(create_topology(reference_facet_cell), side_entry)
+facet_mesh = side_domain(create_topology(reference_facet_cell), facet_on_cell)
 # The side map selects the parent cell from which to read a field.
-facet_to_parent = side_map(facet_mesh, side_entry)
+facet_to_parent = side_map(facet_mesh, facet_on_cell)
 
 V = function_space(cell_mesh, basix.create_element(P, triangle, 1, discontinuous=True))
 M = function_space(

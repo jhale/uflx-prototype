@@ -12,10 +12,11 @@ import numpy as np
 
 from uflx.calculus import coordinate
 from uflx.geometry import domain_map
-from uflx.nodes import AbstractExpression, DomainMap, GatheredIndex
+from uflx.nodes import AbstractExpression, CellMap, DomainMap, GatheredIndex
 
 from ._literals import table
-from .cells import BasixCell, cell
+from .cells import BasixCell
+from .cells import cell as reference_cell
 
 
 def _vertex_orders(cell_type, entity_type, num_vertices):
@@ -30,19 +31,24 @@ def _vertex_orders(cell_type, entity_type, num_vertices):
     return orders
 
 
-def reference_inclusion(
-    K: BasixCell,
+def subentity(
+    cell: CellMap,
     dimension: int,
     local_entity: int | GatheredIndex | AbstractExpression,
     permutation: int | GatheredIndex | AbstractExpression = 0,
-) -> DomainMap:
-    """Return the oriented map from a reference subentity into K.
+) -> tuple[CellMap, DomainMap]:
+    """Select an oriented subentity and return its parent cell and reference inclusion.
 
     The parameter domain is the reference cell of the selected entity in
     Basix local numbering. Dimension 0 selects a vertex and dimension 1
     selects an edge. Permutation 0 uses the canonical vertex order. A runtime entity
     index requires all entities of the chosen dimension to have the same type.
     """
+    if not isinstance(cell, CellMap):
+        raise TypeError("expected a cell handle")
+    K = cell.reference_cell
+    if not isinstance(K, BasixCell):
+        raise TypeError("expected a cell with Basix reference geometry")
     dimension = index(dimension)
     if not 0 <= dimension < K.dimension:
         raise ValueError("expected a proper subentity dimension")
@@ -61,7 +67,7 @@ def reference_inclusion(
         entities = [entities[local_entity]]
         local_entity = 0
 
-    F = cell(entity_type)
+    F = reference_cell(entity_type)
     orders = _vertex_orders(K.cell_type, entity_type, len(entities[0]))
     if not isinstance(permutation, (AbstractExpression, GatheredIndex)):
         permutation = index(permutation)
@@ -78,7 +84,7 @@ def reference_inclusion(
     for d in range(dimension):
         tangents = points[:, :, d + 1] - origins
         chart = chart + table(tangents)[local_entity, permutation] * coordinate(F)[d]
-    return domain_map(F, chart, K)
+    return cell, domain_map(F, chart, K)
 
 
 def reference_facet_normal(K: BasixCell, local_facet: int | GatheredIndex | AbstractExpression):

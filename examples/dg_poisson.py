@@ -37,7 +37,7 @@ from uflx.forms import form, function
 from uflx.geometry import conormal, create_mesh, euclidean_space, pull_back, side_domain, side_map
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
-from uflx_basix.facets import reference_facet_normal, reference_inclusion
+from uflx_basix.facets import reference_facet_normal, subentity
 from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_array
@@ -124,21 +124,35 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     u = function(V, "u")
     v = function(V, "v")
 
+    # Select the shared facet using each cell's local numbering and orientation.
     plus_cell, minus_cell = mesh[0], mesh[1]
-    into_plus = reference_inclusion(
-        plus_cell.reference_cell, mesh.dimension - 1, local_facets[0], permutations[0]
+    facet_on_plus = subentity(
+        plus_cell,
+        dimension=mesh.dimension - 1,
+        local_entity=local_facets[0],
+        permutation=permutations[0],
     )
-    into_minus = reference_inclusion(
-        minus_cell.reference_cell, mesh.dimension - 1, local_facets[1], permutations[1]
+    facet_on_minus = subentity(
+        minus_cell,
+        dimension=mesh.dimension - 1,
+        local_entity=local_facets[1],
+        permutation=permutations[1],
     )
+
+    # Use the plus cell for the facet geometry.
+    _, into_plus = facet_on_plus
     facet_topology = create_topology(into_plus.parameter_domain)
-    plus_entry = (plus_cell, into_plus)
-    minus_entry = (minus_cell, into_minus)
-    facet = side_domain(facet_topology, plus_entry)
-    plus = side_map(facet, plus_entry)
-    minus = side_map(facet, minus_entry)
-    n_p = conormal(plus, reference_facet_normal(plus_cell.reference_cell, local_facets[0]))
-    n_m = conormal(minus, reference_facet_normal(minus_cell.reference_cell, local_facets[1]))
+    facet = side_domain(facet_topology, facet_on_plus)
+
+    # Read both traces on that facet.
+    plus = side_map(facet, facet_on_plus)
+    minus = side_map(facet, facet_on_minus)
+
+    # Map each cell's outward reference normal to the physical facet.
+    ref_n_p = reference_facet_normal(plus_cell.reference_cell, local_facets[0])
+    ref_n_m = reference_facet_normal(minus_cell.reference_cell, local_facets[1])
+    n_p = conormal(plus, ref_n_p)
+    n_m = conormal(minus, ref_n_m)
 
     # Symmetric interior penalty form on the shared physical facet
     jump_u = pull_back(u, plus) * n_p + pull_back(u, minus) * n_m

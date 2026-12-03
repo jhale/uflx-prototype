@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 
 import uflx_jax_compiler
-from uflx_basix.cells import cell
-from uflx_basix.facets import reference_facet_normal, reference_inclusion
+from uflx_basix.cells import cell, create_topology
+from uflx_basix.facets import reference_facet_normal, subentity
 from uflx_extensions.runtime_arrays import runtime_array
 
 
@@ -30,9 +30,12 @@ from uflx_extensions.runtime_arrays import runtime_array
     ],
 )
 def test_reference_facet_maps_vertices_in_ufcx_order(cell_type, facet, code, order):
-    K = cell(cell_type)
-    inclusion = reference_inclusion(K, K.dimension - 1, facet, code)
-    normal = reference_facet_normal(K, facet)
+    parent_cell = create_topology(cell_type)[0]
+    selected_cell, inclusion = subentity(
+        parent_cell, parent_cell.reference_cell.dimension - 1, facet, code
+    )
+    assert selected_cell is parent_cell
+    normal = reference_facet_normal(cell(cell_type), facet)
     F = inclusion.parameter_domain
     points = basix.cell.geometry(F.cell_type)
     mapped = jax.vmap(uflx_jax_compiler.trace(inclusion.parameterisation, F))(points)
@@ -48,9 +51,9 @@ def test_facet_and_permutation_can_be_supplied_at_runtime():
     triangle = basix.CellType.triangle
     facets = runtime_array("facets", shape=(2,), dtype=np.int32)
     permutations = runtime_array("permutations", shape=(2,), dtype=np.uint8)
-    K = cell(triangle)
-    inclusion = reference_inclusion(K, 1, facets[1], permutations[1])
-    normal = reference_facet_normal(K, facets[1])
+    parent_cell = create_topology(triangle)[0]
+    _, inclusion = subentity(parent_cell, 1, facets[1], permutations[1])
+    normal = reference_facet_normal(cell(triangle), facets[1])
     assert inclusion.free_indices == normal.free_indices == ()
     chart = jax.jit(
         uflx_jax_compiler.trace(
@@ -96,19 +99,19 @@ def test_one_facet_array_indexes_cells_with_different_numbers_of_facets():
 @pytest.mark.parametrize("dimension", [0, 1])
 def test_tetrahedron_subentity_inclusion(dimension):
     tetrahedron = basix.CellType.tetrahedron
-    K = cell(tetrahedron)
+    parent_cell = create_topology(tetrahedron)[0]
     entities = basix.cell.topology(tetrahedron)[dimension]
     vertices = basix.cell.geometry(tetrahedron)
     entity_local_index = runtime_array("entity_local_index", (1,), dtype=np.int32)
     permutation = runtime_array("quadrature_permutation", (1,), dtype=np.uint8)
-    inclusion = reference_inclusion(K, dimension, entity_local_index[0], permutation[0])
+    _, inclusion = subentity(parent_cell, dimension, entity_local_index[0], permutation[0])
     domain = inclusion.parameter_domain
     points = basix.cell.geometry(domain.cell_type)
     runtime = uflx_jax_compiler.trace(
         inclusion.parameterisation, domain, entity_local_index, permutation
     )
     for i, entity in enumerate(entities):
-        fixed = reference_inclusion(K, dimension, i)
+        _, fixed = subentity(parent_cell, dimension, i)
         expected = vertices[entity]
         chart = uflx_jax_compiler.trace(fixed.parameterisation, domain)
         np.testing.assert_allclose(jax.vmap(chart)(points), expected)
