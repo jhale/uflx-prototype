@@ -48,6 +48,7 @@ triangle = basix.CellType.triangle
 quadrilateral = basix.CellType.quadrilateral
 interval = basix.CellType.interval
 patch_topology = create_topology(triangle, triangle, quadrilateral)
+facet_topology = create_topology(interval)
 
 # Coordinate and field elements assigned to each cell
 
@@ -140,8 +141,6 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     )
 
     # Use the plus cell for the facet geometry.
-    _, into_plus = facet_on_plus
-    facet_topology = create_topology(into_plus.parameter_domain)
     facet = side_domain(facet_topology, facet_on_plus)
 
     # Read both traces on that facet.
