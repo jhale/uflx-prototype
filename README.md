@@ -109,6 +109,8 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   and facet kernels for a mesh with differing cell types and geometric maps.
 - [A scalar unknown on the mesh skeleton](examples/skeleton.py) couples a P1
   triangle field to an independent P1 field on an assembler-selected edge.
+- [Diffusion at a Y-junction](examples/branching.py) couples three interval
+  traces to one point unknown and checks conservation of outward flux.
 - [Surface H(curl) mass matrix](examples/surface_hcurl.py) assembles Nédélec
   edge degrees of freedom across a fold in three dimensions.
 - [PDE-constrained optimisation](examples/pde_constrained.py) differentiates a

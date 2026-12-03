@@ -19,5 +19,6 @@ Each example can be run from the repository root, for example with
    /examples/mixed_poisson
    /examples/dg_poisson
    /examples/skeleton
+   /examples/branching
    /examples/pde_constrained
    /examples/duran_liberman
