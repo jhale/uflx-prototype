@@ -4,10 +4,16 @@ import jax
 import numpy as np
 import pytest
 
+from uflx.arithmetic import num
 from uflx.calculus import integral
 from uflx.nodes import EuclideanSpace
 from uflx.tensors import index, index_sum
-from uflx_extensions.precision import Convert, apply_precision, convert_precision
+from uflx_extensions.precision import (
+    Convert,
+    apply_precision,
+    at_precision,
+    convert_format,
+)
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 from uflx_jax_compiler import trace
 
@@ -22,8 +28,8 @@ def test_product_and_accumulation_round_independently():
     y = np.array([1 - 2**-13, 1], dtype=np.float32)
     wide_sum = {s: {"accumulator_dtype": np.float64}}
     wide_product = {a[i] * b[i]: {"compute_dtype": np.float64}}
-    wide = convert_precision(product, np.float64)
-    assert convert_precision(wide, np.dtype("float64")) is wide
+    wide = convert_format(product, np.float64)
+    assert convert_format(wide, np.dtype("float64")) is wide
     assert apply_precision(s, wide_sum) is index_sum(wide, (i,))
     for properties, dtype, expected in (
         ({}, np.float32, 1),
@@ -41,6 +47,38 @@ def test_product_and_accumulation_round_independently():
 
     with pytest.raises(TypeError, match="requires dtype float32"):
         kernel(x.astype(np.float64), y)
+
+
+def test_at_precision_evaluates_nested_arithmetic_before_rounding():
+    a, b = (runtime_array(name, (), dtype=np.float32) for name in "ab")
+    x, y = np.float32(1 + 2**-13), np.float32(1 - 2**-13)
+    p = a * b
+    for expr, expected in (
+        (convert_format(p, np.float64), 1.0),
+        (at_precision(p, np.float64), 1 - 2**-26),
+        (at_precision(p - num(1), np.float64), -(2**-26)),
+        (at_precision(at_precision(p, np.float32) - num(1), np.float64), 0.0),
+    ):
+        kernel = trace(expr, a, b)
+        for evaluate in (kernel, jax.jit(kernel)):
+            result = evaluate(x, y)
+            assert result.dtype == np.float64
+            assert result == expected
+
+
+def test_at_precision_applies_to_the_square_and_the_index_sum():
+    a = runtime_array("a", (2,), dtype=np.float32)
+    i = index("i")
+    s = index_sum(a[i] ** num(2), (i,))
+    kernel = jax.jit(trace(at_precision(s, np.float64), a))
+    data = np.array([1 + 2**-13, 2**-13], dtype=np.float32)
+    assert kernel(data) == sum(data.astype(np.float64) ** 2)
+
+
+def test_at_precision_rejects_an_unlowered_integral():
+    a = runtime_array("a", (), dtype=np.float32)
+    with pytest.raises(TypeError, match="Integral"):
+        at_precision(integral(a, EuclideanSpace(1)), np.float64)
 
 
 @pytest.mark.parametrize("extent", [0, runtime_extent("n")])

@@ -128,7 +128,7 @@ Extensions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. automodule:: uflx_extensions.precision
-   :members: apply_precision, convert_precision, Convert
+   :members: at_precision, convert_format, Convert
 
 ``uflx_extensions.complex_differentiation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
