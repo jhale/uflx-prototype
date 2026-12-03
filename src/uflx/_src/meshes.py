@@ -67,9 +67,16 @@ def side_map(
     return SideMap(parent, source, tuple((cell.cell_slot, A) for cell, A in entries))
 
 
-def side_domain(parent: Mesh, source: AbstractTopology, *entries: tuple[int, DomainMap]) -> Mesh:
+def side_domain(
+    parent: Mesh, source: AbstractTopology, *entries: tuple[CellMap, DomainMap]
+) -> Mesh:
+    """Build the side mesh from inclusions into cells of the given parent mesh."""
+    relation = side_map(source, *entries)
+    if relation.parent != parent:
+        raise ValueError("side-domain cell handles must belong to the parent mesh")
+    coordinate_map = SideMap(parent.topology, source, relation.entries)
     return create_mesh(
-        PullBack(parent.coordinate_function, SideMap(parent.topology, source, entries)),
+        PullBack(parent.coordinate_function, coordinate_map),
         parent.ambient_domain,
     )
 

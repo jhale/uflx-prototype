@@ -29,7 +29,7 @@ def configuration():
     A0 = reference_subentity(K, 1, 0)  # vertices (1, 2)
     A1 = reference_subentity(K, 1, 1)  # vertices (0, 2)
     D, geometry = vertex_mesh(T, ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)))
-    E = side_domain(D, S, (0, A0))
+    E = side_domain(D, S, (D[0], A0))
     return K, F, T, S, D, E, A0, A1, geometry
 
 
@@ -96,3 +96,13 @@ def test_side_factory_uses_cell_handles_and_requires_a_common_parent():
         side_map(E, (0, A0))
     with pytest.raises(ValueError, match="at least one"):
         side_map(E)
+
+
+def test_side_domain_requires_handles_from_the_parent_mesh():
+    _, _, T, S, D, _, A0, _, _ = configuration()
+    other = create_mesh(num(2) * D.coordinate_function, D.ambient_domain)
+    for wrong_cell in (T[0], other[0]):
+        with pytest.raises(ValueError, match="parent mesh"):
+            side_domain(D, S, (wrong_cell, A0))
+    with pytest.raises(TypeError, match="CellMap handles"):
+        side_domain(D, S, (0, A0))

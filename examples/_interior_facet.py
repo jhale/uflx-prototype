@@ -22,7 +22,7 @@ def interior_facet(mesh, local_facets, permutations):
     )
 
     facet_topology = create_topology(into_plus.parameter_domain.cell_type)
-    facet = side_domain(mesh, facet_topology, (0, into_plus))
+    facet = side_domain(mesh, facet_topology, (plus_cell, into_plus))
     plus = side_map(facet, (plus_cell, into_plus))
     minus = side_map(facet, (minus_cell, into_minus))
     return facet, plus, minus, conormal(plus, ref_normal)
