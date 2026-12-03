@@ -94,8 +94,8 @@ def push_forward(field, mesh, law, site, value):
 
 
 def conormal(side, conormals, site, value):
-    slot, parent_slot, inclusion, ref, target = side_reference(side, site, value)
-    J = jax.jacfwd(chart_of(side.parent[parent_slot], site, value))(target)
+    slot, parent_cell, inclusion, ref, target = side_reference(side, site, value)
+    J = jax.jacfwd(chart_of(parent_cell, site, value))(target)
     site = site.at({inclusion.parameter_domain: ref})
     normal = jnp.real(value(conormals[slot], at=site))
     vector = _tensors.inverse(J).T @ normal

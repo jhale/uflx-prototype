@@ -34,7 +34,7 @@ def side_reference(side, site, value):
         point = reference.reference_point(chart, point, source.dimension)
     at = site.at({inclusion.parameter_domain: point})
     target = jnp.real(value(inclusion.parameterisation, at=at))
-    return slot, parent_cell.cell_slot, inclusion, point, target
+    return slot, parent_cell, inclusion, point, target
 
 
 def quadrature_sum(

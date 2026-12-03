@@ -14,11 +14,11 @@ from ._geometry import chart_of, side_reference
 
 def pullback_site(mapping, site, value):
     if isinstance(mapping, SideMap):
-        _, slot, _, _, point = side_reference(mapping, site, value)
-        parent = mapping.parent
+        _, cell, _, _, point = side_reference(mapping, site, value)
+        parent = cell.parent
         if isinstance(parent, Mesh):
-            point = chart_of(parent[slot], site, value)(point)
-        return site.at({parent: point}, cells={parent: slot})
+            point = chart_of(cell, site, value)(point)
+        return site.at({parent: point}, cells={parent: cell.cell_slot})
     if isinstance(mapping, CellMap):
         parent = mapping.parent
         if isinstance(parent, AbstractTopology):

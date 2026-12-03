@@ -23,7 +23,7 @@ def test_side_map_resolves_both_parent_slots_without_indices():
     for side, slot, expected in (("+", 0, (0.6, 0.4)), ("-", 1, (0.0, 0.4))):
         A, _ = side_data(S, 0, side)
         sm = side_map(S, (T[slot], A))
-        assert sm.construction_arguments == (T, S, ((slot, A),))
+        assert sm.construction_arguments == (S, ((T[slot], A),))
         assert sm.free_indices == ()
         assert A.parameter_domain is F and A.ambient_domain is K and A.free_indices == ()
         mapped = pull_back(f, sm)
