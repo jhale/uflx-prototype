@@ -12,7 +12,7 @@ import pytest
 
 import uflx_jax_compiler
 from uflx_basix.cells import cell
-from uflx_basix.facets import reference_facet, reference_subentity
+from uflx_basix.facets import reference_facet, reference_inclusion
 from uflx_extensions.index_tables import index_table
 
 
@@ -93,14 +93,14 @@ def test_tetrahedron_subentity_inclusion(dimension):
     vertices = basix.cell.geometry(tetrahedron)
     entity_local_index = index_table("entity_local_index", (1,))
     permutation = index_table("quadrature_permutation", (1,))
-    inclusion = reference_subentity(K, dimension, entity_local_index[0], permutation[0])
+    inclusion = reference_inclusion(K, dimension, entity_local_index[0], permutation[0])
     domain = inclusion.parameter_domain
     points = basix.cell.geometry(domain.cell_type)
     runtime = uflx_jax_compiler.trace(
         inclusion.parameterisation, domain, entity_local_index, permutation
     )
     for i, entity in enumerate(entities):
-        fixed = reference_subentity(K, dimension, i)
+        fixed = reference_inclusion(K, dimension, i)
         expected = vertices[entity]
         chart = uflx_jax_compiler.trace(fixed.parameterisation, domain)
         np.testing.assert_allclose(jax.vmap(chart)(points), expected)

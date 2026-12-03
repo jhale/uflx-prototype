@@ -30,16 +30,17 @@ def _vertex_orders(cell_type, entity_type, num_vertices):
     return orders
 
 
-def reference_subentity(
+def reference_inclusion(
     K: BasixCell,
     dimension: int,
     local_entity: int | GatheredIndex,
     permutation: int | GatheredIndex = 0,
 ) -> DomainMap:
-    """Map a proper reference subentity into K using Basix local numbering.
+    """Return the oriented map from a reference subentity into K.
 
-    Dimension 0 selects a vertex; dimension 1 selects an edge of a 2D or 3D
-    cell. Permutation 0 uses the canonical vertex order. A runtime entity
+    The parameter domain is the reference cell of the selected entity in
+    Basix local numbering. Dimension 0 selects a vertex and dimension 1
+    selects an edge. Permutation 0 uses the canonical vertex order. A runtime entity
     index requires all entities of the chosen dimension to have the same type.
     """
     dimension = index(dimension)
@@ -86,7 +87,7 @@ def reference_facet(
     """Return the oriented facet inclusion into K and its outward reference unit normal."""
     if K.dimension == 0:
         raise ValueError("a point has no facets")
-    inclusion = reference_subentity(K, K.dimension - 1, local_facet, permutation)
+    inclusion = reference_inclusion(K, K.dimension - 1, local_facet, permutation)
     normals = basix.cell.facet_outward_normals(K.cell_type)
     if isinstance(local_facet, GatheredIndex):
         return inclusion, table(normals)[local_facet]

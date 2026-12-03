@@ -15,7 +15,7 @@ from uflx.calculus import coordinate
 from uflx.geometry import cell_map, conormal, create_mesh, domain_map, side_domain, side_map
 from uflx.tensors import index, tensor
 from uflx_basix.cells import BasixCell
-from uflx_basix.facets import reference_subentity
+from uflx_basix.facets import reference_inclusion
 
 from ..uflx.library import StaticTopology, TabulatedTopology
 from .meshes import vertex_mesh
@@ -26,8 +26,8 @@ def configuration():
     F = BasixCell(basix.CellType.interval.value)
     T = StaticTopology((K, K), ((0, 1, 2), (1, 3, 2)))
     S = TabulatedTopology("edge", (F,))
-    A0 = reference_subentity(K, 1, 0)  # vertices (1, 2)
-    A1 = reference_subentity(K, 1, 1)  # vertices (0, 2)
+    A0 = reference_inclusion(K, 1, 0)  # vertices (1, 2)
+    A1 = reference_inclusion(K, 1, 1)  # vertices (0, 2)
     D, geometry = vertex_mesh(T, ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)))
     E = side_domain(D, S, (D[0], A0))
     return K, F, T, S, D, E, A0, A1, geometry
