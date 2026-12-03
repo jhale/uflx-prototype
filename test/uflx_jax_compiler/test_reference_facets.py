@@ -12,7 +12,7 @@ import pytest
 
 import uflx_jax_compiler
 from uflx_basix.cells import cell
-from uflx_basix.facets import reference_facet, reference_inclusion
+from uflx_basix.facets import reference_facet_normal, reference_inclusion
 from uflx_extensions.index_tables import index_table
 
 
@@ -30,7 +30,9 @@ from uflx_extensions.index_tables import index_table
     ],
 )
 def test_reference_facet_maps_vertices_in_ufcx_order(cell_type, facet, code, order):
-    inclusion, normal = reference_facet(cell(cell_type), facet, code)
+    K = cell(cell_type)
+    inclusion = reference_inclusion(K, K.dimension - 1, facet, code)
+    normal = reference_facet_normal(K, facet)
     F = inclusion.parameter_domain
     points = basix.cell.geometry(F.cell_type)
     mapped = jax.vmap(uflx_jax_compiler.trace(inclusion.parameterisation, F))(points)
@@ -46,7 +48,9 @@ def test_facet_and_permutation_can_be_supplied_at_runtime():
     triangle = basix.CellType.triangle
     facets = index_table("facets", shape=(2,))
     permutations = index_table("permutations", shape=(2,))
-    inclusion, normal = reference_facet(cell(triangle), facets[1], permutations[1])
+    K = cell(triangle)
+    inclusion = reference_inclusion(K, 1, facets[1], permutations[1])
+    normal = reference_facet_normal(K, facets[1])
     assert inclusion.free_indices == normal.free_indices == ()
     chart = jax.jit(
         uflx_jax_compiler.trace(
@@ -75,8 +79,8 @@ def test_one_facet_array_indexes_cells_with_different_numbers_of_facets():
     facets = index_table("facets", shape=(2,))
     triangle = basix.CellType.triangle
     quadrilateral = basix.CellType.quadrilateral
-    _, plus = reference_facet(cell(triangle), facets[0])
-    _, minus = reference_facet(cell(quadrilateral), facets[1])
+    plus = reference_facet_normal(cell(triangle), facets[0])
+    minus = reference_facet_normal(cell(quadrilateral), facets[1])
     kernel = jax.jit(uflx_jax_compiler.trace(plus - minus, facets))
     plus_normals = basix.cell.facet_outward_normals(triangle)
     minus_normals = basix.cell.facet_outward_normals(quadrilateral)

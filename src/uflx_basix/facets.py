@@ -81,14 +81,14 @@ def reference_inclusion(
     return domain_map(F, chart, K)
 
 
-def reference_facet(
-    K: BasixCell, local_facet: int | GatheredIndex, permutation: int | GatheredIndex = 0
-):
-    """Return the oriented facet inclusion into K and its outward reference unit normal."""
+def reference_facet_normal(K: BasixCell, local_facet: int | GatheredIndex):
+    """Return the outward unit normal of a facet in the reference cell's coordinates."""
     if K.dimension == 0:
         raise ValueError("a point has no facets")
-    inclusion = reference_inclusion(K, K.dimension - 1, local_facet, permutation)
     normals = basix.cell.facet_outward_normals(K.cell_type)
     if isinstance(local_facet, GatheredIndex):
-        return inclusion, table(normals)[local_facet]
-    return inclusion, table(normals[index(local_facet)])
+        return table(normals)[local_facet]
+    local_facet = index(local_facet)
+    if not 0 <= local_facet < len(normals):
+        raise IndexError("local facet number is outside the reference cell")
+    return table(normals[local_facet])
