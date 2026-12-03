@@ -72,8 +72,8 @@ def _check_inputs(expression, inputs):
 
     @memoized
     def visit(walk, node):
-        if isinstance(node, RuntimeArray):
-            require_backend_dtype(node.dtype, node.label)
+        if isinstance(node, AbstractExpression) and node.dtype is not None:
+            require_backend_dtype(node.dtype, getattr(node, "label", type(node).__name__))
         if is_statically_empty_sum(node):
             return
         if (

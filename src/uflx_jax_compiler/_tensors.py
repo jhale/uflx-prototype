@@ -30,6 +30,7 @@ def shape(node, bindings):
 
 def dtype(node):
     if (declared := getattr(node, "dtype", None)) is not None:
+        require_backend_dtype(declared, type(node).__name__)
         return declared
     return {"boolean": bool, "complex": complex, "real": float}[node.scalar_type]
 

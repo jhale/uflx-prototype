@@ -53,6 +53,7 @@ from uflx.nodes import (
     Zero,
 )
 from uflx_extensions.external_operators import ExternalOperator
+from uflx_extensions.precision import Convert
 
 from . import _finite_elements as elements
 from . import _forms, _spatial, _tensors
@@ -158,6 +159,8 @@ def _evaluate(node, bindings, site, arguments, memo):
         )
 
     match node:
+        case Convert(x, _):
+            return jnp.asarray(value(x, arguments), dtype=_tensors.dtype(node))
         case Boolean(v) | Float(v):
             return v
         case Integer(v):
