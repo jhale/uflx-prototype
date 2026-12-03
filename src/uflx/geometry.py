@@ -8,6 +8,7 @@
 from ._src.geometry import density, euclidean_space, jacobian
 from ._src.maps import domain_map, pull_back
 from ._src.meshes import (
+    cell_inclusion,
     cell_map,
     conormal,
     create_mesh,
@@ -18,6 +19,7 @@ from ._src.meshes import (
 )
 
 __all__ = [
+    "cell_inclusion",
     "cell_map",
     "conormal",
     "create_mesh",

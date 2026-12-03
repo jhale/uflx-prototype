@@ -10,7 +10,7 @@ import pytest
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
 from uflx.tensors import component_tensor, gathered_index, index, inverse, tensor
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import create_topology
 from uflx_basix.facets import reference_facet_normal, subentity
 
 from ..uflx.inclusions import affine_map
@@ -43,8 +43,9 @@ def test_the_affine_map_is_the_composition_of_the_example():
 def test_subentity_validates_the_facet_domain_and_orientation():
     with pytest.raises(ValueError, match="proper subentity dimension"):
         subentity(create_topology(basix.CellType.point)[0], 0, 0)
-    with pytest.raises(IndexError, match="local facet"):
-        subentity(create_topology(basix.CellType.triangle)[0], 1, -1)
+    for facet in (-1, 3):
+        with pytest.raises(IndexError, match="local facet"):
+            subentity(create_topology(basix.CellType.triangle)[0], 1, facet)
     with pytest.raises(IndexError, match="permutation"):
         subentity(create_topology(basix.CellType.triangle)[0], 1, 0, 2)
     runtime_facet = gathered_index(IndexTable((0,), 5), (0,))
@@ -53,8 +54,9 @@ def test_subentity_validates_the_facet_domain_and_orientation():
 
 
 def test_reference_normal_requires_a_valid_facet():
-    with pytest.raises(ValueError, match="no facets"):
-        reference_facet_normal(cell(basix.CellType.point), 0)
-    for facet in (-1, 3):
-        with pytest.raises(IndexError, match="local facet"):
-            reference_facet_normal(cell(basix.CellType.triangle), facet)
+    triangle = create_topology(basix.CellType.triangle)[0]
+    vertex = subentity(triangle, dimension=0, local_entity=0)
+    with pytest.raises(ValueError, match="must be a facet"):
+        reference_facet_normal(vertex)
+    with pytest.raises(TypeError, match="subentity selection"):
+        reference_facet_normal(vertex.inclusion)

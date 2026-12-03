@@ -5,6 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Reference subentity inclusions and outward facet normals from Basix."""
 
+from dataclasses import dataclass
 from operator import index
 
 import basix
@@ -31,13 +32,22 @@ def _vertex_orders(cell_type, entity_type, num_vertices):
     return orders
 
 
+@dataclass(frozen=True, slots=True)
+class _SelectedSubentity:
+    """An oriented embedding into a parent cell and its Basix local entity number."""
+
+    cell: CellMap
+    inclusion: DomainMap
+    local_entity: int | GatheredIndex | AbstractExpression
+
+
 def subentity(
     cell: CellMap,
     dimension: int,
     local_entity: int | GatheredIndex | AbstractExpression,
     permutation: int | GatheredIndex | AbstractExpression = 0,
-) -> tuple[CellMap, DomainMap]:
-    """Select an oriented subentity and return its parent cell and reference inclusion.
+) -> _SelectedSubentity:
+    """Select an oriented subentity of a parent cell with its reference inclusion.
 
     The parameter domain is the reference cell of the selected entity in
     Basix local numbering. Dimension 0 selects a vertex and dimension 1
@@ -59,14 +69,14 @@ def subentity(
         if len(set(types)) != 1:
             raise ValueError(f"a runtime {name} number requires a single reference {name} type")
         entity_type = types[0]
+        row = local_entity
     else:
         local_entity = index(local_entity)
         if not 0 <= local_entity < len(entities):
             raise IndexError(f"local {name} number is outside the reference cell")
         entity_type = types[local_entity]
         entities = [entities[local_entity]]
-        local_entity = 0
-
+        row = 0  # The fixed chart table contains only the selected entity.
     F = reference_cell(entity_type)
     orders = _vertex_orders(K.cell_type, entity_type, len(entities[0]))
     if not isinstance(permutation, (AbstractExpression, GatheredIndex)):
@@ -80,21 +90,24 @@ def subentity(
     points = vertices[np.asarray(entities)[:, orders]]
     # The first vertex is the origin; the next dimension vertices span the chart.
     origins = points[:, :, 0]
-    chart = table(origins)[local_entity, permutation]
+    chart = table(origins)[row, permutation]
     for d in range(dimension):
         tangents = points[:, :, d + 1] - origins
-        chart = chart + table(tangents)[local_entity, permutation] * coordinate(F)[d]
-    return cell, domain_map(F, chart, K)
+        chart = chart + table(tangents)[row, permutation] * coordinate(F)[d]
+    return _SelectedSubentity(cell, domain_map(F, chart, K), local_entity)
 
 
-def reference_facet_normal(K: BasixCell, local_facet: int | GatheredIndex | AbstractExpression):
-    """Return the outward unit normal of a facet in the reference cell's coordinates."""
-    if K.dimension == 0:
-        raise ValueError("a point has no facets")
+def reference_facet_normal(facet: _SelectedSubentity) -> AbstractExpression:
+    """Return the selected facet's outward unit normal in its parent reference cell."""
+    if not isinstance(facet, _SelectedSubentity):
+        raise TypeError("expected a Basix subentity selection")
+    K = facet.cell.reference_cell
+    if (
+        not isinstance(K, BasixCell)
+        or facet.inclusion.parameter_domain.dimension != K.dimension - 1
+    ):
+        raise ValueError("the selected subentity must be a facet")
     normals = basix.cell.facet_outward_normals(K.cell_type)
-    if isinstance(local_facet, (AbstractExpression, GatheredIndex)):
-        return table(normals)[local_facet]
-    local_facet = index(local_facet)
-    if not 0 <= local_facet < len(normals):
-        raise IndexError("local facet number is outside the reference cell")
-    return table(normals[local_facet])
+    if isinstance(facet.local_entity, int):
+        return table(normals[facet.local_entity])
+    return table(normals)[facet.local_entity]

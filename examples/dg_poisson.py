@@ -145,8 +145,8 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     minus = side_map(facet, facet_on_minus)
 
     # Map each cell's outward reference normal to the physical facet.
-    ref_n_p = reference_facet_normal(plus_cell.reference_cell, local_facets[0])
-    ref_n_m = reference_facet_normal(minus_cell.reference_cell, local_facets[1])
+    ref_n_p = reference_facet_normal(facet_on_plus)
+    ref_n_m = reference_facet_normal(facet_on_minus)
     n_p = conormal(plus, ref_n_p)
     n_m = conormal(minus, ref_n_m)
 

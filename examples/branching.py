@@ -67,10 +67,9 @@ lam = function(M, "lambda")
 diffusive_flux = -gradient(u, branches)
 mismatches = []
 outflows = []
-for i, end in enumerate(ends):
-    branch, _ = end
+for end in ends:
     side = side_map(junction, end)
-    ref_normal = reference_facet_normal(branch.reference_cell, local_endpoints[i])
+    ref_normal = reference_facet_normal(end)
     normal = conormal(side, ref_normal)
 
     mismatches.append(pull_back(u, side) - lam)
