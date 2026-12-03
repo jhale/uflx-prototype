@@ -42,7 +42,8 @@ def quadrature_sum(
 ):
     """Evaluate reference samples and reduce their leading quadrature axis."""
     points, weights = rule
-    points, weights = jnp.asarray(points, dtype=float), jnp.asarray(weights)
+    points, weights = jnp.asarray(points), jnp.asarray(weights)
+    _tensors.check_dtype(weights, result.dtype, result)
     if weights.ndim != 1 or points.shape != (weights.size, cell.dimension):
         raise ValueError("quadrature needs one reference point per weight", result)
     tables = quadrature_tables(point_source, cell, bindings, weights.size)
@@ -74,7 +75,10 @@ def quadrature_sum(
         # vmap over independent test/trial slots turns this dot into a
         # matrix product without forming a (test, trial, point) array.
         left, right = samples
+        _tensors.check_dtype(left, result.dtype, result)
+        _tensors.check_dtype(right, result.dtype, result)
         return jnp.dot(left, weights * right)
+    _tensors.check_dtype(samples, result.dtype, result)
     return jnp.tensordot(weights, samples, axes=1)
 
 
@@ -86,9 +90,7 @@ def integrate(integral, bindings, fn, site, value):
         if rule is None:
             if cell.dimension:
                 raise ValueError("supply an explicit quadrature rule for each integral", integral)
-            import basix
-
-            rule = basix.make_quadrature(basix.CellType.point, 0)
+            return integrand(site.at({cell: jnp.empty((0,))}))
         return quadrature_sum(
             integral,
             cell,

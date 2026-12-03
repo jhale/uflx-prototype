@@ -28,6 +28,8 @@ from uflx_basix.quadrature import apply_quadrature, weighted_sum
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 
+jax.config.update("jax_enable_x64", True)
+
 triangle = basix.CellType.triangle
 topology = create_topology(triangle)
 vertices = np.array([(1.0, 1.0), (4.0, 2.0), (2.0, 5.0)])
@@ -43,8 +45,8 @@ cell = a_ref.integration_domain
 
 # %%
 n = runtime_extent("n")
-points_input = runtime_array("points", (n, cell.dimension))
-weights_input = runtime_array("weights", (n,))
+points_input = runtime_array("points", (n, cell.dimension), dtype=np.float64)
+weights_input = runtime_array("weights", (n,), dtype=np.float64)
 q = index("q")
 
 samples, tables = evaluate_integrand(form(a_ref, (v, u)), points_input, q)

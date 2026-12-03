@@ -30,6 +30,8 @@ from uflx_basix.quadrature import weighted_sum
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_array
 
+jax.config.update("jax_enable_x64", True)
+
 triangle = basix.CellType.triangle
 cell_topology = create_topology(triangle)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
@@ -62,7 +64,8 @@ evaluators = [
 
 # %%
 tables = {
-    value: runtime_array(value.label, (len(points), *value.value_shape)) for value in geometry
+    value: runtime_array(value.label, (len(points), *value.value_shape), dtype=value.dtype)
+    for value in geometry
 }
 integrand = substitute_values(
     stiffness.expression, {value: table[q] for value, table in tables.items()}

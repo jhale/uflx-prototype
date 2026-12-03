@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 import uflx_jax_compiler
-from uflx.arithmetic import conjugate, num
+from uflx.arithmetic import conjugate, num, real_part
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import domain_map, pull_back
@@ -30,7 +30,10 @@ def test_local_samples_share_native_values_and_mixed_partials():
     hessian = gradient(gradient(u, K), K)
     a = form(integral(v * (u + hessian[0, 1]) * coordinate(K)[0], K), (v, u))
     n, q = runtime_extent("n"), index("q")
-    points, weights = runtime_array("points", (n, 2)), runtime_array("weights", (n,))
+    points, weights = (
+        runtime_array("points", (n, 2), dtype=np.float64),
+        runtime_array("weights", (n,), dtype=np.float64),
+    )
     samples, tables = evaluate_integrand(a, points, q)
     assert set(tables) == {(p2, 2)}
     basis = tables[p2, 2]
@@ -70,7 +73,31 @@ def test_product_slot_packs_block_and_vector_elements_and_preserves_value_axes()
     scalar, vector = p1.tabulate(0, points), rt.tabulate(0, points)
     blocks = np.einsum("qi,ab->qiab", scalar[0, :, :, 0], np.eye(2))
     expected = 1j * np.concatenate((blocks.reshape(len(points), 2 * p1.dim, 2), vector[0]), axis=1)
-    np.testing.assert_allclose(jax.jit(kernel)(scalar, vector), expected, atol=1e-13)
+    assert tables[p1, 0].dtype == tables[rt, 0].dtype == np.complex128
+    with pytest.raises(TypeError, match="complex128"):
+        kernel(scalar, vector)
+    result = jax.jit(kernel)(scalar.astype(np.complex128), vector.astype(np.complex128))
+    np.testing.assert_allclose(result, expected, atol=1e-13)
+
+
+def test_single_precision_real_and_complex_arguments_share_a_basis_table():
+    K = cell(basix.CellType.interval)
+    p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1, dtype=np.float32)
+    v = function(function_space(K, p1, shape=(2, 2), scalar_type="complex"), "v")
+    w = function(function_space(K, p1), "w")
+    a = form(integral(real_part(v[0, 0]) * w, K), (v, w))
+    points = np.array([[0.25], [0.75]], dtype=np.float32)
+    samples, tables = evaluate_integrand(a, points, index("q"))
+    assert set(tables) == {(p1, 0)}
+    basis = tables[p1, 0]
+    assert basis.dtype == np.complex64
+    rows = p1.tabulate(0, points)
+    result = jax.jit(uflx_jax_compiler.trace(samples, basis))(rows.astype(basis.dtype))
+    expected = np.zeros((len(points), 4 * p1.dim, p1.dim), dtype=np.float32)
+    values = rows[0, :, :, 0]
+    expected[:, ::4, :] = values[:, :, None] * values[:, None, :]
+    assert result.dtype == expected.dtype
+    np.testing.assert_allclose(result, expected)
 
 
 def test_sample_topology_slot_and_unused_argument():
@@ -95,7 +122,7 @@ def test_sampling_boundary_and_distinct_point_operands():
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     u = function(function_space(K, p1), "u")
     q, n = index("q"), runtime_extent("n")
-    pts = runtime_array("points", (n, 1))
+    pts = runtime_array("points", (n, 1), dtype=np.float64)
     load = integral(u, K)
     with pytest.raises(TypeError, match="Form"):
         evaluate_integrand(load, pts, q)
@@ -105,7 +132,10 @@ def test_sampling_boundary_and_distinct_point_operands():
     a = form(load, (u,))
     tables = evaluate_integrand(a, pts, q)[1]
     assert tables == evaluate_integrand(a, pts, index("s"))[1]
-    assert tables != evaluate_integrand(a, runtime_array("other points", (n, 1)), q)[1]
+    assert (
+        tables
+        != evaluate_integrand(a, runtime_array("other points", (n, 1), dtype=np.float64), q)[1]
+    )
 
 
 def test_sampling_index_is_free_across_an_integrand_binder():

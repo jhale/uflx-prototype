@@ -20,6 +20,8 @@ from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 from uflx_jax_compiler import trace
 
+jax.config.update("jax_enable_x64", True)
+
 K = cell(basix.CellType.interval)
 p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
 u = function(function_space(K, p1), "u")
@@ -38,7 +40,7 @@ print(sample_fixed(dofs))  # [6.25, 12.25]
 # ## Runtime reference points
 
 # %%
-points = runtime_array("points", (runtime_extent("n"), K.dimension))
+points = runtime_array("points", (runtime_extent("n"), K.dimension), dtype=np.float64)
 runtime_values = evaluate_at_points(u * u, points, q)
 sample_runtime = jax.jit(trace(runtime_values, u, points))
 print(sample_runtime(dofs, np.array([[0.0], [0.5], [1.0]])))  # [4, 9, 16]

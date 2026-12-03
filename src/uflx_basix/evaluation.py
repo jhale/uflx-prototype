@@ -17,10 +17,9 @@ from uflx.algorithms import (
     derived_indices,
     expression_operands,
     occurs,
-    promote,
     substitute_values,
 )
-from uflx.arithmetic import num
+from uflx.arithmetic import real_part
 from uflx.geometry import domain_map, euclidean_space, pull_back
 from uflx.nodes import AbstractExpression, Form, Index, Integral, ScalarType
 from uflx.tensors import component_tensor, indexed, tensor
@@ -112,19 +111,25 @@ def _basis_value(operand, q, axis, space, slot, offset, width, order, dim):
         values = [
             operand[row, q, dof, c if block is None else 0]
             if block is None or block == c
-            else num(0)
+            else nodes.Zero((), (), (), operand.scalar_type)
             for c in range(prod(space.value_shape))
             for row in partials
         ]
         for extent in reversed(shape):
-            values = [tensor(tuple(values[i : i + extent])) for i in range(0, len(values), extent)]
+            groups = (values[i : i + extent] for i in range(0, len(values), extent))
+            values = [
+                nodes.Zero((extent, *group[0].value_shape), (), (), operand.scalar_type)
+                if all(isinstance(entry, nodes.Zero) for entry in group)
+                else tensor(tuple(group))
+                for group in groups
+            ]
         return values[0]
 
     if width == element.dim and not space.block_shape:
         return column(axis)
     # Product members and cell slots occupy contiguous ranges. A blocked
     # element interleaves its components within each native basis column.
-    values = [nodes.Zero(shape, (), (), nodes.ScalarType.real)] * width
+    values = [nodes.Zero(shape, (), (), operand.scalar_type)] * width
     for local, packed in enumerate(space.cell_dofs[slot]):
         dof, block = divmod(local, space.block_size)
         values[offset + packed] = column(dof, block if space.block_shape else None)
@@ -151,7 +156,7 @@ def _argument_dof_layout(arguments, axes):
     return fields, widths
 
 
-def _declare_basis_tables(orders, points, dimension):
+def _declare_basis_tables(orders, complex_elements, points, dimension):
     """Declare one runtime array per element at its highest requested derivative order."""
     tables = {}
     for data, order in orders.items():
@@ -163,7 +168,10 @@ def _declare_basis_tables(orders, points, dimension):
             element.value_size,
         )
         label = f"basis_{data.digest:032x}_{points.digest:032x}_{order}"
-        tables[element, order] = runtime_array(label, shape)
+        dtype = element.dtype
+        if data in complex_elements:
+            dtype = np.complex64 if dtype == np.float32 else np.complex128
+        tables[element, order] = runtime_array(label, shape, dtype=dtype)
     return tables
 
 
@@ -175,14 +183,17 @@ def _tabulate_arguments(integral, arguments, points, q):
     uses = {}
     replacements = {}
     orders = {}
+    complex_elements = set()
     for node, f, slot, order in _argument_uses(body, fields, cell):
         if 0 in node.value_shape:
             replacements[node] = nodes.Zero(node.value_shape, (), (), node.scalar_type)
             continue
         uses[node] = (f, slot, order)
         data = fields[f][0].element_data[slot]
+        if node.scalar_type == ScalarType.complex:
+            complex_elements.add(data)
         orders[data] = max(orders.get(data, 0), order)
-    tables = _declare_basis_tables(orders, points, cell.dimension)
+    tables = _declare_basis_tables(orders, complex_elements, points, cell.dimension)
     for node, (f, slot, order) in uses.items():
         space, axis, offset = fields[f]
         data = space.element_data[slot]
@@ -190,7 +201,9 @@ def _tabulate_arguments(integral, arguments, points, q):
         value = _basis_value(
             operand, q, axis, space, slot, offset, widths[axis], order, cell.dimension
         )
-        replacements[node] = promote(node, value)
+        if node.scalar_type == ScalarType.real and data in complex_elements:
+            value = real_part(value)
+        replacements[node] = value
     result = substitute_values(body, replacements)
     # Even an unused form slot contributes its local tensor axis.
     result = complete_family(tuple((dict(result.free_indices) | widths).items()), result)
@@ -207,8 +220,9 @@ def evaluate_integrand(form, points, q):
     contributes a leading local DOF axis, in declaration order.
     The second result maps (native element, highest derivative order) to the
     runtime_array used for its form arguments. Supply element.tabulate(order, points)
-    directly. Form arguments must be evaluated at the integration point.
-    Coefficients and geometry retain their sampling expressions.
+    in the declared array dtype. An element used by a complex argument takes complex
+    tabulations of the corresponding precision. Form arguments must be evaluated at the
+    integration point. Coefficients and geometry retain their sampling expressions.
     """
     if not isinstance(form, Form) or not isinstance(form.expression, Integral):
         raise TypeError("expected a Form over a single reference-cell Integral")

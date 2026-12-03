@@ -5,6 +5,8 @@
 # SPDX-License-Identifier:    MIT
 """Extract pointwise geometry from a reference-cell integral."""
 
+import numpy as np
+
 from uflx import nodes
 from uflx._src.algorithms.traversal import resolve
 from uflx.algorithms import bottom_up, expression_operands, map_values
@@ -14,12 +16,12 @@ from uflx_extensions.runtime_arrays import runtime_array
 from ._basis_tables import keeps_quadrature_point
 
 
-def extract_geometry(reference_integral, cell_map):
+def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
     """Return a reference integral and a mapping from pointwise operands to geometry expressions.
 
     Extract maximal real expressions built from the cell parameterisation,
     reference coordinates and literals, with no free indices. Each operand has
-    the shape of its value at one reference point. The same geometry expression
+    the given dtype and the shape of its value at one reference point. The same geometry expression
     yields the same operand across integrals and quadrature rules.
     Leave mixed spatial derivatives and operations that resample fields intact.
     """
@@ -66,7 +68,7 @@ def extract_geometry(reference_integral, cell_map):
 
     def split(node):
         if dependencies[node] and not node.free_indices and node.scalar_type == "real":
-            operand = runtime_array(f"geometry_{node.digest:032x}", node.value_shape)
+            operand = runtime_array(f"geometry_{node.digest:032x}", node.value_shape, dtype=dtype)
             geometry[operand] = node
             return operand
         # A point value cannot supply a spatial derivative or a value at a different point.

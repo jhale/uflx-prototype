@@ -10,11 +10,13 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, ClassVar, Generic, Never, cast
 
+import numpy as np
 from typing_extensions import TypeVar, override
 
 from ..typing import ExpressionScalarType
 from .arguments import argument_leaves, argument_members, binding_name
 from .base import Base, construction_field
+from .caching import cached
 from .scalar_types import ScalarType
 
 if TYPE_CHECKING:
@@ -50,6 +52,7 @@ class AbstractExpression(Base, ABC):
         super().__post_init__()
         if self.is_terminal and self.value_fields != ():
             raise ValueError("a terminal has no value operands")
+        _ = self.dtype
         operands = expression_operands(self)
         _ = merge_indices(*(x.free_indices for x in operands))
         if self.scalar_type == ScalarType.boolean and self.argument_spaces != ():
@@ -77,6 +80,46 @@ class AbstractExpression(Base, ABC):
     @property
     @abstractmethod
     def scalar_type(self) -> ExpressionScalarType: ...
+
+    @property
+    @cached
+    def dtype(self) -> np.dtype | None:
+        """Exact element type when prescribed by an operand; otherwise backend-resolved."""
+        if self.is_terminal:
+            return None
+        from .arithmetic import (
+            Absolute,
+            Division,
+            ImaginaryPart,
+            Logarithm,
+            Power,
+            RealPart,
+            SquareRoot,
+        )
+        from .logic import Conditional, LessThan
+        from .structure import value_operands
+        from .tensors import Determinant, Inverse
+
+        values = (
+            (self.true_value, self.false_value)
+            if isinstance(self, Conditional)
+            else value_operands(self)
+        )
+        types = {dt for v in values if (dt := v.dtype) is not None}
+        if len(types) > 1:
+            raise TypeError(f"{type(self).__name__} requires matching dtypes, got {types}")
+        dtype = next(iter(types), None)
+        if dtype is None:
+            return None
+        if isinstance(self, LessThan):
+            return np.dtype("bool")
+        if isinstance(self, (RealPart, ImaginaryPart, Absolute)) and dtype.kind == "c":
+            return np.dtype(np.float32 if dtype.itemsize == 8 else np.float64)
+        if dtype.kind in "iu" and isinstance(
+            self, (Division, Power, SquareRoot, Logarithm, Determinant, Inverse)
+        ):
+            raise TypeError(f"{type(self).__name__} requires a floating dtype")
+        return dtype
 
     # The free functions import the nodes, so each overload imports its free function locally.
     def __add__(self, other: AbstractExpression) -> Sum:
@@ -131,7 +174,9 @@ class AbstractExpression(Base, ABC):
 
         return absolute(self)
 
-    def __getitem__(self, entries: IndexEntry | tuple[IndexEntry, ...]) -> AbstractExpression:
+    def __getitem__(
+        self, entries: IndexEntry | AbstractExpression | tuple[IndexEntry | AbstractExpression, ...]
+    ) -> AbstractExpression:
         from ..tensors import component
 
         return component(self, argument_members(entries))

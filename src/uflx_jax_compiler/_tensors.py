@@ -29,7 +29,22 @@ def shape(node, bindings):
 
 
 def dtype(node):
+    if (declared := getattr(node, "dtype", None)) is not None:
+        return declared
     return {"boolean": bool, "complex": complex, "real": float}[node.scalar_type]
+
+
+def require_backend_dtype(dtype, label):
+    if jax.dtypes.canonicalize_dtype(dtype) != dtype:
+        raise TypeError(f"{label} requires {dtype}, unavailable with the current JAX x64 setting")
+
+
+def check_dtype(data, expected, node):
+    """Check a numerical operand whose representation is only known at evaluation."""
+    if expected is not None:
+        actual = jnp.asarray(data).dtype
+        if actual != expected:
+            raise TypeError(f"{type(node).__name__} requires {expected}, got {actual}")
 
 
 def is_statically_empty_sum(node):
@@ -95,11 +110,17 @@ def bind_indices(node, bindings, arguments, evaluate):
         data = align(evaluate(body, local, arguments), order, output + bound)
         if node.scalar_type == "real":
             data = jnp.real(data)
-        return jnp.asarray(data, dtype=dtype(node))
+        if node.dtype is None:
+            return jnp.asarray(data, dtype=jnp.result_type(data, dtype(node)(0)))
+        check_dtype(data, node.dtype, node)
+        return jnp.asarray(data)
 
-    # Index sums are real or complex even when a runtime array stores integers.
+    # Abstract real and complex expressions use the backend scalar category.
     def numerical(expr, slots):
         data = evaluate(expr, local, slots)
+        if node.dtype is not None:
+            check_dtype(data, node.dtype, node)
+            return jnp.asarray(data)
         return jnp.asarray(data, dtype=jnp.result_type(data, dtype(expr)(0)))
 
     if isinstance(body, Product):
@@ -116,7 +137,7 @@ def bind_indices(node, bindings, arguments, evaluate):
         return jnp.einsum(*factors(body, arguments), [order.index(i) for i in output])
 
     data = numerical(body, arguments)
-    return jnp.sum(data, axis=tuple(order.index(i) for i in bound))
+    return jnp.sum(data, axis=tuple(order.index(i) for i in bound), dtype=node.dtype)
 
 
 def pointwise(node, bindings, evaluate, *, batch=False):

@@ -66,7 +66,7 @@ def test_standalone_samples_read_supplied_basix_partials(build):
     K = cell(basix.CellType.triangle)
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     u = function(function_space(K, p2, shape=(2,)), "u")
-    points = runtime_array("points", (runtime_extent("n"), 2))
+    points = runtime_array("points", (runtime_extent("n"), 2), dtype=np.float64)
     samples = evaluate_at_points(gradient(gradient(u, K), K), points, index("q"))
     (table,) = uflx_jax_compiler.basis_tables(samples)
     assert table.order == 2 and table.element == p2 and table.point_source is points

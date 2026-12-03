@@ -60,12 +60,6 @@ Extension nodes
 .. autoclass:: uflx_extensions.external_operators.ExternalOperator
    :members:
 
-.. autoclass:: uflx_extensions.index_tables.IndexArray
-   :members:
-
-.. autoclass:: uflx_extensions.index_tables.IndexTable
-   :members:
-
 .. autoclass:: uflx_extensions.runtime_arrays.RuntimeArray
    :members:
 

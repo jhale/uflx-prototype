@@ -151,7 +151,10 @@ def gradient_tensor_kernel(expression, inputs):
 
     mapping = CellMap(space.domain, 0)
     gradients = [Gradient(PullBack(ReferenceValue(f, f.space), mapping), cell) for f in fields]
-    slots = [runtime_array(("ufcx.reference_gradient", f.label), (3, 3)) for f in fields]
+    slots = [
+        runtime_array(("ufcx.reference_gradient", f.label), (3, 3), dtype=element.dtype)
+        for f in fields
+    ]
     integrand = substitute_values(expr, dict(zip(gradients, slots, strict=True)))
 
     nodes = set(preorder(integrand))

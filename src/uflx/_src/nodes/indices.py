@@ -32,7 +32,7 @@ class Index(Base):
 
 
 class AbstractIndexTable(Base, ABC):
-    # A table of index values that the solver gives, which is not an expression.
+    # A source of integer entries for GatheredIndex.
     @property
     @abstractmethod
     def extent(self) -> int | AbstractExtent | None:

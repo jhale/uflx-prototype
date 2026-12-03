@@ -41,7 +41,7 @@ from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
-from uflx_extensions.index_tables import index_table
+from uflx_extensions.runtime_arrays import runtime_array
 
 # Topological cells of the patch
 
@@ -73,12 +73,12 @@ cell_kernels = {}
 for cell_key in cell_keys:
     coordinate_element, field_element = cell_key
     cell_type = coordinate_element.cell_type
-    
+
     topology = create_topology(cell_type)
     X = function_space(topology, coordinate_element, shape=(2,))
     x = function(X, "x")
     mesh = create_mesh(x, plane)
-    
+
     V = function_space(mesh, field_element)
     u = function(V, "u")
     v = function(V, "v")
@@ -100,8 +100,8 @@ for cell_key in cell_keys:
 # Use the order of `cell_keys` to choose the plus and minus sides.
 
 # %%
-local_facets = index_table("entity_local_index", shape=(2,))
-permutations = index_table("quadrature_permutation", shape=(2,))
+local_facets = runtime_array("entity_local_index", shape=(2,), dtype=np.int32)
+permutations = runtime_array("quadrature_permutation", shape=(2,), dtype=np.uint8)
 
 # All pairs share a reference interval. Arc length and DG terms have independent rules.
 length_rule = basix.make_quadrature(interval, degree=8)
@@ -113,15 +113,15 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     minus_geometry, minus_field = minus_key
     plus_type = plus_geometry.cell_type
     minus_type = minus_geometry.cell_type
-    
+
     topology = create_topology(plus_type, minus_type)
     X = function_space(topology, (plus_geometry, minus_geometry), shape=(2,))
-    
+
     x = function(X, "x")
     mesh = create_mesh(x, plane)
-    
+
     V = function_space(mesh, (plus_field, minus_field))
-    
+
     u = function(V, "u")
     v = function(V, "v")
 
@@ -152,9 +152,7 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     facet_sum = apply_quadrature(facet_ref, *facet_rule)
     interior_facet_form = form(facet_sum, (v, u))
     # The selected facet and permutation determine the parent reference points at runtime.
-    evaluate_facet = uflx_jax_compiler.trace(
-        interior_facet_form, x, local_facets, permutations
-    )
+    evaluate_facet = uflx_jax_compiler.trace(interior_facet_form, x, local_facets, permutations)
     facet_kernels[plus_key, minus_key] = jax.jit(evaluate_facet)
 
 # Typical form compiler would hand off cell_kernels and facet_kernels to

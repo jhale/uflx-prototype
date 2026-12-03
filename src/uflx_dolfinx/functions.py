@@ -213,7 +213,9 @@ class Constant(_Terminal):
             raise ValueError(
                 f"constant has dtype {values.dtype}, expected {domain.geometry.x.dtype}"
             )
-        symbol = runtime_array(("dolfinx.constant", _mesh_identity(domain), name), values.shape)
+        symbol = runtime_array(
+            ("dolfinx.constant", _mesh_identity(domain), name), values.shape, dtype=values.dtype
+        )
         field = cast(Callable[[AbstractExpression], Self], cls)(symbol)
         if "data" not in vars(field):
             vars(field)["data"] = fem.Constant(domain, values)

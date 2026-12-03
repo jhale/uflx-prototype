@@ -13,7 +13,7 @@ import pytest
 import uflx_jax_compiler
 from uflx_basix.cells import cell
 from uflx_basix.facets import reference_facet_normal, reference_inclusion
-from uflx_extensions.index_tables import index_table
+from uflx_extensions.runtime_arrays import runtime_array
 
 
 @pytest.mark.parametrize(
@@ -46,8 +46,8 @@ def test_reference_facet_maps_vertices_in_ufcx_order(cell_type, facet, code, ord
 
 def test_facet_and_permutation_can_be_supplied_at_runtime():
     triangle = basix.CellType.triangle
-    facets = index_table("facets", shape=(2,))
-    permutations = index_table("permutations", shape=(2,))
+    facets = runtime_array("facets", shape=(2,), dtype=np.int32)
+    permutations = runtime_array("permutations", shape=(2,), dtype=np.uint8)
     K = cell(triangle)
     inclusion = reference_inclusion(K, 1, facets[1], permutations[1])
     normal = reference_facet_normal(K, facets[1])
@@ -63,20 +63,22 @@ def test_facet_and_permutation_can_be_supplied_at_runtime():
         a, b = vertices[edge]
         for p in range(2):
             t = 0.75 if p else 0.25
-            result = chart(np.array([0.25]), np.array([0, f]), np.array([0, p], dtype=np.uint8))
+            result = chart(
+                np.array([0.25]), np.array([0, f], dtype=np.int32), np.array([0, p], dtype=np.uint8)
+            )
             np.testing.assert_allclose(result, (1 - t) * a + t * b)
         np.testing.assert_allclose(
-            outward(np.array([0, f])), basix.cell.facet_outward_normals(triangle)[f]
+            outward(np.array([0, f], dtype=np.int32)), basix.cell.facet_outward_normals(triangle)[f]
         )
 
-    with pytest.raises(ValueError, match="integer index table"):
+    with pytest.raises(TypeError, match="requires dtype int32"):
         outward(np.array([0.0, 1.0]))
     with pytest.raises(ValueError, match="shape"):
-        outward(np.array([1]))
+        outward(np.array([1], dtype=np.int32))
 
 
 def test_one_facet_array_indexes_cells_with_different_numbers_of_facets():
-    facets = index_table("facets", shape=(2,))
+    facets = runtime_array("facets", shape=(2,), dtype=np.int32)
     triangle = basix.CellType.triangle
     quadrilateral = basix.CellType.quadrilateral
     plus = reference_facet_normal(cell(triangle), facets[0])
@@ -86,7 +88,9 @@ def test_one_facet_array_indexes_cells_with_different_numbers_of_facets():
     minus_normals = basix.cell.facet_outward_normals(quadrilateral)
     for i in range(len(plus_normals)):
         for j in range(len(minus_normals)):
-            np.testing.assert_allclose(kernel(np.array([i, j])), plus_normals[i] - minus_normals[j])
+            np.testing.assert_allclose(
+                kernel(np.array([i, j], dtype=np.int32)), plus_normals[i] - minus_normals[j]
+            )
 
 
 @pytest.mark.parametrize("dimension", [0, 1])
@@ -95,8 +99,8 @@ def test_tetrahedron_subentity_inclusion(dimension):
     K = cell(tetrahedron)
     entities = basix.cell.topology(tetrahedron)[dimension]
     vertices = basix.cell.geometry(tetrahedron)
-    entity_local_index = index_table("entity_local_index", (1,))
-    permutation = index_table("quadrature_permutation", (1,))
+    entity_local_index = runtime_array("entity_local_index", (1,), dtype=np.int32)
+    permutation = runtime_array("quadrature_permutation", (1,), dtype=np.uint8)
     inclusion = reference_inclusion(K, dimension, entity_local_index[0], permutation[0])
     domain = inclusion.parameter_domain
     points = basix.cell.geometry(domain.cell_type)
@@ -109,5 +113,7 @@ def test_tetrahedron_subentity_inclusion(dimension):
         chart = uflx_jax_compiler.trace(fixed.parameterisation, domain)
         np.testing.assert_allclose(jax.vmap(chart)(points), expected)
         for code in range(1 + dimension):
-            mapped = jax.vmap(runtime, (0, None, None))(points, np.array([i]), np.array([code]))
+            mapped = jax.vmap(runtime, (0, None, None))(
+                points, np.array([i], dtype=np.int32), np.array([code], dtype=np.uint8)
+            )
             np.testing.assert_allclose(mapped, expected[::-1] if code else expected)

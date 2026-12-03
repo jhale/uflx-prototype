@@ -14,7 +14,7 @@ from uflx.arithmetic import num, power
 from uflx.calculus import coordinate
 from uflx.nodes import AbstractExpression, EuclideanSpace
 from uflx_extensions.external_operators import external_operator
-from uflx_extensions.index_tables import index_table
+from uflx_extensions.runtime_arrays import runtime_array
 
 from ..uflx.library import IndexTable
 from ..uflx_extensions.operations import Energy
@@ -38,13 +38,13 @@ def test_a_gathered_index_reads_an_index_value_and_gathers_nest():
 
 
 def test_scalar_and_rectangular_runtime_index_tables():
-    cell = index_table("cell", shape=(), extent=2)
-    dofmap = index_table("dofmap", shape=(2, 3), extent=4)
+    cell = runtime_array("cell", shape=(), dtype=np.int32)
+    dofmap = runtime_array("dofmap", shape=(2, 3), dtype=np.int32)
     values = nodes.Tensor(tuple(num(value) for value in (10, 20, 30, 40)))
     read = uflx_jax_compiler.trace(values[dofmap[cell[()], 2]], cell, dofmap)
-    cell_dofs = np.array([[0, 1, 2], [2, 1, 3]])
-    assert read(0, cell_dofs) == 30
-    assert read(1, cell_dofs) == 40
+    cell_dofs = np.array([[0, 1, 2], [2, 1, 3]], dtype=np.int32)
+    assert read(np.int32(0), cell_dofs) == 30
+    assert read(np.int32(1), cell_dofs) == 40
 
 
 def test_oracle_can_supply_a_whole_field_to_an_external_operator():

@@ -12,7 +12,7 @@ import numpy as np
 
 from uflx.calculus import coordinate
 from uflx.geometry import domain_map
-from uflx.nodes import DomainMap, GatheredIndex
+from uflx.nodes import AbstractExpression, DomainMap, GatheredIndex
 
 from ._literals import table
 from .cells import BasixCell, cell
@@ -33,8 +33,8 @@ def _vertex_orders(cell_type, entity_type, num_vertices):
 def reference_inclusion(
     K: BasixCell,
     dimension: int,
-    local_entity: int | GatheredIndex,
-    permutation: int | GatheredIndex = 0,
+    local_entity: int | GatheredIndex | AbstractExpression,
+    permutation: int | GatheredIndex | AbstractExpression = 0,
 ) -> DomainMap:
     """Return the oriented map from a reference subentity into K.
 
@@ -49,7 +49,7 @@ def reference_inclusion(
     entities = basix.cell.topology(K.cell_type)[dimension]
     types = basix.cell.subentity_types(K.cell_type)[dimension]
     name = "facet" if dimension == K.dimension - 1 else "entity"
-    if isinstance(local_entity, GatheredIndex):
+    if isinstance(local_entity, (AbstractExpression, GatheredIndex)):
         if len(set(types)) != 1:
             raise ValueError(f"a runtime {name} number requires a single reference {name} type")
         entity_type = types[0]
@@ -63,7 +63,7 @@ def reference_inclusion(
 
     F = cell(entity_type)
     orders = _vertex_orders(K.cell_type, entity_type, len(entities[0]))
-    if not isinstance(permutation, GatheredIndex):
+    if not isinstance(permutation, (AbstractExpression, GatheredIndex)):
         permutation = index(permutation)
         if not 0 <= permutation < len(orders):
             raise IndexError(f"quadrature permutation is outside the {name}'s orientation range")
@@ -81,12 +81,12 @@ def reference_inclusion(
     return domain_map(F, chart, K)
 
 
-def reference_facet_normal(K: BasixCell, local_facet: int | GatheredIndex):
+def reference_facet_normal(K: BasixCell, local_facet: int | GatheredIndex | AbstractExpression):
     """Return the outward unit normal of a facet in the reference cell's coordinates."""
     if K.dimension == 0:
         raise ValueError("a point has no facets")
     normals = basix.cell.facet_outward_normals(K.cell_type)
-    if isinstance(local_facet, GatheredIndex):
+    if isinstance(local_facet, (AbstractExpression, GatheredIndex)):
         return table(normals)[local_facet]
     local_facet = index(local_facet)
     if not 0 <= local_facet < len(normals):

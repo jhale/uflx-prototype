@@ -24,7 +24,7 @@ from uflx_basix.cells import create_topology
 from uflx_basix.facets import reference_inclusion
 from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
-from uflx_extensions.index_tables import index_table
+from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler import trace
 
 triangle = basix.CellType.triangle
@@ -40,8 +40,8 @@ cell = cell_mesh[0]
 # points from the facet's orientation into the parent cell's local ordering.
 
 # %%
-local_facet = index_table("entity_local_index", shape=(1,))
-permutation = index_table("quadrature_permutation", shape=(1,))
+local_facet = runtime_array("entity_local_index", shape=(1,), dtype=np.int32)
+permutation = runtime_array("quadrature_permutation", shape=(1,), dtype=np.uint8)
 inclusion = reference_inclusion(
     cell.reference_cell, dimension=1, local_entity=local_facet[0], permutation=permutation[0]
 )

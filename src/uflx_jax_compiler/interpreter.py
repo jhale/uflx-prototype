@@ -9,6 +9,7 @@ from functools import partial
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 
 from uflx.algorithms import expression_operands, memoized, operands
 from uflx.nodes import (
@@ -24,6 +25,7 @@ from uflx.nodes import (
     Inverse,
     Mesh,
 )
+from uflx_extensions.runtime_arrays import RuntimeArray
 
 from ._basis_tables import BasisTable, basis_tables, fixed_basis_tables
 from ._context import ReferenceEvaluator, Sample
@@ -31,7 +33,7 @@ from ._external import Pointwise as Pointwise
 from ._finite_elements import local_basis
 from ._reference import reference_tensor_kernel
 from ._semantics import evaluate
-from ._tensors import is_statically_empty_sum
+from ._tensors import is_statically_empty_sum, require_backend_dtype
 
 
 def _tabulate_slot(action, position, dim, basis):
@@ -44,6 +46,23 @@ def _tabulate_slot(action, position, dim, basis):
     return tabulated
 
 
+def _check_array_input(array, value):
+    dtype = getattr(value, "dtype", None)
+    if (
+        not isinstance(dtype, np.dtype)
+        or dtype != array.dtype
+        or getattr(value, "weak_type", False)
+    ):
+        raise TypeError(f"input {array.label!r} requires dtype {array.dtype}, got {dtype}")
+    require_backend_dtype(array.dtype, array.label)
+    if len(value.shape) != len(array.value_shape) or any(
+        isinstance(n, int) and n != actual for n, actual in zip(array.value_shape, value.shape)
+    ):
+        raise ValueError(
+            f"input {array.label!r} requires shape {array.value_shape}, got {value.shape}"
+        )
+
+
 def _check_inputs(expression, inputs):
     keys = set(inputs)
     if len(keys) != len(inputs):
@@ -53,6 +72,8 @@ def _check_inputs(expression, inputs):
 
     @memoized
     def visit(walk, node):
+        if isinstance(node, RuntimeArray):
+            require_backend_dtype(node.dtype, node.label)
         if is_statically_empty_sum(node):
             return
         if (
@@ -105,7 +126,7 @@ def trace(expression: AbstractExpression, *inputs):
     Call the kernel with one value per declared input, followed by one value for
     each form slot without a Basix basis. A field input takes its coefficients,
     a domain input takes an evaluation point, and a free index takes its component.
-    An index table input takes an integer array with the declared table shape.
+    A runtime array input takes a buffer with the declared shape and exact dtype.
 
     With apply_quadrature, declare the runtime point and weight arrays as inputs.
     Their shapes determine any shared symbolic extent. An unexpanded reference
@@ -144,6 +165,7 @@ def _kernel(
 ):
     # Runtime extents are structural types. Bind them from array shapes while
     # tracing, so array lengths do not become additional scalar JIT arguments.
+    typed_inputs = [(i, key) for i, key in enumerate(inputs) if isinstance(key, RuntimeArray)]
     shaped_inputs = [
         (position, key)
         for position, key in enumerate(inputs)
@@ -217,6 +239,8 @@ def _kernel(
     def kernel(*values):
         if len(values) != arity:
             raise TypeError(f"expected {arity} positional values, got {len(values)}")
+        for i, array in typed_inputs:
+            _check_array_input(array, values[i])
         return action(*values)
 
     return kernel

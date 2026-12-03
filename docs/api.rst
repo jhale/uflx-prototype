@@ -138,15 +138,26 @@ Extensions
    :members: external_operator, apply_external_derivatives
    :undoc-members:
 
-``uflx_extensions.index_tables``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. automodule:: uflx_extensions.index_tables
-   :members: index_table
-   :undoc-members:
-
 ``uflx_extensions.runtime_arrays``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Declare buffer types with NumPy scalar types or an existing array's dtype.
+The kernel checks each buffer's dtype and shape. An integer entry can also
+select a component of another expression.
+
+.. code-block:: python
+
+   import numpy as np
+   from uflx_extensions.runtime_arrays import runtime_array
+
+   facet = runtime_array("facet", (1,), dtype=np.int32)
+   weights = runtime_array("weights", (3,), dtype=np.float64)
+   weight = weights[facet[0]]
+
+Here ``weight.dtype`` is ``np.dtype(np.float64)``. Arithmetic operands with
+declared dtypes must agree. To compute in a different precision, convert the
+input buffer before calling the kernel. A 64-bit integer or double-precision
+floating type requires JAX x64 support.
 
 .. automodule:: uflx_extensions.runtime_arrays
    :members: runtime_array, runtime_extent

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, TypeVar
 
 from .algorithms.names import derived_indices
 from .arithmetic import multiply
+from .indices import as_index_entry
 from .nodes import (
     AbstractExpression,
     BroadcastTo,
@@ -44,14 +45,17 @@ def tensor(entries: tuple[AbstractExpression, ...]) -> Tensor:
 
 
 def indexed(
-    expression: AbstractExpression, indices: tuple[int | Index | GatheredIndex, ...]
+    expression: AbstractExpression,
+    indices: tuple[int | Index | GatheredIndex | AbstractExpression, ...],
 ) -> AbstractExpression:
     """Select a scalar using one entry per axis. Empty indices select the scalar itself."""
+    if type(indices) is not tuple:
+        raise TypeError("indices must be a tuple")
     if indices == ():
         if expression.value_shape != ():
             raise IndexError("full indexing must cover every axis")
         return expression
-    return Indexed(expression, indices)
+    return Indexed(expression, tuple(as_index_entry(i) for i in indices))
 
 
 def component_tensor(
@@ -104,16 +108,20 @@ def matrix_product(first: AbstractExpression, second: AbstractExpression) -> Abs
 
 
 def component(
-    expression: AbstractExpression, entries: tuple[int | Index | GatheredIndex, ...]
+    expression: AbstractExpression,
+    entries: tuple[int | Index | GatheredIndex | AbstractExpression, ...],
 ) -> AbstractExpression:
+    if type(entries) is not tuple:
+        raise TypeError("entries must be a tuple")
     if entries == ():
         return expression
+    indices = tuple(as_index_entry(i) for i in entries)
     if len(entries) < len(expression.value_shape):
         K = derived_indices(
             "uflx.component", (expression, entries), len(expression.value_shape) - len(entries)
         )
-        return ComponentTensor(Indexed(expression, (*entries, *K)), K)
-    return Indexed(expression, entries)
+        return ComponentTensor(Indexed(expression, (*indices, *K)), K)
+    return Indexed(expression, indices)
 
 
 def determinant(matrix: AbstractExpression) -> Determinant:

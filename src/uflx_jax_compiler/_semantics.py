@@ -129,8 +129,16 @@ def _evaluate(node, bindings, site, arguments, memo):
     order = _tensors.axes(node, bindings)
 
     def operand(expr, slots=(), *, at=None, rank=len(node.value_shape)):
-        data = value(expr, slots) if at is None else scoped_value(expr, slots, at=at)
+        if isinstance(node, Tensor) and isinstance(expr, Zero) and node.dtype is not None:
+            data = jnp.zeros(_tensors.shape(expr, bindings), dtype=node.dtype)
+        else:
+            data = value(expr, slots) if at is None else scoped_value(expr, slots, at=at)
         padding = rank - len(expr.value_shape)
+        # Untyped fields and literals get their numerical representation at evaluation.
+        if isinstance(node, (Sum, Product, Division, Power, Tensor, Conditional)):
+            _tensors.check_dtype(data, node.dtype, node)
+        elif isinstance(node, LessThan):
+            _tensors.check_dtype(data, node.first.dtype or node.second.dtype, node)
         return _tensors.align(data, _tensors.axes(expr, bindings), order, padding)
 
     if order and 0 in _tensors.shape(node, bindings)[: len(order)]:
@@ -203,8 +211,8 @@ def _evaluate(node, bindings, site, arguments, memo):
 
             def cast(v):
                 if node.scalar_type == "complex":
-                    return jnp.asarray(v, dtype=complex)
-                return jnp.asarray(jnp.real(v), dtype=float)
+                    return jnp.asarray(v, dtype=_tensors.dtype(node))
+                return jnp.asarray(jnp.real(v), dtype=_tensors.dtype(node))
 
             base = cast(operand(a, arguments))
             if isinstance(node, Power):
@@ -300,7 +308,7 @@ def _evaluate(node, bindings, site, arguments, memo):
                 return pointwise()
             return reference.directional(node, arguments, scoped_value)
         case Coordinate(domain):
-            return jnp.asarray(site.points[domain], dtype=float)
+            return jnp.asarray(site.points[domain])
         case Gradient(x, domain):
             point = jnp.asarray(site.points[domain])
             if not point.size:

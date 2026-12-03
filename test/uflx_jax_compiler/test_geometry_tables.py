@@ -31,12 +31,12 @@ def test_sample_once_and_reduce_with_independent_weights():
     triangle = cell(basix.CellType.triangle)
     q = index("q")
     n = runtime_extent("n")
-    points = runtime_array("points", (n, triangle.dimension))
-    weights = runtime_array("weights", (n,))
+    points = runtime_array("points", (n, triangle.dimension), dtype=np.float64)
+    weights = runtime_array("weights", (n,), dtype=np.float64)
     position = coordinate(triangle)
     samples = evaluate_at_points(position[0] * position, points, q)
     sample = jax.jit(uflx_jax_compiler.trace(samples, points))
-    values = runtime_array("values", (n, *position.value_shape))
+    values = runtime_array("values", (n, *position.value_shape), dtype=np.float64)
     reduce_samples = jax.jit(
         uflx_jax_compiler.trace(weighted_sum(values[q], weights, q), values, weights)
     )
@@ -86,8 +86,8 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
     mass = conductivity * test * trial
     n = runtime_extent("n")
     q = index("q")
-    points = runtime_array("points", (n, 2))
-    weights = runtime_array("weights", (n,))
+    points = runtime_array("points", (n, 2), dtype=np.float64)
+    weights = runtime_array("weights", (n,), dtype=np.float64)
 
     s, t = p2.points.T
     coords = np.column_stack((s, t + 0.4 * s * t))
@@ -117,7 +117,9 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
         with pytest.raises(TypeError, match="Integral"):
             uflx_jax_compiler.extract_geometry(original, mesh[0])
         direct = jax.jit(reference_trace(form(original, (v, u)), x, k, points, weights))
-        inputs = {f: runtime_array(f.label, (n, *f.value_shape)) for f in geometry}
+        inputs = {
+            f: runtime_array(f.label, (n, *f.value_shape), dtype=np.float64) for f in geometry
+        }
         body = substitute_values(residual.expression, {f: data[q] for f, data in inputs.items()})
         samples = evaluate_at_points(body, points, q)
         a = form(weighted_sum(samples, weights, q), (v, u))
@@ -166,8 +168,8 @@ def test_mixed_gradient_keeps_its_geometry_and_other_fields():
 
 def test_pointwise_table_binding_preserves_conditional_evaluation():
     cell = create_topology(basix.CellType.interval).cell_types[0]
-    value = runtime_array("value", ())
-    missing = runtime_array("missing", ())
+    value = runtime_array("value", (), dtype=np.float64)
+    missing = runtime_array("missing", (), dtype=np.float64)
     expr = conditional(less_than(value, num(10)), value, missing)
     q = index("q")
     body = substitute_values(expr, {value: table([1, 2])[q]})

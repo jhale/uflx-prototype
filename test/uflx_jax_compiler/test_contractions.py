@@ -16,7 +16,7 @@ from uflx.forms import form, function
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import EuclideanSpace, GatheredIndex
 from uflx.tensors import broadcast_to, component_tensor, index, index_sum, tensor
-from uflx_extensions.runtime_arrays import RuntimeArray, RuntimeExtent
+from uflx_extensions.runtime_arrays import RuntimeExtent, runtime_array
 
 from ..uflx.library import IndexTable
 from ..uflx.spaces import space
@@ -25,8 +25,11 @@ from .reference import reference_trace
 
 def test_contraction_retains_free_axes_in_order_and_differentiates():
     i, j, k = map(index, "ijk")
-    A, B = RuntimeArray("A", (2, 3)), RuntimeArray("B", (4, 3))
-    b = RuntimeArray("b", (3,))
+    A, B = (
+        runtime_array("A", (2, 3), dtype=np.float64),
+        runtime_array("B", (4, 3), dtype=np.float64),
+    )
+    b = runtime_array("b", (3,), dtype=np.float64)
     expr = index_sum(A[i, j] * B[k, j] * b[j], (j,))
     a, m, v = jnp.arange(6.0).reshape(2, 3), jnp.arange(12.0).reshape(4, 3), jnp.arange(3.0)
     expected = jnp.einsum("ij,kj,j->ik", a, m, v)
@@ -47,8 +50,8 @@ def test_contraction_retains_free_axes_in_order_and_differentiates():
 
 def test_value_axes_follow_free_axes_during_broadcasts_and_gathers():
     i, j = map(index, "ij")
-    a, b = RuntimeArray("a", (2,)), RuntimeArray("b", (3,))
-    first, second = [1.0, 2.0], [3.0, 4.0, 5.0]
+    a, b = runtime_array("a", (2,), dtype=np.float64), runtime_array("b", (3,), dtype=np.float64)
+    first, second = np.array([1.0, 2.0]), np.array([3.0, 4.0, 5.0])
     pair = tensor((a[i], b[j]))
     scaled = b[j] * broadcast_to(pair, (4, 2))
     expected = np.empty((3, 2, 4, 2))
@@ -64,7 +67,7 @@ def test_value_axes_follow_free_axes_during_broadcasts_and_gathers():
 def test_empty_runtime_contraction_does_not_read_the_body():
     i, j = map(index, "ij")
     n = RuntimeExtent("n")
-    a = RuntimeArray("a", (3, n))
+    a = runtime_array("a", (3, n), dtype=np.float64)
     expr = a[i, j] * a[i, j]
     np.testing.assert_array_equal(uflx_jax_compiler.trace(index_sum(expr, (j,)), n)(0), np.zeros(3))
     assert uflx_jax_compiler.trace(component_tensor(expr, (j, i)), n)(0).shape == (0, 3)
@@ -73,13 +76,13 @@ def test_empty_runtime_contraction_does_not_read_the_body():
 def test_family_of_pullbacks_and_lazy_conditionals():
     i = index("i")
     line = EuclideanSpace(1)
-    a = RuntimeArray("a", (3,))
+    a = runtime_array("a", (3,), dtype=np.float64)
     points = domain_map(EuclideanSpace(0), tensor((a[i],)), line)
     x = coordinate(line)[0]
     expr = pull_back(gradient(x * x, line), points)
-    values = [-1.0, 2.0, 3.0]
+    values = np.array([-1.0, 2.0, 3.0])
     np.testing.assert_allclose(reference_trace(expr, a)(values), [[-2.0], [4.0], [6.0]])
-    missing = RuntimeArray("unused", ())
+    missing = runtime_array("unused", (), dtype=np.float64)
     selected = conditional(less_than(a[i], num(10)), a[i], missing)
     np.testing.assert_array_equal(uflx_jax_compiler.trace(selected, a)(values), [-1.0, 2.0, 3.0])
     field = conditional(less_than(x, num(10)), x, missing)
@@ -95,7 +98,10 @@ def test_family_of_pullbacks_and_lazy_conditionals():
 def test_indexed_pullback_preserves_shared_axes_under_jit_and_ad():
     i, j, k = map(index, "ijk")
     line = EuclideanSpace(1)
-    a, b = RuntimeArray("a", (2, 3)), RuntimeArray("b", (4, 3))
+    a, b = (
+        runtime_array("a", (2, 3), dtype=np.float64),
+        runtime_array("b", (4, 3), dtype=np.float64),
+    )
     points = domain_map(EuclideanSpace(0), tensor((a[i, j],)), line)
     x = coordinate(line)[0]
     field = tensor((b[k, j] * x, b[k, j] + x))
@@ -117,16 +123,20 @@ def test_indexed_pullback_preserves_shared_axes_under_jit_and_ad():
 
 def test_real_contraction_of_integer_storage():
     i = index("i")
-    a = RuntimeArray("a", (3,))
-    values = np.full(3, 8, dtype=np.int8)
-    assert uflx_jax_compiler.trace(index_sum(a[i] * a[i], (i,)), a)(values) == 192.0
+    a = runtime_array("a", (3,), dtype=np.float64)
+    contraction = uflx_jax_compiler.trace(index_sum(a[i] * a[i], (i,)), a)
+    kernel = jax.jit(lambda values: contraction(values.astype(np.float64)))
+    for entry in (8, 16):
+        result = kernel(np.full(3, entry, dtype=np.int8))
+        assert result.dtype == np.float64
+        assert result == 3 * entry**2
 
 
 def test_contracted_forms_receive_their_own_slots():
     i = index("i")
     V = space("scalar", None, scalar_type="real")
     u, v = function(V, "u"), function(V, "v")
-    a = RuntimeArray("weights", (3,))
+    a = runtime_array("weights", (3,), dtype=np.float64)
     left, right = form(a[i] * u, (u,)), form(v, (v,))
     total = index_sum(left * right, (i,))
-    assert uflx_jax_compiler.trace(total, a)([1.0, 2.0, 3.0], 2.0, 5.0) == 60.0
+    assert uflx_jax_compiler.trace(total, a)(np.array([1.0, 2.0, 3.0]), 2.0, 5.0) == 60.0
