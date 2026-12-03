@@ -18,5 +18,6 @@ Each example can be run from the repository root, for example with
    /examples/precomputed_geometry
    /examples/mixed_poisson
    /examples/dg_poisson
+   /examples/skeleton
    /examples/pde_constrained
    /examples/duran_liberman

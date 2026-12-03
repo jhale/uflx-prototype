@@ -107,6 +107,8 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   a discontinuous scalar on a curved triangle.
 - [Discontinuous Galerkin Poisson](examples/dg_poisson.py) generates nine cell
   and facet kernels for a mesh with differing cell types and geometric maps.
+- [A scalar unknown on the mesh skeleton](examples/skeleton.py) couples a P1
+  triangle field to an independent P1 field on an assembler-selected edge.
 - [Surface H(curl) mass matrix](examples/surface_hcurl.py) assembles Nédélec
   edge degrees of freedom across a fold in three dimensions.
 - [PDE-constrained optimisation](examples/pde_constrained.py) differentiates a
