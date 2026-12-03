@@ -31,18 +31,13 @@ def side_cell(side_map: SideMap, map: DomainMap | CellMap | SideMap) -> int | No
     return None
 
 
-def side_maps(side_map: SideMap, slot: int) -> tuple[CellMap, DomainMap]:
-    parent_slot, inclusion = side_map.entries[slot]
-    return CellMap(side_map.parent, parent_slot), inclusion
-
-
 def pull_back_conormal(
     f: Conormal,
     cell: int,
     pb: Callable[[AbstractExpression, DomainMap | CellMap | SideMap], AbstractExpression],
 ) -> AbstractExpression:
     # K^T m_hat / |K^T m_hat|, with orientation supplied independently of the map.
-    outer, inner = side_maps(f.side_map, cell)
+    outer, inner = f.side_map.entries[cell]
     reference_normal = f.reference_conormals[cell]
     w = transpose(pb(inverse(jacobian(outer)), inner)) @ reference_normal
     return divide(w, square_root(w @ w))

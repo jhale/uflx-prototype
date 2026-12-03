@@ -151,7 +151,7 @@ def core_examples():
     law = nodes.TransformationLaw((), 0)
     normal = nodes.Tensor((one, two))
     inclusion = nodes.DomainMap(edge, normal, triangle)
-    yield nodes.Conormal(nodes.SideMap(mesh, side, ((0, inclusion),)), (normal,))
+    yield nodes.Conormal(nodes.SideMap(side, ((mesh[0], inclusion),)), (normal,))
     yield nodes.PushForward(one, mesh, law)
     yield nodes.ReferenceValue(one, nodes.MappedSpace(space("ref", topology), mesh, law))
 

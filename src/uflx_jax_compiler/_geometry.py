@@ -26,7 +26,7 @@ def chart_of(piece, site, value):
 def side_reference(side, site, value):
     source = side.source
     slot = site.slot(source)
-    parent_slot, inclusion = side.entries[slot]
+    parent_cell, inclusion = side.entries[slot]
     point = site.points[source]
     if isinstance(source, Mesh):
         reference = site.require_reference("Physical side-map inversion")
@@ -34,7 +34,7 @@ def side_reference(side, site, value):
         point = reference.reference_point(chart, point, source.dimension)
     at = site.at({inclusion.parameter_domain: point})
     target = jnp.real(value(inclusion.parameterisation, at=at))
-    return slot, parent_slot, inclusion, point, target
+    return slot, parent_cell.cell_slot, inclusion, point, target
 
 
 def quadrature_sum(

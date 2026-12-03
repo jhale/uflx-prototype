@@ -73,7 +73,7 @@ def side_map(domain, source, selection=None):
     relation = named[selected]
     if relation.parent != T:
         raise ValueError("fixture side has a different parent")
-    return geometry.side_map(source, *((domain[j], A) for j, A in relation.entries))
+    return geometry.side_map(source, *((domain[cell.cell_slot], A) for cell, A in relation.entries))
 
 
 def side_domain(domain, topology, selection=None):

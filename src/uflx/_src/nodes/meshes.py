@@ -117,9 +117,12 @@ class CellMap(Base):
 class SideMap(Base):
     identifier = "uflx.SideMap"
     value_fields = index_fields = labels = binding_fields = scope = ()
-    parent: Mesh | AbstractTopology
     source: Mesh | AbstractTopology
-    entries: tuple[tuple[int, DomainMap], ...]
+    entries: tuple[tuple[CellMap, DomainMap], ...]
+
+    @property
+    def parent(self) -> Mesh | AbstractTopology:
+        return self.entries[0][0].parent
 
     @property
     def source_topology(self) -> AbstractTopology:
@@ -135,29 +138,28 @@ class SideMap(Base):
     def _validate(self) -> None:
         from .maps import DomainMap
 
-        if not isinstance(cast("object", self.parent), (Mesh, AbstractTopology)):
-            raise ValueError("invalid side parent")
+        if self.entries == ():
+            raise ValueError("at least one cell-map entry is required")
         if not isinstance(cast("object", self.source), (Mesh, AbstractTopology)):
             raise ValueError("invalid side source")
-        S, T = self.source_topology, self.parent_topology
+        S = self.source_topology
         if len(self.entries) != len(S.cell_types):
             raise ValueError("one side entry is required per source slot")
         for F, entry in zip(S.cell_types, self.entries, strict=True):
             if len(entry) != 2:
-                raise ValueError("a side entry is a parent slot and an inclusion")
-            j, A = entry
-            if type(j) is not int or not 0 <= j < len(T.cell_types):
-                raise ValueError("invalid parent cell slot")
+                raise ValueError("a side entry is a cell handle and an inclusion")
+            cell, A = entry
+            if not isinstance(cast("object", cell), CellMap):
+                raise TypeError("side-map entries require CellMap handles")
+            if cell.parent != self.parent:
+                raise ValueError("side-map entries must have a common parent")
             if not isinstance(F, AbstractReferenceCell):
                 raise ValueError("source cell must be a reference cell")
-            parent_cell = T.cell_types[j]
-            if not isinstance(parent_cell, AbstractReferenceCell):
-                raise ValueError("parent cell must be a reference cell")
             if not isinstance(cast("object", A), DomainMap):
                 raise ValueError("side inclusion must be a DomainMap")
             if A.parameter_domain != F:
                 raise ValueError("side inclusion source differs from source reference cell")
-            if A.ambient_domain != parent_cell:
+            if A.ambient_domain != cell.reference_cell:
                 raise ValueError("side inclusion target differs from parent reference cell")
             if A.free_indices != ():
                 raise ValueError("side inclusions must have no free indices")

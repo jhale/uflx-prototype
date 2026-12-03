@@ -87,7 +87,10 @@ def test_side_factory_uses_cell_handles_and_requires_a_common_parent():
     left, right = D[0], D[1]
     source = TabulatedTopology("three-source-slots", (F, F, F))
     relation = side_map(source, (right, A1), (left, A0), (right, A1))
-    assert relation is SideMap(D, source, ((1, A1), (0, A0), (1, A1)))
+    entries = ((right, A1), (left, A0), (right, A1))
+    assert relation is SideMap(source, entries)
+    assert relation.construction_arguments == (source, entries)
+    assert relation.parent is D
     other = create_mesh(num(2) * D.coordinate_function, D.ambient_domain)
     for wrong_parent in (T[0], other[0]):
         with pytest.raises(ValueError, match="common parent"):

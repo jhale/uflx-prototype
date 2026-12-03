@@ -34,7 +34,7 @@ from ..nodes import (
 from ..nodes.static import field_terminal
 from ..rules.coordinates import mapped_field, piola_law, transformed
 from ..rules.pullback_algebra import composed, pointwise, pullback_remains
-from ..rules.restriction import pull_back_conormal, side_cell, side_maps
+from ..rules.restriction import pull_back_conormal, side_cell
 from .applications import expand_applications
 
 if TYPE_CHECKING:
@@ -59,7 +59,7 @@ def _rule(
         case Coordinate() if isinstance(m, (DomainMap, CellMap)):
             return m.parameterisation
         case PullBack(g, SideMap() as sm) if (cell := side_cell(sm, m)) is not None:
-            outer, inner = side_maps(sm, cell)
+            outer, inner = sm.entries[cell]
             return pb(pb(g, outer), inner)
         case PullBack(_, (SideMap() | CellMap())):
             return PullBack(f, m)

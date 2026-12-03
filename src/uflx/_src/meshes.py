@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeGuard, cast
+from typing import TYPE_CHECKING, TypeGuard
 
 from uflx._src.nodes import (
     AbstractExpression,
@@ -57,14 +57,7 @@ def side_map(
     source: Mesh | AbstractTopology,
     *entries: tuple[CellMap, DomainMap],
 ) -> SideMap:
-    if entries == ():
-        raise ValueError("at least one cell-map entry is required")
-    if any(not isinstance(cast("object", cell), CellMap) for cell, _ in entries):
-        raise TypeError("side-map entries require CellMap handles")
-    parent = entries[0][0].parent
-    if any(cell.parent != parent for cell, _ in entries):
-        raise ValueError("side-map entries must have a common parent")
-    return SideMap(parent, source, tuple((cell.cell_slot, A) for cell, A in entries))
+    return SideMap(source, entries)
 
 
 def side_domain(
@@ -74,7 +67,8 @@ def side_domain(
     relation = side_map(source, *entries)
     if relation.parent != parent:
         raise ValueError("side-domain cell handles must belong to the parent mesh")
-    coordinate_map = SideMap(parent.topology, source, relation.entries)
+    coordinate_entries = tuple((parent.topology[cell.cell_slot], A) for cell, A in entries)
+    coordinate_map = SideMap(source, coordinate_entries)
     return create_mesh(
         PullBack(parent.coordinate_function, coordinate_map),
         parent.ambient_domain,

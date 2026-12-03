@@ -21,7 +21,7 @@ def test_the_side_data_of_the_diagonal_of_the_example():
     expected = {"+": ((0,), lambda t: (1 - t, t)), "-": ((1,), lambda t: (0, t))}
     for side, (cells, inclusion) in expected.items():
         A, m = side_data(diagonal, 0, side)
-        assert side_map(square, diagonal, side).entries[0][0] == cells[0]
+        assert side_map(square, diagonal, side).entries[0][0] is square[cells[0]]
         assert A.parameter_domain == interval
         for t in (0.0, 0.4, 1.0):
             point = uflx_jax_compiler.trace(A.parameterisation, interval)(np.array([t]))

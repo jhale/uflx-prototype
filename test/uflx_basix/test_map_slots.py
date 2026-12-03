@@ -96,12 +96,8 @@ def test_side_map_accepts_mixed_endpoints_and_validates_entries():
     for parent, source in ((D, S), (T, E), (D, E), (T, S)):
         relation = side_map(source, (parent[0], A))
         assert relation.parent is parent and relation.source is source
-    for slot in (-1, 2):
-        with pytest.raises(ValueError, match="parent cell slot"):
-            SideMap(T, S, ((slot, A),))
-    plain = static_topology((PlainCell(),), ((0, 1, 2),), ())
-    with pytest.raises(ValueError, match="parent cell must be a reference cell"):
-        SideMap(plain, S, ((0, A),))
+    with pytest.raises(TypeError, match="CellMap handles"):
+        SideMap(S, ((0, A),))
     with pytest.raises(ValueError, match="at least one"):
         side_map(S)
     with pytest.raises(ValueError, match="inclusion source"):
