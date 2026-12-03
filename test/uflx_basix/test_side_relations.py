@@ -23,7 +23,8 @@ from uflx.geometry import (
 )
 from uflx.tensors import index, tensor
 from uflx_basix.cells import BasixCell
-from uflx_basix.facets import subentity
+from uflx_basix.facets import conormal as facet_conormal
+from uflx_basix.facets import reference_facet_normal, subentity
 
 from ..uflx.library import StaticTopology, TabulatedTopology
 from .meshes import vertex_mesh
@@ -153,3 +154,12 @@ def test_whole_cells_and_reference_positions_use_the_source_slots():
         side_map(points, cell_inclusion(D[1], chart), same_position[0])
     with pytest.raises(ValueError, match="invalid coordinate expression"):
         side_map(S, cell_inclusion(D[0], num(1)))
+
+
+def test_facet_conormal_composes_the_core_operation_in_source_slot_order():
+    _, F, _, _, mesh, _, _, _, _ = configuration()
+    boundary = TabulatedTopology("two edges", (F, F))
+    facets = (subentity(mesh[1], 1, 1, permutation=1), subentity(mesh[0], 1, 2))
+    E = side_domain(boundary, *facets)
+    expected = conormal(side_map(E, *facets), *(reference_facet_normal(f) for f in facets))
+    assert facet_conormal(E, *facets) is expected

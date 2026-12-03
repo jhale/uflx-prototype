@@ -12,8 +12,17 @@ import basix
 import numpy as np
 
 from uflx.calculus import coordinate
-from uflx.geometry import domain_map
-from uflx.nodes import AbstractExpression, CellMap, DomainMap, GatheredIndex
+from uflx.geometry import conormal as _map_conormal
+from uflx.geometry import domain_map, side_map
+from uflx.nodes import (
+    AbstractExpression,
+    AbstractTopology,
+    CellMap,
+    Conormal,
+    DomainMap,
+    GatheredIndex,
+    Mesh,
+)
 
 from ._literals import table
 from .cells import BasixCell
@@ -111,3 +120,9 @@ def reference_facet_normal(facet: _SelectedSubentity) -> AbstractExpression:
     if isinstance(facet.local_entity, int):
         return table(normals[facet.local_entity])
     return table(normals)[facet.local_entity]
+
+
+def conormal(source: Mesh | AbstractTopology, *facets: _SelectedSubentity) -> Conormal:
+    """Return each selected facet's outward unit conormal on the common source."""
+    side = side_map(source, *facets)
+    return _map_conormal(side, *(reference_facet_normal(facet) for facet in facets))

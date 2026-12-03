@@ -26,11 +26,11 @@ import numpy as np
 
 from uflx.calculus import gradient, integral
 from uflx.forms import function
-from uflx.geometry import conormal, create_mesh, euclidean_space, pull_back, side_domain, side_map
+from uflx.geometry import create_mesh, euclidean_space, pull_back, side_domain, side_map
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import create_topology
-from uflx_basix.facets import reference_facet_normal, subentity
+from uflx_basix.facets import conormal, subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler import trace
@@ -69,8 +69,7 @@ mismatches = []
 outflows = []
 for end in ends:
     side = side_map(junction, end)
-    ref_normal = reference_facet_normal(end)
-    normal = conormal(side, ref_normal)
+    normal = conormal(junction, end)
 
     mismatches.append(pull_back(u, side) - lam)
     outflows.append(pull_back(diffusive_flux, side) @ normal)
