@@ -18,9 +18,6 @@ discontinuous P1 on the triangles and discontinuous Q1 on the quadrilateral.
 
 The example builds all six interior facet kernels and checks the energy of
 u(x, y) = x on the three cells and two interior facets of this patch.
-
-Pull the fields back from both sides of each shared facet to form normal-weighted jumps
-and average gradients.
 """
 
 # %%
