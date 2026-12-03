@@ -29,7 +29,7 @@ def configuration():
     A0 = reference_inclusion(K, 1, 0)  # vertices (1, 2)
     A1 = reference_inclusion(K, 1, 1)  # vertices (0, 2)
     D, geometry = vertex_mesh(T, ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)))
-    E = side_domain(D, S, (D[0], A0))
+    E = side_domain(S, (D[0], A0))
     return K, F, T, S, D, E, A0, A1, geometry
 
 
@@ -101,11 +101,20 @@ def test_side_factory_uses_cell_handles_and_requires_a_common_parent():
         side_map(E)
 
 
-def test_side_domain_requires_handles_from_the_parent_mesh():
-    _, _, T, S, D, _, A0, _, _ = configuration()
+def test_side_domain_infers_geometry_from_the_common_physical_parent():
+    _, F, T, S, D, _, A0, A1, _ = configuration()
+    source = TabulatedTopology("two-source-slots", (F, F))
     other = create_mesh(num(2) * D.coordinate_function, D.ambient_domain)
-    for wrong_cell in (T[0], other[0]):
-        with pytest.raises(ValueError, match="parent mesh"):
-            side_domain(D, S, (wrong_cell, A0))
+    for parent in (D, other):
+        side = side_domain(source, (parent[1], A1), (parent[0], A0))
+        assert side.coordinate_function.expression is parent.coordinate_function
+        assert side.coordinate_function.map is side_map(source, (T[1], A1), (T[0], A0))
+        assert side.ambient_domain is parent.ambient_domain
+    with pytest.raises(ValueError, match="at least one"):
+        side_domain(S)
+    with pytest.raises(ValueError, match="common parent"):
+        side_domain(source, (D[0], A0), (other[1], A1))
+    with pytest.raises(ValueError, match="physical mesh"):
+        side_domain(S, (T[0], A0))
     with pytest.raises(TypeError, match="CellMap handles"):
-        side_domain(D, S, (0, A0))
+        side_domain(S, (0, A0))

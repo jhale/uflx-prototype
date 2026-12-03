@@ -19,9 +19,8 @@ discontinuous P1 on the triangles and discontinuous Q1 on the quadrilateral.
 The example builds all six interior facet kernels and checks the energy of
 u(x, y) = x on the three cells and two interior facets of this patch.
 
-Pull the fields back from both sides of each shared facet to form jumps and
-average fluxes. To run the downloaded script, save
-{download}`_interior_facet.py <../examples/_interior_facet.py>` beside it.
+Pull the fields back from both sides of each shared facet to form normal-weighted jumps
+and average gradients.
 """
 
 # %%
@@ -30,15 +29,15 @@ from itertools import combinations_with_replacement
 import basix
 import jax
 import numpy as np
-from _interior_facet import interior_facet
 
 import uflx_jax_compiler
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
-from uflx.geometry import create_mesh, euclidean_space, pull_back
+from uflx.geometry import conormal, create_mesh, euclidean_space, pull_back, side_domain, side_map
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
+from uflx_basix.facets import reference_facet_normal, reference_inclusion
 from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_array
@@ -125,18 +124,30 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     u = function(V, "u")
     v = function(V, "v")
 
-    facet, plus, minus, n = interior_facet(mesh, local_facets, permutations)
+    plus_cell, minus_cell = mesh[0], mesh[1]
+    into_plus = reference_inclusion(
+        plus_cell.reference_cell, mesh.dimension - 1, local_facets[0], permutations[0]
+    )
+    into_minus = reference_inclusion(
+        minus_cell.reference_cell, mesh.dimension - 1, local_facets[1], permutations[1]
+    )
+    facet_topology = create_topology(into_plus.parameter_domain)
+    plus_entry = (plus_cell, into_plus)
+    minus_entry = (minus_cell, into_minus)
+    facet = side_domain(facet_topology, plus_entry)
+    plus = side_map(facet, plus_entry)
+    minus = side_map(facet, minus_entry)
+    n_p = conormal(plus, reference_facet_normal(plus_cell.reference_cell, local_facets[0]))
+    n_m = conormal(minus, reference_facet_normal(minus_cell.reference_cell, local_facets[1]))
 
     # Symmetric interior penalty form on the shared physical facet
-    jump_u = pull_back(u, plus) - pull_back(u, minus)
-    jump_v = pull_back(v, plus) - pull_back(v, minus)
+    jump_u = pull_back(u, plus) * n_p + pull_back(u, minus) * n_m
+    jump_v = pull_back(v, plus) * n_p + pull_back(v, minus) * n_m
 
     grad_u = gradient(u, mesh)
     grad_v = gradient(v, mesh)
     avg_grad_u = (pull_back(grad_u, plus) + pull_back(grad_u, minus)) / num(2)
     avg_grad_v = (pull_back(grad_v, plus) + pull_back(grad_v, minus)) / num(2)
-    normal_flux_u = avg_grad_u @ n
-    normal_flux_v = avg_grad_v @ n
 
     # Divide the penalty parameter by the full arc length of the shared facet.
     penalty_parameter = num(10)
@@ -144,8 +155,8 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     h_ref = lower(h)
     length = apply_quadrature(h_ref, *length_rule)
 
-    consistency = -normal_flux_u * jump_v - normal_flux_v * jump_u
-    penalty = (penalty_parameter / length) * jump_u * jump_v
+    consistency = -(avg_grad_u @ jump_v) - (avg_grad_v @ jump_u)
+    penalty = (penalty_parameter / length) * (jump_u @ jump_v)
     facet_integral = integral(consistency + penalty, facet)
 
     facet_ref = lower(facet_integral)

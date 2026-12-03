@@ -77,10 +77,8 @@ def side_map(domain, source, selection=None):
 
 
 def side_domain(domain, topology, selection=None):
-    relation = side_map(domain.topology, topology, selection)
-    result = create_mesh(
-        geometry.pull_back(domain.coordinate_function, relation), domain.ambient_domain
-    )
+    relation = side_map(domain, topology, selection)
+    result = geometry.side_domain(topology, *relation.entries)
     _fixture_sides[result] = dict(_fixture_sides[topology])
     return result
 

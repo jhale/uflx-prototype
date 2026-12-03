@@ -49,7 +49,7 @@ reference_facet_cell = inclusion.parameter_domain
 side_entry = (cell, inclusion)
 
 # The facet mesh inherits its coordinates from the selected parent cell.
-facet_mesh = side_domain(cell_mesh, create_topology(reference_facet_cell), side_entry)
+facet_mesh = side_domain(create_topology(reference_facet_cell), side_entry)
 # The side map selects the parent cell from which to read a field.
 facet_to_parent = side_map(facet_mesh, side_entry)
 
