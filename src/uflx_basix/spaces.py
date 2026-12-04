@@ -34,10 +34,12 @@ class BasixSpace(AbstractFunctionSpace):
 
     identifier = "uflx_basix.BasixSpace"
     value_fields = index_fields = labels = binding_fields = scope = ()
+
     support: AbstractTopology | BasixCell | CellMap
     element_data: tuple[BuiltinElement | CustomElement, ...]
     _scalar_type: str
     block_shape: tuple[int, ...]
+
     argument_spaces = ()
 
     def _validate(self):
@@ -45,11 +47,13 @@ class BasixSpace(AbstractFunctionSpace):
             raise ValueError("a cell-bound space requires a physical mesh cell")
         if not isinstance(self.domain, (BasixCell, AbstractTopology)):
             raise ValueError("expected a Basix reference cell or a topology")
+
         cells = (self.domain,) if isinstance(self.domain, BasixCell) else self.domain.cell_types
         if not cells or len(self.element_data) != len(cells):
             raise ValueError("supply one Basix element per cell slot")
         if any(n <= 0 for n in self.block_shape):
             raise ValueError("block shape extents must be positive")
+
         first = self.element(0)
         for K, E in zip(cells, self.elements, strict=True):
             if not isinstance(K, BasixCell) or K.cell_type != E.cell_type:
@@ -67,6 +71,7 @@ class BasixSpace(AbstractFunctionSpace):
             raise TypeError("cell slot must be an integer")
         if not 0 <= cell_slot < len(self.element_data):
             raise IndexError("cell slot is outside the space")
+
         return BasixSpace(
             self.support.cell_types[cell_slot],
             (self.element_data[cell_slot],),
@@ -80,12 +85,14 @@ class BasixSpace(AbstractFunctionSpace):
             raise ValueError("expected a physical mesh cell")
         if self.cell is not None and self.cell != cell:
             raise ValueError("space is already restricted to a different cell")
+
         if self.domain == cell.topology:
             data = (self.element_data[cell.cell_slot],)
         elif self.domain == cell.reference_cell:
             data = self.element_data
         else:
             raise ValueError("cell does not belong to the space's domain")
+
         return BasixSpace(cell, data, self.scalar_type, self.block_shape)
 
     @property
@@ -137,6 +144,7 @@ class BasixSpace(AbstractFunctionSpace):
             size = E.dim * self.block_size
             rows.append(tuple(range(offset, offset + size)))
             offset += size
+
         return tuple(rows)
 
     @property
@@ -189,8 +197,10 @@ def function_space(
     support = domain.topology if isinstance(domain, Mesh) else domain
     if not isinstance(support, AbstractTopology):
         raise TypeError("expected a topology or mesh; use V[i] or V.on_cell(mesh[i]) for a cell")
+
     data = tuple(element_data(element) for element in elements)
     reference = BasixSpace(support, data, scalar_type, tuple(shape))
+
     if isinstance(domain, Mesh):
         if any(e.interpolation_nderivs for e in reference.elements):
             raise NotImplementedError("physical spaces with derivative DOFs are not implemented")

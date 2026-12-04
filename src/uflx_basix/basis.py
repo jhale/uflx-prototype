@@ -25,8 +25,10 @@ class BasixBasis(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     value_fields = index_fields = labels = binding_fields = scope = commuting = ()
+
     space: BasixSpace
     cell_slot: int
+
     free_indices = ()
     argument_spaces = ()
     scalar_type = ScalarType.real
@@ -34,6 +36,7 @@ class BasixBasis(AbstractExpression):
     def _validate(self):
         if type(self.cell_slot) is not int:
             raise TypeError("cell slot must be an integer")
+
         if self.space.cell is not None:
             if self.cell_slot != self.space.cell.cell_slot:
                 raise ValueError("basis slot differs from the restricted space")
@@ -57,6 +60,7 @@ def derivative_rows(dimension: int, order: int) -> tuple[int, ...]:
     """Return Basix row indices in the order of a dense derivative tensor."""
     if order == 0:
         return (0,)
+
     return tuple(
         basix.index(*(axes.count(d) for d in range(dimension)))
         for axes in product(range(dimension), repeat=order)

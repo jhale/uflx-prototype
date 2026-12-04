@@ -18,6 +18,7 @@ from uflx.nodes import Base
 class BuiltinElement(Base):
     identifier = "uflx_basix.BuiltinElement"
     value_fields = index_fields = labels = binding_fields = scope = ()
+
     family: int
     cell: int
     degree: int
@@ -45,6 +46,7 @@ class BuiltinElement(Base):
 class CustomElement(Base):
     identifier = "uflx_basix.CustomElement"
     value_fields = index_fields = labels = binding_fields = scope = ()
+
     cell: int
     value_shape: tuple
     wcoeffs: tuple
@@ -86,6 +88,7 @@ def element_data(element):
     """Retain the supplied object and enough data to reconstruct it independently."""
     if not isinstance(element, basix.finite_element.FiniteElement):
         raise TypeError("expected a Basix FiniteElement")
+
     dtype = np.dtype(element.dtype).str
     if element.family == basix.ElementFamily.custom:
 
@@ -118,6 +121,7 @@ def element_data(element):
             tuple(element.dof_ordering),
             dtype,
         )
+
     # Equivalent elements share the same interned node and its cached native object.
     vars(data).setdefault("native", element)
     return data

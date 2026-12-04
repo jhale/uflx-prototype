@@ -20,6 +20,7 @@ class BasixCell(AbstractReferenceCell):
 
     identifier = "uflx_basix.BasixCell"
     value_fields = index_fields = labels = binding_fields = scope = ()
+
     cell_type_value: int
 
     @property
@@ -45,6 +46,7 @@ class BasixTopology(AbstractTopology):
 
     identifier = "uflx_basix.BasixTopology"
     value_fields = index_fields = labels = binding_fields = scope = ()
+
     _cell_types: tuple[BasixCell, ...]
 
     @property
@@ -56,6 +58,7 @@ class BasixTopology(AbstractTopology):
             raise ValueError("a topology requires at least one cell")
         if not all(isinstance(K, BasixCell) for K in self.cell_types):
             raise TypeError("expected Basix reference cells")
+
         if any(K.dimension != self.dimension for K in self.cell_types[1:]):
             raise ValueError("topology cells must have the same dimension")
 

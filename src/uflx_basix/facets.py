@@ -35,11 +35,13 @@ def _vertex_orders(cell_type, entity_type, num_vertices):
     """Vertex order for each UFCx quadrature permutation on this entity type."""
     count = {1: 1, 2: 2, 3: 6, 4: 8}[num_vertices]
     orders = np.tile(np.arange(num_vertices, dtype=np.int32), (count, 1))
+
     if count > 1:
         p1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
         for code in range(1, count):
             # Inverse DOF permutation maps oriented quadrature points into the cell.
             p1.permute_subentity_closure_inv(orders[code], code, entity_type)
+
     orders.setflags(write=False)
     return orders
 
@@ -73,12 +75,15 @@ def subentity(
     K = cell.reference_cell
     if not isinstance(K, BasixCell):
         raise TypeError("expected a cell with Basix reference geometry")
+
     dimension = index(dimension)
     if not 0 <= dimension < K.dimension:
         raise ValueError("expected a proper subentity dimension")
+
     entities = basix.cell.topology(K.cell_type)[dimension]
     types = basix.cell.subentity_types(K.cell_type)[dimension]
     name = "facet" if dimension == K.dimension - 1 else "entity"
+
     if isinstance(local_entity, GatheredIndex):
         if len(set(types)) != 1:
             raise ValueError(f"a runtime {name} number requires a single reference {name} type")
@@ -91,6 +96,7 @@ def subentity(
         entity_type = types[local_entity]
         entities = [entities[local_entity]]
         row = 0  # The fixed chart table contains only the selected entity.
+
     F = reference_cell(entity_type)
     orders = _vertex_orders(K.cell_type, entity_type, len(entities[0]))
     if not isinstance(permutation, GatheredIndex):
@@ -102,12 +108,14 @@ def subentity(
 
     vertices = basix.cell.geometry(K.cell_type)
     points = vertices[np.asarray(entities)[:, orders]]
+
     # The first vertex is the origin; the next dimension vertices span the chart.
     origins = points[:, :, 0]
     chart = table(origins)[row, permutation]
     for d in range(dimension):
         tangents = points[:, :, d + 1] - origins
         chart = chart + table(tangents)[row, permutation] * coordinate(F)[d]
+
     return _SelectedSubentity(cell, domain_map(F, chart, K), local_entity)
 
 
@@ -121,6 +129,7 @@ def reference_facet_normal(facet: _SelectedSubentity) -> AbstractExpression:
         or facet.inclusion.parameter_domain.dimension != K.dimension - 1
     ):
         raise ValueError("the selected subentity must be a facet")
+
     normals = basix.cell.facet_outward_normals(K.cell_type)
     if isinstance(facet.local_entity, int):
         return table(normals[facet.local_entity])

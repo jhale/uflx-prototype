@@ -53,24 +53,29 @@ def _argument_uses(body, fields, cell):
     """Match whole derivatives before their operands, only at the integration point."""
     seen = set()
     pending = [body]
+
     while pending:
         node = pending.pop()
         if node in seen:
             continue
         seen.add(node)
+
         if node.is_pointwise:
             pending.extend(reversed(expression_operands(node)))
             continue
+
         leaf = node
         order = 0
         while isinstance(leaf, nodes.Gradient) and leaf.domain == cell:
             leaf = leaf.expression
             order += 1
+
         slot = 0
         match leaf:
             case nodes.PullBack(field, nodes.CellMap(nodes.AbstractTopology(), cell_slot) as map_):
                 if map_.reference_cell == cell:
                     leaf, slot = field, cell_slot
+
         if leaf in fields and node.domain == cell:
             yield _ArgumentUse(node, fields[leaf], slot, order)
         elif any(occurs(f, node) for f in fields):
@@ -111,6 +116,7 @@ def _basis_value(operand, q, use, width, dim):
 
     if width == operand.value_shape[2] and not space.block_shape:
         return column(layout.axis)
+
     # Product members and cell slots occupy contiguous ranges. A blocked
     # element interleaves its components within each native basis column.
     zero = nodes.Zero(use.expression.value_shape, (), (), scalar_type)
@@ -118,6 +124,7 @@ def _basis_value(operand, q, use, width, dim):
     for local, packed in enumerate(space.cell_dofs[use.slot]):
         dof, block = divmod(local, space.block_size)
         values[layout.offset + packed] = column(dof, block if space.block_shape else None)
+
     return tensor(tuple(values))[layout.axis]
 
 
@@ -125,25 +132,30 @@ def _argument_dof_layout(arguments, axes):
     """Assign each reference field a DOF axis and offset, and record each axis width."""
     fields = {}
     widths = {}
+
     for axis, entry in zip(axes, arguments, strict=True):
         offset = 0
         for member in argument_leaves(entry):
             f = member.operand if isinstance(member, nodes.Conjugate) else member
             space = f.space.space if isinstance(f.space, nodes.ConjugateSpace) else f.space
+
             if isinstance(space, nodes.MappedSpace):
                 f = nodes.ReferenceValue(f, space)
                 space = space.reference_space
             if not isinstance(space, BasixSpace):
                 raise TypeError("evaluate_integrand requires Basix form arguments")
+
             fields[f] = _ArgumentLayout(space, axis, offset)
             offset += space.num_dofs
         widths[axis] = offset
+
     return fields, widths
 
 
 def _declare_basis_table(data, uses, points, dimension):
     order = max(use.order for use in uses)
     needs_complex = any(use.expression.scalar_type == ScalarType.complex for use in uses)
+
     element = data.native
     shape = (
         comb(dimension + order, order),
@@ -152,15 +164,18 @@ def _declare_basis_table(data, uses, points, dimension):
         element.value_size,
     )
     label = f"basis_{data.digest:032x}_{points.digest:032x}_{order}"
+
     dtype = element.dtype
     if needs_complex:
         dtype = np.complex64 if dtype == np.float32 else np.complex128
+
     return order, runtime_array(label, shape, dtype=dtype)
 
 
 def _group_argument_uses(uses):
     uses_by_element = defaultdict(list)
     empty_values = {}
+
     for use in uses:
         expression = use.expression
         if 0 in expression.value_shape:
@@ -168,8 +183,10 @@ def _group_argument_uses(uses):
                 expression.value_shape, (), (), expression.scalar_type
             )
             continue
+
         element = use.layout.space.element_data[use.slot]
         uses_by_element[element].append(use)
+
     return uses_by_element, empty_values
 
 
@@ -177,15 +194,18 @@ def _argument_replacements(uses, widths, points, q, dimension):
     """Share one basis table per element at these reference points."""
     uses_by_element, replacements = _group_argument_uses(uses)
     tables = {}
+
     for data, element_uses in uses_by_element.items():
         order, operand = _declare_basis_table(data, element_uses, points, dimension)
         tables[data.native, order] = operand
         table_is_complex = operand.scalar_type == ScalarType.complex
+
         for use in element_uses:
             value = _basis_value(operand, q, use, widths[use.layout.axis], dimension)
             if table_is_complex and use.expression.scalar_type == ScalarType.real:
                 value = real_part(value)
             replacements[use.expression] = value
+
     return replacements, tables
 
 
@@ -226,6 +246,7 @@ def evaluate_integrand(form, points, q):
     cell = integral.integration_domain
     if not isinstance(cell, BasixCell):
         raise ValueError("integrand evaluation needs a Basix reference cell")
+
     points = as_real_array(points)
     mapping = _point_map(cell, points, q)
     integrand, tables = _tabulate_arguments(integral, form.arguments, points, q)

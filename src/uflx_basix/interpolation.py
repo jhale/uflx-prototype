@@ -40,6 +40,7 @@ def interpolate(f: AbstractExpression, V: BasixSpace | MappedSpace) -> AbstractE
         if len(V.mesh.topology.cell_types) != 1:
             raise ValueError("for a multi-slot mesh, use V.reference_space.on_cell(mesh[i])")
         V = reference.on_cell(V.mesh[0])
+
     if not isinstance(V, BasixSpace) or not isinstance(V.domain, BasixCell):
         raise ValueError("interpolation requires a reference-cell Basix space; use V[i]")
     if f.argument_spaces:
@@ -57,10 +58,12 @@ def interpolate(f: AbstractExpression, V: BasixSpace | MappedSpace) -> AbstractE
         if V.domain != cell.reference_cell:
             raise ValueError("the target reference cell must match the source cell")
         f = _pull_back_source(f, V, cell)
+
     if mapped is not None:
         # Reconstruct on the topology so the result can be transported to the mesh.
         result = _interpolate_cell(f, mapped.reference_space, cell)
         return push_forward(result, mapped.mesh, mapped.law)
+
     if V.cell is not None:
         V = BasixSpace(V.domain, V.element_data, V.scalar_type, V.block_shape)
     return _interpolate_cell(f, V, cell)
@@ -77,6 +80,7 @@ def _interpolation_cell(f: AbstractExpression, V: BasixSpace) -> CellMap | None:
         if source_cell is not None and source_cell != V.cell:
             raise ValueError("interpolation source and target select different cells")
         return V.cell
+
     if source_cell is not None:
         return source_cell
     if isinstance(f.domain, Mesh):
@@ -92,6 +96,7 @@ def _pull_back_source(f: AbstractExpression, V: BasixSpace, cell: CellMap) -> Ab
     K = cell.reference_cell
     if isinstance(f, Function) and isinstance(f.space, BasixSpace) and f.domain == mesh.topology:
         f = push_forward(f, mesh, f.space.law)
+
     law = V.law
     unmapped = len(V.value_shape) - len(law.variances)
     physical_shape = V.value_shape[:unmapped] + (mesh.ambient_domain.dimension,) * len(
@@ -139,6 +144,7 @@ def _interpolate_cell(f, V, cell):
         weights_at_q = pull_back(push_forward(weights_at_q, cell.parent, dual_law), cell)
 
     pairing = index_sum(weights_at_q[(a, *physical)] * f[(*blocks, *physical)], physical)
+
     reference_cell = cell.reference_cell if cell is not None else V.domain
     samples = _sample_on_cell(pairing, E.points, q, reference_cell)
     dofs = index_sum(samples, (q,))
