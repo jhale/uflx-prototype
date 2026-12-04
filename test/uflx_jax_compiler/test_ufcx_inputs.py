@@ -61,7 +61,7 @@ def test_gradient_tensor_and_fallback(degree):
     from uflx.calculus import gradient
     from uflx.forms import form
     from uflx.tensors import determinant, tensor
-    from uflx_jax_compiler._gradient_tensor import gradient_tensor_kernel
+    from uflx_jax_compiler._specializations.gradient_tensor import gradient_tensor_kernel
 
     cell = basix.CellType.tetrahedron
     topology = create_topology(cell)

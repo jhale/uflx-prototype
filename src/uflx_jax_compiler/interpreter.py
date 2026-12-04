@@ -12,7 +12,7 @@ from uflx.nodes import Absolute, AbstractExpression, Determinant, Division, Grad
 
 from ._external import Pointwise as Pointwise
 from ._kernel import build_kernel, check_inputs
-from ._reference import reference_tensor_kernel
+from ._specializations.reference_tensor import reference_tensor_kernel
 
 
 def _shared_jacobians(expression):

@@ -20,7 +20,8 @@ from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
-from uflx_jax_compiler import _finite_elements, _reference
+from uflx_jax_compiler import _finite_elements
+from uflx_jax_compiler._specializations import reference_tensor
 
 from .reference import reference_trace
 
@@ -164,7 +165,7 @@ def test_reference_table_budget_and_precision(monkeypatch):
         assert result.dtype == expected.dtype == (np.float64 if x64 else np.float32)
         np.testing.assert_allclose(result, expected, atol=1e-7 if not x64 else 1e-14)
 
-    monkeypatch.setattr(_reference, "_MAX_ENTRIES", 1)
+    monkeypatch.setattr(reference_tensor, "_MAX_ENTRIES", 1)
     limited = uflx_jax_compiler.trace(L)
     assert (1, p2.dim) not in _constant_shapes(limited)
     np.testing.assert_allclose(limited(), ordinary(rule), atol=1e-14)
@@ -197,7 +198,7 @@ def test_affine_rt_divergence_reference_matrix(monkeypatch):
     du, dv = (divergence(push_forward(f, mesh, V.law), mesh) for f in (u, v))
     points, weights = basix.make_quadrature(triangle, 2)
     # The table fits exactly: one square basis matrix per quadrature point.
-    monkeypatch.setattr(_reference, "_MAX_ENTRIES", len(weights) * rt.dim**2)
+    monkeypatch.setattr(reference_tensor, "_MAX_ENTRIES", len(weights) * rt.dim**2)
     sampled = apply_quadrature(lower(integral(du * dv, mesh)), points, weights)
     kernel = uflx_jax_compiler.trace(form(sampled, (v, u)), x)
 
