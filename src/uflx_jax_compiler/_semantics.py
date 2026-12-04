@@ -57,15 +57,10 @@ from uflx_extensions.precision import Convert
 
 from . import _finite_elements as elements
 from . import _forms, _spatial, _tensors
-from ._basis_tables import (
-    keeps_quadrature_point,
-    quadrature_tables,
-    sampled_points,
-    sampled_quadrature,
-)
+from ._basis_tables import keeps_quadrature_point, quadrature_tables, sampled_points
 from ._context import BoundExpression, PointTabulation, lookup
 from ._external import evaluate_external
-from ._geometry import integrate, quadrature_sum
+from ._geometry import integrate
 
 
 def needs_eager_samples(node, bindings):
@@ -264,27 +259,6 @@ def _evaluate(node, bindings, site, arguments, memo):
         case IndexSum() if _tensors.is_statically_empty_sum(node):
             return jnp.zeros(_tensors.shape(node, bindings), dtype=_tensors.dtype(node))
         case ComponentTensor() | IndexSum():
-            sampled = sampled_quadrature(node, bindings)
-            if sampled is not None:
-                expr, cell, points, weights = sampled
-                rule = (value(points), value(weights))
-                (q,) = node.indices
-
-                def sample(at, row):
-                    return scoped_value(expr, arguments, at=at, bind={q: row})
-
-                return quadrature_sum(
-                    node,
-                    cell,
-                    points,
-                    rule,
-                    sample,
-                    expr,
-                    site,
-                    bindings,
-                    scoped_value,
-                    eager=q in dict(expr.free_indices) and needs_eager_samples(expr, bindings),
-                )
             return _tensors.bind_indices(
                 node, bindings, arguments, lambda x, local, slots: evaluate(x, local, site, slots)
             )

@@ -37,9 +37,7 @@ def side_reference(side, site, value):
     return slot, parent_cell, inclusion, point, target
 
 
-def quadrature_sum(
-    result, cell, point_source, rule, integrand, product, site, bindings, value, *, eager=False
-):
+def quadrature_sum(result, cell, point_source, rule, integrand, product, site, bindings, value):
     """Evaluate reference samples and reduce their leading quadrature axis."""
     points, weights = rule
     points, weights = jnp.asarray(points), jnp.asarray(weights)
@@ -56,21 +54,16 @@ def quadrature_sum(
         and not (product.value_shape or product.free_indices or product.argument_spaces)
     )
 
-    def sample(row, point, *rows):
+    def sample(point, *rows):
         at_point = (
             {cell: PointTabulation(point, dict(zip(tables, rows, strict=True)))} if tables else None
         )
         at = site.at({cell: point}, tabulations=at_point)
         if factorized:
             return value(product.first, at=at), value(product.second, at=at)
-        return integrand(at, row)
+        return integrand(at)
 
-    if eager:
-        samples = jnp.stack(
-            [sample(i, p, *(rows[i] for rows in tables.values())) for i, p in enumerate(points)]
-        )
-    else:
-        samples = jax.vmap(sample)(jnp.arange(weights.size), points, *tables.values())
+    samples = jax.vmap(sample)(points, *tables.values())
     if factorized:
         # vmap over independent test/trial slots turns this dot into a
         # matrix product without forming a (test, trial, point) array.
@@ -96,7 +89,7 @@ def integrate(integral, bindings, fn, site, value):
             cell,
             integral,
             rule,
-            lambda at, row: integrand(at),
+            integrand,
             integral.expression if cell == domain else None,
             site,
             bindings,
