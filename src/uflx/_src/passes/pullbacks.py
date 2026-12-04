@@ -106,6 +106,8 @@ def _rule(
             reference_cell = CellMap(m.topology, m.cell_slot)
             reference_value = pb(g, reference_cell)
             return transformed(reference_value, law, m)
+        case _ if isinstance(m, CellMap) and (local := f._pull_back_on_cell(m)) is not None:
+            return complete_indices(PullBack(f, m), local)
         case _ if field_terminal(f) or isinstance(f, PushForward):
             return PullBack(f, m)
         case _ if f.is_pointwise:

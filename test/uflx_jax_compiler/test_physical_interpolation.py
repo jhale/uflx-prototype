@@ -12,16 +12,18 @@ import pytest
 
 import uflx_jax_compiler
 from uflx._src.rules.coordinates import transformed
+from uflx.algorithms import bottom_up
 from uflx.arithmetic import logarithm, num
-from uflx.calculus import coordinate
+from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import function
 from uflx.geometry import pull_back, push_forward
-from uflx.nodes import EuclideanSpace, Mesh
+from uflx.nodes import EuclideanSpace, Integral, Mesh
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import create_topology
-from uflx_basix.interpolation import interpolate
+from uflx_basix.interpolation import Interpolate, interpolate
 from uflx_basix.spaces import function_space
+from uflx_extensions.quadrature import apply_quadrature
 
 from .reference import reference_trace
 
@@ -83,8 +85,26 @@ def test_reference_nedelec_function_uses_its_source_law():
     U = function_space(T, N1E)
     u = function(U, "u")
     V = function_space(T, P1, shape=(3,))
+    physical_u = push_forward(u, mesh, U.law)
     result = interpolate(u, V.on_cell(mesh[0]))
-    assert result is interpolate(push_forward(u, mesh, U.law), V[0])
+    assert result is interpolate(physical_u, V[0])
+
+    mapped = function_space(mesh, P1, shape=(3,))
+    assert interpolate(u, mapped) is interpolate(physical_u, mapped)
+    local_u = pull_back(physical_u, mesh[0])
+    expressions = (
+        interpolate(physical_u, mapped),
+        interpolate(local_u, mapped),
+    )
+    coordinates = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 1]])
+    coeffs, point = np.arange(N1E.dim, dtype=float), np.array([0.25, 0.5])
+    values = [
+        uflx_jax_compiler.trace(lower(pull_back(expr, mesh[0])), x, u, K)(
+            coordinates, coeffs, point
+        )
+        for expr in expressions
+    ]
+    np.testing.assert_allclose(*values)
 
 
 def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
@@ -98,8 +118,8 @@ def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
     mapped = function_space(mesh, P1, P2)
     with pytest.raises(ValueError, match="per cell slot"):
         function_space(mesh, P1)
-    with pytest.raises(ValueError, match="multi-slot mesh"):
-        interpolate(X * X, mapped)
+    physical = interpolate(X * X, mapped)
+    assert isinstance(physical.expression, Interpolate)
     field = coordinate(mesh)[0] ** num(2)
     with pytest.raises(ValueError, match="select a cell"):
         interpolate(field, V[0])
@@ -116,14 +136,29 @@ def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
             interpolate(field, on_cell),
             interpolate(X * X, on_cell),
             interpolate(restricted, V[slot]),
+            pull_back(physical, cell),
         ):
             assert local.domain is K
             np.testing.assert_allclose(
                 uflx_jax_compiler.trace(lower(local), x, K)(coords, [0.5]), expected
             )
+        slope = lower(pull_back(gradient(physical, mesh), cell))
+        value = uflx_jax_compiler.trace(slope, x, K)(coords, [0.25])
+        np.testing.assert_allclose(value, [2.0 if slot == 0 else 4.5])
 
     with pytest.raises(ValueError, match="different cells"):
         interpolate(pull_back(field, mesh[0]), V.on_cell(mesh[1]))
+
+    rule = basix.make_quadrature(K.cell_type, 4)
+
+    def quadrature(node):
+        if isinstance(node, Integral) and node.integration_domain == K:
+            return apply_quadrature(node, *rule)
+        return node
+
+    discrete = bottom_up(lower(integral(physical, mesh)), quadrature)
+    value = uflx_jax_compiler.trace(discrete, x)(coords)
+    np.testing.assert_allclose(value, 31 / 3)
 
 
 def test_cell_bound_rotation_supplies_the_piece_on_a_two_triangle_mesh():
@@ -166,9 +201,46 @@ def test_interpolation_only_samples_the_selected_cell():
     for cell, f in zip(mesh, (logarithm(X), logarithm(-X)), strict=True):
         restriction = interpolate(f, V.on_cell(cell))
         assert restriction.domain is K
-        for expression in (restriction, lower(restriction)):
+        mapped = interpolate(f, function_space(mesh, P1, P1))
+        for expression in (restriction, lower(restriction), lower(pull_back(mapped, cell))):
             midpoint = jax.jit(reference_trace(expression, x, K))(coords, np.array([0.5]))
             np.testing.assert_allclose(midpoint, np.log(2) / 2)
+
+
+def test_mapped_interpolation_field_and_shape_derivatives():
+    kind = basix.CellType.triangle
+    T = create_topology(kind)
+    P1 = basix.create_element(basix.ElementFamily.P, kind, 1)
+    P2 = basix.create_element(basix.ElementFamily.P, kind, 2)
+    N1E = basix.create_element(basix.ElementFamily.N1E, kind, 1)
+    X = function_space(T, P1, shape=(2,))
+    x, dx = function(X, "x"), function(X, "dx")
+    mesh = Mesh(x, EuclideanSpace(2))
+    U = function_space(mesh, P2, shape=(2,))
+    theta, dtheta = function(U, "theta"), function(U, "dtheta")
+    value = interpolate(theta, function_space(mesh, N1E))
+    energy = integral(value @ value, mesh)
+    rule = basix.make_quadrature(kind, 2)
+
+    def quadrature(node):
+        if isinstance(node, Integral) and node.integration_domain == T.cell_types[0]:
+            return apply_quadrature(node, *rule)
+        return node
+
+    def trace(expression, *inputs):
+        discrete = bottom_up(lower(expression), quadrature)
+        return jax.jit(uflx_jax_compiler.trace(discrete, *inputs))
+
+    coords = np.array([[0.1, 0.3], [2.0, 0.1], [1.4, 1.1]])
+    coeffs = np.arange(2 * P2.dim, dtype=float).reshape(-1, 2) / 5
+    kernel = trace(energy, x, theta)
+    for variable, direction, tangents, data in (
+        (theta, dtheta, (np.zeros_like(coords), np.sin(coeffs)), np.sin(coeffs)),
+        (x, dx, (np.cos(coords), np.zeros_like(coeffs)), np.cos(coords)),
+    ):
+        derivative = trace(directional_derivative(energy, variable, direction), x, theta, direction)
+        expected = jax.jvp(kernel, (coords, coeffs), tangents)[1]
+        np.testing.assert_allclose(derivative(coords, coeffs, data), expected, atol=1e-12)
 
 
 def test_constant_ambient_vector_interpolated_into_surface_nedelec():
