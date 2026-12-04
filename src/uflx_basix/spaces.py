@@ -187,12 +187,6 @@ def function_space(
     """Declare a space on a topology or a physical mesh.
 
     Supply exactly one element per topology slot, in slot order.
-    Unpack a topology space to get its reference spaces in slot order, for
-    example ``(V,) = function_space(T, element)`` on a one-slot topology.
-    Use ``V[i]`` on a topology space to select a specific slot.
-    A block shape interleaves copies of a scalar element at each DOF.
-    On a mesh the space uses the element's value mapping and reference DOF
-    layout. To bind a reference space to a mesh cell, use V.on_cell(mesh[i]).
     """
     support = domain.topology if isinstance(domain, Mesh) else domain
     if not isinstance(support, AbstractTopology):
