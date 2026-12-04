@@ -20,6 +20,7 @@ from uflx.passes import lower
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.spaces import function_space
+from uflx_basix.tabulation import basis_tables as discover_basis_tables
 from uflx_extensions.external_operators import external_operator
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
@@ -129,7 +130,8 @@ def test_independent_integrals_can_start_with_identical_rules():
     load = integral(v, triangle)
     mixed = integral(v + gradient(gradient(v, triangle), triangle)[0, 1], triangle)
     linear = form(load + mixed, (v,))
-    first, second = basis_tables(linear)
+    first, second = discover_basis_tables(linear)
+    assert basis_tables(linear) == (first, second)
     assert (first.point_source, first.order, second.point_source, second.order) == (
         load,
         0,

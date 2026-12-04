@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from . import Boolean, Complex, Float, Integer, Zero
+from . import Boolean, Complex, Float, IndexSum, Integer, Zero
 
 if TYPE_CHECKING:
     from .expressions import AbstractExpression
@@ -29,3 +29,10 @@ def free_indices(*es: AbstractExpression) -> tuple[tuple[Index, int | AbstractEx
 def field_terminal(e: AbstractExpression) -> bool:
     # Literal terminals have their own evaluation rows; fields may remain unevaluated.
     return e.is_terminal and not isinstance(e, (Boolean, Integer, Float, Complex, Zero))
+
+
+def is_statically_empty_sum(node: AbstractExpression) -> bool:
+    """Return whether an index sum binds an index of known extent zero."""
+    return isinstance(node, IndexSum) and any(
+        extent == 0 for i, extent in node.expression.free_indices if i in node.indices
+    )

@@ -20,6 +20,7 @@ from uflx.nodes import (
     AbstractFunctionSpace,
     AbstractTopology,
     CellMap,
+    ConjugateSpace,
     MappedSpace,
     Mesh,
     ScalarType,
@@ -33,6 +34,15 @@ from .cells import BasixCell
 def _dof_offsets(spaces):
     """Return each member's starting DOF offset followed by the total width."""
     return tuple(accumulate((space.num_dofs for space in spaces), initial=0))
+
+
+def as_basix_space(space: object) -> BasixSpace | None:
+    """Return the Basix reference space underlying a field's space, if any."""
+    if isinstance(space, ConjugateSpace):
+        space = space.space
+    if isinstance(space, MappedSpace):
+        space = space.reference_space
+    return space if isinstance(space, BasixSpace) else None
 
 
 class BasixSpace(AbstractFunctionSpace):

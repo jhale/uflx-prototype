@@ -47,9 +47,9 @@ from uflx.nodes import (
     Zero,
 )
 from uflx.tensors import indexed, tensor
-from uflx_extensions.quadrature import apply_quadrature
+from uflx_extensions.literals import literal_values
+from uflx_extensions.quadrature import apply_quadrature, sampled_quadrature
 
-from ._basis_tables import literal_values, sampled_quadrature
 from ._finite_elements import basix_space, is_basix_basis, vertex_p1_simplex
 
 # Bound distributive expansion and the largest table (including its quadrature axis).

@@ -20,10 +20,21 @@ PUBLIC_MODULES = {
 
 DEPENDENCIES = {
     "uflx": set(),
-    "uflx_basix": {"uflx", "uflx_extensions.runtime_arrays"},
+    "uflx_basix": {
+        "uflx",
+        "uflx_extensions.literals",
+        "uflx_extensions.quadrature",
+        "uflx_extensions.runtime_arrays",
+    },
     "uflx_extensions": {"uflx"},
     "uflx_jax_compiler": {"uflx", "uflx_basix", "uflx_extensions"},
-    "uflx_dolfinx": {"uflx", "uflx_basix", "uflx_extensions.runtime_arrays", "uflx_jax_compiler"},
+    "uflx_dolfinx": {
+        "uflx",
+        "uflx_basix",
+        "uflx_extensions.quadrature",
+        "uflx_extensions.runtime_arrays",
+        "uflx_jax_compiler",
+    },
 }
 
 
@@ -78,7 +89,7 @@ def test_package_dependencies(package):
 def test_extension_uses_public_core_modules(package):
     for path in files(package):
         modules = PUBLIC_MODULES
-        if package == "uflx_basix" and path.name not in {"evaluation.py", "quadrature.py"}:
+        if package == "uflx_basix" and path.name not in {"evaluation.py", "tabulation.py"}:
             modules = modules - {"uflx.algorithms"}
         for m in imported(path):
             if m.partition(".")[0] == "uflx":

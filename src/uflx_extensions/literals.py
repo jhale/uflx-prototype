@@ -4,12 +4,12 @@
 #
 # SPDX-License-Identifier:    MIT
 
-"""Convert real numerical arrays to UFLx literals."""
+"""Convert between real numerical arrays and UFLx literals."""
 
 import numpy as np
 from numpy.typing import ArrayLike
 
-from uflx.nodes import AbstractExpression, Float, ScalarType, Zero
+from uflx.nodes import AbstractExpression, Float, Integer, ScalarType, Tensor, Zero
 from uflx.tensors import tensor
 
 
@@ -42,3 +42,19 @@ def as_real_array(data: AbstractExpression | ArrayLike) -> AbstractExpression:
     if np.iscomplexobj(array):
         raise ValueError("operands must be real arrays")
     return table(array)
+
+
+def literal_values(node: AbstractExpression):
+    """Read the numerical values of a real UFLx literal array."""
+    match node:
+        case Float(x) | Integer(x):
+            return x
+        case Tensor(entries):
+            return tuple(map(literal_values, entries))
+        case Zero() if (
+            not node.free_indices
+            and not node.argument_spaces
+            and all(isinstance(n, int) for n in node.value_shape)
+        ):
+            return np.zeros(node.value_shape)
+    raise ValueError("expected a literal array")

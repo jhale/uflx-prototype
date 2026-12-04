@@ -6,7 +6,8 @@
 
 """Symbolic sampling and explicit quadrature on reference cells."""
 
-from uflx.algorithms import derived_index, derived_indices
+from uflx import nodes
+from uflx.algorithms import derived_index, derived_indices, is_statically_empty_sum
 from uflx.geometry import domain_map, euclidean_space, pull_back
 from uflx.nodes import AbstractReferenceCell, Index, Integral
 from uflx.tensors import component_tensor, index_sum, indexed
@@ -55,3 +56,70 @@ def apply_quadrature(integral, points, weights):
     q = derived_index("uflx_basix.quadrature", integral)
     samples = _sample_on_cell(integral.expression, points, q, integral.integration_domain)
     return weighted_sum(samples, weights, q)
+
+
+def keeps_quadrature_point(node):
+    return (
+        node.is_pointwise
+        or isinstance(node, (nodes.Gradient, nodes.Divergence, nodes.Curl))
+        or (
+            isinstance(node, nodes.PullBack)
+            and isinstance(node.map, nodes.CellMap)
+            and isinstance(node.map.parent, nodes.AbstractTopology)
+        )
+    )
+
+
+def sampled_points(mapping):
+    """Identify the reference cell and row selected by evaluate_at_points."""
+    match mapping:
+        case nodes.DomainMap(
+            nodes.EuclideanSpace(0),
+            nodes.ComponentTensor(nodes.Indexed(points, (q, j)), (k,)),
+            cell,
+        ) if (
+            j == k
+            and q != j
+            and isinstance(q, nodes.Index)
+            and isinstance(cell, nodes.AbstractReferenceCell)
+            and points.domain is None
+            and not points.argument_spaces
+            and not points.free_indices
+            and points.scalar_type == nodes.ScalarType.real
+        ):
+            return points, q, cell
+    return None
+
+
+def sampled_quadrature(node, bindings=()):
+    """Read the weighted reference-point sum by its algebra, independently of index labels."""
+    match node:
+        case nodes.IndexSum(nodes.Product(nodes.Indexed(weights, (w,)), sample), (q,)) if w == q:
+            if is_statically_empty_sum(node):
+                return None
+            components = ()
+            if isinstance(sample, nodes.Indexed):
+                sample, components = sample.expression, sample.indices
+            match sample:
+                case nodes.Integral(
+                    nodes.PullBack(expr, mapping), nodes.EuclideanSpace(0) as domain
+                ):
+                    source = sampled_points(mapping)
+                    if (
+                        source is not None
+                        and source[1] == q
+                        and weights.domain is None
+                        and not weights.argument_spaces
+                        and not weights.free_indices
+                        and weights.scalar_type == nodes.ScalarType.real
+                        and sample not in bindings
+                        and (sample, domain) not in bindings
+                    ):
+                        points, _, cell = source
+                        return (
+                            indexed(expr, components) if components else expr,
+                            cell,
+                            points,
+                            weights,
+                        )
+    return None

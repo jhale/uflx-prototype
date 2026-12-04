@@ -12,7 +12,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from uflx.algorithms import expression_operands, memoized, operands
+from uflx.algorithms import expression_operands, is_statically_empty_sum, memoized, operands
 from uflx.nodes import (
     Absolute,
     AbstractDomain,
@@ -34,7 +34,7 @@ from ._external import Pointwise as Pointwise
 from ._finite_elements import local_basis
 from ._reference import reference_tensor_kernel
 from ._semantics import evaluate
-from ._tensors import is_statically_empty_sum, require_backend_dtype
+from ._tensors import require_backend_dtype
 
 
 def _tabulate_slot(action, position, dim, basis):

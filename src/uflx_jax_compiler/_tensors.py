@@ -17,7 +17,6 @@ from uflx.nodes import (
     Division,
     GatheredIndex,
     Index,
-    IndexSum,
     Integer,
     Product,
     Sum,
@@ -83,12 +82,6 @@ def check_dtype(data, expected, node):
         actual = jnp.asarray(data).dtype
         if actual != expected:
             raise TypeError(f"{type(node).__name__} requires {expected}, got {actual}")
-
-
-def is_statically_empty_sum(node):
-    return isinstance(node, IndexSum) and any(
-        extent == 0 for i, extent in node.expression.free_indices if i in node.indices
-    )
 
 
 def align(data, source, target, padding=0):

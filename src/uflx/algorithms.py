@@ -17,7 +17,7 @@ from ._src.algorithms.substitution import (
 )
 from ._src.algorithms.traversal import bottom_up, map_fields, map_values, memoized
 from ._src.nodes.arguments import argument_leaves, map_argument
-from ._src.nodes.static import free_indices
+from ._src.nodes.static import free_indices, is_statically_empty_sum
 from ._src.nodes.structure import expression_operands, operands
 
 __all__ = [
@@ -31,6 +31,7 @@ __all__ = [
     "expression_operands",
     "free_indices",
     "freshen",
+    "is_statically_empty_sum",
     "map_argument",
     "map_fields",
     "map_values",

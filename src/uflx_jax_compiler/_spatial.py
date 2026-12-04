@@ -8,8 +8,9 @@
 import jax.numpy as jnp
 
 from uflx.nodes import AbstractTopology, CellMap, Mesh, SideMap
+from uflx_extensions.quadrature import sampled_points
 
-from ._basis_tables import quadrature_tables, sampled_points
+from ._basis_tables import quadrature_tables
 from ._context import PointTabulation
 from ._geometry import chart_of, side_reference
 from ._tensors import size

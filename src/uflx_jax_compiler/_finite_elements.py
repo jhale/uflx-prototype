@@ -16,10 +16,8 @@ from uflx.nodes import (
     AbstractExpression,
     AbstractTopology,
     CellMap,
-    ConjugateSpace,
     Function,
     Gradient,
-    MappedSpace,
     PullBack,
     ReferenceValue,
 )
@@ -35,17 +33,13 @@ except ModuleNotFoundError as error:
     basix = None
 else:
     from uflx_basix.basis import BasixBasis, derivative_rows
-    from uflx_basix.spaces import BasixSpace, _dof_offsets
+    from uflx_basix.spaces import _dof_offsets, as_basix_space
 
     from ._tabulation import tabulate, tabulate_rows
 
 
 def basix_space(space):
-    if isinstance(space, ConjugateSpace):
-        space = space.space
-    if isinstance(space, MappedSpace):
-        space = space.reference_space
-    return space if basix is not None and isinstance(space, BasixSpace) else None
+    return as_basix_space(space) if basix is not None else None
 
 
 def _basis_field(space, dof, whole_axis):

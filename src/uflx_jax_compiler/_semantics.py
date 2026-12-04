@@ -10,6 +10,7 @@ from dataclasses import replace
 import jax
 import jax.numpy as jnp
 
+from uflx.algorithms import is_statically_empty_sum
 from uflx.algorithms import operands as node_operands
 from uflx.nodes import (
     Absolute,
@@ -54,10 +55,10 @@ from uflx.nodes import (
 )
 from uflx_extensions.external_operators import ExternalOperator
 from uflx_extensions.precision import Convert
+from uflx_extensions.quadrature import keeps_quadrature_point
 
 from . import _finite_elements as elements
 from . import _forms, _spatial, _tensors
-from ._basis_tables import keeps_quadrature_point
 from ._context import BoundExpression, lookup
 from ._external import evaluate_external
 from ._geometry import integrate
@@ -83,7 +84,7 @@ def needs_eager_samples(node, bindings):
             field = bindings.get(node, bindings.get(f"coefficients:{node.label}"))
             if isinstance(field, (AbstractExpression, dict)):
                 return True
-        elif not _tensors.is_statically_empty_sum(node):
+        elif not is_statically_empty_sum(node):
             fields = [name for name in node.argument_names if name not in node.labels]
             pending.extend(reversed(node_operands(node, fields)))
     return False
@@ -269,7 +270,7 @@ def _evaluate(node, bindings, site, arguments, memo):
             return jnp.stack(jnp.broadcast_arrays(*parts), axis=len(order))
         case Indexed(x, _):
             return _tensors.indexed(node, value(x, arguments), bindings)
-        case IndexSum() if _tensors.is_statically_empty_sum(node):
+        case IndexSum() if is_statically_empty_sum(node):
             return jnp.zeros(_tensors.shape(node, bindings), dtype=_tensors.dtype(node))
         case ComponentTensor() | IndexSum():
             return _tensors.bind_indices(

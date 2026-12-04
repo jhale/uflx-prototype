@@ -11,9 +11,8 @@ from uflx import nodes
 from uflx._src.algorithms.traversal import resolve
 from uflx.algorithms import bottom_up, expression_operands, map_values
 from uflx.calculus import integral
+from uflx_extensions.quadrature import keeps_quadrature_point
 from uflx_extensions.runtime_arrays import runtime_array
-
-from ._basis_tables import keeps_quadrature_point
 
 
 def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
