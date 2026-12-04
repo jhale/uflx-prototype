@@ -4,6 +4,7 @@
 #
 # SPDX-License-Identifier:    MIT
 
+import jax
 import numpy as np
 import pytest
 
@@ -15,7 +16,8 @@ from uflx.arithmetic import num
 from uflx.calculus import coordinate, integral
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import EuclideanSpace
-from uflx.tensors import index_sum
+from uflx.tensors import index, index_sum
+from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 
 from ..testutil import contains
 from ..uflx.test_runtime_extent import i, points, q, weights
@@ -41,6 +43,18 @@ def test_integer_indices_check_known_bounds_only():
         points[-1, 0]
     with pytest.raises(IndexError):
         points[0, 2]
+
+
+def test_explicit_extent_agrees_with_runtime_array_shape():
+    extent, axis = runtime_extent("count"), index("row")
+    values = runtime_array("values", (extent,), dtype=np.float32)
+    evaluate = uflx_jax_compiler.trace(index_sum(values[axis], (axis,)), extent, values)
+    data = np.ones(2, dtype=np.float32)
+    for kernel in (evaluate, jax.jit(evaluate, static_argnums=0)):
+        assert kernel(2, data) == kernel(np.int64(2), data) == 2
+        for size in (0, np.int64(0)):
+            with pytest.raises(ValueError, match="inconsistent array extent"):
+                kernel(size, data)
 
 
 def test_runtime_quadrature_passes_through_every_pass_unchanged_in_extent():

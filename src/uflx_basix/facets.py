@@ -6,6 +6,7 @@
 """Reference subentity inclusions and outward facet normals from Basix."""
 
 from dataclasses import dataclass
+from functools import cache
 from operator import index
 
 import basix
@@ -29,6 +30,7 @@ from .cells import BasixCell
 from .cells import cell as reference_cell
 
 
+@cache
 def _vertex_orders(cell_type, entity_type, num_vertices):
     """Vertex order for each UFCx quadrature permutation on this entity type."""
     count = {1: 1, 2: 2, 3: 6, 4: 8}[num_vertices]
@@ -38,6 +40,7 @@ def _vertex_orders(cell_type, entity_type, num_vertices):
         for code in range(1, count):
             # Inverse DOF permutation maps oriented quadrature points into the cell.
             p1.permute_subentity_closure_inv(orders[code], code, entity_type)
+    orders.setflags(write=False)
     return orders
 
 

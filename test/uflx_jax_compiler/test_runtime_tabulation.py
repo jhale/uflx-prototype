@@ -23,10 +23,34 @@ from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
 from uflx_extensions.external_operators import external_operator
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
-from uflx_jax_compiler import basis_tables
+from uflx_jax_compiler import _tabulation, basis_tables
 
 from ..uflx_extensions.operations import Energy
 from .reference import reference_trace
+
+
+def test_runtime_interpolation_reuses_host_table(monkeypatch):
+    triangle = cell(basix.CellType.triangle)
+    element = basix.create_element(basix.ElementFamily.P, triangle.cell_type, 2)
+    space = function_space(triangle, element)
+    u, v = (function(space, label) for label in ("u", "v"))
+    tabulate = type(element).tabulate
+    calls = []
+
+    def count(self, order, points):
+        calls.append(order)
+        return tabulate(self, order, points)
+
+    _tabulation._interpolation_data.cache_clear()
+    monkeypatch.setattr(type(element), "tabulate", count)
+    kernel = uflx_jax_compiler.trace(u + v, u, v, triangle)
+    coefficients = np.ones(element.dim)
+    points = np.array([[0.2, 0.3], [0.1, 0.4]])
+    with jax.checking_leaks():
+        np.testing.assert_allclose(jax.jit(kernel)(coefficients, coefficients, points[0]), 2)
+        batch = jax.jit(jax.vmap(kernel, in_axes=(None, None, 0)))
+        np.testing.assert_allclose(batch(coefficients, coefficients, points), [2, 2])
+    assert calls == [0]
 
 
 def test_mass_matrix_and_action_use_native_arrays(monkeypatch):

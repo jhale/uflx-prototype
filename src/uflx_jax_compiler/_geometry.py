@@ -37,14 +37,14 @@ def side_reference(side, site, value):
     return slot, parent_cell, inclusion, point, target
 
 
-def quadrature_sum(result, cell, point_source, rule, integrand, product, site, bindings, value):
+def quadrature_sum(result, cell, rule, integrand, product, site, bindings, value):
     """Evaluate reference samples and reduce their leading quadrature axis."""
     points, weights = rule
     points, weights = jnp.asarray(points), jnp.asarray(weights)
     _tensors.check_dtype(weights, result.dtype, result)
     if weights.ndim != 1 or points.shape != (weights.size, cell.dimension):
         raise ValueError("quadrature needs one reference point per weight", result)
-    tables = quadrature_tables(point_source, cell, bindings, weights.size)
+    tables = quadrature_tables(result, cell, bindings, weights.size)
     if not weights.size:
         return jnp.zeros(_tensors.shape(result, bindings), dtype=_tensors.dtype(result))
 
@@ -87,7 +87,6 @@ def integrate(integral, bindings, fn, site, value):
         return quadrature_sum(
             integral,
             cell,
-            integral,
             rule,
             integrand,
             integral.expression if cell == domain else None,

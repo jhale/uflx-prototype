@@ -72,12 +72,15 @@ def _lower_to_linalg(source: str, context: ir.Context, name: str, passes: Sequen
         return str(module)
 
 
-def _mlir_opt(source: str, passes: Sequence[str]) -> str:
-    command = ("mlir-opt", f"--pass-pipeline=builtin.module({','.join(passes)})")
+def _run_filter(command: Sequence[str], source: str) -> str:
     logger.info("%s", shlex.join(command))
     return subprocess.run(
         command, input=source, text=True, stdout=subprocess.PIPE, check=True
     ).stdout
+
+
+def _mlir_opt(source: str, passes: Sequence[str]) -> str:
+    return _run_filter(("mlir-opt", f"--pass-pipeline=builtin.module({','.join(passes)})"), source)
 
 
 def _require_mlir_tools():
@@ -116,21 +119,14 @@ def lowering_stages(
     emitc = _mlir_opt(loops, emitc_passes)
     yield "emitc.mlir", emitc
 
-    command = ("mlir-translate", "--mlir-to-cpp")
-    logger.info("%s", shlex.join(command))
-    c = subprocess.run(command, input=emitc, text=True, stdout=subprocess.PIPE, check=True).stdout
+    c = _run_filter(("mlir-translate", "--mlir-to-cpp"), emitc)
     source = (
         "#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n#include <math.h>\n"
         "#include <stdlib.h>\n#include <string.h>\n\n" + c
     )
 
     filename = f"{name}.c"
-    command = ("clang-format", f"--assume-filename={filename}")
-    logger.info("%s", shlex.join(command))
-    formatted = subprocess.run(
-        command, input=source, text=True, stdout=subprocess.PIPE, check=True
-    ).stdout
-    yield filename, formatted
+    yield filename, _run_filter(("clang-format", f"--assume-filename={filename}"), source)
 
 
 def emit_c(

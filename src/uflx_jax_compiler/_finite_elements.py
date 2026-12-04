@@ -8,6 +8,7 @@
 from itertools import combinations_with_replacement
 from math import comb, factorial, prod
 
+import basix
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -23,21 +24,12 @@ from uflx.nodes import (
     PullBack,
     ReferenceValue,
 )
+from uflx_basix.basis import BasixBasis, derivative_rows
+from uflx_basix.spaces import BasixSpace
 
 from ._context import BoundExpression, PointTabulation, lookup
+from ._tabulation import tabulate, tabulate_rows
 from ._tensors import dtype
-
-try:
-    import basix
-except ModuleNotFoundError as error:
-    if error.name != "basix":
-        raise
-    basix = None
-else:
-    from uflx_basix.basis import BasixBasis, derivative_rows
-    from uflx_basix.spaces import BasixSpace
-
-    from ._tabulation import tabulate, tabulate_rows
 
 
 def basix_space(space):
@@ -45,7 +37,7 @@ def basix_space(space):
         space = space.space
     if isinstance(space, MappedSpace):
         space = space.reference_space
-    return space if basix is not None and isinstance(space, BasixSpace) else None
+    return space if isinstance(space, BasixSpace) else None
 
 
 def _basis_field(space, dof, whole_axis):
@@ -88,7 +80,7 @@ def local_basis(slot):
 
 
 def is_basix_basis(node):
-    return basix is not None and isinstance(node, BasixBasis)
+    return isinstance(node, BasixBasis)
 
 
 def vertex_p1_simplex(element):
@@ -178,7 +170,7 @@ def tabulated_gradient(gradient, bindings, site, read):
             element.polyset_type == basix.PolysetType.standard
             and element.cell_type != basix.CellType.pyramid
         ):
-            rows = tabulate_rows(element, point, order)
+            rows = tabulate_rows(data, point, order)
         else:
             # This interpolation requires a single polynomial on the reference cell.
             raise ValueError(
@@ -203,7 +195,7 @@ def _basis_at(space, slot, domain, site):
     tabulation = site.tabulations.get(domain)
     rows = tabulation.rows.get(space.element_data[slot]) if tabulation else None
     if rows is None:
-        return tabulate(space.element(slot), point)
+        return tabulate(space.element_data[slot], point)
     order = tabulation.derivative_order
     if not order:
         return rows[0]

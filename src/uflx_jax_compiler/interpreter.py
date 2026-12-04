@@ -6,6 +6,7 @@
 """Evaluate UFLx expressions and trace finite element forms to local tensors."""
 
 from functools import partial
+from operator import index
 
 import jax
 import jax.numpy as jnp
@@ -46,7 +47,7 @@ def _tabulate_slot(action, position, dim, basis):
     return tabulated
 
 
-def _check_array_input(array, value):
+def _check_array_dtype(array, value):
     dtype = getattr(value, "dtype", None)
     if (
         not isinstance(dtype, np.dtype)
@@ -55,12 +56,6 @@ def _check_array_input(array, value):
     ):
         raise TypeError(f"input {array.label!r} requires dtype {array.dtype}, got {dtype}")
     require_backend_dtype(array.dtype, array.label)
-    if len(value.shape) != len(array.value_shape) or any(
-        isinstance(n, int) and n != actual for n, actual in zip(array.value_shape, value.shape)
-    ):
-        raise ValueError(
-            f"input {array.label!r} requires shape {array.value_shape}, got {value.shape}"
-        )
 
 
 def _check_inputs(expression, inputs):
@@ -130,7 +125,8 @@ def trace(expression: AbstractExpression, *inputs):
     Arithmetic between buffers and numerical literals uses JAX type promotion.
 
     With apply_quadrature, declare the runtime point and weight arrays as inputs.
-    Their shapes determine any shared symbolic extent. An unexpanded reference
+    Their shapes determine any shared symbolic extent. An explicitly supplied
+    extent must be a static integer that agrees with the inferred size. An unexpanded reference
     integral can also take its (points, weights) pair as an input.
     For a mesh with different cell types, declare (integral, reference_cell)
     inputs for the respective rules. A point integral is evaluated exactly.
@@ -166,16 +162,18 @@ def _kernel(
 ):
     # Runtime extents are structural types. Bind them from array shapes while
     # tracing, so array lengths do not become additional scalar JIT arguments.
-    typed_inputs = [(i, key) for i, key in enumerate(inputs) if isinstance(key, RuntimeArray)]
-    shaped_inputs = [
+    array_inputs = [
         (position, key)
         for position, key in enumerate(inputs)
-        if isinstance(key, AbstractExpression)
-        and key.domain is None
-        and any(isinstance(extent, AbstractExtent) for extent in key.value_shape)
-        and not key.argument_spaces
-        and not key.free_indices
-        and not isinstance(key, Integral)
+        if isinstance(key, RuntimeArray)
+        or (
+            isinstance(key, AbstractExpression)
+            and key.domain is None
+            and any(isinstance(extent, AbstractExtent) for extent in key.value_shape)
+            and not key.argument_spaces
+            and not key.free_indices
+            and not isinstance(key, Integral)
+        )
     ]
 
     constants = {} if reference is not None else fixed_basis_tables(expression, inputs)
@@ -193,33 +191,33 @@ def _kernel(
             else:
                 environment[key] = value
         inferred = {}
-        for position, key in shaped_inputs:
+        for position, key in array_inputs:
             data = values[position]
-            if callable(data) or isinstance(data, (AbstractExpression, dict)):
+            if isinstance(key, RuntimeArray):
+                _check_array_dtype(key, data)
+                shape = data.shape
+            elif callable(data) or isinstance(data, (AbstractExpression, dict)):
                 continue
-            shape = jnp.asarray(data).shape
-            if len(shape) != len(key.value_shape):
+            else:
+                shape = jnp.asarray(data).shape
+            if len(shape) != len(key.value_shape) or any(
+                isinstance(extent, int) and extent != length
+                for extent, length in zip(key.value_shape, shape)
+            ):
                 raise ValueError(f"expected array shape {key.value_shape}, got {shape}")
             for extent, length in zip(key.value_shape, shape, strict=True):
-                expected = (
-                    inferred.setdefault(extent, length)
-                    if isinstance(extent, AbstractExtent)
-                    else extent
-                )
-                if length != expected:
-                    raise ValueError(
-                        f"inconsistent array extent: expected {expected}, got {length}"
-                    )
+                if isinstance(extent, AbstractExtent):
+                    expected = inferred.setdefault(extent, length)
+                    if length != expected:
+                        raise ValueError(
+                            f"inconsistent array extent: expected {expected}, got {length}"
+                        )
         for extent, length in inferred.items():
-            if (
-                extent in environment
-                and isinstance(environment[extent], int)
-                and environment[extent] != length
-            ):
+            if extent in environment and index(environment[extent]) != length:
                 raise ValueError(
                     f"inconsistent array extent: expected {length}, got {environment[extent]}"
                 )
-            environment.setdefault(extent, length)
+            environment[extent] = length
         sample = Sample(
             points,
             {},
@@ -240,8 +238,6 @@ def _kernel(
     def kernel(*values):
         if len(values) != arity:
             raise TypeError(f"expected {arity} positional values, got {len(values)}")
-        for i, array in typed_inputs:
-            _check_array_input(array, values[i])
         return action(*values)
 
     return kernel
