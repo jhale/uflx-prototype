@@ -11,13 +11,14 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, ClassVar, Generic, Never, cast
 
 import numpy as np
+from ml_dtypes import finfo
 from typing_extensions import TypeVar, override
 
 from ..typing import ExpressionScalarType
 from .arguments import argument_leaves, argument_members, binding_name
 from .base import Base, construction_field
 from .caching import cached
-from .scalar_types import ScalarType
+from .scalar_types import ScalarType, dtype_kind
 
 if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces, BindingEntry, IndexEntry
@@ -93,8 +94,10 @@ class AbstractExpression(Base, ABC):
             ImaginaryPart,
             Logarithm,
             Power,
+            Product,
             RealPart,
             SquareRoot,
+            Sum,
         )
         from .logic import Conditional, LessThan
         from .structure import value_operands
@@ -105,19 +108,24 @@ class AbstractExpression(Base, ABC):
             if isinstance(self, Conditional)
             else value_operands(self)
         )
-        types = {dt for v in values if (dt := v.dtype) is not None}
+        types = {v.dtype for v in values}
+        if isinstance(self, LessThan):
+            return np.dtype("bool")
+        if isinstance(self, (Sum, Product, Division, Power)) and len(types) > 1:
+            # The backend promotes the operands, including weak numerical literals.
+            return None
+        types.discard(None)
         if len(types) > 1:
             raise TypeError(f"{type(self).__name__} requires matching dtypes, got {types}")
         dtype = next(iter(types), None)
         if dtype is None:
             return None
-        if isinstance(self, LessThan):
-            return np.dtype("bool")
-        if isinstance(self, (RealPart, ImaginaryPart, Absolute)) and dtype.kind == "c":
-            return np.dtype(np.float32 if dtype.itemsize == 8 else np.float64)
-        if dtype.kind in "iu" and isinstance(
-            self, (Division, Power, SquareRoot, Logarithm, Determinant, Inverse)
-        ):
+        kind = dtype_kind(dtype)
+        if isinstance(self, Division) and kind in "iu":
+            return None
+        if isinstance(self, (RealPart, ImaginaryPart, Absolute)) and kind == "c":
+            return finfo(dtype).dtype
+        if kind in "iu" and isinstance(self, (SquareRoot, Logarithm, Determinant, Inverse)):
             raise TypeError(f"{type(self).__name__} requires a floating dtype")
         return dtype
 

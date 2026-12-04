@@ -4,6 +4,7 @@ from math import prod
 from string import Template
 
 import jax
+import jax.numpy as jnp
 import numpy as np
 from jax import ShapeDtypeStruct, export
 
@@ -63,7 +64,7 @@ def with_ufcx_cell_inputs(kernel, *, dtype):
         coordinate_dofs = coordinate_dofs.reshape(num_coordinate_dofs, 3)[:, :gdim]
         values = (buffers[name][span].reshape(shape) for name, span, shape in layout)
         result = kernel(coordinate_dofs, *values)
-        if not np.issubdtype(result.dtype, np.floating):
+        if not jnp.issubdtype(result.dtype, jnp.floating):
             raise TypeError("expected a real floating-point cell tensor")
         return result.astype(dtype)
 

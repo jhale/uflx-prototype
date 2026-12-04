@@ -130,16 +130,18 @@ def _evaluate(node, bindings, site, arguments, memo):
     order = _tensors.axes(node, bindings)
 
     def operand(expr, slots=(), *, at=None, rank=len(node.value_shape)):
-        if isinstance(node, Tensor) and isinstance(expr, Zero) and node.dtype is not None:
+        if isinstance(expr, Integer) and isinstance(
+            node, (Sum, Product, Division, Power, LessThan)
+        ):
+            data = expr.value
+        elif isinstance(node, Tensor) and isinstance(expr, Zero) and node.dtype is not None:
             data = jnp.zeros(_tensors.shape(expr, bindings), dtype=node.dtype)
         else:
             data = value(expr, slots) if at is None else scoped_value(expr, slots, at=at)
         padding = rank - len(expr.value_shape)
         # Untyped fields and literals get their numerical representation at evaluation.
-        if isinstance(node, (Sum, Product, Division, Power, Tensor, Conditional)):
+        if isinstance(node, (Tensor, Conditional)):
             _tensors.check_dtype(data, node.dtype, node)
-        elif isinstance(node, LessThan):
-            _tensors.check_dtype(data, node.first.dtype or node.second.dtype, node)
         return _tensors.align(data, _tensors.axes(expr, bindings), order, padding)
 
     if order and 0 in _tensors.shape(node, bindings)[: len(order)]:
@@ -196,10 +198,10 @@ def _evaluate(node, bindings, site, arguments, memo):
         case Zero():
             return jnp.zeros(_tensors.shape(node, bindings), dtype=_tensors.dtype(node))
         case Sum(a, b):
-            return operand(a, arguments) + operand(b, arguments)
+            return jnp.add(operand(a, arguments), operand(b, arguments))
         case Product(a, b):
             n = len(a.argument_spaces)
-            return operand(a, arguments[:n]) * operand(b, arguments[n:])
+            return jnp.multiply(operand(a, arguments[:n]), operand(b, arguments[n:]))
         case Division(a, b):
             return jnp.divide(operand(a, arguments), operand(b))
         case Conjugate(a):
@@ -211,13 +213,20 @@ def _evaluate(node, bindings, site, arguments, memo):
         case Absolute(a):
             return jnp.abs(value(a, arguments))
         case SquareRoot(a) | Logarithm(a) | Power(a, _):
-
-            def cast(v):
-                if node.scalar_type == "complex":
-                    return jnp.asarray(v, dtype=_tensors.dtype(node))
-                return jnp.asarray(jnp.real(v), dtype=_tensors.dtype(node))
-
-            base = cast(operand(a, arguments))
+            base = operand(a, arguments)
+            exponent = operand(node.exponent) if isinstance(node, Power) else 0.0
+            if node.scalar_type == "complex":
+                target = jnp.result_type(base, exponent, 0j)
+            else:
+                base, exponent = jnp.real(base), jnp.real(exponent)
+                target = jnp.result_type(base, exponent)
+            if (
+                isinstance(a, Integer)
+                and isinstance(node, Power)
+                and isinstance(node.exponent, Integer)
+            ):
+                target = float  # The UFLx real constant 2**-1 has value 0.5.
+            base = jnp.asarray(base, dtype=target)
             if isinstance(node, Power):
                 if isinstance(node.exponent, Integer):
                     return base**node.exponent.value
@@ -229,7 +238,7 @@ def _evaluate(node, bindings, site, arguments, memo):
                 imag = base.imag
                 base = jax.lax.complex(base.real, jnp.where(imag == 0, jnp.abs(imag), imag))
             if isinstance(node, Power):
-                return jnp.power(base, cast(operand(node.exponent)))
+                return jnp.power(base, exponent)
             return jnp.sqrt(base) if isinstance(node, SquareRoot) else jnp.log(base)
         case Determinant(a) | Inverse(a):
             matrix_op = _tensors.determinant if isinstance(node, Determinant) else _tensors.inverse

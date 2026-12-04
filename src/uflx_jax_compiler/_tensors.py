@@ -9,7 +9,19 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from uflx.nodes import AbstractExtent, ComponentTensor, GatheredIndex, Index, IndexSum, Product
+from uflx.algorithms import expression_operands, memoized
+from uflx.nodes import (
+    AbstractExtent,
+    ComponentTensor,
+    Conditional,
+    Division,
+    GatheredIndex,
+    Index,
+    IndexSum,
+    Integer,
+    Product,
+    Sum,
+)
 
 from ._context import lookup
 
@@ -29,10 +41,35 @@ def shape(node, bindings):
 
 
 def dtype(node):
-    if (declared := getattr(node, "dtype", None)) is not None:
-        require_backend_dtype(declared, type(node).__name__)
-        return declared
-    return {"boolean": bool, "complex": complex, "real": float}[node.scalar_type]
+    """Resolve the dtype even when an empty result has no numerical operands to inspect."""
+
+    @memoized
+    def infer(walk, expr):
+        if (declared := getattr(expr, "dtype", None)) is not None:
+            require_backend_dtype(declared, type(expr).__name__)
+            return declared
+        if isinstance(expr, Integer):
+            return int
+        category = {"boolean": bool, "complex": complex, "real": float}[expr.scalar_type]
+        operands = (
+            (expr.true_value, expr.false_value)
+            if isinstance(expr, Conditional)
+            else expression_operands(expr)
+        )
+        types = [walk(x) for x in operands]
+        if not any(isinstance(t, np.dtype) for t in types):
+            if isinstance(expr, (Sum, Product)) and types == [int, int]:
+                return int
+            return category
+        result = jnp.result_type(*types)
+        if isinstance(expr, Division) and jnp.issubdtype(result, jnp.integer):
+            scalar = jax.ShapeDtypeStruct((), result)
+            return jax.eval_shape(jnp.divide, scalar, scalar).dtype
+        if expr.scalar_type == "real" and jnp.issubdtype(result, jnp.complexfloating):
+            return np.empty((), dtype=result).real.dtype
+        return result
+
+    return infer(node)
 
 
 def require_backend_dtype(dtype, label):
@@ -111,34 +148,31 @@ def bind_indices(node, bindings, arguments, evaluate):
         data = align(evaluate(body, local, arguments), order, output + bound)
         if node.scalar_type == "real":
             data = jnp.real(data)
-        if node.dtype is None:
-            return jnp.asarray(data, dtype=jnp.result_type(data, dtype(node)(0)))
-        check_dtype(data, node.dtype, node)
         return jnp.asarray(data)
-
-    # Abstract real and complex expressions use the backend scalar category.
-    def numerical(expr, slots):
-        data = evaluate(expr, local, slots)
-        if node.dtype is not None:
-            check_dtype(data, node.dtype, node)
-            return jnp.asarray(data)
-        return jnp.asarray(data, dtype=jnp.result_type(data, dtype(expr)(0)))
 
     if isinstance(body, Product):
 
         def factors(expr, slots):
-            if isinstance(expr, Product):
+            # Keep intermediate products in their own precision before a promotion.
+            if isinstance(expr, Product) and (
+                expr is body or (body.dtype is not None and body.dtype == expr.dtype)
+            ):
                 n = len(expr.first.argument_spaces)
                 yield from factors(expr.first, slots[:n])
                 yield from factors(expr.second, slots[n:])
             else:
-                yield numerical(expr, slots)
-                yield [order.index(i) for i in axes(expr, local)]
+                data = expr.value if isinstance(expr, Integer) else evaluate(expr, local, slots)
+                yield data, [order.index(i) for i in axes(expr, local)]
 
-        return jnp.einsum(*factors(body, arguments), [order.index(i) for i in output])
+        operands = list(factors(body, arguments))
+        common = jnp.result_type(*(v for v, _ in operands))
+        terms = []
+        for data, labels in operands:
+            terms.extend((jnp.asarray(data, dtype=common), labels))
+        return jnp.einsum(*terms, [order.index(i) for i in output])
 
-    data = numerical(body, arguments)
-    return jnp.sum(data, axis=tuple(order.index(i) for i in bound), dtype=node.dtype)
+    data = jnp.asarray(evaluate(body, local, arguments))
+    return jnp.sum(data, axis=tuple(order.index(i) for i in bound), dtype=data.dtype)
 
 
 def pointwise(node, bindings, evaluate, *, batch=False):

@@ -1,11 +1,15 @@
 """Fixed-width runtime inputs and explicit conversions through the JAX kernel."""
 
 import jax
+import jax.numpy as jnp
+import ml_dtypes
 import numpy as np
 import pytest
 
-from uflx.arithmetic import less_than, num
+from uflx.arithmetic import less_than, num, real_part
+from uflx.nodes import AbstractIndexTable
 from uflx.tensors import index, index_sum
+from uflx_extensions.precision import convert_format
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler import trace
 
@@ -22,6 +26,7 @@ from uflx_jax_compiler import trace
         np.uint16,
         np.uint32,
         np.uint64,
+        ml_dtypes.bfloat16,
         np.float16,
         np.float32,
         np.float64,
@@ -39,6 +44,41 @@ def test_declared_dtype_is_preserved(dtype):
     assert result == values[1]
 
 
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        t
+        for name in ml_dtypes.__all__
+        if isinstance(t := getattr(ml_dtypes, name), type) and issubclass(t, np.generic)
+    ],
+)
+def test_ml_dtypes_declarations(dtype):
+    a = runtime_array("a", (2,), dtype=dtype)
+    assert a is runtime_array("a", (2,), dtype=np.dtype(dtype))
+    assert a.dtype == a[0].dtype == np.dtype(dtype)
+    try:
+        component = ml_dtypes.finfo(dtype).dtype
+    except ValueError:
+        assert isinstance(a, AbstractIndexTable)
+        assert a.scalar_type == "real"
+    else:
+        assert not isinstance(a, AbstractIndexTable)
+        if component == a.dtype:
+            assert a.scalar_type == "real"
+            assert convert_format(num(1), dtype).dtype == a.dtype
+        else:
+            assert a.scalar_type == "complex"
+            assert real_part(a[0]).dtype == component
+
+
+def test_low_bit_integer_table_as_selector():
+    a = runtime_array("a", (3,), dtype=np.float32)
+    indices = runtime_array("indices", (2,), dtype=ml_dtypes.int4)
+    values = np.array([2, 4, 8], dtype=np.float32)
+    select = jax.jit(trace(a[indices[index("i")]], a, indices))
+    np.testing.assert_array_equal(select(values, np.array([2, 0], dtype=ml_dtypes.int4)), [8, 2])
+
+
 @pytest.mark.parametrize("spec", ["float64", float, int, None, np.object_, np.dtype("S2")])
 def test_declaration_requires_a_numeric_numpy_type(spec):
     with pytest.raises(TypeError):
@@ -48,17 +88,14 @@ def test_declaration_requires_a_numeric_numpy_type(spec):
 def test_checks_buffer_dtypes_and_shapes():
     a = runtime_array("a", (2,), dtype=np.int16)
     b = runtime_array("b", (2,), dtype=np.uint16)
-    with pytest.raises(TypeError, match="matching dtypes"):
-        a + b
     with pytest.raises(TypeError, match="selector"):
         a[runtime_array("selector", (), dtype=np.float32)]
-    c = runtime_array("c", (2,), dtype=np.int16)
-    f = trace(a + c, a, c)
+    f = trace(a + b, a, b)
     left = np.array([-4, 12], dtype=np.int16)
     right = np.array([6, 9], dtype=np.uint16)
     for kernel in (f, jax.jit(f)):
-        result = kernel(left, right.astype(np.int16))
-        assert result.dtype == np.int16
+        result = kernel(left, right)
+        assert result.dtype == jnp.result_type(left, right)
         np.testing.assert_array_equal(result, [2, 21])
         with pytest.raises(TypeError, match="int16"):
             kernel(right, right)
@@ -77,9 +114,44 @@ def test_integer_reductions_and_untyped_operands():
         assert result.dtype == np.int8
         assert result == expected
 
-    for expr in (a[0] + num(1), less_than(a[0], num(1)), index_sum(a[i] * num(1), (i,))):
-        with pytest.raises(TypeError, match="requires int8"):
-            trace(expr, a)(data)
+    for expr, expected in (
+        (a[0] + num(1), np.int8(9)),
+        (less_than(a[0], num(1)), np.bool_(False)),
+        (index_sum(a[i] * num(1), (i,)), np.int8(24)),
+    ):
+        result = trace(expr, a)(data)
+        assert result.dtype == expected.dtype
+        assert result == expected
+
+
+@pytest.mark.parametrize("size", [0, 3])
+def test_mixed_arithmetic_uses_jax_promotion(size):
+    a = runtime_array("a", (size,), dtype=np.int32)
+    b = runtime_array("b", (size,), dtype=np.float32)
+    x, y = jnp.arange(size, dtype=a.dtype), jnp.arange(size, dtype=b.dtype)
+    i = index("i")
+    product = a[i] * (b[i] + num(0.5))
+    expected = jnp.sum(x * (y + 0.5))
+    kernel = trace(index_sum(product, (i,)), a, b)
+    for run in (kernel, jax.jit(kernel)):
+        result = run(x, y)
+        assert result.dtype == expected.dtype == np.float32
+        assert result == expected
+
+    quotient = trace(index_sum(a[i] / num(2), (i,)), a)(x)
+    assert quotient.dtype == (x / 2).dtype
+    assert quotient == jnp.sum(x / 2)
+
+
+def test_contraction_preserves_product_before_promotion():
+    a = runtime_array("a", (2,), dtype=np.int8)
+    b = runtime_array("b", (2,), dtype=np.float32)
+    i = index("i")
+    total = index_sum((a[i] * a[i]) * b[i], (i,))
+    x = jnp.array([16, 2], dtype=jnp.int8)
+    y = jnp.ones(2, dtype=jnp.float32)
+    # 16 squared already wrapped to zero in int8 before the float32 multiply.
+    assert jax.jit(trace(total, a, b))(x, y) == jnp.sum((x * x) * y) == 4
 
 
 @pytest.mark.parametrize("reference_precision", [False], indirect=True)

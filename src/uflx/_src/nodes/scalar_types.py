@@ -9,6 +9,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
+import ml_dtypes
+import numpy as np
+
 from ..typing import ExpressionScalarType, NumericalScalarType
 
 if TYPE_CHECKING:
@@ -19,6 +22,17 @@ class ScalarType:
     boolean: Final = "boolean"
     real: Final = "real"
     complex: Final = "complex"
+
+
+def dtype_kind(dtype: np.dtype) -> str:
+    """Return the NumPy kind, including for ml_dtypes registered as void."""
+    if dtype.kind == "V" and dtype.type.__module__ == ml_dtypes.__name__:
+        try:
+            return ml_dtypes.iinfo(dtype).kind
+        except ValueError:
+            # finfo describes the real component of a complex format.
+            return "f" if ml_dtypes.finfo(dtype).dtype == dtype else "c"
+    return dtype.kind
 
 
 def common_scalar_type(*operands: AbstractExpression) -> ExpressionScalarType:

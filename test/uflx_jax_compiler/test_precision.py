@@ -1,6 +1,7 @@
 """Explicit floating-point format conversions in a JAX kernel."""
 
 import jax
+import ml_dtypes
 import numpy as np
 import pytest
 
@@ -50,6 +51,18 @@ def test_widening_preserves_the_rounded_value_of_a_narrowing_cast():
         assert result == 1
 
 
+def test_bfloat16_storage_with_float32_product():
+    a = runtime_array("a", (), dtype=np.float32)
+    rounded = convert_format(a, ml_dtypes.bfloat16)
+    wide = convert_format(rounded, np.float32)
+    kernel = jax.jit(trace(wide * wide, a))
+    # 1 + 3/256 is halfway between adjacent BF16 values and rounds up to even.
+    # Its square has a low bit that a BF16 multiplication would discard.
+    result = kernel(np.float32(1 + 3 / 256))
+    assert result.dtype == np.float32
+    assert result == (1 + 1 / 64) ** 2
+
+
 @pytest.mark.parametrize("extent", [0, runtime_extent("n")])
 def test_empty_sum_has_summand_dtype(extent):
     a = runtime_array("a", (extent,), dtype=np.float32)
@@ -73,9 +86,19 @@ def test_quadrature_with_converted_operands():
 
 def test_invalid_destination_format():
     a = runtime_array("a", (), dtype=np.float32)
-    for invalid in (np.int64, np.complex128, None):
-        with pytest.raises(TypeError, match="float32 or float64"):
+    for invalid in (np.int64, ml_dtypes.int4, np.complex128, None):
+        with pytest.raises(TypeError, match="real floating-point format"):
             convert_format(a, invalid)
+
+
+@pytest.mark.parametrize("dtype", [np.float16, ml_dtypes.float8_e4m3fn])
+def test_round_trip_through_storage_format(dtype):
+    a = runtime_array("a", (3,), dtype=np.float32)
+    values = np.array([0.3, 1.1, -2.7], dtype=np.float32)
+    result = convert_format(convert_format(a, dtype), np.float32)
+    np.testing.assert_array_equal(
+        jax.jit(trace(result, a))(values), values.astype(dtype).astype(np.float32)
+    )
 
 
 @pytest.mark.parametrize("reference_precision", [False], indirect=True)

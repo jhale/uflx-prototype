@@ -17,42 +17,26 @@ from uflx.nodes import (
     AbstractIndexTable,
     ScalarType,
 )
-from uflx.typing import Construction, ExpressionScalarType, Extent
+from uflx.typing import Construction, ExpressionScalarType, Extent, dtype_kind
 
 __all__ = ["RuntimeArray", "RuntimeExtent", "runtime_array", "runtime_extent"]
 
 
-_SCALAR_TYPES = (
-    np.bool_,
-    np.int8,
-    np.int16,
-    np.int32,
-    np.int64,
-    np.uint8,
-    np.uint16,
-    np.uint32,
-    np.uint64,
-    np.float16,
-    np.float32,
-    np.float64,
-    np.complex64,
-    np.complex128,
-)
-
-
 def _dtype(spec: np.dtype | type[np.generic]) -> np.dtype:
-    if isinstance(spec, np.dtype):
-        if spec.isnative and spec.metadata is None and spec.type in _SCALAR_TYPES:
+    if isinstance(spec, type) and issubclass(spec, np.generic):
+        dt = np.dtype(spec)
+        if dt.type is spec:
+            spec = dt
+    if isinstance(spec, np.dtype) and spec.isnative and spec.metadata is None:
+        if dtype_kind(spec) in "biufc":
             return spec
-    elif isinstance(spec, type) and spec in _SCALAR_TYPES:
-        return np.dtype(spec)
     raise TypeError(f"expected a native fixed-width NumPy scalar type or dtype, got {spec!r}")
 
 
 def _scalar_type(dt: np.dtype) -> ExpressionScalarType:
     if dt.kind == "b":
         return ScalarType.boolean
-    if dt.kind == "c":
+    if dtype_kind(dt) == "c":
         return ScalarType.complex
     return ScalarType.real
 
@@ -108,7 +92,7 @@ class RuntimeArray(AbstractExpression):
     def _validate(self) -> None:
         if _dtype(np.dtype(self.dtype_name)).name != self.dtype_name:
             raise TypeError("runtime array nodes require a canonical dtype name")
-        if (self.dtype.kind in "iu") != isinstance(self, AbstractIndexTable):
+        if (dtype_kind(self.dtype) in "iu") != isinstance(self, AbstractIndexTable):
             raise TypeError("use runtime_array to declare an integer input")
         for n in self.value_shape:
             if isinstance(n, AbstractExtent):
@@ -149,7 +133,7 @@ def runtime_array(
     *,
     dtype: np.dtype | type[np.generic],
 ) -> RuntimeArray:
-    """Declare the exact native scalar dtype and axis lengths of a kernel input."""
+    """Declare a kernel input with a native NumPy or ml_dtypes numeric or boolean dtype."""
     dt = _dtype(dtype)
-    cls = _IntegerRuntimeArray if dt.kind in "iu" else RuntimeArray
+    cls = _IntegerRuntimeArray if dtype_kind(dt) in "iu" else RuntimeArray
     return cls(label, tuple(shape), dt.name)

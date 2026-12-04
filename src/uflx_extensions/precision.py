@@ -6,7 +6,7 @@ import numpy as np
 from typing_extensions import override
 
 from uflx.nodes import AbstractDomain, AbstractExpression, AbstractTopology, Index
-from uflx.typing import ArgumentSpaces, ExpressionScalarType, Extent
+from uflx.typing import ArgumentSpaces, ExpressionScalarType, Extent, dtype_kind
 
 __all__ = ["Convert", "convert_format"]
 
@@ -51,16 +51,21 @@ class Convert(AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        if self.scalar_type != "real" or self.dtype_name not in ("float32", "float64"):
-            raise TypeError("conversion requires a real expression and float32 or float64")
+        if self.scalar_type != "real" or dtype_kind(self.dtype) != "f":
+            raise TypeError(
+                "conversion requires a real expression and a real floating-point format"
+            )
+        if self.dtype.name != self.dtype_name:
+            raise TypeError("conversion nodes require a canonical dtype name")
 
 
 def convert_format(expression: AbstractExpression, dtype: np.dtype | type[np.generic]) -> Convert:
     """Cast the value of a real expression to the destination format.
 
-    For floating-point inputs this is the IEEE 754 format conversion
-    (``convertFormat``). Use ``np.float32`` for binary32 or ``np.float64``
-    for binary64. For example, with binary32 arrays ``a`` and ``b``,
+    Use ``np.float32`` and ``np.float64`` for IEEE 754 binary32 and binary64
+    format conversions (``convertFormat``). Any real floating-point format
+    registered by NumPy or ml_dtypes can be the destination. Execution depends
+    on backend support. For example, with binary32 arrays ``a`` and ``b``,
     the following expression accumulates their binary32 products in binary64::
 
         index_sum(convert_format(a[i] * b[i], np.float64), (i,))
@@ -72,7 +77,7 @@ def convert_format(expression: AbstractExpression, dtype: np.dtype | type[np.gen
         index_sum(x * y, (i,))
     """
     if dtype is None:
-        raise TypeError("conversion requires float32 or float64")
+        raise TypeError("conversion requires a real floating-point format")
     name = np.dtype(dtype).name
     if isinstance(expression, Convert) and expression.dtype_name == name:
         return expression

@@ -127,6 +127,7 @@ def trace(expression: AbstractExpression, *inputs):
     each form slot without a Basix basis. A field input takes its coefficients,
     a domain input takes an evaluation point, and a free index takes its component.
     A runtime array input takes a buffer with the declared shape and exact dtype.
+    Arithmetic between buffers and numerical literals uses JAX type promotion.
 
     With apply_quadrature, declare the runtime point and weight arrays as inputs.
     Their shapes determine any shared symbolic extent. An unexpanded reference
