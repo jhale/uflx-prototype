@@ -24,7 +24,8 @@ from uflx_basix.tabulation import basis_tables as discover_basis_tables
 from uflx_extensions.external_operators import external_operator
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
-from uflx_jax_compiler import _tabulation, basis_tables
+from uflx_jax_compiler import basis_tables
+from uflx_jax_compiler._evaluation.finite_elements import tabulation
 
 from ..uflx_extensions.operations import Energy
 from .reference import reference_trace
@@ -43,7 +44,7 @@ def test_runtime_interpolation_reuses_host_table(monkeypatch):
         calls.append(order)
         return tabulate(self, order, points)
 
-    _tabulation._interpolation_data.cache_clear()
+    tabulation._interpolation_data.cache_clear()
     monkeypatch.setattr(type(element), "tabulate", count)
     kernel = uflx_jax_compiler.trace(u + v, u, v, triangle)
     coefficients = np.ones(element.dim)

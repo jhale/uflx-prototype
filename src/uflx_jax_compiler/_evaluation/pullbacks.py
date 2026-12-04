@@ -10,10 +10,31 @@ import jax.numpy as jnp
 from uflx.nodes import AbstractTopology, CellMap, Mesh, SideMap
 from uflx_extensions.quadrature import sampled_points
 
-from ._basis_tables import quadrature_tables
-from ._context import PointTabulation
-from ._geometry import chart_of, side_reference
-from ._tensors import size
+from .context import PointTabulation
+from .finite_elements.tables import quadrature_tables
+from .tensors import size
+
+
+def chart_of(piece, site, value):
+    def chart(point):
+        at = site.at({piece.reference_cell: point})
+        return jnp.real(value(piece.parameterisation, at=at))
+
+    return chart
+
+
+def side_reference(side, site, value):
+    source = side.source
+    slot = site.slot(source)
+    parent_cell, inclusion = side.entries[slot]
+    point = site.points[source]
+    if isinstance(source, Mesh):
+        reference = site.require_reference("Physical side-map inversion")
+        chart = chart_of(source[slot], site, value)
+        point = reference.reference_point(chart, point, source.dimension)
+    at = site.at({inclusion.parameter_domain: point})
+    target = jnp.real(value(inclusion.parameterisation, at=at))
+    return slot, parent_cell, inclusion, point, target
 
 
 def pullback_site(mapping, bindings, site, value):

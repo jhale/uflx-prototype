@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """JAX evaluation and tracing of UFLx expressions."""
 
-from ._basis_tables import basis_tables
+from ._evaluation.finite_elements.tables import basis_tables
 from ._geometry_tables import extract_geometry
 from .emitc import emit_c, lowering_stages
 from .interpreter import trace

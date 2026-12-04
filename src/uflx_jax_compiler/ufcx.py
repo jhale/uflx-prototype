@@ -8,7 +8,7 @@ import jax.numpy as jnp
 import numpy as np
 from jax import ShapeDtypeStruct, export
 
-from ._finite_elements import basix_space
+from ._basix import basix_space
 from ._specializations.gradient_tensor import gradient_tensor_kernel
 from .emitc import emit_c
 from .interpreter import trace

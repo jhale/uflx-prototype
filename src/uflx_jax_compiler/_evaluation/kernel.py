@@ -22,11 +22,11 @@ from uflx.nodes import (
 )
 from uflx_extensions.runtime_arrays import RuntimeArray
 
-from ._basis_tables import BasisTable, basis_tables, fixed_basis_tables
-from ._context import ReferenceEvaluator, Sample
-from ._finite_elements import local_basis
-from ._semantics import evaluate
-from ._tensors import require_backend_dtype
+from .context import ReferenceEvaluator, Sample
+from .finite_elements.fields import local_basis
+from .finite_elements.tables import BasisTable, basis_tables, fixed_basis_tables
+from .semantics import evaluate
+from .tensors import require_backend_dtype
 
 
 def _tabulate_slot(action, position, dim, basis):

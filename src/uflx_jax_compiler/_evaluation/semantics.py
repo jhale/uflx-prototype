@@ -57,11 +57,12 @@ from uflx_extensions.external_operators import ExternalOperator
 from uflx_extensions.precision import Convert
 from uflx_extensions.quadrature import keeps_quadrature_point
 
-from . import _finite_elements as elements
-from . import _forms, _spatial, _tensors
-from ._context import BoundExpression, lookup
-from ._external import evaluate_external
-from ._geometry import integrate
+from .._basix import is_basix_basis
+from . import forms, pullbacks, tensors
+from .context import BoundExpression, lookup
+from .external import evaluate_external
+from .finite_elements import fields
+from .integration import integrate
 
 
 def needs_eager_samples(node, bindings):
@@ -123,7 +124,7 @@ def _evaluate(node, bindings, site, arguments, memo):
     def field(expr):
         return lambda sample: scoped_value(expr, arguments, at=sample)
 
-    order = _tensors.axes(node, bindings)
+    order = tensors.axes(node, bindings)
 
     def operand(expr, slots=(), *, at=None, rank=len(node.value_shape)):
         if isinstance(expr, Integer) and isinstance(
@@ -131,19 +132,19 @@ def _evaluate(node, bindings, site, arguments, memo):
         ):
             data = expr.value
         elif isinstance(node, Tensor) and isinstance(expr, Zero) and node.dtype is not None:
-            data = jnp.zeros(_tensors.shape(expr, bindings), dtype=node.dtype)
+            data = jnp.zeros(tensors.shape(expr, bindings), dtype=node.dtype)
         else:
             data = value(expr, slots) if at is None else scoped_value(expr, slots, at=at)
         padding = rank - len(expr.value_shape)
         # Untyped fields and literals get their numerical representation at evaluation.
         if isinstance(node, (Tensor, Conditional)):
-            _tensors.check_dtype(data, node.dtype, node)
-        return _tensors.align(data, _tensors.axes(expr, bindings), order, padding)
+            tensors.check_dtype(data, node.dtype, node)
+        return tensors.align(data, tensors.axes(expr, bindings), order, padding)
 
     if order:
-        shape = _tensors.shape(node, bindings)
+        shape = tensors.shape(node, bindings)
         if 0 in shape[: len(order)]:
-            return jnp.empty(shape, dtype=_tensors.dtype(node))
+            return jnp.empty(shape, dtype=tensors.dtype(node))
 
     binding = bindings.get(node)
     if isinstance(binding, BoundExpression) and not (
@@ -154,13 +155,13 @@ def _evaluate(node, bindings, site, arguments, memo):
         return binding.read(site, arguments)
 
     def pointwise(*, batch=False):
-        return _tensors.pointwise(
+        return tensors.pointwise(
             node, bindings, lambda indices: scoped_value(node, arguments, bind=indices), batch=batch
         )
 
     match node:
         case Convert(x, _):
-            return jnp.asarray(value(x, arguments), dtype=_tensors.dtype(node))
+            return jnp.asarray(value(x, arguments), dtype=tensors.dtype(node))
         case Boolean(v) | Float(v):
             return v
         case Integer(v):
@@ -182,19 +183,19 @@ def _evaluate(node, bindings, site, arguments, memo):
             predicate, inputs = jax.closure_convert(compare)
             return predicate(*map(jax.lax.stop_gradient, inputs))
         case Conditional(predicate, left, right):
-            if _tensors.axes(predicate, bindings):
+            if tensors.axes(predicate, bindings):
                 return pointwise()
             condition = value(predicate)
 
             def branch(expr):
-                result = jnp.asarray(operand(expr, arguments, at=site), dtype=_tensors.dtype(node))
-                return jnp.broadcast_to(result, _tensors.shape(node, bindings))
+                result = jnp.asarray(operand(expr, arguments, at=site), dtype=tensors.dtype(node))
+                return jnp.broadcast_to(result, tensors.shape(node, bindings))
 
             if not isinstance(condition, jax.core.Tracer):
                 return branch(left if condition else right)
             return jax.lax.cond(condition, lambda: branch(left), lambda: branch(right))
         case Zero():
-            return jnp.zeros(_tensors.shape(node, bindings), dtype=_tensors.dtype(node))
+            return jnp.zeros(tensors.shape(node, bindings), dtype=tensors.dtype(node))
         case Sum(a, b):
             return jnp.add(operand(a, arguments), operand(b, arguments))
         case Product(a, b):
@@ -203,7 +204,7 @@ def _evaluate(node, bindings, site, arguments, memo):
         case Division(a, b):
             return jnp.divide(operand(a, arguments), operand(b))
         case Conjugate(a):
-            return jnp.conj(value(a, tuple(_forms.conjugated(v) for v in arguments)))
+            return jnp.conj(value(a, tuple(forms.conjugated(v) for v in arguments)))
         case RealPart(a):
             return jnp.real(value(a, arguments))
         case ImaginaryPart(a):
@@ -250,51 +251,51 @@ def _evaluate(node, bindings, site, arguments, memo):
                 case SquareRoot():
                     return jnp.sqrt(base)
         case Determinant(a) | Inverse(a):
-            matrix_op = _tensors.determinant if isinstance(node, Determinant) else _tensors.inverse
+            matrix_op = tensors.determinant if isinstance(node, Determinant) else tensors.inverse
             if a in site.shared_jacobians:
                 matrix_op = (
-                    _tensors.jacobian_determinant
+                    tensors.jacobian_determinant
                     if isinstance(node, Determinant)
-                    else _tensors.jacobian_inverse
+                    else tensors.jacobian_inverse
                 )
             for _ in order:
                 matrix_op = jax.vmap(matrix_op)
             return matrix_op(jnp.asarray(value(a)))
         case BroadcastTo(x, _):
-            target = _tensors.shape(node, bindings)
+            target = tensors.shape(node, bindings)
             if 0 in target:
-                return jnp.empty(target, dtype=_tensors.dtype(node))
+                return jnp.empty(target, dtype=tensors.dtype(node))
             return jnp.broadcast_to(operand(x, arguments), target)
         case Tensor(entries):
             parts = [operand(x, arguments, rank=len(x.value_shape)) for x in entries]
             return jnp.stack(jnp.broadcast_arrays(*parts), axis=len(order))
         case Indexed(x, _):
-            return _tensors.indexed(node, value(x, arguments), bindings)
+            return tensors.indexed(node, value(x, arguments), bindings)
         case IndexSum() if is_statically_empty_sum(node):
-            return jnp.zeros(_tensors.shape(node, bindings), dtype=_tensors.dtype(node))
+            return jnp.zeros(tensors.shape(node, bindings), dtype=tensors.dtype(node))
         case ComponentTensor() | IndexSum():
-            return _tensors.bind_indices(
+            return tensors.bind_indices(
                 node, bindings, arguments, lambda x, local, slots: evaluate(x, local, site, slots)
             )
         case ReferenceValue(Function() as f, V) if f.space == V:
             data = lookup(bindings, f, f"coefficients:{f.label}")
             if isinstance(data, BoundExpression):
                 return data.read(site, arguments)
-            return elements.field_value(f, V.reference_space, bindings, site, scoped_value)
+            return fields.field_value(f, V.reference_space, bindings, site, scoped_value)
         case Function(MappedSpace() as V):
             return value(PushForward(ReferenceValue(node, V), V.mesh, V.law))
         case Function():
-            return _forms.function_value(node, bindings, site, arguments, scoped_value)
+            return forms.function_value(node, bindings, site, arguments, scoped_value)
         case Form(body, declarations):
             n = len(body.argument_spaces)
             return scoped_value(
-                body, arguments[:n], bind=_forms.form_bindings(declarations, arguments[n:])
+                body, arguments[:n], bind=forms.form_bindings(declarations, arguments[n:])
             )
         case Apply(operator, operands):
             if order:
                 return pointwise()
             slots = tuple(
-                _forms.supplied(x, s, site, scoped_value)
+                forms.supplied(x, s, site, scoped_value)
                 for x, s in zip(operands, operator.argument_spaces, strict=True)
             )
             return value(operator, slots)
@@ -312,9 +313,9 @@ def _evaluate(node, bindings, site, arguments, memo):
         case Gradient(x, domain):
             point = jnp.asarray(site.points[domain])
             if not point.size:
-                return jnp.empty(_tensors.shape(node, bindings), dtype=_tensors.dtype(node))
+                return jnp.empty(tensors.shape(node, bindings), dtype=tensors.dtype(node))
             if site.reference is None:
-                return elements.tabulated_gradient(node, bindings, site, scoped_value)
+                return fields.tabulated_gradient(node, bindings, site, scoped_value)
             return site.reference.gradient(x, domain, arguments, site, scoped_value, point)
         case Divergence(x, domain):
             return jnp.trace(value(Gradient(x, domain), arguments), axis1=-2, axis2=-1)
@@ -333,9 +334,9 @@ def _evaluate(node, bindings, site, arguments, memo):
         case Integral(x, _):
             return integrate(node, bindings, field(x), site, scoped_value)
         case PullBack(x, mapping):
-            if _tensors.axes(mapping, bindings):
+            if tensors.axes(mapping, bindings):
                 return pointwise(batch=not needs_eager_samples(node, bindings))
-            at = _spatial.pullback_site(mapping, bindings, site, scoped_value)
+            at = pullbacks.pullback_site(mapping, bindings, site, scoped_value)
             return scoped_value(x, arguments, at=at)
         case PushForward(x, mesh, law):
             reference = site.require_reference("PushForward")
@@ -343,8 +344,8 @@ def _evaluate(node, bindings, site, arguments, memo):
         case Conormal(side, conormals):
             reference = site.require_reference("Conormal")
             return reference.conormal(side, conormals, site, scoped_value)
-        case _ if elements.is_basix_basis(node):
-            return elements.basis_value(node, site)
+        case _ if is_basix_basis(node):
+            return fields.basis_value(node, site)
         case AbstractExpression(is_terminal=True, domain=None, argument_spaces=(), free_indices=()):
             return jnp.asarray(lookup(bindings, node))
     raise TypeError(f"the reference interpreter has no evaluation rule for {type(node).__name__}")

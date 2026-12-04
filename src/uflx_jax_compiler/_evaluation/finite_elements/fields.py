@@ -22,24 +22,15 @@ from uflx.nodes import (
     ReferenceValue,
 )
 
-from ._context import BoundExpression, PointTabulation, lookup
-from ._tensors import dtype
+from ..._basix import basix, basix_space, is_basix_basis, vertex_p1_simplex
+from ..context import BoundExpression, PointTabulation, lookup
+from ..tensors import dtype
 
-try:
-    import basix
-except ModuleNotFoundError as error:
-    if error.name != "basix":
-        raise
-    basix = None
-else:
-    from uflx_basix.basis import BasixBasis, derivative_rows
-    from uflx_basix.spaces import _dof_offsets, as_basix_space
+if basix is not None:
+    from uflx_basix.basis import derivative_rows
+    from uflx_basix.spaces import _dof_offsets
 
-    from ._tabulation import tabulate, tabulate_rows
-
-
-def basix_space(space):
-    return as_basix_space(space) if basix is not None else None
+    from .tabulation import tabulate, tabulate_rows
 
 
 def _basis_field(space, dof, whole_axis):
@@ -79,23 +70,6 @@ def local_basis(slot):
         return jax.tree.unflatten(structure, fields)
 
     return offsets[-1], basis
-
-
-def is_basix_basis(node):
-    return basix is not None and isinstance(node, BasixBasis)
-
-
-def vertex_p1_simplex(element):
-    """Whether scalar DOFs are values at the reference simplex vertices, in order."""
-    return (
-        element.family == basix.ElementFamily.P
-        and element.degree == 1
-        and element.cell_type
-        in (basix.CellType.interval, basix.CellType.triangle, basix.CellType.tetrahedron)
-        and element.interpolation_is_identity
-        and not element.dof_ordering
-        and np.array_equal(element.points, basix.geometry(element.cell_type))
-    )
 
 
 def tabulated_gradient(gradient, bindings, site, read):

@@ -23,7 +23,7 @@ from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
-from uflx_jax_compiler import _finite_elements
+from uflx_jax_compiler._evaluation.finite_elements import fields
 
 from .reference import reference_trace
 
@@ -35,7 +35,7 @@ def test_fused_geometry_and_assembly_use_fixed_basix_tables(monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(jax, "jacfwd", unexpected)
         patch.setattr(jax, "jvp", unexpected)
-        patch.setattr(_finite_elements, "tabulate", unexpected)
+        patch.setattr(fields, "tabulate", unexpected)
         example = Path(__file__).resolve().parents[2] / "examples" / "precomputed_geometry.py"
         demo = runpy.run_path(str(example))
         kernel = demo["cell_stiffness"]

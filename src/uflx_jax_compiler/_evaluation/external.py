@@ -12,8 +12,8 @@ import jax.numpy as jnp
 
 from uflx_extensions.external_operators import PullbackComponent
 
-from ._context import as_argument
-from ._forms import supplied
+from .context import as_argument
+from .forms import supplied
 
 
 @dataclass(frozen=True)

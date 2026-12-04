@@ -22,7 +22,7 @@ from uflx.nodes import (
     Sum,
 )
 
-from ._context import lookup
+from .context import lookup
 
 
 def size(extent, bindings):

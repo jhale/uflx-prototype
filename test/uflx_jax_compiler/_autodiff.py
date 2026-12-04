@@ -9,9 +9,9 @@ import jax
 import jax.numpy as jnp
 
 from uflx.nodes import Mesh
-from uflx_jax_compiler import _tensors
-from uflx_jax_compiler._context import BoundExpression
-from uflx_jax_compiler._geometry import chart_of, side_reference
+from uflx_jax_compiler._evaluation import tensors
+from uflx_jax_compiler._evaluation.context import BoundExpression
+from uflx_jax_compiler._evaluation.pullbacks import chart_of, side_reference
 
 
 def directional(node, arguments, read):
@@ -46,7 +46,7 @@ def reference_point(chart, point, dim):
     jacobian = jax.jacfwd(chart)
 
     def correction(ref):
-        return _tensors.solve(jacobian(ref), chart(ref) - jnp.real(point))
+        return tensors.solve(jacobian(ref), chart(ref) - jnp.real(point))
 
     def iterate(correction, ref):
         def step(state):
@@ -98,7 +98,7 @@ def conormal(side, conormals, site, value):
     J = jax.jacfwd(chart_of(parent_cell, site, value))(target)
     site = site.at({inclusion.parameter_domain: ref})
     normal = jnp.real(value(conormals[slot], at=site))
-    vector = _tensors.inverse(J).T @ normal
+    vector = tensors.inverse(J).T @ normal
     return vector / jnp.linalg.norm(vector)
 
 
@@ -127,7 +127,7 @@ def integrate_mesh(domain, fn, site, value, on_reference_cell):
 def jacobian_scale(J):
     """Return the signed determinant for a square chart or the density for an embedded chart."""
     if J.shape[0] == J.shape[1]:
-        return _tensors.determinant(J)
+        return tensors.determinant(J)
     _, R = jnp.linalg.qr(J)
     return jnp.abs(jnp.prod(jnp.diag(R)))
 
@@ -135,7 +135,7 @@ def jacobian_scale(J):
 def transformed(value, law, J):
     value = jnp.asarray(value)
     for axis, variance in enumerate(law.variances, start=value.ndim - len(law.variances)):
-        matrix = _tensors.inverse(J).T if variance == "covariant" else J
+        matrix = tensors.inverse(J).T if variance == "covariant" else J
         value = jnp.moveaxis(jnp.tensordot(value, matrix, axes=([axis], [1])), -1, axis)
     if law.weight:
         value = value / jacobian_scale(J) ** law.weight

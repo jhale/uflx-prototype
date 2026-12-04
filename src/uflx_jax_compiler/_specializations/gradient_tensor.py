@@ -30,7 +30,7 @@ from uflx_extensions.literals import literal_values
 from uflx_extensions.quadrature import sampled_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
 
-from .._finite_elements import basix, basix_space, vertex_p1_simplex
+from .._basix import basix, basix_space, vertex_p1_simplex
 
 
 def _bilinear(expr, coefficient, test, trial):

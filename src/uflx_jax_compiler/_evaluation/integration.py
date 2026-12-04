@@ -3,50 +3,28 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Reference coordinates, physical charts and numerical integration."""
+"""Evaluate and integrate samples on reference cells."""
 
 import jax
 import jax.numpy as jnp
 
-from uflx.nodes import AbstractCoordinateDomain, Mesh, Product
+from uflx.nodes import AbstractCoordinateDomain, Product
 
-from . import _tensors
-from ._basis_tables import quadrature_tables
-from ._context import PointTabulation
-
-
-def chart_of(piece, site, value):
-    def chart(point):
-        at = site.at({piece.reference_cell: point})
-        return jnp.real(value(piece.parameterisation, at=at))
-
-    return chart
-
-
-def side_reference(side, site, value):
-    source = side.source
-    slot = site.slot(source)
-    parent_cell, inclusion = side.entries[slot]
-    point = site.points[source]
-    if isinstance(source, Mesh):
-        reference = site.require_reference("Physical side-map inversion")
-        chart = chart_of(source[slot], site, value)
-        point = reference.reference_point(chart, point, source.dimension)
-    at = site.at({inclusion.parameter_domain: point})
-    target = jnp.real(value(inclusion.parameterisation, at=at))
-    return slot, parent_cell, inclusion, point, target
+from . import tensors
+from .context import PointTabulation
+from .finite_elements.tables import quadrature_tables
 
 
 def quadrature_sum(result, cell, rule, integrand, product, site, bindings, value):
     """Evaluate reference samples and reduce their leading quadrature axis."""
     points, weights = rule
     points, weights = jnp.asarray(points), jnp.asarray(weights)
-    _tensors.check_dtype(weights, result.dtype, result)
+    tensors.check_dtype(weights, result.dtype, result)
     if weights.ndim != 1 or points.shape != (weights.size, cell.dimension):
         raise ValueError("quadrature needs one reference point per weight", result)
     tables = quadrature_tables(result, cell, bindings, weights.size)
     if not weights.size:
-        return jnp.zeros(_tensors.shape(result, bindings), dtype=_tensors.dtype(result))
+        return jnp.zeros(tensors.shape(result, bindings), dtype=tensors.dtype(result))
 
     factorized = (
         bool(tables)
@@ -68,10 +46,10 @@ def quadrature_sum(result, cell, rule, integrand, product, site, bindings, value
         # vmap over independent test/trial slots turns this dot into a
         # matrix product without forming a (test, trial, point) array.
         left, right = samples
-        _tensors.check_dtype(left, result.dtype, result)
-        _tensors.check_dtype(right, result.dtype, result)
+        tensors.check_dtype(left, result.dtype, result)
+        tensors.check_dtype(right, result.dtype, result)
         return jnp.dot(left, weights * right)
-    _tensors.check_dtype(samples, result.dtype, result)
+    tensors.check_dtype(samples, result.dtype, result)
     return jnp.tensordot(weights, samples, axes=1)
 
 

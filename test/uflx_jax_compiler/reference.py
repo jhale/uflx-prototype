@@ -6,7 +6,7 @@
 """Numerical oracle for checking symbolic lowering."""
 
 from uflx.nodes import AbstractExpression
-from uflx_jax_compiler._kernel import build_kernel, check_inputs
+from uflx_jax_compiler._evaluation.kernel import build_kernel, check_inputs
 
 from . import _autodiff
 

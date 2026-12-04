@@ -20,7 +20,7 @@ from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
-from uflx_jax_compiler import _finite_elements
+from uflx_jax_compiler._evaluation.finite_elements import fields
 from uflx_jax_compiler._specializations import reference_tensor
 
 from .reference import reference_trace
@@ -160,7 +160,7 @@ def test_reference_table_budget_and_precision(monkeypatch):
         jax.config.update("jax_enable_x64", x64)
         expected = ordinary(rule)
         with monkeypatch.context() as patch:
-            patch.setattr(_finite_elements, "tabulate", traced_basis)
+            patch.setattr(fields, "tabulate", traced_basis)
             result = kernel()
         assert result.dtype == expected.dtype == (np.float64 if x64 else np.float32)
         np.testing.assert_allclose(result, expected, atol=1e-7 if not x64 else 1e-14)

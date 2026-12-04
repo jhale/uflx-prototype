@@ -13,8 +13,9 @@ from jax.typing import ArrayLike
 from uflx.nodes import AbstractExpression, Conjugate
 from uflx.typing import Argument
 
-from . import _finite_elements as elements
-from ._context import BoundExpression, OperandSignature, ReadValue, Sample, as_argument
+from .._basix import basix_space
+from .context import BoundExpression, OperandSignature, ReadValue, Sample, as_argument
+from .finite_elements import fields
 
 _Signature: TypeAlias = OperandSignature | tuple["_Signature", ...]
 _Supplied: TypeAlias = ArrayLike | BoundExpression | tuple["_Supplied", ...]
@@ -41,9 +42,9 @@ def conjugated(value):
 def function_value(node, bindings, site, arguments, read):
     space = node.space
     domain = space.domain
-    element_space = elements.basix_space(space)
+    element_space = basix_space(space)
     if element_space is not None:
-        return elements.field_value(node, element_space, bindings, site, read)
+        return fields.field_value(node, element_space, bindings, site, read)
     value = bindings[node]
     if isinstance(value, dict):
         value = value[site.slot(domain)]
