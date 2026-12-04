@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from functools import cached_property
+from itertools import accumulate
 from math import prod
 from typing import overload
 
@@ -27,6 +28,11 @@ from uflx.nodes import (
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from .cells import BasixCell
+
+
+def _dof_offsets(spaces):
+    """Return each member's starting DOF offset followed by the total width."""
+    return tuple(accumulate((space.num_dofs for space in spaces), initial=0))
 
 
 class BasixSpace(AbstractFunctionSpace):
@@ -114,6 +120,10 @@ class BasixSpace(AbstractFunctionSpace):
     def block_size(self):
         return prod(self.block_shape)
 
+    def _split_local_dof(self, local):
+        """Return the native basis column and interleaved block component."""
+        return divmod(local, self.block_size)
+
     @property
     def value_shape(self):
         return self.block_shape or tuple(self.element(0).value_shape)
@@ -137,19 +147,23 @@ class BasixSpace(AbstractFunctionSpace):
         raise ValueError(f"no transformation law for {self.element(0).map_type}")
 
     @cached_property
-    def cell_dofs(self):
+    def _cell_dof_ranges(self):
         # Packed cell-local coefficients. Vertex labels never identify field DOFs.
         rows, offset = [], 0
         for E in self.elements:
             size = E.dim * self.block_size
-            rows.append(tuple(range(offset, offset + size)))
+            rows.append(range(offset, offset + size))
             offset += size
 
         return tuple(rows)
 
+    @cached_property
+    def cell_dofs(self):
+        return tuple(tuple(row) for row in self._cell_dof_ranges)
+
     @property
     def num_dofs(self):
-        return sum(len(row) for row in self.cell_dofs)
+        return self._cell_dof_ranges[-1].stop
 
     @property
     def domain(self):

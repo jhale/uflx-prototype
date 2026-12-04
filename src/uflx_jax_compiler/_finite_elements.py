@@ -35,7 +35,7 @@ except ModuleNotFoundError as error:
     basix = None
 else:
     from uflx_basix.basis import BasixBasis, derivative_rows
-    from uflx_basix.spaces import BasixSpace
+    from uflx_basix.spaces import BasixSpace, _dof_offsets
 
     from ._tabulation import tabulate, tabulate_rows
 
@@ -51,16 +51,16 @@ def basix_space(space):
 def _basis_field(space, dof, whole_axis):
     def read(site, slots):
         slot = site.slot(space.domain)
-        # Cell DOFs are contiguous, including the interleaved block components.
-        local = dof if whole_axis else dof - space.cell_dofs[slot][0]
+        cell_dofs = space._cell_dof_ranges[slot]
+        local = dof if whole_axis else dof - cell_dofs.start
         basis = _basis_at(space, slot, space.domain, site)
         if space.block_shape:
-            column, component = divmod(local, space.block_size)
+            column, component = space._split_local_dof(local)
             value = basis[column, 0] * (jnp.arange(space.block_size) == component)
         else:
             value = basis[local]
         if not whole_axis:
-            active = (local >= 0) & (local < len(space.cell_dofs[slot]))
+            active = (local >= 0) & (local < len(cell_dofs))
             value = jnp.where(active, value, 0)
         return value.reshape(space.value_shape).astype(dtype(space))
 
@@ -73,9 +73,9 @@ def local_basis(slot):
     spaces = tuple(basix_space(s) for s in members)
     if None in spaces:
         return None
-    offsets = np.cumsum([0, *(s.num_dofs for s in spaces)])
+    offsets = _dof_offsets(spaces)
 
-    whole_axis = len(spaces) == 1 and len(spaces[0].cell_dofs) == 1
+    whole_axis = len(spaces) == 1 and len(spaces[0]._cell_dof_ranges) == 1
 
     def basis(dof):
         fields = tuple(
@@ -236,7 +236,7 @@ def field_value(node, space, bindings, site, value):
 
 def _cell_coefficients(space, slot, coefficients):
     values = jnp.asarray(coefficients)
-    dofs = space.cell_dofs[slot]
+    dofs = space._cell_dof_ranges[slot]
     if space.block_shape:
         flat_shape = (space.num_dofs,)
         nodal_shape = (space.num_dofs // space.block_size, *space.block_shape)
@@ -245,7 +245,7 @@ def _cell_coefficients(space, slot, coefficients):
                 f"expected coefficient shape {flat_shape} or {nodal_shape} (got {values.shape})"
             )
         values = values.reshape(-1)
-    return values[dofs[0] : dofs[-1] + 1] if dofs else values[:0]
+    return values[dofs.start : dofs.stop]
 
 
 def _local_value(space, slot, site, local):

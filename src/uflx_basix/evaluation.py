@@ -31,7 +31,7 @@ from uflx_extensions.runtime_arrays import runtime_array
 
 from .basis import derivative_rows
 from .cells import BasixCell
-from .spaces import BasixSpace
+from .spaces import BasixSpace, _dof_offsets
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,12 +117,11 @@ def _basis_value(operand, q, use, width, dim):
     if width == operand.value_shape[2] and not space.block_shape:
         return column(layout.axis)
 
-    # Product members and cell slots occupy contiguous ranges. A blocked
-    # element interleaves its components within each native basis column.
+    # Product members and cell slots occupy contiguous ranges.
     zero = nodes.Zero(use.expression.value_shape, (), (), scalar_type)
     values = [zero] * width
-    for local, packed in enumerate(space.cell_dofs[use.slot]):
-        dof, block = divmod(local, space.block_size)
+    for local, packed in enumerate(space._cell_dof_ranges[use.slot]):
+        dof, block = space._split_local_dof(local)
         values[layout.offset + packed] = column(dof, block if space.block_shape else None)
 
     return tensor(tuple(values))[layout.axis]
@@ -134,7 +133,7 @@ def _argument_dof_layout(arguments, axes):
     widths = {}
 
     for axis, entry in zip(axes, arguments, strict=True):
-        offset = 0
+        members = []
         for member in argument_leaves(entry):
             f = member.operand if isinstance(member, nodes.Conjugate) else member
             space = f.space.space if isinstance(f.space, nodes.ConjugateSpace) else f.space
@@ -145,9 +144,12 @@ def _argument_dof_layout(arguments, axes):
             if not isinstance(space, BasixSpace):
                 raise TypeError("evaluate_integrand requires Basix form arguments")
 
+            members.append((f, space))
+
+        offsets = _dof_offsets(space for _, space in members)
+        for (f, space), offset in zip(members, offsets[:-1], strict=True):
             fields[f] = _ArgumentLayout(space, axis, offset)
-            offset += space.num_dofs
-        widths[axis] = offset
+        widths[axis] = offsets[-1]
 
     return fields, widths
 
