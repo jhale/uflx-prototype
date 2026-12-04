@@ -1,4 +1,4 @@
-"""Factor homogeneous bilinear reference-gradient forms for P2 tetrahedral EmitC kernels."""
+"""Factor homogeneous bilinear reference-gradient forms for tetrahedral EmitC kernels."""
 
 from functools import cache
 
@@ -116,7 +116,7 @@ def gradient_tensor_kernel(expression, inputs):
     element = space.element(0)
     if (
         element.family != basix.ElementFamily.P
-        or element.degree != 2
+        or element.degree < 2
         or element.cell_type != basix.CellType.tetrahedron
         or element.dtype != np.float64
         or x != u.space.mesh.coordinate_function
