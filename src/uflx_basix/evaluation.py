@@ -27,7 +27,6 @@ from uflx.nodes import AbstractExpression, Form, Index, Integral, ScalarType
 from uflx.tensors import component_tensor, indexed, tensor
 from uflx_extensions.literals import as_real_array
 from uflx_extensions.quadrature import _point_map
-from uflx_extensions.quadrature import evaluate_at_points as evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array
 
 from .basis import derivative_rows
