@@ -14,7 +14,15 @@ from uflx.algorithms import substitute_values
 from uflx.arithmetic import conditional, less_than, num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function
-from uflx.geometry import create_mesh, density, euclidean_space, jacobian, push_forward
+from uflx.geometry import (
+    create_mesh,
+    density,
+    domain_map,
+    euclidean_space,
+    jacobian,
+    pull_back,
+    push_forward,
+)
 from uflx.passes import lower
 from uflx.tensors import index, inverse
 from uflx_basix._literals import table
@@ -173,6 +181,10 @@ def test_pointwise_table_binding_preserves_conditional_evaluation():
     expr = conditional(less_than(value, num(10)), value, missing)
     q = index("q")
     body = substitute_values(expr, {value: table([1, 2])[q]})
-    samples = evaluate_at_points(body, [[0.25], [0.75]], q, cell=cell)
+    points = [[0.25], [0.75]]
+    with pytest.raises(ValueError, match="Basix reference cell"):
+        evaluate_at_points(body, points, q)
+    body_on_cell = pull_back(body, domain_map(cell, coordinate(cell), cell))
+    samples = evaluate_at_points(body_on_cell, points, q)
     weighted = weighted_sum(samples, [0.5, 0.5], q)
     assert uflx_jax_compiler.trace(weighted)() == 1.5

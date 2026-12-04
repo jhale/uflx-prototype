@@ -10,7 +10,7 @@ from uflx.algorithms import derived_index, derived_indices
 from uflx.nodes import Integral
 from uflx.tensors import component_tensor, index_sum, indexed
 
-from .evaluation import _real_array, evaluate_at_points
+from .evaluation import _real_array, _sample_on_cell
 
 
 def weighted_sum(samples, weights, q):
@@ -27,5 +27,5 @@ def apply_quadrature(integral, points, weights):
     if not isinstance(integral, Integral):
         raise TypeError("expected a single Integral")
     q = derived_index("uflx_basix.quadrature", integral)
-    samples = evaluate_at_points(integral.expression, points, q, cell=integral.integration_domain)
+    samples = _sample_on_cell(integral.expression, points, q, integral.integration_domain)
     return weighted_sum(samples, weights, q)

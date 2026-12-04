@@ -74,16 +74,18 @@ def _point_map(cell, points, q):
     return domain_map(euclidean_space(0), points[q], cell)
 
 
-def evaluate_at_points(expression, points, q, *, cell=None):
-    """Evaluate a reference-cell expression at points[q], leaving q free.
-
-    Points can be a concrete array or a real UFLx operand of shape (n, tdim).
-    Supply the cell explicitly for a domain-independent expression. Other
-    free indices and the expression's value shape are preserved.
-    """
-    cell = expression.domain if cell is None else cell
+def _sample_on_cell(expression, points, q, cell):
     mapping = _point_map(cell, _real_array(points), q)
     return Integral(pull_back(expression, mapping), mapping.parameter_domain)
+
+
+def evaluate_at_points(expression, points, q):
+    """Evaluate an expression on its Basix reference cell at points[q], leaving q free.
+
+    Points can be a concrete array or a real UFLx operand of shape (n, tdim).
+    Free indices and the expression's value shape are preserved.
+    """
+    return _sample_on_cell(expression, points, q, expression.domain)
 
 
 def _argument_uses(body, fields, cell):

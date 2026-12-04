@@ -14,7 +14,7 @@ from uflx.tensors import component_tensor, index, index_sum
 from ._literals import table
 from .basis import BasixBasis
 from .cells import BasixCell
-from .evaluation import evaluate_at_points
+from .evaluation import _sample_on_cell
 from .spaces import BasixSpace
 
 
@@ -139,9 +139,8 @@ def _interpolate_cell(f, V, cell):
         weights_at_q = pull_back(push_forward(weights_at_q, cell.parent, dual_law), cell)
 
     pairing = index_sum(weights_at_q[(a, *physical)] * f[(*blocks, *physical)], physical)
-    samples = evaluate_at_points(
-        pairing, E.points, q, cell=cell.reference_cell if cell is not None else V.domain
-    )
+    reference_cell = cell.reference_cell if cell is not None else V.domain
+    samples = _sample_on_cell(pairing, E.points, q, reference_cell)
     dofs = index_sum(samples, (q,))
 
     return component_tensor(index_sum(dofs * basis[(a, *reference)], (a,)), (*blocks, *reference))
