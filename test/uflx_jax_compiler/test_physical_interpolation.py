@@ -108,7 +108,7 @@ def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
         with pytest.raises(TypeError, match="on_cell"):
             function_space(cell, V.element(slot))
         on_cell = V.on_cell(cell)
-        assert on_cell is function_space(K, V.element(slot)).on_cell(cell)
+        assert on_cell is V[slot].on_cell(cell)
         restricted = pull_back(field, cell)
         for local in (
             interpolate(field, on_cell),

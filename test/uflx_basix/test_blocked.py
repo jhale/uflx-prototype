@@ -7,13 +7,14 @@
 import basix
 import pytest
 
-from uflx_basix.cells import cell
+from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 
 
 def test_invalid_block_shapes():
-    K = cell(basix.CellType.triangle)
+    triangle = basix.CellType.triangle
+    T = create_topology(triangle)
     with pytest.raises(ValueError, match="positive"):
-        function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1), shape=(0,))
+        function_space(T, basix.create_element(basix.ElementFamily.P, triangle, 1), shape=(0,))
     with pytest.raises(ValueError, match="scalar base"):
-        function_space(K, basix.create_element(basix.ElementFamily.RT, K.cell_type, 1), shape=(2,))
+        function_space(T, basix.create_element(basix.ElementFamily.RT, triangle, 1), shape=(2,))

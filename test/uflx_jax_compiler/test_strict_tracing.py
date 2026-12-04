@@ -19,7 +19,7 @@ from uflx.forms import function
 from uflx.geometry import create_mesh, euclidean_space
 from uflx.passes import lower
 from uflx.tensors import index
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
@@ -63,9 +63,11 @@ def test_fused_geometry_and_assembly_use_fixed_basix_tables(monkeypatch):
 
 @pytest.mark.parametrize("build", [uflx_jax_compiler.trace, reference_trace])
 def test_standalone_samples_read_supplied_basix_partials(build):
-    K = cell(basix.CellType.triangle)
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    u = function(function_space(K, p2, shape=(2,)), "u")
+    (U,) = function_space(T, p2, shape=(2,))
+    u = function(U, "u")
     points = runtime_array("points", (runtime_extent("n"), 2), dtype=np.float64)
     samples = evaluate_at_points(gradient(gradient(u, K), K), points, index("q"))
     (table,) = uflx_jax_compiler.basis_tables(samples)

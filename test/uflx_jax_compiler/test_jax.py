@@ -92,12 +92,13 @@ def test_callable_takes_declared_inputs_then_ordered_form_slots():
 def test_local_form_axes_and_applied_coefficients():
     import basix
 
-    from uflx_basix.cells import cell
+    from uflx_basix.cells import create_topology
     from uflx_basix.spaces import function_space
 
-    K = cell(basix.CellType.interval)
-    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
-    W = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
+    T = create_topology(basix.CellType.interval)
+    (K,) = T.cell_types
+    (V,) = function_space(T, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
+    (W,) = function_space(T, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
     v, u = function(V, "v"), function(W, "u")
     rule = basix.make_quadrature(K.cell_type, degree=3)
     L = form(apply_quadrature(integral(u, K), *rule), (u,))
@@ -130,13 +131,14 @@ def test_local_form_axes_and_applied_coefficients():
 def test_product_basis_with_blocked_and_conjugate_fields():
     import basix
 
-    from uflx_basix.cells import cell
+    from uflx_basix.cells import create_topology
     from uflx_basix.spaces import function_space
 
-    K = cell(basix.CellType.interval)
+    T = create_topology(basix.CellType.interval)
+    (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    W = function_space(K, p1, shape=(2,), scalar_type="complex")
-    V = function_space(K, p1, scalar_type="complex")
+    (W,) = function_space(T, p1, shape=(2,), scalar_type="complex")
+    (V,) = function_space(T, p1, scalar_type="complex")
     v, q = function(W, "v"), function(conjugate_space(V), "q")
     c = function(field_space("scalar", None, scalar_type="real"), "c")
     field = conjugate(v[0]) + num(2) * conjugate(v[1]) + num(3) * q
@@ -167,11 +169,12 @@ def test_jit_differentiates_whole_field_samples():
 def test_basix_tabulation_at_traced_points_and_coefficients():
     import basix
 
-    from uflx_basix.cells import cell
+    from uflx_basix.cells import create_topology
     from uflx_basix.spaces import function_space
 
-    K = cell(basix.CellType.interval)
-    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
+    T = create_topology(basix.CellType.interval)
+    (K,) = T.cell_types
+    (V,) = function_space(T, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
     u = function(V, "u")
     dofs = V.element(0).points[:, 0] ** 2
     slope = gradient(u, K)[0]
@@ -208,12 +211,13 @@ def test_pullback_selects_the_cell_of_a_discontinuous_field():
 def test_batched_basix_mixed_derivatives_on_a_tetrahedron():
     import basix
 
-    from uflx_basix.cells import cell
+    from uflx_basix.cells import create_topology
     from uflx_basix.spaces import function_space
 
-    K = cell(basix.CellType.tetrahedron)
-    V = function_space(
-        K,
+    T = create_topology(basix.CellType.tetrahedron)
+    (K,) = T.cell_types
+    (V,) = function_space(
+        T,
         basix.create_element(
             basix.ElementFamily.P, K.cell_type, 3, basix.LagrangeVariant.equispaced
         ),
@@ -296,14 +300,16 @@ def test_native_basis_values_and_derivatives(cell_name, family, degree):
     import basix
 
     from uflx_basix.basis import BasixBasis
-    from uflx_basix.cells import cell
+    from uflx_basix.cells import create_topology
     from uflx_basix.spaces import function_space
 
-    K = cell(basix.CellType[cell_name])
+    T = create_topology(basix.CellType[cell_name])
+    (K,) = T.cell_types
     element = basix.create_element(
         basix.ElementFamily[family], K.cell_type, degree, basix.LagrangeVariant.equispaced
     )
-    basis = uflx_jax_compiler.trace(BasixBasis(function_space(K, element), 0), K)
+    (V,) = function_space(T, element)
+    basis = uflx_jax_compiler.trace(BasixBasis(V, 0), K)
     points, _ = basix.make_quadrature(K.cell_type, 4)
     points = np.vstack((points, basix.geometry(K.cell_type)))
     sample = jax.vmap(lambda p: (basis(p), jax.jacfwd(basis)(p)))
@@ -322,14 +328,16 @@ def test_native_basis_values_and_derivatives(cell_name, family, degree):
 def test_macroedge_uses_the_polynomial_on_the_selected_half(cell_name):
     import basix
 
-    from uflx_basix.cells import cell
+    from uflx_basix.cells import create_topology
     from uflx_basix.spaces import function_space
 
-    K = cell(basix.CellType[cell_name])
+    T = create_topology(basix.CellType[cell_name])
+    (K,) = T.cell_types
     element = basix.create_element(
         basix.ElementFamily.iso, K.cell_type, 1, basix.LagrangeVariant.equispaced
     )
-    u = function(function_space(K, element), "u")
+    (U,) = function_space(T, element)
+    u = function(U, "u")
     # This continuous piecewise linear field has a kink at the midpoint.
     dofs = np.maximum(element.points[:, 0] - 0.5, 0.0)
     kernel = partial(uflx_jax_compiler.trace(u, u, K), dofs)

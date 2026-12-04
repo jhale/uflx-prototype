@@ -160,11 +160,12 @@ def test_comparison_evaluates_the_spatial_derivative_in_its_operand():
 def test_basix_second_derivatives_come_from_basis_tabulation():
     import basix
 
-    from uflx_basix.cells import cell
+    from uflx_basix.cells import create_topology
     from uflx_basix.spaces import function_space
 
-    K = cell(basix.CellType.triangle)
-    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
+    (V,) = function_space(T, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
     u = function(V, "u")
     x, y = V.element(0).points.T
     dofs = x * x + 3 * x * y + 2 * y * y

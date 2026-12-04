@@ -15,7 +15,7 @@ from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import domain_map, pull_back
 from uflx.tensors import index, index_sum, tensor
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import create_topology
 from uflx_basix.evaluation import evaluate_integrand
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import weighted_sum
@@ -23,9 +23,10 @@ from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array, runtime_
 
 
 def test_local_samples_share_native_values_and_mixed_partials():
-    K = cell(basix.CellType.triangle)
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    V = function_space(K, p2)
+    (V,) = function_space(T, p2)
     u, v = (function(V, name) for name in ("u", "v"))
     hessian = gradient(gradient(u, K), K)
     a = form(integral(v * (u + hessian[0, 1]) * coordinate(K)[0], K), (v, u))
@@ -59,11 +60,14 @@ def test_local_samples_share_native_values_and_mixed_partials():
 
 
 def test_product_slot_packs_block_and_vector_elements_and_preserves_value_axes():
-    K = cell(basix.CellType.triangle)
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     rt = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
-    v = function(function_space(K, p1, shape=(2,), scalar_type="complex"), "v")
-    w = function(function_space(K, rt, scalar_type="complex"), "w")
+    (V,) = function_space(T, p1, shape=(2,), scalar_type="complex")
+    v = function(V, "v")
+    (W,) = function_space(T, rt, scalar_type="complex")
+    w = function(W, "w")
     a = form(integral(num(1j) * (v + w), K), ((conjugate(v), w),))
     q = index("q")
     points, _ = basix.make_quadrature(K.cell_type, 2)
@@ -81,10 +85,13 @@ def test_product_slot_packs_block_and_vector_elements_and_preserves_value_axes()
 
 
 def test_single_precision_real_and_complex_arguments_share_a_basis_table():
-    K = cell(basix.CellType.interval)
+    T = create_topology(basix.CellType.interval)
+    (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1, dtype=np.float32)
-    v = function(function_space(K, p1, shape=(2, 2), scalar_type="complex"), "v")
-    w = function(function_space(K, p1), "w")
+    (V,) = function_space(T, p1, shape=(2, 2), scalar_type="complex")
+    v = function(V, "v")
+    (W,) = function_space(T, p1)
+    w = function(W, "w")
     a = form(integral(real_part(v[0, 0]) * w, K), (v, w))
     points = np.array([[0.25], [0.75]], dtype=np.float32)
     samples, tables = evaluate_integrand(a, points, index("q"))
@@ -105,7 +112,7 @@ def test_sample_topology_slot_and_unused_argument():
     K = T.cell_types[1]
     p1, p2 = (basix.create_element(basix.ElementFamily.P, K.cell_type, d) for d in (1, 2))
     v = function(function_space(T, (p1, p2)), "v")
-    unused = function(function_space(K, p1), "unused")
+    unused = function(function_space(T, p1)[0], "unused")
     a = form(integral(pull_back(v, T[1]), K), (unused, v))
     pts = np.array([[0.2], [0.6]])
     samples, tables = evaluate_integrand(a, pts, index("q"))
@@ -118,9 +125,11 @@ def test_sample_topology_slot_and_unused_argument():
 
 
 def test_sampling_boundary_and_distinct_point_operands():
-    K = cell(basix.CellType.interval)
+    T = create_topology(basix.CellType.interval)
+    (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    u = function(function_space(K, p1), "u")
+    (U,) = function_space(T, p1)
+    u = function(U, "u")
     q, n = index("q"), runtime_extent("n")
     pts = runtime_array("points", (n, 1), dtype=np.float64)
     load = integral(u, K)
@@ -139,9 +148,11 @@ def test_sampling_boundary_and_distinct_point_operands():
 
 
 def test_sampling_index_is_free_across_an_integrand_binder():
-    K = cell(basix.CellType.interval)
+    T = create_topology(basix.CellType.interval)
+    (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    v = function(function_space(K, p1), "v")
+    (V,) = function_space(T, p1)
+    v = function(V, "v")
     q = index("q")
     a = form(integral(index_sum(tensor((v, v))[q], (q,)), K), (v,))
     points = np.array([[0.1], [0.4], [0.7]])
@@ -154,9 +165,11 @@ def test_sampling_index_is_free_across_an_integrand_binder():
 
 
 def test_empty_reference_gradient_uses_no_table():
-    K = cell(basix.CellType.point)
+    T = create_topology(basix.CellType.point)
+    (K,) = T.cell_types
     p0 = basix.create_element(basix.ElementFamily.P, K.cell_type, 0)
-    v = function(function_space(K, p0), "v")
+    (V,) = function_space(T, p0)
+    v = function(V, "v")
     samples, tables = evaluate_integrand(
         form(integral(gradient(v, K), K), (v,)), np.empty((3, 0)), index("q")
     )

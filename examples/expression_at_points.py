@@ -14,7 +14,7 @@ import numpy as np
 
 from uflx.forms import function
 from uflx.tensors import index
-from uflx_basix.cells import cell
+from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
@@ -22,9 +22,11 @@ from uflx_jax_compiler import trace
 
 jax.config.update("jax_enable_x64", True)
 
-K = cell(basix.CellType.interval)
+topology = create_topology(basix.CellType.interval)
+(K,) = topology.cell_types
 p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-u = function(function_space(K, p1), "u")
+(U,) = function_space(topology, p1)
+u = function(U, "u")
 q = index("q")
 dofs = np.array([2.0, 4.0])  # u(x) = 2 + 2x
 

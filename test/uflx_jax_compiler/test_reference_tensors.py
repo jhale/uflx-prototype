@@ -17,7 +17,7 @@ from uflx.forms import form, function
 from uflx.geometry import push_forward
 from uflx.nodes import EuclideanSpace, Mesh
 from uflx.passes import lower
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler import _finite_elements, _reference
@@ -30,9 +30,11 @@ def _constant_shapes(kernel, *data):
 
 
 def test_shared_reference_form_is_computed_once():
-    K = cell(basix.CellType.interval)
+    T = create_topology(basix.CellType.interval)
+    (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    u = function(function_space(K, p1), "u")
+    (U,) = function_space(T, p1)
+    u = function(U, "u")
     sampled = apply_quadrature(integral(u, K), *basix.make_quadrature(K.cell_type, 2))
     load = form(sampled, (u,))
     expr = load
@@ -82,12 +84,15 @@ def test_affine_reference_matrices(cell_type, symmetric, degree):
 
 @pytest.mark.parametrize("degree", [0, 1])
 def test_nonlinear_coefficient_with_two_rules(degree):
-    K = cell(basix.CellType.triangle)
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
     P = basix.ElementFamily.P
     E = basix.create_element(P, K.cell_type, degree, discontinuous=degree == 0)
     p2 = basix.create_element(P, K.cell_type, 2)
-    c = function(function_space(K, E), "c")
-    v, u = [function(function_space(K, p2), name) for name in ("v", "u")]
+    (C,) = function_space(T, E)
+    c = function(C, "c")
+    (V,) = function_space(T, p2)
+    v, u = [function(V, name) for name in ("v", "u")]
     mass = integral(v * u * logarithm(num(1) + c * c), K)
     weight = integral(v * u, K)
     rule = (np.array([[0.12, 0.23], [0.41, 0.17]]), np.array([0.31, 0.29]))
@@ -116,12 +121,14 @@ def test_nonlinear_coefficient_with_two_rules(degree):
 
 
 def test_repeated_common_coefficient_in_different_monomials():
-    K = cell(basix.CellType.interval)
+    T = create_topology(basix.CellType.interval)
+    (K,) = T.cell_types
     element = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    V = function_space(K, element)
+    (V,) = function_space(T, element)
     v, u = function(V, "v"), function(V, "u")
     p0 = basix.create_element(basix.ElementFamily.P, K.cell_type, 0, discontinuous=True)
-    c = function(function_space(K, p0), "c")
+    (C,) = function_space(T, p0)
+    c = function(C, "c")
     body = integral(c * c * v * u + c * c * c * gradient(v, K)[0] * u, K)
     rule = basix.make_quadrature(K.cell_type, 2)
     evaluate = jax.jit(uflx_jax_compiler.trace(form(apply_quadrature(body, *rule), (v, u)), c))
@@ -134,9 +141,11 @@ def test_repeated_common_coefficient_in_different_monomials():
 
 
 def test_reference_table_budget_and_precision(monkeypatch):
-    K = cell(basix.CellType.triangle)
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    v = function(function_space(K, p2), "v")
+    (V,) = function_space(T, p2)
+    v = function(V, "v")
     rule = basix.make_quadrature(K.cell_type, 2)
     integral_v = integral(v, K)
     L = form(apply_quadrature(integral_v, *rule), (v,))
@@ -162,9 +171,11 @@ def test_reference_table_budget_and_precision(monkeypatch):
 
 
 def test_explicit_point_measure_in_a_sampled_form():
-    K = cell(basix.CellType.triangle)
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    v = function(function_space(K, p2), "v")
+    (V,) = function_space(T, p2)
+    v = function(V, "v")
     rule = basix.make_quadrature(K.cell_type, 2)
     sampled = apply_quadrature(integral(v, K), *rule)
     point_integral = sampled.expression.second

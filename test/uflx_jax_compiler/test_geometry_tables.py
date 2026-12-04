@@ -150,7 +150,8 @@ def test_mixed_gradient_keeps_its_geometry_and_other_fields():
     x = function(function_space(T, p2, shape=(1,)), "x")
     cell_map = create_mesh(x, euclidean_space(1))[0]
     cell = cell_map.reference_cell
-    u = function(function_space(cell, p2), "u")
+    (U,) = function_space(T, p2)
+    u = function(U, "u")
     stretch = jacobian(cell_map)[0, 0]
     points, weights = basix.make_quadrature(interval, 4)
     mixed = gradient(stretch * u, cell)[0]

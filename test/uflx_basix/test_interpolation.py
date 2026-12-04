@@ -11,7 +11,7 @@ import pytest
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
 from uflx.tensors import tensor
-from uflx_basix.cells import cell
+from uflx_basix.cells import create_topology
 from uflx_basix.interpolation import interpolate
 from uflx_basix.spaces import function_space
 
@@ -37,9 +37,10 @@ def test_incompatible_inputs_are_rejected():
 
 
 def test_reference_interpolation_needs_no_geometry():
-    K = cell(basix.CellType.interval)
+    T = create_topology(basix.CellType.interval)
+    (K,) = T.cell_types
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    V = function_space(K, P1)
+    (V,) = function_space(T, P1)
     result = interpolate(coordinate(K)[0] ** num(2), V)
     assert result.domain is K
 
@@ -63,7 +64,7 @@ interpolation_cases = pytest.mark.parametrize(
 def interpolation_case(cell_type, family, degree, shape):
     mesh = single_cell_mesh(cell_type)
     element = basix.create_element(family, cell_type, degree)
-    V = function_space(mesh.topology, element, shape=shape)[0]
+    (V,) = function_space(mesh.topology, element, shape=shape)
     x = coordinate(mesh)
 
     def expression(shape, offset=1):

@@ -116,9 +116,11 @@ def test_statically_empty_index_sum_preserves_domain_and_free_indices():
 
 
 def test_empty_quadrature_form_needs_no_basis_tables():
-    K = cell(basix.CellType.interval)
+    T = create_topology(basix.CellType.interval)
+    (K,) = T.cell_types
     element = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    v = function(function_space(K, element), "v")
+    (V,) = function_space(T, element)
+    v = function(V, "v")
     empty = apply_quadrature(integral(v, K), np.empty((0, K.dimension)), [])
     result = form(empty, (v,))
     assert uflx_jax_compiler.basis_tables(result) == ()
@@ -180,12 +182,15 @@ def test_basix_rule_on_a_tensor_product_cell(cell_type):
 
 @pytest.mark.parametrize("degree", [1, 2])
 def test_coefficient_gradient_uses_only_its_dependent_axes(degree):
-    K = cell(basix.CellType.triangle)
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
     P = basix.ElementFamily.P
     element = basix.create_element(P, K.cell_type, degree)
     linear = basix.create_element(P, K.cell_type, 1)
-    u = function(function_space(K, element), "u")
-    v = function(function_space(K, linear), "v")
+    (U,) = function_space(T, element)
+    u = function(U, "u")
+    (V,) = function_space(T, linear)
+    v = function(V, "v")
     points, weights = basix.make_quadrature(K.cell_type, 4)
     moment = integral(v * logarithm(gradient(u, K)[0]), K)
     kernel = uflx_jax_compiler.trace(form(apply_quadrature(moment, points, weights), (v,)), u)

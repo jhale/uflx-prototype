@@ -33,17 +33,18 @@ from uflx.calculus import directional_derivative, gradient, integral
 from uflx.forms import apply, form, function
 from uflx.nodes import Integral
 from uflx.passes import lower
-from uflx_basix.cells import cell
+from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 
-interval = cell(basix.CellType.interval)
+topology = create_topology(basix.CellType.interval)
+(interval,) = topology.cell_types
 
 P2 = basix.create_element(basix.ElementFamily.P, interval.cell_type, 2)
 P1 = basix.create_element(basix.ElementFamily.P, interval.cell_type, 1)
 
-state_space = function_space(interval, P2)
-control_space = function_space(interval, P1)
+(state_space,) = function_space(topology, P2)
+(control_space,) = function_space(topology, P1)
 
 m = function(control_space, "m")  # Reaction coefficient (control)
 v = function(state_space, "v")  # Test function (state)

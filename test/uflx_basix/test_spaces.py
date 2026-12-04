@@ -26,14 +26,22 @@ def test_native_variant_precision_and_dof_order_are_part_of_the_space():
 
     order = [1, 0, 3, 2]
     element = create(order)
-    K = cell(element.cell_type)
-    V = function_space(K, element)
+    T = create_topology(element.cell_type)
+    (K,) = T.cell_types
+    (V,) = function_space(T, element)
     assert V.domain is K
     assert V.element(0) is element
-    assert function_space(K, create(order)) is V
-    assert function_space(K, create([])) is not V
-    assert function_space(K, create(order, dtype=np.float64)) is not V
-    assert function_space(K, create(order, basix.LagrangeVariant.equispaced)) is not V
+    (same_space,) = function_space(T, create(order))
+    assert same_space is V
+    for different_element in (
+        create([]),
+        create(order, dtype=np.float64),
+        create(order, basix.LagrangeVariant.equispaced),
+    ):
+        (different_space,) = function_space(T, different_element)
+        assert different_space is not V
+    with pytest.raises(TypeError, match="expected a topology or mesh"):
+        function_space(K, element)
 
 
 def test_topology_slots_are_distinct_even_for_repeated_cell_types():
@@ -74,15 +82,18 @@ def test_native_elements_follow_topology_slots():
 def test_indexing_a_topology_space_selects_a_reference_space_with_local_dofs():
     interval = basix.CellType.interval
     T = create_topology(interval, interval)
-    K = T.cell_types[0]
+    single_cell = create_topology(interval)
     p1, p2 = (basix.create_element(basix.ElementFamily.P, interval, degree) for degree in (1, 2))
     V = function_space(T, (p1, p2), shape=(2,), scalar_type="complex")
+    V_0, V_1 = V
 
-    for slot, element in enumerate((p1, p2)):
-        local = V[slot]
-        assert local is function_space(K, element, shape=(2,), scalar_type="complex")
+    for slot, (local, element) in enumerate(zip((V_0, V_1), (p1, p2), strict=True)):
+        (expected,) = function_space(single_cell, element, shape=(2,), scalar_type="complex")
+        assert local is V[slot] is expected
         assert local.cell_dofs == (tuple(range(2 * element.dim)),)
 
+    with pytest.raises(ValueError, match="too many values to unpack"):
+        (_,) = V
     with pytest.raises(IndexError, match="slot"):
         V[2]
     with pytest.raises(IndexError, match="slot"):
@@ -140,7 +151,8 @@ def test_element_can_be_rebuilt_from_graph_data(custom):
         )
 
     def construction():
-        data = function_space(cell(element.cell_type), element).element_data[0]
+        (V,) = function_space(create_topology(element.cell_type), element)
+        data = V.element_data[0]
         return type(data), data.construction_arguments
 
     cls, args = construction()
