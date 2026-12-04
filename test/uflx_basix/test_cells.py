@@ -42,15 +42,16 @@ def test_the_affine_map_is_the_composition_of_the_example():
 
 def test_subentity_validates_the_facet_domain_and_orientation():
     with pytest.raises(ValueError, match="proper subentity dimension"):
-        subentity(create_topology(basix.CellType.point)[0], 0, 0)
+        subentity(create_topology(basix.CellType.point)[0], dimension=0, local_entity=0)
+    triangle = create_topology(basix.CellType.triangle)[0]
     for facet in (-1, 3):
         with pytest.raises(IndexError, match="local facet"):
-            subentity(create_topology(basix.CellType.triangle)[0], 1, facet)
+            subentity(triangle, dimension=1, local_entity=facet)
     with pytest.raises(IndexError, match="permutation"):
-        subentity(create_topology(basix.CellType.triangle)[0], 1, 0, 2)
+        subentity(triangle, dimension=1, local_entity=0, permutation=2)
     runtime_facet = gathered_index(IndexTable((0,), 5), (0,))
     with pytest.raises(ValueError, match="facet type"):
-        subentity(create_topology(basix.CellType.prism)[0], 2, runtime_facet)
+        subentity(create_topology(basix.CellType.prism)[0], dimension=2, local_entity=runtime_facet)
 
 
 def test_reference_normal_requires_a_valid_facet():

@@ -50,21 +50,23 @@ class _SelectedSubentity:
 
     cell: CellMap
     inclusion: DomainMap
-    local_entity: int | GatheredIndex | AbstractExpression
+    local_entity: int | GatheredIndex
 
 
 def subentity(
     cell: CellMap,
+    *,
     dimension: int,
-    local_entity: int | GatheredIndex | AbstractExpression,
-    permutation: int | GatheredIndex | AbstractExpression = 0,
+    local_entity: int | GatheredIndex,
+    permutation: int | GatheredIndex = 0,
 ) -> _SelectedSubentity:
     """Select an oriented subentity of a parent cell with its reference inclusion.
 
     The parameter domain is the reference cell of the selected entity in
     Basix local numbering. Dimension 0 selects a vertex and dimension 1
-    selects an edge. Permutation 0 uses the canonical vertex order. A runtime entity
-    index requires all entities of the chosen dimension to have the same type.
+    selects an edge. Permutation 0 uses the canonical vertex order. Use
+    ``gathered_index`` to select an entity or orientation at runtime. A runtime
+    entity selector requires all entities of the chosen dimension to have the same type.
     """
     if not isinstance(cell, CellMap):
         raise TypeError("expected a cell handle")
@@ -77,7 +79,7 @@ def subentity(
     entities = basix.cell.topology(K.cell_type)[dimension]
     types = basix.cell.subentity_types(K.cell_type)[dimension]
     name = "facet" if dimension == K.dimension - 1 else "entity"
-    if isinstance(local_entity, (AbstractExpression, GatheredIndex)):
+    if isinstance(local_entity, GatheredIndex):
         if len(set(types)) != 1:
             raise ValueError(f"a runtime {name} number requires a single reference {name} type")
         entity_type = types[0]
@@ -91,7 +93,7 @@ def subentity(
         row = 0  # The fixed chart table contains only the selected entity.
     F = reference_cell(entity_type)
     orders = _vertex_orders(K.cell_type, entity_type, len(entities[0]))
-    if not isinstance(permutation, (AbstractExpression, GatheredIndex)):
+    if not isinstance(permutation, GatheredIndex):
         permutation = index(permutation)
         if not 0 <= permutation < len(orders):
             raise IndexError(f"quadrature permutation is outside the {name}'s orientation range")

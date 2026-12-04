@@ -33,6 +33,7 @@ from uflx.calculus import gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space, pull_back, side_domain, side_map
 from uflx.passes import lower
+from uflx.tensors import gathered_index
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import conormal, subentity
 from uflx_basix.spaces import function_space
@@ -127,14 +128,14 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     facet_on_plus = subentity(
         plus_cell,
         dimension=mesh.dimension - 1,
-        local_entity=local_facets[0],
-        permutation=permutations[0],
+        local_entity=gathered_index(local_facets, (0,)),
+        permutation=gathered_index(permutations, (0,)),
     )
     facet_on_minus = subentity(
         minus_cell,
         dimension=mesh.dimension - 1,
-        local_entity=local_facets[1],
-        permutation=permutations[1],
+        local_entity=gathered_index(local_facets, (1,)),
+        permutation=gathered_index(permutations, (1,)),
     )
 
     # Use the plus cell for the facet geometry.

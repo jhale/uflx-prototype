@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 import uflx_jax_compiler
+from uflx.tensors import gathered_index
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import reference_facet_normal, subentity
 from uflx_extensions.runtime_arrays import runtime_array
@@ -31,7 +32,12 @@ from uflx_extensions.runtime_arrays import runtime_array
 )
 def test_reference_facet_maps_vertices_in_ufcx_order(cell_type, facet, code, order):
     parent_cell = create_topology(cell_type)[0]
-    selection = subentity(parent_cell, parent_cell.reference_cell.dimension - 1, facet, code)
+    selection = subentity(
+        parent_cell,
+        dimension=parent_cell.reference_cell.dimension - 1,
+        local_entity=facet,
+        permutation=code,
+    )
     inclusion = selection.inclusion
     assert selection.cell is parent_cell
     normal = reference_facet_normal(selection)
@@ -51,7 +57,16 @@ def test_facet_and_permutation_can_be_supplied_at_runtime():
     facets = runtime_array("facets", shape=(2,), dtype=np.int32)
     permutations = runtime_array("permutations", shape=(2,), dtype=np.uint8)
     parent_cell = create_topology(triangle)[0]
-    selection = subentity(parent_cell, 1, facets[1], permutations[1])
+    with pytest.raises(TypeError, match="integer"):
+        subentity(parent_cell, dimension=1, local_entity=facets[1])
+    with pytest.raises(TypeError, match="integer"):
+        subentity(parent_cell, dimension=1, local_entity=0, permutation=permutations[1])
+    selection = subentity(
+        parent_cell,
+        dimension=1,
+        local_entity=gathered_index(facets, (1,)),
+        permutation=gathered_index(permutations, (1,)),
+    )
     inclusion = selection.inclusion
     normal = reference_facet_normal(selection)
     assert inclusion.free_indices == normal.free_indices == ()
@@ -85,8 +100,12 @@ def test_one_facet_array_indexes_cells_with_different_numbers_of_facets():
     triangle = basix.CellType.triangle
     quadrilateral = basix.CellType.quadrilateral
     plus_cell, minus_cell = create_topology(triangle, quadrilateral)
-    plus = reference_facet_normal(subentity(plus_cell, 1, facets[0]))
-    minus = reference_facet_normal(subentity(minus_cell, 1, facets[1]))
+    plus = reference_facet_normal(
+        subentity(plus_cell, dimension=1, local_entity=gathered_index(facets, (0,)))
+    )
+    minus = reference_facet_normal(
+        subentity(minus_cell, dimension=1, local_entity=gathered_index(facets, (1,)))
+    )
     kernel = jax.jit(uflx_jax_compiler.trace(plus - minus, facets))
     plus_normals = basix.cell.facet_outward_normals(triangle)
     minus_normals = basix.cell.facet_outward_normals(quadrilateral)
@@ -105,14 +124,19 @@ def test_tetrahedron_subentity_inclusion(dimension):
     vertices = basix.cell.geometry(tetrahedron)
     entity_local_index = runtime_array("entity_local_index", (1,), dtype=np.int32)
     permutation = runtime_array("quadrature_permutation", (1,), dtype=np.uint8)
-    inclusion = subentity(parent_cell, dimension, entity_local_index[0], permutation[0]).inclusion
+    inclusion = subentity(
+        parent_cell,
+        dimension=dimension,
+        local_entity=gathered_index(entity_local_index, (0,)),
+        permutation=gathered_index(permutation, (0,)),
+    ).inclusion
     domain = inclusion.parameter_domain
     points = basix.cell.geometry(domain.cell_type)
     runtime = uflx_jax_compiler.trace(
         inclusion.parameterisation, domain, entity_local_index, permutation
     )
     for i, entity in enumerate(entities):
-        fixed = subentity(parent_cell, dimension, i).inclusion
+        fixed = subentity(parent_cell, dimension=dimension, local_entity=i).inclusion
         expected = vertices[entity]
         chart = uflx_jax_compiler.trace(fixed.parameterisation, domain)
         np.testing.assert_allclose(jax.vmap(chart)(points), expected)

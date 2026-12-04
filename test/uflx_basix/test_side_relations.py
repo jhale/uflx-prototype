@@ -36,9 +36,9 @@ def configuration():
     T = StaticTopology((K, K), ((0, 1, 2), (1, 3, 2)))
     S = TabulatedTopology("edge", (F,))
     D, geometry = vertex_mesh(T, ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)))
-    facet_on_plus = subentity(D[0], 1, 0)  # vertices (1, 2)
+    facet_on_plus = subentity(D[0], dimension=1, local_entity=0)  # vertices (1, 2)
     A0 = facet_on_plus.inclusion
-    A1 = subentity(D[1], 1, 1).inclusion  # vertices (0, 2)
+    A1 = subentity(D[1], dimension=1, local_entity=1).inclusion  # vertices (0, 2)
     E = side_domain(S, facet_on_plus)
     assert side_map(E, facet_on_plus) is SideMap(E, ((D[0], A0),))
     return K, F, T, S, D, E, A0, A1, geometry
@@ -159,7 +159,10 @@ def test_whole_cells_and_reference_positions_use_the_source_slots():
 def test_facet_conormal_composes_the_core_operation_in_source_slot_order():
     _, F, _, _, mesh, _, _, _, _ = configuration()
     boundary = TabulatedTopology("two edges", (F, F))
-    facets = (subentity(mesh[1], 1, 1, permutation=1), subentity(mesh[0], 1, 2))
+    facets = (
+        subentity(mesh[1], dimension=1, local_entity=1, permutation=1),
+        subentity(mesh[0], dimension=1, local_entity=2),
+    )
     E = side_domain(boundary, *facets)
     expected = conormal(side_map(E, *facets), *(reference_facet_normal(f) for f in facets))
     assert facet_conormal(E, *facets) is expected
