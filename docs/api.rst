@@ -107,12 +107,31 @@ Basix integration
 JAX compiler
 ------------
 
-``uflx_jax_compiler``
-~~~~~~~~~~~~~~~~~~~~~
+``uflx_jax_compiler.interpreter``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. automodule:: uflx_jax_compiler
-   :members:
-   :undoc-members:
+.. automodule:: uflx_jax_compiler.interpreter
+   :members: trace, basis_tables, Pointwise
+   :imported-members:
+
+``uflx_jax_compiler.passes``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: uflx_jax_compiler.passes
+   :members: lower, extract_geometry
+   :imported-members:
+
+``uflx_jax_compiler.emitc``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: uflx_jax_compiler.emitc
+   :members: generate_c, lowering_stages
+
+``uflx_jax_compiler.ufcx``
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: uflx_jax_compiler.ufcx
+   :members: compile_ufcx_cell, emit_ufcx_tabulate_tensor, with_ufcx_cell_inputs
 
 Extensions
 ----------

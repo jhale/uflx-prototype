@@ -26,7 +26,7 @@ from uflx_basix.facets import subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
-from uflx_jax_compiler import trace
+from uflx_jax_compiler.interpreter import trace
 
 triangle = basix.CellType.triangle
 interval = basix.CellType.interval

@@ -10,9 +10,12 @@ from functools import partial
 from uflx.algorithms import expression_operands, is_statically_empty_sum
 from uflx.nodes import Absolute, AbstractExpression, Determinant, Division, Gradient, Inverse
 
-from ._evaluation.external import Pointwise as Pointwise
+from ._evaluation.external import Pointwise
+from ._evaluation.finite_elements.tables import basis_tables
 from ._evaluation.kernel import build_kernel, check_inputs
 from ._specializations.reference_tensor import reference_tensor_kernel
+
+__all__ = ["Pointwise", "basis_tables", "trace"]
 
 
 def _shared_jacobians(expression):

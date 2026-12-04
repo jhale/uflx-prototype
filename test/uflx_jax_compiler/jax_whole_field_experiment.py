@@ -17,7 +17,6 @@ import numpy as np
 import pytest
 from jax.tree_util import Partial
 
-import uflx_jax_compiler
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative
 from uflx.forms import apply, form, function
@@ -30,6 +29,7 @@ from uflx_extensions.external_operators import (
     external_operator,
     output_type,
 )
+from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space
 from ..uflx_basix.integrals import D
@@ -177,7 +177,7 @@ def test_whole_field_against_lowered_kernel():
     for expr in (value, first, second):
         applied = expand_applications(expr)
         lowered = apply_external_derivatives(applied)
-        kernels[expr] = uflx_jax_compiler.trace(lowered, u, h, a, *library)
+        kernels[expr] = trace(lowered, u, h, a, *library)
 
     retained = {}
     with jax.checking_leaks():
@@ -217,9 +217,7 @@ def test_stationary_scalar_operand_without_a_derivative_binding():
     library = {Energy(): operator.mul}
     # Symbolic lowering emits the external JVP even at a stationary point.
     lowered = apply_external_derivatives(derivative)
-    value = uflx_jax_compiler.trace(lowered, Energy().jvp_operator())(
-        lambda x, y, dx, dy: dx * y + x * dy
-    )
+    value = trace(lowered, Energy().jvp_operator())(lambda x, y, dx, dy: dx * y + x * dy)
     assert value == evaluate(derivative, {}, library) == 0
     active = directional_derivative(expr, a, num(1), num(1))
     with pytest.raises(TypeError, match="missing evaluation for derivative action"):

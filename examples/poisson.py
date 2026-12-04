@@ -17,7 +17,6 @@ import basix
 import jax
 import numpy as np
 
-import uflx_jax_compiler
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space
@@ -25,6 +24,7 @@ from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
+from uflx_jax_compiler.interpreter import trace
 
 triangle = basix.CellType.triangle
 topology = create_topology(triangle)
@@ -63,8 +63,8 @@ L = form(L_quadrature, (v,))
 
 # The resulting kernels support JAX transforms such as jit, grad and vmap.
 # Performance is one-order of magnitude slower than FFCx.
-load = jax.jit(uflx_jax_compiler.trace(L, x))
-stiffness = jax.jit(uflx_jax_compiler.trace(a, x))
+load = jax.jit(trace(L, x))
+stiffness = jax.jit(trace(a, x))
 
 # %% [markdown]
 # Evaluate both kernels on a physical triangle. For a unit source, the six load

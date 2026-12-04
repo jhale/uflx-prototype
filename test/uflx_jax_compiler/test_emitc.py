@@ -9,7 +9,6 @@ import jax
 import numpy as np
 import pytest
 
-import uflx_jax_compiler
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space, push_forward
@@ -17,7 +16,9 @@ from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
-from uflx_jax_compiler.emitc import _require_mlir_tools
+from uflx_jax_compiler.emitc import _require_mlir_tools, generate_c
+from uflx_jax_compiler.interpreter import trace
+from uflx_jax_compiler.ufcx import emit_ufcx_tabulate_tensor
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -52,10 +53,10 @@ def test_p1_tetrahedron(tmp_path):
     gu, gv = (gradient(push_forward(f, mesh, V.law), mesh) for f in (u, v))
     a = lower(integral(gv @ gu, mesh))
     form_a = form(apply_quadrature(a, *basix.make_quadrature(cell, 0)), (v, u))
-    kernel = jax.jit(uflx_jax_compiler.trace(form_a, x))
+    kernel = jax.jit(trace(form_a, x))
 
     vertices = np.array([[0.2, 0, 0.3], [1.3, 0.1, 0], [0, 1.2, 0.1], [0.1, 0.2, 1.1]])
-    source = uflx_jax_compiler.emit_c(jax.export.export(kernel)(vertices), "stiffness")
+    source = generate_c(jax.export.export(kernel)(vertices), "stiffness")
     stiffness = compile_kernel(source, "stiffness", tmp_path)
     stiffness.argtypes = [
         np.ctypeslib.ndpointer(dtype=np.float64, shape=shape, flags="C_CONTIGUOUS")
@@ -70,7 +71,7 @@ def test_p1_tetrahedron(tmp_path):
 def test_scalar_reduction(tmp_path):
     values = np.array([1.0, -2.0, 3.0])
     kernel = jax.jit(lambda x: (x * x).sum())
-    source = uflx_jax_compiler.emit_c(jax.export.export(kernel)(values), "energy")
+    source = generate_c(jax.export.export(kernel)(values), "energy")
     energy = compile_kernel(source, "energy", tmp_path)
     energy.argtypes = [np.ctypeslib.ndpointer(dtype=np.float64)] * 2
     energy.restype = None
@@ -83,7 +84,7 @@ def test_heap_temporary_cleanup(tmp_path):
     # The matrix product exceeds the default 32 KiB stack promotion limit.
     values = np.arange(65 * 65, dtype=np.float64).reshape(65, 65) / 1000
     kernel = jax.jit(lambda x: (x @ x).sum(axis=1))
-    source = uflx_jax_compiler.emit_c(jax.export.export(kernel)(values), "row_sums")
+    source = generate_c(jax.export.export(kernel)(values), "row_sums")
     assert source.count("malloc(") == source.count("free(")
     row_sums = compile_kernel(source, "row_sums", tmp_path)
     row_sums.argtypes = [np.ctypeslib.ndpointer(dtype=np.float64)] * 2
@@ -102,7 +103,7 @@ def test_ufcx_tabulate_tensor(tmp_path, dtype):
     w = np.array([2, 4], dtype=dtype)
     c = np.array([3], dtype=dtype)
     exported = jax.export.export(jax.jit(cell))(x, w, c)
-    source = uflx_jax_compiler.emit_ufcx_tabulate_tensor(exported, "tabulate")
+    source = emit_ufcx_tabulate_tensor(exported, "tabulate")
     kernel = compile_kernel(source, "tabulate", tmp_path)
     kernel.argtypes = [np.ctypeslib.ndpointer(dtype=dtype)] * 4 + [ctypes.c_void_p] * 3
     kernel.restype = None

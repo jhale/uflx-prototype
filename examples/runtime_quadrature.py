@@ -16,7 +16,6 @@ import basix
 import jax
 import numpy as np
 
-import uflx_jax_compiler
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space
@@ -27,6 +26,7 @@ from uflx_basix.evaluation import evaluate_integrand
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature, weighted_sum
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
+from uflx_jax_compiler.interpreter import trace
 
 jax.config.update("jax_enable_x64", True)
 
@@ -52,7 +52,7 @@ q = index("q")
 samples, tables = evaluate_integrand(form(a_ref, (v, u)), points_input, q)
 p2_basis = tables[p2, 1]
 cell_matrix = weighted_sum(samples, weights_input, q)
-stiffness = jax.jit(uflx_jax_compiler.trace(cell_matrix, x, points_input, weights_input, p2_basis))
+stiffness = jax.jit(trace(cell_matrix, x, points_input, weights_input, p2_basis))
 
 # %% [markdown]
 # The stiffness integrand is quadratic on an affine triangle, so both rules
@@ -60,7 +60,7 @@ stiffness = jax.jit(uflx_jax_compiler.trace(cell_matrix, x, points_input, weight
 
 # %%
 fixed_sum = apply_quadrature(a_ref, *basix.make_quadrature(triangle, degree=2))
-expected = uflx_jax_compiler.trace(form(fixed_sum, (v, u)), x)(vertices)
+expected = trace(form(fixed_sum, (v, u)), x)(vertices)
 
 for degree in (2, 4):
     points, weights = basix.make_quadrature(triangle, degree)

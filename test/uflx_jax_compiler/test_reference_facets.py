@@ -10,11 +10,11 @@ import jax
 import numpy as np
 import pytest
 
-import uflx_jax_compiler
 from uflx.tensors import gathered_index
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import reference_facet_normal, subentity
 from uflx_extensions.runtime_arrays import runtime_array
+from uflx_jax_compiler.interpreter import trace
 
 
 @pytest.mark.parametrize(
@@ -43,13 +43,11 @@ def test_reference_facet_maps_vertices_in_ufcx_order(cell_type, facet, code, ord
     normal = reference_facet_normal(selection)
     F = inclusion.parameter_domain
     points = basix.cell.geometry(F.cell_type)
-    mapped = jax.vmap(uflx_jax_compiler.trace(inclusion.parameterisation, F))(points)
+    mapped = jax.vmap(trace(inclusion.parameterisation, F))(points)
     vertices = basix.cell.topology(cell_type)[-2][facet]
     expected = basix.cell.geometry(cell_type)[vertices]
     np.testing.assert_allclose(mapped, expected[list(order)], atol=1e-7)
-    np.testing.assert_allclose(
-        uflx_jax_compiler.trace(normal)(), basix.cell.facet_outward_normals(cell_type)[facet]
-    )
+    np.testing.assert_allclose(trace(normal)(), basix.cell.facet_outward_normals(cell_type)[facet])
 
 
 def test_facet_and_permutation_can_be_supplied_at_runtime():
@@ -71,11 +69,9 @@ def test_facet_and_permutation_can_be_supplied_at_runtime():
     normal = reference_facet_normal(selection)
     assert inclusion.free_indices == normal.free_indices == ()
     chart = jax.jit(
-        uflx_jax_compiler.trace(
-            inclusion.parameterisation, inclusion.parameter_domain, facets, permutations
-        )
+        trace(inclusion.parameterisation, inclusion.parameter_domain, facets, permutations)
     )
-    outward = jax.jit(uflx_jax_compiler.trace(normal, facets))
+    outward = jax.jit(trace(normal, facets))
     vertices = basix.cell.geometry(triangle)
     for f, edge in enumerate(basix.cell.topology(triangle)[1]):
         a, b = vertices[edge]
@@ -106,7 +102,7 @@ def test_one_facet_array_indexes_cells_with_different_numbers_of_facets():
     minus = reference_facet_normal(
         subentity(minus_cell, dimension=1, local_entity=gathered_index(facets, (1,)))
     )
-    kernel = jax.jit(uflx_jax_compiler.trace(plus - minus, facets))
+    kernel = jax.jit(trace(plus - minus, facets))
     plus_normals = basix.cell.facet_outward_normals(triangle)
     minus_normals = basix.cell.facet_outward_normals(quadrilateral)
     for i in range(len(plus_normals)):
@@ -132,13 +128,11 @@ def test_tetrahedron_subentity_inclusion(dimension):
     ).inclusion
     domain = inclusion.parameter_domain
     points = basix.cell.geometry(domain.cell_type)
-    runtime = uflx_jax_compiler.trace(
-        inclusion.parameterisation, domain, entity_local_index, permutation
-    )
+    runtime = trace(inclusion.parameterisation, domain, entity_local_index, permutation)
     for i, entity in enumerate(entities):
         fixed = subentity(parent_cell, dimension=dimension, local_entity=i).inclusion
         expected = vertices[entity]
-        chart = uflx_jax_compiler.trace(fixed.parameterisation, domain)
+        chart = trace(fixed.parameterisation, domain)
         np.testing.assert_allclose(jax.vmap(chart)(points), expected)
         for code in range(1 + dimension):
             mapped = jax.vmap(runtime, (0, None, None))(

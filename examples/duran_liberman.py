@@ -22,7 +22,6 @@ import basix
 import jax
 import numpy as np
 
-import uflx_jax_compiler
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space
@@ -31,6 +30,7 @@ from uflx_basix.cells import create_topology
 from uflx_basix.interpolation import interpolate
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
+from uflx_jax_compiler.interpreter import trace
 
 triangle = basix.CellType.triangle
 topology = create_topology(triangle)
@@ -63,7 +63,7 @@ shear_form = integral(shear, mesh)
 # Both reduced shears are affine on this triangle, so degree 2 integrates their product exactly.
 rule = basix.make_quadrature(triangle, degree=2)
 a = form(apply_quadrature(lower(shear_form), *rule), ((v, eta), (w, theta)))
-cell_matrix = jax.jit(uflx_jax_compiler.trace(a, x_ref))
+cell_matrix = jax.jit(trace(a, x_ref))
 
 
 # The cell map is (r, s) -> (2r + 2s, s). Supply physical nodal values

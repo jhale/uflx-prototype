@@ -18,7 +18,7 @@ from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
-from uflx_jax_compiler import trace
+from uflx_jax_compiler.interpreter import trace
 
 jax.config.update("jax_enable_x64", True)
 

@@ -119,6 +119,38 @@ assert not any(not name.startswith('_') for name in vars(uflx))
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
+def test_jax_compiler_imports_only_the_requested_backend():
+    code = """
+import sys
+import uflx_jax_compiler
+
+assert not any(name.startswith('uflx_jax_compiler.') for name in sys.modules)
+assert 'jax' not in sys.modules
+
+from uflx_jax_compiler.interpreter import trace
+
+assert callable(trace)
+assert 'uflx_jax_compiler.emitc' not in sys.modules
+assert 'uflx_jax_compiler.ufcx' not in sys.modules
+"""
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_jax_evaluation_stays_independent_of_specializations_and_export():
+    forbidden = (
+        "uflx_jax_compiler._specializations",
+        "uflx_jax_compiler.emitc",
+        "uflx_jax_compiler.interpreter",
+        "uflx_jax_compiler.ufcx",
+    )
+    for path in (SOURCE / "uflx_jax_compiler" / "_evaluation").rglob("*.py"):
+        for module in imported(path):
+            assert not any(module == m or module.startswith(m + ".") for m in forbidden), (
+                path,
+                module,
+            )
+
+
 def test_core_implementation_does_not_import_its_facade_or_draft_extensions():
     for path in files("uflx"):
         relative = path.relative_to(SOURCE / "uflx")

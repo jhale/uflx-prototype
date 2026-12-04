@@ -16,7 +16,7 @@ from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
-from uflx_jax_compiler import trace
+from uflx_jax_compiler.interpreter import trace
 
 
 def test_embedded_piola_field_holds_dofs_fixed_under_shape_differentiation():

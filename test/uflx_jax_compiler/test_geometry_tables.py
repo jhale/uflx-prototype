@@ -9,7 +9,6 @@ import jax
 import numpy as np
 import pytest
 
-import uflx_jax_compiler
 from uflx.algorithms import substitute_values
 from uflx.arithmetic import conditional, less_than, num
 from uflx.calculus import coordinate, gradient, integral
@@ -30,6 +29,8 @@ from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
+from uflx_jax_compiler.interpreter import basis_tables, trace
+from uflx_jax_compiler.passes import extract_geometry
 
 from .reference import reference_trace
 
@@ -42,12 +43,10 @@ def test_sample_once_and_reduce_with_independent_weights():
     weights = runtime_array("weights", (n,), dtype=np.float64)
     position = coordinate(triangle)
     samples = evaluate_at_points(position[0] * position, points, q)
-    sample = jax.jit(uflx_jax_compiler.trace(samples, points))
+    sample = jax.jit(trace(samples, points))
     values = runtime_array("values", (n, *position.value_shape), dtype=np.float64)
-    reduce_samples = jax.jit(
-        uflx_jax_compiler.trace(weighted_sum(values[q], weights, q), values, weights)
-    )
-    fused = jax.jit(uflx_jax_compiler.trace(weighted_sum(samples, weights, q), points, weights))
+    reduce_samples = jax.jit(trace(weighted_sum(values[q], weights, q), values, weights))
+    fused = jax.jit(trace(weighted_sum(samples, weights, q), points, weights))
     for count in (0, 1, 3):
         pts = np.array([[0.2, 0.1], [0.1, 0.6], [0.5, 0.3]])[:count]
         rows = sample(pts)
@@ -65,7 +64,7 @@ def test_affine_jacobian_from_vertices_and_explicit_derivative_rows():
     mesh = create_mesh(x, euclidean_space(3))
     points, _ = basix.make_quadrature(triangle, 2)
     sample = evaluate_at_points(jacobian(mesh[1]), table(points), index("q"))
-    kernel = jax.jit(uflx_jax_compiler.trace(sample, x))
+    kernel = jax.jit(trace(sample, x))
 
     vertices = 2.0**45 + np.array([[2.0, 1.0, 5.0], [0.0, 0.0, 1.0], [4.0, 9.0, 3.0]])
     edges = (vertices[1:] - vertices[0]).T
@@ -73,8 +72,8 @@ def test_affine_jacobian_from_vertices_and_explicit_derivative_rows():
     for dofs in (coordinates, coordinates.ravel()):
         np.testing.assert_array_equal(kernel(dofs), np.broadcast_to(edges, (len(points), 3, 2)))
 
-    (request,) = uflx_jax_compiler.basis_tables(sample)
-    supplied = jax.jit(uflx_jax_compiler.trace(sample, x, request))
+    (request,) = basis_tables(sample)
+    supplied = jax.jit(trace(sample, x, request))
     rows = p1.tabulate(1, points).copy()
     rows[1:] = 0
     np.testing.assert_array_equal(supplied(coordinates, rows), np.zeros((len(points), 3, 2)))
@@ -107,7 +106,7 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
     ):
         physical = integral(integrand, mesh)
         reference = lower(physical)
-        residual, geometry = uflx_jax_compiler.extract_geometry(reference, mesh[0])
+        residual, geometry = extract_geometry(reference, mesh[0])
         assert set(geometry.values()) == terms
         for operand, term in geometry.items():
             assert definitions.setdefault(term, operand) is operand
@@ -115,14 +114,14 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
         evaluators = []
         for term in geometry.values():
             sample = evaluate_at_points(term, points, q)
-            (derivatives,) = uflx_jax_compiler.basis_tables(sample)
+            (derivatives,) = basis_tables(sample)
             assert derivatives.element == p2 and derivatives.order == 1
-            evaluators.append(uflx_jax_compiler.trace(sample, x, points, derivatives))
+            evaluators.append(trace(sample, x, points, derivatives))
         with pytest.raises(ValueError, match="reference cell"):
-            uflx_jax_compiler.extract_geometry(physical, mesh[0])
+            extract_geometry(physical, mesh[0])
         original = apply_quadrature(reference, points, weights)
         with pytest.raises(TypeError, match="Integral"):
-            uflx_jax_compiler.extract_geometry(original, mesh[0])
+            extract_geometry(original, mesh[0])
         direct = jax.jit(reference_trace(form(original, (v, u)), x, k, points, weights))
         inputs = {
             f: runtime_array(f.label, (n, *f.value_shape), dtype=np.float64) for f in geometry
@@ -130,8 +129,8 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
         body = substitute_values(residual.expression, {f: data[q] for f, data in inputs.items()})
         samples = evaluate_at_points(body, points, q)
         a = form(weighted_sum(samples, weights, q), (v, u))
-        (basis,) = uflx_jax_compiler.basis_tables(a)
-        assemble = jax.jit(uflx_jax_compiler.trace(a, k, points, weights, *inputs.values(), basis))
+        (basis,) = basis_tables(a)
+        assemble = jax.jit(trace(a, k, points, weights, *inputs.values(), basis))
         for degree in (2, 4):
             pts, w = basix.make_quadrature(triangle, degree)
             derivatives = p2.tabulate(1, pts)
@@ -156,16 +155,16 @@ def test_mixed_gradient_keeps_its_geometry_and_other_fields():
     points, weights = basix.make_quadrature(interval, 4)
     mixed = gradient(stretch * u, cell)[0]
     mixed_integral = integral(mixed, cell)
-    assert uflx_jax_compiler.extract_geometry(mixed_integral, cell_map) == (mixed_integral, {})
+    assert extract_geometry(mixed_integral, cell_map) == (mixed_integral, {})
 
     original = integral(mixed + stretch, cell)
-    residual, geometry = uflx_jax_compiler.extract_geometry(original, cell_map)
+    residual, geometry = extract_geometry(original, cell_map)
     ((operand, term),) = geometry.items()
     assert term is stretch
     s = p2.points[:, 0]
     coords = (s + s**2)[:, None]
     q = index("q")
-    values = uflx_jax_compiler.trace(evaluate_at_points(term, points, q), x)(coords)
+    values = trace(evaluate_at_points(term, points, q), x)(coords)
     np.testing.assert_allclose(values, 1 + 2 * points[:, 0])
     body = substitute_values(residual.expression, {operand: table(values)[q]})
     weighted = weighted_sum(evaluate_at_points(body, points, q), weights, q)
@@ -187,4 +186,4 @@ def test_pointwise_table_binding_preserves_conditional_evaluation():
     body_on_cell = pull_back(body, domain_map(cell, coordinate(cell), cell))
     samples = evaluate_at_points(body_on_cell, points, q)
     weighted = weighted_sum(samples, [0.5, 0.5], q)
-    assert uflx_jax_compiler.trace(weighted)() == 1.5
+    assert trace(weighted)() == 1.5

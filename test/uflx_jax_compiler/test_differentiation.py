@@ -12,14 +12,13 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-import uflx_jax_compiler
 from uflx.arithmetic import conditional, conjugate, less_than, num
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import function
 from uflx.nodes import EuclideanSpace
 from uflx.tensors import determinant, tensor
 from uflx_extensions.external_operators import AbstractOperation, external_operator, output_type
-from uflx_jax_compiler.interpreter import Pointwise
+from uflx_jax_compiler.interpreter import Pointwise, trace
 
 from ..uflx.spaces import space as field_space
 from ..uflx_extensions.operations import Energy
@@ -73,9 +72,7 @@ def test_spatial_and_field_derivatives_of_pointwise_external():
     response = external_operator(Sine(), (u * u,))
     sine = Pointwise(jnp.sin)
     point = [2]
-    assert uflx_jax_compiler.trace(response, u, Sine(), P)(x, sine, point) == pytest.approx(
-        math.sin(4)
-    )
+    assert trace(response, u, Sine(), P)(x, sine, point) == pytest.approx(math.sin(4))
     assert reference_trace(gradient(response, P), u, Sine(), P)(x, sine, point)[0] == pytest.approx(
         4 * math.cos(4)
     )
@@ -120,7 +117,7 @@ def test_traceable_field_supports_spatial_and_directional_derivatives():
     def square(point):
         return point[0] ** 2
 
-    assert uflx_jax_compiler.trace(u, u, P)(square, [3]) == 9
+    assert trace(u, u, P)(square, [3]) == 9
     np.testing.assert_allclose(reference_trace(gradient(u, P), u, P)(square, [3]), [6])
     derivative = directional_derivative(u * u, u, u, num(2))
     assert reference_trace(derivative, u, P)(square, [3]) == 36
@@ -170,7 +167,7 @@ def test_basix_second_derivatives_come_from_basis_tabulation():
     x, y = V.element(0).points.T
     dofs = x * x + 3 * x * y + 2 * y * y
     np.testing.assert_allclose(
-        uflx_jax_compiler.trace(gradient(gradient(u, K), K), u, K)(dofs, [0.23, 0.17]),
+        trace(gradient(gradient(u, K), K), u, K)(dofs, [0.23, 0.17]),
         [[2, 3], [3, 4]],
         atol=1e-13,
     )

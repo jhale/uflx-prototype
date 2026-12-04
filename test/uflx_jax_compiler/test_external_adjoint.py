@@ -31,8 +31,7 @@ from uflx_extensions.external_operators import (
 )
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.spaces import real_scalar_space
-from uflx_jax_compiler import trace
-from uflx_jax_compiler.interpreter import Pointwise
+from uflx_jax_compiler.interpreter import Pointwise, trace
 
 from ..uflx.spaces import space
 

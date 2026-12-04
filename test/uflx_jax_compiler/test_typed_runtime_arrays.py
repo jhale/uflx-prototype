@@ -11,7 +11,7 @@ from uflx.nodes import AbstractIndexTable
 from uflx.tensors import index, index_sum
 from uflx_extensions.precision import convert_format
 from uflx_extensions.runtime_arrays import runtime_array
-from uflx_jax_compiler import trace
+from uflx_jax_compiler.interpreter import trace
 
 
 @pytest.mark.parametrize(

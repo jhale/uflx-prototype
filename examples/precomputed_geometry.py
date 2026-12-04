@@ -17,7 +17,6 @@ import basix
 import jax
 import numpy as np
 
-import uflx_jax_compiler
 from uflx.algorithms import substitute_values
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
@@ -28,6 +27,8 @@ from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import evaluate_at_points, weighted_sum
 from uflx_extensions.runtime_arrays import runtime_array
+from uflx_jax_compiler.interpreter import trace
+from uflx_jax_compiler.passes import extract_geometry
 
 jax.config.update("jax_enable_x64", True)
 
@@ -43,7 +44,7 @@ V = function_space(mesh, p2)
 u, v = function(V, "u"), function(V, "v")
 
 stiffness = lower(integral(gradient(u, mesh) @ gradient(v, mesh), mesh))
-stiffness, geometry = uflx_jax_compiler.extract_geometry(stiffness, mesh[0])
+stiffness, geometry = extract_geometry(stiffness, mesh[0])
 
 print(geometry)
 
@@ -54,9 +55,7 @@ print(geometry)
 points, weights = basix.make_quadrature(triangle, degree=4)
 q = index("q")
 
-evaluators = [
-    uflx_jax_compiler.trace(evaluate_at_points(term, points, q), x) for term in geometry.values()
-]
+evaluators = [trace(evaluate_at_points(term, points, q), x) for term in geometry.values()]
 
 # %% [markdown]
 # ## Stiffness assembly
@@ -73,7 +72,7 @@ integrand = substitute_values(
 samples = evaluate_at_points(integrand, points, q)
 a = form(weighted_sum(samples, weights, q), (v, u))
 
-assemble_stiffness = uflx_jax_compiler.trace(a, *tables.values())
+assemble_stiffness = trace(a, *tables.values())
 
 
 @jax.jit

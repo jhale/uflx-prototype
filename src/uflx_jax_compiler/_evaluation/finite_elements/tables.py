@@ -18,7 +18,7 @@ from ..._basix import basix
 
 
 def basis_tables(expression):
-    """Return optional basis-table inputs for :func:`uflx_jax_compiler.trace`.
+    """Return optional basis-table inputs for :func:`uflx_jax_compiler.interpreter.trace`.
 
     Requests are in traversal order. Each identifies a point source, a native
     Basix element and the highest reference derivative needed there.

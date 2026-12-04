@@ -10,7 +10,7 @@ from jax import ShapeDtypeStruct, export
 
 from ._basix import basix_space
 from ._specializations.gradient_tensor import gradient_tensor_kernel
-from .emitc import emit_c
+from .emitc import generate_c
 from .interpreter import trace
 
 
@@ -101,7 +101,8 @@ def emit_ufcx_tabulate_tensor(exported: export.Exported, name):
         raise ValueError("expected flat inputs and a common float32 or float64 dtype")
 
     kernel = f"{name}_cell"
-    return emit_c(exported, kernel) + _tabulate_tensor_definition(exported, name, kernel, c_type)
+    source = generate_c(exported, kernel)
+    return source + _tabulate_tensor_definition(exported, name, kernel, c_type)
 
 
 def _tabulate_tensor_definition(exported, name, kernel, c_type):

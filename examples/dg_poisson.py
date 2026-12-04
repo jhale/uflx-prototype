@@ -27,7 +27,6 @@ import basix
 import jax
 import numpy as np
 
-import uflx_jax_compiler
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
@@ -39,6 +38,7 @@ from uflx_basix.facets import conormal, subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
+from uflx_jax_compiler.interpreter import trace
 
 # Topological cells of the patch
 
@@ -89,7 +89,7 @@ for cell_key in cell_keys:
     cell_rule = basix.make_quadrature(cell_type, degree=8)
     volume_sum = apply_quadrature(volume_ref, *cell_rule)
     cell_form = form(volume_sum, (v, u))
-    evaluate_cell = uflx_jax_compiler.trace(cell_form, x)
+    evaluate_cell = trace(cell_form, x)
     cell_kernels[cell_key] = jax.jit(evaluate_cell)
 
 # %% [markdown]
@@ -172,7 +172,7 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     facet_sum = apply_quadrature(facet_ref, *facet_rule)
     interior_facet_form = form(facet_sum, (v, u))
     # The selected facet and permutation determine the parent reference points at runtime.
-    evaluate_facet = uflx_jax_compiler.trace(interior_facet_form, x, local_facets, permutations)
+    evaluate_facet = trace(interior_facet_form, x, local_facets, permutations)
     facet_kernels[plus_key, minus_key] = jax.jit(evaluate_facet)
 
 # Typical form compiler would hand off cell_kernels and facet_kernels to

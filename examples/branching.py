@@ -33,7 +33,7 @@ from uflx_basix.cells import create_topology
 from uflx_basix.facets import conormal, subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_array
-from uflx_jax_compiler import trace
+from uflx_jax_compiler.interpreter import trace
 
 interval = basix.CellType.interval
 point = basix.CellType.point

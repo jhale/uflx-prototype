@@ -9,7 +9,6 @@ import jax
 import numpy as np
 import pytest
 
-import uflx_jax_compiler
 from uflx.arithmetic import conjugate, num, real_part
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function
@@ -20,6 +19,7 @@ from uflx_basix.evaluation import evaluate_integrand
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import weighted_sum
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array, runtime_extent
+from uflx_jax_compiler.interpreter import trace
 
 
 def test_local_samples_share_native_values_and_mixed_partials():
@@ -40,10 +40,8 @@ def test_local_samples_share_native_values_and_mixed_partials():
     basis = tables[p2, 2]
     assert isinstance(basis, RuntimeArray) and basis.value_shape == (6, n, p2.dim, 1)
     assert samples.value_shape == (p2.dim, p2.dim) and samples.free_indices == ((q, n),)
-    evaluate = jax.jit(uflx_jax_compiler.trace(samples, points, basis))
-    assemble = jax.jit(
-        uflx_jax_compiler.trace(weighted_sum(samples, weights, q), points, weights, basis)
-    )
+    evaluate = jax.jit(trace(samples, points, basis))
+    assemble = jax.jit(trace(weighted_sum(samples, weights, q), points, weights, basis))
 
     rng = np.random.default_rng(2026)
     for count in (0, 1, 4):
@@ -73,7 +71,7 @@ def test_product_slot_packs_block_and_vector_elements_and_preserves_value_axes()
     points, _ = basix.make_quadrature(K.cell_type, 2)
     samples, tables = evaluate_integrand(a, points, q)
     assert set(tables) == {(p1, 0), (rt, 0)}
-    kernel = uflx_jax_compiler.trace(samples, tables[p1, 0], tables[rt, 0])
+    kernel = trace(samples, tables[p1, 0], tables[rt, 0])
     scalar, vector = p1.tabulate(0, points), rt.tabulate(0, points)
     blocks = np.einsum("qi,ab->qiab", scalar[0, :, :, 0], np.eye(2))
     expected = 1j * np.concatenate((blocks.reshape(len(points), 2 * p1.dim, 2), vector[0]), axis=1)
@@ -99,7 +97,7 @@ def test_single_precision_real_and_complex_arguments_share_a_basis_table():
     basis = tables[p1, 0]
     assert basis.dtype == np.complex64
     rows = p1.tabulate(0, points)
-    result = jax.jit(uflx_jax_compiler.trace(samples, basis))(rows.astype(basis.dtype))
+    result = jax.jit(trace(samples, basis))(rows.astype(basis.dtype))
     expected = np.zeros((len(points), 4 * p1.dim, p1.dim), dtype=np.float32)
     values = rows[0, :, :, 0]
     expected[:, ::4, :] = values[:, :, None] * values[:, None, :]
@@ -118,7 +116,7 @@ def test_sample_topology_slot_and_unused_argument():
     samples, tables = evaluate_integrand(a, pts, index("q"))
     assert set(tables) == {(p2, 0)}
     rows = p2.tabulate(0, pts)
-    result = uflx_jax_compiler.trace(samples, tables[p2, 0])(rows)
+    result = trace(samples, tables[p2, 0])(rows)
     expected = np.zeros((len(pts), p1.dim, p1.dim + p2.dim))
     expected[:, :, p1.dim :] = rows[0, :, None, :, 0]
     np.testing.assert_allclose(result, expected)
@@ -159,9 +157,7 @@ def test_sampling_index_is_free_across_an_integrand_binder():
     samples, tables = evaluate_integrand(a, points, q)
     rows = p1.tabulate(0, points)
     assert samples.free_indices == ((q, len(points)),)
-    np.testing.assert_allclose(
-        uflx_jax_compiler.trace(samples, tables[p1, 0])(rows), 2 * rows[0, :, :, 0]
-    )
+    np.testing.assert_allclose(trace(samples, tables[p1, 0])(rows), 2 * rows[0, :, :, 0])
 
 
 def test_empty_reference_gradient_uses_no_table():
@@ -174,4 +170,4 @@ def test_empty_reference_gradient_uses_no_table():
         form(integral(gradient(v, K), K), (v,)), np.empty((3, 0)), index("q")
     )
     assert tables == {}
-    assert uflx_jax_compiler.trace(samples)().shape == (3, 1, 0)
+    assert trace(samples)().shape == (3, 1, 0)

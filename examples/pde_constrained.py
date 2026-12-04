@@ -26,7 +26,6 @@ import basix
 import jax
 import numpy as np
 
-import uflx_jax_compiler
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, gradient, integral
@@ -36,6 +35,7 @@ from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
+from uflx_jax_compiler.interpreter import trace
 
 topology = create_topology(basix.CellType.interval)
 (interval,) = topology.cell_types
@@ -98,7 +98,7 @@ def compile_form(expression, *fields):
             return apply_quadrature(node, *rule)
         return node
 
-    return jax.jit(uflx_jax_compiler.trace(bottom_up(lower(expression), sample_integral), *fields))
+    return jax.jit(trace(bottom_up(lower(expression), sample_integral), *fields))
 
 
 objective_kernel = compile_form(J, u)

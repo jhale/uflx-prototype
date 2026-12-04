@@ -10,7 +10,6 @@ import basix
 import numpy as np
 import pytest
 
-import uflx_jax_compiler
 from uflx._src.passes import integrals
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.lowering import lower_spatial
@@ -22,6 +21,7 @@ from uflx.passes import expand_arithmetic
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.interpolation import interpolate
 from uflx_basix.spaces import function_space
+from uflx_jax_compiler.interpreter import trace
 
 from ..testutil import table
 from ..uflx.inclusions import affine_map, reference_normal
@@ -216,5 +216,5 @@ def test_oracle_tabulates_each_custom_elements_own_basis():
         u = function(V, "u")
         weights = np.array([0.0, 1.0])
         expected = element.tabulate(0, point)[0, 0, :, 0] @ weights
-        actual = uflx_jax_compiler.trace(u, u, V.domain)(weights, point[0])
+        actual = trace(u, u, V.domain)(weights, point[0])
         assert actual == pytest.approx(expected, abs=1e-15, rel=0)

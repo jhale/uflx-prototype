@@ -129,7 +129,7 @@ def lowering_stages(
     yield filename, _run_filter(("clang-format", f"--assume-filename={filename}"), source)
 
 
-def emit_c(
+def generate_c(
     exported: Exported,
     name: str,
     *,

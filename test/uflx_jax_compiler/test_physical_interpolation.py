@@ -10,7 +10,6 @@ import jax
 import numpy as np
 import pytest
 
-import uflx_jax_compiler
 from uflx._src.rules.coordinates import transformed
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import logarithm, num
@@ -24,6 +23,7 @@ from uflx_basix.cells import create_topology
 from uflx_basix.interpolation import Interpolate, interpolate
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
+from uflx_jax_compiler.interpreter import trace as jax_trace
 
 from .reference import reference_trace
 
@@ -99,9 +99,7 @@ def test_reference_nedelec_function_uses_its_source_law():
     coordinates = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 1]])
     coeffs, point = np.arange(N1E.dim, dtype=float), np.array([0.25, 0.5])
     values = [
-        uflx_jax_compiler.trace(lower(pull_back(expr, mesh[0])), x, u, K)(
-            coordinates, coeffs, point
-        )
+        jax_trace(lower(pull_back(expr, mesh[0])), x, u, K)(coordinates, coeffs, point)
         for expr in expressions
     ]
     np.testing.assert_allclose(*values)
@@ -139,11 +137,9 @@ def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
             pull_back(physical, cell),
         ):
             assert local.domain is K
-            np.testing.assert_allclose(
-                uflx_jax_compiler.trace(lower(local), x, K)(coords, [0.5]), expected
-            )
+            np.testing.assert_allclose(jax_trace(lower(local), x, K)(coords, [0.5]), expected)
         slope = lower(pull_back(gradient(physical, mesh), cell))
-        value = uflx_jax_compiler.trace(slope, x, K)(coords, [0.25])
+        value = jax_trace(slope, x, K)(coords, [0.25])
         np.testing.assert_allclose(value, [2.0 if slot == 0 else 4.5])
 
     with pytest.raises(ValueError, match="different cells"):
@@ -157,7 +153,7 @@ def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
         return node
 
     discrete = bottom_up(lower(integral(physical, mesh)), quadrature)
-    value = uflx_jax_compiler.trace(discrete, x)(coords)
+    value = jax_trace(discrete, x)(coords)
     np.testing.assert_allclose(value, 31 / 3)
 
 
@@ -229,7 +225,7 @@ def test_mapped_interpolation_field_and_shape_derivatives():
 
     def trace(expression, *inputs):
         discrete = bottom_up(lower(expression), quadrature)
-        return jax.jit(uflx_jax_compiler.trace(discrete, *inputs))
+        return jax.jit(jax_trace(discrete, *inputs))
 
     coords = np.array([[0.1, 0.3], [2.0, 0.1], [1.4, 1.1]])
     coeffs = np.arange(2 * P2.dim, dtype=float).reshape(-1, 2) / 5
@@ -258,9 +254,7 @@ def test_constant_ambient_vector_interpolated_into_surface_nedelec():
     # The tangent plane is spanned by (1, 0, 0) and (0, 1, 1).
     coords = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 1.0]])
     value = lower(transformed(result, V.law, mesh[0]))
-    np.testing.assert_allclose(
-        uflx_jax_compiler.trace(value, x, K)(coords, [0.2, 0.3]), [1, 3, 3], atol=1e-12
-    )
+    np.testing.assert_allclose(jax_trace(value, x, K)(coords, [0.2, 0.3]), [1, 3, 3], atol=1e-12)
 
 
 def test_blocked_density_dofs_on_a_curved_interval():

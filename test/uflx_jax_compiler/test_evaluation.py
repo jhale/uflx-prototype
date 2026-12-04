@@ -8,13 +8,13 @@
 import numpy as np
 import pytest
 
-import uflx_jax_compiler
 from uflx import nodes
 from uflx.arithmetic import num, power
 from uflx.calculus import coordinate
 from uflx.nodes import AbstractExpression, EuclideanSpace
 from uflx_extensions.external_operators import external_operator
 from uflx_extensions.runtime_arrays import runtime_array
+from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.library import IndexTable
 from ..uflx_extensions.operations import Energy
@@ -33,15 +33,15 @@ def test_a_gathered_index_reads_an_index_value_and_gathers_nest():
     a = nodes.Indexed(nodes.Tensor((nodes.Float(10.0), nodes.Float(20.0))), (g,))
     assert a.free_indices == ((i, 2), (j, 2))
     # With i = 0 and j = 0, the inner table gives 1, the outer table gives table[0][1] = 1.
-    assert uflx_jax_compiler.trace(a, i, j)(0, 0) == 20.0
-    assert uflx_jax_compiler.trace(a, i, j)(1, 0) == 10.0
+    assert trace(a, i, j)(0, 0) == 20.0
+    assert trace(a, i, j)(1, 0) == 10.0
 
 
 def test_scalar_and_rectangular_runtime_index_tables():
     cell = runtime_array("cell", shape=(), dtype=np.int32)
     dofmap = runtime_array("dofmap", shape=(2, 3), dtype=np.int32)
     values = nodes.Tensor(tuple(num(value) for value in (10, 20, 30, 40)))
-    read = uflx_jax_compiler.trace(values[dofmap[cell[()], 2]], cell, dofmap)
+    read = trace(values[dofmap[cell[()], 2]], cell, dofmap)
     cell_dofs = np.array([[0, 1, 2], [2, 1, 3]], dtype=np.int32)
     assert read(np.int32(0), cell_dofs) == 30
     assert read(np.int32(1), cell_dofs) == 40
@@ -52,7 +52,7 @@ def test_oracle_can_supply_a_whole_field_to_an_external_operator():
     x = coordinate(P)[0]
     f = external_operator(Energy(), (x, power(num(2), num(-1))))
     env = {Energy(): lambda field, scale: field(np.array([0.25])) * scale}
-    assert uflx_jax_compiler.trace(f, *env)(*env.values()) == 0.125
+    assert trace(f, *env)(*env.values()) == 0.125
 
 
 def test_external_operator_can_sample_its_field_after_the_call():
@@ -71,7 +71,7 @@ def test_external_operator_can_sample_its_field_after_the_call():
 
     energy = external_operator(Energy(), (v, num(1)))
     expression = apply(form(energy, (v,)), (u,))
-    kernel = uflx_jax_compiler.trace(expression, Energy(), u)
+    kernel = trace(expression, Energy(), u)
     for coefficient in (lambda p: p[0], lambda p: 2 + p[0]):
         assert kernel(remember, coefficient) == 1
 

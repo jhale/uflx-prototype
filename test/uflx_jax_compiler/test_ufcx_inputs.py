@@ -5,7 +5,6 @@ import jax
 import numpy as np
 import pytest
 
-import uflx_jax_compiler
 from uflx.calculus import integral
 from uflx.forms import function
 from uflx.geometry import create_mesh, euclidean_space, push_forward
@@ -14,6 +13,8 @@ from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
+from uflx_jax_compiler.interpreter import trace
+from uflx_jax_compiler.ufcx import with_ufcx_cell_inputs
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
@@ -38,8 +39,8 @@ def test_ufcx_cell_coefficients_and_constants(dtype):
     xyz = np.array([[0, 0, 12], [2, 0, 24], [0, 1, 36]], dtype=dtype)
     dofs = np.array([1, 2, 6, 1, 3, 2, 4, 3, 5], dtype=dtype)
     constants = np.concatenate((np.array([2, 5, -1], dtype=dtype), weights.astype(dtype)))
-    evaluate = uflx_jax_compiler.trace(expression, coordinates, u, scale, v, shift, weight_input)
-    weighted_load = jax.jit(uflx_jax_compiler.with_ufcx_cell_inputs(evaluate, dtype=dtype))
+    evaluate = trace(expression, coordinates, u, scale, v, shift, weight_input)
+    weighted_load = jax.jit(with_ufcx_cell_inputs(evaluate, dtype=dtype))
     inputs = (xyz.ravel(), dofs, constants)
     value = weighted_load(*inputs)
     assert value.dtype == dtype
@@ -84,7 +85,6 @@ def test_gradient_tensor_and_fallback(degree):
         tensor(tuple(gradient(f, mesh)[i, j] for j in range(3))) for i, f in enumerate((u, v, w))
     )
     tangent = discrete(term + determinant(tensor(rows)))
-    trace = uflx_jax_compiler.trace
     traced = []
 
     def trace_integrand(expression, *inputs):

@@ -10,13 +10,14 @@ import basix
 import jax
 import numpy as np
 
-import uflx_jax_compiler
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
+from uflx_jax_compiler.emitc import generate_c
+from uflx_jax_compiler.interpreter import trace
 from uflx_jax_compiler.passes import lower
 
 jax.config.update("jax_enable_x64", True)
@@ -34,8 +35,8 @@ a_ref = lower(integral(gv @ gu, mesh))
 rule = basix.make_quadrature(triangle, 0)
 a = form(apply_quadrature(a_ref, *rule), (v, u))
 
-stiffness = jax.jit(uflx_jax_compiler.trace(a, x))
+stiffness = jax.jit(trace(a, x))
 vertices = jax.ShapeDtypeStruct((topology.dimension + 1, topology.dimension), np.float64)
 exported = jax.export.export(stiffness)(vertices)
-stiffness_c = uflx_jax_compiler.emit_c(exported, "stiffness")
+stiffness_c = generate_c(exported, "stiffness")
 # stiffness_c is the C99 source, ready to compile.

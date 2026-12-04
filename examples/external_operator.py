@@ -27,7 +27,8 @@ from uflx_extensions.external_operators import (
     vjp,
 )
 from uflx_extensions.spaces import real_scalar_space
-from uflx_jax_compiler import emit_c, trace
+from uflx_jax_compiler.emitc import generate_c
+from uflx_jax_compiler.interpreter import trace
 
 
 def square_type(operands):
@@ -83,5 +84,5 @@ print(value)
 scalar = jax.ShapeDtypeStruct((), jnp.float32)
 export_tangent = export.export(tangent)
 exported = export_tangent(scalar, scalar, scalar)  # p, h, z
-tangent_c = emit_c(exported, "square_tangent")
+tangent_c = generate_c(exported, "square_tangent")
 print(tangent_c)

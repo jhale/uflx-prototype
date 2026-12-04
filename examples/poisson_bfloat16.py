@@ -31,7 +31,7 @@ import numpy as np
 from uflx.tensors import component_tensor, determinant, index, index_sum, inverse, transpose
 from uflx_extensions.precision import convert_format
 from uflx_extensions.runtime_arrays import runtime_array
-from uflx_jax_compiler import trace
+from uflx_jax_compiler.interpreter import trace
 
 triangle = basix.CellType.triangle
 points, weights = basix.make_quadrature(triangle, degree=2)

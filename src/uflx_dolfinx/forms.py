@@ -13,12 +13,12 @@ import numpy as np
 from cffi import FFI
 from dolfinx import fem
 
-import uflx_jax_compiler
 from uflx.algorithms import bottom_up
 from uflx.forms import form as symbolic_form
 from uflx.nodes import AbstractExpression, Form, MappedSpace
 from uflx.passes import expand_pull_backs
 from uflx_extensions.runtime_arrays import RuntimeArray
+from uflx_jax_compiler.ufcx import compile_ufcx_cell
 
 from .functions import Constant, Function, _ReferenceSpace, functionspace
 
@@ -136,9 +136,7 @@ def form(
     if not isinstance(space, MappedSpace):
         raise ValueError("expected a mapped DOLFINx argument space")
     coordinates = space.mesh.coordinate_function
-    source = uflx_jax_compiler.compile_ufcx_cell(
-        discrete, coordinates, *coefficients, *constants, dtype=dtype
-    )
+    source = compile_ufcx_cell(discrete, coordinates, *coefficients, *constants, dtype=dtype)
     module = _compile_kernel(source, dtype)
     return _create_form(
         module,
