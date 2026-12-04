@@ -5,19 +5,25 @@
 # SPDX-License-Identifier:    MIT
 """Bind declared inputs and build ordinary JAX evaluation kernels."""
 
+from functools import partial
 from operator import index
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 
-from uflx.algorithms import is_statically_empty_sum, memoized, operands
+from uflx.algorithms import expression_operands, is_statically_empty_sum, memoized, operands
 from uflx.nodes import (
+    Absolute,
     AbstractDomain,
     AbstractExpression,
     AbstractExtent,
     AbstractTopology,
+    Determinant,
+    Division,
+    Gradient,
     Integral,
+    Inverse,
     Mesh,
 )
 from uflx_extensions.runtime_arrays import RuntimeArray
@@ -81,6 +87,32 @@ def check_inputs(expression, inputs):
     visit(expression)
     if declared_tables and not declared_tables.issubset(basis_tables(expression)):
         raise ValueError("basis table is not requested by this expression")
+
+
+def _shared_jacobians(expression):
+    # Find the pair before reference-tensor specialization separates the cell factors.
+    densities, inverse_factors = set(), set()
+    pending, seen = [expression], set()
+    while pending:
+        node = pending.pop()
+        if node in seen or is_statically_empty_sum(node):
+            continue
+        seen.add(node)
+        pending.extend(expression_operands(node))
+        match node:
+            case Absolute(Determinant(Gradient() as J)) if (
+                J.value_shape in ((2, 2), (3, 3)) and J.scalar_type == "real"
+            ):
+                densities.add(J)
+            case Inverse(J) | Division(_, Determinant(J)):
+                inverse_factors.add(J)
+    return frozenset(densities & inverse_factors)
+
+
+def ordinary_kernel_builder(expression, inputs):
+    """Validate the form and preserve shared geometry when building its kernels."""
+    check_inputs(expression, inputs)
+    return partial(build_kernel, shared_jacobians=_shared_jacobians(expression))
 
 
 def build_kernel(
