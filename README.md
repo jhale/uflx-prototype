@@ -25,7 +25,8 @@ It is a potential successor to UFL, the language used by FEniCSx and Firedrake.
 
 This repository contains an alpha version of the core language and a basic JAX
 tracer/compiler. The implementation is feature complete with respect to the
-specification. The four packages under `src/` contain about 7,600 source lines, excluding tests.
+specification. The five packages under `src/` contain about 9,500 source lines,
+excluding tests.
 
 The final design, if accepted, will be reimplemented in a structured way at
 [UFLx](https://github.com/fenics/uflx).
@@ -247,18 +248,19 @@ Out-of-scope:
 
 ## Statistics
 
-Measured on 27 November 2026 at commit `a74235cf5f` using Radon 6.0.1 on the
-four Python packages under `src/`.
+Measured on 4 December 2026 at commit `076b6a82c0` using Radon 6.0.1 on the
+five Python packages under `src/`.
 
 ### Lines of code
 
 | Package | Source lines |
 |---|---:|
-| uflx | 4,936 |
-| uflx_basix | 624 |
-| uflx_extensions | 449 |
-| uflx_jax_compiler | 1,930 |
-| Total | 7,939 |
+| uflx | 5,334 |
+| uflx_basix | 757 |
+| uflx_dolfinx | 294 |
+| uflx_extensions | 597 |
+| uflx_jax_compiler | 2,508 |
+| Total | 9,490 |
 
 ### Complexity
 
@@ -272,18 +274,18 @@ Functions with cyclomatic complexity above 15 should be carefully considered.
 Note that `uflx_jax_compiler` makes heavy use of `match` when tracing, which
 unfairly scores its cyclomatic complexity.
 
-| Radon score | uflx | uflx_basix | uflx_extensions | uflx_jax_compiler | Total | Distribution |
-|---|---:|---:|---:|---:|---:|:---|
-| 1 | 316 | 14 | 25 | 23 | 378 | <img src="docs/complexity-bar.svg" width="189" height="10" alt=""> |
-| 2 | 72 | 13 | 7 | 26 | 118 | <img src="docs/complexity-bar.svg" width="59" height="10" alt=""> |
-| 3 | 43 | 3 | 4 | 12 | 62 | <img src="docs/complexity-bar.svg" width="31" height="10" alt=""> |
-| 4 | 26 | 4 | 1 | 9 | 40 | <img src="docs/complexity-bar.svg" width="20" height="10" alt=""> |
-| 5 | 19 | 2 | 2 | 10 | 33 | <img src="docs/complexity-bar.svg" width="17" height="10" alt=""> |
-| 6–10 | 38 | 9 | 3 | 26 | 76 | <img src="docs/complexity-bar.svg" width="38" height="10" alt=""> |
-| 11–20 | 17 | 2 | 3 | 13 | 35 | <img src="docs/complexity-bar.svg" width="18" height="10" alt=""> |
-| 21–40 | 2 | 1 | 0 | 4 | 7 | <img src="docs/complexity-bar.svg" width="4" height="10" alt=""> |
-| 41+ | 0 | 0 | 0 | 1 | 1 | <img src="docs/complexity-bar.svg" width="1" height="10" alt=""> |
-| Total | 533 | 48 | 45 | 124 | 750 |  |
+| Radon score | uflx | uflx_basix | uflx_dolfinx | uflx_extensions | uflx_jax_compiler | Total | Distribution |
+|---|---:|---:|---:|---:|---:|---:|:---|
+| 1 | 325 | 19 | 11 | 37 | 29 | 421 | <img src="docs/complexity-bar.svg" width="211" height="10" alt=""> |
+| 2 | 74 | 13 | 1 | 8 | 31 | 127 | <img src="docs/complexity-bar.svg" width="64" height="10" alt=""> |
+| 3 | 46 | 3 | 4 | 5 | 13 | 71 | <img src="docs/complexity-bar.svg" width="36" height="10" alt=""> |
+| 4 | 25 | 3 | 2 | 4 | 12 | 46 | <img src="docs/complexity-bar.svg" width="23" height="10" alt=""> |
+| 5 | 23 | 9 | 0 | 2 | 10 | 44 | <img src="docs/complexity-bar.svg" width="22" height="10" alt=""> |
+| 6–10 | 38 | 7 | 1 | 5 | 32 | 83 | <img src="docs/complexity-bar.svg" width="42" height="10" alt=""> |
+| 11–20 | 20 | 6 | 1 | 3 | 17 | 47 | <img src="docs/complexity-bar.svg" width="24" height="10" alt=""> |
+| 21–40 | 2 | 0 | 0 | 0 | 7 | 9 | <img src="docs/complexity-bar.svg" width="5" height="10" alt=""> |
+| 41+ | 0 | 0 | 0 | 0 | 1 | 1 | <img src="docs/complexity-bar.svg" width="1" height="10" alt=""> |
+| Total | 553 | 60 | 20 | 64 | 152 | 849 |  |
 
 ## LLM statement
 
