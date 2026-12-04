@@ -9,7 +9,7 @@
 
 Cell-local Durán-Liberman shear reduction on an affine physical triangle.
 
-We use the FEniCS-Shells convention grad(w) - theta. The lowest-order Basix
+We use the FEniCS-Shells convention $\nabla w - \theta$. The lowest-order Basix
 Nédélec element samples the tangential component at each edge midpoint. This
 uses midpoint quadrature for the edge integrals of a quadratic rotation.
 
