@@ -24,8 +24,8 @@ from uflx.passes import lower
 from uflx.tensors import index
 from uflx_basix.cells import create_topology
 from uflx_basix.evaluation import evaluate_integrand
-from uflx_basix.quadrature import apply_quadrature, weighted_sum
 from uflx_basix.spaces import function_space
+from uflx_extensions.quadrature import apply_quadrature, weighted_sum
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 
 jax.config.update("jax_enable_x64", True)

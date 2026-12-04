@@ -10,11 +10,11 @@ import numpy as np
 from uflx.geometry import domain_map, pull_back, push_forward, transformation_law
 from uflx.nodes import AbstractExpression, CellMap, Function, MappedSpace, Mesh, PullBack
 from uflx.tensors import component_tensor, index, index_sum
+from uflx_extensions.literals import table
+from uflx_extensions.quadrature import _sample_on_cell
 
-from ._literals import table
 from .basis import BasixBasis
 from .cells import BasixCell
-from .evaluation import _sample_on_cell
 from .spaces import BasixSpace
 
 

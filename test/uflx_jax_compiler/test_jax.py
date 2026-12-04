@@ -19,8 +19,8 @@ from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import apply, conjugate_space, dual_space, form, function
 from uflx.forms import partial as partial_form
 from uflx.geometry import pull_back
-from uflx_basix.quadrature import apply_quadrature
 from uflx_extensions.external_operators import external_operator
+from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import Pointwise
 
 from ..uflx.spaces import space as field_space

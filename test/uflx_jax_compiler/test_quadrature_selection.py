@@ -19,11 +19,22 @@ from uflx.nodes import EuclideanSpace, Integral, Mesh, PullBack
 from uflx.passes import expand_pull_backs, lower
 from uflx.tensors import broadcast_to, index, index_sum, tensor
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
+from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points
 
 from ..testutil import contains
 from ..uflx.spaces import space
+from ..uflx_basix.cells import reference_simplex
+
+
+def test_explicit_sampling_and_quadrature_accept_a_non_basix_reference_cell():
+    K = reference_simplex(1)
+    x = coordinate(K)[0]
+    points = [[0.25], [0.75]]
+    samples = evaluate_at_points(x, points, index("q"))
+    np.testing.assert_allclose(uflx_jax_compiler.trace(samples)(), [0.25, 0.75])
+    result = apply_quadrature(integral(x, K), points, [0.25, 0.75])
+    assert uflx_jax_compiler.trace(result)() == pytest.approx(0.625)
 
 
 def test_choose_rules_for_distinct_integrals_on_the_same_cell():

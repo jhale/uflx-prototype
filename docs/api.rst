@@ -104,13 +104,6 @@ Basix integration
    :members:
    :undoc-members:
 
-``uflx_basix.quadrature``
-~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. automodule:: uflx_basix.quadrature
-   :members:
-   :undoc-members:
-
 JAX compiler
 ------------
 
@@ -123,6 +116,18 @@ JAX compiler
 
 Extensions
 ----------
+
+``uflx_extensions.quadrature``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: uflx_extensions.quadrature
+   :members: apply_quadrature, evaluate_at_points, weighted_sum
+
+``uflx_extensions.literals``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: uflx_extensions.literals
+   :members: as_real_array, table
 
 ``uflx_extensions.precision``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

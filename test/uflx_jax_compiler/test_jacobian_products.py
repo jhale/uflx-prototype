@@ -13,8 +13,8 @@ from uflx.nodes import Inverse
 from uflx.passes import lower as reference_lower
 from uflx.tensors import index, index_sum, inverse
 from uflx_basix.cells import create_topology
-from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
+from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler import trace
 from uflx_jax_compiler._jacobian_products import cancel_jacobian_products
 from uflx_jax_compiler.passes import lower

@@ -14,7 +14,7 @@ import uflx_dolfinx
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
 from uflx.passes import lower
-from uflx_basix.quadrature import apply_quadrature
+from uflx_extensions.quadrature import apply_quadrature
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])

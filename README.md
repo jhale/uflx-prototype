@@ -159,8 +159,8 @@ from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
-from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
+from uflx_extensions.quadrature import apply_quadrature
 
 # A linear (P1) coordinate map places the reference triangle in the physical plane.
 triangle = basix.CellType.triangle
@@ -213,7 +213,7 @@ called with new vertex coordinates to evaluate another triangle.
 - `uflx_jax_compiler` compiles (traces) UFLx forms to JAX callables. All of
   JAX's standard transformations are then available. Using JAX, MLIR and EmitC,
   we can build standard C99 kernels.
-- `uflx_extensions` exercises the core extension mechanism with complex
+- `uflx_extensions` provides explicit quadrature, array literals, complex
   differentiation and external operators.
 
 ## Filing issues

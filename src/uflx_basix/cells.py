@@ -11,8 +11,7 @@ from typing import final
 import basix
 
 from uflx.nodes import AbstractReferenceCell, AbstractTopology
-
-from ._literals import table
+from uflx_extensions.literals import table
 
 
 @final

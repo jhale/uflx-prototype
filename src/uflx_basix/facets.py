@@ -24,8 +24,8 @@ from uflx.nodes import (
     GatheredIndex,
     Mesh,
 )
+from uflx_extensions.literals import table
 
-from ._literals import table
 from .cells import BasixCell
 from .cells import cell as reference_cell
 

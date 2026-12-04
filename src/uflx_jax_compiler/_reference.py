@@ -47,6 +47,7 @@ from uflx.nodes import (
     Zero,
 )
 from uflx.tensors import indexed, tensor
+from uflx_extensions.quadrature import apply_quadrature
 
 from ._basis_tables import literal_values, sampled_quadrature
 from ._finite_elements import basix_space, is_basix_basis, vertex_p1_simplex
@@ -344,8 +345,6 @@ def _contraction(body, arguments, inputs, ordinary):
         )
         if contract is not None:
             return contract
-        from uflx_basix.quadrature import apply_quadrature
-
         sampled = apply_quadrature(Integral(reference, cell), point_operand, weight_operand)
         integrate = ordinary(Form(sampled, arguments), ())
         with jax.ensure_compile_time_eval():

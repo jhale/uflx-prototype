@@ -25,11 +25,10 @@ from uflx.geometry import (
 )
 from uflx.passes import lower
 from uflx.tensors import index, inverse
-from uflx_basix._literals import table
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.evaluation import evaluate_at_points
-from uflx_basix.quadrature import apply_quadrature, weighted_sum
 from uflx_basix.spaces import function_space
+from uflx_extensions.literals import table
+from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 
 from .reference import reference_trace
@@ -182,7 +181,7 @@ def test_pointwise_table_binding_preserves_conditional_evaluation():
     q = index("q")
     body = substitute_values(expr, {value: table([1, 2])[q]})
     points = [[0.25], [0.75]]
-    with pytest.raises(ValueError, match="Basix reference cell"):
+    with pytest.raises(ValueError, match="reference cell"):
         evaluate_at_points(body, points, q)
     body_on_cell = pull_back(body, domain_map(cell, coordinate(cell), cell))
     samples = evaluate_at_points(body_on_cell, points, q)

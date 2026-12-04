@@ -14,8 +14,8 @@ from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space, push_forward
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
-from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
+from uflx_extensions.quadrature import apply_quadrature
 
 
 def test_pickled_poisson_form_in_spawned_process():

@@ -19,9 +19,9 @@ from uflx.nodes import EuclideanSpace, Mesh
 from uflx.passes import lower
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
 from uflx_extensions.external_operators import external_operator
+from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 from uflx_jax_compiler import _tabulation, basis_tables
 

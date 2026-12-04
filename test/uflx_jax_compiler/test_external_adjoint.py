@@ -19,7 +19,6 @@ from uflx.calculus import integral, linearize
 from uflx.forms import apply, form, function
 from uflx.forms import partial as partial_form
 from uflx_basix.cells import cell
-from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
 from uflx_extensions.external_operators import (
     AbstractOperation,
@@ -30,6 +29,7 @@ from uflx_extensions.external_operators import (
     output_type,
     vjp,
 )
+from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.spaces import real_scalar_space
 from uflx_jax_compiler import trace
 from uflx_jax_compiler.interpreter import Pointwise

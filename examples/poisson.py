@@ -23,8 +23,8 @@ from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
-from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
+from uflx_extensions.quadrature import apply_quadrature
 
 triangle = basix.CellType.triangle
 topology = create_topology(triangle)

@@ -34,8 +34,8 @@ from uflx.forms import apply, form, function
 from uflx.nodes import Integral
 from uflx.passes import lower
 from uflx_basix.cells import cell
-from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
+from uflx_extensions.quadrature import apply_quadrature
 
 interval = cell(basix.CellType.interval)
 

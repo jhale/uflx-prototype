@@ -17,8 +17,8 @@ from uflx.geometry import domain_map, pull_back
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.evaluation import evaluate_integrand
-from uflx_basix.quadrature import weighted_sum
 from uflx_basix.spaces import function_space
+from uflx_extensions.quadrature import weighted_sum
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array, runtime_extent
 
 

@@ -18,8 +18,8 @@ from uflx.geometry import push_forward
 from uflx.nodes import EuclideanSpace, Mesh
 from uflx.passes import lower
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.quadrature import apply_quadrature
 from uflx_basix.spaces import function_space
+from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler import _finite_elements, _reference
 
 from .reference import reference_trace
