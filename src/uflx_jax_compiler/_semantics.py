@@ -57,8 +57,8 @@ from uflx_extensions.precision import Convert
 
 from . import _finite_elements as elements
 from . import _forms, _spatial, _tensors
-from ._basis_tables import keeps_quadrature_point, quadrature_tables, sampled_points
-from ._context import BoundExpression, PointTabulation, lookup
+from ._basis_tables import keeps_quadrature_point
+from ._context import BoundExpression, lookup
 from ._external import evaluate_external
 from ._geometry import integrate
 
@@ -139,8 +139,10 @@ def _evaluate(node, bindings, site, arguments, memo):
             _tensors.check_dtype(data, node.dtype, node)
         return _tensors.align(data, _tensors.axes(expr, bindings), order, padding)
 
-    if order and 0 in _tensors.shape(node, bindings)[: len(order)]:
-        return jnp.empty(_tensors.shape(node, bindings), dtype=_tensors.dtype(node))
+    if order:
+        shape = _tensors.shape(node, bindings)
+        if 0 in shape[: len(order)]:
+            return jnp.empty(shape, dtype=_tensors.dtype(node))
 
     binding = bindings.get(node)
     if isinstance(binding, BoundExpression) and not (
@@ -207,37 +209,45 @@ def _evaluate(node, bindings, site, arguments, memo):
             return jnp.imag(value(a, arguments))
         case Absolute(a):
             return jnp.abs(value(a, arguments))
-        case SquareRoot(a) | Logarithm(a) | Power(a, _):
+        case Power(Integer() as a, Integer(n)):
+            # The UFLx real constant 2**-1 has value 0.5.
+            return jnp.asarray(operand(a, arguments), dtype=float) ** n
+        case Power(a, exponent_node):
             base = operand(a, arguments)
-            exponent = operand(node.exponent) if isinstance(node, Power) else 0.0
+            exponent = operand(exponent_node)
             if node.scalar_type == "complex":
                 target = jnp.result_type(base, exponent, 0j)
             else:
                 base, exponent = jnp.real(base), jnp.real(exponent)
                 target = jnp.result_type(base, exponent)
-            if (
-                isinstance(a, Integer)
-                and isinstance(node, Power)
-                and isinstance(node.exponent, Integer)
-            ):
-                target = float  # The UFLx real constant 2**-1 has value 0.5.
             base = jnp.asarray(base, dtype=target)
-            if isinstance(node, Power):
-                if isinstance(node.exponent, Integer):
-                    return base**node.exponent.value
-                if isinstance(node.exponent, Float) and node.exponent.value == 0:
+            match exponent_node:
+                case Integer(n):
+                    return base**n
+                case Float(0.0):
                     return jnp.ones_like(base)
-                return jnp.power(base, exponent)
-            if isinstance(node, Logarithm):
-                return jnp.log(base)
+                case _:
+                    return jnp.power(base, exponent)
+        case SquareRoot(a) | Logarithm(a):
+            base = operand(a, arguments)
             if node.scalar_type == "complex":
-                # The UFLx spec follows C Annex G on the cut. JAX can return
-                # the upper-side root for either sign of the imaginary zero.
-                imag = base.imag
-                below_cut = (base.real < 0) & (imag == 0) & jnp.signbit(imag)
-                root = jnp.sqrt(jnp.where(below_cut, jnp.conj(base), base))
-                return jnp.where(below_cut, jnp.conj(root), root)
-            return jnp.sqrt(base)
+                target = jnp.result_type(base, 0j)
+            else:
+                base = jnp.real(base)
+                target = jnp.result_type(base, 0.0)
+            base = jnp.asarray(base, dtype=target)
+            match node:
+                case Logarithm():
+                    return jnp.log(base)
+                case SquareRoot() if node.scalar_type == "complex":
+                    # The UFLx spec follows C Annex G on the cut. JAX can return
+                    # the upper-side root for either sign of the imaginary zero.
+                    imag = base.imag
+                    below_cut = (base.real < 0) & (imag == 0) & jnp.signbit(imag)
+                    root = jnp.sqrt(jnp.where(below_cut, jnp.conj(base), base))
+                    return jnp.where(below_cut, jnp.conj(root), root)
+                case SquareRoot():
+                    return jnp.sqrt(base)
         case Determinant(a) | Inverse(a):
             matrix_op = _tensors.determinant if isinstance(node, Determinant) else _tensors.inverse
             if a in site.shared_jacobians:
@@ -324,16 +334,7 @@ def _evaluate(node, bindings, site, arguments, memo):
         case PullBack(x, mapping):
             if _tensors.axes(mapping, bindings):
                 return pointwise(batch=not needs_eager_samples(node, bindings))
-            at = _spatial.pullback_site(mapping, site, scoped_value)
-            if (source := sampled_points(mapping)) is not None:
-                points, q, cell = source
-                tables = quadrature_tables(
-                    points, cell, bindings, _tensors.size(points.value_shape[0], bindings)
-                )
-                if tables:
-                    point = at.points[cell]
-                    rows = {key: data[bindings[q]] for key, data in tables.items()}
-                    at = at.at({cell: point}, tabulations={cell: PointTabulation(point, rows)})
+            at = _spatial.pullback_site(mapping, bindings, site, scoped_value)
             return scoped_value(x, arguments, at=at)
         case PushForward(x, mesh, law):
             reference = site.require_reference("PushForward")
