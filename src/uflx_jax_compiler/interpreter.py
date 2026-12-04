@@ -10,12 +10,9 @@ from functools import partial
 from uflx.algorithms import expression_operands, is_statically_empty_sum
 from uflx.nodes import Absolute, AbstractExpression, Determinant, Division, Gradient, Inverse
 
-from ._evaluation.external import Pointwise
-from ._evaluation.finite_elements.tables import basis_tables
+from ._evaluation.finite_elements.tables import basis_tables as basis_tables
 from ._evaluation.kernel import build_kernel, check_inputs
 from ._specializations.reference_tensor import reference_tensor_kernel
-
-__all__ = ["Pointwise", "basis_tables", "trace"]
 
 
 def _shared_jacobians(expression):
@@ -40,43 +37,6 @@ def _shared_jacobians(expression):
 
 def trace(expression: AbstractExpression, *inputs):
     """Return a JAX-traceable function for an expression or form.
-
-    Each Basix form slot contributes a leading tensor axis in declaration order.
-    The axis follows the space's packed local DOF order, including all cell slots.
-    A product of Basix spaces concatenates its members' DOFs on one axis.
-    Use uflx.forms.apply or partial to take an action on a specific field.
-
-    Call the kernel with one value per declared input, followed by one value for
-    each form slot without a Basix basis. A field input takes its coefficients,
-    a domain input takes an evaluation point, and a free index takes its component.
-    A runtime array input takes a buffer with the declared shape and exact dtype.
-    Arithmetic between buffers and numerical literals uses JAX type promotion.
-
-    With apply_quadrature, declare the runtime point and weight arrays as inputs.
-    Their shapes determine any shared symbolic extent. An explicitly supplied
-    extent must be a static integer that agrees with the inferred size.
-    An unexpanded reference integral can also take its (points, weights) pair as an input.
-    For a mesh with different cell types, declare (integral, reference_cell)
-    inputs for the respective rules. A point integral is evaluated exactly.
-
-    A sampled expression can read an ordinary runtime_array of basis values or
-    gradients. Declare that operand as an input and supply its array to the kernel.
-    For expressions that retain finite-element fields, basis_tables(expression)
-    discovers optional inputs accepting request.element.tabulate(request.order, points).
-    Close over a fixed rule or precomputed table in a Python function before JIT.
-    The compiler tabulates the basis at fixed sampling points during kernel construction.
-    Lower symbolic derivatives and physical integrals before tracing. The returned
-    kernel supports JAX differentiation of its numerical inputs.
-
-    For separable real forms, fixed quadrature sums over reference basis functions
-    are precomputed and contracted with the cell data at evaluation.
-
-    A blocked Basix field accepts flat DOFs or one block per scalar basis DOF.
-    Unselected free indices become leading array axes in free-index order.
-    An external operation takes a JAX-traceable implementation. Field operands
-    are callable. Wrap the implementation in Pointwise to receive their values
-    at the current point. Bind fixed inputs with functools.partial. To sample a
-    particular cell, pull the expression back to its reference cell before tracing.
     """
     check_inputs(expression, inputs)
     ordinary = partial(build_kernel, shared_jacobians=_shared_jacobians(expression))

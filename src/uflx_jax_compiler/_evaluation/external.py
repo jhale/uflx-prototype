@@ -3,10 +3,7 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Supply whole fields or their point values to JAX external functions."""
-
-from collections.abc import Callable
-from dataclasses import dataclass
+"""Supply field callables and domain-independent values to JAX external functions."""
 
 import jax.numpy as jnp
 
@@ -16,17 +13,7 @@ from .context import as_argument
 from .forms import supplied
 
 
-@dataclass(frozen=True)
-class Pointwise:
-    """Pass operand values at the current point to a JAX-traceable function."""
-
-    function: Callable
-
-
 def _call_external(node, binding, site, value):
-    if isinstance(binding, Pointwise):
-        return binding.function(*(value(x) for x in node.operands))
-
     operands = (supplied(x, x, site, value) for x in node.operands)
     return binding(*(as_argument(x, site) for x in operands))
 

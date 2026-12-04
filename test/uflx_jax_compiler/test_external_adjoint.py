@@ -31,7 +31,7 @@ from uflx_extensions.external_operators import (
 )
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.spaces import real_scalar_space
-from uflx_jax_compiler.interpreter import Pointwise, trace
+from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space
 
@@ -62,13 +62,21 @@ def test_external_adjoint_assembles_transpose_without_a_tangent_rule():
 
     def compile(f, op, impl, *inputs):
         body = apply_quadrature(f.expression, *basix.make_quadrature(K.cell_type, 3))
-        return jax.jit(partial(trace(form(body, f.arguments), op, *inputs), Pointwise(impl)))
+        return jax.jit(partial(trace(form(body, f.arguments), op, *inputs), impl))
 
-    def response(x):
-        return jnp.array([x[0] * x[1], x[0] + 2 * x[1]])
+    def response(field):
+        def evaluate(point):
+            x = field(point)
+            return jnp.array([x[0] * x[1], x[0] + 2 * x[1]])
 
-    def response_vjp(x, seed):
-        return (jnp.array([x[1] * seed[0] + seed[1], x[0] * seed[0] + 2 * seed[1]]),)
+        return evaluate
+
+    def response_vjp(field, seed):
+        def cotangent(point):
+            x, z = field(point), seed(point)
+            return jnp.array([x[1] * z[0] + z[1], x[0] * z[0] + 2 * z[1]])
+
+        return (cotangent,)
 
     R = compile(residual, law, response, u)
     JT = compile(adjoint, law.vjp_operator(), response_vjp, u, z)
@@ -152,8 +160,11 @@ def test_public_jvp_vjp_pairing_for_automatically_derived_actions():
     seed = np.array([0.0, 1.0, 3.0, 0.0])
     push = pairing(forward, z, law, law.jvp_operator(), u, h, z)
     pull = pairing(reverse, h, law.vjp_operator(), u, h, z)
-    lhs = push(Pointwise(lambda x: A @ x), Pointwise(lambda x, p: A @ p), values, delta, seed)
-    rhs = pull(Pointwise(lambda x, p: (A.T @ p,)), values, delta, seed)
+    response = lambda field: lambda point: A @ field(point)
+    tangent = lambda field, direction: lambda point: A @ direction(point)
+    adjoint = lambda field, seed: (lambda point: A.T @ seed(point),)
+    lhs = push(response, tangent, values, delta, seed)
+    rhs = pull(adjoint, values, delta, seed)
     np.testing.assert_allclose(lhs, rhs, atol=1e-6)
 
 
@@ -207,7 +218,9 @@ def test_scalar_objective_vjp_matches_seeded_residual_and_analytic_gradient():
         sampled = apply_quadrature(derivative.expression, *rule)
         kernel = trace(form(sampled, derivative.arguments), law.vjp_operator(), u)
         # J = integral(u²/2), u has nodal values [1, 4]. The gradient is M u.
-        values = kernel(Pointwise(lambda x, bar: (x * bar,)), np.array([1.0, 4.0]))
+        values = kernel(
+            lambda field, seed: (lambda point: field(point) * seed,), np.array([1.0, 4.0])
+        )
         np.testing.assert_allclose(values, [2.0, 3.0], rtol=1e-6)
 
 
@@ -287,7 +300,8 @@ def test_field_jvp_at_constant_point():
     tangent = jvp(external_operator(square, (u,)), u, num(2), h)
     assert tangent.domain == K
     evaluate = trace(tangent, square.jvp_operator(), h, K)
-    assert evaluate(Pointwise(lambda x, dx: 2 * x * dx), np.array([1.0, 5.0]), [0.25]) == 8
+    tangent_impl = lambda x, direction: lambda point: 2 * x * direction(point)
+    assert evaluate(tangent_impl, np.array([1.0, 5.0]), [0.25]) == 8
 
     # A whole-field reduction still returns a domain-independent scalar.
     reduction = operation("test.field_reduction", 1, lambda xs: output_type((), "real", None))

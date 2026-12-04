@@ -13,10 +13,8 @@ from uflx.nodes import (
     PullBack,
 )
 
-from ._geometry_tables import extract_geometry
+from ._geometry_tables import extract_geometry as extract_geometry
 from ._jacobian_products import cancel_jacobian_products
-
-__all__ = ["extract_geometry", "lower"]
 
 
 def lower(f: AbstractExpression) -> AbstractExpression:

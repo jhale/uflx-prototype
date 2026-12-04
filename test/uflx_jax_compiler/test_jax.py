@@ -20,7 +20,7 @@ from uflx.forms import partial as partial_form
 from uflx.geometry import pull_back
 from uflx_extensions.external_operators import external_operator
 from uflx_extensions.quadrature import apply_quadrature
-from uflx_jax_compiler.interpreter import Pointwise, trace
+from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space as field_space
 from ..uflx_basix.cells import reference_simplex
@@ -269,12 +269,12 @@ def test_spatial_derivative_of_a_field_returned_by_a_library():
     )
 
 
-def test_pointwise_jax_binding_is_traced_directly():
+def test_domain_independent_jax_binding_is_traced_directly():
     a = function(field_space("scale", None, scalar_type="real"), "a")
     law = Sine()
     expr = external_operator(law, (a,))
 
-    read = partial(trace(expr, law, a), Pointwise(jnp.sin))
+    read = partial(trace(expr, law, a), jnp.sin)
 
     np.testing.assert_allclose(jax.jit(jax.grad(read))(0.5), math.cos(0.5))
 

@@ -111,7 +111,7 @@ JAX compiler
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. automodule:: uflx_jax_compiler.interpreter
-   :members: trace, basis_tables, Pointwise
+   :members: trace, basis_tables
    :imported-members:
 
 ``uflx_jax_compiler.passes``

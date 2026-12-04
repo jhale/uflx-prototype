@@ -18,7 +18,7 @@ from uflx.forms import function
 from uflx.nodes import EuclideanSpace
 from uflx.tensors import determinant, tensor
 from uflx_extensions.external_operators import AbstractOperation, external_operator, output_type
-from uflx_jax_compiler.interpreter import Pointwise, trace
+from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space as field_space
 from ..uflx_extensions.operations import Energy
@@ -70,7 +70,7 @@ def test_spatial_and_field_derivatives_of_pointwise_external():
     x = coordinate(P)[0]
     u = function(field_space("field", P, scalar_type="real"), "u")
     response = external_operator(Sine(), (u * u,))
-    sine = Pointwise(jnp.sin)
+    sine = lambda field: lambda point: jnp.sin(field(point))
     point = [2]
     assert trace(response, u, Sine(), P)(x, sine, point) == pytest.approx(math.sin(4))
     assert reference_trace(gradient(response, P), u, Sine(), P)(x, sine, point)[0] == pytest.approx(
@@ -85,7 +85,7 @@ def test_second_derivative_of_pointwise_external():
     x = coordinate(P)[0]
     response = external_operator(Sine(), (x * x,))
     hessian = gradient(gradient(response, P), P)
-    sine = Pointwise(jnp.sin)
+    sine = lambda field: lambda point: jnp.sin(field(point))
     for x0 in (0.0, 2.0):
         result = reference_trace(hessian, Sine(), P)(sine, [x0])
         np.testing.assert_allclose(result, [[2 * math.cos(x0**2) - 4 * x0**2 * math.sin(x0**2)]])
@@ -137,7 +137,10 @@ def test_predicate_can_read_an_opaque_value_while_differentiating_a_branch():
     # only uses its value, even when its operand depends on the variable.
     sine = jax.custom_vjp(jnp.sin)
     sine.defvjp(lambda x: (jnp.sin(x), x), lambda x, g: (jnp.cos(x) * g,))
-    assert reference_trace(derivative, Sine(), P)(Pointwise(sine), [-2]) == -12
+    assert (
+        reference_trace(derivative, Sine(), P)(lambda field: lambda point: sine(field(point)), [-2])
+        == -12
+    )
 
 
 def test_comparison_evaluates_the_spatial_derivative_in_its_operand():
