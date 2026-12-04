@@ -196,7 +196,7 @@ def test_pullback_selects_the_cell_of_a_discontinuous_field():
     triangle = basix.CellType.triangle
     T = create_topology(triangle, triangle)
     p0 = basix.create_element(basix.ElementFamily.P, triangle, 0, discontinuous=True)
-    u = function(function_space(T, p0), "u")
+    u = function(function_space(T, p0, p0), "u")
     dofs = jnp.array([2.0, 7.0])
     point = jnp.array([0.0, 0.0])
 

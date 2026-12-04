@@ -42,7 +42,8 @@ junction_topology = create_topology(point)
 
 p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
 p0 = basix.create_element(basix.ElementFamily.P, point, 0)
-X = function_space(branch_topology, p1, shape=(2,))
+branch_elements = (p1,) * len(branch_topology.cell_types)
+X = function_space(branch_topology, *branch_elements, shape=(2,))
 x = function(X, "x")
 branches = create_mesh(x, euclidean_space(2))
 
@@ -54,7 +55,7 @@ ends = tuple(
 )
 junction = side_domain(junction_topology, ends[0])
 
-V = function_space(branches, p1)
+V = function_space(branches, *branch_elements)
 M = function_space(junction, p0)
 u = function(V, "u")
 lam = function(M, "lambda")

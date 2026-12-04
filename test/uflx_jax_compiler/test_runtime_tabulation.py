@@ -182,7 +182,7 @@ def test_tabulations_are_local_to_slot_and_sampling_coordinate():
         basix.create_element(basix.ElementFamily.P, triangle.cell_type, 1, discontinuous=flag)
         for flag in (False, True)
     )
-    space = function_space(topology_, (first, second))
+    space = function_space(topology_, first, second)
     v = function(space, "v")
     load = integral(pull_back(v, topology_[0]) + pull_back(v, topology_[1]), triangle)
     linear = form(load, (v,))
@@ -197,7 +197,7 @@ def test_tabulations_are_local_to_slot_and_sampling_coordinate():
     np.testing.assert_allclose(actual, expected, atol=1e-14)
 
     rt = basix.create_element(basix.ElementFamily.RT, triangle.cell_type, 1)
-    f = function(function_space(topology_, rt)[0], "f")
+    f = function(function_space(topology_, rt, rt)[0], "f")
     mapped = pull_back(f, domain_map(triangle, coordinate(triangle) * num(0.5), triangle))
     total = integral(f + mapped, triangle)
     (operand,) = basis_tables(total)

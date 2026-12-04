@@ -111,8 +111,8 @@ def test_sample_topology_slot_and_unused_argument():
     T = create_topology(basix.CellType.interval, basix.CellType.interval)
     K = T.cell_types[1]
     p1, p2 = (basix.create_element(basix.ElementFamily.P, K.cell_type, d) for d in (1, 2))
-    v = function(function_space(T, (p1, p2)), "v")
-    unused = function(function_space(T, p1)[0], "unused")
+    v = function(function_space(T, p1, p2), "v")
+    unused = function(function_space(T, p1, p1)[0], "unused")
     a = form(integral(pull_back(v, T[1]), K), (unused, v))
     pts = np.array([[0.2], [0.6]])
     samples, tables = evaluate_integrand(a, pts, index("q"))

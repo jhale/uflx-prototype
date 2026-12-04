@@ -112,12 +112,12 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     minus_type = minus_geometry.cell_type
 
     topology = create_topology(plus_type, minus_type)
-    X = function_space(topology, (plus_geometry, minus_geometry), shape=(2,))
+    X = function_space(topology, plus_geometry, minus_geometry, shape=(2,))
 
     x = function(X, "x")
     mesh = create_mesh(x, plane)
 
-    V = function_space(mesh, (plus_field, minus_field))
+    V = function_space(mesh, plus_field, minus_field)
 
     u = function(V, "u")
     v = function(V, "v")

@@ -61,7 +61,7 @@ def test_sample_once_and_reduce_with_independent_weights():
 def test_affine_jacobian_from_vertices_and_explicit_derivative_rows():
     triangle = basix.CellType.triangle
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-    x = function(function_space(create_topology(triangle, triangle), p1, shape=(3,)), "x")
+    x = function(function_space(create_topology(triangle, triangle), p1, p1, shape=(3,)), "x")
     mesh = create_mesh(x, euclidean_space(3))
     points, _ = basix.make_quadrature(triangle, 2)
     sample = evaluate_at_points(jacobian(mesh[1]), table(points), index("q"))

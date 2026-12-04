@@ -21,15 +21,18 @@ P, RT = basix.ElementFamily.P, basix.ElementFamily.RT
 K, I = cell(basix.CellType.triangle), cell(basix.CellType.interval)
 T = grouped_topology((K,), (((0, 1, 2), (0, 2, 3)),), ())
 BOUNDARY = grouped_topology((I,), (((0, 1), (1, 2), (2, 3), (0, 3)),), ((("inside", T, 0),),))
-X = function_space(T, basix.create_element(P, K.cell_type, 1))
+p1 = basix.create_element(P, K.cell_type, 1)
+X = function_space(T, p1, p1)
 x0, x1 = function(X, "x0"), function(X, "x1")
 v0, v1 = function(X, "v0"), function(X, "v1")
 D = create_mesh(tensor((x0, x1)), EuclideanSpace(2))
 
 
 def functionals():
-    u = push_forward(function(function_space(T, basix.create_element(P, K.cell_type, 2)), "u"), D)
-    w = push_forward(function(function_space(T, basix.create_element(RT, K.cell_type, 1)), "w"), D)
+    p2 = basix.create_element(P, K.cell_type, 2)
+    rt = basix.create_element(RT, K.cell_type, 1)
+    u = push_forward(function(function_space(T, p2, p2), "u"), D)
+    w = push_forward(function(function_space(T, rt, rt), "w"), D)
     g, y = gradient(u, D), coordinate(D)
     return {
         "area": integral(num(1), D),

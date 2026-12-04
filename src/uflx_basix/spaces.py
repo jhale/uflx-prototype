@@ -155,8 +155,7 @@ class BasixSpace(AbstractFunctionSpace):
 @overload
 def function_space(
     domain: AbstractTopology,
-    element: FiniteElement | tuple[FiniteElement, ...],
-    *,
+    *elements: FiniteElement,
     shape: tuple[int, ...] = (),
     scalar_type=ScalarType.real,
 ) -> BasixSpace: ...
@@ -165,8 +164,7 @@ def function_space(
 @overload
 def function_space(
     domain: Mesh,
-    element: FiniteElement | tuple[FiniteElement, ...],
-    *,
+    *elements: FiniteElement,
     shape: tuple[int, ...] = (),
     scalar_type=ScalarType.real,
 ) -> MappedSpace: ...
@@ -174,14 +172,13 @@ def function_space(
 
 def function_space(
     domain: AbstractTopology | Mesh,
-    element: FiniteElement | tuple[FiniteElement, ...],
-    *,
+    *elements: FiniteElement,
     shape: tuple[int, ...] = (),
     scalar_type=ScalarType.real,
 ) -> BasixSpace | MappedSpace:
     """Declare a space on a topology or a physical mesh.
 
-    A single element applies to every topology slot, or supply one per slot.
+    Supply exactly one element per topology slot, in slot order.
     Unpack a topology space to get its reference spaces in slot order, for
     example ``(V,) = function_space(T, element)`` on a one-slot topology.
     Use ``V[i]`` on a topology space to select a specific slot.
@@ -192,10 +189,7 @@ def function_space(
     support = domain.topology if isinstance(domain, Mesh) else domain
     if not isinstance(support, AbstractTopology):
         raise TypeError("expected a topology or mesh; use V[i] or V.on_cell(mesh[i]) for a cell")
-    if isinstance(element, tuple):
-        data = tuple(element_data(e) for e in element)
-    else:
-        data = (element_data(element),) * len(support.cell_types)
+    data = tuple(element_data(element) for element in elements)
     reference = BasixSpace(support, data, scalar_type, tuple(shape))
     if isinstance(domain, Mesh):
         if any(e.interpolation_nderivs for e in reference.elements):

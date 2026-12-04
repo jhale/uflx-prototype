@@ -91,11 +91,13 @@ def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
     T = create_topology(basix.CellType.interval, basix.CellType.interval)
     K = T.cell_types[0]
     P1, P2 = (basix.create_element(basix.ElementFamily.P, K.cell_type, p) for p in (1, 2))
-    x = function(function_space(T, P1, shape=(1,)), "x")
+    x = function(function_space(T, P1, P1, shape=(1,)), "x")
     mesh = Mesh(x, EuclideanSpace(1))
     X = coordinate(mesh.ambient_domain)[0]
-    V = function_space(T, (P1, P2))
-    mapped = function_space(mesh, (P1, P2))
+    V = function_space(T, P1, P2)
+    mapped = function_space(mesh, P1, P2)
+    with pytest.raises(ValueError, match="per cell slot"):
+        function_space(mesh, P1)
     with pytest.raises(ValueError, match="multi-slot mesh"):
         interpolate(X * X, mapped)
     field = coordinate(mesh)[0] ** num(2)
@@ -130,11 +132,11 @@ def test_cell_bound_rotation_supplies_the_piece_on_a_two_triangle_mesh():
     P1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
     P2 = basix.create_element(basix.ElementFamily.P, cell_type, 2)
     N1E = basix.create_element(basix.ElementFamily.N1E, cell_type, 1)
-    x = function(function_space(T, P1, shape=(2,)), "x")
+    x = function(function_space(T, P1, P1, shape=(2,)), "x")
     mesh = Mesh(x, EuclideanSpace(2))
     cell = mesh[1]
-    theta = function(function_space(T, P2, shape=(2,)).on_cell(cell), "theta")
-    V = function_space(T, N1E)
+    theta = function(function_space(T, P2, P2, shape=(2,)).on_cell(cell), "theta")
+    V = function_space(T, N1E, N1E)
     result = interpolate(theta, V[1])
     assert result.domain is cell.reference_cell
     with pytest.raises(ValueError, match="different cells"):
@@ -154,9 +156,9 @@ def test_interpolation_only_samples_the_selected_cell():
     T = create_topology(basix.CellType.interval, basix.CellType.interval)
     K = T.cell_types[0]
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    x = function(function_space(T, P1, shape=(1,)), "x")
+    x = function(function_space(T, P1, P1, shape=(1,)), "x")
     mesh = Mesh(x, EuclideanSpace(1))
-    V = function_space(T, P1)
+    V = function_space(T, P1, P1)
     X = coordinate(mesh.ambient_domain)[0]
     coords = np.array([[1.0], [2.0], [-2.0], [-1.0]])
 

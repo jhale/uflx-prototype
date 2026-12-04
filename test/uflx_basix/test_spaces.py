@@ -64,18 +64,19 @@ def test_native_elements_follow_topology_slots():
         basix.ElementFamily.P, basix.CellType.quadrilateral, 2, basix.LagrangeVariant.equispaced
     )
     T = create_topology(tri.cell_type, quad.cell_type)
-    V = function_space(T, (tri, quad))
+    V = function_space(T, tri, quad)
     assert V.elements == (tri, quad)
     assert V.element(1).dof_ordering == quad.dof_ordering
     assert V.cell_dofs == (tuple(range(tri.dim)), tuple(range(tri.dim, tri.dim + quad.dim)))
     with pytest.raises(ValueError, match="cell type"):
-        function_space(T, (quad, tri))
+        function_space(T, quad, tri)
     with pytest.raises(ValueError, match="per cell slot"):
-        function_space(T, (tri,))
+        function_space(T, tri)
     with pytest.raises(ValueError, match="common value shape and map type"):
         function_space(
             T,
-            (basix.create_element(basix.ElementFamily.RT, tri.cell_type, 1), quad),
+            basix.create_element(basix.ElementFamily.RT, tri.cell_type, 1),
+            quad,
         )
 
 
@@ -84,7 +85,7 @@ def test_indexing_a_topology_space_selects_a_reference_space_with_local_dofs():
     T = create_topology(interval, interval)
     single_cell = create_topology(interval)
     p1, p2 = (basix.create_element(basix.ElementFamily.P, interval, degree) for degree in (1, 2))
-    V = function_space(T, (p1, p2), shape=(2,), scalar_type="complex")
+    V = function_space(T, p1, p2, shape=(2,), scalar_type="complex")
     V_0, V_1 = V
 
     for slot, (local, element) in enumerate(zip((V_0, V_1), (p1, p2), strict=True)):
@@ -94,6 +95,10 @@ def test_indexing_a_topology_space_selects_a_reference_space_with_local_dofs():
 
     with pytest.raises(ValueError, match="too many values to unpack"):
         (_,) = V
+    with pytest.raises(ValueError, match="per cell slot"):
+        function_space(T, p1)
+    with pytest.raises(ValueError, match="per cell slot"):
+        function_space(T, p1, p1, p1)
     with pytest.raises(IndexError, match="slot"):
         V[2]
     with pytest.raises(IndexError, match="slot"):
