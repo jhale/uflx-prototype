@@ -18,6 +18,4 @@ def reference_trace(expression: AbstractExpression, *inputs):
     Inputs and form slots follow the same convention as trace.
     """
     check_inputs(expression, inputs)
-    kernel = build_kernel(expression, inputs, reference=_autodiff)
-    kernel.inputs = inputs
-    return kernel
+    return build_kernel(expression, inputs, reference=_autodiff)

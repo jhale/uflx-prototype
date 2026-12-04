@@ -184,5 +184,4 @@ def gradient_tensor_kernel(expression, inputs, *, trace_integrand):
         values = jax.vmap(point)(jnp.asarray(points), jnp.asarray(rows))
         return jnp.tensordot(weights, values, axes=1)
 
-    kernel.inputs = inputs
     return kernel

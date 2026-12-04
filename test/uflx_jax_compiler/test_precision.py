@@ -80,7 +80,6 @@ def test_quadrature_with_converted_operands():
     kernel = trace(f, a, f)
     x = np.float32(1 + 2**-13)
     rule = np.array([[0.5]]), np.array([1.0])
-    assert kernel.inputs == (a, f)
     assert jax.jit(kernel)(x, rule) == np.float64(x) ** 2
 
 

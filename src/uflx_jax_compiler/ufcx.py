@@ -14,13 +14,16 @@ from .emitc import generate_c
 from .interpreter import trace
 
 
-def with_ufcx_cell_inputs(kernel, *, dtype):
-    """Adapt a cell kernel to UFCx coordinate_dofs, coefficients (w), and constants (c)."""
+def with_ufcx_cell_inputs(kernel, inputs, *, dtype):
+    """Return a packed cell callable and its input specs in coordinate_dofs, w, c order.
+
+    The symbolic inputs follow the order declared when tracing the cell kernel.
+    """
     dtype = np.dtype(dtype)
     if dtype not in (np.float32, np.float64):
         raise ValueError("UFCx cell dtype must be float32 or float64")
 
-    coordinates, *operands = kernel.inputs
+    coordinates, *operands = inputs
     space = basix_space(coordinates.space)
     if space is None or len(space.cell_dofs) != 1:
         raise ValueError("expected a single-cell coordinate field")
@@ -30,7 +33,7 @@ def with_ufcx_cell_inputs(kernel, *, dtype):
         raise ValueError("UFCx coordinate_dofs have three components per coordinate DOF")
     num_coordinate_dofs = space.num_dofs // gdim
 
-    if any(op.scalar_type != "real" for op in kernel.inputs):
+    if any(op.scalar_type != "real" for op in inputs):
         raise ValueError("expected real operands for the UFCx cell integral")
 
     sizes = {"coordinate_dofs": 3 * num_coordinate_dofs, "w": 0, "c": 0}
@@ -68,8 +71,8 @@ def with_ufcx_cell_inputs(kernel, *, dtype):
             raise TypeError("expected a real floating-point cell tensor")
         return result.astype(dtype)
 
-    evaluate_from_buffers.input_specs = tuple(ShapeDtypeStruct((n,), dtype) for n in sizes.values())
-    return evaluate_from_buffers
+    input_specs = tuple(ShapeDtypeStruct((n,), dtype) for n in sizes.values())
+    return evaluate_from_buffers, input_specs
 
 
 def compile_ufcx_cell(expression, *inputs, dtype, name="tabulate_tensor"):
@@ -79,8 +82,10 @@ def compile_ufcx_cell(expression, *inputs, dtype, name="tabulate_tensor"):
         if np.dtype(dtype) == np.float64
         else None
     )
-    packed = with_ufcx_cell_inputs(kernel or trace(expression, *inputs), dtype=dtype)
-    exported = export.export(jax.jit(packed))(*packed.input_specs)
+    packed, input_specs = with_ufcx_cell_inputs(
+        kernel or trace(expression, *inputs), inputs, dtype=dtype
+    )
+    exported = export.export(jax.jit(packed))(*input_specs)
     return emit_ufcx_tabulate_tensor(exported, name)
 
 

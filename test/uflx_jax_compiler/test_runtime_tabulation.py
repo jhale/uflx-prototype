@@ -77,7 +77,6 @@ def test_mass_matrix_and_action_use_native_arrays(monkeypatch):
 
     monkeypatch.setattr(type(p2), "tabulate", unexpected)
     compiled = trace(matrix, mass, table)
-    assert compiled.inputs == (mass, table)
     np.testing.assert_allclose(jax.jit(compiled)((points, weights), values), expected)
     coeffs = np.array([2.0, -1.0, 3.0])
     kernel = trace(action, trial, mass, table)

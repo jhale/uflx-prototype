@@ -15,6 +15,4 @@ from ._specializations.reference_tensor import reference_tensor_kernel
 def trace(expression: AbstractExpression, *inputs):
     """Return a JAX-traceable function for an expression or form."""
     ordinary = ordinary_kernel_builder(expression, inputs)
-    kernel = reference_tensor_kernel(expression, inputs, ordinary) or ordinary(expression, inputs)
-    kernel.inputs = inputs
-    return kernel
+    return reference_tensor_kernel(expression, inputs, ordinary) or ordinary(expression, inputs)

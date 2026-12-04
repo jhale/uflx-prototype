@@ -39,9 +39,12 @@ def test_ufcx_cell_coefficients_and_constants(dtype):
     xyz = np.array([[0, 0, 12], [2, 0, 24], [0, 1, 36]], dtype=dtype)
     dofs = np.array([1, 2, 6, 1, 3, 2, 4, 3, 5], dtype=dtype)
     constants = np.concatenate((np.array([2, 5, -1], dtype=dtype), weights.astype(dtype)))
-    evaluate = trace(expression, coordinates, u, scale, v, shift, weight_input)
-    weighted_load = jax.jit(with_ufcx_cell_inputs(evaluate, dtype=dtype))
+    operands = (coordinates, u, scale, v, shift, weight_input)
+    evaluate = trace(expression, *operands)
+    packed, specs = with_ufcx_cell_inputs(evaluate, operands, dtype=dtype)
+    weighted_load = jax.jit(packed)
     inputs = (xyz.ravel(), dofs, constants)
+    assert specs == tuple(jax.ShapeDtypeStruct(array.shape, dtype) for array in inputs)
     value = weighted_load(*inputs)
     assert value.dtype == dtype
     # Unit area; means of the linear fields are 3 and (2, 4).
