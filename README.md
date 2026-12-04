@@ -125,6 +125,8 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   P1 field at fixed points, and then at points supplied at runtime.
 - [Runtime quadrature](examples/runtime_quadrature.py) builds a P2 Poisson
   stiffness kernel that can accept runtime quadrature and basis evaluations.
+- [Mixed-precision Poisson](examples/poisson_bfloat16.py) assembles a P2
+  stiffness matrix on a triangle using BF16 storage and FP32 accumulation.
 - [Precomputed geometry](examples/precomputed_geometry.py) extracts symbolic
   geometry terms from the Poisson integral, evaluates them at quadrature points
   and separately assembles a curved triangle's stiffness matrix in one
