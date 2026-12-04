@@ -11,7 +11,6 @@ import jax.numpy as jnp
 from uflx.nodes import AbstractCoordinateDomain, Product
 
 from . import tensors
-from .context import PointTabulation
 from .finite_elements.tables import quadrature_tables
 
 
@@ -33,9 +32,7 @@ def quadrature_sum(result, cell, rule, integrand, product, site, bindings, value
     )
 
     def sample(point, *rows):
-        at_point = (
-            {cell: PointTabulation(point, dict(zip(tables, rows, strict=True)))} if tables else None
-        )
+        at_point = {cell: dict(zip(tables, rows, strict=True))} if tables else None
         at = site.at({cell: point}, tabulations=at_point)
         if factorized:
             return value(product.first, at=at), value(product.second, at=at)
@@ -55,26 +52,11 @@ def quadrature_sum(result, cell, rule, integrand, product, site, bindings, value
 
 def integrate(integral, bindings, fn, site, value):
     domain = integral.integration_domain
-
-    def on_reference_cell(cell, integrand):
-        rule = bindings.get((integral, cell), bindings.get(integral))
-        if rule is None:
-            if cell.dimension:
-                raise ValueError("supply an explicit quadrature rule for each integral", integral)
-            return integrand(site.at({cell: jnp.empty((0,))}))
-        return quadrature_sum(
-            integral,
-            cell,
-            rule,
-            integrand,
-            integral.expression if cell == domain else None,
-            site,
-            bindings,
-            value,
-        )
-
-    if isinstance(domain, AbstractCoordinateDomain):
-        return on_reference_cell(domain, fn)
-
-    reference = site.require_reference("Physical mesh integration")
-    return reference.integrate_mesh(domain, fn, site, value, on_reference_cell)
+    if not isinstance(domain, AbstractCoordinateDomain):
+        raise ValueError("Physical mesh integration requires lowering before tracing")
+    rule = bindings.get((integral, domain), bindings.get(integral))
+    if rule is None:
+        if domain.dimension:
+            raise ValueError("supply an explicit quadrature rule for each integral", integral)
+        return fn(site.at({domain: jnp.empty((0,))}))
+    return quadrature_sum(integral, domain, rule, fn, integral.expression, site, bindings, value)

@@ -7,16 +7,17 @@
 import numpy as np
 
 from uflx.geometry import domain_map
+from uflx.passes import lower
+from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.inclusions import affine_map, centroid, reference_normal
 from ..uflx_basix.cells import reference_simplex
 from ..uflx_basix.test_cells import table
-from .reference import reference_trace
 
 
 def value(e, P=None, X=()):
     points = {P: X} if P is not None else {}
-    return np.real(reference_trace(e, *points)(*points.values()))
+    return np.real(trace(lower(e), *points)(*points.values()))
 
 
 def test_the_hypotenuse_of_the_unit_triangle():

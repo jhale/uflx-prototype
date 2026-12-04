@@ -42,6 +42,7 @@ from uflx.nodes import (
     LessThan,
     Logarithm,
     MappedSpace,
+    Mesh,
     Power,
     Product,
     PullBack,
@@ -304,19 +305,16 @@ def _evaluate(node, bindings, site, arguments, memo):
                 return pointwise()
             return evaluate_external(node, bindings, site, scoped_value, memo)
         case DirectionalDerivative():
-            reference = site.require_reference("DirectionalDerivative")
-            if order:
-                return pointwise()
-            return reference.directional(node, arguments, scoped_value)
+            raise ValueError("DirectionalDerivative requires lowering before tracing")
         case Coordinate(domain):
             return jnp.asarray(site.points[domain])
-        case Gradient(x, domain):
+        case Gradient(_, Mesh()):
+            raise ValueError("Physical mesh gradients require lowering before tracing")
+        case Gradient(_, domain):
             point = jnp.asarray(site.points[domain])
             if not point.size:
                 return jnp.empty(tensors.shape(node, bindings), dtype=tensors.dtype(node))
-            if site.reference is None:
-                return fields.tabulated_gradient(node, bindings, site, scoped_value)
-            return site.reference.gradient(x, domain, arguments, site, scoped_value, point)
+            return fields.tabulated_gradient(node, bindings, site, scoped_value)
         case Divergence(x, domain):
             return jnp.trace(value(Gradient(x, domain), arguments), axis1=-2, axis2=-1)
         case Curl(x, domain):
@@ -338,14 +336,10 @@ def _evaluate(node, bindings, site, arguments, memo):
                 return pointwise(batch=not needs_eager_samples(node, bindings))
             at = pullbacks.pullback_site(mapping, bindings, site, scoped_value)
             return scoped_value(x, arguments, at=at)
-        case PushForward(x, mesh, law):
-            reference = site.require_reference("PushForward")
-            return reference.push_forward(field(x), mesh, law, site, scoped_value)
-        case Conormal(side, conormals):
-            reference = site.require_reference("Conormal")
-            return reference.conormal(side, conormals, site, scoped_value)
+        case PushForward() | Conormal():
+            raise ValueError(f"{type(node).__name__} requires lowering before tracing")
         case _ if is_basix_basis(node):
             return fields.basis_value(node, site)
         case AbstractExpression(is_terminal=True, domain=None, argument_spaces=(), free_indices=()):
             return jnp.asarray(lookup(bindings, node))
-    raise TypeError(f"the reference interpreter has no evaluation rule for {type(node).__name__}")
+    raise TypeError(f"the interpreter has no evaluation rule for {type(node).__name__}")

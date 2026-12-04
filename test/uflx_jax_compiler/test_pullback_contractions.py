@@ -5,21 +5,22 @@
 # SPDX-License-Identifier:    MIT
 """Shared transformation laws preserve canonical cell geometry and gradient values."""
 
-import jax.numpy as jnp
 import numpy as np
 import pytest
 
 from uflx._src.nodes import Gradient, TransformationLaw
-from uflx._src.passes.lowering import lower_spatial
 from uflx._src.rules.coordinates import transformed
+from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient
 from uflx.forms import function
 from uflx.geometry import cell_map, pull_back
 from uflx.passes import expand_pull_backs
+from uflx.tensors import tensor
+from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space
 from ..uflx_basix.test_pullback_contractions import geometry
-from .reference import reference_trace
+from .quadrature import lower_with_bindings
 
 
 @pytest.mark.parametrize("vector", [False, True])
@@ -41,9 +42,10 @@ def test_gradient_pullback_uses_covariant_law_for_scalar_and_vector_fields(vecto
     assert actual.domain is original.domain
     # Straight curve (t, 2t) in R^2: the tangent projection of (1,0) is (1,2)/5.
     # Component two, for a vector field, has ambient gradient (0,1).
-    env = {x: lambda p: jnp.array([p[0], 2 * p[0]])}
+    t = coordinate(C.reference_cell)[0]
+    env = {x: {0: tensor((t, num(2) * t))}}
     env[u] = coordinate(D) if vector else coordinate(D)[0]
-    out = lower_spatial(actual)
-    value = reference_trace(out, *env, C.reference_cell)(*env.values(), [0.3])
+    out = lower_with_bindings(actual, env)
+    value = trace(out, C.reference_cell)([0.3])
     desired = np.array([[1, 2], [2, 4]]) / 5 if vector else np.array([1, 2]) / 5
     np.testing.assert_allclose(value, desired, atol=1e-6)

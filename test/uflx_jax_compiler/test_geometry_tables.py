@@ -32,8 +32,6 @@ from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 from uflx_jax_compiler.interpreter import basis_tables, trace
 from uflx_jax_compiler.passes import extract_geometry
 
-from .reference import reference_trace
-
 
 def test_sample_once_and_reduce_with_independent_weights():
     triangle = cell(basix.CellType.triangle)
@@ -122,7 +120,7 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
         original = apply_quadrature(reference, points, weights)
         with pytest.raises(TypeError, match="Integral"):
             extract_geometry(original, mesh[0])
-        direct = jax.jit(reference_trace(form(original, (v, u)), x, k, points, weights))
+        direct = jax.jit(trace(form(original, (v, u)), x, k, points, weights))
         inputs = {
             f: runtime_array(f.label, (n, *f.value_shape), dtype=np.float64) for f in geometry
         }
@@ -168,9 +166,9 @@ def test_mixed_gradient_keeps_its_geometry_and_other_fields():
     np.testing.assert_allclose(values, 1 + 2 * points[:, 0])
     body = substitute_values(residual.expression, {operand: table(values)[q]})
     weighted = weighted_sum(evaluate_at_points(body, points, q), weights, q)
-    actual = reference_trace(weighted, u, x)(s**2, coords)
-    direct = apply_quadrature(original, points, weights)
-    np.testing.assert_allclose(actual, reference_trace(direct, u, x)(s**2, coords))
+    actual = trace(lower(weighted), u, x)(s**2, coords)
+    direct = apply_quadrature(lower(original), points, weights)
+    np.testing.assert_allclose(actual, trace(direct, u, x)(s**2, coords))
 
 
 def test_pointwise_table_binding_preserves_conditional_evaluation():

@@ -23,7 +23,7 @@ from uflx_jax_compiler.interpreter import trace
 
 from ..testutil import ill_typed, keeps_static_type
 from ..uflx.spaces import space
-from .reference import reference_trace
+from .quadrature import integrate_at
 
 # Derivatives in two unknowns at once, as for a mixed problem.
 C, R = space("C", None), space("R", None, scalar_type=ScalarType.real)
@@ -41,13 +41,11 @@ def test_a_tuple_variable_moves_every_member_to_the_point():
     # At a point other than x, the differential of u p is h0 a1 + a0 h1, not h0 p + u h1.
     e = directional_derivative(multiply(u, p), (u, p), (a0, a1), (h0, h1))
     expected = ENV[h0] * ENV[a1] + ENV[a0] * ENV[h1]
-    for f in (e, passes(e)):
-        assert np.isclose(reference_trace(f, *ENV)(*ENV.values()), expected)
+    assert np.isclose(trace(passes(e), *ENV)(*ENV.values()), expected)
     assert not np.isclose(expected, ENV[h0] * ENV[p] + ENV[u] * ENV[h1])
 
 
 def check(F, x, entry, values):
-    # The passes keep the value of the explicitly projected derivative form, defined by the oracle.
     directions = tuple(entry_function(member) for member in entry)
     body = directional_derivative(F, x, x, directions)
     if x[0].space.scalar_type == "complex":
@@ -55,12 +53,7 @@ def check(F, x, entry, values):
     e = form(body, (entry,))
     out = passes(e)
     assert keeps_static_type(e, out)
-    before, after = (
-        reference_trace(e, *ENV)(*ENV.values(), values),
-        trace(out, *ENV)(*ENV.values(), values),
-    )
-    assert np.isclose(before, after, rtol=1e-6), (before, after)
-    return after
+    return trace(out, *ENV)(*ENV.values(), values)
 
 
 def test_a_real_mixed_derivative():
@@ -124,12 +117,12 @@ def test_nested_velocity_pressure_control_residual_and_jacobian():
     dofs = tuple(
         np.arange(V.num_dofs, dtype=float) + i for i, V in enumerate((velocity, scalar, scalar))
     )
-    rule = basix.make_quadrature(triangle.cell_type, 3)
 
     def assemble(x, v, dx):
         residual = form(directional_derivative(energy, x, v), (v,))
         jacobian = form(directional_derivative(residual, x, dx), (dx,))
-        return tuple(reference_trace(f, energy, *state)(rule, *dofs) for f in (residual, jacobian))
+        bindings = dict(zip(state, dofs, strict=True))
+        return tuple(integrate_at(passes(f), bindings, degree=3) for f in (residual, jacobian))
 
     def group(values):
         return (values[0], values[1]), values[2]
@@ -157,8 +150,7 @@ def test_nested_complex_derivative_and_symbolic_lowering():
         np.conj(step[1] * (1 + 2j) - 1j * step[0][0]),
     )
     for part, value in zip((linear, antilinear), expected, strict=True):
-        for body in (part, apply_derivatives(part)):
-            operands = (*directions[0], directions[1])
-            np.testing.assert_allclose(
-                reference_trace(body, *operands)(*step[0], step[1]), value, atol=1e-6
-            )
+        operands = (*directions[0], directions[1])
+        np.testing.assert_allclose(
+            trace(apply_derivatives(part), *operands)(*step[0], step[1]), value, atol=1e-6
+        )

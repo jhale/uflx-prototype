@@ -12,29 +12,36 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
+from uflx.algorithms import substitute_values
 from uflx.arithmetic import conditional, conjugate, less_than, num
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import function
+from uflx.geometry import create_mesh, pull_back
 from uflx.nodes import EuclideanSpace
+from uflx.passes import apply_derivatives, lower
 from uflx.tensors import determinant, tensor
-from uflx_extensions.external_operators import AbstractOperation, external_operator, output_type
+from uflx_extensions.external_operators import (
+    AbstractOperation,
+    apply_external_derivatives,
+    external_operator,
+    output_type,
+)
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space as field_space
 from ..uflx_extensions.operations import Energy
-from .reference import reference_trace
 
 
 def test_derivatives_at_scales_where_perturbations_round_away():
     P = EuclideanSpace(1)
     x = coordinate(P)[0]
-    assert reference_trace(gradient(x, P), P)([1e24])[0] == 1
+    assert trace(lower(gradient(x, P)), P)([1e24])[0] == 1
     u = function(field_space("scalar", None, scalar_type="real"), "u")
     d = directional_derivative(u * u, u, num(1e24), num(2))
-    assert reference_trace(d)() == 4e24
+    assert trace(lower(d))() == 4e24
     for exponent in (num(0), num(0.0), num(1)):
         derivative = directional_derivative(u**exponent, u, num(0), num(1))
-        assert reference_trace(derivative)() == exponent.value
+        assert trace(lower(derivative))() == exponent.value
 
 
 def test_nested_spatial_and_directional_seeds():
@@ -44,21 +51,22 @@ def test_nested_spatial_and_directional_seeds():
     cubic = x ** num(3)
     d = directional_derivative(u * u, u, u, x)
     for expr in (gradient(d, P), directional_derivative(gradient(u * u, P), u, u, x)):
-        np.testing.assert_allclose(reference_trace(expr, u, P)(cubic, [2]), [64])
-    hessian = gradient(gradient(u, P), P)
-    np.testing.assert_allclose(reference_trace(hessian, u, P)(cubic, [2]), [[12]])
+        substituted = substitute_values(apply_derivatives(expr), {u: cubic})
+        np.testing.assert_allclose(trace(lower(substituted), P)([2]), [64])
+    hessian = gradient(gradient(cubic, P), P)
+    np.testing.assert_allclose(trace(lower(hessian), P)([2]), [[12]])
 
 
 def test_real_linear_complex_variation_and_determinant_at_singular_matrix():
     u = function(field_space("complex", None), "u")
     d = directional_derivative(conjugate(u) * u, u, num(1 + 2j), num(3 + 4j))
-    assert reference_trace(d)() == 22
+    assert trace(lower(d))() == 22
     A = tensor((tensor((u, num(0))), tensor((num(0), num(3)))))
-    assert reference_trace(directional_derivative(determinant(A), u, num(0), num(2)))() == 6
+    assert trace(lower(directional_derivative(determinant(A), u, num(0), num(2))))() == 6
 
 
 class Sine(AbstractOperation):
-    identifier = "test.oracle.Sine"
+    identifier = "test.Sine"
     value_fields = index_fields = labels = binding_fields = scope = ()
 
     def output_type(self, operands):
@@ -71,23 +79,25 @@ def test_spatial_and_field_derivatives_of_pointwise_external():
     u = function(field_space("field", P, scalar_type="real"), "u")
     response = external_operator(Sine(), (u * u,))
     sine = lambda field: lambda point: jnp.sin(field(point))
-    point = [2]
-    assert trace(response, u, Sine(), P)(x, sine, point) == pytest.approx(math.sin(4))
-    assert reference_trace(gradient(response, P), u, Sine(), P)(x, sine, point)[0] == pytest.approx(
-        4 * math.cos(4)
+    point = jnp.array([2.0])
+    evaluate = trace(response, u, Sine(), P)
+    assert evaluate(x, sine, point) == pytest.approx(math.sin(4))
+    assert jax.grad(lambda p: evaluate(x, sine, p))(point)[0] == pytest.approx(4 * math.cos(4))
+    _, tangent = jax.jvp(
+        lambda shift: evaluate(lambda p: p[0] + shift, sine, point), (0.0,), (3.0,)
     )
-    d = directional_derivative(response, u, x, num(3))
-    assert reference_trace(d, u, Sine(), P)(x, sine, point) == pytest.approx(12 * math.cos(4))
+    assert tangent == pytest.approx(12 * math.cos(4))
 
 
 def test_second_derivative_of_pointwise_external():
     P = EuclideanSpace(1)
     x = coordinate(P)[0]
     response = external_operator(Sine(), (x * x,))
-    hessian = gradient(gradient(response, P), P)
     sine = lambda field: lambda point: jnp.sin(field(point))
+    evaluate = trace(response, Sine(), P)
+    hessian = jax.hessian(lambda point: evaluate(sine, point))
     for x0 in (0.0, 2.0):
-        result = reference_trace(hessian, Sine(), P)(sine, [x0])
+        result = hessian(jnp.array([x0]))
         np.testing.assert_allclose(result, [[2 * math.cos(x0**2) - 4 * x0**2 * math.sin(x0**2)]])
 
 
@@ -101,13 +111,17 @@ def test_directional_derivative_of_whole_field_external():
         u: lambda x: x[0] ** 2,
         a: 2,
         Energy(): lambda field, scale: field(point) * scale,
+        Energy().jvp_operator(): lambda field, scale, direction, step: (
+            direction(point) * scale + field(point) * step
+        ),
     }
     d = directional_derivative(expr, (u, a), (u, a), (coordinate(P)[0], num(3)))
-    assert reference_trace(d, *env)(*env.values()) == pytest.approx(0.25 * 2 + 0.25**2 * 3)
-    v = function(a.space, "independent")
-    assert (
-        reference_trace(directional_derivative(expr, v, num(0), num(1)), *env)(*env.values()) == 0
+    assert trace(apply_external_derivatives(d), *env)(*env.values()) == pytest.approx(
+        0.25 * 2 + 0.25**2 * 3
     )
+    v = function(a.space, "independent")
+    zero = apply_external_derivatives(directional_derivative(expr, v, num(0), num(1)))
+    assert trace(zero, *env)(*env.values()) == 0
 
 
 def test_traceable_field_supports_spatial_and_directional_derivatives():
@@ -118,9 +132,10 @@ def test_traceable_field_supports_spatial_and_directional_derivatives():
         return point[0] ** 2
 
     assert trace(u, u, P)(square, [3]) == 9
-    np.testing.assert_allclose(reference_trace(gradient(u, P), u, P)(square, [3]), [6])
+    evaluate = trace(u, u, P)
+    np.testing.assert_allclose(jax.grad(lambda p: evaluate(square, p))(jnp.array([3.0])), [6])
     derivative = directional_derivative(u * u, u, u, num(2))
-    assert reference_trace(derivative, u, P)(square, [3]) == 36
+    assert trace(lower(derivative), u, P)(square, [3]) == 36
 
 
 def test_predicate_can_read_an_opaque_value_while_differentiating_a_branch():
@@ -128,7 +143,7 @@ def test_predicate_can_read_an_opaque_value_while_differentiating_a_branch():
     x = coordinate(P)[0]
     u = function(field_space("predicate", P, scalar_type="real"), "u")
     field = conditional(less_than(u, num(0)), x * x, x)
-    assert reference_trace(gradient(field, P), u, P)(lambda point: float(point[0]), [-2])[0] == -4
+    assert trace(lower(gradient(field, P)), u, P)(lambda point: float(point[0]), [-2])[0] == -4
 
     response = external_operator(Sine(), (u,))
     field = conditional(less_than(response, num(0)), u * u, u)
@@ -138,7 +153,9 @@ def test_predicate_can_read_an_opaque_value_while_differentiating_a_branch():
     sine = jax.custom_vjp(jnp.sin)
     sine.defvjp(lambda x: (jnp.sin(x), x), lambda x, g: (jnp.cos(x) * g,))
     assert (
-        reference_trace(derivative, Sine(), P)(lambda field: lambda point: sine(field(point)), [-2])
+        trace(apply_external_derivatives(derivative), Sine(), P)(
+            lambda field: lambda point: sine(field(point)), [-2]
+        )
         == -12
     )
 
@@ -149,7 +166,7 @@ def test_comparison_evaluates_the_spatial_derivative_in_its_operand():
     slope = gradient(x * x, P)[0]
     field = conditional(less_than(slope, num(0)), x * x, x)
 
-    sample = reference_trace(field, P)
+    sample = trace(lower(field), P)
 
     assert sample(jnp.array([-1.0])) == 1
     values, derivatives = jax.jit(jax.vmap(jax.value_and_grad(sample)))(jnp.array([[-1.0], [2.0]]))
@@ -177,17 +194,19 @@ def test_basix_second_derivatives_come_from_basis_tabulation():
 
 
 def test_second_spatial_derivative_on_a_curved_mesh():
-    from uflx.geometry import create_mesh
+    import basix
 
-    from ..uflx.library import static_topology
-    from ..uflx_basix.cells import reference_simplex
+    from uflx_basix.cells import create_topology
+    from uflx_basix.spaces import function_space
 
-    T = static_topology((reference_simplex(1),), ((0, 1),))
-    t = function(field_space("parameter", T, scalar_type="real"), "t")
-    curve = create_mesh(tensor((t, t * t)), EuclideanSpace(2))
+    T = create_topology(basix.CellType.interval)
+    (K,) = T.cell_types
+    element = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
+    t = element.points[:, 0]
+    coordinates = function(function_space(T, element, shape=(2,)), "x")
+    curve = create_mesh(coordinates, EuclideanSpace(2))
     x = coordinate(curve)[0]
     # grad(x) = (1, 2t) / (1 + 4t**2). Differentiate along the curve at t = 1/2.
-    actual = reference_trace(gradient(gradient(x, curve), curve), t, curve)(
-        lambda p: p[0], [0.5, 0.25]
-    )
+    expression = lower(pull_back(gradient(gradient(x, curve), curve), curve[0]))
+    actual = trace(expression, coordinates, K)(np.column_stack((t, t**2)), [0.5])
     np.testing.assert_allclose(actual, [[-0.5, -0.5], [0, 0]], atol=1e-14)

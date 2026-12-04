@@ -27,7 +27,6 @@ from uflx_jax_compiler._evaluation.finite_elements import tabulation
 from uflx_jax_compiler.interpreter import basis_tables, trace
 
 from ..uflx_extensions.operations import Energy
-from .reference import reference_trace
 
 
 def test_runtime_interpolation_reuses_host_table(monkeypatch):
@@ -104,7 +103,7 @@ def test_curved_poisson_uses_one_table_for_fields_and_geometry():
     s, t = p2.points.T
     vertices = np.column_stack((s, t + 0.4 * s * t))
     points, weights = basix.make_quadrature(triangle, 2)
-    ordinary = reference_trace(matrix, coords, stiffness)
+    ordinary = trace(matrix, coords, stiffness)
     kernel = trace(matrix, coords, stiffness, table)
     compiled = jax.jit(kernel).lower(vertices, (points, weights), p2.tabulate(1, points)).compile()
     for p, w in ((points, weights), (points * 0.8, weights[::-1] * 0.7)):

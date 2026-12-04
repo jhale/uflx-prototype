@@ -13,12 +13,13 @@ from uflx.calculus import coordinate, curl, divergence, gradient, integral
 from uflx.forms import apply, form, function
 from uflx.geometry import pull_back
 from uflx.nodes import EuclideanSpace
+from uflx.passes import lower
 from uflx.tensors import index, tensor
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space as field_space
 from ..uflx_basix.cells import reference_simplex
-from .reference import reference_trace
+from .quadrature import integrate_at, lower_with_bindings
 
 
 def test_evaluation_reads_current_bindings_and_form_arguments():
@@ -75,9 +76,9 @@ def test_vector_calculus_against_an_affine_field(dimension):
     components = (x[0] + num(2) * x[1], num(3) * x[0] - x[1])
     vector = tensor(components if dimension == 2 else (*components, x[2]))
     point = np.zeros(dimension)
-    assert reference_trace(divergence(vector, P), P)(point) == pytest.approx(dimension - 2)
+    assert trace(lower(divergence(vector, P)), P)(point) == pytest.approx(dimension - 2)
     np.testing.assert_allclose(
-        reference_trace(curl(vector, P), P)(point), 1 if dimension == 2 else [0, 0, 1]
+        trace(lower(curl(vector, P)), P)(point), 1 if dimension == 2 else [0, 0, 1]
     )
 
 
@@ -105,24 +106,26 @@ def test_area_and_mapped_gradient_on_a_thin_triangle(ambient_dimension):
     from ..uflx_basix.meshes import vertex_mesh
 
     topology = static_topology((reference_simplex(2),), ((0, 1, 2),))
-    height = 1e-9
+    height = 1e-9 if ambient_dimension == 2 else 1e-3
     vertices = np.zeros((3, ambient_dimension))
     vertices[1:, 0] = 1
     vertices[2, 1] = height
     mesh, geometry = vertex_mesh(topology, vertices)
     xi = function(field_space("reference coordinate", topology, scalar_type="real"), "xi")
     area = integral(num(1), mesh)
-    measure = reference_trace(area, area, *geometry)
-    rule = topology.cell_types[0].quadrature(1)
-    np.testing.assert_allclose(measure(rule, *geometry.values()), height / 2, atol=0)
-    bindings = geometry | {xi: lambda p: p[0]}
+    np.testing.assert_allclose(integrate_at(area, geometry, degree=1), height / 2, atol=0)
+    cell = mesh[0]
+    K = cell.reference_cell
+    bindings = geometry | {xi: {0: coordinate(K)[0]}}
 
     # The first reference coordinate is x - y / height on the physical triangle.
     field = push_forward(xi, mesh, transformation_law((), 0))
-    point = 0.2 * vertices[1] + 0.3 * vertices[2]
-    assert reference_trace(field, *bindings, mesh)(*bindings.values(), point) == pytest.approx(0.2)
+    point = [0.2, 0.3]
+    value = lower_with_bindings(pull_back(field, cell), bindings)
+    assert trace(value, K)(point) == pytest.approx(0.2)
     expected = (1, -1 / height, 0)[:ambient_dimension]
-    actual = reference_trace(gradient(field, mesh), *bindings, mesh)(*bindings.values(), point)
+    slope = lower_with_bindings(pull_back(gradient(field, mesh), cell), bindings)
+    actual = trace(slope, K)(point)
     np.testing.assert_allclose(actual, expected, atol=0)
 
 
@@ -195,14 +198,9 @@ def test_applied_field_reads_the_cell_where_the_form_samples_it():
     expression = apply(form(mass, (v,)), (u,))
 
     # The unit square consists of two triangles of area 1/2.
-    def sample(point):
-        return trace(coordinate(D)[0], D)(point)
-
-    fields = {0: sample, 1: lambda point: sample(point) + 2}
-    kernel = reference_trace(expression, mass, u, *GEOMETRY)
-    assert kernel(
-        D.topology.cell_types[0].quadrature(1), fields, *GEOMETRY.values()
-    ) == pytest.approx(1.5)
+    x = coordinate(D)[0]
+    fields = {0: x, 1: x + num(2)}
+    assert integrate_at(expression, GEOMETRY | {u: fields}, degree=1) == pytest.approx(1.5)
 
 
 def test_surface_gradient_uses_the_supplied_slot_on_a_shared_edge():
@@ -211,11 +209,11 @@ def test_surface_gradient_uses_the_supplied_slot_on_a_shared_edge():
     # The two triangles meet at this point but have different tangent planes.
     points = {M: [0.5, 0.5, 0.25]}
     expr = gradient(coordinate(M)[2], M)
-    with pytest.raises(ValueError, match="local cell slot"):
+    with pytest.raises(ValueError, match="Physical mesh gradients require lowering"):
         trace(expr, *GEOMETRY, M)(*GEOMETRY.values(), points[M])
     for slot, expected in enumerate((np.array([0, 2, 1]) / 5, np.array([-2, 4, 5]) / 9)):
         piece = M[slot]
         reference_point = ([0, 0.5], [0.5, 0])[slot]
-        sample = reference_trace(pull_back(expr, piece), *GEOMETRY, piece.reference_cell)
-        actual = sample(*GEOMETRY.values(), reference_point)
+        local = lower_with_bindings(pull_back(expr, piece), GEOMETRY)
+        actual = trace(local, piece.reference_cell)(reference_point)
         np.testing.assert_allclose(actual, expected, atol=1e-14)

@@ -8,22 +8,17 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Protocol
 
-from jax import Array
 from jax.typing import ArrayLike
 
 from uflx.nodes import (
     AbstractDomain,
     AbstractExpression,
-    AbstractReferenceCell,
     AbstractTopology,
-    DirectionalDerivative,
     Function,
     Mesh,
-    SideMap,
-    TransformationLaw,
 )
 from uflx.typing import ArgumentSpaces, ExpressionScalarType
 
@@ -36,27 +31,14 @@ def lookup(bindings, node, label=None):
 
 
 @dataclass(frozen=True, eq=False)
-class PointTabulation:
-    center: object
-    rows: dict
-    derivative_order: int = 0
-
-
-@dataclass(frozen=True, eq=False)
 class Sample:
     """Coordinates and local cell slots supplied for each domain."""
 
     points: dict
     cells: dict
     tabulations: dict = field(default_factory=dict)
-    reference: ReferenceEvaluator | None = None
     shared_jacobians: frozenset[AbstractExpression] = frozenset()
     runtime_table_elements: frozenset = frozenset()
-
-    def require_reference(self, operation: str) -> ReferenceEvaluator:
-        if self.reference is None:
-            raise ValueError(f"{operation} requires lowering before tracing")
-        return self.reference
 
     def at(self, points, *, cells=None, tabulations=None):
         # Moving to a different point invalidates the old quadrature rows for that domain.
@@ -69,17 +51,9 @@ class Sample:
             self.points | points,
             self.cells if cells is None else self.cells | cells,
             tables,
-            self.reference,
             self.shared_jacobians,
             self.runtime_table_elements,
         )
-
-    def differentiating(self, domain, point):
-        table = self.tabulations.get(domain)
-        tables = (
-            {domain: replace(table, derivative_order=table.derivative_order + 1)} if table else None
-        )
-        return self.at({domain: point}, tabulations=tables)
 
     def slot(self, domain):
         if domain in self.cells:
@@ -124,58 +98,6 @@ class ReadValue(Protocol):
         *,
         at: Sample = ...,
         bind: Mapping[Function, BoundExpression] | None = None,
-    ) -> ArrayLike: ...
-
-
-class ReferenceEvaluator(Protocol):
-    """Numerical rules used when tracing expressions before symbolic lowering."""
-
-    def directional(
-        self, node: DirectionalDerivative, arguments: tuple[object, ...], read: ReadValue, /
-    ) -> Array: ...
-
-    def reference_point(
-        self, chart: Callable[[Array], Array], point: Array, dim: int, /
-    ) -> Array: ...
-
-    def gradient(
-        self,
-        x: AbstractExpression,
-        domain: AbstractDomain,
-        arguments: tuple[object, ...],
-        site: Sample,
-        read: ReadValue,
-        point: Array,
-        /,
-    ) -> Array: ...
-
-    def push_forward(
-        self,
-        field: Callable[[Sample], ArrayLike],
-        mesh: Mesh,
-        law: TransformationLaw,
-        site: Sample,
-        read: ReadValue,
-        /,
-    ) -> Array: ...
-
-    def conormal(
-        self,
-        side: SideMap,
-        conormals: tuple[AbstractExpression, ...],
-        site: Sample,
-        read: ReadValue,
-        /,
-    ) -> Array: ...
-
-    def integrate_mesh(
-        self,
-        domain: Mesh,
-        integrand: Callable[[Sample], ArrayLike],
-        site: Sample,
-        read: ReadValue,
-        on_reference_cell: Callable[[AbstractReferenceCell, Callable[[Sample], ArrayLike]], Array],
-        /,
     ) -> ArrayLike: ...
 
 

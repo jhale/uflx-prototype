@@ -9,11 +9,13 @@ import basix
 import numpy as np
 
 import uflx.geometry as geometry
+from uflx.calculus import coordinate
 from uflx.forms import function
 from uflx.geometry import create_mesh
 from uflx.nodes import EuclideanSpace, Mesh
 from uflx_basix.cells import BasixCell, cell, create_topology
 from uflx_basix.spaces import function_space
+from uflx_extensions.literals import table
 
 from ..uflx.spaces import space as field_space
 from .cells import reference_simplex
@@ -46,12 +48,17 @@ def vertex_mesh(T, vertices, *, label="x"):
         # ReferenceSimplex fixtures supply an affine field on each reference cell.
         x = function(field_space("geometry", T, shape, scalar_type="real"), label)
 
-        def chart(row):
+        def chart(cell, row):
             origin = vertices[row[0]]
             edges = vertices[list(row[1:])] - origin
-            return lambda point: origin + point @ edges
+            return table(origin) + table(edges.T) @ coordinate(cell)
 
-        bindings = {x: {j: chart(row) for j, row in enumerate(T.cells)}}
+        bindings = {
+            x: {
+                j: chart(cell, row)
+                for j, (cell, row) in enumerate(zip(T.cell_types, T.cells, strict=True))
+            }
+        }
     return create_mesh(x, EuclideanSpace(shape[0])), bindings
 
 

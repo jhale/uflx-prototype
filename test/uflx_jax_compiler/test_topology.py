@@ -6,12 +6,12 @@
 
 import numpy as np
 
+from uflx.passes import lower
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx_basix.integrals import I as interval
 from ..uflx_basix.integrals import K
 from ..uflx_basix.meshes import grouped_topology, side_data, side_map
-from .reference import reference_trace
 
 
 def test_the_side_data_of_the_diagonal_of_the_example():
@@ -26,6 +26,6 @@ def test_the_side_data_of_the_diagonal_of_the_example():
         for t in (0.0, 0.4, 1.0):
             point = trace(A.parameterisation, interval)(np.array([t]))
             assert np.allclose(np.real(point), inclusion(t))
-        normal = np.real(reference_trace(m, interval)(np.array([0.5])))
+        normal = np.real(trace(lower(m), interval)(np.array([0.5])))
         # Out of K, from the centroid (1/3, 1/3) through the facet.
         assert normal @ (inclusion(0.5) - np.array([1, 1]) / 3) > 0

@@ -5,8 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Finite-element tabulation for the JAX backend."""
 
-from itertools import combinations_with_replacement
-from math import comb, factorial, prod
+from math import comb
 
 import jax
 import jax.numpy as jnp
@@ -23,7 +22,7 @@ from uflx.nodes import (
 )
 
 from ..._basix import basix, basix_space, is_basix_basis, vertex_p1_simplex
-from ..context import BoundExpression, PointTabulation, lookup
+from ..context import BoundExpression, lookup
 from ..tensors import dtype
 
 if basix is not None:
@@ -114,7 +113,7 @@ def tabulated_gradient(gradient, bindings, site, read):
     point = site.points[domain]
     dim = point.shape[0]
     table = site.tabulations.get(domain)
-    rows = table.rows.get(data) if table is not None else None
+    rows = table.get(data) if table is not None else None
     if (
         order == 1
         and isinstance(leaf, Function)
@@ -157,9 +156,7 @@ def tabulated_gradient(gradient, bindings, site, read):
     indices = derivative_rows(dim, order)
 
     def component(row):
-        at = site.at(
-            {domain: point}, tabulations={domain: PointTabulation(point, {data: row[None]})}
-        )
+        at = site.at({domain: point}, tabulations={domain: {data: row[None]}})
         return read(field, at=at)
 
     values = jax.vmap(component)(rows[np.asarray(indices, dtype=np.intp)])
@@ -169,25 +166,10 @@ def tabulated_gradient(gradient, bindings, site, read):
 def _basis_at(space, slot, domain, site):
     point = site.points[domain]
     tabulation = site.tabulations.get(domain)
-    rows = tabulation.rows.get(space.element_data[slot]) if tabulation else None
+    rows = tabulation.get(space.element_data[slot]) if tabulation else None
     if rows is None:
         return tabulate(space.element_data[slot], point)
-    order = tabulation.derivative_order
-    if not order:
-        return rows[0]
-    dim = point.shape[0]
-    if rows.shape[0] < comb(dim + order, order):
-        raise ValueError(f"runtime basis tabulation needs derivatives through order {order}")
-    # Spatial AD evaluates this Taylor polynomial at its center. Each partial is
-    # supplied by the caller, including mixed derivatives in Basix ordering.
-    delta = point - tabulation.center
-    result = rows[0] + jnp.tensordot(delta, rows[1 : dim + 1], axes=1)
-    for degree in range(2, order + 1):
-        for axes in combinations_with_replacement(range(dim), degree):
-            powers = tuple(axes.count(i) for i in range(dim))
-            scale = prod(delta[i] for i in axes) / prod(factorial(n) for n in powers)
-            result = result + scale * rows[basix.index(*powers)]
-    return result
+    return rows[0]
 
 
 def field_value(node, space, bindings, site, value):

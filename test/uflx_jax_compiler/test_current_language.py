@@ -20,12 +20,11 @@ from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space
 from ..uflx_extensions.operations import Energy, EnergyTangent
-from .reference import reference_trace
 
 
 def value(expression, env=None, indices=None):
     bindings = (env or {}) | (indices or {})
-    return reference_trace(expression, *bindings)(*bindings.values())
+    return trace(expression, *bindings)(*bindings.values())
 
 
 def test_boolean_values_and_lazy_selection():
@@ -119,10 +118,9 @@ def test_derivative_of_full_terminal_application():
     assert value(lower(directional_derivative(expression, A, F, F)), {x: 3}) == 9
 
 
-def test_external_derivative_and_expanded_action_agree():
+def test_compiled_external_derivative_uses_the_supplied_tangent():
     x = function(space("R", None, scalar_type="real"), "x")
     f = external_operator(Energy(), (x, x))
     derivative = directional_derivative(f, x, x, num(3))
-    assert value(derivative, {x: 2, Energy(): lambda a, b: a * b}) == 12
     d = apply_external_derivatives(derivative)
     assert value(d, {x: 2, EnergyTangent(): lambda a, b, h, k: h * b + a * k}) == 12

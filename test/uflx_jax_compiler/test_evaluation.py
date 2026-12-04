@@ -47,7 +47,7 @@ def test_scalar_and_rectangular_runtime_index_tables():
     assert read(np.int32(1), cell_dofs) == 40
 
 
-def test_oracle_can_supply_a_whole_field_to_an_external_operator():
+def test_external_operator_can_read_a_whole_field():
     P = EuclideanSpace(1)
     x = coordinate(P)[0]
     f = external_operator(Energy(), (x, power(num(2), num(-1))))

@@ -23,9 +23,8 @@ from uflx_basix.cells import create_topology
 from uflx_basix.interpolation import Interpolate, interpolate
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
+from uflx_jax_compiler.interpreter import trace
 from uflx_jax_compiler.interpreter import trace as jax_trace
-
-from .reference import reference_trace
 
 
 @pytest.mark.parametrize(
@@ -65,13 +64,13 @@ def test_curved_reversed_triangle_matches_basix(family):
     dofs = E.interpolation_matrix @ samples.T.ravel()
     reference = dofs @ E.tabulate(0, point)[0, 0]
     local = lower(interpolant)
-    actual_ref = reference_trace(local, x, u, K)(coords, coeffs.ravel(), point[0])
+    actual_ref = trace(local, x, u, K)(coords, coeffs.ravel(), point[0])
     np.testing.assert_allclose(actual_ref, reference.reshape(V.value_shape), atol=1e-11)
     expected = E.push_forward(reference[None, None, :], *geometry(point)).reshape(V.value_shape)
     physical_interpolant = interpolate(physical_source, function_space(mesh, E))
     assert physical_interpolant.domain is mesh
     value = lower(pull_back(physical_interpolant, mesh[0]))
-    actual = jax.jit(reference_trace(value, x, u, K))(coords, coeffs.ravel(), point[0])
+    actual = jax.jit(trace(value, x, u, K))(coords, coeffs.ravel(), point[0])
     np.testing.assert_allclose(actual, expected, atol=1e-11)
 
 
@@ -178,9 +177,8 @@ def test_cell_bound_rotation_supplies_the_piece_on_a_two_triangle_mesh():
     r, s = P2.points.T
     X = 2 * (r + s)
     nodal_values = np.column_stack((X**2 - s, X))
-    for expr in (result, lower(result)):
-        value = jax.jit(reference_trace(expr, x, theta, cell.reference_cell))
-        np.testing.assert_allclose(value(coords, nodal_values, [0.25, 0.5]), [1.0, 2.5])
+    value = jax.jit(trace(lower(result), x, theta, cell.reference_cell))
+    np.testing.assert_allclose(value(coords, nodal_values, [0.25, 0.5]), [1.0, 2.5])
 
 
 def test_interpolation_only_samples_the_selected_cell():
@@ -198,8 +196,8 @@ def test_interpolation_only_samples_the_selected_cell():
         restriction = interpolate(f, V.on_cell(cell))
         assert restriction.domain is K
         mapped = interpolate(f, function_space(mesh, P1, P1))
-        for expression in (restriction, lower(restriction), lower(pull_back(mapped, cell))):
-            midpoint = jax.jit(reference_trace(expression, x, K))(coords, np.array([0.5]))
+        for expression in (lower(restriction), lower(pull_back(mapped, cell))):
+            midpoint = jax.jit(trace(expression, x, K))(coords, np.array([0.5]))
             np.testing.assert_allclose(midpoint, np.log(2) / 2)
 
 
@@ -289,4 +287,4 @@ def test_blocked_density_dofs_on_a_curved_interval():
     coordinates = 2 - r - r**2
     t = 0.25
     expected = (1 - t) * np.array([2.0, 4.0]) / (1 + 2 * t)
-    np.testing.assert_allclose(reference_trace(result, x, K)(coordinates, [t]), expected)
+    np.testing.assert_allclose(trace(result, x, K)(coordinates, [t]), expected)

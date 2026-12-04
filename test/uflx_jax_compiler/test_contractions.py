@@ -14,13 +14,13 @@ from uflx.calculus import coordinate, gradient
 from uflx.forms import form, function
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import EuclideanSpace, GatheredIndex
+from uflx.passes import lower
 from uflx.tensors import broadcast_to, component_tensor, index, index_sum, tensor
 from uflx_extensions.runtime_arrays import RuntimeExtent, runtime_array
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.library import IndexTable
 from ..uflx.spaces import space
-from .reference import reference_trace
 
 
 def test_contraction_retains_free_axes_in_order_and_differentiates():
@@ -79,7 +79,7 @@ def test_family_of_pullbacks_and_lazy_conditionals():
     x = coordinate(line)[0]
     expr = pull_back(gradient(x * x, line), points)
     values = np.array([-1.0, 2.0, 3.0])
-    np.testing.assert_allclose(reference_trace(expr, a)(values), [[-2.0], [4.0], [6.0]])
+    np.testing.assert_allclose(trace(lower(expr), a)(values), [[-2.0], [4.0], [6.0]])
     missing = runtime_array("unused", (), dtype=np.float64)
     selected = conditional(less_than(a[i], num(10)), a[i], missing)
     np.testing.assert_array_equal(trace(selected, a)(values), [-1.0, 2.0, 3.0])

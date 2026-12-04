@@ -20,10 +20,9 @@ from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler._evaluation.finite_elements import fields
+from uflx_jax_compiler._evaluation.kernel import ordinary_kernel_builder
 from uflx_jax_compiler._specializations import reference_tensor
 from uflx_jax_compiler.interpreter import trace
-
-from .reference import reference_trace
 
 
 def _constant_shapes(kernel, *data):
@@ -64,7 +63,9 @@ def test_affine_reference_matrices(cell_type, symmetric, degree):
     a = lower(integral(gv @ gu if symmetric else gv[0] * gu[1], mesh))
     rule = basix.make_quadrature(cell_type, 2)
     kernel = trace(form(apply_quadrature(a, *rule), (v, u)), x)
-    ordinary = reference_trace(form(a, (v, u)), x, a)
+    reference_form = form(a, (v, u))
+    inputs = (x, a)
+    ordinary = ordinary_kernel_builder(reference_form, inputs)(reference_form, inputs)
 
     coord = p1.points.copy()
     coord[:, 0] += 0.15 * coord[:, 1]

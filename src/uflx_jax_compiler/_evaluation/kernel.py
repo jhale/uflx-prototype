@@ -28,7 +28,7 @@ from uflx.nodes import (
 )
 from uflx_extensions.runtime_arrays import RuntimeArray
 
-from .context import ReferenceEvaluator, Sample
+from .context import Sample
 from .finite_elements.fields import local_basis
 from .finite_elements.tables import BasisTable, basis_tables, fixed_basis_tables
 from .semantics import evaluate
@@ -115,9 +115,7 @@ def ordinary_kernel_builder(expression, inputs):
     return partial(build_kernel, shared_jacobians=_shared_jacobians(expression))
 
 
-def build_kernel(
-    expression, inputs, *, reference: ReferenceEvaluator | None = None, shared_jacobians=frozenset()
-):
+def build_kernel(expression, inputs, *, shared_jacobians=frozenset()):
     """Build the evaluator for an expression with validated inputs."""
     # Runtime extents are structural types. Bind them from array shapes while
     # tracing, so array lengths do not become additional scalar JIT arguments.
@@ -135,7 +133,7 @@ def build_kernel(
         )
     ]
 
-    constants = {} if reference is not None else fixed_basis_tables(expression, inputs)
+    constants = fixed_basis_tables(expression, inputs)
 
     runtime_table_elements = frozenset(
         key._element_data for key in inputs if isinstance(key, BasisTable)
@@ -180,7 +178,6 @@ def build_kernel(
         sample = Sample(
             points,
             {},
-            reference=reference,
             shared_jacobians=shared_jacobians,
             runtime_table_elements=runtime_table_elements,
         )

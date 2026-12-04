@@ -16,7 +16,6 @@ from uflx.tensors import component_tensor, index, index_sum, indexed, tensor
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space
-from .reference import reference_trace
 
 r = tuple(index(f"r{n}") for n in range(3))
 s = tuple(index(f"s{n}") for n in range(3))
@@ -57,11 +56,6 @@ def test_a_directional_derivative_through_index_tuples():
     e = directional_derivative(f, x, x, h)
     out = derivatives.apply_derivatives(e)
     env = {x: 0.7, h: 0.3}
-    assert np.isclose(
-        reference_trace(e, *env)(*env.values()),
-        trace(out, *env)(*env.values()),
-        rtol=1e-6,
-    )
     assert np.isclose(trace(out, *env)(*env.values()), 4 * 0.7**3 * 0.3 * np.sum(T * T))
 
 
@@ -88,4 +82,4 @@ def test_a_gradient_of_a_tensor_built_with_index_tuples():
     out = gradients.apply_gradients(e)
     assert in_core_normal_form(out) and not in_core_normal_form(e)
     rule = K.quadrature(1)
-    assert np.isclose(reference_trace(e, e)(rule), trace(out, out)(rule), rtol=1e-6)
+    assert np.isclose(trace(out, out)(rule), T[1, 2, 0] / 6, rtol=1e-6)
