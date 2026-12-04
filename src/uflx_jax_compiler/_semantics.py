@@ -227,14 +227,17 @@ def _evaluate(node, bindings, site, arguments, memo):
                     return base**node.exponent.value
                 if isinstance(node.exponent, Float) and node.exponent.value == 0:
                     return jnp.ones_like(base)
-            if node.scalar_type == "complex":
-                # The principal argument of a negative real is +pi for either signed zero.
-                # abs at zero preserves the imaginary tangent on the real axis.
-                imag = base.imag
-                base = jax.lax.complex(base.real, jnp.where(imag == 0, jnp.abs(imag), imag))
-            if isinstance(node, Power):
                 return jnp.power(base, exponent)
-            return jnp.sqrt(base) if isinstance(node, SquareRoot) else jnp.log(base)
+            if isinstance(node, Logarithm):
+                return jnp.log(base)
+            if node.scalar_type == "complex":
+                # The UFLx spec follows C Annex G on the cut. JAX can return
+                # the upper-side root for either sign of the imaginary zero.
+                imag = base.imag
+                below_cut = (base.real < 0) & (imag == 0) & jnp.signbit(imag)
+                root = jnp.sqrt(jnp.where(below_cut, jnp.conj(base), base))
+                return jnp.where(below_cut, jnp.conj(root), root)
+            return jnp.sqrt(base)
         case Determinant(a) | Inverse(a):
             matrix_op = _tensors.determinant if isinstance(node, Determinant) else _tensors.inverse
             if a in site.shared_jacobians:

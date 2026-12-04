@@ -52,7 +52,8 @@ def test_action_conjugation_and_real_to_complex_embedding():
     assert uflx_jax_compiler.trace(lower(e))() == 2 + 3j
     f = apply(form(u ** Float(0.5), (u,)), (Integer(-1),))
     assert lower(f).scalar_type is ScalarType.complex
-    assert np.isclose(uflx_jax_compiler.trace(lower(f))(), 1j)
+    # Embedding via (1 + 0j) * -1 gives -1 - 0j, on the lower side of the cut.
+    assert np.isclose(uflx_jax_compiler.trace(lower(f))(), -1j)
 
 
 @pytest.mark.parametrize(
@@ -64,9 +65,7 @@ def test_principal_complex_branch(operator, reference):
     z = function(space("V", None), "z")
     kernel = uflx_jax_compiler.trace(operator(z), z)
     points = np.array([complex(-1, 0.0), complex(-1, -0.0), -1 + 1e-6j, -1 - 1e-6j])
-    expected = reference(points)
-    expected[1] = expected[0]  # Both signed zeros denote the same point on the cut.
-    np.testing.assert_allclose(jax.jit(jax.vmap(kernel))(points), expected, atol=1e-14)
+    np.testing.assert_allclose(jax.jit(jax.vmap(kernel))(points), reference(points), atol=1e-14)
 
     # All three functions have derivative 1/4 at 4, including in the imaginary direction.
     _, tangent = jax.jvp(kernel, (complex(4, -0.0),), (1j,))
