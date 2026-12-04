@@ -2,7 +2,6 @@
 
 from functools import cache
 
-import basix
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -30,7 +29,7 @@ from uflx.nodes import (
 from uflx_extensions.runtime_arrays import runtime_array
 
 from ._basis_tables import literal_values, sampled_quadrature
-from ._finite_elements import basix_space, vertex_p1_simplex
+from ._finite_elements import basix, basix_space, vertex_p1_simplex
 from .interpreter import trace
 
 

@@ -126,8 +126,8 @@ def trace(expression: AbstractExpression, *inputs):
 
     With apply_quadrature, declare the runtime point and weight arrays as inputs.
     Their shapes determine any shared symbolic extent. An explicitly supplied
-    extent must be a static integer that agrees with the inferred size. An unexpanded reference
-    integral can also take its (points, weights) pair as an input.
+    extent must be a static integer that agrees with the inferred size.
+    An unexpanded reference integral can also take its (points, weights) pair as an input.
     For a mesh with different cell types, declare (integral, reference_cell)
     inputs for the respective rules. A point integral is evaluated exactly.
 

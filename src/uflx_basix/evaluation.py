@@ -6,6 +6,8 @@
 
 """Symbolic point and integrand evaluation on Basix reference cells."""
 
+from collections import defaultdict
+from dataclasses import dataclass
 from math import comb, prod
 
 import numpy as np
@@ -29,6 +31,21 @@ from ._literals import table
 from .basis import derivative_rows
 from .cells import BasixCell
 from .spaces import BasixSpace
+
+
+@dataclass(frozen=True, slots=True)
+class _ArgumentLayout:
+    space: BasixSpace
+    axis: Index
+    offset: int
+
+
+@dataclass(frozen=True, slots=True)
+class _ArgumentUse:
+    expression: AbstractExpression
+    layout: _ArgumentLayout
+    slot: int
+    order: int
 
 
 def _real_array(data):
@@ -87,53 +104,58 @@ def _argument_uses(body, fields, cell):
             leaf = leaf.expression
             order += 1
         slot = 0
-        if (
-            isinstance(leaf, nodes.PullBack)
-            and isinstance(leaf.map, nodes.CellMap)
-            and isinstance(leaf.map.parent, nodes.AbstractTopology)
-            and leaf.map.reference_cell == cell
-        ):
-            slot, leaf = leaf.map.cell_slot, leaf.expression
+        match leaf:
+            case nodes.PullBack(field, nodes.CellMap(nodes.AbstractTopology(), cell_slot) as map_):
+                if map_.reference_cell == cell:
+                    leaf, slot = field, cell_slot
         if leaf in fields and node.domain == cell:
-            yield node, leaf, slot, order
+            yield _ArgumentUse(node, fields[leaf], slot, order)
         elif any(occurs(f, node) for f in fields):
             raise ValueError(
                 "form argument must be evaluated at the reference sampling point", node
             )
 
 
-def _basis_value(operand, q, axis, space, slot, offset, width, order, dim):
-    element = space.element(slot)
-    shape = (*space.value_shape, *(dim,) * order)
-    partials = derivative_rows(dim, order)
+def _basis_value(operand, q, use, width, dim):
+    layout = use.layout
+    space = layout.space
+    value_shape = space.value_shape
+    value_size = prod(value_shape)
+    derivative_shape = (dim,) * use.order
+    rows = derivative_rows(dim, use.order)
+    scalar_type = operand.scalar_type
+
+    def pack(shape, entries):
+        if not shape:
+            return next(entries)
+        extent, inner_shape = shape[0], shape[1:]
+        children = tuple(pack(inner_shape, entries) for _ in range(extent))
+        if all(isinstance(child, nodes.Zero) for child in children):
+            return nodes.Zero((extent, *children[0].value_shape), (), (), scalar_type)
+        return tensor(children)
+
+    def native_component(dof, component):
+        partials = (operand[row, q, dof, component] for row in rows)
+        return pack(derivative_shape, partials)
 
     def column(dof, block=None):
-        values = [
-            operand[row, q, dof, c if block is None else 0]
-            if block is None or block == c
-            else nodes.Zero((), (), (), operand.scalar_type)
-            for c in range(prod(space.value_shape))
-            for row in partials
-        ]
-        for extent in reversed(shape):
-            groups = (values[i : i + extent] for i in range(0, len(values), extent))
-            values = [
-                nodes.Zero((extent, *group[0].value_shape), (), (), operand.scalar_type)
-                if all(isinstance(entry, nodes.Zero) for entry in group)
-                else tensor(tuple(group))
-                for group in groups
-            ]
-        return values[0]
+        if block is None:
+            components = (native_component(dof, component) for component in range(value_size))
+            return pack(value_shape, components)
+        blocked_components = [nodes.Zero(derivative_shape, (), (), scalar_type)] * value_size
+        blocked_components[block] = native_component(dof, 0)
+        return pack(value_shape, iter(blocked_components))
 
-    if width == element.dim and not space.block_shape:
-        return column(axis)
+    if width == operand.value_shape[2] and not space.block_shape:
+        return column(layout.axis)
     # Product members and cell slots occupy contiguous ranges. A blocked
     # element interleaves its components within each native basis column.
-    values = [nodes.Zero(shape, (), (), operand.scalar_type)] * width
-    for local, packed in enumerate(space.cell_dofs[slot]):
+    zero = nodes.Zero(use.expression.value_shape, (), (), scalar_type)
+    values = [zero] * width
+    for local, packed in enumerate(space.cell_dofs[use.slot]):
         dof, block = divmod(local, space.block_size)
-        values[offset + packed] = column(dof, block if space.block_shape else None)
-    return tensor(tuple(values))[axis]
+        values[layout.offset + packed] = column(dof, block if space.block_shape else None)
+    return tensor(tuple(values))[layout.axis]
 
 
 def _argument_dof_layout(arguments, axes):
@@ -150,66 +172,61 @@ def _argument_dof_layout(arguments, axes):
                 space = space.reference_space
             if not isinstance(space, BasixSpace):
                 raise TypeError("evaluate_integrand requires Basix form arguments")
-            fields[f] = (space, axis, offset)
+            fields[f] = _ArgumentLayout(space, axis, offset)
             offset += space.num_dofs
         widths[axis] = offset
     return fields, widths
 
 
-def _declare_basis_tables(orders, complex_elements, points, dimension):
-    """Declare one runtime array per element at its highest requested derivative order."""
-    tables = {}
-    for data, order in orders.items():
-        element = data.native
-        shape = (
-            comb(dimension + order, order),
-            points.value_shape[0],
-            element.dim,
-            element.value_size,
-        )
-        label = f"basis_{data.digest:032x}_{points.digest:032x}_{order}"
-        dtype = element.dtype
-        if data in complex_elements:
-            dtype = np.complex64 if dtype == np.float32 else np.complex128
-        tables[element, order] = runtime_array(label, shape, dtype=dtype)
-    return tables
+def _declare_basis_table(data, order, points, dimension, needs_complex):
+    element = data.native
+    shape = (
+        comb(dimension + order, order),
+        points.value_shape[0],
+        element.dim,
+        element.value_size,
+    )
+    label = f"basis_{data.digest:032x}_{points.digest:032x}_{order}"
+    dtype = element.dtype
+    if needs_complex:
+        dtype = np.complex64 if dtype == np.float32 else np.complex128
+    return runtime_array(label, shape, dtype=dtype)
 
 
 def _tabulate_arguments(integral, arguments, points, q):
     body = integral.expression
     cell = integral.integration_domain
-    axes = derived_indices("uflx_basix.form_dof", (integral, arguments, points, q), len(arguments))
+    sampling = (integral, arguments, points, q)
+    axes = derived_indices("uflx_basix.form_dof", sampling, len(arguments))
     fields, widths = _argument_dof_layout(arguments, axes)
-    uses = {}
+    uses_by_element = defaultdict(list)
     replacements = {}
-    orders = {}
-    complex_elements = set()
-    for node, f, slot, order in _argument_uses(body, fields, cell):
-        if 0 in node.value_shape:
-            replacements[node] = nodes.Zero(node.value_shape, (), (), node.scalar_type)
+    for use in _argument_uses(body, fields, cell):
+        expression = use.expression
+        if 0 in expression.value_shape:
+            replacements[expression] = nodes.Zero(
+                expression.value_shape, (), (), expression.scalar_type
+            )
             continue
-        uses[node] = (f, slot, order)
-        data = fields[f][0].element_data[slot]
-        if node.scalar_type == ScalarType.complex:
-            complex_elements.add(data)
-        orders[data] = max(orders.get(data, 0), order)
-    tables = _declare_basis_tables(orders, complex_elements, points, cell.dimension)
-    for node, (f, slot, order) in uses.items():
-        space, axis, offset = fields[f]
-        data = space.element_data[slot]
-        operand = tables[data.native, orders[data]]
-        value = _basis_value(
-            operand, q, axis, space, slot, offset, widths[axis], order, cell.dimension
-        )
-        if node.scalar_type == ScalarType.real and data in complex_elements:
-            value = real_part(value)
-        replacements[node] = value
+        element = use.layout.space.element_data[use.slot]
+        uses_by_element[element].append(use)
+
+    # All uses in this integral are sampled at the same reference points.
+    tables = {}
+    for data, uses in uses_by_element.items():
+        max_order = max(use.order for use in uses)
+        needs_complex = any(use.expression.scalar_type == ScalarType.complex for use in uses)
+        operand = _declare_basis_table(data, max_order, points, cell.dimension, needs_complex)
+        tables[data.native, max_order] = operand
+        for use in uses:
+            value = _basis_value(operand, q, use, widths[use.layout.axis], cell.dimension)
+            if needs_complex and use.expression.scalar_type == ScalarType.real:
+                value = real_part(value)
+            replacements[use.expression] = value
     result = substitute_values(body, replacements)
     # Even an unused form slot contributes its local tensor axis.
     result = complete_family(tuple((dict(result.free_indices) | widths).items()), result)
-    components = derived_indices(
-        "uflx_basix.form_component", (integral, arguments, points, q), len(body.value_shape)
-    )
+    components = derived_indices("uflx_basix.form_component", sampling, len(body.value_shape))
     return component_tensor(indexed(result, components), axes + components), tables
 
 
@@ -226,9 +243,10 @@ def evaluate_integrand(form, points, q):
     """
     if not isinstance(form, Form) or not isinstance(form.expression, Integral):
         raise TypeError("expected a Form over a single reference-cell Integral")
-    if form.expression.argument_spaces:
+    integral = form.expression
+    if integral.argument_spaces:
         raise ValueError("declare the form arguments on the outer Form")
     points = _real_array(points)
-    mapping = _point_map(form.expression.integration_domain, points, q)
-    integrand, tables = _tabulate_arguments(form.expression, form.arguments, points, q)
+    mapping = _point_map(integral.integration_domain, points, q)
+    integrand, tables = _tabulate_arguments(integral, form.arguments, points, q)
     return Integral(pull_back(integrand, mapping), mapping.parameter_domain), tables

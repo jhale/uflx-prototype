@@ -8,7 +8,6 @@
 from itertools import combinations_with_replacement
 from math import comb, factorial, prod
 
-import basix
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -24,12 +23,21 @@ from uflx.nodes import (
     PullBack,
     ReferenceValue,
 )
-from uflx_basix.basis import BasixBasis, derivative_rows
-from uflx_basix.spaces import BasixSpace
 
 from ._context import BoundExpression, PointTabulation, lookup
-from ._tabulation import tabulate, tabulate_rows
 from ._tensors import dtype
+
+try:
+    import basix
+except ModuleNotFoundError as error:
+    if error.name != "basix":
+        raise
+    basix = None
+else:
+    from uflx_basix.basis import BasixBasis, derivative_rows
+    from uflx_basix.spaces import BasixSpace
+
+    from ._tabulation import tabulate, tabulate_rows
 
 
 def basix_space(space):
@@ -37,7 +45,7 @@ def basix_space(space):
         space = space.space
     if isinstance(space, MappedSpace):
         space = space.reference_space
-    return space if isinstance(space, BasixSpace) else None
+    return space if basix is not None and isinstance(space, BasixSpace) else None
 
 
 def _basis_field(space, dof, whole_axis):
@@ -80,7 +88,7 @@ def local_basis(slot):
 
 
 def is_basix_basis(node):
-    return isinstance(node, BasixBasis)
+    return basix is not None and isinstance(node, BasixBasis)
 
 
 def vertex_p1_simplex(element):
