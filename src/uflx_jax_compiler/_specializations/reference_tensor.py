@@ -302,7 +302,7 @@ def _basix_contraction(groups, arguments, cell, points, weights, dtype):
     return _dense_contraction(np.stack(rows))
 
 
-def _contraction(body, arguments, inputs, ordinary):
+def _contraction(body, arguments, inputs, build_ordinary):
     expr, cell, point_operand, weight_operand = _sampled(body, inputs)
     basis_size = prod(basix_space(arg.space).num_dofs for arg in arguments)
     # Basis products have one axis per argument and one per quadrature point.
@@ -321,7 +321,7 @@ def _contraction(body, arguments, inputs, ordinary):
         raise _UseQuadrature from None
     # Reuse cell factors shared across different entries of the geometry tensor.
     leaves = dict.fromkeys(f for terms in coefficients for term in terms for f in term)
-    reads = {f: ordinary(f, (*runtime, cell)) for f in leaves}
+    reads = {f: build_ordinary(f, (*runtime, cell)) for f in leaves}
 
     common, polynomials = _common_scale(coefficients)
 
@@ -344,7 +344,7 @@ def _contraction(body, arguments, inputs, ordinary):
         if contract is not None:
             return contract
         sampled = apply_quadrature(Integral(reference, cell), point_operand, weight_operand)
-        integrate = ordinary(Form(sampled, arguments), ())
+        integrate = build_ordinary(Form(sampled, arguments), ())
         with jax.ensure_compile_time_eval():
             table = np.ascontiguousarray(np.moveaxis(np.asarray(jax.jit(integrate)()), -1, 0))
         return _dense_contraction(table)
@@ -361,7 +361,7 @@ def _contraction(body, arguments, inputs, ordinary):
             # A point-dependent result or another required binding uses ordinary evaluation.
             return None
 
-    fallback = ordinary(Form(body, arguments), inputs)
+    fallback = build_ordinary(Form(body, arguments), inputs)
 
     def kernel(*values):
         if len(values) != len(inputs):
@@ -383,8 +383,11 @@ def _contraction(body, arguments, inputs, ordinary):
     return kernel
 
 
-def reference_tensor_kernel(expression, inputs, ordinary):
-    """Specialize eligible integrals independently, retaining the usual trace elsewhere."""
+def reference_tensor_kernel(expression, inputs, *, build_ordinary):
+    """Build a kernel for eligible integrals, or return None for an unsupported form.
+
+    Use build_ordinary for cell-dependent factors and terms that cannot be specialized.
+    """
     if not isinstance(expression, (Form, Sum)) or any(
         not (
             isinstance(key, (Function, Integral))
@@ -416,7 +419,7 @@ def reference_tensor_kernel(expression, inputs, ordinary):
                 return False
             if not isinstance(body, Sum):
                 try:
-                    kernels[expr] = _contraction(body, args, inputs, ordinary)
+                    kernels[expr] = _contraction(body, args, inputs, build_ordinary)
                 except _UseQuadrature:
                     return False
                 return True
@@ -430,7 +433,7 @@ def reference_tensor_kernel(expression, inputs, ordinary):
             return False
         for term in (a, b):
             if term not in sums and term not in kernels:
-                kernels[term] = ordinary(term, inputs)
+                kernels[term] = build_ordinary(term, inputs)
         sums[expr] = (a, b)
         return True
 

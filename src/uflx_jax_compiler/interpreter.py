@@ -14,5 +14,8 @@ from ._specializations.reference_tensor import reference_tensor_kernel
 
 def trace(expression: AbstractExpression, *inputs):
     """Return a JAX-traceable function for an expression or a lowered form."""
-    ordinary = ordinary_kernel_builder(expression, inputs)
-    return reference_tensor_kernel(expression, inputs, ordinary) or ordinary(expression, inputs)
+    build_ordinary = ordinary_kernel_builder(expression, inputs)
+    specialized = reference_tensor_kernel(expression, inputs, build_ordinary=build_ordinary)
+    if specialized is None:
+        return build_ordinary(expression, inputs)
+    return specialized
