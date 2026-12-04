@@ -31,7 +31,6 @@ from uflx_extensions.quadrature import sampled_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
 
 from ._finite_elements import basix, basix_space, vertex_p1_simplex
-from .interpreter import trace
 
 
 def _bilinear(expr, coefficient, test, trial):
@@ -98,7 +97,7 @@ def _bilinear(expr, coefficient, test, trial):
     return degree(expr) == 7
 
 
-def gradient_tensor_kernel(expression, inputs):
+def gradient_tensor_kernel(expression, inputs, *, trace_integrand):
     """Return a node/component-blocked tangent, or defer to ordinary tabulation."""
     if not isinstance(expression, Form) or len(expression.arguments) != 2 or len(inputs) != 2:
         return None
@@ -161,7 +160,7 @@ def gradient_tensor_kernel(expression, inputs):
     nodes = set(preorder(integrand))
     if nodes.intersection(fields) or not set(slots) <= nodes or not _bilinear(integrand, *slots):
         return None
-    evaluate = trace(integrand, x, cell, *slots)
+    evaluate = trace_integrand(integrand, x, cell, *slots)
     rows = element.tabulate(1, points)[1:4, :, :, 0].transpose(1, 2, 0)
 
     def kernel(coordinates, coefficients):

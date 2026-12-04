@@ -84,14 +84,25 @@ def test_gradient_tensor_and_fallback(degree):
         tensor(tuple(gradient(f, mesh)[i, j] for j in range(3))) for i, f in enumerate((u, v, w))
     )
     tangent = discrete(term + determinant(tensor(rows)))
-    factor = gradient_tensor_kernel(tangent, (x, u))
+    trace = uflx_jax_compiler.trace
+    traced = []
+
+    def trace_integrand(expression, *inputs):
+        traced.append(expression)
+        return trace(expression, *inputs)
+
+    factor = gradient_tensor_kernel(tangent, (x, u), trace_integrand=trace_integrand)
     assert factor is not None
     points = np.asarray([[0, 0, 0], [1, 0.1, 0], [0, 1, 0.1], [0.2, 0, 1]])
     num_dofs = 3 * element.dim
     data = points, np.random.default_rng(41).normal(size=num_dofs)
-    expected = jax.jit(uflx_jax_compiler.trace(tangent, x, u))(*data)
+    expected = jax.jit(trace(tangent, x, u))(*data)
     np.testing.assert_allclose(
         jax.jit(factor)(*data).reshape(num_dofs, num_dofs), expected, atol=1e-12
     )
-    assert gradient_tensor_kernel(discrete(term + v[1] * w[0]), (x, u)) is None
-    assert gradient_tensor_kernel(discrete(term * gradient(v, mesh)[0, 1]), (x, u)) is None
+    for integrand in (term + v[1] * w[0], term * gradient(v, mesh)[0, 1]):
+        assert (
+            gradient_tensor_kernel(discrete(integrand), (x, u), trace_integrand=trace_integrand)
+            is None
+        )
+    assert len(traced) == 1

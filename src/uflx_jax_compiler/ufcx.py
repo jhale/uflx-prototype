@@ -74,7 +74,11 @@ def with_ufcx_cell_inputs(kernel, *, dtype):
 
 def compile_ufcx_cell(expression, *inputs, dtype, name="tabulate_tensor"):
     """Compile a quadrature-discretised form to a UFCx C99 cell callback."""
-    kernel = gradient_tensor_kernel(expression, inputs) if np.dtype(dtype) == np.float64 else None
+    kernel = (
+        gradient_tensor_kernel(expression, inputs, trace_integrand=trace)
+        if np.dtype(dtype) == np.float64
+        else None
+    )
     packed = with_ufcx_cell_inputs(kernel or trace(expression, *inputs), dtype=dtype)
     exported = export.export(jax.jit(packed))(*packed.input_specs)
     return emit_ufcx_tabulate_tensor(exported, name)
