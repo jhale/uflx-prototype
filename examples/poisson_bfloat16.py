@@ -13,6 +13,12 @@ This is the Poisson bilinear form in Algorithm 1 of
 and FP32 accumulation from Section 5.4. Here the reference basis is tabulated
 once in FP64 so the same table can also be used for an all-FP64 comparison.
 The paper uses hardware-specific dot-product instructions.
+
+At higher polynomial degree, each weighted gradient contributes to more test
+functions. If the backend rounds it once, those uses share the rounding cost.
+The contraction can benefit when the backend uses
+instructions that multiply low-precision operands and accumulate the products
+in higher precision.
 """
 
 # %%
