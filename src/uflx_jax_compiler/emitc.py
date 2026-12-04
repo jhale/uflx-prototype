@@ -52,7 +52,59 @@ DEFAULT_EMITC_PASSES = (
 )
 
 
-def _lower_to_linalg(source: str, context: ir.Context, name: str, passes: Sequence[str]) -> str:
+def _schedule_quadrature_loops(module):
+    """Mark the bilinear contractions and attach their MLIR loop schedule."""
+    ranks = set()
+
+    def mark(op):
+        if op.name != "linalg.generic" or "quadrature_contraction" not in str(op.location):
+            return ir.WalkResult.ADVANCE
+        iterators = list(op.attributes["iterator_types"])
+        rank = len(iterators)
+        parallel = ir.Attribute.parse("#linalg.iterator_type<parallel>")
+        reduction = ir.Attribute.parse("#linalg.iterator_type<reduction>")
+        if rank > 2 and iterators == [parallel] * 2 + [reduction] * (rank - 2):
+            ranks.add(rank)
+            op.attributes["uflx.quadrature_rank"] = ir.IntegerAttr.get(
+                ir.IntegerType.get_signless(32), rank
+            )
+        return ir.WalkResult.ADVANCE
+
+    module.operation.walk(mark)
+    if not ranks:
+        return str(module), ()
+
+    module.operation.attributes["transform.with_named_sequence"] = ir.UnitAttr.get()
+    payload, end, suffix = str(module).rpartition("}")
+    schedule = [
+        (
+            "  transform.named_sequence private @__transform_main("
+            "%root: !transform.any_op {transform.readonly}) {"
+        )
+    ]
+    for rank in sorted(ranks):
+        # Move the reductions outside the test and trial axes, in their original order.
+        order = [*range(2, rank), 0, 1]
+        schedule.extend(
+            [
+                (
+                    f'    %dot{rank} = transform.structured.match ops{{["linalg.generic"]}} '
+                    f"attributes{{uflx.quadrature_rank = {rank} : i32}} in %root "
+                    ": (!transform.any_op) -> !transform.any_op"
+                ),
+                (
+                    f"    %loop{rank} = transform.structured.interchange %dot{rank} "
+                    f"iterator_interchange = {order} : (!transform.any_op) -> !transform.any_op"
+                ),
+            ]
+        )
+    schedule.extend(["    transform.yield", "  }", ""])
+    return payload + "\n".join(schedule) + end + suffix, ("transform-interpreter", "symbol-dce")
+
+
+def _lower_to_linalg(
+    source: str, context: ir.Context, name: str, passes: Sequence[str]
+) -> tuple[str, tuple[str, ...]]:
     with context, ir.Location.unknown():
         module = ir.Module.parse(source)
         entry = ir.SymbolTable(module.operation)["main"].opview
@@ -69,7 +121,7 @@ def _lower_to_linalg(source: str, context: ir.Context, name: str, passes: Sequen
         pipeline = f"builtin.module({','.join(passes)})"
         logger.info("%s", pipeline)
         passmanager.PassManager.parse(pipeline).run(module.operation)
-        return str(module)
+        return _schedule_quadrature_loops(module)
 
 
 def _run_filter(command: Sequence[str], source: str) -> str:
@@ -110,10 +162,10 @@ def lowering_stages(
     yield "stablehlo.mlir", source
 
     context = make_ir_context()
-    linalg = _lower_to_linalg(source, context, name, linalg_passes)
+    linalg, scheduling_passes = _lower_to_linalg(source, context, name, linalg_passes)
     yield "linalg.mlir", linalg
 
-    loops = _mlir_opt(linalg, loop_passes)
+    loops = _mlir_opt(linalg, (*scheduling_passes, *loop_passes))
     yield "loops.mlir", loops
 
     emitc = _mlir_opt(loops, emitc_passes)

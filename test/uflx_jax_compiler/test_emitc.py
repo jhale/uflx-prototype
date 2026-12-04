@@ -16,7 +16,7 @@ from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
-from uflx_jax_compiler.emitc import _require_mlir_tools, generate_c
+from uflx_jax_compiler.emitc import _require_mlir_tools, generate_c, lowering_stages
 from uflx_jax_compiler.interpreter import trace
 from uflx_jax_compiler.ufcx import emit_ufcx_tabulate_tensor
 
@@ -66,6 +66,33 @@ def test_p1_tetrahedron(tmp_path):
     result = np.empty((4, 4))
     stiffness(vertices, result)
     np.testing.assert_allclose(result, kernel(vertices), atol=1e-13)
+
+
+def test_curved_helmholtz_contracts_quadrature_without_point_matrices(tmp_path):
+    cell = basix.CellType.tetrahedron
+    T = create_topology(cell)
+    p2 = basix.create_element(basix.ElementFamily.P, cell, 2)
+    V = function_space(T, p2)
+    x = function(function_space(T, p2, shape=(3,)), "x")
+    mesh = create_mesh(x, euclidean_space(3))
+    v, u = (function(V, name) for name in ("v", "u"))
+    pv, pu = (push_forward(f, mesh, V.law) for f in (v, u))
+    a = lower(integral(gradient(pv, mesh) @ gradient(pu, mesh) - pv * pu, mesh))
+    rule = basix.make_quadrature(cell, 4)
+    runtime = trace(form(a, (v, u)), x, a)
+    kernel = jax.jit(trace(form(apply_quadrature(a, *rule), (v, u)), x))
+    coordinates = p2.points.copy()
+    coordinates[4:, 0] += 0.02
+
+    stages = dict(lowering_stages(jax.export.export(kernel)(coordinates), "helmholtz"))
+    assert "transform.structured.interchange" in stages["linalg.mlir"]
+    assert f"tensor<{len(rule[0])}x{p2.dim}x{p2.dim}xf64>" not in stages["stablehlo.mlir"]
+    compiled = compile_kernel(stages["helmholtz.c"], "helmholtz", tmp_path)
+    compiled.argtypes = [np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")] * 2
+    compiled.restype = None
+    result = np.empty((p2.dim, p2.dim))
+    compiled(coordinates, result)
+    np.testing.assert_allclose(result, runtime(coordinates, rule), atol=1e-13)
 
 
 def test_scalar_reduction(tmp_path):

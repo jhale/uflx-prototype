@@ -63,7 +63,7 @@ from . import forms, pullbacks, tensors
 from .context import BoundExpression, lookup
 from .external import evaluate_external
 from .finite_elements import fields
-from .integration import integrate
+from .integration import contract_sampled_quadrature, integrate
 
 
 def needs_eager_samples(node, bindings):
@@ -275,6 +275,12 @@ def _evaluate(node, bindings, site, arguments, memo):
         case IndexSum() if is_statically_empty_sum(node):
             return jnp.zeros(tensors.shape(node, bindings), dtype=tensors.dtype(node))
         case ComponentTensor() | IndexSum():
+            if isinstance(node, IndexSum) and not arguments and not order:
+                contracted = contract_sampled_quadrature(
+                    node, site, bindings, scoped_value, needs_eager_samples
+                )
+                if contracted is not None:
+                    return contracted
             return tensors.bind_indices(
                 node, bindings, arguments, lambda x, local, slots: evaluate(x, local, site, slots)
             )
