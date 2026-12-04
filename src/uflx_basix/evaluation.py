@@ -178,7 +178,9 @@ def _argument_dof_layout(arguments, axes):
     return fields, widths
 
 
-def _declare_basis_table(data, order, points, dimension, needs_complex):
+def _declare_basis_table(data, uses, points, dimension):
+    order = max(use.order for use in uses)
+    needs_complex = any(use.expression.scalar_type == ScalarType.complex for use in uses)
     element = data.native
     shape = (
         comb(dimension + order, order),
@@ -190,7 +192,38 @@ def _declare_basis_table(data, order, points, dimension, needs_complex):
     dtype = element.dtype
     if needs_complex:
         dtype = np.complex64 if dtype == np.float32 else np.complex128
-    return runtime_array(label, shape, dtype=dtype)
+    return order, runtime_array(label, shape, dtype=dtype)
+
+
+def _group_argument_uses(uses):
+    uses_by_element = defaultdict(list)
+    empty_values = {}
+    for use in uses:
+        expression = use.expression
+        if 0 in expression.value_shape:
+            empty_values[expression] = nodes.Zero(
+                expression.value_shape, (), (), expression.scalar_type
+            )
+            continue
+        element = use.layout.space.element_data[use.slot]
+        uses_by_element[element].append(use)
+    return uses_by_element, empty_values
+
+
+def _argument_replacements(uses, widths, points, q, dimension):
+    """Share one basis table per element at these reference points."""
+    uses_by_element, replacements = _group_argument_uses(uses)
+    tables = {}
+    for data, element_uses in uses_by_element.items():
+        order, operand = _declare_basis_table(data, element_uses, points, dimension)
+        tables[data.native, order] = operand
+        table_is_complex = operand.scalar_type == ScalarType.complex
+        for use in element_uses:
+            value = _basis_value(operand, q, use, widths[use.layout.axis], dimension)
+            if table_is_complex and use.expression.scalar_type == ScalarType.real:
+                value = real_part(value)
+            replacements[use.expression] = value
+    return replacements, tables
 
 
 def _tabulate_arguments(integral, arguments, points, q):
@@ -199,33 +232,14 @@ def _tabulate_arguments(integral, arguments, points, q):
     sampling = (integral, arguments, points, q)
     axes = derived_indices("uflx_basix.form_dof", sampling, len(arguments))
     fields, widths = _argument_dof_layout(arguments, axes)
-    uses_by_element = defaultdict(list)
-    replacements = {}
-    for use in _argument_uses(body, fields, cell):
-        expression = use.expression
-        if 0 in expression.value_shape:
-            replacements[expression] = nodes.Zero(
-                expression.value_shape, (), (), expression.scalar_type
-            )
-            continue
-        element = use.layout.space.element_data[use.slot]
-        uses_by_element[element].append(use)
 
-    # All uses in this integral are sampled at the same reference points.
-    tables = {}
-    for data, uses in uses_by_element.items():
-        max_order = max(use.order for use in uses)
-        needs_complex = any(use.expression.scalar_type == ScalarType.complex for use in uses)
-        operand = _declare_basis_table(data, max_order, points, cell.dimension, needs_complex)
-        tables[data.native, max_order] = operand
-        for use in uses:
-            value = _basis_value(operand, q, use, widths[use.layout.axis], cell.dimension)
-            if needs_complex and use.expression.scalar_type == ScalarType.real:
-                value = real_part(value)
-            replacements[use.expression] = value
+    uses = _argument_uses(body, fields, cell)
+    replacements, tables = _argument_replacements(uses, widths, points, q, cell.dimension)
     result = substitute_values(body, replacements)
+
     # Even an unused form slot contributes its local tensor axis.
-    result = complete_family(tuple((dict(result.free_indices) | widths).items()), result)
+    free_indices = dict(result.free_indices) | widths
+    result = complete_family(tuple(free_indices.items()), result)
     components = derived_indices("uflx_basix.form_component", sampling, len(body.value_shape))
     return component_tensor(indexed(result, components), axes + components), tables
 
