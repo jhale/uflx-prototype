@@ -2,6 +2,7 @@
 
 from uflx._src.algorithms.substitution import occurs_in_metadata
 from uflx._src.algorithms.traversal import preorder
+from uflx._src.tensors import expand_small_determinant
 from uflx.algorithms import argument_leaves, bottom_up, map_values, occurs_in_values
 from uflx.geometry import jacobian
 from uflx.nodes import (
@@ -64,14 +65,7 @@ def lower(f: AbstractExpression) -> AbstractExpression:
             ):
                 return det
 
-            if matrix.value_shape == (2, 2):
-                return matrix[0, 0] * matrix[1, 1] - matrix[0, 1] * matrix[1, 0]
-
-            # Expand along the first row. Cyclic column order includes the minor signs.
-            def term(j: int, k: int, l: int) -> AbstractExpression:
-                return matrix[0, j] * (matrix[1, k] * matrix[2, l] - matrix[1, l] * matrix[2, k])
-
-            return term(0, 1, 2) + term(1, 2, 0) + term(2, 0, 1)
+            return expand_small_determinant(matrix)
 
         return map_values(node, prepare_body, ("expression",))
 
