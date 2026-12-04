@@ -61,14 +61,11 @@ class BasixTopology(AbstractTopology):
 
 
 def cell(cell_type: basix.CellType) -> BasixCell:
+    if not isinstance(cell_type, basix.CellType):
+        raise TypeError("expected a basix.CellType")
     return BasixCell(cell_type.value)
 
 
-def create_topology(*cell_types: basix.CellType | BasixCell) -> BasixTopology:
-    """Build one local slot per Basix cell type or reference cell, in the order supplied."""
-    cells = tuple(K if isinstance(K, BasixCell) else cell(K) for K in cell_types)
-    return BasixTopology(cells)
-
-
-# Keep the original factory name available to existing callers.
-topology = create_topology
+def create_topology(*cell_types: basix.CellType) -> BasixTopology:
+    """Build one local slot per Basix cell type, in the order supplied."""
+    return BasixTopology(tuple(cell(cell_type) for cell_type in cell_types))

@@ -39,9 +39,11 @@ def test_native_variant_precision_and_dof_order_are_part_of_the_space():
 def test_topology_slots_are_distinct_even_for_repeated_cell_types():
     triangle = basix.CellType.triangle
     T = create_topology(triangle, triangle)
-    assert create_topology(cell(triangle), triangle) is T
+    assert create_topology(triangle, triangle) is T
     assert T.cell_types == (cell(triangle), cell(triangle))
     assert T[0] is not T[1]
+    with pytest.raises(TypeError, match=r"basix\.CellType"):
+        create_topology(cell(triangle), triangle)
     with pytest.raises(ValueError, match="at least one cell"):
         create_topology()
     with pytest.raises(ValueError, match="same dimension"):
