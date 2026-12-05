@@ -13,9 +13,9 @@ from uflx.geometry import domain_map, pull_back, push_forward, transformation_la
 from uflx.nodes import (
     AbstractExpression,
     CellMap,
-    MappedSpace,
 )
 from uflx.tensors import component_tensor, index, index_sum
+from uflx.typing import MappedFunctionSpace
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import _sample_on_cell
 
@@ -36,11 +36,11 @@ class Interpolate(AbstractExpression):
     argument_spaces = ()
 
     expression: AbstractExpression
-    space: MappedSpace
+    space: MappedFunctionSpace
 
     @property
     def domain(self):
-        return self.space.mesh.topology
+        return self.space.domain.topology
 
     @property
     def value_shape(self):
@@ -52,7 +52,7 @@ class Interpolate(AbstractExpression):
 
     @property
     def scalar_type(self):
-        return self.space.scalar_type
+        return self.space.reference_space.scalar_type
 
     def _validate(self):
         reference = self.space.reference_space
@@ -62,7 +62,7 @@ class Interpolate(AbstractExpression):
             raise ValueError("function inputs must be empty")
         if self.expression.scalar_type != self.scalar_type:
             raise ValueError("input and target scalar types must match")
-        mesh = self.space.mesh
+        mesh = self.space.domain
         if self.expression.domain not in (None, mesh, mesh.ambient_domain):
             raise ValueError("input domain must match the target mesh or its ambient domain")
         if self.expression.value_shape != self.space.value_shape:
@@ -71,10 +71,10 @@ class Interpolate(AbstractExpression):
             raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
     def _pull_back_on_cell(self, cell: CellMap, /) -> AbstractExpression:
-        physical_cell = self.space.mesh[cell.cell_slot]
+        physical_cell = self.space.domain[cell.cell_slot]
         space = self.space.reference_space[cell.cell_slot]
         source = self.expression
-        if source.domain == self.space.mesh.ambient_domain:
+        if source.domain == self.space.domain.ambient_domain:
             mapping = domain_map(
                 physical_cell.reference_cell, physical_cell.parameterisation, source.domain
             )
@@ -84,9 +84,9 @@ class Interpolate(AbstractExpression):
         return _interpolate_cell(source, space, physical_cell)
 
 
-def interpolate(f: AbstractExpression, V: MappedSpace) -> AbstractExpression:
+def interpolate(f: AbstractExpression, V: MappedFunctionSpace) -> AbstractExpression:
     """Interpolate a mesh, ambient, or domain-independent expression into a mapped Basix space."""
-    return push_forward(Interpolate(f, V), V.mesh, V.law)
+    return push_forward(Interpolate(f, V), V.domain, V.law)
 
 
 def _interpolate_cell(f, V: BasixSpace, cell: CellMap):

@@ -14,6 +14,7 @@ import uflx_dolfinx
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
 from uflx.passes import lower
+from uflx.typing import MappedFunctionSpace
 from uflx_extensions.quadrature import apply_quadrature
 
 
@@ -79,9 +80,14 @@ def test_space_from_native_elements(monkeypatch):
     def unexpected(*args):
         pytest.fail("space conversion consulted UFL metadata")
 
+    native_clone = spaces[0].clone()
     monkeypatch.setattr(type(square), "ufl_domain", unexpected)
     monkeypatch.setattr(type(spaces[0]), "ufl_element", unexpected)
     scalar, vector, edge = map(uflx_dolfinx.functionspace, spaces)
+    clone = uflx_dolfinx.functionspace(native_clone)
+    assert isinstance(scalar, MappedFunctionSpace)
+    assert scalar is not clone and scalar.reference_space is clone.reference_space
+    assert type(clone)(*clone.construction_arguments) is clone
     assert scalar.domain is vector.domain is edge.domain
     assert scalar.domain is not uflx_dolfinx.functionspace(other_space).domain
     square.name = "renamed"

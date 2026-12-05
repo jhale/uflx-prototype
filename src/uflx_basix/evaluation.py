@@ -25,6 +25,7 @@ from uflx.arithmetic import real_part
 from uflx.geometry import pull_back
 from uflx.nodes import AbstractExpression, Form, Index, Integral, ScalarType
 from uflx.tensors import component_tensor, indexed, tensor
+from uflx.typing import MappedFunctionSpace
 from uflx_extensions.literals import as_real_array
 from uflx_extensions.quadrature import _point_map
 from uflx_extensions.runtime_arrays import runtime_array
@@ -138,7 +139,7 @@ def _argument_dof_layout(arguments, axes):
             f = member.operand if isinstance(member, nodes.Conjugate) else member
             space = f.space.space if isinstance(f.space, nodes.ConjugateSpace) else f.space
 
-            if isinstance(space, nodes.MappedSpace):
+            if isinstance(space, MappedFunctionSpace):
                 f = nodes.ReferenceValue(f, space)
                 space = space.reference_space
             if not isinstance(space, BasixSpace):

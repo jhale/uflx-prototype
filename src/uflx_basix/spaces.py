@@ -25,6 +25,7 @@ from uflx.nodes import (
     ScalarType,
     TransformationLaw,
 )
+from uflx.typing import MappedFunctionSpace
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from .cells import BasixCell
@@ -39,7 +40,7 @@ def as_basix_space(space: AbstractFunctionSpace) -> BasixSpace | None:
     """Return the Basix reference space underlying a field's space, if any."""
     if isinstance(space, ConjugateSpace):
         space = space.space
-    if isinstance(space, MappedSpace):
+    if isinstance(space, MappedFunctionSpace):
         space = space.reference_space
     return space if isinstance(space, BasixSpace) else None
 

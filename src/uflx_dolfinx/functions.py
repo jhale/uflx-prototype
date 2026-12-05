@@ -20,11 +20,11 @@ from uflx.nodes import (
     AbstractFunctionSpace,
     AbstractTopology,
     Base,
-    MappedSpace,
     Mesh,
+    TransformationLaw,
 )
 from uflx.nodes import Function as SymbolicFunction
-from uflx.typing import ExpressionScalarType, Extent
+from uflx.typing import ExpressionScalarType, Extent, NumericalScalarType
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import BasixSpace
 from uflx_basix.spaces import function_space as basix_space
@@ -64,10 +64,10 @@ def _physical_mesh(mesh: NativeMesh) -> Mesh:
     return create_mesh(x, euclidean_space(gdim))
 
 
-class _ReferenceSpace(BasixSpace):
-    """Reference element with the identity of its live DOLFINx function space."""
+class _SpaceIdentity(Base):
+    """Keep the live native space available when a symbolic space is reconstructed."""
 
-    identifier = "uflx_dolfinx.ReferenceSpace"
+    identifier = "uflx_dolfinx.SpaceIdentity"
     value_fields = index_fields = labels = binding_fields = scope = ()
     native_id: int
 
@@ -76,7 +76,39 @@ class _ReferenceSpace(BasixSpace):
         return vars(self)["function_space"]
 
 
-def functionspace(V: fem.FunctionSpace) -> MappedSpace:
+class _FunctionSpace(AbstractFunctionSpace):
+    """Physical DOLFINx space with a Basix reference basis."""
+
+    identifier = "uflx_dolfinx.FunctionSpace"
+    value_fields = index_fields = labels = binding_fields = scope = ()
+    reference_space: BasixSpace
+    mesh: Mesh
+    identity: _SpaceIdentity
+    argument_spaces = ()
+
+    @property
+    def domain(self) -> Mesh:
+        return self.mesh
+
+    @property
+    def law(self) -> TransformationLaw:
+        return self.reference_space.law
+
+    @property
+    def value_shape(self) -> tuple[Extent, ...]:
+        return self.law.mapped_shape(self.reference_space.value_shape, self.domain)
+
+    @property
+    def scalar_type(self) -> NumericalScalarType:
+        return self.reference_space.scalar_type
+
+    def _validate(self) -> None:
+        if self.reference_space.domain != self.domain.topology:
+            raise ValueError("the reference space must belong to the mesh topology")
+        _ = self.value_shape
+
+
+def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
     """Describe a function space on its native DOLFINx mesh."""
     element = V.element
     base = basix.finite_element.FiniteElement(element.basix_element)
@@ -84,19 +116,13 @@ def functionspace(V: fem.FunctionSpace) -> MappedSpace:
     shape = tuple(map(int, element.value_shape)) if not base.value_shape else ()
     if prod(shape) * base.dim != element.space_dimension:
         raise ValueError("the DOLFINx element layout is incompatible with a full Basix block")
-    mapped = basix_space(_physical_mesh(V.mesh), base, shape=shape)
-    # Cloned native spaces can share a mesh, element and dofmap. Retaining V
-    # also keeps its native wrapper alive for the lifetime of this identity.
-    base_space = cast(BasixSpace, mapped.reference_space)
-    reference = _ReferenceSpace(
-        base_space.domain,
-        base_space.element_data,
-        base_space._scalar_type,
-        base_space.block_shape,
-        id(V._cpp_object),
-    )
-    vars(reference).setdefault("function_space", V)
-    return MappedSpace(reference, mapped.mesh, mapped.law)
+    if base.interpolation_nderivs:
+        raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
+    mesh = _physical_mesh(V.mesh)
+    reference = basix_space(mesh.topology, base, shape=shape)
+    identity = _SpaceIdentity(id(V._cpp_object))
+    vars(identity).setdefault("function_space", V)
+    return _FunctionSpace(reference, mesh, identity)
 
 
 _T = TypeVar("_T", bound="_Terminal")

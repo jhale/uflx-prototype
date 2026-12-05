@@ -18,7 +18,6 @@ from uflx.nodes import (
     Gradient,
     Indexed,
     IndexSum,
-    MappedSpace,
     Product,
     PullBack,
     ReferenceValue,
@@ -26,6 +25,7 @@ from uflx.nodes import (
     Tensor,
     Zero,
 )
+from uflx.typing import MappedFunctionSpace
 from uflx_extensions.literals import literal_values
 from uflx_extensions.quadrature import sampled_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
@@ -107,7 +107,7 @@ def gradient_tensor_kernel(expression, inputs, *, trace_integrand):
         return None
     if len(set((x, *fields))) != 4:
         return None
-    if not isinstance(u.space, MappedSpace) or any(f.space != u.space for f in fields):
+    if not isinstance(u.space, MappedFunctionSpace) or any(f.space != u.space for f in fields):
         return None
     space = basix_space(u.space)
     if space is None or len(space.cell_dofs) != 1 or space.block_shape != (3,):
@@ -119,7 +119,7 @@ def gradient_tensor_kernel(expression, inputs, *, trace_integrand):
         or element.degree < 2
         or element.cell_type != basix.CellType.tetrahedron
         or element.dtype != np.float64
-        or x != u.space.mesh.coordinate_function
+        or x != u.space.domain.coordinate_function
     ):
         return None
     geometry = basix_space(x.space)

@@ -41,7 +41,6 @@ from uflx.nodes import (
     Inverse,
     LessThan,
     Logarithm,
-    MappedSpace,
     Mesh,
     Power,
     Product,
@@ -54,6 +53,7 @@ from uflx.nodes import (
     Tensor,
     Zero,
 )
+from uflx.typing import MappedFunctionSpace
 from uflx_extensions.external_operators import ExternalOperator
 from uflx_extensions.precision import Convert
 from uflx_extensions.quadrature import keeps_quadrature_point
@@ -150,7 +150,7 @@ def _evaluate(node, bindings, site, arguments, memo):
     binding = bindings.get(node)
     if isinstance(binding, BoundExpression) and not (
         isinstance(node, Function)
-        and isinstance(node.space, MappedSpace)
+        and isinstance(node.space, MappedFunctionSpace)
         and binding.is_basis_field
     ):
         return binding.read(site, arguments)
@@ -289,8 +289,8 @@ def _evaluate(node, bindings, site, arguments, memo):
             if isinstance(data, BoundExpression):
                 return data.read(site, arguments)
             return fields.field_value(f, V.reference_space, bindings, site, scoped_value)
-        case Function(MappedSpace() as V):
-            return value(PushForward(ReferenceValue(node, V), V.mesh, V.law))
+        case Function(MappedFunctionSpace() as V):
+            return value(PushForward(ReferenceValue(node, V), V.domain, V.law))
         case Function():
             return forms.function_value(node, bindings, site, arguments, scoped_value)
         case Form(body, declarations):

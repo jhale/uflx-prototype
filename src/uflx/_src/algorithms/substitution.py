@@ -20,12 +20,12 @@ from ..nodes import (
     Function,
     Index,
     IndexSum,
-    MappedSpace,
     ReferenceValue,
     Zero,
 )
 from ..nodes.arguments import argument_pairs, binding_name
 from ..nodes.base import construction_field
+from ..nodes.meshes import MappedFunctionSpace
 from ..nodes.structure import construction_nodes, operands
 from ..typing.nodes import BindingEntry, Construction, FormEntry, Renames
 from .binding import binding_signature, scoped_body_fields
@@ -74,7 +74,7 @@ def occurs_in_metadata(target: Base, node: Construction) -> bool:
                 return True
             continue
         signature = tuple(
-            s.reference_space if isinstance(s, MappedSpace) else s
+            s.reference_space if isinstance(s, MappedFunctionSpace) else s
             for s in binding_signature(current)
         )
         if occurs(target, signature):

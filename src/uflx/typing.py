@@ -17,6 +17,7 @@ node constructor argument. Scalar categories use ``ExpressionScalarType`` and
 Rewriting and lowering use ``Transform``, ``DerivativeRule`` and ``ContractViolation``.
 """
 
+from ._src.nodes.meshes import MappedFunctionSpace
 from ._src.nodes.scalar_types import ScalarType, dtype_kind
 from ._src.typing import Argument, ExpressionScalarType, NumericalScalarType, Variance
 from ._src.typing.nodes import (
@@ -42,6 +43,7 @@ __all__ = [
     "Extent",
     "FormEntry",
     "IndexEntry",
+    "MappedFunctionSpace",
     "NumericalScalarType",
     "ScalarType",
     "Transform",

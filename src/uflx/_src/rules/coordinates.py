@@ -20,13 +20,13 @@ from ..nodes import (
     DomainMap,
     Function,
     Gradient,
-    MappedSpace,
     PullBack,
     PushForward,
     ReferenceValue,
     SideMap,
     TransformationLaw,
 )
+from ..nodes.meshes import MappedFunctionSpace
 from ..tensors import component_tensor, determinant, index_sum, indexed, inverse
 
 if TYPE_CHECKING:
@@ -36,8 +36,10 @@ if TYPE_CHECKING:
 
 
 def mapped_field(expression: AbstractExpression) -> PushForward | None:
-    if isinstance(expression, Function) and isinstance(space := expression.space, MappedSpace):
-        return PushForward(ReferenceValue(expression, space), space.mesh, space.law)
+    if isinstance(expression, Function) and isinstance(
+        space := expression.space, MappedFunctionSpace
+    ):
+        return PushForward(ReferenceValue(expression, space), space.domain, space.law)
     return expression if isinstance(expression, PushForward) else None
 
 

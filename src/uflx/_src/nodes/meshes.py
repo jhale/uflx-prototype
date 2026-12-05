@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, ClassVar, Literal, cast, final
 
-from typing_extensions import override
+from typing_extensions import Protocol, override, runtime_checkable
 
 from ..typing import NumericalScalarType, Variance
 from .base import Base
@@ -170,12 +170,38 @@ class TransformationLaw(Base):
     variances: tuple[Variance, ...]
     weight: int
 
+    def mapped_shape(
+        self, shape: tuple[int | AbstractExtent, ...], mesh: Mesh
+    ) -> tuple[int | AbstractExtent, ...]:
+        """Shape of a reference value after transport onto the mesh."""
+        p = len(self.variances)
+        if p > 0 and shape[-p:] != (mesh.dimension,) * p:
+            raise ValueError("transformed axes have the wrong extent")
+        return (*shape[: len(shape) - p], *(mesh.ambient_domain.dimension,) * p)
+
     @override
     def _validate(self) -> None:
         if any(v not in ("covariant", "contravariant") for v in self.variances):
             raise ValueError("unknown variance")
         if type(self.weight) is not int:
             raise TypeError("weight must be an integer")
+
+
+@runtime_checkable
+class MappedFunctionSpace(Protocol):
+    """A function space whose physical values are push-forwards of reference values."""
+
+    @property
+    def domain(self) -> Mesh: ...
+
+    @property
+    def reference_space(self) -> AbstractFunctionSpace: ...
+
+    @property
+    def law(self) -> TransformationLaw: ...
+
+    @property
+    def value_shape(self) -> tuple[int | AbstractExtent, ...]: ...
 
 
 @final
@@ -203,22 +229,13 @@ class MappedSpace(AbstractFunctionSpace):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return mapped_shape(self.reference_space.value_shape, self.mesh, self.law)
+        return self.law.mapped_shape(self.reference_space.value_shape, self.mesh)
 
     @override
     def _validate(self) -> None:
         if self.reference_space.domain != self.mesh.topology or self.argument_spaces != ():
             raise ValueError("a mapped field space requires a space on the mesh topology")
         _ = self.value_shape
-
-
-def mapped_shape(
-    shape: tuple[int | AbstractExtent, ...], mesh: Mesh, law: TransformationLaw
-) -> tuple[int | AbstractExtent, ...]:
-    p = len(law.variances)
-    if p > 0 and shape[-p:] != (mesh.dimension,) * p:
-        raise ValueError("transformed axes have the wrong extent")
-    return (*shape[: len(shape) - p], *(mesh.ambient_domain.dimension,) * p)
 
 
 @final
@@ -233,11 +250,11 @@ class ReferenceValue(AbstractExpression):
     commuting = ("expression",)
     index_fields = labels = binding_fields = scope = ()
     expression: AbstractExpression
-    space: MappedSpace
+    space: MappedFunctionSpace
 
     @property
     def domain(self) -> AbstractTopology:
-        return self.space.mesh.topology
+        return self.space.domain.topology
 
     @property
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
@@ -257,7 +274,7 @@ class ReferenceValue(AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        if self.expression.domain not in (None, self.space.mesh):
+        if self.expression.domain not in (None, self.space.domain):
             raise ValueError("reference value requires a field on the mapped mesh")
         if self.expression.value_shape != self.space.value_shape:
             raise ValueError("physical value shape differs from the mapped space")
@@ -280,7 +297,7 @@ class PushForward(AbstractExpression):
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         # A covariant or a contravariant axis has the extent k on the reference cell and n on D.
-        return mapped_shape(self.expression.value_shape, self.mesh, self.law)
+        return self.law.mapped_shape(self.expression.value_shape, self.mesh)
 
     @property
     @cached

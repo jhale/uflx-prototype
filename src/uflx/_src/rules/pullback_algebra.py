@@ -20,12 +20,12 @@ from ..nodes import (
     Form,
     Function,
     Gradient,
-    MappedSpace,
     PullBack,
     PushForward,
     ReferenceValue,
     SideMap,
 )
+from ..nodes.meshes import MappedFunctionSpace
 from ..nodes.static import field_terminal
 from .coordinates import piola_law
 
@@ -72,7 +72,7 @@ def pullback_remains(f: AbstractExpression, m: DomainMap | CellMap | SideMap) ->
             field_terminal(f)
             and not (
                 isinstance(f, Function)
-                and isinstance(f.space, MappedSpace)
+                and isinstance(f.space, MappedFunctionSpace)
                 and isinstance(m, CellMap)
             )
         )

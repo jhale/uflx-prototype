@@ -24,13 +24,13 @@ from ..nodes import (
     Form,
     Function,
     Gradient,
-    MappedSpace,
     PullBack,
     PushForward,
     ReferenceValue,
     SideMap,
     TransformationLaw,
 )
+from ..nodes.meshes import MappedFunctionSpace
 from ..nodes.static import field_terminal
 from ..rules.coordinates import mapped_field, piola_law, transformed
 from ..rules.pullback_algebra import composed, pointwise, pullback_remains
@@ -91,14 +91,14 @@ def _rule(
             return PullBack(f, m)
         case Conormal(sm) if (cell := side_cell(sm, m)) is not None:
             return pull_back_conormal(f, cell, pb)
-        case Function(MappedSpace()) if is_mesh_cell(m):
+        case Function(MappedFunctionSpace()) if is_mesh_cell(m):
             field = mapped_field(f)
             assert field is not None
             return pb(field, m)
         case ReferenceValue(Function() as u, V) if u.space == V:
             return PullBack(f, m)
         case ReferenceValue(g, V) if isinstance(m, CellMap):
-            cell = V.mesh[m.cell_slot]
+            cell = V.domain[m.cell_slot]
             return transformed(pb(g, cell), V.law, cell, inverse_map=True)
         case ReferenceValue():
             return PullBack(f, m)

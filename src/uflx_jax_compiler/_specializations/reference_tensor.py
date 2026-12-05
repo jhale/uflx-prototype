@@ -36,7 +36,6 @@ from uflx.nodes import (
     Integral,
     Inverse,
     Logarithm,
-    MappedSpace,
     Power,
     Product,
     PullBack,
@@ -47,6 +46,7 @@ from uflx.nodes import (
     Zero,
 )
 from uflx.tensors import indexed, tensor
+from uflx.typing import MappedFunctionSpace
 from uflx_extensions.literals import literal_values
 from uflx_extensions.quadrature import apply_quadrature, sampled_quadrature
 
@@ -261,7 +261,9 @@ def _basix_contraction(groups, arguments, cell, points, weights, dtype):
             field = arg
         elif isinstance(domain, AbstractTopology) and domain.cell_types == (cell,):
             reference = (
-                ReferenceValue(arg, arg.space) if isinstance(arg.space, MappedSpace) else arg
+                ReferenceValue(arg, arg.space)
+                if isinstance(arg.space, MappedFunctionSpace)
+                else arg
             )
             field = PullBack(reference, CellMap(domain, 0))
         else:

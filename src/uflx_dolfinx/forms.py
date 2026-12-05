@@ -15,12 +15,12 @@ from dolfinx import fem
 
 from uflx.algorithms import bottom_up
 from uflx.forms import form as symbolic_form
-from uflx.nodes import AbstractExpression, Form, MappedSpace
+from uflx.nodes import AbstractExpression, Form
 from uflx.passes import expand_pull_backs
 from uflx_extensions.runtime_arrays import RuntimeArray
 from uflx_jax_compiler.ufcx import compile_ufcx_cell
 
-from .functions import Constant, Function, _ReferenceSpace, functionspace
+from .functions import Constant, Function, _FunctionSpace, functionspace
 
 
 def _compile_kernel(source: str, dtype: np.dtype) -> ModuleType:
@@ -83,10 +83,9 @@ def form(
     if function_spaces is None:
         function_spaces = []
         for space in symbolic_spaces:
-            reference = getattr(space, "reference_space", None)
-            if not isinstance(reference, _ReferenceSpace):
+            if not isinstance(space, _FunctionSpace):
                 raise ValueError("expected a form argument declared on a DOLFINx function space")
-            function_spaces.append(reference.function_space)
+            function_spaces.append(space.identity.function_space)
     elif tuple(functionspace(V) for V in function_spaces) != symbolic_spaces:
         raise ValueError("expected a matching DOLFINx space for each form argument")
     if expression.value_shape or expression.free_indices:
@@ -133,9 +132,9 @@ def form(
         expand_pull_backs(integrand) if coefficients else integrand, expression.arguments
     )
     space = symbolic_spaces[0]
-    if not isinstance(space, MappedSpace):
+    if not isinstance(space, _FunctionSpace):
         raise ValueError("expected a mapped DOLFINx argument space")
-    coordinates = space.mesh.coordinate_function
+    coordinates = space.domain.coordinate_function
     source = compile_ufcx_cell(discrete, coordinates, *coefficients, *constants, dtype=dtype)
     module = _compile_kernel(source, dtype)
     return _create_form(
