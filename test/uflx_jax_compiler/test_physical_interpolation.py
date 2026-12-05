@@ -81,12 +81,11 @@ def test_reference_nedelec_function_uses_its_source_law():
     u = function(U, "u")
     physical_u = push_forward(u, mesh, U.law)
     mapped = function_space(mesh, P1, shape=(3,))
-    assert interpolate(u, mapped) is interpolate(physical_u, mapped)
-    local_u = pull_back(physical_u, mesh[0])
-    expressions = (
-        interpolate(physical_u, mapped),
-        interpolate(local_u, mapped),
-    )
+    for source in (u, pull_back(physical_u, mesh[0])):
+        with pytest.raises(ValueError, match="input domain"):
+            interpolate(source, mapped)
+    # P1 reproduces the affine Nedelec field on this planar triangle.
+    expressions = (interpolate(physical_u, mapped), physical_u)
     coordinates = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 1]])
     coeffs, point = np.arange(N1E.dim, dtype=float), np.array([0.25, 0.5])
     values = [

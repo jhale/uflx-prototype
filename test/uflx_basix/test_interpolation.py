@@ -11,8 +11,7 @@ import pytest
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
 from uflx.tensors import tensor
-from uflx_basix.cells import create_topology
-from uflx_basix.interpolation import _interpolate_cell, interpolate
+from uflx_basix.interpolation import interpolate
 from uflx_basix.spaces import function_space
 
 from .meshes import single_cell_mesh
@@ -30,15 +29,6 @@ def test_incompatible_inputs_are_rejected():
     with pytest.raises(NotImplementedError, match="derivative DOFs"):
         H = function_space(mesh, basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3))
         interpolate(num(1), H)
-
-
-def test_reference_interpolation_needs_no_geometry():
-    T = create_topology(basix.CellType.interval)
-    (K,) = T.cell_types
-    P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = function_space(T, P1)
-    result = _interpolate_cell(coordinate(K)[0] ** num(2), V, None)
-    assert result.domain is K
 
 
 interpolation_cases = pytest.mark.parametrize(

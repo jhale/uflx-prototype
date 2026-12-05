@@ -13,10 +13,7 @@ from uflx.geometry import domain_map, pull_back, push_forward, transformation_la
 from uflx.nodes import (
     AbstractExpression,
     CellMap,
-    Function,
     MappedSpace,
-    Mesh,
-    PullBack,
 )
 from uflx.tensors import component_tensor, index, index_sum
 from uflx_extensions.literals import table
@@ -65,25 +62,11 @@ class Interpolate(AbstractExpression):
             raise ValueError("function inputs must be empty")
         if self.expression.scalar_type != self.scalar_type:
             raise ValueError("input and target scalar types must match")
-        if self.expression.value_shape != self.space.value_shape:
-            raise ValueError("input and physical target value shapes must match")
         mesh = self.space.mesh
         if self.expression.domain not in (None, mesh, mesh.ambient_domain):
-            if len(self.domain.cell_types) != 1 or self.expression.domain != mesh[0].reference_cell:
-                raise ValueError("input domain must match the target mesh or its ambient domain")
-            f = self.expression
-            if (
-                isinstance(f, PullBack)
-                and isinstance(f.map, CellMap)
-                and isinstance(f.map.parent, Mesh)
-            ):
-                source_cell = f.map
-            elif isinstance(f, Function) and isinstance(f.space, BasixSpace):
-                source_cell = f.space.cell
-            else:
-                source_cell = None
-            if source_cell is not None and source_cell != mesh[0]:
-                raise ValueError("interpolation source and target select different cells")
+            raise ValueError("input domain must match the target mesh or its ambient domain")
+        if self.expression.value_shape != self.space.value_shape:
+            raise ValueError("input and physical target value shapes must match")
         if any(element.interpolation_nderivs for element in reference.elements):
             raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
@@ -96,29 +79,21 @@ class Interpolate(AbstractExpression):
                 physical_cell.reference_cell, physical_cell.parameterisation, source.domain
             )
             source = pull_back(source, mapping)
-        elif source.domain in (None, self.space.mesh):
+        else:
             source = pull_back(source, physical_cell)
         return _interpolate_cell(source, space, physical_cell)
 
 
 def interpolate(f: AbstractExpression, V: MappedSpace) -> AbstractExpression:
-    """Interpolate a field into a mapped Basix space on its physical mesh."""
+    """Interpolate a mesh, ambient, or domain-independent expression into a mapped Basix space."""
     if not isinstance(V, MappedSpace):
         raise TypeError("interpolation requires a mapped Basix space")
-    return push_forward(Interpolate(_as_physical_field(f, V.mesh), V), V.mesh, V.law)
+    return push_forward(Interpolate(f, V), V.mesh, V.law)
 
 
-def _as_physical_field(f, mesh):
-    if isinstance(f, Function) and isinstance(f.space, BasixSpace) and f.domain == mesh.topology:
-        return push_forward(f, mesh, f.space.law)
-    return f
-
-
-def _interpolate_cell(f, V, cell):
+def _interpolate_cell(f, V: BasixSpace, cell: CellMap):
     basis = BasixBasis(V, 0)
     E = basis.element
-    if E.interpolation_nderivs:
-        raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
     a = index(("interpolate", f, basis, "dof"))
 
@@ -134,19 +109,17 @@ def _interpolate_cell(f, V, cell):
     q = index(("interpolate", f, basis, "point"))
     weights_at_q = table(np.moveaxis(weights, -1, 0))[q]
 
-    if cell is not None:
-        # A DOF weight pairs with a field value, so its axes have the opposite variance.
-        law = V.law
-        dual_law = transformation_law(
-            tuple("contravariant" if v == "covariant" else "covariant" for v in law.variances),
-            -law.weight,
-        )
-        weights_at_q = pull_back(push_forward(weights_at_q, cell.parent, dual_law), cell)
+    # A DOF weight pairs with a field value, so its axes have the opposite variance.
+    law = V.law
+    dual_law = transformation_law(
+        tuple("contravariant" if v == "covariant" else "covariant" for v in law.variances),
+        -law.weight,
+    )
+    weights_at_q = pull_back(push_forward(weights_at_q, cell.parent, dual_law), cell)
 
     pairing = index_sum(weights_at_q[(a, *physical)] * f[(*blocks, *physical)], physical)
 
-    reference_cell = cell.reference_cell if cell is not None else V.domain
-    samples = _sample_on_cell(pairing, E.points, q, reference_cell)
+    samples = _sample_on_cell(pairing, E.points, q, cell.reference_cell)
     dofs = index_sum(samples, (q,))
 
     return component_tensor(index_sum(dofs * basis[(a, *reference)], (a,)), (*blocks, *reference))

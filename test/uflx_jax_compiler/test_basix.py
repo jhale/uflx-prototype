@@ -19,7 +19,7 @@ from uflx.forms import function
 from uflx.geometry import domain_map, pull_back
 from uflx.passes import expand_arithmetic
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.interpolation import _interpolate_cell, interpolate
+from uflx_basix.interpolation import interpolate
 from uflx_basix.spaces import function_space
 from uflx_jax_compiler.interpreter import trace
 
@@ -52,11 +52,6 @@ def test_interpolation_uses_the_element_sampling_points():
     interpolant = pull_back(interpolate(x * x, V), mesh[0])
     at = trace(lower_spatial(interpolant), mesh.coordinate_function, mesh[0].reference_cell)
     assert at([[0, 0], [2, 0], [0, 1]], (0.25, 0.5)) == pytest.approx(1.0)
-    K = mesh[0].reference_cell
-    x_ref = coordinate(K)[0]
-    assert value(
-        _interpolate_cell(x_ref * x_ref, V.reference_space[0], None), K, (0.25, 0.5)
-    ) == pytest.approx(0.25)
 
 
 @pytest.mark.parametrize(
