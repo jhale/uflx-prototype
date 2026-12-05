@@ -28,7 +28,7 @@ from uflx.calculus import gradient, integral
 from uflx.forms import function
 from uflx.geometry import create_mesh, euclidean_space, pull_back, side_domain, side_map
 from uflx.passes import lower
-from uflx.tensors import gathered_index, tensor
+from uflx.tensors import tensor
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import conormal, subentity
 from uflx_basix.spaces import function_space
@@ -50,7 +50,7 @@ branches = create_mesh(x, euclidean_space(2))
 # Each branch supplies a local endpoint. The first fixes the junction's position.
 local_endpoints = runtime_array("local_endpoints", (3,), dtype=np.int32)
 ends = tuple(
-    subentity(branch, dimension=0, local_entity=gathered_index(local_endpoints, (i,)))
+    subentity(branch, dimension=0, local_entity=local_endpoints[i])
     for i, branch in enumerate(branches)
 )
 junction = side_domain(junction_topology, ends[0])

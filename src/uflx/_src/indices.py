@@ -20,7 +20,7 @@ def index(label: str | tuple[Construction, ...]) -> Index:
 
 
 def gathered_index(
-    table: AbstractIndexTable, indices: tuple[int | Index | GatheredIndex, ...]
+    table: AbstractIndexTable | AbstractExpression, indices: tuple[IndexEntry, ...]
 ) -> GatheredIndex:
     return GatheredIndex(table, indices)
 
@@ -30,9 +30,9 @@ def as_index_entry(value: IndexEntry | AbstractExpression) -> IndexEntry:
     match value:
         case int() | Index() | GatheredIndex():
             return value
-        case Indexed(AbstractIndexTable() as table, indices):
+        case Indexed(table, indices):
             return GatheredIndex(table, indices)
-        case AbstractIndexTable(shape=()):
+        case AbstractExpression(value_shape=()) | AbstractIndexTable(shape=()):
             return GatheredIndex(value, ())
         case _:
             raise TypeError("expected an integer array entry as a selector")

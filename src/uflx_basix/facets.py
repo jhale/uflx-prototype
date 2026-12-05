@@ -52,22 +52,22 @@ class _SelectedSubentity:
 
     cell: CellMap
     inclusion: DomainMap
-    local_entity: int | GatheredIndex
+    local_entity: int | GatheredIndex | AbstractExpression
 
 
 def subentity(
     cell: CellMap,
     *,
     dimension: int,
-    local_entity: int | GatheredIndex,
-    permutation: int | GatheredIndex = 0,
+    local_entity: int | GatheredIndex | AbstractExpression,
+    permutation: int | GatheredIndex | AbstractExpression = 0,
 ) -> _SelectedSubentity:
     """Select an oriented subentity of a parent cell with its reference inclusion.
 
     The parameter domain is the reference cell of the selected entity in
     Basix local numbering. Dimension 0 selects a vertex and dimension 1
     selects an edge. Permutation 0 uses the canonical vertex order. Use
-    ``gathered_index`` to select an entity or orientation at runtime. A runtime
+    an integer array entry such as ``facets[0]`` for a runtime selector. A runtime
     entity selector requires all entities of the chosen dimension to have the same type.
     """
     K = cell.reference_cell
@@ -82,7 +82,7 @@ def subentity(
     types = basix.cell.subentity_types(K.cell_type)[dimension]
     name = "facet" if dimension == K.dimension - 1 else "entity"
 
-    if isinstance(local_entity, GatheredIndex):
+    if isinstance(local_entity, (GatheredIndex, AbstractExpression)):
         if len(set(types)) != 1:
             raise ValueError(f"a runtime {name} number requires a single reference {name} type")
         entity_type = types[0]
@@ -97,7 +97,7 @@ def subentity(
 
     F = reference_cell(entity_type)
     orders = _vertex_orders(K.cell_type, entity_type, len(entities[0]))
-    if not isinstance(permutation, GatheredIndex):
+    if not isinstance(permutation, (GatheredIndex, AbstractExpression)):
         permutation = index(permutation)
         if not 0 <= permutation < len(orders):
             raise IndexError(f"quadrature permutation is outside the {name}'s orientation range")

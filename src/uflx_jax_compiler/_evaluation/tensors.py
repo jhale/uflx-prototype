@@ -108,7 +108,7 @@ def indexed(node, array, bindings):
             table = i.table
             if table in bindings:
                 values = jnp.asarray(bindings[table])
-                expected = tuple(size(n, bindings) for n in table.shape)
+                expected = tuple(size(n, bindings) for n in i.table_shape)
                 if values.shape != expected or not jnp.issubdtype(values.dtype, jnp.integer):
                     raise ValueError(f"expected an integer index table of shape {expected}")
             else:

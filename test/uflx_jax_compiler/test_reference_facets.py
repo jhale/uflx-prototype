@@ -55,15 +55,16 @@ def test_facet_and_permutation_can_be_supplied_at_runtime():
     facets = runtime_array("facets", shape=(2,), dtype=np.int32)
     permutations = runtime_array("permutations", shape=(2,), dtype=np.uint8)
     parent_cell = create_topology(triangle)[0]
+    invalid = runtime_array("floating selectors", (2,), dtype=np.float32)
     with pytest.raises(TypeError, match="integer"):
-        subentity(parent_cell, dimension=1, local_entity=facets[1])
+        subentity(parent_cell, dimension=1, local_entity=invalid[1])
     with pytest.raises(TypeError, match="integer"):
-        subentity(parent_cell, dimension=1, local_entity=0, permutation=permutations[1])
+        subentity(parent_cell, dimension=1, local_entity=0, permutation=invalid[1])
     selection = subentity(
         parent_cell,
         dimension=1,
-        local_entity=gathered_index(facets, (1,)),
-        permutation=gathered_index(permutations, (1,)),
+        local_entity=facets[1],
+        permutation=permutations[1],
     )
     inclusion = selection.inclusion
     normal = reference_facet_normal(selection)
@@ -96,12 +97,8 @@ def test_one_facet_array_indexes_cells_with_different_numbers_of_facets():
     triangle = basix.CellType.triangle
     quadrilateral = basix.CellType.quadrilateral
     plus_cell, minus_cell = create_topology(triangle, quadrilateral)
-    plus = reference_facet_normal(
-        subentity(plus_cell, dimension=1, local_entity=gathered_index(facets, (0,)))
-    )
-    minus = reference_facet_normal(
-        subentity(minus_cell, dimension=1, local_entity=gathered_index(facets, (1,)))
-    )
+    plus = reference_facet_normal(subentity(plus_cell, dimension=1, local_entity=facets[0]))
+    minus = reference_facet_normal(subentity(minus_cell, dimension=1, local_entity=facets[1]))
     kernel = jax.jit(trace(plus - minus, facets))
     plus_normals = basix.cell.facet_outward_normals(triangle)
     minus_normals = basix.cell.facet_outward_normals(quadrilateral)

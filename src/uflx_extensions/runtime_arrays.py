@@ -14,7 +14,6 @@ from typing_extensions import override
 from uflx.nodes import (
     AbstractExpression,
     AbstractExtent,
-    AbstractIndexTable,
     ScalarType,
 )
 from uflx.typing import Construction, ExpressionScalarType, Extent, dtype_kind
@@ -92,8 +91,6 @@ class RuntimeArray(AbstractExpression):
     def _validate(self) -> None:
         if _dtype(np.dtype(self.dtype_name)).name != self.dtype_name:
             raise TypeError("runtime array nodes require a canonical dtype name")
-        if (dtype_kind(self.dtype) in "iu") != isinstance(self, AbstractIndexTable):
-            raise TypeError("use runtime_array to declare an integer input")
         for n in self.value_shape:
             if isinstance(n, AbstractExtent):
                 continue
@@ -108,25 +105,6 @@ def runtime_extent(label: str) -> RuntimeExtent:
     return RuntimeExtent(label)
 
 
-@final
-class _IntegerRuntimeArray(RuntimeArray, AbstractIndexTable):
-    """Integer inputs may also supply the entries of a GatheredIndex."""
-
-    identifier = "uflx_extensions.IntegerRuntimeArray"
-    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
-    is_terminal = True
-    is_pointwise = False
-    requires_matching_domains = False
-
-    @property
-    def shape(self) -> tuple[Extent, ...]:
-        return self.value_shape
-
-    @property
-    def extent(self) -> None:
-        return None
-
-
 def runtime_array(
     label: str | tuple[Construction, ...],
     shape: Sequence[Extent],
@@ -135,5 +113,4 @@ def runtime_array(
 ) -> RuntimeArray:
     """Declare a kernel input with a native NumPy or ml_dtypes numeric or boolean dtype."""
     dt = _dtype(dtype)
-    cls = _IntegerRuntimeArray if dtype_kind(dt) in "iu" else RuntimeArray
-    return cls(label, tuple(shape), dt.name)
+    return RuntimeArray(label, tuple(shape), dt.name)

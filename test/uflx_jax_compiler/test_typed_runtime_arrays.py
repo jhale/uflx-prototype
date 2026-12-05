@@ -7,7 +7,6 @@ import numpy as np
 import pytest
 
 from uflx.arithmetic import less_than, num, real_part
-from uflx.nodes import AbstractIndexTable
 from uflx.tensors import index, index_sum
 from uflx_extensions.precision import convert_format
 from uflx_extensions.runtime_arrays import runtime_array
@@ -59,10 +58,11 @@ def test_ml_dtypes_declarations(dtype):
     try:
         component = ml_dtypes.finfo(dtype).dtype
     except ValueError:
-        assert isinstance(a, AbstractIndexTable)
+        assert a[a[0]].value_shape == ()
         assert a.scalar_type == "real"
     else:
-        assert not isinstance(a, AbstractIndexTable)
+        with pytest.raises(TypeError, match="integer"):
+            a[a[0]]
         if component == a.dtype:
             assert a.scalar_type == "real"
             assert convert_format(num(1), dtype).dtype == a.dtype

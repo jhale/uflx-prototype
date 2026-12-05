@@ -20,7 +20,6 @@ from uflx.calculus import integral
 from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space, pull_back, side_domain, side_map
 from uflx.passes import lower
-from uflx.tensors import gathered_index
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import subentity
 from uflx_basix.spaces import function_space
@@ -50,8 +49,8 @@ permutation = runtime_array("quadrature_permutation", shape=(1,), dtype=np.uint8
 facet_on_cell = subentity(
     cell,
     dimension=facet_topology.dimension,
-    local_entity=gathered_index(local_facet, (0,)),
-    permutation=gathered_index(permutation, (0,)),
+    local_entity=local_facet[0],
+    permutation=permutation[0],
 )
 
 # The facet mesh inherits its coordinates from the selected parent cell.
