@@ -59,5 +59,3 @@ def test_reference_normal_requires_a_valid_facet():
     vertex = subentity(triangle, dimension=0, local_entity=0)
     with pytest.raises(ValueError, match="must be a facet"):
         reference_facet_normal(vertex)
-    with pytest.raises(TypeError, match="subentity selection"):
-        reference_facet_normal(vertex.inclusion)

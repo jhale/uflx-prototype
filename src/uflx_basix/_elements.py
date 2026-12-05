@@ -84,10 +84,8 @@ class CustomElement(Base):
         )
 
 
-def element_data(element):
+def element_data(element: basix.finite_element.FiniteElement):
     """Retain the supplied object and enough data to reconstruct it independently."""
-    if not isinstance(element, basix.finite_element.FiniteElement):
-        raise TypeError("expected a Basix FiniteElement")
 
     dtype = np.dtype(element.dtype).str
     if element.family == basix.ElementFamily.custom:

@@ -70,8 +70,6 @@ def subentity(
     ``gathered_index`` to select an entity or orientation at runtime. A runtime
     entity selector requires all entities of the chosen dimension to have the same type.
     """
-    if not isinstance(cell, CellMap):
-        raise TypeError("expected a cell handle")
     K = cell.reference_cell
     if not isinstance(K, BasixCell):
         raise TypeError("expected a cell with Basix reference geometry")
@@ -121,8 +119,6 @@ def subentity(
 
 def reference_facet_normal(facet: _SelectedSubentity) -> AbstractExpression:
     """Return the selected facet's outward unit normal in its parent reference cell."""
-    if not isinstance(facet, _SelectedSubentity):
-        raise TypeError("expected a Basix subentity selection")
     K = facet.cell.reference_cell
     if (
         not isinstance(K, BasixCell)

@@ -50,7 +50,7 @@ class BasixSpace(AbstractFunctionSpace):
     identifier = "uflx_basix.BasixSpace"
     value_fields = index_fields = labels = binding_fields = scope = ()
 
-    support: AbstractTopology | BasixCell
+    _domain: AbstractTopology | BasixCell
     element_data: tuple[BuiltinElement | CustomElement, ...]
     _scalar_type: str
     block_shape: tuple[int, ...]
@@ -58,9 +58,6 @@ class BasixSpace(AbstractFunctionSpace):
     argument_spaces = ()
 
     def _validate(self):
-        if not isinstance(self.domain, (BasixCell, AbstractTopology)):
-            raise ValueError("expected a Basix reference cell or a topology")
-
         cells = (self.domain,) if isinstance(self.domain, BasixCell) else self.domain.cell_types
         if not cells or len(self.element_data) != len(cells):
             raise ValueError("supply one Basix element per cell slot")
@@ -78,7 +75,7 @@ class BasixSpace(AbstractFunctionSpace):
 
     def __getitem__(self, cell_slot: int) -> BasixSpace:
         """Return the reference-cell space and local DOF layout for a topology slot."""
-        if not isinstance(self.support, AbstractTopology):
+        if not isinstance(self.domain, AbstractTopology):
             raise TypeError("cell indexing requires a space on a topology")
         if type(cell_slot) is not int:
             raise TypeError("cell slot must be an integer")
@@ -86,7 +83,7 @@ class BasixSpace(AbstractFunctionSpace):
             raise IndexError("cell slot is outside the space")
 
         return BasixSpace(
-            self.support.cell_types[cell_slot],
+            self.domain.cell_types[cell_slot],
             (self.element_data[cell_slot],),
             self.scalar_type,
             self.block_shape,
@@ -94,10 +91,6 @@ class BasixSpace(AbstractFunctionSpace):
 
     def element(self, j):
         return self.elements[j]
-
-    @property
-    def topology(self):
-        return self.domain
 
     @cached_property
     def elements(self):
@@ -134,7 +127,7 @@ class BasixSpace(AbstractFunctionSpace):
         raise ValueError(f"no transformation law for {self.element(0).map_type}")
 
     @cached_property
-    def _cell_dof_ranges(self):
+    def cell_dofs(self) -> tuple[range, ...]:
         # Packed cell-local coefficients. Vertex labels never identify field DOFs.
         rows, offset = [], 0
         for E in self.elements:
@@ -144,17 +137,13 @@ class BasixSpace(AbstractFunctionSpace):
 
         return tuple(rows)
 
-    @cached_property
-    def cell_dofs(self):
-        return tuple(tuple(row) for row in self._cell_dof_ranges)
-
     @property
     def num_dofs(self):
-        return self._cell_dof_ranges[-1].stop
+        return self.cell_dofs[-1].stop
 
     @property
-    def domain(self):
-        return self.support
+    def domain(self) -> AbstractTopology | BasixCell:
+        return self._domain
 
     @property
     def scalar_type(self):
@@ -189,12 +178,10 @@ def function_space(
 
     Supply exactly one element per topology slot, in slot order.
     """
-    support = domain.topology if isinstance(domain, Mesh) else domain
-    if not isinstance(support, AbstractTopology):
-        raise TypeError("expected a topology or mesh; use V[i] for a reference-cell space")
+    topology = domain.topology if isinstance(domain, Mesh) else domain
 
     data = tuple(element_data(element) for element in elements)
-    reference = BasixSpace(support, data, scalar_type, tuple(shape))
+    reference = BasixSpace(topology, data, scalar_type, tuple(shape))
 
     if isinstance(domain, Mesh):
         if any(e.interpolation_nderivs for e in reference.elements):

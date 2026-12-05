@@ -56,16 +56,12 @@ class BasixTopology(AbstractTopology):
     def _validate(self):
         if not self.cell_types:
             raise ValueError("a topology requires at least one cell")
-        if not all(isinstance(K, BasixCell) for K in self.cell_types):
-            raise TypeError("expected Basix reference cells")
 
         if any(K.dimension != self.dimension for K in self.cell_types[1:]):
             raise ValueError("topology cells must have the same dimension")
 
 
 def cell(cell_type: basix.CellType) -> BasixCell:
-    if not isinstance(cell_type, basix.CellType):
-        raise TypeError("expected a basix.CellType")
     return BasixCell(cell_type.value)
 
 

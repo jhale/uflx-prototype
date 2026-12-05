@@ -35,7 +35,7 @@ if basix is not None:
 def _basis_field(space, dof, whole_axis):
     def read(site, slots):
         slot = site.slot(space.domain)
-        cell_dofs = space._cell_dof_ranges[slot]
+        cell_dofs = space.cell_dofs[slot]
         local = dof if whole_axis else dof - cell_dofs.start
         basis = _basis_at(space, slot, space.domain, site)
         if space.block_shape:
@@ -59,7 +59,7 @@ def local_basis(slot):
         return None
     offsets = _dof_offsets(spaces)
 
-    whole_axis = len(spaces) == 1 and len(spaces[0]._cell_dof_ranges) == 1
+    whole_axis = len(spaces) == 1 and len(spaces[0].cell_dofs) == 1
 
     def basis(dof):
         fields = tuple(
@@ -185,7 +185,7 @@ def field_value(node, space, bindings, site, value):
 
 def _cell_coefficients(space, slot, coefficients):
     values = jnp.asarray(coefficients)
-    dofs = space._cell_dof_ranges[slot]
+    dofs = space.cell_dofs[slot]
     if space.block_shape:
         flat_shape = (space.num_dofs,)
         nodal_shape = (space.num_dofs // space.block_size, *space.block_shape)

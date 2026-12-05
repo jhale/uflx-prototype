@@ -86,8 +86,6 @@ class Interpolate(AbstractExpression):
 
 def interpolate(f: AbstractExpression, V: MappedSpace) -> AbstractExpression:
     """Interpolate a mesh, ambient, or domain-independent expression into a mapped Basix space."""
-    if not isinstance(V, MappedSpace):
-        raise TypeError("interpolation requires a mapped Basix space")
     return push_forward(Interpolate(f, V), V.mesh, V.law)
 
 

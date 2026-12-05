@@ -102,7 +102,6 @@ def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
     x = function(function_space(T, P1, P1, shape=(1,)), "x")
     mesh = Mesh(x, EuclideanSpace(1))
     X = coordinate(mesh.ambient_domain)[0]
-    V = function_space(T, P1, P2)
     mapped = function_space(mesh, P1, P2)
     with pytest.raises(ValueError, match="per cell slot"):
         function_space(mesh, P1)
@@ -114,8 +113,6 @@ def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
     coords = np.array([[0.0], [2.0], [2.0], [3.0]])
     for slot, expected in enumerate((2.0, 2.5**2)):
         cell = mesh[slot]
-        with pytest.raises(TypeError, match="expected a topology or mesh"):
-            function_space(cell, V.element(slot))
         for local in (pull_back(mesh_field, cell), pull_back(physical, cell)):
             assert local.domain is K
             np.testing.assert_allclose(jax_trace(lower(local), x, K)(coords, [0.5]), expected)

@@ -31,7 +31,7 @@ from uflx_extensions.runtime_arrays import runtime_array
 
 from .basis import derivative_rows
 from .cells import BasixCell
-from .spaces import BasixSpace, _dof_offsets
+from .spaces import BasixSpace
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,7 +120,7 @@ def _basis_value(operand, q, use, width, dim):
     # Product members and cell slots occupy contiguous ranges.
     zero = nodes.Zero(use.expression.value_shape, (), (), scalar_type)
     values = [zero] * width
-    for local, packed in enumerate(space._cell_dof_ranges[use.slot]):
+    for local, packed in enumerate(space.cell_dofs[use.slot]):
         dof, block = space._split_local_dof(local)
         values[layout.offset + packed] = column(dof, block if space.block_shape else None)
 
@@ -133,7 +133,7 @@ def _argument_dof_layout(arguments, axes):
     widths = {}
 
     for axis, entry in zip(axes, arguments, strict=True):
-        members = []
+        width = 0
         for member in argument_leaves(entry):
             f = member.operand if isinstance(member, nodes.Conjugate) else member
             space = f.space.space if isinstance(f.space, nodes.ConjugateSpace) else f.space
@@ -144,12 +144,9 @@ def _argument_dof_layout(arguments, axes):
             if not isinstance(space, BasixSpace):
                 raise TypeError("evaluate_integrand requires Basix form arguments")
 
-            members.append((f, space))
-
-        offsets = _dof_offsets(space for _, space in members)
-        for (f, space), offset in zip(members, offsets[:-1], strict=True):
-            fields[f] = _ArgumentLayout(space, axis, offset)
-        widths[axis] = offsets[-1]
+            fields[f] = _ArgumentLayout(space, axis, width)
+            width += space.num_dofs
+        widths[axis] = width
 
     return fields, widths
 
@@ -240,7 +237,7 @@ def evaluate_integrand(form: Form, points, q: Index):
     tabulations of the corresponding precision. Form arguments must be evaluated at the
     integration point. Coefficients and geometry retain their sampling expressions.
     """
-    if not isinstance(form, Form) or not isinstance(form.expression, Integral):
+    if not isinstance(form.expression, Integral):
         raise TypeError("expected a Form over a single reference-cell Integral")
     integral = form.expression
     if integral.argument_spaces:

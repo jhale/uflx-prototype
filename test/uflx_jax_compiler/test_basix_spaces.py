@@ -31,7 +31,7 @@ MIXED = [(0, 0), (0.5, 0), (1, 0), (0, 1), (0.5, 1), (1, 1)]
 def interpolate(V, f, coordinates):
     # The coefficients of the interpolant of f, at the points of the element in each cell.
     U = np.zeros(V.num_dofs)
-    T = V.topology
+    T = V.domain
     for j, vertices in enumerate(T.cells):
         E, cell_type = V.element(j), T.cell_types[j].cell_type
         shapes = basix.create_element(P, cell_type, 1).tabulate(0, E.points)[0, :, :, 0]

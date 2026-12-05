@@ -22,8 +22,6 @@ def test_incompatible_inputs_are_rejected():
     K = mesh[0].reference_cell
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     V = function_space(mesh, P1)
-    with pytest.raises(TypeError, match="mapped Basix space"):
-        interpolate(num(1), V.reference_space[0])
     with pytest.raises(ValueError, match="value shape"):
         interpolate(coordinate(mesh), V)
     with pytest.raises(NotImplementedError, match="derivative DOFs"):

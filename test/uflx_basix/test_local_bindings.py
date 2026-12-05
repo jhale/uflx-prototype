@@ -21,5 +21,5 @@ def test_blocked_fields_keep_cell_and_component_order(shape):
     p1 = basix.create_element(basix.ElementFamily.P, basix.CellType.triangle, 1)
     V = function_space(D.topology, p1, p1, shape=shape)
     per_cell = 3 * int(np.prod(shape))
-    assert V.cell_dofs == (tuple(range(per_cell)), tuple(range(per_cell, 2 * per_cell)))
+    assert V.cell_dofs == (range(per_cell), range(per_cell, 2 * per_cell))
     assert V.num_dofs == 2 * per_cell

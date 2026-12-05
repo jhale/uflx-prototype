@@ -35,7 +35,7 @@ def coordinates(degree, discontinuous=False):
 def p1_mesh():
     # The library gathers shared vertex coordinates into the two local cells.
     X, x0, x1, x = coordinates(1)
-    assert X.cell_dofs == ((0, 1, 2), (3, 4, 5))
+    assert X.cell_dofs == (range(3), range(3, 6))
     packed = VERTICES[np.asarray(T.cells).ravel()]
     return create_mesh(x, EuclideanSpace(2)), {x0: packed[:, 0], x1: packed[:, 1]}
 

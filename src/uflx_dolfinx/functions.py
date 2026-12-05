@@ -91,7 +91,7 @@ def functionspace(V: fem.FunctionSpace) -> MappedSpace:
     # also keeps its native wrapper alive for the lifetime of this identity.
     base_space = cast(BasixSpace, mapped.reference_space)
     reference = _ReferenceSpace(
-        base_space.support,
+        base_space.domain,
         base_space.element_data,
         base_space._scalar_type,
         base_space.block_shape,
