@@ -10,19 +10,22 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
+from typing_extensions import Protocol, runtime_checkable
+
 from .base import Base
 
 if TYPE_CHECKING:
     from .meshes import CellMap
 
 
-class AbstractCellType(Base, ABC):
+@runtime_checkable
+class AbstractCellType(Protocol):
+    """Topological dimension and vertex count of a cell descriptor."""
+
     @property
-    @abstractmethod
     def dimension(self) -> int: ...
 
     @property
-    @abstractmethod
     def num_vertices(self) -> int: ...
 
 

@@ -19,6 +19,7 @@ Rewriting and lowering use ``Transform``, ``DerivativeRule`` and ``ContractViola
 
 from ._src.nodes.meshes import MappedFunctionSpace
 from ._src.nodes.scalar_types import ScalarType, dtype_kind
+from ._src.nodes.topology import AbstractCellType
 from ._src.typing import Argument, ExpressionScalarType, NumericalScalarType, Variance
 from ._src.typing.nodes import (
     ArgumentSpaces,
@@ -33,6 +34,7 @@ from ._src.typing.nodes import (
 )
 
 __all__ = [
+    "AbstractCellType",
     "Argument",
     "ArgumentSpaces",
     "BindingEntry",

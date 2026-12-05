@@ -11,22 +11,22 @@ import pytest
 
 from uflx._src.algorithms.substitution import substitute
 from uflx._src.nodes import CellMap, Integral, SideMap, Sum
-from uflx._src.nodes.topology import AbstractCellType
 from uflx._src.rules.restriction import side_cell
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, integral
 from uflx.forms import function
 from uflx.geometry import cell_map, create_mesh, domain_map, pull_back, side_map
-from uflx.nodes import EuclideanSpace, ScalarType
+from uflx.nodes import Base, EuclideanSpace, ScalarType
 from uflx.passes import expand_integrals, expand_pull_backs
 from uflx.tensors import index, tensor
+from uflx.typing import AbstractCellType
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
 from .meshes import side_data, static_topology
 
 
-class PlainCell(AbstractCellType):
+class PlainCell(Base):
     identifier = "test.PlainCell"
     value_fields = index_fields = labels = binding_fields = scope = ()
     dimension = 2
@@ -82,7 +82,11 @@ def test_cell_selection_rejects_array_indices_and_nonreference_cells():
         cell_map(T, index("cell"))
     with pytest.raises(TypeError):
         CellMap(T, 0, 0)
-    plain = static_topology((PlainCell(),), ((0, 1, 2),), ())
+    cell = PlainCell()
+    assert isinstance(cell, AbstractCellType)
+    plain = static_topology((cell,), ((0, 1, 2),), ())
+    assert plain.dimension == 2 and plain.cell_types[0] is cell
+    assert type(plain)(*plain.construction_arguments) is plain
     with pytest.raises(ValueError, match="reference cell"):
         plain[0]
 

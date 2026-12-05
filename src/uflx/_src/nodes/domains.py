@@ -12,7 +12,6 @@ from typing import final
 from typing_extensions import override
 
 from .base import Base
-from .topology import AbstractCellType
 
 
 class AbstractDomain(Base, ABC):
@@ -60,6 +59,7 @@ class EuclideanSpace(AbstractCoordinateDomain):
             raise ValueError("dimension must be nonnegative")
 
 
-class AbstractReferenceCell(AbstractCoordinateDomain, AbstractCellType, ABC):
-    # A cell type that is also a coordinate domain, whose vertices the core does not read.
-    pass
+class AbstractReferenceCell(AbstractCoordinateDomain, ABC):
+    @property
+    @abstractmethod
+    def num_vertices(self) -> int: ...

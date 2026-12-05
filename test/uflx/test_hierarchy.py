@@ -131,6 +131,29 @@ def test_a_domain_is_a_contract():
     assert isinstance(R, nodes.AbstractCoordinateDomain) and R != nodes.EuclideanSpace(3)
 
 
+def test_topology_can_derive_a_cell_descriptor_from_its_symbolic_data():
+    class Polygon:
+        dimension = 2
+
+        def __init__(self, vertices):
+            self.num_vertices = vertices
+
+    class PolygonTopology(nodes.AbstractTopology):
+        identifier = "test.PolygonTopology"
+        value_fields = index_fields = labels = binding_fields = scope = ()
+        vertices: int
+
+        @property
+        def cell_types(self):
+            return (Polygon(self.vertices),)
+
+    topology = PolygonTopology(5)
+    (cell,) = topology.cell_types
+    assert isinstance(cell, nodes.AbstractCellType)
+    assert topology.dimension == 2 and cell.num_vertices == 5
+    assert rebuild(topology, vertices=3).cell_types[0].num_vertices == 3
+
+
 def test_nodes_are_immutable_and_take_their_arguments():
     e = nodes.Integer(1)
     with pytest.raises(AttributeError):
