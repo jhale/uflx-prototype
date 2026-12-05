@@ -60,7 +60,7 @@ def test_curved_reversed_triangle_matches_basix(family):
     dofs = E.interpolation_matrix @ samples.T.ravel()
     reference = dofs @ E.tabulate(0, point)[0, 0]
     physical_interpolant = interpolate(physical_source, function_space(mesh, E))
-    local = lower(physical_interpolant.expression._pull_back_on_cell(mesh[0]))
+    local = lower(pull_back(physical_interpolant.expression, T[0]))
     actual_ref = trace(local, x, u, K)(coords, coeffs.ravel(), point[0])
     np.testing.assert_allclose(actual_ref, reference.reshape(V.value_shape), atol=1e-11)
     expected = E.push_forward(reference[None, None, :], *geometry(point)).reshape(V.value_shape)

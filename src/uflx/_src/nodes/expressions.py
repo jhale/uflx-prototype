@@ -26,7 +26,6 @@ if TYPE_CHECKING:
     from .domains import AbstractDomain
     from .forms import Function
     from .indices import AbstractExtent, Index
-    from .meshes import CellMap
     from .topology import AbstractTopology
 
 
@@ -61,10 +60,6 @@ class AbstractExpression(Base, ABC):
             raise ValueError("Boolean expressions cannot take arguments")
         if self.requires_matching_domains:
             _ = common_operand_domain(self)
-
-    def _pull_back_on_cell(self, cell: CellMap, /) -> AbstractExpression | None:
-        """Expand a library expression on a selected cell, if it supplies a rule."""
-        return None
 
     # Every concrete class states its static type, so the abstract class has no defaults.
     @property

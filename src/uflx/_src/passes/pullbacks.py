@@ -9,6 +9,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from typing_extensions import Protocol, runtime_checkable
+
 from ..algorithms.rewriting import complete_indices, rewrite, zero_like
 from ..algorithms.traversal import everywhere, memoized
 from ..calculus import expand_curl, expand_divergence
@@ -39,6 +41,13 @@ from .applications import expand_applications
 
 if TYPE_CHECKING:
     from ..nodes.expressions import AbstractExpression
+
+
+@runtime_checkable
+class _CellPullback(Protocol):
+    def _pull_back_on_cell(self, cell: CellMap, /) -> AbstractExpression | None:
+        """Expand on this cell, or return None to use the usual pull-back rules."""
+        ...
 
 
 def _rule(
@@ -106,7 +115,11 @@ def _rule(
             reference_cell = CellMap(m.topology, m.cell_slot)
             reference_value = pb(g, reference_cell)
             return transformed(reference_value, law, m)
-        case _ if isinstance(m, CellMap) and (local := f._pull_back_on_cell(m)) is not None:
+        case _ if (
+            isinstance(m, CellMap)
+            and isinstance(f, _CellPullback)
+            and (local := f._pull_back_on_cell(m)) is not None
+        ):
             return complete_indices(PullBack(f, m), local)
         case _ if field_terminal(f) or isinstance(f, PushForward):
             return PullBack(f, m)
