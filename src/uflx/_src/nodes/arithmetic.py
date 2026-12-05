@@ -17,7 +17,7 @@ from .scalar_types import ScalarType, common_scalar_type, numerical_type
 from .structure import common_operand_domain
 
 if TYPE_CHECKING:
-    from ..typing.nodes import ArgumentSpaces
+    from ..typing.nodes import ArgumentSpaces, Transform
     from .domains import AbstractDomain
     from .indices import AbstractExtent, Index
     from .topology import AbstractTopology
@@ -76,6 +76,9 @@ class Product(AbstractExpression):
     index_fields = labels = binding_fields = scope = commuting = ()
     first: AbstractExpression
     second: AbstractExpression
+
+    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
+        return derivative(self.first) * at(self.second) + at(self.first) * derivative(self.second)
 
     @property
     @cached

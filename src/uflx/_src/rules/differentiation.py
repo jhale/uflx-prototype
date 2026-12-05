@@ -3,7 +3,7 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Product, chain and matrix derivative rules."""
+"""Directional differentiation and shared chain rules."""
 
 from __future__ import annotations
 
@@ -30,7 +30,6 @@ from ..nodes import (
     Inverse,
     Logarithm,
     Power,
-    Product,
     SquareRoot,
     Zero,
 )
@@ -70,8 +69,6 @@ def derivative_of_node(
                     varied = (*points[:i], map_argument(d, slot), *points[i + 1 :])
                     terms.append(Apply(at(form), varied))
             return total(terms) if len(terms) > 0 else zero_like(f, ())
-        case Product(b, c):
-            return d(b) * at(c) + at(b) * d(c)
         case Division(b, c):
             return d(b) / at(c) - (at(b) * d(c)) / (at(c) * at(c))
         case Power(_, c) if _literal_value(c) == 0:

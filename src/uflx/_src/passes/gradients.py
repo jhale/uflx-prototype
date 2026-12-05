@@ -19,6 +19,7 @@ from ..nodes import (
     Divergence,
     DomainMap,
     Gradient,
+    Product,
     PullBack,
     Zero,
 )
@@ -59,6 +60,8 @@ def _rule(
             return chain_partial(f, g, phi, P, j, partial)
         case _ if gradient_remains(f, P):
             return gradient_component(f, P, j)
+        case Product():
+            return f.forward_derivative(lambda b: b, lambda b: partial(b, P, j))
         case _:
             return derivative_of_node(f, lambda b: partial(b, P, j), lambda c: c.domain is None, [])
 
