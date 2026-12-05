@@ -29,11 +29,11 @@ class BasixCell(AbstractReferenceCell):
 
     @property
     def dimension(self):
-        return len(basix.cell.topology(self.cell_type)) - 1
+        return basix.cell.geometry(self.cell_type).shape[1]
 
     @property
     def num_vertices(self):
-        return len(basix.cell.topology(self.cell_type)[0])
+        return basix.cell.geometry(self.cell_type).shape[0]
 
     @property
     def vertices(self):
