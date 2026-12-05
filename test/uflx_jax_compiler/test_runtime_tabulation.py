@@ -19,12 +19,12 @@ from uflx.passes import lower
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.spaces import function_space
-from uflx_basix.tabulation import basis_tables as discover_basis_tables
+from uflx_basix.tabulation import basis_table_requests as discover_table_requests
 from uflx_extensions.external_operators import external_operator
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 from uflx_jax_compiler._evaluation.finite_elements import tabulation
-from uflx_jax_compiler.interpreter import basis_tables, trace
+from uflx_jax_compiler.interpreter import basis_table_requests, trace
 
 from ..uflx_extensions.operations import Energy
 
@@ -62,7 +62,7 @@ def test_mass_matrix_and_action_use_native_arrays(monkeypatch):
     trial, test = (function(space, name) for name in ("u", "v"))
     mass = integral(trial * test, interval)
     matrix, action = form(mass, (test, trial)), form(mass, (test,))
-    (table,) = basis_tables(matrix)
+    (table,) = basis_table_requests(matrix)
     assert table.element == p2 and table.order == 0 and table.point_source == mass
     points, weights = basix.make_quadrature(interval.cell_type, 4)
     values = p2.tabulate(0, points)
@@ -98,7 +98,7 @@ def test_curved_poisson_uses_one_table_for_fields_and_geometry():
     gu, gv = (gradient(push_forward(f, mesh, space.law), mesh) for f in (trial, test))
     stiffness = lower(integral(gu @ gv, mesh))
     matrix = form(stiffness, (test, trial))
-    (table,) = basis_tables(matrix)
+    (table,) = basis_table_requests(matrix)
     assert table.element == p2 and table.order == 1
     s, t = p2.points.T
     vertices = np.column_stack((s, t + 0.4 * s * t))
@@ -128,8 +128,8 @@ def test_independent_integrals_can_start_with_identical_rules():
     load = integral(v, triangle)
     mixed = integral(v + gradient(gradient(v, triangle), triangle)[0, 1], triangle)
     linear = form(load + mixed, (v,))
-    first, second = discover_basis_tables(linear)
-    assert basis_tables(linear) == (first, second)
+    first, second = discover_table_requests(linear)
+    assert basis_table_requests(linear) == (first, second)
     assert (first.point_source, first.order, second.point_source, second.order) == (
         load,
         0,
@@ -161,9 +161,9 @@ def test_whole_field_operator_and_callable_keep_their_sampling_semantics():
     (U,) = function_space(T, p1)
     u = function(U, "u")
     energy = external_operator(Energy(), (u, num(1)))
-    assert basis_tables(integral(energy, interval)) == ()
+    assert basis_table_requests(integral(energy, interval)) == ()
     total = integral(u + energy, interval)
-    (table,) = basis_tables(total)
+    (table,) = basis_table_requests(total)
     points, weights = basix.make_quadrature(interval.cell_type, 2)
     rule = (points, weights)
     basis = 2 * p1.tabulate(0, points)
@@ -186,7 +186,7 @@ def test_tabulations_are_local_to_slot_and_sampling_coordinate():
     v = function(space, "v")
     load = integral(pull_back(v, topology_[0]) + pull_back(v, topology_[1]), triangle)
     linear = form(load, (v,))
-    ltab, rtab = basis_tables(linear)
+    ltab, rtab = basis_table_requests(linear)
     assert (ltab.element, rtab.element) == (first, second)
     points, weights = basix.make_quadrature(triangle.cell_type, 2)
     left, right = 2 * first.tabulate(0, points), 3 * second.tabulate(0, points)
@@ -198,7 +198,7 @@ def test_tabulations_are_local_to_slot_and_sampling_coordinate():
     f = function(function_space(topology_, rt, rt)[0], "f")
     mapped = pull_back(f, domain_map(triangle, coordinate(triangle) * num(0.5), triangle))
     total = integral(f + mapped, triangle)
-    (operand,) = basis_tables(total)
+    (operand,) = basis_table_requests(total)
     coeffs = np.arange(1, rt.dim + 1)
     modified = 2 * rt.tabulate(0, points)
     result = jax.jit(trace(total, f, total, operand))(coeffs, (points, weights), modified)
@@ -215,7 +215,7 @@ def test_explicit_basis_and_fixed_tables(monkeypatch):
     element = basix.create_element(basix.ElementFamily.Hermite, interval.cell_type, 3)
     (V,) = function_space(T, element)
     ref = integral(gradient(BasixBasis(V, 0), interval), interval)
-    (operand,) = basis_tables(ref)
+    (operand,) = basis_table_requests(ref)
     points, weights = basix.make_quadrature(interval.cell_type, 4)
     tabulate = type(element).tabulate
     values = tabulate(element, 1, points)
@@ -241,7 +241,7 @@ def test_table_for_a_point_integral_uses_its_declared_rule():
     element = basix.create_element(basix.ElementFamily.P, point.cell_type, 0)
     (V,) = function_space(T, element)
     expr = integral(BasixBasis(V, 0), point)
-    (table,) = basis_tables(expr)
+    (table,) = basis_table_requests(expr)
     with pytest.raises(ValueError, match="explicit quadrature rule"):
         trace(expr, table)
     points, weights = basix.make_quadrature(point.cell_type, 0)
@@ -260,7 +260,7 @@ def test_symbolic_rule_uses_caller_arrays_and_infers_point_count():
     points = runtime_array("points", (count, 2), dtype=np.float64)
     weights = runtime_array("weights", (count,), dtype=np.float64)
     a = form(apply_quadrature(reference, points, weights), (v, u))
-    (table,) = basis_tables(a)
+    (table,) = basis_table_requests(a)
     assert table.point_source == points and table.order == 1
     kernel = jax.jit(trace(a, points, weights, table))
     rng = np.random.default_rng(42)
@@ -297,13 +297,13 @@ def test_symbolic_quadrature_mixed_fixed_operands_and_vector_integrands():
         (points, w, w, weights),
     ):
         g = apply_quadrature(expr, points_operand, weights_operand)
-        (table,) = basis_tables(g)
+        (table,) = basis_table_requests(g)
         np.testing.assert_allclose(
             jax.jit(trace(g, key, table))(data, values),
             weights @ values[0, :, :, 0],
         )
 
     combined = apply_quadrature(expr, p, w) + apply_quadrature(expr, p, w + w)
-    (shared_table,) = basis_tables(combined)
+    (shared_table,) = basis_table_requests(combined)
     kernel = jax.jit(trace(combined, p, w, shared_table))
     np.testing.assert_allclose(kernel(points, weights, values), 3 * weights @ values[0, :, :, 0])

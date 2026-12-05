@@ -148,7 +148,8 @@ def tabulated_gradient(gradient, bindings, site, read):
         else:
             # This interpolation requires a single polynomial on the reference cell.
             raise ValueError(
-                "Expected a Basix derivative table. Use fixed reference points or basis_tables()"
+                "Expected a Basix derivative table. Use fixed reference points or "
+                "basis_table_requests()"
             )
     if rows.shape[0] < comb(dim + order, order):
         raise ValueError(f"runtime basis tabulation needs derivatives through order {order}")

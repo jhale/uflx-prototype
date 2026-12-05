@@ -11,24 +11,24 @@ import jax.numpy as jnp
 import numpy as np
 
 from uflx_basix.tabulation import BasisTable
-from uflx_basix.tabulation import basis_tables as discover_basis_tables
+from uflx_basix.tabulation import basis_table_requests as discover_table_requests
 from uflx_extensions.literals import literal_values
 
 from ..._basix import basix
 
 
-def basis_tables(expression):
+def basis_table_requests(expression):
     """Return optional basis-table inputs for :func:`uflx_jax_compiler.interpreter.trace`.
 
     Requests are in traversal order. Each identifies a point source, a native
     Basix element and the highest reference derivative needed there.
     """
-    return discover_basis_tables(expression) if basix is not None else ()
+    return discover_table_requests(expression) if basix is not None else ()
 
 
 def fixed_basis_tables(expression, inputs):
     tables = {}
-    for request in basis_tables(expression):
+    for request in basis_table_requests(expression):
         if request in inputs or request.point_source in inputs:
             continue
         try:

@@ -30,7 +30,7 @@ from uflx_extensions.runtime_arrays import RuntimeArray
 
 from .context import Sample
 from .finite_elements.fields import local_basis
-from .finite_elements.tables import BasisTable, basis_tables, fixed_basis_tables
+from .finite_elements.tables import BasisTable, basis_table_requests, fixed_basis_tables
 from .semantics import evaluate
 from .tensors import require_backend_dtype
 
@@ -85,7 +85,7 @@ def check_inputs(expression, inputs):
             walk(child)
 
     visit(expression)
-    if declared_tables and not declared_tables.issubset(basis_tables(expression)):
+    if declared_tables and not declared_tables.issubset(basis_table_requests(expression)):
         raise ValueError("basis table is not requested by this expression")
 
 

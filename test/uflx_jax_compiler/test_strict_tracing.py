@@ -23,7 +23,7 @@ from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 from uflx_jax_compiler._evaluation.finite_elements import fields
-from uflx_jax_compiler.interpreter import basis_tables, trace
+from uflx_jax_compiler.interpreter import basis_table_requests, trace
 
 
 def test_fused_geometry_and_assembly_use_fixed_basix_tables(monkeypatch):
@@ -67,7 +67,7 @@ def test_standalone_samples_read_supplied_basix_partials():
     u = function(U, "u")
     points = runtime_array("points", (runtime_extent("n"), 2), dtype=np.float64)
     samples = evaluate_at_points(gradient(gradient(u, K), K), points, index("q"))
-    (table,) = basis_tables(samples)
+    (table,) = basis_table_requests(samples)
     assert table.order == 2 and table.element == p2 and table.point_source is points
     kernel = jax.jit(trace(samples, points, table, u))
     rng = np.random.default_rng(42)

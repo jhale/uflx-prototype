@@ -20,7 +20,7 @@ from uflx.tensors import broadcast_to, index, index_sum, tensor
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points
-from uflx_jax_compiler.interpreter import basis_tables, trace
+from uflx_jax_compiler.interpreter import basis_table_requests, trace
 
 from ..testutil import contains
 from ..uflx.spaces import space
@@ -123,7 +123,7 @@ def test_empty_quadrature_form_needs_no_basis_tables():
     v = function(V, "v")
     empty = apply_quadrature(integral(v, K), np.empty((0, K.dimension)), [])
     result = form(empty, (v,))
-    assert basis_tables(result) == ()
+    assert basis_table_requests(result) == ()
     np.testing.assert_array_equal(jax.jit(trace(result))(), np.zeros(element.dim))
 
 

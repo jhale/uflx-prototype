@@ -29,7 +29,7 @@ from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
-from uflx_jax_compiler.interpreter import basis_tables, trace
+from uflx_jax_compiler.interpreter import basis_table_requests, trace
 from uflx_jax_compiler.passes import extract_geometry
 
 
@@ -70,7 +70,7 @@ def test_affine_jacobian_from_vertices_and_explicit_derivative_rows():
     for dofs in (coordinates, coordinates.ravel()):
         np.testing.assert_array_equal(kernel(dofs), np.broadcast_to(edges, (len(points), 3, 2)))
 
-    (request,) = basis_tables(sample)
+    (request,) = basis_table_requests(sample)
     supplied = jax.jit(trace(sample, x, request))
     rows = p1.tabulate(1, points).copy()
     rows[1:] = 0
@@ -112,7 +112,7 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
         evaluators = []
         for term in geometry.values():
             sample = evaluate_at_points(term, points, q)
-            (derivatives,) = basis_tables(sample)
+            (derivatives,) = basis_table_requests(sample)
             assert derivatives.element == p2 and derivatives.order == 1
             evaluators.append(trace(sample, x, points, derivatives))
         with pytest.raises(ValueError, match="reference cell"):
@@ -127,7 +127,7 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
         body = substitute_values(residual.expression, {f: data[q] for f, data in inputs.items()})
         samples = evaluate_at_points(body, points, q)
         a = form(weighted_sum(samples, weights, q), (v, u))
-        (basis,) = basis_tables(a)
+        (basis,) = basis_table_requests(a)
         assemble = jax.jit(trace(a, k, points, weights, *inputs.values(), basis))
         for degree in (2, 4):
             pts, w = basix.make_quadrature(triangle, degree)

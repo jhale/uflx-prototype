@@ -7,7 +7,7 @@
 
 from uflx.nodes import AbstractExpression
 
-from ._evaluation.finite_elements.tables import basis_tables as basis_tables
+from ._evaluation.finite_elements.tables import basis_table_requests as basis_table_requests
 from ._evaluation.kernel import ordinary_kernel_builder
 from ._specializations.reference_tensor import reference_tensor_kernel
 

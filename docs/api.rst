@@ -111,7 +111,7 @@ JAX compiler
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. automodule:: uflx_jax_compiler.interpreter
-   :members: trace, basis_tables
+   :members: trace, basis_table_requests
    :imported-members:
 
 ``uflx_jax_compiler.passes``

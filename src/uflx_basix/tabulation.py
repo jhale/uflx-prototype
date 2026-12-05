@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from uflx import nodes
@@ -33,7 +33,15 @@ class BasisTable:
         return self._element_data.native
 
 
-def basis_tables(expression):
+@dataclass(frozen=True, slots=True)
+class _SamplingContext:
+    point_source: nodes.AbstractExpression
+    domain: nodes.AbstractDomain | nodes.AbstractTopology
+    slot: int = 0
+    order: int = 0
+
+
+def basis_table_requests(expression):
     """Return the optional basis-table inputs of a reference-cell form in traversal order.
 
     Each request identifies the source of the points, a native Basix element
@@ -45,62 +53,62 @@ def basis_tables(expression):
     orders = {}
     # Outside an integral, locate integral nodes. Inside, follow only paths
     # known to keep the reference quadrature coordinate.
-    pending = [(expression, None, None, 0, 0)]
+    pending = [(expression, None)]
     seen = set()
     while pending:
         state = pending.pop()
         if state in seen:
             continue
         seen.add(state)
-        node, point_source, domain, slot, order = state
+        node, context = state
         if is_statically_empty_sum(node):
             continue
         sampled = sampled_quadrature(node)
         if sampled is not None:
             expr, cell, points, weights = sampled
             pending.extend(
-                (
-                    (weights, None, None, 0, 0),
-                    (points, None, None, 0, 0),
-                    (expr, points, cell, 0, 0),
-                )
+                ((weights, None), (points, None), (expr, _SamplingContext(points, cell)))
             )
             continue
         if isinstance(node, nodes.PullBack) and (source := sampled_points(node.map)) is not None:
             points, _, cell = source
-            pending.extend(((points, None, None, 0, 0), (node.expression, points, cell, 0, 0)))
+            pending.extend(((points, None), (node.expression, _SamplingContext(points, cell))))
             continue
         if isinstance(node, nodes.Integral):
-            domain, slot, order = node.integration_domain, 0, 0
-            point_source = node if isinstance(domain, nodes.AbstractReferenceCell) else None
-        elif point_source is not None:
-            if isinstance(node, nodes.Function | nodes.ReferenceValue) and node.domain == domain:
+            domain = node.integration_domain
+            context = (
+                _SamplingContext(node, domain)
+                if isinstance(domain, nodes.AbstractReferenceCell)
+                else None
+            )
+        elif context is not None:
+            if (
+                isinstance(node, nodes.Function | nodes.ReferenceValue)
+                and node.domain == context.domain
+            ):
                 space = as_basix_space(node.space)
                 if space is not None:
-                    key = (point_source, space.element_data[slot])
-                    orders[key] = max(order, orders.get(key, 0))
+                    key = (context.point_source, space.element_data[context.slot])
+                    orders[key] = max(context.order, orders.get(key, 0))
                 continue
             if isinstance(node, BasixBasis):
-                if node.domain == domain and node.cell_slot == slot:
-                    key = (point_source, node.space.element_data[slot])
-                    orders[key] = max(order, orders.get(key, 0))
+                if node.domain == context.domain and node.cell_slot == context.slot:
+                    key = (context.point_source, node.space.element_data[context.slot])
+                    orders[key] = max(context.order, orders.get(key, 0))
                 continue
             if not keeps_quadrature_point(node) or (
-                isinstance(node, nodes.PullBack) and node.map.reference_cell != domain
+                isinstance(node, nodes.PullBack) and node.map.reference_cell != context.domain
             ):
                 # Still discover any independent, nested integrals.
-                point_source, domain, slot, order = None, None, 0, 0
+                context = None
             elif isinstance(node, nodes.PullBack):
-                domain, slot = node.map.parent, node.map.cell_slot
+                context = replace(context, domain=node.map.parent, slot=node.map.cell_slot)
             elif (
                 isinstance(node, (nodes.Gradient, nodes.Divergence, nodes.Curl))
-                and node.domain == domain
+                and node.domain == context.domain
             ):
-                order += 1
-        pending.extend(
-            (child, point_source, domain, slot, order)
-            for child in reversed(expression_operands(node))
-        )
+                context = replace(context, order=context.order + 1)
+        pending.extend((child, context) for child in reversed(expression_operands(node)))
     return tuple(
         BasisTable(point_source, data, order) for (point_source, data), order in orders.items()
     )
