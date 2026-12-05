@@ -13,9 +13,9 @@ from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import apply, form, function, partial
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Boolean, EuclideanSpace
-from uflx.passes import expand_applications, lower
+from uflx.passes import apply_derivatives, expand_applications, lower
 from uflx.tensors import component_tensor, index, index_sum, tensor
-from uflx_extensions.external_operators import apply_external_derivatives, external_operator
+from uflx_extensions.external_operators import external_operator
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space
@@ -122,5 +122,5 @@ def test_compiled_external_derivative_uses_the_supplied_tangent():
     x = function(space("R", None, scalar_type="real"), "x")
     f = external_operator(Energy(), (x, x))
     derivative = directional_derivative(f, x, x, num(3))
-    d = apply_external_derivatives(derivative)
+    d = apply_derivatives(derivative)
     assert value(d, {x: 2, EnergyTangent(): lambda a, b, h, k: h * b + a * k}) == 12

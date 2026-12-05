@@ -10,6 +10,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TypeAlias
 
+from typing_extensions import Protocol, runtime_checkable
+
 from ..nodes import (
     AbstractExpression,
     AbstractExtent,
@@ -37,6 +39,27 @@ DerivativeRule: TypeAlias = Callable[
     [AbstractExpression, Transform, Transform], AbstractExpression | None
 ]
 ContractViolation: TypeAlias = tuple[AbstractExpression, str]
+
+
+@runtime_checkable
+class SupportsForwardDerivative(Protocol):
+    """An expression with a symbolic directional derivative rule."""
+
+    def forward_derivative(self, at: Transform, derivative: Transform, /) -> AbstractExpression:
+        """Build the action using each operand's point value and directional derivative."""
+        ...
+
+
+@runtime_checkable
+class SupportsReverseDerivative(Protocol):
+    """A local adjoint rule over the node's ordered value operands."""
+
+    def reverse_derivative(
+        self, slot: int, points: tuple[AbstractExpression, ...], cotangent: AbstractExpression, /
+    ) -> AbstractExpression:
+        """Return the input cotangent for one slot, given all operand values at the point."""
+        ...
+
 
 # Internal lexical environments and keys for alpha-equivalence.
 BoundName: TypeAlias = Function | Index

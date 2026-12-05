@@ -33,7 +33,8 @@ def expand_derivatives_with(
 
     The rule receives the node, a function to evaluate an operand at the
     differentiation point, and a function to differentiate an operand. Return
-    a derivative expression or None to continue with the core rules.
+    a derivative expression or None to use the node's forward_derivative
+    method if present, followed by the built-in rules for other nodes.
     """
     differential = cache(deriv)
 

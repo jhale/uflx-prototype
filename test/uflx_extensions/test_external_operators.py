@@ -10,6 +10,7 @@ from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative
 from uflx.forms import function
 from uflx.geometry import euclidean_space
+from uflx.passes import apply_derivatives, expand_derivatives_with
 from uflx.tensors import index, tensor
 from uflx_extensions.external_operators import (
     apply_external_derivatives,
@@ -72,12 +73,28 @@ def test_jvp_operator_receives_points_then_directions():
     x, y, a, b, h, k = (function(V, name) for name in "xyabhk")
     energy = external_operator(Energy(), (x, y))
     derivative = directional_derivative(energy, (x, y), (a, b), (h, k))
-    action = apply_external_derivatives(derivative)
+    action = apply_derivatives(derivative)
     assert action is external_operator(EnergyTangent(), (a, b, h, k))
+    assert apply_external_derivatives(derivative) is action
     combined = directional_derivative(energy + x, (x, y), (a, b), (h, k))
-    assert apply_external_derivatives(combined) is action + h
-    second = apply_external_derivatives(directional_derivative(action, a, a, h))
+    assert apply_derivatives(combined) is action + h
+    second = apply_derivatives(directional_derivative(action, a, a, h))
     assert second.operation is EnergyTangent().jvp_operator()
+
+
+def test_explicit_derivative_rule_can_override_or_defer_to_node():
+    V = space("R", None, scalar_type="real")
+    x, y, h = (function(V, name) for name in "xyh")
+    energy = external_operator(Energy(), (x, y))
+    derivative = directional_derivative(energy, x, x, h)
+
+    def product_rule(node, at, d):
+        if node is energy:
+            return d(x) * at(y)
+        return None
+
+    assert expand_derivatives_with(derivative, product_rule) is h * y
+    assert expand_derivatives_with(derivative, lambda *_: None) is apply_derivatives(derivative)
 
 
 def test_operator_inherits_free_indices_from_its_operands():

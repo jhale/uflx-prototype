@@ -30,6 +30,8 @@ from ._src.typing.nodes import (
     Extent,
     FormEntry,
     IndexEntry,
+    SupportsForwardDerivative,
+    SupportsReverseDerivative,
     Transform,
 )
 
@@ -48,6 +50,8 @@ __all__ = [
     "MappedFunctionSpace",
     "NumericalScalarType",
     "ScalarType",
+    "SupportsForwardDerivative",
+    "SupportsReverseDerivative",
     "Transform",
     "Variance",
     "dtype_kind",

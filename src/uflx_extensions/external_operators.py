@@ -46,7 +46,7 @@ from uflx.nodes import (
     Sum,
 )
 from uflx.tensors import index_sum, indexed
-from uflx.typing import ExpressionScalarType
+from uflx.typing import ExpressionScalarType, SupportsReverseDerivative, Transform
 
 __all__ = [
     "AbstractOperation",
@@ -236,6 +236,19 @@ class ExternalOperator(AbstractExpression):
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
         return free_indices(*self.operands)
 
+    def forward_derivative(self, at: Transform, derivative: Transform) -> ExternalOperator:
+        points = tuple(map(at, self.operands))
+        directions = tuple(map(derivative, self.operands))
+        return external_operator(self.operation.jvp_operator(), points + directions)
+
+    def reverse_derivative(
+        self, slot: int, points: tuple[AbstractExpression, ...], cotangent: AbstractExpression
+    ) -> ExternalOperator:
+        if self.operands[slot].scalar_type != "real" or self.scalar_type != "real":
+            raise ValueError("external VJP requires real operands and results")
+        component = self.operation.vjp_operator()[slot]
+        return external_operator(component, (*points, cotangent))
+
     @override
     def _validate(self) -> None:
         if isinstance(self.operation, AbstractExpression):
@@ -246,18 +259,6 @@ def external_operator(
     operation: AbstractOperation, operands: tuple[AbstractExpression, ...]
 ) -> ExternalOperator:
     return ExternalOperator(operation, operands)
-
-
-def _tangent(
-    expression: AbstractExpression,
-    at: Callable[[AbstractExpression], AbstractExpression],
-    derivative: Callable[[AbstractExpression], AbstractExpression],
-) -> ExternalOperator | None:
-    if isinstance(expression, ExternalOperator):
-        points = tuple(map(at, expression.operands))
-        directions = tuple(map(derivative, expression.operands))
-        return external_operator(expression.operation.jvp_operator(), points + directions)
-    return None
 
 
 def _select_pullback(node: AbstractExpression) -> AbstractExpression:
@@ -288,9 +289,9 @@ def apply_external_derivatives(f: AbstractExpression) -> AbstractExpression:
     the forward rule. A test-seeded partial form retains its reverse action
     when enclosed in a subsequent Apply.
     """
-    from uflx.passes import expand_derivatives_with
+    from uflx.passes import apply_derivatives
 
-    return expand_derivatives_with(bottom_up(f, _select_pullback), _tangent)
+    return apply_derivatives(bottom_up(f, _select_pullback))
 
 
 @overload
@@ -368,37 +369,34 @@ def _pullback(
     direction: Function,
     seed: AbstractExpression,
 ) -> AbstractExpression:
-    """Pair the fixed seed with the variation, using VJPs at active external calls."""
+    """Pair the fixed seed with the variation, propagating cotangents to active operands."""
     from uflx.passes import apply_derivatives
 
     def at(node: AbstractExpression) -> AbstractExpression:
         return node if point == variable else substitute_values(node, {variable: point})
 
     @cache
-    def active_external(node: AbstractExpression) -> bool:
+    def needs_reverse_traversal(node: AbstractExpression) -> bool:
         return occurs_in_values(variable, node) and (
-            isinstance(node, ExternalOperator)
-            or any(map(active_external, expression_operands(node)))
+            isinstance(node, SupportsReverseDerivative)
+            or any(map(needs_reverse_traversal, expression_operands(node)))
         )
 
     def reverse(node: AbstractExpression, cotangent: AbstractExpression) -> AbstractExpression:
-        if not active_external(node):
+        if not needs_reverse_traversal(node):
             return _pair(
                 cotangent,
                 apply_derivatives(directional_derivative(node, variable, point, direction)),
             )
         match node:
-            case ExternalOperator(law, operands):
-                pullback = law.vjp_operator()
+            case SupportsReverseDerivative():
+                operands = expression_operands(node)
                 primals = tuple(map(at, operands))
-                contributions: list[AbstractExpression] = []
-                for i, operand in enumerate(operands):
-                    if not occurs_in_values(variable, operand):
-                        continue
-                    if operand.scalar_type != "real" or node.scalar_type != "real":
-                        raise ValueError("external VJP requires real operands and results")
-                    bar = external_operator(pullback[i], (*primals, cotangent))
-                    contributions.append(reverse(operand, bar))
+                contributions = []
+                for slot, operand in enumerate(operands):
+                    if occurs_in_values(variable, operand):
+                        bar = node.reverse_derivative(slot, primals, cotangent)
+                        contributions.append(reverse(operand, bar))
                 return reduce(add, contributions)
             case Integral(body, domain) if cotangent.domain is None:
                 return Integral(reverse(body, cotangent), domain)

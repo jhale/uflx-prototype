@@ -18,6 +18,7 @@ from uflx.arithmetic import num
 from uflx.calculus import integral, linearize
 from uflx.forms import apply, form, function
 from uflx.forms import partial as partial_form
+from uflx.nodes import AbstractExpression, ScalarType
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.external_operators import (
@@ -109,6 +110,31 @@ def test_chain_rule_sums_vjps_for_repeated_inputs_and_holds_seed_fixed():
     assert result == 78.0
     both = apply(adjoint, (h,))
     assert trace(both, law, law.vjp_operator(), u, h)(multiply, pullback, 2.0, 3.0) == result
+
+
+def test_reverse_only_library_node_receives_propagated_cotangent():
+    class ScalarProduct(AbstractExpression):
+        identifier = "test.ReverseOnlyScalarProduct"
+        is_terminal = False
+        is_pointwise = True
+        requires_matching_domains = True
+        value_fields = ("left", "right")
+        index_fields = labels = binding_fields = scope = commuting = ()
+        left: AbstractExpression
+        right: AbstractExpression
+        value_shape = free_indices = argument_spaces = ()
+        domain = None
+        scalar_type = ScalarType.real
+
+        def reverse_derivative(self, slot, points, cotangent):
+            return points[1 - slot] * cotangent
+
+    u, a, p = (function(real_scalar_space(), name) for name in ("u", "a", "p"))
+    objective = ScalarProduct(ScalarProduct(u, u), a)
+    adjoint = vjp(objective, u, point=p, seed=u)
+    evaluate = trace(adjoint, u, a, p)
+    # The inner product receives a * seed and contributes p * a * seed for each u slot.
+    assert evaluate(2.0, 7.0, 5.0, 3.0) == 2 * 7 * (2 * 5) * 3
 
 
 def test_jvp_direction_remains_free_when_it_is_also_the_test_function():

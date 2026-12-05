@@ -37,7 +37,7 @@ from ..nodes import (
 from ..nodes.arguments import argument_leaves, map_argument
 from ..tensors import tensor, transpose
 from ..typing import Argument
-from ..typing.nodes import Construction, DerivativeRule
+from ..typing.nodes import Construction, DerivativeRule, SupportsForwardDerivative
 from .linearity import linear_fields
 from .structural import commute, structural_fields
 
@@ -169,6 +169,8 @@ def deriv(
             if e == variable:  # D11.
                 return complete_indices(expected, direction)
         out = extension_rule(e, at, d) if extension_rule is not None else None
+        if out is None and isinstance(e, SupportsForwardDerivative):
+            out = e.forward_derivative(at, d)
         if out is None:
             out = derivative_of_node(e, d, constant, [*xs, *points, *directions], at)
         return complete_indices(expected, out)
