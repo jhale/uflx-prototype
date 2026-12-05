@@ -18,8 +18,8 @@ from .nodes import (
     Form,
     Function,
 )
-from .nodes.arguments import argument_leaves, argument_pairs
-from .nodes.forms import entry_function
+from .nodes.arguments import argument_pairs
+from .nodes.forms import entry_function, entry_space
 from .nodes.spaces import AbstractFunctionSpace
 from .nodes.validation import admissible, merge_indices
 from .typing import Argument
@@ -49,36 +49,37 @@ def apply(
 def partial(
     form: Form, mapping: Mapping[FormEntry, Argument[AbstractExpression]]
 ) -> AbstractExpression:
-    """Instantiate complete outer entries simultaneously; reject retained capture."""
+    """Supply values for selected outer arguments and keep the others bound."""
     if not isinstance(cast("object", form), Form):
         raise TypeError("partial requires an explicit Form")
     if len(mapping) == 0:
         return form
     if any(entry not in form.arguments for entry in mapping):
         raise ValueError("selector is not an outer argument entry")
+
     replacements: dict[Function, AbstractExpression] = {}
-    indices = form.free_indices
-    spaces = form.argument_spaces[len(form.expression.argument_spaces) :]
-    for entry, space in zip(form.arguments, spaces, strict=True):
+    remaining = []
+    for entry in form.arguments:
         if entry not in mapping:
+            remaining.append(entry)
             continue
+
         value = mapping[entry]
-        admissible(space, value)
-        indices = merge_indices(indices, *(m.free_indices for m in argument_leaves(value)))
+        admissible(entry_space(entry), value)
+
         for member, supplied in argument_pairs(entry, value):
             variable = entry_function(member)
             supplied = promote(variable, supplied)
-            replacements[variable] = (
-                Conjugate(supplied) if isinstance(member, Conjugate) else supplied
-            )
-    remaining = tuple(entry for entry in form.arguments if entry not in mapping)
-    if any(
-        occurs(entry_function(member), value)
-        for entry in remaining
-        for member in argument_leaves(entry)
-        for value in replacements.values()
-    ):
+            if isinstance(member, Conjugate):
+                supplied = Conjugate(supplied)
+            replacements[variable] = supplied
+
+    values = tuple(replacements.values())
+    retained = (variable for variable in form.bound() if variable not in replacements)
+    if any(occurs(variable, values) for variable in retained):
         raise ValueError("partial would capture a retained argument; rebind it explicitly first")
+
+    indices = merge_indices(form.free_indices, *(value.free_indices for value in values))
     body = cast("AbstractExpression", substitute(form.expression, replacements))
     body = complete_family(indices, body)
-    return Form(body, remaining) if remaining != () else body
+    return Form(body, tuple(remaining)) if len(remaining) > 0 else body

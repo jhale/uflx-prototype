@@ -33,7 +33,7 @@ def entry_function(m: Function | Conjugate) -> Function:
     return f
 
 
-def _entry_space(entry: FormEntry) -> Argument[AbstractFunctionSpace]:
+def entry_space(entry: FormEntry) -> Argument[AbstractFunctionSpace]:
     # The space of v, the conjugate of the space for conjugate(v), and a tuple for a tuple entry.
     from ..spaces import conjugated
 
@@ -103,7 +103,7 @@ class Form(BindingExpression[Function]):
     @cached
     def argument_spaces(self) -> ArgumentSpaces:
         # The arguments of the expression come first, then the entries.
-        return self.expression.argument_spaces + tuple(map(_entry_space, self.arguments))
+        return self.expression.argument_spaces + tuple(map(entry_space, self.arguments))
 
     @property
     @cached
