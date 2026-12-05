@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Tensor construction, indexing and contractions."""
 
-from ._src.indices import gathered_index, index
+from ._src.indices import index
 from ._src.tensors import (
     broadcast_to,
     component,
@@ -25,7 +25,6 @@ __all__ = [
     "component",
     "component_tensor",
     "determinant",
-    "gathered_index",
     "identity",
     "index",
     "index_sum",

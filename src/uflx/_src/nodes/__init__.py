@@ -26,12 +26,7 @@ from .domains import (
 )
 from .expressions import AbstractExpression
 from .forms import Apply, Form, Function
-from .indices import (
-    AbstractExtent,
-    AbstractIndexTable,
-    GatheredIndex,
-    Index,
-)
+from .indices import AbstractExtent, Index
 from .literals import Boolean, Complex, Float, Integer, Zero
 from .logic import Conditional, LessThan
 from .maps import DomainMap, PullBack
@@ -58,7 +53,6 @@ __all__ = [
     "AbstractExpression",
     "AbstractExtent",
     "AbstractFunctionSpace",
-    "AbstractIndexTable",
     "AbstractReferenceCell",
     "AbstractTopology",
     "Apply",
@@ -84,7 +78,6 @@ __all__ = [
     "Float",
     "Form",
     "Function",
-    "GatheredIndex",
     "Gradient",
     "ImaginaryPart",
     "Index",

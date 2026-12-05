@@ -50,7 +50,7 @@ def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
             if None not in children and node.domain in (None, cell):
                 depends = any(children)
         if isinstance(node, nodes.Indexed) and any(
-            isinstance(i, nodes.GatheredIndex) for i in node.indices
+            isinstance(i, nodes.AbstractExpression) for i in node.indices
         ):
             depends = None
         if node.argument_spaces or any(

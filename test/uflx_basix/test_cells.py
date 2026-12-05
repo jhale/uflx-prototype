@@ -5,16 +5,17 @@
 # SPDX-License-Identifier:    MIT
 
 import basix
+import numpy as np
 import pytest
 
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
-from uflx.tensors import component_tensor, gathered_index, index, inverse, tensor
+from uflx.tensors import component_tensor, index, inverse, tensor
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import reference_facet_normal, subentity
+from uflx_extensions.runtime_arrays import runtime_array
 
 from ..uflx.inclusions import affine_map
-from ..uflx.library import IndexTable
 from .cells import reference_simplex
 
 # The affine maps and normals of the library of the toy, which side tables are built from.
@@ -49,7 +50,7 @@ def test_subentity_validates_the_facet_domain_and_orientation():
             subentity(triangle, dimension=1, local_entity=facet)
     with pytest.raises(IndexError, match="permutation"):
         subentity(triangle, dimension=1, local_entity=0, permutation=2)
-    runtime_facet = gathered_index(IndexTable((0,), 5), (0,))
+    runtime_facet = runtime_array("facets", (1,), dtype=np.int32)[0]
     with pytest.raises(ValueError, match="facet type"):
         subentity(create_topology(basix.CellType.prism)[0], dimension=2, local_entity=runtime_facet)
 

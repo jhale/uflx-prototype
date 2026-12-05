@@ -18,9 +18,9 @@ from .scalar_types import common_scalar_type, numerical_type
 from .structure import common_operand_domain
 
 if TYPE_CHECKING:
-    from ..typing.nodes import ArgumentSpaces
+    from ..typing.nodes import ArgumentSpaces, IndexEntry
     from .domains import AbstractDomain
-    from .indices import AbstractExtent, GatheredIndex
+    from .indices import AbstractExtent
     from .topology import AbstractTopology
 
 
@@ -140,7 +140,7 @@ class Indexed(AbstractExpression):
     index_fields = ("indices",)
     labels = binding_fields = scope = commuting = ()
     expression: AbstractExpression
-    indices: tuple[int | Index | GatheredIndex, ...]
+    indices: tuple[IndexEntry, ...]
 
     @property
     @cached

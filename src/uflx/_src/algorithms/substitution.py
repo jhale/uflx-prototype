@@ -231,7 +231,6 @@ def substitute(node: Base, mapping: Mapping[_K, Construction]) -> Construction:
 
 
 def _substitute_zero(node: Zero, replace: Callable[[Base], Construction]) -> Construction:
-    from ..nodes import GatheredIndex
     from ..nodes.validation import entries, merge_indices
 
     # Zero's free-index signature changes when an index is selected or gathered.
@@ -239,7 +238,7 @@ def _substitute_zero(node: Zero, replace: Callable[[Base], Construction]) -> Con
     for i, extent in node.free_indices:
         entry = replace(i)
         size = cast("int | AbstractExtent", replace(extent)) if isinstance(extent, Base) else extent
-        if not (type(entry) is int or isinstance(entry, Index | GatheredIndex)):
+        if not (type(entry) is int or isinstance(entry, Index | AbstractExpression)):
             raise TypeError("replacement of an index must be an index entry")
         pairs.append(entries((size,), (entry,)))
     new = map_fields(node, replace, ("value_shape", "argument_spaces", "scalar_type"))

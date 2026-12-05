@@ -33,7 +33,6 @@ OTHERS = [
     "Index",
     "ConjugateSpace",
     "DualSpace",
-    "GatheredIndex",
     "EuclideanSpace",
     "Mesh",
     "DomainMap",

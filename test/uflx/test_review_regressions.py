@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 from uflx._src.nodes import AbstractExpression, Base
@@ -18,9 +19,8 @@ from uflx.forms import function
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Complex, EuclideanSpace, Integer, ScalarType
 from uflx.passes import expand_pull_backs, lower
-from uflx.tensors import gathered_index, index, tensor
+from uflx.tensors import index, tensor
 
-from .library import index_table
 from .spaces import space
 
 
@@ -47,7 +47,8 @@ class LibraryTerminal(AbstractExpression):
     requires_matching_domains = False
     value_fields = index_fields = labels = binding_fields = scope = commuting = ()
     label: str
-    value_shape = ()
+    dtype = np.dtype(np.int32)
+    value_shape = (2,)
     free_indices = ()
     argument_spaces = ()
     domain = None
@@ -94,13 +95,13 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
 
 def test_substitution_visits_free_index_inside_gather():
     i = index("i")
-    table = index_table((1, 0), 2)
+    table = LibraryTerminal("permutation")
     vector = tensor((Integer(4), Integer(8)))
-    expr = vector[gathered_index(table, (i,))]
+    expr = vector[table[i]]
 
     assert occurs_in_values(i, expr)
     selected = substitute_values(expr, {i: 0})
-    assert selected is vector[gathered_index(table, (0,))]
+    assert selected is vector[table[0]]
     assert not occurs_in_values(i, selected)
 
 

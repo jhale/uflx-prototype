@@ -271,7 +271,7 @@ def _evaluate(node, bindings, site, arguments, memo):
             parts = [operand(x, arguments, rank=len(x.value_shape)) for x in entries]
             return jnp.stack(jnp.broadcast_arrays(*parts), axis=len(order))
         case Indexed(x, _):
-            return tensors.indexed(node, value(x, arguments), bindings)
+            return tensors.indexed(node, value(x, arguments), bindings, value)
         case IndexSum() if is_statically_empty_sum(node):
             return jnp.zeros(tensors.shape(node, bindings), dtype=tensors.dtype(node))
         case ComponentTensor() | IndexSum():

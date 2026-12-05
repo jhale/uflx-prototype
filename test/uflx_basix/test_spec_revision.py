@@ -7,15 +7,16 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 from uflx.algorithms import replace
 from uflx.forms import function
 from uflx.geometry import cell_map, create_mesh
 from uflx.nodes import EuclideanSpace, ScalarType, Zero
-from uflx.tensors import gathered_index, index, indexed
+from uflx.tensors import index, indexed
+from uflx_extensions.runtime_arrays import runtime_array
 
-from ..uflx.library import index_table, runtime_array
 from ..uflx.spaces import space
 from .cells import reference_simplex
 from .meshes import grouped_topology
@@ -23,9 +24,10 @@ from .meshes import grouped_topology
 
 def test_gathered_indices_follow_direct_indices_in_static_order():
     i, j = index("i"), index("j")
-    g = gathered_index(index_table((0, 1), 2), (i,))
-    A = runtime_array("A", (2, 3))
+    g = runtime_array("p", (2,), dtype=np.int32)[i]
+    A = runtime_array("A", (2, 3), dtype=np.float64)
     assert indexed(A, (g, j)).free_indices == ((j, 3), (i, 2))
+    assert indexed(A, (j, g)).free_indices == ((j, 2), (i, 2))
     with pytest.raises(ValueError):
         indexed(A, (j, j))
     with pytest.raises(IndexError):
@@ -52,5 +54,5 @@ def test_substituting_into_a_zero_selects_its_family_indices():
     z = Zero((), ((i, 2),), (), ScalarType.real)
     assert replace(z, {i: 0}).free_indices == ()
     assert replace(z, {i: j}).free_indices == ((j, 2),)
-    g = gathered_index(index_table((1, 0, 1), 2), (j,))
+    g = runtime_array("p", (3,), dtype=np.int32)[j]
     assert replace(z, {i: g}).free_indices == ((j, 3),)

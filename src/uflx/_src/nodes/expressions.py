@@ -187,9 +187,7 @@ class AbstractExpression(Base, ABC):
 
         return absolute(self)
 
-    def __getitem__(
-        self, entries: IndexEntry | AbstractExpression | tuple[IndexEntry | AbstractExpression, ...]
-    ) -> AbstractExpression:
+    def __getitem__(self, entries: IndexEntry | tuple[IndexEntry, ...]) -> AbstractExpression:
         from ..tensors import component
 
         return component(self, argument_members(entries))

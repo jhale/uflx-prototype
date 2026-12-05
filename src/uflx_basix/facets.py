@@ -21,7 +21,6 @@ from uflx.nodes import (
     CellMap,
     Conormal,
     DomainMap,
-    GatheredIndex,
     Mesh,
 )
 from uflx_extensions.literals import table
@@ -52,15 +51,15 @@ class _SelectedSubentity:
 
     cell: CellMap
     inclusion: DomainMap
-    local_entity: int | GatheredIndex | AbstractExpression
+    local_entity: int | AbstractExpression
 
 
 def subentity(
     cell: CellMap,
     *,
     dimension: int,
-    local_entity: int | GatheredIndex | AbstractExpression,
-    permutation: int | GatheredIndex | AbstractExpression = 0,
+    local_entity: int | AbstractExpression,
+    permutation: int | AbstractExpression = 0,
 ) -> _SelectedSubentity:
     """Select an oriented subentity of a parent cell with its reference inclusion.
 
@@ -82,7 +81,7 @@ def subentity(
     types = basix.cell.subentity_types(K.cell_type)[dimension]
     name = "facet" if dimension == K.dimension - 1 else "entity"
 
-    if isinstance(local_entity, (GatheredIndex, AbstractExpression)):
+    if isinstance(local_entity, AbstractExpression):
         if len(set(types)) != 1:
             raise ValueError(f"a runtime {name} number requires a single reference {name} type")
         entity_type = types[0]
@@ -97,7 +96,7 @@ def subentity(
 
     F = reference_cell(entity_type)
     orders = _vertex_orders(K.cell_type, entity_type, len(entities[0]))
-    if not isinstance(permutation, (GatheredIndex, AbstractExpression)):
+    if not isinstance(permutation, AbstractExpression):
         permutation = index(permutation)
         if not 0 <= permutation < len(orders):
             raise IndexError(f"quadrature permutation is outside the {name}'s orientation range")

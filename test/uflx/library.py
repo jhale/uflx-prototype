@@ -5,37 +5,14 @@
 # SPDX-License-Identifier:    MIT
 """Concrete library data for testing UFLx extension contracts."""
 
-from functools import cached_property
 from typing import final
 
 from uflx.nodes import (
     AbstractExpression,
     AbstractExtent,
-    AbstractIndexTable,
     AbstractTopology,
     ScalarType,
 )
-
-
-@final
-class IndexTable(AbstractIndexTable):
-    identifier = "toy.IndexTable"
-    value_fields = index_fields = labels = binding_fields = scope = ()
-    # The toy knows the values, which the specification leaves to a library.
-    values: tuple
-    _extent: int
-
-    @cached_property
-    def shape(self):
-        shape, x = [], self.values
-        while isinstance(x, tuple):
-            shape.append(len(x))
-            x = x[0]
-        return tuple(shape)
-
-    @property
-    def extent(self):
-        return self._extent
 
 
 @final
@@ -89,10 +66,6 @@ class TabulatedTopology(AbstractTopology):
     @property
     def cell_types(self):
         return self._cell_types
-
-
-def index_table(values, extent):
-    return IndexTable(values, extent)
 
 
 def runtime_extent(label):

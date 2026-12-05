@@ -6,35 +6,33 @@
 """Numerical evaluation of gathered indices and external operators."""
 
 import numpy as np
-import pytest
 
 from uflx import nodes
 from uflx.arithmetic import num, power
 from uflx.calculus import coordinate
-from uflx.nodes import AbstractExpression, EuclideanSpace
+from uflx.nodes import EuclideanSpace
 from uflx_extensions.external_operators import external_operator
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
 
-from ..uflx.library import IndexTable
 from ..uflx_extensions.operations import Energy
 
 
-def test_a_gathered_index_reads_an_index_value_and_gathers_nest():
+def test_nested_integer_selectors_use_the_ordinary_indexed_expression():
     i, j = nodes.Index("i"), nodes.Index("j")
-    table = IndexTable(((0, 1), (1, 0)), 2)
-    assert table.shape == (2, 2) and table.extent == 2
-    assert not isinstance(table, AbstractExpression)
-    with pytest.raises(TypeError):
-        nodes.AbstractIndexTable()
-    inner = nodes.GatheredIndex(IndexTable((1, 0), 2), (j,))
-    g = nodes.GatheredIndex(table, (i, inner))
-    assert g.extent == 2 and g.free_indices == ((i, 2), (j, 2))
-    a = nodes.Indexed(nodes.Tensor((nodes.Float(10.0), nodes.Float(20.0))), (g,))
-    assert a.free_indices == ((i, 2), (j, 2))
-    # With i = 0 and j = 0, the inner table gives 1, the outer table gives table[0][1] = 1.
-    assert trace(a, i, j)(0, 0) == 20.0
-    assert trace(a, i, j)(1, 0) == 10.0
+    table = runtime_array("cell dofs", (2, 3), dtype=np.int32)
+    permutation = runtime_array("permutation", (3,), dtype=np.int32)
+    selector = table[i, permutation[j]]
+    a = nodes.Tensor((nodes.Float(10.0), nodes.Float(20.0)))[selector]
+    assert a.indices == (selector,)
+    assert a.free_indices == selector.free_indices == ((i, 2), (j, 3))
+
+    dofs = np.array([[0, 1, 1], [1, 1, 0]], dtype=np.int32)
+    order = np.array([2, 0, 1], dtype=np.int32)
+    np.testing.assert_array_equal(
+        trace(a, table, permutation)(dofs, order), [[20, 10, 20], [10, 20, 20]]
+    )
+    assert trace(a, table, permutation, i, j)(dofs, order, 1, 0) == 10.0
 
 
 def test_scalar_and_rectangular_runtime_index_tables():

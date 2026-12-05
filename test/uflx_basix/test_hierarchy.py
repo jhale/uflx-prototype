@@ -4,12 +4,14 @@
 #
 # SPDX-License-Identifier:    MIT
 
+import numpy as np
+
 from uflx._src import nodes
 from uflx._src.meshes import cell_map
-from uflx._src.nodes import CellMap, Coordinate, GatheredIndex, Indexed, PullBack
+from uflx._src.nodes import CellMap, Coordinate, Indexed, PullBack
 from uflx._src.passes import pullbacks
+from uflx_extensions.runtime_arrays import runtime_array
 
-from ..uflx.library import IndexTable
 from .cells import reference_simplex
 from .integrals import D, c
 
@@ -21,7 +23,7 @@ def test_the_static_type_is_computed_once():
 
 
 def test_a_pull_back_leaves_a_gathered_entry_unchanged():
-    g = GatheredIndex(IndexTable((1, 0), 2), (c,))
+    g = runtime_array("permutation", (2,), dtype=np.int32)[c]
     out = pullbacks.expand_pull_backs(PullBack(Indexed(Coordinate(D), (g,)), cell_map(D, 0)))
     assert isinstance(out, Indexed) and out.indices == (g,) and out.indices[0] is g
     # The coordinates of a cell of a mesh are the read of its coordinate function on the cell.

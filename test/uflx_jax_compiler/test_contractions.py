@@ -13,13 +13,12 @@ from uflx.arithmetic import conditional, less_than, num
 from uflx.calculus import coordinate, gradient
 from uflx.forms import form, function
 from uflx.geometry import domain_map, pull_back
-from uflx.nodes import EuclideanSpace, GatheredIndex
+from uflx.nodes import EuclideanSpace
 from uflx.passes import lower
 from uflx.tensors import broadcast_to, component_tensor, index, index_sum, tensor
 from uflx_extensions.runtime_arrays import RuntimeExtent, runtime_array
 from uflx_jax_compiler.interpreter import trace
 
-from ..uflx.library import IndexTable
 from ..uflx.spaces import space
 
 
@@ -56,9 +55,12 @@ def test_value_axes_follow_free_axes_during_broadcasts_and_gathers():
     for y, x in np.ndindex(3, 2):
         expected[y, x] = (y + 3) * np.array([x + 1, y + 3])
     np.testing.assert_array_equal(trace(scaled, a, b)(first, second), expected)
-    reversed_i = GatheredIndex(IndexTable((1, 0), 2), (i,))
+    permutation = runtime_array("permutation", (2,), dtype=np.int32)
     np.testing.assert_array_equal(
-        trace(pair[reversed_i], a, b)(first, second), [[3, 4, 5], [2, 2, 2]]
+        trace(pair[permutation[i]], a, b, permutation)(
+            first, second, np.array([1, 0], dtype=np.int32)
+        ),
+        [[3, 4, 5], [2, 2, 2]],
     )
 
 

@@ -17,7 +17,6 @@ from ..nodes import (
     Base,
     Conjugate,
     Function,
-    GatheredIndex,
     Index,
 )
 from .base import Argument
@@ -25,7 +24,7 @@ from .base import Argument
 # Values stored on nodes and their index signatures.
 Construction: TypeAlias = Base | int | float | str | tuple["Construction", ...]
 Extent: TypeAlias = int | AbstractExtent
-IndexEntry: TypeAlias = int | Index | GatheredIndex
+IndexEntry: TypeAlias = int | Index | AbstractExpression
 
 # One argument can be a single leaf or an ordered product of arguments.
 ArgumentSpaces: TypeAlias = tuple[Argument[AbstractFunctionSpace], ...]

@@ -11,11 +11,11 @@ import numpy as np
 
 from uflx.algorithms import expression_operands, memoized
 from uflx.nodes import (
+    AbstractExpression,
     AbstractExtent,
     ComponentTensor,
     Conditional,
     Division,
-    GatheredIndex,
     Index,
     Integer,
     Product,
@@ -95,7 +95,7 @@ def align(data, source, target, padding=0):
     return jnp.expand_dims(data, (*missing, *range(len(target), len(target) + padding)))
 
 
-def indexed(node, array, bindings):
+def indexed(node, array, bindings, read):
     """Gather from value axes, broadcasting index tables over the free axes."""
     order = axes(node, bindings)
     source = axes(node.expression, bindings)
@@ -104,16 +104,8 @@ def indexed(node, array, bindings):
     extents = dict(node.free_indices)
 
     def entry(i):
-        if isinstance(i, GatheredIndex):
-            table = i.table
-            if table in bindings:
-                values = jnp.asarray(bindings[table])
-                expected = tuple(size(n, bindings) for n in i.table_shape)
-                if values.shape != expected or not jnp.issubdtype(values.dtype, jnp.integer):
-                    raise ValueError(f"expected an integer index table of shape {expected}")
-            else:
-                values = jnp.asarray(table.values)
-            return values[tuple(map(entry, i.indices))]
+        if isinstance(i, AbstractExpression):
+            return align(read(i), axes(i, bindings), order)
         if isinstance(i, Index):
             if i in bindings:
                 return bindings[i]

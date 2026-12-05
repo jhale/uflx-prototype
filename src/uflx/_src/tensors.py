@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, TypeVar
 
 from .algorithms.names import derived_indices
 from .arithmetic import multiply
-from .indices import as_index_entry
 from .nodes import (
     AbstractExpression,
     BroadcastTo,
@@ -47,7 +46,7 @@ def tensor(entries: tuple[AbstractExpression, ...]) -> Tensor:
 
 def indexed(
     expression: AbstractExpression,
-    indices: tuple[IndexEntry | AbstractExpression, ...],
+    indices: tuple[IndexEntry, ...],
 ) -> AbstractExpression:
     """Select a scalar using one entry per axis. Empty indices select the scalar itself."""
     if type(indices) is not tuple:
@@ -56,7 +55,7 @@ def indexed(
         if expression.value_shape != ():
             raise IndexError("full indexing must cover every axis")
         return expression
-    return Indexed(expression, tuple(as_index_entry(i) for i in indices))
+    return Indexed(expression, indices)
 
 
 def component_tensor(
@@ -110,7 +109,7 @@ def matrix_product(first: AbstractExpression, second: AbstractExpression) -> Abs
 
 def component(
     expression: AbstractExpression,
-    entries: tuple[IndexEntry | AbstractExpression, ...],
+    entries: tuple[IndexEntry, ...],
 ) -> AbstractExpression:
     if type(entries) is not tuple:
         raise TypeError("entries must be a tuple")

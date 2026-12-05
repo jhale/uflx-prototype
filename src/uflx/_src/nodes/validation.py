@@ -11,10 +11,12 @@ from typing import TYPE_CHECKING
 
 from ..typing import Argument, NumericalScalarType
 from .arguments import argument_pairs
+from .scalar_types import dtype_kind
 
 if TYPE_CHECKING:
+    from ..typing.nodes import IndexEntry
     from .expressions import AbstractExpression
-    from .indices import AbstractExtent, GatheredIndex, Index
+    from .indices import AbstractExtent, Index
     from .spaces import AbstractFunctionSpace
 
 
@@ -38,9 +40,9 @@ def merge_indices(
 
 
 def entries(
-    shape: tuple[int | AbstractExtent, ...], indices: tuple[int | Index | GatheredIndex, ...]
+    shape: tuple[int | AbstractExtent, ...], indices: tuple[IndexEntry, ...]
 ) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-    from . import Index
+    from . import AbstractExpression, Index, Indexed
 
     if len(indices) != len(shape):
         raise IndexError("entries must cover exactly the rank")
@@ -54,10 +56,20 @@ def entries(
                 raise IndexError("integer entry is outside the axis")
         elif isinstance(i, Index):
             direct.append((i, n))
-        else:
-            if i.extent is not None and i.extent != n:
-                raise IndexError("gather extent differs from the axis")
+        elif isinstance(i, AbstractExpression) and i.value_shape == ():
+            array = i.expression if isinstance(i, Indexed) else i
+            if (
+                not array.is_terminal
+                or array.domain is not None
+                or array.argument_spaces != ()
+                or array.free_indices != ()
+                or array.dtype is None
+                or dtype_kind(array.dtype) not in "iu"
+            ):
+                raise TypeError("expected an integer array input as a selector")
             gathered.extend(i.free_indices)
+        else:
+            raise TypeError("expected a scalar integer array entry as a selector")
     return merge_indices(tuple(direct), tuple(gathered))
 
 

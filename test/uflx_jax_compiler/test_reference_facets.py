@@ -10,7 +10,6 @@ import jax
 import numpy as np
 import pytest
 
-from uflx.tensors import gathered_index
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import reference_facet_normal, subentity
 from uflx_extensions.runtime_arrays import runtime_array
@@ -120,8 +119,8 @@ def test_tetrahedron_subentity_inclusion(dimension):
     inclusion = subentity(
         parent_cell,
         dimension=dimension,
-        local_entity=gathered_index(entity_local_index, (0,)),
-        permutation=gathered_index(permutation, (0,)),
+        local_entity=entity_local_index[0],
+        permutation=permutation[0],
     ).inclusion
     domain = inclusion.parameter_domain
     points = basix.cell.geometry(domain.cell_type)
