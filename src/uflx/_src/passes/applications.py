@@ -10,11 +10,11 @@ from typing import TYPE_CHECKING
 
 from ..algorithms.rewriting import rewrite, zero_like
 from ..algorithms.traversal import everywhere
-from ..arithmetic import multiply
 from ..forms import apply, partial
-from ..nodes import Apply, Conditional, Conjugate, Form, Product, Zero
+from ..nodes import Apply, Conditional, Conjugate, Form, Zero
 from ..nodes.arguments import map_argument
 from ..rules.structural import application_retained, commute
+from ..typing.nodes import SupportsApplication
 
 if TYPE_CHECKING:
     from ..nodes.expressions import AbstractExpression
@@ -30,15 +30,14 @@ def _expand(node: Apply) -> AbstractExpression:
             return apply(instantiated, arguments[:inherited])
         case Conditional(predicate, left, right):
             return Conditional(predicate, apply(left, arguments), apply(right, arguments))
-        case Product(first, second):
-            n = len(first.argument_spaces)
-            return multiply(apply(first, arguments[:n]), apply(second, arguments[n:]))
         case Conjugate(operand):
             return Conjugate(apply(operand, tuple(map_argument(Conjugate, g) for g in arguments)))
         case Zero():
             return zero_like(node, ())
         case _ if application_retained(f):
             return node
+        case SupportsApplication():
+            return f.expand_application(arguments)
         case _:
             pass
     if f.commuting == ():

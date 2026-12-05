@@ -39,6 +39,15 @@ ContractViolation: TypeAlias = tuple[AbstractExpression, str]
 
 
 @runtime_checkable
+class SupportsApplication(Protocol):
+    """A local rule for applying a form to all its argument slots."""
+
+    def expand_application(
+        self, arguments: tuple[Argument[AbstractExpression], ...], /
+    ) -> AbstractExpression: ...
+
+
+@runtime_checkable
 class SupportsForwardDerivative(Protocol):
     """A directional derivative rule, also used for spatial partials of pointwise nodes."""
 

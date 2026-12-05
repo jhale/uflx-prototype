@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Literal, final
 
 from typing_extensions import override
 
-from ..typing import NumericalScalarType
+from ..typing import Argument, NumericalScalarType
 from .caching import cached
 from .expressions import AbstractExpression
 from .literals import Complex, Float, Integer, Zero
@@ -82,6 +82,12 @@ class Product(AbstractExpression):
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
         return derivative(self.first) * at(self.second) + at(self.first) * derivative(self.second)
+
+    def expand_application(self, arguments: tuple[Argument[AbstractExpression], ...]) -> Product:
+        from ..forms import apply
+
+        split = len(self.first.argument_spaces)
+        return apply(self.first, arguments[:split]) * apply(self.second, arguments[split:])
 
     @property
     @cached
