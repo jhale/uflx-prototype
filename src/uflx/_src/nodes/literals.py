@@ -234,16 +234,3 @@ class Zero(AbstractExpression):
             seen.add(i)
         for space in self.argument_spaces:
             _ = product_scalar_type(space)
-
-
-def real_literal_value(e: AbstractExpression) -> int | float | None:
-    """Return the real value of a numeric literal, if available."""
-    match e:
-        case Integer(n) | Float(n):
-            return n
-        case Complex(a, b) if b.value == 0:
-            return a.value
-        case Zero():
-            return 0
-        case _:
-            return None

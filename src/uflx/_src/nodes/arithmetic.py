@@ -13,7 +13,7 @@ from typing_extensions import override
 from ..typing import NumericalScalarType
 from .caching import cached
 from .expressions import AbstractExpression
-from .literals import Integer, real_literal_value
+from .literals import Complex, Float, Integer, Zero
 from .scalar_types import ScalarType, common_scalar_type, numerical_type
 from .structure import common_operand_domain
 
@@ -181,10 +181,17 @@ class Power(AbstractExpression):
         from ..algorithms.rewriting import zero_like
 
         # Match the original exponent before substituting the differentiation point.
-        literal = real_literal_value(self.exponent)
-        if literal == 0:
+        literal = self.exponent
+        if isinstance(literal, Complex) and literal.imag.value == 0:
+            literal = literal.real
+        if (
+            isinstance(literal, Zero)
+            or literal is Integer(0)
+            or literal is Float(0.0)
+            or literal is Float(-0.0)
+        ):
             return zero_like(self, self.argument_spaces)
-        if literal == 1:
+        if literal is Integer(1) or literal is Float(1.0):
             return derivative(self.base)
 
         base, exponent = at(self.base), at(self.exponent)
