@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from ..algorithms.rewriting import complete_indices, rewrite, zero_like
 from ..algorithms.traversal import everywhere, memoized
 from ..calculus import expand_curl, expand_divergence
-from ..meshes import is_cell
+from ..meshes import is_mesh_cell
 from ..nodes import (
     Apply,
     CellMap,
@@ -65,7 +65,7 @@ def _rule(
             return PullBack(f, m)
         case PullBack(g, DomainMap() as phi) if isinstance(m, (DomainMap, CellMap)):
             return pb(g, composed(phi, m, pb))
-        case Gradient(g, _) if is_cell(m):
+        case Gradient(g, _) if is_mesh_cell(m):
             reference = pb(g, m)
             if reference.domain is None:
                 # Apply the constant-gradient rule before cell transport introduces K.
@@ -78,7 +78,7 @@ def _rule(
         case Gradient():
             return PullBack(f, m)
         case Divergence() | Curl() if (law := piola_law(f)) is not None:
-            if not is_cell(m) or m.parent != f.domain:
+            if not is_mesh_cell(m) or m.parent != f.domain:
                 return PullBack(f, m)
             # The Piola identity applies only to a mapped field.
             field = mapped_field(f.expression)
@@ -91,7 +91,7 @@ def _rule(
             return PullBack(f, m)
         case Conormal(sm) if (cell := side_cell(sm, m)) is not None:
             return pull_back_conormal(f, cell, pb)
-        case Function(MappedSpace()) if is_cell(m):
+        case Function(MappedSpace()) if is_mesh_cell(m):
             field = mapped_field(f)
             assert field is not None
             return pb(field, m)
@@ -102,7 +102,7 @@ def _rule(
             return transformed(pb(g, cell), V.law, cell, inverse_map=True)
         case ReferenceValue():
             return PullBack(f, m)
-        case PushForward(g, domain, law) if is_cell(m) and m.parent == domain:
+        case PushForward(g, domain, law) if is_mesh_cell(m) and m.parent == domain:
             reference_cell = CellMap(m.topology, m.cell_slot)
             reference_value = pb(g, reference_cell)
             return transformed(reference_value, law, m)

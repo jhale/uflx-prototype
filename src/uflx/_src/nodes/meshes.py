@@ -128,10 +128,6 @@ class SideMap(Base):
     def source_topology(self) -> AbstractTopology:
         return self.source.topology if isinstance(self.source, Mesh) else self.source
 
-    @property
-    def parent_topology(self) -> AbstractTopology:
-        return self.parent.topology if isinstance(self.parent, Mesh) else self.parent
-
     free_indices: ClassVar[tuple[()]] = ()
 
     @override

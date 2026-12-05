@@ -13,7 +13,6 @@ from uflx._src.nodes import AbstractTopology, SideMap
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
 from uflx.geometry import (
-    cell_inclusion,
     cell_map,
     conormal,
     create_mesh,
@@ -23,8 +22,7 @@ from uflx.geometry import (
 )
 from uflx.tensors import index, tensor
 from uflx_basix.cells import BasixCell
-from uflx_basix.facets import conormal as facet_conormal
-from uflx_basix.facets import reference_facet_normal, subentity
+from uflx_basix.facets import reference_facet_normal, subentity, subentity_inclusion
 
 from ..uflx.library import StaticTopology, TabulatedTopology
 from .meshes import vertex_mesh
@@ -36,11 +34,10 @@ def configuration():
     T = StaticTopology((K, K), ((0, 1, 2), (1, 3, 2)))
     S = TabulatedTopology("edge", (F,))
     D, geometry = vertex_mesh(T, ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)))
-    facet_on_plus = subentity(D[0], dimension=1, local_entity=0)  # vertices (1, 2)
-    A0 = facet_on_plus.inclusion
-    A1 = subentity(D[1], dimension=1, local_entity=1).inclusion  # vertices (0, 2)
-    E = side_domain(S, facet_on_plus)
-    assert side_map(E, facet_on_plus) is SideMap(E, ((D[0], A0),))
+    A0 = subentity_inclusion(K, dimension=1, local_entity=0)  # vertices (1, 2)
+    A1 = subentity_inclusion(K, dimension=1, local_entity=1)  # vertices (0, 2)
+    assert subentity(T[1], dimension=1, local_entity=1) == (T[1], A1)
+    E = side_domain(S, subentity(D[0], dimension=1, local_entity=0))
     return K, F, T, S, D, E, A0, A1, geometry
 
 
@@ -134,35 +131,44 @@ def test_side_domain_infers_geometry_from_the_common_physical_parent():
 def test_whole_cells_and_reference_positions_use_the_source_slots():
     K, F, T, S, D, _, _, _, _ = configuration()
     identity = domain_map(K, coordinate(K), K)
-    assert side_domain(T, D[1], D[0]) is side_domain(T, (D[1], identity), (D[0], identity))
+    whole_cells = side_domain(T, (D[1], identity), (D[0], identity))
+    assert whole_cells.coordinate_function.map.entries == ((T[1], identity), (T[0], identity))
     with pytest.raises(ValueError, match="source"):
-        side_map(S, D[1])
+        side_map(S, (D[1], identity))
 
     P = BasixCell(basix.CellType.point.value)
     points = TabulatedTopology("two points", (P, P))
     xi = tensor((num(0.25), num(0.5)))
-    same_position = tuple(cell_inclusion(cell, xi) for cell in D)
+    A = domain_map(P, xi, K)
+    same_position = tuple((cell, A) for cell in D)
     point_mesh = side_domain(points, *same_position)
     relation = side_map(point_mesh, *same_position)
-    A = domain_map(P, xi, K)
     assert relation.entries == ((D[0], A), (D[1], A))
     assert point_mesh.coordinate_function.map.entries == ((T[0], A), (T[1], A))
 
     chart = tensor((coordinate(F)[0], num(0.25)))
-    assert side_map(S, cell_inclusion(D[1], chart)).entries == ((D[1], domain_map(F, chart, K)),)
-    with pytest.raises(ValueError, match="parameterisation domain"):
-        side_map(points, cell_inclusion(D[1], chart), same_position[0])
+    cut = (D[1], domain_map(F, chart, K))
+    assert side_map(S, cut).entries == (cut,)
+    with pytest.raises(ValueError, match="inclusion source"):
+        side_map(points, cut, same_position[0])
     with pytest.raises(ValueError, match="invalid coordinate expression"):
-        side_map(S, cell_inclusion(D[0], num(1)))
+        domain_map(F, num(1), K)
 
 
-def test_facet_conormal_composes_the_core_operation_in_source_slot_order():
-    _, F, _, _, mesh, _, _, _, _ = configuration()
+def test_conormal_uses_reference_normals_in_source_slot_order():
+    K, F, _, _, mesh, _, _, _, _ = configuration()
     boundary = TabulatedTopology("two edges", (F, F))
-    facets = (
+    entries = (
         subentity(mesh[1], dimension=1, local_entity=1, permutation=1),
         subentity(mesh[0], dimension=1, local_entity=2),
     )
-    E = side_domain(boundary, *facets)
-    expected = conormal(side_map(E, *facets), *(reference_facet_normal(f) for f in facets))
-    assert facet_conormal(E, *facets) is expected
+    assert entries[0] == (
+        mesh[1],
+        subentity_inclusion(K, dimension=1, local_entity=1, permutation=1),
+    )
+    E = side_domain(boundary, *entries)
+    side = side_map(E, *entries)
+    normals = (reference_facet_normal(K, 1), reference_facet_normal(K, 2))
+    n = conormal(side, *normals)
+    assert n.side_map is side
+    assert n.reference_conormals == normals

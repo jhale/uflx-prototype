@@ -11,8 +11,8 @@ import pytest
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
 from uflx.tensors import component_tensor, index, inverse, tensor
-from uflx_basix.cells import create_topology
-from uflx_basix.facets import reference_facet_normal, subentity
+from uflx_basix.cells import cell
+from uflx_basix.facets import reference_facet_normal, subentity_inclusion
 from uflx_extensions.runtime_arrays import runtime_array
 
 from ..uflx.inclusions import affine_map
@@ -43,20 +43,22 @@ def test_the_affine_map_is_the_composition_of_the_example():
 
 def test_subentity_validates_the_facet_domain_and_orientation():
     with pytest.raises(ValueError, match="proper subentity dimension"):
-        subentity(create_topology(basix.CellType.point)[0], dimension=0, local_entity=0)
-    triangle = create_topology(basix.CellType.triangle)[0]
+        subentity_inclusion(cell(basix.CellType.point), dimension=0, local_entity=0)
+    triangle = cell(basix.CellType.triangle)
     for facet in (-1, 3):
         with pytest.raises(IndexError, match="local facet"):
-            subentity(triangle, dimension=1, local_entity=facet)
+            subentity_inclusion(triangle, dimension=1, local_entity=facet)
     with pytest.raises(IndexError, match="permutation"):
-        subentity(triangle, dimension=1, local_entity=0, permutation=2)
+        subentity_inclusion(triangle, dimension=1, local_entity=0, permutation=2)
     runtime_facet = runtime_array("facets", (1,), dtype=np.int32)[0]
     with pytest.raises(ValueError, match="facet type"):
-        subentity(create_topology(basix.CellType.prism)[0], dimension=2, local_entity=runtime_facet)
+        subentity_inclusion(cell(basix.CellType.prism), dimension=2, local_entity=runtime_facet)
 
 
 def test_reference_normal_requires_a_valid_facet():
-    triangle = create_topology(basix.CellType.triangle)[0]
-    vertex = subentity(triangle, dimension=0, local_entity=0)
-    with pytest.raises(ValueError, match="must be a facet"):
-        reference_facet_normal(vertex)
+    triangle = cell(basix.CellType.triangle)
+    for facet in (-1, 3):
+        with pytest.raises(IndexError, match="local facet"):
+            reference_facet_normal(triangle, facet)
+    with pytest.raises(ValueError, match="no facets"):
+        reference_facet_normal(cell(basix.CellType.point), 0)

@@ -10,8 +10,8 @@ import jax
 import numpy as np
 import pytest
 
-from uflx_basix.cells import create_topology
-from uflx_basix.facets import reference_facet_normal, subentity
+from uflx_basix.cells import cell
+from uflx_basix.facets import reference_facet_normal, subentity_inclusion
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
 
@@ -30,16 +30,15 @@ from uflx_jax_compiler.interpreter import trace
     ],
 )
 def test_reference_facet_maps_vertices_in_ufcx_order(cell_type, facet, code, order):
-    parent_cell = create_topology(cell_type)[0]
-    selection = subentity(
+    parent_cell = cell(cell_type)
+    inclusion = subentity_inclusion(
         parent_cell,
-        dimension=parent_cell.reference_cell.dimension - 1,
+        dimension=parent_cell.dimension - 1,
         local_entity=facet,
         permutation=code,
     )
-    inclusion = selection.inclusion
-    assert selection.cell is parent_cell
-    normal = reference_facet_normal(selection)
+    assert inclusion.ambient_domain is parent_cell
+    normal = reference_facet_normal(parent_cell, facet)
     F = inclusion.parameter_domain
     points = basix.cell.geometry(F.cell_type)
     mapped = jax.vmap(trace(inclusion.parameterisation, F))(points)
@@ -53,20 +52,19 @@ def test_facet_and_permutation_can_be_supplied_at_runtime():
     triangle = basix.CellType.triangle
     facets = runtime_array("facets", shape=(2,), dtype=np.int32)
     permutations = runtime_array("permutations", shape=(2,), dtype=np.uint8)
-    parent_cell = create_topology(triangle)[0]
+    parent_cell = cell(triangle)
     invalid = runtime_array("floating selectors", (2,), dtype=np.float32)
     with pytest.raises(TypeError, match="integer"):
-        subentity(parent_cell, dimension=1, local_entity=invalid[1])
+        subentity_inclusion(parent_cell, dimension=1, local_entity=invalid[1])
     with pytest.raises(TypeError, match="integer"):
-        subentity(parent_cell, dimension=1, local_entity=0, permutation=invalid[1])
-    selection = subentity(
+        subentity_inclusion(parent_cell, dimension=1, local_entity=0, permutation=invalid[1])
+    inclusion = subentity_inclusion(
         parent_cell,
         dimension=1,
         local_entity=facets[1],
         permutation=permutations[1],
     )
-    inclusion = selection.inclusion
-    normal = reference_facet_normal(selection)
+    normal = reference_facet_normal(parent_cell, facets[1])
     assert inclusion.free_indices == normal.free_indices == ()
     chart = jax.jit(
         trace(inclusion.parameterisation, inclusion.parameter_domain, facets, permutations)
@@ -95,9 +93,8 @@ def test_one_facet_array_indexes_cells_with_different_numbers_of_facets():
     facets = runtime_array("facets", shape=(2,), dtype=np.int32)
     triangle = basix.CellType.triangle
     quadrilateral = basix.CellType.quadrilateral
-    plus_cell, minus_cell = create_topology(triangle, quadrilateral)
-    plus = reference_facet_normal(subentity(plus_cell, dimension=1, local_entity=facets[0]))
-    minus = reference_facet_normal(subentity(minus_cell, dimension=1, local_entity=facets[1]))
+    plus = reference_facet_normal(cell(triangle), facets[0])
+    minus = reference_facet_normal(cell(quadrilateral), facets[1])
     kernel = jax.jit(trace(plus - minus, facets))
     plus_normals = basix.cell.facet_outward_normals(triangle)
     minus_normals = basix.cell.facet_outward_normals(quadrilateral)
@@ -111,22 +108,22 @@ def test_one_facet_array_indexes_cells_with_different_numbers_of_facets():
 @pytest.mark.parametrize("dimension", [0, 1])
 def test_tetrahedron_subentity_inclusion(dimension):
     tetrahedron = basix.CellType.tetrahedron
-    parent_cell = create_topology(tetrahedron)[0]
+    parent_cell = cell(tetrahedron)
     entities = basix.cell.topology(tetrahedron)[dimension]
     vertices = basix.cell.geometry(tetrahedron)
     entity_local_index = runtime_array("entity_local_index", (1,), dtype=np.int32)
     permutation = runtime_array("quadrature_permutation", (1,), dtype=np.uint8)
-    inclusion = subentity(
+    inclusion = subentity_inclusion(
         parent_cell,
         dimension=dimension,
         local_entity=entity_local_index[0],
         permutation=permutation[0],
-    ).inclusion
+    )
     domain = inclusion.parameter_domain
     points = basix.cell.geometry(domain.cell_type)
     runtime = trace(inclusion.parameterisation, domain, entity_local_index, permutation)
     for i, entity in enumerate(entities):
-        fixed = subentity(parent_cell, dimension=dimension, local_entity=i).inclusion
+        fixed = subentity_inclusion(parent_cell, dimension=dimension, local_entity=i)
         expected = vertices[entity]
         chart = trace(fixed.parameterisation, domain)
         np.testing.assert_allclose(jax.vmap(chart)(points), expected)

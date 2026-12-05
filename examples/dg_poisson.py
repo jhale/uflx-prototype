@@ -30,10 +30,10 @@ import numpy as np
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
-from uflx.geometry import create_mesh, euclidean_space, pull_back, side_domain, side_map
+from uflx.geometry import conormal, create_mesh, euclidean_space, pull_back, side_domain, side_map
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
-from uflx_basix.facets import conormal, subentity
+from uflx_basix.facets import reference_facet_normal, subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
@@ -145,8 +145,8 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     minus = side_map(facet, facet_on_minus)
 
     # Each parent supplies its own outward unit conormal.
-    n_p = conormal(facet, facet_on_plus)
-    n_m = conormal(facet, facet_on_minus)
+    n_p = conormal(plus, reference_facet_normal(plus_cell.reference_cell, local_facets[0]))
+    n_m = conormal(minus, reference_facet_normal(minus_cell.reference_cell, local_facets[1]))
 
     # Symmetric interior penalty form on the shared physical facet
     jump_u = pull_back(u, plus) * n_p + pull_back(u, minus) * n_m

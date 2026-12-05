@@ -46,7 +46,7 @@ cell = cell_mesh[0]
 # %%
 local_facet = runtime_array("entity_local_index", shape=(1,), dtype=np.int32)
 permutation = runtime_array("quadrature_permutation", shape=(1,), dtype=np.uint8)
-facet_on_cell = subentity(
+facet = subentity(
     cell,
     dimension=facet_topology.dimension,
     local_entity=local_facet[0],
@@ -54,7 +54,7 @@ facet_on_cell = subentity(
 )
 
 # The facet mesh inherits its coordinates from the selected parent cell.
-facet_mesh = side_domain(facet_topology, facet_on_cell)
+facet_mesh = side_domain(facet_topology, facet)
 
 V = function_space(cell_mesh, basix.create_element(P, triangle, 1, discontinuous=True))
 M = function_space(facet_mesh, basix.create_element(P, interval, 1, discontinuous=True))
@@ -69,7 +69,7 @@ lam, mu = function(M, "lambda"), function(M, "mu")
 a_K = integral(u * v, cell_mesh)
 L_K = integral(v, cell_mesh)
 
-facet_to_parent = side_map(facet_mesh, facet_on_cell)
+facet_to_parent = side_map(facet_mesh, facet)
 u_facet = pull_back(u, facet_to_parent)
 v_facet = pull_back(v, facet_to_parent)
 a_F = integral((u_facet - lam) * (v_facet - mu), facet_mesh)

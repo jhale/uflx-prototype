@@ -5,7 +5,6 @@
 # SPDX-License-Identifier:    MIT
 """Reference subentity inclusions and outward facet normals from Basix."""
 
-from dataclasses import dataclass
 from functools import cache
 from operator import index
 
@@ -13,16 +12,8 @@ import basix
 import numpy as np
 
 from uflx.calculus import coordinate
-from uflx.geometry import conormal as _map_conormal
-from uflx.geometry import domain_map, side_map
-from uflx.nodes import (
-    AbstractExpression,
-    AbstractTopology,
-    CellMap,
-    Conormal,
-    DomainMap,
-    Mesh,
-)
+from uflx.geometry import domain_map
+from uflx.nodes import AbstractExpression, CellMap, DomainMap
 from uflx_extensions.literals import table
 
 from .cells import BasixCell
@@ -45,23 +36,14 @@ def _vertex_orders(cell_type, entity_type, num_vertices):
     return orders
 
 
-@dataclass(frozen=True, slots=True)
-class _SelectedSubentity:
-    """An oriented embedding into a parent cell and its Basix local entity number."""
-
-    cell: CellMap
-    inclusion: DomainMap
-    local_entity: int | AbstractExpression
-
-
-def subentity(
-    cell: CellMap,
+def subentity_inclusion(
+    K: BasixCell,
     *,
     dimension: int,
     local_entity: int | AbstractExpression,
     permutation: int | AbstractExpression = 0,
-) -> _SelectedSubentity:
-    """Select an oriented subentity of a parent cell with its reference inclusion.
+) -> DomainMap:
+    """Map the oriented reference subentity into K.
 
     The parameter domain is the reference cell of the selected entity in
     Basix local numbering. Dimension 0 selects a vertex and dimension 1
@@ -69,10 +51,6 @@ def subentity(
     an integer array entry such as ``facets[0]`` for a runtime selector. A runtime
     entity selector requires all entities of the chosen dimension to have the same type.
     """
-    K = cell.reference_cell
-    if not isinstance(K, BasixCell):
-        raise TypeError("expected a cell with Basix reference geometry")
-
     dimension = index(dimension)
     if not 0 <= dimension < K.dimension:
         raise ValueError("expected a proper subentity dimension")
@@ -113,25 +91,35 @@ def subentity(
         tangents = points[:, :, d + 1] - origins
         chart = chart + table(tangents)[row, permutation] * coordinate(F)[d]
 
-    return _SelectedSubentity(cell, domain_map(F, chart, K), local_entity)
+    return domain_map(F, chart, K)
 
 
-def reference_facet_normal(facet: _SelectedSubentity) -> AbstractExpression:
-    """Return the selected facet's outward unit normal in its parent reference cell."""
-    K = facet.cell.reference_cell
-    if (
-        not isinstance(K, BasixCell)
-        or facet.inclusion.parameter_domain.dimension != K.dimension - 1
-    ):
-        raise ValueError("the selected subentity must be a facet")
+def subentity(
+    cell: CellMap,
+    *,
+    dimension: int,
+    local_entity: int | AbstractExpression,
+    permutation: int | AbstractExpression = 0,
+) -> tuple[CellMap, DomainMap]:
+    """Pair a topology or mesh cell with its oriented reference inclusion."""
+    K = cell.reference_cell
+    if not isinstance(K, BasixCell):
+        raise TypeError("subentity requires a Basix reference cell")
+    return cell, subentity_inclusion(
+        K, dimension=dimension, local_entity=local_entity, permutation=permutation
+    )
 
+
+def reference_facet_normal(
+    K: BasixCell, local_facet: int | AbstractExpression
+) -> AbstractExpression:
+    """Return the outward unit normal to a facet of K in Basix local numbering."""
+    if K.dimension == 0:
+        raise ValueError("a point has no facets")
     normals = basix.cell.facet_outward_normals(K.cell_type)
-    if isinstance(facet.local_entity, int):
-        return table(normals[facet.local_entity])
-    return table(normals)[facet.local_entity]
-
-
-def conormal(source: Mesh | AbstractTopology, *facets: _SelectedSubentity) -> Conormal:
-    """Return each selected facet's outward unit conormal on the common source."""
-    side = side_map(source, *facets)
-    return _map_conormal(side, *(reference_facet_normal(facet) for facet in facets))
+    if isinstance(local_facet, AbstractExpression):
+        return table(normals)[local_facet]
+    facet = index(local_facet)
+    if not 0 <= facet < len(normals):
+        raise IndexError("local facet number is outside the reference cell")
+    return table(normals[facet])
