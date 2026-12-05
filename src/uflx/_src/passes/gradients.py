@@ -24,7 +24,7 @@ from ..nodes import (
 )
 from ..nodes.static import free_indices
 from ..rules.coordinates import chain_partial, chained, coordinate_partial, piola_law
-from ..rules.differentiation import derivative_of_node
+from ..rules.differentiation import commute_derivative, derivative_of_node
 from ..rules.structural import gradient_component, gradient_remains, retain_gradient
 from .applications import expand_applications
 
@@ -60,13 +60,8 @@ def _rule(
         case _ if gradient_remains(f, P):
             return gradient_component(f, P, j)
         case _:
-            return derivative_of_node(
-                f,
-                lambda b: partial(b, P, j),
-                lambda b: b.domain is not None,
-                (),
-                use_node_rule=f.is_pointwise,
-            )
+            rule = derivative_of_node if f.is_pointwise else commute_derivative
+            return rule(f, lambda b: partial(b, P, j), lambda b: b.domain is not None, ())
 
 
 def apply_gradients(f: AbstractExpression) -> AbstractExpression:
