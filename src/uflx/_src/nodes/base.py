@@ -86,9 +86,14 @@ class Base(metaclass=_Interned):
             if getattr(parent, "__final__", False):
                 raise TypeError(f"{parent.__name__} is final")
         # Frozen dataclasses own storage, constructors and positional patterns.
-        # A private field implements a public abstract property of the same name.
+        # Use the public name for a backing field when its accessor exists.
         node_class = dataclass(cls, frozen=True, eq=False, repr=False)
-        cls.argument_names = tuple(field.name.removeprefix("_") for field in fields(node_class))
+        cls.argument_names = tuple(
+            field.name[1:]
+            if field.name.startswith("_") and hasattr(node_class, field.name[1:])
+            else field.name
+            for field in fields(node_class)
+        )
         if "identifier" in vars(cls):
             cls._require_field_lists(
                 "value_fields", "index_fields", "labels", "binding_fields", "scope"

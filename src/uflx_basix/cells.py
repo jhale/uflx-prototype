@@ -21,11 +21,11 @@ class BasixCell(AbstractReferenceCell):
     identifier = "uflx_basix.BasixCell"
     value_fields = index_fields = labels = binding_fields = scope = ()
 
-    cell_type_value: int
+    _cell_type_value: int
 
     @property
-    def cell_type(self):
-        return basix.CellType(self.cell_type_value)
+    def cell_type(self) -> basix.CellType:
+        return basix.CellType(self._cell_type_value)
 
     @property
     def dimension(self):
