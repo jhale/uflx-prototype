@@ -35,9 +35,6 @@ BindingEntry: TypeAlias = FormEntry | Index
 
 # Rewriting and lowering.
 Transform: TypeAlias = Callable[[AbstractExpression], AbstractExpression]
-DerivativeRule: TypeAlias = Callable[
-    [AbstractExpression, Transform, Transform], AbstractExpression | None
-]
 ContractViolation: TypeAlias = tuple[AbstractExpression, str]
 
 

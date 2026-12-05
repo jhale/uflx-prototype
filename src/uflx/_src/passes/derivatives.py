@@ -15,7 +15,6 @@ from ..algorithms.traversal import everywhere
 from ..nodes import DirectionalDerivative
 from ..nodes.arguments import argument_leaves
 from ..rules.differentiation import deriv
-from ..typing.nodes import DerivativeRule
 from .applications import expand_applications
 
 if TYPE_CHECKING:
@@ -23,19 +22,7 @@ if TYPE_CHECKING:
 
 
 def apply_derivatives(f: AbstractExpression) -> AbstractExpression:
-    return expand_derivatives_with(f, None)
-
-
-def expand_derivatives_with(
-    f: AbstractExpression, rule: DerivativeRule | None
-) -> AbstractExpression:
-    """Expand directional derivatives with an optional rule for library nodes.
-
-    The rule receives the node, a function to evaluate an operand at the
-    differentiation point, and a function to differentiate an operand. Return
-    a derivative expression or None to use the node's forward rule, falling
-    back to the shared linear and structural rules.
-    """
+    """Expand directional derivatives using node, linear and structural rules."""
     differential = cache(deriv)
 
     def evaluate(e: AbstractExpression) -> AbstractExpression:
@@ -49,16 +36,13 @@ def expand_derivatives_with(
                     from .integrals import expand_integrals
                     from .spatial import lower_spatial
 
-                    g = lower_spatial(
-                        expand_integrals(expand_applications(g)),
-                        lambda e: expand_derivatives_with(e, rule),
-                    )
+                    g = lower_spatial(expand_integrals(expand_applications(g)), apply_derivatives)
                     if any(occurs_in_metadata(variable, g) for variable in variables):
                         raise ValueError(
                             "differentiation has unresolved geometry or space dependence; "
                             "an explicit reference representation or derivative rule is required"
                         )
-                return differential(g, x, a, h, rule)
+                return differential(g, x, a, h)
             case _:
                 return e
 

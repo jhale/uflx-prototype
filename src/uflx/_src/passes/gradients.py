@@ -23,8 +23,8 @@ from ..nodes import (
     Zero,
 )
 from ..nodes.static import free_indices
-from ..rules.coordinates import chain_partial, chained, piola_law
-from ..rules.differentiation import coordinate_partial, derivative_of_node
+from ..rules.coordinates import chain_partial, chained, coordinate_partial, piola_law
+from ..rules.differentiation import derivative_of_node
 from ..rules.structural import gradient_component, gradient_remains, retain_gradient
 from .applications import expand_applications
 

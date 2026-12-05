@@ -19,7 +19,6 @@ from ..nodes.arguments import argument_leaves
 from ..typing import Argument
 from ..typing.nodes import (
     Construction,
-    DerivativeRule,
     SupportsForwardDerivative,
     SupportsForwardDerivativeWithDependencies,
     Transform,
@@ -28,9 +27,7 @@ from .linearity import linear_fields
 from .structural import commute, structural_fields
 
 if TYPE_CHECKING:
-    from ..nodes.domains import AbstractDomain
     from ..nodes.forms import Function
-    from ..nodes.indices import Index
 
 
 def derivative_of_node(
@@ -62,7 +59,6 @@ def deriv(
     x: Argument[Function],
     a: Argument[AbstractExpression],
     h: Argument[AbstractExpression],
-    extension_rule: DerivativeRule | None = None,
 ) -> AbstractExpression:
     # Evaluate undifferentiated operands at the point; inserted directions stay unchanged.
     xs, points, directions = argument_leaves(x), argument_leaves(a), argument_leaves(h)
@@ -88,18 +84,7 @@ def deriv(
         for variable, direction in zip(xs, directions, strict=True):
             if e == variable:  # D11.
                 return complete_indices(expected, direction)
-        out = extension_rule(e, at, d) if extension_rule is not None else None
-        if out is None:
-            out = derivative_of_node(e, d, depends_on_variable, avoid, at)
+        out = derivative_of_node(e, d, depends_on_variable, avoid, at)
         return complete_indices(expected, out)
 
     return complete_indices(DirectionalDerivative(f, x, a, h), memoized(differentiate)(f))
-
-
-def coordinate_partial(f: AbstractExpression, P: AbstractDomain, j: Index) -> AbstractExpression:
-    """D17. The coordinate derivative on a full-dimensional domain."""
-    from ..algorithms.names import derived_index
-    from ..tensors import component_tensor, identity, indexed
-
-    i = derived_index("uflx.apply_gradients", f, P)
-    return component_tensor(indexed(identity(P.ambient_coordinate_domain.dimension), (i, j)), (i,))

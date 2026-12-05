@@ -14,7 +14,7 @@ Use ``BindingEntry`` for a form entry or a bound index and ``Construction`` for 
 node constructor argument. Scalar categories use ``ExpressionScalarType`` and
 ``NumericalScalarType``, with values named by ``ScalarType``. Indexing uses
 ``Extent`` and ``IndexEntry``, and transformation laws use ``Variance``.
-Rewriting and lowering use ``Transform``, ``DerivativeRule`` and ``ContractViolation``.
+Rewriting and lowering use ``Transform`` and ``ContractViolation``.
 """
 
 from ._src.nodes.meshes import MappedFunctionSpace
@@ -26,7 +26,6 @@ from ._src.typing.nodes import (
     BindingEntry,
     Construction,
     ContractViolation,
-    DerivativeRule,
     Extent,
     FormEntry,
     IndexEntry,
@@ -43,7 +42,6 @@ __all__ = [
     "BindingEntry",
     "Construction",
     "ContractViolation",
-    "DerivativeRule",
     "ExpressionScalarType",
     "Extent",
     "FormEntry",

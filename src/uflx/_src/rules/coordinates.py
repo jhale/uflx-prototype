@@ -27,7 +27,7 @@ from ..nodes import (
     TransformationLaw,
 )
 from ..nodes.meshes import MappedFunctionSpace
-from ..tensors import component_tensor, determinant, index_sum, indexed, inverse
+from ..tensors import component_tensor, determinant, identity, index_sum, indexed, inverse
 
 if TYPE_CHECKING:
     from ..nodes.domains import AbstractDomain
@@ -68,6 +68,12 @@ def piola_law(expression: AbstractExpression) -> TransformationLaw | None:
 def chained(f: AbstractExpression) -> bool:
     # A pull-back by a domain map, whose gradient is the chain rule.
     return isinstance(f, PullBack) and isinstance(f.map, DomainMap)
+
+
+def coordinate_partial(f: AbstractExpression, P: AbstractDomain, j: Index) -> AbstractExpression:
+    """D17. The coordinate derivative on a full-dimensional domain."""
+    i = derived_index("uflx.apply_gradients", f, P)
+    return component_tensor(indexed(identity(P.ambient_coordinate_domain.dimension), (i, j)), (i,))
 
 
 def chain_partial(

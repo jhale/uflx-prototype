@@ -48,7 +48,6 @@ def test_the_public_free_functions_take_the_parameters_of_the_specification():
         name: getattr(module, name) for module in LANGUAGE_MODULES for name in module.__all__
     }
     assert set(functions) == set(spec) | {
-        "expand_derivatives_with",
         "identity",
         "linearize",
         "num",
