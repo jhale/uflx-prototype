@@ -25,8 +25,9 @@ p2 = basix.create_element(basix.ElementFamily.P, basix.CellType.triangle, 2)
 square = fem.interpolate_geometry(square, fem.coordinate_element(p2))
 V = fem.functionspace(square, ("Lagrange", 1))
 
-u = function(V, "u")
-v = function(V, "v")
+space = uflx_dolfinx.functionspace(V)
+u = function(space, "u")
+v = function(space, "v")
 domain = v.domain
 kappa = uflx_dolfinx.Function(V, name="kappa")
 kappa.interpolate(lambda X: 3 - 2 * X[0])

@@ -12,7 +12,6 @@ import numpy.typing as npt
 from dolfinx import fem, la
 from dolfinx.mesh import Mesh as NativeMesh
 
-from uflx._src.forms import as_function_space
 from uflx.forms import function as symbolic_function
 from uflx.geometry import create_mesh, euclidean_space
 from uflx.nodes import (
@@ -77,7 +76,6 @@ class _ReferenceSpace(BasixSpace):
         return vars(self)["function_space"]
 
 
-@as_function_space.register(fem.FunctionSpace)
 def functionspace(V: fem.FunctionSpace) -> MappedSpace:
     """Describe a function space on its native DOLFINx mesh."""
     element = V.element

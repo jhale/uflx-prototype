@@ -23,8 +23,8 @@ def test_poisson_assembly_precision(dtype, x64_enabled):
     square = mesh.create_unit_square(MPI.COMM_SELF, 2, 2, dtype=dtype)
     P1 = fem.functionspace(square, ("Lagrange", 1))
     trial_space = P1.clone()
-    u = function(trial_space, "u")
-    v = function(P1, "v")
+    u = function(uflx_dolfinx.functionspace(trial_space), "u")
+    v = function(uflx_dolfinx.functionspace(P1), "v")
     k = uflx_dolfinx.Function(P1, name="k")
     k.interpolate(lambda x: 1 + x[0])
     assert uflx_dolfinx.Function(P1, name="k") is k
@@ -98,7 +98,7 @@ def test_poisson_action_with_live_coefficient_gradient(dtype):
     square = mesh.create_unit_square(MPI.COMM_SELF, 2, 2, dtype=dtype)
     V = fem.functionspace(square, ("Lagrange", 1))
     kappa = uflx_dolfinx.Function(V, name="kappa")
-    v = function(V, "v")
+    v = function(uflx_dolfinx.functionspace(V), "v")
     L = integral(gradient(kappa, v.domain) @ gradient(v, v.domain), v.domain)
     rule = basix.make_quadrature(square.basix_cell(), degree=1)
     with jax.enable_x64(dtype == np.float64):

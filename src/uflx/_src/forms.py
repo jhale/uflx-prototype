@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from functools import singledispatch
 from typing import cast
 
 from .algorithms.rewriting import complete_family, promote
@@ -27,16 +26,8 @@ from .typing import Argument
 from .typing.nodes import Construction, FormEntry
 
 
-@singledispatch
-def as_function_space(space: object) -> AbstractFunctionSpace:
-    """Convert a library space for use in a symbolic function declaration."""
-    if isinstance(space, AbstractFunctionSpace):
-        return space
-    raise TypeError(f"unsupported function space: {type(space).__name__}")
-
-
-def function(space: object, label: str | tuple[Construction, ...]) -> Function:
-    return Function(as_function_space(space), label)
+def function(space: AbstractFunctionSpace, label: str | tuple[Construction, ...]) -> Function:
+    return Function(space, label)
 
 
 def form(
