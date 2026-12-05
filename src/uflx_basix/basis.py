@@ -55,9 +55,6 @@ class BasixBasis(AbstractExpression):
 
 def derivative_rows(dimension: int, order: int) -> tuple[int, ...]:
     """Return Basix row indices in the order of a dense derivative tensor."""
-    if order == 0:
-        return (0,)
-
     return tuple(
         basix.index(*(axes.count(d) for d in range(dimension)))
         for axes in product(range(dimension), repeat=order)
