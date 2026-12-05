@@ -14,27 +14,19 @@ from typing import TYPE_CHECKING
 from ..algorithms.rewriting import complete_indices, promote, zero_like
 from ..algorithms.substitution import occurs_in_values, substitute_values
 from ..algorithms.traversal import memoized
-from ..arithmetic import real_part, total
+from ..arithmetic import total
 from ..nodes import (
-    Absolute,
     AbstractExpression,
     Apply,
     Complex,
-    Conditional,
-    Conjugate,
-    Determinant,
     DirectionalDerivative,
-    Division,
     Float,
     Integer,
-    Inverse,
     Logarithm,
     Power,
-    SquareRoot,
     Zero,
 )
 from ..nodes.arguments import argument_leaves, map_argument
-from ..tensors import tensor, transpose
 from ..typing import Argument
 from ..typing.nodes import Construction, DerivativeRule, SupportsForwardDerivative
 from .linearity import linear_fields
@@ -53,14 +45,12 @@ def derivative_of_node(
     avoid: Sequence[Construction],
     at: Callable[[AbstractExpression], AbstractExpression] = lambda e: e,
 ) -> AbstractExpression:
-    """D01-D10, D12, D19-D20, followed by structural and linear rules.
+    """Power and application rules, followed by structural and linear rules.
 
     d differentiates an operand; at evaluates it at the differentiation point.
     Spatial differentiation leaves at as the identity.
     """
     match f:
-        case Conditional(predicate, left, right):
-            return Conditional(at(predicate), d(left), d(right))
         case Apply(form, arguments):
             points = tuple(map_argument(at, slot) for slot in arguments)
             terms = [] if constant(form) else [Apply(d(form), points)]
@@ -69,8 +59,6 @@ def derivative_of_node(
                     varied = (*points[:i], map_argument(d, slot), *points[i + 1 :])
                     terms.append(Apply(at(form), varied))
             return total(terms) if len(terms) > 0 else zero_like(f, ())
-        case Division(b, c):
-            return d(b) / at(c) - (at(b) * d(c)) / (at(c) * at(c))
         case Power(_, c) if _literal_value(c) == 0:
             # D19 precedes the general power rule, including at a zero base.
             return zero_like(f, f.argument_spaces)
@@ -81,39 +69,6 @@ def derivative_of_node(
             return at(c) * Power(at(b), at(c) + Integer(-1)) * d(b)
         case Power(b, c):
             return at(f) * (Logarithm(at(b)) * d(c) + (at(c) * d(b)) / at(b))
-        case Absolute(b):
-            value = at(b)
-            return real_part(Conjugate(value) * d(b)) / Absolute(value)
-        case SquareRoot(b):
-            return d(b) / (Integer(2) * at(f))
-        case Logarithm(b):
-            return d(b) / at(b)
-        case Determinant(a):
-            n = a.value_shape[0]
-            assert isinstance(n, int)
-            if n == 0:
-                return zero_like(f, f.argument_spaces)
-            matrix_derivative = d(a)
-            if n == 1:
-                return matrix_derivative[0, 0]
-            matrix = at(a)
-            rows = tuple(matrix[r] for r in range(n))
-            # The determinant is linear in each row, including at singular matrices.
-            return total(
-                Determinant(tensor((*rows[:r], matrix_derivative[r], *rows[r + 1 :])))
-                for r in range(n)
-            )
-        case Inverse(a):
-            matrix = at(a)
-            derivative = d(a)
-            inverse_matrix = Inverse(matrix)
-            inverse_derivative = -(inverse_matrix @ derivative @ inverse_matrix)
-            if matrix.value_shape[0] == matrix.value_shape[1]:
-                return inverse_derivative
-            # The rectangular case uses the derivative of the pseudo-inverse.
-            transposed_derivative = transpose(derivative)
-            correction = transposed_derivative - transposed_derivative @ matrix @ inverse_matrix
-            return inverse_derivative + inverse_matrix @ transpose(inverse_matrix) @ correction
         case _:
             fields = linear_fields(f)
             if fields is None:

@@ -18,7 +18,7 @@ from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import function
 from uflx.geometry import create_mesh, pull_back
 from uflx.nodes import EuclideanSpace
-from uflx.passes import apply_derivatives, lower
+from uflx.passes import apply_derivatives, apply_gradients, lower
 from uflx.tensors import determinant, tensor
 from uflx_extensions.external_operators import (
     AbstractOperation,
@@ -71,6 +71,13 @@ class Sine(AbstractOperation):
 
     def output_type(self, operands):
         return output_type((), "real", operands[0].domain)
+
+
+def test_spatial_pass_requires_a_pointwise_node_to_use_its_forward_rule():
+    P = EuclideanSpace(1)
+    field = external_operator(Sine(), (coordinate(P)[0],))
+    with pytest.raises(TypeError, match="no derivative rule for ExternalOperator"):
+        apply_gradients(gradient(field, P))
 
 
 def test_spatial_and_field_derivatives_of_pointwise_external():

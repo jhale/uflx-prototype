@@ -18,7 +18,7 @@ from .scalar_types import common_scalar_type
 from .structure import common_operand_domain
 
 if TYPE_CHECKING:
-    from ..typing.nodes import ArgumentSpaces
+    from ..typing.nodes import ArgumentSpaces, Transform
     from .domains import AbstractDomain
     from .indices import AbstractExtent, Index
     from .topology import AbstractTopology
@@ -80,6 +80,11 @@ class Conditional(AbstractExpression):
     predicate: AbstractExpression
     true_value: AbstractExpression
     false_value: AbstractExpression
+
+    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
+        return Conditional(
+            at(self.predicate), derivative(self.true_value), derivative(self.false_value)
+        )
 
     @property
     @cached

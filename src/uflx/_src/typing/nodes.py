@@ -43,7 +43,7 @@ ContractViolation: TypeAlias = tuple[AbstractExpression, str]
 
 @runtime_checkable
 class SupportsForwardDerivative(Protocol):
-    """An expression with a symbolic directional derivative rule."""
+    """A directional derivative rule, also used for spatial partials of pointwise nodes."""
 
     def forward_derivative(self, at: Transform, derivative: Transform, /) -> AbstractExpression:
         """Build the action using each operand's point value and directional derivative."""

@@ -18,7 +18,7 @@ from .scalar_types import common_scalar_type, numerical_type
 from .structure import common_operand_domain
 
 if TYPE_CHECKING:
-    from ..typing.nodes import ArgumentSpaces, IndexEntry
+    from ..typing.nodes import ArgumentSpaces, IndexEntry, Transform
     from .domains import AbstractDomain
     from .indices import AbstractExtent
     from .topology import AbstractTopology
@@ -279,6 +279,20 @@ class Inverse(AbstractExpression):
     index_fields = labels = binding_fields = scope = commuting = ()
     matrix: AbstractExpression
 
+    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
+        from ..tensors import transpose
+
+        matrix = at(self.matrix)
+        matrix_derivative = derivative(self.matrix)
+        inverse = Inverse(matrix)
+        inverse_derivative = -(inverse @ matrix_derivative @ inverse)
+        if matrix.value_shape[0] == matrix.value_shape[1]:
+            return inverse_derivative
+        # Full-column-rank pseudoinverse.
+        transposed_derivative = transpose(matrix_derivative)
+        correction = transposed_derivative - transposed_derivative @ matrix @ inverse
+        return inverse_derivative + inverse @ transpose(inverse) @ correction
+
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
@@ -318,6 +332,24 @@ class Determinant(AbstractExpression):
     value_fields = ("matrix",)
     index_fields = labels = binding_fields = scope = commuting = ()
     matrix: AbstractExpression
+
+    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
+        from ..algorithms.rewriting import zero_like
+        from ..arithmetic import total
+
+        n = self.matrix.value_shape[0]
+        assert isinstance(n, int)
+        if n == 0:
+            return zero_like(self, self.argument_spaces)
+        matrix_derivative = derivative(self.matrix)
+        if n == 1:
+            return matrix_derivative[0, 0]
+        matrix = at(self.matrix)
+        rows = tuple(matrix[r] for r in range(n))
+        # Row multilinearity holds even at singular matrices.
+        return total(
+            Determinant(Tensor((*rows[:r], matrix_derivative[r], *rows[r + 1 :]))) for r in range(n)
+        )
 
     @property
     @cached

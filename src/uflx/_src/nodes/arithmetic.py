@@ -13,6 +13,7 @@ from typing_extensions import override
 from ..typing import NumericalScalarType
 from .caching import cached
 from .expressions import AbstractExpression
+from .literals import Integer
 from .scalar_types import ScalarType, common_scalar_type, numerical_type
 from .structure import common_operand_domain
 
@@ -121,6 +122,10 @@ class Division(AbstractExpression):
     index_fields = labels = binding_fields = scope = commuting = ()
     numerator: AbstractExpression
     denominator: AbstractExpression
+
+    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
+        b, c = at(self.numerator), at(self.denominator)
+        return derivative(self.numerator) / c - (b * derivative(self.denominator)) / (c * c)
 
     @property
     @cached
@@ -328,6 +333,10 @@ class Absolute(AbstractExpression):
     index_fields = labels = binding_fields = scope = commuting = ()
     operand: AbstractExpression
 
+    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
+        value = at(self.operand)
+        return RealPart(Conjugate(value) * derivative(self.operand)) / Absolute(value)
+
     @property
     @cached
     def value_shape(self) -> tuple[()]:
@@ -368,6 +377,9 @@ class SquareRoot(AbstractExpression):
     index_fields = labels = binding_fields = scope = commuting = ()
     operand: AbstractExpression
 
+    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
+        return derivative(self.operand) / (Integer(2) * SquareRoot(at(self.operand)))
+
     @property
     @cached
     def value_shape(self) -> tuple[()]:
@@ -407,6 +419,9 @@ class Logarithm(AbstractExpression):
     value_fields = ("operand",)
     index_fields = labels = binding_fields = scope = commuting = ()
     operand: AbstractExpression
+
+    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
+        return derivative(self.operand) / at(self.operand)
 
     @property
     @cached
