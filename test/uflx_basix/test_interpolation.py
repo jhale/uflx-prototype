@@ -12,7 +12,7 @@ from uflx.arithmetic import num
 from uflx.calculus import coordinate
 from uflx.tensors import tensor
 from uflx_basix.cells import create_topology
-from uflx_basix.interpolation import interpolate
+from uflx_basix.interpolation import _interpolate_cell, interpolate
 from uflx_basix.spaces import function_space
 
 from .meshes import single_cell_mesh
@@ -22,18 +22,14 @@ def test_incompatible_inputs_are_rejected():
     mesh = single_cell_mesh(basix.CellType.triangle)
     K = mesh[0].reference_cell
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    V = function_space(mesh.topology, P1)
-    with pytest.raises(ValueError, match="reference-cell Basix space"):
-        interpolate(num(1), V)
+    V = function_space(mesh, P1)
+    with pytest.raises(TypeError, match="mapped Basix space"):
+        interpolate(num(1), V.reference_space[0])
     with pytest.raises(ValueError, match="value shape"):
-        interpolate(coordinate(mesh), V[0])
-    with pytest.raises(ValueError, match="needs a cell map"):
-        interpolate(coordinate(mesh.ambient_domain)[0], V[0])
+        interpolate(coordinate(mesh), V)
     with pytest.raises(NotImplementedError, match="derivative DOFs"):
-        H = function_space(
-            mesh.topology, basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
-        )
-        interpolate(num(1), H[0])
+        H = function_space(mesh, basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3))
+        interpolate(num(1), H)
 
 
 def test_reference_interpolation_needs_no_geometry():
@@ -41,7 +37,7 @@ def test_reference_interpolation_needs_no_geometry():
     (K,) = T.cell_types
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     (V,) = function_space(T, P1)
-    result = interpolate(coordinate(K)[0] ** num(2), V)
+    result = _interpolate_cell(coordinate(K)[0] ** num(2), V, None)
     assert result.domain is K
 
 
@@ -64,7 +60,7 @@ interpolation_cases = pytest.mark.parametrize(
 def interpolation_case(cell_type, family, degree, shape):
     mesh = single_cell_mesh(cell_type)
     element = basix.create_element(family, cell_type, degree)
-    (V,) = function_space(mesh.topology, element, shape=shape)
+    V = function_space(mesh, element, shape=shape)
     x = coordinate(mesh)
 
     def expression(shape, offset=1):

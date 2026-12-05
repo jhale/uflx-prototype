@@ -19,7 +19,7 @@ from uflx.forms import function
 from uflx.geometry import domain_map, pull_back
 from uflx.passes import expand_arithmetic
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.interpolation import interpolate
+from uflx_basix.interpolation import _interpolate_cell, interpolate
 from uflx_basix.spaces import function_space
 from uflx_jax_compiler.interpreter import trace
 
@@ -47,14 +47,16 @@ def value(e, P=None, X=()):
 def test_interpolation_uses_the_element_sampling_points():
     mesh = single_cell_mesh(basix.CellType.triangle)
     P1 = basix.create_element(basix.ElementFamily.P, basix.CellType.triangle, 1)
-    V = function_space(mesh.topology, P1)
+    V = function_space(mesh, P1)
     x = coordinate(mesh)[0]
-    interpolant = interpolate(x * x, V[0])
-    at = trace(lower_spatial(interpolant), mesh.coordinate_function, V[0].domain)
+    interpolant = pull_back(interpolate(x * x, V), mesh[0])
+    at = trace(lower_spatial(interpolant), mesh.coordinate_function, mesh[0].reference_cell)
     assert at([[0, 0], [2, 0], [0, 1]], (0.25, 0.5)) == pytest.approx(1.0)
-    K = V[0].domain
+    K = mesh[0].reference_cell
     x_ref = coordinate(K)[0]
-    assert value(interpolate(x_ref * x_ref, V[0]), K, (0.25, 0.5)) == pytest.approx(0.25)
+    assert value(
+        _interpolate_cell(x_ref * x_ref, V.reference_space[0], None), K, (0.25, 0.5)
+    ) == pytest.approx(0.25)
 
 
 @pytest.mark.parametrize(
@@ -193,13 +195,13 @@ def test_custom_element_supplies_its_own_interpolation_functional():
     from ..uflx_basix.test_spaces import interval_element
 
     mesh = single_cell_mesh(basix.CellType.interval)
-    left = function_space(mesh.topology, interval_element(0.25))
-    right = function_space(mesh.topology, interval_element(0.75))
+    left = function_space(mesh, interval_element(0.25))
+    right = function_space(mesh, interval_element(0.75))
     assert left is not right
     x = coordinate(mesh)[0]
     for V, expected in ((left, 1.5), (right, 2.5)):
-        interpolant = interpolate(x, V[0])
-        at = trace(lower_spatial(interpolant), mesh.coordinate_function, V[0].domain)
+        interpolant = pull_back(interpolate(x, V), mesh[0])
+        at = trace(lower_spatial(interpolant), mesh.coordinate_function, mesh[0].reference_cell)
         assert at([[1.0], [3.0]], (0.5,)) == pytest.approx(expected)
 
 
