@@ -14,21 +14,16 @@ from typing import TYPE_CHECKING
 from ..algorithms.rewriting import complete_indices, promote, zero_like
 from ..algorithms.substitution import occurs_in_values, substitute_values
 from ..algorithms.traversal import memoized
-from ..arithmetic import total
-from ..nodes import (
-    AbstractExpression,
-    Apply,
-    Complex,
-    DirectionalDerivative,
-    Float,
-    Integer,
-    Logarithm,
-    Power,
-    Zero,
-)
-from ..nodes.arguments import argument_leaves, map_argument
+from ..nodes import AbstractExpression, DirectionalDerivative
+from ..nodes.arguments import argument_leaves
 from ..typing import Argument
-from ..typing.nodes import Construction, DerivativeRule, SupportsForwardDerivative
+from ..typing.nodes import (
+    Construction,
+    DerivativeRule,
+    SupportsForwardDerivative,
+    SupportsForwardDerivativeWithDependencies,
+    Transform,
+)
 from .linearity import linear_fields
 from .structural import commute, structural_fields
 
@@ -40,55 +35,26 @@ if TYPE_CHECKING:
 
 def derivative_of_node(
     f: AbstractExpression,
-    d: Callable[[AbstractExpression], AbstractExpression],
-    constant: Callable[[AbstractExpression], bool],
+    derivative: Transform,
+    depends_on_variable: Callable[[AbstractExpression], bool],
     avoid: Sequence[Construction],
-    at: Callable[[AbstractExpression], AbstractExpression] = lambda e: e,
+    at: Transform = lambda e: e,
+    *,
+    use_node_rule: bool = True,
 ) -> AbstractExpression:
-    """Power and application rules, followed by structural and linear rules.
+    """Apply a local derivative rule or commute differentiation through the node."""
+    if use_node_rule:
+        if isinstance(f, SupportsForwardDerivative):
+            return f.forward_derivative(at, derivative)
+        if isinstance(f, SupportsForwardDerivativeWithDependencies):
+            return f.forward_derivative_with_dependencies(at, derivative, depends_on_variable)
 
-    d differentiates an operand; at evaluates it at the differentiation point.
-    Spatial differentiation leaves at as the identity.
-    """
-    match f:
-        case Apply(form, arguments):
-            points = tuple(map_argument(at, slot) for slot in arguments)
-            terms = [] if constant(form) else [Apply(d(form), points)]
-            for i, slot in enumerate(arguments):
-                if not all(constant(member) for member in argument_leaves(slot)):
-                    varied = (*points[:i], map_argument(d, slot), *points[i + 1 :])
-                    terms.append(Apply(at(form), varied))
-            return total(terms) if len(terms) > 0 else zero_like(f, ())
-        case Power(_, c) if _literal_value(c) == 0:
-            # D19 precedes the general power rule, including at a zero base.
-            return zero_like(f, f.argument_spaces)
-        case Power(b, c) if _literal_value(c) == 1:
-            # D20. The caller completes the derivative's type.
-            return d(b)
-        case Power(b, c) if constant(c):
-            return at(c) * Power(at(b), at(c) + Integer(-1)) * d(b)
-        case Power(b, c):
-            return at(f) * (Logarithm(at(b)) * d(c) + (at(c) * d(b)) / at(b))
-        case _:
-            fields = linear_fields(f)
-            if fields is None:
-                fields = structural_fields(f)
-            if fields is None:
-                raise TypeError(f"no derivative rule for {type(f).__name__}")
-            return commute(f, d, fields, avoid, constant, at)
-
-
-def _literal_value(e: AbstractExpression) -> int | float | None:
-    """Exact literal values for D19-D20, before point substitution."""
-    match e:
-        case Integer(n) | Float(n):
-            return n
-        case Complex(a, b) if b.value == 0:
-            return a.value
-        case Zero():
-            return 0
-        case _:
-            return None
+    fields = linear_fields(f)
+    if fields is None:
+        fields = structural_fields(f)
+    if fields is None:
+        raise TypeError(f"no derivative rule for {type(f).__name__}")
+    return commute(f, derivative, fields, avoid, lambda e: not depends_on_variable(e), at)
 
 
 def deriv(
@@ -108,23 +74,23 @@ def deriv(
     def at(e: AbstractExpression) -> AbstractExpression:
         return substitute_values(e, mapping)
 
-    def constant(e: AbstractExpression) -> bool:
-        return not any(occurs_in_values(v, e) for v in xs)
+    def depends_on_variable(e: AbstractExpression) -> bool:
+        return any(occurs_in_values(v, e) for v in xs)
+
+    avoid = (*xs, *points, *directions)
 
     def differentiate(
         d: Callable[[AbstractExpression], AbstractExpression], e: AbstractExpression
     ) -> AbstractExpression:
         expected = DirectionalDerivative(e, x, a, h)
-        if constant(e):  # L10, SH15, D15.
+        if not depends_on_variable(e):  # L10, SH15, D15.
             return zero_like(expected, expected.argument_spaces)
         for variable, direction in zip(xs, directions, strict=True):
             if e == variable:  # D11.
                 return complete_indices(expected, direction)
         out = extension_rule(e, at, d) if extension_rule is not None else None
-        if out is None and isinstance(e, SupportsForwardDerivative):
-            out = e.forward_derivative(at, d)
         if out is None:
-            out = derivative_of_node(e, d, constant, [*xs, *points, *directions], at)
+            out = derivative_of_node(e, d, depends_on_variable, avoid, at)
         return complete_indices(expected, out)
 
     return complete_indices(DirectionalDerivative(f, x, a, h), memoized(differentiate)(f))

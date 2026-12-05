@@ -51,6 +51,19 @@ class SupportsForwardDerivative(Protocol):
 
 
 @runtime_checkable
+class SupportsForwardDerivativeWithDependencies(Protocol):
+    """A forward rule whose choice of formula depends on which operands vary."""
+
+    def forward_derivative_with_dependencies(
+        self,
+        at: Transform,
+        derivative: Transform,
+        depends_on_variable: Callable[[AbstractExpression], bool],
+        /,
+    ) -> AbstractExpression: ...
+
+
+@runtime_checkable
 class SupportsReverseDerivative(Protocol):
     """A local adjoint rule over the node's ordered value operands."""
 

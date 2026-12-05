@@ -19,7 +19,9 @@ from .scalar_types import numerical_type
 from .spaces import AbstractFunctionSpace
 
 if TYPE_CHECKING:
-    from ..typing.nodes import ArgumentSpaces, Construction, FormEntry
+    from collections.abc import Callable
+
+    from ..typing.nodes import ArgumentSpaces, Construction, FormEntry, Transform
     from .domains import AbstractDomain
     from .indices import AbstractExtent, Index
     from .topology import AbstractTopology
@@ -145,6 +147,30 @@ class Apply(AbstractExpression):
     index_fields = labels = binding_fields = scope = commuting = ()
     form: AbstractExpression
     arguments: tuple[Argument[AbstractExpression], ...]
+
+    def forward_derivative_with_dependencies(
+        self,
+        at: Transform,
+        derivative: Transform,
+        depends_on_variable: Callable[[AbstractExpression], bool],
+    ) -> AbstractExpression:
+        """Vary the form and each dependent argument slot in turn."""
+        from ..arithmetic import total
+
+        points = tuple(map_argument(at, slot) for slot in self.arguments)
+        terms = []
+        if depends_on_variable(self.form):
+            terms.append(Apply(derivative(self.form), points))
+
+        for i, slot in enumerate(self.arguments):
+            if not any(map(depends_on_variable, argument_leaves(slot))):
+                continue
+            arguments = list(points)
+            arguments[i] = map_argument(derivative, slot)
+            terms.append(Apply(at(self.form), tuple(arguments)))
+
+        # The pass has already returned a typed zero for an independent application.
+        return total(terms)
 
     @property
     @cached

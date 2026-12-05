@@ -44,6 +44,18 @@ def test_derivatives_at_scales_where_perturbations_round_away():
         assert trace(lower(derivative))() == exponent.value
 
 
+def test_power_distinguishes_a_fixed_exponent_from_one_evaluated_at_zero():
+    V = field_space("scalar", None, scalar_type="real")
+    base, exponent = (function(V, name) for name in ("base", "exponent"))
+    power = base**exponent
+
+    vary_base = directional_derivative(power, base, num(-2), num(1))
+    assert trace(apply_derivatives(vary_base), exponent)(3.0) == 12.0
+
+    vary_exponent = directional_derivative(power, exponent, num(0), num(1))
+    assert trace(apply_derivatives(vary_exponent), base)(2.0) == pytest.approx(math.log(2))
+
+
 def test_nested_spatial_and_directional_seeds():
     P = EuclideanSpace(1)
     u = function(field_space("field", P, scalar_type="real"), "u")

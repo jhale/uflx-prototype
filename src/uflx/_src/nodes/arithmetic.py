@@ -13,11 +13,13 @@ from typing_extensions import override
 from ..typing import NumericalScalarType
 from .caching import cached
 from .expressions import AbstractExpression
-from .literals import Integer
+from .literals import Integer, real_literal_value
 from .scalar_types import ScalarType, common_scalar_type, numerical_type
 from .structure import common_operand_domain
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from ..typing.nodes import ArgumentSpaces, Transform
     from .domains import AbstractDomain
     from .indices import AbstractExtent, Index
@@ -169,6 +171,29 @@ class Power(AbstractExpression):
     index_fields = labels = binding_fields = scope = commuting = ()
     base: AbstractExpression
     exponent: AbstractExpression
+
+    def forward_derivative_with_dependencies(
+        self,
+        at: Transform,
+        derivative: Transform,
+        depends_on_variable: Callable[[AbstractExpression], bool],
+    ) -> AbstractExpression:
+        from ..algorithms.rewriting import zero_like
+
+        # Match the original exponent before substituting the differentiation point.
+        literal = real_literal_value(self.exponent)
+        if literal == 0:
+            return zero_like(self, self.argument_spaces)
+        if literal == 1:
+            return derivative(self.base)
+
+        base, exponent = at(self.base), at(self.exponent)
+        db = derivative(self.base)
+        if not depends_on_variable(self.exponent):
+            return exponent * Power(base, exponent + Integer(-1)) * db
+        return Power(base, exponent) * (
+            Logarithm(base) * derivative(self.exponent) + (exponent * db) / base
+        )
 
     @property
     @cached

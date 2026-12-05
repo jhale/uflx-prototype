@@ -31,6 +31,7 @@ from ._src.typing.nodes import (
     FormEntry,
     IndexEntry,
     SupportsForwardDerivative,
+    SupportsForwardDerivativeWithDependencies,
     SupportsReverseDerivative,
     Transform,
 )
@@ -51,6 +52,7 @@ __all__ = [
     "NumericalScalarType",
     "ScalarType",
     "SupportsForwardDerivative",
+    "SupportsForwardDerivativeWithDependencies",
     "SupportsReverseDerivative",
     "Transform",
     "Variance",
