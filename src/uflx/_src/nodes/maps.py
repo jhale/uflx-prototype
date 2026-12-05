@@ -59,8 +59,8 @@ class PullBack(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = ("expression",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    value_fields = commuting = ("expression",)
+    index_fields = labels = binding_fields = scope = ()
     expression: AbstractExpression
     map: DomainMap | SideMap | CellMap
 

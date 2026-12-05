@@ -32,8 +32,8 @@ class Sum(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = True
-    value_fields = ("first", "second")
-    index_fields = labels = binding_fields = scope = commuting = ()
+    value_fields = commuting = ("first", "second")
+    index_fields = labels = binding_fields = scope = ()
     first: AbstractExpression
     second: AbstractExpression
 
@@ -121,7 +121,8 @@ class Division(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = True
     value_fields = ("numerator", "denominator")
-    index_fields = labels = binding_fields = scope = commuting = ()
+    commuting = ("numerator",)
+    index_fields = labels = binding_fields = scope = ()
     numerator: AbstractExpression
     denominator: AbstractExpression
 
@@ -242,8 +243,8 @@ class Conjugate(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = ("operand",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    value_fields = commuting = ("operand",)
+    index_fields = labels = binding_fields = scope = ()
     operand: AbstractExpression
 
     @property
@@ -281,8 +282,8 @@ class RealPart(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = ("operand",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    value_fields = commuting = ("operand",)
+    index_fields = labels = binding_fields = scope = ()
     operand: AbstractExpression
 
     @property
@@ -321,8 +322,8 @@ class ImaginaryPart(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = ("operand",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    value_fields = commuting = ("operand",)
+    index_fields = labels = binding_fields = scope = ()
     operand: AbstractExpression
 
     @property

@@ -89,10 +89,10 @@ class Form(BindingExpression[Function]):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = ("expression",)
+    value_fields = commuting = ("expression",)
     binding_fields = ("arguments",)
     scope = ("expression", "arguments")
-    index_fields = labels = commuting = ()
+    index_fields = labels = ()
     expression: AbstractExpression
     arguments: tuple[FormEntry, ...]
 

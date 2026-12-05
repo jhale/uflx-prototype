@@ -32,8 +32,8 @@ class BroadcastTo(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = ("value",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    value_fields = commuting = ("value",)
+    index_fields = labels = binding_fields = scope = ()
 
     value: AbstractExpression
     _value_shape: tuple[int | AbstractExtent, ...]
@@ -86,8 +86,8 @@ class Tensor(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = True
-    value_fields = ("entries",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    value_fields = commuting = ("entries",)
+    index_fields = labels = binding_fields = scope = ()
     entries: tuple[AbstractExpression, ...]
 
     @property
@@ -136,9 +136,9 @@ class Indexed(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = ("expression",)
+    value_fields = commuting = ("expression",)
     index_fields = ("indices",)
-    labels = binding_fields = scope = commuting = ()
+    labels = binding_fields = scope = ()
     expression: AbstractExpression
     indices: tuple[IndexEntry, ...]
 
@@ -188,10 +188,10 @@ class ComponentTensor(BindingExpression[Index]):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = ("expression",)
+    value_fields = commuting = ("expression",)
     binding_fields = ("indices",)
     scope = ("expression", "indices")
-    index_fields = labels = commuting = ()
+    index_fields = labels = ()
     expression: AbstractExpression
     indices: tuple[Index, ...]
 
@@ -232,10 +232,10 @@ class IndexSum(BindingExpression[Index]):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = ("expression",)
+    value_fields = commuting = ("expression",)
     binding_fields = ("indices",)
     scope = ("expression", "indices")
-    index_fields = labels = commuting = ()
+    index_fields = labels = ()
     expression: AbstractExpression
     indices: tuple[Index, ...]
 

@@ -34,7 +34,7 @@ class AbstractExpression(Base, ABC):
     # Whether the result depends only on the operands' values at the current point.
     is_pointwise: ClassVar[bool]
     requires_matching_domains: ClassVar[bool]
-    # Additional linear operands declared by extensions; core rules live in rules/.
+    # Value fields transformed by the shared commuting rule.
     commuting: ClassVar[tuple[str, ...]]
 
     def __init_subclass__(cls, **kwargs: object) -> None:

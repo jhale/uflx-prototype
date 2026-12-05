@@ -14,8 +14,7 @@ from ..arithmetic import multiply
 from ..forms import apply, partial
 from ..nodes import Apply, Conditional, Conjugate, Form, Product, Zero
 from ..nodes.arguments import map_argument
-from ..rules.linearity import linear_fields
-from ..rules.structural import application_retained, commute, structural_fields
+from ..rules.structural import application_retained, commute
 
 if TYPE_CHECKING:
     from ..nodes.expressions import AbstractExpression
@@ -42,15 +41,11 @@ def _expand(node: Apply) -> AbstractExpression:
             return node
         case _:
             pass
-    fields = linear_fields(f)
-    if fields is None:
-        fields = structural_fields(f)
-    if fields is None:
+    if f.commuting == ():
         raise TypeError(f"no application rule for {type(f).__name__}")
     return commute(
         f,
         lambda operand: apply(operand, arguments),
-        fields,
         arguments,
         lambda operand: operand.argument_spaces == (),
     )

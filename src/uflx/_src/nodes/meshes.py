@@ -286,8 +286,8 @@ class PushForward(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = ("expression",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    value_fields = commuting = ("expression",)
+    index_fields = labels = binding_fields = scope = ()
     # The field on a mesh of a function on its topology, carried by a transformation law.
     expression: AbstractExpression
     mesh: Mesh

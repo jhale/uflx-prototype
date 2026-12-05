@@ -254,7 +254,6 @@ def test_private_helpers_stay_in_their_module():
         ("algorithms.substitution", {"passes"}),
         ("forms", {"passes"}),
         ("rules.structural", {"passes"}),
-        ("rules.linearity", {"passes"}),
         ("rules.differentiation", {"passes"}),
         ("rules.coordinates", {"passes"}),
         ("rules.pullback_algebra", {"passes"}),

@@ -23,8 +23,7 @@ from ..typing.nodes import (
     SupportsForwardDerivativeWithDependencies,
     Transform,
 )
-from .linearity import linear_fields
-from .structural import commute, structural_fields
+from .structural import commute
 
 if TYPE_CHECKING:
     from ..nodes.forms import Function
@@ -46,12 +45,9 @@ def derivative_of_node(
         if isinstance(f, SupportsForwardDerivativeWithDependencies):
             return f.forward_derivative_with_dependencies(at, derivative, depends_on_variable)
 
-    fields = linear_fields(f)
-    if fields is None:
-        fields = structural_fields(f)
-    if fields is None:
+    if f.commuting == ():
         raise TypeError(f"no derivative rule for {type(f).__name__}")
-    return commute(f, derivative, fields, avoid, lambda e: not depends_on_variable(e), at)
+    return commute(f, derivative, avoid, lambda e: not depends_on_variable(e), at)
 
 
 def deriv(

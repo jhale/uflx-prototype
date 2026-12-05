@@ -15,14 +15,10 @@ from ..algorithms.substitution import freshen
 from ..algorithms.traversal import map_values
 from ..nodes import (
     AbstractExpression,
-    BroadcastTo,
     ComponentTensor,
     Coordinate,
-    DirectionalDerivative,
-    Form,
     Gradient,
     Indexed,
-    IndexSum,
     PullBack,
     PushForward,
 )
@@ -41,34 +37,21 @@ _Expression = TypeVar("_Expression", bound=AbstractExpression)
 def commute(
     f: _Expression,
     transform: Callable[[AbstractExpression], AbstractExpression],
-    fields: tuple[str, ...],
     avoid: Sequence[Construction],
     independent: Callable[[AbstractExpression], bool],
     at: Callable[[AbstractExpression], AbstractExpression] = lambda e: e,
 ) -> _Expression:
-    """Move an operation through selected operands, keeping other values fixed."""
+    """Move an operation through the node's declared operands, keeping other values fixed."""
     from ..nodes.structure import nodes_in
 
-    unchanged = tuple(name for name in f.value_fields if name not in fields)
+    unchanged = tuple(name for name in f.value_fields if name not in f.commuting)
     if any(
         isinstance(value, AbstractExpression) and not independent(value)
         for value in nodes_in(f, unchanged)
     ):
         raise TypeError(f"cannot commute through dependent operands of {type(f).__name__}")
     fresh = freshen(f, avoid)
-    unchanged = tuple(name for name in fresh.value_fields if name not in fields)
-    return map_values(map_values(fresh, at, unchanged), transform, fields)
-
-
-def structural_fields(expression: AbstractExpression) -> tuple[str, ...] | None:
-    """ST01. Value operands of indexing and binding constructions."""
-    match expression:
-        case BroadcastTo():
-            return ("value",)
-        case Indexed() | ComponentTensor() | IndexSum() | Form() | DirectionalDerivative():
-            return ("expression",)
-        case _:
-            return None
+    return map_values(map_values(fresh, at, unchanged), transform, f.commuting)
 
 
 def application_retained(f: AbstractExpression) -> bool:
