@@ -108,8 +108,7 @@ def tabulated_gradient(gradient, bindings, site, read):
         )
 
     space = basix_space(leaf.space)
-    element_slot = 0 if space.cell is not None else slot
-    data = space.element_data[element_slot]
+    data = space.element_data[slot]
     point = site.points[domain]
     dim = point.shape[0]
     table = site.tabulations.get(domain)
@@ -123,7 +122,7 @@ def tabulated_gradient(gradient, bindings, site, read):
         and vertex_p1_simplex(data.native)
     ):
         # The columns of the affine Jacobian are edges from reference vertex zero.
-        local = _cell_coefficients(space, element_slot, binding)
+        local = _cell_coefficients(space, slot, binding)
         vertices = local.reshape(dim + 1, *space.block_shape)
         vertices = vertices.astype(jnp.result_type(vertices, point if rows is None else rows))
         return jnp.moveaxis(vertices[1:] - vertices[0], 0, -1)
@@ -208,6 +207,5 @@ def _local_value(space, slot, site, local):
 def basis_value(node, site):
     if site.slot(node.domain) != node.cell_slot:
         return np.zeros(node.value_shape)
-    slot = 0 if node.space.cell is not None else node.cell_slot
-    basis = _basis_at(node.space, slot, node.domain, site)
+    basis = _basis_at(node.space, node.cell_slot, node.domain, site)
     return basis.reshape(node.value_shape)

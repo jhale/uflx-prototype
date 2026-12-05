@@ -82,10 +82,7 @@ def basis_tables(expression):
                 continue
             if isinstance(node, BasixBasis):
                 if node.domain == domain and node.cell_slot == slot:
-                    key = (
-                        point_source,
-                        node.space.element_data[0 if node.space.cell is not None else slot],
-                    )
+                    key = (point_source, node.space.element_data[slot])
                     orders[key] = max(order, orders.get(key, 0))
                 continue
             if not keeps_quadrature_point(node) or (

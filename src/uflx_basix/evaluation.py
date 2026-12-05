@@ -229,7 +229,7 @@ def _tabulate_arguments(integral, arguments, points, q):
     return component_tensor(indexed(result, components), axes + components), tables
 
 
-def evaluate_integrand(form, points, q):
+def evaluate_integrand(form: Form, points, q: Index):
     """Evaluate the integrand of one lowered reference-cell form, leaving q free.
 
     The integral supplies the integrand and cell. Each declared form argument

@@ -19,7 +19,6 @@ from basix.finite_element import FiniteElement
 from uflx.nodes import (
     AbstractFunctionSpace,
     AbstractTopology,
-    CellMap,
     ConjugateSpace,
     MappedSpace,
     Mesh,
@@ -36,7 +35,7 @@ def _dof_offsets(spaces):
     return tuple(accumulate((space.num_dofs for space in spaces), initial=0))
 
 
-def as_basix_space(space: object) -> BasixSpace | None:
+def as_basix_space(space: AbstractFunctionSpace) -> BasixSpace | None:
     """Return the Basix reference space underlying a field's space, if any."""
     if isinstance(space, ConjugateSpace):
         space = space.space
@@ -46,12 +45,12 @@ def as_basix_space(space: object) -> BasixSpace | None:
 
 
 class BasixSpace(AbstractFunctionSpace):
-    """A Basix finite element on a reference cell, a mesh cell, or a topology."""
+    """A Basix finite element on a reference cell or a topology."""
 
     identifier = "uflx_basix.BasixSpace"
     value_fields = index_fields = labels = binding_fields = scope = ()
 
-    support: AbstractTopology | BasixCell | CellMap
+    support: AbstractTopology | BasixCell
     element_data: tuple[BuiltinElement | CustomElement, ...]
     _scalar_type: str
     block_shape: tuple[int, ...]
@@ -59,8 +58,6 @@ class BasixSpace(AbstractFunctionSpace):
     argument_spaces = ()
 
     def _validate(self):
-        if isinstance(self.support, CellMap) and not isinstance(self.support.parent, Mesh):
-            raise ValueError("a cell-bound space requires a physical mesh cell")
         if not isinstance(self.domain, (BasixCell, AbstractTopology)):
             raise ValueError("expected a Basix reference cell or a topology")
 
@@ -95,32 +92,12 @@ class BasixSpace(AbstractFunctionSpace):
             self.block_shape,
         )
 
-    def on_cell(self, cell: CellMap) -> BasixSpace:
-        """Select this space's element on one physical cell."""
-        if not isinstance(cell, CellMap) or not isinstance(cell.parent, Mesh):
-            raise ValueError("expected a physical mesh cell")
-        if self.cell is not None and self.cell != cell:
-            raise ValueError("space is already restricted to a different cell")
-
-        if self.domain == cell.topology:
-            data = (self.element_data[cell.cell_slot],)
-        elif self.domain == cell.reference_cell:
-            data = self.element_data
-        else:
-            raise ValueError("cell does not belong to the space's domain")
-
-        return BasixSpace(cell, data, self.scalar_type, self.block_shape)
-
-    @property
-    def cell(self) -> CellMap | None:
-        return self.support if isinstance(self.support, CellMap) else None
-
     def element(self, j):
         return self.elements[j]
 
     @property
     def topology(self):
-        return self.cell.topology if self.cell is not None else self.domain
+        return self.domain
 
     @cached_property
     def elements(self):
@@ -177,7 +154,7 @@ class BasixSpace(AbstractFunctionSpace):
 
     @property
     def domain(self):
-        return self.support.reference_cell if isinstance(self.support, CellMap) else self.support
+        return self.support
 
     @property
     def scalar_type(self):
@@ -214,7 +191,7 @@ def function_space(
     """
     support = domain.topology if isinstance(domain, Mesh) else domain
     if not isinstance(support, AbstractTopology):
-        raise TypeError("expected a topology or mesh; use V[i] or V.on_cell(mesh[i]) for a cell")
+        raise TypeError("expected a topology or mesh; use V[i] for a reference-cell space")
 
     data = tuple(element_data(element) for element in elements)
     reference = BasixSpace(support, data, scalar_type, tuple(shape))

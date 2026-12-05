@@ -114,10 +114,8 @@ def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
     coords = np.array([[0.0], [2.0], [2.0], [3.0]])
     for slot, expected in enumerate((2.0, 2.5**2)):
         cell = mesh[slot]
-        with pytest.raises(TypeError, match="on_cell"):
+        with pytest.raises(TypeError, match="expected a topology or mesh"):
             function_space(cell, V.element(slot))
-        on_cell = V.on_cell(cell)
-        assert on_cell is V[slot].on_cell(cell)
         for local in (pull_back(mesh_field, cell), pull_back(physical, cell)):
             assert local.domain is K
             np.testing.assert_allclose(jax_trace(lower(local), x, K)(coords, [0.5]), expected)
@@ -137,7 +135,7 @@ def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
     np.testing.assert_allclose(value, 31 / 3)
 
 
-def test_cell_bound_rotation_supplies_the_piece_on_a_two_triangle_mesh():
+def test_reference_rotation_on_the_second_triangle():
     T = create_topology(basix.CellType.triangle, basix.CellType.triangle)
     cell_type = basix.CellType.triangle
     P1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
@@ -146,7 +144,7 @@ def test_cell_bound_rotation_supplies_the_piece_on_a_two_triangle_mesh():
     x = function(function_space(T, P1, P1, shape=(2,)), "x")
     mesh = Mesh(x, EuclideanSpace(2))
     cell = mesh[1]
-    theta = function(function_space(T, P2, P2, shape=(2,)).on_cell(cell), "theta")
+    theta = function(function_space(T, P2, P2, shape=(2,))[1], "theta")
     V = function_space(T, N1E, N1E)
     result = _interpolate_cell(theta, V[1], cell)
     assert result.domain is cell.reference_cell

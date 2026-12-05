@@ -37,19 +37,16 @@ class BasixBasis(AbstractExpression):
         if type(self.cell_slot) is not int:
             raise TypeError("cell slot must be an integer")
 
-        if self.space.cell is not None:
-            if self.cell_slot != self.space.cell.cell_slot:
-                raise ValueError("basis slot differs from the restricted space")
-        elif not 0 <= self.cell_slot < len(self.space.element_data):
+        if not 0 <= self.cell_slot < len(self.space.element_data):
             raise ValueError("basis slot is outside the space")
 
     @property
     def domain(self):
-        return self.space.topology
+        return self.space.domain
 
     @property
     def element(self):
-        return self.space.element(0 if self.space.cell is not None else self.cell_slot)
+        return self.space.element(self.cell_slot)
 
     @property
     def value_shape(self):
