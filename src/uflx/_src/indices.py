@@ -26,11 +26,13 @@ def gathered_index(
 
 
 def as_index_entry(value: IndexEntry | AbstractExpression) -> IndexEntry:
-    """Read an integer input as a selector when it occurs in an index position."""
-    if isinstance(value, Indexed) and isinstance(value.expression, AbstractIndexTable):
-        return GatheredIndex(value.expression, value.indices)
-    if isinstance(value, AbstractIndexTable) and value.shape == ():
-        return GatheredIndex(value, ())
-    if isinstance(value, AbstractExpression):
-        raise TypeError("expected an integer array entry as a selector")
-    return value
+    """Use a scalar integer table or one of its entries as a gather selector."""
+    match value:
+        case int() | Index() | GatheredIndex():
+            return value
+        case Indexed(AbstractIndexTable() as table, indices):
+            return GatheredIndex(table, indices)
+        case AbstractIndexTable(shape=()):
+            return GatheredIndex(value, ())
+        case _:
+            raise TypeError("expected an integer array entry as a selector")

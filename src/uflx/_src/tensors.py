@@ -28,7 +28,8 @@ from .nodes import (
 from .nodes.scalar_types import numerical_type
 
 if TYPE_CHECKING:
-    from .nodes.indices import AbstractExtent, GatheredIndex, Index
+    from .nodes.indices import AbstractExtent, Index
+    from .typing.nodes import IndexEntry
 
 
 _Expression = TypeVar("_Expression", bound=AbstractExpression)
@@ -46,7 +47,7 @@ def tensor(entries: tuple[AbstractExpression, ...]) -> Tensor:
 
 def indexed(
     expression: AbstractExpression,
-    indices: tuple[int | Index | GatheredIndex | AbstractExpression, ...],
+    indices: tuple[IndexEntry | AbstractExpression, ...],
 ) -> AbstractExpression:
     """Select a scalar using one entry per axis. Empty indices select the scalar itself."""
     if type(indices) is not tuple:
@@ -109,19 +110,18 @@ def matrix_product(first: AbstractExpression, second: AbstractExpression) -> Abs
 
 def component(
     expression: AbstractExpression,
-    entries: tuple[int | Index | GatheredIndex | AbstractExpression, ...],
+    entries: tuple[IndexEntry | AbstractExpression, ...],
 ) -> AbstractExpression:
     if type(entries) is not tuple:
         raise TypeError("entries must be a tuple")
     if entries == ():
         return expression
-    indices = tuple(as_index_entry(i) for i in entries)
     if len(entries) < len(expression.value_shape):
         K = derived_indices(
             "uflx.component", (expression, entries), len(expression.value_shape) - len(entries)
         )
-        return ComponentTensor(Indexed(expression, (*indices, *K)), K)
-    return Indexed(expression, indices)
+        return ComponentTensor(indexed(expression, (*entries, *K)), K)
+    return indexed(expression, entries)
 
 
 def determinant(matrix: AbstractExpression) -> Determinant:
