@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from ..algorithms.names import derived_index, derived_indices
 from ..arithmetic import divide, multiply
-from ..geometry import density, geometric_map, jacobian
+from ..geometry import density, jacobian
 from ..nodes import (
     CellMap,
     Curl,
@@ -96,7 +96,9 @@ def transformed(
 ) -> AbstractExpression:
     # K^T on each covariant axis and J on each contravariant axis of ghat, divided by det J, or
     # by the density on a cell of lower dimension, to the weight.
-    J, K = jacobian(C), inverse(jacobian(C))
+    J = jacobian(C)
+    scale = determinant(J) if J.value_shape[0] == J.value_shape[1] else density(C)
+    K = inverse(J)
     if inverse_map:
         J, K = K, J
     rank = len(ghat.value_shape)
@@ -112,9 +114,6 @@ def transformed(
             entry = indexed(J, (output_axis, summed_axis))
         value = multiply(value, entry)
     value = index_sum(value, summed)
-    source, target = geometric_map(C)
-    k, n = source.dimension, target.dimension
-    scale = determinant(jacobian(C)) if k == n else density(C)
     weight = -law.weight if inverse_map else law.weight
     for _ in range(weight):
         value = divide(value, scale)

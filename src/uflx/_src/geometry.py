@@ -8,14 +8,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .nodes import EuclideanSpace, Gradient, SquareRoot
+from .nodes import AbstractCoordinateDomain, CellMap, EuclideanSpace, Gradient, SquareRoot
 from .tensors import determinant, matrix_product, transpose
 
 if TYPE_CHECKING:
-    from .nodes.domains import AbstractCoordinateDomain
     from .nodes.expressions import AbstractExpression
     from .nodes.maps import DomainMap
-    from .nodes.meshes import CellMap
 
 
 def euclidean_space(dimension: int) -> EuclideanSpace:
@@ -24,7 +22,9 @@ def euclidean_space(dimension: int) -> EuclideanSpace:
 
 
 def jacobian(map: DomainMap | CellMap) -> Gradient:
-    source, _ = geometric_map(map)
+    source = map.reference_cell if isinstance(map, CellMap) else map.parameter_domain
+    if not isinstance(source, AbstractCoordinateDomain):
+        raise TypeError("geometry requires a coordinate parameter domain")
     return Gradient(map.parameterisation, source)
 
 
@@ -39,22 +39,3 @@ def density(map: DomainMap | CellMap) -> AbstractExpression:
     if J.value_shape[0] == J.value_shape[1]:
         return abs(determinant(J))
     return SquareRoot(determinant(_metric(map)))
-
-
-def geometric_map(
-    D: DomainMap | CellMap,
-) -> tuple[AbstractCoordinateDomain, AbstractCoordinateDomain]:
-    from .nodes import AbstractCoordinateDomain, CellMap, Mesh
-
-    source, target = (
-        (D.reference_cell, D.parent)
-        if isinstance(D, CellMap)
-        else (D.parameter_domain, D.ambient_domain)
-    )
-    if not isinstance(source, AbstractCoordinateDomain):
-        raise TypeError("geometry requires a coordinate parameter domain")
-    if isinstance(target, Mesh):
-        return source, target.ambient_coordinate_domain
-    if isinstance(target, AbstractCoordinateDomain):
-        return source, target
-    raise TypeError("geometry requires a coordinate map or mesh cell map")
