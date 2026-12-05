@@ -108,14 +108,14 @@ def integral(expression: AbstractExpression, integration_domain: AbstractDomain)
     return Integral(expression, integration_domain)
 
 
-def trace_of_gradient(f: AbstractExpression, P: AbstractDomain) -> AbstractExpression:
+def expand_divergence(f: AbstractExpression, P: AbstractDomain) -> AbstractExpression:
     # The value of Divergence(f, P), the last axis of f contracted with the axis of the gradient.
     *lead, k = derived_indices("uflx.divergence", (f, P), len(f.value_shape))
     entry = IndexSum(Indexed(Gradient(f, P), (*lead, k, k)), (k,))
     return component_tensor(entry, tuple(lead))
 
 
-def rotation_of_gradient(f: AbstractExpression, P: AbstractDomain) -> AbstractExpression:
+def expand_curl(f: AbstractExpression, P: AbstractDomain) -> AbstractExpression:
     # The value of Curl(f, P), the sum of epsilon[..., j, k] * grad(f)[k, j] over j and k, with
     # the permutation tensor of rank n, so a vector for n = 3 and a scalar for n = 2.
     n = P.ambient_coordinate_domain.dimension

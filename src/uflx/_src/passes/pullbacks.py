@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from ..algorithms.rewriting import complete_indices, rewrite, zero_like
 from ..algorithms.traversal import everywhere, memoized
-from ..calculus import rotation_of_gradient, trace_of_gradient
+from ..calculus import expand_curl, expand_divergence
 from ..meshes import is_cell
 from ..nodes import (
     Apply,
@@ -83,7 +83,7 @@ def _rule(
             # The Piola identity applies only to a mapped field.
             field = mapped_field(f.expression)
             assert field is not None
-            expand = trace_of_gradient if isinstance(f, Divergence) else rotation_of_gradient
+            expand = expand_divergence if isinstance(f, Divergence) else expand_curl
             reference_cell = CellMap(m.topology, m.cell_slot)
             reference = pb(field.expression, reference_cell)
             return transformed(expand(reference, m.reference_cell), law, m)
