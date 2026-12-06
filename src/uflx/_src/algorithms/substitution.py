@@ -276,24 +276,25 @@ def _substitute(
         found: set[Base] = set()
         for field in fields(node):
             active = eligible(node, keys) if field in node.scope else keys
-            if len(active) > 0 and field not in node.labels:
-                for child in operands(node, (field,)):
-                    yield child, active
-                    found.update(matched[child, active])
+            if len(active) == 0 or field in node.labels:
+                continue
+
+            for child in operands(node, (field,)):
+                yield child, active
+                found.update(matched[child, active])
+
         return frozenset(found)
 
     def scope_renames(node: Base, keys: frozenset[Base], renames: Renames) -> Renames:
         inherited = tuple(pair for pair in renames if not _bound_in(pair[0], node))
 
-        scoped = tuple(field for field in fields(node) if field in node.scope)
-        used = {
-            key
-            for child in operands(node, scoped)
-            for key in resolve((child, keys), matches, matched)
-        }
+        scoped_fields = tuple(field for field in fields(node) if field in node.scope)
+        used_keys: set[Base] = set()
+        for child in operands(node, scoped_fields):
+            used_keys.update(resolve((child, keys), matches, matched))
 
-        avoid = tuple(value for key, value in mapping.items() if key in used)
-        return inherited + _fresh_names(node, avoid)
+        replacements_in_scope = tuple(value for key, value in mapping.items() if key in used_keys)
+        return inherited + _fresh_names(node, replacements_in_scope)
 
     done: dict[_Request, Construction] = {}
 
@@ -327,20 +328,25 @@ def _substitute(
                 if _is_renamed_label(construction_field(node, field)):
                     continue
 
-            field_keys, field_renames = (
-                (inner_keys, inner_renames) if field in node.scope else (keys, renames)
-            )
+            if field in node.scope:
+                field_keys, field_renames = inner_keys, inner_renames
+            else:
+                field_keys, field_renames = keys, renames
+
             if field not in selected:
                 # A declaration excluded from value substitution still needs its binder's rename.
                 field_keys = empty
 
-            if len(field_keys) > 0 or field_renames != ():
-                value = construction_field(node, field)
-                for child in construction_nodes(value):
-                    yield child, field_keys, field_renames
-                changes[field] = map_construction(
-                    value, lambda child: done[child, field_keys, field_renames]
-                )
+            if len(field_keys) == 0 and field_renames == ():
+                continue
+
+            value = construction_field(node, field)
+            for child in construction_nodes(value):
+                yield child, field_keys, field_renames
+
+            changes[field] = map_construction(
+                value, lambda child: done[child, field_keys, field_renames]
+            )
 
         return rebuild(node, **changes)
 
