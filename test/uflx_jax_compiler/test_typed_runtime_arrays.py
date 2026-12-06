@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from uflx.arithmetic import less_than, num, real_part
-from uflx.forms import apply, form, function
+from uflx.forms import apply, form, function, partial, rebind
 from uflx.passes import lower
 from uflx.tensors import broadcast_to, index, index_sum, tensor
 from uflx_extensions.precision import convert_format
@@ -15,6 +15,24 @@ from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space
+
+
+def test_slot_substitution_preserves_runtime_array_identity():
+    V = space("real", None, scalar_type="real")
+    u, v, w = (function(V, name) for name in "uvw")
+    a = runtime_array(("coefficient", u), (2,), dtype=np.float32)
+    i = index(("test.axis", u, 0))
+    summed = index_sum(a[i], (i,))
+    f = form(u * v * summed, (u, v))
+    assert rebind(f, {u: w}) is form(w * v * summed, (w, v))
+
+    two, three = num(2), num(3)
+    j = index(("test.axis", two, 0))
+    staged = partial(f, {u: two})
+    assert staged is form(two * v * index_sum(a[j], (j,)), (v,))
+    direct = lower(apply(f, (two, three)))
+    assert lower(apply(staged, (three,))) is direct
+    assert trace(direct, a)(np.array([4, 5], dtype=np.float32)) == 54
 
 
 def test_real_linear_form_can_return_complex_values():

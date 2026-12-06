@@ -271,7 +271,7 @@ def substitute(
                 if renamed is not None:
                     changes[field] = renamed.label
                     continue
-                if mode == "rename" or (mode == "apply" and isinstance(node, Function)):
+                if mode == "rename" or (mode == "apply" and not isinstance(node, Index)):
                     continue
                 if _is_renamed_label(construction_field(node, field)):
                     continue

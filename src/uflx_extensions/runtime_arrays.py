@@ -56,7 +56,8 @@ class RuntimeArray(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
+    labels = ("label",)
+    value_fields = index_fields = binding_fields = scope = commuting = ()
     label: str | tuple[Construction, ...]
     _value_shape: tuple[Extent, ...]
 
