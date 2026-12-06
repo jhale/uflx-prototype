@@ -283,8 +283,6 @@ def _substitute(
 
     def scope_renames(node: Base, keys: frozenset[Base], renames: Renames) -> Renames:
         inherited = tuple(pair for pair in renames if not _bound_in(pair[0], node))
-        if not any(occurs(name, mapping[key]) for name in node.bound() for key in keys):
-            return inherited
         scoped = tuple(field for field in fields(node) if field in node.scope)
         used = {
             key
@@ -323,14 +321,19 @@ def _substitute(
                     continue
                 if _is_renamed_label(construction_field(node, field)):
                     continue
-            active, bound = (inner_keys, inner_renames) if field in node.scope else (keys, renames)
+            field_keys, field_renames = (
+                (inner_keys, inner_renames) if field in node.scope else (keys, renames)
+            )
             if field not in selected:
-                active = empty
-            if len(active) > 0 or bound != ():
+                # A declaration excluded from value substitution still needs its binder's rename.
+                field_keys = empty
+            if len(field_keys) > 0 or field_renames != ():
                 value = construction_field(node, field)
                 for child in construction_nodes(value):
-                    yield child, active, bound
-                changes[field] = map_construction(value, lambda child: done[child, active, bound])
+                    yield child, field_keys, field_renames
+                changes[field] = map_construction(
+                    value, lambda child: done[child, field_keys, field_renames]
+                )
         return rebuild(node, **changes)
 
     return resolve((root, frozenset(mapping), ()), visit, done)
