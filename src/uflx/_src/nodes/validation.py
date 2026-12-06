@@ -38,26 +38,23 @@ def merge_indices(
     return tuple(out.items())
 
 
-def index_entry_free_indices(
-    shape: tuple[int | AbstractExtent, ...], indices: tuple[IndexEntry, ...]
+def free_indices_for_entry(
+    entry: IndexEntry, extent: int | AbstractExtent
 ) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-    """Validate index entries and return their (index, extent) pairs, direct entries first."""
+    """Validate one axis selection and return the free indices it contributes."""
     from . import AbstractExpression, Index, Indexed
 
-    if len(indices) != len(shape):
-        raise IndexError("entries must cover exactly the rank")
-    direct: list[tuple[Index, int | AbstractExtent]] = []
-    gathered: list[tuple[Index, int | AbstractExtent]] = []
-    for i, n in zip(indices, shape, strict=True):
-        if type(i) is bool:
+    match entry:
+        case bool():
             raise TypeError("index requires an exact integer")
-        if isinstance(i, int):
-            if i < 0 or (isinstance(n, int) and i >= n):
+        case int():
+            if entry < 0 or (isinstance(extent, int) and entry >= extent):
                 raise IndexError("integer entry is outside the axis")
-        elif isinstance(i, Index):
-            direct.append((i, n))
-        elif isinstance(i, AbstractExpression) and i.value_shape == ():
-            array = i.expression if isinstance(i, Indexed) else i
+            return ()
+        case Index():
+            return ((entry, extent),)
+        case AbstractExpression(value_shape=()):
+            array = entry.expression if isinstance(entry, Indexed) else entry
             if (
                 not array.is_terminal
                 or array.domain is not None
@@ -67,9 +64,24 @@ def index_entry_free_indices(
                 or dtype_kind(array.dtype) not in "iu"
             ):
                 raise TypeError("expected an integer array input as a selector")
-            gathered.extend(i.free_indices)
-        else:
+            return entry.free_indices
+        case _:
             raise TypeError("expected a scalar integer array entry as a selector")
+
+
+def index_entry_free_indices(
+    shape: tuple[int | AbstractExtent, ...], indices: tuple[IndexEntry, ...]
+) -> tuple[tuple[Index, int | AbstractExtent], ...]:
+    """Validate full indexing and collect direct free indices before selector free indices."""
+    from .indices import Index
+
+    if len(indices) != len(shape):
+        raise IndexError("entries must cover exactly the rank")
+    direct: list[tuple[Index, int | AbstractExtent]] = []
+    gathered: list[tuple[Index, int | AbstractExtent]] = []
+    for entry, extent in zip(indices, shape, strict=True):
+        group = direct if isinstance(entry, Index) else gathered
+        group.extend(free_indices_for_entry(entry, extent))
     return (*direct, *gathered)
 
 
