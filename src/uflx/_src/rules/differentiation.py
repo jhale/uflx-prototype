@@ -37,11 +37,13 @@ def derivative_of_node(
     at: Transform = lambda e: e,
 ) -> AbstractExpression:
     """Apply a local derivative rule or commute differentiation through the node."""
-    if isinstance(f, SupportsForwardDerivative):
-        return f.forward_derivative(at, derivative)
-    if isinstance(f, SupportsForwardDerivativeWithDependencies):
-        return f.forward_derivative_with_dependencies(at, derivative, depends_on_variable)
-    return commute_derivative(f, derivative, depends_on_variable, avoid, at)
+    match f:
+        case SupportsForwardDerivative():
+            return f.forward_derivative(at, derivative)
+        case SupportsForwardDerivativeWithDependencies():
+            return f.forward_derivative_with_dependencies(at, derivative, depends_on_variable)
+        case _:
+            return commute_derivative(f, derivative, depends_on_variable, avoid, at)
 
 
 def commute_derivative(
