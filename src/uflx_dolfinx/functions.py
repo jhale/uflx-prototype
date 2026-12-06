@@ -114,12 +114,17 @@ def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
     base = basix.finite_element.FiniteElement(element.basix_element)
     # A scalar Basix element can be repeated in a vector or tensor block.
     shape = tuple(map(int, element.value_shape)) if not base.value_shape else ()
-    if prod(shape) * base.dim != element.space_dimension:
-        raise ValueError("the DOLFINx element layout is incompatible with a full Basix block")
+    symmetry = (
+        len(shape) == 2
+        and shape[0] == shape[1]
+        and prod(shape) * base.dim != element.space_dimension
+    )
     if base.interpolation_nderivs:
         raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
     mesh = _physical_mesh(V.mesh)
-    reference = basix_space(mesh.topology, base, shape=shape)
+    reference = basix_space(mesh.topology, base, shape=shape, symmetry=symmetry)
+    if reference.num_dofs != element.space_dimension:
+        raise ValueError("the DOLFINx element layout is incompatible with the Basix space")
     identity = _SpaceIdentity(id(V._cpp_object))
     vars(identity).setdefault("function_space", V)
     return _FunctionSpace(reference, mesh, identity)

@@ -17,7 +17,7 @@ from uflx.tensors import index, index_sum, tensor
 from uflx_basix.cells import create_topology
 from uflx_basix.evaluation import evaluate_integrand
 from uflx_basix.spaces import function_space
-from uflx_extensions.quadrature import weighted_sum
+from uflx_extensions.quadrature import apply_quadrature, weighted_sum
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array, runtime_extent
 from uflx_jax_compiler.interpreter import trace
 
@@ -80,6 +80,25 @@ def test_product_slot_packs_block_and_vector_elements_and_preserves_value_axes()
         kernel(scalar, vector)
     result = jax.jit(kernel)(scalar.astype(np.complex128), vector.astype(np.complex128))
     np.testing.assert_allclose(result, expected, atol=1e-13)
+
+
+def test_symmetric_argument_basis_has_two_off_diagonal_entries():
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
+    p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    (V,) = function_space(T, p1, shape=(2, 2), symmetry=True)
+    v = function(V, "v")
+    load = integral(v, K)
+    points = np.array([[0.2, 0.3]])
+    rows = p1.tabulate(0, points)
+    blocks = np.array([[[1, 0], [0, 0]], [[0, 1], [1, 0]], [[0, 0], [0, 1]]])
+    expected = np.einsum("a,bij->abij", rows[0, 0, :, 0], blocks).reshape(V.num_dofs, 2, 2)
+
+    discrete = form(apply_quadrature(load, points, [1.0]), (v,))
+    np.testing.assert_allclose(trace(discrete)(), expected)
+
+    samples, tables = evaluate_integrand(form(load, (v,)), points, index("q"))
+    np.testing.assert_allclose(trace(samples, tables[p1, 0])(rows)[0], expected)
 
 
 def test_single_precision_real_and_complex_arguments_share_a_basis_table():

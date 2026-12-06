@@ -111,9 +111,10 @@ def _basis_value(operand, q, use, width, dim):
         if block is None:
             components = (native_component(dof, component) for component in range(value_size))
             return pack(value_shape, components)
-        blocked_components = [nodes.Zero(derivative_shape, (), (), scalar_type)] * value_size
-        blocked_components[block] = native_component(dof, 0)
-        return pack(value_shape, iter(blocked_components))
+        zero = nodes.Zero(derivative_shape, (), (), scalar_type)
+        value = native_component(dof, 0)
+        blocked_components = (value if k == block else zero for k in space.block_components)
+        return pack(value_shape, blocked_components)
 
     if width == operand.value_shape[2] and not space.block_shape:
         return column(layout.axis)

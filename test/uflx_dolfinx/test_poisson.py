@@ -71,7 +71,12 @@ def test_space_from_native_elements(monkeypatch):
     other_space = fem.functionspace(other, ("Lagrange", 1))
     spaces = [
         fem.functionspace(square, spec)
-        for spec in [("Lagrange", 1), ("Lagrange", 1, (2,)), ("N1curl", 1)]
+        for spec in [
+            ("Lagrange", 1),
+            ("Lagrange", 1, (2,)),
+            ("N1curl", 1),
+            ("Lagrange", 1, (2, 2), True),
+        ]
     ]
 
     c = uflx_dolfinx.Constant(square, np.float64(1), name="c")
@@ -83,7 +88,7 @@ def test_space_from_native_elements(monkeypatch):
     native_clone = spaces[0].clone()
     monkeypatch.setattr(type(square), "ufl_domain", unexpected)
     monkeypatch.setattr(type(spaces[0]), "ufl_element", unexpected)
-    scalar, vector, edge = map(uflx_dolfinx.functionspace, spaces)
+    scalar, vector, edge, symmetric = map(uflx_dolfinx.functionspace, spaces)
     clone = uflx_dolfinx.functionspace(native_clone)
     assert isinstance(scalar, MappedFunctionSpace)
     assert scalar is not clone and scalar.reference_space is clone.reference_space
@@ -97,6 +102,27 @@ def test_space_from_native_elements(monkeypatch):
     assert vector.value_shape == edge.value_shape == (2,)
     assert vector.reference_space.num_dofs == 6
     assert edge.reference_space.num_dofs == 3
+    assert symmetric.value_shape == (2, 2)
+    assert symmetric.reference_space.block_components == (0, 1, 1, 2)
+    assert symmetric.reference_space.num_dofs == 9
+
+
+def test_symmetric_tensor_load_matches_native_assembly():
+    square = mesh.create_unit_square(MPI.COMM_SELF, 2, 2)
+    V = fem.functionspace(square, ("Lagrange", 1, (2, 2), True))
+    stress = uflx_dolfinx.Function(V, name="stress")
+    stress.x.array[:] = np.arange(stress.x.array.size) + 1
+    test = function(uflx_dolfinx.functionspace(V), "test")
+    load = integral(stress[1, 0] * test[0, 1] + stress[1, 1] * test[0, 0], test.domain)
+    rule = basix.make_quadrature(square.basix_cell(), degree=2)
+    with jax.enable_x64(True):
+        discrete = uflx_dolfinx.form(form(apply_quadrature(lower(load), *rule), (test,)))
+
+    v = ufl.TestFunction(V)
+    native = fem.form((stress.data[1, 0] * v[0, 1] + stress.data[1, 1] * v[0, 0]) * ufl.dx)
+    np.testing.assert_allclose(
+        fem.assemble_vector(discrete).array, fem.assemble_vector(native).array
+    )
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])

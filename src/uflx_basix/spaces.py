@@ -57,6 +57,7 @@ class BasixSpace(AbstractFunctionSpace):
     block_shape: tuple[int, ...]
 
     argument_spaces = ()
+    symmetry = False
 
     def _validate(self):
         cells = (self.domain,) if isinstance(self.domain, BasixCell) else self.domain.cell_types
@@ -83,7 +84,7 @@ class BasixSpace(AbstractFunctionSpace):
         if not 0 <= cell_slot < len(self.element_data):
             raise IndexError("cell slot is outside the space")
 
-        return BasixSpace(
+        return type(self)(
             self.domain.cell_types[cell_slot],
             (self.element_data[cell_slot],),
             self.scalar_type,
@@ -100,6 +101,11 @@ class BasixSpace(AbstractFunctionSpace):
     @property
     def block_size(self):
         return prod(self.block_shape)
+
+    @cached_property
+    def block_components(self) -> tuple[int, ...]:
+        """Packed DOF component for each row-major block entry."""
+        return tuple(range(self.block_size))
 
     def _split_local_dof(self, local):
         """Return the native basis column and interleaved block component."""
@@ -151,11 +157,38 @@ class BasixSpace(AbstractFunctionSpace):
         return self._scalar_type
 
 
+class _SymmetricBasixSpace(BasixSpace):
+    identifier = "uflx_basix.SymmetricBasixSpace"
+    value_fields = index_fields = labels = binding_fields = scope = ()
+    symmetry = True
+
+    def _validate(self):
+        super()._validate()
+        if len(self.block_shape) != 2 or self.block_shape[0] != self.block_shape[1]:
+            raise ValueError("symmetric blocks require a square rank-two shape")
+
+    @property
+    def block_size(self):
+        n = self.block_shape[0]
+        return n * (n + 1) // 2
+
+    @cached_property
+    def block_components(self) -> tuple[int, ...]:
+        n = self.block_shape[0]
+
+        def slot(i: int, j: int) -> int:
+            row, col = max(i, j), min(i, j)
+            return row * (row + 1) // 2 + col
+
+        return tuple(slot(i, j) for i in range(n) for j in range(n))
+
+
 @overload
 def function_space(
     domain: AbstractTopology,
     *elements: FiniteElement,
     shape: tuple[int, ...] = (),
+    symmetry: bool = False,
     scalar_type: NumericalScalarType = ScalarType.real,
 ) -> BasixSpace: ...
 
@@ -165,6 +198,7 @@ def function_space(
     domain: Mesh,
     *elements: FiniteElement,
     shape: tuple[int, ...] = (),
+    symmetry: bool = False,
     scalar_type: NumericalScalarType = ScalarType.real,
 ) -> MappedSpace: ...
 
@@ -173,16 +207,21 @@ def function_space(
     domain: AbstractTopology | Mesh,
     *elements: FiniteElement,
     shape: tuple[int, ...] = (),
+    symmetry: bool = False,
     scalar_type: NumericalScalarType = ScalarType.real,
 ) -> BasixSpace | MappedSpace:
     """Declare a space on a topology or a physical mesh.
 
     Supply exactly one element per topology slot, in slot order.
+    With symmetry=True, a scalar element and shape=(n, n) give a symmetric
+    matrix field. Coefficients at each scalar DOF are the lower triangle in
+    row order, with no scaling of off-diagonal entries.
     """
     topology = domain.topology if isinstance(domain, Mesh) else domain
 
     data = tuple(element_data(element) for element in elements)
-    reference = BasixSpace(topology, data, scalar_type, tuple(shape))
+    space_type = _SymmetricBasixSpace if symmetry else BasixSpace
+    reference = space_type(topology, data, scalar_type, tuple(shape))
 
     if isinstance(domain, Mesh):
         if any(e.interpolation_nderivs for e in reference.elements):

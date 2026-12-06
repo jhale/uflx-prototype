@@ -26,36 +26,47 @@ from uflx_jax_compiler.interpreter import trace
 from uflx_jax_compiler.interpreter import trace as jax_trace
 
 
-@pytest.mark.parametrize(
-    "family",
-    [
-        basix.ElementFamily.N1E,
-        basix.ElementFamily.RT,
-        basix.ElementFamily.Regge,
-        basix.ElementFamily.HHJ,
-    ],
-)
-def test_curved_reversed_triangle_matches_basix(family):
+@pytest.fixture
+def curved_triangle():
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    E = basix.create_element(family, K.cell_type, 1)
     x = function(function_space(T, P2, shape=(2,)), "x")
     mesh = Mesh(x, EuclideanSpace(2))
-    V = function_space(T, E)
-    U = function_space(T, P2, shape=V.value_shape)
-    u = function(U, "u")
-    physical_source = push_forward(u, mesh, U.law)
     r, s = P2.points.T
     coords = np.column_stack((0.25 * r + s, 2 * r + s + 0.3 * r * s))
-    coeffs = np.random.default_rng(52).normal(size=(P2.dim, U.block_size))
-    point = np.array([[0.23, 0.37]])
 
     def geometry(points):
         jacobians = np.array([[[0.25, 1], [2 + 0.3 * s, 1 + 0.3 * r]] for r, s in points])
         return jacobians, np.linalg.det(jacobians), np.linalg.inv(jacobians)
 
+    return T, mesh, P2, x, coords, geometry
+
+
+@pytest.mark.parametrize(
+    "target_family,source_symmetry",
+    [
+        (basix.ElementFamily.N1E, False),
+        (basix.ElementFamily.RT, False),
+        (basix.ElementFamily.Regge, False),
+        (basix.ElementFamily.Regge, True),
+        (basix.ElementFamily.HHJ, False),
+    ],
+)
+def test_curved_reversed_triangle_matches_basix(curved_triangle, target_family, source_symmetry):
+    T, mesh, P2, x, coords, geometry = curved_triangle
+    (K,) = T.cell_types
+    E = basix.create_element(target_family, K.cell_type, 1)
+    V = function_space(T, E)
+    U = function_space(T, P2, shape=V.value_shape, symmetry=source_symmetry)
+    u = function(U, "u")
+    physical_source = push_forward(u, mesh, U.law)
+    coeffs = np.random.default_rng(52).normal(size=(P2.dim, U.block_size))
+    point = np.array([[0.23, 0.37]])
+
     physical = P2.tabulate(0, E.points)[0, :, :, 0] @ coeffs
+    if source_symmetry:
+        physical = physical[:, [0, 1, 1, 2]]
     samples = E.pull_back(physical[:, None, :], *geometry(E.points))[:, 0, :]
     dofs = E.interpolation_matrix @ samples.T.ravel()
     reference = dofs @ E.tabulate(0, point)[0, 0]
@@ -68,6 +79,48 @@ def test_curved_reversed_triangle_matches_basix(family):
     value = lower(pull_back(physical_interpolant, mesh[0]))
     actual = jax.jit(trace(value, x, u, K))(coords, coeffs.ravel(), point[0])
     np.testing.assert_allclose(actual, expected, atol=1e-11)
+
+
+def test_regge_to_symmetric_lagrange(curved_triangle):
+    T, mesh, P2, x, coords, geometry = curved_triangle
+    (K,) = T.cell_types
+    regge = basix.create_element(basix.ElementFamily.Regge, K.cell_type, 1)
+    u = function(function_space(mesh, regge), "u")
+    interpolant = interpolate(u, function_space(mesh, P2, shape=(2, 2), symmetry=True))
+    local = lower(pull_back(interpolant, mesh[0]))
+
+    coeffs = np.random.default_rng(17).normal(size=regge.dim)
+    basis = regge.tabulate(0, P2.points)[0]
+    reference = np.einsum("qav,a->qv", basis, coeffs)
+    physical = regge.push_forward(reference[:, None, :], *geometry(P2.points))[:, 0]
+    point = np.array([[0.23, 0.37]])
+    expected = P2.tabulate(0, point)[0, 0, :, 0] @ physical
+    actual = jax.jit(trace(local, x, u, K))(coords, coeffs, point[0])
+    np.testing.assert_allclose(actual, expected.reshape(2, 2), atol=1e-11)
+
+
+def test_symmetric_regge_transfer_on_embedded_triangle():
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
+    p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    regge = basix.create_element(basix.ElementFamily.Regge, K.cell_type, 1)
+    x = function(function_space(T, p1, shape=(3,)), "x")
+    mesh = Mesh(x, EuclideanSpace(3))
+    V = function_space(mesh, p1, shape=(3, 3), symmetry=True)
+    W = function_space(mesh, regge)
+    stress = function(V, "stress")
+
+    coordinates = np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 1.0], [0.0, 1.0, 1.0]])
+    jacobian = (coordinates[1:] - coordinates[0]).T
+    tangent = jacobian @ np.linalg.pinv(jacobian)
+    matrix = np.array([[1.0, 2.0, 3.0], [2.0, 4.0, 5.0], [3.0, 5.0, 6.0]])
+    packed = np.tile(matrix[np.tril_indices(3)], (p1.dim, 1))
+
+    on_regge = interpolate(stress, W)
+    for expr in (on_regge, interpolate(on_regge, V)):
+        local = lower(pull_back(expr, mesh[0]))
+        actual = trace(local, x, stress, K)(coordinates, packed, [0.2, 0.3])
+        np.testing.assert_allclose(actual, tangent @ matrix @ tangent, atol=1e-11)
 
 
 def test_reference_nedelec_function_uses_its_source_law():
@@ -258,3 +311,17 @@ def test_blocked_density_dofs_on_a_curved_interval():
     t = 0.25
     expected = (1 - t) * np.array([2.0, 4.0]) / (1 + 2 * t)
     np.testing.assert_allclose(trace(result, x, K)(coordinates, [t]), expected)
+
+
+def test_symmetric_interpolation_uses_lower_triangle():
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
+    p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    x = function(function_space(T, p1, shape=(2,)), "x")
+    mesh = Mesh(x, EuclideanSpace(2))
+    V = function_space(mesh, p1, shape=(2, 2), symmetry=True)
+    r, s = coordinate(mesh.ambient_domain)[0], coordinate(mesh.ambient_domain)[1]
+    field = tensor((tensor((r, num(99))), tensor((r + s, s))))
+    interpolant = lower(pull_back(interpolate(field, V), mesh[0]))
+    result = trace(interpolant, x, K)(p1.points, [0.2, 0.3])
+    np.testing.assert_allclose(result, [[0.2, 0.5], [0.5, 0.3]])

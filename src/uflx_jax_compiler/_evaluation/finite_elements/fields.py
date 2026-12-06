@@ -40,7 +40,7 @@ def _basis_field(space, dof, whole_axis):
         basis = _basis_at(space, slot, space.domain, site)
         if space.block_shape:
             column, component = space._split_local_dof(local)
-            value = basis[column, 0] * (jnp.arange(space.block_size) == component)
+            value = basis[column, 0] * (jnp.asarray(space.block_components) == component)
         else:
             value = basis[local]
         if not whole_axis:
@@ -123,9 +123,10 @@ def tabulated_gradient(gradient, bindings, site, read):
     ):
         # The columns of the affine Jacobian are edges from reference vertex zero.
         local = _cell_coefficients(space, slot, binding)
-        vertices = local.reshape(dim + 1, *space.block_shape)
+        vertices = local.reshape(dim + 1, space.block_size)
         vertices = vertices.astype(jnp.result_type(vertices, point if rows is None else rows))
-        return jnp.moveaxis(vertices[1:] - vertices[0], 0, -1)
+        edges = _unpack_block(space, vertices[1:] - vertices[0])
+        return jnp.moveaxis(edges, 0, -1)
     if rows is None:
         # The highest derivatives of a simplex polynomial are constant, including
         # the Jacobian of a P1 simplex even when its evaluation point is dynamic.
@@ -189,7 +190,8 @@ def _cell_coefficients(space, slot, coefficients):
     dofs = space.cell_dofs[slot]
     if space.block_shape:
         flat_shape = (space.num_dofs,)
-        nodal_shape = (space.num_dofs // space.block_size, *space.block_shape)
+        components = (space.block_size,) if space.symmetry else space.block_shape
+        nodal_shape = (space.num_dofs // space.block_size, *components)
         if values.shape not in (flat_shape, nodal_shape):
             raise ValueError(
                 f"expected coefficient shape {flat_shape} or {nodal_shape} (got {values.shape})"
@@ -198,10 +200,18 @@ def _cell_coefficients(space, slot, coefficients):
     return values[dofs.start : dofs.stop]
 
 
+def _unpack_block(space, packed):
+    """Expand the final component axis to the block's tensor shape."""
+    if space.symmetry:
+        packed = packed[..., np.asarray(space.block_components)]
+    return packed.reshape(*packed.shape[:-1], *space.block_shape)
+
+
 def _local_value(space, slot, site, local):
     basis = _basis_at(space, slot, space.domain, site)
     if space.block_shape:
-        return jnp.tensordot(basis[:, 0], local.reshape(-1, *space.block_shape), axes=1)
+        packed = basis[:, 0] @ local.reshape(-1, space.block_size)
+        return _unpack_block(space, packed)
     return (local @ basis).reshape(space.value_shape)
 
 

@@ -11,7 +11,7 @@ import numpy as np
 
 from uflx.geometry import domain_map, pull_back, push_forward
 from uflx.nodes import AbstractExpression, CellMap, DomainMap, SideMap
-from uflx.tensors import component_tensor, index, index_sum
+from uflx.tensors import component_tensor, index, index_sum, tensor
 from uflx.typing import MappedFunctionSpace
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import evaluate_at_points
@@ -84,13 +84,27 @@ class Interpolate(AbstractExpression):
 
 
 def interpolate(f: AbstractExpression, V: MappedFunctionSpace) -> AbstractExpression:
-    """Interpolate a mesh, ambient, or domain-independent expression into a mapped Basix space."""
+    """Interpolate a mesh, ambient, or domain-independent expression into a mapped Basix space.
+
+    A symmetric blocked target takes the lower triangle of the physical input.
+    """
     return push_forward(Interpolate(f, V), V.domain, V.law)
+
+
+def _mirror_lower_triangle(f: AbstractExpression, n: int) -> AbstractExpression:
+    rows = []
+    for i in range(n):
+        row = tuple(f[max(i, j), min(i, j)] for j in range(n))
+        rows.append(tensor(row))
+    return tensor(tuple(rows))
 
 
 def _interpolate_cell(f, V: BasixSpace, cell: CellMap):
     basis = BasixBasis(V, 0)
     E = basis.element
+
+    if V.symmetry:
+        f = _mirror_lower_triangle(f, V.block_shape[0])
 
     a = index(("interpolate", f, basis, "dof"))
 

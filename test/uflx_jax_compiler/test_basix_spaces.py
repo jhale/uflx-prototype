@@ -117,3 +117,25 @@ def test_blocked_coefficients_accept_one_value_per_scalar_dof(shape):
 
     with pytest.raises(ValueError, match="expected coefficient shape"):
         sample(values.swapaxes(0, 1), p1.points[1])
+
+
+def test_symmetric_coefficients_and_gradient_on_second_cell():
+    triangle = basix.CellType.triangle
+    T = create_topology(triangle, triangle)
+    p1 = basix.create_element(P, triangle, 1)
+    V = function_space(T, p1, p1, shape=(2, 2), symmetry=True)
+    u = function(V, "stress")
+    K = T.cell_types[1]
+    field = pull_back(u, T[1])
+    point = np.array([0.3, 0.4])
+    packed = np.arange(V.num_dofs, dtype=float).reshape(-1, 3) ** 2
+    full = packed[p1.dim :, [[0, 1], [1, 2]]]
+    rows = p1.tabulate(1, point[None, :])[:, 0, :, 0]
+
+    sample = trace(field, u, K)
+    for coefficients in (packed, packed.ravel()):
+        np.testing.assert_allclose(
+            sample(coefficients, point), np.einsum("a,aij->ij", rows[0], full)
+        )
+    deriv = trace(gradient(field, K), u, K)
+    np.testing.assert_allclose(deriv(packed, point), np.einsum("ka,aij->ijk", rows[1:], full))
