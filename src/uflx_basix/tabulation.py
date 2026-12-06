@@ -70,42 +70,38 @@ def basis_table_requests(expression):
                 ((weights, None), (points, None), (expr, _SamplingContext(points, cell)))
             )
             continue
-        if isinstance(node, nodes.PullBack) and (source := sampled_points(node.map)) is not None:
-            points, _, cell = source
-            pending.extend(((points, None), (node.expression, _SamplingContext(points, cell))))
-            continue
-        if isinstance(node, nodes.Integral):
-            domain = node.integration_domain
-            context = (
-                _SamplingContext(node, domain)
-                if isinstance(domain, nodes.AbstractReferenceCell)
-                else None
-            )
-        elif context is not None:
-            if (
-                isinstance(node, nodes.Function | nodes.ReferenceValue)
-                and node.domain == context.domain
-            ):
+        match node:
+            case nodes.PullBack(expr, mapping) if (source := sampled_points(mapping)) is not None:
+                points, _, cell = source
+                pending.extend(((points, None), (expr, _SamplingContext(points, cell))))
+                continue
+            case nodes.Integral(_, nodes.AbstractReferenceCell() as cell):
+                context = _SamplingContext(node, cell)
+            case nodes.Integral():
+                context = None
+            case _ if context is None:
+                pass  # Keep looking for nested integrals and sampling maps.
+            case nodes.Function() | nodes.ReferenceValue() if node.domain == context.domain:
                 space = as_basix_space(node.space)
                 if space is not None:
                     key = (context.point_source, space.element_data[context.slot])
                     orders[key] = max(context.order, orders.get(key, 0))
                 continue
-            if isinstance(node, BasixBasis):
-                if node.domain == context.domain and node.cell_slot == context.slot:
-                    key = (context.point_source, node.space.element_data[context.slot])
+            case BasixBasis(space, slot):
+                if node.domain == context.domain and slot == context.slot:
+                    key = (context.point_source, space.element_data[slot])
                     orders[key] = max(context.order, orders.get(key, 0))
                 continue
-            if not keeps_quadrature_point(node) or (
-                isinstance(node, nodes.PullBack) and node.map.reference_cell != context.domain
-            ):
-                # Still discover any independent, nested integrals.
+            case _ if not keeps_quadrature_point(node):
                 context = None
-            elif isinstance(node, nodes.PullBack):
-                context = replace(context, domain=node.map.parent, slot=node.map.cell_slot)
-            elif (
-                isinstance(node, (nodes.Gradient, nodes.Divergence, nodes.Curl))
-                and node.domain == context.domain
+            case nodes.PullBack(_, mapping):
+                context = (
+                    replace(context, domain=mapping.parent, slot=mapping.cell_slot)
+                    if mapping.reference_cell == context.domain
+                    else None
+                )
+            case nodes.Gradient() | nodes.Divergence() | nodes.Curl() if (
+                node.domain == context.domain
             ):
                 context = replace(context, order=context.order + 1)
         pending.extend((child, context) for child in reversed(expression_operands(node)))
