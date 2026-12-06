@@ -10,9 +10,10 @@ import pytest
 from uflx._src.algorithms.alpha_equivalence import alpha_equivalent
 from uflx.arithmetic import num
 from uflx.calculus import integral
-from uflx.forms import form, function, rebind
+from uflx.forms import apply, form, function, partial, rebind
 from uflx.geometry import create_mesh
 from uflx.nodes import EuclideanSpace
+from uflx.passes import expand_applications
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
@@ -38,6 +39,35 @@ def test_geometry_dependent_coefficient_after_public_rebind():
     assert rebind(right, {y: x}) is left
     # Without the outer binding correspondence these are different fields.
     assert not alpha_equivalent(left.expression, right.expression)
+
+
+def test_partial_rejects_capture_when_geometry_rebuilds_a_free_coefficient():
+    x, y, c = geometry()
+    D = create_mesh(y, EuclideanSpace(1))
+    slot = function(space("alpha-physical", D, scalar_type="real"), "c")
+    fresh = function(slot.space, "fresh")
+    body = integral(c, c.domain) * integral(slot, D)
+    original = form(body, (x, slot))
+
+    with pytest.raises(ValueError, match="retained argument"):
+        partial(original, {x: y})
+
+    value = num(3)
+    expected = integral(slot, D) * integral(value, D)
+    assert expand_applications(apply(original, (y, value))) is expected
+    staged = partial(rebind(original, {slot: fresh}), {x: y})
+    assert expand_applications(apply(staged, (value,))) is expected
+
+
+def test_partial_allows_a_rebuilt_name_bound_by_an_inner_form():
+    x, y, c = geometry()
+    D = create_mesh(y, EuclideanSpace(1))
+    slot = function(space("alpha-physical", D, scalar_type="real"), "c")
+    inner = form(integral(c, c.domain), (c,))
+    value = num(3)
+    body = apply(inner, (value,)) * integral(slot, D)
+    staged = partial(form(body, (x, slot)), {x: y})
+    assert expand_applications(apply(staged, (value,))) is integral(value, D) * integral(value, D)
 
 
 @pytest.mark.parametrize("used", [False, True])

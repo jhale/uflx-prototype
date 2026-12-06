@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
+from collections.abc import Generator, Iterable, Mapping, Sequence
 from functools import cache
 from typing import TYPE_CHECKING, Literal, TypeVar, cast, overload
 
@@ -31,7 +31,7 @@ from .occurrence import bound_in, occurs
 from .traversal import map_construction, map_fields, rebuild, resolve
 
 if TYPE_CHECKING:
-    from ..nodes.indices import AbstractExtent
+    from ..typing.nodes import Extent
 
 
 _T = TypeVar("_T", bound=Base)
@@ -138,20 +138,16 @@ def rebind(
     return rename_bound(binder, renames)
 
 
-def _substitute_zero(node: Zero, replace: Callable[[Base], Construction]) -> Construction:
+def _zero_free_indices(mapped: Construction) -> tuple[tuple[Index, Extent], ...]:
     from ..nodes.validation import free_indices_for_entry, merge_indices
 
     # Zero's free-index signature changes when an index is selected or gathered.
-    pairs: list[tuple[tuple[Index, int | AbstractExtent], ...]] = []
-    for i, extent in node.free_indices:
-        entry = replace(i)
-        size = cast("int | AbstractExtent", replace(extent)) if isinstance(extent, Base) else extent
+    groups = []
+    for entry, extent in cast("tuple[tuple[Construction, Extent], ...]", mapped):
         if not (type(entry) is int or isinstance(entry, Index | AbstractExpression)):
             raise TypeError("replacement of an index must be an index entry")
-        pairs.append(free_indices_for_entry(entry, size))
-
-    new = map_fields(node, replace, ("value_shape", "argument_spaces", "scalar_type"))
-    return rebuild(cast("Base", new), free_indices=merge_indices(*pairs))
+        groups.append(free_indices_for_entry(entry, extent))
+    return merge_indices(*groups)
 
 
 def substitute(
@@ -159,8 +155,13 @@ def substitute(
     mapping: Mapping[_K, Construction],
     *,
     mode: Literal["replace", "rename", "apply", "values"] = "replace",
+    retained: frozenset[Function] = frozenset(),
 ) -> Construction:
-    """Match on the original graph and rebuild with capture-avoiding binder names."""
+    """Match on the original graph and rebuild with capture-avoiding binder names.
+
+    Partial application keeps its retained slots fixed. Report a newly rebuilt
+    function with one of those identities if it is free in the resulting body.
+    """
     replacements: dict[Base, Construction] = dict(
         sorted(mapping.items(), key=lambda pair: pair[0].digest)
     )
@@ -198,6 +199,7 @@ def substitute(
         return frozenset(found)
 
     done: dict[_Request, Construction] = {}
+    introduced: dict[_Request, set[Function]] = {}
 
     def scope_renames(
         node: Base, keys: frozenset[Base], renames: Renames
@@ -250,14 +252,9 @@ def substitute(
 
         # Match the original node before applying any enclosing binder's renames.
         if node in keys:
-            return replacements[node]
+            return node if node in retained else replacements[node]
         if len(keys) == 0 and renames == ():
             return node
-
-        if isinstance(node, Zero):
-            for child in operands(node):
-                yield child, keys, renames
-            return _substitute_zero(node, lambda child: done[child, keys, renames])
 
         selected = fields(node)
         inner_keys, inner_renames = keys, renames
@@ -267,6 +264,8 @@ def substitute(
 
         renamed = dict(renames).get(node)
         changes: dict[str, Construction] = {}
+        free: set[Function] = set()
+        scoped: set[Function] = set()
         for field in node.argument_names:
             if field in node.labels:
                 if renamed is not None:
@@ -293,15 +292,35 @@ def substitute(
 
             value = construction_field(node, field)
             for child in construction_nodes(value):
-                yield child, field_keys, field_renames
+                dependency = (child, field_keys, field_renames)
+                yield dependency
+                if len(introduced) > 0 and field not in node.labels:
+                    occurrences = scoped if field in node.scope else free
+                    occurrences.update(introduced.get(dependency, ()))
 
             changes[field] = map_construction(
                 value, lambda child: done[child, field_keys, field_renames]
             )
 
-        return rebuild(node, **changes)
+        if isinstance(node, Zero):
+            changes["free_indices"] = _zero_free_indices(changes["free_indices"])
+        result = rebuild(node, **changes)
+        if result is not node and isinstance(result, Function) and result in retained:
+            free.add(result)
+        if len(scoped) > 0:
+            assert isinstance(result, Base)
+            free.update(name for name in scoped if not bound_in(name, result))
+        if len(free) > 0:
+            introduced[request] = free
+        return result
 
-    return resolve((node, frozenset(replacements), ()), visit, done)
+    # Match the original retained slots as identities without treating them
+    # as supplied values when freshening inner binders.
+    root = (node, frozenset(replacements).union(retained), ())
+    result = resolve(root, visit, done)
+    if root in introduced:
+        raise ValueError("partial would capture a retained argument; rebind it explicitly first")
+    return result
 
 
 def replace(e: Base, mapping: Mapping[_K, Construction]) -> Construction:

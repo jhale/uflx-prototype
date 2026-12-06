@@ -20,7 +20,7 @@ from .nodes import (
     Function,
     Index,
 )
-from .nodes.arguments import argument_pairs
+from .nodes.arguments import argument_leaves, argument_pairs
 from .nodes.forms import entry_function, entry_space
 from .nodes.spaces import AbstractFunctionSpace
 from .nodes.validation import admissible, merge_indices
@@ -77,7 +77,9 @@ def partial(
             replacements[variable] = supplied
 
     values = tuple(replacements.values())
-    retained = (variable for variable in form.bound() if variable not in replacements)
+    retained = frozenset(
+        entry_function(member) for entry in remaining for member in argument_leaves(entry)
+    )
     if any(occurs(variable, values) for variable in retained):
         raise ValueError("partial would capture a retained argument; rebind it explicitly first")
 
@@ -86,7 +88,8 @@ def partial(
     mapping_with_indices: dict[Function | Index, AbstractExpression | Index] = {**replacements}
     mapping_with_indices.update((i, i) for i, _ in form.free_indices if isinstance(i.label, tuple))
     body = cast(
-        "AbstractExpression", substitute(form.expression, mapping_with_indices, mode="apply")
+        "AbstractExpression",
+        substitute(form.expression, mapping_with_indices, mode="apply", retained=retained),
     )
     body = complete_family(indices, body)
     return Form(body, tuple(remaining)) if len(remaining) > 0 else body
