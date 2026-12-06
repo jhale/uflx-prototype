@@ -164,8 +164,8 @@ def _allowed_in_core_normal_form(e: AbstractExpression) -> bool:
             return gradient_remains(f, p)
         case Integral(_, p):
             return not isinstance(p, Mesh)
-        case PullBack(f, m):
-            return pullback_remains(f, m)
+        case PullBack():
+            return pullback_remains(e)
         case Apply(form, _):
             return application_retained(form)
         case _:

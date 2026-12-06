@@ -16,6 +16,10 @@ from ..algorithms.traversal import map_values
 from ..nodes import (
     Apply,
     CellMap,
+    Conormal,
+    Coordinate,
+    Curl,
+    Divergence,
     DomainMap,
     Form,
     Function,
@@ -64,27 +68,27 @@ def pointwise(
     return map_values(fresh, lambda x: pb(x, m), fresh.value_fields)
 
 
-def pullback_remains(f: AbstractExpression, m: DomainMap | CellMap | SideMap) -> bool:
-    # The pull-backs that no row of expand_pull_backs rewrites, which a library reads.
-    return not isinstance(f, Apply | Form) and (
-        isinstance(m, SideMap)
-        or (
-            field_terminal(f)
-            and not (
-                isinstance(f, Function)
-                and isinstance(f.space, MappedFunctionSpace)
-                and isinstance(m, CellMap)
-            )
-        )
-        or (
-            isinstance(f, ReferenceValue)
-            and (
-                not isinstance(m, CellMap)
-                or (isinstance(f.expression, Function) and f.expression.space == f.space)
-            )
-        )
-        or (isinstance(f, PushForward) and not isinstance(m, CellMap))
-        or (isinstance(f, PullBack) and isinstance(f.map, SideMap | CellMap))
-        or (isinstance(f, Gradient) and not isinstance(m, CellMap))
-        or (piola_law(f) is not None and not isinstance(m, CellMap))
-    )
+def pullback_remains(node: PullBack) -> bool:
+    """Whether the core representation permits this pull-back as a retained read."""
+    f, m = node.expression, node.map
+    if isinstance(f, Apply | Form) or f.domain is None:
+        return False
+    if isinstance(m, SideMap):
+        return True
+
+    match f:
+        case Coordinate():
+            return False
+        case Conormal() | PullBack(_, SideMap()):
+            # A cell selecting this side resolves the normal or the restriction.
+            return not isinstance(m, CellMap)
+        case PullBack(_, CellMap()):
+            return True
+        case ReferenceValue(Function() as u, space) if u.space == space:
+            return True
+        case ReferenceValue() | PushForward() | Gradient() | Function(MappedFunctionSpace()):
+            return not isinstance(m, CellMap)
+        case Divergence() | Curl():
+            return not isinstance(m, CellMap) and piola_law(f) is not None
+        case _:
+            return field_terminal(f)

@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from ..algorithms.rewriting import complete_indices, rewrite, zero_like
-from ..algorithms.traversal import everywhere, memoized
+from ..algorithms.traversal import memoized, preorder
 from ..calculus import expand_curl, expand_divergence
 from ..meshes import is_mesh_cell
 from ..nodes import (
@@ -130,6 +130,4 @@ def expand_pull_backs(f: AbstractExpression) -> AbstractExpression:
 
 
 def pull_backs_expanded(e: AbstractExpression) -> bool:
-    return everywhere(
-        e, lambda n: not isinstance(n, PullBack) or pullback_remains(n.expression, n.map)
-    )
+    return all(pullback_remains(node) for node in preorder(e) if isinstance(node, PullBack))
