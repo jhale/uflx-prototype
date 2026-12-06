@@ -25,8 +25,8 @@ def apply_derivatives(f: AbstractExpression) -> AbstractExpression:
     """Expand directional derivatives using node, linear and structural rules."""
     differentiate = cache(expand_directional_derivative)
 
-    def evaluate(e: AbstractExpression) -> AbstractExpression:
-        match e:
+    def rule(node: AbstractExpression) -> AbstractExpression:
+        match node:
             case DirectionalDerivative(g, x, a, h):
                 variables = argument_leaves(x)
                 if any(occurs_in_metadata(variable, g) for variable in variables):
@@ -44,13 +44,13 @@ def apply_derivatives(f: AbstractExpression) -> AbstractExpression:
                         )
                 return differentiate(g, x, a, h)
             case _:
-                return e
+                return node
 
     # Applying a newly exposed action can reveal another derivative.
     seen: set[AbstractExpression] = set()
     while f not in seen:
         seen.add(f)
-        f = expand_applications(rewrite(f, evaluate))
+        f = expand_applications(rewrite(f, rule))
         if _derivatives_complete(f):
             return f
     raise ValueError("derivative rewriting made no progress", f)

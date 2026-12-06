@@ -25,57 +25,52 @@ if TYPE_CHECKING:
     from ..nodes.indices import Index
 
 
-def _rule(
+def _spatial_partial(
     partial: Callable[[AbstractExpression, AbstractDomain, Index], AbstractExpression],
     f: AbstractExpression,
     P: AbstractDomain,
     j: Index,
 ) -> AbstractExpression:
-    # Entry j of the last axis of Gradient(f, P), with the leaf rows of apply_gradients first.
+    """Compute component j on the last axis of Gradient(f, P)."""
+    component = gradient_component(f, P, j)
     match f:
         case Apply(form, arguments):
-            return Apply(partial(form, P, j), arguments)
+            result = Apply(partial(form, P, j), arguments)
         case _ if f.domain is None:
             if f.scalar_type == "boolean":
                 raise ValueError("Boolean values have no gradient")
-            return Zero(
+            result = Zero(
                 f.value_shape,
                 (*free_indices(f), (j, P.ambient_coordinate_domain.dimension)),
                 f.argument_spaces,
                 f.scalar_type,
             )
         case Coordinate() if P.dimension == P.ambient_coordinate_domain.dimension:
-            return coordinate_partial(f, P, j)
+            result = coordinate_partial(f, P, j)
         case PullBack(g, DomainMap() as phi):
-            return chain_partial(f, g, phi, P, j, partial)
+            result = chain_partial(f, g, phi, P, j, partial)
         case _ if gradient_remains(f, P):
-            return gradient_component(f, P, j)
+            return component
         case _:
             rule = derivative_of_node if f.is_pointwise else commute_derivative
-            return rule(f, lambda b: partial(b, P, j), lambda b: b.domain is not None, ())
+            result = rule(f, lambda b: partial(b, P, j), lambda b: b.domain is not None, ())
+
+    return complete_indices(component, result)
 
 
 def apply_gradients(f: AbstractExpression) -> AbstractExpression:
-    # Inner gradients first, then the rule for the expression of each gradient.
-    def component_rule(
-        partial: Callable[[AbstractExpression, AbstractDomain, Index], AbstractExpression],
-        e: AbstractExpression,
-        P: AbstractDomain,
-        j: Index,
-    ) -> AbstractExpression:
-        return complete_indices(gradient_component(e, P, j), _rule(partial, e, P, j))
+    """Expand spatial differential operators, visiting inner gradients first."""
+    partial = memoized(_spatial_partial)
 
-    partial = memoized(component_rule)
-
-    def evaluate(e: AbstractExpression) -> AbstractExpression:
-        match e:
-            case SupportsGradientExpansion() if piola_law(e) is None:
-                return e.expand_in_gradients()
+    def rule(node: AbstractExpression) -> AbstractExpression:
+        match node:
+            case SupportsGradientExpansion() if piola_law(node) is None:
+                return node.expand_in_gradients()
             case Gradient(Apply(form, arguments), p):
                 return Apply(Gradient(form, p), arguments)
             case Gradient(g, p) if not gradient_remains(g, p):
                 return retain_gradient(g, p, partial)
             case _:
-                return e
+                return node
 
-    return expand_applications(rewrite(f, evaluate))
+    return expand_applications(rewrite(f, rule))
