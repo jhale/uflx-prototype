@@ -5,13 +5,15 @@
 # SPDX-License-Identifier:    MIT
 
 import numpy as np
+import pytest
 
 from uflx._src.algorithms.substitution import substitute
 from uflx._src.passes import derivatives
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx.arithmetic import multiply, num
 from uflx.calculus import directional_derivative
-from uflx.forms import function
+from uflx.forms import apply, form, function
+from uflx.passes import lower
 from uflx.tensors import component_tensor, index, index_sum, indexed, tensor
 from uflx_jax_compiler.interpreter import trace
 
@@ -67,6 +69,22 @@ def test_substitution_renames_a_bound_index_tuple():
     assert out.value_shape == (2, 3, 2) and out.free_indices == ((r[0], 2),)
     for m in range(2):
         assert np.allclose(value(out, {r[0]: m}), U[m] * T)
+
+
+@pytest.mark.parametrize("slot_in_free_label", [False, True])
+def test_lowering_keeps_a_free_index_distinct_from_a_rebuilt_sum_index(slot_in_free_label):
+    u = function(space("scalar", None, scalar_type="real"), "u")
+    one = num(1)
+    i = index(("example.axis", u, 0))
+    j = index(("example.axis", one, 0))
+    if slot_in_free_label:
+        i, j = j, i
+    a, b = array((2, 3)), array((7, 11))
+    f = form(u * index_sum(a[i] * b[j], (i,)), (u,))
+
+    out = lower(apply(f, (one,)))
+    assert out.free_indices == ((j, 2),)
+    np.testing.assert_array_equal(value(component_tensor(out, (j,))), (35, 55))
 
 
 def test_a_gradient_of_a_tensor_built_with_index_tuples():

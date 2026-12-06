@@ -196,18 +196,51 @@ def _substitute(
 
         return frozenset(found)
 
-    def scope_renames(node: Base, keys: frozenset[Base], renames: Renames) -> Renames:
+    done: dict[_Request, Construction] = {}
+
+    def scope_renames(
+        node: Base, keys: frozenset[Base], renames: Renames
+    ) -> Generator[_Request, None, Renames]:
         inherited = tuple(pair for pair in renames if not bound_in(pair[0], node))
 
         scoped_fields = tuple(field for field in fields(node) if field in node.scope)
-        used_keys: set[Base] = set()
+        # Track surviving free indices alongside substitution keys. A match for
+        # a whole expression masks the indices in its original operands.
+        binder = node if dependencies and isinstance(node, ComponentTensor | IndexSum) else None
+        free = tuple(i for i, _ in binder.free_indices) if binder is not None else ()
+        probes = keys.union(free)
+        used: set[Base] = set()
         for child in operands(node, scoped_fields):
-            used_keys.update(resolve((child, keys), matches, matched))
+            used.update(resolve((child, probes), matches, matched))
 
+        used_keys = used & keys
         replacements_in_scope = tuple(value for key, value in mapping.items() if key in used_keys)
-        return inherited + _fresh_names(node, replacements_in_scope)
+        scoped = inherited + _fresh_names(node, replacements_in_scope)
+        if binder is None:
+            return scoped
 
-    done: dict[_Request, Construction] = {}
+        # A rebuilt index label can coincide with a free index, an inserted
+        # value's index, or another declaration. Resolve names before rebuilding
+        # the body, while their original lexical roles are still distinct.
+        surviving = tuple(i for i in free if i in used)
+        for index in (*surviving, *binder.indices):
+            yield index, keys, scoped
+
+        occupied = {done[index, keys, scoped] for index in surviving}
+        additional: list[tuple[Index, Index | Function]] = []
+        existing = dict(scoped)
+        for index in binder.indices:
+            target = done[index, keys, scoped]
+            assert isinstance(target, Index)
+            if target in occupied or (
+                target is not index and any(occurs(target, v) for v in replacements_in_scope)
+            ):
+                target = _rename(binder, index, (target, *replacements_in_scope))
+            occupied.add(target)
+            # Use the declaration's chosen identity even under a nested scope.
+            if target is not existing.get(index, index):
+                additional.append((index, target))
+        return scoped + tuple(additional)
 
     def visit(request: _Request) -> Generator[_Request, None, Construction]:
         node, keys, renames = request
@@ -227,7 +260,7 @@ def _substitute(
         inner_keys, inner_renames = keys, renames
         if node.scope != ():
             inner_keys = eligible(node, keys)
-            inner_renames = scope_renames(node, inner_keys, renames)
+            inner_renames = yield from scope_renames(node, inner_keys, renames)
 
         renamed = dict(renames).get(node)
         changes: dict[str, Construction] = {}

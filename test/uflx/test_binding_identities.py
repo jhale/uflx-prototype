@@ -17,7 +17,7 @@ from uflx.calculus import directional_derivative, gradient
 from uflx.forms import form, function, partial
 from uflx.geometry import domain_map, jacobian
 from uflx.nodes import EuclideanSpace, ScalarType, Zero
-from uflx.tensors import index, index_sum, matrix_product, transpose
+from uflx.tensors import component_tensor, index, index_sum, matrix_product, tensor, transpose
 
 from .spaces import space
 
@@ -155,3 +155,34 @@ def test_index_substitution_freshens_for_a_used_zero_family_index(substitution):
 def test_derived_index_dependencies_rewrite_without_changing_layout():
     i = index(("uflx.transpose", A, 0))
     assert substitute(i, {A: B}) is Index(("uflx.transpose", B, 0))
+
+
+def test_rebuilt_component_indices_keep_distinct_axes():
+    i, j = (index(("test.axis", field, 0)) for field in (A, B))
+    a = tensor((num(2), num(3)))
+    b = tensor((num(5), num(7), num(11)))
+    out = replace(component_tensor(a[i] * b[j], (i, j)), {A: B})
+
+    p, q = out.indices
+    assert p is not q
+    assert out.value_shape == (2, 3)
+    assert out.expression is a[p] * b[q]
+
+
+def test_rebuilt_sum_index_is_fresh_for_inserted_values():
+    i, j = (index(("test.axis", field, 0)) for field in (A, B))
+    a = tensor((num(2), num(3)))
+    b = tensor((num(5), num(7), num(11)))
+    w = function(space("scalar", None, scalar_type="real"), "w")
+    out = replace(index_sum(a[i] * w, (i,)), {A: B, w: b[j]})
+
+    (p,) = out.indices
+    assert out.free_indices == ((j, 3),)
+    assert out.expression is a[p] * b[j]
+
+
+def test_rebuilt_sum_index_can_reuse_a_name_removed_by_a_whole_node_match():
+    i, j = (index(("test.axis", field, 0)) for field in (A, B))
+    a = tensor((num(2), num(3)))
+    body = index_sum(a[i] * a[j], (i,))
+    assert replace(body, {A: B, a[j]: num(7)}) is index_sum(a[j] * num(7), (j,))

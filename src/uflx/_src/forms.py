@@ -18,6 +18,7 @@ from .nodes import (
     Conjugate,
     Form,
     Function,
+    Index,
 )
 from .nodes.arguments import argument_pairs
 from .nodes.forms import entry_function, entry_space
@@ -81,6 +82,9 @@ def partial(
         raise ValueError("partial would capture a retained argument; rebind it explicitly first")
 
     indices = merge_indices(form.free_indices, *(value.free_indices for value in values))
-    body = cast("AbstractExpression", substitute(form.expression, replacements))
+    # Free indices identify the result family even when their labels mention a slot.
+    mapping_with_indices: dict[Function | Index, AbstractExpression | Index] = {**replacements}
+    mapping_with_indices.update((i, i) for i, _ in form.free_indices if isinstance(i.label, tuple))
+    body = cast("AbstractExpression", substitute(form.expression, mapping_with_indices))
     body = complete_family(indices, body)
     return Form(body, tuple(remaining)) if len(remaining) > 0 else body
