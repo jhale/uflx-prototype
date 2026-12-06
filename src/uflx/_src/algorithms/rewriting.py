@@ -17,6 +17,7 @@ from .traversal import value_rewriter
 
 if TYPE_CHECKING:
     from ..nodes.indices import AbstractExtent, Index
+    from ..nodes.spaces import AbstractFunctionSpace
 
 
 def zero_like(
@@ -87,7 +88,9 @@ def complete_family(
     return replacement
 
 
-def promote(original: AbstractExpression, replacement: AbstractExpression) -> AbstractExpression:
+def promote(
+    original: AbstractExpression | AbstractFunctionSpace, replacement: AbstractExpression
+) -> AbstractExpression:
     from ..arithmetic import multiply
     from ..nodes import Complex, Integer, ScalarType
 

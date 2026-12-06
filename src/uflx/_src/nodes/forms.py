@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from .domains import AbstractDomain
     from .indices import AbstractExtent, Index
     from .maps import DomainMap
-    from .meshes import CellMap, SideMap
+    from .meshes import CellMap, MappedFunctionSpace, SideMap
     from .topology import AbstractTopology
 
 
@@ -58,6 +58,13 @@ class Function(AbstractExpression):
     value_fields = index_fields = binding_fields = scope = commuting = ()
     space: AbstractFunctionSpace
     label: str | tuple[Construction, ...]
+
+    @property
+    @cached
+    def mapped_space(self) -> MappedFunctionSpace | None:
+        from .meshes import mapped_representation
+
+        return mapped_representation(self.space)
 
     def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
         from ..rules.coordinates import mapped_field

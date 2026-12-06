@@ -8,9 +8,11 @@
 import basix
 import jax
 import numpy as np
+import pytest
 
+from uflx.arithmetic import conjugate
 from uflx.calculus import coordinate, directional_derivative, integral
-from uflx.forms import apply, form, function
+from uflx.forms import apply, conjugate_space, form, function
 from uflx.geometry import create_mesh, euclidean_space, pull_back, push_forward
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
@@ -59,3 +61,27 @@ def test_substituting_a_physical_expression_after_cell_lowering():
     coords = np.array([[0.5, 1.0], [1.0, 4.0], [2.0, 1.0]])
     r, s = 0.2, 0.3
     np.testing.assert_allclose(evaluate(coords, [r, s]), [1 - r - s, r, s] @ coords)
+
+
+@pytest.mark.parametrize("family", [basix.ElementFamily.P, basix.ElementFamily.RT])
+def test_field_in_conjugate_mapped_space_uses_physical_mapping(family):
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
+    P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    x = function(function_space(T, P1, shape=(2,)), "x")
+    mesh = create_mesh(x, euclidean_space(2))
+    element = basix.create_element(family, K.cell_type, 1)
+    V = function_space(mesh, element, scalar_type="complex")
+    u = function(V, "u")
+    w = function(conjugate_space(V), "w")
+    vertices = np.array([[0.0, 0.0], [2.0, 0.0], [0.0, 3.0]])
+    point = np.array([0.2, 0.3])
+    dofs = np.array([1 + 2j, -2 + 1j, 3 - 4j])
+
+    sample = lower(pull_back(w, mesh[0]))
+    ordinary = trace(lower(pull_back(u, mesh[0])), x, u, K)
+    expected = ordinary(vertices, dofs, point).conj()
+    np.testing.assert_allclose(trace(sample, x, w, K)(vertices, dofs.conj(), point), expected)
+    # Substituting a physical field into the lowered representation must also commute.
+    supplied = lower(apply(form(sample, (w,)), (conjugate(u),)))
+    np.testing.assert_allclose(trace(supplied, x, u, K)(vertices, dofs, point), expected)

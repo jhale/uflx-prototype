@@ -53,7 +53,6 @@ from uflx.nodes import (
     Tensor,
     Zero,
 )
-from uflx.typing import MappedFunctionSpace
 from uflx_extensions.external_operators import ExternalOperator
 from uflx_extensions.precision import Convert
 from uflx_extensions.quadrature import keeps_quadrature_point
@@ -64,6 +63,19 @@ from .context import BoundExpression, lookup
 from .external import evaluate_external
 from .finite_elements import fields
 from .integration import contract_sampled_quadrature, integrate
+
+
+@jax.custom_jvp
+def _complex_power(base, exponent):
+    # A unit exponent preserves each component exactly, including signed zeros.
+    return jnp.where(exponent == 1, base, jnp.power(base, exponent))
+
+
+@_complex_power.defjvp
+def _complex_power_jvp(primals, tangents):
+    # A variable exponent still varies as it passes through one.
+    _, tangent = jax.jvp(jnp.power, primals, tangents)
+    return _complex_power(*primals), tangent
 
 
 def needs_eager_samples(node, bindings):
@@ -149,9 +161,7 @@ def _evaluate(node, bindings, site, arguments, memo):
 
     binding = bindings.get(node)
     if isinstance(binding, BoundExpression) and not (
-        isinstance(node, Function)
-        and isinstance(node.space, MappedFunctionSpace)
-        and binding.is_basis_field
+        isinstance(node, Function) and node.mapped_space is not None and binding.is_basis_field
     ):
         return binding.read(site, arguments)
 
@@ -237,8 +247,12 @@ def _evaluate(node, bindings, site, arguments, memo):
             match exponent_node:
                 case Integer(n):
                     return base**n
+                case Float(1.0) | Complex(Integer(1) | Float(1.0), Integer(0) | Float(0.0)):
+                    return base
                 case Float(0.0):
                     return jnp.ones_like(base)
+                case _ if node.scalar_type == "complex":
+                    return _complex_power(base, exponent)
                 case _:
                     return jnp.power(base, exponent)
         case SquareRoot(a) | Logarithm(a):
@@ -294,12 +308,12 @@ def _evaluate(node, bindings, site, arguments, memo):
             return tensors.bind_indices(
                 node, bindings, arguments, lambda x, local, slots: evaluate(x, local, site, slots)
             )
-        case ReferenceValue(Function() as f, V) if f.space == V:
+        case ReferenceValue(Function() as f, V) if f.mapped_space == V:
             data = lookup(bindings, f, f"coefficients:{f.label}")
             if isinstance(data, BoundExpression):
                 return data.read(site, arguments)
             return fields.field_value(f, V.reference_space, bindings, site, scoped_value)
-        case Function(MappedFunctionSpace() as V):
+        case Function(mapped_space=V) if V is not None:
             return value(PushForward(ReferenceValue(node, V), V.domain, V.law))
         case Function():
             return forms.function_value(node, bindings, site, arguments, scoped_value)

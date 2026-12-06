@@ -23,6 +23,7 @@ from .nodes import (
     Indexed,
     IndexSum,
     Integral,
+    ScalarType,
 )
 from .tensors import component_tensor, permutation_tensor
 from .typing import Argument
@@ -89,9 +90,13 @@ def directional_derivative(
 def linearize(residual: Form, wrt: Function) -> Form:
     """Return B(h, v) = D R(u; v)[h] with the derivative left unexpanded.
 
+    The differentiation variable must be real. For a complex variable use
+    complex_derivative_parts to obtain its linear and antilinear contributions.
     B.arguments gives the perturbation and test slots, in order. Use partial
     to fill either slot or apply to fill both.
     """
+    if wrt.scalar_type != ScalarType.real:
+        raise ValueError("linearize requires a real variable; use complex_derivative_parts")
     if len(residual.arguments) != 1 or not isinstance(residual.arguments[0], Function):
         raise ValueError("expected a residual with one test function")
     if residual.expression.argument_spaces != () or residual.value_shape != ():

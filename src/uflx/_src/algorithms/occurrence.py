@@ -13,7 +13,7 @@ from typing import cast
 
 from ..nodes import Base, Function, ReferenceValue
 from ..nodes.base import construction_field
-from ..nodes.meshes import MappedFunctionSpace
+from ..nodes.meshes import mapped_representation
 from ..nodes.structure import construction_nodes, operands
 from ..typing.nodes import Construction
 from .binding import binding_signature
@@ -46,14 +46,14 @@ def occurs_in_metadata(target: Base, node: Construction) -> bool:
         if (
             isinstance(current, ReferenceValue)
             and isinstance(current.expression, Function)
-            and current.expression.space == current.space
+            and current.expression.mapped_space == current.space
         ):
             if occurs(target, current.space.reference_space):
                 return True
             continue
 
         signature = tuple(
-            s.reference_space if isinstance(s, MappedFunctionSpace) else s
+            mapped.reference_space if (mapped := mapped_representation(s)) is not None else s
             for s in binding_signature(current)
         )
         if occurs(target, signature):

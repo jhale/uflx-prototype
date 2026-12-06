@@ -14,6 +14,7 @@ from typing_extensions import override
 from ..typing import Argument, NumericalScalarType
 from .base import Base
 from .caching import cached
+from .scalar_types import ScalarType
 
 if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces
@@ -100,7 +101,7 @@ class DualSpace(AbstractFunctionSpace):
         # The free functions import the nodes, so the import is local.
         from ..spaces import conjugated
 
-        return (conjugated(self.space),)
+        return (self.space if self.scalar_type == ScalarType.real else conjugated(self.space),)
 
     @override
     def _validate(self) -> None:

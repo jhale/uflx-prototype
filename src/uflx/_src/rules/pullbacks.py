@@ -28,7 +28,6 @@ from ..nodes import (
     ReferenceValue,
     SideMap,
 )
-from ..nodes.meshes import MappedFunctionSpace
 from ..nodes.static import field_terminal
 from .coordinates import piola_law
 
@@ -70,9 +69,11 @@ def pullback_remains(node: PullBack) -> bool:
             return not isinstance(m, CellMap)
         case PullBack(_, CellMap()):
             return True
-        case ReferenceValue(Function() as u, space) if u.space == space:
+        case ReferenceValue(Function() as u, space) if u.mapped_space == space:
             return True
-        case ReferenceValue() | PushForward() | Gradient() | Function(MappedFunctionSpace()):
+        case ReferenceValue() | PushForward() | Gradient():
+            return not isinstance(m, CellMap)
+        case Function(mapped_space=space) if space is not None:
             return not isinstance(m, CellMap)
         case Divergence() | Curl():
             return not isinstance(m, CellMap) and piola_law(f) is not None

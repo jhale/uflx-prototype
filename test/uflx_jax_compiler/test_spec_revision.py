@@ -14,7 +14,7 @@ import pytest
 from uflx._src.nodes import Determinant
 from uflx._src.nodes.structure import expression_operands
 from uflx.arithmetic import conjugate, logarithm, square_root
-from uflx.calculus import coordinate, directional_derivative, gradient
+from uflx.calculus import coordinate, directional_derivative, gradient, linearize
 from uflx.forms import apply, form, function
 from uflx.nodes import Complex, EuclideanSpace, Float, Integer, ScalarType, Zero
 from uflx.passes import lower
@@ -84,3 +84,47 @@ def test_zero_dimensional_coordinate_gradient_has_empty_shape():
     out = lower(e)
     assert out.value_shape == (0, 0)
     assert trace(out)().shape == (0, 0)
+
+
+def test_real_argument_has_the_same_complex_branch_before_and_after_lowering():
+    z = function(space("complex", None), "z")
+    r = function(space("real", None, scalar_type="real"), "r")
+    identity = form(z, (z,))
+    root = square_root(apply(identity, (r,)))
+    for expression in (root, lower(root)):
+        kernel = trace(expression, r)
+        for evaluate in (kernel, jax.jit(kernel)):
+            assert evaluate(-4.0) == -2j
+
+
+def test_complex_power_derivative_of_a_negative_real_base():
+    z = function(space("complex", None), "z")
+    power = Integer(-1) ** z
+    differential = directional_derivative(power, z, Complex(Integer(1), Integer(0)), Integer(1))
+    np.testing.assert_allclose(trace(lower(differential))(), -1j * np.pi)
+    kernel = trace(power, z)
+    value, tangent = jax.jvp(kernel, (1 + 0j,), (1 + 0j,))
+    assert value == -1
+    np.testing.assert_allclose(tangent, -1j * np.pi)
+
+
+def test_complex_power_of_one_preserves_the_base_components():
+    V = space("complex", None)
+    a, b = function(V, "base"), function(V, "exponent")
+    values = np.array([1e16j, complex(-4, -0.0)])
+    for exponent in (Float(1.0), Complex(Integer(1), Float(-0.0)), b):
+        inputs = (a, b) if exponent is b else (a,)
+        kernel = jax.vmap(trace(a**exponent, *inputs))
+        args = (values, np.ones_like(values)) if exponent is b else (values,)
+        for evaluate in (kernel, jax.jit(kernel)):
+            result = evaluate(*args)
+            np.testing.assert_array_equal(result, values)
+            np.testing.assert_array_equal(np.signbit(result.imag), np.signbit(values.imag))
+
+
+def test_linearize_rejects_a_complex_variable_before_declaring_direction_linearity():
+    V = space("complex", None)
+    u, v = function(V, "u"), function(V, "v")
+    for residual in (form(conjugate(u) * v, (v,)), form(u * conjugate(v), (conjugate(v),))):
+        with pytest.raises(ValueError, match="complex_derivative_parts"):
+            linearize(residual, u)

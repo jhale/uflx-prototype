@@ -15,6 +15,7 @@ from ..arithmetic import divide, multiply
 from ..geometry import density, jacobian
 from ..meshes import is_mesh_cell
 from ..nodes import (
+    AbstractFunctionSpace,
     CellMap,
     Curl,
     Divergence,
@@ -27,7 +28,6 @@ from ..nodes import (
     SideMap,
     TransformationLaw,
 )
-from ..nodes.meshes import MappedFunctionSpace
 from ..tensors import component_tensor, determinant, identity, index_sum, indexed, inverse
 
 if TYPE_CHECKING:
@@ -40,7 +40,7 @@ def mapped_field(expression: AbstractExpression) -> PushForward | None:
     match expression:
         case PushForward():
             return expression
-        case Function(MappedFunctionSpace() as space):
+        case Function(mapped_space=AbstractFunctionSpace() as space):
             return PushForward(ReferenceValue(expression, space), space.domain, space.law)
         case _:
             return None

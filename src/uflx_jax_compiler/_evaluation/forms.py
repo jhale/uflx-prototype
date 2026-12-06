@@ -10,14 +10,15 @@ from typing import TypeAlias
 import jax.numpy as jnp
 from jax.typing import ArrayLike
 
-from uflx.nodes import AbstractExpression, Conjugate
+from uflx.algorithms import promote
+from uflx.nodes import AbstractExpression, AbstractFunctionSpace, Conjugate
 from uflx.typing import Argument
 
 from .._basix import basix_space
-from .context import BoundExpression, OperandSignature, ReadValue, Sample, as_argument
+from .context import BoundExpression, ReadValue, Sample, as_argument
 from .finite_elements import fields
 
-_Signature: TypeAlias = OperandSignature | tuple["_Signature", ...]
+_Signature: TypeAlias = Argument[AbstractExpression | AbstractFunctionSpace]
 _Supplied: TypeAlias = ArrayLike | BoundExpression | tuple["_Supplied", ...]
 
 
@@ -69,6 +70,9 @@ def supplied(
 
     if isinstance(operand, tuple) or isinstance(signature, tuple):
         raise TypeError("operand and signature must have matching tuple structures")
+
+    # Share the signed-zero convention of symbolic slot substitution.
+    operand = promote(signature, operand)
 
     def read(at: Sample, slots: tuple[object, ...]) -> ArrayLike:
         result = value(operand, slots, at=at)

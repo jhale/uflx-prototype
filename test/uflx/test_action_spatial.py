@@ -11,7 +11,7 @@ from uflx._src.nodes import AbstractDomain, AbstractFunctionSpace
 from uflx._src.passes.applications import applications_expanded
 from uflx._src.passes.contracts import core_normal_form
 from uflx.calculus import gradient
-from uflx.forms import apply, function
+from uflx.forms import apply, dual_space, function
 from uflx.nodes import EuclideanSpace, ScalarType
 from uflx.passes import expand_applications, lower
 
@@ -47,3 +47,14 @@ def test_partial_applications_of_transformed_operators_remain_and_are_accepted()
     assert applications_expanded(e)
     assert not core_normal_form(e)
     assert lower(e) is e
+
+
+def test_dual_of_a_real_operator_accepts_the_original_operator_signature():
+    P = EuclideanSpace(1)
+    V = space("complex-input", P, scalar_type=ScalarType.complex)
+    S = OperatorSpace(P, (V,))
+    A = function(S, "A")
+    for slot, value in ((S, A), ((S, S), (A, A))):
+        ell = function(dual_space(slot), "ell")
+        assert ell.argument_spaces == (slot,)
+        assert apply(ell, (value,)).argument_spaces == ()

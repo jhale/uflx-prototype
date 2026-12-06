@@ -214,8 +214,12 @@ class Power(AbstractExpression):
         db = derivative(self.base)
         if not depends_on_variable(self.exponent):
             return exponent * Power(base, exponent + Integer(-1)) * db
+        # Power casts a real base to complex with imaginary part +0 on the cut.
+        log_base = base
+        if base.scalar_type == ScalarType.real and exponent.scalar_type == ScalarType.complex:
+            log_base = base + Complex(Integer(0), Integer(0))
         return Power(base, exponent) * (
-            Logarithm(base) * derivative(self.exponent) + (exponent * db) / base
+            Logarithm(log_base) * derivative(self.exponent) + (exponent * db) / base
         )
 
     @property

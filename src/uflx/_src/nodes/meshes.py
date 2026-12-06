@@ -19,7 +19,7 @@ from .domains import AbstractCoordinateDomain, AbstractDomain, AbstractReference
 from .expressions import AbstractExpression
 from .indices import Index
 from .scalar_types import ScalarType, numerical_type
-from .spaces import AbstractFunctionSpace
+from .spaces import AbstractFunctionSpace, ConjugateSpace
 from .topology import AbstractTopology
 
 if TYPE_CHECKING:
@@ -211,6 +211,13 @@ class MappedFunctionSpace(Protocol):
     def value_shape(self) -> tuple[int | AbstractExtent, ...]: ...
 
 
+def mapped_representation(space: object) -> MappedFunctionSpace | None:
+    """Conjugation preserves the real mesh transformation and coefficient layout."""
+    if isinstance(space, ConjugateSpace):
+        space = space.space
+    return space if isinstance(space, MappedFunctionSpace) else None
+
+
 @final
 class MappedSpace(AbstractFunctionSpace):
     """The image of a topology space under a mesh's cell transformations."""
@@ -265,7 +272,7 @@ class ReferenceValue(AbstractExpression):
         from .maps import PullBack
 
         match self.expression, mapping:
-            case Function(space=self.space), _:
+            case Function(mapped_space=self.space), _:
                 return PullBack(self, mapping)
             case expression, CellMap(self.domain, slot):
                 cell = self.space.domain[slot]
