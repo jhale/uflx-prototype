@@ -14,7 +14,7 @@ from ..nodes import Apply, CellMap, DomainMap, Form, PullBack, SideMap
 from ..nodes.static import field_terminal
 from ..rules.pullbacks import composed, pointwise, pullback_remains
 from ..typing.nodes import SupportsPullback, SupportsPullbackWithOperands
-from .applications import expand_applications
+from .applications import expand_application
 
 if TYPE_CHECKING:
     from ..nodes.expressions import AbstractExpression
@@ -28,13 +28,13 @@ def expand_pull_backs(f: AbstractExpression) -> AbstractExpression:
 
     def rule(node: AbstractExpression) -> AbstractExpression:
         if not isinstance(node, PullBack):
-            return node
+            return expand_application(node)
         operand, m = node.expression, node.map
         match operand:
             case Form():
                 return pointwise(operand, m)
             case Apply(form, arguments):
-                return expand_applications(Apply(pb(form, m), arguments))
+                return Apply(pb(form, m), arguments)
             case _ if isinstance(m, SideMap) and operand.domain is not None:
                 return node
             case _ if operand.domain is None:
@@ -61,7 +61,7 @@ def expand_pull_backs(f: AbstractExpression) -> AbstractExpression:
                 raise TypeError(f"no pull-back rule for {type(operand).__name__}")
 
     expand = value_rewriter(rule, complete_indices)
-    return expand_applications(expand(f))
+    return expand(f)
 
 
 def pull_backs_expanded(e: AbstractExpression) -> bool:

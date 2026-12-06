@@ -44,6 +44,17 @@ class DirectionalDerivative(BindingExpression["Function"]):
     point: Argument[AbstractExpression]
     direction: Argument[AbstractExpression]
 
+    def expand_application(
+        self, arguments: tuple[Argument[AbstractExpression], ...]
+    ) -> DirectionalDerivative:
+        from ..algorithms.substitution import freshen
+        from ..forms import apply
+
+        fresh = freshen(self, arguments)
+        return DirectionalDerivative(
+            apply(fresh.expression, arguments), fresh.variable, fresh.point, fresh.direction
+        )
+
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:

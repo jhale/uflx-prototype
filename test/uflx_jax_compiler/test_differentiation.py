@@ -32,6 +32,21 @@ from ..uflx.spaces import space as field_space
 from ..uflx_extensions.operations import Energy
 
 
+def test_quotient_derivative_uses_the_denominator_dependence():
+    V = field_space("scalar", None, scalar_type="real")
+    u, c = (function(V, name) for name in ("u", "c"))
+    one = num(1)
+    derivative = apply_derivatives(directional_derivative(u / c, u, one, one))
+    assert derivative is one / c
+    assert trace(derivative, c)(1e-200) == pytest.approx(1e200)
+
+    P = EuclideanSpace(1)
+    x = coordinate(P)[0]
+    np.testing.assert_allclose(trace(lower(gradient(x / c, P)), P, c)([1.0], 1e-200), [1e200])
+    varying = directional_derivative(one / u, u, num(2), num(3))
+    assert trace(lower(varying))() == -0.75
+
+
 def test_derivatives_at_scales_where_perturbations_round_away():
     P = EuclideanSpace(1)
     x = coordinate(P)[0]

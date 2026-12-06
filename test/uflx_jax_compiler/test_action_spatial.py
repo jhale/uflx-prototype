@@ -14,12 +14,25 @@ from uflx._src.nodes import Apply
 from uflx._src.passes.contracts import core_normal_form
 from uflx._src.passes.lowering import lower_spatial
 from uflx.calculus import gradient
-from uflx.forms import apply
+from uflx.forms import apply, form
 from uflx.geometry import pull_back
 from uflx.passes import apply_gradients, expand_pull_backs, lower
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx_basix.test_action_spatial import setup
+
+
+def test_spatial_passes_revisit_work_exposed_by_application():
+    P, K, x, v, _, psi = setup()
+    identity = form(v, (v,))
+    g = x * x
+    pulled = expand_pull_backs(apply(pull_back(identity, psi), (g,)))
+    assert pulled is expand_pull_backs(pull_back(g, psi))
+    np.testing.assert_allclose(trace(pulled, K)(np.array([0.3])), 1.6**2)
+
+    differentiated = apply_gradients(apply(gradient(identity, P), (g,)))
+    assert apply_gradients(differentiated) is differentiated
+    np.testing.assert_allclose(trace(differentiated, P)(np.array([0.3])), [0.6])
 
 
 def value(e, domain, point):

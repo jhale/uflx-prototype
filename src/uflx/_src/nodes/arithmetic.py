@@ -133,9 +133,17 @@ class Division(AbstractExpression):
     numerator: AbstractExpression
     denominator: AbstractExpression
 
-    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
-        b, c = at(self.numerator), at(self.denominator)
-        return derivative(self.numerator) / c - (b * derivative(self.denominator)) / (c * c)
+    def forward_derivative_with_dependencies(
+        self,
+        at: Transform,
+        derivative: Transform,
+        depends_on_variable: Callable[[AbstractExpression], bool],
+    ) -> AbstractExpression:
+        c = at(self.denominator)
+        first = derivative(self.numerator) / c
+        if not depends_on_variable(self.denominator):
+            return first
+        return first - (at(self.numerator) * derivative(self.denominator)) / (c * c)
 
     @property
     @cached

@@ -11,10 +11,27 @@ from uflx._src.algorithms.substitution import substitute
 from uflx._src.nodes import DirectionalDerivative, Form
 from uflx.arithmetic import conjugate
 from uflx.calculus import directional_derivative
-from uflx.forms import form, function
+from uflx.forms import apply, dual_space, form, function
 from uflx.nodes import ScalarType
+from uflx.passes import expand_applications, lower
 
 from .spaces import space
+
+
+def test_apply_derivative_of_a_functional_keeps_its_argument_fixed():
+    V = space("scalar", None, scalar_type="real")
+    A, H = (function(dual_space(V), name) for name in ("A", "H"))
+    v = function(V, "v")
+    g = apply(A, (v,))
+    derivative = directional_derivative(A, A, A, H)
+    action = apply(derivative, (g,))
+
+    expanded = expand_applications(action)
+    assert isinstance(expanded, DirectionalDerivative)
+    assert expanded.variable != A
+    assert expanded.expression is apply(expanded.variable, (g,))
+    assert expanded.point is A and expanded.direction is H
+    assert lower(action) is apply(H, (g,))
 
 
 def test_derivative_at_the_variable_is_the_same_node():
