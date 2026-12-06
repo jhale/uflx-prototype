@@ -19,7 +19,10 @@ if TYPE_CHECKING:
     from ..nodes.expressions import AbstractExpression
 
 
-def _expand(node: Apply) -> AbstractExpression:
+def _rule(node: AbstractExpression) -> AbstractExpression:
+    if not isinstance(node, Apply):
+        return node
+
     f, arguments = node.form, node.arguments
     match f:
         case _ if application_retained(f):
@@ -38,7 +41,7 @@ def _expand(node: Apply) -> AbstractExpression:
 
 
 def expand_applications(f: AbstractExpression) -> AbstractExpression:
-    return rewrite(f, lambda node: _expand(node) if isinstance(node, Apply) else node)
+    return rewrite(f, _rule)
 
 
 def applications_expanded(e: AbstractExpression) -> bool:
