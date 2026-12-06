@@ -328,15 +328,9 @@ def _substitute(
                 active = empty
             if len(active) > 0 or bound != ():
                 value = construction_field(node, field)
-                if isinstance(value, Base):
-                    yield value, active, bound
-                    changes[field] = done[value, active, bound]
-                else:
-                    for child in construction_nodes(value):
-                        yield child, active, bound
-                    changes[field] = map_construction(
-                        value, lambda child: done[child, active, bound]
-                    )
+                for child in construction_nodes(value):
+                    yield child, active, bound
+                changes[field] = map_construction(value, lambda child: done[child, active, bound])
         return rebuild(node, **changes)
 
     return resolve((root, frozenset(mapping), ()), visit, done)
