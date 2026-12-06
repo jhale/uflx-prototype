@@ -58,7 +58,7 @@ def commute_derivative(
     return commute(f, derivative, avoid, lambda e: not depends_on_variable(e), at)
 
 
-def deriv(
+def expand_directional_derivative(
     f: AbstractExpression,
     x: Argument[Function],
     a: Argument[AbstractExpression],

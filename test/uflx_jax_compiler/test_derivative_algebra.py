@@ -27,13 +27,13 @@ def test_rotated_direction_uses_the_general_differential(monkeypatch, antilinear
     u, h = function(V, "u"), function(V, "h")
     body = conjugate(u * u) if antilinear else u * u
     calls = []
-    original = derivatives.deriv
+    original = derivatives.expand_directional_derivative
 
     def record(*args, **kwargs):
         calls.append(args)
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(derivatives, "deriv", record)
+    monkeypatch.setattr(derivatives, "expand_directional_derivative", record)
     out = derivatives.apply_derivatives(form(complex_derivative_parts(body, u, u, h)[0], (h,)))
     assert len(calls) == 2
     point, direction = 0.7 + 0.2j, 0.3 - 0.1j
@@ -45,13 +45,13 @@ def test_direction_occurring_at_point_does_not_use_shortcut(monkeypatch):
     V = space("nonfresh-direction", None)
     u, h = function(V, "u"), function(V, "h")
     calls = []
-    original = derivatives.deriv
+    original = derivatives.expand_directional_derivative
 
     def record(*args, **kwargs):
         calls.append(args)
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(derivatives, "deriv", record)
+    monkeypatch.setattr(derivatives, "expand_directional_derivative", record)
     out = derivatives.apply_derivatives(
         DirectionalDerivative(u * u, u, h, Complex(Integer(0), Integer(1)) * h)
     )
@@ -65,13 +65,13 @@ def test_mixed_differential_retains_general_projection(monkeypatch):
     V = space("mixed-fallback", None)
     u, h = function(V, "u"), function(V, "h")
     calls = []
-    original = derivatives.deriv
+    original = derivatives.expand_directional_derivative
 
     def record(*args, **kwargs):
         calls.append(args)
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(derivatives, "deriv", record)
+    monkeypatch.setattr(derivatives, "expand_directional_derivative", record)
     out = derivatives.apply_derivatives(
         form(complex_derivative_parts(u * conjugate(u), u, u, h)[0], (h,))
     )

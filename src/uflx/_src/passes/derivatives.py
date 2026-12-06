@@ -14,7 +14,7 @@ from ..algorithms.substitution import occurs_in_metadata
 from ..algorithms.traversal import everywhere
 from ..nodes import DirectionalDerivative
 from ..nodes.arguments import argument_leaves
-from ..rules.differentiation import deriv
+from ..rules.differentiation import expand_directional_derivative
 from .applications import expand_applications
 
 if TYPE_CHECKING:
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 def apply_derivatives(f: AbstractExpression) -> AbstractExpression:
     """Expand directional derivatives using node, linear and structural rules."""
-    differential = cache(deriv)
+    differentiate = cache(expand_directional_derivative)
 
     def evaluate(e: AbstractExpression) -> AbstractExpression:
         match e:
@@ -42,7 +42,7 @@ def apply_derivatives(f: AbstractExpression) -> AbstractExpression:
                             "differentiation has unresolved geometry or space dependence; "
                             "an explicit reference representation or derivative rule is required"
                         )
-                return differential(g, x, a, h)
+                return differentiate(g, x, a, h)
             case _:
                 return e
 
