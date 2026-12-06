@@ -7,10 +7,27 @@ import numpy as np
 import pytest
 
 from uflx.arithmetic import less_than, num, real_part
-from uflx.tensors import index, index_sum
+from uflx.forms import apply, form, function
+from uflx.passes import lower
+from uflx.tensors import index, index_sum, tensor
 from uflx_extensions.precision import convert_format
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
+
+from ..uflx.spaces import space
+
+
+@pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
+def test_complex_identity_preserves_argument_dtype(dtype):
+    a = runtime_array("a", (), dtype=dtype)
+    z = function(space("complex", None), "z")
+    pair = tensor((apply(form(z, (z,)), (a,)), a))
+    for expression in (pair, lower(pair)):
+        kernel = trace(expression, a)
+        for evaluate in (kernel, jax.jit(kernel)):
+            result = evaluate(dtype(1 + 2j))
+            assert result.dtype == dtype
+            np.testing.assert_array_equal(result, [1 + 2j, 1 + 2j])
 
 
 @pytest.mark.parametrize(

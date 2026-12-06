@@ -11,7 +11,7 @@ import jax.numpy as jnp
 from jax.typing import ArrayLike
 
 from uflx.algorithms import promote
-from uflx.nodes import AbstractExpression, AbstractFunctionSpace, Conjugate
+from uflx.nodes import AbstractExpression, AbstractFunctionSpace, Conjugate, ScalarType
 from uflx.typing import Argument
 
 from .._basix import basix_space
@@ -76,7 +76,9 @@ def supplied(
 
     def read(at: Sample, slots: tuple[object, ...]) -> ArrayLike:
         result = value(operand, slots, at=at)
-        return jnp.asarray(result, dtype=complex) if signature.scalar_type == "complex" else result
+        if signature.scalar_type == ScalarType.complex:
+            return jnp.asarray(result, dtype=None if jnp.iscomplexobj(result) else complex)
+        return result
 
     if signature.domain is None and not operand.argument_spaces:
         return read(site, ())
