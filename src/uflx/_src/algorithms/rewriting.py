@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from ..nodes import AbstractExpression, Zero
 from ..nodes.static import free_indices
 from ..typing.nodes import ArgumentSpaces
-from .traversal import rewrite_values
+from .traversal import value_rewriter
 
 if TYPE_CHECKING:
     from ..nodes.indices import AbstractExtent, Index
@@ -107,4 +107,4 @@ def rewrite(
     Returning the node retains it for this visit. The memo and cycle check belong
     to this invocation; they add no state to expression nodes.
     """
-    return rewrite_values(f, rule, complete_indices)
+    return value_rewriter(rule, complete_indices)(f)

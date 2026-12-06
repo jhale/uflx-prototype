@@ -9,8 +9,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from ..algorithms.rewriting import complete_indices, rewrite, zero_like
-from ..algorithms.traversal import memoized, preorder
+from ..algorithms.rewriting import complete_indices, zero_like
+from ..algorithms.traversal import preorder, value_rewriter
 from ..meshes import is_mesh_cell
 from ..nodes import (
     Apply,
@@ -47,13 +47,13 @@ def _rule(
     # The rule table of expand_pull_backs, for PullBack(f, m).
     match f:
         case Form():
-            return pointwise(f, m, pb)
+            return pointwise(f, m)
         case Apply(form, arguments):
             return expand_applications(Apply(pb(form, m), arguments))
         case _ if isinstance(m, SideMap) and f.domain is not None:
             return PullBack(f, m)
         case _ if f.domain is None:
-            return complete_indices(PullBack(f, m), f)
+            return f
         case PullBack(g, SideMap() as sm) if (cell := side_cell(sm, m)) is not None:
             outer, inner = sm.entries[cell]
             return pb(pb(g, outer), inner)
@@ -89,28 +89,31 @@ def _rule(
             reference_value = pb(g, reference_cell)
             return transformed(reference_value, law, m)
         case SupportsPullback() if (local := f.expand_pullback(m)) is not None:
-            return complete_indices(PullBack(f, m), local)
+            return local
         case _ if field_terminal(f) or isinstance(f, Divergence | Curl | PushForward):
             return PullBack(f, m)
         case _ if f.is_pointwise:
             # PB06. Only these operations preserve pointwise values under pull-back.
-            return pointwise(f, m, pb)
+            return pointwise(f, m)
         case _:
             raise TypeError(f"no pull-back rule for {type(f).__name__}")
 
 
 def expand_pull_backs(f: AbstractExpression) -> AbstractExpression:
-    # Inner pull-backs first, then the rule for the expression of each pull-back.
-    pb = memoized(_rule)
+    def pb(
+        operand: AbstractExpression, mapping: DomainMap | CellMap | SideMap
+    ) -> AbstractExpression:
+        return expand(PullBack(operand, mapping))
 
-    def expand(e: AbstractExpression) -> AbstractExpression:
+    def rule(e: AbstractExpression) -> AbstractExpression:
         match e:
             case PullBack(g, m):
-                return pb(g, m)
+                return _rule(pb, g, m)
             case _:
                 return e
 
-    return expand_applications(rewrite(f, expand))
+    expand = value_rewriter(rule, complete_indices)
+    return expand_applications(expand(f))
 
 
 def pull_backs_expanded(e: AbstractExpression) -> bool:

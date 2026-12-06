@@ -10,7 +10,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from ..algorithms.rewriting import rewrite
 from ..algorithms.substitution import freshen
 from ..algorithms.traversal import map_values
 from ..nodes import (
@@ -42,30 +41,17 @@ def composed(
     m: DomainMap | CellMap,
     pb: Callable[[AbstractExpression, DomainMap | CellMap | SideMap], AbstractExpression],
 ) -> DomainMap:
-    # The map phi after m, so that only a pull-back by a cell keeps a pull-back inside it.
     # Traversal does not enter stored maps, so lower the parameterisation here.
-    parameterisation = rewrite(
-        phi.parameterisation,
-        lambda node: pb(node.expression, node.map) if isinstance(node, PullBack) else node,
-    )
-    composed_parameterisation = pb(parameterisation, m)
     return DomainMap(
         m.reference_cell if isinstance(m, CellMap) else m.parameter_domain,
-        composed_parameterisation,
+        pb(phi.parameterisation, m),
         phi.ambient_domain,
     )
 
 
-def pointwise(
-    f: AbstractExpression,
-    m: DomainMap | CellMap | SideMap,
-    pb: Callable[[AbstractExpression, DomainMap | CellMap | SideMap], AbstractExpression],
-) -> AbstractExpression:
-    # a binding node is made fresh for the free indices of the map, which occur in the map.
+def pointwise(f: AbstractExpression, m: DomainMap | CellMap | SideMap) -> AbstractExpression:
     fresh = freshen(f, [m])
-    if isinstance(fresh, Form):
-        return Form(pb(fresh.expression, m), fresh.arguments)
-    return map_values(fresh, lambda x: pb(x, m), fresh.value_fields)
+    return map_values(fresh, lambda operand: PullBack(operand, m))
 
 
 def pullback_remains(node: PullBack) -> bool:

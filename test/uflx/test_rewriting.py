@@ -8,7 +8,7 @@
 import pytest
 
 from uflx._src.algorithms.rewriting import rewrite
-from uflx._src.algorithms.traversal import map_construction, rebuild
+from uflx._src.algorithms.traversal import map_construction, rebuild, value_rewriter
 from uflx._src.passes import lowering, spatial
 from uflx.algorithms import bottom_up, replace
 from uflx.arithmetic import num
@@ -126,6 +126,15 @@ def test_replacement_cannot_request_an_original_ancestor():
 def test_replacement_cycles_raise():
     with pytest.raises(ValueError, match="rewrite cycle"):
         rewrite(num(1), lambda e: num(2) if e == num(1) else num(1))
+
+
+def test_nested_rewrite_request_detects_an_active_ancestor():
+    a = num(1)
+    parent = a + num(2)
+    expand = value_rewriter(lambda node: expand(parent) if node is a else node)
+    with pytest.raises(ValueError, match="rewrite cycle") as exc:
+        expand(parent)
+    assert exc.value.args[1] is parent
 
 
 def test_retained_gradient_is_not_reconstructed_on_each_visit():

@@ -98,7 +98,12 @@ def memoized(rule: Callable[Concatenate[Callable[_P, _R], _P], _R]) -> Callable[
     return recurse
 
 
-def resolve(root: _K, visit: Callable[[_K], Generator[_K, None, _R]], done: dict[_K, _R]) -> _R:
+def resolve(
+    root: _K,
+    visit: Callable[[_K], Generator[_K, None, _R]],
+    done: dict[_K, _R],
+    active: set[_K] | None = None,
+) -> _R:
     """Run a depth-first visit on an explicit stack.
 
     A visit yields dependency keys and returns its result. When it resumes,
@@ -106,34 +111,42 @@ def resolve(root: _K, visit: Callable[[_K], Generator[_K, None, _R]], done: dict
     """
     if root in done:
         return done[root]
+    if active is None:
+        active = set()
+    if root in active:
+        raise ValueError("rewrite cycle", root)
 
     def requests(key: _K) -> Iterator[_K]:
         done[key] = yield from visit(key)
 
     pending = [(root, requests(root))]
-    active = {root}
-    while len(pending) > 0:
-        key, frame = pending[-1]
-        try:
-            child = next(frame)
-        except StopIteration:
-            _ = pending.pop()
-            active.remove(key)
-        else:
-            if child not in done:
-                if child in active:
-                    raise ValueError("rewrite cycle", child)
-                active.add(child)
-                pending.append((child, requests(child)))
+    active.add(root)
+    try:
+        while len(pending) > 0:
+            key, frame = pending[-1]
+            try:
+                child = next(frame)
+            except StopIteration:
+                _ = pending.pop()
+                active.remove(key)
+            else:
+                if child not in done:
+                    if child in active:
+                        raise ValueError("rewrite cycle", child)
+                    active.add(child)
+                    pending.append((child, requests(child)))
+    finally:
+        active.difference_update(key for key, _ in pending)
     return done[root]
 
 
-def rewrite_values(
-    root: AbstractExpression,
+def value_rewriter(
     rule: Callable[[AbstractExpression], AbstractExpression],
     complete: Callable[[AbstractExpression, AbstractExpression], AbstractExpression] | None = None,
-) -> AbstractExpression:
+) -> Callable[[AbstractExpression], AbstractExpression]:
+    """Share completed values and cycle detection across all requests in one traversal."""
     done: dict[AbstractExpression, AbstractExpression] = {}
+    active: set[AbstractExpression] = set()
 
     def visit(e: AbstractExpression) -> Generator[AbstractExpression, None, AbstractExpression]:
         changed = False
@@ -152,14 +165,14 @@ def rewrite_values(
                 return done[replacement]
         return rebuilt
 
-    return resolve(root, visit, done)
+    return lambda root: resolve(root, visit, done, active)
 
 
 def bottom_up(
     f: AbstractExpression, rewrite: Callable[[AbstractExpression], AbstractExpression]
 ) -> AbstractExpression:
     """Rewrite each distinct value node once, after visiting its operands."""
-    return rewrite_values(f, rewrite)
+    return value_rewriter(rewrite)(f)
 
 
 def preorder(e: AbstractExpression) -> Iterator[AbstractExpression]:
