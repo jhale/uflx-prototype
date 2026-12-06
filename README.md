@@ -282,7 +282,8 @@ unfairly scores its cyclomatic complexity.
 | 4 | 29 | 5 | 3 | 4 | 12 | 53 | <img src="docs/complexity-bar.svg" width="27" height="10" alt=""> |
 | 5 | 19 | 5 | 0 | 3 | 7 | 34 | <img src="docs/complexity-bar.svg" width="17" height="10" alt=""> |
 | 6–10 | 38 | 6 | 1 | 7 | 28 | 80 | <img src="docs/complexity-bar.svg" width="40" height="10" alt=""> |
-| 11–20 | 20 | 2 | 1 | 4 | 18 | 45 | <img src="docs/complexity-bar.svg" width="23" height="10" alt=""> |
+| 11–15 | 17 | 2 | 0 | 4 | 14 | 37 | <img src="docs/complexity-bar.svg" width="19" height="10" alt=""> |
+| 16–20 | 3 | 0 | 1 | 0 | 4 | 8 | <img src="docs/complexity-bar.svg" width="4" height="10" alt=""> |
 | 21–40 | 0 | 1 | 0 | 0 | 6 | 7 | <img src="docs/complexity-bar.svg" width="4" height="10" alt=""> |
 | 41+ | 0 | 0 | 0 | 0 | 1 | 1 | <img src="docs/complexity-bar.svg" width="1" height="10" alt=""> |
 | Total | 566 | 59 | 25 | 66 | 147 | 863 |  |
