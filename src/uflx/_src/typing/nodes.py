@@ -17,9 +17,12 @@ from ..nodes import (
     AbstractExtent,
     AbstractFunctionSpace,
     Base,
+    CellMap,
     Conjugate,
+    DomainMap,
     Function,
     Index,
+    SideMap,
 )
 from .base import Argument
 
@@ -67,6 +70,17 @@ class SupportsForwardDerivativeWithDependencies(Protocol):
         depends_on_variable: Callable[[AbstractExpression], bool],
         /,
     ) -> AbstractExpression: ...
+
+
+@runtime_checkable
+class SupportsPullback(Protocol):
+    """A local pullback rule for an expression."""
+
+    def expand_pullback(
+        self, mapping: DomainMap | CellMap | SideMap, /
+    ) -> AbstractExpression | None:
+        """Return the pulled-back expression, or None to continue with the shared rules."""
+        ...
 
 
 @runtime_checkable

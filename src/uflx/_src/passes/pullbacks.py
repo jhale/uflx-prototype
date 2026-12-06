@@ -9,8 +9,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from typing_extensions import Protocol, runtime_checkable
-
 from ..algorithms.rewriting import complete_indices, rewrite, zero_like
 from ..algorithms.traversal import everywhere, memoized
 from ..calculus import expand_curl, expand_divergence
@@ -19,7 +17,6 @@ from ..nodes import (
     Apply,
     CellMap,
     Conormal,
-    Coordinate,
     Curl,
     Divergence,
     DomainMap,
@@ -37,17 +34,11 @@ from ..nodes.static import field_terminal
 from ..rules.coordinates import mapped_field, piola_law, transformed
 from ..rules.pullback_algebra import composed, pointwise, pullback_remains
 from ..rules.restriction import pull_back_conormal, side_cell
+from ..typing.nodes import SupportsPullback
 from .applications import expand_applications
 
 if TYPE_CHECKING:
     from ..nodes.expressions import AbstractExpression
-
-
-@runtime_checkable
-class _CellPullback(Protocol):
-    def _pull_back_on_cell(self, cell: CellMap, /) -> AbstractExpression | None:
-        """Expand on this cell, or return None to use the usual pull-back rules."""
-        ...
 
 
 def _rule(
@@ -65,8 +56,6 @@ def _rule(
             return PullBack(f, m)
         case _ if f.domain is None:
             return complete_indices(PullBack(f, m), f)
-        case Coordinate() if isinstance(m, (DomainMap, CellMap)):
-            return m.parameterisation
         case PullBack(g, SideMap() as sm) if (cell := side_cell(sm, m)) is not None:
             outer, inner = sm.entries[cell]
             return pb(pb(g, outer), inner)
@@ -115,11 +104,7 @@ def _rule(
             reference_cell = CellMap(m.topology, m.cell_slot)
             reference_value = pb(g, reference_cell)
             return transformed(reference_value, law, m)
-        case _ if (
-            isinstance(m, CellMap)
-            and isinstance(f, _CellPullback)
-            and (local := f._pull_back_on_cell(m)) is not None
-        ):
+        case SupportsPullback() if (local := f.expand_pullback(m)) is not None:
             return complete_indices(PullBack(f, m), local)
         case _ if field_terminal(f) or isinstance(f, PushForward):
             return PullBack(f, m)

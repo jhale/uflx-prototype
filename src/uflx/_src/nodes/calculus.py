@@ -14,6 +14,7 @@ from ..typing import Argument, NumericalScalarType
 from .arguments import argument_leaves, map_argument
 from .caching import cached
 from .expressions import AbstractExpression, BindingExpression
+from .meshes import SideMap
 from .scalar_types import ScalarType, numerical_type
 
 if TYPE_CHECKING:
@@ -21,6 +22,8 @@ if TYPE_CHECKING:
     from .domains import AbstractDomain
     from .forms import Function
     from .indices import AbstractExtent, Index
+    from .maps import DomainMap
+    from .meshes import CellMap
     from .topology import AbstractTopology
 
 
@@ -93,6 +96,11 @@ class Coordinate(AbstractExpression):
     value_fields = index_fields = labels = binding_fields = scope = commuting = ()
 
     _domain: AbstractDomain
+
+    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
+        if isinstance(mapping, SideMap):
+            return None
+        return mapping.parameterisation
 
     @property
     def domain(self) -> AbstractDomain:

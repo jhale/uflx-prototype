@@ -10,10 +10,7 @@ from typing import final
 import numpy as np
 
 from uflx.geometry import domain_map, pull_back, push_forward, transformation_law
-from uflx.nodes import (
-    AbstractExpression,
-    CellMap,
-)
+from uflx.nodes import AbstractExpression, CellMap, DomainMap, SideMap
 from uflx.tensors import component_tensor, index, index_sum
 from uflx.typing import MappedFunctionSpace
 from uflx_extensions.literals import table
@@ -70,15 +67,17 @@ class Interpolate(AbstractExpression):
         if any(element.interpolation_nderivs for element in reference.elements):
             raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
-    def _pull_back_on_cell(self, cell: CellMap, /) -> AbstractExpression:
-        physical_cell = self.space.domain[cell.cell_slot]
-        space = self.space.reference_space[cell.cell_slot]
+    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
+        if not isinstance(mapping, CellMap):
+            return None
+        physical_cell = self.space.domain[mapping.cell_slot]
+        space = self.space.reference_space[mapping.cell_slot]
         source = self.expression
         if source.domain == self.space.domain.ambient_domain:
-            mapping = domain_map(
+            ambient_map = domain_map(
                 physical_cell.reference_cell, physical_cell.parameterisation, source.domain
             )
-            source = pull_back(source, mapping)
+            source = pull_back(source, ambient_map)
         else:
             source = pull_back(source, physical_cell)
         return _interpolate_cell(source, space, physical_cell)
