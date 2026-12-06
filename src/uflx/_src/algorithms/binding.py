@@ -7,12 +7,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Generator
 from typing import NamedTuple
 
 from ..nodes import AbstractExpression, Base, Function, Index
 from ..nodes.base import construction_equal, construction_field
 from ..nodes.structure import construction_nodes, operands
 from ..typing.nodes import Bindings, Construction, Names
+from .traversal import resolve
 
 
 class _Comparison(NamedTuple):
@@ -71,41 +73,33 @@ def alpha_equivalent(left: Base, right: Base) -> bool:
     dependency_cache: dict[Base, frozenset[Function | Index]] = {}
     signatures: dict[Base, tuple[Construction, ...]] = {}
 
-    def dependencies(value: Construction) -> frozenset[Function | Index]:
-        return frozenset[Function | Index]().union(
-            *(dependency_cache[node] for node in construction_nodes(value))
-        )
+    def dependencies(value: Construction) -> Generator[Base, None, set[Function | Index]]:
+        result: set[Function | Index] = set()
+        for child in construction_nodes(value):
+            yield child
+            result.update(dependency_cache[child])
+        return result
 
-    def node_dependencies(root: Base) -> frozenset[Function | Index]:
-        # Postorder traversal: compute each node only after its dependencies.
-        if root in dependency_cache:
-            return dependency_cache[root]
-        stack = [(root, False)]
-        while len(stack) > 0:
-            node, ready = stack.pop()
-            if node in dependency_cache:
+    def node_dependencies(node: Base) -> Generator[Base, None, frozenset[Function | Index]]:
+        signature = binding_signature(node)
+        signatures[node] = signature
+        result = yield from dependencies(signature)
+        if isinstance(node, Function | Index):
+            result.add(node)
+
+        names = node.bound()
+        for field in node.argument_names:
+            if field in node.labels:
                 continue
-            fields = tuple(field for field in node.argument_names if field not in node.labels)
-            if not ready:
-                signature = signatures.setdefault(node, binding_signature(node))
-                stack.append((node, True))
-                children = list(construction_nodes(signature))
-                for field in fields:
-                    children.extend(construction_nodes(construction_field(node, field)))
-                stack.extend((child, False) for child in children if child not in dependency_cache)
-                continue
-            names = node.bound()
-            result = set(dependencies(signatures[node]))
-            if isinstance(node, Function | Index):
-                result.add(node)
-            for field in fields:
-                child = dependencies(construction_field(node, field))
-                result.update(child.difference(names) if field in node.scope else child)
-            dependency_cache[node] = frozenset(result)
-        return dependency_cache[root]
+            field_names = yield from dependencies(construction_field(node, field))
+            if field in node.scope:
+                field_names.difference_update(names)
+            result.update(field_names)
+
+        return frozenset(result)
 
     def project(node: Base, bindings: Bindings) -> Bindings:
-        relevant = node_dependencies(node)
+        relevant = resolve(node, node_dependencies, dependency_cache)
         return tuple(pair for pair in bindings if pair[0] in relevant)
 
     pending = [_Comparison(left, right, (), ())]
