@@ -86,10 +86,13 @@ def test_zero_dimensional_coordinate_gradient_has_empty_shape():
     assert trace(out)().shape == (0, 0)
 
 
-def test_real_argument_has_the_same_complex_branch_before_and_after_lowering():
+@pytest.mark.parametrize("conjugated", [False, True], ids=["identity", "conjugated-identity"])
+def test_real_argument_has_the_same_complex_branch_before_and_after_lowering(conjugated):
     z = function(space("complex", None), "z")
     r = function(space("real", None, scalar_type="real"), "r")
     identity = form(z, (z,))
+    if conjugated:
+        identity = conjugate(identity)
     root = square_root(apply(identity, (r,)))
     for expression in (root, lower(root)):
         kernel = trace(expression, r)

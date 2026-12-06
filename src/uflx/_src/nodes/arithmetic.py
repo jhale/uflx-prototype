@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, Literal, final
 from typing_extensions import override
 
 from ..typing import Argument, NumericalScalarType
-from .arguments import map_argument
 from .caching import cached
 from .expressions import AbstractExpression
 from .literals import Complex, Float, Integer, Zero
@@ -24,6 +23,7 @@ if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces, Transform
     from .domains import AbstractDomain
     from .indices import AbstractExtent, Index
+    from .spaces import AbstractFunctionSpace
     from .topology import AbstractTopology
 
 
@@ -267,10 +267,23 @@ class Conjugate(AbstractExpression):
     operand: AbstractExpression
 
     def expand_application(self, arguments: tuple[Argument[AbstractExpression], ...]) -> Conjugate:
+        from ..algorithms.rewriting import promote
         from ..forms import apply
 
-        conjugated = tuple(map_argument(Conjugate, slot) for slot in arguments)
-        return Conjugate(apply(self.operand, conjugated))
+        def conjugate_argument(
+            space: Argument[AbstractFunctionSpace], value: Argument[AbstractExpression]
+        ) -> Argument[AbstractExpression]:
+            if isinstance(space, tuple) and isinstance(value, tuple):
+                return tuple(conjugate_argument(s, v) for s, v in zip(space, value, strict=True))
+            if isinstance(space, tuple) or isinstance(value, tuple):
+                raise ValueError("argument grouping differs: tuple structure does not match")
+            return Conjugate(promote(space, value))
+
+        arguments = tuple(
+            conjugate_argument(space, value)
+            for space, value in zip(self.argument_spaces, arguments, strict=True)
+        )
+        return Conjugate(apply(self.operand, arguments))
 
     @property
     @cached
