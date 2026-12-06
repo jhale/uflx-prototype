@@ -3,9 +3,19 @@
 from functools import cache, reduce
 from operator import mul
 
+from uflx._src.algorithms.traversal import preorder
 from uflx.algorithms import bottom_up, complete_indices, derived_index, substitute_values
 from uflx.arithmetic import num
-from uflx.nodes import ComponentTensor, Division, Index, Indexed, IndexSum, Inverse, Product
+from uflx.nodes import (
+    ComponentTensor,
+    Division,
+    Index,
+    Indexed,
+    IndexSum,
+    Inverse,
+    Product,
+    PullBack,
+)
 from uflx.tensors import identity, index_sum
 
 
@@ -32,7 +42,23 @@ def _contract_entries(a, b, axis, jacobians):
     return dimension, left, right
 
 
+def _binds_map_index(expr):
+    # Opening binders and merging sum axes use value substitution, which leaves
+    # stored maps untouched. Keep the contraction if those index names overlap.
+    bound = set()
+    mapped = set()
+    for node in preorder(expr):
+        if isinstance(node, (ComponentTensor, IndexSum)):
+            bound.update(node.indices)
+        elif isinstance(node, PullBack):
+            mapped.update(i for i, _ in node.map.free_indices)
+    return not bound.isdisjoint(mapped)
+
+
 def _cancel_sum(node, jacobians, geometry):
+    if _binds_map_index(node):
+        return node
+
     # Open only the multiplicative part of this contraction. Keep the original
     # graph unless a pair cancels. Fresh indices keep independent sums disjoint.
     axes = list(node.indices)
