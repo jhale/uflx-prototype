@@ -15,7 +15,7 @@ import pytest
 
 from uflx.arithmetic import conditional, conjugate, less_than, num
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import apply, conjugate_space, dual_space, form, function
+from uflx.forms import apply, conjugate_space, dual_space, form, function, rebind
 from uflx.forms import partial as partial_form
 from uflx.geometry import pull_back
 from uflx.passes import lower
@@ -56,6 +56,23 @@ def test_shared_form_uses_distinct_factor_arguments():
     linear = form(u[0] + u[1], (u,))
     kernel = trace(linear * linear)
     assert jax.jit(kernel)(jnp.array([1.0, 2.0]), jnp.array([3.0, 4.0])) == 21.0
+
+
+def test_symbolic_coefficient_uses_caller_bindings():
+    V = field_space("scalar", None, scalar_type="real")
+    u, v, w = (function(V, name) for name in "uvw")
+    f = form(u * w, (u,))
+    two = num(2)
+    applied = apply(f, (two,))
+    for expr in (
+        applied,
+        apply(rebind(f, {u: v}), (two,)),
+        partial_form(f, {u: two}),
+        lower(applied),
+    ):
+        kernel = trace(expr, w, u)
+        assert kernel(u, 5.0) == 10.0
+        assert jax.jit(kernel, static_argnums=0)(u, 5.0) == 10.0
 
 
 def test_jit_value_and_gradient_of_integrated_spatial_derivative():

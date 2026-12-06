@@ -116,7 +116,7 @@ def needs_eager_samples(node, bindings):
 
 def evaluate(node, bindings, site, arguments=()):
     """Evaluate a UFLx expression under lexical bindings at a local sample."""
-    return _run(_evaluate(node, bindings, site, arguments, {}))
+    return _run(_evaluate(node, bindings, site, arguments, {}, inputs=bindings))
 
 
 def _run(frame):
@@ -137,7 +137,7 @@ def _run(frame):
             result = None
 
 
-def _evaluate(node, bindings, site, arguments, memo):
+def _evaluate(node, bindings, site, arguments, memo, *, inputs):
     if (
         site.tabulations
         and node.value_fields
@@ -151,18 +151,22 @@ def _evaluate(node, bindings, site, arguments, memo):
 
     def scoped_request(expr, slots=(), *, at=site, bind=None):
         local = bindings if bind is None else bindings | bind
-        return _evaluate(expr, local, at, slots, {})
+        return _evaluate(expr, local, at, slots, {}, inputs=inputs)
 
     def scoped_value(expr, slots=(), *, at=site, bind=None):
         # JAX callbacks must finish their own requests inside the current trace.
         return _run(scoped_request(expr, slots, at=at, bind=bind))
+
+    def read_input(expr, slots=()):
+        # A caller-supplied expression uses the current sample and the caller's names.
+        return evaluate(expr, inputs, site, slots)
 
     def value(expr, slots=()):
         # Form slots can contain arrays or callables. Reuse only the same tuple.
         if slots is not arguments:
             return (yield scoped_request(expr, slots))
         if expr not in memo:
-            memo[expr] = yield _evaluate(expr, bindings, site, arguments, memo)
+            memo[expr] = yield _evaluate(expr, bindings, site, arguments, memo, inputs=inputs)
         return memo[expr]
 
     def field(expr):
@@ -347,18 +351,21 @@ def _evaluate(node, bindings, site, arguments, memo):
                 if contracted is not None:
                     return contracted
             return tensors.bind_indices(
-                node, bindings, arguments, lambda x, local, slots: evaluate(x, local, site, slots)
+                node,
+                bindings,
+                arguments,
+                lambda x, local, slots: _run(_evaluate(x, local, site, slots, {}, inputs=inputs)),
             )
         case ReferenceValue(Function() as f, V) if f.mapped_space == V:
             data = lookup(bindings, f, f"coefficients:{f.label}")
             if isinstance(data, BoundExpression):
                 return data.read(site, arguments)
             reference = basix_space(V.reference_space) or V.reference_space
-            return fields.field_value(f, reference, bindings, site, scoped_value)
+            return fields.field_value(f, reference, bindings, site, read_input)
         case Function(mapped_space=V) if V is not None:
             return (yield from value(PushForward(ReferenceValue(node, V), V.domain, V.law)))
         case Function():
-            return forms.function_value(node, bindings, site, arguments, scoped_value)
+            return forms.function_value(node, bindings, site, arguments, read_input)
         case Form(body, declarations):
             n = len(body.argument_spaces)
             return (

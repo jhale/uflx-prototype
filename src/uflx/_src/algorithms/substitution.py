@@ -199,7 +199,36 @@ def substitute(
         return frozenset(found)
 
     done: dict[_Request, Construction] = {}
-    introduced: dict[_Request, set[Function]] = {}
+    # Keep the original identity as well as the rebuilt one. A declaration's
+    # own occurrences may acquire its new space without becoming free data.
+    introduced: dict[_Request, set[tuple[Function, Function]]] = {}
+
+    def function_renames(
+        node: Base, keys: frozenset[Base], scoped: Renames, avoid: tuple[Construction, ...]
+    ) -> Generator[_Request, None, Renames]:
+        names = tuple(name for name in node.bound() if isinstance(name, Function))
+        if names == ():
+            return scoped
+
+        body = tuple(operands(node, scoped_body_fields(node)))
+        occupied: set[Function] = set()
+        for child in body:
+            yield child, keys, scoped
+            occupied.update(
+                new for old, new in introduced.get((child, keys, scoped), ()) if old not in names
+            )
+
+        extra = []
+        for name in names:
+            yield name, keys, scoped
+            target = done[name, keys, scoped]
+            assert isinstance(target, Function)
+            # Check both directions: free data can become the declaration, or
+            # the declaration can become an existing free or supplied function.
+            if target in occupied or (target is not name and occurs(target, (*body, *avoid))):
+                extra.append((name, _rename(node, name, (target, *avoid))))
+            occupied.add(target)
+        return scoped + tuple(extra)
 
     def scope_renames(
         node: Base, keys: frozenset[Base], renames: Renames
@@ -222,7 +251,7 @@ def substitute(
         )
         scoped = inherited + _fresh_names(node, replacements_in_scope)
         if binder is None:
-            return scoped
+            return (yield from function_renames(node, keys, scoped, replacements_in_scope))
 
         # A rebuilt index label can coincide with a free index, an inserted
         # value's index, or another declaration. Resolve names before rebuilding
@@ -264,8 +293,8 @@ def substitute(
 
         renamed = dict(renames).get(node)
         changes: dict[str, Construction] = {}
-        free: set[Function] = set()
-        scoped: set[Function] = set()
+        free: set[tuple[Function, Function]] = set()
+        scoped: set[tuple[Function, Function]] = set()
         for field in node.argument_names:
             if field in node.labels:
                 if renamed is not None:
@@ -305,11 +334,15 @@ def substitute(
         if isinstance(node, Zero):
             changes["free_indices"] = _zero_free_indices(changes["free_indices"])
         result = rebuild(node, **changes)
-        if result is not node and isinstance(result, Function) and result in retained:
-            free.add(result)
+        if isinstance(node, Function) and isinstance(result, Function) and result is not node:
+            free.add((node, result))
         if len(scoped) > 0:
             assert isinstance(result, Base)
-            free.update(name for name in scoped if not bound_in(name, result))
+            free.update(
+                (old, new)
+                for old, new in scoped
+                if old not in node.bound() and not bound_in(new, result)
+            )
         if len(free) > 0:
             introduced[request] = free
         return result
@@ -318,7 +351,7 @@ def substitute(
     # as supplied values when freshening inner binders.
     root = (node, frozenset(replacements).union(retained), ())
     result = resolve(root, visit, done)
-    if root in introduced:
+    if any(new in retained for _, new in introduced.get(root, ())):
         raise ValueError("partial would capture a retained argument; rebind it explicitly first")
     return result
 

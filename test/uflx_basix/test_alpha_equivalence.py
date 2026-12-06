@@ -70,6 +70,23 @@ def test_partial_allows_a_rebuilt_name_bound_by_an_inner_form():
     assert expand_applications(apply(staged, (value,))) is integral(value, D) * integral(value, D)
 
 
+@pytest.mark.parametrize("bind_on_x", [False, True])
+def test_partial_preserves_alpha_equivalence_when_coefficient_spaces_coincide(bind_on_x):
+    x, y, cx = geometry()
+    D = create_mesh(y, EuclideanSpace(1))
+    cy = function(space("alpha-physical", D, scalar_type="real"), "c")
+    slot = cx if bind_on_x else cy
+    inner = form(integral(cx, cx.domain) * integral(cy, D), (slot,))
+    renamed = rebind(inner, {slot: function(slot.space, "fresh")})
+    two = num(2)
+    outer = form(apply(inner, (two,)) - apply(renamed, (two,)), (x,))
+
+    coefficient, supplied = integral(cy, D), integral(two, D)
+    term = supplied * coefficient if bind_on_x else coefficient * supplied
+    assert expand_applications(apply(outer, (y,))) is term - term
+    assert expand_applications(partial(outer, {x: y})) is term - term
+
+
 @pytest.mark.parametrize("used", [False, True])
 def test_inner_parameter_space_must_be_independent_of_outer_binding(used):
     x, _, c = geometry()
