@@ -57,7 +57,7 @@ from uflx_extensions.external_operators import ExternalOperator
 from uflx_extensions.precision import Convert
 from uflx_extensions.quadrature import keeps_quadrature_point
 
-from .._basix import is_basix_basis
+from .._basix import basix_space, is_basix_basis
 from . import forms, pullbacks, tensors
 from .context import BoundExpression, lookup
 from .external import evaluate_external
@@ -312,7 +312,8 @@ def _evaluate(node, bindings, site, arguments, memo):
             data = lookup(bindings, f, f"coefficients:{f.label}")
             if isinstance(data, BoundExpression):
                 return data.read(site, arguments)
-            return fields.field_value(f, V.reference_space, bindings, site, scoped_value)
+            reference = basix_space(V.reference_space) or V.reference_space
+            return fields.field_value(f, reference, bindings, site, scoped_value)
         case Function(mapped_space=V) if V is not None:
             return value(PushForward(ReferenceValue(node, V), V.domain, V.law))
         case Function():

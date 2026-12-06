@@ -14,6 +14,7 @@ from uflx.arithmetic import conjugate
 from uflx.calculus import coordinate, directional_derivative, integral
 from uflx.forms import apply, conjugate_space, form, function
 from uflx.geometry import create_mesh, euclidean_space, pull_back, push_forward
+from uflx.nodes import MappedSpace
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
@@ -64,7 +65,8 @@ def test_substituting_a_physical_expression_after_cell_lowering():
 
 
 @pytest.mark.parametrize("family", [basix.ElementFamily.P, basix.ElementFamily.RT])
-def test_field_in_conjugate_mapped_space_uses_physical_mapping(family):
+@pytest.mark.parametrize("conjugate_reference", [False, True], ids=["map-first", "conjugate-first"])
+def test_field_in_conjugate_mapped_space_uses_physical_mapping(family, conjugate_reference):
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
@@ -73,9 +75,14 @@ def test_field_in_conjugate_mapped_space_uses_physical_mapping(family):
     element = basix.create_element(family, K.cell_type, 1)
     V = function_space(mesh, element, scalar_type="complex")
     u = function(V, "u")
-    w = function(conjugate_space(V), "w")
+    W = (
+        MappedSpace(conjugate_space(V.reference_space), mesh, V.law)
+        if conjugate_reference
+        else conjugate_space(V)
+    )
+    w = function(W, "w")
     vertices = np.array([[0.0, 0.0], [2.0, 0.0], [0.0, 3.0]])
-    point = np.array([0.2, 0.3])
+    point = np.array([0.2, 0.4])
     dofs = np.array([1 + 2j, -2 + 1j, 3 - 4j])
 
     sample = lower(pull_back(w, mesh[0]))

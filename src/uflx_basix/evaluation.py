@@ -25,14 +25,13 @@ from uflx.arithmetic import real_part
 from uflx.geometry import pull_back
 from uflx.nodes import AbstractExpression, Form, Index, Integral, ScalarType
 from uflx.tensors import component_tensor, indexed, tensor
-from uflx.typing import MappedFunctionSpace
 from uflx_extensions.literals import as_real_array
 from uflx_extensions.quadrature import _point_map
 from uflx_extensions.runtime_arrays import runtime_array
 
 from .basis import derivative_rows
 from .cells import BasixCell
-from .spaces import BasixSpace
+from .spaces import BasixSpace, as_basix_space
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,13 +137,11 @@ def _argument_dof_layout(arguments, axes):
         width = 0
         for member in argument_leaves(entry):
             f = member.operand if isinstance(member, nodes.Conjugate) else member
-            space = f.space.space if isinstance(f.space, nodes.ConjugateSpace) else f.space
-
-            if isinstance(space, MappedFunctionSpace):
-                f = nodes.ReferenceValue(f, space)
-                space = space.reference_space
-            if not isinstance(space, BasixSpace):
+            space = as_basix_space(f.space)
+            if space is None:
                 raise TypeError("evaluate_integrand requires Basix form arguments")
+            if f.mapped_space is not None:
+                f = nodes.ReferenceValue(f, f.mapped_space)
 
             fields[f] = _ArgumentLayout(space, axis, width)
             width += space.num_dofs

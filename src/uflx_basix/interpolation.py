@@ -17,7 +17,7 @@ from uflx_extensions.literals import table
 from uflx_extensions.quadrature import evaluate_at_points
 
 from .basis import BasixBasis
-from .spaces import BasixSpace
+from .spaces import BasixSpace, as_basix_space
 
 
 @final
@@ -51,10 +51,15 @@ class Interpolate(AbstractExpression):
     def scalar_type(self):
         return self.space.reference_space.scalar_type
 
-    def _validate(self):
-        reference = self.space.reference_space
-        if not isinstance(reference, BasixSpace) or self.space.law != reference.law:
+    @property
+    def _basix_reference_space(self) -> BasixSpace:
+        reference = as_basix_space(self.space.reference_space)
+        if reference is None or self.space.law != reference.law:
             raise ValueError("physical interpolation requires the Basix element mapping law")
+        return reference
+
+    def _validate(self):
+        reference = self._basix_reference_space
         if self.expression.argument_spaces:
             raise ValueError("function inputs must be empty")
         if self.expression.scalar_type != self.scalar_type:
@@ -71,7 +76,7 @@ class Interpolate(AbstractExpression):
         if not isinstance(mapping, CellMap):
             return None
         physical_cell = self.space.domain[mapping.cell_slot]
-        space = self.space.reference_space[mapping.cell_slot]
+        space = self._basix_reference_space[mapping.cell_slot]
         source = self.expression
         if source.domain == self.space.domain.ambient_domain:
             ambient_map = domain_map(

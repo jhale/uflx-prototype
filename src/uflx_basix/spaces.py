@@ -41,7 +41,7 @@ def as_basix_space(space: AbstractFunctionSpace) -> BasixSpace | None:
     if isinstance(space, ConjugateSpace):
         space = space.space
     if isinstance(space, MappedFunctionSpace):
-        space = space.reference_space
+        return as_basix_space(space.reference_space)
     return space if isinstance(space, BasixSpace) else None
 
 
