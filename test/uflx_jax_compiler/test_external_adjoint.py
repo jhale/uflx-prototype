@@ -15,9 +15,10 @@ import numpy as np
 import pytest
 
 from uflx.arithmetic import num
-from uflx.calculus import integral, linearize
+from uflx.calculus import coordinate, integral, linearize
 from uflx.forms import apply, form, function
 from uflx.forms import partial as partial_form
+from uflx.geometry import domain_map, euclidean_space, pull_back
 from uflx.nodes import AbstractExpression, ScalarType
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
@@ -258,6 +259,48 @@ def test_scalar_objective_seed_is_held_fixed():
     evaluate = trace(gradient, square.vjp_operator(), u)
     # At u=3 in direction 2: seed * (2*u) * 2.
     assert evaluate(lambda x, bar: (2 * x * bar,), 3.0, 2.0) == 36.0
+
+
+@pytest.mark.parametrize("as_residual", [False, True])
+def test_external_vjp_includes_variation_of_the_sampling_map(as_residual):
+    V = real_scalar_space()
+    u, v = (function(V, name) for name in ("u", "v"))
+    line = euclidean_space(1)
+    X = coordinate(line)
+    mapped = pull_back(X[0], domain_map(line, u * X, line))
+    identity = operation("test.moving_sample_identity", 1, vector_type)
+    objective = external_operator(identity, (u,)) * mapped
+    expression = form(objective * v, (v,)) if as_residual else objective
+
+    # F(u, t) = u² t. Evaluate at p = u + 1 and hold the seed u fixed.
+    point = u + num(1)
+    seed = u
+    adjoint = vjp(expression, u, point, seed)
+    tangent = jvp(expression, u, point, num(1))
+    seeded = apply(tangent, (seed,)) if as_residual else seed * tangent
+    site = np.array([0.5])
+    expected = 2 * 3.0 * site[0] * 2.0
+    forward = trace(seeded, identity, identity.jvp_operator(), u, line)
+    assert forward(lambda x: x, lambda x, h: h, 2.0, site) == expected
+    reverse = trace(adjoint, identity, identity.vjp_operator(), u, line)
+    assert reverse(lambda x: x, lambda x, z: (z,), 2.0, site, 1.0) == expected
+
+
+def test_external_operand_varying_only_through_its_map_uses_reverse_rule():
+    line = euclidean_space(1)
+    X = coordinate(line)
+    u = function(real_scalar_space(), "u")
+    mapping = domain_map(line, u * X, line)
+    square = operation("test.square_of_moving_sample", 1, vector_type)
+    objective = external_operator(square, (pull_back(X[0], mapping),))
+    adjoint = vjp(objective, u, num(3), num(1))
+
+    def square_vjp(field, seed):
+        return (lambda t: 2 * field(t) * seed,)
+
+    # D[(u*t)²] at u=3, t=0.5 in direction 1, using only the external VJP.
+    kernel = trace(adjoint, square.vjp_operator(), line)
+    assert kernel(square_vjp, np.array([0.5]), 1.0) == 1.5
 
 
 def test_one_pullback_serves_scalar_and_vector_operands():

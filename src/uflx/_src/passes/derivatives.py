@@ -9,7 +9,8 @@ from __future__ import annotations
 from functools import cache
 from typing import TYPE_CHECKING
 
-from ..algorithms.occurrence import occurs_in_metadata, occurs_in_values
+from ..algorithms.derivative_geometry import prepare_derivative_body
+from ..algorithms.occurrence import occurs_in_values
 from ..algorithms.rewriting import complete_indices, promote, rewrite, zero_like
 from ..algorithms.substitution import substitute_values
 from ..algorithms.traversal import everywhere, memoized
@@ -33,21 +34,7 @@ def apply_derivatives(f: AbstractExpression) -> AbstractExpression:
     def rule(node: AbstractExpression) -> AbstractExpression:
         match node:
             case DirectionalDerivative(g, x, a, h):
-                variables = argument_leaves(x)
-                if any(occurs_in_metadata(variable, g) for variable in variables):
-                    # The bottom-up rewrite has resolved inner derivatives.
-                    # Expose only this body's geometry before selecting a
-                    # constant or chain rule; point and direction stay outside.
-                    from .integrals import expand_integrals
-                    from .spatial import lower_spatial
-
-                    g = lower_spatial(expand_integrals(expand_applications(g)), apply_derivatives)
-                    if any(occurs_in_metadata(variable, g) for variable in variables):
-                        raise ValueError(
-                            "differentiation has unresolved geometry or space dependence; "
-                            "an explicit reference representation or derivative rule is required"
-                        )
-                return differentiate(g, x, a, h)
+                return differentiate(prepare_derivative_body(g, x), x, a, h)
             case _:
                 return node
 

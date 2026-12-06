@@ -23,6 +23,7 @@ from uflx.algorithms import (
     freshen,
     occurs,
     occurs_in_values,
+    prepare_derivative_body,
     substitute_values,
 )
 from uflx.arithmetic import num
@@ -423,7 +424,7 @@ def _pullback(
                 terms.append(reverse(value, weight))
         return reduce(add, terms)
 
-    return reverse(expression, seed)
+    return reverse(prepare_derivative_body(expression, variable), seed)
 
 
 def vjp(

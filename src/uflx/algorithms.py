@@ -6,6 +6,7 @@
 """Traverse, compare and rewrite UFLx expression graphs."""
 
 from ._src.algorithms.alpha_equivalence import alpha_equivalent
+from ._src.algorithms.derivative_geometry import prepare_derivative_body
 from ._src.algorithms.names import derived_index, derived_indices
 from ._src.algorithms.occurrence import occurs, occurs_in_values
 from ._src.algorithms.rewriting import complete_family, complete_indices, promote
@@ -34,6 +35,7 @@ __all__ = [
     "occurs",
     "occurs_in_values",
     "operands",
+    "prepare_derivative_body",
     "promote",
     "replace",
     "substitute_values",
