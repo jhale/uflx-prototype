@@ -78,6 +78,18 @@ def _complex_power_jvp(primals, tangents):
     return _complex_power(*primals), tangent
 
 
+def _complex_sqrt(z):
+    # G.6.5.2: evaluate above the real axis and reflect by conjugation, even for -0i.
+    lower_half = jnp.signbit(z.imag)
+    root = jnp.sqrt(jnp.where(lower_half, jnp.conj(z), z))
+    # An infinite component can determine part of the root even when the other is NaN.
+    infinite_imag = jnp.isinf(z.imag)
+    real = jnp.where(infinite_imag | jnp.isposinf(z.real), jnp.inf, root.real)
+    imag = jnp.where(infinite_imag | jnp.isneginf(z.real), jnp.inf, root.imag)
+    root = jax.lax.complex(real, imag)
+    return jnp.where(lower_half, jnp.conj(root), root)
+
+
 def needs_eager_samples(node, bindings):
     """A mapped predicate would trace both branches, including an unused binding."""
     pending = [node]
@@ -270,12 +282,7 @@ def _evaluate(node, bindings, site, arguments, memo):
                 case Logarithm():
                     return jnp.log(base)
                 case SquareRoot() if node.scalar_type == "complex":
-                    # The UFLx spec follows C Annex G on the cut. JAX can return
-                    # the upper-side root for either sign of the imaginary zero.
-                    imag = base.imag
-                    below_cut = (base.real < 0) & (imag == 0) & jnp.signbit(imag)
-                    root = jnp.sqrt(jnp.where(below_cut, jnp.conj(base), base))
-                    return jnp.where(below_cut, jnp.conj(root), root)
+                    return _complex_sqrt(base)
                 case SquareRoot():
                     return jnp.sqrt(base)
         case Determinant(a) | Inverse(a):

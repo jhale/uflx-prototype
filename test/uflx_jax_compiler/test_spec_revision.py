@@ -72,6 +72,29 @@ def test_principal_complex_branch(operator, reference):
     np.testing.assert_allclose(tangent, 0.25j)
 
 
+@pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
+def test_complex_square_root_annex_g(dtype):
+    z = function(space("complex", None), "z")
+    kernel = jax.vmap(trace(square_root(z), z))
+    components = [-np.inf, -4.0, -0.0, 0.0, 4.0, np.inf, np.nan]
+    points = np.array([complex(x, y) for x in components for y in components], dtype=dtype)
+    with np.errstate(invalid="ignore"):
+        expected = np.sqrt(points)
+    for evaluate in (kernel, jax.jit(kernel)):
+        result = np.asarray(evaluate(points))
+        assert result.dtype == dtype
+        # G.6.5.2 leaves the sign of the infinite imaginary result unspecified here.
+        unsigned = np.isneginf(points.real) & np.isnan(points.imag)
+        assert np.isinf(result.imag[unsigned]).all()
+        for actual, reference in (
+            (result.real, expected.real),
+            (result.imag[~unsigned], expected.imag[~unsigned]),
+        ):
+            np.testing.assert_allclose(actual, reference, rtol=2e-7)
+            zeros = reference == 0
+            np.testing.assert_array_equal(np.signbit(actual[zeros]), np.signbit(reference[zeros]))
+
+
 def test_derivative_substitutes_the_point_but_leaves_the_direction_alone():
     V = space("R", None, scalar_type=ScalarType.real)
     u = function(V, "u")
