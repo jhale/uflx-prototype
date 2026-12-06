@@ -9,22 +9,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..arithmetic import multiply, total
+from ..arithmetic import multiply
 from ..geometry import density
 from ..meshes import cell_map
-from ..nodes import DomainMap, Integral, Mesh, PullBack
+from ..nodes import DomainMap, Integral, PullBack
 
 if TYPE_CHECKING:
     from ..nodes.expressions import AbstractExpression
-
-
-def mesh_integral(e: AbstractExpression) -> AbstractExpression:
-    # Expand a mesh integral into reference-cell integrals over fixed local slots.
-    match e:
-        case Integral(f, Mesh() as d):
-            return total(reference_integral(f, d, j) for j in range(len(d.topology.cell_types)))
-        case _:
-            return e
+    from ..nodes.meshes import Mesh
 
 
 def reference_integral(f: AbstractExpression, D: Mesh, cell_slot: int) -> Integral:

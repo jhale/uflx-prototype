@@ -10,19 +10,26 @@ from typing import TYPE_CHECKING
 
 from ..algorithms.rewriting import rewrite
 from ..algorithms.traversal import everywhere
-from ..nodes import (
-    Integral,
-    Mesh,
-)
-from ..rules.integration import mesh_integral
+from ..arithmetic import total
+from ..nodes import Integral, Mesh
+from ..rules.integration import reference_integral
 
 if TYPE_CHECKING:
     from ..nodes.expressions import AbstractExpression
 
 
+def _rule(node: AbstractExpression) -> AbstractExpression:
+    match node:
+        case Integral(integrand, Mesh() as mesh):
+            slots = range(len(mesh.topology.cell_types))
+            return total(reference_integral(integrand, mesh, slot) for slot in slots)
+        case _:
+            return node
+
+
 def expand_integrals(f: AbstractExpression) -> AbstractExpression:
-    # Inner integrals first; integrand indices remain free.
-    return rewrite(f, mesh_integral)
+    """Expand inner mesh integrals first, preserving free integrand indices."""
+    return rewrite(f, _rule)
 
 
 def integrals_expanded(e: AbstractExpression) -> bool:

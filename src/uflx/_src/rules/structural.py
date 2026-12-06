@@ -62,7 +62,7 @@ def application_retained(f: AbstractExpression) -> bool:
     return isinstance(f, Function | Gradient | PullBack) or field_terminal(f)
 
 
-def retain_gradient(
+def gradient_from_partials(
     f: AbstractExpression,
     P: AbstractDomain,
     partial: Callable[[AbstractExpression, AbstractDomain, Index], AbstractExpression],
