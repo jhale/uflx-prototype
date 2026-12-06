@@ -9,10 +9,12 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from uflx._src.rules.structural import expand_application
 from uflx.algorithms import expression_operands, memoized
 from uflx.nodes import (
     AbstractExpression,
     AbstractExtent,
+    Apply,
     ComponentTensor,
     Conditional,
     Division,
@@ -49,6 +51,10 @@ def dtype(node):
             return declared
         if isinstance(expr, Integer):
             return int
+        if isinstance(expr, Apply):
+            # Use the operands that contribute to the output, including slot substitutions.
+            expanded = expand_application(expr)
+            return walk(expr.form if expanded is expr else expanded)
         category = {"boolean": bool, "complex": complex, "real": float}[expr.scalar_type]
         operands = (
             (expr.true_value, expr.false_value)

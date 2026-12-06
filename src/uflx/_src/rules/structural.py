@@ -12,8 +12,9 @@ from typing import TypeVar
 
 from ..algorithms.substitution import freshen
 from ..algorithms.traversal import map_values
-from ..nodes import AbstractExpression
-from ..typing.nodes import Construction
+from ..forms import apply
+from ..nodes import AbstractExpression, Apply
+from ..typing.nodes import Construction, SupportsApplication
 
 _Expression = TypeVar("_Expression", bound=AbstractExpression)
 
@@ -44,3 +45,24 @@ def application_retained(f: AbstractExpression) -> bool:
     from ..nodes.static import field_terminal
 
     return isinstance(f, Function | Gradient | PullBack) or field_terminal(f)
+
+
+def expand_application(node: AbstractExpression) -> AbstractExpression:
+    if not isinstance(node, Apply):
+        return node
+
+    f, arguments = node.form, node.arguments
+    match f:
+        case _ if application_retained(f):
+            return node
+        case SupportsApplication():
+            return f.expand_application(arguments)
+        case _ if f.commuting != ():
+            return commute(
+                f,
+                lambda operand: apply(operand, arguments),
+                arguments,
+                lambda operand: operand.argument_spaces == (),
+            )
+        case _:
+            raise TypeError(f"no application rule for {type(f).__name__}")

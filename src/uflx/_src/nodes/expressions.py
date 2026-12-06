@@ -99,10 +99,17 @@ class AbstractExpression(Base, ABC):
             SquareRoot,
             Sum,
         )
+        from .forms import Apply, Form
         from .logic import Conditional, LessThan
         from .structure import value_operands
         from .tensors import Determinant, Inverse
 
+        if isinstance(self, Apply):
+            if isinstance(self.form, Form) and any(
+                arg.dtype is not None for arg in argument_leaves(self.arguments)
+            ):
+                return self.form.expand_application(self.arguments).dtype
+            return self.form.dtype
         values = (
             (self.true_value, self.false_value)
             if isinstance(self, Conditional)

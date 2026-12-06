@@ -249,8 +249,11 @@ def _evaluate(node, bindings, site, arguments, memo):
                     return base**n
                 case Float(1.0) | Complex(Integer(1) | Float(1.0), Integer(0) | Float(0.0)):
                     return base
-                case Float(0.0):
-                    return jnp.ones_like(base)
+                case (
+                    Float(0.0) | Complex(Integer(0) | Float(0.0), Integer(0) | Float(0.0)) | Zero()
+                ):
+                    shape = jnp.broadcast_shapes(base.shape, jnp.shape(exponent))
+                    return jnp.ones_like(base, shape=shape)
                 case _ if node.scalar_type == "complex":
                     return _complex_power(base, exponent)
                 case _:

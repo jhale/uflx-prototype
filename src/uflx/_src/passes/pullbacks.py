@@ -13,8 +13,8 @@ from ..algorithms.traversal import preorder, value_rewriter
 from ..nodes import Apply, CellMap, DomainMap, Form, PullBack, SideMap
 from ..nodes.static import field_terminal
 from ..rules.pullbacks import composed, pointwise, pullback_remains
+from ..rules.structural import expand_application
 from ..typing.nodes import SupportsPullback, SupportsPullbackWithOperands
-from .applications import expand_application
 
 if TYPE_CHECKING:
     from ..nodes.expressions import AbstractExpression

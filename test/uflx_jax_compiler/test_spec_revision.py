@@ -111,6 +111,20 @@ def test_complex_power_derivative_of_a_negative_real_base():
     np.testing.assert_allclose(tangent, -1j * np.pi)
 
 
+@pytest.mark.parametrize(
+    "exponent", [Complex(Integer(0), Float(-0.0)), Zero((), (), (), ScalarType.complex)]
+)
+def test_complex_power_of_zero_has_zero_tangent_at_zero(exponent):
+    z = function(space("complex", None), "z")
+    power = z**exponent
+    expected = trace(lower(directional_derivative(power, z, z, Integer(1))), z)(0j)
+    kernel = trace(power, z)
+    for evaluate in (kernel, jax.jit(kernel)):
+        value, tangent = jax.jvp(evaluate, (0j,), (1 + 0j,))
+        assert value == 1
+        assert tangent == expected == 0
+
+
 def test_complex_power_of_one_preserves_the_base_components():
     V = space("complex", None)
     a, b = function(V, "base"), function(V, "exponent")

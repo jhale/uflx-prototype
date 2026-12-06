@@ -83,6 +83,22 @@ def test_quadrature_with_converted_operands():
     assert jax.jit(kernel)(x, rule) == np.float64(x) ** 2
 
 
+@pytest.mark.parametrize(
+    ("dtype", "weight_dtype"), [(np.complex64, np.float32), (np.complex128, np.float64)]
+)
+def test_complex_integral_with_real_weights(dtype, weight_dtype):
+    a = runtime_array("a", (), dtype=dtype)
+    f = integral(a, EuclideanSpace(1))
+    kernel = trace(f, a, f)
+    points = np.array([[0.25], [0.75]], dtype=weight_dtype)
+    weights = np.array([0.25, 0.75], dtype=weight_dtype)
+    for evaluate in (kernel, jax.jit(kernel)):
+        for n in (0, 1, 2):
+            result = evaluate(dtype(2j), (points[:n], weights[:n]))
+            assert result.dtype == dtype
+            assert result == 2j * weights[:n].sum()
+
+
 def test_invalid_destination_format():
     a = runtime_array("a", (), dtype=np.float32)
     for invalid in (np.int64, ml_dtypes.int4, np.complex128, None):

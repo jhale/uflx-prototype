@@ -110,7 +110,10 @@ def quadrature_sum(result, cell, rule, integrand, product, site, bindings, value
     """Evaluate reference samples and reduce their leading quadrature axis."""
     points, weights = rule
     points, weights = jnp.asarray(points), jnp.asarray(weights)
-    tensors.check_dtype(weights, result.dtype, result)
+    weight_dtype = result.dtype
+    if weight_dtype is not None and weight_dtype.kind == "c" and not jnp.iscomplexobj(weights):
+        weight_dtype = jnp.finfo(weight_dtype).dtype
+    tensors.check_dtype(weights, weight_dtype, result)
     if weights.ndim != 1 or points.shape != (weights.size, cell.dimension):
         raise ValueError("quadrature needs one reference point per weight", result)
     tables = quadrature_tables(result, cell, bindings, weights.size)

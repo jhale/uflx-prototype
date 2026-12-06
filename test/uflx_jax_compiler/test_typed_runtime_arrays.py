@@ -9,12 +9,38 @@ import pytest
 from uflx.arithmetic import less_than, num, real_part
 from uflx.forms import apply, form, function
 from uflx.passes import lower
-from uflx.tensors import index, index_sum, tensor
+from uflx.tensors import broadcast_to, index, index_sum, tensor
 from uflx_extensions.precision import convert_format
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space
+
+
+def test_real_linear_form_can_return_complex_values():
+    r = function(space("real", None, scalar_type="real"), "r")
+    a = runtime_array("a", (), dtype=np.float32)
+    applied = apply(form(num(1j) * r, (r,)), (a,))
+    pair = tensor((applied, applied))
+    for expr in (pair, lower(pair)):
+        kernel = trace(expr, a)
+        for evaluate in (kernel, jax.jit(kernel)):
+            result = evaluate(np.float32(2))
+            assert result.dtype == np.complex64
+            np.testing.assert_array_equal(result, [2j, 2j])
+
+
+def test_unused_product_slot_member_does_not_widen_a_form_result():
+    V = space("real", None, scalar_type="real")
+    r, s = function(V, "r"), function(V, "s")
+    a = runtime_array("a", (), dtype=np.float32)
+    b = runtime_array("b", (), dtype=np.float64)
+    projected = apply(form(r, ((r, s),)), ((a, b),))
+    assert projected.dtype == a.dtype
+    for expr in (projected, broadcast_to(projected, (0,))):
+        for representation in (expr, lower(expr)):
+            result = trace(representation, a, b)(np.float32(2), np.float64(3))
+            assert result.dtype == np.float32
 
 
 @pytest.mark.parametrize("dtype", [np.complex64, np.complex128])

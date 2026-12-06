@@ -16,8 +16,8 @@ from ..nodes.static import free_indices
 from ..rules.coordinates import chain_partial, coordinate_partial, piola_law
 from ..rules.differentiation import commute_derivative, derivative_of_node
 from ..rules.gradients import gradient_component, gradient_from_partials, gradient_remains
+from ..rules.structural import expand_application
 from ..typing.nodes import SupportsGradientExpansion
-from .applications import expand_application
 
 if TYPE_CHECKING:
     from ..nodes.domains import AbstractDomain
