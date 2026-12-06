@@ -92,6 +92,17 @@ def map_fields(
     return e if changes is None else rebuild(e, **changes)
 
 
+def map_values(
+    e: _Expression,
+    fn: Callable[[AbstractExpression], AbstractExpression],
+    names: Sequence[str] | None = None,
+) -> _Expression:
+    """Map fn over the immediate value operands, including those in tuple-valued fields."""
+    fields = e.value_fields if names is None else names
+    mapped = map_fields(e, lambda child: fn(cast("AbstractExpression", child)), fields)
+    return cast("_Expression", mapped)
+
+
 def memoized(rule: Callable[Concatenate[Callable[_P, _R], _P], _R]) -> Callable[_P, _R]:
     """Give rule a recursive visitor with a cache shared for the lifetime of the visitor."""
     memo: dict[tuple[object, ...], _R] = {}
@@ -202,14 +213,3 @@ def preorder(e: AbstractExpression) -> Iterator[AbstractExpression]:
 
 def everywhere(e: AbstractExpression, holds: Callable[[AbstractExpression], bool]) -> bool:
     return all(map(holds, preorder(e)))
-
-
-def map_values(
-    e: _Expression,
-    fn: Callable[[AbstractExpression], AbstractExpression],
-    names: Sequence[str] | None = None,
-) -> _Expression:
-    """Map fn over the immediate value operands, including those in tuple-valued fields."""
-    fields = e.value_fields if names is None else names
-    mapped = map_fields(e, lambda child: fn(cast("AbstractExpression", child)), fields)
-    return cast("_Expression", mapped)
