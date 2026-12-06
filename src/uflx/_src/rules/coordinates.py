@@ -70,12 +70,12 @@ def piola_pullback(
     operator: Divergence | Curl,
     mapping: DomainMap | CellMap | SideMap,
     expand: Callable[[AbstractExpression, AbstractDomain], AbstractExpression],
-) -> AbstractExpression | None:
+) -> AbstractExpression:
     if not is_mesh_cell(mapping) or mapping.parent != operator.domain:
-        return None
+        return PullBack(operator, mapping)
     law = piola_law(operator)
     if law is None:
-        return None
+        return PullBack(operator, mapping)
 
     field = mapped_field(operator.expression)
     assert field is not None

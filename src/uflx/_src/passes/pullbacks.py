@@ -11,18 +11,7 @@ from typing import TYPE_CHECKING
 
 from ..algorithms.rewriting import complete_indices
 from ..algorithms.traversal import preorder, value_rewriter
-from ..nodes import (
-    Apply,
-    CellMap,
-    Curl,
-    Divergence,
-    DomainMap,
-    Form,
-    PullBack,
-    PushForward,
-    ReferenceValue,
-    SideMap,
-)
+from ..nodes import Apply, CellMap, DomainMap, Form, PullBack, SideMap
 from ..nodes.static import field_terminal
 from ..rules.pullback_algebra import composed, pointwise, pullback_remains
 from ..rules.restriction import side_cell
@@ -61,9 +50,7 @@ def _rule(
             local := f.expand_pullback_with_operands(m, lambda operand: pb(operand, m))
         ) is not None:
             return local
-        case _ if field_terminal(f) or isinstance(
-            f, Divergence | Curl | PushForward | ReferenceValue
-        ):
+        case _ if field_terminal(f):
             return PullBack(f, m)
         case _ if f.is_pointwise:
             # PB06. Only these operations preserve pointwise values under pull-back.

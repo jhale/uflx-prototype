@@ -91,4 +91,4 @@ def deriv(
         out = derivative_of_node(e, d, depends_on_variable, avoid, at)
         return complete_indices(expected, out)
 
-    return complete_indices(DirectionalDerivative(f, x, a, h), memoized(differentiate)(f))
+    return memoized(differentiate)(f)
