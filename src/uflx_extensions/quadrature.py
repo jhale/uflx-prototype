@@ -7,7 +7,6 @@
 """Symbolic sampling and explicit quadrature on reference cells."""
 
 from collections.abc import Container
-from typing import cast
 
 from numpy.typing import ArrayLike
 
@@ -30,9 +29,10 @@ from .literals import as_real_array
 
 def _point_map(
     cell: AbstractDomain | AbstractTopology | None,
-    points: AbstractExpression,
+    points: AbstractExpression | ArrayLike,
     q: Index,
 ) -> nodes.DomainMap:
+    points = as_real_array(points)
     if not isinstance(cell, AbstractReferenceCell):
         raise ValueError("point evaluation needs a reference cell")
     if not isinstance(q, Index):
@@ -40,17 +40,6 @@ def _point_map(
     if len(points.value_shape) != 2 or points.value_shape[1] != cell.dimension:
         raise ValueError("expected reference points of shape (n, tdim)")
     return domain_map(euclidean_space(0), points[q], cell)
-
-
-def _sample_on_cell(
-    expression: AbstractExpression,
-    points: AbstractExpression | ArrayLike,
-    q: Index,
-    cell: AbstractDomain | AbstractTopology | None,
-) -> Integral:
-    mapping = _point_map(cell, as_real_array(points), q)
-    point_domain = cast(nodes.EuclideanSpace, mapping.parameter_domain)
-    return Integral(pull_back(expression, mapping), point_domain)
 
 
 def evaluate_at_points(
@@ -61,7 +50,8 @@ def evaluate_at_points(
     Points can be a concrete array or a real UFLx operand of shape (n, tdim).
     Free indices and the expression's value shape are preserved.
     """
-    return _sample_on_cell(expression, points, q, expression.domain)
+    mapping = _point_map(expression.domain, points, q)
+    return Integral(pull_back(expression, mapping), euclidean_space(0))
 
 
 def weighted_sum(
@@ -85,7 +75,8 @@ def apply_quadrature(
     if not isinstance(integral, Integral):
         raise TypeError("expected a single Integral")
     q = derived_index("uflx_basix.quadrature", integral)
-    samples = _sample_on_cell(integral.expression, points, q, integral.integration_domain)
+    mapping = _point_map(integral.integration_domain, points, q)
+    samples = Integral(pull_back(integral.expression, mapping), euclidean_space(0))
     return weighted_sum(samples, weights, q)
 
 

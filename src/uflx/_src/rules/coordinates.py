@@ -130,6 +130,8 @@ def transformed(
     the Jacobian to contravariant axes. It divides by the signed determinant
     (or the density on an embedded cell) raised to the weight.
     """
+    if law.variances == () and law.weight == 0:
+        return ghat
 
     def axes(role: str, count: int) -> tuple[Index, ...]:
         return tuple(

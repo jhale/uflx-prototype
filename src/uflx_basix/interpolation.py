@@ -14,7 +14,7 @@ from uflx.nodes import AbstractExpression, CellMap, DomainMap, SideMap
 from uflx.tensors import component_tensor, index, index_sum
 from uflx.typing import MappedFunctionSpace
 from uflx_extensions.literals import table
-from uflx_extensions.quadrature import _sample_on_cell
+from uflx_extensions.quadrature import evaluate_at_points
 
 from .basis import BasixBasis
 from .spaces import BasixSpace
@@ -110,7 +110,7 @@ def _interpolate_cell(f, V: BasixSpace, cell: CellMap):
 
     pairing = index_sum(weights_at_q[(a, *physical)] * f[(*blocks, *physical)], physical)
 
-    samples = _sample_on_cell(pairing, E.points, q, cell.reference_cell)
+    samples = evaluate_at_points(pairing, E.points, q)
     dofs = index_sum(samples, (q,))
 
     return component_tensor(index_sum(dofs * basis[(a, *reference)], (a,)), (*blocks, *reference))
