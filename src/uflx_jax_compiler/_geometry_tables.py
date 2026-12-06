@@ -71,8 +71,17 @@ def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
             geometry[operand] = node
             return operand
         # A point value cannot supply a spatial derivative or a value at a different point.
+        # A form can also bind the geometry field used in its body.
         if not keeps_quadrature_point(node) or isinstance(
-            node, (nodes.Gradient, nodes.Divergence, nodes.Curl, nodes.PullBack, nodes.Conditional)
+            node,
+            (
+                nodes.Form,
+                nodes.Gradient,
+                nodes.Divergence,
+                nodes.Curl,
+                nodes.PullBack,
+                nodes.Conditional,
+            ),
         ):
             return node
         yield from expression_operands(node)

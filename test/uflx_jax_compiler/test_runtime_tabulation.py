@@ -87,6 +87,26 @@ def test_mass_matrix_and_action_use_native_arrays(monkeypatch):
         compiled((points, weights), values.astype(int))
 
 
+def test_form_inside_integral_uses_the_quadrature_derivative_table():
+    topology = create_topology(basix.CellType.pyramid)
+    (pyramid,) = topology.cell_types
+    element = basix.create_element(basix.ElementFamily.P, pyramid.cell_type, 1)
+    (space,) = function_space(topology, element)
+    u = function(space, "u")
+    derivative = gradient(u, pyramid)[0]
+    points, weights = basix.make_quadrature(pyramid.cell_type, 2)
+    values = element.tabulate(1, points)
+    expected = weights @ values[basix.index(1, 0, 0), :, :, 0]
+
+    load = integral(derivative, pyramid)
+    integrated_form = integral(form(derivative, (u,)), pyramid)
+    for expression, rule in ((form(load, (u,)), load), (integrated_form, integrated_form)):
+        (table,) = basis_table_requests(expression)
+        assert (table.point_source, table.element, table.order) == (rule, element, 1)
+        kernel = jax.jit(trace(expression, rule, table))
+        np.testing.assert_allclose(kernel((points, weights), values), expected, atol=1e-14)
+
+
 def test_curved_poisson_uses_one_table_for_fields_and_geometry():
     triangle = basix.CellType.triangle
     topology_ = create_topology(triangle)

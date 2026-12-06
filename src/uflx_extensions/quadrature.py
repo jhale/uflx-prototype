@@ -83,7 +83,7 @@ def apply_quadrature(
 def keeps_quadrature_point(node: AbstractExpression) -> bool:
     return (
         node.is_pointwise
-        or isinstance(node, (nodes.Gradient, nodes.Divergence, nodes.Curl))
+        or isinstance(node, (nodes.Form, nodes.Gradient, nodes.Divergence, nodes.Curl))
         or (
             isinstance(node, nodes.PullBack)
             and isinstance(node.map, nodes.CellMap)
