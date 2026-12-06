@@ -25,22 +25,22 @@ class Dependency:
     right: Dependency | None
 
 
-def node(key: int, priority: int, left: Dependency | None, right: Dependency | None) -> Dependency:
+def _node(key: int, priority: int, left: Dependency | None, right: Dependency | None) -> Dependency:
     return Dependency(key, priority, left, right)
 
 
 def singleton(key: int) -> Dependency:
     """Return the immutable singleton for a caller-assigned name key."""
-    return node(key, digest(("dependency", key)), None, None)
+    return _node(key, digest(("dependency", key)), None, None)
 
 
-def rebuild(tree: Dependency, left: Dependency | None, right: Dependency | None) -> Dependency:
+def _rebuild(tree: Dependency, left: Dependency | None, right: Dependency | None) -> Dependency:
     if left is tree.left and right is tree.right:
         return tree
-    return node(tree.key, tree.priority, left, right)
+    return _node(tree.key, tree.priority, left, right)
 
 
-def split(tree: Dependency | None, key: int) -> tuple[Dependency | None, Dependency | None]:
+def _split(tree: Dependency | None, key: int) -> tuple[Dependency | None, Dependency | None]:
     """Return keys below and above key, dropping key itself if present."""
     if tree is None:
         return None, None
@@ -48,10 +48,10 @@ def split(tree: Dependency | None, key: int) -> tuple[Dependency | None, Depende
         return tree.left, tree.right
 
     if tree.key < key:
-        left, right = split(tree.right, key)
-        return rebuild(tree, tree.left, left), right
-    left, right = split(tree.left, key)
-    return left, rebuild(tree, right, tree.right)
+        left, right = _split(tree.right, key)
+        return _rebuild(tree, tree.left, left), right
+    left, right = _split(tree.left, key)
+    return left, _rebuild(tree, right, tree.right)
 
 
 def union(a: Dependency | None, b: Dependency | None) -> Dependency | None:
@@ -62,11 +62,11 @@ def union(a: Dependency | None, b: Dependency | None) -> Dependency | None:
 
     if (a.priority, a.key) < (b.priority, b.key):
         a, b = b, a
-    left, right = split(b, a.key)
-    return rebuild(a, union(a.left, left), union(a.right, right))
+    left, right = _split(b, a.key)
+    return _rebuild(a, union(a.left, left), union(a.right, right))
 
 
-def join(a: Dependency | None, b: Dependency | None) -> Dependency | None:
+def _join(a: Dependency | None, b: Dependency | None) -> Dependency | None:
     """Join sets whose keys are strictly ordered across the boundary."""
     if a is None:
         return b
@@ -74,25 +74,25 @@ def join(a: Dependency | None, b: Dependency | None) -> Dependency | None:
         return a
 
     if (a.priority, a.key) > (b.priority, b.key):
-        return rebuild(a, a.left, join(a.right, b))
-    return rebuild(b, join(a, b.left), b.right)
+        return _rebuild(a, a.left, _join(a.right, b))
+    return _rebuild(b, _join(a, b.left), b.right)
 
 
-def erase(tree: Dependency | None, key: int) -> Dependency | None:
+def _erase(tree: Dependency | None, key: int) -> Dependency | None:
     if tree is None:
         return None
     if tree.key == key:
-        return join(tree.left, tree.right)
+        return _join(tree.left, tree.right)
 
     if key < tree.key:
-        return rebuild(tree, erase(tree.left, key), tree.right)
-    return rebuild(tree, tree.left, erase(tree.right, key))
+        return _rebuild(tree, _erase(tree.left, key), tree.right)
+    return _rebuild(tree, tree.left, _erase(tree.right, key))
 
 
 def without(tree: Dependency | None, keys: tuple[int, ...]) -> Dependency | None:
     """Remove keys, sharing branches unaffected by the removals."""
     for key in keys:
-        tree = erase(tree, key)
+        tree = _erase(tree, key)
     return tree
 
 

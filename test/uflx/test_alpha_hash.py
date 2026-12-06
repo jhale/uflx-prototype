@@ -140,14 +140,14 @@ def test_dependency_and_irrelevant_scope_scaling(monkeypatch):
     u, v = function(V, "u"), function(V, "v")
 
     created = 0
-    original_node = sets.node
+    original_node = sets._node
 
     def counted_node(*args):
         nonlocal created
         created += 1
         return original_node(*args)
 
-    monkeypatch.setattr(sets, "node", counted_node)
+    monkeypatch.setattr(sets, "_node", counted_node)
 
     def work(count, scoped):
         before = created

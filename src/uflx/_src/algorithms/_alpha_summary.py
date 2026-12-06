@@ -67,9 +67,9 @@ def payload_digest(value: object) -> int:
 
 
 MASK = (1 << 128) - 1
-NONE_HASH = payload_digest(("optional-position", "absent"))
-FALSE_HASH = payload_digest(("bool", False))
-TRUE_HASH = payload_digest(("bool", True))
+_NONE_HASH = payload_digest(("optional-position", "absent"))
+_FALSE_HASH = payload_digest(("bool", False))
+_TRUE_HASH = payload_digest(("bool", True))
 
 
 @lru_cache(maxsize=1024)
@@ -83,9 +83,9 @@ def digest(value: object) -> int:
     if type(value) is int:
         return value & MASK
     if value is None:
-        return NONE_HASH
+        return _NONE_HASH
     if type(value) is bool:
-        return TRUE_HASH if value else FALSE_HASH
+        return _TRUE_HASH if value else _FALSE_HASH
     if type(value) is str:
         return _string_hash(value)
 
@@ -101,7 +101,7 @@ def then_hash(seed: int, value: object) -> int:
     return (seed ^ (2654435769 + (seed << 6) + (seed >> 2))) & MASK
 
 
-def combine(tag: str, *values: object) -> int:
+def _combine(tag: str, *values: object) -> int:
     result = digest(tag)
     for value in values:
         result = then_hash(result, value)
@@ -109,84 +109,84 @@ def combine(tag: str, *values: object) -> int:
 
 
 @dataclass(frozen=True, eq=False, slots=True)
-class Entry:
+class _Entry:
     key: int
     position: int
     entry_hash: int
-    left: Entry | None
-    right: Entry | None
+    left: _Entry | None
+    right: _Entry | None
     height: int
     size: int
     total: int
 
 
-def height(tree: Entry | None) -> int:
+def _height(tree: _Entry | None) -> int:
     return tree.height if tree is not None else 0
 
 
-def size(tree: Entry | None) -> int:
+def _size(tree: _Entry | None) -> int:
     return tree.size if tree is not None else 0
 
 
-def total(tree: Entry | None) -> int:
+def _total(tree: _Entry | None) -> int:
     return tree.total if tree is not None else 0
 
 
-def node(
-    key: int, position: int, entry_hash: int, left: Entry | None, right: Entry | None
-) -> Entry:
-    return Entry(
+def _node(
+    key: int, position: int, entry_hash: int, left: _Entry | None, right: _Entry | None
+) -> _Entry:
+    return _Entry(
         key,
         position,
         entry_hash,
         left,
         right,
-        1 + max(height(left), height(right)),
-        1 + size(left) + size(right),
-        entry_hash ^ total(left) ^ total(right),
+        1 + max(_height(left), _height(right)),
+        1 + _size(left) + _size(right),
+        entry_hash ^ _total(left) ^ _total(right),
     )
 
 
-def rebuild(tree: Entry, left: Entry | None, right: Entry | None) -> Entry:
-    return node(tree.key, tree.position, tree.entry_hash, left, right)
+def _rebuild(tree: _Entry, left: _Entry | None, right: _Entry | None) -> _Entry:
+    return _node(tree.key, tree.position, tree.entry_hash, left, right)
 
 
-def rotate_left(tree: Entry) -> Entry:
+def _rotate_left(tree: _Entry) -> _Entry:
     right = tree.right
     assert right is not None
-    return rebuild(right, rebuild(tree, tree.left, right.left), right.right)
+    return _rebuild(right, _rebuild(tree, tree.left, right.left), right.right)
 
 
-def rotate_right(tree: Entry) -> Entry:
+def _rotate_right(tree: _Entry) -> _Entry:
     left = tree.left
     assert left is not None
-    return rebuild(left, left.left, rebuild(tree, left.right, tree.right))
+    return _rebuild(left, left.left, _rebuild(tree, left.right, tree.right))
 
 
-def balanced(tree: Entry) -> Entry:
-    if height(tree.left) > height(tree.right) + 1:
+def _balanced(tree: _Entry) -> _Entry:
+    if _height(tree.left) > _height(tree.right) + 1:
         assert tree.left is not None
-        if height(tree.left.right) > height(tree.left.left):
-            tree = rebuild(tree, rotate_left(tree.left), tree.right)
-        return rotate_right(tree)
+        if _height(tree.left.right) > _height(tree.left.left):
+            tree = _rebuild(tree, _rotate_left(tree.left), tree.right)
+        return _rotate_right(tree)
 
-    if height(tree.right) > height(tree.left) + 1:
+    if _height(tree.right) > _height(tree.left) + 1:
         assert tree.right is not None
-        if height(tree.right.left) > height(tree.right.right):
-            tree = rebuild(tree, tree.left, rotate_right(tree.right))
-        return rotate_left(tree)
+        if _height(tree.right.left) > _height(tree.right.right):
+            tree = _rebuild(tree, tree.left, _rotate_right(tree.right))
+        return _rotate_left(tree)
 
     return tree
 
 
 def alter(
-    tree: Entry | None,
+    tree: _Entry | None,
     key: int,
     update: Callable[[int | None], int],
-) -> Entry:
+) -> _Entry:
     if tree is None or tree.key == key:
         position = update(tree.position if tree is not None else None)
-        return node(
+        return _node(
             key,
             position,
             then_hash(digest(key), position),
@@ -195,20 +195,20 @@ def alter(
         )
 
     if key < tree.key:
-        return balanced(rebuild(tree, alter(tree.left, key, update), tree.right))
-    return balanced(rebuild(tree, tree.left, alter(tree.right, key, update)))
+        return _balanced(_rebuild(tree, alter(tree.left, key, update), tree.right))
+    return _balanced(_rebuild(tree, tree.left, alter(tree.right, key, update)))
 
 
-def pop(tree: Entry | None, key: int) -> tuple[Entry | None, int | None]:
+def pop(tree: _Entry | None, key: int) -> tuple[_Entry | None, int | None]:
     if tree is None:
         return None, None
 
     if key < tree.key:
         left, position = pop(tree.left, key)
-        return (tree if position is None else balanced(rebuild(tree, left, tree.right))), position
+        return (tree if position is None else _balanced(_rebuild(tree, left, tree.right))), position
     if key > tree.key:
         right, position = pop(tree.right, key)
-        return (tree if position is None else balanced(rebuild(tree, tree.left, right))), position
+        return (tree if position is None else _balanced(_rebuild(tree, tree.left, right))), position
 
     if tree.left is None:
         return tree.right, tree.position
@@ -219,11 +219,11 @@ def pop(tree: Entry | None, key: int) -> tuple[Entry | None, int | None]:
     while successor.left is not None:
         successor = successor.left
     right, _ = pop(tree.right, successor.key)
-    return balanced(rebuild(successor, tree.left, right)), tree.position
+    return _balanced(_rebuild(successor, tree.left, right)), tree.position
 
 
-def entries(tree: Entry | None) -> Iterator[Entry]:
-    pending: list[Entry] = []
+def entries(tree: _Entry | None) -> Iterator[_Entry]:
+    pending: list[_Entry] = []
     while tree is not None or len(pending) > 0:
         while tree is not None:
             pending.append(tree)
@@ -237,19 +237,19 @@ def entries(tree: Entry | None) -> Iterator[Entry]:
 @dataclass(frozen=True, eq=False, slots=True)
 class Summary:
     structure: int
-    variables: Entry | None
+    variables: _Entry | None
 
     @property
     def fingerprint(self) -> int:
         # Haskell: hash structure `thenHash` hashVM positionMap.
-        return then_hash(digest(self.structure), total(self.variables))
+        return then_hash(digest(self.structure), _total(self.variables))
 
 
 def variable(token: int) -> Summary:
     """Summarise one occurrence of an explicitly supplied lexical token."""
     position = digest("HerePL")
     return Summary(
-        digest("SVar"), node(token, position, then_hash(digest(token), position), None, None)
+        digest("SVar"), _node(token, position, then_hash(digest(token), position), None, None)
     )
 
 
@@ -260,14 +260,14 @@ def bind(tokens: tuple[int, ...], body: Summary) -> Summary:
 
     for token in reversed(tokens):
         variables, positions = pop(body.variables, token)
-        body = Summary(combine("SLam", body.structure, positions, body.structure), variables)
+        body = Summary(_combine("SLam", body.structure, positions, body.structure), variables)
     return body
 
 
 def application(left: Summary, right: Summary) -> Summary:
     """Combine two summaries, updating only entries of the smaller occurrence map."""
     tag = then_hash(digest(left.structure), right.structure)
-    left_bigger = size(left.variables) >= size(right.variables)
+    left_bigger = _size(left.variables) >= _size(right.variables)
     big, small = (left, right) if left_bigger else (right, left)
 
     variables = big.variables
@@ -275,15 +275,15 @@ def application(left: Summary, right: Summary) -> Summary:
         variables = alter(
             variables,
             entry.key,
-            lambda previous: combine("JoinPL", tag, previous, entry.position),
+            lambda previous: _combine("JoinPL", tag, previous, entry.position),
         )
 
-    return Summary(combine("SApp", tag, left_bigger, left.structure, right.structure), variables)
+    return Summary(_combine("SApp", tag, left_bigger, left.structure, right.structure), variables)
 
 
 def constructor(tag: object, children: tuple[Summary, ...] = ()) -> Summary:
     """Encode a tagged UFLx constructor as a closed constant and applications."""
-    result = Summary(combine("Constant", tag, len(children)), None)
+    result = Summary(_combine("Constant", tag, len(children)), None)
     for child in children:
         result = application(result, child)
     return result
