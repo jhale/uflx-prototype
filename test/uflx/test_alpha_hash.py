@@ -222,12 +222,12 @@ def test_rebind_index_fingerprints(constructor):
     assert_same(original, rebind(original, {i: j}))
 
 
-def test_rebind_changed_opaque_label_preserves_free_identity():
+def test_rebinding_preserves_the_hash_with_a_labelled_free_coefficient():
     V = space("hash-rebind-label", None, scalar_type="real")
     u, v = function(V, "u"), function(V, "v")
     c = function(V, ("library.coefficient", u))
     original = form(c, (u,))
     renamed = rebind(original, {u: v})
-    assert renamed.expression.label == ("library.coefficient", v)
-    assert not alpha_equivalent(original, renamed)
-    assert alpha_hash(original) != alpha_hash(renamed)
+    assert_same(original, renamed)
+    other = function(V, ("library.coefficient", v))
+    assert alpha_hash(original) != alpha_hash(form(other, (v,)))

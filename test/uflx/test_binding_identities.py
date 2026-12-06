@@ -11,12 +11,13 @@ from uflx._src.algorithms.substitution import substitute, substitute_values
 from uflx._src.geometry import _metric
 from uflx._src.nodes import Function, Index
 from uflx._src.passes.lowering import lower_spatial
-from uflx.algorithms import replace
+from uflx.algorithms import alpha_equivalent, replace
 from uflx.arithmetic import add, multiply, num
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import form, function, partial
+from uflx.forms import apply, form, function, partial, rebind
 from uflx.geometry import domain_map, jacobian
 from uflx.nodes import EuclideanSpace, ScalarType, Zero
+from uflx.passes import lower
 from uflx.tensors import component_tensor, index, index_sum, matrix_product, tensor, transpose
 
 from .spaces import space
@@ -140,6 +141,34 @@ def test_label_reconstruction_and_original_matches_under_a_binder():
     (fresh,) = result.arguments
     assert fresh is not x
     assert result.expression is fresh * x
+
+
+def test_rebinding_and_supplying_a_slot_preserve_the_free_coefficient():
+    V = space("R", None, scalar_type=ScalarType.real)
+    u, v = (function(V, name) for name in "uv")
+    w = function(V, ("coefficient", u))
+    original = form(u * w, (u,))
+    rebound = rebind(original, {u: v})
+    assert rebound is form(v * w, (v,))
+    assert alpha_equivalent(original, rebound)
+
+    a = num(2)
+    for f in (original, rebound):
+        assert lower(apply(f, (a,))) is a * w
+    two_slots = form(u * v * w, (u, v))
+    assert partial(two_slots, {u: a}) is form(a * v * w, (v,))
+    assert replace(w, {u: a}) is function(V, ("coefficient", a))
+
+
+def test_capture_avoidance_and_explicit_replacement_in_the_same_label():
+    V = space("R", None, scalar_type=ScalarType.real)
+    u, v = (function(V, name) for name in "uv")
+    coefficient = function(V, ("coefficient", u, v))
+    f = form(u * v * coefficient, (v,))
+    result = replace(f, {u: v})
+    (fresh,) = result.arguments
+    assert fresh is not v
+    assert result.expression is v * fresh * function(V, ("coefficient", v, v))
 
 
 @pytest.mark.parametrize("substitution", [replace, substitute_values])

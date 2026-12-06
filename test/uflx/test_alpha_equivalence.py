@@ -17,15 +17,16 @@ from uflx.tensors import index
 from .spaces import space
 
 
-def test_generated_labels_keep_existing_identity_policy():
+def test_rebinding_preserves_a_free_functions_label():
     V = space("alpha-labels", None, scalar_type="real")
     u, v = function(V, "u"), function(V, "v")
     c = function(V, ("library.coefficient", u))
     left = form(c, (u,))
     right = rebind(left, {u: v})
-    assert right.expression.label == ("library.coefficient", v)
-    assert not alpha_equivalent(left, right)
-    assert alpha_equivalent(left, left)
+    assert right.expression is c
+    assert alpha_equivalent(left, right)
+    other = function(V, ("library.coefficient", v))
+    assert not alpha_equivalent(left, form(other, (v,)))
 
 
 @pytest.mark.parametrize("kind", ["function", "index"])

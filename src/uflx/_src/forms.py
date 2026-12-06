@@ -85,6 +85,8 @@ def partial(
     # Free indices identify the result family even when their labels mention a slot.
     mapping_with_indices: dict[Function | Index, AbstractExpression | Index] = {**replacements}
     mapping_with_indices.update((i, i) for i, _ in form.free_indices if isinstance(i.label, tuple))
-    body = cast("AbstractExpression", substitute(form.expression, mapping_with_indices))
+    body = cast(
+        "AbstractExpression", substitute(form.expression, mapping_with_indices, mode="apply")
+    )
     body = complete_family(indices, body)
     return Form(body, tuple(remaining)) if len(remaining) > 0 else body

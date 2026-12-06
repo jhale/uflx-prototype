@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from functools import cache
-from typing import TYPE_CHECKING, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Literal, TypeVar, cast, overload
 
 from ..nodes import (
     AbstractExpression,
@@ -66,7 +66,9 @@ def freshen(node: _T, avoid: Sequence[Construction]) -> _T:
 
 
 def _rename_scope(node: _T, renames: Mapping[_K, Construction]) -> _T:
-    return cast("_T", map_fields(node, lambda child: substitute(child, renames), node.scope))
+    return cast(
+        "_T", map_fields(node, lambda child: substitute(child, renames, mode="rename"), node.scope)
+    )
 
 
 def rename_bound(node: _T, renames: Mapping[Index | Function, Index | Function]) -> _T:
@@ -136,10 +138,6 @@ def rebind(
     return rename_bound(binder, renames)
 
 
-def substitute(node: Base, mapping: Mapping[_K, Construction]) -> Construction:
-    return _substitute(node, mapping, dependencies=True)
-
-
 def _substitute_zero(node: Zero, replace: Callable[[Base], Construction]) -> Construction:
     from ..nodes.validation import free_indices_for_entry, merge_indices
 
@@ -156,17 +154,20 @@ def _substitute_zero(node: Zero, replace: Callable[[Base], Construction]) -> Con
     return rebuild(cast("Base", new), free_indices=merge_indices(*pairs))
 
 
-def _substitute(
-    root: Base, replacements: Mapping[_K, Construction], *, dependencies: bool
+def substitute(
+    node: Base,
+    mapping: Mapping[_K, Construction],
+    *,
+    mode: Literal["replace", "rename", "apply", "values"] = "replace",
 ) -> Construction:
     """Match on the original graph and rebuild with capture-avoiding binder names."""
-    mapping: dict[Base, Construction] = dict(
-        sorted(replacements.items(), key=lambda pair: pair[0].digest)
+    replacements: dict[Base, Construction] = dict(
+        sorted(mapping.items(), key=lambda pair: pair[0].digest)
     )
     empty: frozenset[Base] = frozenset()
 
     def fields(node: Base) -> tuple[str, ...]:
-        if dependencies or isinstance(node, Zero):
+        if mode != "values" or isinstance(node, Zero):
             return node.argument_names
         if node.labels != ():
             return ()
@@ -206,7 +207,7 @@ def _substitute(
         scoped_fields = tuple(field for field in fields(node) if field in node.scope)
         # Track surviving free indices alongside substitution keys. A match for
         # a whole expression masks the indices in its original operands.
-        binder = node if dependencies and isinstance(node, ComponentTensor | IndexSum) else None
+        binder = node if mode != "values" and isinstance(node, ComponentTensor | IndexSum) else None
         free = tuple(i for i, _ in binder.free_indices) if binder is not None else ()
         probes = keys.union(free)
         used: set[Base] = set()
@@ -214,7 +215,9 @@ def _substitute(
             used.update(resolve((child, probes), matches, matched))
 
         used_keys = used & keys
-        replacements_in_scope = tuple(value for key, value in mapping.items() if key in used_keys)
+        replacements_in_scope = tuple(
+            value for key, value in replacements.items() if key in used_keys
+        )
         scoped = inherited + _fresh_names(node, replacements_in_scope)
         if binder is None:
             return scoped
@@ -247,7 +250,7 @@ def _substitute(
 
         # Match the original node before applying any enclosing binder's renames.
         if node in keys:
-            return mapping[node]
+            return replacements[node]
         if len(keys) == 0 and renames == ():
             return node
 
@@ -269,10 +272,14 @@ def _substitute(
                 if renamed is not None:
                     changes[field] = renamed.label
                     continue
+                if mode == "rename" or (mode == "apply" and isinstance(node, Function)):
+                    continue
                 if _is_renamed_label(construction_field(node, field)):
                     continue
-
-            if field in node.scope:
+                # Only substitutions rebuild a label. Lexical renames act on
+                # occurrences of the name itself, outside other names' labels.
+                field_keys, field_renames = keys, ()
+            elif field in node.scope:
                 field_keys, field_renames = inner_keys, inner_renames
             else:
                 field_keys, field_renames = keys, renames
@@ -294,7 +301,7 @@ def _substitute(
 
         return rebuild(node, **changes)
 
-    return resolve((root, frozenset(mapping), ()), visit, done)
+    return resolve((node, frozenset(replacements), ()), visit, done)
 
 
 def replace(e: Base, mapping: Mapping[_K, Construction]) -> Construction:
@@ -316,7 +323,7 @@ def substitute_values(
 
 def substitute_values(node: AbstractExpression, mapping: Mapping[_K, Construction]) -> Construction:
     """Substitute through expression values, preserving binding, geometry and identity metadata."""
-    return _substitute(node, mapping, dependencies=False)
+    return substitute(node, mapping, mode="values")
 
 
 def _renamed_label(
