@@ -14,11 +14,11 @@ from uflx._src.nodes import AbstractExpression, Base
 from uflx._src.nodes.structure import expression_operands, operands
 from uflx.algorithms import occurs_in_values, substitute_values
 from uflx.arithmetic import logarithm
-from uflx.calculus import coordinate
+from uflx.calculus import coordinate, gradient
 from uflx.forms import function
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Complex, EuclideanSpace, Integer, ScalarType
-from uflx.passes import expand_pull_backs, lower
+from uflx.passes import apply_gradients, expand_pull_backs, lower
 from uflx.tensors import index, tensor
 
 from .spaces import space
@@ -91,6 +91,27 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
     )
     with pytest.raises(TypeError, match="no pull-back rule"):
         expand_pull_backs(pull_back(FieldOperation(u), mapping))
+
+
+def test_library_operator_expands_in_gradients():
+    class FirstPartial(ExternalOperation):
+        identifier = "library.FirstPartial"
+        is_terminal = False
+        is_pointwise = False
+        requires_matching_domains = False
+        value_fields = ("operand",)
+        index_fields = labels = binding_fields = scope = commuting = ()
+
+        @property
+        def domain(self):
+            return self.operand.domain
+
+        def expand_in_gradients(self):
+            return gradient(self.operand, self.domain)[0]
+
+    line = EuclideanSpace(1)
+    u = function(space("scalar field", line, scalar_type="real"), "u")
+    assert apply_gradients(FirstPartial(u)) is gradient(u, line)[0]
 
 
 def test_substitution_visits_free_index_inside_gather():

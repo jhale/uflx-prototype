@@ -73,6 +73,13 @@ class SupportsForwardDerivativeWithDependencies(Protocol):
 
 
 @runtime_checkable
+class SupportsGradientExpansion(Protocol):
+    """A rule expressing a differential operator in terms of gradients."""
+
+    def expand_in_gradients(self) -> AbstractExpression: ...
+
+
+@runtime_checkable
 class SupportsPullback(Protocol):
     """A local pullback rule for an expression."""
 

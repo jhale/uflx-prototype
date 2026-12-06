@@ -11,21 +11,12 @@ from typing import TYPE_CHECKING
 
 from ..algorithms.rewriting import complete_indices, rewrite
 from ..algorithms.traversal import memoized
-from ..calculus import expand_curl, expand_divergence
-from ..nodes import (
-    Apply,
-    Coordinate,
-    Curl,
-    Divergence,
-    DomainMap,
-    Gradient,
-    PullBack,
-    Zero,
-)
+from ..nodes import Apply, Coordinate, DomainMap, Gradient, PullBack, Zero
 from ..nodes.static import free_indices
 from ..rules.coordinates import chain_partial, chained, coordinate_partial, piola_law
 from ..rules.differentiation import commute_derivative, derivative_of_node
 from ..rules.structural import gradient_component, gradient_remains, retain_gradient
+from ..typing.nodes import SupportsGradientExpansion
 from .applications import expand_applications
 
 if TYPE_CHECKING:
@@ -78,10 +69,8 @@ def apply_gradients(f: AbstractExpression) -> AbstractExpression:
 
     def evaluate(e: AbstractExpression) -> AbstractExpression:
         match e:
-            case Divergence(g, p) if piola_law(e) is None:
-                return expand_divergence(g, p)
-            case Curl(g, p) if piola_law(e) is None:
-                return expand_curl(g, p)
+            case SupportsGradientExpansion() if piola_law(e) is None:
+                return e.expand_in_gradients()
             case Gradient(Apply(form, arguments), p):
                 return Apply(Gradient(form, p), arguments)
             case Gradient(g, p) if not gradient_remains(g, p):
