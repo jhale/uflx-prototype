@@ -170,6 +170,13 @@ class TransformationLaw(Base):
     variances: tuple[Variance, ...]
     weight: int
 
+    def dual(self) -> TransformationLaw:
+        """Return the law for a dual tensor that pairs with this tensor to give a scalar."""
+        return TransformationLaw(
+            tuple("contravariant" if v == "covariant" else "covariant" for v in self.variances),
+            -self.weight,
+        )
+
     def mapped_shape(
         self, shape: tuple[int | AbstractExtent, ...], mesh: Mesh
     ) -> tuple[int | AbstractExtent, ...]:

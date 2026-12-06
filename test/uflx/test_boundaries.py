@@ -257,7 +257,7 @@ def test_private_helpers_stay_in_their_module():
         ("rules.structural", {"passes"}),
         ("rules.differentiation", {"passes"}),
         ("rules.coordinates", {"passes"}),
-        ("rules.pullback_algebra", {"passes"}),
+        ("rules.pullbacks", {"passes"}),
         ("rules.integration", {"passes"}),
         ("passes.applications", {"passes.contracts", "passes.lowering"}),
         ("passes.derivatives", {"passes.contracts", "passes.lowering"}),

@@ -12,7 +12,7 @@ from ..algorithms.rewriting import complete_indices
 from ..algorithms.traversal import preorder, value_rewriter
 from ..nodes import Apply, CellMap, DomainMap, Form, PullBack, SideMap
 from ..nodes.static import field_terminal
-from ..rules.pullback_algebra import composed, pointwise, pullback_remains
+from ..rules.pullbacks import composed, pointwise, pullback_remains
 from ..typing.nodes import SupportsPullback, SupportsPullbackWithOperands
 from .applications import expand_applications
 

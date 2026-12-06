@@ -9,7 +9,7 @@ from typing import final
 
 import numpy as np
 
-from uflx.geometry import domain_map, pull_back, push_forward, transformation_law
+from uflx.geometry import domain_map, pull_back, push_forward
 from uflx.nodes import AbstractExpression, CellMap, DomainMap, SideMap
 from uflx.tensors import component_tensor, index, index_sum
 from uflx.typing import MappedFunctionSpace
@@ -106,13 +106,7 @@ def _interpolate_cell(f, V: BasixSpace, cell: CellMap):
     q = index(("interpolate", f, basis, "point"))
     weights_at_q = table(np.moveaxis(weights, -1, 0))[q]
 
-    # A DOF weight pairs with a field value, so its axes have the opposite variance.
-    law = V.law
-    dual_law = transformation_law(
-        tuple("contravariant" if v == "covariant" else "covariant" for v in law.variances),
-        -law.weight,
-    )
-    weights_at_q = pull_back(push_forward(weights_at_q, cell.parent, dual_law), cell)
+    weights_at_q = pull_back(push_forward(weights_at_q, cell.parent, V.law.dual()), cell)
 
     pairing = index_sum(weights_at_q[(a, *physical)] * f[(*blocks, *physical)], physical)
 
