@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from uflx._src.algorithms.binding import alpha_equivalent
+from uflx._src.algorithms.alpha_equivalence import alpha_equivalent
 from uflx.arithmetic import num
 from uflx.forms import form, function, rebind
 from uflx.tensors import index

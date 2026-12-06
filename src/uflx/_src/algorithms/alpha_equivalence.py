@@ -1,0 +1,155 @@
+# Copyright (C) 2026 Jack S. Hale
+#
+# This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
+#
+# SPDX-License-Identifier:    MIT
+"""Exact comparison of expression graphs modulo renaming of bound names."""
+
+from __future__ import annotations
+
+from collections.abc import Generator
+from typing import NamedTuple
+
+from ..nodes import Base, Function, Index
+from ..nodes.base import construction_equal, construction_field
+from ..nodes.structure import construction_nodes
+from ..typing.nodes import Bindings, Construction, Names
+from .binding import binding_signature
+from .traversal import resolve
+
+
+class _Comparison(NamedTuple):
+    left: Construction
+    right: Construction
+    left_bindings: Bindings
+    right_bindings: Bindings
+
+
+def _enter(bindings: Bindings, names: Names) -> Bindings:
+    return tuple(
+        (name, (depth + 1, slot)) for name, (depth, slot) in bindings if name not in names
+    ) + tuple((name, (0, slot)) for slot, name in enumerate(names))
+
+
+def _address(name: Function | Index, bindings: Bindings) -> tuple[int, int] | None:
+    return next((address for bound, address in bindings if bound == name), None)
+
+
+def alpha_equivalent(left: Base, right: Base) -> bool:
+    """Compare lexical declarations without changing structural equality.
+
+    Labels retain structural identity. Spaces and other construction metadata
+    are compared under the enclosing bindings, including parameter signatures
+    outside their own binder. No algebraic or type normalisation is performed.
+
+    Cache keys retain only bindings relevant to each subtree, preserving their
+    lexical addresses. Thus irrelevant enclosing scopes do not multiply work on
+    shared nodes. Ordinary node equality, hashing and interning are unchanged.
+    """
+
+    if left is right:
+        return True
+
+    dependency_cache: dict[Base, frozenset[Function | Index]] = {}
+    signatures: dict[Base, tuple[Construction, ...]] = {}
+
+    def dependencies(value: Construction) -> Generator[Base, None, set[Function | Index]]:
+        result: set[Function | Index] = set()
+        for child in construction_nodes(value):
+            yield child
+            result.update(dependency_cache[child])
+        return result
+
+    def node_dependencies(node: Base) -> Generator[Base, None, frozenset[Function | Index]]:
+        signature = binding_signature(node)
+        signatures[node] = signature
+
+        result = yield from dependencies(signature)
+        if isinstance(node, Function | Index):
+            result.add(node)
+
+        names = node.bound()
+        for field in node.argument_names:
+            if field in node.labels:
+                continue
+
+            field_names = yield from dependencies(construction_field(node, field))
+            if field in node.scope:
+                field_names.difference_update(names)
+            result.update(field_names)
+
+        return frozenset(result)
+
+    def project(node: Base, bindings: Bindings) -> Bindings:
+        relevant = resolve(node, node_dependencies, dependency_cache)
+        return tuple(pair for pair in bindings if pair[0] in relevant)
+
+    pending = [_Comparison(left, right, (), ())]
+    seen: set[tuple[Base, Base, Bindings, Bindings]] = set()
+
+    def compare_nodes(a: Base, b: Base, left_bindings: Bindings, right_bindings: Bindings) -> bool:
+        if a is b and left_bindings == right_bindings:
+            return True
+
+        left_bindings = project(a, left_bindings)
+        right_bindings = project(b, right_bindings)
+        if a is b and left_bindings == right_bindings:
+            return True
+
+        key = (a, b, left_bindings, right_bindings)
+        if key in seen:
+            return True
+        seen.add(key)
+
+        if isinstance(a, Function | Index) and isinstance(b, Function | Index):
+            left_address = _address(a, left_bindings)
+            right_address = _address(b, right_bindings)
+            if left_address is not None or right_address is not None:
+                return left_address == right_address
+            # Free functions retain their labels, but their spaces may depend
+            # on a name bound outside this node. Compare those fields below.
+
+        left_names, right_names = a.bound(), b.bound()
+        if len(left_names) != len(right_names):
+            return False
+
+        outer_bindings = (left_bindings, right_bindings)
+        inner_bindings = outer_bindings
+        if left_names != ():
+            inner_bindings = (
+                _enter(left_bindings, left_names),
+                _enter(right_bindings, right_names),
+            )
+
+        for field in reversed(a.argument_names):
+            x, y = construction_field(a, field), construction_field(b, field)
+            if field in a.labels:
+                if not construction_equal(x, y):
+                    return False
+                continue
+
+            field_bindings = inner_bindings if field in a.scope else outer_bindings
+            pending.append(_Comparison(x, y, *field_bindings))
+
+        pending.append(_Comparison(signatures[a], signatures[b], *outer_bindings))
+        return True
+
+    while len(pending) > 0:
+        a, b, left_bindings, right_bindings = pending.pop()
+        if type(a) is not type(b):
+            return False
+
+        if isinstance(a, tuple) and isinstance(b, tuple):
+            if len(a) != len(b):
+                return False
+            pending.extend(
+                _Comparison(x, y, left_bindings, right_bindings)
+                for x, y in zip(reversed(a), reversed(b), strict=True)
+            )
+        elif isinstance(a, Base) and isinstance(b, Base):
+            if not compare_nodes(a, b, left_bindings, right_bindings):
+                return False
+        elif not construction_equal(a, b):
+            return False
+
+    return True

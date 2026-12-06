@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Traverse, compare and rewrite UFLx expression graphs."""
 
-from ._src.algorithms.binding import alpha_equivalent
+from ._src.algorithms.alpha_equivalence import alpha_equivalent
 from ._src.algorithms.names import derived_index, derived_indices
 from ._src.algorithms.occurrence import occurs, occurs_in_values
 from ._src.algorithms.rewriting import complete_family, complete_indices, promote

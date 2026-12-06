@@ -7,8 +7,8 @@
 
 import pytest
 
-from uflx._src.algorithms.alpha import alpha_hash
-from uflx._src.algorithms.binding import alpha_equivalent
+from uflx._src.algorithms.alpha_equivalence import alpha_equivalent
+from uflx._src.algorithms.alpha_hash import alpha_hash
 from uflx._src.algorithms.occurrence import occurs, occurs_in_metadata, occurs_in_values
 from uflx._src.algorithms.substitution import substitute
 from uflx._src.nodes import Apply

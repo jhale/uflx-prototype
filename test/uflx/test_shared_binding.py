@@ -7,7 +7,8 @@
 
 import pytest
 
-from uflx._src.algorithms.binding import alpha_equivalent, binding_signature
+from uflx._src.algorithms.alpha_equivalence import alpha_equivalent
+from uflx._src.algorithms.binding import binding_signature
 from uflx._src.algorithms.occurrence import occurs
 from uflx._src.algorithms.substitution import rename_bound, substitute
 from uflx.arithmetic import num
