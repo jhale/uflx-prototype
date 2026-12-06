@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from ..algorithms.names import derived_index, derived_indices
 from ..arithmetic import divide, multiply
 from ..geometry import density, jacobian
+from ..meshes import is_mesh_cell
 from ..nodes import (
     CellMap,
     Curl,
@@ -63,6 +64,23 @@ def piola_law(expression: AbstractExpression) -> TransformationLaw | None:
             return TransformationLaw(("contravariant",) * len(expression.value_shape), 1)
         case _:
             return None
+
+
+def piola_pullback(
+    operator: Divergence | Curl,
+    mapping: DomainMap | CellMap | SideMap,
+    expand: Callable[[AbstractExpression, AbstractDomain], AbstractExpression],
+) -> AbstractExpression | None:
+    if not is_mesh_cell(mapping) or mapping.parent != operator.domain:
+        return None
+    law = piola_law(operator)
+    if law is None:
+        return None
+
+    field = mapped_field(operator.expression)
+    assert field is not None
+    reference = PullBack(field.expression, CellMap(mapping.topology, mapping.cell_slot))
+    return transformed(expand(reference, mapping.reference_cell), law, mapping)
 
 
 def chained(f: AbstractExpression) -> bool:

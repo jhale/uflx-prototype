@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 
 from ..algorithms.rewriting import complete_indices, rewrite, zero_like
 from ..algorithms.traversal import memoized, preorder
-from ..calculus import expand_curl, expand_divergence
 from ..meshes import is_mesh_cell
 from ..nodes import (
     Apply,
@@ -30,7 +29,7 @@ from ..nodes import (
 )
 from ..nodes.meshes import MappedFunctionSpace
 from ..nodes.static import field_terminal
-from ..rules.coordinates import mapped_field, piola_law, transformed
+from ..rules.coordinates import mapped_field, transformed
 from ..rules.pullback_algebra import composed, pointwise, pullback_remains
 from ..rules.restriction import side_cell
 from ..typing.nodes import SupportsPullback
@@ -74,18 +73,6 @@ def _rule(
             )
         case Gradient():
             return PullBack(f, m)
-        case Divergence() | Curl() if (law := piola_law(f)) is not None:
-            if not is_mesh_cell(m) or m.parent != f.domain:
-                return PullBack(f, m)
-            # The Piola identity applies only to a mapped field.
-            field = mapped_field(f.expression)
-            assert field is not None
-            expand = expand_divergence if isinstance(f, Divergence) else expand_curl
-            reference_cell = CellMap(m.topology, m.cell_slot)
-            reference = pb(field.expression, reference_cell)
-            return transformed(expand(reference, m.reference_cell), law, m)
-        case Divergence() | Curl():
-            return PullBack(f, m)
         case Function(MappedFunctionSpace()) if is_mesh_cell(m):
             field = mapped_field(f)
             assert field is not None
@@ -103,7 +90,7 @@ def _rule(
             return transformed(reference_value, law, m)
         case SupportsPullback() if (local := f.expand_pullback(m)) is not None:
             return complete_indices(PullBack(f, m), local)
-        case _ if field_terminal(f) or isinstance(f, PushForward):
+        case _ if field_terminal(f) or isinstance(f, Divergence | Curl | PushForward):
             return PullBack(f, m)
         case _ if f.is_pointwise:
             # PB06. Only these operations preserve pointwise values under pull-back.

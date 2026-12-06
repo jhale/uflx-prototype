@@ -185,6 +185,12 @@ class Divergence(AbstractExpression):
     expression: AbstractExpression
     _domain: AbstractDomain
 
+    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
+        from ..calculus import expand_divergence
+        from ..rules.coordinates import piola_pullback
+
+        return piola_pullback(self, mapping, expand_divergence)
+
     @property
     def domain(self) -> AbstractDomain:
         return self._domain
@@ -226,6 +232,12 @@ class Curl(AbstractExpression):
 
     expression: AbstractExpression
     _domain: AbstractDomain
+
+    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
+        from ..calculus import expand_curl
+        from ..rules.coordinates import piola_pullback
+
+        return piola_pullback(self, mapping, expand_curl)
 
     @property
     def domain(self) -> AbstractDomain:

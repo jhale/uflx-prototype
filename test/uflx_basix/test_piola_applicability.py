@@ -26,9 +26,7 @@ from .meshes import grouped_topology, push_forward
 def mapped(k, n, variance, weight):
     K = reference_simplex(k)
     T = grouped_topology((K,), ((tuple(range(k + 1)),),), ())
-    x = function(
-        space("piola-coordinates", T, value_shape=(n,), scalar_type=ScalarType.real), "x"
-    )
+    x = function(space("piola-coordinates", T, value_shape=(n,), scalar_type=ScalarType.real), "x")
     D = create_mesh(x, EuclideanSpace(n))
     f = function(space("piola-field", T, value_shape=(k,)), "f")
     return D, push_forward(f, D, transformation_law((variance,), weight))
@@ -64,6 +62,12 @@ def test_curl_eligibility_observes_the_dimension_restriction(k, n):
 
 def test_wrong_mapping_laws_do_not_trigger_identities():
     D, f = mapped(2, 2, "covariant", 0)
-    assert piola_law(divergence(f, D)) is None
+    div = divergence(f, D)
+    assert piola_law(div) is None
+    read = pull_back(div, D[0])
+    assert expand_pull_backs(read) is read
     D, f = mapped(2, 2, "contravariant", 1)
-    assert piola_law(curl(f, D)) is None
+    rot = curl(f, D)
+    assert piola_law(rot) is None
+    read = pull_back(rot, D[0])
+    assert expand_pull_backs(read) is read
