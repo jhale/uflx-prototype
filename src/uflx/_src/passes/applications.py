@@ -8,11 +8,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..algorithms.rewriting import rewrite, zero_like
+from ..algorithms.rewriting import rewrite
 from ..algorithms.traversal import everywhere
-from ..forms import apply, partial
-from ..nodes import Apply, Conditional, Conjugate, Form, Zero
-from ..nodes.arguments import map_argument
+from ..forms import apply
+from ..nodes import Apply
 from ..rules.structural import application_retained, commute
 from ..typing.nodes import SupportsApplication
 
@@ -23,31 +22,19 @@ if TYPE_CHECKING:
 def _expand(node: Apply) -> AbstractExpression:
     f, arguments = node.form, node.arguments
     match f:
-        case Form(body, entries):
-            inherited = len(body.argument_spaces)
-            supplied = dict(zip(entries, arguments[inherited:], strict=True))
-            instantiated = partial(f, supplied) if entries != () else body
-            return apply(instantiated, arguments[:inherited])
-        case Conditional(predicate, left, right):
-            return Conditional(predicate, apply(left, arguments), apply(right, arguments))
-        case Conjugate(operand):
-            return Conjugate(apply(operand, tuple(map_argument(Conjugate, g) for g in arguments)))
-        case Zero():
-            return zero_like(node, ())
         case _ if application_retained(f):
             return node
         case SupportsApplication():
             return f.expand_application(arguments)
+        case _ if f.commuting != ():
+            return commute(
+                f,
+                lambda operand: apply(operand, arguments),
+                arguments,
+                lambda operand: operand.argument_spaces == (),
+            )
         case _:
-            pass
-    if f.commuting == ():
-        raise TypeError(f"no application rule for {type(f).__name__}")
-    return commute(
-        f,
-        lambda operand: apply(operand, arguments),
-        arguments,
-        lambda operand: operand.argument_spaces == (),
-    )
+            raise TypeError(f"no application rule for {type(f).__name__}")
 
 
 def expand_applications(f: AbstractExpression) -> AbstractExpression:

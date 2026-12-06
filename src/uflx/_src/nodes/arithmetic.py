@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Literal, final
 from typing_extensions import override
 
 from ..typing import Argument, NumericalScalarType
+from .arguments import map_argument
 from .caching import cached
 from .expressions import AbstractExpression
 from .literals import Complex, Float, Integer, Zero
@@ -252,6 +253,12 @@ class Conjugate(AbstractExpression):
     value_fields = commuting = ("operand",)
     index_fields = labels = binding_fields = scope = ()
     operand: AbstractExpression
+
+    def expand_application(self, arguments: tuple[Argument[AbstractExpression], ...]) -> Conjugate:
+        from ..forms import apply
+
+        conjugated = tuple(map_argument(Conjugate, slot) for slot in arguments)
+        return Conjugate(apply(self.operand, conjugated))
 
     @property
     @cached

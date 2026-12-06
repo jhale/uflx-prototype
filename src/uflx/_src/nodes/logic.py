@@ -76,7 +76,8 @@ class Conditional(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = True
     value_fields = ("predicate", "true_value", "false_value")
-    index_fields = labels = binding_fields = scope = commuting = ()
+    commuting = ("true_value", "false_value")
+    index_fields = labels = binding_fields = scope = ()
     predicate: AbstractExpression
     true_value: AbstractExpression
     false_value: AbstractExpression

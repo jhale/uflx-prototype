@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING, Literal, cast, final
 
 from typing_extensions import override
 
-from ..typing import NumericalScalarType
+from ..typing import Argument, NumericalScalarType
+from .arguments import argument_leaves
 from .caching import cached
 from .expressions import AbstractExpression
 from .scalar_types import ScalarType
@@ -192,6 +193,11 @@ class Zero(AbstractExpression):
     _free_indices: tuple[tuple[Index, int | AbstractExtent], ...]
     _argument_spaces: ArgumentSpaces
     _scalar_type: NumericalScalarType
+
+    def expand_application(self, arguments: tuple[Argument[AbstractExpression], ...]) -> Zero:
+        from ..algorithms.rewriting import zero_like
+
+        return zero_like(self, (), *argument_leaves(arguments))
 
     @property
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:

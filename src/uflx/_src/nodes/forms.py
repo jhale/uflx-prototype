@@ -96,6 +96,18 @@ class Form(BindingExpression[Function]):
     expression: AbstractExpression
     arguments: tuple[FormEntry, ...]
 
+    def expand_application(
+        self, arguments: tuple[Argument[AbstractExpression], ...]
+    ) -> AbstractExpression:
+        from ..forms import apply, partial
+
+        body = self.expression
+        inherited = len(body.argument_spaces)
+        if self.arguments != ():
+            supplied = dict(zip(self.arguments, arguments[inherited:], strict=True))
+            body = partial(self, supplied)
+        return apply(body, arguments[:inherited])
+
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
