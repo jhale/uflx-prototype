@@ -111,55 +111,66 @@ def alpha_equivalent(left: Base, right: Base) -> bool:
     pending = [_Comparison(left, right, (), ())]
     seen: set[tuple[Base, Base, Bindings, Bindings]] = set()
 
-    def compare_nodes(a: Base, b: Base, sa: Bindings, sb: Bindings) -> bool:
-        if a is b and sa == sb:
+    def compare_nodes(a: Base, b: Base, left_bindings: Bindings, right_bindings: Bindings) -> bool:
+        if a is b and left_bindings == right_bindings:
             return True
-        sa, sb = project(a, sa), project(b, sb)
-        if a is b and sa == sb:
+
+        left_bindings = project(a, left_bindings)
+        right_bindings = project(b, right_bindings)
+        if a is b and left_bindings == right_bindings:
             return True
-        key = (a, b, sa, sb)
+
+        key = (a, b, left_bindings, right_bindings)
         if key in seen:
             return True
         seen.add(key)
+
         if isinstance(a, Function | Index) and isinstance(b, Function | Index):
-            aa, ab = _address(a, sa), _address(b, sb)
-            if aa is not None or ab is not None:
-                return aa == ab
+            left_address = _address(a, left_bindings)
+            right_address = _address(b, right_bindings)
+            if left_address is not None or right_address is not None:
+                return left_address == right_address
             # Free functions retain their labels, but their spaces may depend
             # on a name bound outside this node. Compare those fields below.
-        na, nb = a.bound(), b.bound()
-        if len(na) != len(nb):
+
+        left_names, right_names = a.bound(), b.bound()
+        if len(left_names) != len(right_names):
             return False
-        inner_a, inner_b = (_enter(sa, na), _enter(sb, nb)) if na != () else (sa, sb)
+
+        outer_bindings = (left_bindings, right_bindings)
+        inner_bindings = outer_bindings
+        if left_names != ():
+            inner_bindings = (
+                _enter(left_bindings, left_names),
+                _enter(right_bindings, right_names),
+            )
+
         for field in reversed(a.argument_names):
             x, y = construction_field(a, field), construction_field(b, field)
             if field in a.labels:
                 if not construction_equal(x, y):
                     return False
-            else:
-                pending.append(
-                    _Comparison(
-                        x,
-                        y,
-                        inner_a if field in a.scope else sa,
-                        inner_b if field in b.scope else sb,
-                    )
-                )
-        pending.append(_Comparison(signatures[a], signatures[b], sa, sb))
+                continue
+
+            field_bindings = inner_bindings if field in a.scope else outer_bindings
+            pending.append(_Comparison(x, y, *field_bindings))
+
+        pending.append(_Comparison(signatures[a], signatures[b], *outer_bindings))
         return True
 
     while len(pending) > 0:
-        a, b, sa, sb = pending.pop()
+        a, b, left_bindings, right_bindings = pending.pop()
         if type(a) is not type(b):
             return False
         if isinstance(a, tuple) and isinstance(b, tuple):
             if len(a) != len(b):
                 return False
             pending.extend(
-                _Comparison(x, y, sa, sb) for x, y in zip(reversed(a), reversed(b), strict=True)
+                _Comparison(x, y, left_bindings, right_bindings)
+                for x, y in zip(reversed(a), reversed(b), strict=True)
             )
         elif isinstance(a, Base) and isinstance(b, Base):
-            if not compare_nodes(a, b, sa, sb):
+            if not compare_nodes(a, b, left_bindings, right_bindings):
                 return False
         elif not construction_equal(a, b):
             return False
