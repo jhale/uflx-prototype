@@ -51,18 +51,22 @@ def basis_table_requests(expression):
     from .spaces import as_basix_space
 
     orders = {}
+
     # Outside an integral, locate integral nodes. Inside, follow only paths
     # known to keep the reference quadrature coordinate.
     pending = [(expression, None)]
     seen = set()
+
     while pending:
         state = pending.pop()
         if state in seen:
             continue
         seen.add(state)
+
         node, context = state
         if is_statically_empty_sum(node):
             continue
+
         sampled = sampled_quadrature(node)
         if sampled is not None:
             expr, cell, points, weights = sampled
@@ -70,41 +74,51 @@ def basis_table_requests(expression):
                 ((weights, None), (points, None), (expr, _SamplingContext(points, cell)))
             )
             continue
+
         match node:
             case nodes.PullBack(expr, mapping) if (source := sampled_points(mapping)) is not None:
                 points, _, cell = source
                 pending.extend(((points, None), (expr, _SamplingContext(points, cell))))
                 continue
+
             case nodes.Integral(_, nodes.AbstractReferenceCell() as cell):
                 context = _SamplingContext(node, cell)
             case nodes.Integral():
                 context = None
+
             case _ if context is None:
                 pass  # Keep looking for nested integrals and sampling maps.
+
             case nodes.Function() | nodes.ReferenceValue() if node.domain == context.domain:
                 space = as_basix_space(node.space)
                 if space is not None:
                     key = (context.point_source, space.element_data[context.slot])
                     orders[key] = max(context.order, orders.get(key, 0))
                 continue
+
             case BasixBasis(space, slot):
                 if node.domain == context.domain and slot == context.slot:
                     key = (context.point_source, space.element_data[slot])
                     orders[key] = max(context.order, orders.get(key, 0))
                 continue
+
             case _ if not keeps_quadrature_point(node):
                 context = None
+
             case nodes.PullBack(_, mapping):
                 context = (
                     replace(context, domain=mapping.parent, slot=mapping.cell_slot)
                     if mapping.reference_cell == context.domain
                     else None
                 )
+
             case nodes.Gradient() | nodes.Divergence() | nodes.Curl() if (
                 node.domain == context.domain
             ):
                 context = replace(context, order=context.order + 1)
+
         pending.extend((child, context) for child in reversed(expression_operands(node)))
+
     return tuple(
         BasisTable(point_source, data, order) for (point_source, data), order in orders.items()
     )
