@@ -336,6 +336,22 @@ class Conormal(AbstractExpression):
     side_map: SideMap
     reference_conormals: tuple[AbstractExpression, ...]
 
+    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
+        from ..arithmetic import square_root
+        from ..geometry import jacobian
+        from ..rules.restriction import side_cell
+        from ..tensors import inverse, transpose
+        from .maps import PullBack
+
+        slot = side_cell(self.side_map, mapping)
+        if slot is None:
+            return None
+
+        cell, inclusion = self.side_map.entries[slot]
+        inverse_jacobian = PullBack(inverse(jacobian(cell)), inclusion)
+        normal = transpose(inverse_jacobian) @ self.reference_conormals[slot]
+        return normal / square_root(normal @ normal)
+
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:

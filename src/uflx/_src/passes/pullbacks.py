@@ -16,7 +16,6 @@ from ..meshes import is_mesh_cell
 from ..nodes import (
     Apply,
     CellMap,
-    Conormal,
     Curl,
     Divergence,
     DomainMap,
@@ -33,7 +32,7 @@ from ..nodes.meshes import MappedFunctionSpace
 from ..nodes.static import field_terminal
 from ..rules.coordinates import mapped_field, piola_law, transformed
 from ..rules.pullback_algebra import composed, pointwise, pullback_remains
-from ..rules.restriction import pull_back_conormal, side_cell
+from ..rules.restriction import side_cell
 from ..typing.nodes import SupportsPullback
 from .applications import expand_applications
 
@@ -87,8 +86,6 @@ def _rule(
             return transformed(expand(reference, m.reference_cell), law, m)
         case Divergence() | Curl():
             return PullBack(f, m)
-        case Conormal(sm) if (cell := side_cell(sm, m)) is not None:
-            return pull_back_conormal(f, cell, pb)
         case Function(MappedFunctionSpace()) if is_mesh_cell(m):
             field = mapped_field(f)
             assert field is not None
