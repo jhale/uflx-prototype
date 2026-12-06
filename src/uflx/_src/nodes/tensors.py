@@ -145,10 +145,11 @@ class Indexed(AbstractExpression):
     @property
     @cached
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        from .validation import entries, merge_indices
+        from .validation import index_entry_free_indices, merge_indices
 
         return merge_indices(
-            self.expression.free_indices, entries(self.expression.value_shape, self.indices)
+            self.expression.free_indices,
+            index_entry_free_indices(self.expression.value_shape, self.indices),
         )
 
     @property
@@ -173,13 +174,9 @@ class Indexed(AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        from .validation import entries, merge_indices
-
         if self.indices == ():
             raise ValueError("Indexed requires nonempty entries")
-        _ = merge_indices(
-            self.expression.free_indices, entries(self.expression.value_shape, self.indices)
-        )
+        _ = self.free_indices
 
 
 @final

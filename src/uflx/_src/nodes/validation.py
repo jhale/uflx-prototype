@@ -32,16 +32,16 @@ def merge_indices(
 ) -> tuple[tuple[Index, int | AbstractExtent], ...]:
     out: dict[Index, int | AbstractExtent] = {}
     for group in groups:
-        for i, n in group:
-            if i in out and out[i] != n:
+        for index, extent in group:
+            if out.setdefault(index, extent) != extent:
                 raise ValueError("one index has inconsistent extents")
-            out[i] = n
     return tuple(out.items())
 
 
-def entries(
+def index_entry_free_indices(
     shape: tuple[int | AbstractExtent, ...], indices: tuple[IndexEntry, ...]
 ) -> tuple[tuple[Index, int | AbstractExtent], ...]:
+    """Validate index entries and return their (index, extent) pairs, direct entries first."""
     from . import AbstractExpression, Index, Indexed
 
     if len(indices) != len(shape):
@@ -70,7 +70,7 @@ def entries(
             gathered.extend(i.free_indices)
         else:
             raise TypeError("expected a scalar integer array entry as a selector")
-    return merge_indices(tuple(direct), tuple(gathered))
+    return (*direct, *gathered)
 
 
 def product_scalar_type(space: Argument[AbstractFunctionSpace]) -> NumericalScalarType:
