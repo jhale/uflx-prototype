@@ -9,9 +9,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from ..algorithms.rewriting import complete_indices, zero_like
+from ..algorithms.rewriting import complete_indices
 from ..algorithms.traversal import preorder, value_rewriter
-from ..meshes import is_mesh_cell
 from ..nodes import (
     Apply,
     CellMap,
@@ -19,18 +18,15 @@ from ..nodes import (
     Divergence,
     DomainMap,
     Form,
-    Gradient,
     PullBack,
     PushForward,
     ReferenceValue,
     SideMap,
-    TransformationLaw,
 )
 from ..nodes.static import field_terminal
-from ..rules.coordinates import transformed
 from ..rules.pullback_algebra import composed, pointwise, pullback_remains
 from ..rules.restriction import side_cell
-from ..typing.nodes import SupportsPullback
+from ..typing.nodes import SupportsPullback, SupportsPullbackWithOperands
 from .applications import expand_applications
 
 if TYPE_CHECKING:
@@ -59,19 +55,11 @@ def _rule(
             return PullBack(f, m)
         case PullBack(g, DomainMap() as phi) if isinstance(m, (DomainMap, CellMap)):
             return pb(g, composed(phi, m, pb))
-        case Gradient(g, _) if is_mesh_cell(m):
-            reference = pb(g, m)
-            if reference.domain is None:
-                # Apply the constant-gradient rule before cell transport introduces K.
-                # Cell transport already requires an admissible full-rank Jacobian.
-                original = PullBack(f, m)
-                return zero_like(original, original.argument_spaces)
-            return transformed(
-                Gradient(reference, m.reference_cell), TransformationLaw(("covariant",), 0), m
-            )
-        case Gradient():
-            return PullBack(f, m)
         case SupportsPullback() if (local := f.expand_pullback(m)) is not None:
+            return local
+        case SupportsPullbackWithOperands() if (
+            local := f.expand_pullback_with_operands(m, lambda operand: pb(operand, m))
+        ) is not None:
             return local
         case _ if field_terminal(f) or isinstance(
             f, Divergence | Curl | PushForward | ReferenceValue

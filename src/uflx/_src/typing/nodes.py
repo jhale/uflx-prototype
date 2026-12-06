@@ -84,6 +84,15 @@ class SupportsPullback(Protocol):
 
 
 @runtime_checkable
+class SupportsPullbackWithOperands(Protocol):
+    """A pullback rule that can inspect an operand's expanded pullback under the same map."""
+
+    def expand_pullback_with_operands(
+        self, mapping: DomainMap | CellMap | SideMap, pull_back_operand: Transform, /
+    ) -> AbstractExpression | None: ...
+
+
+@runtime_checkable
 class SupportsReverseDerivative(Protocol):
     """A local adjoint rule over the node's ordered value operands."""
 

@@ -33,6 +33,7 @@ from ._src.typing.nodes import (
     SupportsForwardDerivative,
     SupportsForwardDerivativeWithDependencies,
     SupportsPullback,
+    SupportsPullbackWithOperands,
     SupportsReverseDerivative,
     Transform,
 )
@@ -55,6 +56,7 @@ __all__ = [
     "SupportsForwardDerivative",
     "SupportsForwardDerivativeWithDependencies",
     "SupportsPullback",
+    "SupportsPullbackWithOperands",
     "SupportsReverseDerivative",
     "Transform",
     "Variance",

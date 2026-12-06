@@ -18,7 +18,7 @@ from .meshes import SideMap
 from .scalar_types import ScalarType, numerical_type
 
 if TYPE_CHECKING:
-    from ..typing.nodes import ArgumentSpaces
+    from ..typing.nodes import ArgumentSpaces, Transform
     from .domains import AbstractDomain
     from .forms import Function
     from .indices import AbstractExtent, Index
@@ -142,6 +142,26 @@ class Gradient(AbstractExpression):
 
     expression: AbstractExpression
     _domain: AbstractDomain
+
+    def expand_pullback_with_operands(
+        self, mapping: DomainMap | CellMap | SideMap, pull_back_operand: Transform
+    ) -> AbstractExpression:
+        from ..algorithms.rewriting import zero_like
+        from ..meshes import is_mesh_cell
+        from ..rules.coordinates import transformed
+        from .maps import PullBack
+        from .meshes import TransformationLaw
+
+        if not is_mesh_cell(mapping):
+            return PullBack(self, mapping)
+        reference = pull_back_operand(self.expression)
+        if reference.domain is None:
+            return zero_like(self, self.argument_spaces)
+        return transformed(
+            Gradient(reference, mapping.reference_cell),
+            TransformationLaw(("covariant",), 0),
+            mapping,
+        )
 
     @property
     def domain(self) -> AbstractDomain:
