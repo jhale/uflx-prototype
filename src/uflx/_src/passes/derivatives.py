@@ -9,16 +9,20 @@ from __future__ import annotations
 from functools import cache
 from typing import TYPE_CHECKING
 
-from ..algorithms.rewriting import rewrite
-from ..algorithms.substitution import occurs_in_metadata
-from ..algorithms.traversal import everywhere
+from ..algorithms.rewriting import complete_indices, promote, rewrite, zero_like
+from ..algorithms.substitution import occurs_in_metadata, occurs_in_values, substitute_values
+from ..algorithms.traversal import everywhere, memoized
 from ..nodes import DirectionalDerivative
 from ..nodes.arguments import argument_leaves
-from ..rules.differentiation import expand_directional_derivative
+from ..rules.differentiation import derivative_of_node
 from .applications import expand_applications
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from ..nodes.expressions import AbstractExpression
+    from ..nodes.forms import Function
+    from ..typing import Argument
 
 
 def apply_derivatives(f: AbstractExpression) -> AbstractExpression:
@@ -58,3 +62,39 @@ def apply_derivatives(f: AbstractExpression) -> AbstractExpression:
 
 def _derivatives_complete(e: AbstractExpression) -> bool:
     return everywhere(e, lambda n: not isinstance(n, DirectionalDerivative))
+
+
+def expand_directional_derivative(
+    f: AbstractExpression,
+    x: Argument[Function],
+    a: Argument[AbstractExpression],
+    h: Argument[AbstractExpression],
+) -> AbstractExpression:
+    # Evaluate undifferentiated operands at the point; inserted directions stay unchanged.
+    xs, points, directions = argument_leaves(x), argument_leaves(a), argument_leaves(h)
+    points = tuple(promote(v, p) for v, p in zip(xs, points, strict=True))
+    directions = tuple(promote(v, w) for v, w in zip(xs, directions, strict=True))
+    mapping = dict(zip(xs, points, strict=True))
+
+    @cache
+    def at(e: AbstractExpression) -> AbstractExpression:
+        return substitute_values(e, mapping)
+
+    def depends_on_variable(e: AbstractExpression) -> bool:
+        return any(occurs_in_values(v, e) for v in xs)
+
+    avoid = (*xs, *points, *directions)
+
+    def differentiate(
+        d: Callable[[AbstractExpression], AbstractExpression], e: AbstractExpression
+    ) -> AbstractExpression:
+        expected = DirectionalDerivative(e, x, a, h)
+        if not depends_on_variable(e):  # L10, SH15, D15.
+            return zero_like(expected, expected.argument_spaces)
+        for variable, direction in zip(xs, directions, strict=True):
+            if e == variable:  # D11.
+                return complete_indices(expected, direction)
+        out = derivative_of_node(e, d, depends_on_variable, avoid, at)
+        return complete_indices(expected, out)
+
+    return memoized(differentiate)(f)

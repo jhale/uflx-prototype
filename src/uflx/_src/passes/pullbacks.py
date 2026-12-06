@@ -13,7 +13,6 @@ from ..algorithms.traversal import preorder, value_rewriter
 from ..nodes import Apply, CellMap, DomainMap, Form, PullBack, SideMap
 from ..nodes.static import field_terminal
 from ..rules.pullback_algebra import composed, pointwise, pullback_remains
-from ..rules.restriction import side_cell
 from ..typing.nodes import SupportsPullback, SupportsPullbackWithOperands
 from .applications import expand_applications
 
@@ -40,8 +39,8 @@ def expand_pull_backs(f: AbstractExpression) -> AbstractExpression:
                 return node
             case _ if operand.domain is None:
                 return operand
-            case PullBack(g, SideMap() as sm) if (cell := side_cell(sm, m)) is not None:
-                outer, inner = sm.entries[cell]
+            case PullBack(g, SideMap() as sm) if isinstance(m, CellMap):
+                outer, inner = sm.entries[m.cell_slot]
                 return pb(pb(g, outer), inner)
             case PullBack(_, SideMap() | CellMap()):
                 return node

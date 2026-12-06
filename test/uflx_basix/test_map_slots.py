@@ -11,7 +11,6 @@ import pytest
 
 from uflx._src.algorithms.substitution import substitute
 from uflx._src.nodes import CellMap, Integral, SideMap, Sum
-from uflx._src.rules.restriction import side_cell
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, integral
 from uflx.forms import function
@@ -108,8 +107,11 @@ def test_side_map_accepts_mixed_endpoints_and_validates_entries():
         side_map(S, (T[0], domain_map(K, coordinate(K), K)))
     sm = side_map(E, (D[0], A))
     other = create_mesh(num(2) * y, EuclideanSpace(2))
-    assert side_cell(sm, cell_map(E, 0)) == 0
-    assert side_cell(sm, cell_map(other, 0)) is None
+    u = function(space("field", D), "u")
+    restricted = pull_back(u, sm)
+    assert expand_pull_backs(pull_back(restricted, E[0])) is pull_back(pull_back(u, D[0]), A)
+    with pytest.raises(ValueError, match="pull-back target differs"):
+        pull_back(restricted, other[0])
 
 
 def test_coordinate_map_families_keep_array_indices_but_mesh_expansion_has_no_cell_sum():

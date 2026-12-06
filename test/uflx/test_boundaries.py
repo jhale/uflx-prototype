@@ -236,6 +236,7 @@ def test_private_helpers_stay_in_their_module():
     ("module", "forbidden"),
     [
         ("nodes.expressions", {"algorithms", "rules", "passes"}),
+        ("nodes.meshes", {"passes"}),
         ("nodes.structure", {"algorithms", "rules", "passes"}),
         (
             "nodes.static",
@@ -257,7 +258,6 @@ def test_private_helpers_stay_in_their_module():
         ("rules.differentiation", {"passes"}),
         ("rules.coordinates", {"passes"}),
         ("rules.pullback_algebra", {"passes"}),
-        ("rules.restriction", {"passes"}),
         ("rules.integration", {"passes"}),
         ("passes.applications", {"passes.contracts", "passes.lowering"}),
         ("passes.derivatives", {"passes.contracts", "passes.lowering"}),

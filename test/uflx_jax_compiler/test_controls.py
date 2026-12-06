@@ -9,7 +9,7 @@ import pytest
 
 from uflx._src.algorithms import substitution
 from uflx._src.algorithms.rewriting import zero_like
-from uflx._src.rules import differentiation
+from uflx._src.passes import derivatives
 from uflx.forms import form, function
 from uflx_jax_compiler.interpreter import trace
 
@@ -31,6 +31,6 @@ def test_a_zero_without_argument_spaces_is_ill_typed(monkeypatch):
     def without_spaces(f, spaces, *others):
         return zero_like(f, (), *others)
 
-    monkeypatch.setattr(differentiation, "zero_like", without_spaces)
+    monkeypatch.setattr(derivatives, "zero_like", without_spaces)
     with pytest.raises(ValueError):
         pipeline_trials(1000)

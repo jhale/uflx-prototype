@@ -366,14 +366,13 @@ class Conormal(AbstractExpression):
     def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
         from ..arithmetic import square_root
         from ..geometry import jacobian
-        from ..rules.restriction import side_cell
         from ..tensors import inverse, transpose
         from .maps import PullBack
 
-        slot = side_cell(self.side_map, mapping)
-        if slot is None:
+        if not isinstance(mapping, CellMap) or mapping.parent != self.domain:
             return None
 
+        slot = mapping.cell_slot
         cell, inclusion = self.side_map.entries[slot]
         inverse_jacobian = PullBack(inverse(jacobian(cell)), inclusion)
         normal = transpose(inverse_jacobian) @ self.reference_conormals[slot]
