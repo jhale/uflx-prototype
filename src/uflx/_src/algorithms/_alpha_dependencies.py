@@ -46,6 +46,7 @@ def split(tree: Dependency | None, key: int) -> tuple[Dependency | None, Depende
         return None, None
     if tree.key == key:
         return tree.left, tree.right
+
     if tree.key < key:
         left, right = split(tree.right, key)
         return rebuild(tree, tree.left, left), right
@@ -58,6 +59,7 @@ def union(a: Dependency | None, b: Dependency | None) -> Dependency | None:
         return a
     if a is None:
         return b
+
     if (a.priority, a.key) < (b.priority, b.key):
         a, b = b, a
     left, right = split(b, a.key)
@@ -70,6 +72,7 @@ def join(a: Dependency | None, b: Dependency | None) -> Dependency | None:
         return b
     if b is None:
         return a
+
     if (a.priority, a.key) > (b.priority, b.key):
         return rebuild(a, a.left, join(a.right, b))
     return rebuild(b, join(a, b.left), b.right)
@@ -80,6 +83,7 @@ def erase(tree: Dependency | None, key: int) -> Dependency | None:
         return None
     if tree.key == key:
         return join(tree.left, tree.right)
+
     if key < tree.key:
         return rebuild(tree, erase(tree.left, key), tree.right)
     return rebuild(tree, tree.left, erase(tree.right, key))

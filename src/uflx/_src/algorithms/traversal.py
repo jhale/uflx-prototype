@@ -29,6 +29,7 @@ def rebuild(e: Base, **changes: Construction) -> Construction:
         tuple(values.values()), e.construction_arguments
     ):
         return e
+
     from ..nodes import ConjugateSpace, DualSpace
     from ..spaces import conjugate_space, dual_space
 
@@ -42,11 +43,13 @@ def rebuild(e: Base, **changes: Construction) -> Construction:
 def map_construction(value: Construction, fn: Callable[[Base], Construction]) -> Construction:
     if not isinstance(value, tuple):
         return fn(value) if isinstance(value, Base) else value
+
     # Each parent saves its position and its copy, allocated only on the first change.
     parents: list[tuple[tuple[Construction, ...], int, list[Construction] | None]] = []
     entries = value
     i = 0
     items: list[Construction] | None = None
+
     while True:
         if i == len(entries):
             mapped: Construction = entries if items is None else tuple(items)
@@ -60,6 +63,7 @@ def map_construction(value: Construction, fn: Callable[[Base], Construction]) ->
                 entries, i, items = item, 0, None
                 continue
             mapped = fn(item) if isinstance(item, Base) else item
+
         if mapped is not entries[i]:
             if items is None:
                 items = list(entries)
@@ -73,15 +77,18 @@ def map_fields(
     """Apply fn to nodes in the named construction fields, or in all fields by default."""
     names = e.argument_names if names is None else names
     changes: dict[str, Construction] | None = None
+
     for name in names:
         value = construction_field(e, name)
         mapped = map_construction(value, fn)
+
         if changes is None:
             # An unknown field must still go through rebuild's constructor check.
             if mapped is value and name in e.argument_names:
                 continue
             changes = {}
         changes[name] = mapped
+
     return e if changes is None else rebuild(e, **changes)
 
 
@@ -111,6 +118,7 @@ def resolve(
     """
     if root in done:
         return done[root]
+
     if active is None:
         active = set()
     if root in active:
@@ -121,6 +129,7 @@ def resolve(
 
     pending = [(root, requests(root))]
     active.add(root)
+
     try:
         while len(pending) > 0:
             key, frame = pending[-1]
@@ -137,6 +146,7 @@ def resolve(
                     pending.append((child, requests(child)))
     finally:
         active.difference_update(key for key, _ in pending)
+
     return done[root]
 
 
@@ -154,10 +164,12 @@ def value_rewriter(
             yield child
             if done[child] is not child:
                 changed = True
+
         rebuilt = map_values(e, done.__getitem__) if changed else e
         replacement = rule(rebuilt)
         if complete is None:
             return replacement
+
         if replacement != rebuilt:
             replacement = complete(rebuilt, replacement)
             if replacement != rebuilt:
@@ -179,6 +191,7 @@ def preorder(e: AbstractExpression) -> Iterator[AbstractExpression]:
     """Visit each distinct value node before its operands, in declaration order."""
     pending = [e]
     seen: set[AbstractExpression] = set()
+
     while len(pending) > 0:
         node = pending.pop()
         if node not in seen:

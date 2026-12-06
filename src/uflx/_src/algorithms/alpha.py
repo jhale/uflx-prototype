@@ -89,12 +89,15 @@ def _node_dependencies(
     deps = _value_dependencies(signature, info)
     if isinstance(node, Function | Index):
         deps = union(deps, singleton(names[node]))
+
     keys = tuple(names[name] for name in node.bound())
     for field in node.argument_names:
         if field in node.labels:
             continue
+
         child = _value_dependencies(construction_field(node, field), info)
         deps = union(deps, without(child, keys) if field in node.scope else child)
+
     return deps
 
 
@@ -102,6 +105,7 @@ def _assemble(recipe: _Recipe, results: tuple[Summary, ...]) -> Summary:
     """Combine child summaries independently of traversal, caches and name allocation."""
     if recipe.tokens is None:
         return constructor(recipe.tag, results)
+
     boundary = 1 + recipe.scoped_count
     inside = constructor(("scoped",), results[1:boundary])
     return constructor(recipe.tag, (results[0], bind(recipe.tokens, inside), *results[boundary:]))
@@ -138,19 +142,23 @@ class AlphaHasher:
 
     def _prepare(self, root: Base) -> None:
         pending: list[tuple[Base, tuple[Construction, ...] | None]] = [(root, None)]
+
         while len(pending) > 0:
             node, signature = pending.pop()
             if node in self._info:
                 continue
+
             if signature is None:
                 fields = tuple(f for f in node.argument_names if f not in node.labels)
                 signature = binding_signature(node)
                 pending.append((node, signature))
+
                 children = list(construction_nodes(signature))
                 for field in fields:
                     children.extend(construction_nodes(construction_field(node, field)))
                 pending.extend((child, None) for child in children if child not in self._info)
                 continue
+
             if isinstance(node, Function | Index):
                 _ = self._names.setdefault(node, len(self._names))
             self._info[node] = _NodeInfo(
@@ -168,12 +176,14 @@ class AlphaHasher:
     def _recipe(self, value: Base | tuple[Construction, ...], env: AlphaEnvironment) -> _Recipe:
         if isinstance(value, tuple):
             return _Recipe(("tuple",), tuple(self._request(child, env) for child in value), None, 0)
+
         names = value.bound()
         tokens = tuple(range(self._tokens, self._tokens + len(names)))
         self._tokens += len(names)
         inner = tuple(pair for pair in env if pair[0] not in names) + tuple(
             zip(names, tokens, strict=True)
         )
+
         signature = self._request(self._info[value].signature, env)
         scoped: list[_Request] = []
         outside: list[_Request] = []
@@ -181,10 +191,12 @@ class AlphaHasher:
             child: Construction = construction_field(value, field)
             if field in value.labels:
                 child = ("opaque", construction_encoding(child))
+
             if field in value.scope:
                 scoped.append(self._request(child, inner))
             else:
                 outside.append(self._request(child, env))
+
         return _Recipe(
             ("node", value.identifier, value.argument_names, value.scope),
             (signature, *scoped, *outside),
@@ -196,16 +208,19 @@ class AlphaHasher:
         self._prepare(root)
         request = self._request(root, ())
         pending: list[tuple[_Request, _Recipe | None]] = [(request, None)]
+
         while len(pending) > 0:
             current, recipe = pending.pop()
             if current.key in self._memo:
                 continue
+
             value, environment, key = current
             if recipe is not None:
                 self._memo[key] = _assemble(
                     recipe, tuple(self._memo[c.key] for c in recipe.children)
                 )
                 continue
+
             if isinstance(value, Function | Index):
                 token = next((token for name, token in environment if name == value), None)
                 if token is not None:
@@ -213,12 +228,14 @@ class AlphaHasher:
                         ("bound-type", value.identifier), (variable(token),)
                     )
                     continue
+
             if isinstance(value, Base) or isinstance(value, tuple):
                 recipe = self._recipe(value, environment)
                 pending.append((current, recipe))
                 pending.extend((child, None) for child in reversed(recipe.children))
             else:
                 self._memo[key] = constructor(("literal", construction_encoding(value)))
+
         result = self._memo[request.key]
         if result.variables is not None:
             raise AssertionError("internal binding token escaped the adapter")

@@ -36,6 +36,7 @@ def binding_signature(node: Base) -> tuple[Construction, ...]:
         return ()
     if all(isinstance(name, Function) for name in names):
         return tuple(name.space for name in names if isinstance(name, Function))
+
     extents = {
         index: extent
         for body in operands(node, scoped_body_fields(node))
@@ -83,6 +84,7 @@ def alpha_equivalent(left: Base, right: Base) -> bool:
     def node_dependencies(node: Base) -> Generator[Base, None, frozenset[Function | Index]]:
         signature = binding_signature(node)
         signatures[node] = signature
+
         result = yield from dependencies(signature)
         if isinstance(node, Function | Index):
             result.add(node)
@@ -91,6 +93,7 @@ def alpha_equivalent(left: Base, right: Base) -> bool:
         for field in node.argument_names:
             if field in node.labels:
                 continue
+
             field_names = yield from dependencies(construction_field(node, field))
             if field in node.scope:
                 field_names.difference_update(names)
@@ -156,6 +159,7 @@ def alpha_equivalent(left: Base, right: Base) -> bool:
         a, b, left_bindings, right_bindings = pending.pop()
         if type(a) is not type(b):
             return False
+
         if isinstance(a, tuple) and isinstance(b, tuple):
             if len(a) != len(b):
                 return False
@@ -168,4 +172,5 @@ def alpha_equivalent(left: Base, right: Base) -> bool:
                 return False
         elif not construction_equal(a, b):
             return False
+
     return True

@@ -40,6 +40,7 @@ _K = TypeVar("_K", bound=Base)
 _Replacement = TypeVar("_Replacement", bound=Construction)
 _Entry = TypeVar("_Entry", bound="BindingEntry")
 _IndexBinder = TypeVar("_IndexBinder", ComponentTensor, IndexSum)
+
 _Match = tuple[Base, frozenset[Base]]
 _Request = tuple[Base, frozenset[Base], Renames]
 
@@ -59,11 +60,13 @@ def occurs_in_metadata(target: Base, node: Construction) -> bool:
 
     pending = list(construction_nodes(node))
     seen: set[Base] = set()
+
     while len(pending) > 0:
         current = pending.pop()
         if current in seen:
             continue
         seen.add(current)
+
         # A mapped function's reference coefficients are held fixed under mesh motion.
         if (
             isinstance(current, ReferenceValue)
@@ -73,18 +76,21 @@ def occurs_in_metadata(target: Base, node: Construction) -> bool:
             if occurs(target, current.space.reference_space):
                 return True
             continue
+
         signature = tuple(
             s.reference_space if isinstance(s, MappedFunctionSpace) else s
             for s in binding_signature(current)
         )
         if occurs(target, signature):
             return True
+
         for field in _scoped(current, True, _bound_in(target, current)):
             operand = construction_field(current, field)
             if field in (*current.value_fields, *current.index_fields):
                 pending.extend(construction_nodes(operand))
             elif occurs(target, operand):
                 return True
+
     return False
 
 
@@ -108,6 +114,7 @@ def _occurs(target: Base, node: Construction, dependencies: bool) -> bool:
                 if done[needle, child]:
                     found = True
                     break
+
         if not found:
             shadowed = False
             for name in current.bound():
@@ -115,11 +122,13 @@ def _occurs(target: Base, node: Construction, dependencies: bool) -> bool:
                 if done[name, needle]:
                     shadowed = True
                     break
+
             for child in operands(current, _scoped(current, dependencies, shadowed)):
                 yield needle, child
                 if done[needle, child]:
                     found = True
                     break
+
         memo[needle] = found
         return found
 
@@ -181,16 +190,20 @@ def rename_bound(node: _T, renames: Mapping[Index | Function, Index | Function])
             raise ValueError("renaming must preserve the kind of bound name")
         if isinstance(old, Function) and isinstance(new, Function) and old.space != new.space:
             raise ValueError("renaming must preserve parameter spaces")
+
         if new not in names and any(
             occurs(new, child) for child in operands(node, scoped_body_fields(node))
         ):
             raise ValueError("renaming would capture free data")
+
     targets = tuple(renames.get(name, name) for name in names)
     if len(set(targets)) != len(targets):
         raise ValueError("renaming would create duplicate bound names")
+
     signature = binding_signature(node)
     if any(occurs(name, signature) for name in (*names, *targets)):
         raise ValueError("renaming requires independent parameter types")
+
     result = _rename_scope(node, renames)
     if binding_signature(result) != signature:
         raise ValueError("renaming changed the binding signature")
@@ -213,16 +226,19 @@ def rebind(
         raise TypeError("rebind requires an explicit Form, ComponentTensor or IndexSum")
     if len(mapping) == 0:
         return binder
+
     entries = binder.binding_entries()
     renames: dict[Index | Function, Index | Function] = {}
     declarations: Iterable[tuple[BindingEntry, BindingEntry]] = mapping.items()
     for source, target in declarations:
         if source not in entries:
             raise ValueError("unknown bound declaration")
+
         for old, new in argument_pairs(source, target):
             if isinstance(old, Conjugate) != isinstance(new, Conjugate):
                 raise ValueError("rebind must preserve conjugation")
             renames[binding_name(old)] = binding_name(new)
+
     return rename_bound(binder, renames)
 
 
@@ -241,6 +257,7 @@ def _substitute_zero(node: Zero, replace: Callable[[Base], Construction]) -> Con
         if not (type(entry) is int or isinstance(entry, Index | AbstractExpression)):
             raise TypeError("replacement of an index must be an index entry")
         pairs.append(free_indices_for_entry(entry, size))
+
     new = map_fields(node, replace, ("value_shape", "argument_spaces", "scalar_type"))
     return rebuild(cast("Base", new), free_indices=merge_indices(*pairs))
 

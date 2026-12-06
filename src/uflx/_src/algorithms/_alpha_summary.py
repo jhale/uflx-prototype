@@ -88,6 +88,7 @@ def digest(value: object) -> int:
         return TRUE_HASH if value else FALSE_HASH
     if type(value) is str:
         return _string_hash(value)
+
     # Do not cache tuples by Python equality: (1,) and (1.0,) are distinct
     # construction payloads despite comparing equal in Python.
     return payload_digest(value)
@@ -168,11 +169,13 @@ def balanced(tree: Entry) -> Entry:
         if height(tree.left.right) > height(tree.left.left):
             tree = rebuild(tree, rotate_left(tree.left), tree.right)
         return rotate_right(tree)
+
     if height(tree.right) > height(tree.left) + 1:
         assert tree.right is not None
         if height(tree.right.left) > height(tree.right.right):
             tree = rebuild(tree, tree.left, rotate_right(tree.right))
         return rotate_left(tree)
+
     return tree
 
 
@@ -190,6 +193,7 @@ def alter(
             tree.left if tree is not None else None,
             tree.right if tree is not None else None,
         )
+
     if key < tree.key:
         return balanced(rebuild(tree, alter(tree.left, key, update), tree.right))
     return balanced(rebuild(tree, tree.left, alter(tree.right, key, update)))
@@ -198,16 +202,19 @@ def alter(
 def pop(tree: Entry | None, key: int) -> tuple[Entry | None, int | None]:
     if tree is None:
         return None, None
+
     if key < tree.key:
         left, position = pop(tree.left, key)
         return (tree if position is None else balanced(rebuild(tree, left, tree.right))), position
     if key > tree.key:
         right, position = pop(tree.right, key)
         return (tree if position is None else balanced(rebuild(tree, tree.left, right))), position
+
     if tree.left is None:
         return tree.right, tree.position
     if tree.right is None:
         return tree.left, tree.position
+
     successor = tree.right
     while successor.left is not None:
         successor = successor.left
@@ -221,6 +228,7 @@ def entries(tree: Entry | None) -> Iterator[Entry]:
         while tree is not None:
             pending.append(tree)
             tree = tree.left
+
         tree = pending.pop()
         yield tree
         tree = tree.right
@@ -249,6 +257,7 @@ def bind(tokens: tuple[int, ...], body: Summary) -> Summary:
     """Bind ordered, distinct tokens without changing the input summary."""
     if len(set(tokens)) != len(tokens):
         raise ValueError("duplicate binding slots")
+
     for token in reversed(tokens):
         variables, positions = pop(body.variables, token)
         body = Summary(combine("SLam", body.structure, positions, body.structure), variables)
@@ -260,6 +269,7 @@ def application(left: Summary, right: Summary) -> Summary:
     tag = then_hash(digest(left.structure), right.structure)
     left_bigger = size(left.variables) >= size(right.variables)
     big, small = (left, right) if left_bigger else (right, left)
+
     variables = big.variables
     for entry in entries(small.variables):
         variables = alter(
@@ -267,6 +277,7 @@ def application(left: Summary, right: Summary) -> Summary:
             entry.key,
             lambda previous: combine("JoinPL", tag, previous, entry.position),
         )
+
     return Summary(combine("SApp", tag, left_bigger, left.structure, right.structure), variables)
 
 

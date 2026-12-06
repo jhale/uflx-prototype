@@ -26,6 +26,7 @@ def zero_like(
 ) -> Zero:
     if f.scalar_type == "boolean":
         raise ValueError("Boolean zero is undefined")
+
     return Zero(
         f.value_shape,
         free_indices(f, *others),
@@ -49,6 +50,7 @@ def complete_indices(
         raise ValueError("index completion requires matching shapes and argument spaces")
     if replacement.domain not in (None, original.domain):
         raise ValueError("a replacement changes domain")
+
     return complete_family(original.free_indices, promote(original, replacement))
 
 
@@ -61,10 +63,12 @@ def complete_family(
         raise ValueError("a replacement introduces an index or changes its extent")
     if actual.keys() == expected.keys():
         return replacement
+
     if isinstance(replacement, Zero):
         return Zero(
             replacement.value_shape, indices, replacement.argument_spaces, replacement.scalar_type
         )
+
     from ..tensors import broadcast_to, component_tensor, indexed
     from .names import derived_indices
 
@@ -72,12 +76,14 @@ def complete_family(
     for i, n in indices:
         if i in actual:
             continue
+
         axes = derived_indices(
             "uflx.complete_indices", (indices, replacement, i), len(replacement.value_shape)
         )
         repeated = broadcast_to(replacement, (n, *replacement.value_shape))
         selected = indexed(repeated, (i, *axes))
         replacement = component_tensor(selected, axes)
+
     return replacement
 
 
@@ -89,6 +95,7 @@ def promote(original: AbstractExpression, replacement: AbstractExpression) -> Ab
         return replacement
     if original.scalar_type != ScalarType.complex or replacement.scalar_type != ScalarType.real:
         raise ValueError("a rewrite changes scalar type")
+
     if isinstance(replacement, Zero):
         return Zero(
             replacement.value_shape,
