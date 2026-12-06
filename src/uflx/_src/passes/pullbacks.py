@@ -19,7 +19,6 @@ from ..nodes import (
     Divergence,
     DomainMap,
     Form,
-    Function,
     Gradient,
     PullBack,
     PushForward,
@@ -27,9 +26,8 @@ from ..nodes import (
     SideMap,
     TransformationLaw,
 )
-from ..nodes.meshes import MappedFunctionSpace
 from ..nodes.static import field_terminal
-from ..rules.coordinates import mapped_field, transformed
+from ..rules.coordinates import transformed
 from ..rules.pullback_algebra import composed, pointwise, pullback_remains
 from ..rules.restriction import side_cell
 from ..typing.nodes import SupportsPullback
@@ -73,24 +71,11 @@ def _rule(
             )
         case Gradient():
             return PullBack(f, m)
-        case Function(MappedFunctionSpace()) if is_mesh_cell(m):
-            field = mapped_field(f)
-            assert field is not None
-            return pb(field, m)
-        case ReferenceValue(Function() as u, V) if u.space == V:
-            return PullBack(f, m)
-        case ReferenceValue(g, V) if isinstance(m, CellMap):
-            cell = V.domain[m.cell_slot]
-            return transformed(pb(g, cell), V.law, cell, inverse_map=True)
-        case ReferenceValue():
-            return PullBack(f, m)
-        case PushForward(g, domain, law) if is_mesh_cell(m) and m.parent == domain:
-            reference_cell = CellMap(m.topology, m.cell_slot)
-            reference_value = pb(g, reference_cell)
-            return transformed(reference_value, law, m)
         case SupportsPullback() if (local := f.expand_pullback(m)) is not None:
             return local
-        case _ if field_terminal(f) or isinstance(f, Divergence | Curl | PushForward):
+        case _ if field_terminal(f) or isinstance(
+            f, Divergence | Curl | PushForward | ReferenceValue
+        ):
             return PullBack(f, m)
         case _ if f.is_pointwise:
             # PB06. Only these operations preserve pointwise values under pull-back.

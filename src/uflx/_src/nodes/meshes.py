@@ -252,6 +252,22 @@ class ReferenceValue(AbstractExpression):
     expression: AbstractExpression
     space: MappedFunctionSpace
 
+    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
+        from ..rules.coordinates import transformed
+        from .forms import Function
+        from .maps import PullBack
+
+        match self.expression, mapping:
+            case Function(space=self.space), _:
+                return None
+            case expression, CellMap(self.domain, slot):
+                cell = self.space.domain[slot]
+                return transformed(
+                    PullBack(expression, cell), self.space.law, cell, inverse_map=True
+                )
+            case _:
+                return None
+
     @property
     def domain(self) -> AbstractTopology:
         return self.space.domain.topology
@@ -292,6 +308,17 @@ class PushForward(AbstractExpression):
     expression: AbstractExpression
     mesh: Mesh
     law: TransformationLaw
+
+    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
+        from ..rules.coordinates import transformed
+        from .maps import PullBack
+
+        match mapping:
+            case CellMap(self.mesh, slot):
+                reference = PullBack(self.expression, CellMap(self.mesh.topology, slot))
+                return transformed(reference, self.law, mapping)
+            case _:
+                return None
 
     @property
     @cached
