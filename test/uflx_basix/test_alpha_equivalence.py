@@ -12,8 +12,9 @@ from uflx.arithmetic import num
 from uflx.calculus import integral
 from uflx.forms import apply, form, function, partial, rebind
 from uflx.geometry import create_mesh
-from uflx.nodes import EuclideanSpace
+from uflx.nodes import EuclideanSpace, MappedSpace, ReferenceValue, TransformationLaw
 from uflx.passes import expand_applications
+from uflx.tensors import tensor
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
@@ -102,6 +103,27 @@ def test_inner_parameter_space_must_be_independent_of_outer_binding(used):
     x, _, c = geometry()
     with pytest.raises(ValueError, match="argument space depends"):
         form(form(c if used else num(1), (c,)), (x,))
+
+
+@pytest.mark.parametrize("rebuild_slot", [False, True])
+def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
+    x, y, _ = geometry()
+    ambient = EuclideanSpace(1)
+    law = TransformationLaw((), 0)
+    cx, cy = (function(MappedSpace(x.space, create_mesh(z, ambient), law), "c") for z in (x, y))
+    slot, coordinates = (cx, cy) if rebuild_slot else (cy, cx)
+    mesh = create_mesh(ReferenceValue(coordinates, coordinates.space), ambient)
+    p = function(space("pressure", mesh, scalar_type="real"), "p")
+    inner = form(num(0), (slot, p))
+    renamed = rebind(inner, {slot: function(slot.space, "fresh")})
+    values = (tensor((num(2),)), num(3))
+
+    def outer(inner_form):
+        return form(apply(inner_form, values), (x,))
+
+    staged = partial(outer(inner), {x: y})
+    assert alpha_equivalent(staged, partial(outer(renamed), {x: y}))
+    assert expand_applications(staged) is expand_applications(apply(outer(inner), (y,))) is num(0)
 
 
 def test_free_identity_and_space_differences_are_preserved():

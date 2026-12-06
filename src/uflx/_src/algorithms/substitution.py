@@ -218,14 +218,24 @@ def substitute(
                 new for old, new in introduced.get((child, keys, scoped), ()) if old not in names
             )
 
-        extra = []
+        targets = []
         for name in names:
             yield name, keys, scoped
             target = done[name, keys, scoped]
             assert isinstance(target, Function)
+            targets.append(target)
+
+        # A slot's space can contain free coefficients even if the body never uses the slot.
+        spaces = tuple(target.space for target in targets)
+        extra = []
+        for name, target in zip(names, targets, strict=True):
             # Check both directions: free data can become the declaration, or
             # the declaration can become an existing free or supplied function.
-            if target in occupied or (target is not name and occurs(target, (*body, *avoid))):
+            if (
+                target in occupied
+                or occurs(target, spaces)
+                or (target is not name and occurs(target, (*body, *avoid)))
+            ):
                 extra.append((name, _rename(node, name, (target, *avoid))))
             occupied.add(target)
         return scoped + tuple(extra)
