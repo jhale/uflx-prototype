@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Generator, Hashable, Iterator, Sequence
-from typing import Concatenate, ParamSpec, TypeVar, cast
+from typing import Concatenate, ParamSpec, TypeVar, TypeVarTuple, cast
 
 from ..nodes import AbstractExpression, AbstractFunctionSpace, Base
 from ..nodes.base import construction_equal, construction_field
@@ -18,6 +18,7 @@ from ..typing.nodes import Construction
 
 _Expression = TypeVar("_Expression", bound=AbstractExpression)
 _P = ParamSpec("_P")
+_Args = TypeVarTuple("_Args")
 _R = TypeVar("_R")
 _K = TypeVar("_K", bound=Hashable)
 
@@ -159,6 +160,41 @@ def resolve(
         active.difference_update(key for key, _ in pending)
 
     return done[root]
+
+
+class _PendingRequest(BaseException):
+    """Suspend a pure rule until its requested result is available."""
+
+
+def resolve_requests(
+    rule: Callable[[Callable[[*_Args], _R], *_Args], _R],
+) -> Callable[[*_Args], _R]:
+    """Evaluate a pure rule on demand using the same work stack as graph rewrites.
+
+    A rule can request children conditionally through its synchronous callback.
+    On a cache miss, resolve that child and replay the rule with the result available.
+    Ordinary exceptions from the rule propagate to the caller.
+    """
+    done: dict[tuple[*_Args], _R] = {}
+
+    def request(*args: *_Args) -> _R:
+        if args not in done:
+            raise _PendingRequest(args)
+        return done[args]
+
+    def visit(args: tuple[*_Args]) -> Generator[tuple[*_Args], None, _R]:
+        while True:
+            try:
+                return rule(request, *args)
+            except _PendingRequest as missing:
+                child = cast("tuple[*_Args]", missing.args[0])
+            # Retry the local rule once the requested operand is in the cache.
+            yield child
+
+    def evaluate(*args: *_Args) -> _R:
+        return resolve(args, visit, done)
+
+    return evaluate
 
 
 def value_rewriter(

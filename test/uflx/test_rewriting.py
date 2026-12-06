@@ -12,7 +12,7 @@ from uflx._src.algorithms.traversal import map_construction, rebuild, value_rewr
 from uflx._src.passes import lowering, spatial
 from uflx.algorithms import bottom_up, replace
 from uflx.arithmetic import num
-from uflx.calculus import gradient
+from uflx.calculus import directional_derivative, gradient
 from uflx.forms import form, function
 from uflx.nodes import EuclideanSpace
 from uflx.passes import apply_gradients, lower
@@ -54,6 +54,30 @@ def test_deep_shared_graph_lowering_and_scoped_replacement():
     (fresh,) = replaced.arguments
     assert fresh is not y
     assert replaced.expression is expected + fresh
+
+
+@pytest.mark.parametrize("spatial", [False, True], ids=["directional", "gradient"])
+def test_lower_derivative_of_deep_sum_preserves_grouping(spatial):
+    domain = EuclideanSpace(2)
+    V = space("deep-sum", domain, scalar_type="real")
+    w, h = function(V, "w"), function(V, "h")
+    expression = w
+    for _ in range(1200):
+        expression = expression + w
+
+    if spatial:
+        result = lower(gradient(expression, domain))
+        (axis,) = result.indices
+        term = gradient(w, domain)[axis]
+        result = result.expression
+    else:
+        result = lower(directional_derivative(expression, w, h))
+        term = h
+
+    expected = term
+    for _ in range(1200):
+        expected = expected + term
+    assert result is expected
 
 
 def test_deep_replacement_chain_is_resolved_in_order():

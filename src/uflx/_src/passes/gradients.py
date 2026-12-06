@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from ..algorithms.rewriting import complete_indices, rewrite
-from ..algorithms.traversal import memoized
+from ..algorithms.traversal import resolve_requests
 from ..nodes import Apply, Coordinate, DomainMap, Gradient, PullBack, Zero
 from ..nodes.static import free_indices
 from ..rules.coordinates import chain_partial, coordinate_partial, piola_law
@@ -60,7 +60,7 @@ def _spatial_partial(
 
 def apply_gradients(f: AbstractExpression) -> AbstractExpression:
     """Expand spatial differential operators, visiting inner gradients first."""
-    partial = memoized(_spatial_partial)
+    partial = resolve_requests(_spatial_partial)
 
     def rule(node: AbstractExpression) -> AbstractExpression:
         match node:

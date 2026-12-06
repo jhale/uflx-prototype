@@ -13,7 +13,7 @@ from ..algorithms.derivative_geometry import prepare_derivative_body
 from ..algorithms.occurrence import occurs_in_values
 from ..algorithms.rewriting import complete_indices, promote, rewrite, zero_like
 from ..algorithms.substitution import substitute_values
-from ..algorithms.traversal import everywhere, memoized
+from ..algorithms.traversal import everywhere, resolve_requests
 from ..nodes import DirectionalDerivative
 from ..nodes.arguments import argument_leaves
 from ..rules.differentiation import derivative_of_node
@@ -85,4 +85,4 @@ def expand_directional_derivative(
         out = derivative_of_node(e, d, depends_on_variable, avoid, at)
         return complete_indices(expected, out)
 
-    return memoized(differentiate)(f)
+    return resolve_requests(differentiate)(f)
