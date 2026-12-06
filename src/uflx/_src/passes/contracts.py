@@ -60,8 +60,9 @@ from ..nodes import (
 )
 from ..nodes.static import field_terminal
 from ..rules.coordinates import piola_law
+from ..rules.gradients import gradient_remains
 from ..rules.pullback_algebra import pullback_remains
-from ..rules.structural import application_retained, gradient_remains
+from ..rules.structural import application_retained
 from ..typing.nodes import ContractViolation
 
 

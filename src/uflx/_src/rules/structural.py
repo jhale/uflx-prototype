@@ -8,28 +8,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING, TypeVar
+from typing import TypeVar
 
-from ..algorithms.names import derived_index, derived_indices
 from ..algorithms.substitution import freshen
 from ..algorithms.traversal import map_values
-from ..nodes import (
-    AbstractExpression,
-    ComponentTensor,
-    Coordinate,
-    Gradient,
-    Indexed,
-    PullBack,
-    PushForward,
-)
-from ..nodes.static import field_terminal
+from ..nodes import AbstractExpression
 from ..typing.nodes import Construction
-from .coordinates import chained, piola_law
-
-if TYPE_CHECKING:
-    from ..nodes.domains import AbstractDomain
-    from ..nodes.indices import Index
-
 
 _Expression = TypeVar("_Expression", bound=AbstractExpression)
 
@@ -60,35 +44,3 @@ def application_retained(f: AbstractExpression) -> bool:
     from ..nodes.static import field_terminal
 
     return isinstance(f, Function | Gradient | PullBack) or field_terminal(f)
-
-
-def gradient_from_partials(
-    f: AbstractExpression,
-    P: AbstractDomain,
-    partial: Callable[[AbstractExpression, AbstractDomain, Index], AbstractExpression],
-) -> ComponentTensor:
-    """ST08. Reconstruct the gradient from component derivatives."""
-    j = derived_index("uflx.apply_gradients", f, P, "j")
-    axes = derived_indices("uflx.apply_gradients", (f, P), len(f.value_shape))
-    df = partial(f, P, j)
-    return ComponentTensor(Indexed(df, axes) if axes != () else df, (*axes, j))
-
-
-def gradient_remains(f: AbstractExpression, P: AbstractDomain) -> bool:
-    """ST12. Retain whole gradients of fields and mapped values."""
-    identity = isinstance(f, Coordinate) and P.dimension == P.ambient_coordinate_domain.dimension
-    leaf = field_terminal(f) or isinstance(f, PullBack | Gradient | PushForward)
-    return (
-        f.domain is not None
-        and (leaf or piola_law(f) is not None)
-        and not identity
-        and not chained(f)
-    )
-
-
-def gradient_component(f: AbstractExpression, P: AbstractDomain, j: Index) -> AbstractExpression:
-    """ST09. Select a component of a retained gradient; also its partial type."""
-    from ..tensors import component_tensor, indexed
-
-    axes = derived_indices("uflx.apply_gradients", (f, P), len(f.value_shape))
-    return component_tensor(indexed(Gradient(f, P), (*axes, j)), axes)
