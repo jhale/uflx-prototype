@@ -25,7 +25,7 @@ from uflx.nodes import (
     ScalarType,
     TransformationLaw,
 )
-from uflx.typing import MappedFunctionSpace
+from uflx.typing import MappedFunctionSpace, NumericalScalarType
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from .cells import BasixCell
@@ -53,7 +53,7 @@ class BasixSpace(AbstractFunctionSpace):
 
     _domain: AbstractTopology | BasixCell
     element_data: tuple[BuiltinElement | CustomElement, ...]
-    _scalar_type: str
+    _scalar_type: NumericalScalarType
     block_shape: tuple[int, ...]
 
     argument_spaces = ()
@@ -147,7 +147,7 @@ class BasixSpace(AbstractFunctionSpace):
         return self._domain
 
     @property
-    def scalar_type(self):
+    def scalar_type(self) -> NumericalScalarType:
         return self._scalar_type
 
 
@@ -156,7 +156,7 @@ def function_space(
     domain: AbstractTopology,
     *elements: FiniteElement,
     shape: tuple[int, ...] = (),
-    scalar_type=ScalarType.real,
+    scalar_type: NumericalScalarType = ScalarType.real,
 ) -> BasixSpace: ...
 
 
@@ -165,7 +165,7 @@ def function_space(
     domain: Mesh,
     *elements: FiniteElement,
     shape: tuple[int, ...] = (),
-    scalar_type=ScalarType.real,
+    scalar_type: NumericalScalarType = ScalarType.real,
 ) -> MappedSpace: ...
 
 
@@ -173,7 +173,7 @@ def function_space(
     domain: AbstractTopology | Mesh,
     *elements: FiniteElement,
     shape: tuple[int, ...] = (),
-    scalar_type=ScalarType.real,
+    scalar_type: NumericalScalarType = ScalarType.real,
 ) -> BasixSpace | MappedSpace:
     """Declare a space on a topology or a physical mesh.
 

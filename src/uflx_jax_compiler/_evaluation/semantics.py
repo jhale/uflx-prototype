@@ -201,7 +201,17 @@ def _evaluate(node, bindings, site, arguments, memo):
             return jnp.add(operand(a, arguments), operand(b, arguments))
         case Product(a, b):
             n = len(a.argument_spaces)
-            return jnp.multiply(operand(a, arguments[:n]), operand(b, arguments[n:]))
+            left, right = operand(a, arguments[:n]), operand(b, arguments[n:])
+            if a.scalar_type == b.scalar_type:
+                return jnp.multiply(left, right)
+
+            z, scale = (left, right) if a.scalar_type == "complex" else (right, left)
+            real, imag = jnp.real(z), jnp.imag(z)
+            # Complex numbers have at least float32 components in JAX.
+            if jnp.result_type(real, scale).itemsize < 4:
+                scale = jnp.asarray(scale, dtype=jnp.float32)
+            # Scaling the components preserves the imaginary zero on the branch cut.
+            return jax.lax.complex(real * scale, imag * scale)
         case Division(a, b):
             return jnp.divide(operand(a, arguments), operand(b))
         case Conjugate(a):

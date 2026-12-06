@@ -6,16 +6,33 @@
 
 """Symbolic sampling and explicit quadrature on reference cells."""
 
+from collections.abc import Container
+from typing import cast
+
+from numpy.typing import ArrayLike
+
 from uflx import nodes
 from uflx.algorithms import derived_index, derived_indices, is_statically_empty_sum
 from uflx.geometry import domain_map, euclidean_space, pull_back
-from uflx.nodes import AbstractReferenceCell, Index, Integral
+from uflx.nodes import (
+    AbstractDomain,
+    AbstractExpression,
+    AbstractReferenceCell,
+    AbstractTopology,
+    Index,
+    Integral,
+)
 from uflx.tensors import component_tensor, index_sum, indexed
+from uflx.typing import IndexEntry
 
 from .literals import as_real_array
 
 
-def _point_map(cell, points, q):
+def _point_map(
+    cell: AbstractDomain | AbstractTopology | None,
+    points: AbstractExpression,
+    q: Index,
+) -> nodes.DomainMap:
     if not isinstance(cell, AbstractReferenceCell):
         raise ValueError("point evaluation needs a reference cell")
     if not isinstance(q, Index):
@@ -25,12 +42,20 @@ def _point_map(cell, points, q):
     return domain_map(euclidean_space(0), points[q], cell)
 
 
-def _sample_on_cell(expression, points, q, cell):
+def _sample_on_cell(
+    expression: AbstractExpression,
+    points: AbstractExpression | ArrayLike,
+    q: Index,
+    cell: AbstractDomain | AbstractTopology | None,
+) -> Integral:
     mapping = _point_map(cell, as_real_array(points), q)
-    return Integral(pull_back(expression, mapping), mapping.parameter_domain)
+    point_domain = cast(nodes.EuclideanSpace, mapping.parameter_domain)
+    return Integral(pull_back(expression, mapping), point_domain)
 
 
-def evaluate_at_points(expression, points, q):
+def evaluate_at_points(
+    expression: AbstractExpression, points: AbstractExpression | ArrayLike, q: Index
+) -> Integral:
     """Evaluate an expression on its reference cell at points[q], leaving q free.
 
     Points can be a concrete array or a real UFLx operand of shape (n, tdim).
@@ -39,17 +64,23 @@ def evaluate_at_points(expression, points, q):
     return _sample_on_cell(expression, points, q, expression.domain)
 
 
-def weighted_sum(samples, weights, q):
+def weighted_sum(
+    samples: AbstractExpression, weights: AbstractExpression | ArrayLike, q: Index
+) -> AbstractExpression:
     """Sum weights[q] times samples over q, preserving all other axes."""
-    weights = as_real_array(weights)
-    if weights.value_shape != (dict(samples.free_indices).get(q),):
+    weight_array = as_real_array(weights)
+    if weight_array.value_shape != (dict(samples.free_indices).get(q),):
         raise ValueError("expected weights of shape (n,) matching the samples' point index")
     # Keep generated index names stable across the move from uflx_basix.
     axes = derived_indices("uflx_basix.quadrature_component", (samples,), len(samples.value_shape))
-    return component_tensor(index_sum(weights[q] * indexed(samples, axes), (q,)), axes)
+    return component_tensor(index_sum(weight_array[q] * indexed(samples, axes), (q,)), axes)
 
 
-def apply_quadrature(integral, points, weights):
+def apply_quadrature(
+    integral: Integral,
+    points: AbstractExpression | ArrayLike,
+    weights: AbstractExpression | ArrayLike,
+) -> AbstractExpression:
     """Evaluate one reference-cell integral by sampling its integrand and summing with weights."""
     if not isinstance(integral, Integral):
         raise TypeError("expected a single Integral")
@@ -58,7 +89,7 @@ def apply_quadrature(integral, points, weights):
     return weighted_sum(samples, weights, q)
 
 
-def keeps_quadrature_point(node):
+def keeps_quadrature_point(node: AbstractExpression) -> bool:
     return (
         node.is_pointwise
         or isinstance(node, (nodes.Gradient, nodes.Divergence, nodes.Curl))
@@ -70,7 +101,9 @@ def keeps_quadrature_point(node):
     )
 
 
-def sampled_points(mapping):
+def sampled_points(
+    mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap,
+) -> tuple[AbstractExpression, Index, AbstractReferenceCell] | None:
     """Identify the reference cell and row selected by evaluate_at_points."""
     match mapping:
         case nodes.DomainMap(
@@ -83,21 +116,26 @@ def sampled_points(mapping):
             and isinstance(q, nodes.Index)
             and isinstance(cell, nodes.AbstractReferenceCell)
             and points.domain is None
-            and not points.argument_spaces
-            and not points.free_indices
+            and points.argument_spaces == ()
+            and points.free_indices == ()
             and points.scalar_type == nodes.ScalarType.real
         ):
             return points, q, cell
-    return None
+        case _:
+            return None
 
 
-def sampled_quadrature(node, bindings=()):
+def sampled_quadrature(
+    node: AbstractExpression, bindings: Container[object] = ()
+) -> (
+    tuple[AbstractExpression, AbstractReferenceCell, AbstractExpression, AbstractExpression] | None
+):
     """Read the weighted reference-point sum by its algebra, independently of index labels."""
     match node:
         case nodes.IndexSum(nodes.Product(nodes.Indexed(weights, (w,)), sample), (q,)) if w == q:
             if is_statically_empty_sum(node):
                 return None
-            components = ()
+            components: tuple[IndexEntry, ...] = ()
             if isinstance(sample, nodes.Indexed):
                 sample, components = sample.expression, sample.indices
             match sample:
@@ -109,17 +147,21 @@ def sampled_quadrature(node, bindings=()):
                         source is not None
                         and source[1] == q
                         and weights.domain is None
-                        and not weights.argument_spaces
-                        and not weights.free_indices
+                        and weights.argument_spaces == ()
+                        and weights.free_indices == ()
                         and weights.scalar_type == nodes.ScalarType.real
                         and sample not in bindings
                         and (sample, domain) not in bindings
                     ):
                         points, _, cell = source
                         return (
-                            indexed(expr, components) if components else expr,
+                            indexed(expr, components) if components != () else expr,
                             cell,
                             points,
                             weights,
                         )
+                case _:
+                    return None
+        case _:
+            return None
     return None
