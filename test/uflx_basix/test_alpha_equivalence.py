@@ -31,14 +31,24 @@ def geometry():
 
 def test_geometry_dependent_coefficient_after_public_rebind():
     x, y, c = geometry()
-    left = form(c, (x,))
+    left = form(integral(c, c.domain), (x,))
     right = rebind(left, {x: y})
-    assert right.expression.space.domain.coordinate_function is y
+    assert right.expression.expression.space.domain.coordinate_function is y
     assert alpha_equivalent(left, right)
     assert alpha_equivalent(right, left)
     assert rebind(right, {y: x}) is left
     # Without the outer binding correspondence these are different fields.
     assert not alpha_equivalent(left.expression, right.expression)
+
+
+def test_form_output_domain_is_independent_of_bound_functions():
+    x, y, c = geometry()
+    with pytest.raises(ValueError, match="output domain depends on a bound function"):
+        form(c - c, (x,))
+    with pytest.raises(ValueError, match="output domain depends on a bound function"):
+        form(c - c, ((y, x),))
+
+    assert form(c, (c,)).domain is c.domain
 
 
 def test_partial_rejects_capture_when_geometry_rebuilds_a_free_coefficient():
@@ -96,11 +106,11 @@ def test_inner_parameter_space_must_be_independent_of_outer_binding(used):
 
 def test_free_identity_and_space_differences_are_preserved():
     x, _, c = geometry()
-    left = form(c, (x,))
+    left = form(integral(c, c.domain), (x,))
     other_label = function(c.space, "another-coefficient")
     other_space = function(space("another-space", c.domain, scalar_type="real"), "c")
-    assert not alpha_equivalent(left, form(other_label, (x,)))
-    assert not alpha_equivalent(left, form(other_space, (x,)))
+    assert not alpha_equivalent(left, form(integral(other_label, c.domain), (x,)))
+    assert not alpha_equivalent(left, form(integral(other_space, c.domain), (x,)))
     # A bound name does not make arbitrary differences in parameter types equal.
     assert not alpha_equivalent(form(c, (c,)), form(other_space, (other_space,)))
 

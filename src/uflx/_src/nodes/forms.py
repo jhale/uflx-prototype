@@ -169,7 +169,8 @@ class Form(BindingExpression[Function]):
         from .validation import product_scalar_type
 
         # Cache the inherited output type while the immediate body is available.
-        _ = self.value_shape, self.domain
+        _ = self.value_shape
+        domain = self.domain
         for space in self.argument_spaces[len(self.expression.argument_spaces) :]:
             _ = product_scalar_type(space)
 
@@ -178,6 +179,8 @@ class Form(BindingExpression[Function]):
             raise ValueError("form binders must be distinct")
         if any(occurs(name, self.argument_spaces) for name in binders):
             raise ValueError("a form argument space depends on a bound function")
+        if domain is not None and any(occurs(name, domain) for name in binders):
+            raise ValueError("the form's output domain depends on a bound function")
 
 
 @final
