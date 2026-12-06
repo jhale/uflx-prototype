@@ -10,7 +10,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from uflx._src.rules.structural import expand_application
-from uflx.algorithms import expression_operands, memoized
+from uflx.algorithms import expression_operands, resolve
 from uflx.nodes import (
     AbstractExpression,
     AbstractExtent,
@@ -44,8 +44,9 @@ def shape(node, bindings):
 def dtype(node):
     """Resolve the dtype even when an empty result has no numerical operands to inspect."""
 
-    @memoized
-    def infer(walk, expr):
+    inferred = {}
+
+    def infer(expr):
         if (declared := getattr(expr, "dtype", None)) is not None:
             require_backend_dtype(declared, type(expr).__name__)
             return declared
@@ -54,14 +55,17 @@ def dtype(node):
         if isinstance(expr, Apply):
             # Use the operands that contribute to the output, including slot substitutions.
             expanded = expand_application(expr)
-            return walk(expr.form if expanded is expr else expanded)
+            source = expr.form if expanded is expr else expanded
+            yield source
+            return inferred[source]
         category = {"boolean": bool, "complex": complex, "real": float}[expr.scalar_type]
         operands = (
             (expr.true_value, expr.false_value)
             if isinstance(expr, Conditional)
             else expression_operands(expr)
         )
-        types = [walk(x) for x in operands]
+        yield from operands
+        types = [inferred[x] for x in operands]
         if not any(isinstance(t, np.dtype) for t in types):
             if isinstance(expr, (Sum, Product)) and types == [int, int]:
                 return int
@@ -74,7 +78,7 @@ def dtype(node):
             return np.empty((), dtype=result).real.dtype
         return result
 
-    return infer(node)
+    return resolve(node, infer, inferred)
 
 
 def require_backend_dtype(dtype, label):

@@ -11,10 +11,10 @@ from ._src.algorithms.names import derived_index, derived_indices
 from ._src.algorithms.occurrence import occurs, occurs_in_values
 from ._src.algorithms.rewriting import complete_family, complete_indices, promote
 from ._src.algorithms.substitution import freshen, replace, substitute_values
-from ._src.algorithms.traversal import bottom_up, map_fields, map_values, memoized
+from ._src.algorithms.traversal import bottom_up, map_fields, map_values, memoized, resolve
 from ._src.nodes.arguments import argument_leaves, map_argument
 from ._src.nodes.static import free_indices, is_statically_empty_sum
-from ._src.nodes.structure import expression_operands, operands
+from ._src.nodes.structure import expression_operands, operands, operands_without_labels
 
 __all__ = [
     "alpha_equivalent",
@@ -35,8 +35,10 @@ __all__ = [
     "occurs",
     "occurs_in_values",
     "operands",
+    "operands_without_labels",
     "prepare_derivative_body",
     "promote",
     "replace",
+    "resolve",
     "substitute_values",
 ]

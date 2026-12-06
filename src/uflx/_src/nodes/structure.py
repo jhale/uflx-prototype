@@ -25,6 +25,11 @@ def operands(e: Base, names: Sequence[str] | None = None) -> list[Base]:
     return list(_edges(e) if names is None else nodes_in(e, names))
 
 
+def operands_without_labels(e: Base) -> list[Base]:
+    """Return immediate dependencies in construction order, skipping label fields."""
+    return operands(e, [name for name in e.argument_names if name not in e.labels])
+
+
 def _edges(e: Base) -> tuple[Base, ...]:
     # All construction dependencies, including spaces, maps, labels and literal parts.
     memo = vars(e)

@@ -10,8 +10,7 @@ from dataclasses import replace
 import jax
 import jax.numpy as jnp
 
-from uflx.algorithms import is_statically_empty_sum
-from uflx.algorithms import operands as node_operands
+from uflx.algorithms import is_statically_empty_sum, operands_without_labels
 from uflx.nodes import (
     Absolute,
     AbstractExpression,
@@ -111,14 +110,31 @@ def needs_eager_samples(node, bindings):
             if isinstance(field, (AbstractExpression, dict)):
                 return True
         elif not is_statically_empty_sum(node):
-            fields = [name for name in node.argument_names if name not in node.labels]
-            pending.extend(reversed(node_operands(node, fields)))
+            pending.extend(reversed(operands_without_labels(node)))
     return False
 
 
 def evaluate(node, bindings, site, arguments=()):
     """Evaluate a UFLx expression under lexical bindings at a local sample."""
-    return _evaluate(node, bindings, site, arguments, {})
+    return _run(_evaluate(node, bindings, site, arguments, {}))
+
+
+def _run(frame):
+    """Run operand requests on a stack, resuming each rule with its child's value."""
+    parents = []
+    result = None
+    while True:
+        try:
+            child = frame.send(result)
+        except StopIteration as finished:
+            result = finished.value
+            if not parents:
+                return result
+            frame = parents.pop()
+        else:
+            parents.append(frame)
+            frame = child
+            result = None
 
 
 def _evaluate(node, bindings, site, arguments, memo):
@@ -133,17 +149,20 @@ def _evaluate(node, bindings, site, arguments, memo):
         site = replace(site, tabulations={})
         memo = {}
 
-    def scoped_value(expr, slots=(), *, at=site, bind=None):
-        # Callbacks can enter a new JAX trace even at the same sample point.
+    def scoped_request(expr, slots=(), *, at=site, bind=None):
         local = bindings if bind is None else bindings | bind
-        return evaluate(expr, local, at, slots)
+        return _evaluate(expr, local, at, slots, {})
+
+    def scoped_value(expr, slots=(), *, at=site, bind=None):
+        # JAX callbacks must finish their own requests inside the current trace.
+        return _run(scoped_request(expr, slots, at=at, bind=bind))
 
     def value(expr, slots=()):
         # Form slots can contain arrays or callables. Reuse only the same tuple.
         if slots is not arguments:
-            return scoped_value(expr, slots)
+            return (yield scoped_request(expr, slots))
         if expr not in memo:
-            memo[expr] = _evaluate(expr, bindings, site, arguments, memo)
+            memo[expr] = yield _evaluate(expr, bindings, site, arguments, memo)
         return memo[expr]
 
     def field(expr):
@@ -159,7 +178,10 @@ def _evaluate(node, bindings, site, arguments, memo):
         elif isinstance(node, Tensor) and isinstance(expr, Zero) and node.dtype is not None:
             data = jnp.zeros(tensors.shape(expr, bindings), dtype=node.dtype)
         else:
-            data = value(expr, slots) if at is None else scoped_value(expr, slots, at=at)
+            if at is None:
+                data = yield from value(expr, slots)
+            else:
+                data = yield scoped_request(expr, slots, at=at)
         padding = rank - len(expr.value_shape)
         # Untyped fields and literals get their numerical representation at evaluation.
         if isinstance(node, (Tensor, Conditional)):
@@ -184,7 +206,7 @@ def _evaluate(node, bindings, site, arguments, memo):
 
     match node:
         case Convert(x, _):
-            return jnp.asarray(value(x, arguments), dtype=tensors.dtype(node))
+            return jnp.asarray((yield from value(x, arguments)), dtype=tensors.dtype(node))
         case Boolean(v) | Float(v):
             return v
         case Integer(v):
@@ -200,7 +222,7 @@ def _evaluate(node, bindings, site, arguments, memo):
 
             def compare():
                 with jax.ensure_compile_time_eval():
-                    return jnp.real(operand(a, at=at)) < jnp.real(operand(b, at=at))
+                    return jnp.real(_run(operand(a, at=at))) < jnp.real(_run(operand(b, at=at)))
 
             # Make captured coefficient values explicit so outer AD stops at the predicate.
             predicate, inputs = jax.closure_convert(compare)
@@ -208,22 +230,26 @@ def _evaluate(node, bindings, site, arguments, memo):
         case Conditional(predicate, left, right):
             if tensors.axes(predicate, bindings):
                 return pointwise()
-            condition = value(predicate)
+            condition = yield from value(predicate)
 
             def branch(expr):
-                result = jnp.asarray(operand(expr, arguments, at=site), dtype=tensors.dtype(node))
+                data = yield from operand(expr, arguments, at=site)
+                result = jnp.asarray(data, dtype=tensors.dtype(node))
                 return jnp.broadcast_to(result, tensors.shape(node, bindings))
 
             if not isinstance(condition, jax.core.Tracer):
-                return branch(left if condition else right)
-            return jax.lax.cond(condition, lambda: branch(left), lambda: branch(right))
+                return (yield from branch(left if condition else right))
+            return jax.lax.cond(condition, lambda: _run(branch(left)), lambda: _run(branch(right)))
         case Zero():
             return jnp.zeros(tensors.shape(node, bindings), dtype=tensors.dtype(node))
         case Sum(a, b):
-            return jnp.add(operand(a, arguments), operand(b, arguments))
+            left = yield from operand(a, arguments)
+            right = yield from operand(b, arguments)
+            return jnp.add(left, right)
         case Product(a, b):
             n = len(a.argument_spaces)
-            left, right = operand(a, arguments[:n]), operand(b, arguments[n:])
+            left = yield from operand(a, arguments[:n])
+            right = yield from operand(b, arguments[n:])
             if a.scalar_type == b.scalar_type:
                 return jnp.multiply(left, right)
 
@@ -235,21 +261,23 @@ def _evaluate(node, bindings, site, arguments, memo):
             # Scaling the components preserves the imaginary zero on the branch cut.
             return jax.lax.complex(real * scale, imag * scale)
         case Division(a, b):
-            return jnp.divide(operand(a, arguments), operand(b))
+            numerator = yield from operand(a, arguments)
+            denominator = yield from operand(b)
+            return jnp.divide(numerator, denominator)
         case Conjugate(a):
-            return jnp.conj(value(a, tuple(forms.conjugated(v) for v in arguments)))
+            return jnp.conj((yield from value(a, tuple(forms.conjugated(v) for v in arguments))))
         case RealPart(a):
-            return jnp.real(value(a, arguments))
+            return jnp.real((yield from value(a, arguments)))
         case ImaginaryPart(a):
-            return jnp.imag(value(a, arguments))
+            return jnp.imag((yield from value(a, arguments)))
         case Absolute(a):
-            return jnp.abs(value(a, arguments))
+            return jnp.abs((yield from value(a, arguments)))
         case Power(Integer() as a, Integer(n)):
             # The UFLx real constant 2**-1 has value 0.5.
-            return jnp.asarray(operand(a, arguments), dtype=float) ** n
+            return jnp.asarray((yield from operand(a, arguments)), dtype=float) ** n
         case Power(a, exponent_node):
-            base = operand(a, arguments)
-            exponent = operand(exponent_node)
+            base = yield from operand(a, arguments)
+            exponent = yield from operand(exponent_node)
             if node.scalar_type == "complex":
                 target = jnp.result_type(base, exponent, 0j)
             else:
@@ -271,7 +299,7 @@ def _evaluate(node, bindings, site, arguments, memo):
                 case _:
                     return jnp.power(base, exponent)
         case SquareRoot(a) | Logarithm(a):
-            base = operand(a, arguments)
+            base = yield from operand(a, arguments)
             if node.scalar_type == "complex":
                 target = jnp.result_type(base, 0j)
             else:
@@ -295,17 +323,20 @@ def _evaluate(node, bindings, site, arguments, memo):
                 )
             for _ in order:
                 matrix_op = jax.vmap(matrix_op)
-            return matrix_op(jnp.asarray(value(a)))
+            return matrix_op(jnp.asarray((yield from value(a))))
         case BroadcastTo(x, _):
             target = tensors.shape(node, bindings)
             if 0 in target:
                 return jnp.empty(target, dtype=tensors.dtype(node))
-            return jnp.broadcast_to(operand(x, arguments), target)
+            return jnp.broadcast_to((yield from operand(x, arguments)), target)
         case Tensor(entries):
-            parts = [operand(x, arguments, rank=len(x.value_shape)) for x in entries]
+            parts = []
+            for x in entries:
+                parts.append((yield from operand(x, arguments, rank=len(x.value_shape))))
             return jnp.stack(jnp.broadcast_arrays(*parts), axis=len(order))
         case Indexed(x, _):
-            return tensors.indexed(node, value(x, arguments), bindings, value)
+            array = yield from value(x, arguments)
+            return tensors.indexed(node, array, bindings, lambda i: _run(value(i)))
         case IndexSum() if is_statically_empty_sum(node):
             return jnp.zeros(tensors.shape(node, bindings), dtype=tensors.dtype(node))
         case ComponentTensor() | IndexSum():
@@ -325,13 +356,15 @@ def _evaluate(node, bindings, site, arguments, memo):
             reference = basix_space(V.reference_space) or V.reference_space
             return fields.field_value(f, reference, bindings, site, scoped_value)
         case Function(mapped_space=V) if V is not None:
-            return value(PushForward(ReferenceValue(node, V), V.domain, V.law))
+            return (yield from value(PushForward(ReferenceValue(node, V), V.domain, V.law)))
         case Function():
             return forms.function_value(node, bindings, site, arguments, scoped_value)
         case Form(body, declarations):
             n = len(body.argument_spaces)
-            return scoped_value(
-                body, arguments[:n], bind=forms.form_bindings(declarations, arguments[n:])
+            return (
+                yield scoped_request(
+                    body, arguments[:n], bind=forms.form_bindings(declarations, arguments[n:])
+                )
             )
         case Apply(operator, operands):
             if order:
@@ -340,7 +373,7 @@ def _evaluate(node, bindings, site, arguments, memo):
                 forms.supplied(x, s, site, scoped_value)
                 for x, s in zip(operands, operator.argument_spaces, strict=True)
             )
-            return value(operator, slots)
+            return (yield from value(operator, slots))
         case ExternalOperator():
             if order:
                 return pointwise()
@@ -357,9 +390,10 @@ def _evaluate(node, bindings, site, arguments, memo):
                 return jnp.empty(tensors.shape(node, bindings), dtype=tensors.dtype(node))
             return fields.tabulated_gradient(node, bindings, site, scoped_value)
         case Divergence(x, domain):
-            return jnp.trace(value(Gradient(x, domain), arguments), axis1=-2, axis2=-1)
+            grad = yield from value(Gradient(x, domain), arguments)
+            return jnp.trace(grad, axis1=-2, axis2=-1)
         case Curl(x, domain):
-            g = value(Gradient(x, domain), arguments)
+            g = yield from value(Gradient(x, domain), arguments)
             if g.shape[-1] == 2:
                 return g[..., 1, 0] - g[..., 0, 1]
             return jnp.stack(
@@ -376,7 +410,7 @@ def _evaluate(node, bindings, site, arguments, memo):
             if tensors.axes(mapping, bindings):
                 return pointwise(batch=not needs_eager_samples(node, bindings))
             at = pullbacks.pullback_site(mapping, bindings, site, scoped_value)
-            return scoped_value(x, arguments, at=at)
+            return (yield scoped_request(x, arguments, at=at))
         case PushForward() | Conormal():
             raise ValueError(f"{type(node).__name__} requires lowering before tracing")
         case _ if is_basix_basis(node):

@@ -12,7 +12,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from uflx.algorithms import expression_operands, is_statically_empty_sum, memoized, operands
+from uflx.algorithms import expression_operands, is_statically_empty_sum, operands_without_labels
 from uflx.nodes import (
     Absolute,
     AbstractDomain,
@@ -64,12 +64,17 @@ def check_inputs(expression, inputs):
     declared_tables = {key for key in keys if isinstance(key, BasisTable)}
     tabulated = {table.point_source for table in declared_tables}
 
-    @memoized
-    def visit(walk, node):
+    seen = set()
+    pending = [expression]
+    while pending:
+        node = pending.pop()
+        if node in seen:
+            continue
+        seen.add(node)
         if isinstance(node, AbstractExpression) and node.dtype is not None:
             require_backend_dtype(node.dtype, getattr(node, "label", type(node).__name__))
         if is_statically_empty_sum(node):
-            return
+            continue
         if (
             isinstance(node, Integral)
             and node not in keys
@@ -80,11 +85,8 @@ def check_inputs(expression, inputs):
             if any((node, cell) not in keys for cell in cells):
                 raise ValueError("supply an explicit quadrature rule for each integral", node)
         # Derived index labels can name the integral that quadrature already expanded.
-        fields = [name for name in node.argument_names if name not in node.labels]
-        for child in operands(node, fields):
-            walk(child)
+        pending.extend(reversed(operands_without_labels(node)))
 
-    visit(expression)
     if declared_tables and not declared_tables.issubset(basis_table_requests(expression)):
         raise ValueError("basis table is not requested by this expression")
 

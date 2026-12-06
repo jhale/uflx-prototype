@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
+import numpy as np
 from typing_extensions import override
 
 from ..typing import Argument, NumericalScalarType
@@ -116,17 +117,25 @@ class Form(BindingExpression[Function]):
     expression: AbstractExpression
     arguments: tuple[FormEntry, ...]
 
-    def expand_application(
+    def bind_arguments(
         self, arguments: tuple[Argument[AbstractExpression], ...]
-    ) -> AbstractExpression:
-        from ..forms import apply, partial
+    ) -> tuple[AbstractExpression, tuple[Argument[AbstractExpression], ...]]:
+        """Supply this form's explicit slots and return its inherited arguments."""
+        from ..forms import partial
 
         body = self.expression
         inherited = len(body.argument_spaces)
         if self.arguments != ():
             supplied = dict(zip(self.arguments, arguments[inherited:], strict=True))
             body = partial(self, supplied)
-        return apply(body, arguments[:inherited])
+        return body, arguments[:inherited]
+
+    def expand_application(
+        self, arguments: tuple[Argument[AbstractExpression], ...]
+    ) -> AbstractExpression:
+        from ..forms import apply
+
+        return apply(*self.bind_arguments(arguments))
 
     @property
     @cached
@@ -159,6 +168,8 @@ class Form(BindingExpression[Function]):
         from ..algorithms.occurrence import occurs
         from .validation import product_scalar_type
 
+        # Cache the inherited output type while the immediate body is available.
+        _ = self.value_shape, self.domain
         for space in self.argument_spaces[len(self.expression.argument_spaces) :]:
             _ = product_scalar_type(space)
 
@@ -203,6 +214,17 @@ class Apply(AbstractExpression):
 
         # The pass has already returned a typed zero for an independent application.
         return total(terms)
+
+    @property
+    @override
+    @cached
+    def dtype(self) -> np.dtype | None:
+        body, arguments = self.form, self.arguments
+        while isinstance(body, Form) and any(
+            arg.dtype is not None for arg in argument_leaves(arguments)
+        ):
+            body, arguments = body.bind_arguments(arguments)
+        return body.dtype
 
     @property
     @cached

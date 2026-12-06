@@ -15,7 +15,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from uflx.algorithms import operands
+from uflx.algorithms import operands_without_labels, resolve
 from uflx.arithmetic import num
 from uflx.nodes import (
     Absolute,
@@ -110,8 +110,7 @@ def _factors(body, arguments, inputs):
             node.scalar_type != "real" or not isinstance(node, _ALGEBRA)
         ):
             raise _UseQuadrature
-        names = [name for name in node.argument_names if name not in node.labels]
-        return frozenset().union(*(fields(child) for child in operands(node, names)))
+        return frozenset().union(*(fields(child) for child in operands_without_labels(node)))
 
     # Unknown operators and lexical binders must keep their original sampling semantics.
     used = fields(body)
@@ -399,7 +398,8 @@ def reference_tensor_kernel(expression, inputs, *, build_ordinary):
     kernels = {}
     sums = {}
 
-    @cache
+    eligible = {}
+
     def visit(expr):
         if expr.free_indices or expr.value_shape or expr.scalar_type != "real":
             return False
@@ -427,8 +427,9 @@ def reference_tensor_kernel(expression, inputs, *, build_ordinary):
             a, b = expr.first, expr.second
         else:
             return False
-        left, right = visit(a), visit(b)
-        if not (left or right):
+        yield a
+        yield b
+        if not (eligible[a] or eligible[b]):
             return False
         for term in (a, b):
             if term not in sums and term not in kernels:
@@ -436,7 +437,7 @@ def reference_tensor_kernel(expression, inputs, *, build_ordinary):
         sums[expr] = (a, b)
         return True
 
-    if not visit(expression):
+    if not resolve(expression, visit, eligible):
         return None
     if not sums:
         return kernels[expression]

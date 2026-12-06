@@ -13,12 +13,24 @@ from uflx._src.passes import lowering, spatial
 from uflx.algorithms import bottom_up, replace
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import form, function
+from uflx.forms import apply, form, function
 from uflx.nodes import EuclideanSpace
 from uflx.passes import apply_gradients, lower
 from uflx.tensors import tensor
 
 from .spaces import space
+
+
+def test_deep_form_preserves_shape_domain_and_inherited_slot():
+    domain = EuclideanSpace(2)
+    V = space("deep-form", domain, value_shape=(2,), scalar_type="real")
+    x, y = function(V, "x"), function(V, "y")
+    f = form(x, (x,))
+    for _ in range(1200):
+        f = form(f, ())
+    assert f.value_shape == (2,)
+    assert f.domain is domain
+    assert lower(apply(f, (y,))) is y
 
 
 def test_mapping_nested_operands_reuses_unchanged_tuples():

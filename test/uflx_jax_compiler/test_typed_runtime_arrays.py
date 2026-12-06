@@ -17,6 +17,28 @@ from uflx_jax_compiler.interpreter import trace
 from ..uflx.spaces import space
 
 
+def test_concrete_dtype_for_deeply_nested_application():
+    u = function(space("deep-identity", None, scalar_type="real"), "u")
+    a = runtime_array("a", (), dtype=np.float32)
+    f = form(u, (u,))
+    for _ in range(1200):
+        f = form(f, ())
+    expr = apply(f, (a,))
+    assert expr.dtype == a.dtype
+    assert lower(expr) is a
+    assert trace(expr, a)(np.float32(3)) == 3
+
+
+def test_trace_and_evaluate_deep_sum():
+    u = function(space("deep-sum", None, scalar_type="real"), "u")
+    expr = u
+    for _ in range(1200):
+        expr = expr + u
+    kernel = trace(lower(expr), u)
+    assert kernel(np.float32(2)) == 2402
+    assert jax.jit(kernel)(np.float32(2)) == 2402
+
+
 def test_slot_substitution_preserves_runtime_array_identity():
     V = space("real", None, scalar_type="real")
     u, v, w = (function(V, name) for name in "uvw")
