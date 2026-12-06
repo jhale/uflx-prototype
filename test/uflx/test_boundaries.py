@@ -241,6 +241,7 @@ def test_private_helpers_stay_in_their_module():
         (
             "nodes.static",
             {
+                "algorithms.occurrence",
                 "algorithms.rewriting",
                 "algorithms.substitution",
                 "algorithms.traversal",
@@ -249,8 +250,9 @@ def test_private_helpers_stay_in_their_module():
         ),
         (
             "algorithms.traversal",
-            {"algorithms.rewriting", "algorithms.substitution", "passes"},
+            {"algorithms.occurrence", "algorithms.rewriting", "algorithms.substitution", "passes"},
         ),
+        ("algorithms.occurrence", {"algorithms.substitution", "passes"}),
         ("algorithms.rewriting", {"algorithms.substitution", "passes"}),
         ("algorithms.substitution", {"passes"}),
         ("forms", {"passes"}),

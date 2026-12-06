@@ -7,7 +7,7 @@
 
 import pytest
 
-from uflx._src.algorithms.substitution import occurs, occurs_in_metadata
+from uflx._src.algorithms.occurrence import occurs, occurs_in_metadata
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
 from uflx.forms import form, function

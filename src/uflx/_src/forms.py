@@ -9,8 +9,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import cast
 
+from .algorithms.occurrence import occurs
 from .algorithms.rewriting import complete_family, promote
-from .algorithms.substitution import occurs, substitute
+from .algorithms.substitution import substitute
 from .nodes import (
     AbstractExpression,
     Apply,

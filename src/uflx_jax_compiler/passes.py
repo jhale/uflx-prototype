@@ -1,6 +1,6 @@
 """Symbolic preparation shared by compiler targets before quadrature and tracing."""
 
-from uflx._src.algorithms.substitution import occurs_in_metadata
+from uflx._src.algorithms.occurrence import occurs_in_metadata
 from uflx._src.algorithms.traversal import preorder
 from uflx._src.tensors import expand_small_determinant
 from uflx.algorithms import argument_leaves, bottom_up, map_values, occurs_in_values

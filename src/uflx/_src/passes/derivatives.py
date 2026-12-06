@@ -9,8 +9,9 @@ from __future__ import annotations
 from functools import cache
 from typing import TYPE_CHECKING
 
+from ..algorithms.occurrence import occurs_in_metadata, occurs_in_values
 from ..algorithms.rewriting import complete_indices, promote, rewrite, zero_like
-from ..algorithms.substitution import occurs_in_metadata, occurs_in_values, substitute_values
+from ..algorithms.substitution import substitute_values
 from ..algorithms.traversal import everywhere, memoized
 from ..nodes import DirectionalDerivative
 from ..nodes.arguments import argument_leaves

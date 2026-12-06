@@ -149,7 +149,7 @@ class Form(BindingExpression[Function]):
 
     @override
     def _validate(self) -> None:
-        from ..algorithms.substitution import occurs
+        from ..algorithms.occurrence import occurs
         from .validation import product_scalar_type
 
         for space in self.argument_spaces[len(self.expression.argument_spaces) :]:

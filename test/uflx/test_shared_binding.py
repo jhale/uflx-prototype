@@ -8,7 +8,8 @@
 import pytest
 
 from uflx._src.algorithms.binding import alpha_equivalent, binding_signature
-from uflx._src.algorithms.substitution import occurs, rename_bound, substitute
+from uflx._src.algorithms.occurrence import occurs
+from uflx._src.algorithms.substitution import rename_bound, substitute
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
 from uflx.forms import form, function, rebind
