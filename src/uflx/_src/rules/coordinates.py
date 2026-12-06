@@ -37,33 +37,43 @@ if TYPE_CHECKING:
 
 
 def mapped_field(expression: AbstractExpression) -> PushForward | None:
-    if isinstance(expression, Function) and isinstance(
-        space := expression.space, MappedFunctionSpace
-    ):
-        return PushForward(ReferenceValue(expression, space), space.domain, space.law)
-    return expression if isinstance(expression, PushForward) else None
+    match expression:
+        case PushForward():
+            return expression
+        case Function(MappedFunctionSpace() as space):
+            return PushForward(ReferenceValue(expression, space), space.domain, space.law)
+        case _:
+            return None
+
+
+def _piola_identity(
+    expression: AbstractExpression,
+) -> tuple[AbstractExpression, TransformationLaw] | None:
+    """Return the reference field and output law of a matching Piola identity."""
+    if not isinstance(expression, Divergence | Curl):
+        return None
+
+    field = mapped_field(expression.expression)
+    if field is None or field.mesh != expression.domain:
+        return None
+
+    match expression, field.law:
+        case Divergence(), TransformationLaw(("contravariant",), 1):
+            return field.expression, TransformationLaw((), 1)
+        case Curl(), TransformationLaw(("covariant",), 0) if (
+            field.mesh.dimension == field.mesh.ambient_coordinate_domain.dimension
+        ):
+            return field.expression, TransformationLaw(
+                ("contravariant",) * len(expression.value_shape), 1
+            )
+        case _:
+            return None
 
 
 def piola_law(expression: AbstractExpression) -> TransformationLaw | None:
-    """Return the output transformation law, or None when no identity applies.
-
-    This inspects the differential and mapped field only. A pull-back must
-    separately establish that its map selects a cell of the matching mesh.
-    """
-    if not isinstance(expression, Divergence | Curl):
-        return None
-    field = mapped_field(expression.expression)
-    match expression, field:
-        case Divergence(_, p), PushForward(_, d, TransformationLaw(("contravariant",), 1)) if (
-            p == d
-        ):
-            return TransformationLaw((), 1)
-        case Curl(_, p), PushForward(_, d, TransformationLaw(("covariant",), 0)) if (
-            p == d and d.dimension == d.ambient_coordinate_domain.dimension
-        ):
-            return TransformationLaw(("contravariant",) * len(expression.value_shape), 1)
-        case _:
-            return None
+    """Return the output transformation law, or None when no identity applies."""
+    identity = _piola_identity(expression)
+    return None if identity is None else identity[1]
 
 
 def piola_pullback(
@@ -73,13 +83,13 @@ def piola_pullback(
 ) -> AbstractExpression:
     if not is_mesh_cell(mapping) or mapping.parent != operator.domain:
         return PullBack(operator, mapping)
-    law = piola_law(operator)
-    if law is None:
+
+    identity = _piola_identity(operator)
+    if identity is None:
         return PullBack(operator, mapping)
 
-    field = mapped_field(operator.expression)
-    assert field is not None
-    reference = PullBack(field.expression, CellMap(mapping.topology, mapping.cell_slot))
+    field, law = identity
+    reference = PullBack(field, CellMap(mapping.topology, mapping.cell_slot))
     return transformed(expand(reference, mapping.reference_cell), law, mapping)
 
 
@@ -105,45 +115,50 @@ def chain_partial(
     """CC01. Transport a component derivative through a domain map."""
     axes = derived_indices("uflx.apply_gradients", (f, P), len(f.value_shape))
     r = derived_index("uflx.apply_gradients", f, P, "r")
+
     outer = indexed(PullBack(Gradient(g, phi.ambient_domain), phi), (*axes, r))
     inner = indexed(partial(phi.parameterisation, P, j), (r,))
     return component_tensor(index_sum(outer * inner, (r,)), axes)
 
 
-def _derived_axis(
-    f: AbstractExpression, m: DomainMap | CellMap | SideMap, axis: tuple[str, int]
-) -> Index:
-    """Identify a pull-back axis using the shared structural naming rule."""
-    return derived_index("uflx.expand_pull_backs", f, m, axis)
-
-
 def transformed(
     ghat: AbstractExpression, law: TransformationLaw, C: CellMap, *, inverse_map: bool = False
 ) -> AbstractExpression:
-    # K^T on each covariant axis and J on each contravariant axis of ghat, divided by det J, or
-    # by the density on a cell of lower dimension, to the weight.
-    J = jacobian(C)
-    scale = determinant(J) if J.value_shape[0] == J.value_shape[1] else density(C)
-    K = inverse(J)
-    if inverse_map:
-        J, K = K, J
-    rank = len(ghat.value_shape)
+    """Transport the final tensor axes and apply the density weight.
+
+    The forward map applies the inverse Jacobian transpose to covariant axes and
+    the Jacobian to contravariant axes. It divides by the signed determinant
+    (or the density on an embedded cell) raised to the weight.
+    """
+
+    def axes(role: str, count: int) -> tuple[Index, ...]:
+        return tuple(
+            derived_index("uflx.expand_pull_backs", ghat, C, (role, n)) for n in range(count)
+        )
+
     mapped_axes = len(law.variances)
-    lead = tuple(_derived_axis(ghat, C, ("lead", n)) for n in range(rank - mapped_axes))
-    out = tuple(_derived_axis(ghat, C, ("out", n)) for n in range(mapped_axes))
-    summed = tuple(_derived_axis(ghat, C, ("sum", n)) for n in range(mapped_axes))
+    lead = axes("lead", len(ghat.value_shape) - mapped_axes)
+    out = axes("out", mapped_axes)
+    summed = axes("sum", mapped_axes)
+
+    J = jacobian(C)
+    K = inverse(J)
+    covariant, contravariant = (J, K) if inverse_map else (K, J)
+
     value = indexed(ghat, (*lead, *summed))
     for variance, output_axis, summed_axis in zip(law.variances, out, summed, strict=True):
         if variance == "covariant":
-            entry = indexed(K, (summed_axis, output_axis))
+            entry = indexed(covariant, (summed_axis, output_axis))
         else:
-            entry = indexed(J, (output_axis, summed_axis))
+            entry = indexed(contravariant, (output_axis, summed_axis))
         value = multiply(value, entry)
     value = index_sum(value, summed)
-    weight = -law.weight if inverse_map else law.weight
-    for _ in range(weight):
-        value = divide(value, scale)
-    for _ in range(-weight):
-        value = multiply(value, scale)
-    axes = (*lead, *out)
-    return component_tensor(value, axes)
+
+    if law.weight != 0:
+        scale = determinant(J) if J.value_shape[0] == J.value_shape[1] else density(C)
+        weight = -law.weight if inverse_map else law.weight
+        rescale = divide if weight > 0 else multiply
+        for _ in range(abs(weight)):
+            value = rescale(value, scale)
+
+    return component_tensor(value, (*lead, *out))

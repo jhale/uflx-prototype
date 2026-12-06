@@ -13,7 +13,7 @@ from ..algorithms.rewriting import complete_indices, rewrite
 from ..algorithms.traversal import memoized
 from ..nodes import Apply, Coordinate, DomainMap, Gradient, PullBack, Zero
 from ..nodes.static import free_indices
-from ..rules.coordinates import chain_partial, chained, coordinate_partial, piola_law
+from ..rules.coordinates import chain_partial, coordinate_partial, piola_law
 from ..rules.differentiation import commute_derivative, derivative_of_node
 from ..rules.structural import gradient_component, gradient_remains, retain_gradient
 from ..typing.nodes import SupportsGradientExpansion
@@ -46,7 +46,7 @@ def _rule(
             )
         case Coordinate() if P.dimension == P.ambient_coordinate_domain.dimension:
             return coordinate_partial(f, P, j)
-        case PullBack(g, DomainMap() as phi) if chained(f):
+        case PullBack(g, DomainMap() as phi):
             return chain_partial(f, g, phi, P, j, partial)
         case _ if gradient_remains(f, P):
             return gradient_component(f, P, j)
