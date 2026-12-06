@@ -276,11 +276,7 @@ unfairly scores its cyclomatic complexity.
 
 | Radon score | uflx | uflx_basix | uflx_dolfinx | uflx_extensions | uflx_jax_compiler | Total | Distribution |
 |---|---:|---:|---:|---:|---:|---:|:---|
-| 1 | 331 | 26 | 15 | 36 | 26 | 434 | <img src="docs/complexity-bar.svg" width="217" height="10" alt=""> |
-| 2 | 78 | 8 | 2 | 6 | 32 | 126 | <img src="docs/complexity-bar.svg" width="63" height="10" alt=""> |
-| 3 | 51 | 6 | 3 | 6 | 17 | 83 | <img src="docs/complexity-bar.svg" width="42" height="10" alt=""> |
-| 4 | 29 | 5 | 3 | 4 | 12 | 53 | <img src="docs/complexity-bar.svg" width="27" height="10" alt=""> |
-| 5 | 19 | 5 | 0 | 3 | 7 | 34 | <img src="docs/complexity-bar.svg" width="17" height="10" alt=""> |
+| 1–5 | 508 | 50 | 23 | 55 | 94 | 730 | <img src="docs/complexity-bar.svg" width="365" height="10" alt=""> |
 | 6–10 | 38 | 6 | 1 | 7 | 28 | 80 | <img src="docs/complexity-bar.svg" width="40" height="10" alt=""> |
 | 11–15 | 17 | 2 | 0 | 4 | 14 | 37 | <img src="docs/complexity-bar.svg" width="19" height="10" alt=""> |
 | 16–20 | 3 | 0 | 1 | 0 | 4 | 8 | <img src="docs/complexity-bar.svg" width="4" height="10" alt=""> |
