@@ -7,7 +7,7 @@
 # %% [markdown]
 """# Mixed Poisson
 
-Couple a Raviart–Thomas flux with a discontinuous scalar on a curved triangle.
+Couple a Raviart-Thomas flux with a discontinuous scalar on a curved triangle.
 Differentiate the mixed energy to obtain the cell matrix and load vector.
 """
 
@@ -35,7 +35,7 @@ x = function(function_space(topology, P2, shape=(2,)), "x")
 mesh = create_mesh(x, euclidean_space(2))
 
 # %% [markdown]
-# Pair a degree-two Raviart–Thomas flux space (Basix convention) with a
+# Pair a degree-two Raviart-Thomas flux space (Basix convention) with a
 # discontinuous degree-one Lagrange space.
 
 # %%

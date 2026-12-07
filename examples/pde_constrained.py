@@ -169,7 +169,7 @@ with np.printoptions(precision=4, suppress=True):
     print("Newton right-hand side", newton_rhs)
 
 # %% [markdown]
-# ## Gauss–Newton
+# ## Gauss-Newton
 #
 # Linearise the tracking error and the PDE before forming the step.
 
