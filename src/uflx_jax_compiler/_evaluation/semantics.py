@@ -58,7 +58,7 @@ from uflx_extensions.quadrature import keeps_quadrature_point
 
 from .._basix import basix_space, is_basix_basis
 from . import forms, pullbacks, tensors
-from .context import BoundExpression, lookup
+from .context import BoundExpression, lookup, run
 from .external import evaluate_external
 from .finite_elements import fields
 from .integration import contract_sampled_quadrature, integrate
@@ -116,25 +116,7 @@ def needs_eager_samples(node, bindings):
 
 def evaluate(node, bindings, site, arguments=()):
     """Evaluate a UFLx expression under lexical bindings at a local sample."""
-    return _run(_evaluate(node, bindings, site, arguments, {}, inputs=bindings))
-
-
-def _run(frame):
-    """Run operand requests on a stack, resuming each rule with its child's value."""
-    parents = []
-    result = None
-    while True:
-        try:
-            child = frame.send(result)
-        except StopIteration as finished:
-            result = finished.value
-            if not parents:
-                return result
-            frame = parents.pop()
-        else:
-            parents.append(frame)
-            frame = child
-            result = None
+    return run(_evaluate(node, bindings, site, arguments, {}, inputs=bindings))
 
 
 def _evaluate(node, bindings, site, arguments, memo, *, inputs):
@@ -155,7 +137,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
 
     def scoped_value(expr, slots=(), *, at=site, bind=None):
         # JAX callbacks must finish their own requests inside the current trace.
-        return _run(scoped_request(expr, slots, at=at, bind=bind))
+        return run(scoped_request(expr, slots, at=at, bind=bind))
 
     def read_input(expr, slots=()):
         # A caller-supplied expression uses the current sample and the caller's names.
@@ -201,7 +183,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
     if isinstance(binding, BoundExpression) and not (
         isinstance(node, Function) and node.mapped_space is not None and binding.is_basis_field
     ):
-        return binding.read(site, arguments)
+        return (yield binding.request(site, arguments))
 
     def pointwise(*, batch=False):
         return tensors.pointwise(
@@ -226,7 +208,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
 
             def compare():
                 with jax.ensure_compile_time_eval():
-                    return jnp.real(_run(operand(a, at=at))) < jnp.real(_run(operand(b, at=at)))
+                    return jnp.real(run(operand(a, at=at))) < jnp.real(run(operand(b, at=at)))
 
             # Make captured coefficient values explicit so outer AD stops at the predicate.
             predicate, inputs = jax.closure_convert(compare)
@@ -243,7 +225,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
 
             if not isinstance(condition, jax.core.Tracer):
                 return (yield from branch(left if condition else right))
-            return jax.lax.cond(condition, lambda: _run(branch(left)), lambda: _run(branch(right)))
+            return jax.lax.cond(condition, lambda: run(branch(left)), lambda: run(branch(right)))
         case Zero():
             return jnp.zeros(tensors.shape(node, bindings), dtype=tensors.dtype(node))
         case Sum(a, b):
@@ -340,7 +322,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             return jnp.stack(jnp.broadcast_arrays(*parts), axis=len(order))
         case Indexed(x, _):
             array = yield from value(x, arguments)
-            return tensors.indexed(node, array, bindings, lambda i: _run(value(i)))
+            return tensors.indexed(node, array, bindings, lambda i: run(value(i)))
         case IndexSum() if is_statically_empty_sum(node):
             return jnp.zeros(tensors.shape(node, bindings), dtype=tensors.dtype(node))
         case ComponentTensor() | IndexSum():
@@ -354,12 +336,12 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 node,
                 bindings,
                 arguments,
-                lambda x, local, slots: _run(_evaluate(x, local, site, slots, {}, inputs=inputs)),
+                lambda x, local, slots: run(_evaluate(x, local, site, slots, {}, inputs=inputs)),
             )
         case ReferenceValue(Function() as f, V) if f.mapped_space == V:
             data = lookup(bindings, f, f"coefficients:{f.label}")
             if isinstance(data, BoundExpression):
-                return data.read(site, arguments)
+                return (yield data.request(site, arguments))
             reference = basix_space(V.reference_space) or V.reference_space
             return fields.field_value(f, reference, bindings, site, read_input)
         case Function(mapped_space=V) if V is not None:
@@ -377,14 +359,14 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             if order:
                 return pointwise()
             slots = tuple(
-                forms.supplied(x, s, site, scoped_value)
+                forms.supplied(x, s, scoped_request)
                 for x, s in zip(operands, operator.argument_spaces, strict=True)
             )
             return (yield from value(operator, slots))
         case ExternalOperator():
             if order:
                 return pointwise()
-            return evaluate_external(node, bindings, site, scoped_value, memo)
+            return evaluate_external(node, bindings, site, scoped_request, memo)
         case DirectionalDerivative():
             raise ValueError("DirectionalDerivative requires lowering before tracing")
         case Coordinate(domain):

@@ -13,7 +13,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from uflx.arithmetic import conditional, conjugate, less_than, num
+from uflx.arithmetic import conditional, conjugate, less_than, num, square_root
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import apply, conjugate_space, dual_space, form, function, rebind
 from uflx.forms import partial as partial_form
@@ -49,6 +49,20 @@ def test_shared_expression_in_separate_conditional_traces():
         values, gradients = jax.jit(jax.vmap(jax.value_and_grad(kernel)))(jnp.array([-2.0, 3.0]))
     np.testing.assert_allclose(values, [6.0, 15.0])
     np.testing.assert_allclose(gradients, [-7.0, 11.0])
+
+
+def test_conditional_product_slot_gradient():
+    V = field_space("scalar", None, scalar_type="real")
+    x, u, v = (function(V, name) for name in ("x", "u", "v"))
+    slot = (u, v)
+    select = form(conditional(less_than(num(0), x), u, v), (slot,))
+    delta = x - num(1)
+    operands = (x, square_root(delta * delta))
+    direct = apply(select, (operands,))
+    for expr in (direct, partial_form(select, {slot: operands}), lower(direct)):
+        evaluate = jax.jit(jax.value_and_grad(trace(expr, x)))
+        np.testing.assert_allclose(evaluate(1.0), (1.0, 1.0))
+        np.testing.assert_allclose(evaluate(-1.0), (2.0, -1.0))
 
 
 def test_shared_form_uses_distinct_factor_arguments():

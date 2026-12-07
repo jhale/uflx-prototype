@@ -7,9 +7,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass, field
-from typing import Protocol
+from types import GeneratorType
+from typing import Protocol, TypeAlias
 
 from jax.typing import ArrayLike
 
@@ -21,6 +22,24 @@ from uflx.nodes import (
     Mesh,
 )
 from uflx.typing import ArgumentSpaces, ExpressionScalarType
+
+Evaluation: TypeAlias = Generator["Evaluation | ArrayLike", ArrayLike, ArrayLike]
+
+
+def run(request):
+    """Resolve nested evaluation requests on a stack. Numerical leaves are ready values."""
+    frames = []
+    while True:
+        if isinstance(request, GeneratorType):
+            frames.append(request)
+            request = None
+        elif not frames:
+            return request
+        try:
+            request = frames[-1].send(request)
+        except StopIteration as finished:
+            frames.pop()
+            request = finished.value
 
 
 def lookup(bindings, node, label=None):
@@ -79,16 +98,16 @@ class OperandSignature(Protocol):
 
 @dataclass(frozen=True)
 class BoundExpression:
-    """An operand with its lexical bindings captured in read(site, slots)."""
+    """An operand with its lexical bindings captured in request(site, slots)."""
 
     signature: OperandSignature
-    read: Callable[[Sample, tuple[object, ...]], ArrayLike]
+    request: Callable[[Sample, tuple[object, ...]], Evaluation | ArrayLike]
     needs_eager_samples: bool = True
     is_basis_field: bool = False
 
 
-class ReadValue(Protocol):
-    """Read an expression with optional form slots, sample and binding overrides."""
+class RequestValue(Protocol):
+    """Request an expression with optional form slots, sample and binding overrides."""
 
     def __call__(
         self,
@@ -98,7 +117,7 @@ class ReadValue(Protocol):
         *,
         at: Sample = ...,
         bind: Mapping[Function, BoundExpression] | None = None,
-    ) -> ArrayLike: ...
+    ) -> Evaluation: ...
 
 
 def as_argument(value: object, site: Sample) -> object:
@@ -111,7 +130,7 @@ def as_argument(value: object, site: Sample) -> object:
     def apply(*slots):
         domain = value.signature.domain
         if domain is None:
-            return value.read(site, slots)
-        return lambda point: value.read(site.at({domain: point}), slots)
+            return run(value.request(site, slots))
+        return lambda point: run(value.request(site.at({domain: point}), slots))
 
     return apply if value.signature.argument_spaces else apply()

@@ -39,6 +39,14 @@ def test_trace_and_evaluate_deep_sum():
     assert jax.jit(kernel)(np.float32(2)) == 2402
 
 
+def test_deeply_forwarded_form_slot():
+    u = function(space("scalar", None, scalar_type="real"), "u")
+    f = form(u, (u,))
+    for _ in range(1200):
+        f = form(apply(f, (u,)), (u,))
+    assert trace(f)(3.0) == 3.0
+
+
 def test_slot_substitution_preserves_runtime_array_identity():
     V = space("real", None, scalar_type="real")
     u, v, w = (function(V, name) for name in "uvw")

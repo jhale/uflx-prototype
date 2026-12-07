@@ -8,18 +8,17 @@
 from typing import TypeAlias
 
 import jax.numpy as jnp
-from jax.typing import ArrayLike
 
 from uflx.algorithms import promote
 from uflx.nodes import AbstractExpression, AbstractFunctionSpace, Conjugate, ScalarType
 from uflx.typing import Argument
 
 from .._basix import basix_space
-from .context import BoundExpression, ReadValue, Sample, as_argument
+from .context import BoundExpression, Evaluation, RequestValue, Sample, as_argument
 from .finite_elements import fields
 
 _Signature: TypeAlias = Argument[AbstractExpression | AbstractFunctionSpace]
-_Supplied: TypeAlias = ArrayLike | BoundExpression | tuple["_Supplied", ...]
+_Supplied: TypeAlias = BoundExpression | tuple["_Supplied", ...]
 
 
 def conjugated(value):
@@ -29,11 +28,12 @@ def conjugated(value):
         return Conjugate(value)
     if isinstance(value, BoundExpression):
 
-        def read(site, slots):
-            return conjugated(value.read(site, tuple(conjugated(arg) for arg in slots)))
+        def request(site, slots):
+            result = yield value.request(site, tuple(conjugated(arg) for arg in slots))
+            return conjugated(result)
 
         return BoundExpression(
-            value.signature, read, value.needs_eager_samples, value.is_basis_field
+            value.signature, request, value.needs_eager_samples, value.is_basis_field
         )
     if callable(value):
         return lambda *args: conjugated(value(*(conjugated(arg) for arg in args)))
@@ -63,10 +63,11 @@ def function_value(node, bindings, site, arguments, read):
 
 
 def supplied(
-    operand: Argument[AbstractExpression], signature: _Signature, site: Sample, value: ReadValue
+    operand: Argument[AbstractExpression], signature: _Signature, request: RequestValue
 ) -> _Supplied:
+    """Defer each slot member so a conditional reads it inside the selected branch."""
     if isinstance(operand, tuple) and isinstance(signature, tuple):
-        return tuple(supplied(m, s, site, value) for m, s in zip(operand, signature, strict=True))
+        return tuple(supplied(m, s, request) for m, s in zip(operand, signature, strict=True))
 
     if isinstance(operand, tuple) or isinstance(signature, tuple):
         raise TypeError("operand and signature must have matching tuple structures")
@@ -74,14 +75,12 @@ def supplied(
     # Share the signed-zero convention of symbolic slot substitution.
     operand = promote(signature, operand)
 
-    def read(at: Sample, slots: tuple[object, ...]) -> ArrayLike:
-        result = value(operand, slots, at=at)
+    def read(at: Sample, slots: tuple[object, ...]) -> Evaluation:
+        result = yield request(operand, slots, at=at)
         if signature.scalar_type == ScalarType.complex:
             return jnp.asarray(result, dtype=None if jnp.iscomplexobj(result) else complex)
         return result
 
-    if signature.domain is None and not operand.argument_spaces:
-        return read(site, ())
     return BoundExpression(signature, read)
 
 
