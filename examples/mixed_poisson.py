@@ -116,6 +116,8 @@ zero_flux, zero_scalar = zero_state
 mixed_form = form(hessian, (test, trial_direction))
 selected = apply(mixed_form, ((tau, zero_scalar), (zero_flux, delta_u)))
 
+# This is a very simple algebraic simplifier that eliminates the term involving
+# the product with zero.
 block_ref = simplify(lower(selected))
 block_sum = apply_quadrature(block_ref, *matrix_rule)
 block_form = form(block_sum, (tau, delta_u))
