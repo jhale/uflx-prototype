@@ -16,6 +16,7 @@ source_suffix = {".rst": "restructuredtext", ".md": "markdown", ".py": "markdown
 include_patterns = ["index.md", "docs/*.rst", "examples/[!_]*.py"]
 exclude_patterns = [".*", "build", "venv", "src", "test"]
 myst_enable_extensions = ["html_image"]
+myst_heading_anchors = 3
 html_theme = "pydata_sphinx_theme"
 html_theme_options = {"github_url": "https://github.com/jhale/uflx-prototype"}
 
