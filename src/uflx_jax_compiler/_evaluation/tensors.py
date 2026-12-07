@@ -131,42 +131,41 @@ def bind_indices(node, bindings, arguments, evaluate):
     """A tensor binder reorders axes or sums them out of its scalar body."""
     body = node.expression
     bound = node.indices
-    # A binder shadows an index selected by its caller.
-    local = {k: v for k, v in bindings.items() if k not in bound}
     output = axes(node, bindings)
-    order = axes(body, local)
+    order = axes(body, bindings)
     extents = dict(body.free_indices)
-    if any(size(extents[i], local) == 0 for i in bound):
+    if any(size(extents[i], bindings) == 0 for i in bound):
         return jnp.zeros(shape(node, bindings), dtype=dtype(node))
 
     if isinstance(node, ComponentTensor):
-        data = align(evaluate(body, local, arguments), order, output + bound)
+        data = align((yield from evaluate(body, arguments)), order, output + bound)
         if node.scalar_type == "real":
             data = jnp.real(data)
         return jnp.asarray(data)
 
     if isinstance(body, Product):
-
-        def factors(expr, slots):
+        operands = []
+        pending = [(body, arguments)]
+        while pending:
+            expr, slots = pending.pop()
             # Keep intermediate products in their own precision before a promotion.
             if isinstance(expr, Product) and (
                 expr is body or (body.dtype is not None and body.dtype == expr.dtype)
             ):
                 n = len(expr.first.argument_spaces)
-                yield from factors(expr.first, slots[:n])
-                yield from factors(expr.second, slots[n:])
-            else:
-                data = expr.value if isinstance(expr, Integer) else evaluate(expr, local, slots)
-                yield data, [order.index(i) for i in axes(expr, local)]
+                pending.append((expr.second, slots[n:]))
+                pending.append((expr.first, slots[:n]))
+                continue
+            data = expr.value if isinstance(expr, Integer) else (yield from evaluate(expr, slots))
+            operands.append((data, [order.index(i) for i in axes(expr, bindings)]))
 
-        operands = list(factors(body, arguments))
         common = jnp.result_type(*(v for v, _ in operands))
         terms = []
         for data, labels in operands:
             terms.extend((jnp.asarray(data, dtype=common), labels))
         return jnp.einsum(*terms, [order.index(i) for i in output])
 
-    data = jnp.asarray(evaluate(body, local, arguments))
+    data = jnp.asarray((yield from evaluate(body, arguments)))
     return jnp.sum(data, axis=tuple(order.index(i) for i in bound), dtype=data.dtype)
 
 

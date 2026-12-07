@@ -19,6 +19,7 @@ from uflx.forms import apply, conjugate_space, dual_space, form, function, rebin
 from uflx.forms import partial as partial_form
 from uflx.geometry import pull_back
 from uflx.passes import lower
+from uflx.tensors import index, index_sum, tensor
 from uflx_extensions.external_operators import external_operator
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
@@ -27,6 +28,13 @@ from ..uflx.spaces import space as field_space
 from ..uflx_basix.cells import reference_simplex
 from ..uflx_extensions.operations import Energy
 from .test_differentiation import Sine
+
+
+def assert_one_addition_per_doubling(expr, x, depth):
+    kernel = trace(expr, x)
+    eqns = jax.make_jaxpr(kernel)(1.0).jaxpr.eqns
+    assert sum(eqn.primitive.name == "add" for eqn in eqns) == depth
+    assert jax.jit(kernel)(3.0) == 3 * 2**depth
 
 
 def test_trace_one_addition_per_doubling():
@@ -41,10 +49,29 @@ def test_trace_one_addition_per_doubling():
         applied = apply(double, (applied,))
 
     for expr in (arithmetic, applied):
-        kernel = trace(expr, x)
-        eqns = jax.make_jaxpr(kernel)(1.0).jaxpr.eqns
-        assert sum(eqn.primitive.name == "add" for eqn in eqns) == depth
-        assert jax.jit(kernel)(3.0) == 3 * 2**depth
+        assert_one_addition_per_doubling(expr, x, depth)
+
+
+def test_index_sum_traces_one_addition_per_doubling():
+    V = field_space("scalar", None, scalar_type="real")
+    x, u = (function(V, name) for name in "xu")
+    i = index("i")
+    weights = tensor((num(0.25), num(0.75)))
+    double = form(u + index_sum(weights[i] * u, (i,)), (u,))
+    expr = x
+    depth = 10
+    for _ in range(depth):
+        expr = apply(double, (expr,))
+
+    for graph in (expr, lower(expr)):
+        assert_one_addition_per_doubling(graph, x, depth)
+
+
+def test_index_sum_shadows_selected_index_in_shared_expression():
+    i = index("i")
+    entry = tensor((num(2), num(3), num(7)))[i]
+    kernel = trace(entry + index_sum(entry, (i,)), i)
+    assert jax.jit(kernel)(1) == 3 + (2 + 3 + 7)
 
 
 def test_shared_expression_in_separate_conditional_traces():
