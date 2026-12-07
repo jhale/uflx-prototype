@@ -14,7 +14,7 @@ from uflx.forms import apply, form, function, partial, rebind
 from uflx.geometry import create_mesh
 from uflx.nodes import EuclideanSpace, MappedSpace, ReferenceValue, TransformationLaw
 from uflx.passes import expand_applications
-from uflx.tensors import tensor
+from uflx.tensors import index, tensor
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
@@ -50,6 +50,42 @@ def test_form_output_domain_is_independent_of_bound_functions():
         form(c - c, ((y, x),))
 
     assert form(c, (c,)).domain is c.domain
+
+
+def test_only_the_mesh_coordinate_slot_requires_an_unindexed_field():
+    x, y, c = geometry()
+    family = tensor((x, y))[index("field")]
+    slot = (x, y)
+    F = form(integral(num(0), c.domain) * y[0], (slot,))
+
+    for coordinates in (x, y):
+        mesh = create_mesh(coordinates, EuclideanSpace(1))
+        assert (
+            expand_applications(apply(F, ((coordinates, family),)))
+            is integral(num(0), mesh) * family[0]
+        )
+
+    with pytest.raises(ValueError, match="mesh coordinates must have no free indices"):
+        apply(F, ((family, y),))
+    with pytest.raises(ValueError, match="mesh coordinates must have no free indices"):
+        partial(F, {slot: (family, y)})
+
+
+def test_indexed_coordinates_forwarded_to_an_inner_form():
+    x, y, c = geometry()
+    family = tensor((x, y))[index("i")]
+    measure = form(integral(num(0), c.domain), (x,))
+    forwarded = measure
+    for _ in range(120):
+        forwarded = form(apply(forwarded, (y,)), (y,))
+    with pytest.raises(ValueError, match="mesh coordinates must have no free indices"):
+        apply(forwarded, (family,))
+
+    field = form(y[0], (y,))
+    product = field * (measure + measure)
+    assert expand_applications(apply(product, (family, x))).free_indices == family.free_indices
+    with pytest.raises(ValueError, match="mesh coordinates must have no free indices"):
+        apply(product, (x, family))
 
 
 def test_partial_rejects_capture_when_geometry_rebuilds_a_free_coefficient():

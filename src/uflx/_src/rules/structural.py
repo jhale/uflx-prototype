@@ -8,15 +8,23 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import TypeVar
+from contextvars import ContextVar
+from typing import TypeAlias, TypeVar
 
+from ..algorithms.occurrence import occurs
 from ..algorithms.substitution import freshen
-from ..algorithms.traversal import map_values
+from ..algorithms.traversal import map_values, resolve_requests, walk
 from ..forms import apply
-from ..nodes import AbstractExpression, Apply
+from ..nodes import AbstractExpression, Apply, Base, Form, Gradient, Mesh, PullBack
+from ..nodes.arguments import argument_leaves
+from ..nodes.structure import operands
+from ..typing import Argument
 from ..typing.nodes import Construction, SupportsApplication
 
 _Expression = TypeVar("_Expression", bound=AbstractExpression)
+_Arguments: TypeAlias = tuple[Argument[AbstractExpression], ...]
+_Check: TypeAlias = Callable[[AbstractExpression, _Arguments], None]
+_checking: ContextVar[_Check | None] = ContextVar("indexed_application_check", default=None)
 
 
 def commute(
@@ -48,13 +56,13 @@ def application_retained(f: AbstractExpression) -> bool:
 
 
 def expand_application(node: AbstractExpression) -> AbstractExpression:
-    if not isinstance(node, Apply):
+    if not isinstance(node, Apply) or application_retained(node.form):
         return node
+    return _expand(node.form, node.arguments)
 
-    f, arguments = node.form, node.arguments
+
+def _expand(f: AbstractExpression, arguments: _Arguments) -> AbstractExpression:
     match f:
-        case _ if application_retained(f):
-            return node
         case SupportsApplication():
             return f.expand_application(arguments)
         case _ if f.commuting != ():
@@ -66,3 +74,35 @@ def expand_application(node: AbstractExpression) -> AbstractExpression:
             )
         case _:
             raise TypeError(f"no application rule for {type(f).__name__}")
+
+
+def validate_indexed_application(f: AbstractExpression, args: _Arguments) -> None:
+    """Use ordinary application and Mesh validation when a family could change geometry."""
+    if f.is_terminal:
+        return
+    values = argument_leaves(args)
+    symbolic_forms = tuple(v for v in values if v.argument_spaces != () and not v.is_terminal)
+    if symbolic_forms == () and all(v.free_indices == () for v in values):
+        return
+    # Nested Apply constructors submit their checks to the same traversal stack.
+    if (request := _checking.get()) is not None:
+        return request(f, args)
+
+    nodes: tuple[Base, ...] = tuple(walk((f, *symbolic_forms), operands))
+    coordinates = tuple(n.coordinate_function for n in nodes if isinstance(n, Mesh))
+    if coordinates != () and any(
+        occurs(slot, coordinates) for n in nodes if isinstance(n, Form) for slot in n.bound()
+    ):
+        resolve_requests(_check_application)(f, args)
+
+
+def _check_application(request: _Check, f: AbstractExpression, args: _Arguments) -> None:
+    if isinstance(f, Gradient | PullBack):
+        return request(f.expression, args)
+    if application_retained(f) or (not isinstance(f, SupportsApplication) and f.commuting == ()):
+        return
+    token = _checking.set(request)
+    try:
+        _ = _expand(f, args)
+    finally:
+        _checking.reset(token)

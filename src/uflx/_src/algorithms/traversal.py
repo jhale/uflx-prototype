@@ -234,17 +234,22 @@ def bottom_up(
     return value_rewriter(rewrite)(f)
 
 
-def preorder(e: AbstractExpression) -> Iterator[AbstractExpression]:
-    """Visit each distinct value node before its operands, in declaration order."""
-    pending = [e]
-    seen: set[AbstractExpression] = set()
+def walk(roots: Sequence[_K], children: Callable[[_K], Sequence[_K]]) -> Iterator[_K]:
+    """Visit each distinct node before its children, in declaration order."""
+    pending = list(reversed(roots))
+    seen: set[_K] = set()
 
     while len(pending) > 0:
         node = pending.pop()
         if node not in seen:
             seen.add(node)
             yield node
-            pending.extend(reversed(value_operands(node)))
+            pending.extend(reversed(children(node)))
+
+
+def preorder(e: AbstractExpression) -> Iterator[AbstractExpression]:
+    """Visit each distinct value node before its operands, in declaration order."""
+    return walk((e,), value_operands)
 
 
 def everywhere(e: AbstractExpression, holds: Callable[[AbstractExpression], bool]) -> bool:
