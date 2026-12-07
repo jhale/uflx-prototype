@@ -16,6 +16,7 @@ import basix
 import jax
 import numpy as np
 
+from uflx.algorithms import simplify
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, divergence, integral
 from uflx.forms import apply, form, function
@@ -72,7 +73,7 @@ hessian = directional_derivative(residual(state), state, zero_state, trial_direc
 
 residual_at_zero = residual(zero_state)
 hessian_ref = lower(hessian)
-residual_ref = lower(residual_at_zero)
+residual_ref = simplify(lower(residual_at_zero))
 
 # Degree 8 approximates the rational flux mass term on the curved cell.
 matrix_rule = basix.make_quadrature(triangle, degree=8)
@@ -86,8 +87,7 @@ a = form(hessian_quadrature, (test, trial_direction))
 L = form(-residual_quadrature, (test,))
 
 cell_matrix = jax.jit(trace(a, x, kappa))
-# The residual at zero retains kappa in terms that evaluate to zero.
-cell_load = jax.jit(trace(L, x, kappa))
+cell_load = jax.jit(trace(L, x))
 
 # %% [markdown]
 # Sample the coordinate map `(s, t) → (s, t + 0.4 s t)` at the six P2 nodes.
@@ -99,7 +99,7 @@ diffusivity = 2.0
 
 # Each axis contains the eight flux DOFs followed by the three scalar DOFs.
 A = cell_matrix(coordinates, diffusivity)
-b = cell_load(coordinates, diffusivity)
+b = cell_load(coordinates)
 print("Cell matrix", A)
 print("Cell load vector", b)
 
@@ -116,8 +116,9 @@ zero_flux, zero_scalar = zero_state
 mixed_form = form(hessian, (test, trial_direction))
 selected = apply(mixed_form, ((tau, zero_scalar), (zero_flux, delta_u)))
 
-block_sum = apply_quadrature(lower(selected), *matrix_rule)
+block_ref = simplify(lower(selected))
+block_sum = apply_quadrature(block_ref, *matrix_rule)
 block_form = form(block_sum, (tau, delta_u))
-evaluate_block = trace(block_form, x, kappa)
-block = evaluate_block(coordinates, diffusivity)
+evaluate_block = trace(block_form, x)
+block = evaluate_block(coordinates)
 np.testing.assert_allclose(block, A[: RT.dim, RT.dim :], atol=1e-6, rtol=1e-6)

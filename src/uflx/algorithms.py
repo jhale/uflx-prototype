@@ -10,6 +10,7 @@ from ._src.algorithms.derivative_geometry import prepare_derivative_body
 from ._src.algorithms.names import derived_index, derived_indices
 from ._src.algorithms.occurrence import occurs, occurs_in_values
 from ._src.algorithms.rewriting import complete_family, complete_indices, promote
+from ._src.algorithms.simplification import simplify
 from ._src.algorithms.substitution import freshen, replace, substitute_values
 from ._src.algorithms.traversal import bottom_up, map_fields, map_values, memoized, resolve
 from ._src.nodes.arguments import argument_leaves, map_argument
@@ -40,5 +41,6 @@ __all__ = [
     "promote",
     "replace",
     "resolve",
+    "simplify",
     "substitute_values",
 ]
