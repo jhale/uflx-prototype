@@ -18,7 +18,7 @@ import numpy as np
 
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, divergence, integral
-from uflx.forms import form, function
+from uflx.forms import apply, form, function
 from uflx.geometry import create_mesh, euclidean_space
 from uflx.passes import lower
 from uflx.tensors import broadcast_to
@@ -102,3 +102,22 @@ A = cell_matrix(coordinates, diffusivity)
 b = cell_load(coordinates, diffusivity)
 print("Cell matrix", A)
 print("Cell load vector", b)
+
+# %% [markdown]
+# ## Flux-test, scalar-trial block
+#
+# Keep the RT test field and the DG trial field by setting their partners to zero.
+# The remaining term is the integral of `delta_u * div(tau)`.
+
+# %%
+tau, _ = test
+_, delta_u = trial_direction
+zero_flux, zero_scalar = zero_state
+mixed_form = form(hessian, (test, trial_direction))
+selected = apply(mixed_form, ((tau, zero_scalar), (zero_flux, delta_u)))
+
+block_sum = apply_quadrature(lower(selected), *matrix_rule)
+block_form = form(block_sum, (tau, delta_u))
+evaluate_block = trace(block_form, x, kappa)
+block = evaluate_block(coordinates, diffusivity)
+np.testing.assert_allclose(block, A[: RT.dim, RT.dim :], atol=1e-6, rtol=1e-6)
