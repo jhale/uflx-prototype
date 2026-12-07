@@ -29,6 +29,7 @@ from ..typing.nodes import AlphaEnvironment, AlphaKey, Construction
 from ._alpha_dependencies import Dependency, contains, singleton, union, without
 from ._alpha_summary import Summary, bind, constructor, variable
 from .binding import binding_signature
+from .occurrence import bound_in
 
 
 @dataclass(frozen=True, eq=False, slots=True)
@@ -180,9 +181,10 @@ class AlphaHasher:
         names = value.bound()
         tokens = tuple(range(self._tokens, self._tokens + len(names)))
         self._tokens += len(names)
-        inner = tuple(pair for pair in env if pair[0] not in names) + tuple(
-            zip(names, tokens, strict=True)
-        )
+        inner = env
+        if names != ():
+            inherited = tuple(pair for pair in env if not bound_in(pair[0], value))
+            inner = inherited + tuple(zip(names, tokens, strict=True))
 
         signature = self._request(self._info[value].signature, env)
         scoped: list[_Request] = []

@@ -112,7 +112,6 @@ class SupportsReverseDerivative(Protocol):
 
 # Internal lexical environments and keys for alpha-equivalence.
 BoundName: TypeAlias = Function | Index
-Names: TypeAlias = tuple[BoundName, ...]
 Bindings: TypeAlias = tuple[tuple[BoundName, tuple[int, int]], ...]
 Renames: TypeAlias = tuple[tuple[Base, BoundName], ...]
 AlphaEnvironment: TypeAlias = tuple[tuple[BoundName, int], ...]

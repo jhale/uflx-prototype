@@ -13,8 +13,9 @@ from typing import NamedTuple
 from ..nodes import Base, Function, Index
 from ..nodes.base import construction_equal, construction_field
 from ..nodes.structure import construction_nodes
-from ..typing.nodes import Bindings, Construction, Names
+from ..typing.nodes import Bindings, Construction
 from .binding import binding_signature
+from .occurrence import bound_in
 from .traversal import resolve
 
 
@@ -25,10 +26,15 @@ class _Comparison(NamedTuple):
     right_bindings: Bindings
 
 
-def _enter(bindings: Bindings, names: Names) -> Bindings:
-    return tuple(
-        (name, (depth + 1, slot)) for name, (depth, slot) in bindings if name not in names
-    ) + tuple((name, (0, slot)) for slot, name in enumerate(names))
+def _enter(bindings: Bindings, binder: Base) -> Bindings:
+    names = binder.bound()
+    if names == ():
+        return bindings
+
+    inherited = tuple(
+        (name, (depth + 1, slot)) for name, (depth, slot) in bindings if not bound_in(name, binder)
+    )
+    return inherited + tuple((name, (0, slot)) for slot, name in enumerate(names))
 
 
 def _address(name: Function | Index, bindings: Bindings) -> tuple[int, int] | None:
@@ -109,17 +115,8 @@ def alpha_equivalent(left: Base, right: Base) -> bool:
             # Free functions retain their labels, but their spaces may depend
             # on a name bound outside this node. Compare those fields below.
 
-        left_names, right_names = a.bound(), b.bound()
-        if len(left_names) != len(right_names):
-            return False
-
         outer_bindings = (left_bindings, right_bindings)
-        inner_bindings = outer_bindings
-        if left_names != ():
-            inner_bindings = (
-                _enter(left_bindings, left_names),
-                _enter(right_bindings, right_names),
-            )
+        inner_bindings = (_enter(left_bindings, a), _enter(right_bindings, b))
 
         for field in reversed(a.argument_names):
             x, y = construction_field(a, field), construction_field(b, field)
