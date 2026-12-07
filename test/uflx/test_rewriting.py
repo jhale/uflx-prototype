@@ -5,15 +5,18 @@
 # SPDX-License-Identifier:    MIT
 """Replacement processing and recipe termination."""
 
+from unittest.mock import patch
+
 import pytest
 
+from uflx._src.algorithms import substitution
 from uflx._src.algorithms.rewriting import rewrite
 from uflx._src.algorithms.traversal import map_construction, rebuild, value_rewriter
 from uflx._src.passes import lowering, spatial
-from uflx.algorithms import bottom_up, replace
+from uflx.algorithms import alpha_equivalent, bottom_up, replace
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import apply, form, function
+from uflx.forms import apply, form, function, partial
 from uflx.nodes import EuclideanSpace
 from uflx.passes import apply_gradients, lower
 from uflx.tensors import tensor
@@ -66,6 +69,33 @@ def test_deep_shared_graph_lowering_and_scoped_replacement():
     (fresh,) = replaced.arguments
     assert fresh is not y
     assert replaced.expression is expected + fresh
+
+
+def test_partial_reuses_shared_body_across_unrelated_binders():
+    V = space("shared", None, scalar_type="real")
+    x, v = function(V, "x"), function(V, "v")
+    slots = tuple(function(V, name) for name in "abcd")
+    fresh_slots = tuple(function(V, name) for name in "ABCD")
+
+    def nest(body, slots):
+        for u in slots:
+            body = form(body * u, (u,)) + form(body * v, (v,))
+        return body
+
+    shared = x * x
+    outer = form(nest(shared, slots), (x, *slots))
+    # Substituting x = a+b+c+d must leave all four names free.
+    a, b, c, d = slots
+    value = a + b + c + d
+    expected = nest(value * value, fresh_slots)
+    one = num(1)
+    with patch.object(substitution, "rebuild", wraps=rebuild) as rebuild_node:
+        result = partial(outer, {x: value, a: one, b: one, c: one, d: one})
+
+    assert alpha_equivalent(result, expected)
+    # All 16 paths reach x*x through the same two innermost forms.
+    visits = [call for call in rebuild_node.call_args_list if call.args == (shared,)]
+    assert len(visits) <= 2
 
 
 @pytest.mark.parametrize("spatial", [False, True], ids=["directional", "gradient"])

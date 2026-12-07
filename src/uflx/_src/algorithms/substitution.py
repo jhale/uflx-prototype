@@ -24,7 +24,7 @@ from ..nodes import (
 )
 from ..nodes.arguments import argument_pairs, binding_name
 from ..nodes.base import construction_field
-from ..nodes.structure import construction_nodes, operands
+from ..nodes.structure import construction_nodes, nodes_in, operands
 from ..typing.nodes import BindingEntry, Construction, FormEntry, Renames
 from .binding import binding_signature, scoped_body_fields
 from .occurrence import bound_in, occurs
@@ -174,9 +174,41 @@ def substitute(
             return ()
         return (*node.value_fields, *node.index_fields)
 
+    def fixed_label(node: Base, field: str) -> bool:
+        return (
+            mode == "rename"
+            or (mode == "apply" and not isinstance(node, Index))
+            or _is_renamed_label(construction_field(node, field))
+        )
+
+    reachable: dict[tuple[Base, Base], bool] = {}
+
+    @cache
+    def children(node: Base) -> tuple[Base, ...]:
+        selected = tuple(
+            field
+            for field in node.argument_names
+            if field not in node.labels or not fixed_label(node, field)
+        )
+        return nodes_in(node, selected)
+
+    def contains(query: tuple[Base, Base]) -> Generator[tuple[Base, Base], None, bool]:
+        node, key = query
+        if node == key:
+            return True
+        for child in children(node):
+            yield child, key
+            if reachable[child, key]:
+                return True
+        return False
+
+    def visible(node: Base, key: Base) -> bool:
+        # A scoped key can distinguish two visits only if the subtree can use it.
+        return not bound_in(key, node) and resolve((node, key), contains, reachable)
+
     @cache
     def eligible(node: Base, keys: frozenset[Base]) -> frozenset[Base]:
-        return frozenset(key for key in keys if not bound_in(key, node))
+        return frozenset(key for key in keys if visible(node, key))
 
     matched: dict[_Match, frozenset[Base]] = {}
 
@@ -243,7 +275,7 @@ def substitute(
     def scope_renames(
         node: Base, keys: frozenset[Base], renames: Renames
     ) -> Generator[_Request, None, Renames]:
-        inherited = tuple(pair for pair in renames if not bound_in(pair[0], node))
+        inherited = tuple(pair for pair in renames if visible(node, pair[0]))
 
         scoped_fields = tuple(field for field in fields(node) if field in node.scope)
         # Track surviving free indices alongside substitution keys. A match for
@@ -310,9 +342,7 @@ def substitute(
                 if renamed is not None:
                     changes[field] = renamed.label
                     continue
-                if mode == "rename" or (mode == "apply" and not isinstance(node, Index)):
-                    continue
-                if _is_renamed_label(construction_field(node, field)):
+                if fixed_label(node, field):
                     continue
                 # Only substitutions rebuild a label. Lexical renames act on
                 # occurrences of the name itself, outside other names' labels.
