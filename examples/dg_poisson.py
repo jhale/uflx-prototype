@@ -16,9 +16,9 @@ midpoint of a curved facet. The triangle's exterior facet and the quadrilateral'
 interior node can be displaced independently. The field elements are
 discontinuous P1 on the triangles and discontinuous Q1 on the quadrilateral.
 
-The example compares each interior facet tensor with the four independently
-tabulated cell-pair blocks and checks the energy of
-u(x, y) = x on the three cells and two interior facets of this patch.
+The example checks the energy of u(x, y) = x on the patch. It also tabulates
+the four cell blocks independently on each interface and compares their
+assembled matrix with the full facet tensor.
 """
 
 # %%
@@ -35,7 +35,6 @@ from uflx.geometry import conormal, create_mesh, euclidean_space, pull_back, sid
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import reference_facet_normal, subentity
-from uflx_basix.forms import cell_form
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
@@ -139,7 +138,6 @@ def sipg_facet_integral(test, trial, plus_entry, minus_entry, facet_numbers):
 
 
 facet_kernels = {}
-facet_block_kernels = {}
 for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     plus_geometry, plus_field = plus_key
     minus_geometry, minus_field = minus_key
@@ -181,13 +179,6 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     # The selected facet and permutation determine the parent reference points at runtime.
     evaluate_facet = trace(interior_facet_form, x, local_facets, permutations)
     facet_kernels[plus_key, minus_key] = jax.jit(evaluate_facet)
-    # Bind the test and trial axes to their cells independently (0 plus, 1 minus).
-    for row in range(2):
-        for col in range(2):
-            block = cell_form(facet_sum, ((v, row), (u, col)))
-            facet_block_kernels[plus_key, minus_key, row, col] = jax.jit(
-                trace(block, x, local_facets, permutations)
-            )
 
 # Typical form compiler would hand off cell_kernels and facet_kernels to
 # assembler at this point
@@ -263,17 +254,6 @@ for (plus, minus), facet_numbers, permutation_codes in interior_facets:
     facet_tensors[plus, minus] = facet_tensor
     print("Interior facet tensor", (plus, minus), facet_tensor)
 
-    blocks = [
-        [
-            facet_block_kernels[plus_key, minus_key, row, col](
-                coordinate_dofs, entity_local_index, quadrature_permutation
-            )
-            for col in range(2)
-        ]
-        for row in range(2)
-    ]
-    np.testing.assert_allclose(np.block(blocks), facet_tensor, atol=1e-6, rtol=1e-6)
-
     # The continuous field has zero jump on both interfaces.
     facet_x = np.concatenate((x_dofs[plus], x_dofs[minus]))
     facet_energy = facet_x @ facet_tensor @ facet_x
@@ -292,68 +272,67 @@ np.testing.assert_allclose(patch_energy, expected_area, rtol=1e-6)
 print("Patch energy for u(x, y) = x", patch_energy)
 
 # %% [markdown]
-# ## Plus and minus fields as a pair
+# ## Cell blocks of an interior facet tensor
 #
-# On the curved interface, use a separate one-cell space on each side.
-# Each test or trial argument is a pair ordered (triangle, quadrilateral).
-# Supplying zero for one member selects the other member's DOFs.
+# Give each side its own one-cell space. To select a block, supply zero on the
+# unused side of each argument. For example, the plus-minus block uses test
+# pair (v_plus, 0) and trial pair (0, u_minus).
+
 
 # %%
-cells, facet_numbers, permutation_codes = interior_facets[1]
-plus_cell, minus_cell = cells
-plus_facet, minus_facet = facet_numbers
-plus_permutation, minus_permutation = permutation_codes
+def tabulate_cell_blocks(cells, facet_numbers, permutation_codes):
+    plus_cell, minus_cell = cells
+    plus_facet, minus_facet = facet_numbers
+    plus_permutation, minus_permutation = permutation_codes
 
-V_plus = cell_spaces[elements_by_cell[plus_cell]]
-V_minus = cell_spaces[elements_by_cell[minus_cell]]
-plus_entry = subentity(
-    V_plus.domain[0], dimension=1, local_entity=plus_facet, permutation=plus_permutation
-)
-minus_entry = subentity(
-    V_minus.domain[0], dimension=1, local_entity=minus_facet, permutation=minus_permutation
-)
+    V_plus = cell_spaces[elements_by_cell[plus_cell]]
+    V_minus = cell_spaces[elements_by_cell[minus_cell]]
+    plus_entry = subentity(
+        V_plus.domain[0], dimension=1, local_entity=plus_facet, permutation=plus_permutation
+    )
+    minus_entry = subentity(
+        V_minus.domain[0], dimension=1, local_entity=minus_facet, permutation=minus_permutation
+    )
 
-# %% [markdown]
-# Bind one pair for the test axis and one for the trial axis.
+    # Bind one pair for the test axis and one for the trial axis.
+    v_plus = function(V_plus, "v_plus")
+    v_minus = function(V_minus, "v_minus")
+    test = (v_plus, v_minus)
+
+    u_plus = function(V_plus, "u_plus")
+    u_minus = function(V_minus, "u_minus")
+    trial = (u_plus, u_minus)
+
+    facet_integral = sipg_facet_integral(test, trial, plus_entry, minus_entry, facet_numbers)
+    a = form(facet_integral, (test, trial))
+
+    x_plus = V_plus.domain.coordinate_function
+    x_minus = V_minus.domain.coordinate_function
+    coords_plus = nodes[geometry_dofmaps[plus_cell]]
+    coords_minus = nodes[geometry_dofmaps[minus_cell]]
+
+    def tabulate(test_pair, trial_pair, row_field, column_field):
+        selected = apply(a, (test_pair, trial_pair))
+        selected_ref = lower(selected)
+        selected_sum = apply_quadrature(selected_ref, *facet_rule)
+        block = form(selected_sum, (row_field, column_field))
+        evaluate = trace(block, x_plus, x_minus)
+        return evaluate(coords_plus, coords_minus)
+
+    zero = num(0)
+    plus_test = (v_plus, zero)
+    minus_test = (zero, v_minus)
+    plus_trial = (u_plus, zero)
+    minus_trial = (zero, u_minus)
+
+    A_pp = tabulate(plus_test, plus_trial, v_plus, u_plus)
+    A_pm = tabulate(plus_test, minus_trial, v_plus, u_minus)
+    A_mp = tabulate(minus_test, plus_trial, v_minus, u_plus)
+    A_mm = tabulate(minus_test, minus_trial, v_minus, u_minus)
+    return np.block([[A_pp, A_pm], [A_mp, A_mm]])
+
 
 # %%
-v_plus = function(V_plus, "v_plus")
-v_minus = function(V_minus, "v_minus")
-test = (v_plus, v_minus)
-
-u_plus = function(V_plus, "u_plus")
-u_minus = function(V_minus, "u_minus")
-trial = (u_plus, u_minus)
-
-facet_integral = sipg_facet_integral(test, trial, plus_entry, minus_entry, facet_numbers)
-a = form(facet_integral, (test, trial))
-
-# %% [markdown]
-# Select the triangle test rows and the quadrilateral trial columns.
-
-# %%
-zero = num(0)
-plus_test = (v_plus, zero)
-minus_trial = (zero, u_minus)
-selected = apply(a, (plus_test, minus_trial))
-
-selected_ref = lower(selected)
-selected_sum = apply_quadrature(selected_ref, *facet_rule)
-block = form(selected_sum, (v_plus, u_minus))
-
-# %% [markdown]
-# Evaluate the block on the curved interface and compare it with the full tensor.
-
-# %%
-x_plus = V_plus.domain.coordinate_function
-x_minus = V_minus.domain.coordinate_function
-evaluate_block = trace(block, x_plus, x_minus)
-
-coords_plus = nodes[geometry_dofmaps[plus_cell]]
-coords_minus = nodes[geometry_dofmaps[minus_cell]]
-A_pm = evaluate_block(coords_plus, coords_minus)
-
-# The first three DOFs belong to the triangle and the last four to the quadrilateral.
-full_tensor = facet_tensors[cells]
-expected_block = full_tensor[:3, 3:]
-np.testing.assert_allclose(A_pm, expected_block, atol=1e-6, rtol=1e-6)
+for cells, facet_numbers, permutation_codes in interior_facets:
+    assembled = tabulate_cell_blocks(cells, facet_numbers, permutation_codes)
+    np.testing.assert_allclose(assembled, facet_tensors[cells], atol=1e-6, rtol=1e-6)
