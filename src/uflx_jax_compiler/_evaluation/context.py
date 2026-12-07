@@ -61,7 +61,6 @@ class Sample:
     points: dict
     cells: dict
     tabulations: dict = field(default_factory=dict)
-    shared_jacobians: frozenset[AbstractExpression] = frozenset()
     runtime_table_elements: frozenset = frozenset()
 
     def at(self, points, *, cells=None, tabulations=None):
@@ -75,7 +74,6 @@ class Sample:
             self.points | points,
             self.cells if cells is None else self.cells | cells,
             tables,
-            self.shared_jacobians,
             self.runtime_table_elements,
         )
 

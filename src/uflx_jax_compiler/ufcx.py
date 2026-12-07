@@ -9,7 +9,6 @@ import numpy as np
 from jax import ShapeDtypeStruct, export
 
 from ._basix import basix_space
-from ._specializations.gradient_tensor import gradient_tensor_kernel
 from .emitc import generate_c
 from .interpreter import trace
 
@@ -77,14 +76,8 @@ def with_ufcx_cell_inputs(kernel, inputs, *, dtype):
 
 def compile_ufcx_cell(expression, *inputs, dtype, name="tabulate_tensor"):
     """Compile a quadrature-discretised form to a UFCx C99 cell callback."""
-    kernel = (
-        gradient_tensor_kernel(expression, inputs, trace_integrand=trace)
-        if np.dtype(dtype) == np.float64
-        else None
-    )
-    packed, input_specs = with_ufcx_cell_inputs(
-        kernel or trace(expression, *inputs), inputs, dtype=dtype
-    )
+    kernel = trace(expression, *inputs)
+    packed, input_specs = with_ufcx_cell_inputs(kernel, inputs, dtype=dtype)
     exported = export.export(jax.jit(packed))(*input_specs)
     return emit_ufcx_tabulate_tensor(exported, name)
 

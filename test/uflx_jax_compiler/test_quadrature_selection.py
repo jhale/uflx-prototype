@@ -177,7 +177,7 @@ def test_basix_rule_on_a_tensor_product_cell(cell_type):
 
 
 @pytest.mark.parametrize("degree", [1, 2])
-def test_coefficient_gradient_uses_only_its_dependent_axes(degree):
+def test_coefficient_gradient_uses_only_the_point_axis(degree):
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     P = basix.ElementFamily.P
@@ -197,9 +197,7 @@ def test_coefficient_gradient_uses_only_its_dependent_axes(degree):
     expected = (weights * np.log(slope)) @ linear.tabulate(0, points)[0, :, :, 0]
     np.testing.assert_allclose(jax.jit(kernel)(dofs), expected)
     eqns = jax.make_jaxpr(kernel)(dofs).jaxpr.eqns
-    assert [e.invars[0].aval.shape for e in eqns if e.primitive.name == "log"] == [
-        () if degree == 1 else (len(points),)
-    ]
+    assert [e.invars[0].aval.shape for e in eqns if e.primitive.name == "log"] == [(len(points),)]
 
 
 def test_material_axis_stays_independent_of_quadrature():

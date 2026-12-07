@@ -5,25 +5,19 @@
 # SPDX-License-Identifier:    MIT
 """Bind declared inputs and build ordinary JAX evaluation kernels."""
 
-from functools import partial
 from operator import index
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 
-from uflx.algorithms import expression_operands, is_statically_empty_sum, operands_without_labels
+from uflx.algorithms import is_statically_empty_sum, operands_without_labels
 from uflx.nodes import (
-    Absolute,
     AbstractDomain,
     AbstractExpression,
     AbstractExtent,
     AbstractTopology,
-    Determinant,
-    Division,
-    Gradient,
     Integral,
-    Inverse,
     Mesh,
 )
 from uflx_extensions.runtime_arrays import RuntimeArray
@@ -91,34 +85,9 @@ def check_inputs(expression, inputs):
         raise ValueError("basis table is not requested by this expression")
 
 
-def _shared_jacobians(expression):
-    # Find the pair before reference-tensor specialization separates the cell factors.
-    densities, inverse_factors = set(), set()
-    pending, seen = [expression], set()
-    while pending:
-        node = pending.pop()
-        if node in seen or is_statically_empty_sum(node):
-            continue
-        seen.add(node)
-        pending.extend(expression_operands(node))
-        match node:
-            case Absolute(Determinant(Gradient() as J)) if (
-                J.value_shape in ((2, 2), (3, 3)) and J.scalar_type == "real"
-            ):
-                densities.add(J)
-            case Inverse(J) | Division(_, Determinant(J)):
-                inverse_factors.add(J)
-    return frozenset(densities & inverse_factors)
-
-
-def ordinary_kernel_builder(expression, inputs):
-    """Validate the form and preserve shared geometry when building its kernels."""
+def build_kernel(expression, inputs):
+    """Validate inputs and build the quadrature evaluator."""
     check_inputs(expression, inputs)
-    return partial(build_kernel, shared_jacobians=_shared_jacobians(expression))
-
-
-def build_kernel(expression, inputs, *, shared_jacobians=frozenset()):
-    """Build the evaluator for an expression with validated inputs."""
     # Runtime extents are structural types. Bind them from array shapes while
     # tracing, so array lengths do not become additional scalar JIT arguments.
     array_inputs = [
@@ -180,7 +149,6 @@ def build_kernel(expression, inputs, *, shared_jacobians=frozenset()):
         sample = Sample(
             points,
             {},
-            shared_jacobians=shared_jacobians,
             runtime_table_elements=runtime_table_elements,
         )
         return jnp.asarray(evaluate(expression, environment, sample, values[len(inputs) :]))

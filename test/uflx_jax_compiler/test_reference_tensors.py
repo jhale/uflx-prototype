@@ -20,8 +20,6 @@ from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler._evaluation.finite_elements import fields
-from uflx_jax_compiler._evaluation.kernel import ordinary_kernel_builder
-from uflx_jax_compiler._specializations import reference_tensor
 from uflx_jax_compiler.interpreter import trace
 
 
@@ -65,7 +63,7 @@ def test_affine_reference_matrices(cell_type, symmetric, degree):
     kernel = trace(form(apply_quadrature(a, *rule), (v, u)), x)
     reference_form = form(a, (v, u))
     inputs = (x, a)
-    ordinary = ordinary_kernel_builder(reference_form, inputs)(reference_form, inputs)
+    ordinary = trace(reference_form, *inputs)
 
     coord = p1.points.copy()
     coord[:, 0] += 0.15 * coord[:, 1]
@@ -80,8 +78,7 @@ def test_affine_reference_matrices(cell_type, symmetric, degree):
     expected = jax.jvp(reference, (coords,), (direction,))[1]
     np.testing.assert_allclose(tangent, expected, atol=2e-13)
     n = dim * (dim + 1) // 2 if symmetric else dim**2
-    has_dense_table = (n, element.dim, element.dim) in _constant_shapes(kernel, coord)
-    assert has_dense_table == (degree == 2 or dim == 2)
+    assert (n, element.dim, element.dim) not in _constant_shapes(kernel, coord)
 
 
 @pytest.mark.parametrize("degree", [0, 1])
@@ -108,8 +105,6 @@ def test_nonlinear_coefficient_with_two_rules(degree):
         ordinary(dofs, rule, user_rule),
         atol=1e-13,
     )
-    shapes = _constant_shapes(combined, dofs, user_rule)
-    assert ((1, p2.dim, p2.dim) in shapes) == (degree == 0)
 
     if degree == 0:
         # The very same kernel can be given a field function. Its point dependence
@@ -142,7 +137,7 @@ def test_repeated_common_coefficient_in_different_monomials():
         )
 
 
-def test_reference_table_budget_and_precision(monkeypatch):
+def test_fixed_basis_table_precision(monkeypatch):
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
@@ -166,11 +161,6 @@ def test_reference_table_budget_and_precision(monkeypatch):
         assert result.dtype == expected.dtype == (np.float64 if x64 else np.float32)
         np.testing.assert_allclose(result, expected, atol=1e-7 if not x64 else 1e-14)
 
-    monkeypatch.setattr(reference_tensor, "_MAX_ENTRIES", 1)
-    limited = trace(L)
-    assert (1, p2.dim) not in _constant_shapes(limited)
-    np.testing.assert_allclose(limited(), ordinary(rule), atol=1e-14)
-
 
 def test_explicit_point_measure_in_a_sampled_form():
     T = create_topology(basix.CellType.triangle)
@@ -187,7 +177,7 @@ def test_explicit_point_measure_in_a_sampled_form():
     np.testing.assert_allclose(actual, 0.5 * trace(L)(), atol=1e-14)
 
 
-def test_affine_rt_divergence_reference_matrix(monkeypatch):
+def test_affine_rt_divergence_reference_matrix():
     triangle = basix.CellType.triangle
     T = create_topology(triangle)
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
@@ -198,8 +188,6 @@ def test_affine_rt_divergence_reference_matrix(monkeypatch):
     u, v = (function(V, label) for label in ("u", "v"))
     du, dv = (divergence(push_forward(f, mesh, V.law), mesh) for f in (u, v))
     points, weights = basix.make_quadrature(triangle, 2)
-    # The table fits exactly: one square basis matrix per quadrature point.
-    monkeypatch.setattr(reference_tensor, "_MAX_ENTRIES", len(weights) * rt.dim**2)
     sampled = apply_quadrature(lower(integral(du * dv, mesh)), points, weights)
     kernel = trace(form(sampled, (v, u)), x)
 
@@ -210,4 +198,3 @@ def test_affine_rt_divergence_reference_matrix(monkeypatch):
     for coords in (vertices, vertices[::-1]):
         det = np.linalg.det(coords[1:] - coords[0])
         np.testing.assert_allclose(jax.jit(kernel)(coords), reference / abs(det), atol=1e-13)
-    assert (1, rt.dim, rt.dim) in _constant_shapes(kernel, vertices)

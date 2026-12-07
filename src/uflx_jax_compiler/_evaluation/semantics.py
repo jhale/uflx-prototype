@@ -301,12 +301,6 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                     return jnp.sqrt(base)
         case Determinant(a) | Inverse(a):
             matrix_op = tensors.determinant if isinstance(node, Determinant) else tensors.inverse
-            if a in site.shared_jacobians:
-                matrix_op = (
-                    tensors.jacobian_determinant
-                    if isinstance(node, Determinant)
-                    else tensors.jacobian_inverse
-                )
             for _ in order:
                 matrix_op = jax.vmap(matrix_op)
             return matrix_op(jnp.asarray((yield from value(a))))
@@ -405,7 +399,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 axis=-1,
             )
         case Integral(x, _):
-            return integrate(node, bindings, field(x), site, scoped_value)
+            return integrate(node, bindings, field(x), site)
         case PullBack(x, mapping):
             if tensors.axes(mapping, bindings):
                 return pointwise(batch=not needs_eager_samples(node, bindings))
