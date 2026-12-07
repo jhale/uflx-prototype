@@ -61,7 +61,7 @@ from . import forms, pullbacks, tensors
 from .context import BoundExpression, lookup, run
 from .external import evaluate_external
 from .finite_elements import fields
-from .integration import contract_sampled_quadrature, integrate
+from .integration import integrate
 
 
 @jax.custom_jvp
@@ -324,12 +324,6 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 # Cached values may depend on the caller's selection of a bound index.
                 bindings = {k: v for k, v in bindings.items() if k not in node.indices}
                 memo = {}
-            if isinstance(node, IndexSum) and not arguments and not order:
-                contracted = contract_sampled_quadrature(
-                    node, site, bindings, scoped_value, needs_eager_samples
-                )
-                if contracted is not None:
-                    return contracted
             return (yield from tensors.bind_indices(node, bindings, arguments, value))
         case ReferenceValue(Function() as f, V) if f.mapped_space == V:
             data = lookup(bindings, f, f"coefficients:{f.label}")

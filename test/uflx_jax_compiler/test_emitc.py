@@ -3,6 +3,7 @@
 import ctypes
 import shutil
 import subprocess
+from itertools import permutations
 
 import basix
 import jax
@@ -85,8 +86,10 @@ def test_curved_helmholtz_contracts_quadrature_without_point_matrices(tmp_path):
     coordinates[4:, 0] += 0.02
 
     stages = dict(lowering_stages(jax.export.export(kernel)(coordinates), "helmholtz"))
-    assert "transform.structured.interchange" in stages["linalg.mlir"]
-    assert f"tensor<{len(rule[0])}x{p2.dim}x{p2.dim}xf64>" not in stages["stablehlo.mlir"]
+    # Check after fusion and bufferization, where storage is actually assigned.
+    for axes in set(permutations((len(rule[0]), p2.dim, p2.dim))):
+        shape = "x".join(map(str, axes))
+        assert f"memref<{shape}xf64>" not in stages["loops.mlir"]
     compiled = compile_kernel(stages["helmholtz.c"], "helmholtz", tmp_path)
     compiled.argtypes = [np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")] * 2
     compiled.restype = None
