@@ -131,32 +131,28 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
         site = replace(site, tabulations={})
         memo = {}
 
-    def scoped_request(expr, slots=(), *, at=site, bind=None):
-        local = bindings if bind is None else bindings | bind
-        return _evaluate(expr, local, at, slots, {}, inputs=inputs)
+    def read(expr, slots=arguments, *, at=None, bind=None):
+        # Reuse a child only within the same sample, bindings and form slots.
+        # An explicit sample starts a fresh evaluation, including inside JAX callbacks.
+        if at is not None or bind is not None or slots is not arguments:
+            local = bindings if bind is None else bindings | bind
+            return (
+                yield _evaluate(expr, local, site if at is None else at, slots, {}, inputs=inputs)
+            )
+        if expr not in memo:
+            memo[expr] = yield _evaluate(expr, bindings, site, slots, memo, inputs=inputs)
+        return memo[expr]
 
-    def scoped_value(expr, slots=(), *, at=site, bind=None):
-        # JAX callbacks must finish their own requests inside the current trace.
-        return run(scoped_request(expr, slots, at=at, bind=bind))
+    def sample_value(expr, slots=(), *, at=site, bind=None):
+        return run(read(expr, slots, at=at, bind=bind))
 
     def read_input(expr, slots=()):
         # A caller-supplied expression uses the current sample and the caller's names.
         return evaluate(expr, inputs, site, slots)
 
-    def value(expr, slots=()):
-        # Form slots can contain arrays or callables. Reuse only the same tuple.
-        if slots is not arguments:
-            return (yield scoped_request(expr, slots))
-        if expr not in memo:
-            memo[expr] = yield _evaluate(expr, bindings, site, arguments, memo, inputs=inputs)
-        return memo[expr]
-
-    def field(expr):
-        return lambda sample: scoped_value(expr, arguments, at=sample)
-
     order = tensors.axes(node, bindings)
 
-    def operand(expr, slots=(), *, at=None, rank=len(node.value_shape)):
+    def operand(expr, slots=arguments, *, at=None, rank=len(node.value_shape)):
         if isinstance(expr, Integer) and isinstance(
             node, (Sum, Product, Division, Power, LessThan)
         ):
@@ -164,10 +160,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
         elif isinstance(node, Tensor) and isinstance(expr, Zero) and node.dtype is not None:
             data = jnp.zeros(tensors.shape(expr, bindings), dtype=node.dtype)
         else:
-            if at is None:
-                data = yield from value(expr, slots)
-            else:
-                data = yield scoped_request(expr, slots, at=at)
+            data = yield read(expr, slots, at=at)
         padding = rank - len(expr.value_shape)
         # Untyped fields and literals get their numerical representation at evaluation.
         if isinstance(node, (Tensor, Conditional)):
@@ -187,12 +180,12 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
 
     def pointwise(*, batch=False):
         return tensors.pointwise(
-            node, bindings, lambda indices: scoped_value(node, arguments, bind=indices), batch=batch
+            node, bindings, lambda indices: sample_value(node, arguments, bind=indices), batch=batch
         )
 
     match node:
         case Convert(x, _):
-            return jnp.asarray((yield from value(x, arguments)), dtype=tensors.dtype(node))
+            return jnp.asarray((yield read(x)), dtype=tensors.dtype(node))
         case Boolean(v) | Float(v):
             return v
         case Integer(v):
@@ -208,18 +201,20 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
 
             def compare():
                 with jax.ensure_compile_time_eval():
-                    return jnp.real(run(operand(a, at=at))) < jnp.real(run(operand(b, at=at)))
+                    return jnp.real(run(operand(a, (), at=at))) < jnp.real(
+                        run(operand(b, (), at=at))
+                    )
 
             # Make captured coefficient values explicit so outer AD stops at the predicate.
-            predicate, inputs = jax.closure_convert(compare)
-            return predicate(*map(jax.lax.stop_gradient, inputs))
+            predicate, captures = jax.closure_convert(compare)
+            return predicate(*map(jax.lax.stop_gradient, captures))
         case Conditional(predicate, left, right):
             if tensors.axes(predicate, bindings):
                 return pointwise()
-            condition = yield from value(predicate)
+            condition = yield read(predicate, ())
 
             def branch(expr):
-                data = yield from operand(expr, arguments, at=site)
+                data = yield from operand(expr, at=site)
                 result = jnp.asarray(data, dtype=tensors.dtype(node))
                 return jnp.broadcast_to(result, tensors.shape(node, bindings))
 
@@ -229,8 +224,8 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
         case Zero():
             return jnp.zeros(tensors.shape(node, bindings), dtype=tensors.dtype(node))
         case Sum(a, b):
-            left = yield from operand(a, arguments)
-            right = yield from operand(b, arguments)
+            left = yield from operand(a)
+            right = yield from operand(b)
             return jnp.add(left, right)
         case Product(a, b):
             n = len(a.argument_spaces)
@@ -247,23 +242,23 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             # Scaling the components preserves the imaginary zero on the branch cut.
             return jax.lax.complex(real * scale, imag * scale)
         case Division(a, b):
-            numerator = yield from operand(a, arguments)
-            denominator = yield from operand(b)
+            numerator = yield from operand(a)
+            denominator = yield from operand(b, ())
             return jnp.divide(numerator, denominator)
         case Conjugate(a):
-            return jnp.conj((yield from value(a, tuple(forms.conjugated(v) for v in arguments))))
+            return jnp.conj((yield read(a, tuple(forms.conjugated(v) for v in arguments))))
         case RealPart(a):
-            return jnp.real((yield from value(a, arguments)))
+            return jnp.real((yield read(a)))
         case ImaginaryPart(a):
-            return jnp.imag((yield from value(a, arguments)))
+            return jnp.imag((yield read(a)))
         case Absolute(a):
-            return jnp.abs((yield from value(a, arguments)))
+            return jnp.abs((yield read(a)))
         case Power(Integer() as a, Integer(n)):
             # The UFLx real constant 2**-1 has value 0.5.
-            return jnp.asarray((yield from operand(a, arguments)), dtype=float) ** n
+            return jnp.asarray((yield from operand(a)), dtype=float) ** n
         case Power(a, exponent_node):
-            base = yield from operand(a, arguments)
-            exponent = yield from operand(exponent_node)
+            base = yield from operand(a)
+            exponent = yield from operand(exponent_node, ())
             if node.scalar_type == "complex":
                 target = jnp.result_type(base, exponent, 0j)
             else:
@@ -285,7 +280,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 case _:
                     return jnp.power(base, exponent)
         case SquareRoot(a) | Logarithm(a):
-            base = yield from operand(a, arguments)
+            base = yield from operand(a)
             if node.scalar_type == "complex":
                 target = jnp.result_type(base, 0j)
             else:
@@ -303,20 +298,20 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             matrix_op = tensors.determinant if isinstance(node, Determinant) else tensors.inverse
             for _ in order:
                 matrix_op = jax.vmap(matrix_op)
-            return matrix_op(jnp.asarray((yield from value(a))))
+            return matrix_op(jnp.asarray((yield read(a, ()))))
         case BroadcastTo(x, _):
             target = tensors.shape(node, bindings)
             if 0 in target:
                 return jnp.empty(target, dtype=tensors.dtype(node))
-            return jnp.broadcast_to((yield from operand(x, arguments)), target)
+            return jnp.broadcast_to((yield from operand(x)), target)
         case Tensor(entries):
             parts = []
             for x in entries:
-                parts.append((yield from operand(x, arguments, rank=len(x.value_shape))))
+                parts.append((yield from operand(x, rank=len(x.value_shape))))
             return jnp.stack(jnp.broadcast_arrays(*parts), axis=len(order))
         case Indexed(x, _):
-            array = yield from value(x, arguments)
-            return tensors.indexed(node, array, bindings, lambda i: run(value(i)))
+            array = yield read(x)
+            return tensors.indexed(node, array, bindings, lambda i: run(read(i, ())))
         case IndexSum() if is_statically_empty_sum(node):
             return jnp.zeros(tensors.shape(node, bindings), dtype=tensors.dtype(node))
         case ComponentTensor() | IndexSum():
@@ -324,7 +319,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 # Cached values may depend on the caller's selection of a bound index.
                 bindings = {k: v for k, v in bindings.items() if k not in node.indices}
                 memo = {}
-            return (yield from tensors.bind_indices(node, bindings, arguments, value))
+            return (yield from tensors.bind_indices(node, bindings, read))
         case ReferenceValue(Function() as f, V) if f.mapped_space == V:
             data = lookup(bindings, f, f"coefficients:{f.label}")
             if isinstance(data, BoundExpression):
@@ -340,17 +335,17 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             cell = topology[site.slot(topology)]
             local = lower_spatial(PullBack(node, cell))
             if local.domain is None:
-                return (yield from value(local, arguments))
+                return (yield read(local))
             at = site.same_point(topology, cell.reference_cell)
-            return (yield scoped_request(local, arguments, at=at))
+            return (yield read(local, arguments, at=at))
         case Function(mapped_space=V) if V is not None:
-            return (yield from value(PushForward(ReferenceValue(node, V), V.domain, V.law)))
+            return (yield read(PushForward(ReferenceValue(node, V), V.domain, V.law), ()))
         case Function():
             return forms.function_value(node, bindings, site, arguments, read_input)
         case Form(body, declarations):
             n = len(body.argument_spaces)
             return (
-                yield scoped_request(
+                yield read(
                     body, arguments[:n], bind=forms.form_bindings(declarations, arguments[n:])
                 )
             )
@@ -358,14 +353,14 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             if order:
                 return pointwise()
             slots = tuple(
-                forms.supplied(x, s, scoped_request)
+                forms.supplied(x, s, read)
                 for x, s in zip(operands, operator.argument_spaces, strict=True)
             )
-            return (yield from value(operator, slots))
+            return (yield read(operator, slots))
         case ExternalOperator():
             if order:
                 return pointwise()
-            return evaluate_external(node, bindings, site, scoped_request, memo)
+            return evaluate_external(node, bindings, site, read, memo)
         case DirectionalDerivative():
             raise ValueError("DirectionalDerivative requires lowering before tracing")
         case Coordinate(domain):
@@ -376,12 +371,12 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             point = jnp.asarray(site.points[domain])
             if not point.size:
                 return jnp.empty(tensors.shape(node, bindings), dtype=tensors.dtype(node))
-            return (yield from fields.tabulated_gradient(node, bindings, site, scoped_value))
+            return (yield from fields.tabulated_gradient(node, bindings, site, sample_value))
         case Divergence(x, domain):
-            grad = yield from value(Gradient(x, domain), arguments)
+            grad = yield read(Gradient(x, domain))
             return jnp.trace(grad, axis1=-2, axis2=-1)
         case Curl(x, domain):
-            g = yield from value(Gradient(x, domain), arguments)
+            g = yield read(Gradient(x, domain))
             if g.shape[-1] == 2:
                 return g[..., 1, 0] - g[..., 0, 1]
             return jnp.stack(
@@ -393,12 +388,12 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 axis=-1,
             )
         case Integral(x, _):
-            return integrate(node, bindings, field(x), site)
+            return integrate(node, bindings, lambda at: sample_value(x, arguments, at=at), site)
         case PullBack(x, mapping):
             if tensors.axes(mapping, bindings):
                 return pointwise(batch=not needs_eager_samples(node, bindings))
-            at = pullbacks.pullback_site(mapping, bindings, site, scoped_value)
-            return (yield scoped_request(x, arguments, at=at))
+            at = pullbacks.pullback_site(mapping, bindings, site, sample_value)
+            return (yield read(x, arguments, at=at))
         case PushForward() | Conormal():
             raise ValueError(f"{type(node).__name__} requires lowering before tracing")
         case _ if is_basix_basis(node):

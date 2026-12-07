@@ -127,7 +127,7 @@ def indexed(node, array, bindings, read):
     return jnp.asarray(array)[key]
 
 
-def bind_indices(node, bindings, arguments, evaluate):
+def bind_indices(node, bindings, read):
     """A tensor binder reorders axes or sums them out of its scalar body."""
     body = node.expression
     bound = node.indices
@@ -137,7 +137,7 @@ def bind_indices(node, bindings, arguments, evaluate):
     if any(size(extents[i], bindings) == 0 for i in bound):
         return jnp.zeros(shape(node, bindings), dtype=dtype(node))
 
-    data = jnp.asarray((yield from evaluate(body, arguments)))
+    data = jnp.asarray((yield read(body)))
     if isinstance(node, ComponentTensor):
         data = align(data, order, output + bound)
         return jnp.real(data) if node.scalar_type == "real" else data
