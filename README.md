@@ -77,8 +77,8 @@ mlir-opt --version
 mlir-translate --version
 ```
 
-On Apple Silicon, a gzip archive of the stripped `mlir-opt` and
-`mlir-translate` executables is about 38.4 MiB (LLVM 24).
+On Apple Silicon, a tar archive of the two stripped LLVM 24 executables
+compressed to 34.2 MiB with bzip2.
 
 ### Building the documentation
 
