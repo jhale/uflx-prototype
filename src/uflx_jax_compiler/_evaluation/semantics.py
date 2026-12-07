@@ -341,9 +341,19 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
         case ReferenceValue(Function() as f, V) if f.mapped_space == V:
             data = lookup(bindings, f, f"coefficients:{f.label}")
             if isinstance(data, BoundExpression):
-                return (yield data.request(site, arguments))
+                return (yield data.request(site, arguments, V))
             reference = basix_space(V.reference_space) or V.reference_space
             return fields.field_value(f, reference, bindings, site, read_input)
+        case ReferenceValue(domain=topology):
+            # CC11 converts the supplied physical expression on the selected cell.
+            from uflx._src.passes.lowering import lower_spatial
+
+            cell = topology[site.slot(topology)]
+            local = lower_spatial(PullBack(node, cell))
+            if local.domain is None:
+                return (yield from value(local, arguments))
+            at = site.same_point(topology, cell.reference_cell)
+            return (yield scoped_request(local, arguments, at=at))
         case Function(mapped_space=V) if V is not None:
             return (yield from value(PushForward(ReferenceValue(node, V), V.domain, V.law)))
         case Function():

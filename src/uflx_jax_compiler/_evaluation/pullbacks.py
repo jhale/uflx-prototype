@@ -30,10 +30,8 @@ def pullback_site(mapping, bindings, site, value):
     if isinstance(mapping, CellMap):
         parent = mapping.parent
         if isinstance(parent, AbstractTopology):
-            cell = mapping.reference_cell
-            tables = {parent: site.tabulations[cell]} if cell in site.tabulations else None
-            return site.at(
-                {parent: site.points[cell]}, cells={parent: mapping.cell_slot}, tabulations=tables
+            return site.same_point(
+                mapping.reference_cell, parent, cells={parent: mapping.cell_slot}
             )
         point = jnp.real(value(mapping.parameterisation))
         return site.at({parent: point}, cells={parent: mapping.cell_slot})

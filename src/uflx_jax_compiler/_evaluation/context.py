@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Generator, Mapping
 from dataclasses import dataclass, field
 from types import GeneratorType
 from typing import Protocol, TypeAlias
@@ -15,15 +15,16 @@ from typing import Protocol, TypeAlias
 from jax.typing import ArrayLike
 
 from uflx.nodes import (
-    AbstractDomain,
     AbstractExpression,
+    AbstractFunctionSpace,
     AbstractTopology,
     Function,
     Mesh,
 )
-from uflx.typing import ArgumentSpaces, ExpressionScalarType
+from uflx.typing import MappedFunctionSpace
 
 Evaluation: TypeAlias = Generator["Evaluation | ArrayLike", ArrayLike, ArrayLike]
+OperandSignature: TypeAlias = AbstractExpression | AbstractFunctionSpace
 
 
 def run(request):
@@ -74,6 +75,11 @@ class Sample:
             self.runtime_table_elements,
         )
 
+    def same_point(self, source, target, *, cells=None):
+        """Use the source's coordinates and tabulated basis rows on the target."""
+        tables = {target: self.tabulations[source]} if source in self.tabulations else None
+        return self.at({target: self.points[source]}, cells=cells, tabulations=tables)
+
     def slot(self, domain):
         if domain in self.cells:
             return self.cells[domain]
@@ -83,17 +89,16 @@ class Sample:
         return 0
 
 
-class OperandSignature(Protocol):
-    """Properties needed to supply an expression or a function-space slot."""
+class OperandRequest(Protocol):
+    """Read the operand at a sample, optionally in the specified reference space."""
 
-    @property
-    def domain(self) -> AbstractDomain | AbstractTopology | None: ...
-
-    @property
-    def argument_spaces(self) -> ArgumentSpaces: ...
-
-    @property
-    def scalar_type(self) -> ExpressionScalarType: ...
+    def __call__(
+        self,
+        site: Sample,
+        slots: tuple[object, ...],
+        reference_space: MappedFunctionSpace | None = None,
+        /,
+    ) -> Evaluation | ArrayLike: ...
 
 
 @dataclass(frozen=True)
@@ -101,7 +106,7 @@ class BoundExpression:
     """An operand with its lexical bindings captured in request(site, slots)."""
 
     signature: OperandSignature
-    request: Callable[[Sample, tuple[object, ...]], Evaluation | ArrayLike]
+    request: OperandRequest
     needs_eager_samples: bool = True
     is_basis_field: bool = False
 

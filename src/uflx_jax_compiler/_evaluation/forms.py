@@ -5,19 +5,26 @@
 # SPDX-License-Identifier:    MIT
 """Lexical form slots, supplied fields and simultaneous directional derivatives."""
 
+from dataclasses import replace
 from typing import TypeAlias
 
 import jax.numpy as jnp
 
 from uflx.algorithms import promote
-from uflx.nodes import AbstractExpression, AbstractFunctionSpace, Conjugate, ScalarType
-from uflx.typing import Argument
+from uflx.nodes import AbstractExpression, Conjugate, ReferenceValue, ScalarType
+from uflx.typing import Argument, MappedFunctionSpace
 
 from .._basix import basix_space
-from .context import BoundExpression, Evaluation, RequestValue, Sample, as_argument
+from .context import (
+    BoundExpression,
+    Evaluation,
+    OperandSignature,
+    RequestValue,
+    Sample,
+    as_argument,
+)
 from .finite_elements import fields
 
-_Signature: TypeAlias = Argument[AbstractExpression | AbstractFunctionSpace]
 _Supplied: TypeAlias = BoundExpression | tuple["_Supplied", ...]
 
 
@@ -28,13 +35,13 @@ def conjugated(value):
         return Conjugate(value)
     if isinstance(value, BoundExpression):
 
-        def request(site, slots):
-            result = yield value.request(site, tuple(conjugated(arg) for arg in slots))
+        def request(site, slots, reference_space=None):
+            result = yield value.request(
+                site, tuple(conjugated(arg) for arg in slots), reference_space
+            )
             return conjugated(result)
 
-        return BoundExpression(
-            value.signature, request, value.needs_eager_samples, value.is_basis_field
-        )
+        return replace(value, request=request)
     if callable(value):
         return lambda *args: conjugated(value(*(conjugated(arg) for arg in args)))
     return jnp.conj(value)
@@ -63,7 +70,9 @@ def function_value(node, bindings, site, arguments, read):
 
 
 def supplied(
-    operand: Argument[AbstractExpression], signature: _Signature, request: RequestValue
+    operand: Argument[AbstractExpression],
+    signature: Argument[OperandSignature],
+    request: RequestValue,
 ) -> _Supplied:
     """Defer each slot member so a conditional reads it inside the selected branch."""
     if isinstance(operand, tuple) and isinstance(signature, tuple):
@@ -75,8 +84,11 @@ def supplied(
     # Share the signed-zero convention of symbolic slot substitution.
     operand = promote(signature, operand)
 
-    def read(at: Sample, slots: tuple[object, ...]) -> Evaluation:
-        result = yield request(operand, slots, at=at)
+    def read(
+        at: Sample, slots: tuple[object, ...], reference_space: MappedFunctionSpace | None = None
+    ) -> Evaluation:
+        field = operand if reference_space is None else ReferenceValue(operand, reference_space)
+        result = yield request(field, slots, at=at)
         if signature.scalar_type == ScalarType.complex:
             return jnp.asarray(result, dtype=None if jnp.iscomplexobj(result) else complex)
         return result

@@ -10,16 +10,36 @@ import jax
 import numpy as np
 import pytest
 
-from uflx.arithmetic import conjugate
+from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, directional_derivative, integral
 from uflx.forms import apply, conjugate_space, form, function
 from uflx.geometry import create_mesh, euclidean_space, pull_back, push_forward
-from uflx.nodes import MappedSpace
+from uflx.nodes import MappedSpace, ReferenceValue
 from uflx.passes import lower
+from uflx.tensors import tensor
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
+
+from ..uflx_basix.meshes import single_cell_mesh
+
+
+def test_reference_value_of_a_supplied_nedelec_field():
+    triangle = basix.CellType.triangle
+    mesh = single_cell_mesh(triangle)
+    cell = mesh.topology[0]
+    V = function_space(mesh, basix.create_element(basix.ElementFamily.N1E, triangle, 1))
+    u = function(V, "u")
+    reference = form(pull_back(ReferenceValue(u, V), cell), (u,))
+    vertices = np.array([[0.0, 0.0], [2.0, 0.0], [0.0, 3.0]])
+    point = np.array([0.2, 0.3])
+
+    physical = tensor((num(3.0), num(5.0)))
+    applied = apply(reference, (physical,))
+    for expr in (applied, lower(applied)):
+        evaluate = trace(expr, mesh.coordinate_function, cell.reference_cell)
+        np.testing.assert_allclose(evaluate(vertices, point), [6.0, 15.0])
 
 
 def test_embedded_piola_field_holds_dofs_fixed_under_shape_differentiation():
@@ -50,18 +70,16 @@ def test_embedded_piola_field_holds_dofs_fixed_under_shape_differentiation():
 
 def test_substituting_a_physical_expression_after_cell_lowering():
     triangle = basix.CellType.triangle
-    T = create_topology(triangle)
-    P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
+    mesh = single_cell_mesh(triangle)
     RT = basix.create_element(basix.ElementFamily.RT, triangle, 1)
-    x = function(function_space(T, P1, shape=(2,)), "x")
-    mesh = create_mesh(x, euclidean_space(2))
     u = function(function_space(mesh, RT), "u")
     slot = form(lower(pull_back(u, mesh[0])), (u,))
-    point = coordinate(mesh)
-    evaluate = trace(lower(apply(slot, (point,))), x, T.cell_types[0])
+    action = apply(slot, (coordinate(mesh),))
     coords = np.array([[0.5, 1.0], [1.0, 4.0], [2.0, 1.0]])
     r, s = 0.2, 0.3
-    np.testing.assert_allclose(evaluate(coords, [r, s]), [1 - r - s, r, s] @ coords)
+    for expr in (action, lower(action)):
+        evaluate = trace(expr, mesh.coordinate_function, mesh[0].reference_cell)
+        np.testing.assert_allclose(evaluate(coords, [r, s]), [1 - r - s, r, s] @ coords)
 
 
 @pytest.mark.parametrize("family", [basix.ElementFamily.P, basix.ElementFamily.RT])

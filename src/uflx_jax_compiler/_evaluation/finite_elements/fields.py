@@ -33,7 +33,7 @@ if basix is not None:
 
 
 def _basis_field(space, dof, whole_axis):
-    def read(site, slots):
+    def read(site, slots, _reference_space=None):
         slot = site.slot(space.domain)
         cell_dofs = space.cell_dofs[slot]
         local = dof if whole_axis else dof - cell_dofs.start
