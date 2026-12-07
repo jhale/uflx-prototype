@@ -29,26 +29,36 @@ from ..uflx_extensions.operations import Energy
 from .test_differentiation import Sine
 
 
-def test_trace_shared_arithmetic_once():
-    u = function(field_space("scalar", None, scalar_type="real"), "u")
-    expr = u
-    for _ in range(12):
-        expr = expr + expr
-    kernel = trace(expr, u)
-    eqns = jax.make_jaxpr(kernel)(1.0).jaxpr.eqns
-    assert sum(eqn.primitive.name == "add" for eqn in eqns) == 12
-    assert jax.jit(kernel)(3.0) == 3 * 2**12
+def test_trace_one_addition_per_doubling():
+    V = field_space("scalar", None, scalar_type="real")
+    x, u, v = (function(V, name) for name in "xuv")
+    identity = form(v, (v,))
+    double = form(u + apply(identity, (u,)), (u,))
+    arithmetic = applied = x
+    depth = 12
+    for _ in range(depth):
+        arithmetic = arithmetic + arithmetic
+        applied = apply(double, (applied,))
+
+    for expr in (arithmetic, applied):
+        kernel = trace(expr, x)
+        eqns = jax.make_jaxpr(kernel)(1.0).jaxpr.eqns
+        assert sum(eqn.primitive.name == "add" for eqn in eqns) == depth
+        assert jax.jit(kernel)(3.0) == 3 * 2**depth
 
 
 def test_shared_expression_in_separate_conditional_traces():
-    u = function(field_space("scalar", None, scalar_type="real"), "u")
-    square = u * u
-    piece = conditional(less_than(u, num(0)), square + u, square - u)
-    kernel = trace(piece + square, u)
-    with jax.checking_leaks():
-        values, gradients = jax.jit(jax.vmap(jax.value_and_grad(kernel)))(jnp.array([-2.0, 3.0]))
-    np.testing.assert_allclose(values, [6.0, 15.0])
-    np.testing.assert_allclose(gradients, [-7.0, 11.0])
+    V = field_space("scalar", None, scalar_type="real")
+    x, u = (function(V, name) for name in "xu")
+    square = x * x
+    piece = form(conditional(less_than(x, num(0)), u, u + u) + u, (u,))
+    for expr in (partial_form(piece, {u: square}), apply(piece, (square,))):
+        kernel = trace(expr, x)
+        with jax.checking_leaks():
+            evaluate = jax.jit(jax.vmap(jax.value_and_grad(kernel)))
+            values, gradients = evaluate(jnp.array([-2.0, 3.0]))
+        np.testing.assert_allclose(values, [8.0, 27.0])
+        np.testing.assert_allclose(gradients, [-8.0, 18.0])
 
 
 def test_conditional_product_slot_gradient():

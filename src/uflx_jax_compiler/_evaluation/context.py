@@ -23,14 +23,18 @@ from uflx.nodes import (
 )
 from uflx.typing import MappedFunctionSpace
 
-Evaluation: TypeAlias = Generator["Evaluation | ArrayLike", ArrayLike, ArrayLike]
+Evaluation: TypeAlias = Generator["Evaluation | OperandRead | ArrayLike", ArrayLike, ArrayLike]
 OperandSignature: TypeAlias = AbstractExpression | AbstractFunctionSpace
 
 
 def run(request):
     """Resolve nested evaluation requests on a stack. Numerical leaves are ready values."""
     frames = []
+    # JAX callbacks enter through a new run, so cached tracers stay in their own trace.
+    last_reads = {}
     while True:
+        if isinstance(request, OperandRead):
+            request = request.resolve(last_reads)
         if isinstance(request, GeneratorType):
             frames.append(request)
             request = None
@@ -123,6 +127,27 @@ class RequestValue(Protocol):
         at: Sample = ...,
         bind: Mapping[Function, BoundExpression] | None = None,
     ) -> Evaluation: ...
+
+
+@dataclass(frozen=True, eq=False, slots=True)
+class OperandRead:
+    """A read in the caller's captured scope, shared across uses of its form slot."""
+
+    request: RequestValue
+    expression: AbstractExpression
+    site: Sample
+    slots: tuple[object, ...]
+
+    def resolve(self, last_reads):
+        key = (self.request, self.expression)
+        if key in last_reads:
+            previous, result = last_reads[key]
+            # Slots can contain arrays, so compare the tuple by identity.
+            if previous.site is self.site and previous.slots is self.slots:
+                return result
+        result = yield self.request(self.expression, self.slots, at=self.site)
+        last_reads[key] = self, result
+        return result
 
 
 def as_argument(value: object, site: Sample) -> object:

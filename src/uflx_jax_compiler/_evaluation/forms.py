@@ -18,6 +18,7 @@ from .._basix import basix_space
 from .context import (
     BoundExpression,
     Evaluation,
+    OperandRead,
     OperandSignature,
     RequestValue,
     Sample,
@@ -88,7 +89,7 @@ def supplied(
         at: Sample, slots: tuple[object, ...], reference_space: MappedFunctionSpace | None = None
     ) -> Evaluation:
         field = operand if reference_space is None else ReferenceValue(operand, reference_space)
-        result = yield request(field, slots, at=at)
+        result = yield OperandRead(request, field, at, slots)
         if signature.scalar_type == ScalarType.complex:
             return jnp.asarray(result, dtype=None if jnp.iscomplexobj(result) else complex)
         return result
