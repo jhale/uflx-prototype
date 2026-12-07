@@ -109,7 +109,6 @@ class BoundExpression:
 
     signature: OperandSignature
     request: OperandRequest
-    needs_eager_samples: bool = True
     is_basis_field: bool = False
 
 

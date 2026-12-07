@@ -27,8 +27,13 @@ def basis_table_requests(expression):
 
 
 def fixed_basis_tables(expression, inputs):
+    requests = basis_table_requests(expression)
+    declared = {key for key in inputs if isinstance(key, BasisTable)}
+    if not declared.issubset(requests):
+        raise ValueError("basis table is not requested by this expression")
+
     tables = {}
-    for request in basis_table_requests(expression):
+    for request in requests:
         if request in inputs or request.point_source in inputs:
             continue
         try:

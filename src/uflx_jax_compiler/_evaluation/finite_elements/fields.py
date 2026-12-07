@@ -49,7 +49,7 @@ def _basis_field(space, dof, whole_axis):
             value = jnp.where(active, value, 0)
         return value.reshape(space.value_shape).astype(dtype(space))
 
-    return BoundExpression(space, read, needs_eager_samples=False, is_basis_field=True)
+    return BoundExpression(space, read, is_basis_field=True)
 
 
 def local_basis(slot):

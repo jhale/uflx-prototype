@@ -100,7 +100,7 @@ def needs_eager_samples(node, bindings):
         seen.add(node)
         binding = bindings.get(node)
         if isinstance(binding, BoundExpression):
-            if binding.needs_eager_samples:
+            if not binding.is_basis_field:
                 return True
         elif isinstance(node, (Conditional, Form)):
             return True

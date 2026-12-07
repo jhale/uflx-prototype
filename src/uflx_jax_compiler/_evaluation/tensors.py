@@ -137,35 +137,11 @@ def bind_indices(node, bindings, arguments, evaluate):
     if any(size(extents[i], bindings) == 0 for i in bound):
         return jnp.zeros(shape(node, bindings), dtype=dtype(node))
 
-    if isinstance(node, ComponentTensor):
-        data = align((yield from evaluate(body, arguments)), order, output + bound)
-        if node.scalar_type == "real":
-            data = jnp.real(data)
-        return jnp.asarray(data)
-
-    if isinstance(body, Product):
-        operands = []
-        pending = [(body, arguments)]
-        while pending:
-            expr, slots = pending.pop()
-            # Keep intermediate products in their own precision before a promotion.
-            if isinstance(expr, Product) and (
-                expr is body or (body.dtype is not None and body.dtype == expr.dtype)
-            ):
-                n = len(expr.first.argument_spaces)
-                pending.append((expr.second, slots[n:]))
-                pending.append((expr.first, slots[:n]))
-                continue
-            data = expr.value if isinstance(expr, Integer) else (yield from evaluate(expr, slots))
-            operands.append((data, [order.index(i) for i in axes(expr, bindings)]))
-
-        common = jnp.result_type(*(v for v, _ in operands))
-        terms = []
-        for data, labels in operands:
-            terms.extend((jnp.asarray(data, dtype=common), labels))
-        return jnp.einsum(*terms, [order.index(i) for i in output])
-
     data = jnp.asarray((yield from evaluate(body, arguments)))
+    if isinstance(node, ComponentTensor):
+        data = align(data, order, output + bound)
+        return jnp.real(data) if node.scalar_type == "real" else data
+
     return jnp.sum(data, axis=tuple(order.index(i) for i in bound), dtype=data.dtype)
 
 

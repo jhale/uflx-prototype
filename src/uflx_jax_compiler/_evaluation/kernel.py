@@ -24,7 +24,7 @@ from uflx_extensions.runtime_arrays import RuntimeArray
 
 from .context import Sample
 from .finite_elements.fields import local_basis
-from .finite_elements.tables import BasisTable, basis_table_requests, fixed_basis_tables
+from .finite_elements.tables import BasisTable, fixed_basis_tables
 from .semantics import evaluate
 from .tensors import require_backend_dtype
 
@@ -55,8 +55,7 @@ def check_inputs(expression, inputs):
     keys = set(inputs)
     if len(keys) != len(inputs):
         raise ValueError("each input must be declared once")
-    declared_tables = {key for key in keys if isinstance(key, BasisTable)}
-    tabulated = {table.point_source for table in declared_tables}
+    tabulated = {key.point_source for key in keys if isinstance(key, BasisTable)}
 
     seen = set()
     pending = [expression]
@@ -80,9 +79,6 @@ def check_inputs(expression, inputs):
                 raise ValueError("supply an explicit quadrature rule for each integral", node)
         # Derived index labels can name the integral that quadrature already expanded.
         pending.extend(reversed(operands_without_labels(node)))
-
-    if declared_tables and not declared_tables.issubset(basis_table_requests(expression)):
-        raise ValueError("basis table is not requested by this expression")
 
 
 def build_kernel(expression, inputs):
