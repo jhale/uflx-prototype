@@ -21,7 +21,7 @@ from uflx.nodes import (
     Function,
     Mesh,
 )
-from uflx.typing import MappedFunctionSpace
+from uflx.typing import Transform
 
 Evaluation: TypeAlias = Generator["Evaluation | OperandRead | ArrayLike", ArrayLike, ArrayLike]
 OperandSignature: TypeAlias = AbstractExpression | AbstractFunctionSpace
@@ -94,13 +94,13 @@ class Sample:
 
 
 class OperandRequest(Protocol):
-    """Read the operand at a sample, optionally in the specified reference space."""
+    """Read the operand at a sample, optionally taking its reference value or gradient."""
 
     def __call__(
         self,
         site: Sample,
         slots: tuple[object, ...],
-        reference_space: MappedFunctionSpace | None = None,
+        transform: Transform | None = None,
         /,
     ) -> Evaluation | ArrayLike: ...
 

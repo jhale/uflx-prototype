@@ -341,7 +341,9 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
         case ReferenceValue(Function() as f, V) if f.mapped_space == V:
             data = lookup(bindings, f, f"coefficients:{f.label}")
             if isinstance(data, BoundExpression):
-                return (yield data.request(site, arguments, V))
+                return (
+                    yield data.request(site, arguments, lambda operand: ReferenceValue(operand, V))
+                )
             reference = basix_space(V.reference_space) or V.reference_space
             return fields.field_value(f, reference, bindings, site, read_input)
         case ReferenceValue(domain=topology):
@@ -387,7 +389,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             point = jnp.asarray(site.points[domain])
             if not point.size:
                 return jnp.empty(tensors.shape(node, bindings), dtype=tensors.dtype(node))
-            return fields.tabulated_gradient(node, bindings, site, scoped_value)
+            return (yield from fields.tabulated_gradient(node, bindings, site, scoped_value))
         case Divergence(x, domain):
             grad = yield from value(Gradient(x, domain), arguments)
             return jnp.trace(grad, axis1=-2, axis2=-1)

@@ -11,8 +11,8 @@ from typing import TypeAlias
 import jax.numpy as jnp
 
 from uflx.algorithms import promote
-from uflx.nodes import AbstractExpression, Conjugate, ReferenceValue, ScalarType
-from uflx.typing import Argument, MappedFunctionSpace
+from uflx.nodes import AbstractExpression, Conjugate, ScalarType
+from uflx.typing import Argument, Transform
 
 from .._basix import basix_space
 from .context import (
@@ -36,10 +36,8 @@ def conjugated(value):
         return Conjugate(value)
     if isinstance(value, BoundExpression):
 
-        def request(site, slots, reference_space=None):
-            result = yield value.request(
-                site, tuple(conjugated(arg) for arg in slots), reference_space
-            )
+        def request(site, slots, transform=None):
+            result = yield value.request(site, tuple(conjugated(arg) for arg in slots), transform)
             return conjugated(result)
 
         return replace(value, request=request)
@@ -86,9 +84,9 @@ def supplied(
     operand = promote(signature, operand)
 
     def read(
-        at: Sample, slots: tuple[object, ...], reference_space: MappedFunctionSpace | None = None
+        at: Sample, slots: tuple[object, ...], transform: Transform | None = None
     ) -> Evaluation:
-        field = operand if reference_space is None else ReferenceValue(operand, reference_space)
+        field = operand if transform is None else transform(operand)
         result = yield OperandRead(request, field, at, slots)
         if signature.scalar_type == ScalarType.complex:
             return jnp.asarray(result, dtype=None if jnp.iscomplexobj(result) else complex)

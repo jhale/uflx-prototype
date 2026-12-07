@@ -11,6 +11,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from uflx.algorithms import substitute_values
 from uflx.nodes import (
     AbstractExpression,
     AbstractTopology,
@@ -33,7 +34,7 @@ if basix is not None:
 
 
 def _basis_field(space, dof, whole_axis):
-    def read(site, slots, _reference_space=None):
+    def read(site, slots, _transform=None):
         slot = site.slot(space.domain)
         cell_dofs = space.cell_dofs[slot]
         local = dof if whole_axis else dof - cell_dofs.start
@@ -92,11 +93,14 @@ def tabulated_gradient(gradient, bindings, site, read):
         leaf = leaf.expression
     if isinstance(leaf, Function) and basix_space(leaf.space) is not None:
         binding = lookup(bindings, leaf, f"coefficients:{leaf.label}")
-        if (
-            callable(binding)
-            or isinstance(binding, AbstractExpression)
-            or (isinstance(binding, BoundExpression) and not binding.is_basis_field)
-        ):
+        if isinstance(binding, BoundExpression) and not binding.is_basis_field:
+            from uflx._src.passes.lowering import lower_spatial
+
+            def differentiate(operand):
+                return lower_spatial(substitute_values(gradient, {leaf: operand}))
+
+            return (yield binding.request(site, (), differentiate))
+        if callable(binding) or isinstance(binding, AbstractExpression):
             raise ValueError(
                 "Spatial derivative of a supplied field requires an explicit derivative"
             )

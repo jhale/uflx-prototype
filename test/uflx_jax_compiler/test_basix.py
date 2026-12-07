@@ -15,7 +15,7 @@ from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.lowering import lower_spatial
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import function
+from uflx.forms import apply, form, function, partial
 from uflx.geometry import domain_map, pull_back
 from uflx.passes import expand_arithmetic
 from uflx_basix.cells import cell, create_topology
@@ -42,6 +42,22 @@ from .quadrature import integrate_at
 def value(e, P=None, X=()):
     points = {P: X} if P is not None else {}
     return np.real(trace(lower_spatial(e), *points)(*points.values()))
+
+
+def test_reference_gradient_of_a_supplied_field():
+    triangle = basix.CellType.triangle
+    topology = create_topology(triangle)
+    cell = topology[0]
+    K = cell.reference_cell
+    V = function_space(topology, basix.create_element(basix.ElementFamily.P, triangle, 1))
+    u, v = function(V, "u"), function(V, "v")
+    derivative = form(gradient(pull_back(u, cell), K), (u,))
+    # v(r, s) = 1 + 2r + 4s, so v(1/4, 1/4) = 5/2.
+    for operand, expected in ((v, [2, 4]), (v * v, [10, 20])):
+        direct = apply(derivative, (operand,))
+        substituted = lower_spatial(partial(derivative, {u: operand}))
+        for expr in (direct, substituted):
+            np.testing.assert_allclose(trace(expr, v, K)([1.0, 3.0, 5.0], [0.25, 0.25]), expected)
 
 
 def test_interpolation_uses_the_element_sampling_points():
