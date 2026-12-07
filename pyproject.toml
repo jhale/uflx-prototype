@@ -13,6 +13,7 @@ dependencies = [
     "ml_dtypes",
     "fenics-basix @ git+https://github.com/FEniCS/basix.git@main",
     "jax",
+    "clang-format",
 ]
 
 [project.optional-dependencies]

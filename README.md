@@ -42,7 +42,43 @@ python -m pip install -e .
 python examples/poisson.py
 ```
 
-Dependencies are `numpy`, `jax`, `fenics-basix` and `typing-extensions`.
+### Building the LLVM/MLIR tools
+
+This builds the MLIR tools for EmitC with the NVIDIA and AMD code generators.
+For GPU binaries, CUDA supplies `ptxas` to assemble NVIDIA PTX, and ROCm
+supplies `ld.lld` to link AMD GPU code objects.
+
+You need CMake, Ninja, a C++ toolchain and an LLVM 23 or newer source checkout.
+Open a shell at the root of your LLVM checkout (the directory containing
+`llvm/CMakeLists.txt`). The commands below create build and installation
+directories under that checkout. Edit the first two lines to use other locations.
+
+```sh
+build_dir="$PWD/build/uflx"
+install_dir="$PWD/build/uflx-install"
+cmake -S llvm -B "$build_dir" -G Ninja \
+  -DCMAKE_BUILD_TYPE=MinSizeRel \
+  -DCMAKE_INSTALL_PREFIX="$install_dir" \
+  -DLLVM_ENABLE_PROJECTS=mlir \
+  -DLLVM_TARGETS_TO_BUILD='NVPTX;AMDGPU' \
+  -DLLVM_DISTRIBUTION_COMPONENTS='mlir-opt;mlir-translate' \
+  -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
+  -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_DOCS=OFF \
+  -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF
+cmake --build "$build_dir" --target install-distribution-stripped --parallel 8
+```
+
+In the same shell, activate your UFLx Python environment, add the LLVM tools to
+your path and check their versions.
+
+```sh
+export PATH="$install_dir/bin:$PATH"
+mlir-opt --version
+mlir-translate --version
+```
+
+On Apple Silicon, a gzip archive of the stripped `mlir-opt` and
+`mlir-translate` executables is about 38.4 MiB (LLVM 24).
 
 ### Building the documentation
 
@@ -134,8 +170,8 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   JIT-compiled function.
 - [Poisson to C pipeline](examples/poisson_emitc.py) JAX's StableHLO is lowered
   to MLIR dialects, which are then lowered to C (C99) using EmitC. Requires
-  `mlir-opt` and `mlir-translate` from LLVM 23 or newer, along with
-  `clang-format`.
+  `mlir-opt` and `mlir-translate` from LLVM 23 or newer. See the [tool
+  installation instructions](#building-the-llvmmlir-tools).
 - [External operator](examples/external_operator.py) uses a user-defined square
   in a residual. UFLx differentiates the residual, and then JAX supplies the
   square’s vector-transpose Jacobian (adjoint) and Jacobian vector (tangent)
@@ -212,8 +248,9 @@ called with new vertex coordinates to evaluate another triangle.
 - `uflx_basix` supplies finite elements, basis tabulations and oriented
   reference facet maps. [Basix](https://github.com/fenics/basix)
 - `uflx_jax_compiler` compiles (traces) UFLx forms to JAX callables. All of
-  JAX's standard transformations are then available. Using JAX, MLIR and EmitC,
-  we can build standard C99 kernels.
+  JAX's standard transformations are then available, including emitting
+  StableHLO, which can be automatically translated to MLIR. Using MLIR and
+  EmitC, we can build standard C99 kernels.
 - `uflx_extensions` provides explicit quadrature, array literals, complex
   differentiation and external operators.
 
