@@ -58,6 +58,7 @@ def dtype(node):
             source = expr.form if expanded is expr else expanded
             yield source
             return inferred[source]
+
         category = {"boolean": bool, "complex": complex, "real": float}[expr.scalar_type]
         operands = (
             (expr.true_value, expr.false_value)
@@ -70,6 +71,7 @@ def dtype(node):
             if isinstance(expr, (Sum, Product)) and types == [int, int]:
                 return int
             return category
+
         result = jnp.result_type(*types)
         if isinstance(expr, Division) and jnp.issubdtype(result, jnp.integer):
             scalar = jax.ShapeDtypeStruct((), result)
@@ -98,9 +100,11 @@ def align(data, source, target, padding=0):
     """Put free axes in target order and insert singleton axes for broadcasting."""
     if source == target and not padding:
         return data
+
     data = jnp.asarray(data)
     present = [source.index(i) for i in target if i in source]
     data = jnp.transpose(data, (*present, *range(len(source), data.ndim)))
+
     missing = tuple(k for k, i in enumerate(target) if i not in source)
     return jnp.expand_dims(data, (*missing, *range(len(target), len(target) + padding)))
 
@@ -111,6 +115,7 @@ def indexed(node, array, bindings, read):
     source = axes(node.expression, bindings)
     if not source and node.indices == order:
         return array
+
     extents = dict(node.free_indices)
 
     def entry(i):
@@ -186,6 +191,7 @@ def _small_inverse(matrix):
             swap = jnp.abs(row[k]) > jnp.abs(pivot[k])
             rows[k] = jnp.where(swap, row, pivot)
             rows[i] = jnp.where(swap, pivot, row)
+
         for i in range(k + 1, n):
             rows[i] = rows[i] - (rows[i][k] / rows[k][k]) * rows[k]
 

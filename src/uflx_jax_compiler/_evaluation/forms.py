@@ -53,19 +53,23 @@ def function_value(node, bindings, site, arguments, read):
     element_space = basix_space(space)
     if element_space is not None:
         return fields.field_value(node, element_space, bindings, site, read)
+
     value = bindings[node]
     if isinstance(value, dict):
         value = value[site.slot(domain)]
     if isinstance(value, AbstractExpression):
         return read(value, arguments)
+
     if space.argument_spaces:
         value = value(*(as_argument(arg, site) for arg in arguments))
         if isinstance(value, dict):
             value = value[site.slot(domain)]
+
     if callable(value) and domain is not None:
         value = value(site.points[domain])
     elif callable(value) and not space.argument_spaces:
         value = value()
+
     return jnp.asarray(value) if isinstance(value, (tuple, list)) else value
 
 

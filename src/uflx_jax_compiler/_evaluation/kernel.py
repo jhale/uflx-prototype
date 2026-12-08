@@ -55,6 +55,7 @@ def check_inputs(expression, inputs):
     keys = set(inputs)
     if len(keys) != len(inputs):
         raise ValueError("each input must be declared once")
+
     tabulated = {key.point_source for key in keys if isinstance(key, BasisTable)}
 
     seen = set()
@@ -64,6 +65,7 @@ def check_inputs(expression, inputs):
         if node in seen:
             continue
         seen.add(node)
+
         if isinstance(node, AbstractExpression) and node.dtype is not None:
             require_backend_dtype(node.dtype, getattr(node, "label", type(node).__name__))
         if is_statically_empty_sum(node):
@@ -77,6 +79,7 @@ def check_inputs(expression, inputs):
             cells = domain.topology.cell_types if isinstance(domain, Mesh) else (domain,)
             if any((node, cell) not in keys for cell in cells):
                 raise ValueError("supply an explicit quadrature rule for each integral", node)
+
         # Derived index labels can name the integral that quadrature already expanded.
         pending.extend(reversed(operands_without_labels(node)))
 
@@ -84,6 +87,7 @@ def check_inputs(expression, inputs):
 def build_kernel(expression, inputs):
     """Validate inputs and build the quadrature evaluator."""
     check_inputs(expression, inputs)
+
     # Runtime extents are structural types. Bind them from array shapes while
     # tracing, so array lengths do not become additional scalar JIT arguments.
     array_inputs = [
@@ -114,6 +118,7 @@ def build_kernel(expression, inputs):
                 points[key] = jnp.asarray(value, dtype=float)
             else:
                 environment[key] = value
+
         inferred = {}
         for position, key in array_inputs:
             data = values[position]
@@ -124,6 +129,7 @@ def build_kernel(expression, inputs):
                 continue
             else:
                 shape = jnp.asarray(data).shape
+
             if len(shape) != len(key.value_shape) or any(
                 isinstance(extent, int) and extent != length
                 for extent, length in zip(key.value_shape, shape)
@@ -136,12 +142,14 @@ def build_kernel(expression, inputs):
                         raise ValueError(
                             f"inconsistent array extent: expected {expected}, got {length}"
                         )
+
         for extent, length in inferred.items():
             if extent in environment and index(environment[extent]) != length:
                 raise ValueError(
                     f"inconsistent array extent: expected {length}, got {environment[extent]}"
                 )
             environment[extent] = length
+
         sample = Sample(
             points,
             {},

@@ -19,19 +19,23 @@ def integrate(integral, bindings, integrand, site):
     domain = integral.integration_domain
     if not isinstance(domain, AbstractCoordinateDomain):
         raise ValueError("Physical mesh integration requires lowering before tracing")
+
     rule = bindings.get((integral, domain), bindings.get(integral))
     if rule is None:
         if domain.dimension:
             raise ValueError("supply an explicit quadrature rule for each integral", integral)
         return integrand(site.at({domain: jnp.empty((0,))}))
+
     points, weights = rule
     points, weights = jnp.asarray(points), jnp.asarray(weights)
+
     weight_dtype = integral.dtype
     if weight_dtype is not None and weight_dtype.kind == "c" and not jnp.iscomplexobj(weights):
         weight_dtype = jnp.finfo(weight_dtype).dtype
     tensors.check_dtype(weights, weight_dtype, integral)
     if weights.ndim != 1 or points.shape != (weights.size, domain.dimension):
         raise ValueError("quadrature needs one reference point per weight", integral)
+
     tables = quadrature_tables(integral, domain, bindings, weights.size)
     if not weights.size:
         return jnp.zeros(tensors.shape(integral, bindings), dtype=tensors.dtype(integral))

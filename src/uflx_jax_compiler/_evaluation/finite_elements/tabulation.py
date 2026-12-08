@@ -19,6 +19,7 @@ def _simplex_rule(degree, dim):
     """Equispaced simplex nodes and their weights in barycentric coordinates."""
     indices = np.array([k for k in product(range(degree + 1), repeat=dim) if sum(k) <= degree])
     alpha = np.column_stack((degree - indices.sum(axis=1), indices))
+
     # For node alpha, the Lagrange polynomial is the product of binomials
     # binom(degree * bary[i], alpha[i]) over the barycentric coordinates.
     # Multiply exactly degree affine factors per node. AD then exposes the
@@ -62,6 +63,7 @@ def _macro_simplex_charts(cell):
         ab, ac, ad, bc, bd, cd = midpoints
         # The four tetrahedra in the central octahedron share the ac--bd diagonal.
         pieces.extend([[ac, bd, a, b] for a, b in ((ab, ad), (ab, bc), (bc, cd), (cd, ad))])
+
     pieces = np.asarray(pieces)
     return pieces[:, 0], pieces[:, 1:] - pieces[:, :1]
 
@@ -91,6 +93,7 @@ def _interpolation_data(element_data, dim, order):
         axes, rules = (slice(2), 2), (_simplex_rule(degree, 2), _line_rule(degree))
     else:
         axes, rules = range(dim), (_line_rule(degree),) * dim
+
     nodes = np.array([np.concatenate(parts) for parts in product(*(x for x, _ in rules))])
 
     macro = element.polyset_type == basix.PolysetType.macroedge
@@ -145,6 +148,7 @@ def tabulate_rows(element_data, point, order):
 
     coordinates, slot = (point, 0) if locate is None else locate(point)
     table = jnp.asarray(rows, dtype=point.dtype)[slot]
+
     for axis, rule in weights:
         table = jnp.tensordot(rule(coordinates[axis]), table, axes=1)
     return table

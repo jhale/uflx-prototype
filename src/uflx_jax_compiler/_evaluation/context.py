@@ -34,6 +34,7 @@ def run(request):
     frames = []
     # JAX callbacks enter through a new run, so cached tracers stay in their own trace.
     last_reads = {}
+
     while True:
         if isinstance(request, OperandRead):
             request = request.resolve(last_reads)
@@ -42,6 +43,7 @@ def run(request):
             request = None
         elif not frames:
             return request
+
         try:
             request = frames[-1].send(request)
         except StopIteration as finished:
@@ -72,6 +74,7 @@ class Sample:
             tables = {d: t for d, t in tables.items() if d not in points}
         if tabulations:
             tables = tables | tabulations
+
         return Sample(
             self.points | points,
             self.cells if cells is None else self.cells | cells,
@@ -87,6 +90,7 @@ class Sample:
     def slot(self, domain):
         if domain in self.cells:
             return self.cells[domain]
+
         topology = domain.topology if isinstance(domain, Mesh) else domain
         if isinstance(topology, AbstractTopology) and len(topology.cell_types) != 1:
             raise ValueError("select a local cell slot with a pull-back to its reference cell")
@@ -144,6 +148,7 @@ class OperandRead:
             # Slots can contain arrays, so compare the tuple by identity.
             if previous.site is self.site and previous.slots is self.slots:
                 return result
+
         result = yield self.request(self.expression, self.slots, at=self.site)
         last_reads[key] = self, result
         return result
@@ -153,6 +158,7 @@ def as_argument(value, site: Sample, read=None):
     """Expose a bound slot or an external operand to a numerical callback."""
     if isinstance(value, tuple):
         return tuple(as_argument(item, site, read) for item in value)
+
     if isinstance(value, BoundExpression):
         signature = value.signature
 

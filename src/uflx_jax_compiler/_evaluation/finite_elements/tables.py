@@ -36,12 +36,15 @@ def fixed_basis_tables(expression, inputs):
     for request in requests:
         if request in inputs or request.point_source in inputs:
             continue
+
         try:
             points = literal_values(request.point_source)
         except ValueError:
             continue
+
         element = request.element
         tables[request] = element.tabulate(request.order, np.asarray(points, dtype=element.dtype))
+
     return tables
 
 
@@ -58,5 +61,7 @@ def quadrature_tables(point_source, cell, bindings, npoints):
                 raise ValueError(
                     f"expected a floating Basix table with shape {shape}, got {array.shape}"
                 )
+
             tables[key._element_data] = jnp.swapaxes(array, 0, 1)
+
     return tables

@@ -39,11 +39,13 @@ def _basis_field(space, dof, whole_axis):
         cell_dofs = space.cell_dofs[slot]
         local = dof if whole_axis else dof - cell_dofs.start
         basis = _basis_at(space, slot, space.domain, site)
+
         if space.block_shape:
             column, component = space._split_local_dof(local)
             value = basis[column, 0] * (jnp.asarray(space.block_components) == component)
         else:
             value = basis[local]
+
         if not whole_axis:
             active = (local >= 0) & (local < len(cell_dofs))
             value = jnp.where(active, value, 0)
@@ -58,6 +60,7 @@ def local_basis(slot):
     spaces = tuple(basix_space(s) for s in members)
     if None in spaces:
         return None
+
     offsets = _dof_offsets(spaces)
 
     whole_axis = len(spaces) == 1 and len(spaces[0].cell_dofs) == 1
@@ -80,6 +83,7 @@ def tabulated_gradient(gradient, bindings, site, read):
     while isinstance(field, Gradient) and field.domain == domain:
         field = field.expression
         order += 1
+
     slot = site.slot(domain)
     leaf = field
     if (
@@ -91,6 +95,7 @@ def tabulated_gradient(gradient, bindings, site, read):
         slot, leaf = field.map.cell_slot, field.expression
     if isinstance(leaf, ReferenceValue):
         leaf = leaf.expression
+
     if isinstance(leaf, Function) and basix_space(leaf.space) is not None:
         binding = lookup(bindings, leaf, f"coefficients:{leaf.label}")
         if isinstance(binding, BoundExpression) and not binding.is_basis_field:
@@ -117,6 +122,7 @@ def tabulated_gradient(gradient, bindings, site, read):
     dim = point.shape[0]
     table = site.tabulations.get(domain)
     rows = table.get(data) if table is not None else None
+
     if (
         order == 1
         and isinstance(leaf, Function)
@@ -131,6 +137,7 @@ def tabulated_gradient(gradient, bindings, site, read):
         vertices = vertices.astype(jnp.result_type(vertices, point if rows is None else rows))
         edges = _unpack_block(space, vertices[1:] - vertices[0])
         return jnp.moveaxis(edges, 0, -1)
+
     if rows is None:
         # The highest derivatives of a simplex polynomial are constant, including
         # the Jacobian of a P1 simplex even when its evaluation point is dynamic.
@@ -156,6 +163,7 @@ def tabulated_gradient(gradient, bindings, site, read):
                 "Expected a Basix derivative table. Use fixed reference points or "
                 "basis_table_requests()"
             )
+
     if rows.shape[0] < comb(dim + order, order):
         raise ValueError(f"runtime basis tabulation needs derivatives through order {order}")
     indices = derivative_rows(dim, order)
@@ -185,6 +193,7 @@ def field_value(node, space, bindings, site, value):
     if callable(coefficients):
         # A form slot may supply a field directly on the reference cell.
         return jnp.asarray(coefficients(site.points[topology]))
+
     slot = site.slot(topology)
     return _local_value(space, slot, site, _cell_coefficients(space, slot, coefficients))
 
@@ -222,5 +231,6 @@ def _local_value(space, slot, site, local):
 def basis_value(node, site):
     if site.slot(node.domain) != node.cell_slot:
         return np.zeros(node.value_shape)
+
     basis = _basis_at(node.space, node.cell_slot, node.domain, site)
     return basis.reshape(node.value_shape)

@@ -25,9 +25,11 @@ def evaluate_external(node, bindings, site, read, memo):
             if not isinstance(result, tuple) or len(result) != count:
                 raise ValueError(f"external pullback must return a tuple of {count} cotangents")
             memo[key] = result
+
         result = memo[key][op.operand]
     else:
         result = call(op)
+
     if callable(result) and node.domain is not None:
         result = result(site.points[node.domain])
     return jnp.asarray(result)
