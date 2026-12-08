@@ -99,16 +99,11 @@ class AbstractExpression(Base, ABC):
             SquareRoot,
             Sum,
         )
-        from .logic import Conditional, LessThan
-        from .structure import value_operands
+        from .logic import LessThan
+        from .structure import dtype_operands
         from .tensors import Determinant, Inverse
 
-        values = (
-            (self.true_value, self.false_value)
-            if isinstance(self, Conditional)
-            else value_operands(self)
-        )
-        types = {v.dtype for v in values}
+        types = {v.dtype for v in dtype_operands(self)}
         if isinstance(self, LessThan):
             return np.dtype("bool")
         if isinstance(self, (Sum, Product, Division, Power)) and len(types) > 1:

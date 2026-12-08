@@ -68,6 +68,15 @@ def expression_operands(e: Base) -> list[AbstractExpression]:
     return list(value_operands(e))
 
 
+def dtype_operands(e: AbstractExpression) -> tuple[AbstractExpression, ...]:
+    """Value operands whose numerical types contribute to the result."""
+    from .logic import Conditional
+
+    if isinstance(e, Conditional):
+        return e.true_value, e.false_value
+    return value_operands(e)
+
+
 @cached
 def common_operand_domain(e: AbstractExpression) -> AbstractDomain | AbstractTopology | None:
     """Return the shared domain of the value operands that have one."""

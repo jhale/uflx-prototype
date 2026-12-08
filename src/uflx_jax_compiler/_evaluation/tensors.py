@@ -9,14 +9,14 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from uflx._src.nodes.structure import dtype_operands
 from uflx._src.rules.structural import expand_application
-from uflx.algorithms import expression_operands, resolve
+from uflx.algorithms import resolve
 from uflx.nodes import (
     AbstractExpression,
     AbstractExtent,
     Apply,
     ComponentTensor,
-    Conditional,
     Division,
     Index,
     Integer,
@@ -47,7 +47,7 @@ def dtype(node):
     inferred = {}
 
     def infer(expr):
-        if (declared := getattr(expr, "dtype", None)) is not None:
+        if (declared := expr.dtype) is not None:
             require_backend_dtype(declared, type(expr).__name__)
             return declared
         if isinstance(expr, Integer):
@@ -59,25 +59,20 @@ def dtype(node):
             yield source
             return inferred[source]
 
-        category = {"boolean": bool, "complex": complex, "real": float}[expr.scalar_type]
-        operands = (
-            (expr.true_value, expr.false_value)
-            if isinstance(expr, Conditional)
-            else expression_operands(expr)
-        )
+        operands = dtype_operands(expr)
         yield from operands
         types = [inferred[x] for x in operands]
         if not any(isinstance(t, np.dtype) for t in types):
             if isinstance(expr, (Sum, Product)) and types == [int, int]:
                 return int
-            return category
+            return {"boolean": bool, "complex": complex, "real": float}[expr.scalar_type]
 
         result = jnp.result_type(*types)
         if isinstance(expr, Division) and jnp.issubdtype(result, jnp.integer):
             scalar = jax.ShapeDtypeStruct((), result)
             return jax.eval_shape(jnp.divide, scalar, scalar).dtype
         if expr.scalar_type == "real" and jnp.issubdtype(result, jnp.complexfloating):
-            return np.empty((), dtype=result).real.dtype
+            return jnp.finfo(result).dtype
         return result
 
     return resolve(node, infer, inferred)

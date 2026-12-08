@@ -23,7 +23,6 @@ from uflx.nodes import (
 )
 
 from ..context import BoundExpression, lookup
-from ..tensors import dtype
 from . import as_basix_space, basix, is_basix_basis
 
 if basix is not None:
@@ -34,6 +33,8 @@ if basix is not None:
 
 
 def _basis_field(space, dof, whole_axis):
+    scalar_dtype = complex if space.scalar_type == "complex" else float
+
     def read(site, slots, _transform=None):
         slot = site.slot(space.domain)
         cell_dofs = space.cell_dofs[slot]
@@ -49,7 +50,7 @@ def _basis_field(space, dof, whole_axis):
         if not whole_axis:
             active = (local >= 0) & (local < len(cell_dofs))
             value = jnp.where(active, value, 0)
-        return value.reshape(space.value_shape).astype(dtype(space))
+        return value.reshape(space.value_shape).astype(scalar_dtype)
 
     return BoundExpression(space, read, is_basis_field=True)
 
@@ -116,7 +117,7 @@ def tabulated_gradient(gradient, bindings, site, read):
             )
     elif is_basix_basis(leaf):
         if slot != leaf.cell_slot:
-            return jnp.zeros(gradient.value_shape, dtype=dtype(leaf))
+            return jnp.zeros(gradient.value_shape, dtype=float)
     else:
         raise ValueError(
             f"Spatial derivative of {type(field).__name__} requires lowering before tracing"
