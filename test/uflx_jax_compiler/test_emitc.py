@@ -159,6 +159,47 @@ def test_standalone_inverse_retains_pivoted_lowering(tmp_path):
         np.testing.assert_allclose(result * scale, np.linalg.inv(value))
 
 
+def test_p1_mass_folds_basis_gathers(tmp_path):
+    cell = basix.CellType.triangle
+    topology = create_topology(cell)
+    p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
+    x = function(function_space(topology, p1, shape=(2,)), "x")
+    mesh = create_mesh(x, euclidean_space(2))
+    V = function_space(mesh, p1)
+    v, u = function(V, "v"), function(V, "u")
+    rule = basix.make_quadrature(cell, 2)
+    a = form(apply_quadrature(lower(integral(v * u, mesh)), *rule), (v, u))
+    vertices = np.array([[0.2, 0.1], [1.3, 0.4], [-0.3, 1.2]])
+    exported = jax.export.export(jax.jit(trace(a, x)))(vertices)
+    stages = dict(lowering_stages(exported, "mass"))
+
+    loops = stages["loops.mlir"]
+    assert "memref<3x3xf64> = dense<" in loops
+    assert "memref.alloca() : memref<3x3xf64>" not in loops
+    kernel = compile_kernel(stages["mass.c"], "mass", tmp_path)
+    kernel.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 2
+    kernel.restype = None
+    result = np.empty((3, 3))
+    for coords in (vertices, vertices[[0, 2, 1]]):
+        kernel(coords, result)
+        det = np.linalg.det(coords[1:] - coords[0])
+        np.testing.assert_allclose(result, abs(det) * (np.eye(3) + 1) / 24, atol=1e-14)
+
+
+def test_constant_table_with_runtime_indices(tmp_path):
+    table = np.array([4.0, -2.0, 1.0, 5.0])
+    kernel = jax.jit(lambda indices: jax.numpy.asarray(table)[indices])
+    indices = np.array([1, 3], dtype=np.int32)
+    source = generate_c(jax.export.export(kernel)(indices), "lookup")
+    lookup = compile_kernel(source, "lookup", tmp_path)
+    lookup.argtypes = [np.ctypeslib.ndpointer(np.int32), np.ctypeslib.ndpointer(np.float64)]
+    lookup.restype = None
+    result = np.empty(2)
+    for selected in (indices, np.array([-1, 0], dtype=np.int32)):
+        lookup(selected, result)
+        np.testing.assert_array_equal(result, table[selected])
+
+
 def test_curved_helmholtz_contracts_quadrature_without_point_matrices(tmp_path):
     cell = basix.CellType.tetrahedron
     T = create_topology(cell)

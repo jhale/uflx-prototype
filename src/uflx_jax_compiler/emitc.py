@@ -17,6 +17,7 @@ from jax.interpreters.mlir import make_ir_context
 from jaxlib.mlir import ir, passmanager
 from jaxlib.mlir.dialects import stablehlo
 
+from ._mlir.fold_gathers import fold_constant_gathers
 from ._mlir.matrix_lowering import import_matrix_ops, lower_matrix_ops
 
 logger = logging.getLogger(__name__)
@@ -102,6 +103,7 @@ def _lower_to_linalg(source: str, context: ir.Context, name: str, passes: Sequen
             stages.append(("uflx.mlir", str(module)))
             lower_matrix_ops(operations)
             passmanager.PassManager.parse("builtin.module(symbol-dce)").run(module.operation)
+        fold_constant_gathers(module)
         pipeline = f"builtin.module({','.join(passes)})"
         logger.info("%s", pipeline)
         passmanager.PassManager.parse(pipeline).run(module.operation)
