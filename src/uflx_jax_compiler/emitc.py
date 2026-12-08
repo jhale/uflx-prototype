@@ -19,6 +19,10 @@ from jaxlib.mlir.dialects import stablehlo
 
 from ._mlir.fold_gathers import fold_constant_gathers
 from ._mlir.matrix_lowering import import_matrix_ops, lower_matrix_ops
+from .interpreter import trace
+
+# Compatibility with the original matrix export entry point.
+trace_for_emitc = trace
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +58,8 @@ DEFAULT_LOOP_PASSES = (
     "canonicalize",
     "sroa",
     "mem2reg",
+    # Promotion can leave dead loop-carried values initialized with ub.poison.
+    "remove-dead-values",
     "canonicalize",
     "cse",
 )
@@ -69,19 +75,6 @@ DEFAULT_EMITC_PASSES = (
     "convert-math-to-libm",
     "convert-to-emitc",
 )
-
-
-def trace_for_emitc(expression, *inputs):
-    """Preserve matrix semantics for experimental size-specific EmitC lowering.
-
-    Real f32/f64 2x2 and 3x3 determinants use cofactor expansion. A paired
-    2x2 inverse shares the determinant. This assumes intermediate products
-    (and the reciprocal for an inverse) are representable
-    and can lose accuracy when the determinant suffers cancellation.
-    """
-    from ._evaluation.kernel import build_kernel
-
-    return build_kernel(expression, inputs, preserve_matrix_ops=True)
 
 
 def _lower_to_linalg(source: str, context: ir.Context, name: str, passes: Sequence[str]):
@@ -141,6 +134,10 @@ def lowering_stages(
     emitc_passes: Sequence[str] = DEFAULT_EMITC_PASSES,
 ) -> Iterator[tuple[str, str]]:
     """Yield (filename, source) pairs for each MLIR stage and the final C99 kernel.
+
+    Real f32/f64 2x2 and 3x3 determinants use cofactor expansion. A paired
+    2x2 inverse shares the determinant. Intermediate products can overflow or
+    lose accuracy through cancellation.
 
     Requires mlir-opt and mlir-translate from LLVM 23 or newer, and clang-format on PATH.
     """

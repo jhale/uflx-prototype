@@ -22,4 +22,10 @@ def matrix_composite(operation, name, batch_rank=0):
             return composite(matrix), False
         return matrix_composite(operation, name, batch_rank + 1)(matrix), True
 
-    return wrapped
+    differentiable = jax.custom_jvp(wrapped)
+
+    @differentiable.defjvp
+    def jvp(primals, tangents):
+        return jax.jvp(decomposition, primals, tangents)
+
+    return differentiable

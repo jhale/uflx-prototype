@@ -12,5 +12,9 @@ from ._evaluation.kernel import build_kernel
 
 
 def trace(expression: AbstractExpression, *inputs):
-    """Return a JAX-traceable function for an expression or a lowered form."""
+    """Return a JAX-traceable function for an expression or a lowered form.
+
+    Matrix inverses and determinants carry their UFLx operation names into
+    StableHLO so a backend can specialize them or use their JAX decompositions.
+    """
     return build_kernel(expression, inputs)

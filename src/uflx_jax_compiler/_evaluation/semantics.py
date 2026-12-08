@@ -56,6 +56,7 @@ from uflx_extensions.external_operators import ExternalOperator
 from uflx_extensions.precision import Convert
 from uflx_extensions.quadrature import keeps_quadrature_point
 
+from .._mlir.matrix_export import matrix_composite
 from . import forms, pullbacks, tensors
 from .context import BoundExpression, lookup, run
 from .external import evaluate_external
@@ -307,12 +308,10 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                     return jnp.sqrt(base)
 
         case Determinant(a) | Inverse(a):
-            matrix_op = tensors.determinant if isinstance(node, Determinant) else tensors.inverse
-            if site.preserve_matrix_ops:
-                from .._mlir.matrix_export import matrix_composite
-
-                name = "uflx.det" if isinstance(node, Determinant) else "uflx.inverse"
-                matrix_op = matrix_composite(matrix_op, name)
+            if isinstance(node, Determinant):
+                matrix_op = matrix_composite(tensors.determinant, "uflx.det")
+            else:
+                matrix_op = matrix_composite(tensors.inverse, "uflx.inverse")
             for _ in order:
                 matrix_op = jax.vmap(matrix_op)
             return matrix_op(jnp.asarray((yield read(a, ()))))

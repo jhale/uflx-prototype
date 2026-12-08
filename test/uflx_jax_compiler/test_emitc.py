@@ -10,6 +10,8 @@ import basix
 import jax
 import numpy as np
 import pytest
+from jax.interpreters.mlir import make_ir_context
+from jaxlib.mlir import ir
 
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
@@ -18,12 +20,8 @@ from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
-from uflx_jax_compiler.emitc import (
-    _require_mlir_tools,
-    generate_c,
-    lowering_stages,
-    trace_for_emitc,
-)
+from uflx_jax_compiler import _mlir
+from uflx_jax_compiler.emitc import _require_mlir_tools, generate_c, lowering_stages
 from uflx_jax_compiler.interpreter import trace
 from uflx_jax_compiler.ufcx import emit_ufcx_tabulate_tensor
 
@@ -49,8 +47,7 @@ def compile_kernel(source, name, tmp_path):
     return getattr(ctypes.CDLL(str(library)), name)
 
 
-@pytest.mark.parametrize("tracer", [trace, trace_for_emitc])
-def test_p1_tetrahedron(tmp_path, tracer):
+def test_p1_tetrahedron(tmp_path):
     cell = basix.CellType.tetrahedron
     T = create_topology(cell)
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
@@ -61,7 +58,7 @@ def test_p1_tetrahedron(tmp_path, tracer):
     gu, gv = (gradient(push_forward(f, mesh, V.law), mesh) for f in (u, v))
     a = lower(integral(gv @ gu, mesh))
     form_a = form(apply_quadrature(a, *basix.make_quadrature(cell, 0)), (v, u))
-    kernel = jax.jit(tracer(form_a, x))
+    kernel = jax.jit(trace(form_a, x))
 
     vertices = np.array([[0.2, 0, 0.3], [1.3, 0.1, 0], [0, 1.2, 0.1], [0.1, 0.2, 1.1]])
     source = generate_c(jax.export.export(kernel)(vertices), "stiffness")
@@ -76,8 +73,7 @@ def test_p1_tetrahedron(tmp_path, tracer):
     np.testing.assert_allclose(result, kernel(vertices), atol=1e-13)
 
 
-@pytest.mark.parametrize("preserve_ops", [False, True])
-def test_p1_triangle_matrix_lowering(tmp_path, preserve_ops):
+def test_p1_triangle_matrix_lowering(tmp_path):
     cell = basix.CellType.triangle
     topology = create_topology(cell)
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
@@ -87,39 +83,31 @@ def test_p1_triangle_matrix_lowering(tmp_path, preserve_ops):
     v, u = function(V, "v"), function(V, "u")
     rule = basix.make_quadrature(cell, 0)
     a = apply_quadrature(lower(integral(gradient(v, mesh) @ gradient(u, mesh), mesh)), *rule)
-    tracer = trace_for_emitc if preserve_ops else trace
-    kernel = jax.jit(tracer(form(a, (v, u)), x))
+    kernel = jax.jit(trace(form(a, (v, u)), x))
     vertices = np.array([[0.2, 0.1], [1.3, 0.4], [-0.3, 1.2]])
     stages = dict(lowering_stages(jax.export.export(kernel)(vertices), "stiffness"))
 
-    if preserve_ops:
-        from jax.interpreters.mlir import make_ir_context
-        from jaxlib.mlir import ir
-
-        from uflx_jax_compiler import _mlir
-
-        # LLVM's standalone tool can register the IRDL dialect. Print StableHLO
-        # in generic syntax because that tool does not include StableHLO.
-        with make_ir_context() as context:
-            context.allow_unregistered_dialects = True
-            module = ir.Module.parse(stages["uflx.mlir"])
-            generic = module.operation.get_asm(print_generic_op_form=True)
-        dialect = Path(_mlir.__file__).with_name("matrix.mlir")
-        subprocess.run(
-            ["mlir-opt", f"--irdl-file={dialect}", "--allow-unregistered-dialect"],
-            input=generic,
-            text=True,
-            stdout=subprocess.DEVNULL,
-            check=True,
-        )
-        for op in ("uflx.inverse", "uflx.det"):
-            assert f'"{op}"' in stages["uflx.mlir"]
-            assert f'"{op}"' not in stages["linalg.mlir"]
-        assert stages["loops.mlir"].count("arith.divf") == 1
+    # LLVM's standalone tool can register the IRDL dialect. Print StableHLO
+    # in generic syntax because that tool does not include StableHLO.
+    with make_ir_context() as context:
+        context.allow_unregistered_dialects = True
+        module = ir.Module.parse(stages["uflx.mlir"])
+        generic = module.operation.get_asm(print_generic_op_form=True)
+    dialect = Path(_mlir.__file__).with_name("matrix.mlir")
+    subprocess.run(
+        ["mlir-opt", f"--irdl-file={dialect}", "--allow-unregistered-dialect"],
+        input=generic,
+        text=True,
+        stdout=subprocess.DEVNULL,
+        check=True,
+    )
+    for op in ("uflx.inverse", "uflx.det"):
+        assert f'"{op}"' in stages["uflx.mlir"]
+        assert f'"{op}"' not in stages["linalg.mlir"]
+    assert stages["loops.mlir"].count("arith.divf") == 1
 
     loops = stages["loops.mlir"]
     # The basis-table contraction may accumulate J in one 2x2 buffer.
-    # Its augmented pivot rows should still become SSA values.
     assert loops.count("memref.alloca() : memref<2x2xf64>") <= 1
     assert "memref.alloca() : memref<2x4xf64>" not in loops
     assert "scf.for" in loops
@@ -151,7 +139,7 @@ def test_batched_small_determinant(tmp_path, size, dtype):
     values = np.random.default_rng(42).standard_normal((6, size, size)).astype(dtype)
     values[0] = 0
     values[1] = np.eye(size)[::-1]
-    kernel = jax.jit(jax.vmap(trace_for_emitc(determinant(matrix), matrix)))
+    kernel = jax.jit(jax.vmap(trace(determinant(matrix), matrix)))
     stages = dict(lowering_stages(jax.export.export(kernel)(values), "determinants"))
     assert '"uflx.det"' in stages["uflx.mlir"]
     assert "arith.divf" not in stages["loops.mlir"]
@@ -168,7 +156,7 @@ def test_standalone_inverse_retains_pivoted_lowering(tmp_path):
     from uflx_extensions.runtime_arrays import runtime_array
 
     matrix = runtime_array("matrix", (2, 2), dtype=np.float64)
-    kernel = jax.jit(trace_for_emitc(inverse(matrix), matrix))
+    kernel = jax.jit(trace(inverse(matrix), matrix))
     value = np.array([[0.0, 1.0], [1.0, 1.0]])
     stages = dict(lowering_stages(jax.export.export(kernel)(value), "invert"))
     assert '"uflx.inverse"' in stages["uflx.mlir"]

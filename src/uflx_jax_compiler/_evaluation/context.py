@@ -64,7 +64,6 @@ class Sample:
     points: dict
     cells: dict
     tabulations: dict = field(default_factory=dict)
-    preserve_matrix_ops: bool = False
 
     def at(self, points, *, cells=None, tabulations=None):
         # Moving to a different point invalidates the old quadrature rows for that domain.
@@ -78,7 +77,6 @@ class Sample:
             self.points | points,
             self.cells if cells is None else self.cells | cells,
             tables,
-            self.preserve_matrix_ops,
         )
 
     def same_point(self, source, target, *, cells=None):
