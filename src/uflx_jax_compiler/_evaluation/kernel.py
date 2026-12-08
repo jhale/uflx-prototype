@@ -77,7 +77,7 @@ def check_inputs(expression, inputs):
                 raise ValueError("supply an explicit quadrature rule for each integral", node)
 
 
-def build_kernel(expression, inputs):
+def build_kernel(expression, inputs, *, preserve_matrix_ops=False):
     """Validate inputs and build the quadrature evaluator."""
     check_inputs(expression, inputs)
 
@@ -131,7 +131,7 @@ def build_kernel(expression, inputs):
                         )
                     environment[extent] = length
 
-        sample = Sample(points, {})
+        sample = Sample(points, {}, preserve_matrix_ops=preserve_matrix_ops)
         return jnp.asarray(evaluate(expression, environment, sample, values[len(inputs) :]))
 
     arity = len(inputs) + len(expression.argument_spaces)

@@ -308,6 +308,11 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
 
         case Determinant(a) | Inverse(a):
             matrix_op = tensors.determinant if isinstance(node, Determinant) else tensors.inverse
+            if site.preserve_matrix_ops:
+                from .._mlir.matrix_export import matrix_composite
+
+                name = "uflx.det" if isinstance(node, Determinant) else "uflx.inverse"
+                matrix_op = matrix_composite(matrix_op, name)
             for _ in order:
                 matrix_op = jax.vmap(matrix_op)
             return matrix_op(jnp.asarray((yield read(a, ()))))

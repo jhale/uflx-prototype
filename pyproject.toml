@@ -28,6 +28,7 @@ where = ["src"]
 uflx = ["py.typed"]
 uflx_dolfinx = ["py.typed"]
 uflx_jax_compiler = ["*.mlir"]
+"uflx_jax_compiler._mlir" = ["*.mlir"]
 
 [tool.pytest.ini_options]
 testpaths = ["test"]

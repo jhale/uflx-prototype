@@ -17,6 +17,8 @@ from jax.interpreters.mlir import make_ir_context
 from jaxlib.mlir import ir, passmanager
 from jaxlib.mlir.dialects import stablehlo
 
+from ._mlir.matrix_lowering import import_matrix_ops, lower_matrix_ops
+
 logger = logging.getLogger(__name__)
 
 
@@ -60,7 +62,19 @@ DEFAULT_EMITC_PASSES = (
 )
 
 
-def _lower_to_linalg(source: str, context: ir.Context, name: str, passes: Sequence[str]) -> str:
+def trace_for_emitc(expression, *inputs):
+    """Preserve matrix semantics for experimental size-specific EmitC lowering.
+
+    Paired real 2x2 inverses and determinants use a shared cofactor expansion.
+    This assumes the determinant products and reciprocal are representable
+    and can lose accuracy when the determinant suffers cancellation.
+    """
+    from ._evaluation.kernel import build_kernel
+
+    return build_kernel(expression, inputs, preserve_matrix_ops=True)
+
+
+def _lower_to_linalg(source: str, context: ir.Context, name: str, passes: Sequence[str]):
     with context, ir.Location.unknown():
         module = ir.Module.parse(source)
         entry = ir.SymbolTable(module.operation)["main"].opview
@@ -74,10 +88,16 @@ def _lower_to_linalg(source: str, context: ir.Context, name: str, passes: Sequen
             ]
         )
         stablehlo.register_stablehlo_passes()
+        stages = []
+        operations = import_matrix_ops(module)
+        if operations:
+            stages.append(("uflx.mlir", str(module)))
+            lower_matrix_ops(operations)
+            passmanager.PassManager.parse("builtin.module(symbol-dce)").run(module.operation)
         pipeline = f"builtin.module({','.join(passes)})"
         logger.info("%s", pipeline)
         passmanager.PassManager.parse(pipeline).run(module.operation)
-        return str(module)
+        return [*stages, ("linalg.mlir", str(module))]
 
 
 def _run_filter(command: Sequence[str], source: str) -> str:
@@ -118,8 +138,9 @@ def lowering_stages(
     yield "stablehlo.mlir", source
 
     context = make_ir_context()
-    linalg = _lower_to_linalg(source, context, name, linalg_passes)
-    yield "linalg.mlir", linalg
+    stages = _lower_to_linalg(source, context, name, linalg_passes)
+    yield from stages
+    linalg = stages[-1][1]
 
     loops = _mlir_opt(linalg, loop_passes)
     yield "loops.mlir", loops
