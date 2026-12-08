@@ -125,3 +125,47 @@ def layout_batched_rows(entry):
         accesses = _maps(outer)
         accesses[:2] = [_permute_access(m, order) for m in accesses[:2]]
         outer.attributes["indexing_maps"] = ir.ArrayAttr.get(accesses)
+
+
+def pack_result_axes(entry):
+    """Copy a collapsed result into its packed layout with explicit indices."""
+    ret = list(entry.entry_block.operations)[-1]
+    for i, value in enumerate(ret.operands):
+        if isinstance(value, ir.BlockArgument) or value.owner.name != "tensor.collapse_shape":
+            continue
+        collapse = value.owner
+        source = collapse.operands[0]
+        ty = value.type
+        # A memref.collapse_shape returned as a buffer copy survives alias folding
+        # and cannot be translated to EmitC. Expose the packed write before bufferization.
+        indices = []
+        for group in collapse.attributes["reassociation"]:
+            first, *rest = map(int, group)
+            index = ir.AffineDimExpr.get(first)
+            for dim in rest:
+                index = index * source.type.shape[dim] + ir.AffineDimExpr.get(dim)
+            indices.append(index)
+        rank = source.type.rank
+        inputs = ir.AffineMap.get_identity(rank)
+        output = ir.AffineMap.get(rank, 0, indices)
+        with ir.InsertionPoint(ret):
+            dest = ir.Operation.create("tensor.empty", results=[ty]).result
+            copy = ir.Operation.create(
+                "linalg.generic",
+                operands=[source, dest],
+                results=[ty],
+                attributes={
+                    "indexing_maps": ir.ArrayAttr.get(
+                        [ir.AffineMapAttr.get(m) for m in (inputs, output)]
+                    ),
+                    "iterator_types": ir.ArrayAttr.get(
+                        [ir.Attribute.parse("#linalg.iterator_type<parallel>")] * rank
+                    ),
+                    "operandSegmentSizes": ir.DenseI32ArrayAttr.get([1, 1]),
+                },
+                regions=1,
+            )
+            body = copy.regions[0].blocks.append(ty.element_type, ty.element_type)
+            with ir.InsertionPoint(body):
+                ir.Operation.create("linalg.yield", operands=[body.arguments[0]])
+        ret.operands[i] = copy.result

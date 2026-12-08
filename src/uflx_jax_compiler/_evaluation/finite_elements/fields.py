@@ -5,6 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Finite-element tabulation for the JAX backend."""
 
+from dataclasses import dataclass
 from math import comb
 
 import jax
@@ -22,6 +23,7 @@ from uflx.nodes import (
     ReferenceValue,
 )
 
+from ..components import ComponentSelector
 from ..context import BoundExpression, lookup
 from . import as_basix_space, basix, is_basix_basis
 
@@ -30,6 +32,40 @@ if basix is not None:
     from uflx_basix.spaces import _dof_offsets
 
     from .tabulation import tabulate_rows
+
+
+@dataclass(frozen=True, kw_only=True)
+class _BlockedBasis(BoundExpression):
+    column: jax.Array
+    selector: ComponentSelector
+
+
+def has_vector_basis(bindings):
+    """Whether the current lexical scope binds a one-hot vector argument."""
+    return any(
+        isinstance(v, _BlockedBasis) and v.selector.component is not None for v in bindings.values()
+    )
+
+
+def _blocked_basis(space, column, component):
+    selector = (jnp.asarray(space.block_components) == component).reshape(space.value_shape)
+    scalar_dtype = complex if space.scalar_type == "complex" else float
+
+    def read(site, slots, _transform=None):
+        data = space.element_data[site.slot(space.domain)]
+        rows = _basis_rows(data, space.domain, site, 0)
+        return (rows[0, column, 0] * selector).astype(scalar_dtype)
+
+    one_hot = len(space.block_shape) == 1 and space.block_components == tuple(
+        range(space.block_size)
+    )
+    return _BlockedBasis(
+        space,
+        read,
+        is_basis_field=True,
+        column=column,
+        selector=ComponentSelector(selector, component if one_hot else None),
+    )
 
 
 def _basis_field(space, dof, whole_axis):
@@ -56,7 +92,7 @@ def _basis_field(space, dof, whole_axis):
 
 
 def local_basis(slot):
-    """Return the dimension and indexed basis of a Basix form slot."""
+    """Return the iteration axes and indexed basis of a Basix form slot."""
     members, structure = jax.tree.flatten(slot)
     spaces = tuple(as_basix_space(s) for s in members)
     if None in spaces:
@@ -66,6 +102,14 @@ def local_basis(slot):
 
     whole_axis = len(spaces) == 1 and len(spaces[0].cell_dofs) == 1
 
+    if whole_axis and spaces[0].block_shape:
+        space = spaces[0]
+
+        def blocked_basis(column, component):
+            return jax.tree.unflatten(structure, [_blocked_basis(space, column, component)])
+
+        return (space.element(0).dim, space.block_size), blocked_basis
+
     def basis(dof):
         fields = tuple(
             _basis_field(space, dof - start, whole_axis)
@@ -73,10 +117,10 @@ def local_basis(slot):
         )
         return jax.tree.unflatten(structure, fields)
 
-    return offsets[-1], basis
+    return (offsets[-1],), basis
 
 
-def tabulated_gradient(gradient, bindings, site, read):
+def tabulated_gradient(gradient, bindings, site, read, *, separate_components=False):
     """Contract native reference derivative rows with the usual field DOFs or form slot."""
     domain = gradient.domain
     field = gradient
@@ -102,6 +146,7 @@ def tabulated_gradient(gradient, bindings, site, read):
     slot = field_site.slot(field_domain)
     leaf = field.expression if isinstance(field, ReferenceValue) else field
 
+    binding = None
     if isinstance(leaf, Function) and as_basix_space(leaf.space) is not None:
         binding = lookup(bindings, leaf, f"coefficients:{leaf.label}")
         if isinstance(binding, BoundExpression) and not binding.is_basis_field:
@@ -131,6 +176,14 @@ def tabulated_gradient(gradient, bindings, site, read):
     if rows is None:
         rows = _basis_rows(data, field_domain, field_site, order)
     indices = derivative_rows(dim, order)
+
+    if (
+        separate_components
+        and isinstance(binding, _BlockedBasis)
+        and (isinstance(field, ReferenceValue) or leaf.mapped_space is None)
+    ):
+        derivatives = rows[np.asarray(indices, dtype=np.intp), binding.column, 0]
+        return binding.selector, derivatives.astype(float).reshape((dim,) * order)
 
     def component(row):
         at = field_site.at({field_domain: point}, tabulations={field_domain: {data: row[None]}})

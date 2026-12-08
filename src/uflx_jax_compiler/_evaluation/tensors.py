@@ -19,14 +19,19 @@ from uflx.nodes import (
     Apply,
     ComponentTensor,
     Division,
+    Gradient,
     Index,
+    Indexed,
+    IndexSum,
     Integer,
     Product,
     Sum,
 )
 from uflx_extensions.quadrature import weighted_quadrature_sample
 
+from . import components
 from .context import lookup
+from .finite_elements.fields import has_vector_basis
 
 
 def size(extent, bindings):
@@ -129,7 +134,29 @@ def indexed(node, array, bindings, read):
     return jnp.asarray(array)[key]
 
 
-def bind_indices(node, bindings, read, arguments):
+def _contraction_operand(expr, slots, labels, other_axes, bindings, read):
+    # A component selector independent of the other operand commutes with the dot.
+    if isinstance(expr, Indexed) and isinstance(grad := expr.expression, Gradient):
+        component_axes = labels[: len(grad.expression.value_shape)]
+        if (
+            expr not in bindings
+            and grad not in bindings
+            and not grad.free_indices
+            and expr.indices == labels
+            and component_axes
+            and set(component_axes).isdisjoint(other_axes)
+        ):
+            value = yield read(grad, slots, separate_components=True)
+            if isinstance(value, tuple):
+                selector, derivatives = value
+                n = selector.mask.ndim
+                return derivatives, labels[n:], (selector, labels[:n])
+            return value, labels, None
+
+    return (yield read(expr, slots)), labels, None
+
+
+def bind_indices(node, bindings, read, arguments, *, separate_components=False):
     """A tensor binder reorders axes or sums them out of its scalar body."""
     body = node.expression
     bound = node.indices
@@ -146,6 +173,23 @@ def bind_indices(node, bindings, read, arguments):
         return jnp.sum(data, axis=order.index(bound[0]), dtype=data.dtype)
 
     if (
+        not output
+        and isinstance(node, ComponentTensor)
+        and separate_components
+        and len(bound) == 2
+        and isinstance(body, IndexSum)
+    ):
+        row = yield read(body, separate_components=True)
+        if isinstance(row, components.SelectedRow):
+            return components.SelectedRow(bound.index(order[row.axis]), row.component, row.values)
+        return align(row, order, bound)
+
+    if isinstance(node, IndexSum) and not output and has_vector_basis(bindings):
+        selected = yield from components.contract_sum(node, bindings, read, arguments)
+        if selected is not None:
+            return selected
+
+    if (
         not isinstance(node, ComponentTensor)
         and isinstance(body, Product)
         and body not in bindings
@@ -156,8 +200,13 @@ def bind_indices(node, bindings, read, arguments):
         lhs, rhs = axes(left, bindings), axes(right, bindings)
         if all(i in lhs and i in rhs for i in bound):
             split = len(left.argument_spaces)
-            a = yield read(left, arguments[:split])
-            b = yield read(right, arguments[split:])
+            a, a_axes, left_factor = yield from _contraction_operand(
+                left, arguments[:split], lhs, rhs, bindings, read
+            )
+            b, rhs, right_factor = yield from _contraction_operand(
+                right, arguments[split:], rhs, lhs, bindings, read
+            )
+            lhs = a_axes
             # Keep the contracted and batch axes explicit through vmap and export.
             batch = tuple(i for i in output if i in lhs and i in rhs)
             free = (
@@ -177,7 +226,20 @@ def bind_indices(node, bindings, read, arguments):
                     dims,
                     precision=jax.lax.Precision.HIGHEST,
                 )
-            return align(product, free, output)
+            if separate_components and len(output) == 2 and len(free) == 1:
+                factor = left_factor if left_factor is not None else right_factor
+                if factor is not None:
+                    basis, labels = factor
+                    if basis.component is not None and len(labels) == 1:
+                        return components.SelectedRow(
+                            output.index(labels[0]), basis.component, product
+                        )
+            result = align(product, free, output)
+            for factor in (left_factor, right_factor):
+                if factor is not None:
+                    selector, component_axes = factor
+                    result = result * align(selector.mask, component_axes, output)
+            return result
 
     data = jnp.asarray((yield read(body)))
     if isinstance(node, ComponentTensor):
@@ -186,6 +248,14 @@ def bind_indices(node, bindings, read, arguments):
 
     reduction_axes = tuple(order.index(i) for i in bound)
     return jnp.sum(data, axis=reduction_axes, dtype=data.dtype)
+
+
+def map_axes(entry, extents):
+    """Map over independent axes so JAX can batch each operand only where it varies."""
+    for axis in reversed(range(len(extents))):
+        in_axes = tuple(0 if i == axis else None for i in range(len(extents)))
+        entry = jax.vmap(entry, in_axes=in_axes)
+    return entry(*(jnp.arange(n) for n in extents))
 
 
 def pointwise(node, bindings, evaluate, *, batch=False):
@@ -198,12 +268,7 @@ def pointwise(node, bindings, evaluate, *, batch=False):
         return evaluate(dict(zip(order, key, strict=True)))
 
     if batch:
-        # Separate maps let JAX keep each operand outside the axes it does not use.
-        mapped = entry
-        for axis in reversed(range(len(order))):
-            in_axes = tuple(0 if i == axis else None for i in range(len(order)))
-            mapped = jax.vmap(mapped, in_axes=in_axes)
-        return mapped(*(jnp.arange(n) for n in extents))
+        return map_axes(entry, extents)
     return jnp.stack([entry(*key) for key in np.ndindex(extents)]).reshape(result_shape)
 
 

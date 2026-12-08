@@ -120,7 +120,7 @@ def evaluate(node, bindings, site, arguments=()):
     return run(_evaluate(node, bindings, site, arguments, {}, inputs=bindings))
 
 
-def _evaluate(node, bindings, site, arguments, memo, *, inputs):
+def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_components=False):
     if (
         site.tabulations
         and node.value_fields
@@ -132,18 +132,35 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
         site = replace(site, tabulations={})
         memo = {}
 
-    def read(expr, slots=arguments, *, at=None, bind=None):
+    def read(expr, slots=arguments, *, at=None, bind=None, separate_components=False):
         # Reuse a child only within the same sample, bindings and form slots.
         # An explicit sample starts a fresh evaluation, including inside JAX callbacks.
         if at is not None or bind is not None or slots is not arguments:
             local = bindings if bind is None else bindings | bind
             return (
-                yield _evaluate(expr, local, site if at is None else at, slots, {}, inputs=inputs)
+                yield _evaluate(
+                    expr,
+                    local,
+                    site if at is None else at,
+                    slots,
+                    {},
+                    inputs=inputs,
+                    separate_components=separate_components,
+                )
             )
 
-        if expr not in memo:
-            memo[expr] = yield _evaluate(expr, bindings, site, slots, memo, inputs=inputs)
-        return memo[expr]
+        key = (expr, True) if separate_components else expr
+        if key not in memo:
+            memo[key] = yield _evaluate(
+                expr,
+                bindings,
+                site,
+                slots,
+                memo,
+                inputs=inputs,
+                separate_components=separate_components,
+            )
+        return memo[key]
 
     def sample_value(expr, slots=(), *, at=site, bind=None):
         return run(read(expr, slots, at=at, bind=bind))
@@ -337,7 +354,12 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 # Cached values may depend on the caller's selection of a bound index.
                 bindings = {k: v for k, v in bindings.items() if k not in node.indices}
                 memo = {}
-            return (yield from tensors.bind_indices(node, bindings, read, arguments))
+
+            return (
+                yield from tensors.bind_indices(
+                    node, bindings, read, arguments, separate_components=separate_components
+                )
+            )
 
         case ReferenceValue(Function() as f, V) if f.mapped_space == V:
             data = lookup(bindings, f, f"coefficients:{f.label}")
@@ -396,7 +418,11 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             point = jnp.asarray(site.points[domain])
             if not point.size:
                 return jnp.empty(tensors.shape(node, bindings), dtype=tensors.dtype(node))
-            return (yield from fields.tabulated_gradient(node, bindings, site, sample_value))
+            return (
+                yield from fields.tabulated_gradient(
+                    node, bindings, site, sample_value, separate_components=separate_components
+                )
+            )
 
         case Divergence(x, domain):
             grad = yield read(Gradient(x, domain))

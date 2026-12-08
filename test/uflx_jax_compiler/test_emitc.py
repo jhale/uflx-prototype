@@ -327,7 +327,10 @@ def test_ufcx_tabulate_tensor(tmp_path, dtype):
         np.testing.assert_array_equal(array, before)
 
 
-@pytest.mark.parametrize("contribution", [lambda x: x[1::2], lambda x: x.max()])
+@pytest.mark.parametrize(
+    "contribution",
+    [lambda x: x[1::2], lambda x: x.max(), lambda x: (x[:, None] * x[None, :]).reshape(-1)],
+)
 def test_ufcx_adds_completed_contribution(tmp_path, contribution):
     values = np.array([3.0, 5.0, 2.0, 4.0])
     empty = np.empty(0)

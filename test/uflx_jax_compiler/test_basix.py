@@ -7,6 +7,7 @@
 from math import factorial
 
 import basix
+import jax
 import numpy as np
 import pytest
 
@@ -18,6 +19,7 @@ from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import apply, form, function, partial
 from uflx.geometry import domain_map, pull_back
 from uflx.passes import expand_arithmetic
+from uflx.tensors import index, index_sum
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.interpolation import interpolate
 from uflx_basix.spaces import function_space
@@ -58,6 +60,57 @@ def test_reference_gradient_of_a_supplied_field():
         substituted = lower_spatial(partial(derivative, {u: operand}))
         for expr in (direct, substituted):
             np.testing.assert_allclose(trace(expr, v, K)([1.0, 3.0, 5.0], [0.25, 0.25]), expected)
+
+
+def test_blocked_slot_maps_scalar_gradients_before_expanding_components():
+    tetrahedron = basix.CellType.tetrahedron
+    mesh = single_cell_mesh(tetrahedron)
+    element = basix.create_element(basix.ElementFamily.P, tetrahedron, 1)
+    u = function(function_space(mesh, element, shape=(3,)), "u")
+    cell_map = mesh[0]
+    cell = cell_map.reference_cell
+    expr = lower_spatial(pull_back(gradient(u, mesh), cell_map))
+    kernel = jax.jit(trace(form(expr, (u,)), mesh.coordinate_function, cell))
+    coordinates = np.array([[0.0, 0.0, 0.0], [1.0, 0.2, 0.0], [0.0, 2.0, 0.1], [0.3, 0.0, 1.0]])
+    point = np.full(3, 0.25)
+
+    derivatives = element.tabulate(1, point[None])[1:, 0, :, 0].T
+    mapped = derivatives @ np.linalg.inv(coordinates.T @ derivatives)
+    expected = np.einsum("ca,nb->ncab", np.eye(3), mapped)
+    np.testing.assert_allclose(kernel(coordinates, point), expected.reshape(12, 3, 3), atol=1e-14)
+
+    ir = str(kernel.lower(coordinates, point).compiler_ir("stablehlo"))
+    dots = [line for line in ir.splitlines() if "stablehlo.dot_general" in line]
+    assert any("(tensor<4x3xf64>, tensor<3x3xf64>) -> tensor<4x3xf64>" in line for line in dots)
+
+
+def test_blocked_gradient_contractions_substitute_component_indices():
+    mesh = single_cell_mesh(basix.CellType.tetrahedron)
+    element = basix.create_element(basix.ElementFamily.P, basix.CellType.tetrahedron, 1)
+    space = function_space(mesh, element, shape=(3,))
+    u, v = (function(space, name) for name in ("u", "v"))
+    i, j = index("i"), index("j")
+    g, h = gradient(u, mesh), gradient(v, mesh)
+    # Unequal coefficients distinguish the direct and transposed terms.
+    shear = index_sum((g[i, j] + num(2) * g[j, i]) * h[j, i], (i, j))
+    trace_product = index_sum(g[i, i], (i,)) * index_sum(h[j, j], (j,))
+    cell_map = mesh[0]
+    expr = lower_spatial(pull_back(shear + trace_product, cell_map))
+    kernel = jax.jit(trace(form(expr, (u, v)), mesh.coordinate_function, cell_map.reference_cell))
+
+    x = np.array([[0.0, 0.0, 0.0], [1.0, 0.2, 0.0], [0.0, 2.0, 0.1], [0.3, 0.0, 1.0]])
+    point = np.full(3, 0.25)
+    derivatives = element.tabulate(1, point[None])[1:, 0, :, 0].T
+    mapped = derivatives @ np.linalg.inv(x.T @ derivatives)
+    gradients = np.einsum("ca,nb->ncab", np.eye(3), mapped).reshape(12, 3, 3)
+    divergence = np.trace(gradients, axis1=1, axis2=2)
+    expected = np.einsum("nij,mji->nm", gradients + 2 * gradients.swapaxes(1, 2), gradients)
+    np.testing.assert_allclose(
+        kernel(x, point), expected + np.outer(divergence, divergence), atol=1e-14
+    )
+    ir = str(kernel.lower(x, point).compiler_ir("stablehlo"))
+    assert "(tensor<4x3xf64>, tensor<4x3xf64>) -> tensor<4x4xf64>" in ir
+    assert "tensor<4x3x3x3xf64>" not in ir
 
 
 def test_interpolation_uses_the_element_sampling_points():

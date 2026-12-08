@@ -5,9 +5,9 @@
 # SPDX-License-Identifier:    MIT
 """Bind declared inputs and build ordinary JAX evaluation kernels."""
 
+from math import prod
 from operator import index
 
-import jax
 import jax.numpy as jnp
 import numpy as np
 
@@ -27,15 +27,17 @@ from .context import Sample
 from .finite_elements.fields import local_basis
 from .finite_elements.tables import BasisTable, fixed_basis_tables
 from .semantics import evaluate
-from .tensors import require_backend_dtype
+from .tensors import map_axes, require_backend_dtype
 
 
-def _tabulate_slot(action, position, dim, basis):
+def _tabulate_slot(action, position, dims, basis):
     def tabulated(*values):
-        def entry(i):
-            return action(*values[:position], basis(i), *values[position:])
+        def entry(*indices):
+            return action(*values[:position], basis(*indices), *values[position:])
 
-        return jax.vmap(entry)(jnp.arange(dim))
+        # Iterate each independent basis axis, then pack the public DOF axis.
+        table = map_axes(entry, dims)
+        return table.reshape(prod(dims), *table.shape[len(dims) :])
 
     return tabulated
 

@@ -18,6 +18,7 @@ from ._mlir.accumulator import accumulate_result
 from ._mlir.basis_layout import (
     layout_batched_rows,
     layout_contraction_tables,
+    pack_result_axes,
     transpose_basis_tables,
 )
 from ._mlir.contractions import factor_shared_transforms
@@ -94,6 +95,7 @@ def _lower_to_linalg(source: str, name: str, passes: Sequence[str], accumulate: 
         logger.info("%s", pipeline)
         passmanager.PassManager.parse(pipeline).run(module.operation)
         passmanager.PassManager.parse("builtin.module(canonicalize,cse)").run(module.operation)
+        pack_result_axes(entry)
         if accumulate:
             accumulate_result(entry)
         factor_shared_transforms(entry)
