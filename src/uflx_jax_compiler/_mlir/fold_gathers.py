@@ -73,21 +73,31 @@ def fold_constant_gathers(module):
 
     module.operation.walk(collect)
     for gather in gathers:
-        graph = _constant_slice(gather)
-        if graph is None:
+        table = constant_table(gather)
+        if table is None:
             continue
-        program = ir.Module.create()
-        with ir.InsertionPoint(program.body):
-            entry = func.FuncOp("main", ([], [gather.result.type]))
-        with ir.InsertionPoint(entry.add_entry_block()):
-            copies = {}
-            for value, op in graph.items():
-                copy = op.clone()
-                for i, operand in enumerate(op.operands):
-                    copy.operands[i] = copies[operand]
-                copies[value] = copy.result
-            func.ReturnOp([copies[gather.result]])
-        (table,) = stablehlo.eval_module(program, [])
         with ir.InsertionPoint(gather):
             gather.result.replace_all_uses_with(stablehlo.constant(table))
         gather.erase()
+
+
+def constant_table(op):
+    """Evaluate a closed table layout with the StableHLO interpreter."""
+    if op.name not in _LAYOUT:
+        return None
+    graph = _constant_slice(op)
+    if graph is None:
+        return None
+    program = ir.Module.create()
+    with ir.InsertionPoint(program.body):
+        entry = func.FuncOp("main", ([], [op.result.type]))
+    with ir.InsertionPoint(entry.add_entry_block()):
+        copies = {}
+        for value, source in graph.items():
+            copy = source.clone()
+            for i, operand in enumerate(source.operands):
+                copy.operands[i] = copies[operand]
+            copies[value] = copy.result
+        func.ReturnOp([copies[op.result]])
+    (table,) = stablehlo.eval_module(program, [])
+    return table

@@ -4,6 +4,8 @@ from jaxlib.mlir import ir
 from jaxlib.mlir.dialects import func
 from jaxlib.mlir.dialects import stablehlo as hlo
 
+from .simplex import edge_jacobian, map_vertex_gradients
+
 
 def import_matrix_ops(module):
     composites = []
@@ -56,21 +58,27 @@ def _small_matrix_results(matrix, with_inverse):
         a, b, c, d = (entry(i, j) for i in range(2) for j in range(2))
         det = _minor(a, b, c, d)
         if with_inverse:
-            one = hlo.constant(
-                ir.DenseElementsAttr.get_splat(det.type, ir.FloatAttr.get(ty.element_type, 1))
-            )
-            reciprocal = hlo.divide(one, det)
-            top = hlo.concatenate([d, hlo.negate(b)], rank + 1)
-            bottom = hlo.concatenate([hlo.negate(c), a], rank + 1)
-            adjugate = hlo.concatenate([top, bottom], rank)
-            scale = hlo.broadcast_in_dim(ty, reciprocal, list(range(rank + 2)))
-            results["uflx.inverse"] = hlo.multiply(adjugate, scale)
+            rows = ((d, hlo.negate(b)), (hlo.negate(c), a))
     else:
         a, b, c, d, e, f, g, h, i = (entry(row, col) for row in range(3) for col in range(3))
-        first = hlo.multiply(a, _minor(e, f, h, i))
-        second = hlo.multiply(b, _minor(d, f, g, i))
-        third = hlo.multiply(c, _minor(d, e, g, h))
-        det = hlo.add(hlo.subtract(first, second), third)
+        c00, c01, c02 = _minor(e, f, h, i), _minor(f, d, i, g), _minor(d, e, g, h)
+        det = hlo.add(hlo.add(hlo.multiply(a, c00), hlo.multiply(b, c01)), hlo.multiply(c, c02))
+        if with_inverse:
+            # The adjugate is the transpose of the cofactor matrix.
+            rows = (
+                (c00, _minor(c, b, i, h), _minor(b, c, e, f)),
+                (c01, _minor(a, c, g, i), _minor(c, a, f, d)),
+                (c02, _minor(b, a, h, g), _minor(a, b, d, e)),
+            )
+
+    if with_inverse:
+        one = hlo.constant(
+            ir.DenseElementsAttr.get_splat(det.type, ir.FloatAttr.get(ty.element_type, 1))
+        )
+        reciprocal = hlo.divide(one, det)
+        adjugate = hlo.concatenate([hlo.concatenate(list(row), rank + 1) for row in rows], rank)
+        scale = hlo.broadcast_in_dim(ty, reciprocal, list(range(rank + 2)))
+        results["uflx.inverse"] = hlo.multiply(adjugate, scale)
 
     results["uflx.det"] = hlo.reshape(ir.RankedTensorType.get(batch, ty.element_type), det)
     return results
@@ -93,7 +101,11 @@ def lower_matrix_ops(operations):
             and str(ty.element_type) in {"f32", "f64"}
         ):
             with ir.InsertionPoint(ops[0]):
-                results = _small_matrix_results(matrix, "uflx.inverse" in names)
+                jacobian = edge_jacobian(matrix)
+                results = _small_matrix_results(
+                    jacobian if jacobian is not None else matrix,
+                    "uflx.inverse" in names and (ty.shape[-1] == 2 or jacobian is not None),
+                )
         for op in ops:
             replacement = results.get(op.name)
             if replacement is None:
@@ -102,4 +114,6 @@ def lower_matrix_ops(operations):
                         [op.result.type], op.attributes["decomposition"], list(op.operands)
                     ).result
             op.result.replace_all_uses_with(replacement)
+            if op.name == "uflx.inverse":
+                map_vertex_gradients(replacement)
             op.erase()

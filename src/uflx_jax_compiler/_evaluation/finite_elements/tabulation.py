@@ -14,7 +14,7 @@ import jax.numpy as jnp
 import numpy as np
 from basix import CellType
 
-from .tables import point_independent_derivative
+from .tables import native_table, point_independent_derivative
 
 
 def _simplex_rule(degree, dim):
@@ -151,7 +151,7 @@ def tabulate_rows(element_data, point, order):
         # Top-order simplex derivatives are constant, even at a dynamic point.
         if point_independent_derivative(element, order):
             origin = np.zeros((1, len(point)), dtype=element.dtype)
-            return jnp.asarray(element.tabulate(order, origin)[:, 0], dtype=point.dtype)
+            return jnp.asarray(native_table(element, order, origin)[:, 0], dtype=point.dtype)
 
     point = jnp.asarray(point, dtype=float)
     dim = len(point)

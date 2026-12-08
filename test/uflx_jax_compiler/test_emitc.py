@@ -63,16 +63,21 @@ def test_p1_tetrahedron(tmp_path):
     kernel = jax.jit(trace(form_a, x))
 
     vertices = np.array([[0.2, 0, 0.3], [1.3, 0.1, 0], [0, 1.2, 0.1], [0.1, 0.2, 1.1]])
-    source = generate_c(jax.export.export(kernel)(vertices), "stiffness")
-    stiffness = compile_kernel(source, "stiffness", tmp_path)
+    stages = dict(lowering_stages(jax.export.export(kernel)(vertices), "stiffness"))
+    assert stages["loops.mlir"].count("arith.divf") == 1
+    stiffness = compile_kernel(stages["stiffness.c"], "stiffness", tmp_path)
     stiffness.argtypes = [
         np.ctypeslib.ndpointer(dtype=np.float64, shape=shape, flags="C_CONTIGUOUS")
         for shape in ((4, 3), (4, 4))
     ]
     stiffness.restype = None
     result = np.empty((4, 4))
-    stiffness(vertices, result)
-    np.testing.assert_allclose(result, kernel(vertices), atol=1e-13)
+    for coords in (vertices, vertices[[0, 2, 1, 3]]):
+        stiffness(coords, result)
+        edges = (coords[1:] - coords[0]).T
+        gradients = np.vstack((-np.ones(3), np.eye(3))) @ np.linalg.inv(edges)
+        expected = abs(np.linalg.det(edges)) / 6 * (gradients @ gradients.T)
+        np.testing.assert_allclose(result, expected, atol=1e-13)
 
 
 def test_p1_triangle_matrix_lowering(tmp_path):

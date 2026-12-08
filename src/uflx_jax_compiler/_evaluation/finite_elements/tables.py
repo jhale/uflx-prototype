@@ -32,6 +32,23 @@ class _FixedTable:
     rows: np.ndarray
 
 
+def native_table(element, order, points):
+    """Tabulate native basis rows, using exact barycentric derivatives on a P1 simplex."""
+    rows = element.tabulate(order, points)
+    if (
+        order
+        and element.family == basix.ElementFamily.P
+        and element.degree == 1
+        and point_independent_derivative(element, 1)
+        and not element.dof_ordering
+        and element.interpolation_is_identity
+        and np.array_equal(element.points, basix.geometry(element.cell_type))
+    ):
+        dim = points.shape[1]
+        rows[1 : dim + 1, :, :, 0] = np.column_stack((-np.ones(dim), np.eye(dim)))[:, None, :]
+    return rows
+
+
 def fixed_basis_tables(expression, inputs):
     requests = basis_table_requests(expression)
     declared = {key for key in inputs if isinstance(key, BasisTable)}
@@ -50,7 +67,7 @@ def fixed_basis_tables(expression, inputs):
 
         element = request.element
         tables[request] = _FixedTable(
-            element.tabulate(request.order, np.asarray(points, dtype=element.dtype))
+            native_table(element, request.order, np.asarray(points, dtype=element.dtype))
         )
 
     return tables

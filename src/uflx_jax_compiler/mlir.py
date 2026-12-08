@@ -116,7 +116,8 @@ def lowering_stages(
     """Yield (filename, source) pairs for StableHLO, optional UFLx IR, Linalg and loops.
 
     Real f32/f64 2x2 and 3x3 determinants use cofactor expansion. A paired
-    2x2 inverse shares the determinant. Intermediate products can overflow or
+    2x2 inverse or affine tetrahedron inverse shares the determinant.
+    Intermediate products can overflow or
     lose accuracy through cancellation. Quadrature pairs the reference weight with
     the geometric density before scaling the sample. Contractions sharing a
     point-independent matrix K can be regrouped around K Kᵀ. Both operations
