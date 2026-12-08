@@ -113,4 +113,5 @@ def form_bindings(declarations, arguments):
 
     for entry, value in zip(declarations, arguments, strict=True):
         bind(entry, value)
+    
     return bindings

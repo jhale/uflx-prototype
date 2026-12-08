@@ -40,10 +40,12 @@ def pullback_site(mapping, bindings, site, value):
         return site.at({parent: point}, cells={parent: mapping.cell_slot})
 
     point = jnp.real(value(mapping.parameterisation))
+    
     if (source := sampled_points(mapping)) is not None:
         points, q, cell = source
         tables = quadrature_tables(points, cell, bindings, size(points.value_shape[0], bindings))
         if tables:
             rows = {key: data[bindings[q]] for key, data in tables.items()}
             return site.at({cell: point}, tabulations={cell: rows})
+    
     return site.at({mapping.ambient_domain: point})
