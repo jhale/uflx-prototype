@@ -13,7 +13,7 @@ from uflx._src.nodes import Inverse
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
 from uflx.forms import function
-from uflx.passes import apply_derivatives, lower
+from uflx.passes import apply_derivatives
 from uflx.tensors import component_tensor, determinant, index, inverse, tensor
 from uflx_jax_compiler.interpreter import trace
 from uflx_jax_compiler.passes import lower as compiler_lower
@@ -163,9 +163,8 @@ def test_lower_differentiates_small_determinant_at_singular_point(n):
     det = determinant(A)
     first = directional_derivative(det, A, H)
     tangent = directional_derivative(first, A, K)
-    assert contains(lower(tangent), lambda node: isinstance(node, Determinant))
     lowered = compiler_lower(tangent)
-    assert not contains(lowered, lambda node: isinstance(node, Determinant))
+    assert contains(lowered, lambda node: isinstance(node, Determinant))
     assert compiler_lower(det) == det
     # Perturb the final 2x2 block in dense directions at a singular point.
     point = np.eye(n)

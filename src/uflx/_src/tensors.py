@@ -127,19 +127,6 @@ def determinant(matrix: AbstractExpression) -> Determinant:
     return Determinant(matrix)
 
 
-def expand_small_determinant(matrix: AbstractExpression) -> AbstractExpression:
-    """Write a 2-by-2 or 3-by-3 determinant as a scalar polynomial."""
-    if matrix.value_shape == (2, 2):
-        return matrix[0, 0] * matrix[1, 1] - matrix[0, 1] * matrix[1, 0]
-    if matrix.value_shape != (3, 3):
-        raise ValueError("expected a 2-by-2 or 3-by-3 matrix")
-
-    cofactor_00 = matrix[1, 1] * matrix[2, 2] - matrix[1, 2] * matrix[2, 1]
-    cofactor_01 = matrix[1, 2] * matrix[2, 0] - matrix[1, 0] * matrix[2, 2]
-    cofactor_02 = matrix[1, 0] * matrix[2, 1] - matrix[1, 1] * matrix[2, 0]
-    return matrix[0, 0] * cofactor_00 + matrix[0, 1] * cofactor_01 + matrix[0, 2] * cofactor_02
-
-
 def _sign(p: tuple[int, ...]) -> int:
     pairs = combinations(range(len(p)), 2)
     inversions = sum(p[first] > p[second] for first, second in pairs)
