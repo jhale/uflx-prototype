@@ -38,7 +38,7 @@ def _basis_field(space, dof, whole_axis):
         slot = site.slot(space.domain)
         cell_dofs = space.cell_dofs[slot]
         local = dof if whole_axis else dof - cell_dofs.start
-        basis = _basis_at(space, slot, space.domain, site)
+        basis = _basis_at(space, slot, site)
 
         if space.block_shape:
             column, component = space._split_local_dof(local)
@@ -109,9 +109,10 @@ def tabulated_gradient(gradient, bindings, site, read):
             raise ValueError(
                 "Spatial derivative of a supplied field requires an explicit derivative"
             )
-    elif is_basix_basis(leaf) and slot != leaf.cell_slot:
-        return jnp.zeros(gradient.value_shape, dtype=dtype(leaf))
-    elif not is_basix_basis(leaf):
+    elif is_basix_basis(leaf):
+        if slot != leaf.cell_slot:
+            return jnp.zeros(gradient.value_shape, dtype=dtype(leaf))
+    else:
         raise ValueError(
             f"Spatial derivative of {type(field).__name__} requires lowering before tracing"
         )
@@ -120,8 +121,7 @@ def tabulated_gradient(gradient, bindings, site, read):
     data = space.element_data[slot]
     point = site.points[domain]
     dim = point.shape[0]
-    table = site.tabulations.get(domain)
-    rows = table.get(data) if table is not None else None
+    rows = site.tabulations.get(domain, {}).get(data)
 
     if rows is None:
         # The highest derivatives of a simplex polynomial are constant, including
@@ -161,26 +161,30 @@ def tabulated_gradient(gradient, bindings, site, read):
     return jnp.moveaxis(values, 0, -1).reshape((*values.shape[1:], *(dim,) * order))
 
 
-def _basis_at(space, slot, domain, site):
-    point = site.points[domain]
-    tabulation = site.tabulations.get(domain)
-    rows = tabulation.get(space.element_data[slot]) if tabulation else None
+def _basis_at(space, slot, site):
+    data = space.element_data[slot]
+    rows = site.tabulations.get(space.domain, {}).get(data)
     if rows is None:
-        return tabulate(space.element_data[slot], point)
+        return tabulate(data, site.points[space.domain])
     return rows[0]
 
 
-def field_value(node, space, bindings, site, value):
-    topology = space.domain
-    coefficients = lookup(bindings, node, f"coefficients:{node.label}")
+def field_value(space, coefficients, site, read):
     if isinstance(coefficients, AbstractExpression):
-        return value(coefficients)
+        return read(coefficients)
     if callable(coefficients):
         # A form slot may supply a field directly on the reference cell.
-        return jnp.asarray(coefficients(site.points[topology]))
+        return jnp.asarray(coefficients(site.points[space.domain]))
 
-    slot = site.slot(topology)
-    return _local_value(space, slot, site, _cell_coefficients(space, slot, coefficients))
+    slot = site.slot(space.domain)
+    local = _cell_coefficients(space, slot, coefficients)
+    basis = _basis_at(space, slot, site)
+    if space.block_shape:
+        packed = basis[:, 0] @ local.reshape(-1, space.block_size)
+        if space.symmetry:
+            packed = packed[np.asarray(space.block_components)]
+        return packed.reshape(space.block_shape)
+    return (local @ basis).reshape(space.value_shape)
 
 
 def _cell_coefficients(space, slot, coefficients):
@@ -198,24 +202,9 @@ def _cell_coefficients(space, slot, coefficients):
     return values[dofs.start : dofs.stop]
 
 
-def _unpack_block(space, packed):
-    """Expand the final component axis to the block's tensor shape."""
-    if space.symmetry:
-        packed = packed[..., np.asarray(space.block_components)]
-    return packed.reshape(*packed.shape[:-1], *space.block_shape)
-
-
-def _local_value(space, slot, site, local):
-    basis = _basis_at(space, slot, space.domain, site)
-    if space.block_shape:
-        packed = basis[:, 0] @ local.reshape(-1, space.block_size)
-        return _unpack_block(space, packed)
-    return (local @ basis).reshape(space.value_shape)
-
-
 def basis_value(node, site):
     if site.slot(node.domain) != node.cell_slot:
         return np.zeros(node.value_shape)
 
-    basis = _basis_at(node.space, node.cell_slot, node.domain, site)
+    basis = _basis_at(node.space, node.cell_slot, site)
     return basis.reshape(node.value_shape)

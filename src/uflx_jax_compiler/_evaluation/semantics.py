@@ -342,7 +342,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                     yield data.request(site, arguments, lambda operand: ReferenceValue(operand, V))
                 )
             reference = as_basix_space(V.reference_space) or V.reference_space
-            return fields.field_value(f, reference, bindings, site, read_input)
+            return fields.field_value(reference, data, site, read_input)
 
         case ReferenceValue(domain=topology):
             # CC11 converts the supplied physical expression on the selected cell.

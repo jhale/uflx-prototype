@@ -22,6 +22,7 @@ from .context import (
     RequestValue,
     Sample,
     as_argument,
+    lookup,
     operand_value,
 )
 from .finite_elements import as_basix_space, fields
@@ -51,7 +52,8 @@ def function_value(node, bindings, site, arguments, read):
     domain = space.domain
     element_space = as_basix_space(space)
     if element_space is not None:
-        return fields.field_value(node, element_space, bindings, site, read)
+        coefficients = lookup(bindings, node, f"coefficients:{node.label}")
+        return fields.field_value(element_space, coefficients, site, read)
 
     value = bindings[node]
     if isinstance(value, dict):
