@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator, Mapping
+from collections.abc import Generator
 from dataclasses import dataclass, field
 from types import GeneratorType
 from typing import Protocol, TypeAlias
@@ -19,7 +19,6 @@ from uflx.nodes import (
     AbstractExpression,
     AbstractFunctionSpace,
     AbstractTopology,
-    Function,
     Mesh,
     ScalarType,
 )
@@ -117,16 +116,15 @@ class BoundExpression:
 
 
 class RequestValue(Protocol):
-    """Request an expression with optional form slots, sample and binding overrides."""
+    """Read an expression with its form slots at a given sample."""
 
     def __call__(
         self,
         expr: AbstractExpression,
-        slots: tuple[object, ...] = (),
+        slots: tuple[object, ...],
         /,
         *,
-        at: Sample = ...,
-        bind: Mapping[Function, BoundExpression] | None = None,
+        at: Sample,
     ) -> Evaluation: ...
 
 

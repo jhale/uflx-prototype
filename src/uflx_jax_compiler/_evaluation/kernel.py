@@ -11,6 +11,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from uflx._src.algorithms.traversal import walk
 from uflx.algorithms import is_statically_empty_sum, operands_without_labels
 from uflx.nodes import (
     AbstractDomain,
@@ -58,18 +59,13 @@ def check_inputs(expression, inputs):
 
     tabulated = {key.point_source for key in keys if isinstance(key, BasisTable)}
 
-    seen = set()
-    pending = [expression]
-    while pending:
-        node = pending.pop()
-        if node in seen:
-            continue
-        seen.add(node)
+    def children(node):
+        # Derived index labels can name the integral that quadrature already expanded.
+        return () if is_statically_empty_sum(node) else operands_without_labels(node)
 
+    for node in walk((expression,), children):
         if isinstance(node, AbstractExpression) and node.dtype is not None:
             require_backend_dtype(node.dtype, getattr(node, "label", type(node).__name__))
-        if is_statically_empty_sum(node):
-            continue
         if (
             isinstance(node, Integral)
             and node not in keys
@@ -80,9 +76,6 @@ def check_inputs(expression, inputs):
             if any((node, cell) not in keys for cell in cells):
                 raise ValueError("supply an explicit quadrature rule for each integral", node)
 
-        # Derived index labels can name the integral that quadrature already expanded.
-        pending.extend(reversed(operands_without_labels(node)))
-
 
 def build_kernel(expression, inputs):
     """Validate inputs and build the quadrature evaluator."""
@@ -91,8 +84,8 @@ def build_kernel(expression, inputs):
     # Runtime extents are structural types. Bind them from array shapes while
     # tracing, so array lengths do not become additional scalar JIT arguments.
     array_inputs = [
-        (position, key)
-        for position, key in enumerate(inputs)
+        key
+        for key in inputs
         if isinstance(key, RuntimeArray)
         or (
             isinstance(key, AbstractExpression)
@@ -115,9 +108,8 @@ def build_kernel(expression, inputs):
             else:
                 environment[key] = value
 
-        inferred = {}
-        for position, key in array_inputs:
-            data = values[position]
+        for key in array_inputs:
+            data = environment[key]
             if isinstance(key, RuntimeArray):
                 _check_array_dtype(key, data)
                 shape = data.shape
@@ -126,25 +118,18 @@ def build_kernel(expression, inputs):
             else:
                 shape = jnp.asarray(data).shape
 
-            if len(shape) != len(key.value_shape) or any(
-                isinstance(extent, int) and extent != length
-                for extent, length in zip(key.value_shape, shape)
-            ):
+            if len(shape) != len(key.value_shape):
                 raise ValueError(f"expected array shape {key.value_shape}, got {shape}")
             for extent, length in zip(key.value_shape, shape, strict=True):
+                if isinstance(extent, int) and extent != length:
+                    raise ValueError(f"expected array shape {key.value_shape}, got {shape}")
                 if isinstance(extent, AbstractExtent):
-                    expected = inferred.setdefault(extent, length)
+                    expected = index(environment.get(extent, length))
                     if length != expected:
                         raise ValueError(
                             f"inconsistent array extent: expected {expected}, got {length}"
                         )
-
-        for extent, length in inferred.items():
-            if extent in environment and index(environment[extent]) != length:
-                raise ValueError(
-                    f"inconsistent array extent: expected {length}, got {environment[extent]}"
-                )
-            environment[extent] = length
+                    environment[extent] = length
 
         sample = Sample(points, {})
         return jnp.asarray(evaluate(expression, environment, sample, values[len(inputs) :]))
