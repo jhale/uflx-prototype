@@ -33,7 +33,7 @@ def test_fused_geometry_and_assembly_use_fixed_basix_tables(monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(jax, "jacfwd", unexpected)
         patch.setattr(jax, "jvp", unexpected)
-        patch.setattr(fields, "tabulate", unexpected)
+        patch.setattr(fields, "tabulate_rows", unexpected)
         example = Path(__file__).resolve().parents[2] / "examples" / "precomputed_geometry.py"
         demo = runpy.run_path(str(example))
         kernel = demo["cell_stiffness"]

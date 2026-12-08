@@ -30,7 +30,7 @@ if basix is not None:
     from uflx_basix.basis import derivative_rows
     from uflx_basix.spaces import _dof_offsets
 
-    from .tabulation import tabulate, tabulate_rows
+    from .tabulation import tabulate_rows
 
 
 def _basis_field(space, dof, whole_axis):
@@ -38,7 +38,7 @@ def _basis_field(space, dof, whole_axis):
         slot = site.slot(space.domain)
         cell_dofs = space.cell_dofs[slot]
         local = dof if whole_axis else dof - cell_dofs.start
-        basis = _basis_at(space, slot, site)
+        basis = _basis_rows(space.element_data[slot], space.domain, site, 0)[0]
 
         if space.block_shape:
             column, component = space._split_local_dof(local)
@@ -84,17 +84,22 @@ def tabulated_gradient(gradient, bindings, site, read):
         field = field.expression
         order += 1
 
-    slot = site.slot(domain)
-    leaf = field
+    field_site = site
+    field_domain = domain
     if (
         isinstance(field, PullBack)
         and isinstance(field.map, CellMap)
         and isinstance(field.map.parent, AbstractTopology)
         and field.map.reference_cell == domain
     ):
-        slot, leaf = field.map.cell_slot, field.expression
-    if isinstance(leaf, ReferenceValue):
-        leaf = leaf.expression
+        field_domain = field.map.parent
+        field_site = site.same_point(
+            domain, field_domain, cells={field_domain: field.map.cell_slot}
+        )
+        field = field.expression
+
+    slot = field_site.slot(field_domain)
+    leaf = field.expression if isinstance(field, ReferenceValue) else field
 
     if isinstance(leaf, Function) and as_basix_space(leaf.space) is not None:
         binding = lookup(bindings, leaf, f"coefficients:{leaf.label}")
@@ -119,54 +124,26 @@ def tabulated_gradient(gradient, bindings, site, read):
 
     space = as_basix_space(leaf.space)
     data = space.element_data[slot]
-    point = site.points[domain]
+    point = field_site.points[field_domain]
     dim = point.shape[0]
-    rows = site.tabulations.get(domain, {}).get(data)
-
-    if rows is None:
-        # The highest derivatives of a simplex polynomial are constant, including
-        # the Jacobian of a P1 simplex even when its evaluation point is dynamic.
-        element = data.native
-        if (
-            element.polyset_type == basix.PolysetType.standard
-            and element.cell_type
-            in (basix.CellType.interval, basix.CellType.triangle, basix.CellType.tetrahedron)
-            and order >= element.embedded_superdegree
-        ):
-            rows = jnp.asarray(
-                element.tabulate(order, np.zeros((1, dim), dtype=element.dtype))[:, 0],
-                dtype=point.dtype,
-            )
-        elif (
-            element.polyset_type == basix.PolysetType.standard
-            and element.cell_type != basix.CellType.pyramid
-        ):
-            rows = tabulate_rows(data, point, order)
-        else:
-            # This interpolation requires a single polynomial on the reference cell.
-            raise ValueError(
-                "Expected a Basix derivative table. Use fixed reference points or "
-                "basis_table_requests()"
-            )
-
-    if rows.shape[0] < comb(dim + order, order):
-        raise ValueError(f"runtime basis tabulation needs derivatives through order {order}")
+    rows = _basis_rows(data, field_domain, field_site, order)
     indices = derivative_rows(dim, order)
 
     def component(row):
-        at = site.at({domain: point}, tabulations={domain: {data: row[None]}})
+        at = field_site.at({field_domain: point}, tabulations={field_domain: {data: row[None]}})
         return read(field, at=at)
 
     values = jax.vmap(component)(rows[np.asarray(indices, dtype=np.intp)])
     return jnp.moveaxis(values, 0, -1).reshape((*values.shape[1:], *(dim,) * order))
 
 
-def _basis_at(space, slot, site):
-    data = space.element_data[slot]
-    rows = site.tabulations.get(space.domain, {}).get(data)
+def _basis_rows(data, domain, site, order):
+    rows = site.tabulations.get(domain, {}).get(data)
     if rows is None:
-        return tabulate(data, site.points[space.domain])
-    return rows[0]
+        return tabulate_rows(data, site.points[domain], order)
+    if rows.shape[0] < comb(site.points[domain].shape[0] + order, order):
+        raise ValueError(f"runtime basis tabulation needs derivatives through order {order}")
+    return rows
 
 
 def field_value(space, coefficients, site, read):
@@ -178,7 +155,7 @@ def field_value(space, coefficients, site, read):
 
     slot = site.slot(space.domain)
     local = _cell_coefficients(space, slot, coefficients)
-    basis = _basis_at(space, slot, site)
+    basis = _basis_rows(space.element_data[slot], space.domain, site, 0)[0]
     if space.block_shape:
         packed = basis[:, 0] @ local.reshape(-1, space.block_size)
         if space.symmetry:
@@ -206,5 +183,5 @@ def basis_value(node, site):
     if site.slot(node.domain) != node.cell_slot:
         return np.zeros(node.value_shape)
 
-    basis = _basis_at(node.space, node.cell_slot, site)
+    basis = _basis_rows(node.space.element_data[node.cell_slot], node.domain, site, 0)[0]
     return basis.reshape(node.value_shape)

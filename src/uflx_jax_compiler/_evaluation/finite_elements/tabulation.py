@@ -134,12 +134,26 @@ def _interpolation_data(element_data, dim, order):
     return rows.reshape(shape), weights, locate
 
 
-def tabulate(element_data, point):
-    return tabulate_rows(element_data, point, 0)[0]
-
-
 def tabulate_rows(element_data, point, order):
-    """Interpolate native Basix derivative rows at a runtime reference point."""
+    """Evaluate native Basix rows at a runtime reference point."""
+    if order:
+        element = element_data.native
+        if (
+            element.polyset_type != basix.PolysetType.standard
+            or element.cell_type == CellType.pyramid
+        ):
+            raise ValueError(
+                "Expected a Basix derivative table. Use fixed reference points or "
+                "basis_table_requests()"
+            )
+        # Top-order simplex derivatives are constant, even at a dynamic point.
+        if (
+            element.cell_type in (CellType.interval, CellType.triangle, CellType.tetrahedron)
+            and order >= element.embedded_superdegree
+        ):
+            origin = np.zeros((1, len(point)), dtype=element.dtype)
+            return jnp.asarray(element.tabulate(order, origin)[:, 0], dtype=point.dtype)
+
     point = jnp.asarray(point, dtype=float)
     dim = len(point)
     rows, weights, locate = _interpolation_data(element_data, dim, order)

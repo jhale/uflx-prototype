@@ -156,7 +156,7 @@ def test_fixed_basis_table_precision(monkeypatch):
         jax.config.update("jax_enable_x64", x64)
         expected = ordinary(rule)
         with monkeypatch.context() as patch:
-            patch.setattr(fields, "tabulate", traced_basis)
+            patch.setattr(fields, "tabulate_rows", traced_basis)
             result = kernel()
         assert result.dtype == expected.dtype == (np.float64 if x64 else np.float32)
         np.testing.assert_allclose(result, expected, atol=1e-7 if not x64 else 1e-14)
