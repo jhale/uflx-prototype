@@ -1,6 +1,5 @@
 """Symbolic preparation shared by compiler targets before quadrature and tracing."""
 
-from uflx._src.algorithms.occurrence import occurs_in_metadata
 from uflx._src.algorithms.traversal import preorder
 from uflx._src.tensors import expand_small_determinant
 from uflx.algorithms import argument_leaves, bottom_up, map_values, occurs_in_values
@@ -15,13 +14,11 @@ from uflx.nodes import (
 )
 
 from ._geometry_tables import extract_geometry as extract_geometry
-from ._jacobian_products import cancel_jacobian_products
 
 
 def lower(f: AbstractExpression) -> AbstractExpression:
-    """Lower a compiler input with cell-map contractions and small determinant derivatives."""
-    from uflx._src.passes.lowering import lower_spatial
-    from uflx.passes import expand_applications, expand_integrals
+    """Lower a compiler input with small determinant derivatives."""
+    from uflx.passes import expand_applications
     from uflx.passes import lower as core_lower
 
     expanded = expand_applications(f)
@@ -45,17 +42,6 @@ def lower(f: AbstractExpression) -> AbstractExpression:
             return node
         variables = argument_leaves(node.variable)
 
-        def prepare_body(body):
-            # Shape AD already exposes coordinate-dependent geometry (D21-D23).
-            # Cancel before differentiating the inverse produces extra terms.
-            body = cancel_jacobian_products(body, jacobians)
-            if jacobians and any(occurs_in_metadata(v, body) for v in variables):
-                exposed = lower_spatial(expand_integrals(body))
-                reduced = cancel_jacobian_products(exposed, jacobians)
-                if reduced != exposed:
-                    body = reduced
-            return bottom_up(body, expand)
-
         def expand(det: AbstractExpression) -> AbstractExpression:
             if not isinstance(det, Determinant) or det.matrix.value_shape not in ((2, 2), (3, 3)):
                 return det
@@ -67,7 +53,6 @@ def lower(f: AbstractExpression) -> AbstractExpression:
 
             return expand_small_determinant(matrix)
 
-        return map_values(node, prepare_body, ("expression",))
+        return map_values(node, lambda body: bottom_up(body, expand), ("expression",))
 
-    lowered = core_lower(bottom_up(expanded, prepare))
-    return cancel_jacobian_products(lowered, jacobians)
+    return core_lower(bottom_up(expanded, prepare))

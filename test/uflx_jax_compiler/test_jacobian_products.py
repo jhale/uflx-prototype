@@ -5,24 +5,17 @@ import jax
 import numpy as np
 import pytest
 
-from uflx._src.algorithms.traversal import preorder
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import function
-from uflx.geometry import create_mesh, domain_map, euclidean_space, jacobian, pull_back
-from uflx.nodes import Inverse
+from uflx.geometry import create_mesh, domain_map, euclidean_space, pull_back
 from uflx.passes import lower as reference_lower
 from uflx.tensors import component_tensor, index, index_sum, inverse, tensor
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
-from uflx_jax_compiler._jacobian_products import cancel_jacobian_products
 from uflx_jax_compiler.interpreter import trace
 from uflx_jax_compiler.passes import lower
-
-
-def has_inverse(expr):
-    return any(isinstance(node, Inverse) for node in preorder(expr))
 
 
 @pytest.mark.parametrize(
@@ -44,11 +37,6 @@ def test_contraction_from_piola_pullbacks(cell, gdim):
     shape = directional_derivative(energy, x, h)
     reduced = lower(energy)
     derivative = lower(shape)
-    assert has_inverse(reference_lower(energy))
-    assert not has_inverse(reduced)
-    assert not has_inverse(derivative)
-    assert not has_inverse(lower(integral(v @ u, mesh)))
-    assert has_inverse(lower(integral(v @ v, mesh)))
 
     rule = basix.make_quadrature(cell, 5)
 
@@ -73,28 +61,6 @@ def test_contraction_from_piola_pullbacks(cell, gdim):
             oracle(points + step * direction, *dofs) - oracle(points - step * direction, *dofs)
         ) / (2 * step)
         np.testing.assert_allclose(tangent(points, direction, *dofs), fd, rtol=1e-8, atol=1e-10)
-
-
-def test_only_matching_cell_maps_and_contracted_indices_cancel():
-    cell = basix.CellType.triangle
-    X = function_space(
-        create_topology(cell), basix.create_element(basix.ElementFamily.P, cell, 1), shape=(3,)
-    )
-    x, y = (function(X, key) for key in ("x", "y"))
-    J, L = (jacobian(create_mesh(f, euclidean_space(3))[0]) for f in (x, y))
-    K = inverse(J)
-    i = index("physical")
-    a = index("reference")
-
-    def cancel(expr):
-        return cancel_jacobian_products(expr, {J, L})
-
-    assert not has_inverse(cancel(K @ J))
-    # On a surface J K is the tangent-plane projector.
-    assert cancel(J @ K) == J @ K
-    assert cancel(K @ L) == K @ L
-    weighted = index_sum(K[a, i] * J[i, 0] * J[i, 1], (i,))
-    assert cancel(weighted) == weighted
 
 
 @pytest.fixture
@@ -143,10 +109,9 @@ def test_contraction_preserves_summed_map_indices(indexed_cell_maps):
     np.testing.assert_allclose(evaluate(lower(weighted)), 1 / 0.4 + 1 / 0.2)
 
 
-def test_contraction_can_cancel_with_an_independent_map_index(indexed_cell_maps):
+def test_contraction_with_an_independent_map_index(indexed_cell_maps):
     J, field_at, evaluate = indexed_cell_maps
     a, i, q = map(index, "aiq")
     entry = index_sum(inverse(J)[a, i] * J[i, 1] * field_at(q), (i, a))
     reduced = lower(component_tensor(entry, (q,)))
-    assert not has_inverse(reduced)
     np.testing.assert_allclose(evaluate(reduced), [0.4, 0.2])
