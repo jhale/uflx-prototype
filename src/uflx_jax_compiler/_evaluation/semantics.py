@@ -360,7 +360,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
         case ExternalOperator():
             if order:
                 return pointwise()
-            return evaluate_external(node, bindings, site, read, memo)
+            return evaluate_external(node, bindings, site, sample_value, memo)
         case DirectionalDerivative():
             raise ValueError("DirectionalDerivative requires lowering before tracing")
         case Coordinate(domain):

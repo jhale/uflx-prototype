@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from types import GeneratorType
 from typing import Protocol, TypeAlias
 
+import jax.numpy as jnp
 from jax.typing import ArrayLike
 
 from uflx.nodes import (
@@ -20,6 +21,7 @@ from uflx.nodes import (
     AbstractTopology,
     Function,
     Mesh,
+    ScalarType,
 )
 from uflx.typing import Transform
 
@@ -147,17 +149,36 @@ class OperandRead:
         return result
 
 
-def as_argument(value: object, site: Sample) -> object:
-    """Expose an interpreted operand to a numerical function at this site."""
+def as_argument(value, site: Sample, read=None):
+    """Expose a bound slot or an external operand to a numerical callback."""
     if isinstance(value, tuple):
-        return tuple(as_argument(item, site) for item in value)
-    if not isinstance(value, BoundExpression):
+        return tuple(as_argument(item, site, read) for item in value)
+    if isinstance(value, BoundExpression):
+        signature = value.signature
+
+        def read_at(sample, slots):
+            return run(value.request(sample, slots))
+
+    elif read is not None:
+        signature = value
+
+        def read_at(sample, slots):
+            return operand_value(value, read(value, slots, at=sample))
+
+    else:
         return value
 
     def apply(*slots):
-        domain = value.signature.domain
+        domain = signature.domain
         if domain is None:
-            return run(value.request(site, slots))
-        return lambda point: run(value.request(site.at({domain: point}), slots))
+            return read_at(site, slots)
+        return lambda point: read_at(site.at({domain: point}), slots)
 
-    return apply if value.signature.argument_spaces else apply()
+    return apply if signature.argument_spaces else apply()
+
+
+def operand_value(signature, value):
+    """Honor a complex slot even when its numerical binding supplied a real value."""
+    if signature.scalar_type == ScalarType.complex:
+        return jnp.asarray(value, dtype=None if jnp.iscomplexobj(value) else complex)
+    return value

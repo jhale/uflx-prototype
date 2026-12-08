@@ -11,7 +11,7 @@ from typing import TypeAlias
 import jax.numpy as jnp
 
 from uflx.algorithms import promote
-from uflx.nodes import AbstractExpression, Conjugate, ScalarType
+from uflx.nodes import AbstractExpression, Conjugate
 from uflx.typing import Argument, Transform
 
 from .._basix import basix_space
@@ -23,6 +23,7 @@ from .context import (
     RequestValue,
     Sample,
     as_argument,
+    operand_value,
 )
 from .finite_elements import fields
 
@@ -88,9 +89,7 @@ def supplied(
     ) -> Evaluation:
         field = operand if transform is None else transform(operand)
         result = yield OperandRead(request, field, at, slots)
-        if signature.scalar_type == ScalarType.complex:
-            return jnp.asarray(result, dtype=None if jnp.iscomplexobj(result) else complex)
-        return result
+        return operand_value(signature, result)
 
     return BoundExpression(signature, read)
 
