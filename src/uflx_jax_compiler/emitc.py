@@ -19,10 +19,6 @@ from jaxlib.mlir.dialects import stablehlo
 
 from ._mlir.fold_gathers import fold_constant_gathers
 from ._mlir.matrix_lowering import import_matrix_ops, lower_matrix_ops
-from .interpreter import trace
-
-# Compatibility with the original matrix export entry point.
-trace_for_emitc = trace
 
 logger = logging.getLogger(__name__)
 
