@@ -23,7 +23,9 @@ logger = logging.getLogger(__name__)
 
 
 DEFAULT_LINALG_PASSES = ("stablehlo-legalize-to-linalg",)
-_SCHEDULE = Path(__file__).with_name("_schedule_reductions.mlir")
+_MLIR_DIR = Path(__file__).with_name("_mlir")
+_SCHEDULE = _MLIR_DIR / "schedule_reductions.mlir"
+_SMALL_BUFFERS = _MLIR_DIR / "small_buffers.mlir"
 DEFAULT_LOOP_PASSES = (
     "inline",
     "linalg-inline-scalar-operands",
@@ -42,11 +44,17 @@ DEFAULT_LOOP_PASSES = (
         "one-shot-bufferize{bufferize-function-boundaries "
         "function-boundary-type-conversion=identity-layout-map buffer-alignment=0}"
     ),
+    "func.func(promote-buffers-to-stack{max-alloc-size-in-bytes=32768})",
+    f'transform-preload-library{{transform-library-paths="{_SMALL_BUFFERS}"}}',
+    "transform-interpreter{entry-point=schedule_small_buffers}",
     "convert-linalg-to-loops",
     "fold-memref-alias-ops",
     "lower-affine",
+    "canonicalize",
+    "sroa",
+    "mem2reg",
+    "canonicalize",
     "cse",
-    "func.func(promote-buffers-to-stack{max-alloc-size-in-bytes=32768})",
 )
 DEFAULT_EMITC_PASSES = (
     "fold-memref-alias-ops",

@@ -117,6 +117,12 @@ def test_p1_triangle_matrix_lowering(tmp_path, preserve_ops):
             assert f'"{op}"' not in stages["linalg.mlir"]
         assert stages["loops.mlir"].count("arith.divf") == 1
 
+    loops = stages["loops.mlir"]
+    # The basis-table contraction may accumulate J in one 2x2 buffer.
+    # Its augmented pivot rows should still become SSA values.
+    assert loops.count("memref.alloca() : memref<2x2xf64>") <= 1
+    assert "memref.alloca() : memref<2x4xf64>" not in loops
+    assert "scf.for" in loops
     stiffness = compile_kernel(stages["stiffness.c"], "stiffness", tmp_path)
     stiffness.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 2
     stiffness.restype = None
