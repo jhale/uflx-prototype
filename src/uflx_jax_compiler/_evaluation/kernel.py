@@ -77,8 +77,12 @@ def check_inputs(expression, inputs):
                 raise ValueError("supply an explicit quadrature rule for each integral", node)
 
 
-def build_kernel(expression, inputs):
-    """Validate inputs and build the quadrature evaluator."""
+def trace(expression: AbstractExpression, *inputs):
+    """Return a JAX-traceable function for an expression or a lowered form.
+
+    Matrix inverses and determinants carry their UFLx operation names into
+    StableHLO so a backend can specialize them or use their JAX decompositions.
+    """
     check_inputs(expression, inputs)
 
     # Runtime extents are structural types. Bind them from array shapes while
