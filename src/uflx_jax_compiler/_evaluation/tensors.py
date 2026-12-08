@@ -8,6 +8,7 @@
 import jax
 import jax.numpy as jnp
 import numpy as np
+from jax.experimental.xla_metadata import set_xla_metadata
 
 from uflx._src.nodes.structure import dtype_operands
 from uflx._src.rules.structural import expand_application
@@ -23,6 +24,7 @@ from uflx.nodes import (
     Product,
     Sum,
 )
+from uflx_extensions.quadrature import sampled_quadrature
 
 from .context import lookup
 
@@ -142,7 +144,11 @@ def bind_indices(node, bindings, read):
         data = align(data, order, output + bound)
         return jnp.real(data) if node.scalar_type == "real" else data
 
-    return jnp.sum(data, axis=tuple(order.index(i) for i in bound), dtype=data.dtype)
+    reduction_axes = tuple(order.index(i) for i in bound)
+    if sampled_quadrature(node, bindings) is not None:
+        with set_xla_metadata(uflx_quadrature="true"):
+            return jnp.sum(data, axis=reduction_axes, dtype=data.dtype)
+    return jnp.sum(data, axis=reduction_axes, dtype=data.dtype)
 
 
 def pointwise(node, bindings, evaluate, *, batch=False):

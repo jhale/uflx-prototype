@@ -130,6 +130,37 @@ def test_p1_triangle_matrix_lowering(tmp_path):
         np.testing.assert_allclose(result, abs(np.linalg.det(J)) / 2 * (G @ G.T), atol=1e-13)
 
 
+def test_quadrature_weights_scale_the_measure_before_the_samples(tmp_path):
+    from uflx_extensions.runtime_arrays import runtime_array
+
+    cell = basix.CellType.triangle
+    topology = create_topology(cell)
+    p2 = basix.create_element(basix.ElementFamily.P, cell, 2)
+    x = function(function_space(topology, p2, shape=(2,)), "x")
+    mesh = create_mesh(x, euclidean_space(2))
+    v = function(function_space(mesh, p2), "v")
+    factor = runtime_array("factor", (), dtype=np.float64)
+    points, weights = basix.make_quadrature(cell, 4)
+    reference = lower(integral(factor * v, mesh))
+    a = form(apply_quadrature(reference, points, weights * 1e-100), (v,))
+    kernel = jax.jit(trace(a, x, factor))
+    coords = p2.points.copy()
+    coords[3, 0] += 0.05
+    large = np.array(1e250)
+    source = generate_c(jax.export.export(kernel)(coords, large), "load")
+    load = compile_kernel(source, "load", tmp_path)
+    load.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 3
+    load.restype = None
+    result = np.empty(6)
+    # The Jacobian determinant scales by 1e100. Its product with the large
+    # sample overflows before weighting, but the weighted measure is finite.
+    load(coords * 1e50, large, result)
+    table = p2.tabulate(1, points)[..., 0]
+    jacobians = np.einsum("ia,rqi->qar", coords, table[1:])
+    expected = (weights * abs(np.linalg.det(jacobians))) @ table[0]
+    np.testing.assert_allclose(result / large, expected, atol=1e-14)
+
+
 @pytest.mark.parametrize("size", [2, 3])
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_batched_small_determinant(tmp_path, size, dtype):

@@ -16,6 +16,7 @@ from jaxlib.mlir.dialects import stablehlo
 
 from ._mlir.fold_gathers import fold_constant_gathers
 from ._mlir.matrix_lowering import import_matrix_ops, lower_matrix_ops
+from ._mlir.quadrature import fold_quadrature_measure
 from ._mlir.tools import require_mlir_tools, run_passes
 
 logger = logging.getLogger(__name__)
@@ -77,6 +78,7 @@ def _lower_to_linalg(source: str, name: str, passes: Sequence[str]):
         operations = import_matrix_ops(module)
         if operations:
             stages.append(("uflx.mlir", str(module)))
+            fold_quadrature_measure(module)
             lower_matrix_ops(operations)
             passmanager.PassManager.parse("builtin.module(symbol-dce)").run(module.operation)
         fold_constant_gathers(module)
@@ -97,7 +99,9 @@ def lowering_stages(
 
     Real f32/f64 2x2 and 3x3 determinants use cofactor expansion. A paired
     2x2 inverse shares the determinant. Intermediate products can overflow or
-    lose accuracy through cancellation.
+    lose accuracy through cancellation. For explicit quadrature sums, a weight
+    and a pointwise absolute determinant may be multiplied before scaling the
+    sample, which changes floating-point grouping.
 
     The generator returns the loop IR for downstream backends. Producing that
     stage requires mlir-opt from LLVM 23 or newer.
