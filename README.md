@@ -247,10 +247,10 @@ called with new vertex coordinates to evaluate another triangle.
   form](https://fenics.github.io/uflx/language/evaluation/#the-core-normal-form)
 - `uflx_basix` supplies finite elements, basis tabulations and oriented
   reference facet maps. [Basix](https://github.com/fenics/basix)
-- `uflx_jax_compiler` compiles (traces) UFLx forms to JAX callables. All of
-  JAX's standard transformations are then available, including emitting
-  StableHLO, which can be automatically translated to MLIR. Using MLIR and
-  EmitC, we can build standard C99 kernels.
+- `uflx_jax_compiler` traces UFLx forms to JAX callables for JIT compilation,
+  differentiation and export. The UFCx cell compiler exports the
+  traced kernel as StableHLO, lowers it to tensor Linalg, schedules the loops
+  in MLIR and emits C99 through EmitC. DOLFINx uses this path for cell assembly.
 - `uflx_extensions` provides explicit quadrature, array literals, complex
   differentiation and external operators.
 

@@ -74,7 +74,7 @@ def with_ufcx_cell_inputs(kernel, inputs, *, dtype):
 
 
 def compile_ufcx_cell(expression, *inputs, dtype, name="tabulate_tensor"):
-    """Compile a quadrature-discretised form to a UFCx C99 cell callback."""
+    """Trace a quadrature-discretised form in JAX and lower its StableHLO export to UFCx C99."""
     kernel = trace(expression, *inputs)
     packed, input_specs = with_ufcx_cell_inputs(kernel, inputs, dtype=dtype)
     exported = export.export(jax.jit(packed))(*input_specs)
@@ -100,24 +100,18 @@ def emit_ufcx_tabulate_tensor(exported: export.Exported, name):
     kernel = f"{name}_cell"
     source = generate_c(exported, kernel, accumulate=True)
     buffers = ("coordinate_dofs", "w", "c")
-    inputs = [buffers[i] for i in exported.module_kept_var_idx]
-    return source + tabulate_tensor_wrapper(name, c_type, inputs, result.shape)
-
-
-def tabulate_tensor_wrapper(name, scalar, inputs, shape):
-    """Adapt the generated cell kernel's input and destination arrays to UFCx."""
-    arguments = [f"({scalar} *){buffer}" for buffer in inputs]
-    trailing = "".join(f"[{n}]" for n in shape[1:])
-    arguments.append(f"({scalar} (*){trailing})A" if trailing else "A")
-    return f"""
+    arguments = [f"({c_type} *){buffers[i]}" for i in exported.module_kept_var_idx]
+    trailing = "".join(f"[{n}]" for n in result.shape[1:])
+    arguments.append(f"({c_type} (*){trailing})A" if trailing else "A")
+    return source + f"""
 void {name}(
-    {scalar} *restrict A,
-    const {scalar} *restrict w,
-    const {scalar} *restrict c,
-    const {scalar} *restrict coordinate_dofs,
+    {c_type} *restrict A,
+    const {c_type} *restrict w,
+    const {c_type} *restrict c,
+    const {c_type} *restrict coordinate_dofs,
     const int *restrict entity_local_index,
     const uint8_t *restrict quadrature_permutation,
     void *custom_data) {{
-  {name}_cell({", ".join(arguments)});
+  {kernel}({", ".join(arguments)});
 }}
 """

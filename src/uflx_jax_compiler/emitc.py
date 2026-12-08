@@ -45,11 +45,6 @@ def lowering_stages(
         exported, name, linalg_passes=linalg_passes, loop_passes=loop_passes, accumulate=accumulate
     )
 
-    yield from emit_loop_stages(loops, name, emitc_passes)
-
-
-def emit_loop_stages(loops: str, name: str, emitc_passes=DEFAULT_EMITC_PASSES):
-    """Emit C99 from an already scheduled loop module."""
     emitc = run_passes(loops, emitc_passes)
     yield "emitc.mlir", emitc
 

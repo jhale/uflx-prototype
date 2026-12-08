@@ -13,21 +13,15 @@ def _maps(op):
     return list(op.attributes["indexing_maps"])
 
 
-def _contraction_tag(op):
-    if "uflx.contraction" in op.attributes:
-        return "uflx.contraction"
-    key = "mhlo.frontend_attributes"
-    if key in op.attributes and "uflx_contraction" in op.attributes[key]:
-        return key
-    return None
-
-
 def _contraction(value):
     if isinstance(value, ir.BlockArgument) or value.owner.name != "linalg.generic":
         return None
     op = value.owner
     attrs = op.attributes
-    if _contraction_tag(op) is None:
+    if (
+        "mhlo.frontend_attributes" not in attrs
+        or "uflx_contraction" not in attrs["mhlo.frontend_attributes"]
+    ):
         return None
     # Check the scalar region and seed as well as the maps. A tagged export may
     # have gone through caller-supplied Linalg passes.
@@ -100,7 +94,7 @@ def _gram(matrix, template):
     op.attributes["iterator_types"] = ir.ArrayAttr.get(
         list(template.attributes["iterator_types"])[-3:]
     )
-    del op.attributes[_contraction_tag(op)]
+    del op.attributes["mhlo.frontend_attributes"]
     return op.result
 
 
@@ -129,7 +123,7 @@ def factor_shared_transforms(entry):
             metric = _gram(k, lhs)
             row = lhs.clone()
             row.operands[1] = metric
-            del row.attributes[_contraction_tag(row)]
+            del row.attributes["mhlo.frontend_attributes"]
             outer.operands[0] = row.result
             outer.operands[1] = y
             outer.attributes["uflx.metric_product"] = ir.UnitAttr.get()

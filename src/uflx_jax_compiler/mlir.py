@@ -68,14 +68,6 @@ DEFAULT_LOOP_PASSES = (
 )
 
 
-def optimize_contractions(entry):
-    """Factor and lay out contractions in a canonicalized tensor Linalg function."""
-    factor_shared_transforms(entry)
-    layout_batched_rows(entry)
-    transpose_basis_tables(entry)
-    layout_contraction_tables(entry)
-
-
 def _lower_to_linalg(source: str, name: str, passes: Sequence[str], accumulate: bool):
     with make_ir_context(), ir.Location.unknown():
         module = ir.Module.parse(source)
@@ -104,7 +96,10 @@ def _lower_to_linalg(source: str, name: str, passes: Sequence[str], accumulate: 
         passmanager.PassManager.parse("builtin.module(canonicalize,cse)").run(module.operation)
         if accumulate:
             accumulate_result(entry)
-        optimize_contractions(entry)
+        factor_shared_transforms(entry)
+        layout_batched_rows(entry)
+        transpose_basis_tables(entry)
+        layout_contraction_tables(entry)
         return [*stages, ("linalg.mlir", str(module))]
 
 
