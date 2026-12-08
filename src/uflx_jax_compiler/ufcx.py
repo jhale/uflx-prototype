@@ -99,7 +99,7 @@ def emit_ufcx_tabulate_tensor(exported: export.Exported, name):
         raise ValueError("expected flat inputs and a common float32 or float64 dtype")
 
     kernel = f"{name}_cell"
-    source = generate_c(exported, kernel)
+    source = generate_c(exported, kernel, accumulate=True)
     return source + _tabulate_tensor_definition(exported, name, kernel, c_type)
 
 
@@ -107,16 +107,12 @@ def _tabulate_tensor_definition(exported, name, kernel, c_type):
     # Bufferization treats these inputs as read-only; EmitC omits the C qualifier.
     names = ("coordinate_dofs", "w", "c")
     arguments = [f"({c_type} *){names[i]}" for i in exported.module_kept_var_idx]
-    arguments.append("result.tensor")
-
-    result = exported.out_avals[0]
-    dimensions = result.shape or (1,)  # EmitC passes a scalar result by pointer.
+    trailing = "".join(f"[{n}]" for n in exported.out_avals[0].shape[1:])
+    arguments.append(f"({c_type} (*){trailing})A" if trailing else "A")
 
     return _TABULATE_TENSOR_TEMPLATE.substitute(
         name=name,
         scalar=c_type,
-        dimensions="".join(f"[{n}]" for n in dimensions),
-        count=result.size,
         kernel=kernel,
         arguments=", ".join(arguments),
     )
@@ -131,15 +127,6 @@ void ${name}(
     const int *restrict entity_local_index,
     const uint8_t *restrict quadrature_permutation,
     void *custom_data) {
-  // The cell kernel writes a tensor; UFCx accumulates its row-major entries.
-  union {
-    ${scalar} tensor${dimensions};
-    ${scalar} flat[${count}];
-  } result;
-
   ${kernel}(${arguments});
-  for (size_t i = 0; i < ${count}; ++i) {
-    A[i] += result.flat[i];
-  }
 }
 """)

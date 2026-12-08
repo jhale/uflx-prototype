@@ -24,7 +24,7 @@ from uflx_jax_compiler import _mlir
 from uflx_jax_compiler._mlir.tools import require_mlir_tools
 from uflx_jax_compiler.emitc import generate_c, lowering_stages
 from uflx_jax_compiler.interpreter import trace
-from uflx_jax_compiler.ufcx import emit_ufcx_tabulate_tensor
+from uflx_jax_compiler.ufcx import compile_ufcx_cell, emit_ufcx_tabulate_tensor
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -317,3 +317,61 @@ def test_ufcx_tabulate_tensor(tmp_path, dtype):
     np.testing.assert_allclose(result, expected)
     for array, before in zip((w, c, x), inputs_before, strict=True):
         np.testing.assert_array_equal(array, before)
+
+
+@pytest.mark.parametrize("contribution", [lambda x: x[1::2], lambda x: x.max()])
+def test_ufcx_adds_completed_contribution(tmp_path, contribution):
+    values = np.array([3.0, 5.0, 2.0, 4.0])
+    empty = np.empty(0)
+    exported = jax.export.export(jax.jit(lambda x, w, c: contribution(x)))(values, empty, empty)
+    source = emit_ufcx_tabulate_tensor(exported, "completed")
+    callback = compile_kernel(source, "completed", tmp_path)
+    callback.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 4 + [ctypes.c_void_p] * 3
+    callback.restype = None
+
+    expected = contribution(values)
+    result = np.full(expected.shape, 7.0)
+    callback(result, empty, empty, values, None, None, None)
+    np.testing.assert_array_equal(result, 7.0 + expected)
+    np.testing.assert_array_equal(values, [3, 5, 2, 4])
+
+
+def test_ufcx_sum_starts_from_scalar_destination(tmp_path):
+    values = np.array([-(2.0**54), 1.0])
+    empty = np.empty(0)
+    exported = jax.export.export(jax.jit(lambda x, w, c: x.sum()))(values, empty, empty)
+    source = emit_ufcx_tabulate_tensor(exported, "accumulate")
+    callback = compile_kernel(source, "accumulate", tmp_path)
+    callback.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 4 + [ctypes.c_void_p] * 3
+    callback.restype = None
+    # (A + x[0]) + x[1] gives one. Adding A after the reduction gives zero.
+    result = np.array(2.0**54)
+    callback(result, empty, empty, values, None, None, None)
+    assert result == 1
+
+
+def test_ufcx_curved_p2_accumulates_into_existing_matrix(tmp_path):
+    cell = basix.CellType.triangle
+    topology = create_topology(cell)
+    p2 = basix.create_element(basix.ElementFamily.P, cell, 2)
+    x = function(function_space(topology, p2, shape=(2,)), "x")
+    mesh = create_mesh(x, euclidean_space(2))
+    V = function_space(mesh, p2)
+    v, u = function(V, "v"), function(V, "u")
+    rule = basix.make_quadrature(cell, 4)
+    integrand = gradient(v, mesh) @ gradient(u, mesh)
+    a = form(apply_quadrature(lower(integral(integrand, mesh)), *rule), (v, u))
+    source = compile_ufcx_cell(a, x, dtype=np.float64, name="stiffness")
+    callback = compile_kernel(source, "stiffness", tmp_path)
+    callback.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 4 + [ctypes.c_void_p] * 3
+    callback.restype = None
+    coords = p2.points.copy()
+    coords[3, 0] += 0.05
+    packed = np.pad(coords, ((0, 0), (0, 1)))
+    initial = np.arange(36, dtype=np.float64).reshape(6, 6)
+    result = initial.copy()
+    empty = np.empty(0)
+    reference = np.asarray(jax.jit(trace(a, x))(coords))
+    for calls in (1, 2):
+        callback(result, empty, empty, packed, None, None, None)
+        np.testing.assert_allclose(result, initial + calls * reference, atol=1e-13)

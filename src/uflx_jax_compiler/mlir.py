@@ -14,6 +14,7 @@ from jax.interpreters.mlir import make_ir_context
 from jaxlib.mlir import ir, passmanager
 from jaxlib.mlir.dialects import stablehlo
 
+from ._mlir.accumulator import accumulate_result, expose_sum_samples
 from ._mlir.fold_gathers import fold_constant_gathers
 from ._mlir.matrix_lowering import import_matrix_ops, lower_matrix_ops
 from ._mlir.quadrature import fold_quadrature_measure
@@ -28,13 +29,15 @@ _SCHEDULE = _MLIR_DIR / "schedule_reductions.mlir"
 _SMALL_BUFFERS = _MLIR_DIR / "small_buffers.mlir"
 DEFAULT_LOOP_PASSES = (
     "inline",
+    "convert-elementwise-to-linalg",
+    f'transform-preload-library{{transform-library-paths="{_SCHEDULE}"}}',
+    "transform-interpreter{entry-point=generalize_reductions}",
     "linalg-inline-scalar-operands",
     "canonicalize",
     "cse",
     "func.func(linalg-fold-unit-extent-dims,linalg-fuse-elementwise-ops)",
     "canonicalize",
     "cse",
-    f'transform-preload-library{{transform-library-paths="{_SCHEDULE}"}}',
     "transform-interpreter",
     "func.func(linalg-fold-unit-extent-dims)",
     "canonicalize",
@@ -60,7 +63,7 @@ DEFAULT_LOOP_PASSES = (
 )
 
 
-def _lower_to_linalg(source: str, name: str, passes: Sequence[str]):
+def _lower_to_linalg(source: str, name: str, passes: Sequence[str], accumulate: bool):
     with make_ir_context(), ir.Location.unknown():
         module = ir.Module.parse(source)
         entry = ir.SymbolTable(module.operation)["main"].opview
@@ -82,9 +85,14 @@ def _lower_to_linalg(source: str, name: str, passes: Sequence[str]):
             lower_matrix_ops(operations)
             passmanager.PassManager.parse("builtin.module(symbol-dce)").run(module.operation)
         fold_constant_gathers(module)
+        if accumulate:
+            result_type, dimensions = expose_sum_samples(entry)
+
         pipeline = f"builtin.module({','.join(passes)})"
         logger.info("%s", pipeline)
         passmanager.PassManager.parse(pipeline).run(module.operation)
+        if accumulate:
+            accumulate_result(entry, result_type, dimensions)
         return [*stages, ("linalg.mlir", str(module))]
 
 
@@ -94,6 +102,7 @@ def lowering_stages(
     *,
     linalg_passes: Sequence[str] = DEFAULT_LINALG_PASSES,
     loop_passes: Sequence[str] = DEFAULT_LOOP_PASSES,
+    accumulate: bool = False,
 ) -> Generator[tuple[str, str], None, str]:
     """Yield (filename, source) pairs for StableHLO, optional UFLx IR, Linalg and loops.
 
@@ -103,13 +112,17 @@ def lowering_stages(
     and a pointwise absolute determinant may be multiplied before scaling the
     sample, which changes floating-point grouping.
 
+    With accumulate=True, the entry takes a trailing writable buffer for its
+    single cell tensor and returns void. A terminal additive reduction can start
+    from that buffer, changing the floating-point grouping of the accumulation.
+
     The generator returns the loop IR for downstream backends. Producing that
     stage requires mlir-opt from LLVM 23 or newer.
     """
     source = exported.mlir_module()
     yield "stablehlo.mlir", source
 
-    stages = _lower_to_linalg(source, name, linalg_passes)
+    stages = _lower_to_linalg(source, name, linalg_passes, accumulate)
     yield from stages
     linalg = stages[-1][1]
 

@@ -1,5 +1,13 @@
 // Schedule tensor reductions after elementwise fusion, before bufferization.
 module attributes {transform.with_named_sequence} {
+  // Expose destination-style sums to elementwise fusion and loop interchange.
+  transform.named_sequence @generalize_reductions(%root: !transform.any_op {transform.readonly}) {
+    %sums = transform.structured.match ops{["linalg.reduce"]} in %root
+        : (!transform.any_op) -> !transform.any_op
+    %generic = transform.structured.generalize %sums : (!transform.any_op) -> !transform.any_op
+    transform.yield
+  }
+
   transform.named_sequence private @nested_reduction(%op: !transform.any_op {transform.readonly})
       -> (!transform.any_op, !transform.any_op, !transform.any_op) {
     transform.match.operation_name %op ["linalg.generic"] : !transform.any_op
