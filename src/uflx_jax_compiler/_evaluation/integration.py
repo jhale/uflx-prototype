@@ -47,5 +47,5 @@ def integrate(integral, bindings, integrand, site):
 
     samples = jax.vmap(sample)(points, *tables.values())
     tensors.check_dtype(samples, integral.dtype, integral)
-    
+
     return jnp.tensordot(weights, samples, axes=1)
