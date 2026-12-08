@@ -14,7 +14,7 @@ from jax.interpreters.mlir import make_ir_context
 from jaxlib.mlir import ir, passmanager
 from jaxlib.mlir.dialects import stablehlo
 
-from ._mlir.accumulator import accumulate_result, expose_sum_samples
+from ._mlir.accumulator import accumulate_result
 from ._mlir.basis_layout import (
     layout_batched_rows,
     layout_contraction_tables,
@@ -68,6 +68,14 @@ DEFAULT_LOOP_PASSES = (
 )
 
 
+def optimize_contractions(entry):
+    """Factor and lay out contractions in a canonicalized tensor Linalg function."""
+    factor_shared_transforms(entry)
+    layout_batched_rows(entry)
+    transpose_basis_tables(entry)
+    layout_contraction_tables(entry)
+
+
 def _lower_to_linalg(source: str, name: str, passes: Sequence[str], accumulate: bool):
     with make_ir_context(), ir.Location.unknown():
         module = ir.Module.parse(source)
@@ -89,19 +97,14 @@ def _lower_to_linalg(source: str, name: str, passes: Sequence[str], accumulate: 
             lower_matrix_ops(operations)
             passmanager.PassManager.parse("builtin.module(symbol-dce)").run(module.operation)
         fold_constant_gathers(module)
-        if accumulate:
-            result_type, dimensions = expose_sum_samples(entry)
 
         pipeline = f"builtin.module({','.join(passes)})"
         logger.info("%s", pipeline)
         passmanager.PassManager.parse(pipeline).run(module.operation)
-        if accumulate:
-            accumulate_result(entry, result_type, dimensions)
         passmanager.PassManager.parse("builtin.module(canonicalize,cse)").run(module.operation)
-        factor_shared_transforms(entry)
-        layout_batched_rows(entry)
-        transpose_basis_tables(entry)
-        layout_contraction_tables(entry)
+        if accumulate:
+            accumulate_result(entry)
+        optimize_contractions(entry)
         return [*stages, ("linalg.mlir", str(module))]
 
 

@@ -1,7 +1,6 @@
 """Emit a real UFCx cell integral from a quadrature-lowered UFLx expression."""
 
 from math import prod
-from string import Template
 
 import jax
 import jax.numpy as jnp
@@ -100,33 +99,25 @@ def emit_ufcx_tabulate_tensor(exported: export.Exported, name):
 
     kernel = f"{name}_cell"
     source = generate_c(exported, kernel, accumulate=True)
-    return source + _tabulate_tensor_definition(exported, name, kernel, c_type)
+    buffers = ("coordinate_dofs", "w", "c")
+    inputs = [buffers[i] for i in exported.module_kept_var_idx]
+    return source + tabulate_tensor_wrapper(name, c_type, inputs, result.shape)
 
 
-def _tabulate_tensor_definition(exported, name, kernel, c_type):
-    # Bufferization treats these inputs as read-only; EmitC omits the C qualifier.
-    names = ("coordinate_dofs", "w", "c")
-    arguments = [f"({c_type} *){names[i]}" for i in exported.module_kept_var_idx]
-    trailing = "".join(f"[{n}]" for n in exported.out_avals[0].shape[1:])
-    arguments.append(f"({c_type} (*){trailing})A" if trailing else "A")
-
-    return _TABULATE_TENSOR_TEMPLATE.substitute(
-        name=name,
-        scalar=c_type,
-        kernel=kernel,
-        arguments=", ".join(arguments),
-    )
-
-
-_TABULATE_TENSOR_TEMPLATE = Template("""
-void ${name}(
-    ${scalar} *restrict A,
-    const ${scalar} *restrict w,
-    const ${scalar} *restrict c,
-    const ${scalar} *restrict coordinate_dofs,
+def tabulate_tensor_wrapper(name, scalar, inputs, shape):
+    """Adapt the generated cell kernel's input and destination arrays to UFCx."""
+    arguments = [f"({scalar} *){buffer}" for buffer in inputs]
+    trailing = "".join(f"[{n}]" for n in shape[1:])
+    arguments.append(f"({scalar} (*){trailing})A" if trailing else "A")
+    return f"""
+void {name}(
+    {scalar} *restrict A,
+    const {scalar} *restrict w,
+    const {scalar} *restrict c,
+    const {scalar} *restrict coordinate_dofs,
     const int *restrict entity_local_index,
     const uint8_t *restrict quadrature_permutation,
-    void *custom_data) {
-  ${kernel}(${arguments});
-}
-""")
+    void *custom_data) {{
+  {name}_cell({", ".join(arguments)});
+}}
+"""

@@ -2,6 +2,8 @@
 
 from jaxlib.mlir import ir
 
+from .accumulator import is_zero_fill
+
 
 def _map(rank, axes):
     return ir.AffineMapAttr.get(ir.AffineMap.get(rank, 0, [ir.AffineDimExpr.get(i) for i in axes]))
@@ -11,15 +13,21 @@ def _maps(op):
     return list(op.attributes["indexing_maps"])
 
 
+def _contraction_tag(op):
+    if "uflx.contraction" in op.attributes:
+        return "uflx.contraction"
+    key = "mhlo.frontend_attributes"
+    if key in op.attributes and "uflx_contraction" in op.attributes[key]:
+        return key
+    return None
+
+
 def _contraction(value):
     if isinstance(value, ir.BlockArgument) or value.owner.name != "linalg.generic":
         return None
     op = value.owner
     attrs = op.attributes
-    if (
-        "mhlo.frontend_attributes" not in attrs
-        or "uflx_contraction" not in attrs["mhlo.frontend_attributes"]
-    ):
+    if _contraction_tag(op) is None:
         return None
     # Check the scalar region and seed as well as the maps. A tagged export may
     # have gone through caller-supplied Linalg passes.
@@ -36,15 +44,7 @@ def _contraction(value):
         and ops[2].operands[0] == ops[1].result
     ):
         return None
-    dest = op.operands[2]
-    if isinstance(dest, ir.BlockArgument) or dest.owner.name != "linalg.fill":
-        return None
-    seed = dest.owner.operands[0]
-    if (
-        isinstance(seed, ir.BlockArgument)
-        or seed.owner.name != "arith.constant"
-        or seed.owner.attributes["value"].value != 0
-    ):
+    if not is_zero_fill(op.operands[2]):
         return None
     n = value.type.rank
     parallel = ir.Attribute.parse("#linalg.iterator_type<parallel>")
@@ -100,7 +100,7 @@ def _gram(matrix, template):
     op.attributes["iterator_types"] = ir.ArrayAttr.get(
         list(template.attributes["iterator_types"])[-3:]
     )
-    del op.attributes["mhlo.frontend_attributes"]
+    del op.attributes[_contraction_tag(op)]
     return op.result
 
 
@@ -129,7 +129,7 @@ def factor_shared_transforms(entry):
             metric = _gram(k, lhs)
             row = lhs.clone()
             row.operands[1] = metric
-            del row.attributes["mhlo.frontend_attributes"]
+            del row.attributes[_contraction_tag(row)]
             outer.operands[0] = row.result
             outer.operands[1] = y
             outer.attributes["uflx.metric_product"] = ir.UnitAttr.get()
