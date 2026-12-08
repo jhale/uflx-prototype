@@ -56,11 +56,10 @@ from uflx_extensions.external_operators import ExternalOperator
 from uflx_extensions.precision import Convert
 from uflx_extensions.quadrature import keeps_quadrature_point
 
-from .._basix import basix_space, is_basix_basis
 from . import forms, pullbacks, tensors
 from .context import BoundExpression, lookup, run
 from .external import evaluate_external
-from .finite_elements import fields
+from .finite_elements import as_basix_space, fields, is_basix_basis
 from .integration import integrate
 
 
@@ -342,7 +341,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 return (
                     yield data.request(site, arguments, lambda operand: ReferenceValue(operand, V))
                 )
-            reference = basix_space(V.reference_space) or V.reference_space
+            reference = as_basix_space(V.reference_space) or V.reference_space
             return fields.field_value(f, reference, bindings, site, read_input)
 
         case ReferenceValue(domain=topology):

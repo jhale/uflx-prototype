@@ -106,10 +106,6 @@ def build_kernel(expression, inputs):
 
     constants = fixed_basis_tables(expression, inputs)
 
-    runtime_table_elements = frozenset(
-        key._element_data for key in inputs if isinstance(key, BasisTable)
-    )
-
     def action(*values):
         environment = constants.copy()
         points = {}
@@ -150,11 +146,7 @@ def build_kernel(expression, inputs):
                 )
             environment[extent] = length
 
-        sample = Sample(
-            points,
-            {},
-            runtime_table_elements=runtime_table_elements,
-        )
+        sample = Sample(points, {})
         return jnp.asarray(evaluate(expression, environment, sample, values[len(inputs) :]))
 
     arity = len(inputs) + len(expression.argument_spaces)

@@ -14,7 +14,6 @@ from uflx.algorithms import promote
 from uflx.nodes import AbstractExpression, Conjugate
 from uflx.typing import Argument, Transform
 
-from .._basix import basix_space
 from .context import (
     BoundExpression,
     Evaluation,
@@ -25,7 +24,7 @@ from .context import (
     as_argument,
     operand_value,
 )
-from .finite_elements import fields
+from .finite_elements import as_basix_space, fields
 
 _Supplied: TypeAlias = BoundExpression | tuple["_Supplied", ...]
 
@@ -50,7 +49,7 @@ def conjugated(value):
 def function_value(node, bindings, site, arguments, read):
     space = node.space
     domain = space.domain
-    element_space = basix_space(space)
+    element_space = as_basix_space(space)
     if element_space is not None:
         return fields.field_value(node, element_space, bindings, site, read)
 

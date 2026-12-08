@@ -22,9 +22,9 @@ from uflx.nodes import (
     ReferenceValue,
 )
 
-from ..._basix import basix, basix_space, is_basix_basis, vertex_p1_simplex
 from ..context import BoundExpression, lookup
 from ..tensors import dtype
+from . import as_basix_space, basix, is_basix_basis
 
 if basix is not None:
     from uflx_basix.basis import derivative_rows
@@ -57,7 +57,7 @@ def _basis_field(space, dof, whole_axis):
 def local_basis(slot):
     """Return the dimension and indexed basis of a Basix form slot."""
     members, structure = jax.tree.flatten(slot)
-    spaces = tuple(basix_space(s) for s in members)
+    spaces = tuple(as_basix_space(s) for s in members)
     if None in spaces:
         return None
 
@@ -96,7 +96,7 @@ def tabulated_gradient(gradient, bindings, site, read):
     if isinstance(leaf, ReferenceValue):
         leaf = leaf.expression
 
-    if isinstance(leaf, Function) and basix_space(leaf.space) is not None:
+    if isinstance(leaf, Function) and as_basix_space(leaf.space) is not None:
         binding = lookup(bindings, leaf, f"coefficients:{leaf.label}")
         if isinstance(binding, BoundExpression) and not binding.is_basis_field:
             from uflx._src.passes.lowering import lower_spatial
@@ -116,27 +116,12 @@ def tabulated_gradient(gradient, bindings, site, read):
             f"Spatial derivative of {type(field).__name__} requires lowering before tracing"
         )
 
-    space = basix_space(leaf.space)
+    space = as_basix_space(leaf.space)
     data = space.element_data[slot]
     point = site.points[domain]
     dim = point.shape[0]
     table = site.tabulations.get(domain)
     rows = table.get(data) if table is not None else None
-
-    if (
-        order == 1
-        and isinstance(leaf, Function)
-        and space.block_shape
-        and not isinstance(binding, BoundExpression)
-        and (rows is None or data not in site.runtime_table_elements)
-        and vertex_p1_simplex(data.native)
-    ):
-        # The columns of the affine Jacobian are edges from reference vertex zero.
-        local = _cell_coefficients(space, slot, binding)
-        vertices = local.reshape(dim + 1, space.block_size)
-        vertices = vertices.astype(jnp.result_type(vertices, point if rows is None else rows))
-        edges = _unpack_block(space, vertices[1:] - vertices[0])
-        return jnp.moveaxis(edges, 0, -1)
 
     if rows is None:
         # The highest derivatives of a simplex polynomial are constant, including

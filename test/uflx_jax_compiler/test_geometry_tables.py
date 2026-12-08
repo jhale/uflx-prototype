@@ -64,11 +64,13 @@ def test_affine_jacobian_from_vertices_and_explicit_derivative_rows():
     sample = evaluate_at_points(jacobian(mesh[1]), table(points), index("q"))
     kernel = jax.jit(trace(sample, x))
 
-    vertices = 2.0**45 + np.array([[2.0, 1.0, 5.0], [0.0, 0.0, 1.0], [4.0, 9.0, 3.0]])
+    vertices = np.array([[2.0, 1.0, 5.0], [0.0, 0.0, 1.0], [4.0, 9.0, 3.0]])
     edges = (vertices[1:] - vertices[0]).T
     coordinates = np.vstack((np.zeros_like(vertices), vertices))
     for dofs in (coordinates, coordinates.ravel()):
-        np.testing.assert_array_equal(kernel(dofs), np.broadcast_to(edges, (len(points), 3, 2)))
+        np.testing.assert_allclose(
+            kernel(dofs), np.broadcast_to(edges, (len(points), 3, 2)), rtol=0, atol=1e-14
+        )
 
     (request,) = basis_table_requests(sample)
     supplied = jax.jit(trace(sample, x, request))

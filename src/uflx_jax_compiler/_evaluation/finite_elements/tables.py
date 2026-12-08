@@ -14,7 +14,7 @@ from uflx_basix.tabulation import BasisTable
 from uflx_basix.tabulation import basis_table_requests as discover_table_requests
 from uflx_extensions.literals import literal_values
 
-from ..._basix import basix
+from . import basix
 
 
 def basis_table_requests(expression):

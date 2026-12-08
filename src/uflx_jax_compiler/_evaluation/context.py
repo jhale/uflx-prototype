@@ -65,7 +65,6 @@ class Sample:
     points: dict
     cells: dict
     tabulations: dict = field(default_factory=dict)
-    runtime_table_elements: frozenset = frozenset()
 
     def at(self, points, *, cells=None, tabulations=None):
         # Moving to a different point invalidates the old quadrature rows for that domain.
@@ -79,7 +78,6 @@ class Sample:
             self.points | points,
             self.cells if cells is None else self.cells | cells,
             tables,
-            self.runtime_table_elements,
         )
 
     def same_point(self, source, target, *, cells=None):
