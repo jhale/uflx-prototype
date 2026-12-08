@@ -39,7 +39,11 @@ def import_matrix_ops(module):
     return operations
 
 
-def _inverse_and_det_2x2(matrix):
+def _minor(a, b, c, d):
+    return hlo.subtract(hlo.multiply(a, d), hlo.multiply(b, c))
+
+
+def _small_matrix_results(matrix, with_inverse):
     ty = matrix.type
     batch = ty.shape[:-2]
     rank = len(batch)
@@ -47,20 +51,29 @@ def _inverse_and_det_2x2(matrix):
     def entry(i, j):
         return hlo.slice(matrix, [0] * rank + [i, j], [*batch, i + 1, j + 1], [1] * (rank + 2))
 
-    a, b, c, d = (entry(i, j) for i in range(2) for j in range(2))
-    det = hlo.subtract(hlo.multiply(a, d), hlo.multiply(b, c))
-    one = hlo.constant(
-        ir.DenseElementsAttr.get_splat(det.type, ir.FloatAttr.get(ty.element_type, 1))
-    )
-    reciprocal = hlo.divide(one, det)
-    top = hlo.concatenate([d, hlo.negate(b)], rank + 1)
-    bottom = hlo.concatenate([hlo.negate(c), a], rank + 1)
-    adjugate = hlo.concatenate([top, bottom], rank)
-    scale = hlo.broadcast_in_dim(ty, reciprocal, list(range(rank + 2)))
-    return {
-        "uflx.inverse": hlo.multiply(adjugate, scale),
-        "uflx.det": hlo.reshape(ir.RankedTensorType.get(batch, ty.element_type), det),
-    }
+    results = {}
+    if ty.shape[-1] == 2:
+        a, b, c, d = (entry(i, j) for i in range(2) for j in range(2))
+        det = _minor(a, b, c, d)
+        if with_inverse:
+            one = hlo.constant(
+                ir.DenseElementsAttr.get_splat(det.type, ir.FloatAttr.get(ty.element_type, 1))
+            )
+            reciprocal = hlo.divide(one, det)
+            top = hlo.concatenate([d, hlo.negate(b)], rank + 1)
+            bottom = hlo.concatenate([hlo.negate(c), a], rank + 1)
+            adjugate = hlo.concatenate([top, bottom], rank)
+            scale = hlo.broadcast_in_dim(ty, reciprocal, list(range(rank + 2)))
+            results["uflx.inverse"] = hlo.multiply(adjugate, scale)
+    else:
+        a, b, c, d, e, f, g, h, i = (entry(row, col) for row in range(3) for col in range(3))
+        first = hlo.multiply(a, _minor(e, f, h, i))
+        second = hlo.multiply(b, _minor(d, f, g, i))
+        third = hlo.multiply(c, _minor(d, e, g, h))
+        det = hlo.add(hlo.subtract(first, second), third)
+
+    results["uflx.det"] = hlo.reshape(ir.RankedTensorType.get(batch, ty.element_type), det)
+    return results
 
 
 def lower_matrix_ops(operations):
@@ -70,24 +83,23 @@ def lower_matrix_ops(operations):
     for ops in groups.values():
         matrix = ops[0].operands[0]
         ty = matrix.type
-        paired = len({op.name for op in ops}) == 2
+        names = {op.name for op in ops}
+        results = {}
         if (
-            paired
+            "uflx.det" in names
             and all(len(op.operands) == 1 for op in ops)
             and ty.has_static_shape
-            and ty.shape[-2:] == [2, 2]
+            and ty.shape[-2:] in ([2, 2], [3, 3])
             and str(ty.element_type) in {"f32", "f64"}
         ):
             with ir.InsertionPoint(ops[0]):
-                results = _inverse_and_det_2x2(matrix)
-            for op in ops:
-                op.result.replace_all_uses_with(results[op.name])
-                op.erase()
-        else:
-            for op in ops:
+                results = _small_matrix_results(matrix, "uflx.inverse" in names)
+        for op in ops:
+            replacement = results.get(op.name)
+            if replacement is None:
                 with ir.InsertionPoint(op):
-                    call = func.CallOp(
+                    replacement = func.CallOp(
                         [op.result.type], op.attributes["decomposition"], list(op.operands)
-                    )
-                op.result.replace_all_uses_with(call.result)
-                op.erase()
+                    ).result
+            op.result.replace_all_uses_with(replacement)
+            op.erase()

@@ -74,8 +74,9 @@ DEFAULT_EMITC_PASSES = (
 def trace_for_emitc(expression, *inputs):
     """Preserve matrix semantics for experimental size-specific EmitC lowering.
 
-    Paired real 2x2 inverses and determinants use a shared cofactor expansion.
-    This assumes the determinant products and reciprocal are representable
+    Real f32/f64 2x2 and 3x3 determinants use cofactor expansion. A paired
+    2x2 inverse shares the determinant. This assumes intermediate products
+    (and the reciprocal for an inverse) are representable
     and can lose accuracy when the determinant suffers cancellation.
     """
     from ._evaluation.kernel import build_kernel

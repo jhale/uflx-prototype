@@ -141,6 +141,28 @@ def test_p1_triangle_matrix_lowering(tmp_path, preserve_ops):
         np.testing.assert_allclose(result, abs(np.linalg.det(J)) / 2 * (G @ G.T), atol=1e-13)
 
 
+@pytest.mark.parametrize("size", [2, 3])
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_batched_small_determinant(tmp_path, size, dtype):
+    from uflx.tensors import determinant
+    from uflx_extensions.runtime_arrays import runtime_array
+
+    matrix = runtime_array("matrix", (size, size), dtype=dtype)
+    values = np.random.default_rng(42).standard_normal((6, size, size)).astype(dtype)
+    values[0] = 0
+    values[1] = np.eye(size)[::-1]
+    kernel = jax.jit(jax.vmap(trace_for_emitc(determinant(matrix), matrix)))
+    stages = dict(lowering_stages(jax.export.export(kernel)(values), "determinants"))
+    assert '"uflx.det"' in stages["uflx.mlir"]
+    assert "arith.divf" not in stages["loops.mlir"]
+    determinants = compile_kernel(stages["determinants.c"], "determinants", tmp_path)
+    determinants.argtypes = [np.ctypeslib.ndpointer(dtype)] * 2
+    determinants.restype = None
+    result = np.empty(len(values), dtype=dtype)
+    determinants(values, result)
+    np.testing.assert_allclose(result, np.linalg.det(values), atol=10 * np.finfo(dtype).eps)
+
+
 def test_standalone_inverse_retains_pivoted_lowering(tmp_path):
     from uflx.tensors import inverse
     from uflx_extensions.runtime_arrays import runtime_array
