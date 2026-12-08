@@ -54,6 +54,23 @@ def evaluate_at_points(
     return Integral(pull_back(expression, mapping), euclidean_space(0))
 
 
+def measure_factors(expression: AbstractExpression):
+    """Split the scalar change-of-variables factor of a reference integrand."""
+    match expression:
+        case nodes.Product(
+            value,
+            (
+                nodes.Absolute(nodes.Determinant()) | nodes.SquareRoot(nodes.Determinant())
+            ) as density,
+        ) if (
+            not density.free_indices
+            and not density.argument_spaces
+            and density.scalar_type == nodes.ScalarType.real
+        ):
+            return value, density
+    return None
+
+
 def weighted_sum(
     samples: AbstractExpression, weights: AbstractExpression | ArrayLike, q: Index
 ) -> AbstractExpression:
@@ -116,12 +133,7 @@ def sampled_points(
             return None
 
 
-def sampled_quadrature(
-    node: AbstractExpression, bindings: Container[object] = ()
-) -> (
-    tuple[AbstractExpression, AbstractReferenceCell, AbstractExpression, AbstractExpression] | None
-):
-    """Read the weighted reference-point sum by its algebra, independently of index labels."""
+def _quadrature_operands(node, bindings):
     match node:
         case nodes.IndexSum(nodes.Product(nodes.Indexed(weights, (w,)), sample), (q,)) if w == q:
             if is_statically_empty_sum(node):
@@ -130,9 +142,7 @@ def sampled_quadrature(
             if isinstance(sample, nodes.Indexed):
                 sample, components = sample.expression, sample.indices
             match sample:
-                case nodes.Integral(
-                    nodes.PullBack(expr, mapping), nodes.EuclideanSpace(0) as domain
-                ):
+                case nodes.Integral(nodes.PullBack(_, mapping), nodes.EuclideanSpace(0) as domain):
                     source = sampled_points(mapping)
                     if (
                         source is not None
@@ -145,14 +155,44 @@ def sampled_quadrature(
                         and (sample, domain) not in bindings
                     ):
                         points, _, cell = source
-                        return (
-                            indexed(expr, components) if components != () else expr,
-                            cell,
-                            points,
-                            weights,
-                        )
+                        return sample, components, points, cell, weights
                 case _:
                     return None
         case _:
             return None
     return None
+
+
+def sampled_quadrature(
+    node: AbstractExpression, bindings: Container[object] = ()
+) -> (
+    tuple[AbstractExpression, AbstractReferenceCell, AbstractExpression, AbstractExpression] | None
+):
+    """Read the weighted reference-point sum by its algebra, independently of index labels."""
+    operands = _quadrature_operands(node, bindings)
+    if operands is None:
+        return None
+    sample, components, points, cell, weights = operands
+    expr = sample.expression.expression
+    return indexed(expr, components) if components else expr, cell, points, weights
+
+
+def weighted_quadrature_sample(node: AbstractExpression, bindings: Container[object]):
+    """Group a recognized quadrature sample at its original reference point."""
+    operands = _quadrature_operands(node, bindings)
+    if operands is None:
+        return None
+    sample, components, _, _, _ = operands
+    product = node.expression
+    pullback = sample.expression
+    expr = pullback.expression
+    if any(part in bindings for part in (product, product.second, pullback, expr)):
+        return product
+    factors = measure_factors(expr)
+    if factors is None:
+        return product
+    value, density = factors
+    # Keep one sampling site so the density and the integrand share the Jacobian.
+    weighted = value * (product.first * density)
+    at_point = Integral(nodes.PullBack(weighted, pullback.map), sample.integration_domain)
+    return indexed(at_point, components) if components else at_point

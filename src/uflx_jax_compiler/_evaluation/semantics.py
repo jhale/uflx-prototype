@@ -337,7 +337,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 # Cached values may depend on the caller's selection of a bound index.
                 bindings = {k: v for k, v in bindings.items() if k not in node.indices}
                 memo = {}
-            return (yield from tensors.bind_indices(node, bindings, read))
+            return (yield from tensors.bind_indices(node, bindings, read, arguments))
 
         case ReferenceValue(Function() as f, V) if f.mapped_space == V:
             data = lookup(bindings, f, f"coefficients:{f.label}")
@@ -414,8 +414,8 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 axis=-1,
             )
 
-        case Integral(x, _):
-            return integrate(node, bindings, lambda at: sample_value(x, arguments, at=at), site)
+        case Integral():
+            return integrate(node, bindings, sample_value, arguments, site)
         case PullBack(x, mapping):
             if tensors.axes(mapping, bindings):
                 return pointwise(batch=not needs_eager_samples(node, bindings))

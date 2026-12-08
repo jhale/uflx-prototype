@@ -2,7 +2,11 @@
 module attributes {transform.with_named_sequence} {
   // Expose destination-style sums to elementwise fusion and loop interchange.
   transform.named_sequence @generalize_reductions(%root: !transform.any_op {transform.readonly}) {
-    %sums = transform.structured.match ops{["linalg.reduce"]} in %root
+    %rows = transform.structured.match ops{["linalg.generic"]} attributes{uflx.table_order} in %root
+        : (!transform.any_op) -> !transform.any_op
+    %table_order = transform.structured.interchange %rows iterator_interchange = [1, 0, 2, 3]
+        : (!transform.any_op) -> !transform.any_op
+    %sums = transform.structured.match ops{["linalg.reduce", "linalg.matmul"]} in %root
         : (!transform.any_op) -> !transform.any_op
     %generic = transform.structured.generalize %sums : (!transform.any_op) -> !transform.any_op
     transform.yield
@@ -31,6 +35,20 @@ module attributes {transform.with_named_sequence} {
     transform.yield %op, %producer, %init : !transform.any_op, !transform.any_op, !transform.any_op
   }
 
+  transform.named_sequence private @reusable_row(%op: !transform.any_op {transform.readonly})
+      -> (!transform.any_op, !transform.any_op) {
+    transform.match.operation_name %op ["linalg.generic"] : !transform.any_op
+    %row = transform.get_producer_of_operand %op[0] : (!transform.any_op) -> !transform.any_op
+    transform.match.operation_name %row ["linalg.generic"] : !transform.any_op
+    %init = transform.match.structured %row : (!transform.any_op) -> !transform.any_op {
+    ^bb0(%s: !transform.any_op):
+      %dest = transform.match.structured.init %s[0] : (!transform.any_op) -> !transform.any_op
+      transform.match.structured.yield %dest : !transform.any_op
+    }
+    transform.match.operation_name %init ["linalg.fill"] : !transform.any_op
+    transform.yield %row, %init : !transform.any_op, !transform.any_op
+  }
+
   transform.named_sequence @__transform_main(%root: !transform.any_op {transform.readonly}) {
     // Visit k first while preserving the order of every entry's reduction.
     %reductions = transform.structured.match ops{["linalg.generic"]} attributes{
@@ -45,11 +63,29 @@ module attributes {transform.with_named_sequence} {
         : (!transform.any_op) -> (!transform.any_op, !transform.any_op, !transform.any_op)
     transform.foreach %ops, %producers, %inits : !transform.any_op, !transform.any_op, !transform.any_op {
     ^bb0(%op: !transform.any_op, %producer: !transform.any_op, %init: !transform.any_op):
-      %tile, %k, %i, %j = transform.structured.tile_using_for %op tile_sizes [1, 1, 1]
-          : (!transform.any_op) -> (!transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op)
-      %component, %inner = transform.structured.fuse_into_containing_op %producer into %j
+      %product = transform.structured.match ops{["linalg.generic"]} attributes{uflx.metric_product}
+          in %producer : (!transform.any_op) -> !transform.any_op
+      %rows, %row_inits = transform.collect_matching @reusable_row in %product
+          : (!transform.any_op) -> (!transform.any_op, !transform.any_op)
+      %at_point, %k = transform.structured.tile_using_for %op tile_sizes [1, 0, 0]
+          : (!transform.any_op) -> (!transform.any_op, !transform.any_op)
+      %component_tile, %point_loop = transform.structured.fuse_into_containing_op %producer into %k
           : (!transform.any_op, !transform.any_op) -> (!transform.any_op, !transform.any_op)
-      %fill, %loop = transform.structured.fuse_into_containing_op %init into %inner
+      %component_init, %q_loop = transform.structured.fuse_into_containing_op %init into %point_loop
+          : (!transform.any_op, !transform.any_op) -> (!transform.any_op, !transform.any_op)
+      transform.foreach %rows, %row_inits : !transform.any_op, !transform.any_op {
+      ^bb0(%row: !transform.any_op, %init_row: !transform.any_op):
+        %local, %point = transform.structured.fuse_into_containing_op %row into %q_loop
+            : (!transform.any_op, !transform.any_op) -> (!transform.any_op, !transform.any_op)
+        %zero, %scope = transform.structured.fuse_into_containing_op %init_row into %point
+            : (!transform.any_op, !transform.any_op) -> (!transform.any_op, !transform.any_op)
+        transform.yield
+      }
+      %tile, %i, %j = transform.structured.tile_using_for %at_point tile_sizes [0, 1, 1]
+          : (!transform.any_op) -> (!transform.any_op, !transform.any_op, !transform.any_op)
+      %component, %inner = transform.structured.fuse_into_containing_op %component_tile into %j
+          : (!transform.any_op, !transform.any_op) -> (!transform.any_op, !transform.any_op)
+      %fill, %loop = transform.structured.fuse_into_containing_op %component_init into %inner
           : (!transform.any_op, !transform.any_op) -> (!transform.any_op, !transform.any_op)
       %slices = transform.structured.match ops{["tensor.insert_slice"]} in %loop
           : (!transform.any_op) -> !transform.any_op

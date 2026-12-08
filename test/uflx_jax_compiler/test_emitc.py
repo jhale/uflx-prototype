@@ -13,6 +13,7 @@ import pytest
 from jax.interpreters.mlir import make_ir_context
 from jaxlib.mlir import ir
 
+from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space, push_forward
@@ -130,13 +131,15 @@ def test_p1_triangle_matrix_lowering(tmp_path):
         np.testing.assert_allclose(result, abs(np.linalg.det(J)) / 2 * (G @ G.T), atol=1e-13)
 
 
-def test_quadrature_weights_scale_the_measure_before_the_samples(tmp_path):
+@pytest.mark.parametrize("geometry_degree", [1, 2])
+def test_quadrature_weights_scale_the_measure_before_the_samples(tmp_path, geometry_degree):
     from uflx_extensions.runtime_arrays import runtime_array
 
     cell = basix.CellType.triangle
     topology = create_topology(cell)
     p2 = basix.create_element(basix.ElementFamily.P, cell, 2)
-    x = function(function_space(topology, p2, shape=(2,)), "x")
+    geometry = basix.create_element(basix.ElementFamily.P, cell, geometry_degree)
+    x = function(function_space(topology, geometry, shape=(2,)), "x")
     mesh = create_mesh(x, euclidean_space(2))
     v = function(function_space(mesh, p2), "v")
     factor = runtime_array("factor", (), dtype=np.float64)
@@ -144,8 +147,9 @@ def test_quadrature_weights_scale_the_measure_before_the_samples(tmp_path):
     reference = lower(integral(factor * v, mesh))
     a = form(apply_quadrature(reference, points, weights * 1e-100), (v,))
     kernel = jax.jit(trace(a, x, factor))
-    coords = p2.points.copy()
-    coords[3, 0] += 0.05
+    coords = geometry.points.copy()
+    if geometry_degree == 2:
+        coords[3, 0] += 0.05
     large = np.array(1e250)
     source = generate_c(jax.export.export(kernel)(coords, large), "load")
     load = compile_kernel(source, "load", tmp_path)
@@ -155,9 +159,13 @@ def test_quadrature_weights_scale_the_measure_before_the_samples(tmp_path):
     # The Jacobian determinant scales by 1e100. Its product with the large
     # sample overflows before weighting, but the weighted measure is finite.
     load(coords * 1e50, large, result)
-    table = p2.tabulate(1, points)[..., 0]
-    jacobians = np.einsum("ia,rqi->qar", coords, table[1:])
-    expected = (weights * abs(np.linalg.det(jacobians))) @ table[0]
+    gradients = geometry.tabulate(1, points)[1:, :, :, 0]
+    jacobians = np.einsum("ia,rqi->qar", coords, gradients)
+    expected = (weights * abs(np.linalg.det(jacobians))) @ p2.tabulate(0, points)[0, :, :, 0]
+    np.testing.assert_allclose(kernel(coords * 1e50, large) / large, expected, atol=1e-14)
+    runtime = jax.jit(trace(form(reference, (v,)), x, factor, reference))
+    dynamic = runtime(coords * 1e50, large, (points, weights * 1e-100))
+    np.testing.assert_allclose(dynamic / large, expected, atol=1e-14)
     np.testing.assert_allclose(result / large, expected, atol=1e-14)
 
 
@@ -375,3 +383,33 @@ def test_ufcx_curved_p2_accumulates_into_existing_matrix(tmp_path):
     for calls in (1, 2):
         callback(result, empty, empty, packed, None, None, None)
         np.testing.assert_allclose(result, initial + calls * reference, atol=1e-13)
+
+
+@pytest.mark.parametrize("geometry_degree", [1, 2])
+def test_shared_transform_in_rectangular_form(geometry_degree, tmp_path):
+    cell = basix.CellType.triangle
+    topology = create_topology(cell)
+
+    def element(degree):
+        return basix.create_element(
+            basix.ElementFamily.P, cell, degree, basix.LagrangeVariant.equispaced
+        )
+
+    geometry = element(geometry_degree)
+    x = function(function_space(topology, geometry, shape=(2,)), "x")
+    mesh = create_mesh(x, euclidean_space(2))
+    test_space, trial_space = (function_space(mesh, element(p)) for p in (2, 3))
+    v, u = function(test_space, "v"), function(trial_space, "u")
+    expr = lower(integral((gradient(v, mesh) @ gradient(u, mesh)) + num(2.5) * (v * u), mesh))
+    a = form(apply_quadrature(expr, *basix.make_quadrature(cell, 5)), (v, u))
+    kernel = jax.jit(trace(a, x))
+    s, t = geometry.points.T
+    coords = np.column_stack((s + 0.1 * t, t + 0.3 * s * t))
+    stages = dict(lowering_stages(jax.export.export(kernel)(coords), "mixed"))
+    assert ("uflx.metric_product" in stages["linalg.mlir"]) == (geometry_degree == 1)
+    run = compile_kernel(stages["mixed.c"], "mixed", tmp_path)
+    run.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 2
+    run.restype = None
+    result = np.empty((element(2).dim, element(3).dim))
+    run(coords, result)
+    np.testing.assert_allclose(result, kernel(coords), atol=1e-12)

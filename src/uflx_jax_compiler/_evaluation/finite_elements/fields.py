@@ -127,7 +127,9 @@ def tabulated_gradient(gradient, bindings, site, read):
     data = space.element_data[slot]
     point = field_site.points[field_domain]
     dim = point.shape[0]
-    rows = _basis_rows(data, field_domain, field_site, order)
+    rows = field_site.tabulations.get(field_domain, {}).get((data, order))
+    if rows is None:
+        rows = _basis_rows(data, field_domain, field_site, order)
     indices = derivative_rows(dim, order)
 
     def component(row):

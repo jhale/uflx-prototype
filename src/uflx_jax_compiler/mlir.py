@@ -15,9 +15,14 @@ from jaxlib.mlir import ir, passmanager
 from jaxlib.mlir.dialects import stablehlo
 
 from ._mlir.accumulator import accumulate_result, expose_sum_samples
+from ._mlir.basis_layout import (
+    layout_batched_rows,
+    layout_contraction_tables,
+    transpose_basis_tables,
+)
+from ._mlir.contractions import factor_shared_transforms
 from ._mlir.fold_gathers import fold_constant_gathers
 from ._mlir.matrix_lowering import import_matrix_ops, lower_matrix_ops
-from ._mlir.quadrature import fold_quadrature_measure
 from ._mlir.tools import require_mlir_tools, run_passes
 
 logger = logging.getLogger(__name__)
@@ -81,7 +86,6 @@ def _lower_to_linalg(source: str, name: str, passes: Sequence[str], accumulate: 
         operations = import_matrix_ops(module)
         if operations:
             stages.append(("uflx.mlir", str(module)))
-            fold_quadrature_measure(module)
             lower_matrix_ops(operations)
             passmanager.PassManager.parse("builtin.module(symbol-dce)").run(module.operation)
         fold_constant_gathers(module)
@@ -93,6 +97,11 @@ def _lower_to_linalg(source: str, name: str, passes: Sequence[str], accumulate: 
         passmanager.PassManager.parse(pipeline).run(module.operation)
         if accumulate:
             accumulate_result(entry, result_type, dimensions)
+        passmanager.PassManager.parse("builtin.module(canonicalize,cse)").run(module.operation)
+        factor_shared_transforms(entry)
+        layout_batched_rows(entry)
+        transpose_basis_tables(entry)
+        layout_contraction_tables(entry)
         return [*stages, ("linalg.mlir", str(module))]
 
 
@@ -108,9 +117,10 @@ def lowering_stages(
 
     Real f32/f64 2x2 and 3x3 determinants use cofactor expansion. A paired
     2x2 inverse shares the determinant. Intermediate products can overflow or
-    lose accuracy through cancellation. For explicit quadrature sums, a weight
-    and a pointwise absolute determinant may be multiplied before scaling the
-    sample, which changes floating-point grouping.
+    lose accuracy through cancellation. Quadrature pairs the reference weight with
+    the geometric density before scaling the sample. Contractions sharing a
+    point-independent matrix K can be regrouped around K Kᵀ. Both operations
+    change floating-point grouping.
 
     With accumulate=True, the entry takes a trailing writable buffer for its
     single cell tensor and returns void. A terminal additive reduction can start

@@ -24,7 +24,7 @@ from uflx.nodes import (
     Product,
     Sum,
 )
-from uflx_extensions.quadrature import sampled_quadrature
+from uflx_extensions.quadrature import weighted_quadrature_sample
 
 from .context import lookup
 
@@ -129,7 +129,7 @@ def indexed(node, array, bindings, read):
     return jnp.asarray(array)[key]
 
 
-def bind_indices(node, bindings, read):
+def bind_indices(node, bindings, read, arguments):
     """A tensor binder reorders axes or sums them out of its scalar body."""
     body = node.expression
     bound = node.indices
@@ -139,15 +139,52 @@ def bind_indices(node, bindings, read):
     if any(size(extents[i], bindings) == 0 for i in bound):
         return jnp.zeros(shape(node, bindings), dtype=dtype(node))
 
+    sample = weighted_quadrature_sample(node, bindings)
+    if sample is not None:
+        data = jnp.asarray((yield read(sample)))
+        data = align(data, axes(sample, bindings), order)
+        return jnp.sum(data, axis=order.index(bound[0]), dtype=data.dtype)
+
+    if (
+        not isinstance(node, ComponentTensor)
+        and isinstance(body, Product)
+        and body not in bindings
+        and not body.value_shape
+        and body.first.scalar_type == body.second.scalar_type == "real"
+    ):
+        left, right = body.first, body.second
+        lhs, rhs = axes(left, bindings), axes(right, bindings)
+        if all(i in lhs and i in rhs for i in bound):
+            split = len(left.argument_spaces)
+            a = yield read(left, arguments[:split])
+            b = yield read(right, arguments[split:])
+            # Keep the contracted and batch axes explicit through vmap and export.
+            batch = tuple(i for i in output if i in lhs and i in rhs)
+            free = (
+                batch
+                + tuple(i for i in lhs if i not in rhs)
+                + tuple(i for i in rhs if i not in lhs)
+            )
+            dims = (
+                (tuple(lhs.index(i) for i in bound), tuple(rhs.index(i) for i in bound)),
+                (tuple(lhs.index(i) for i in batch), tuple(rhs.index(i) for i in batch)),
+            )
+            ty = jnp.result_type(a, b)
+            with set_xla_metadata(uflx_contraction="true"):
+                product = jax.lax.dot_general(
+                    jnp.asarray(a, ty),
+                    jnp.asarray(b, ty),
+                    dims,
+                    precision=jax.lax.Precision.HIGHEST,
+                )
+            return align(product, free, output)
+
     data = jnp.asarray((yield read(body)))
     if isinstance(node, ComponentTensor):
         data = align(data, order, output + bound)
         return jnp.real(data) if node.scalar_type == "real" else data
 
     reduction_axes = tuple(order.index(i) for i in bound)
-    if sampled_quadrature(node, bindings) is not None:
-        with set_xla_metadata(uflx_quadrature="true"):
-            return jnp.sum(data, axis=reduction_axes, dtype=data.dtype)
     return jnp.sum(data, axis=reduction_axes, dtype=data.dtype)
 
 

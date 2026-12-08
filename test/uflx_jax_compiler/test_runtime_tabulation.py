@@ -327,3 +327,19 @@ def test_symbolic_quadrature_mixed_fixed_operands_and_vector_integrands():
     (shared_table,) = basis_table_requests(combined)
     kernel = jax.jit(trace(combined, p, w, shared_table))
     np.testing.assert_allclose(kernel(points, weights, values), 3 * weights @ values[0, :, :, 0])
+
+
+def test_supplied_linear_derivatives_can_vary_at_fixed_points():
+    topology = create_topology(basix.CellType.triangle)
+    (cell,) = topology.cell_types
+    element = basix.create_element(basix.ElementFamily.P, cell.cell_type, 1)
+    (space,) = function_space(topology, element)
+    v = function(space, "v")
+    points, weights = basix.make_quadrature(cell.cell_type, 4)
+    expr = form(apply_quadrature(integral(gradient(v, cell)[0], cell), points, weights), (v,))
+    (table,) = basis_table_requests(expr)
+    rows = element.tabulate(1, points)
+    dx = basix.index(1, 0)
+    rows[dx, :, :, 0] *= 1 + points[:, :1]
+    expected = weights @ rows[dx, :, :, 0]
+    np.testing.assert_allclose(jax.jit(trace(expr, table))(rows), expected, atol=1e-14)

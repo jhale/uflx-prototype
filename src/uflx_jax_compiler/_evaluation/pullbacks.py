@@ -43,9 +43,10 @@ def pullback_site(mapping, bindings, site, value):
 
     if (source := sampled_points(mapping)) is not None:
         points, q, cell = source
-        tables = quadrature_tables(points, cell, bindings, size(points.value_shape[0], bindings))
-        if tables:
-            rows = {key: data[bindings[q]] for key, data in tables.items()}
+        rows = quadrature_tables(
+            points, cell, bindings, size(points.value_shape[0], bindings), point_index=bindings[q]
+        )
+        if rows:
             return site.at({cell: point}, tabulations={cell: rows})
 
     return site.at({mapping.ambient_domain: point})

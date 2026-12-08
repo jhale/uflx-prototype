@@ -14,6 +14,8 @@ import jax.numpy as jnp
 import numpy as np
 from basix import CellType
 
+from .tables import point_independent_derivative
+
 
 def _simplex_rule(degree, dim):
     """Equispaced simplex nodes and their weights in barycentric coordinates."""
@@ -147,10 +149,7 @@ def tabulate_rows(element_data, point, order):
                 "basis_table_requests()"
             )
         # Top-order simplex derivatives are constant, even at a dynamic point.
-        if (
-            element.cell_type in (CellType.interval, CellType.triangle, CellType.tetrahedron)
-            and order >= element.embedded_superdegree
-        ):
+        if point_independent_derivative(element, order):
             origin = np.zeros((1, len(point)), dtype=element.dtype)
             return jnp.asarray(element.tabulate(order, origin)[:, 0], dtype=point.dtype)
 
