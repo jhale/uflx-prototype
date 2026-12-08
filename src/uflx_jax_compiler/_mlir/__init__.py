@@ -1,1 +1,1 @@
-"""MLIR dialect definitions and lowerings for the EmitC backend."""
+"""MLIR dialect definitions, rewrites and tool support for the JAX compiler."""

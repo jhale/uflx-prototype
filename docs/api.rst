@@ -121,6 +121,12 @@ JAX compiler
    :members: lower, extract_geometry
    :imported-members:
 
+``uflx_jax_compiler.mlir``
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: uflx_jax_compiler.mlir
+   :members: lowering_stages
+
 ``uflx_jax_compiler.emitc``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

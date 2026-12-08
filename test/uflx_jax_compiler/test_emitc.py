@@ -21,7 +21,8 @@ from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler import _mlir
-from uflx_jax_compiler.emitc import _require_mlir_tools, generate_c, lowering_stages
+from uflx_jax_compiler._mlir.tools import require_mlir_tools
+from uflx_jax_compiler.emitc import generate_c, lowering_stages
 from uflx_jax_compiler.interpreter import trace
 from uflx_jax_compiler.ufcx import emit_ufcx_tabulate_tensor
 
@@ -31,7 +32,7 @@ def require_emitc_tools():
     if not all(shutil.which(tool) for tool in ("clang-format", "cc")):
         pytest.skip("requires clang-format and a C compiler")
     try:
-        _require_mlir_tools()
+        require_mlir_tools("mlir-opt", "mlir-translate")
     except (FileNotFoundError, RuntimeError) as error:
         pytest.skip(str(error))
 
