@@ -1,5 +1,4 @@
-// Specialize small elementwise writes to local stack buffers, before lowering
-// the remaining Linalg operations (including output assembly) to loops.
+// Unroll small local buffers and packed output writes before lowering the remaining loops.
 module attributes {transform.with_named_sequence} {
   transform.named_sequence private @small_buffer(%op: !transform.any_op {transform.readonly},
                                                  %cost: !transform.param<i64> {transform.readonly})
@@ -34,6 +33,34 @@ module attributes {transform.with_named_sequence} {
     transform.yield %op, %sizes : !transform.any_op, !transform.param<i64>
   }
 
+  // A packed update writes the destination in its scalar body and has no tensor inits.
+  transform.named_sequence private @small_output(%op: !transform.any_op {transform.readonly},
+                                                 %cost: !transform.param<i64> {transform.readonly})
+      -> (!transform.any_op, !transform.param<i64>) {
+    transform.match.operation_name %op ["linalg.generic"] : !transform.any_op
+    %limit = transform.param.constant 64 : i64 -> !transform.param<i64>
+    transform.match.param.cmpi le %cost, %limit : !transform.param<i64>
+    %sizes = transform.match.structured %op : (!transform.any_op) -> !transform.param<i64> {
+    ^bb0(%s: !transform.any_op):
+      %n = transform.match.structured.num_inits %s : (!transform.any_op) -> !transform.param<i64>
+      %zero = transform.param.constant 0 : i64 -> !transform.param<i64>
+      transform.match.param.cmpi eq %n, %zero : !transform.param<i64>
+      %rank = transform.match.structured.rank %s : (!transform.any_op) -> !transform.param<i64>
+      %four = transform.param.constant 4 : i64 -> !transform.param<i64>
+      transform.match.param.cmpi eq %rank, %four : !transform.param<i64>
+      %dims = transform.match.structured.dim %s[all] {parallel}
+          : (!transform.any_op) -> !transform.param<i64>
+      transform.match.structured.yield %dims : !transform.param<i64>
+    }
+    %one = transform.param.constant 1 : i64 -> !transform.param<i64>
+    %four = transform.param.constant 4 : i64 -> !transform.param<i64>
+    %lower = transform.merge_handles %one, %one, %one, %one : !transform.param<i64>
+    %upper = transform.merge_handles %four, %four, %four, %four : !transform.param<i64>
+    transform.match.param.cmpi ge %sizes, %lower : !transform.param<i64>
+    transform.match.param.cmpi le %sizes, %upper : !transform.param<i64>
+    transform.yield %op, %sizes : !transform.any_op, !transform.param<i64>
+  }
+
   // Return the matched operation so conversion happens after the matcher has finished walking it.
   transform.named_sequence private @select(%op: !transform.any_op {transform.readonly},
                                             %sizes: !transform.param<i64> {transform.readonly})
@@ -49,7 +76,7 @@ module attributes {transform.with_named_sequence} {
       %body = transform.structured.match in %op : (!transform.any_op) -> !transform.any_op
       %cost = transform.num_associations %body : (!transform.any_op) -> !transform.param<i64>
       %current, %selected, %sizes = transform.foreach_match restrict_root flatten_results in %op, %cost
-          @small_buffer -> @select : (!transform.any_op, !transform.param<i64>)
+          @small_buffer -> @select, @small_output -> @select : (!transform.any_op, !transform.param<i64>)
           -> (!transform.any_op, !transform.any_op, !transform.param<i64>)
       transform.foreach %selected : !transform.any_op {
       ^bb0(%target: !transform.any_op):

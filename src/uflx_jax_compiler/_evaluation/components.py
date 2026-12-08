@@ -6,10 +6,13 @@
 """Contract the one-hot component selectors of a blocked vector basis during tracing."""
 
 from dataclasses import dataclass
+from functools import reduce
+from operator import add
 
 import jax
 import jax.numpy as jnp
 
+from uflx._src.algorithms.simplification import symmetric_contraction_operands
 from uflx.nodes import ComponentTensor, Gradient, Indexed, Product, Sum
 
 
@@ -112,11 +115,12 @@ def contract_sum(node, bindings, read, arguments):
 
     if len(indices) == 2 and isinstance(body, Product):
         split = len(body.first.argument_spaces)
-        left = yield from _selected_terms(body.first, arguments[:split], indices, bindings, read)
+        symmetric = symmetric_contraction_operands(node, bindings)
+        scale, first, second = symmetric or (1, body.first, body.second)
+        left = yield from _selected_terms(first, arguments[:split], indices, bindings, read)
         if left is not None:
-            right = yield from _selected_terms(
-                body.second, arguments[split:], indices, bindings, read
-            )
+            right = yield from _selected_terms(second, arguments[split:], indices, bindings, read)
             if right is not None:
-                return sum(_contract_rows(a, b) for a in left for b in right)
+                terms = (_contract_rows(a, b) for a in left for b in right)
+                return scale * reduce(add, terms)
     return None

@@ -95,9 +95,10 @@ def _lower_to_linalg(source: str, name: str, passes: Sequence[str], accumulate: 
         logger.info("%s", pipeline)
         passmanager.PassManager.parse(pipeline).run(module.operation)
         passmanager.PassManager.parse("builtin.module(canonicalize,cse)").run(module.operation)
-        pack_result_axes(entry)
         if accumulate:
             accumulate_result(entry)
+        else:
+            pack_result_axes(entry)
         factor_shared_transforms(entry)
         layout_batched_rows(entry)
         transpose_basis_tables(entry)
@@ -124,7 +125,8 @@ def lowering_stages(
     change floating-point grouping.
 
     With accumulate=True, the entry takes a trailing writable buffer for its
-    single cell tensor and returns void. A terminal additive reduction can start
+    single cell tensor and returns void. Packed results update this buffer in
+    their logical tensor axes. A terminal additive reduction can start
     from that buffer, changing the floating-point grouping of the accumulation.
 
     The generator returns the loop IR for downstream backends. Producing that

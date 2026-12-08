@@ -25,3 +25,21 @@ def test_zero_product_preserves_form_axis():
     linear = form(v, (v,))
     assert simplify(num(0) * linear) is Zero((), (), (V,), "real")
     assert simplify(linear * num(1.0)) is linear
+
+
+def test_full_contraction_of_symmetric_parts():
+    V = space("matrix", None, (3, 3), "real")
+    a, b = (function(V, name) for name in ("a", "b"))
+    i, j = index("i"), index("j")
+    half = num(0.5)
+    left = half * (a[i, j] + a[j, i])
+    right = (b[j, i] + b[i, j]) * half
+    assert simplify(index_sum(left * right, (i, j))) is half * index_sum(
+        a[i, j] * (b[j, i] + b[i, j]), (i, j)
+    )
+    partial = index_sum(left * right, (i,))
+    assert simplify(partial) is partial
+    indexed_matrix = broadcast_to(a[i, j], (3, 3))
+    dependent = indexed_matrix[i, j] + indexed_matrix[j, i]
+    full = index_sum(dependent * right, (i, j))
+    assert simplify(full) is full

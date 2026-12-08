@@ -1,7 +1,7 @@
 """Lower UFCx accumulation to destination-style Linalg operations."""
 
 from jaxlib.mlir import ir
-from jaxlib.mlir.dialects import arith, func
+from jaxlib.mlir.dialects import arith, func, memref
 
 
 def is_zero_fill(value):
@@ -42,6 +42,50 @@ def _zero_seeded_sum(value):
     return None
 
 
+def _accumulate_packed(value, dest):
+    """Update each packed entry from the corresponding logical tensor element."""
+    collapse = value.owner
+    source = collapse.operands[0]
+    rank = source.type.rank
+    # Give the producer its original axes. Each logical index maps to one
+    # unique destination, so the scalar update can fuse with the producer.
+    view = memref.expand_shape(
+        ir.MemRefType.get(source.type.shape, source.type.element_type),
+        dest,
+        collapse.attributes["reassociation"],
+        [],
+        source.type.shape,
+    )
+    write = ir.Operation.create(
+        "linalg.generic",
+        operands=[source],
+        attributes={
+            "indexing_maps": ir.ArrayAttr.get(
+                [ir.AffineMapAttr.get(ir.AffineMap.get_identity(rank))]
+            ),
+            "iterator_types": ir.ArrayAttr.get(
+                [ir.Attribute.parse("#linalg.iterator_type<parallel>")] * rank
+            ),
+            "operandSegmentSizes": ir.DenseI32ArrayAttr.get([1, 0]),
+        },
+        regions=1,
+    )
+    body = write.regions[0].blocks.append(source.type.element_type)
+    with ir.InsertionPoint(body):
+
+        def axis(dim):
+            return ir.Operation.create(
+                "linalg.index",
+                results=[ir.IndexType.get()],
+                attributes={"dim": ir.IntegerAttr.get(ir.IntegerType.get_signless(64), dim)},
+            ).result
+
+        indices = [axis(dim) for dim in range(rank)]
+        old = memref.load(view, indices)
+        memref.store(arith.addf(old, body.arguments[0]), view, indices)
+        ir.Operation.create("linalg.yield")
+
+
 def accumulate_result(entry):
     """Use A as the destination of the legalized sum or add the completed result."""
     block = entry.entry_block
@@ -60,6 +104,13 @@ def accumulate_result(entry):
     entry.arg_attrs = ir.ArrayAttr.get([*entry.arg_attrs, ir.DictAttr.get({})])
     if "res_attrs" in entry.attributes:
         del entry.attributes["res_attrs"]
+
+    if not isinstance(value, ir.BlockArgument) and value.owner.name == "tensor.collapse_shape":
+        with ir.InsertionPoint(ret):
+            _accumulate_packed(value, dest)
+            func.ReturnOp([])
+        ret.operation.erase()
+        return
 
     with ir.InsertionPoint(reduction if reduction is not None else ret):
         initial = ir.Operation.create(

@@ -170,7 +170,10 @@ def bind_indices(node, bindings, read, arguments, *, separate_components=False):
     if sample is not None:
         data = jnp.asarray((yield read(sample)))
         data = align(data, axes(sample, bindings), order)
-        return jnp.sum(data, axis=order.index(bound[0]), dtype=data.dtype)
+        axis = order.index(bound[0])
+        if data.shape[axis] == 1:
+            return jnp.squeeze(data, axis=axis)
+        return jnp.sum(data, axis=axis, dtype=data.dtype)
 
     if (
         not output

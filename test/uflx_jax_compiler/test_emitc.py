@@ -18,6 +18,7 @@ from uflx.calculus import gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space, push_forward
 from uflx.passes import lower
+from uflx.tensors import index, index_sum
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
@@ -364,6 +365,44 @@ def test_ufcx_sum_starts_from_scalar_destination(tmp_path):
     result = np.array(2.0**54)
     callback(result, empty, empty, values, None, None, None)
     assert result == 1
+
+
+def test_packed_symmetric_gradient_accumulation(tmp_path):
+    cell = basix.CellType.tetrahedron
+    topology = create_topology(cell)
+    p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
+    x = function(function_space(topology, p1, shape=(3,)), "x")
+    mesh = create_mesh(x, euclidean_space(3))
+    V = function_space(mesh, p1, shape=(3,))
+    u, v = (function(V, name) for name in ("u", "v"))
+    i, j = index("i"), index("j")
+
+    def strain(w):
+        g = gradient(w, mesh)
+        return num(0.5) * (g[i, j] + g[j, i])
+
+    expr = lower(integral(num(4) * index_sum(strain(v) * strain(u), (i, j)), mesh))
+    a = form(apply_quadrature(expr, *basix.make_quadrature(cell, 0)), (v, u))
+    source = compile_ufcx_cell(a, x, dtype=np.float64, name="elastic")
+    assert "memcpy(" not in source
+    kernel = compile_kernel(source, "elastic", tmp_path)
+    kernel.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 4 + [ctypes.c_void_p] * 3
+    kernel.restype = None
+
+    coords = np.array([[0.1, 0.2, 0], [1.2, 0, 0.3], [0, 0.9, 0], [-0.1, 0.3, 1.1]])
+    J = (coords[1:] - coords[0]).T
+    gradients = np.vstack((-np.ones(3), np.eye(3))) @ np.linalg.inv(J)
+    grad_u = np.einsum("ab,ic->iabc", np.eye(3), gradients)
+    eps = 0.5 * (grad_u + grad_u.swapaxes(-1, -2))
+    stiffness = 4 * abs(np.linalg.det(J)) / 6 * np.einsum("iabc,jdbc->iajd", eps, eps)
+    initial = np.arange(144, dtype=float).reshape(12, 12) / 17
+    result = initial.copy()
+    empty = np.empty(0)
+    for calls in (1, 2):
+        kernel(result, empty, empty, coords, None, None, None)
+        np.testing.assert_allclose(
+            result, initial + calls * stiffness.reshape(12, 12), rtol=1e-13, atol=1e-13
+        )
 
 
 def test_ufcx_curved_p2_accumulates_into_existing_matrix(tmp_path):
