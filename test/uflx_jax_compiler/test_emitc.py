@@ -149,7 +149,7 @@ def test_quadrature_weights_scale_the_measure_before_the_samples(tmp_path, geome
     mesh = create_mesh(x, euclidean_space(2))
     v = function(function_space(mesh, p2), "v")
     factor = runtime_array("factor", (), dtype=np.float64)
-    points, weights = basix.make_quadrature(cell, 4)
+    points, weights = basix.make_quadrature(cell, 5)
     reference = lower(integral(factor * v, mesh))
     a = form(apply_quadrature(reference, points, weights * 1e-100), (v,))
     kernel = jax.jit(trace(a, x, factor))
@@ -157,8 +157,25 @@ def test_quadrature_weights_scale_the_measure_before_the_samples(tmp_path, geome
     if geometry_degree == 2:
         coords[3, 0] += 0.05
     large = np.array(1e250)
-    source = generate_c(jax.export.export(kernel)(coords, large), "load")
-    load = compile_kernel(source, "load", tmp_path)
+    stages = dict(lowering_stages(jax.export.export(kernel)(coords, large), "load"))
+    if geometry_degree == 2:
+        # The curved density runs once per point, outside the test-basis loop.
+        with make_ir_context():
+            module = ir.Module.parse(stages["loops.mlir"])
+            densities = []
+
+            def collect(op):
+                if op.name == "math.absf":
+                    densities.append(op)
+                return ir.WalkResult.ADVANCE
+
+            module.operation.walk(collect)
+            (density,) = densities
+            loop = density.parent
+            assert loop.name == "scf.for" and loop.parent.name == "func.func"
+            assert loop.operands[1].owner.attributes["value"].value == len(points)
+
+    load = compile_kernel(stages["load.c"], "load", tmp_path)
     load.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 3
     load.restype = None
     result = np.empty(6)

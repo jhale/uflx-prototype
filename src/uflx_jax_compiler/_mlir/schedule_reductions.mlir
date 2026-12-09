@@ -12,6 +12,45 @@ module attributes {transform.with_named_sequence} {
     transform.yield
   }
 
+  // Keep a vector of pointwise products (e.g. weight * |det J|) when its
+  // consumer broadcasts it across basis axes. Fusion would repeat the product
+  // and its geometry operands for each basis entry.
+  transform.named_sequence private @broadcast_point_product(%mul: !transform.any_op {transform.readonly})
+      -> !transform.any_op {
+    transform.match.operation_name %mul ["arith.mulf"] : !transform.any_op
+    %points = transform.get_parent_op %mul : (!transform.any_op) -> !transform.any_op
+    transform.match.operation_name %points ["linalg.generic"] : !transform.any_op
+    %broadcast = transform.match.structured %points : (!transform.any_op) -> !transform.any_op {
+    ^bb0(%s: !transform.any_op):
+      %one = transform.param.constant 1 : i64 -> !transform.param<i64>
+      %rank = transform.match.structured.rank %s : (!transform.any_op) -> !transform.param<i64>
+      transform.match.param.cmpi eq %rank, %one : !transform.param<i64>
+      transform.match.structured.dim %s[0] {parallel} : !transform.any_op
+      %user = transform.match.structured.result %s[0] single : (!transform.any_op) -> !transform.any_op
+      transform.match.structured.yield %user : !transform.any_op
+    }
+    transform.match.operation_name %broadcast ["linalg.generic"] : !transform.any_op
+    transform.match.structured %broadcast : !transform.any_op {
+    ^bb0(%s: !transform.any_op):
+      %one = transform.param.constant 1 : i64 -> !transform.param<i64>
+      %rank = transform.match.structured.rank %s : (!transform.any_op) -> !transform.param<i64>
+      transform.match.param.cmpi gt %rank, %one : !transform.param<i64>
+      transform.match.structured.dim %s[all] {parallel} : !transform.any_op
+      transform.match.structured.body %s {passthrough} : !transform.any_op
+      transform.match.structured.yield
+    }
+    transform.yield %points : !transform.any_op
+  }
+
+  transform.named_sequence @reuse_points(%root: !transform.any_op {transform.readonly}) {
+    %matches = transform.collect_matching @broadcast_point_product in %root
+        : (!transform.any_op) -> !transform.any_op
+    %points = transform.merge_handles deduplicate %matches : !transform.any_op
+    %point, %q = transform.structured.tile_using_for %points tile_sizes [1]
+        : (!transform.any_op) -> (!transform.any_op, !transform.any_op)
+    transform.yield
+  }
+
   transform.named_sequence private @nested_reduction(%op: !transform.any_op {transform.readonly})
       -> (!transform.any_op, !transform.any_op, !transform.any_op) {
     transform.match.operation_name %op ["linalg.generic"] : !transform.any_op
