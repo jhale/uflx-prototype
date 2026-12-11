@@ -17,12 +17,12 @@ from uflx.nodes import (
     AbstractExpression,
     AbstractTopology,
     CellMap,
-    ConjugateSpace,
     Function,
     Gradient,
     PullBack,
     ReferenceValue,
     TensorProductSpace,
+    unconjugated_space,
 )
 
 from ..components import ComponentSelector
@@ -98,7 +98,7 @@ def local_basis(slot):
     members, structure = jax.tree.flatten(slot)
     from .products import basis_size
 
-    unwrapped = tuple(s.space if isinstance(s, ConjugateSpace) else s for s in members)
+    unwrapped = tuple(map(unconjugated_space, members))
     if any(isinstance(s, TensorProductSpace) for s in unwrapped):
         if any(
             not isinstance(s, TensorProductSpace) and as_basix_space(s) is None for s in unwrapped

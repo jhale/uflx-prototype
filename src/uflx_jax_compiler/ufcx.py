@@ -7,9 +7,15 @@ import jax.numpy as jnp
 import numpy as np
 from jax import ShapeDtypeStruct, export
 
+from uflx.nodes import Function
+
 from ._evaluation.finite_elements import as_basix_space
 from .emitc import generate_c
 from .interpreter import trace
+
+
+def _coefficient_space(operand):
+    return as_basix_space(operand.space) if isinstance(operand, Function) else None
 
 
 def with_ufcx_cell_inputs(kernel, inputs, *, dtype):
@@ -22,7 +28,7 @@ def with_ufcx_cell_inputs(kernel, inputs, *, dtype):
         raise ValueError("UFCx cell dtype must be float32 or float64")
 
     coordinates, *operands = inputs
-    space = as_basix_space(coordinates.space)
+    space = _coefficient_space(coordinates)
     if space is None or len(space.cell_dofs) != 1:
         raise ValueError("expected a single-cell coordinate field")
 
@@ -37,10 +43,12 @@ def with_ufcx_cell_inputs(kernel, inputs, *, dtype):
     sizes = {"coordinate_dofs": 3 * num_coordinate_dofs, "w": 0, "c": 0}
     layout = []
     for op in operands:
-        space = as_basix_space(getattr(op, "space", None))
+        space = _coefficient_space(op)
         if space is None:
             if op.domain is not None:
-                raise ValueError("expected a domain-independent UFCx constant")
+                raise ValueError(
+                    "expected a Basix coefficient field or a domain-independent UFCx constant"
+                )
 
             buffer, shape = "c", op.value_shape
         else:

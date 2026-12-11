@@ -12,12 +12,12 @@ import jax.numpy as jnp
 
 from uflx.forms import function
 from uflx.nodes import (
-    ConjugateSpace,
     EuclideanSpace,
     Gradient,
     PullBack,
     SymmetricSpace,
     TensorProductSpace,
+    unconjugated_space,
 )
 from uflx.typing import MappedFunctionSpace
 from uflx_basix._layout import (
@@ -37,9 +37,8 @@ def basis_size(space):
 
 def _factor_sites(space, site):
     """Walk leaves in coefficient order while preserving grouped sampling domains."""
-    if isinstance(space, ConjugateSpace):
-        yield from _factor_sites(space.space, site)
-    elif isinstance(space, TensorProductSpace):
+    space = unconjugated_space(space)
+    if isinstance(space, TensorProductSpace):
         spatial_count = sum(f.domain is not None for f in space.factors)
         sites = iter(site.factors[space.domain]) if spatial_count >= 2 else None
         for f in space.factors:

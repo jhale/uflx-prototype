@@ -20,13 +20,13 @@ from uflx.forms import tensor_product as tensor_product
 from uflx.nodes import (
     AbstractFunctionSpace,
     AbstractTopology,
-    ConjugateSpace,
     EuclideanSpace,
     MappedSpace,
     Mesh,
     ScalarType,
     SymmetricSpace,
     TransformationLaw,
+    unconjugated_space,
 )
 from uflx.typing import MappedFunctionSpace, NumericalScalarType
 
@@ -42,8 +42,7 @@ def _dof_offsets(spaces):
 
 def as_basix_space(space: AbstractFunctionSpace) -> BasixSpace | None:
     """Return the Basix reference space underlying a field's space, if any."""
-    if isinstance(space, ConjugateSpace):
-        space = space.space
+    space = unconjugated_space(space)
     if isinstance(space, MappedFunctionSpace):
         return as_basix_space(space.reference_space)
     return space if isinstance(space, BasixSpace) else None

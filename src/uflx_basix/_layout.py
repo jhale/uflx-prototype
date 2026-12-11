@@ -9,13 +9,12 @@ from math import prod
 
 import numpy as np
 
-from uflx.nodes import ConjugateSpace, EuclideanSpace, SymmetricSpace, TensorProductSpace
+from uflx.nodes import EuclideanSpace, SymmetricSpace, TensorProductSpace, unconjugated_space
 
 
 def factor_leaves(space):
-    if isinstance(space, ConjugateSpace):
-        yield from factor_leaves(space.space)
-    elif isinstance(space, TensorProductSpace):
+    space = unconjugated_space(space)
+    if isinstance(space, TensorProductSpace):
         for factor in space.factors:
             yield from factor_leaves(factor)
     else:

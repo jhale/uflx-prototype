@@ -16,7 +16,7 @@ from uflx.algorithms import replace
 from uflx.arithmetic import add, conditional, divide, less_than, multiply, power
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import conjugate_space, dual_space, form, function
-from uflx.nodes import EuclideanSpace, Float, Integer, ScalarType
+from uflx.nodes import EuclideanSpace, Float, Integer, ScalarType, unconjugated_space
 from uflx.tensors import component, component_tensor, index_sum, indexed, tensor
 
 from .spaces import space
@@ -106,6 +106,8 @@ def test_calculus_domain_is_the_result_domain():
 def test_space_factories_and_substitution_keep_canonical_forms():
     V = space("V", None)
     R = space("R", None, scalar_type=ScalarType.real)
+    assert unconjugated_space(V) is V
+    assert unconjugated_space(conjugate_space(V)) is V
     assert conjugate_space(conjugate_space(V)) is V
     assert dual_space(dual_space(V)) is V
     assert dual_space(dual_space((V, V))) == (V, V)

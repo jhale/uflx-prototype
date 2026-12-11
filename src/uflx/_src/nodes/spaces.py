@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, TypeVar, final
 
 from typing_extensions import override
 
@@ -150,6 +150,14 @@ class ConjugateSpace(AbstractFunctionSpace):
 
         if trivial_conjugation(self.space) or isinstance(self.space, ConjugateSpace):
             raise ValueError("conjugate space is not canonical")
+
+
+_T = TypeVar("_T")
+
+
+def unconjugated_space(space: _T) -> _T | AbstractFunctionSpace:
+    """Remove an outer ConjugateSpace when inspecting a space's representation."""
+    return space.space if isinstance(space, ConjugateSpace) else space
 
 
 @final

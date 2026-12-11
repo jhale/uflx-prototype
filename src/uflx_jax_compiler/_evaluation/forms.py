@@ -11,7 +11,7 @@ from typing import TypeAlias
 import jax.numpy as jnp
 
 from uflx.algorithms import promote
-from uflx.nodes import AbstractExpression, Conjugate, ConjugateSpace, TensorProductSpace
+from uflx.nodes import AbstractExpression, Conjugate, TensorProductSpace, unconjugated_space
 from uflx.typing import Argument, Transform
 
 from .context import (
@@ -50,7 +50,7 @@ def conjugated(value):
 def function_value(node, bindings, site, arguments, read):
     space = node.space
     domain = space.domain
-    product = space.space if isinstance(space, ConjugateSpace) else space
+    product = unconjugated_space(space)
     if isinstance(product, TensorProductSpace) and products.basis_size(product) is not None:
         value = lookup(bindings, node, f"coefficients:{node.label}")
         if isinstance(value, AbstractExpression):

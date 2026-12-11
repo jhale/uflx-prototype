@@ -26,7 +26,7 @@ from .domains import (
 from .expressions import AbstractExpression
 from .indices import Index
 from .scalar_types import ScalarType, numerical_type
-from .spaces import AbstractFunctionSpace, ConjugateSpace
+from .spaces import AbstractFunctionSpace, unconjugated_space
 from .topology import AbstractTopology
 
 if TYPE_CHECKING:
@@ -212,8 +212,7 @@ class MappedFunctionSpace(Protocol):
 
 def mapped_representation(space: object) -> MappedFunctionSpace | None:
     """Conjugation preserves the real mesh transformation and coefficient layout."""
-    if isinstance(space, ConjugateSpace):
-        space = space.space
+    space = unconjugated_space(space)
     return space if isinstance(space, MappedFunctionSpace) else None
 
 
