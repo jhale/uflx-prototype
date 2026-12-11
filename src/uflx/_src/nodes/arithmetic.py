@@ -139,10 +139,11 @@ class Division(AbstractExpression):
         depends_on_variable: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         c = at(self.denominator)
-        first = derivative(self.numerator) / c
+        db = derivative(self.numerator)
         if not depends_on_variable(self.denominator):
-            return first
-        return first - (at(self.numerator) * derivative(self.denominator)) / (c * c)
+            return db / c
+        quotient = at(self.numerator) / c
+        return (db - quotient * derivative(self.denominator)) / c
 
     @property
     @cached
@@ -212,7 +213,17 @@ class Power(AbstractExpression):
         base, exponent = at(self.base), at(self.exponent)
         db = derivative(self.base)
         if not depends_on_variable(self.exponent):
-            return exponent * Power(base, exponent + Integer(-1)) * db
+            # Keep literal exponents literal so repeated derivatives reach the unit rule.
+            if isinstance(literal, (Integer, Float)):
+                real = (
+                    Integer(literal.value - 1)
+                    if isinstance(literal, Integer)
+                    else Float(literal.value - 1)
+                )
+                reduced = Complex(real, exponent.imag) if isinstance(exponent, Complex) else real
+            else:
+                reduced = exponent + Integer(-1)
+            return exponent * Power(base, reduced) * db
         # Power casts a real base to complex with imaginary part +0 on the cut.
         log_base = base
         if base.scalar_type == ScalarType.real and exponent.scalar_type == ScalarType.complex:
@@ -405,7 +416,7 @@ class Absolute(AbstractExpression):
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
         value = at(self.operand)
-        return RealPart(Conjugate(value) * derivative(self.operand)) / Absolute(value)
+        return RealPart((Conjugate(value) / Absolute(value)) * derivative(self.operand))
 
     @property
     @cached

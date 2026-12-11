@@ -59,6 +59,24 @@ def test_derivatives_at_scales_where_perturbations_round_away():
         assert trace(lower(derivative))() == exponent.value
 
 
+@pytest.mark.parametrize("scale", [1e-200, 1e200])
+def test_quotient_and_absolute_derivatives_at_extreme_scales(scale):
+    V = field_space("scalar", None, scalar_type="real")
+    u, h = (function(V, name) for name in ("u", "h"))
+    for expr, expected in ((u / u, 0), (num(1) / u, -1 / scale), (abs(u), scale)):
+        kernel = trace(lower(directional_derivative(expr, u, h)), u, h)
+        np.testing.assert_allclose(kernel(scale, scale), expected, atol=0)
+
+
+@pytest.mark.parametrize("exponent", [3, 3.0, 3 + 0j])
+def test_repeated_polynomial_derivatives_at_zero(exponent):
+    u = function(field_space("polynomial", None, scalar_type="real"), "u")
+    differential = u ** num(exponent)
+    for expected in (0, 0, 6, 0):
+        differential = directional_derivative(differential, u, num(1))
+        assert trace(lower(differential), u)(0.0) == expected
+
+
 def test_power_distinguishes_a_fixed_exponent_from_one_evaluated_at_zero():
     V = field_space("scalar", None, scalar_type="real")
     base, exponent = (function(V, name) for name in ("base", "exponent"))

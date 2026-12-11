@@ -423,6 +423,8 @@ def _pullback(
         return reduce(add, terms)
 
     derivative = directional_derivative(expression, variable, point, direction)
+    if seed.domain not in (None, derivative.domain):
+        raise ValueError("expected a seed compatible with the derivative domain")
     parameters = frozenset(v for v, _ in derivative.field_arguments)
     return reverse(prepare_derivative_body(expression, variable, field_parameters=parameters), seed)
 
@@ -446,14 +448,8 @@ def vjp(
     objective = residual.expression if isinstance(residual, Form) else residual
     if len(objective.free_indices) > 0 or len(objective.argument_spaces) > 0:
         raise ValueError("expected an expression without free indices or argument slots")
-    if (
-        seed.value_shape != objective.value_shape
-        or seed.argument_spaces != ()
-        or seed.domain not in (None, objective.domain)
-    ):
-        raise ValueError(
-            "expected a seed matching the expression shape and compatible with its domain"
-        )
+    if seed.value_shape != objective.value_shape or seed.argument_spaces != ():
+        raise ValueError("expected a seed matching the expression shape without argument slots")
     if any(x.scalar_type != "real" for x in (objective, wrt, seed)):
         raise ValueError("external adjoint action requires real values")
     direction = function(wrt.space, ("uflx.extensions.vjp", objective, wrt, point, seed))
