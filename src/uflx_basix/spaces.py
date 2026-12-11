@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from functools import cached_property
 from itertools import accumulate
-from math import prod
 from typing import overload
 
 import basix
@@ -24,8 +23,8 @@ from uflx.nodes import (
     MappedSpace,
     Mesh,
     ScalarType,
-    SymmetricSpace,
     TransformationLaw,
+    ValueSpace,
     unconjugated_space,
 )
 from uflx.typing import MappedFunctionSpace, NumericalScalarType
@@ -56,16 +55,16 @@ class BasixSpace(AbstractFunctionSpace):
 
     _domain: AbstractTopology | BasixCell
     element_data: tuple[BuiltinElement | CustomElement, ...]
-    _scalar_type: NumericalScalarType
-    block_shape: tuple[int, ...]
+    block_space: ValueSpace
 
     argument_spaces = ()
-    symmetry = False
 
     def _validate(self):
         cells = (self.domain,) if isinstance(self.domain, BasixCell) else self.domain.cell_types
         if not cells or len(self.element_data) != len(cells):
             raise ValueError("supply one Basix element per cell slot")
+        if not isinstance(self.block_space, ValueSpace):
+            raise TypeError("expected a Euclidean or symmetric block space")
         if any(n <= 0 for n in self.block_shape):
             raise ValueError("block shape extents must be positive")
 
@@ -90,29 +89,20 @@ class BasixSpace(AbstractFunctionSpace):
         return type(self)(
             self.domain.cell_types[cell_slot],
             (self.element_data[cell_slot],),
-            self.scalar_type,
-            self.block_shape,
+            self.block_space,
         )
 
-    def tensor_product_with(self, left, right):
+    def tensor_product_with(self, right):
         """Use interleaved DOFs for a scalar element with a fixed value factor."""
-        if not isinstance(right, EuclideanSpace | SymmetricSpace):
+        if not isinstance(right, ValueSpace):
             return None
+        if right.value_shape and self.value_shape:
+            return None
+        block = right if right.value_shape else self.block_space
         scalar_type = (
             ScalarType.complex if right.scalar_type == ScalarType.complex else self.scalar_type
         )
-        if not right.value_shape:
-            if scalar_type == self.scalar_type:
-                return left
-            blocked = type(self)(self.domain, self.element_data, scalar_type, self.block_shape)
-        elif self.value_shape:
-            return None
-        else:
-            cls = _SymmetricBasixSpace if isinstance(right, SymmetricSpace) else BasixSpace
-            blocked = cls(self.domain, self.element_data, scalar_type, right.value_shape)
-        if isinstance(left, MappedSpace):
-            return MappedSpace(blocked, left.mesh, left.law)
-        return blocked
+        return BasixSpace(self.domain, self.element_data, block.with_scalar_type(scalar_type))
 
     def element(self, j):
         return self.elements[j]
@@ -122,13 +112,17 @@ class BasixSpace(AbstractFunctionSpace):
         return tuple(data.native for data in self.element_data)
 
     @property
-    def block_size(self):
-        return prod(self.block_shape)
+    def block_shape(self):
+        return self.block_space.value_shape
 
-    @cached_property
-    def block_components(self) -> tuple[int, ...]:
-        """Packed DOF component for each row-major block entry."""
-        return tuple(range(self.block_size))
+    @property
+    def block_size(self):
+        return self.block_space.dimension
+
+    @property
+    def block_components(self):
+        """Packed DOF component at each entry of the block tensor."""
+        return component_indices(self.block_space)
 
     def _split_local_dof(self, local):
         """Return the native basis column and interleaved block component."""
@@ -177,27 +171,7 @@ class BasixSpace(AbstractFunctionSpace):
 
     @property
     def scalar_type(self) -> NumericalScalarType:
-        return self._scalar_type
-
-
-class _SymmetricBasixSpace(BasixSpace):
-    identifier = "uflx_basix.SymmetricBasixSpace"
-    value_fields = index_fields = labels = binding_fields = scope = ()
-    symmetry = True
-
-    def _validate(self):
-        super()._validate()
-        if len(self.block_shape) != 2 or self.block_shape[0] != self.block_shape[1]:
-            raise ValueError("symmetric blocks require a square rank-two shape")
-
-    @property
-    def block_size(self):
-        n = self.block_shape[0]
-        return n * (n + 1) // 2
-
-    @cached_property
-    def block_components(self) -> tuple[int, ...]:
-        return tuple(component_indices(self.block_shape, symmetric=True).ravel().tolist())
+        return self.block_space.scalar_type
 
 
 @overload
@@ -233,4 +207,4 @@ def function_space(
         return MappedSpace(reference, domain, reference.law)
 
     data = tuple(element_data(element) for element in elements)
-    return BasixSpace(domain, data, scalar_type, ())
+    return BasixSpace(domain, data, EuclideanSpace((), scalar_type))

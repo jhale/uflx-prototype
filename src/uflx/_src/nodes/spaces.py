@@ -17,12 +17,18 @@ from .caching import cached
 from .scalar_types import ScalarType
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from ..typing.nodes import ArgumentSpaces
     from .domains import EuclideanSpace, FieldDomain
     from .indices import AbstractExtent
 
 
 class AbstractFunctionSpace(Base, ABC):
+    def tensor_product_with(self, right: AbstractFunctionSpace) -> AbstractFunctionSpace | None:
+        """Return a specialised binary product when this space provides one."""
+        return None
+
     @property
     @abstractmethod
     def domain(self) -> FieldDomain | None: ...
@@ -108,6 +114,27 @@ class SymmetricSpace(AbstractFunctionSpace):
     def dimension(self) -> int:
         n = self.value_shape[0]
         return n * (n + 1) // 2
+
+    @property
+    def coefficient_shape(self) -> tuple[int]:
+        return (self.dimension,)
+
+    def independent_components(self) -> Iterator[tuple[int, int]]:
+        """Value entries in lower-triangle coefficient order."""
+        for i in range(self.value_shape[0]):
+            for j in range(i + 1):
+                yield i, j
+
+    def component_index(self, component: tuple[int, ...]) -> int:
+        i, j = component
+        if not (0 <= i < self.value_shape[0] and 0 <= j < self.value_shape[1]):
+            raise IndexError("component outside the value shape")
+        if i < j:
+            i, j = j, i
+        return i * (i + 1) // 2 + j
+
+    def with_scalar_type(self, scalar_type: NumericalScalarType) -> SymmetricSpace:
+        return SymmetricSpace(self.space.with_scalar_type(scalar_type))
 
     @override
     def _validate(self) -> None:

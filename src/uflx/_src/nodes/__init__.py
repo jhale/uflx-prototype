@@ -51,6 +51,8 @@ from .spaces import (
 from .tensors import BroadcastTo, ComponentTensor, Determinant, Indexed, IndexSum, Inverse, Tensor
 from .topology import AbstractCellType, AbstractTopology
 
+ValueSpace = EuclideanSpace | SymmetricSpace
+
 __all__ = [
     "Absolute",
     "AbstractCellType",
@@ -110,5 +112,6 @@ __all__ = [
     "Tensor",
     "TensorProductSpace",
     "TransformationLaw",
+    "ValueSpace",
     "Zero",
 ]

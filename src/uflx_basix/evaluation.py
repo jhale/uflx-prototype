@@ -33,7 +33,13 @@ from uflx_extensions.literals import as_real_array
 from uflx_extensions.quadrature import _point_map, evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array
 
-from ._layout import check_coefficient_shape, coefficient_shape, component_indices, factor_leaves
+from ._layout import (
+    check_coefficient_shape,
+    coefficient_shape,
+    component_indices,
+    factor_leaves,
+    take_entries,
+)
 from .basis import BasixBasis, derivative_rows
 from .cells import BasixCell
 from .spaces import BasixSpace, as_basix_space
@@ -117,7 +123,7 @@ def _basis_value(operand, q, use, width, dim):
             return pack(value_shape, components)
         zero = nodes.Zero(derivative_shape, (), (), scalar_type)
         value = native_component(dof, 0)
-        blocked_components = (value if k == block else zero for k in space.block_components)
+        blocked_components = (value if k == block else zero for k in space.block_components.flat)
         return pack(value_shape, blocked_components)
 
     if width == operand.value_shape[2] and not space.block_shape:
@@ -257,7 +263,7 @@ def evaluate_integrand(form: Form, points, q: Index):
 
 
 def _cell_factor(space):
-    if isinstance(space, nodes.EuclideanSpace | nodes.SymmetricSpace):
+    if isinstance(space, nodes.ValueSpace):
         return space
     ref = as_basix_space(space)
     if ref is None:
@@ -267,17 +273,6 @@ def _cell_factor(space):
             raise ValueError("select a reference-cell space for each multi-cell factor")
         return ref[0]
     return ref
-
-
-def _take_entries(vector, positions):
-    """Build a shaped view of a symbolic vector using fixed integer selectors."""
-    if positions.ndim == 0:
-        return vector[int(positions)]
-    if not positions.size:
-        return nodes.Zero(
-            positions.shape, vector.free_indices, vector.argument_spaces, vector.scalar_type
-        )
-    return tensor(tuple(_take_entries(vector, part) for part in positions))
 
 
 def evaluate_reference_field(
@@ -324,7 +319,7 @@ def evaluate_reference_field(
 
     if coefficients.value_shape != shape:
         check_coefficient_shape(coefficients.value_shape, shape)
-        coefficients = _take_entries(coefficients, np.arange(prod(shape)).reshape(shape))
+        coefficients = take_entries(coefficients, np.arange(prod(shape)).reshape(shape))
 
     coefficients = promote(space, coefficients)
     operands = (space, coefficients, grids)
@@ -345,22 +340,18 @@ def evaluate_reference_field(
                 # A blocked scalar DOF stores its independent components consecutively.
                 offsets = np.arange(factor.element(0).dim) * factor.block_size
                 offsets = offsets.reshape((-1,) + (1,) * len(axes))
-                positions = offsets + np.asarray(factor.block_components).reshape(
-                    factor.block_shape
-                )
+                positions = offsets + factor.block_components
                 packed = component_tensor(value, (dof,))
-                value = indexed(_take_entries(packed, positions), (dof, *axes))
+                value = indexed(take_entries(packed, positions), (dof, *axes))
                 terms.append((basis[dof], dof))
             else:
                 terms.append((indexed(basis, (dof, *axes)), dof))
-        elif isinstance(factor, nodes.EuclideanSpace) and len(axes) == 1:
+        elif len(axes) == 1:
             axes = (dof,)
         else:
-            positions = component_indices(
-                factor.value_shape, isinstance(factor, nodes.SymmetricSpace)
-            )
+            positions = component_indices(factor)
             packed = component_tensor(value, (dof,))
-            value = indexed(_take_entries(packed, positions), axes)
+            value = indexed(take_entries(packed, positions), axes)
         components.extend(axes)
 
     for entry, dof in reversed(terms):

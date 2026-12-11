@@ -5,11 +5,13 @@
 # SPDX-License-Identifier:    MIT
 """Coefficient axes and component numbering shared by reference and point evaluation."""
 
+from functools import lru_cache
 from math import prod
 
 import numpy as np
 
-from uflx.nodes import EuclideanSpace, SymmetricSpace, TensorProductSpace, unconjugated_space
+from uflx.nodes import TensorProductSpace, ValueSpace, Zero, unconjugated_space
+from uflx.tensors import tensor
 
 
 def factor_leaves(space):
@@ -25,7 +27,7 @@ def coefficient_shape(factors, reference_space):
     """One local DOF axis per leaf, or None when a factor has no known basis."""
     sizes = []
     for factor in factors:
-        if isinstance(factor, EuclideanSpace | SymmetricSpace):
+        if isinstance(factor, ValueSpace):
             sizes.append(factor.dimension)
         else:
             ref = reference_space(factor)
@@ -41,10 +43,28 @@ def check_coefficient_shape(actual, shape):
         raise ValueError(f"expected coefficient shape {shape} or {flat}, got {actual}")
 
 
-def component_indices(shape, symmetric):
-    """Packed coefficient position of each entry in a fixed-shape value."""
-    if symmetric:
-        row, col = np.indices(shape)
-        i, j = np.maximum(row, col), np.minimum(row, col)
-        return i * (i + 1) // 2 + j
-    return np.arange(prod(shape)).reshape(shape)
+@lru_cache
+def component_indices(space: ValueSpace) -> np.ndarray:
+    """Coefficient indices arranged in the shape of the value."""
+    indices = (space.component_index(entry) for entry in np.ndindex(space.value_shape))
+    positions = np.fromiter(indices, dtype=np.intp).reshape(space.value_shape)
+    positions.setflags(write=False)
+    return positions
+
+
+def take_entries(vector, positions):
+    """Build a shaped view of a symbolic vector using fixed integer selectors."""
+    if positions.ndim == 0:
+        return vector[int(positions)]
+    if not positions.size:
+        return Zero(
+            positions.shape, vector.free_indices, vector.argument_spaces, vector.scalar_type
+        )
+    return tensor(tuple(take_entries(vector, part) for part in positions))
+
+
+def unpack_components(space: ValueSpace, values):
+    """Expand the final independent-component axis of a numerical array."""
+    if space.coefficient_shape == space.value_shape:
+        return values.reshape((*values.shape[:-1], *space.value_shape))
+    return values.take(component_indices(space), axis=-1)

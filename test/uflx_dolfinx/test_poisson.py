@@ -103,7 +103,7 @@ def test_space_from_native_elements(monkeypatch):
     assert vector.reference_space.num_dofs == 6
     assert edge.reference_space.num_dofs == 3
     assert symmetric.value_shape == (2, 2)
-    assert symmetric.reference_space.block_components == (0, 1, 1, 2)
+    np.testing.assert_array_equal(symmetric.reference_space.block_components, [[0, 1], [1, 2]])
     assert symmetric.reference_space.num_dofs == 9
 
 

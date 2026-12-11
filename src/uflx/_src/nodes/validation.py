@@ -103,7 +103,7 @@ def admissible(
     *,
     pointwise_parameters: bool = False,
 ) -> None:
-    from . import EuclideanSpace, ScalarType, SymmetricSpace
+    from . import ScalarType, ValueSpace
 
     for space, member in argument_pairs(V, value):
         if member.value_shape != space.value_shape:
@@ -113,6 +113,6 @@ def admissible(
         if member.scalar_type not in (ScalarType.real, space.scalar_type):
             raise ValueError("argument scalar type does not match")
         if member.domain not in (None, space.domain) and not (
-            pointwise_parameters and isinstance(space, EuclideanSpace | SymmetricSpace)
+            pointwise_parameters and isinstance(space, ValueSpace)
         ):
             raise ValueError("argument domain does not match")

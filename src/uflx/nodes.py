@@ -64,6 +64,7 @@ from ._src.nodes import (
     Tensor,
     TensorProductSpace,
     TransformationLaw,
+    ValueSpace,
     Zero,
 )
 from ._src.nodes.spaces import unconjugated_space
@@ -130,6 +131,7 @@ __all__ = [
     "Tensor",
     "TensorProductSpace",
     "TransformationLaw",
+    "ValueSpace",
     "Zero",
     "unconjugated_space",
 ]

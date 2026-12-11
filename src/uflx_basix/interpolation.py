@@ -16,6 +16,7 @@ from uflx.typing import MappedFunctionSpace
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import evaluate_at_points
 
+from ._layout import take_entries
 from .basis import BasixBasis
 from .spaces import BasixSpace, as_basix_space
 
@@ -96,27 +97,25 @@ def interpolate(f: AbstractExpression, V: MappedFunctionSpace) -> AbstractExpres
     return push_forward(Interpolate(f, V), V.domain, V.law)
 
 
-def _mirror_lower_triangle(f: AbstractExpression, n: int) -> AbstractExpression:
-    rows = []
-    for i in range(n):
-        row = tuple(f[max(i, j), min(i, j)] for j in range(n))
-        rows.append(tensor(row))
-    return tensor(tuple(rows))
-
-
 def _interpolate_cell(f, V: BasixSpace, cell: CellMap):
+    block = V.block_space
+    if block.coefficient_shape == block.value_shape:
+        return _interpolate_components(f, V, cell)
+
+    values = tensor(tuple(f[entry] for entry in block.independent_components()))
+    interpolated = _interpolate_components(values, V, cell)
+    return take_entries(interpolated, V.block_components)
+
+
+def _interpolate_components(f, V: BasixSpace, cell: CellMap):
     basis = BasixBasis(V, 0)
     E = basis.element
-
-    if V.symmetry:
-        f = _mirror_lower_triangle(f, V.block_shape[0])
-
     a = index(("interpolate", f, basis, "dof"))
 
     def axes(role, shape):
         return tuple(index(("interpolate", f, basis, role, k)) for k in range(len(shape)))
 
-    blocks = axes("block", V.block_shape)
+    blocks = axes("block", V.block_space.coefficient_shape)
     physical = axes("physical", E.value_shape)
     reference = axes("reference", E.value_shape)
 

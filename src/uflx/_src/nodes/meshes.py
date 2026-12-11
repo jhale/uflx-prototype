@@ -226,6 +226,13 @@ class MappedSpace(AbstractFunctionSpace):
     mesh: Mesh
     law: TransformationLaw
 
+    @override
+    def tensor_product_with(self, right: AbstractFunctionSpace) -> MappedSpace | None:
+        reference = self.reference_space.tensor_product_with(right)
+        if reference is None:
+            return None
+        return MappedSpace(reference, self.mesh, self.law)
+
     @property
     def domain(self) -> Mesh:
         return self.mesh

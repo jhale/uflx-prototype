@@ -30,6 +30,7 @@ from ..context import BoundExpression, lookup
 from . import as_basix_space, basix, is_basix_basis
 
 if basix is not None:
+    from uflx_basix._layout import unpack_components
     from uflx_basix.basis import derivative_rows
     from uflx_basix.spaces import _dof_offsets
 
@@ -49,8 +50,12 @@ def has_vector_basis(bindings):
     )
 
 
+def _block_selector(space, component):
+    return jnp.asarray(space.block_components) == component
+
+
 def _blocked_basis(space, column, component):
-    selector = (jnp.asarray(space.block_components) == component).reshape(space.value_shape)
+    selector = _block_selector(space, component)
     scalar_dtype = complex if space.scalar_type == "complex" else float
 
     def read(site, slots, _transform=None):
@@ -58,9 +63,7 @@ def _blocked_basis(space, column, component):
         rows = _basis_rows(data, space.domain, site, 0)
         return (rows[0, column, 0] * selector).astype(scalar_dtype)
 
-    one_hot = len(space.block_shape) == 1 and space.block_components == tuple(
-        range(space.block_size)
-    )
+    one_hot = len(space.block_shape) == 1
     return _BlockedBasis(
         space,
         read,
@@ -81,7 +84,7 @@ def _basis_field(space, dof, whole_axis):
 
         if space.block_shape:
             column, component = space._split_local_dof(local)
-            value = basis[column, 0] * (jnp.asarray(space.block_components) == component)
+            value = basis[column, 0] * _block_selector(space, component)
         else:
             value = basis[local]
 
@@ -237,9 +240,7 @@ def field_value(space, coefficients, site, read):
     basis = _basis_rows(space.element_data[slot], space.domain, site, 0)[0]
     if space.block_shape:
         packed = basis[:, 0] @ local.reshape(-1, space.block_size)
-        if space.symmetry:
-            packed = packed[np.asarray(space.block_components)]
-        return packed.reshape(space.block_shape)
+        return unpack_components(space.block_space, packed)
     return (local @ basis).reshape(space.value_shape)
 
 
@@ -248,7 +249,7 @@ def _cell_coefficients(space, slot, coefficients):
     dofs = space.cell_dofs[slot]
     if space.block_shape:
         flat_shape = (space.num_dofs,)
-        components = (space.block_size,) if space.symmetry else space.block_shape
+        components = space.block_space.coefficient_shape
         nodal_shape = (space.num_dofs // space.block_size, *components)
         if values.shape not in (flat_shape, nodal_shape):
             raise ValueError(

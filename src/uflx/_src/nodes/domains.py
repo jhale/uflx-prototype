@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
+from itertools import product
 from math import prod
 from typing import TYPE_CHECKING, TypeAlias, TypeVar, final
 
@@ -146,6 +148,26 @@ class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
     @property
     def dimension(self) -> int:
         return prod(self.value_shape)
+
+    @property
+    def coefficient_shape(self) -> tuple[int, ...]:
+        return self.value_shape
+
+    def independent_components(self) -> Iterator[tuple[int, ...]]:
+        """Value entries in coefficient order."""
+        return product(*(range(n) for n in self.value_shape))
+
+    def component_index(self, component: tuple[int, ...]) -> int:
+        """Return the row-major coefficient index of a tensor entry."""
+        index = 0
+        for i, size in zip(component, self.value_shape, strict=True):
+            if not 0 <= i < size:
+                raise IndexError("component outside the value shape")
+            index = index * size + i
+        return index
+
+    def with_scalar_type(self, scalar_type: NumericalScalarType) -> EuclideanSpace:
+        return EuclideanSpace(self.value_shape, scalar_type)
 
     @override
     def _validate(self) -> None:
