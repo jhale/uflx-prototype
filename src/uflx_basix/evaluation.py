@@ -288,11 +288,17 @@ def evaluate_reference_field(
 
     Supply a tuple of point arrays, one per spatial factor in declaration order.
     Each array has shape (number of points, reference dimension) and may be a
-    literal or symbolic input. Coefficients have one local DOF axis per leaf
-    factor, including value-space factors, or a single flat axis in row-major
-    order. The result has one axis per point set followed by the reference
-    value axes. Mapped spaces supply their reference
-    basis. Select a cell explicitly for a topology with multiple cell slots.
+    literal or symbolic input. The result has one axis per point set followed
+    by the reference value axes. Mapped spaces supply their reference basis.
+    Select a cell explicitly for a topology with multiple cell slots.
+
+    Coefficients have one axis per leaf factor, with the last factor varying
+    fastest. A blocked Basix element is one leaf with interleaved components.
+    For scalar interval spaces ``U = P2``, ``V = P3`` and ``E = euclidean_space((2,))``,
+    ``tensor_product(U, V, E)`` takes coefficients shaped ``(3, 4, 2)``.
+    In ``tensor_product(U, tensor_product(V, E))`` the inner space is a blocked
+    element, so the shape is ``(3, 8)``. Both accept a flat array of length 24,
+    with entry ``(i * 4 + j) * 2 + k`` giving component ``k`` for DOFs ``i, j``.
 
     Each spatial factor contributes a separate sum. Value factors select components.
     basis_table_requests(result) identifies the per-factor native tabulations.

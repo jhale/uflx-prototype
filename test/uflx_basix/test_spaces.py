@@ -195,3 +195,26 @@ def test_reference_field_contracts_one_spatial_factor_per_stage():
         evaluate_reference_field(space, np.ones((5,)), points)
     with pytest.raises(ValueError, match="expected 2 factor point sets"):
         evaluate_reference_field(space, np.ones((2, 2)), points[:1])
+
+
+def test_reference_field_coefficient_axes_for_explicit_and_blocked_value_factors():
+    interval = basix.CellType.interval
+    U, V = (
+        function_space(
+            cell(interval, label=label),
+            basix.create_element(
+                basix.ElementFamily.P, interval, degree, basix.LagrangeVariant.equispaced
+            ),
+        )
+        for label, degree in (("x", 2), ("y", 3))
+    )
+    E = euclidean_space((2,))
+    points = (np.array([[0.3]]), np.array([[0.2], [0.7]]))
+    flat = np.arange(24, dtype=float)
+    for space, shape in (
+        (tensor_product(U, V, E), (3, 4, 2)),
+        (tensor_product(U, tensor_product(V, E)), (3, 8)),
+    ):
+        shaped = evaluate_reference_field(space, flat.reshape(shape), points)
+        assert shaped.value_shape == (1, 2, 2)
+        assert evaluate_reference_field(space, flat, points) is shaped
