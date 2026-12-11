@@ -37,6 +37,7 @@ from ._src.typing.nodes import (
     SupportsPullback,
     SupportsPullbackWithOperands,
     SupportsReverseDerivative,
+    SupportsSpatialPartial,
     Transform,
 )
 
@@ -63,6 +64,7 @@ __all__ = [
     "SupportsPullback",
     "SupportsPullbackWithOperands",
     "SupportsReverseDerivative",
+    "SupportsSpatialPartial",
     "Transform",
     "Variance",
     "dtype_kind",

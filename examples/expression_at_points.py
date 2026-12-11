@@ -12,11 +12,15 @@ import basix
 import jax
 import numpy as np
 
+from uflx.calculus import coordinate, gradient
 from uflx.forms import function
+from uflx.geometry import domain_map, euclidean_space
+from uflx.passes import apply_gradients
 from uflx.tensors import index
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell, create_topology
 from uflx_basix.spaces import function_space
-from uflx_extensions.quadrature import evaluate_at_points
+from uflx_extensions.literals import table
+from uflx_extensions.quadrature import evaluate_at_points, weighted_sum
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 from uflx_jax_compiler.interpreter import trace
 
@@ -46,3 +50,17 @@ points = runtime_array("points", (runtime_extent("n"), K.dimension), dtype=np.fl
 runtime_values = evaluate_at_points(u * u, points, q)
 sample_runtime = jax.jit(trace(runtime_values, u, points))
 print(sample_runtime(dofs, np.array([[0.0], [0.5], [1.0]])))  # [4, 9, 16]
+
+# %% [markdown]
+# ## Sample only x on a product of two intervals
+
+# %%
+Ix = cell(basix.CellType.interval, label="x")
+Iy = cell(basix.CellType.interval, label="y")
+xy = coordinate((Ix, Iy))
+rows = table([[0.25], [0.75]])
+xq = domain_map(euclidean_space((0,)), rows[q], Ix)
+samples = evaluate_at_points(xy[0] * xy[1], xq)
+moment = weighted_sum(samples, [0.5, 0.5], q)  # y / 2
+dy = apply_gradients(gradient(moment, Iy))
+print(trace(dy, Iy)([0.3]))  # [0.5]

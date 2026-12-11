@@ -10,9 +10,11 @@ import pytest
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, integral
 from uflx.forms import form
+from uflx.geometry import domain_map, euclidean_space
 from uflx.nodes import EuclideanSpace
 from uflx.tensors import index
 from uflx_basix.cells import cell
+from uflx_extensions.literals import table
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
 
 
@@ -44,3 +46,16 @@ def test_weights_must_match_the_sample_index():
         weighted_sum(samples, [1.0], index("another point index"))
     with pytest.raises(ValueError, match="real arrays"):
         weighted_sum(samples, [1j], q)
+
+
+def test_point_map_selects_the_cell_and_carries_its_row_index():
+    K = cell(basix.CellType.interval)
+    q = index("q")
+    rows = table([[0.2], [0.8]])
+    mapping = domain_map(euclidean_space((0,)), rows[q], K)
+    x = coordinate(K)
+    assert evaluate_at_points(x, mapping) is evaluate_at_points(x, rows, q)
+    with pytest.raises(ValueError, match="point map"):
+        evaluate_at_points(x, domain_map(K, x, K))
+    with pytest.raises(ValueError, match="already free"):
+        apply_quadrature(integral(x[0] * rows[q, 0], K), mapping, [0.5, 0.5])

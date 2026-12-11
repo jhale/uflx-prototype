@@ -11,9 +11,9 @@ import pytest
 from uflx._src.algorithms.traversal import preorder
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, symmetric, tensor_product
-from uflx.geometry import create_mesh, euclidean_space
+from uflx.geometry import create_mesh, domain_map, euclidean_space
 from uflx.nodes import Integral
-from uflx.passes import lower
+from uflx.passes import apply_gradients, lower
 from uflx.tensors import component_tensor, index
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.evaluation import evaluate_reference_field
@@ -287,16 +287,43 @@ def test_sample_one_factor_at_runtime_points_leaves_other_coordinates_free():
     X = coordinate((T, I))
     q = index("q")
     z = runtime_array("z", (2, 1), dtype=np.float64)
-    points = np.array([[0.1], [0.8]])
+    coordinates = np.array([[0.1], [0.8]])
     x = np.array([0.3, 0.6])
-    values = np.array([[*x, p] for (p,) in points])
-    sampled = evaluate_at_points(X, z, q, domain=I)
+    values = np.array([[*x, p] for (p,) in coordinates])
+    sampled = evaluate_at_points(X, domain_map(euclidean_space((0,)), z[q], I))
     assert sampled.domain == T
     assert sampled.free_indices == ((q, 2),)
-    np.testing.assert_allclose(trace(sampled, T, z)(x, points), values)
+    np.testing.assert_allclose(trace(sampled, T, z)(x, coordinates), values)
     weights = np.array([0.25, 0.75])
     for result in (weighted_sum(sampled, weights, q), apply_quadrature(integral(X, I), z, weights)):
-        np.testing.assert_allclose(trace(result, T, z)(x, points), weights @ values)
+        np.testing.assert_allclose(trace(result, T, z)(x, coordinates), weights @ values)
+
+
+@pytest.mark.parametrize("sample_x", [True, False])
+def test_gradient_after_sampling_a_labelled_factor(sample_x):
+    Ix = cell(basix.CellType.interval, label="x")
+    Iy = cell(basix.CellType.interval, label="y")
+    sampled, remaining = (Ix, Iy) if sample_x else (Iy, Ix)
+    p1 = basix.create_element(basix.ElementFamily.P, Ix.cell_type, 1)
+    u = function(tensor_product(function_space(Ix, p1), function_space(Iy, p1)), "u")
+    # u(x, y) = x + 3y + 2xy in product DOF order.
+    dofs = [0.0, 3.0, 1.0, 6.0]
+    rows = runtime_array("rows", (2, 1), dtype=np.float64)
+    q = index("q")
+    xq = domain_map(euclidean_space((0,)), rows[q], sampled)
+    coordinates = np.array([[0.25], [0.5]])
+    values = evaluate_at_points(u, xq)
+    slope = apply_gradients(gradient(values, remaining))
+    expected = (3 if sample_x else 1) + 2 * coordinates
+    np.testing.assert_allclose(trace(slope, remaining, rows, u)([0.4], coordinates, dofs), expected)
+    weights = [0.25, 0.75]
+    moment = apply_quadrature(integral(u, sampled), xq, weights)
+    tangent = apply_gradients(gradient(moment, remaining))
+    np.testing.assert_allclose(
+        trace(tangent, remaining, rows, u)([0.4], coordinates, dofs), weights @ expected
+    )
+    with pytest.raises(ValueError, match="point map target"):
+        apply_quadrature(integral(u, remaining), xq, weights)
 
 
 def test_complex_scalar_extension_of_value_factors():

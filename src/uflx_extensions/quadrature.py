@@ -23,7 +23,14 @@ from uflx.nodes import (
     Integral,
 )
 from uflx.tensors import component_tensor, index_sum, indexed
-from uflx.typing import ArgumentSpaces, ExpressionScalarType, Extent, FieldDomain, IndexEntry
+from uflx.typing import (
+    ArgumentSpaces,
+    ExpressionScalarType,
+    Extent,
+    FieldDomain,
+    IndexEntry,
+    Transform,
+)
 
 from .literals import as_real_array
 
@@ -43,6 +50,13 @@ def _point_map(
     return domain_map(euclidean_space((0,)), points[q], cell)
 
 
+def _check_point_map(mapping: nodes.DomainMap) -> None:
+    if mapping.parameter_domain != euclidean_space((0,)) or not isinstance(
+        mapping.ambient_domain, AbstractReferenceCell
+    ):
+        raise ValueError("expected a point map into a reference cell")
+
+
 @final
 class FactorSample(AbstractExpression):
     """Sample one reference-cell factor, leaving the complementary coordinates free."""
@@ -57,6 +71,13 @@ class FactorSample(AbstractExpression):
     @cached_property
     def integral(self) -> Integral:
         return Integral(self.expression, self.map.ambient_domain)
+
+    def spatial_partial(self, partial: Transform) -> AbstractExpression:
+        # Sampling and integration bind the same factor. Reuse its coordinate projection.
+        value = partial(self.integral)
+        if isinstance(value, Integral):
+            return FactorSample(value.expression, self.map)
+        return value  # The remaining coordinate space has dimension zero.
 
     @property
     def domain(self) -> FieldDomain | None:
@@ -84,11 +105,14 @@ class FactorSample(AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        if self.map.parameter_domain != euclidean_space((0,)) or not isinstance(
-            self.map.ambient_domain, AbstractReferenceCell
-        ):
-            raise ValueError("expected a point map into a reference cell")
+        _check_point_map(self.map)
         _ = self.domain, self.free_indices
+
+
+@overload
+def evaluate_at_points(
+    expression: AbstractExpression, points: nodes.DomainMap
+) -> AbstractExpression: ...
 
 
 @overload
@@ -97,30 +121,25 @@ def evaluate_at_points(
 ) -> Integral: ...
 
 
-@overload
 def evaluate_at_points(
     expression: AbstractExpression,
-    points: AbstractExpression | ArrayLike,
-    q: Index,
-    *,
-    domain: FieldDomain,
-) -> AbstractExpression: ...
-
-
-def evaluate_at_points(
-    expression: AbstractExpression,
-    points: AbstractExpression | ArrayLike,
-    q: Index,
-    *,
-    domain: FieldDomain | None = None,
+    points: nodes.DomainMap | AbstractExpression | ArrayLike,
+    q: Index | None = None,
 ) -> AbstractExpression:
-    """Sample a reference field at points[q], leaving q free.
+    """Sample with a map from the one-point domain into a reference cell.
 
-    Supply domain to sample one reference-cell factor of a product field.
-    The result then lives on the remaining factors.
+    The target selects the sampled factor of a product. For a field on one
+    reference cell, a coordinate array and row index construct the same map.
     """
-    cell = expression.domain if domain is None else domain
-    mapping = _point_map(cell, points, q)
+    if isinstance(points, nodes.DomainMap):
+        if q is not None:
+            raise TypeError("a point map already carries its indices")
+        mapping = points
+        _check_point_map(mapping)
+    else:
+        if q is None:
+            raise TypeError("an array of points requires a row index")
+        mapping = _point_map(expression.domain, points, q)
     if isinstance(expression.domain, tuple):
         return FactorSample(expression, mapping)
     return Integral(pull_back(expression, mapping), euclidean_space((0,)))
@@ -157,14 +176,25 @@ def weighted_sum(
 
 def apply_quadrature(
     integral: Integral,
-    points: AbstractExpression | ArrayLike,
+    points: nodes.DomainMap | AbstractExpression | ArrayLike,
     weights: AbstractExpression | ArrayLike,
 ) -> AbstractExpression:
     """Evaluate one reference-cell integral by sampling its integrand and summing with weights."""
     if not isinstance(integral, Integral):
         raise TypeError("expected a single Integral")
-    q = derived_index("uflx_basix.quadrature", integral)
-    samples = evaluate_at_points(integral.expression, points, q, domain=integral.integration_domain)
+    if isinstance(points, nodes.DomainMap):
+        if points.ambient_domain != integral.integration_domain:
+            raise ValueError("point map target does not match the integration domain")
+        if len(points.free_indices) != 1:
+            raise ValueError("a quadrature point map requires one free row index")
+        q, _ = points.free_indices[0]
+        if q in dict(integral.free_indices):
+            raise ValueError("the quadrature row index is already free in the integrand")
+        mapping = points
+    else:
+        q = derived_index("uflx_basix.quadrature", integral)
+        mapping = _point_map(integral.integration_domain, points, q)
+    samples = evaluate_at_points(integral.expression, mapping)
     return weighted_sum(samples, weights, q)
 
 
