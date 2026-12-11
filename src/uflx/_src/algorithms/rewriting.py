@@ -16,6 +16,7 @@ from ..typing.nodes import ArgumentSpaces
 from .traversal import value_rewriter
 
 if TYPE_CHECKING:
+    from ..nodes.domains import FieldDomain
     from ..nodes.indices import AbstractExtent, Index
     from ..nodes.spaces import AbstractFunctionSpace
 
@@ -44,15 +45,25 @@ def complete_indices(
     Promote real replacements into the original complex arithmetic before
     restoring indices. Call before rebuilding a parent that binds an index.
     """
+    return complete_rewrite(original, replacement, original.domain, original.free_indices)
+
+
+def complete_rewrite(
+    original: AbstractExpression,
+    replacement: AbstractExpression,
+    domain: FieldDomain | None,
+    indices: tuple[tuple[Index, int | AbstractExtent], ...],
+) -> AbstractExpression:
+    """Check a local rewrite with its expected result domain and index family."""
     if (
         original.value_shape != replacement.value_shape
         or original.argument_spaces != replacement.argument_spaces
     ):
         raise ValueError("index completion requires matching shapes and argument spaces")
-    if replacement.domain not in (None, original.domain):
+    if replacement.domain not in (None, domain):
         raise ValueError("a replacement changes domain")
 
-    return complete_family(original.free_indices, promote(original, replacement))
+    return complete_family(indices, promote(original, replacement))
 
 
 def complete_family(

@@ -48,6 +48,16 @@ class Response(AbstractOperation):
     output_type = staticmethod(vector_type)
 
 
+def test_reverse_action_checks_pointwise_dependence_before_propagating_a_seed():
+    q = function(euclidean_space(), "q")
+    line = euclidean_space((1,))
+    x = coordinate(line)[0]
+    with pytest.raises(ValueError, match="pointwise"):
+        vjp(integral(external_operator(Response(), (q,)), line), q, x, num(1))
+    local = vjp(q * q, q, x, num(1))
+    assert trace(local, line)([0.3], 2.0) == pytest.approx(1.2)
+
+
 def test_external_adjoint_assembles_transpose_without_a_tangent_rule():
     T = create_topology(basix.CellType.interval)
     (K,) = T.cell_types

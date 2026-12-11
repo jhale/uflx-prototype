@@ -10,14 +10,17 @@ import numpy as np
 import pytest
 
 from uflx._src.algorithms.substitution import substitute
+from uflx._src.algorithms.traversal import preorder
 from uflx.arithmetic import conjugate, num
-from uflx.calculus import coordinate, directional_derivative, gradient
+from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import apply, form, function, partial
 from uflx.geometry import euclidean_space, pull_back
-from uflx.nodes import ScalarType
+from uflx.nodes import Integral, ScalarType
 from uflx.passes import apply_derivatives, expand_applications
 from uflx.passes import lower as lower_form
 from uflx.tensors import determinant, identity, tensor
+from uflx_basix.cells import cell
+from uflx_basix.spaces import function_space
 from uflx_extensions.complex_differentiation import complex_derivative_parts
 from uflx_jax_compiler.interpreter import trace
 
@@ -47,6 +50,43 @@ def test_material_derivative_at_a_deformation_gradient_on_a_mesh():
         # A = [[1 + 2x, 0], [y, 1 + x]]. Contract its cofactor with H.
         expected = (1 + x0) * y0 - 2 * y0 + (1 + 2 * x0) * x0
         assert evaluate([x0, y0], vertices) == pytest.approx(expected)
+
+
+def test_pointwise_derivative_through_explicit_forms_and_shadowed_slots():
+    line = euclidean_space((1,))
+    x = coordinate(line)[0]
+    q = function(euclidean_space(), "q")
+    r = function(q.space, "r")
+    local = form(q * q * r, (r,))
+    # r is bound inside local and free in the argument passed to it.
+    body = apply(local, (r,))
+    d = directional_derivative(body, (q, r), (x, x * x), (num(1), num(2)))
+    free_slot = directional_derivative(local, (q, r), (x, x * x), (num(1), num(2)))
+    for z in (0.25, 0.75):
+        assert trace(apply_derivatives(d), line)([z]) == pytest.approx(2 * z**3 + 2 * z**2)
+        filled = apply(apply_derivatives(free_slot), (num(3),))
+        assert trace(lower_form(filled), line)([z]) == pytest.approx(6 * z)
+
+
+def test_mixed_derivative_of_a_local_parameter_times_a_functional():
+    interval = basix.CellType.interval
+    P = cell(interval, label="evaluation")
+    Q = cell(interval, label="integration")
+    x = coordinate(P)[0]
+    y = coordinate(Q)[0]
+    q = function(euclidean_space(), "q")
+    p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
+    b = function(function_space(Q, p1), "b")
+    d = directional_derivative(q * integral(b * b, Q), (q, b), (x, y), (num(1), y * y))
+    out = lower_form(d)
+    assert d.domain is out.domain is P
+    rules = {
+        n: basix.make_quadrature(interval, 4) for n in preorder(out) if isinstance(n, Integral)
+    }
+    evaluate = trace(out, P, *rules)
+    # Integral of y² plus 2x times the integral of y³ on the unit interval.
+    for z in (0.2, 0.6):
+        assert evaluate([z], *rules.values()) == pytest.approx(1 / 3 + z / 2)
 
 
 @pytest.mark.parametrize("body", [conjugate, lambda u: u * conjugate(u)])

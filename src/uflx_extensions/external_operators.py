@@ -422,7 +422,9 @@ def _pullback(
                 terms.append(reverse(value, weight))
         return reduce(add, terms)
 
-    return reverse(prepare_derivative_body(expression, variable), seed)
+    derivative = directional_derivative(expression, variable, point, direction)
+    parameters = frozenset(v for v, _ in derivative.field_arguments)
+    return reverse(prepare_derivative_body(expression, variable, field_parameters=parameters), seed)
 
 
 def vjp(

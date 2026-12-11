@@ -11,11 +11,12 @@ from typing import TYPE_CHECKING
 
 from ..algorithms.derivative_geometry import prepare_derivative_body
 from ..algorithms.occurrence import occurs_in_values
-from ..algorithms.rewriting import complete_indices, promote, rewrite, zero_like
+from ..algorithms.rewriting import complete_rewrite, promote, rewrite, zero_like
 from ..algorithms.substitution import substitute_values
 from ..algorithms.traversal import everywhere, resolve_requests
 from ..nodes import DirectionalDerivative
 from ..nodes.arguments import argument_leaves
+from ..nodes.static import free_indices
 from ..rules.differentiation import derivative_of_node
 from .applications import expand_applications
 
@@ -34,7 +35,7 @@ def apply_derivatives(f: AbstractExpression) -> AbstractExpression:
     def rule(node: AbstractExpression) -> AbstractExpression:
         match node:
             case DirectionalDerivative(g, x, a, h):
-                return differentiate(prepare_derivative_body(g, x), x, a, h)
+                return differentiate(g, x, a, h)
             case _:
                 return node
 
@@ -59,6 +60,9 @@ def expand_directional_derivative(
     h: Argument[AbstractExpression],
 ) -> AbstractExpression:
     # Evaluate undifferentiated operands at the point; inserted directions stay unchanged.
+    derivative = DirectionalDerivative(f, x, a, h)
+    field_parameters = frozenset(v for v, _ in derivative.field_arguments)
+    f = prepare_derivative_body(f, x, field_parameters=field_parameters)
     xs, points, directions = argument_leaves(x), argument_leaves(a), argument_leaves(h)
     points = tuple(promote(v, p) for v, p in zip(xs, points, strict=True))
     directions = tuple(promote(v, w) for v, w in zip(xs, directions, strict=True))
@@ -76,13 +80,17 @@ def expand_directional_derivative(
     def differentiate(
         d: Callable[[AbstractExpression], AbstractExpression], e: AbstractExpression
     ) -> AbstractExpression:
-        expected = DirectionalDerivative(e, x, a, h)
         if not depends_on_variable(e):  # L10, SH15, D15.
-            return zero_like(expected, expected.argument_spaces)
+            return zero_like(e, e.argument_spaces, *points, *directions)
         for variable, direction in zip(xs, directions, strict=True):
             if e == variable:  # D11.
-                return complete_indices(expected, direction)
-        out = derivative_of_node(e, d, depends_on_variable, avoid, at)
-        return complete_indices(expected, out)
+                out = direction
+                break
+        else:
+            out = derivative_of_node(e, d, depends_on_variable, avoid, at)
+        # A subexpression inside an independent integral keeps its own spatial domain.
+        lifted = any(occurs_in_values(v, e) for v in field_parameters)
+        domain = derivative.domain if lifted else e.domain
+        return complete_rewrite(e, out, domain, free_indices(e, *points, *directions))
 
     return resolve_requests(differentiate)(f)

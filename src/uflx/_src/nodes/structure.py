@@ -79,7 +79,11 @@ def dtype_operands(e: AbstractExpression) -> tuple[AbstractExpression, ...]:
 @cached
 def common_operand_domain(e: AbstractExpression) -> FieldDomain | None:
     """Return the shared domain of the value operands that have one."""
-    domains = {operand.domain for operand in expression_operands(e)}
+    return common_domain(*value_operands(e))
+
+
+def common_domain(*expressions: AbstractExpression) -> FieldDomain | None:
+    domains = {operand.domain for operand in expressions}
     domains.discard(None)
     if len(domains) > 1:
         raise ValueError("operand domains differ")

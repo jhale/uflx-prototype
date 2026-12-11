@@ -80,10 +80,10 @@ class DirectionalDerivative(BindingExpression["Function"]):
 
     @property
     @cached
-    def _field_parameters(self) -> frozenset[Function]:
-        """Domain-independent variables evaluated or varied at spatial fields."""
-        return frozenset(
-            variable
+    def field_arguments(self) -> tuple[tuple[Function, AbstractExpression], ...]:
+        """Spatial points and directions supplied to domain-independent variables."""
+        return tuple(
+            (variable, value)
             for values in (self.point, self.direction)
             for variable, value in argument_pairs(self.variable, values)
             if variable.domain is None and value.domain is not None
@@ -92,16 +92,14 @@ class DirectionalDerivative(BindingExpression["Function"]):
     @property
     @cached
     def domain(self) -> FieldDomain | None:
-        from .structure import common_operand_domain
+        from .structure import common_domain
 
-        if len(self._field_parameters) > 0:
-            return common_operand_domain(self)
-        return self.expression.domain
+        return common_domain(self.expression, *(value for _, value in self.field_arguments))
 
     @override
     def _validate(self) -> None:
         from ..algorithms.occurrence import occurs
-        from .validation import admissible, require_pointwise_dependence
+        from .validation import admissible
 
         xs = argument_leaves(self.variable)
         if len(set(xs)) != len(xs):
@@ -112,8 +110,6 @@ class DirectionalDerivative(BindingExpression["Function"]):
         admissible(spaces, self.point, pointwise_parameters=True)
         admissible(spaces, self.direction, pointwise_parameters=True)
         _ = self.domain
-        if len(self._field_parameters) > 0:
-            require_pointwise_dependence(self.expression, self._field_parameters)
 
 
 @final

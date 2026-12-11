@@ -9,12 +9,12 @@ import pytest
 
 from uflx._src.nodes import ConjugateSpace
 from uflx.arithmetic import conjugate, num
-from uflx.calculus import coordinate, directional_derivative, integral
+from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import apply, dual_space, form, function, symmetric
 from uflx.geometry import euclidean_space
-from uflx.nodes import EuclideanSpace
-from uflx.passes import apply_derivatives
-from uflx.tensors import determinant, identity, index, tensor
+from uflx.nodes import AbstractExtent, EuclideanSpace, Function
+from uflx.passes import apply_derivatives, lower
+from uflx.tensors import broadcast_to, determinant, identity, index, tensor
 
 from .spaces import space
 
@@ -97,14 +97,36 @@ def test_pointwise_parameter_domains_and_nested_derivatives():
     assert second.domain is apply_derivatives(second).domain is line
     with pytest.raises(ValueError, match="domains differ"):
         directional_derivative(W, F, t * I, coordinate(euclidean_space((2,)))[0] * I)
-    with pytest.raises(ValueError, match="pointwise"):
-        directional_derivative(integral(q * q, line), q, t, num(1))
     r = function(q.space, "r")
     nonlocal_law = directional_derivative(integral(r * r, line), r, q, num(1))
-    with pytest.raises(ValueError, match="pointwise"):
-        directional_derivative(nonlocal_law, q, t, num(1))
+    for law in (integral(q * q, line), gradient(q, line), nonlocal_law):
+        d = directional_derivative(law, q, t, num(1))
+        assert d.domain is line
+        for expand in (apply_derivatives, lower):
+            with pytest.raises(ValueError, match="pointwise"):
+                expand(d)
     with pytest.raises(ValueError, match="domain"):
         apply(form(q, (q,)), (t,))
+
+
+def test_pointwise_law_rejects_parameter_dependent_dimensions_and_nonlocal_applications():
+    class ParameterExtent(AbstractExtent):
+        identifier = "test.ParameterExtent"
+        value_fields = index_fields = labels = binding_fields = scope = ()
+        size: Function
+
+    q = function(euclidean_space(), "q")
+    r = function(q.space, "r")
+    line = euclidean_space((1,))
+    t = coordinate(line)[0]
+    varying_shape = directional_derivative(broadcast_to(q, (ParameterExtent(q),)), q, t, num(1))
+    nonlocal_application = directional_derivative(
+        apply(form(integral(r, line), (r,)), (q,)), q, t, num(1)
+    )
+    with pytest.raises(ValueError, match="shape or index"):
+        apply_derivatives(varying_shape)
+    with pytest.raises(ValueError, match="pointwise"):
+        apply_derivatives(nonlocal_application)
 
 
 def test_map_valued_variable_is_bindable(variables):
