@@ -197,7 +197,7 @@ class _SymmetricBasixSpace(BasixSpace):
 
 @overload
 def function_space(
-    domain: AbstractTopology,
+    domain: BasixCell | AbstractTopology,
     *elements: FiniteElement,
     scalar_type: NumericalScalarType = ScalarType.real,
 ) -> BasixSpace: ...
@@ -212,13 +212,13 @@ def function_space(
 
 
 def function_space(
-    domain: AbstractTopology | Mesh,
+    domain: BasixCell | AbstractTopology | Mesh,
     *elements: FiniteElement,
     scalar_type: NumericalScalarType = ScalarType.real,
 ) -> BasixSpace | MappedSpace:
-    """Declare a space on a topology or a physical mesh.
+    """Declare a space on a reference cell, topology or physical mesh.
 
-    Supply exactly one element per topology slot, in slot order.
+    Supply one element for a reference cell, or one per topology slot in slot order.
     Each element supplies its native value shape.
     """
     topology = domain.topology if isinstance(domain, Mesh) else domain
