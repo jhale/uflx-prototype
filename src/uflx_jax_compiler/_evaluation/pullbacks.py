@@ -36,10 +36,10 @@ def pullback_site(mapping, bindings, site, value):
             return site.same_point(
                 mapping.reference_cell, parent, cells={parent: mapping.cell_slot}
             )
-        point = jnp.real(value(mapping.parameterisation))
+        point = jnp.real(value(mapping.parameterisation, at=site))
         return site.at({parent: point}, cells={parent: mapping.cell_slot})
 
-    point = jnp.real(value(mapping.parameterisation))
+    point = jnp.real(value(mapping.parameterisation, at=site))
 
     if (source := sampled_points(mapping)) is not None:
         points, q, cell = source

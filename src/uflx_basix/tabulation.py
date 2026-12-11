@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING
 from uflx import nodes
 from uflx.algorithms import argument_leaves, expression_operands, is_statically_empty_sum
 from uflx_extensions.quadrature import (
-    FactorSample,
     keeps_quadrature_point,
     sampled_points,
     sampled_quadrature,
@@ -82,13 +81,14 @@ def basis_table_requests(expression):
             continue
 
         match node:
-            case FactorSample(expr, mapping) | nodes.PullBack(expr, mapping) if (
-                source := sampled_points(mapping)
-            ) is not None:
-                if isinstance(node, FactorSample) and context is not None:
-                    pending.append((expr, context))
-                points, _, cell = source
-                pending.extend(((points, None), (expr, _SamplingContext(points, cell))))
+            case nodes.PullBack(expr, nodes.DomainMap() as mapping):
+                if context is not None and context.domain == mapping.parameter_domain:
+                    pending.append((mapping.parameterisation, context))
+                    context = None
+                pending.append((expr, context if isinstance(expr.domain, tuple) else None))
+                if (source := sampled_points(mapping)) is not None:
+                    points, _, cell = source
+                    pending.extend(((points, None), (expr, _SamplingContext(points, cell))))
                 continue
 
             case nodes.Integral(expr, nodes.AbstractReferenceCell() as cell):
@@ -97,7 +97,8 @@ def basis_table_requests(expression):
                     pending.append((expr, context))
                 context = _SamplingContext(node, cell)
             case nodes.Integral():
-                context = None
+                if node.domain is None or (context and context.domain == node.integration_domain):
+                    context = None
 
             case _ if context is None:
                 pass  # Keep looking for nested integrals and sampling maps.

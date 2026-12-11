@@ -11,14 +11,15 @@ import pytest
 from uflx._src.algorithms.traversal import preorder
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, symmetric, tensor_product
-from uflx.geometry import create_mesh, domain_map, euclidean_space
+from uflx.geometry import create_mesh, domain_map, euclidean_space, pull_back
 from uflx.nodes import Integral
-from uflx.passes import apply_gradients, lower
-from uflx.tensors import component_tensor, index
+from uflx.passes import lower
+from uflx.tensors import component_tensor, index, tensor
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.evaluation import evaluate_reference_field
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import basis_table_requests
+from uflx_extensions.literals import table
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
@@ -213,6 +214,11 @@ def test_partial_integral_binds_a_unique_occurrence_and_preserves_grouping():
         [0.4, 0.2, 1.4, 0.8]
     )
 
+    derivative = lower(gradient(h, h.domain))
+    rules = {n: ([[0.4]], [2.0]) for n in preorder(derivative) if isinstance(n, Integral)}
+    actual = trace(derivative, h.domain, *rules)(([0.2], [0.1, 0.7]), *rules.values())
+    np.testing.assert_allclose(actual, 2 * np.eye(4, 3))
+
 
 @pytest.mark.parametrize("interval_first", [False, True])
 def test_iterated_mass_uses_the_two_factor_tables(interval_first, monkeypatch):
@@ -245,8 +251,14 @@ def test_iterated_mass_uses_the_two_factor_tables(interval_first, monkeypatch):
     np.testing.assert_allclose(actual, expected, atol=1e-12)
     sampled = apply_quadrature(inner, *rules[inner])
     assert sampled.domain == second
-    fixed = trace(form(apply_quadrature(integral(sampled, second), *rules[outer]), (v, u)))
-    np.testing.assert_allclose(fixed(), expected, atol=1e-12)
+    fixed = form(apply_quadrature(integral(sampled, second), *rules[outer]), (v, u))
+    for expression in (fixed, lower(fixed)):
+        requests = basis_table_requests(expression)
+        assert {r.element for r in requests} == {rt, dg}
+        supplied = {r: r.element.tabulate(0, trace(r.point_source)()) for r in requests}
+        np.testing.assert_allclose(
+            trace(expression, *supplied)(*supplied.values()), expected, atol=1e-12
+        )
 
 
 def test_partial_mesh_integral_samples_physical_coordinates_and_density():
@@ -313,12 +325,12 @@ def test_gradient_after_sampling_a_labelled_factor(sample_x):
     xq = domain_map(euclidean_space((0,)), rows[q], sampled)
     coordinates = np.array([[0.25], [0.5]])
     values = evaluate_at_points(u, xq)
-    slope = apply_gradients(gradient(values, remaining))
+    slope = lower(gradient(values, remaining))
     expected = (3 if sample_x else 1) + 2 * coordinates
     np.testing.assert_allclose(trace(slope, remaining, rows, u)([0.4], coordinates, dofs), expected)
     weights = [0.25, 0.75]
     moment = apply_quadrature(integral(u, sampled), xq, weights)
-    tangent = apply_gradients(gradient(moment, remaining))
+    tangent = lower(gradient(moment, remaining))
     np.testing.assert_allclose(
         trace(tangent, remaining, rows, u)([0.4], coordinates, dofs), weights @ expected
     )
@@ -354,3 +366,77 @@ def test_complex_scalar_extension_of_value_factors():
         samples = evaluate_reference_field(S, data.ravel(), ([[0.5]],))
         assert samples.scalar_type == "complex"
         np.testing.assert_allclose(trace(samples)()[0], midpoint)
+
+
+@pytest.mark.parametrize("product_source", [False, True])
+def test_projection_to_fewer_coordinates(product_source):
+    R = euclidean_space((1,))
+    source = (R, R) if product_source else euclidean_space((2,))
+    x = coordinate(source)
+    projection = domain_map(source, tensor((x[0],)), R)
+    t = coordinate(R)[0]
+    value = pull_back(t * t, projection)
+    assert trace(lower(value), source)([3.0, 5.0]) == pytest.approx(9.0)
+    np.testing.assert_allclose(
+        trace(lower(gradient(value, source)), source)([3.0, 5.0]), [6.0, 0.0]
+    )
+
+
+def test_factor_projection_keeps_the_other_copy_of_its_source():
+    line = euclidean_space((1,))
+    plane = euclidean_space((2,))
+    projection = domain_map(plane, tensor((coordinate(plane)[0],)), line)
+    value = pull_back(coordinate((line, plane)), projection)
+    assert value.domain == (plane, plane)
+    point = ([3.0, 5.0], [7.0, 11.0])
+    np.testing.assert_allclose(trace(lower(value), value.domain)(point), [3.0, 7.0, 11.0])
+    jac = lower(gradient(value, value.domain))
+    np.testing.assert_allclose(trace(jac, value.domain)(point), np.eye(4)[[0, 2, 3]])
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_factor_pullback_uses_the_chain_rule_and_preserves_siblings(nested):
+    A, B, P = (cell(basix.CellType.interval, label=n) for n in ("A", "B", "P"))
+    target = (B, (A, B)) if nested else (A, B)
+    source = (B, (P, B)) if nested else (P, B)
+    X = coordinate(target)
+    p = coordinate(P)[0]
+    phi = domain_map(P, tensor((p * p,)), A)
+    f = X[0] * X[1] + X[2] if nested else X[0] * X[1]
+    g = pull_back(f, phi)
+    assert g.domain == source
+    point = ([0.8], ([0.5], [0.1])) if nested else ([0.5], [0.8])
+    expected = 0.3 if nested else 0.2
+    for expr in (g, lower(g)):
+        assert trace(expr, source)(point) == pytest.approx(expected)
+    dg = lower(gradient(g, source))
+    assert trace(dg, source)(point) == pytest.approx([0.25, 0.8, 1] if nested else [0.8, 0.25])
+
+    with pytest.raises(ValueError, match="more than once"):
+        pull_back(coordinate((A, A)), phi)
+    with pytest.raises(ValueError, match="valid pair"):
+        pull_back(coordinate((P, B)), phi)
+
+
+def test_factor_map_can_depend_on_a_finite_element_field():
+    A, B, P = (cell(basix.CellType.interval, label=n) for n in ("A", "B", "P"))
+    p1 = basix.create_element(basix.ElementFamily.P, P.cell_type, 1)
+    w = function(function_space(P, p1), "w")
+    phi = domain_map(P, tensor((w,)), A)
+    X = coordinate((A, B))
+    g = pull_back(X[0] * X[1], phi)
+    # w(p) = 1 - p, so g(p,b) = (1 - p)*b.
+    derivative = lower(gradient(g, g.domain))
+    assert trace(derivative, g.domain, w)(([0.25], [0.6]), [1.0, 0.0]) == pytest.approx(
+        [-0.6, 0.75]
+    )
+
+
+def test_labelled_point_source_distinguishes_an_existing_point_factor():
+    I = cell(basix.CellType.interval)
+    P = cell(basix.CellType.point, label="sample")
+    other = euclidean_space((0,))
+    mapping = domain_map(P, table([0.75]), I)
+    sampled = evaluate_at_points(coordinate((I, other)), mapping)
+    assert sampled.domain == other
+    np.testing.assert_allclose(trace(lower(sampled), other)([]), [0.75])

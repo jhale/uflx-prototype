@@ -13,7 +13,12 @@ from typing_extensions import override
 from ..typing import Argument, NumericalScalarType
 from .arguments import argument_leaves, argument_pairs, map_argument
 from .caching import cached
-from .domains import AbstractDomain, SpatialDomain, coordinate_dimension
+from .domains import (
+    AbstractDomain,
+    SpatialDomain,
+    coordinate_dimension,
+    replace_factor,
+)
 from .expressions import AbstractExpression, BindingExpression
 from .meshes import SideMap
 from .scalar_types import ScalarType, numerical_type
@@ -123,6 +128,11 @@ class Coordinate(AbstractExpression):
     _domain: SpatialDomain
 
     def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
+        from ..rules.coordinates import mapped_coordinates
+        from .maps import DomainMap
+
+        if isinstance(mapping, DomainMap):
+            return mapped_coordinates(self.domain, mapping)
         if isinstance(mapping, SideMap):
             return None
         return mapping.parameterisation
@@ -363,26 +373,7 @@ class Integral(AbstractExpression):
         if isinstance(region, Mesh) and source == region.ambient_domain:
             return None
 
-        matches = 0
-
-        def remove(domain: FieldDomain) -> FieldDomain | None:
-            nonlocal matches
-            if domain == region:
-                matches += 1
-                return None
-            if isinstance(domain, tuple):
-                rest = tuple(r for d in domain if (r := remove(d)) is not None)
-                if len(rest) == 1:
-                    return rest[0]
-                return rest if len(rest) > 0 else None
-            return domain
-
-        remainder = remove(source)
-        if matches > 1:
-            raise ValueError("integration domain occurs more than once in the product")
-        if matches == 0:
-            raise ValueError("expression and domain are not a valid pair")
-        return remainder
+        return replace_factor(source, region, None)
 
     @property
     @cached

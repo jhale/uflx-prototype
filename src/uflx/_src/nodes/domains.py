@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from math import prod
-from typing import TYPE_CHECKING, TypeAlias, final
+from typing import TYPE_CHECKING, TypeAlias, TypeVar, final
 
 from typing_extensions import override
 
@@ -41,6 +41,33 @@ FieldDomain: TypeAlias = Argument[AbstractDomain | AbstractTopology]
 SpatialDomain: TypeAlias = Argument[AbstractDomain]
 
 
+_D = TypeVar("_D", bound=AbstractDomain | AbstractTopology)
+
+
+def replace_factor(
+    domain: Argument[_D], factor: FieldDomain, replacement: Argument[_D] | None
+) -> Argument[_D] | None:
+    """Replace a unique factor, or remove it and unwrap singleton groups."""
+    matches = 0
+
+    def visit(part: Argument[_D]) -> Argument[_D] | None:
+        nonlocal matches
+        if part == factor:
+            matches += 1
+            return replacement
+        if isinstance(part, tuple):
+            children = tuple(child for d in part if (child := visit(d)) is not None)
+            return children[0] if len(children) == 1 else children
+        return part
+
+    result = visit(domain)
+    if matches == 0:
+        raise ValueError("expression and domain are not a valid pair")
+    if matches > 1:
+        raise ValueError("domain occurs more than once in the product")
+    return result
+
+
 def dimension(domain: FieldDomain) -> int:
     if isinstance(domain, tuple):
         if len(domain) < 2:
@@ -62,6 +89,21 @@ def coordinate_dimension(domain: FieldDomain) -> int:
     if not is_coordinate_domain(ambient):
         raise TypeError("expected a real coordinate domain")
     return ambient.dimension
+
+
+def factor_coordinate_range(domain: FieldDomain, factor: FieldDomain) -> range:
+    """Locate a factor already validated as unique, including a grouped product."""
+    pending = [domain]
+    start = 0
+    while len(pending) > 0:
+        part = pending.pop()
+        if part == factor:
+            return range(start, start + coordinate_dimension(part))
+        if isinstance(part, tuple):
+            pending.extend(reversed(part))
+        else:
+            start += coordinate_dimension(part)
+    raise ValueError("expression and domain are not a valid pair")
 
 
 class AbstractCoordinateDomain(AbstractDomain, ABC):

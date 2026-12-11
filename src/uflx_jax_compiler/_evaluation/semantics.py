@@ -55,7 +55,7 @@ from uflx.nodes import (
 )
 from uflx_extensions.external_operators import ExternalOperator
 from uflx_extensions.precision import Convert
-from uflx_extensions.quadrature import FactorSample, keeps_quadrature_point
+from uflx_extensions.quadrature import keeps_quadrature_point
 
 from .._mlir.matrix_export import matrix_composite
 from . import forms, product_domains, pullbacks, tensors
@@ -457,12 +457,19 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_compone
 
         case Integral():
             return integrate(node, bindings, sample_value, arguments, site)
-        case FactorSample(x, mapping) | PullBack(x, mapping):
+        case PullBack(x, mapping):
             if tensors.axes(mapping, bindings):
                 return pointwise(batch=not needs_eager_samples(node, bindings))
-            at = pullbacks.pullback_site(mapping, bindings, site, sample_value)
-            if isinstance(node, FactorSample):
-                at = product_domains.integrand_site(node.integral, site, at)
+
+            def mapped(local):
+                return pullbacks.pullback_site(mapping, bindings, local, sample_value)
+
+            if isinstance(x.domain, tuple):
+                at = product_domains.map_factor_site(
+                    x.domain, mapping.ambient_domain, node.domain, site, mapped
+                )
+            else:
+                at = mapped(site)
             return (yield read(x, arguments, at=at))
         case PushForward() | Conormal():
             raise ValueError(f"{type(node).__name__} requires lowering before tracing")

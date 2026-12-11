@@ -51,7 +51,9 @@ def composed(
 
 def pointwise(f: AbstractExpression, m: DomainMap | CellMap | SideMap) -> AbstractExpression:
     fresh = freshen(f, [m])
-    return map_values(fresh, lambda operand: PullBack(operand, m))
+    return map_values(
+        fresh, lambda operand: operand if operand.domain is None else PullBack(operand, m)
+    )
 
 
 def pullback_remains(node: PullBack) -> bool:
@@ -63,6 +65,8 @@ def pullback_remains(node: PullBack) -> bool:
         return True
 
     match f:
+        case PullBack(domain=tuple()):
+            return True
         case Integral():
             return True
         case Coordinate():

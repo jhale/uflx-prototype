@@ -23,7 +23,7 @@ from ..rules.gradients import (
     integral_partial,
 )
 from ..rules.structural import expand_application
-from ..typing.nodes import SupportsGradientExpansion, SupportsSpatialPartial
+from ..typing.nodes import SupportsGradientExpansion
 
 if TYPE_CHECKING:
     from ..nodes.expressions import AbstractExpression
@@ -52,8 +52,6 @@ def _spatial_partial(
             )
         case Coordinate() if dimension(P) == coordinate_dimension(P):
             result = coordinate_partial(f, P, j)
-        case SupportsSpatialPartial():
-            result = f.spatial_partial(lambda operand: partial(operand, P, j))
         case Integral():
             result = integral_partial(f, j)
         case PullBack(g, DomainMap() as phi):

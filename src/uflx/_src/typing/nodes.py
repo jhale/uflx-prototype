@@ -73,13 +73,6 @@ class SupportsForwardDerivativeWithDependencies(Protocol):
 
 
 @runtime_checkable
-class SupportsSpatialPartial(Protocol):
-    """A component derivative for an operation that changes the spatial domain."""
-
-    def spatial_partial(self, partial: Transform, /) -> AbstractExpression: ...
-
-
-@runtime_checkable
 class SupportsGradientExpansion(Protocol):
     """A rule expressing a differential operator in terms of gradients."""
 

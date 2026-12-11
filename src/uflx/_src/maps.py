@@ -11,14 +11,14 @@ from typing import TYPE_CHECKING
 from .nodes import DomainMap, PullBack
 
 if TYPE_CHECKING:
-    from .nodes.domains import AbstractCoordinateDomain
+    from .nodes.domains import AbstractCoordinateDomain, SpatialDomain
     from .nodes.expressions import AbstractExpression
     from .nodes.meshes import CellMap, SideMap
     from .nodes.topology import AbstractTopology
 
 
 def domain_map(
-    parameter_domain: AbstractCoordinateDomain | AbstractTopology,
+    parameter_domain: AbstractCoordinateDomain | AbstractTopology | tuple[SpatialDomain, ...],
     parameterisation: AbstractExpression,
     ambient_domain: AbstractCoordinateDomain,
 ) -> DomainMap:

@@ -12,15 +12,22 @@ from typing import TYPE_CHECKING, final
 from typing_extensions import override
 
 from ..typing import ExpressionScalarType
+from .arguments import argument_leaves
 from .base import Base
 from .caching import cached
-from .domains import is_coordinate_domain, is_coordinate_expression
+from .domains import (
+    AbstractDomain,
+    coordinate_dimension,
+    is_coordinate_domain,
+    is_coordinate_expression,
+    replace_factor,
+)
 from .expressions import AbstractExpression
 from .topology import AbstractTopology
 
 if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces
-    from .domains import AbstractCoordinateDomain, FieldDomain
+    from .domains import AbstractCoordinateDomain, FieldDomain, SpatialDomain
     from .indices import AbstractExtent, Index
     from .meshes import CellMap, SideMap
 
@@ -29,7 +36,7 @@ if TYPE_CHECKING:
 class DomainMap(Base):
     identifier = "uflx.DomainMap"
     value_fields = index_fields = labels = binding_fields = scope = ()
-    parameter_domain: AbstractCoordinateDomain | AbstractTopology
+    parameter_domain: AbstractCoordinateDomain | AbstractTopology | tuple[SpatialDomain, ...]
     parameterisation: AbstractExpression
     ambient_domain: AbstractCoordinateDomain
 
@@ -43,6 +50,12 @@ class DomainMap(Base):
         if not is_coordinate_domain(self.ambient_domain) or not (
             isinstance(self.parameter_domain, AbstractTopology)
             or is_coordinate_domain(self.parameter_domain)
+            or (
+                isinstance(self.parameter_domain, tuple)
+                and all(
+                    isinstance(d, AbstractDomain) for d in argument_leaves(self.parameter_domain)
+                )
+            )
         ):
             raise TypeError("expected coordinate domains for the map")
         f = self.parameterisation
@@ -50,8 +63,7 @@ class DomainMap(Base):
             raise ValueError("parameterisation domain differs")
         if not is_coordinate_expression(f, self.ambient_domain):
             raise ValueError("invalid coordinate expression")
-        if self.parameter_domain.dimension > self.ambient_domain.dimension:
-            raise ValueError("map decreases ambient dimension")
+        _ = coordinate_dimension(self.parameter_domain)
 
 
 @final
@@ -89,6 +101,11 @@ class PullBack(AbstractExpression):
             return self.map.reference_cell
         if isinstance(self.map, SideMap):
             return self.map.source
+        target = self.expression.domain
+        if isinstance(target, tuple):
+            if not is_coordinate_domain(self.map.parameter_domain):
+                raise ValueError("a factorwise map requires a coordinate parameter domain")
+            return replace_factor(target, self.map.ambient_domain, self.map.parameter_domain)
         return self.map.parameter_domain
 
     @property
@@ -101,6 +118,8 @@ class PullBack(AbstractExpression):
         from .validation import merge_indices
 
         target = self.map.ambient_domain if isinstance(self.map, DomainMap) else self.map.parent
-        if self.expression.domain not in (None, target):
+        if isinstance(self.map, DomainMap) and isinstance(self.expression.domain, tuple):
+            _ = self.domain
+        elif self.expression.domain not in (None, target):
             raise ValueError("pull-back target differs from expression domain")
         _ = merge_indices(self.expression.free_indices, self.map.free_indices)

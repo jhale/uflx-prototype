@@ -56,6 +56,19 @@ def _product_site(domain, sites, site):
     return site.at({domain: jnp.concatenate(coords)}, factors={domain: sites})
 
 
+def map_factor_site(domain, factor, source, site, transform):
+    """Apply a map to one local site and carry its siblings through unchanged."""
+    if domain == factor:
+        return transform(site)
+    if isinstance(domain, tuple):
+        sites = tuple(
+            map_factor_site(d, factor, s, local, transform)
+            for d, s, local in zip(domain, source, site.factors[source], strict=True)
+        )
+        return _product_site(domain, sites, site)
+    return site
+
+
 def integrand_site(integral, outer, inner):
     """Insert the integrated factor at its original place in the product."""
     if integral.domain is None:

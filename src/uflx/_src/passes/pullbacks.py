@@ -39,6 +39,8 @@ def expand_pull_backs(f: AbstractExpression) -> AbstractExpression:
                 return node
             case _ if operand.domain is None:
                 return operand
+            case PullBack(domain=tuple()):
+                return node
             case PullBack(g, SideMap() as sm) if isinstance(m, CellMap):
                 outer, inner = sm.entries[m.cell_slot]
                 return pb(pb(g, outer), inner)

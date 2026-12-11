@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from typing import TYPE_CHECKING, cast
 
 from ..algorithms.names import derived_index, derived_indices
@@ -22,7 +22,7 @@ from ..nodes import (
     Tensor,
     Zero,
 )
-from ..nodes.domains import FieldDomain, SpatialDomain, coordinate_dimension, dimension
+from ..nodes.domains import SpatialDomain, coordinate_dimension, dimension, factor_coordinate_range
 from ..nodes.static import field_terminal
 from .coordinates import chained, piola_law
 
@@ -69,17 +69,8 @@ def integral_partial(f: Integral, j: Index) -> AbstractExpression:
     axes = derived_indices("uflx.integral_gradient", (f, j), len(f.value_shape))
     grad = Gradient(f.expression, source)
 
-    def coordinates(domain: FieldDomain, start: int) -> Iterator[int]:
-        if domain == f.integration_domain:
-            return
-        if isinstance(domain, tuple):
-            for d in domain:
-                yield from coordinates(d, start)
-                start += coordinate_dimension(d)
-        else:
-            yield from range(start, start + coordinate_dimension(domain))
-
-    entries = tuple(grad[(*axes, k)] for k in coordinates(source, 0))
+    bound = factor_coordinate_range(source, f.integration_domain)
+    entries = tuple(grad[(*axes, k)] for k in range(coordinate_dimension(source)) if k not in bound)
     if len(entries) == 0:
         return Zero(f.value_shape, (*f.free_indices, (j, 0)), f.argument_spaces, f.scalar_type)
     from ..tensors import component_tensor

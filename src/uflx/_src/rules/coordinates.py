@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from ..algorithms.names import derived_index, derived_indices
 from ..arithmetic import divide, multiply
@@ -17,19 +17,25 @@ from ..meshes import is_mesh_cell
 from ..nodes import (
     AbstractFunctionSpace,
     CellMap,
+    Coordinate,
     Curl,
     Divergence,
     DomainMap,
     Function,
-    Gradient,
     PullBack,
     PushForward,
     ReferenceValue,
     SideMap,
     TransformationLaw,
+    Zero,
 )
-from ..nodes.domains import SpatialDomain, coordinate_dimension
-from ..tensors import component_tensor, determinant, identity, index_sum, indexed, inverse
+from ..nodes.domains import (
+    SpatialDomain,
+    coordinate_dimension,
+    factor_coordinate_range,
+    replace_factor,
+)
+from ..tensors import component_tensor, determinant, identity, index_sum, indexed, inverse, tensor
 
 if TYPE_CHECKING:
     from ..nodes.domains import AbstractDomain
@@ -105,6 +111,32 @@ def coordinate_partial(f: AbstractExpression, P: SpatialDomain, j: Index) -> Abs
     return component_tensor(indexed(identity(coordinate_dimension(P)), (i, j)), (i,))
 
 
+def mapped_coordinates(target: SpatialDomain, phi: DomainMap) -> AbstractExpression:
+    """Coordinates of the product map, with identity on every untouched factor."""
+    from ..nodes.domains import AbstractCoordinateDomain
+
+    if not isinstance(target, tuple):
+        return phi.parameterisation
+    assert isinstance(phi.parameter_domain, AbstractCoordinateDomain)
+    domain = replace_factor(target, phi.ambient_domain, phi.parameter_domain)
+    assert isinstance(domain, tuple)
+    x = Coordinate(domain)
+    target_axes = factor_coordinate_range(target, phi.ambient_domain)
+    source_axes = slice(
+        target_axes.start, target_axes.start + coordinate_dimension(phi.parameter_domain)
+    )
+    entries = [x[i] for i in range(coordinate_dimension(domain))]
+    value = phi.parameterisation
+    if value.domain is not None:
+        # Read the local map at the projection of the product point onto its factor.
+        local = tuple(entries[source_axes])
+        projection = tensor(local) if len(local) != 0 else Zero((0,), (), (), "real")
+        value = PullBack(value, DomainMap(domain, projection, phi.parameter_domain))
+
+    entries[source_axes] = [value[i] for i in range(len(target_axes))]
+    return tensor(tuple(entries)) if len(entries) != 0 else Zero((0,), phi.free_indices, (), "real")
+
+
 def chain_partial(
     f: AbstractExpression,
     g: AbstractExpression,
@@ -117,8 +149,11 @@ def chain_partial(
     axes = derived_indices("uflx.apply_gradients", (f, P), len(f.value_shape))
     r = derived_index("uflx.apply_gradients", f, P, "r")
 
-    outer = indexed(PullBack(Gradient(g, phi.ambient_domain), phi), (*axes, r))
-    inner = indexed(partial(phi.parameterisation, P, j), (r,))
+    target = cast("SpatialDomain", g.domain) if isinstance(g.domain, tuple) else phi.ambient_domain
+    parameters = mapped_coordinates(target, phi)
+    dg = partial(g, target, r)
+    outer = indexed(dg if dg.domain is None else PullBack(dg, phi), axes)
+    inner = indexed(partial(parameters, P, j), (r,))
     return component_tensor(index_sum(outer * inner, (r,)), axes)
 
 
