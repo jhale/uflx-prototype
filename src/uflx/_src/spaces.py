@@ -44,7 +44,7 @@ def tensor_product(
 
 
 def symmetric(space: EuclideanSpace | SymmetricSpace) -> SymmetricSpace:
-    """Declare the symmetric subspace of a real square matrix space."""
+    """Declare the symmetric subspace of a square matrix space."""
     return space if isinstance(space, SymmetricSpace) else SymmetricSpace(space)
 
 

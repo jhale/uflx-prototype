@@ -25,10 +25,13 @@ def test_mesh_identity_and_geometry_follow_coordinate_replacement():
     T = grouped_topology((K,), (((0, 1),),), ())
     V = space("coordinate", T, value_shape=(1,), scalar_type=ScalarType.real)
     x, y = function(V, "x"), function(V, "y")
-    D, E = create_mesh(x, EuclideanSpace((1,))), create_mesh(y, EuclideanSpace((1,)))
+    D, E = (
+        create_mesh(x, EuclideanSpace((1,), "real")),
+        create_mesh(y, EuclideanSpace((1,), "real")),
+    )
     assert isinstance(D, Mesh)
-    assert D.construction_arguments == (x, EuclideanSpace((1,)))
-    assert create_mesh(x, EuclideanSpace((1,))) is D
+    assert D.construction_arguments == (x, EuclideanSpace((1,), "real"))
+    assert create_mesh(x, EuclideanSpace((1,), "real")) is D
     assert substitute(D, {x: y}) is E
     assert substitute(jacobian(cell_map(D, 0)), {x: y}) is jacobian(cell_map(E, 0))
 
@@ -42,14 +45,14 @@ def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
     q = index("configuration")
     coordinates = table([2, 3])[q] * D.coordinate_function
     with pytest.raises(ValueError, match="no free indices"):
-        create_mesh(coordinates, EuclideanSpace((1,)))
+        create_mesh(coordinates, EuclideanSpace((1,), "real"))
     with pytest.raises(ValueError, match="no free indices"):
-        Mesh(coordinates, EuclideanSpace((1,)))
+        Mesh(coordinates, EuclideanSpace((1,), "real"))
     # A symbolic scalar parameter is fine; only an unbound family index is excluded.
     scale = function(space("scale", None, scalar_type=ScalarType.real), "scale")
-    symbolic = create_mesh(scale * D.coordinate_function, EuclideanSpace((1,)))
+    symbolic = create_mesh(scale * D.coordinate_function, EuclideanSpace((1,), "real"))
     assert substitute(symbolic, {scale: num(2)}) is create_mesh(
-        num(2) * D.coordinate_function, EuclideanSpace((1,))
+        num(2) * D.coordinate_function, EuclideanSpace((1,), "real")
     )
     with pytest.raises(ValueError, match="no free indices"):
         substitute(symbolic, {scale: table([2, 3])[q]})

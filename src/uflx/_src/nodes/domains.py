@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from math import prod
-from typing import Literal, TypeAlias, final
+from typing import TypeAlias, final
 
 from typing_extensions import override
 
-from ..typing import Argument
+from ..typing import Argument, NumericalScalarType
 from .base import Base
-from .scalar_types import ScalarType
+from .scalar_types import ScalarType, numerical_type
 from .spaces import AbstractFunctionSpace
 from .topology import AbstractTopology
 
@@ -53,7 +53,12 @@ def coordinate_dimension(domain: FieldDomain) -> int:
         return sum(coordinate_dimension(d) for d in domain)
     if isinstance(domain, AbstractTopology):
         return domain.dimension
-    return domain.ambient_coordinate_domain.dimension
+    if not isinstance(domain, AbstractDomain):
+        raise TypeError("expected a spatial domain")
+    ambient = domain.ambient_coordinate_domain
+    if not is_coordinate_domain(ambient):
+        raise TypeError("expected a real coordinate domain")
+    return ambient.dimension
 
 
 class AbstractCoordinateDomain(AbstractDomain, ABC):
@@ -69,12 +74,13 @@ class AbstractCoordinateDomain(AbstractDomain, ABC):
 
 @final
 class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
-    """A real value space whose coordinate axes enumerate its scalar components."""
+    """A fixed-shape value space, usable as a coordinate domain over real scalars."""
 
     identifier = "uflx.EuclideanSpace"
     value_fields = index_fields = labels = binding_fields = scope = ()
 
     _value_shape: tuple[int, ...]
+    _scalar_type: NumericalScalarType
 
     @property
     def value_shape(self) -> tuple[int, ...]:
@@ -89,8 +95,8 @@ class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
         return ()
 
     @property
-    def scalar_type(self) -> Literal["real"]:
-        return ScalarType.real
+    def scalar_type(self) -> NumericalScalarType:
+        return self._scalar_type
 
     @property
     def dimension(self) -> int:
@@ -98,6 +104,7 @@ class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
 
     @override
     def _validate(self) -> None:
+        _ = numerical_type(self.scalar_type)
         if type(self.value_shape) is not tuple:
             raise TypeError("expected a tuple of extents")
         for axis in self.value_shape:
@@ -105,6 +112,12 @@ class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
                 raise TypeError("Euclidean space extents must be integers")
             if axis < 0:
                 raise ValueError("space extents must be nonnegative")
+
+
+def is_coordinate_domain(domain: object) -> bool:
+    return isinstance(domain, AbstractCoordinateDomain) and (
+        not isinstance(domain, EuclideanSpace) or domain.scalar_type == ScalarType.real
+    )
 
 
 class AbstractReferenceCell(AbstractCoordinateDomain, ABC):

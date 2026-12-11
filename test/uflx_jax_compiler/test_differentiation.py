@@ -40,7 +40,7 @@ def test_quotient_derivative_uses_the_denominator_dependence():
     assert derivative is one / c
     assert trace(derivative, c)(1e-200) == pytest.approx(1e200)
 
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     x = coordinate(P)[0]
     np.testing.assert_allclose(trace(lower(gradient(x / c, P)), P, c)([1.0], 1e-200), [1e200])
     varying = directional_derivative(one / u, u, num(2), num(3))
@@ -48,7 +48,7 @@ def test_quotient_derivative_uses_the_denominator_dependence():
 
 
 def test_derivatives_at_scales_where_perturbations_round_away():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     x = coordinate(P)[0]
     assert trace(lower(gradient(x, P)), P)([1e24])[0] == 1
     u = function(field_space("scalar", None, scalar_type="real"), "u")
@@ -72,7 +72,7 @@ def test_power_distinguishes_a_fixed_exponent_from_one_evaluated_at_zero():
 
 
 def test_nested_spatial_and_directional_seeds():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     u = function(field_space("field", P, scalar_type="real"), "u")
     x = coordinate(P)[0]
     cubic = x ** num(3)
@@ -101,14 +101,14 @@ class Sine(AbstractOperation):
 
 
 def test_spatial_pass_requires_a_pointwise_node_to_use_its_forward_rule():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     field = external_operator(Sine(), (coordinate(P)[0],))
     with pytest.raises(TypeError, match="no derivative rule for ExternalOperator"):
         apply_gradients(gradient(field, P))
 
 
 def test_spatial_and_field_derivatives_of_pointwise_external():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     x = coordinate(P)[0]
     u = function(field_space("field", P, scalar_type="real"), "u")
     response = external_operator(Sine(), (u * u,))
@@ -124,7 +124,7 @@ def test_spatial_and_field_derivatives_of_pointwise_external():
 
 
 def test_second_derivative_of_pointwise_external():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     x = coordinate(P)[0]
     response = external_operator(Sine(), (x * x,))
     sine = lambda field: lambda point: jnp.sin(field(point))
@@ -136,7 +136,7 @@ def test_second_derivative_of_pointwise_external():
 
 
 def test_directional_derivative_of_whole_field_external():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     u = function(field_space("field", P, scalar_type="real"), "u")
     a = function(field_space("parameter", None, scalar_type="real"), "a")
     expr = external_operator(Energy(), (u, a))
@@ -159,7 +159,7 @@ def test_directional_derivative_of_whole_field_external():
 
 
 def test_traceable_field_supports_spatial_and_directional_derivatives():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     u = function(field_space("field", P, scalar_type="real"), "u")
 
     def square(point):
@@ -173,7 +173,7 @@ def test_traceable_field_supports_spatial_and_directional_derivatives():
 
 
 def test_predicate_can_read_an_opaque_value_while_differentiating_a_branch():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     x = coordinate(P)[0]
     u = function(field_space("predicate", P, scalar_type="real"), "u")
     field = conditional(less_than(u, num(0)), x * x, x)
@@ -195,7 +195,7 @@ def test_predicate_can_read_an_opaque_value_while_differentiating_a_branch():
 
 
 def test_comparison_evaluates_the_spatial_derivative_in_its_operand():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     x = coordinate(P)[0]
     slope = gradient(x * x, P)[0]
     field = conditional(less_than(slope, num(0)), x * x, x)
@@ -239,7 +239,7 @@ def test_second_spatial_derivative_on_a_curved_mesh():
     element = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     t = element.points[:, 0]
     coordinates = function(tensor_product(function_space(T, element), euclidean_space((2,))), "x")
-    curve = create_mesh(coordinates, EuclideanSpace((2,)))
+    curve = create_mesh(coordinates, EuclideanSpace((2,), "real"))
     x = coordinate(curve)[0]
     # grad(x) = (1, 2t) / (1 + 4t**2). Differentiate along the curve at t = 1/2.
     expression = lower(pull_back(gradient(gradient(x, curve), curve), curve[0]))

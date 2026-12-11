@@ -24,7 +24,7 @@ from .cells import reference_simplex
 
 
 def setup():
-    P, K = EuclideanSpace((1,)), reference_simplex(1)
+    P, K = EuclideanSpace((1,), "real"), reference_simplex(1)
     x, t = coordinate(P)[0], coordinate(K)[0]
     v = function(space("spatial-argument", P, scalar_type=ScalarType.real), "v")
     A = form(x * v, (v,))

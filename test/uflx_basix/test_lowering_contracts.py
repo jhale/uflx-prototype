@@ -17,7 +17,7 @@ from ..uflx.spaces import space
 
 def test_later_compiler_capabilities_are_not_checked():
     # An abstract coordinate-domain integral need not have a Basix quadrature rule.
-    e = integral(num(1), EuclideanSpace((2,)))
+    e = integral(num(1), EuclideanSpace((2,), "real"))
     assert not reference_integration(e)
     assert not core_normal_form(e)
     assert not core_normal_form(runtime_array("external-data", (2,)))

@@ -15,7 +15,12 @@ from typing_extensions import Protocol, override, runtime_checkable
 from ..typing import NumericalScalarType, Variance
 from .base import Base
 from .caching import cached
-from .domains import AbstractCoordinateDomain, AbstractDomain, AbstractReferenceCell
+from .domains import (
+    AbstractCoordinateDomain,
+    AbstractDomain,
+    AbstractReferenceCell,
+    is_coordinate_domain,
+)
 from .expressions import AbstractExpression
 from .indices import Index
 from .scalar_types import ScalarType, numerical_type
@@ -63,6 +68,8 @@ class Mesh(AbstractDomain):
 
     @override
     def _validate(self) -> None:
+        if not is_coordinate_domain(self.ambient_domain):
+            raise TypeError("expected a coordinate domain for the mesh")
         f = self.coordinate_function
         topology = self.topology
         if any(not isinstance(K, AbstractReferenceCell) for K in topology.cell_types):

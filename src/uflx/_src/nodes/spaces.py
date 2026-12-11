@@ -82,7 +82,7 @@ class TensorProductSpace(AbstractFunctionSpace):
 
 @final
 class SymmetricSpace(AbstractFunctionSpace):
-    """The symmetric subspace of a real square matrix space."""
+    """The symmetric subspace of a square matrix space."""
 
     identifier = "uflx.SymmetricSpace"
     value_fields = index_fields = labels = binding_fields = scope = ()

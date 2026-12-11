@@ -23,7 +23,7 @@ from ..testutil import contains
 from ..uflx.test_runtime_extent import i, points, q, weights
 from ..uflx_basix.cells import reference_simplex
 
-T, POINT = reference_simplex(2), EuclideanSpace((0,))
+T, POINT = reference_simplex(2), EuclideanSpace((0,), "real")
 X = coordinate(T)
 f = X[0] * X[0] * X[1] + num(3) * X[0]
 

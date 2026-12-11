@@ -112,7 +112,7 @@ def test_curved_poisson_uses_one_table_for_fields_and_geometry():
     topology_ = create_topology(triangle)
     p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
     coords = function(tensor_product(function_space(topology_, p2), euclidean_space((2,))), "x")
-    mesh = Mesh(coords, EuclideanSpace((2,)))
+    mesh = Mesh(coords, EuclideanSpace((2,), "real"))
     space = function_space(topology_, p2)
     trial, test = (function(space, name) for name in ("u", "v"))
     gu, gv = (gradient(push_forward(f, mesh, space.law), mesh) for f in (trial, test))

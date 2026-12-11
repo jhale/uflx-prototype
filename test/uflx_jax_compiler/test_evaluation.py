@@ -46,7 +46,7 @@ def test_scalar_and_rectangular_runtime_index_tables():
 
 
 def test_external_operator_can_read_a_whole_field():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     x = coordinate(P)[0]
     f = external_operator(Energy(), (x, power(num(2), num(-1))))
     env = {Energy(): lambda field, scale: field(np.array([0.25])) * scale}

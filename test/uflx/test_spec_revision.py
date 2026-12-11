@@ -79,9 +79,9 @@ def test_empty_index_factories_and_nonempty_nodes():
     ],
 )
 def test_common_operand_domain(build):
-    domain = EuclideanSpace((2,))
+    domain = EuclideanSpace((2,), "real")
     f = function(space("V", domain, scalar_type="real"), "f")
-    g = function(space("W", EuclideanSpace((3,)), scalar_type="real"), "g")
+    g = function(space("W", EuclideanSpace((3,), "real"), scalar_type="real"), "g")
     literal = Integer(1)
     assert build(literal, literal).domain is None
     assert build(literal, f).domain is domain
@@ -92,15 +92,15 @@ def test_common_operand_domain(build):
 
 
 def test_calculus_domain_is_the_result_domain():
-    P = EuclideanSpace((2,))
+    P = EuclideanSpace((2,), "real")
     X = coordinate(P)
     e = integral(X, P)
     assert e.domain is None and e.integration_domain is P
     assert gradient(Integer(1), P).domain is P
     with pytest.raises(ValueError):
-        gradient(X, EuclideanSpace((3,)))
+        gradient(X, EuclideanSpace((3,), "real"))
     with pytest.raises(ValueError):
-        X[0] + coordinate(EuclideanSpace((3,)))[0]
+        X[0] + coordinate(EuclideanSpace((3,), "real"))[0]
 
 
 def test_space_factories_and_substitution_keep_canonical_forms():

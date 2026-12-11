@@ -22,7 +22,7 @@ from uflx.tensors import component_tensor, index, index_sum, matrix_product, ten
 
 from .spaces import space
 
-P = EuclideanSpace((2,))
+P = EuclideanSpace((2,), "real")
 V = space("identity-matrix", P, value_shape=(2, 2))
 A, B, C = (function(V, label) for label in ("A", "B", "C"))
 W = space("identity-coordinate", P, value_shape=(2,), scalar_type=ScalarType.real)

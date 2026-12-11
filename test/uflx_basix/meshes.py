@@ -25,7 +25,7 @@ def single_cell_mesh(cell_type):
     T = create_topology(cell_type)
     P1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
     x = function(tensor_product(function_space(T, P1), euclidean_space((T.dimension,))), "x")
-    return create_mesh(x, EuclideanSpace((T.dimension,)))
+    return create_mesh(x, EuclideanSpace((T.dimension,), "real"))
 
 
 def vertex_mesh(T, vertices, *, label="x"):
@@ -59,7 +59,7 @@ def vertex_mesh(T, vertices, *, label="x"):
                 for j, (cell, row) in enumerate(zip(T.cell_types, T.cells, strict=True))
             }
         }
-    return create_mesh(x, EuclideanSpace((shape[0],))), bindings
+    return create_mesh(x, EuclideanSpace((shape[0],), "real")), bindings
 
 
 def push_forward(f, domain, law=None):

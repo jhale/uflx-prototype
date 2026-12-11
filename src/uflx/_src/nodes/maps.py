@@ -14,15 +14,16 @@ from typing_extensions import override
 from ..typing import ExpressionScalarType
 from .base import Base
 from .caching import cached
+from .domains import is_coordinate_domain
 from .expressions import AbstractExpression
 from .scalar_types import ScalarType
+from .topology import AbstractTopology
 
 if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces
     from .domains import AbstractCoordinateDomain, FieldDomain
     from .indices import AbstractExtent, Index
     from .meshes import CellMap, SideMap
-    from .topology import AbstractTopology
 
 
 @final
@@ -40,6 +41,11 @@ class DomainMap(Base):
 
     @override
     def _validate(self) -> None:
+        if not is_coordinate_domain(self.ambient_domain) or not (
+            isinstance(self.parameter_domain, AbstractTopology)
+            or is_coordinate_domain(self.parameter_domain)
+        ):
+            raise TypeError("expected coordinate domains for the map")
         f = self.parameterisation
         if f.domain not in (None, self.parameter_domain):
             raise ValueError("parameterisation domain differs")

@@ -57,7 +57,7 @@ def test_cell_point_and_free_index_are_explicit_inputs():
 
 
 def test_callback_reentry_uses_its_explicit_point():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     x = coordinate(P)[0]
     u = function(field_space("field", P, scalar_type="real"), "u")
 
@@ -71,7 +71,7 @@ def test_callback_reentry_uses_its_explicit_point():
 
 @pytest.mark.parametrize("dimension", [2, 3])
 def test_vector_calculus_against_an_affine_field(dimension):
-    P = EuclideanSpace((dimension,))
+    P = EuclideanSpace((dimension,), "real")
     x = coordinate(P)
     components = (x[0] + num(2) * x[1], num(3) * x[0] - x[1])
     vector = tensor(components if dimension == 2 else (*components, x[2]))
@@ -83,7 +83,7 @@ def test_vector_calculus_against_an_affine_field(dimension):
 
 
 def test_point_gradient_and_tetrahedron_quadrature():
-    P = EuclideanSpace((0,))
+    P = EuclideanSpace((0,), "real")
     assert trace(gradient(num(1), P), P)([]).shape == (0,)
     K = reference_simplex(3)
     volume = integral(num(1), K)
@@ -95,7 +95,7 @@ def test_point_gradient_and_tetrahedron_quadrature():
 
 def test_unbounded_euclidean_space_has_no_unit_simplex_quadrature():
     with pytest.raises(ValueError, match="explicit quadrature"):
-        trace(integral(num(1), EuclideanSpace((2,))))
+        trace(integral(num(1), EuclideanSpace((2,), "real")))
 
 
 @pytest.mark.parametrize("ambient_dimension", [2, 3])

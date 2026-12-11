@@ -128,9 +128,9 @@ def test_a_domain_is_a_contract():
         nodes.AbstractDomain()
     with pytest.raises(TypeError):
         nodes.AbstractCoordinateDomain()
-    R = nodes.EuclideanSpace((2,))
+    R = nodes.EuclideanSpace((2,), "real")
     assert R.dimension == 2 and R.ambient_domain is R and R.ambient_coordinate_domain is R
-    assert isinstance(R, nodes.AbstractCoordinateDomain) and R != nodes.EuclideanSpace((3,))
+    assert isinstance(R, nodes.AbstractCoordinateDomain) and R != nodes.EuclideanSpace((3,), "real")
 
 
 @pytest.mark.parametrize("n", [0, 1, 2, 3])
@@ -201,3 +201,37 @@ def test_nodes_are_immutable_and_take_their_arguments():
     assert rebuild(e, value=2) is nodes.Integer(2)
     assert nodes.Sum.argument_names == ("first", "second")
     assert nodes.Form.argument_names == ("expression", "arguments")
+
+
+@pytest.mark.parametrize("shape", [(), (0,), (2,), (2, 3)])
+def test_complex_value_space(shape):
+    real = euclidean_space(shape)
+    V = euclidean_space(shape, scalar_type="complex")
+    z = function(V, "z")
+    assert real is euclidean_space(shape, scalar_type="real")
+    assert real is not V
+    assert V.dimension == real.dimension
+    assert (z.value_shape, z.scalar_type, z.domain, z.argument_spaces) == (
+        shape,
+        "complex",
+        None,
+        (),
+    )
+    assert rebuild(real, scalar_type="complex") is V
+    with pytest.raises(TypeError, match="domain"):
+        coordinate(V)
+
+
+def test_euclidean_scalar_type_and_real_coordinate_domains():
+    line = euclidean_space((1,))
+    C = euclidean_space((1,), scalar_type="complex")
+    x = coordinate(line)
+    with pytest.raises(ValueError, match="numerical"):
+        euclidean_space(scalar_type="boolean")
+    with pytest.raises(TypeError, match="domain"):
+        coordinate((line, C))
+    for source, target in ((line, C), (C, line)):
+        with pytest.raises(TypeError, match="domain"):
+            nodes.DomainMap(source, x, target)
+    with pytest.raises(TypeError, match="domain"):
+        nodes.Mesh(x, C)

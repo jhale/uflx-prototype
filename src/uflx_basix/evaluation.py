@@ -21,6 +21,7 @@ from uflx.algorithms import (
     derived_indices,
     expression_operands,
     occurs,
+    promote,
     substitute_values,
 )
 from uflx.arithmetic import num, real_part
@@ -318,6 +319,7 @@ def evaluate_reference_field(
         check_coefficient_shape(coefficients.value_shape, shape)
         coefficients = _take_entries(coefficients, np.arange(prod(shape)).reshape(shape))
 
+    coefficients = promote(space, coefficients)
     operands = (space, coefficients, grids)
     dofs = derived_indices("uflx_basix.field_dof", operands, len(factors))
     qs = derived_indices("uflx_basix.field_point", operands, spatial)

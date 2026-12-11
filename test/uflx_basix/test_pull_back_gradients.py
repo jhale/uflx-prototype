@@ -33,7 +33,8 @@ def test_constant_gradient_preserves_embedding_shape():
     from uflx.tensors import tensor
 
     embedded = create_mesh(
-        tensor((D.coordinate_function[0], D.coordinate_function[1], num(0))), EuclideanSpace((3,))
+        tensor((D.coordinate_function[0], D.coordinate_function[1], num(0))),
+        EuclideanSpace((3,), "real"),
     )
     original = pull_back(gradient(num(2j), embedded), cell_map(embedded, 0))
     result = expand_pull_backs(original)

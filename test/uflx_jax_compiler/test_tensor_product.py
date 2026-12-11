@@ -269,3 +269,33 @@ def test_sample_one_factor_at_runtime_points_leaves_other_coordinates_free():
     weights = np.array([0.25, 0.75])
     for result in (weighted_sum(sampled, weights, q), apply_quadrature(integral(X, I), z, weights)):
         np.testing.assert_allclose(trace(result, T, z)(x, points), weights @ values)
+
+
+def test_complex_scalar_extension_of_value_factors():
+    line = cell(basix.CellType.interval)
+    p1 = basix.create_element(basix.ElementFamily.P, line.cell_type, 1)
+    V = function_space(line, p1)
+    Vc = function_space(line, p1, scalar_type="complex")
+    C2 = euclidean_space((2,), scalar_type="complex")
+    z = function(C2, "z")
+    value = np.array([1 + 2j, 3 - 4j])
+    np.testing.assert_array_equal(trace(z, z)(value), value)
+    assert np.iscomplexobj(trace(z, z)(value.real))
+    assert tensor_product(V, euclidean_space(scalar_type="complex")) is Vc
+    assert tensor_product(V, C2) is tensor_product(Vc, euclidean_space((2,)))
+
+    C = symmetric(euclidean_space((2, 2), scalar_type="complex"))
+    assert C.dimension == 3
+    # Native blocked storage interleaves components. Reversing the factors
+    # puts the three symmetric components on the leading coefficient axis.
+    coefficients = np.arange(6).reshape(2, 3) + 1j
+    midpoint = coefficients.mean(axis=0)[np.array([[0, 1], [1, 2]])]
+    for S, data in (
+        (tensor_product(V, C), coefficients),
+        (tensor_product(C, V), coefficients.T),
+    ):
+        u = function(S, "u")
+        np.testing.assert_allclose(trace(u, line, u)([0.5], data), midpoint)
+        samples = evaluate_reference_field(S, data.ravel(), ([[0.5]],))
+        assert samples.scalar_type == "complex"
+        np.testing.assert_allclose(trace(samples)()[0], midpoint)

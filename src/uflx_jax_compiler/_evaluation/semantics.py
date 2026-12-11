@@ -59,7 +59,7 @@ from uflx_extensions.quadrature import FactorSample, keeps_quadrature_point
 
 from .._mlir.matrix_export import matrix_composite
 from . import forms, product_domains, pullbacks, tensors
-from .context import BoundExpression, lookup, run
+from .context import BoundExpression, lookup, operand_value, run
 from .external import evaluate_external
 from .finite_elements import as_basix_space, fields, is_basix_basis, products
 from .integration import integrate
@@ -368,7 +368,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_compone
                     yield data.request(site, arguments, lambda operand: ReferenceValue(operand, V))
                 )
             reference = as_basix_space(V.reference_space) or V.reference_space
-            return fields.field_value(reference, data, site, read_input)
+            return operand_value(node, fields.field_value(reference, data, site, read_input))
 
         case ReferenceValue(domain=topology):
             # CC11 converts the supplied physical expression on the selected cell.
@@ -384,7 +384,9 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_compone
         case Function(mapped_space=V) if V is not None:
             return (yield read(PushForward(ReferenceValue(node, V), V.domain, V.law), ()))
         case Function():
-            return forms.function_value(node, bindings, site, arguments, read_input)
+            return operand_value(
+                node, forms.function_value(node, bindings, site, arguments, read_input)
+            )
 
         case Form(body, declarations):
             n = len(body.argument_spaces)

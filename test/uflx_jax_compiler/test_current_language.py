@@ -60,7 +60,7 @@ def test_boolean_values_and_lazy_selection():
 
 
 def test_conditional_derivatives_and_pullback():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     x = coordinate(P)[0]
     f = conditional(less_than(x, num(0)), x * x, x)
     g = lower(gradient(f, P))

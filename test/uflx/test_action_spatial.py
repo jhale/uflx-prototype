@@ -38,7 +38,7 @@ class OperatorSpace(AbstractFunctionSpace):
 
 
 def test_partial_applications_of_transformed_operators_remain_and_are_accepted():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     V = space("operator-input", P, scalar_type=ScalarType.real)
     A = function(OperatorSpace(P, (V, V)), "operator")
     u, v = function(V, "u"), function(V, "v")
@@ -50,7 +50,7 @@ def test_partial_applications_of_transformed_operators_remain_and_are_accepted()
 
 
 def test_dual_of_a_real_operator_accepts_the_original_operator_signature():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     V = space("complex-input", P, scalar_type=ScalarType.complex)
     S = OperatorSpace(P, (V,))
     A = function(S, "A")

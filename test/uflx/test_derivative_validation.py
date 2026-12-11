@@ -70,9 +70,9 @@ def test_directions_are_expressions_not_declarations(variables):
 
 
 def test_point_support_and_no_support():
-    V = space("supported", EuclideanSpace((2,)))
+    V = space("supported", EuclideanSpace((2,), "real"))
     u, w = function(V, "u"), function(V, "w")
-    other = function(space("other-domain", EuclideanSpace((3,))), "a")
+    other = function(space("other-domain", EuclideanSpace((3,), "real")), "a")
     with pytest.raises(ValueError, match="domain"):
         directional_derivative(u, u, other, w)
     for point in (num(2), function(V, "a")):

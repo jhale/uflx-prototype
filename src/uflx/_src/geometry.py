@@ -8,22 +8,32 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .nodes import AbstractCoordinateDomain, CellMap, EuclideanSpace, Gradient, SquareRoot
+from .nodes import (
+    AbstractCoordinateDomain,
+    CellMap,
+    EuclideanSpace,
+    Gradient,
+    ScalarType,
+    SquareRoot,
+)
 from .tensors import determinant, matrix_product, transpose
 
 if TYPE_CHECKING:
     from .nodes.expressions import AbstractExpression
     from .nodes.maps import DomainMap
+    from .typing import NumericalScalarType
 
 
-def euclidean_space(shape: tuple[int, ...] = ()) -> EuclideanSpace:
-    """Return the Euclidean space of real values with the given shape.
+def euclidean_space(
+    shape: tuple[int, ...] = (), *, scalar_type: NumericalScalarType = ScalarType.real
+) -> EuclideanSpace:
+    """Return the Euclidean space of real or complex values with the given shape.
 
     The default ``()`` gives scalars, ``(d,)`` gives vectors and ``(m, n)`` gives
-    matrices. As a coordinate domain a fixed-shape space uses a coordinate
+    matrices. A real space also serves as a coordinate domain with a coordinate
     vector with one entry per scalar component. The point domain has shape ``(0,)``.
     """
-    return EuclideanSpace(shape)
+    return EuclideanSpace(shape, scalar_type)
 
 
 def jacobian(map: DomainMap | CellMap) -> Gradient:

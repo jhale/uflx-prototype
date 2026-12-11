@@ -140,15 +140,15 @@ def test_private_dataclass_storage_is_frozen():
 
     from uflx.nodes import EuclideanSpace
 
-    domain = EuclideanSpace((3,))
+    domain = EuclideanSpace((3,), "real")
     with pytest.raises(FrozenInstanceError):
         domain._value_shape = (4,)
     with pytest.raises(FrozenInstanceError):
         del domain._value_shape
     assert domain.dimension == 3
-    assert domain.construction_arguments == ((3,),)
+    assert domain.construction_arguments == ((3,), "real")
     match domain:
-        case EuclideanSpace((dimension,)):
+        case EuclideanSpace((dimension,), "real"):
             assert dimension == 3
         case _:
             pytest.fail("dataclass positional pattern did not match")

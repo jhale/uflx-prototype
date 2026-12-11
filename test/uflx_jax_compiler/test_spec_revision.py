@@ -103,7 +103,7 @@ def test_derivative_substitutes_the_point_but_leaves_the_direction_alone():
 
 
 def test_zero_dimensional_coordinate_gradient_has_empty_shape():
-    e = gradient(coordinate(EuclideanSpace((0,))), EuclideanSpace((0,)))
+    e = gradient(coordinate(EuclideanSpace((0,), "real")), EuclideanSpace((0,), "real"))
     out = lower(e)
     assert out.value_shape == (0, 0)
     assert trace(out)().shape == (0, 0)

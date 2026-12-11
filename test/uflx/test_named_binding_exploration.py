@@ -130,7 +130,7 @@ def test_derivative_declaration_is_bound_but_point_and_direction_are_free():
 
 
 def geometry_data():
-    P = EuclideanSpace((1,))
+    P = EuclideanSpace((1,), "real")
     W = space("geometry-binding", P, value_shape=(1,), scalar_type="real")
     x, y = function(W, "x"), function(W, "y")
     return x, y, pull_back(num(1), domain_map(P, x, P))
@@ -143,7 +143,7 @@ def test_geometry_occurrence_and_capture():
     assert not occurs_in_values(x, e)
     with pytest.raises(ValueError, match="capture"):
         rebind(form(e, (y,)), {y: x})
-    replacement = form(integral(e, EuclideanSpace((1,))), (y,))
+    replacement = form(integral(e, EuclideanSpace((1,), "real")), (y,))
     dual = function(dual_space(y.space), "dual")
     # A higher-order argument can carry the retained name only in its map data.
     with pytest.raises(ValueError, match="retained argument"):

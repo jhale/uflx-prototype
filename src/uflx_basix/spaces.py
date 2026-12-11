@@ -99,12 +99,18 @@ class BasixSpace(AbstractFunctionSpace):
         """Use interleaved DOFs for a scalar element with a fixed value factor."""
         if not isinstance(right, EuclideanSpace | SymmetricSpace):
             return None
+        scalar_type = (
+            ScalarType.complex if right.scalar_type == ScalarType.complex else self.scalar_type
+        )
         if not right.value_shape:
-            return left
-        if self.value_shape:
+            if scalar_type == self.scalar_type:
+                return left
+            blocked = type(self)(self.domain, self.element_data, scalar_type, self.block_shape)
+        elif self.value_shape:
             return None
-        cls = _SymmetricBasixSpace if isinstance(right, SymmetricSpace) else BasixSpace
-        blocked = cls(self.domain, self.element_data, self.scalar_type, right.value_shape)
+        else:
+            cls = _SymmetricBasixSpace if isinstance(right, SymmetricSpace) else BasixSpace
+            blocked = cls(self.domain, self.element_data, scalar_type, right.value_shape)
         if isinstance(left, MappedSpace):
             return MappedSpace(blocked, left.mesh, left.law)
         return blocked
