@@ -20,6 +20,7 @@ from .domains import (
     AbstractDomain,
     AbstractReferenceCell,
     is_coordinate_domain,
+    is_coordinate_expression,
 )
 from .expressions import AbstractExpression
 from .indices import Index
@@ -76,11 +77,7 @@ class Mesh(AbstractDomain):
             raise ValueError("mesh cells must be reference cells")
         if f.free_indices != ():
             raise ValueError("mesh coordinates must have no free indices")
-        if (
-            f.argument_spaces != ()
-            or f.scalar_type != ScalarType.real
-            or f.value_shape != (self.ambient_domain.dimension,)
-        ):
+        if not is_coordinate_expression(f, self.ambient_domain):
             raise ValueError("invalid mesh coordinates")
         if topology.dimension > self.ambient_domain.dimension:
             raise ValueError("mesh dimension exceeds ambient dimension")

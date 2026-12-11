@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from math import prod
-from typing import TypeAlias, final
+from typing import TYPE_CHECKING, TypeAlias, final
 
 from typing_extensions import override
 
@@ -17,6 +17,9 @@ from .base import Base
 from .scalar_types import ScalarType, numerical_type
 from .spaces import AbstractFunctionSpace
 from .topology import AbstractTopology
+
+if TYPE_CHECKING:
+    from .expressions import AbstractExpression
 
 
 class AbstractDomain(Base, ABC):
@@ -117,6 +120,16 @@ class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
 def is_coordinate_domain(domain: object) -> bool:
     return isinstance(domain, AbstractCoordinateDomain) and (
         not isinstance(domain, EuclideanSpace) or domain.scalar_type == ScalarType.real
+    )
+
+
+def is_coordinate_expression(
+    expression: AbstractExpression, ambient: AbstractCoordinateDomain
+) -> bool:
+    return (
+        expression.scalar_type == ScalarType.real
+        and expression.argument_spaces == ()
+        and expression.value_shape == (ambient.dimension,)
     )
 
 

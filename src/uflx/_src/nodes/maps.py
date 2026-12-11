@@ -14,9 +14,8 @@ from typing_extensions import override
 from ..typing import ExpressionScalarType
 from .base import Base
 from .caching import cached
-from .domains import is_coordinate_domain
+from .domains import is_coordinate_domain, is_coordinate_expression
 from .expressions import AbstractExpression
-from .scalar_types import ScalarType
 from .topology import AbstractTopology
 
 if TYPE_CHECKING:
@@ -49,11 +48,7 @@ class DomainMap(Base):
         f = self.parameterisation
         if f.domain not in (None, self.parameter_domain):
             raise ValueError("parameterisation domain differs")
-        if (
-            f.scalar_type != ScalarType.real
-            or f.argument_spaces != ()
-            or f.value_shape != (self.ambient_domain.dimension,)
-        ):
+        if not is_coordinate_expression(f, self.ambient_domain):
             raise ValueError("invalid coordinate expression")
         if self.parameter_domain.dimension > self.ambient_domain.dimension:
             raise ValueError("map decreases ambient dimension")
