@@ -76,7 +76,7 @@ def test_empty_sum_has_summand_dtype(extent):
 def test_quadrature_with_converted_operands():
     a = runtime_array("a", (), dtype=np.float32)
     wide = convert_format(a, np.float64)
-    f = integral(wide * wide, EuclideanSpace(1))
+    f = integral(wide * wide, EuclideanSpace((1,)))
     kernel = trace(f, a, f)
     x = np.float32(1 + 2**-13)
     rule = np.array([[0.5]]), np.array([1.0])
@@ -88,7 +88,7 @@ def test_quadrature_with_converted_operands():
 )
 def test_complex_integral_with_real_weights(dtype, weight_dtype):
     a = runtime_array("a", (), dtype=dtype)
-    f = integral(a, EuclideanSpace(1))
+    f = integral(a, EuclideanSpace((1,)))
     kernel = trace(f, a, f)
     points = np.array([[0.25], [0.75]], dtype=weight_dtype)
     weights = np.array([0.25, 0.75], dtype=weight_dtype)

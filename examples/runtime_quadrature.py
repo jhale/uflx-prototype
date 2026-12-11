@@ -33,7 +33,7 @@ jax.config.update("jax_enable_x64", True)
 triangle = basix.CellType.triangle
 topology = create_topology(triangle)
 vertices = np.array([(1.0, 1.0), (4.0, 2.0), (2.0, 5.0)])
-ambient = euclidean_space(vertices.shape[1])
+ambient = euclidean_space((vertices.shape[1],))
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 x = function(function_space(topology, p1, shape=(ambient.dimension,)), "x")

@@ -29,7 +29,7 @@ def test_ufcx_cell_coefficients_and_constants(dtype):
     v = function(vector_space, "v")
     scale = runtime_array("scale", (), dtype=dtype)
     shift = runtime_array("shift", (2,), dtype=dtype)
-    mesh = create_mesh(coordinates, euclidean_space(2))
+    mesh = create_mesh(coordinates, euclidean_space((2,)))
     integrand = (
         push_forward(u, mesh, V.law) * scale + push_forward(v, mesh, vector_space.law) @ shift
     )

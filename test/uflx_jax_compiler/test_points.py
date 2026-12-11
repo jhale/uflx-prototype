@@ -33,7 +33,7 @@ from ..uflx_basix.surface import M
 from .quadrature import lower_with_bindings
 
 i, k = index("i"), index("k")
-POINT = EuclideanSpace(0)
+POINT = EuclideanSpace((0,))
 
 
 def points(coordinates, Q, P=POINT):

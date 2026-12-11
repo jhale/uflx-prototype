@@ -27,7 +27,7 @@ def test_contraction_from_piola_pullbacks(cell, gdim):
     element = basix.create_element(basix.ElementFamily.P, cell, 2)
     X = function_space(topology, element, shape=(gdim,))
     x, h = (function(X, name) for name in ("x", "h"))
-    mesh = create_mesh(x, euclidean_space(gdim))
+    mesh = create_mesh(x, euclidean_space((gdim,)))
     U, V = (
         function_space(mesh, basix.create_element(family, cell, 1))
         for family in (basix.ElementFamily.RT, basix.ElementFamily.N1E)
@@ -70,7 +70,7 @@ def indexed_cell_maps():
     (cell,) = topology.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     x = function(function_space(topology, p1, shape=(2,)), "x")
-    mesh = create_mesh(x, euclidean_space(2))
+    mesh = create_mesh(x, euclidean_space((2,)))
     J = gradient(pull_back(coordinate(mesh), mesh[0]), cell)
     (V,) = function_space(topology, p1)
     w = function(V, "w")

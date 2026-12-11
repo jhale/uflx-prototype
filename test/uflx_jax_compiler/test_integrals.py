@@ -29,7 +29,7 @@ from ..uflx_basix.integrals import GEOMETRY, SQUARE, D, I, K, c, u
 from ..uflx_basix.meshes import grouped_topology, vertex_mesh
 from .quadrature import integrate_at
 
-R2 = EuclideanSpace(2)
+R2 = EuclideanSpace((2,))
 X = coordinate(K)
 k = index("k")
 BOUNDARY = grouped_topology((I,), (((0, 1), (1, 2), (2, 3), (3, 0)),), ((("inside", SQUARE, 0),),))

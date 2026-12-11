@@ -179,9 +179,3 @@ Extensions
 
 .. automodule:: uflx_extensions.runtime_arrays
    :members: runtime_array, runtime_extent
-
-``uflx_extensions.spaces``
-~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. automodule:: uflx_extensions.spaces
-   :members: real_scalar_space

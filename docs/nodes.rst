@@ -51,9 +51,6 @@ The Python API documents :class:`~uflx_basix.cells.BasixCell`,
 Extension nodes
 ---------------
 
-.. autoclass:: uflx_extensions.spaces.RealScalarSpace
-   :members:
-
 .. autoclass:: uflx_extensions.external_operators.AbstractOperation
    :members:
 

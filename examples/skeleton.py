@@ -36,7 +36,7 @@ P = basix.ElementFamily.P
 p1 = basix.create_element(P, triangle, 1)
 X = function_space(cell_topology, p1, shape=(2,))
 x = function(X, "x")
-cell_mesh = create_mesh(x, euclidean_space(2))
+cell_mesh = create_mesh(x, euclidean_space((2,)))
 cell = cell_mesh[0]
 
 # %% [markdown]

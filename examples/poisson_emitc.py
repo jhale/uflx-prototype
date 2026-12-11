@@ -26,7 +26,7 @@ triangle = basix.CellType.triangle
 topology = create_topology(triangle)
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 x = function(function_space(topology, p1, shape=(topology.dimension,)), "x")
-mesh = create_mesh(x, euclidean_space(topology.dimension))
+mesh = create_mesh(x, euclidean_space((topology.dimension,)))
 
 V = function_space(mesh, p1)
 u, v = function(V, "u"), function(V, "v")

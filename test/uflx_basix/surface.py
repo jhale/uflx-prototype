@@ -9,7 +9,7 @@ from uflx.nodes import EuclideanSpace
 from .integrals import SQUARE
 from .meshes import vertex_mesh
 
-R3 = EuclideanSpace(3)
+R3 = EuclideanSpace((3,))
 
 # A surface folded along its diagonal: two triangles that are not coplanar.
 M, GEOMETRY = vertex_mesh(

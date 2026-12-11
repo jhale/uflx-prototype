@@ -13,6 +13,7 @@ from uflx._src.nodes import Inverse
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
 from uflx.forms import function
+from uflx.geometry import euclidean_space
 from uflx.passes import apply_derivatives
 from uflx.tensors import component_tensor, determinant, index, inverse, tensor
 from uflx_jax_compiler.interpreter import trace
@@ -158,7 +159,7 @@ def test_small_inverse_at_extreme_scales(n):
 def test_lower_differentiates_small_determinant_at_singular_point(n):
     from uflx.nodes import Determinant
 
-    V = space("small-det", None, (n, n), scalar_type="real")
+    V = euclidean_space(shape=(n, n))
     A, H, K = (function(V, name) for name in ("A", "H", "K"))
     det = determinant(A)
     first = directional_derivative(det, A, H)

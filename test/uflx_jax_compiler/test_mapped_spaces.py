@@ -49,7 +49,7 @@ def test_embedded_piola_field_holds_dofs_fixed_under_shape_differentiation():
     N1E = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
     X = function_space(T, P1, shape=(3,))
     x, h = function(X, "x"), function(X, "h")
-    mesh = create_mesh(x, euclidean_space(3))
+    mesh = create_mesh(x, euclidean_space((3,)))
     U = function_space(T, N1E)
     V = function_space(mesh, N1E)
     u = function(V, "u")
@@ -89,7 +89,7 @@ def test_field_in_conjugate_mapped_space_uses_physical_mapping(family, conjugate
     (K,) = T.cell_types
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     x = function(function_space(T, P1, shape=(2,)), "x")
-    mesh = create_mesh(x, euclidean_space(2))
+    mesh = create_mesh(x, euclidean_space((2,)))
     element = basix.create_element(family, K.cell_type, 1)
     V = function_space(mesh, element, scalar_type="complex")
     u = function(V, "u")

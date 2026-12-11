@@ -19,6 +19,7 @@ import jax.numpy as jnp
 from jax import export
 
 from uflx.forms import apply, form, function
+from uflx.geometry import euclidean_space
 from uflx_extensions.external_operators import (
     external_operator,
     jvp,
@@ -26,7 +27,6 @@ from uflx_extensions.external_operators import (
     output_type,
     vjp,
 )
-from uflx_extensions.spaces import real_scalar_space
 from uflx_jax_compiler.emitc import generate_c
 from uflx_jax_compiler.interpreter import trace
 
@@ -37,7 +37,7 @@ def square_type(operands):
 
 
 square = operation("example.square", 1, square_type)
-V = real_scalar_space()
+V = euclidean_space()
 u, v, p, h, z = (function(V, name) for name in ("u", "v", "p", "h", "z"))
 square_u = external_operator(square, (u,))
 R = form(square_u * v, (v,))

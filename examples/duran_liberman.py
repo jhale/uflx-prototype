@@ -39,7 +39,7 @@ P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 N1E = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 
 x_ref = function(function_space(topology, P1, shape=(2,)), "x")
-mesh = create_mesh(x_ref, euclidean_space(2))
+mesh = create_mesh(x_ref, euclidean_space((2,)))
 W = function_space(mesh, P1)
 R = function_space(mesh, P2, shape=(2,))
 S = function_space(mesh, N1E)

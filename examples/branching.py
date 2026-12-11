@@ -45,7 +45,7 @@ p0 = basix.create_element(basix.ElementFamily.P, point, 0)
 branch_elements = (p1,) * len(branch_topology.cell_types)
 X = function_space(branch_topology, *branch_elements, shape=(2,))
 x = function(X, "x")
-branches = create_mesh(x, euclidean_space(2))
+branches = create_mesh(x, euclidean_space((2,)))
 
 # Each branch supplies a local endpoint. The first fixes the junction's position.
 local_endpoints = runtime_array("local_endpoints", (3,), dtype=np.int32)

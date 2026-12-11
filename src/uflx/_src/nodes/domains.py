@@ -7,11 +7,14 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import final
+from math import prod
+from typing import Literal, final
 
 from typing_extensions import override
 
 from .base import Base
+from .scalar_types import ScalarType
+from .spaces import AbstractFunctionSpace
 
 
 class AbstractDomain(Base, ABC):
@@ -41,22 +44,43 @@ class AbstractCoordinateDomain(AbstractDomain, ABC):
 
 
 @final
-class EuclideanSpace(AbstractCoordinateDomain):
+class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
+    """A real value space whose coordinate axes enumerate its scalar components."""
+
     identifier = "uflx.EuclideanSpace"
     value_fields = index_fields = labels = binding_fields = scope = ()
 
-    _dimension: int
+    _value_shape: tuple[int, ...]
+
+    @property
+    def value_shape(self) -> tuple[int, ...]:
+        return self._value_shape
+
+    @property
+    def domain(self) -> None:
+        return None
+
+    @property
+    def argument_spaces(self) -> tuple[()]:
+        return ()
+
+    @property
+    def scalar_type(self) -> Literal["real"]:
+        return ScalarType.real
 
     @property
     def dimension(self) -> int:
-        return self._dimension
+        return prod(self.value_shape)
 
     @override
     def _validate(self) -> None:
-        if type(self.dimension) is not int:
-            raise TypeError("dimension must be an integer")
-        if self.dimension < 0:
-            raise ValueError("dimension must be nonnegative")
+        if type(self.value_shape) is not tuple:
+            raise TypeError("expected a tuple of extents")
+        for axis in self.value_shape:
+            if type(axis) is not int:
+                raise TypeError("Euclidean space extents must be integers")
+            if axis < 0:
+                raise ValueError("space extents must be nonnegative")
 
 
 class AbstractReferenceCell(AbstractCoordinateDomain, ABC):

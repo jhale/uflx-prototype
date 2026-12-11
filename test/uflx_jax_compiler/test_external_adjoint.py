@@ -32,7 +32,6 @@ from uflx_extensions.external_operators import (
     vjp,
 )
 from uflx_extensions.quadrature import apply_quadrature
-from uflx_extensions.spaces import real_scalar_space
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space
@@ -92,7 +91,7 @@ def test_external_adjoint_assembles_transpose_without_a_tangent_rule():
 
 
 def test_chain_rule_sums_vjps_for_repeated_inputs_and_holds_seed_fixed():
-    u, v, h = (function(real_scalar_space(), n) for n in ("u", "v", "h"))
+    u, v, h = (function(euclidean_space(), n) for n in ("u", "v", "h"))
     law = operation("test.product", 2, vector_type)
 
     def multiply(x, y):
@@ -130,7 +129,7 @@ def test_reverse_only_library_node_receives_propagated_cotangent():
         def reverse_derivative(self, slot, points, cotangent):
             return points[1 - slot] * cotangent
 
-    u, a, p = (function(real_scalar_space(), name) for name in ("u", "a", "p"))
+    u, a, p = (function(euclidean_space(), name) for name in ("u", "a", "p"))
     objective = ScalarProduct(ScalarProduct(u, u), a)
     adjoint = vjp(objective, u, point=p, seed=u)
     evaluate = trace(adjoint, u, a, p)
@@ -139,7 +138,7 @@ def test_reverse_only_library_node_receives_propagated_cotangent():
 
 
 def test_jvp_direction_remains_free_when_it_is_also_the_test_function():
-    V = real_scalar_space()
+    V = euclidean_space()
     u, v = (function(V, name) for name in ("u", "v"))
     square = operation("test.square_bound_direction", 1, vector_type)
     residual = form(external_operator(square, (u,)) * v, (v,))
@@ -196,7 +195,7 @@ def test_public_jvp_vjp_pairing_for_automatically_derived_actions():
 
 
 def test_partial_linearization_dispatches_only_the_requested_external_rule(monkeypatch):
-    V = real_scalar_space()
+    V = euclidean_space()
     u, v = (function(V, name) for name in ("u", "v"))
     law = operation("test.mode_selection", 1, vector_type)
     push, pull = law.jvp_operator(), law.vjp_operator()
@@ -232,7 +231,7 @@ def test_scalar_objective_vjp_matches_seeded_residual_and_analytic_gradient():
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     (U,) = function_space(T, P1)
     u = function(U, "u")
-    test = function(real_scalar_space(), "test")
+    test = function(euclidean_space(), "test")
     law = operation("test.energy_density", 1, vector_type)
     density = external_operator(law, (u,))
     J = integral(density, K)
@@ -252,7 +251,7 @@ def test_scalar_objective_vjp_matches_seeded_residual_and_analytic_gradient():
 
 
 def test_scalar_objective_seed_is_held_fixed():
-    u = function(real_scalar_space(), "u")
+    u = function(euclidean_space(), "u")
     square = operation("test.square_objective", 1, vector_type)
     J = external_operator(square, (u,))
     gradient = vjp(J, u, u, u)
@@ -263,9 +262,9 @@ def test_scalar_objective_seed_is_held_fixed():
 
 @pytest.mark.parametrize("as_residual", [False, True])
 def test_external_vjp_includes_variation_of_the_sampling_map(as_residual):
-    V = real_scalar_space()
+    V = euclidean_space()
     u, v = (function(V, name) for name in ("u", "v"))
-    line = euclidean_space(1)
+    line = euclidean_space((1,))
     X = coordinate(line)
     mapped = pull_back(X[0], domain_map(line, u * X, line))
     identity = operation("test.moving_sample_identity", 1, vector_type)
@@ -287,9 +286,9 @@ def test_external_vjp_includes_variation_of_the_sampling_map(as_residual):
 
 
 def test_external_operand_varying_only_through_its_map_uses_reverse_rule():
-    line = euclidean_space(1)
+    line = euclidean_space((1,))
     X = coordinate(line)
-    u = function(real_scalar_space(), "u")
+    u = function(euclidean_space(), "u")
     mapping = domain_map(line, u * X, line)
     square = operation("test.square_of_moving_sample", 1, vector_type)
     objective = external_operator(square, (pull_back(X[0], mapping),))
@@ -304,7 +303,7 @@ def test_external_operand_varying_only_through_its_map_uses_reverse_rule():
 
 
 def test_one_pullback_serves_scalar_and_vector_operands():
-    a = function(real_scalar_space(), "a")
+    a = function(euclidean_space(), "a")
     x = function(space("vector", None, (2,), scalar_type="real"), "x")
     law = operation("test.scaled_norm", 2, lambda operands: output_type((), "real", None))
     objective = external_operator(law, (a, x))
@@ -323,7 +322,7 @@ def test_one_pullback_serves_scalar_and_vector_operands():
 
 
 def test_actions_at_explicit_point_keep_direction_and_seed_fixed():
-    V = real_scalar_space()
+    V = euclidean_space()
     u, v = (function(V, name) for name in ("u", "v"))
     square = operation("test.square_at_point", 1, vector_type)
     objective = u * external_operator(square, (u,))
@@ -343,7 +342,7 @@ def test_actions_at_explicit_point_keep_direction_and_seed_fixed():
 
 
 def test_residual_vjp_keeps_point_free_when_it_is_also_the_test_function():
-    V = real_scalar_space()
+    V = euclidean_space()
     u, v = (function(V, name) for name in ("u", "v"))
     square = operation("test.square_bound_point", 1, vector_type)
     residual = form(external_operator(square, (u,)) * v, (v,))

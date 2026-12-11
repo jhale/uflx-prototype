@@ -25,7 +25,7 @@ def test_quadrature_requires_one_reference_integral():
     with pytest.raises(TypeError, match="single Integral"):
         apply_quadrature(form(a, ()), points, weights)
     with pytest.raises(ValueError, match="reference cell"):
-        apply_quadrature(integral(num(1), EuclideanSpace(1)), points, weights)
+        apply_quadrature(integral(num(1), EuclideanSpace((1,))), points, weights)
 
 
 def test_rule_shape_must_match_the_cell():

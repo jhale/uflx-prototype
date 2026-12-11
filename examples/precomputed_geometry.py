@@ -36,7 +36,7 @@ triangle = basix.CellType.triangle
 cell_topology = create_topology(triangle)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 
-ambient = euclidean_space(cell_topology.dimension)
+ambient = euclidean_space((cell_topology.dimension,))
 x = function(function_space(cell_topology, p2, shape=(ambient.dimension,)), "x")
 mesh = create_mesh(x, ambient)
 

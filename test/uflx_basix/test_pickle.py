@@ -24,7 +24,7 @@ def test_pickled_poisson_form_in_spawned_process():
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     V = function_space(T, p1)
     x = function(function_space(T, p1, shape=(T.dimension,)), "x")
-    mesh = create_mesh(x, euclidean_space(T.dimension))
+    mesh = create_mesh(x, euclidean_space((T.dimension,)))
 
     u, v = function(V, "u"), function(V, "v")
     gu, gv = (gradient(push_forward(f, mesh, V.law), mesh) for f in (u, v))

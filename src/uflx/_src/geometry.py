@@ -16,9 +16,14 @@ if TYPE_CHECKING:
     from .nodes.maps import DomainMap
 
 
-def euclidean_space(dimension: int) -> EuclideanSpace:
-    """Return the Euclidean coordinate domain of the given dimension."""
-    return EuclideanSpace(dimension)
+def euclidean_space(shape: tuple[int, ...] = ()) -> EuclideanSpace:
+    """Return the Euclidean space of real values with the given shape.
+
+    The default ``()`` gives scalars, ``(d,)`` gives vectors and ``(m, n)`` gives
+    matrices. As a coordinate domain a fixed-shape space uses a coordinate
+    vector with one entry per scalar component. The point domain has shape ``(0,)``.
+    """
+    return EuclideanSpace(shape)
 
 
 def jacobian(map: DomainMap | CellMap) -> Gradient:

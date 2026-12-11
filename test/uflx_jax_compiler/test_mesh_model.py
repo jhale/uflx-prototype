@@ -29,7 +29,7 @@ def test_area_of_thin_triangle_in_both_orientations():
     # The determinant of J is representable even when JᵀJ rounds to a singular matrix.
     for height in (2.0**-32, -(2.0**-32)):
         x = tensor((s + t, num(height) * t))
-        chart = domain_map(P, x, EuclideanSpace(2))
+        chart = domain_map(P, x, EuclideanSpace((2,)))
         area = integrate_at(lower_spatial(integral(density(chart), P)), {}, degree=0)
         np.testing.assert_allclose(area, abs(height) / 2, atol=0)
 
@@ -38,7 +38,7 @@ def test_integrate_members_then_sum_only_the_selected_index():
     P = reference_simplex(1)
     i, configuration = index("segment"), index("configuration")
     lengths = table([[2, 4], [3, 6], [5, 10]])
-    M = domain_map(P, tensor((lengths[i, configuration] * coordinate(P)[0],)), EuclideanSpace(1))
+    M = domain_map(P, tensor((lengths[i, configuration] * coordinate(P)[0],)), EuclideanSpace((1,)))
     members = integral(pull_back(num(1), M) * density(M), P)
     total = index_sum(members, (i,))
     assert dict(members.free_indices) == {i: 3, configuration: 2}
@@ -53,10 +53,10 @@ def test_integration_patches_need_no_field_domain():
     P = reference_simplex(1)
     t = coordinate(P)[0]
     patches = (
-        domain_map(P, tensor((num(2) * t,)), EuclideanSpace(1)),
-        domain_map(P, tensor((num(2) + num(3) * t,)), EuclideanSpace(1)),
+        domain_map(P, tensor((num(2) * t,)), EuclideanSpace((1,))),
+        domain_map(P, tensor((num(2) + num(3) * t,)), EuclideanSpace((1,))),
     )
-    f = coordinate(EuclideanSpace(1))[0]
+    f = coordinate(EuclideanSpace((1,)))[0]
     expression = sum((integral(pull_back(f, M) * density(M), P) for M in patches), num(0))
     assert np.isclose(integrate_at(lower_spatial(expression), {}, degree=12), 12.5)
 

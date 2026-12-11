@@ -25,7 +25,7 @@ from .spaces import space
 
 
 def test_deep_form_preserves_shape_domain_and_inherited_slot():
-    domain = EuclideanSpace(2)
+    domain = EuclideanSpace((2,))
     V = space("deep-form", domain, value_shape=(2,), scalar_type="real")
     x, y = function(V, "x"), function(V, "y")
     f = form(x, (x,))
@@ -100,7 +100,7 @@ def test_partial_reuses_shared_body_across_unrelated_binders():
 
 @pytest.mark.parametrize("spatial", [False, True], ids=["directional", "gradient"])
 def test_lower_derivative_of_deep_sum_preserves_grouping(spatial):
-    domain = EuclideanSpace(2)
+    domain = EuclideanSpace((2,))
     V = space("deep-sum", domain, scalar_type="real")
     w, h = function(V, "w"), function(V, "h")
     expression = w
@@ -204,7 +204,7 @@ def test_nested_rewrite_request_detects_an_active_ancestor():
 
 
 def test_retained_gradient_is_not_reconstructed_on_each_visit():
-    P = EuclideanSpace(2)
+    P = EuclideanSpace((2,))
     u = function(space("field", P, value_shape=(2,)), "u")
     for e in (gradient(u, P), gradient(gradient(u, P), P)):
         assert apply_gradients(e) is e

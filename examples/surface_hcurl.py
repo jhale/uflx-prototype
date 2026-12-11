@@ -32,7 +32,7 @@ triangle = basix.CellType.triangle
 topology = create_topology(triangle)
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 x = function(function_space(topology, p1, shape=(3,)), "x")
-mesh = create_mesh(x, euclidean_space(3))
+mesh = create_mesh(x, euclidean_space((3,)))
 nedelec = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 V = function_space(mesh, nedelec)
 u, v = function(V, "u"), function(V, "v")

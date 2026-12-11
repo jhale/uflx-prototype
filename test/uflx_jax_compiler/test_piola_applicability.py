@@ -17,7 +17,7 @@ from uflx_jax_compiler.interpreter import trace
 
 
 def test_ordinary_divergence_and_curl_expand_without_any_pullback():
-    P = EuclideanSpace(2)
+    P = EuclideanSpace((2,))
     x, y = coordinate(P)[0], coordinate(P)[1]
     cases = (
         (divergence(tensor((x * x, y * y)), P), 2 * 0.3 + 2 * 0.7),

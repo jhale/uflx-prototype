@@ -221,7 +221,7 @@ def test_poisson_stiffness_on_a_curved_triangle():
     p1 = basix.create_element(P, triangle, 1)
     p2 = basix.create_element(P, triangle, 2)
     x = function(function_space(T, p2, shape=(2,)), "x")
-    mesh = Mesh(x, EuclideanSpace(2))
+    mesh = Mesh(x, EuclideanSpace((2,)))
     V = function_space(T, p1)
     u, v = function(V, "u"), function(V, "v")
     gu, gv = (gradient(push_forward(f, mesh, V.law), mesh) for f in (u, v))

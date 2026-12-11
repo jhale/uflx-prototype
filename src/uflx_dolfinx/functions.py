@@ -61,7 +61,7 @@ def _physical_mesh(mesh: NativeMesh) -> Mesh:
     gdim = mesh.geometry.dim
     X = basix_space(create_topology(cell), element, shape=(gdim,))
     x = symbolic_function(X, ("dolfinx.mesh", _mesh_identity(mesh)))
-    return create_mesh(x, euclidean_space(gdim))
+    return create_mesh(x, euclidean_space((gdim,)))
 
 
 class _SpaceIdentity(Base):

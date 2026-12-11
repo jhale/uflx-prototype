@@ -18,7 +18,9 @@ from uflx._src.nodes import (
     Product,
     RealPart,
 )
-from uflx.forms import conjugate_space, dual_space
+from uflx.calculus import coordinate
+from uflx.forms import conjugate_space, dual_space, function
+from uflx.geometry import euclidean_space
 from uflx.nodes import ScalarType
 
 from .spaces import space
@@ -126,9 +128,29 @@ def test_a_domain_is_a_contract():
         nodes.AbstractDomain()
     with pytest.raises(TypeError):
         nodes.AbstractCoordinateDomain()
-    R = nodes.EuclideanSpace(2)
+    R = nodes.EuclideanSpace((2,))
     assert R.dimension == 2 and R.ambient_domain is R and R.ambient_coordinate_domain is R
-    assert isinstance(R, nodes.AbstractCoordinateDomain) and R != nodes.EuclideanSpace(3)
+    assert isinstance(R, nodes.AbstractCoordinateDomain) and R != nodes.EuclideanSpace((3,))
+
+
+@pytest.mark.parametrize(("shape", "dimension"), [((), 1), ((0,), 0), ((2,), 2), ((2, 3), 6)])
+def test_euclidean_space_as_domain_and_value_space(shape, dimension):
+    V = euclidean_space(shape)
+    a, x = function(V, "a"), coordinate(V)
+    assert a.space is x.domain is V
+    assert a.value_shape == shape and a.domain is None
+    assert x.value_shape == (dimension,) and V.dimension == dimension
+    assert a.scalar_type == x.scalar_type == ScalarType.real
+    assert euclidean_space() is euclidean_space(())
+    assert euclidean_space() is not euclidean_space((1,))
+
+
+@pytest.mark.parametrize(
+    ("shape", "error"), [(2, TypeError), ((True,), TypeError), ((-1,), ValueError)]
+)
+def test_euclidean_space_rejects_invalid_shapes(shape, error):
+    with pytest.raises(error):
+        euclidean_space(shape)
 
 
 def test_topology_can_derive_a_cell_descriptor_from_its_symbolic_data():

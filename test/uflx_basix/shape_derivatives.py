@@ -25,7 +25,7 @@ p1 = basix.create_element(P, K.cell_type, 1)
 X = function_space(T, p1, p1)
 x0, x1 = function(X, "x0"), function(X, "x1")
 v0, v1 = function(X, "v0"), function(X, "v1")
-D = create_mesh(tensor((x0, x1)), EuclideanSpace(2))
+D = create_mesh(tensor((x0, x1)), EuclideanSpace((2,)))
 
 
 def functionals():

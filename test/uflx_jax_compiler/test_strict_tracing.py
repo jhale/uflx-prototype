@@ -94,7 +94,7 @@ def test_trace_requires_lowering():
     T = create_topology(basix.CellType.interval)
     p1 = basix.create_element(basix.ElementFamily.P, basix.CellType.interval, 1)
     x = function(function_space(T, p1, shape=(1,)), "x")
-    mesh = create_mesh(x, euclidean_space(1))
+    mesh = create_mesh(x, euclidean_space((1,)))
     volume = integral(num(1), mesh)
     rule = basix.make_quadrature(basix.CellType.interval, 2)
     with pytest.raises(ValueError, match=r"Physical mesh integration.*requires lowering"):

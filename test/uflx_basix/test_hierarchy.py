@@ -35,7 +35,7 @@ def test_a_reference_cell_is_a_coordinate_domain_and_a_cell_type():
     assert isinstance(K, nodes.AbstractCoordinateDomain) and isinstance(K, nodes.AbstractCellType)
     assert K.dimension == 2 and K.num_vertices == 3 and K.vertices.value_shape == (3, 2)
     assert reference_simplex(0).vertices.value_shape == (1, 0)
-    assert K != nodes.EuclideanSpace(2) and reference_simplex(0) != nodes.EuclideanSpace(0)
+    assert K != nodes.EuclideanSpace((2,)) and reference_simplex(0) != nodes.EuclideanSpace((0,))
 
 
 def test_cell_maps_select_local_slots_of_the_mesh():

@@ -26,14 +26,13 @@ from uflx.tensors import broadcast_to
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
-from uflx_extensions.spaces import real_scalar_space
 from uflx_jax_compiler.interpreter import trace
 
 triangle = basix.CellType.triangle
 topology = create_topology(triangle)
 P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 x = function(function_space(topology, P2, shape=(2,)), "x")
-mesh = create_mesh(x, euclidean_space(2))
+mesh = create_mesh(x, euclidean_space((2,)))
 
 # %% [markdown]
 # Pair a degree-two Raviart-Thomas flux space (Basix convention) with a
@@ -52,7 +51,7 @@ trial_direction = (function(V, "delta_sigma"), function(Q, "delta_u"))
 
 # For -div(kappa grad u) = 1 with homogeneous Dirichlet data, sigma = kappa grad u.
 # The positive diffusivity kappa is supplied at runtime.
-kappa = function(real_scalar_space(), "kappa")
+kappa = function(euclidean_space(), "kappa")
 half = num(1) / num(2)
 flux_energy = (half / kappa) * (sigma @ sigma)
 # The multiplier u enforces div(sigma) + 1 = 0.

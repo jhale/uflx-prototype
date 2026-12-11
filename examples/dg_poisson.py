@@ -53,7 +53,7 @@ facet_topology = create_topology(interval)
 coordinate_degrees = (1, 2, 2)
 
 family = basix.ElementFamily.P
-plane = euclidean_space(2)
+plane = euclidean_space((2,))
 elements_by_cell = []
 for cell, degree in zip(patch_topology.cell_types, coordinate_degrees, strict=True):
     coordinate_element = basix.create_element(family, cell.cell_type, degree)

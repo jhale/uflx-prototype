@@ -39,7 +39,7 @@ def _point_map(
         raise TypeError("expected an index for the point rows")
     if len(points.value_shape) != 2 or points.value_shape[1] != cell.dimension:
         raise ValueError("expected reference points of shape (n, tdim)")
-    return domain_map(euclidean_space(0), points[q], cell)
+    return domain_map(euclidean_space((0,)), points[q], cell)
 
 
 def evaluate_at_points(
@@ -51,7 +51,7 @@ def evaluate_at_points(
     Free indices and the expression's value shape are preserved.
     """
     mapping = _point_map(expression.domain, points, q)
-    return Integral(pull_back(expression, mapping), euclidean_space(0))
+    return Integral(pull_back(expression, mapping), euclidean_space((0,)))
 
 
 def measure_factors(expression: AbstractExpression):
@@ -93,7 +93,7 @@ def apply_quadrature(
         raise TypeError("expected a single Integral")
     q = derived_index("uflx_basix.quadrature", integral)
     mapping = _point_map(integral.integration_domain, points, q)
-    samples = Integral(pull_back(integral.expression, mapping), euclidean_space(0))
+    samples = Integral(pull_back(integral.expression, mapping), euclidean_space((0,)))
     return weighted_sum(samples, weights, q)
 
 
@@ -115,7 +115,7 @@ def sampled_points(
     """Identify the reference cell and row selected by evaluate_at_points."""
     match mapping:
         case nodes.DomainMap(
-            nodes.EuclideanSpace(0),
+            nodes.EuclideanSpace((0,)),
             nodes.ComponentTensor(nodes.Indexed(points, (q, j)), (k,)),
             cell,
         ) if (
@@ -142,7 +142,9 @@ def _quadrature_operands(node, bindings):
             if isinstance(sample, nodes.Indexed):
                 sample, components = sample.expression, sample.indices
             match sample:
-                case nodes.Integral(nodes.PullBack(_, mapping), nodes.EuclideanSpace(0) as domain):
+                case nodes.Integral(
+                    nodes.PullBack(_, mapping), nodes.EuclideanSpace((0,)) as domain
+                ):
                     source = sampled_points(mapping)
                     if (
                         source is not None
