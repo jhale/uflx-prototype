@@ -25,7 +25,7 @@ It is a potential successor to UFL, the language used by FEniCSx and Firedrake.
 
 This repository contains an alpha version of the core language and a basic JAX
 tracer/compiler. The implementation is feature complete with respect to the
-specification. The five packages under `src/` contain about 10,800 Python source lines,
+specification. The five packages under `src/` contain about 9,800 Python source lines,
 excluding tests.
 
 The final design, if accepted, will be reimplemented in a structured way at
@@ -294,7 +294,7 @@ Out-of-scope:
 
 ## Statistics
 
-Measured on 11 December 2026 at commit `46f5c70f51` using Radon 6.0.1 on the
+Measured on 11 December 2026 at commit `92930cd27d` using Radon 6.0.1 on the
 five Python packages under `src/`.
 
 ### Lines of code
@@ -305,8 +305,8 @@ five Python packages under `src/`.
 | uflx_basix | 939 |
 | uflx_dolfinx | 315 |
 | uflx_extensions | 726 |
-| uflx_jax_compiler | 2,749 |
-| Total | 10,783 |
+| uflx_jax_compiler | 1,811 |
+| Total | 9,845 |
 
 ### Complexity
 
@@ -322,13 +322,13 @@ unfairly scores its cyclomatic complexity.
 
 | Radon score | uflx | uflx_basix | uflx_dolfinx | uflx_extensions | uflx_jax_compiler | Total | Distribution |
 |---|---:|---:|---:|---:|---:|---:|:---|
-| 1–5 | 565 | 64 | 22 | 49 | 121 | 821 | <img src="docs/complexity-bar.svg" width="411" height="10" alt=""> |
-| 6–10 | 45 | 6 | 2 | 11 | 31 | 95 | <img src="docs/complexity-bar.svg" width="48" height="10" alt=""> |
-| 11–15 | 19 | 2 | 0 | 4 | 15 | 40 | <img src="docs/complexity-bar.svg" width="20" height="10" alt=""> |
-| 16–20 | 4 | 1 | 1 | 0 | 7 | 13 | <img src="docs/complexity-bar.svg" width="7" height="10" alt=""> |
-| 21–40 | 2 | 1 | 0 | 0 | 2 | 5 | <img src="docs/complexity-bar.svg" width="3" height="10" alt=""> |
-| 41+ | 0 | 0 | 0 | 0 | 2 | 2 | <img src="docs/complexity-bar.svg" width="1" height="10" alt=""> |
-| Total | 635 | 74 | 25 | 64 | 178 | 976 |  |
+| 1–5 | 565 | 64 | 22 | 49 | 94 | 794 | <img src="docs/complexity-bar.svg" width="397" height="10" alt=""> |
+| 6–10 | 45 | 6 | 2 | 11 | 24 | 88 | <img src="docs/complexity-bar.svg" width="44" height="10" alt=""> |
+| 11–15 | 19 | 2 | 0 | 4 | 8 | 33 | <img src="docs/complexity-bar.svg" width="17" height="10" alt=""> |
+| 16–20 | 4 | 1 | 1 | 0 | 4 | 10 | <img src="docs/complexity-bar.svg" width="5" height="10" alt=""> |
+| 21–40 | 2 | 1 | 0 | 0 | 0 | 3 | <img src="docs/complexity-bar.svg" width="2" height="10" alt=""> |
+| 41+ | 0 | 0 | 0 | 0 | 1 | 1 | <img src="docs/complexity-bar.svg" width="1" height="10" alt=""> |
+| Total | 635 | 74 | 25 | 64 | 131 | 929 |  |
 
 ## LLM statement
 
