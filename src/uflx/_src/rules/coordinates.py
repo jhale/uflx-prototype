@@ -68,7 +68,7 @@ def _piola_identity(
         case Divergence(), TransformationLaw(("contravariant",), 1):
             return field.expression, TransformationLaw((), 1)
         case Curl(), TransformationLaw(("covariant",), 0) if (
-            field.mesh.dimension == field.mesh.ambient_coordinate_domain.dimension
+            field.mesh.dimension == coordinate_dimension(field.mesh)
         ):
             return field.expression, TransformationLaw(
                 ("contravariant",) * len(expression.value_shape), 1
@@ -96,7 +96,7 @@ def piola_pullback(
         return PullBack(operator, mapping)
 
     field, law = identity
-    reference = PullBack(field, CellMap(mapping.topology, mapping.cell_slot))
+    reference = PullBack(field, mapping.target.topology[mapping.cell_slot])
     return transformed(expand(reference, mapping.source), law, mapping)
 
 

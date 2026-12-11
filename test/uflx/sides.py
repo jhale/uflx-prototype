@@ -6,20 +6,16 @@
 """Library constructors for explicit relations and separately chosen orientation."""
 
 from uflx.geometry import conormal, domain_map, pull_back, side_map
-from uflx.nodes import EuclideanSpace, Mesh
+from uflx.nodes import EuclideanSpace
 from uflx.passes import expand_pull_backs
 from uflx.tensors import tensor
 
 from .inclusions import affine_map, reference_normal, vertex_rows
 
 
-def topology(endpoint):
-    return endpoint.topology if isinstance(endpoint, Mesh) else endpoint
-
-
 def static_side_map(parent, source, *parent_slots):
     """Match source vertices to the explicitly selected parent cells."""
-    T, S = topology(parent), topology(source)
+    T, S = parent.topology, source.topology
     entries = []
     for i, j in enumerate(parent_slots):
         K, F = T.cell_types[j], S.cell_types[i]
@@ -30,7 +26,7 @@ def static_side_map(parent, source, *parent_slots):
 
 def tabulated_side_map(parent, source, *entries):
     """Build inclusions from (parent_slot, reference_vertex_positions) entries."""
-    T, S = topology(parent), topology(source)
+    T, S = parent.topology, source.topology
     return side_map(
         source,
         *(

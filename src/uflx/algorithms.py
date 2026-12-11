@@ -14,6 +14,7 @@ from ._src.algorithms.simplification import simplify
 from ._src.algorithms.substitution import freshen, replace, substitute_values
 from ._src.algorithms.traversal import bottom_up, map_fields, map_values, memoized, resolve
 from ._src.nodes.arguments import argument_leaves, map_argument
+from ._src.nodes.forms import entry_function
 from ._src.nodes.static import free_indices, is_statically_empty_sum
 from ._src.nodes.structure import expression_operands, operands, operands_without_labels
 
@@ -25,6 +26,7 @@ __all__ = [
     "complete_indices",
     "derived_index",
     "derived_indices",
+    "entry_function",
     "expression_operands",
     "free_indices",
     "freshen",

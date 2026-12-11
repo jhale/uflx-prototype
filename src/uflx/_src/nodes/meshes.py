@@ -19,6 +19,7 @@ from .domains import (
     AbstractCoordinateDomain,
     AbstractDomain,
     AbstractReferenceCell,
+    coordinate_dimension,
     is_coordinate_domain,
     is_coordinate_expression,
 )
@@ -79,7 +80,7 @@ class Mesh(AbstractDomain):
             raise ValueError("mesh coordinates must have no free indices")
         if not is_coordinate_expression(f, self.ambient_domain):
             raise ValueError("invalid mesh coordinates")
-        if topology.dimension > self.ambient_domain.dimension:
+        if topology.dimension > coordinate_dimension(self):
             raise ValueError("mesh dimension exceeds ambient dimension")
 
 
@@ -92,12 +93,8 @@ class CellMap(Base):
     free_indices: ClassVar[tuple[()]] = ()
 
     @property
-    def topology(self) -> AbstractTopology:
-        return self.target.topology if isinstance(self.target, Mesh) else self.target
-
-    @property
     def source(self) -> AbstractReferenceCell:
-        return cast("AbstractReferenceCell", self.topology.cell_types[self.cell_slot])
+        return cast("AbstractReferenceCell", self.target.topology.cell_types[self.cell_slot])
 
     @property
     @cached
@@ -106,15 +103,16 @@ class CellMap(Base):
 
         if not isinstance(self.target, Mesh):
             raise TypeError("a topology cell has no parameterisation")
-        return PullBack(self.target.coordinate_function, CellMap(self.topology, self.cell_slot))
+        return PullBack(self.target.coordinate_function, self.target.topology[self.cell_slot])
 
     @override
     def _validate(self) -> None:
         if type(self.cell_slot) is not int:
             raise TypeError("cell slot must be an integer")
-        if not 0 <= self.cell_slot < len(self.topology.cell_types):
+        cells = self.target.topology.cell_types
+        if not 0 <= self.cell_slot < len(cells):
             raise ValueError("invalid cell slot")
-        if not isinstance(self.topology.cell_types[self.cell_slot], AbstractReferenceCell):
+        if not isinstance(cells[self.cell_slot], AbstractReferenceCell):
             raise ValueError("cell must be a reference cell")
 
 
@@ -129,10 +127,6 @@ class SideMap(Base):
     def target(self) -> Mesh | AbstractTopology:
         return self.entries[0][0].target
 
-    @property
-    def source_topology(self) -> AbstractTopology:
-        return self.source.topology if isinstance(self.source, Mesh) else self.source
-
     free_indices: ClassVar[tuple[()]] = ()
 
     @override
@@ -143,7 +137,7 @@ class SideMap(Base):
             raise ValueError("at least one cell-map entry is required")
         if not isinstance(cast("object", self.source), (Mesh, AbstractTopology)):
             raise ValueError("invalid side source")
-        S = self.source_topology
+        S = self.source.topology
         if len(self.entries) != len(S.cell_types):
             raise ValueError("one side entry is required per source slot")
         for F, entry in zip(S.cell_types, self.entries, strict=True):
@@ -189,7 +183,7 @@ class TransformationLaw(Base):
         p = len(self.variances)
         if p > 0 and shape[-p:] != (mesh.dimension,) * p:
             raise ValueError("transformed axes have the wrong extent")
-        return (*shape[: len(shape) - p], *(mesh.ambient_domain.dimension,) * p)
+        return (*shape[: len(shape) - p], *(coordinate_dimension(mesh),) * p)
 
     @override
     def _validate(self) -> None:
@@ -404,7 +398,7 @@ class Conormal(AbstractExpression):
         domain = self.side_map.target
         if not isinstance(domain, Mesh):
             raise TypeError("conormal requires a mesh side")
-        return (domain.ambient_coordinate_domain.dimension,)
+        return (coordinate_dimension(domain),)
 
     @property
     @cached

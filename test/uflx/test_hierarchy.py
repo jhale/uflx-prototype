@@ -182,6 +182,7 @@ def test_topology_can_derive_a_cell_descriptor_from_its_symbolic_data():
             return (Polygon(self.vertices),)
 
     topology = PolygonTopology(5)
+    assert topology.topology is topology
     (cell,) = topology.cell_types
     assert isinstance(cell, nodes.AbstractCellType)
     assert topology.dimension == 2 and cell.num_vertices == 5

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from typing_extensions import Protocol, runtime_checkable
 
@@ -31,6 +31,10 @@ class AbstractCellType(Protocol):
 
 class AbstractTopology(Base, ABC):
     # A fixed local cell configuration, without physical coordinates.
+    @property
+    def topology(self) -> Self:
+        return self
+
     @property
     @abstractmethod
     def cell_types(self) -> tuple[AbstractCellType, ...]: ...

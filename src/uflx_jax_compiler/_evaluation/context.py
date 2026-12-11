@@ -90,8 +90,7 @@ class Sample:
         if domain in self.cells:
             return self.cells[domain]
 
-        topology = domain.topology if isinstance(domain, Mesh) else domain
-        if isinstance(topology, AbstractTopology) and len(topology.cell_types) != 1:
+        if isinstance(domain, Mesh | AbstractTopology) and len(domain.topology.cell_types) != 1:
             raise ValueError("select a local cell slot with a pull-back to its reference cell")
         return 0
 

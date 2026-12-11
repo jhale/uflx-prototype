@@ -12,7 +12,7 @@ import uflx.geometry as geometry
 from uflx.calculus import coordinate
 from uflx.forms import function
 from uflx.geometry import create_mesh, euclidean_space
-from uflx.nodes import EuclideanSpace, Mesh
+from uflx.nodes import EuclideanSpace
 from uflx_basix.cells import BasixCell, cell, create_topology
 from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.literals import table
@@ -73,8 +73,8 @@ _fixture_sides = {}
 
 
 def side_map(domain, source, selection=None):
-    T = domain.topology if isinstance(domain, Mesh) else domain
-    S = source.topology if isinstance(source, Mesh) else source
+    T = domain.topology
+    S = source.topology
     named = _fixture_sides.get(source, _fixture_sides[S])
     selected = selection if selection is not None else next(iter(named))
     relation = named[selected]

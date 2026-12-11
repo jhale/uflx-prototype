@@ -19,6 +19,7 @@ from uflx.algorithms import (
     argument_leaves,
     complete_family,
     derived_indices,
+    entry_function,
     expression_operands,
     occurs,
     promote,
@@ -140,7 +141,7 @@ def _argument_dof_layout(arguments, axes):
     for axis, entry in zip(axes, arguments, strict=True):
         width = 0
         for member in argument_leaves(entry):
-            f = member.operand if isinstance(member, nodes.Conjugate) else member
+            f = entry_function(member)
             space = as_basix_space(f.space)
             if space is None:
                 raise TypeError("evaluate_integrand requires Basix form arguments")

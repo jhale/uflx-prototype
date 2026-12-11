@@ -52,7 +52,7 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
     assert T[1] is cell_map(T, 1)
     assert T[1] is not D[1]
     assert C.construction_arguments == (D, 1)
-    assert C.target is D and C.topology is T and C.source is K
+    assert C.target is D and C.target.topology is T and C.source is K
     assert C.free_indices == ()
     assert C.parameterisation is pull_back(x, cell_map(T, 1))
     assert substitute(C, {x: y}) is E[1]

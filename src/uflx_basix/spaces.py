@@ -227,13 +227,11 @@ def function_space(
     Supply one element for a reference cell, or one per topology slot in slot order.
     Each element supplies its native value shape.
     """
-    topology = domain.topology if isinstance(domain, Mesh) else domain
-
-    data = tuple(element_data(element) for element in elements)
-    reference = BasixSpace(topology, data, scalar_type, ())
-
     if isinstance(domain, Mesh):
+        reference = function_space(domain.topology, *elements, scalar_type=scalar_type)
         if any(e.interpolation_nderivs for e in reference.elements):
             raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
         return MappedSpace(reference, domain, reference.law)
-    return reference
+
+    data = tuple(element_data(element) for element in elements)
+    return BasixSpace(domain, data, scalar_type, ())
