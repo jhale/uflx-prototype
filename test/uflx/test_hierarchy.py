@@ -19,7 +19,7 @@ from uflx._src.nodes import (
     RealPart,
 )
 from uflx.calculus import coordinate
-from uflx.forms import conjugate_space, dual_space, function
+from uflx.forms import conjugate_space, dual_space, function, symmetric
 from uflx.geometry import euclidean_space
 from uflx.nodes import ScalarType
 
@@ -131,6 +131,18 @@ def test_a_domain_is_a_contract():
     R = nodes.EuclideanSpace((2,))
     assert R.dimension == 2 and R.ambient_domain is R and R.ambient_coordinate_domain is R
     assert isinstance(R, nodes.AbstractCoordinateDomain) and R != nodes.EuclideanSpace((3,))
+
+
+@pytest.mark.parametrize("n", [0, 1, 2, 3])
+def test_symmetric_matrix_space(n):
+    matrices = euclidean_space((n, n))
+    S = symmetric(matrices)
+    assert S is symmetric(S) is symmetric(matrices)
+    assert S.space is matrices and S is not matrices
+    assert S.value_shape == (n, n) and S.dimension == n * (n + 1) // 2
+    a = function(S, "a")
+    assert a.value_shape == S.value_shape and a.domain is None and a.argument_spaces == ()
+    assert a.scalar_type == ScalarType.real
 
 
 @pytest.mark.parametrize(("shape", "dimension"), [((), 1), ((0,), 0), ((2,), 2), ((2, 3), 6)])

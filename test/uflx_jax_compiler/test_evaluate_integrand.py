@@ -11,7 +11,7 @@ import pytest
 
 from uflx.arithmetic import conjugate, num, real_part
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import form, function
+from uflx.forms import form, function, symmetric
 from uflx.geometry import domain_map, euclidean_space, pull_back
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.cells import create_topology
@@ -86,7 +86,7 @@ def test_symmetric_argument_basis_has_two_off_diagonal_entries():
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = tensor_product(function_space(T, p1), euclidean_space((2, 2)), symmetry=True)
+    (V,) = tensor_product(function_space(T, p1), symmetric(euclidean_space((2, 2))))
     v = function(V, "v")
     load = integral(v, K)
     points = np.array([[0.2, 0.3]])

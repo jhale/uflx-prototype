@@ -24,6 +24,7 @@ from uflx.nodes import (
     MappedSpace,
     Mesh,
     ScalarType,
+    SymmetricSpace,
     TransformationLaw,
 )
 from uflx.typing import MappedFunctionSpace, NumericalScalarType
@@ -223,34 +224,32 @@ def function_space(
 
 
 @overload
-def tensor_product(
-    space: BasixSpace, factor: EuclideanSpace, *, symmetry: bool = False
-) -> BasixSpace: ...
+def tensor_product(space: BasixSpace, factor: EuclideanSpace | SymmetricSpace) -> BasixSpace: ...
 
 
 @overload
-def tensor_product(
-    space: MappedSpace, factor: EuclideanSpace, *, symmetry: bool = False
-) -> MappedSpace: ...
+def tensor_product(space: MappedSpace, factor: EuclideanSpace | SymmetricSpace) -> MappedSpace: ...
 
 
 def tensor_product(
-    space: BasixSpace | MappedSpace, factor: EuclideanSpace, *, symmetry: bool = False
+    space: BasixSpace | MappedSpace, factor: EuclideanSpace | SymmetricSpace
 ) -> BasixSpace | MappedSpace:
-    """Construct independent copies of a scalar Basix space, one per component of the factor.
+    """Make one copy of a scalar Basix space per independent component of the factor.
 
     Coefficients are interleaved at each scalar DOF in row-major component order.
-    For a square matrix factor, symmetry=True selects the symmetric subspace and
-    packs its lower triangle in row order, with no off-diagonal scaling.
+    For a symmetric matrix factor, each scalar DOF stores its lower triangle
+    in row order, with no off-diagonal scaling.
     """
     reference = space.reference_space if isinstance(space, MappedSpace) else space
-    if not isinstance(reference, BasixSpace) or not isinstance(factor, EuclideanSpace):
-        raise TypeError("expected a Basix field space and a Euclidean space")
-    if factor.value_shape == () and not symmetry:
+    if not isinstance(reference, BasixSpace) or not isinstance(
+        factor, EuclideanSpace | SymmetricSpace
+    ):
+        raise TypeError("expected a Basix field space and a Euclidean or symmetric matrix factor")
+    if factor.value_shape == ():
         return space
     if reference.value_shape != ():
         raise ValueError("blocked spaces require a scalar base space")
-    space_type = _SymmetricBasixSpace if symmetry else BasixSpace
+    space_type = _SymmetricBasixSpace if isinstance(factor, SymmetricSpace) else BasixSpace
     blocked = space_type(
         reference.domain, reference.element_data, reference.scalar_type, factor.value_shape
     )

@@ -18,7 +18,7 @@ from .scalar_types import ScalarType
 
 if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces
-    from .domains import AbstractDomain
+    from .domains import AbstractDomain, EuclideanSpace
     from .indices import AbstractExtent
     from .topology import AbstractTopology
 
@@ -39,6 +39,46 @@ class AbstractFunctionSpace(Base, ABC):
     @property
     @abstractmethod
     def argument_spaces(self) -> ArgumentSpaces: ...
+
+
+@final
+class SymmetricSpace(AbstractFunctionSpace):
+    """The symmetric subspace of a real square matrix space."""
+
+    identifier = "uflx.SymmetricSpace"
+    value_fields = index_fields = labels = binding_fields = scope = ()
+    space: EuclideanSpace
+
+    @property
+    def domain(self) -> None:
+        return self.space.domain
+
+    @property
+    def value_shape(self) -> tuple[int, ...]:
+        return self.space.value_shape
+
+    @property
+    def scalar_type(self) -> NumericalScalarType:
+        return self.space.scalar_type
+
+    @property
+    def argument_spaces(self) -> tuple[()]:
+        return self.space.argument_spaces
+
+    @property
+    def dimension(self) -> int:
+        n = self.value_shape[0]
+        return n * (n + 1) // 2
+
+    @override
+    def _validate(self) -> None:
+        from .domains import EuclideanSpace
+
+        if not isinstance(self.space, EuclideanSpace):
+            raise TypeError("expected a Euclidean matrix space")
+        shape = self.space.value_shape
+        if len(shape) != 2 or shape[0] != shape[1]:
+            raise ValueError("symmetric requires a square rank-two shape")
 
 
 @final

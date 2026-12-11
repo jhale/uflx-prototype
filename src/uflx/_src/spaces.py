@@ -8,9 +8,21 @@ from __future__ import annotations
 
 from typing import overload
 
-from .nodes import AbstractFunctionSpace, ConjugateSpace, DualSpace, ScalarType
+from .nodes import (
+    AbstractFunctionSpace,
+    ConjugateSpace,
+    DualSpace,
+    EuclideanSpace,
+    ScalarType,
+    SymmetricSpace,
+)
 from .nodes.arguments import argument_leaves, map_argument
 from .typing import Argument
+
+
+def symmetric(space: EuclideanSpace | SymmetricSpace) -> SymmetricSpace:
+    """Declare the symmetric subspace of a real square matrix space."""
+    return space if isinstance(space, SymmetricSpace) else SymmetricSpace(space)
 
 
 def trivial_conjugation(space: AbstractFunctionSpace) -> bool:

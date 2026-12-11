@@ -12,15 +12,27 @@ import pytest
 from uflx._src.nodes import Inverse
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
-from uflx.forms import function
+from uflx.forms import function, symmetric
 from uflx.geometry import euclidean_space
 from uflx.passes import apply_derivatives
-from uflx.tensors import component_tensor, determinant, index, inverse, tensor
+from uflx.tensors import component_tensor, determinant, index, inverse, tensor, transpose
 from uflx_jax_compiler.interpreter import trace
 from uflx_jax_compiler.passes import lower as compiler_lower
 
 from ..testutil import contains
 from ..uflx.spaces import space
+
+
+def test_symmetric_matrix_derivative_in_a_shear_direction():
+    matrices = euclidean_space((2, 2))
+    S = function(symmetric(matrices), "S")
+    G = function(matrices, "G")
+    H = num(0.5) * (G + transpose(G))
+    point = np.array([[2.0, 3.0], [3.0, 7.0]])
+    shear = np.array([[0.0, 2.0], [0.0, 0.0]])
+    for expr, expected in ((determinant(S), -6.0), (S[0, 1] - S[1, 0], 0.0)):
+        d = apply_derivatives(directional_derivative(expr, S, H))
+        np.testing.assert_allclose(trace(d, S, G)(point, shear), expected)
 
 
 @pytest.mark.parametrize("n", [0, 1, 2, 3])

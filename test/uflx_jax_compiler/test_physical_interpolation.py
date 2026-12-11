@@ -13,7 +13,7 @@ import pytest
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import logarithm, num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import function
+from uflx.forms import function, symmetric
 from uflx.geometry import euclidean_space, pull_back, push_forward
 from uflx.nodes import EuclideanSpace, Integral, Mesh
 from uflx.passes import lower
@@ -58,9 +58,8 @@ def test_curved_reversed_triangle_matches_basix(curved_triangle, target_family, 
     (K,) = T.cell_types
     E = basix.create_element(target_family, K.cell_type, 1)
     V = function_space(T, E)
-    U = tensor_product(
-        function_space(T, P2), euclidean_space(V.value_shape), symmetry=source_symmetry
-    )
+    factor = euclidean_space(V.value_shape)
+    U = tensor_product(function_space(T, P2), symmetric(factor) if source_symmetry else factor)
     u = function(U, "u")
     physical_source = push_forward(u, mesh, U.law)
     coeffs = np.random.default_rng(52).normal(size=(P2.dim, U.block_size))
@@ -89,7 +88,7 @@ def test_regge_to_symmetric_lagrange(curved_triangle):
     regge = basix.create_element(basix.ElementFamily.Regge, K.cell_type, 1)
     u = function(function_space(mesh, regge), "u")
     interpolant = interpolate(
-        u, tensor_product(function_space(mesh, P2), euclidean_space((2, 2)), symmetry=True)
+        u, tensor_product(function_space(mesh, P2), symmetric(euclidean_space((2, 2))))
     )
     local = lower(pull_back(interpolant, mesh[0]))
 
@@ -110,7 +109,7 @@ def test_symmetric_regge_transfer_on_embedded_triangle():
     regge = basix.create_element(basix.ElementFamily.Regge, K.cell_type, 1)
     x = function(tensor_product(function_space(T, p1), euclidean_space((3,))), "x")
     mesh = Mesh(x, EuclideanSpace((3,)))
-    V = tensor_product(function_space(mesh, p1), euclidean_space((3, 3)), symmetry=True)
+    V = tensor_product(function_space(mesh, p1), symmetric(euclidean_space((3, 3))))
     W = function_space(mesh, regge)
     stress = function(V, "stress")
 
@@ -323,7 +322,7 @@ def test_symmetric_interpolation_uses_lower_triangle():
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     x = function(tensor_product(function_space(T, p1), euclidean_space((2,))), "x")
     mesh = Mesh(x, EuclideanSpace((2,)))
-    V = tensor_product(function_space(mesh, p1), euclidean_space((2, 2)), symmetry=True)
+    V = tensor_product(function_space(mesh, p1), symmetric(euclidean_space((2, 2))))
     r, s = coordinate(mesh.ambient_domain)[0], coordinate(mesh.ambient_domain)[1]
     field = tensor((tensor((r, num(99))), tensor((r + s, s))))
     interpolant = lower(pull_back(interpolate(field, V), mesh[0]))

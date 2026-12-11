@@ -41,7 +41,7 @@ from .meshes import (
     TransformationLaw,
 )
 from .scalar_types import ScalarType
-from .spaces import AbstractFunctionSpace, ConjugateSpace, DualSpace
+from .spaces import AbstractFunctionSpace, ConjugateSpace, DualSpace, SymmetricSpace
 from .tensors import BroadcastTo, ComponentTensor, Determinant, Indexed, IndexSum, Inverse, Tensor
 from .topology import AbstractCellType, AbstractTopology
 
@@ -100,6 +100,7 @@ __all__ = [
     "SideMap",
     "SquareRoot",
     "Sum",
+    "SymmetricSpace",
     "Tensor",
     "TransformationLaw",
     "Zero",

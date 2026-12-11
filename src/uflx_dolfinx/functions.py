@@ -13,6 +13,7 @@ from dolfinx import fem, la
 from dolfinx.mesh import Mesh as NativeMesh
 
 from uflx.forms import function as symbolic_function
+from uflx.forms import symmetric
 from uflx.geometry import create_mesh, euclidean_space
 from uflx.nodes import (
     AbstractDomain,
@@ -122,8 +123,9 @@ def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
     if base.interpolation_nderivs:
         raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
     mesh = _physical_mesh(V.mesh)
+    factor = euclidean_space(shape)
     reference = tensor_product(
-        basix_space(mesh.topology, base), euclidean_space(shape), symmetry=symmetry
+        basix_space(mesh.topology, base), symmetric(factor) if symmetry else factor
     )
     if reference.num_dofs != element.space_dimension:
         raise ValueError("the DOLFINx element layout is incompatible with the Basix space")
