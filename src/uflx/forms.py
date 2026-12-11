@@ -7,7 +7,7 @@
 
 from ._src.algorithms.substitution import rebind
 from ._src.forms import apply, form, function, partial
-from ._src.spaces import conjugate_space, dual_space, symmetric
+from ._src.spaces import conjugate_space, dual_space, symmetric, tensor_product
 
 __all__ = [
     "apply",
@@ -18,4 +18,5 @@ __all__ = [
     "partial",
     "rebind",
     "symmetric",
+    "tensor_product",
 ]

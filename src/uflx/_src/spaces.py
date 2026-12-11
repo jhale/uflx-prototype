@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import overload
+from typing import Protocol, overload, runtime_checkable
 
 from .nodes import (
     AbstractFunctionSpace,
@@ -15,9 +15,32 @@ from .nodes import (
     EuclideanSpace,
     ScalarType,
     SymmetricSpace,
+    TensorProductSpace,
 )
 from .nodes.arguments import argument_leaves, map_argument
 from .typing import Argument
+
+
+@runtime_checkable
+class _ConcreteProduct(Protocol):
+    def tensor_product_with(
+        self, left: AbstractFunctionSpace, right: AbstractFunctionSpace
+    ) -> AbstractFunctionSpace | None: ...
+
+
+def tensor_product(
+    left: AbstractFunctionSpace, right: AbstractFunctionSpace, *others: AbstractFunctionSpace
+) -> AbstractFunctionSpace:
+    """Take the ordered tensor product of two or more spaces."""
+    from .nodes import MappedSpace
+
+    if len(others) == 0:
+        ref = left.reference_space if isinstance(left, MappedSpace) else left
+        if isinstance(ref, _ConcreteProduct):
+            result = ref.tensor_product_with(left, right)
+            if result is not None:
+                return result
+    return TensorProductSpace((left, right, *others))
 
 
 def symmetric(space: EuclideanSpace | SymmetricSpace) -> SymmetricSpace:

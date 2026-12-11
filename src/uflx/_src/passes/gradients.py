@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from ..algorithms.rewriting import complete_indices, rewrite
 from ..algorithms.traversal import resolve_requests
 from ..nodes import Apply, Coordinate, DomainMap, Gradient, PullBack, Zero
+from ..nodes.domains import SpatialDomain, coordinate_dimension, dimension
 from ..nodes.static import free_indices
 from ..rules.coordinates import chain_partial, coordinate_partial, piola_law
 from ..rules.differentiation import commute_derivative, derivative_of_node
@@ -20,15 +21,14 @@ from ..rules.structural import expand_application
 from ..typing.nodes import SupportsGradientExpansion
 
 if TYPE_CHECKING:
-    from ..nodes.domains import AbstractDomain
     from ..nodes.expressions import AbstractExpression
     from ..nodes.indices import Index
 
 
 def _spatial_partial(
-    partial: Callable[[AbstractExpression, AbstractDomain, Index], AbstractExpression],
+    partial: Callable[[AbstractExpression, SpatialDomain, Index], AbstractExpression],
     f: AbstractExpression,
-    P: AbstractDomain,
+    P: SpatialDomain,
     j: Index,
 ) -> AbstractExpression:
     """Compute component j on the last axis of Gradient(f, P)."""
@@ -41,11 +41,11 @@ def _spatial_partial(
                 raise ValueError("Boolean values have no gradient")
             result = Zero(
                 f.value_shape,
-                (*free_indices(f), (j, P.ambient_coordinate_domain.dimension)),
+                (*free_indices(f), (j, coordinate_dimension(P))),
                 f.argument_spaces,
                 f.scalar_type,
             )
-        case Coordinate() if P.dimension == P.ambient_coordinate_domain.dimension:
+        case Coordinate() if dimension(P) == coordinate_dimension(P):
             result = coordinate_partial(f, P, j)
         case PullBack(g, DomainMap() as phi):
             result = chain_partial(f, g, phi, P, j, partial)

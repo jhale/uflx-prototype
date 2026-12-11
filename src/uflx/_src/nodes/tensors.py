@@ -19,9 +19,8 @@ from .structure import common_operand_domain
 
 if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces, IndexEntry, Transform
-    from .domains import AbstractDomain
+    from .domains import FieldDomain
     from .indices import AbstractExtent
-    from .topology import AbstractTopology
 
 
 @final
@@ -59,7 +58,7 @@ class BroadcastTo(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.value.domain
 
     @override
@@ -113,7 +112,7 @@ class Tensor(AbstractExpression):
         return common_scalar_type(*self.entries)
 
     @property
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return common_operand_domain(self)
 
     @override
@@ -169,7 +168,7 @@ class Indexed(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.expression.domain
 
     @override
@@ -215,7 +214,7 @@ class ComponentTensor(BindingExpression[Index]):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.expression.domain
 
     @override
@@ -258,7 +257,7 @@ class IndexSum(BindingExpression[Index]):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.expression.domain
 
     @override
@@ -312,7 +311,7 @@ class Inverse(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.matrix.domain
 
     @override
@@ -370,7 +369,7 @@ class Determinant(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.matrix.domain
 
     @override

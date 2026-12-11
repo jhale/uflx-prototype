@@ -17,10 +17,12 @@ from uflx.nodes import (
     AbstractExpression,
     AbstractTopology,
     CellMap,
+    ConjugateSpace,
     Function,
     Gradient,
     PullBack,
     ReferenceValue,
+    TensorProductSpace,
 )
 
 from ..components import ComponentSelector
@@ -94,6 +96,27 @@ def _basis_field(space, dof, whole_axis):
 def local_basis(slot):
     """Return the iteration axes and indexed basis of a Basix form slot."""
     members, structure = jax.tree.flatten(slot)
+    from .products import basis_size
+
+    unwrapped = tuple(s.space if isinstance(s, ConjugateSpace) else s for s in members)
+    if any(isinstance(s, TensorProductSpace) for s in unwrapped):
+        if any(
+            not isinstance(s, TensorProductSpace) and as_basix_space(s) is None for s in unwrapped
+        ):
+            return None
+        sizes = tuple(basis_size(s) for s in members)
+        if None in sizes:
+            return None
+
+        def product_basis(dof):
+            start = 0
+            values = []
+            for size in sizes:
+                values.append((jnp.arange(size) + start == dof).astype(float))
+                start += size
+            return jax.tree.unflatten(structure, values)
+
+        return (sum(sizes),), product_basis
     spaces = tuple(as_basix_space(s) for s in members)
     if None in spaces:
         return None

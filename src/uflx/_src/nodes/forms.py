@@ -23,11 +23,10 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from ..typing.nodes import ArgumentSpaces, Construction, FormEntry, Transform
-    from .domains import AbstractDomain
+    from .domains import FieldDomain
     from .indices import AbstractExtent, Index
     from .maps import DomainMap
     from .meshes import CellMap, MappedFunctionSpace, SideMap
-    from .topology import AbstractTopology
 
 
 def entry_function(m: Function | Conjugate) -> Function:
@@ -95,7 +94,7 @@ class Function(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.space.domain
 
     @property
@@ -160,7 +159,7 @@ class Form(BindingExpression[Function]):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.expression.domain
 
     @override
@@ -254,7 +253,7 @@ class Apply(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.form.domain
 
     @override

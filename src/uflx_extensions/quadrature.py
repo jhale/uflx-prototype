@@ -14,21 +14,19 @@ from uflx import nodes
 from uflx.algorithms import derived_index, derived_indices, is_statically_empty_sum
 from uflx.geometry import domain_map, euclidean_space, pull_back
 from uflx.nodes import (
-    AbstractDomain,
     AbstractExpression,
     AbstractReferenceCell,
-    AbstractTopology,
     Index,
     Integral,
 )
 from uflx.tensors import component_tensor, index_sum, indexed
-from uflx.typing import IndexEntry
+from uflx.typing import FieldDomain, IndexEntry
 
 from .literals import as_real_array
 
 
 def _point_map(
-    cell: AbstractDomain | AbstractTopology | None,
+    cell: FieldDomain | None,
     points: AbstractExpression | ArrayLike,
     q: Index,
 ) -> nodes.DomainMap:

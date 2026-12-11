@@ -21,10 +21,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from ..typing.nodes import ArgumentSpaces, Transform
-    from .domains import AbstractDomain
+    from .domains import FieldDomain
     from .indices import AbstractExtent, Index
     from .spaces import AbstractFunctionSpace
-    from .topology import AbstractTopology
 
 
 @final
@@ -59,7 +58,7 @@ class Sum(AbstractExpression):
         return numerical_type(common_scalar_type(self.first, self.second))
 
     @property
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return common_operand_domain(self)
 
     @override
@@ -112,7 +111,7 @@ class Product(AbstractExpression):
         return numerical_type(common_scalar_type(self.first, self.second))
 
     @property
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return common_operand_domain(self)
 
     @override
@@ -166,7 +165,7 @@ class Division(AbstractExpression):
         return numerical_type(common_scalar_type(self.numerator, self.denominator))
 
     @property
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return common_operand_domain(self)
 
     @override
@@ -243,7 +242,7 @@ class Power(AbstractExpression):
         return numerical_type(common_scalar_type(self.base, self.exponent))
 
     @property
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return common_operand_domain(self)
 
     @override
@@ -310,7 +309,7 @@ class Conjugate(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.operand.domain
 
 
@@ -346,7 +345,7 @@ class RealPart(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.operand.domain
 
     @override
@@ -386,7 +385,7 @@ class ImaginaryPart(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.operand.domain
 
     @override
@@ -430,7 +429,7 @@ class Absolute(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.operand.domain
 
     @override
@@ -473,7 +472,7 @@ class SquareRoot(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.operand.domain
 
     @override
@@ -516,7 +515,7 @@ class Logarithm(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.operand.domain
 
     @override

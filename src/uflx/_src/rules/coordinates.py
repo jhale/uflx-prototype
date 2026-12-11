@@ -28,6 +28,7 @@ from ..nodes import (
     SideMap,
     TransformationLaw,
 )
+from ..nodes.domains import SpatialDomain, coordinate_dimension
 from ..tensors import component_tensor, determinant, identity, index_sum, indexed, inverse
 
 if TYPE_CHECKING:
@@ -98,19 +99,19 @@ def chained(f: AbstractExpression) -> bool:
     return isinstance(f, PullBack) and isinstance(f.map, DomainMap)
 
 
-def coordinate_partial(f: AbstractExpression, P: AbstractDomain, j: Index) -> AbstractExpression:
+def coordinate_partial(f: AbstractExpression, P: SpatialDomain, j: Index) -> AbstractExpression:
     """D17. The coordinate derivative on a full-dimensional domain."""
     i = derived_index("uflx.apply_gradients", f, P)
-    return component_tensor(indexed(identity(P.ambient_coordinate_domain.dimension), (i, j)), (i,))
+    return component_tensor(indexed(identity(coordinate_dimension(P)), (i, j)), (i,))
 
 
 def chain_partial(
     f: AbstractExpression,
     g: AbstractExpression,
     phi: DomainMap,
-    P: AbstractDomain,
+    P: SpatialDomain,
     j: Index,
-    partial: Callable[[AbstractExpression, AbstractDomain, Index], AbstractExpression],
+    partial: Callable[[AbstractExpression, SpatialDomain, Index], AbstractExpression],
 ) -> AbstractExpression:
     """CC01. Transport a component derivative through a domain map."""
     axes = derived_indices("uflx.apply_gradients", (f, P), len(f.value_shape))

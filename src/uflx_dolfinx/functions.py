@@ -16,16 +16,14 @@ from uflx.forms import function as symbolic_function
 from uflx.forms import symmetric
 from uflx.geometry import create_mesh, euclidean_space
 from uflx.nodes import (
-    AbstractDomain,
     AbstractExpression,
     AbstractFunctionSpace,
-    AbstractTopology,
     Base,
     Mesh,
     TransformationLaw,
 )
 from uflx.nodes import Function as SymbolicFunction
-from uflx.typing import ExpressionScalarType, Extent, NumericalScalarType
+from uflx.typing import ExpressionScalarType, Extent, FieldDomain, NumericalScalarType
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import BasixSpace, tensor_product
 from uflx_basix.spaces import function_space as basix_space
@@ -127,7 +125,7 @@ def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
     reference = tensor_product(
         basix_space(mesh.topology, base), symmetric(factor) if symmetry else factor
     )
-    if reference.num_dofs != element.space_dimension:
+    if not isinstance(reference, BasixSpace) or reference.num_dofs != element.space_dimension:
         raise ValueError("the DOLFINx element layout is incompatible with the Basix space")
     identity = _SpaceIdentity(id(V._cpp_object))
     vars(identity).setdefault("function_space", V)
@@ -158,7 +156,7 @@ class _Terminal(AbstractExpression, metaclass=_TerminalMeta):
         return self.symbol.value_shape
 
     @property
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.symbol.domain
 
     @property

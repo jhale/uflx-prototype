@@ -19,7 +19,7 @@ from .scalar_types import ScalarType
 
 if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces
-    from .domains import AbstractCoordinateDomain, AbstractDomain
+    from .domains import AbstractCoordinateDomain, FieldDomain
     from .indices import AbstractExtent, Index
     from .meshes import CellMap, SideMap
     from .topology import AbstractTopology
@@ -81,7 +81,7 @@ class PullBack(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         from .meshes import CellMap, SideMap
 
         if isinstance(self.map, CellMap):

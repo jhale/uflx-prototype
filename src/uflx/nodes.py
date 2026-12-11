@@ -62,6 +62,7 @@ from ._src.nodes import (
     Sum,
     SymmetricSpace,
     Tensor,
+    TensorProductSpace,
     TransformationLaw,
     Zero,
 )
@@ -126,6 +127,7 @@ __all__ = [
     "Sum",
     "SymmetricSpace",
     "Tensor",
+    "TensorProductSpace",
     "TransformationLaw",
     "Zero",
 ]

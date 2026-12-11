@@ -5,8 +5,8 @@ from typing import final
 import numpy as np
 from typing_extensions import override
 
-from uflx.nodes import AbstractDomain, AbstractExpression, AbstractTopology, Index
-from uflx.typing import ArgumentSpaces, ExpressionScalarType, Extent, dtype_kind
+from uflx.nodes import AbstractExpression, Index
+from uflx.typing import ArgumentSpaces, ExpressionScalarType, Extent, FieldDomain, dtype_kind
 
 __all__ = ["Convert", "convert_format"]
 
@@ -34,7 +34,7 @@ class Convert(AbstractExpression):
         return self.operand.scalar_type
 
     @property
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.operand.domain
 
     @property

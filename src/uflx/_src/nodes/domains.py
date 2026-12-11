@@ -8,13 +8,15 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from math import prod
-from typing import Literal, final
+from typing import Literal, TypeAlias, final
 
 from typing_extensions import override
 
+from ..typing import Argument
 from .base import Base
 from .scalar_types import ScalarType
 from .spaces import AbstractFunctionSpace
+from .topology import AbstractTopology
 
 
 class AbstractDomain(Base, ABC):
@@ -30,6 +32,28 @@ class AbstractDomain(Base, ABC):
     def ambient_coordinate_domain(self) -> AbstractCoordinateDomain:
         # The first coordinate domain among the ambient domains.
         return self.ambient_domain.ambient_coordinate_domain
+
+
+FieldDomain: TypeAlias = Argument[AbstractDomain | AbstractTopology]
+SpatialDomain: TypeAlias = Argument[AbstractDomain]
+
+
+def dimension(domain: FieldDomain) -> int:
+    if isinstance(domain, tuple):
+        if len(domain) < 2:
+            raise ValueError("a product domain needs at least two factors")
+        return sum(dimension(d) for d in domain)
+    return domain.dimension
+
+
+def coordinate_dimension(domain: FieldDomain) -> int:
+    if isinstance(domain, tuple):
+        if len(domain) < 2:
+            raise ValueError("a product domain needs at least two factors")
+        return sum(coordinate_dimension(d) for d in domain)
+    if isinstance(domain, AbstractTopology):
+        return domain.dimension
+    return domain.ambient_coordinate_domain.dimension
 
 
 class AbstractCoordinateDomain(AbstractDomain, ABC):

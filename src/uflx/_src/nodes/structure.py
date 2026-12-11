@@ -16,8 +16,7 @@ from .expressions import AbstractExpression
 
 if TYPE_CHECKING:
     from ..typing.nodes import Construction
-    from .domains import AbstractDomain
-    from .topology import AbstractTopology
+    from .domains import FieldDomain
 
 
 def operands(e: Base, names: Sequence[str] | None = None) -> list[Base]:
@@ -78,7 +77,7 @@ def dtype_operands(e: AbstractExpression) -> tuple[AbstractExpression, ...]:
 
 
 @cached
-def common_operand_domain(e: AbstractExpression) -> AbstractDomain | AbstractTopology | None:
+def common_operand_domain(e: AbstractExpression) -> FieldDomain | None:
     """Return the shared domain of the value operands that have one."""
     domains = {operand.domain for operand in expression_operands(e)}
     domains.discard(None)

@@ -16,6 +16,7 @@ from typing import overload
 import basix
 from basix.finite_element import FiniteElement
 
+from uflx.forms import tensor_product as tensor_product
 from uflx.nodes import (
     AbstractFunctionSpace,
     AbstractTopology,
@@ -92,6 +93,20 @@ class BasixSpace(AbstractFunctionSpace):
             self.scalar_type,
             self.block_shape,
         )
+
+    def tensor_product_with(self, left, right):
+        """Use interleaved DOFs for a scalar element with a fixed value factor."""
+        if not isinstance(right, EuclideanSpace | SymmetricSpace):
+            return None
+        if not right.value_shape:
+            return left
+        if self.value_shape:
+            return None
+        cls = _SymmetricBasixSpace if isinstance(right, SymmetricSpace) else BasixSpace
+        blocked = cls(self.domain, self.element_data, self.scalar_type, right.value_shape)
+        if isinstance(left, MappedSpace):
+            return MappedSpace(blocked, left.mesh, left.law)
+        return blocked
 
     def element(self, j):
         return self.elements[j]
@@ -221,38 +236,3 @@ def function_space(
             raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
         return MappedSpace(reference, domain, reference.law)
     return reference
-
-
-@overload
-def tensor_product(space: BasixSpace, factor: EuclideanSpace | SymmetricSpace) -> BasixSpace: ...
-
-
-@overload
-def tensor_product(space: MappedSpace, factor: EuclideanSpace | SymmetricSpace) -> MappedSpace: ...
-
-
-def tensor_product(
-    space: BasixSpace | MappedSpace, factor: EuclideanSpace | SymmetricSpace
-) -> BasixSpace | MappedSpace:
-    """Make one copy of a scalar Basix space per independent component of the factor.
-
-    Coefficients are interleaved at each scalar DOF in row-major component order.
-    For a symmetric matrix factor, each scalar DOF stores its lower triangle
-    in row order, with no off-diagonal scaling.
-    """
-    reference = space.reference_space if isinstance(space, MappedSpace) else space
-    if not isinstance(reference, BasixSpace) or not isinstance(
-        factor, EuclideanSpace | SymmetricSpace
-    ):
-        raise TypeError("expected a Basix field space and a Euclidean or symmetric matrix factor")
-    if factor.value_shape == ():
-        return space
-    if reference.value_shape != ():
-        raise ValueError("blocked spaces require a scalar base space")
-    space_type = _SymmetricBasixSpace if isinstance(factor, SymmetricSpace) else BasixSpace
-    blocked = space_type(
-        reference.domain, reference.element_data, reference.scalar_type, factor.value_shape
-    )
-    if isinstance(space, MappedSpace):
-        return MappedSpace(blocked, space.mesh, space.law)
-    return blocked

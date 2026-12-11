@@ -24,6 +24,7 @@ from .topology import AbstractTopology
 
 if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces
+    from .domains import FieldDomain
     from .indices import AbstractExtent
     from .maps import DomainMap, PullBack
 
@@ -352,7 +353,7 @@ class PushForward(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.mesh
 
     @property
@@ -408,7 +409,7 @@ class Conormal(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.side_map.source
 
     @property

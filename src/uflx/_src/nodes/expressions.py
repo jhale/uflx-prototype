@@ -23,10 +23,9 @@ from .scalar_types import ScalarType, dtype_kind
 if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces, BindingEntry, IndexEntry
     from .arithmetic import Absolute, Division, Power, Product, Sum
-    from .domains import AbstractDomain
+    from .domains import FieldDomain
     from .forms import Function
     from .indices import AbstractExtent, Index
-    from .topology import AbstractTopology
 
 
 class AbstractExpression(Base, ABC):
@@ -76,7 +75,7 @@ class AbstractExpression(Base, ABC):
 
     @property
     @abstractmethod
-    def domain(self) -> AbstractDomain | AbstractTopology | None: ...
+    def domain(self) -> FieldDomain | None: ...
 
     @property
     @abstractmethod

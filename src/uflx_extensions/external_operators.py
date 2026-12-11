@@ -30,10 +30,8 @@ from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
 from uflx.forms import form, function, partial
 from uflx.nodes import (
-    AbstractDomain,
     AbstractExpression,
     AbstractExtent,
-    AbstractTopology,
     Apply,
     Base,
     DirectionalDerivative,
@@ -47,7 +45,7 @@ from uflx.nodes import (
     Sum,
 )
 from uflx.tensors import index_sum, indexed
-from uflx.typing import ExpressionScalarType, SupportsReverseDerivative, Transform
+from uflx.typing import ExpressionScalarType, FieldDomain, SupportsReverseDerivative, Transform
 
 __all__ = [
     "AbstractOperation",
@@ -67,7 +65,7 @@ __all__ = [
 class OutputType(NamedTuple):
     value_shape: tuple[int | AbstractExtent, ...]
     scalar_type: ExpressionScalarType
-    domain: AbstractDomain | AbstractTopology | None
+    domain: FieldDomain | None
 
 
 _OutputRule = Callable[[tuple[AbstractExpression, ...]], OutputType]
@@ -76,7 +74,7 @@ _OutputRule = Callable[[tuple[AbstractExpression, ...]], OutputType]
 def output_type(
     value_shape: tuple[int | AbstractExtent, ...],
     scalar_type: ExpressionScalarType,
-    domain: AbstractDomain | AbstractTopology | None,
+    domain: FieldDomain | None,
 ) -> OutputType:
     """Describe the value returned by an external operation."""
     return OutputType(value_shape, scalar_type, domain)
@@ -226,7 +224,7 @@ class ExternalOperator(AbstractExpression):
         return self.output_type.scalar_type
 
     @property
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.output_type.domain
 
     @property

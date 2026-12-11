@@ -23,11 +23,10 @@ def test_invalid_block_shapes():
             function_space(T, basix.create_element(basix.ElementFamily.P, triangle, 1)),
             euclidean_space((0,)),
         )
-    with pytest.raises(ValueError, match="scalar base"):
-        tensor_product(
-            function_space(T, basix.create_element(basix.ElementFamily.RT, triangle, 1)),
-            euclidean_space((2,)),
-        )
+    rt = function_space(T, basix.create_element(basix.ElementFamily.RT, triangle, 1))
+    space = tensor_product(rt, euclidean_space((2,)))
+    assert space.domain == T
+    assert space.value_shape == (2, 2)
 
 
 def test_symmetric_block_layout():

@@ -64,8 +64,9 @@ class Sample:
     points: dict
     cells: dict
     tabulations: dict = field(default_factory=dict)
+    factors: dict = field(default_factory=dict)
 
-    def at(self, points, *, cells=None, tabulations=None):
+    def at(self, points, *, cells=None, tabulations=None, factors=None):
         # Moving to a different point invalidates the old quadrature rows for that domain.
         tables = self.tabulations
         if tables:
@@ -77,6 +78,7 @@ class Sample:
             self.points | points,
             self.cells if cells is None else self.cells | cells,
             tables,
+            {d: sites for d, sites in self.factors.items() if d not in points} | (factors or {}),
         )
 
     def same_point(self, source, target, *, cells=None):

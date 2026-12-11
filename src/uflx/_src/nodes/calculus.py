@@ -13,18 +13,18 @@ from typing_extensions import override
 from ..typing import Argument, NumericalScalarType
 from .arguments import argument_leaves, map_argument
 from .caching import cached
+from .domains import AbstractDomain, SpatialDomain, coordinate_dimension
 from .expressions import AbstractExpression, BindingExpression
 from .meshes import SideMap
 from .scalar_types import ScalarType, numerical_type
 
 if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces, Transform
-    from .domains import AbstractDomain
+    from .domains import FieldDomain
     from .forms import Function
     from .indices import AbstractExtent, Index
     from .maps import DomainMap
     from .meshes import CellMap
-    from .topology import AbstractTopology
 
 
 @final
@@ -80,7 +80,7 @@ class DirectionalDerivative(BindingExpression["Function"]):
 
     @property
     @cached
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return self.expression.domain
 
     @override
@@ -106,7 +106,7 @@ class Coordinate(AbstractExpression):
     requires_matching_domains = False
     value_fields = index_fields = labels = binding_fields = scope = commuting = ()
 
-    _domain: AbstractDomain
+    _domain: SpatialDomain
 
     def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
         if isinstance(mapping, SideMap):
@@ -114,13 +114,13 @@ class Coordinate(AbstractExpression):
         return mapping.parameterisation
 
     @property
-    def domain(self) -> AbstractDomain:
+    def domain(self) -> SpatialDomain:
         return self._domain
 
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return (self.domain.ambient_coordinate_domain.dimension,)
+        return (coordinate_dimension(self.domain),)
 
     @property
     @cached
@@ -152,7 +152,7 @@ class Gradient(AbstractExpression):
     index_fields = labels = binding_fields = scope = ()
 
     expression: AbstractExpression
-    _domain: AbstractDomain
+    _domain: SpatialDomain
 
     def expand_pullback_with_operands(
         self, mapping: DomainMap | CellMap | SideMap, pull_back_operand: Transform
@@ -175,13 +175,13 @@ class Gradient(AbstractExpression):
         )
 
     @property
-    def domain(self) -> AbstractDomain:
+    def domain(self) -> SpatialDomain:
         return self._domain
 
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return (*self.expression.value_shape, self.domain.ambient_coordinate_domain.dimension)
+        return (*self.expression.value_shape, coordinate_dimension(self.domain))
 
     @property
     @cached
@@ -214,7 +214,7 @@ class Divergence(AbstractExpression):
     # The trace of the gradient over the last axis of the value shape and the axis of the gradient.
 
     expression: AbstractExpression
-    _domain: AbstractDomain
+    _domain: SpatialDomain
 
     def expand_in_gradients(self) -> AbstractExpression:
         from ..calculus import expand_divergence
@@ -228,7 +228,7 @@ class Divergence(AbstractExpression):
         return piola_pullback(self, mapping, expand_divergence)
 
     @property
-    def domain(self) -> AbstractDomain:
+    def domain(self) -> SpatialDomain:
         return self._domain
 
     @property
@@ -267,7 +267,7 @@ class Curl(AbstractExpression):
     # The curl of a vector field, contracted with the permutation tensor of rank n.
 
     expression: AbstractExpression
-    _domain: AbstractDomain
+    _domain: SpatialDomain
 
     def expand_in_gradients(self) -> AbstractExpression:
         from ..calculus import expand_curl
@@ -281,14 +281,14 @@ class Curl(AbstractExpression):
         return piola_pullback(self, mapping, expand_curl)
 
     @property
-    def domain(self) -> AbstractDomain:
+    def domain(self) -> SpatialDomain:
         return self._domain
 
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         # The axes of the permutation tensor that the curl leaves, n - 2 of them.
-        n = self.domain.ambient_coordinate_domain.dimension
+        n = coordinate_dimension(self.domain)
         return (n,) * (n - 2)
 
     @property
@@ -320,7 +320,7 @@ class Integral(AbstractExpression):
     value_fields = commuting = ("expression",)
     index_fields = labels = binding_fields = scope = ()
     expression: AbstractExpression
-    integration_domain: AbstractDomain
+    integration_domain: SpatialDomain
 
     @property
     @cached
@@ -357,7 +357,10 @@ def _validate_calculus(e: Coordinate | Gradient | Divergence | Curl | Integral) 
     from .meshes import Mesh
 
     P = e.integration_domain if isinstance(e, Integral) else e.domain
+    if isinstance(P, tuple) and any(not isinstance(d, AbstractDomain) for d in argument_leaves(P)):
+        raise TypeError("spatial calculus requires domains for all product factors")
     if isinstance(e, Coordinate):
+        _ = coordinate_dimension(P)
         return
     f = e.expression
     domains = (
@@ -367,7 +370,7 @@ def _validate_calculus(e: Coordinate | Gradient | Divergence | Curl | Integral) 
     )
     if f.domain not in domains:
         raise ValueError("expression and domain are not a valid pair")
-    dim = P.ambient_coordinate_domain.dimension
+    dim = coordinate_dimension(P)
     if isinstance(e, Divergence) and (f.value_shape == () or f.value_shape[-1] != dim):
         raise ValueError("divergence requires a last axis in the ambient frame")
     if isinstance(e, Curl) and (dim not in (2, 3) or f.value_shape != (dim,)):

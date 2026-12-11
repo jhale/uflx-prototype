@@ -50,6 +50,7 @@ from uflx.nodes import (
     SquareRoot,
     Sum,
     Tensor,
+    TensorProductSpace,
     Zero,
 )
 from uflx_extensions.external_operators import ExternalOperator
@@ -57,10 +58,10 @@ from uflx_extensions.precision import Convert
 from uflx_extensions.quadrature import keeps_quadrature_point
 
 from .._mlir.matrix_export import matrix_composite
-from . import forms, pullbacks, tensors
+from . import forms, product_domains, pullbacks, tensors
 from .context import BoundExpression, lookup, run
 from .external import evaluate_external
-from .finite_elements import as_basix_space, fields, is_basix_basis
+from .finite_elements import as_basix_space, fields, is_basix_basis, products
 from .integration import integrate
 
 
@@ -217,8 +218,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_compone
         case LessThan(a, b):
             # Use the primal inputs for the comparison. A derivative written
             # inside an operand still has its ordinary mathematical meaning.
-            points = {d: jax.lax.stop_gradient(p) for d, p in site.points.items()}
-            at = site.at(points, tabulations=site.tabulations)
+            at = product_domains.stop_point_gradients(site)
 
             def compare():
                 with jax.ensure_compile_time_eval():
@@ -412,6 +412,19 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_compone
 
         case Coordinate(domain):
             return jnp.asarray(site.points[domain])
+        case Gradient(Function(space=TensorProductSpace() as space) as field, _) if (
+            space.domain is not None and products.basis_size(space) is not None
+        ):
+            data = lookup(bindings, field, f"coefficients:{field.label}")
+            if isinstance(data, BoundExpression):
+                return (
+                    yield data.request(site, (), lambda operand: Gradient(operand, node.domain))
+                )
+            if callable(data) or isinstance(data, AbstractExpression):
+                raise ValueError(
+                    "Spatial derivative of a supplied field requires an explicit derivative"
+                )
+            return products.coefficient_value(space, data, site, bindings, gradient=True)
         case Gradient(_, Mesh()):
             raise ValueError("Physical mesh gradients require lowering before tracing")
         case Gradient(_, domain):

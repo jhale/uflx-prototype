@@ -11,7 +11,7 @@ from typing import TypeAlias
 import jax.numpy as jnp
 
 from uflx.algorithms import promote
-from uflx.nodes import AbstractExpression, Conjugate
+from uflx.nodes import AbstractExpression, Conjugate, ConjugateSpace, TensorProductSpace
 from uflx.typing import Argument, Transform
 
 from .context import (
@@ -25,7 +25,7 @@ from .context import (
     lookup,
     operand_value,
 )
-from .finite_elements import as_basix_space, fields
+from .finite_elements import as_basix_space, fields, products
 
 _Supplied: TypeAlias = BoundExpression | tuple["_Supplied", ...]
 
@@ -50,6 +50,14 @@ def conjugated(value):
 def function_value(node, bindings, site, arguments, read):
     space = node.space
     domain = space.domain
+    product = space.space if isinstance(space, ConjugateSpace) else space
+    if isinstance(product, TensorProductSpace) and products.basis_size(product) is not None:
+        value = lookup(bindings, node, f"coefficients:{node.label}")
+        if isinstance(value, AbstractExpression):
+            return read(value, arguments)
+        if callable(value):
+            return value(site.points[domain]) if domain is not None else value()
+        return products.coefficient_value(product, value, site, bindings)
     element_space = as_basix_space(space)
     if element_space is not None:
         coefficients = lookup(bindings, node, f"coefficients:{node.label}")

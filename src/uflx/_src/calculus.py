@@ -25,27 +25,27 @@ from .nodes import (
     Integral,
     ScalarType,
 )
+from .nodes.domains import SpatialDomain, coordinate_dimension
 from .tensors import component_tensor, permutation_tensor
 from .typing import Argument
 
 if TYPE_CHECKING:
-    from .nodes.domains import AbstractDomain
     from .nodes.expressions import AbstractExpression
 
 
-def coordinate(domain: AbstractDomain) -> Coordinate:
+def coordinate(domain: SpatialDomain) -> Coordinate:
     return Coordinate(domain)
 
 
-def gradient(expression: AbstractExpression, domain: AbstractDomain) -> Gradient:
+def gradient(expression: AbstractExpression, domain: SpatialDomain) -> Gradient:
     return Gradient(expression, domain)
 
 
-def divergence(expression: AbstractExpression, domain: AbstractDomain) -> Divergence:
+def divergence(expression: AbstractExpression, domain: SpatialDomain) -> Divergence:
     return Divergence(expression, domain)
 
 
-def curl(expression: AbstractExpression, domain: AbstractDomain) -> Curl:
+def curl(expression: AbstractExpression, domain: SpatialDomain) -> Curl:
     return Curl(expression, domain)
 
 
@@ -109,21 +109,21 @@ def linearize(residual: Form, wrt: Function) -> Form:
     return form(apply(derivative, (test,)), (direction, test))
 
 
-def integral(expression: AbstractExpression, integration_domain: AbstractDomain) -> Integral:
+def integral(expression: AbstractExpression, integration_domain: SpatialDomain) -> Integral:
     return Integral(expression, integration_domain)
 
 
-def expand_divergence(f: AbstractExpression, P: AbstractDomain) -> AbstractExpression:
+def expand_divergence(f: AbstractExpression, P: SpatialDomain) -> AbstractExpression:
     # The value of Divergence(f, P), the last axis of f contracted with the axis of the gradient.
     *lead, k = derived_indices("uflx.divergence", (f, P), len(f.value_shape))
     entry = IndexSum(Indexed(Gradient(f, P), (*lead, k, k)), (k,))
     return component_tensor(entry, tuple(lead))
 
 
-def expand_curl(f: AbstractExpression, P: AbstractDomain) -> AbstractExpression:
+def expand_curl(f: AbstractExpression, P: SpatialDomain) -> AbstractExpression:
     # The value of Curl(f, P), the sum of epsilon[..., j, k] * grad(f)[k, j] over j and k, with
     # the permutation tensor of rank n, so a vector for n = 3 and a scalar for n = 2.
-    n = P.ambient_coordinate_domain.dimension
+    n = coordinate_dimension(P)
     *out, j, k = derived_indices("uflx.curl", (f, P), n)
     orientation = Indexed(permutation_tensor(n), (*out, j, k))
     gradient_entry = Indexed(Gradient(f, P), (k, j))

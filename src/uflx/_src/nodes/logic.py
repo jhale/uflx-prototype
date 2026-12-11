@@ -19,9 +19,8 @@ from .structure import common_operand_domain
 
 if TYPE_CHECKING:
     from ..typing.nodes import ArgumentSpaces, Transform
-    from .domains import AbstractDomain
+    from .domains import FieldDomain
     from .indices import AbstractExtent, Index
-    from .topology import AbstractTopology
 
 
 @final
@@ -48,7 +47,7 @@ class LessThan(AbstractExpression):
         return ()
 
     @property
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return common_operand_domain(self)
 
     @property
@@ -101,7 +100,7 @@ class Conditional(AbstractExpression):
         return self.true_value.argument_spaces
 
     @property
-    def domain(self) -> AbstractDomain | AbstractTopology | None:
+    def domain(self) -> FieldDomain | None:
         return common_operand_domain(self)
 
     @property

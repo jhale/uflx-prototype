@@ -12,6 +12,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from uflx._src.algorithms.traversal import walk
+from uflx._src.nodes.domains import dimension
 from uflx.algorithms import is_statically_empty_sum, operands_without_labels
 from uflx.nodes import (
     AbstractDomain,
@@ -23,6 +24,7 @@ from uflx.nodes import (
 )
 from uflx_extensions.runtime_arrays import RuntimeArray
 
+from . import product_domains
 from .context import Sample
 from .finite_elements.fields import local_basis
 from .finite_elements.tables import BasisTable, fixed_basis_tables
@@ -71,10 +73,12 @@ def check_inputs(expression, inputs):
         if (
             isinstance(node, Integral)
             and node not in keys
-            and (node.integration_domain.dimension or node in tabulated)
+            and (dimension(node.integration_domain) or node in tabulated)
         ):
             domain = node.integration_domain
             cells = domain.topology.cell_types if isinstance(domain, Mesh) else (domain,)
+            if isinstance(domain, tuple):
+                cells = map(product_domains.sources, product_domains.cell_choices(domain))
             if any((node, cell) not in keys for cell in cells):
                 raise ValueError("supply an explicit quadrature rule for each integral", node)
 
@@ -108,9 +112,14 @@ def trace(expression: AbstractExpression, *inputs):
     def action(*values):
         environment = constants.copy()
         points = {}
+        product_points = {}
         for key, value in zip(inputs, values[: len(inputs)], strict=True):
             if isinstance(key, (AbstractDomain, AbstractTopology)):
                 points[key] = jnp.asarray(value, dtype=float)
+            elif isinstance(key, tuple) and product_domains.is_product_location(key):
+                product_points[key] = product_domains.flat_point(
+                    value, product_domains.sources(key)
+                )
             else:
                 environment[key] = value
 
@@ -138,6 +147,12 @@ def trace(expression: AbstractExpression, *inputs):
                     environment[extent] = length
 
         sample = Sample(points, {})
+
+        def read(expr, *, at):
+            return evaluate(expr, environment, at)
+
+        for location, point in product_points.items():
+            sample, _ = product_domains.sample_product(location, point, sample, read)
         return jnp.asarray(evaluate(expression, environment, sample, values[len(inputs) :]))
 
     arity = len(inputs) + len(expression.argument_spaces)

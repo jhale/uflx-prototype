@@ -12,19 +12,19 @@ from typing import TYPE_CHECKING
 
 from ..algorithms.names import derived_index, derived_indices
 from ..nodes import ComponentTensor, Coordinate, Gradient, Indexed, PullBack, PushForward
+from ..nodes.domains import SpatialDomain, coordinate_dimension, dimension
 from ..nodes.static import field_terminal
 from .coordinates import chained, piola_law
 
 if TYPE_CHECKING:
-    from ..nodes.domains import AbstractDomain
     from ..nodes.expressions import AbstractExpression
     from ..nodes.indices import Index
 
 
 def gradient_from_partials(
     f: AbstractExpression,
-    P: AbstractDomain,
-    partial: Callable[[AbstractExpression, AbstractDomain, Index], AbstractExpression],
+    P: SpatialDomain,
+    partial: Callable[[AbstractExpression, SpatialDomain, Index], AbstractExpression],
 ) -> ComponentTensor:
     """ST08. Reconstruct the gradient from component derivatives."""
     j = derived_index("uflx.apply_gradients", f, P, "j")
@@ -33,9 +33,9 @@ def gradient_from_partials(
     return ComponentTensor(Indexed(df, axes) if axes != () else df, (*axes, j))
 
 
-def gradient_remains(f: AbstractExpression, P: AbstractDomain) -> bool:
+def gradient_remains(f: AbstractExpression, P: SpatialDomain) -> bool:
     """ST12. Retain whole gradients of fields and mapped values."""
-    identity = isinstance(f, Coordinate) and P.dimension == P.ambient_coordinate_domain.dimension
+    identity = isinstance(f, Coordinate) and dimension(P) == coordinate_dimension(P)
     leaf = field_terminal(f) or isinstance(f, PullBack | Gradient | PushForward)
     return (
         f.domain is not None
@@ -45,7 +45,7 @@ def gradient_remains(f: AbstractExpression, P: AbstractDomain) -> bool:
     )
 
 
-def gradient_component(f: AbstractExpression, P: AbstractDomain, j: Index) -> AbstractExpression:
+def gradient_component(f: AbstractExpression, P: SpatialDomain, j: Index) -> AbstractExpression:
     """ST09. Select a component of a retained gradient; also its partial type."""
     from ..tensors import component_tensor, indexed
 
