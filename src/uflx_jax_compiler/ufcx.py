@@ -105,13 +105,32 @@ def emit_ufcx_tabulate_tensor(exported: export.Exported, name):
     if c_type is None or any(a.ndim != 1 or a.dtype != result.dtype for a in exported.in_avals):
         raise ValueError("expected flat inputs and a common float32 or float64 dtype")
 
+    # An unused UFCx buffer may be null. Supply its abstract shape inside the trace.
+    kept = exported.module_kept_var_idx
+
+    def accumulate(initial, *buffers):
+        supplied = dict(zip(kept, buffers, strict=True))
+        inputs = [
+            supplied[i] if i in supplied else jnp.zeros(spec.shape, spec.dtype)
+            for i, spec in enumerate(exported.in_avals)
+        ]
+        args, kwargs = exported.in_tree.unflatten(inputs)
+        (contribution,) = exported.out_tree.flatten_up_to(exported.call(*args, **kwargs))
+        return initial + contribution
+
     kernel = f"{name}_cell"
-    source = generate_c(exported, kernel, accumulate=True)
+    input_specs = [exported.in_avals[i] for i in kept]
+    with jax.enable_x64(result.dtype == np.float64):
+        accumulated = export.export(jax.jit(accumulate))(result, *input_specs)
+    source = generate_c(accumulated, kernel)
     buffers = ("coordinate_dofs", "w", "c")
-    arguments = [f"({c_type} *){buffers[i]}" for i in exported.module_kept_var_idx]
     trailing = "".join(f"[{n}]" for n in result.shape[1:])
-    arguments.append(f"({c_type} (*){trailing})A" if trailing else "A")
-    return source + f"""
+    initial = f"({c_type} (*){trailing})A" if trailing else "A"
+    arguments = [initial, *(f"({c_type} *){buffers[i]}" for i in kept), "result"]
+    dimensions = "".join(f"[{n}]" for n in result.shape or (1,))
+    return (
+        source
+        + f"""
 void {name}(
     {c_type} *restrict A,
     const {c_type} *restrict w,
@@ -120,6 +139,9 @@ void {name}(
     const int *restrict entity_local_index,
     const uint8_t *restrict quadrature_permutation,
     void *custom_data) {{
+  {c_type} result{dimensions};
   {kernel}({", ".join(arguments)});
+  memcpy(A, result, sizeof(result));
 }}
 """
+    )

@@ -22,6 +22,7 @@ from uflx_extensions.quadrature import apply_quadrature
 @pytest.mark.parametrize("x64_enabled", [False, True])
 def test_poisson_assembly_precision(dtype, x64_enabled):
     square = mesh.create_unit_square(MPI.COMM_SELF, 2, 2, dtype=dtype)
+    square.geometry.x[:, 0] += 0.375 * square.geometry.x[:, 1]
     P1 = fem.functionspace(square, ("Lagrange", 1))
     trial_space = P1.clone()
     u = function(uflx_dolfinx.functionspace(trial_space), "u")

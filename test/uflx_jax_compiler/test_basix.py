@@ -79,12 +79,8 @@ def test_blocked_slot_maps_scalar_gradients_before_expanding_components():
     expected = np.einsum("ca,nb->ncab", np.eye(3), mapped)
     np.testing.assert_allclose(kernel(coordinates, point), expected.reshape(12, 3, 3), atol=1e-14)
 
-    ir = str(kernel.lower(coordinates, point).compiler_ir("stablehlo"))
-    dots = [line for line in ir.splitlines() if "stablehlo.dot_general" in line]
-    assert any("(tensor<4x3xf64>, tensor<3x3xf64>) -> tensor<4x3xf64>" in line for line in dots)
 
-
-def test_blocked_gradient_contractions_substitute_component_indices():
+def test_blocked_gradient_contractions():
     mesh = single_cell_mesh(basix.CellType.tetrahedron)
     element = basix.create_element(basix.ElementFamily.P, basix.CellType.tetrahedron, 1)
     space = tensor_product(function_space(mesh, element), euclidean_space((3,)))
@@ -108,9 +104,6 @@ def test_blocked_gradient_contractions_substitute_component_indices():
     np.testing.assert_allclose(
         kernel(x, point), expected + np.outer(divergence, divergence), atol=1e-14
     )
-    ir = str(kernel.lower(x, point).compiler_ir("stablehlo"))
-    assert "(tensor<4x3xf64>, tensor<4x3xf64>) -> tensor<4x4xf64>" in ir
-    assert "tensor<4x3x3x3xf64>" not in ir
 
 
 def test_interpolation_uses_the_element_sampling_points():

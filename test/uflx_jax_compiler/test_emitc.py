@@ -3,15 +3,11 @@
 import ctypes
 import shutil
 import subprocess
-from itertools import permutations
-from pathlib import Path
 
 import basix
 import jax
 import numpy as np
 import pytest
-from jax.interpreters.mlir import make_ir_context
-from jaxlib.mlir import ir
 
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
@@ -22,8 +18,7 @@ from uflx.tensors import index, index_sum
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature
-from uflx_jax_compiler import _mlir
-from uflx_jax_compiler._mlir.tools import require_mlir_tools
+from uflx_jax_compiler._mlir_tools import require_mlir_tools
 from uflx_jax_compiler.emitc import generate_c, lowering_stages
 from uflx_jax_compiler.interpreter import trace
 from uflx_jax_compiler.ufcx import compile_ufcx_cell, emit_ufcx_tabulate_tensor
@@ -64,9 +59,8 @@ def test_p1_tetrahedron(tmp_path):
     kernel = jax.jit(trace(form_a, x))
 
     vertices = np.array([[0.2, 0, 0.3], [1.3, 0.1, 0], [0, 1.2, 0.1], [0.1, 0.2, 1.1]])
-    stages = dict(lowering_stages(jax.export.export(kernel)(vertices), "stiffness"))
-    assert stages["loops.mlir"].count("arith.divf") == 1
-    stiffness = compile_kernel(stages["stiffness.c"], "stiffness", tmp_path)
+    source = generate_c(jax.export.export(kernel)(vertices), "stiffness")
+    stiffness = compile_kernel(source, "stiffness", tmp_path)
     stiffness.argtypes = [
         np.ctypeslib.ndpointer(dtype=np.float64, shape=shape, flags="C_CONTIGUOUS")
         for shape in ((4, 3), (4, 4))
@@ -94,31 +88,13 @@ def test_p1_triangle_matrix_lowering(tmp_path):
     kernel = jax.jit(trace(form(a, (v, u)), x))
     vertices = np.array([[0.2, 0.1], [1.3, 0.4], [-0.3, 1.2]])
     stages = dict(lowering_stages(jax.export.export(kernel)(vertices), "stiffness"))
-
-    # LLVM's standalone tool can register the IRDL dialect. Print StableHLO
-    # in generic syntax because that tool does not include StableHLO.
-    with make_ir_context() as context:
-        context.allow_unregistered_dialects = True
-        module = ir.Module.parse(stages["uflx.mlir"])
-        generic = module.operation.get_asm(print_generic_op_form=True)
-    dialect = Path(_mlir.__file__).with_name("matrix.mlir")
-    subprocess.run(
-        ["mlir-opt", f"--irdl-file={dialect}", "--allow-unregistered-dialect"],
-        input=generic,
-        text=True,
-        stdout=subprocess.DEVNULL,
-        check=True,
+    assert tuple(stages) == (
+        "stablehlo.mlir",
+        "linalg.mlir",
+        "loops.mlir",
+        "emitc.mlir",
+        "stiffness.c",
     )
-    for op in ("uflx.inverse", "uflx.det"):
-        assert f'"{op}"' in stages["uflx.mlir"]
-        assert f'"{op}"' not in stages["linalg.mlir"]
-    assert stages["loops.mlir"].count("arith.divf") == 1
-
-    loops = stages["loops.mlir"]
-    # The basis-table contraction may accumulate J in one 2x2 buffer.
-    assert loops.count("memref.alloca() : memref<2x2xf64>") <= 1
-    assert "memref.alloca() : memref<2x4xf64>" not in loops
-    assert "scf.for" in loops
     stiffness = compile_kernel(stages["stiffness.c"], "stiffness", tmp_path)
     stiffness.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 2
     stiffness.restype = None
@@ -157,25 +133,8 @@ def test_quadrature_weights_scale_the_measure_before_the_samples(tmp_path, geome
     if geometry_degree == 2:
         coords[3, 0] += 0.05
     large = np.array(1e250)
-    stages = dict(lowering_stages(jax.export.export(kernel)(coords, large), "load"))
-    if geometry_degree == 2:
-        # The curved density runs once per point, outside the test-basis loop.
-        with make_ir_context():
-            module = ir.Module.parse(stages["loops.mlir"])
-            densities = []
-
-            def collect(op):
-                if op.name == "math.absf":
-                    densities.append(op)
-                return ir.WalkResult.ADVANCE
-
-            module.operation.walk(collect)
-            (density,) = densities
-            loop = density.parent
-            assert loop.name == "scf.for" and loop.parent.name == "func.func"
-            assert loop.operands[1].owner.attributes["value"].value == len(points)
-
-    load = compile_kernel(stages["load.c"], "load", tmp_path)
+    source = generate_c(jax.export.export(kernel)(coords, large), "load")
+    load = compile_kernel(source, "load", tmp_path)
     load.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 3
     load.restype = None
     result = np.empty(6)
@@ -203,10 +162,8 @@ def test_batched_small_determinant(tmp_path, size, dtype):
     values[0] = 0
     values[1] = np.eye(size)[::-1]
     kernel = jax.jit(jax.vmap(trace(determinant(matrix), matrix)))
-    stages = dict(lowering_stages(jax.export.export(kernel)(values), "determinants"))
-    assert '"uflx.det"' in stages["uflx.mlir"]
-    assert "arith.divf" not in stages["loops.mlir"]
-    determinants = compile_kernel(stages["determinants.c"], "determinants", tmp_path)
+    source = generate_c(jax.export.export(kernel)(values), "determinants")
+    determinants = compile_kernel(source, "determinants", tmp_path)
     determinants.argtypes = [np.ctypeslib.ndpointer(dtype)] * 2
     determinants.restype = None
     result = np.empty(len(values), dtype=dtype)
@@ -221,9 +178,8 @@ def test_standalone_inverse_retains_pivoted_lowering(tmp_path):
     matrix = runtime_array("matrix", (2, 2), dtype=np.float64)
     kernel = jax.jit(trace(inverse(matrix), matrix))
     value = np.array([[0.0, 1.0], [1.0, 1.0]])
-    stages = dict(lowering_stages(jax.export.export(kernel)(value), "invert"))
-    assert '"uflx.inverse"' in stages["uflx.mlir"]
-    invert = compile_kernel(stages["invert.c"], "invert", tmp_path)
+    source = generate_c(jax.export.export(kernel)(value), "invert")
+    invert = compile_kernel(source, "invert", tmp_path)
     invert.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 2
     invert.restype = None
     result = np.empty_like(value)
@@ -232,7 +188,7 @@ def test_standalone_inverse_retains_pivoted_lowering(tmp_path):
         np.testing.assert_allclose(result * scale, np.linalg.inv(value))
 
 
-def test_p1_mass_folds_basis_gathers(tmp_path):
+def test_p1_mass(tmp_path):
     cell = basix.CellType.triangle
     topology = create_topology(cell)
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
@@ -244,12 +200,8 @@ def test_p1_mass_folds_basis_gathers(tmp_path):
     a = form(apply_quadrature(lower(integral(v * u, mesh)), *rule), (v, u))
     vertices = np.array([[0.2, 0.1], [1.3, 0.4], [-0.3, 1.2]])
     exported = jax.export.export(jax.jit(trace(a, x)))(vertices)
-    stages = dict(lowering_stages(exported, "mass"))
-
-    loops = stages["loops.mlir"]
-    assert "memref<3x3xf64> = dense<" in loops
-    assert "memref.alloca() : memref<3x3xf64>" not in loops
-    kernel = compile_kernel(stages["mass.c"], "mass", tmp_path)
+    source = generate_c(exported, "mass")
+    kernel = compile_kernel(source, "mass", tmp_path)
     kernel.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 2
     kernel.restype = None
     result = np.empty((3, 3))
@@ -273,7 +225,7 @@ def test_constant_table_with_runtime_indices(tmp_path):
         np.testing.assert_array_equal(result, table[selected])
 
 
-def test_curved_helmholtz_contracts_quadrature_without_point_matrices(tmp_path):
+def test_curved_helmholtz(tmp_path):
     cell = basix.CellType.tetrahedron
     T = create_topology(cell)
     p2 = basix.create_element(basix.ElementFamily.P, cell, 2)
@@ -289,12 +241,8 @@ def test_curved_helmholtz_contracts_quadrature_without_point_matrices(tmp_path):
     coordinates = p2.points.copy()
     coordinates[4:, 0] += 0.02
 
-    stages = dict(lowering_stages(jax.export.export(kernel)(coordinates), "helmholtz"))
-    # Check after fusion and bufferization, where storage is actually assigned.
-    for axes in set(permutations((len(rule[0]), p2.dim, p2.dim))):
-        shape = "x".join(map(str, axes))
-        assert f"memref<{shape}xf64>" not in stages["loops.mlir"]
-    compiled = compile_kernel(stages["helmholtz.c"], "helmholtz", tmp_path)
+    source = generate_c(jax.export.export(kernel)(coordinates), "helmholtz")
+    compiled = compile_kernel(source, "helmholtz", tmp_path)
     compiled.argtypes = [np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")] * 2
     compiled.restype = None
     result = np.empty((p2.dim, p2.dim))
@@ -370,7 +318,7 @@ def test_ufcx_adds_completed_contribution(tmp_path, contribution):
     np.testing.assert_array_equal(values, [3, 5, 2, 4])
 
 
-def test_ufcx_sum_starts_from_scalar_destination(tmp_path):
+def test_ufcx_accumulates_after_reduction(tmp_path):
     values = np.array([-(2.0**54), 1.0])
     empty = np.empty(0)
     exported = jax.export.export(jax.jit(lambda x, w, c: x.sum()))(values, empty, empty)
@@ -381,7 +329,7 @@ def test_ufcx_sum_starts_from_scalar_destination(tmp_path):
     # (A + x[0]) + x[1] gives one. Adding A after the reduction gives zero.
     result = np.array(2.0**54)
     callback(result, empty, empty, values, None, None, None)
-    assert result == 1
+    assert result == 0
 
 
 def test_packed_symmetric_gradient_accumulation(tmp_path):
@@ -401,7 +349,6 @@ def test_packed_symmetric_gradient_accumulation(tmp_path):
     expr = lower(integral(num(4) * index_sum(strain(v) * strain(u), (i, j)), mesh))
     a = form(apply_quadrature(expr, *basix.make_quadrature(cell, 0)), (v, u))
     source = compile_ufcx_cell(a, x, dtype=np.float64, name="elastic")
-    assert "memcpy(" not in source
     kernel = compile_kernel(source, "elastic", tmp_path)
     kernel.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 4 + [ctypes.c_void_p] * 3
     kernel.restype = None
@@ -450,7 +397,7 @@ def test_ufcx_curved_p2_accumulates_into_existing_matrix(tmp_path):
 
 
 @pytest.mark.parametrize("geometry_degree", [1, 2])
-def test_shared_transform_in_rectangular_form(geometry_degree, tmp_path):
+def test_rectangular_form(geometry_degree, tmp_path):
     cell = basix.CellType.triangle
     topology = create_topology(cell)
 
@@ -469,9 +416,8 @@ def test_shared_transform_in_rectangular_form(geometry_degree, tmp_path):
     kernel = jax.jit(trace(a, x))
     s, t = geometry.points.T
     coords = np.column_stack((s + 0.1 * t, t + 0.3 * s * t))
-    stages = dict(lowering_stages(jax.export.export(kernel)(coords), "mixed"))
-    assert ("uflx.metric_product" in stages["linalg.mlir"]) == (geometry_degree == 1)
-    run = compile_kernel(stages["mixed.c"], "mixed", tmp_path)
+    source = generate_c(jax.export.export(kernel)(coords), "mixed")
+    run = compile_kernel(source, "mixed", tmp_path)
     run.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 2
     run.restype = None
     result = np.empty((element(2).dim, element(3).dim))

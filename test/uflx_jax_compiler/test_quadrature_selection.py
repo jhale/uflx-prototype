@@ -196,9 +196,6 @@ def test_coefficient_gradient_preserves_point_dependence(degree):
     slope = 2 + (degree - 1) * 2 * points[:, 0]
     expected = (weights * np.log(slope)) @ linear.tabulate(0, points)[0, :, :, 0]
     np.testing.assert_allclose(jax.jit(kernel)(dofs), expected)
-    eqns = jax.make_jaxpr(kernel)(dofs).jaxpr.eqns
-    point_shape = () if degree == 1 else (len(points),)
-    assert [e.invars[0].aval.shape for e in eqns if e.primitive.name == "log"] == [point_shape]
 
 
 def test_material_axis_stays_independent_of_quadrature():

@@ -5,9 +5,9 @@
 # SPDX-License-Identifier:    MIT
 """Bind declared inputs and build ordinary JAX evaluation kernels."""
 
-from math import prod
 from operator import index
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 
@@ -29,17 +29,15 @@ from .context import Sample
 from .finite_elements.fields import local_basis
 from .finite_elements.tables import BasisTable, fixed_basis_tables
 from .semantics import evaluate
-from .tensors import map_axes, require_backend_dtype
+from .tensors import require_backend_dtype
 
 
-def _tabulate_slot(action, position, dims, basis):
+def _tabulate_slot(action, position, size, basis):
     def tabulated(*values):
-        def entry(*indices):
-            return action(*values[:position], basis(*indices), *values[position:])
+        def entry(dof):
+            return action(*values[:position], basis(dof), *values[position:])
 
-        # Iterate each independent basis axis, then pack the public DOF axis.
-        table = map_axes(entry, dims)
-        return table.reshape(prod(dims), *table.shape[len(dims) :])
+        return jax.vmap(entry)(jnp.arange(size, dtype=jnp.int32))
 
     return tabulated
 
@@ -84,11 +82,7 @@ def check_inputs(expression, inputs):
 
 
 def trace(expression: AbstractExpression, *inputs):
-    """Return a JAX-traceable function for an expression or a lowered form.
-
-    Matrix inverses and determinants carry their UFLx operation names into
-    StableHLO so a backend can specialize them or use their JAX decompositions.
-    """
+    """Return a JAX-traceable function for an expression or a lowered form."""
     check_inputs(expression, inputs)
 
     # Runtime extents are structural types. Bind them from array shapes while

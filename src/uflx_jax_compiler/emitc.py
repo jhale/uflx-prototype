@@ -10,7 +10,7 @@ from collections.abc import Iterator, Sequence
 from jax.export import Exported
 
 from . import mlir
-from ._mlir.tools import require_mlir_tools, run_filter, run_passes
+from ._mlir_tools import require_mlir_tools, run_filter, run_passes
 
 DEFAULT_EMITC_PASSES = (
     "fold-memref-alias-ops",
@@ -33,16 +33,13 @@ def lowering_stages(
     linalg_passes: Sequence[str] = mlir.DEFAULT_LINALG_PASSES,
     loop_passes: Sequence[str] = mlir.DEFAULT_LOOP_PASSES,
     emitc_passes: Sequence[str] = DEFAULT_EMITC_PASSES,
-    accumulate: bool = False,
 ) -> Iterator[tuple[str, str]]:
     """Yield (filename, source) pairs for each MLIR stage and the final C99 kernel.
-
-    With accumulate=True, the generated kernel adds into its trailing buffer.
 
     Requires mlir-opt and mlir-translate from LLVM 23 or newer, and clang-format on PATH.
     """
     loops = yield from mlir.lowering_stages(
-        exported, name, linalg_passes=linalg_passes, loop_passes=loop_passes, accumulate=accumulate
+        exported, name, linalg_passes=linalg_passes, loop_passes=loop_passes
     )
 
     emitc = run_passes(loops, emitc_passes)
@@ -66,7 +63,6 @@ def generate_c(
     linalg_passes: Sequence[str] = mlir.DEFAULT_LINALG_PASSES,
     loop_passes: Sequence[str] = mlir.DEFAULT_LOOP_PASSES,
     emitc_passes: Sequence[str] = DEFAULT_EMITC_PASSES,
-    accumulate: bool = False,
 ) -> str:
     """Return the formatted C99 source. Use lowering_stages for the intermediate MLIR."""
     stages = lowering_stages(
@@ -75,6 +71,5 @@ def generate_c(
         linalg_passes=linalg_passes,
         loop_passes=loop_passes,
         emitc_passes=emitc_passes,
-        accumulate=accumulate,
     )
     return dict(stages)[f"{name}.c"]

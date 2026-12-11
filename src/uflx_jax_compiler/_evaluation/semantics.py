@@ -57,7 +57,6 @@ from uflx_extensions.external_operators import ExternalOperator
 from uflx_extensions.precision import Convert
 from uflx_extensions.quadrature import keeps_quadrature_point
 
-from .._mlir.matrix_export import matrix_composite
 from . import forms, product_domains, pullbacks, tensors
 from .context import BoundExpression, lookup, operand_value, run
 from .external import evaluate_external
@@ -121,7 +120,7 @@ def evaluate(node, bindings, site, arguments=()):
     return run(_evaluate(node, bindings, site, arguments, {}, inputs=bindings))
 
 
-def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_components=False):
+def _evaluate(node, bindings, site, arguments, memo, *, inputs):
     if (
         site.tabulations
         and node.value_fields
@@ -133,7 +132,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_compone
         site = replace(site, tabulations={})
         memo = {}
 
-    def read(expr, slots=arguments, *, at=None, bind=None, separate_components=False):
+    def read(expr, slots=arguments, *, at=None, bind=None):
         # Reuse a child only within the same sample, bindings and form slots.
         # An explicit sample starts a fresh evaluation, including inside JAX callbacks.
         if at is not None or bind is not None or slots is not arguments:
@@ -146,22 +145,12 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_compone
                     slots,
                     {},
                     inputs=inputs,
-                    separate_components=separate_components,
                 )
             )
 
-        key = (expr, True) if separate_components else expr
-        if key not in memo:
-            memo[key] = yield _evaluate(
-                expr,
-                bindings,
-                site,
-                slots,
-                memo,
-                inputs=inputs,
-                separate_components=separate_components,
-            )
-        return memo[key]
+        if expr not in memo:
+            memo[expr] = yield _evaluate(expr, bindings, site, slots, memo, inputs=inputs)
+        return memo[expr]
 
     def sample_value(expr, slots=(), *, at=site, bind=None):
         return run(read(expr, slots, at=at, bind=bind))
@@ -325,10 +314,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_compone
                     return jnp.sqrt(base)
 
         case Determinant(a) | Inverse(a):
-            if isinstance(node, Determinant):
-                matrix_op = matrix_composite(tensors.determinant, "uflx.det")
-            else:
-                matrix_op = matrix_composite(tensors.inverse, "uflx.inverse")
+            matrix_op = tensors.determinant if isinstance(node, Determinant) else tensors.inverse
             for _ in order:
                 matrix_op = jax.vmap(matrix_op)
             return matrix_op(jnp.asarray((yield read(a, ()))))
@@ -355,11 +341,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_compone
                 bindings = {k: v for k, v in bindings.items() if k not in node.indices}
                 memo = {}
 
-            return (
-                yield from tensors.bind_indices(
-                    node, bindings, read, arguments, separate_components=separate_components
-                )
-            )
+            return (yield from tensors.bind_indices(node, bindings, read))
 
         case ReferenceValue(Function() as f, V) if f.mapped_space == V:
             data = lookup(bindings, f, f"coefficients:{f.label}")
@@ -433,11 +415,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_compone
             point = jnp.asarray(site.points[domain])
             if not point.size:
                 return jnp.empty(tensors.shape(node, bindings), dtype=tensors.dtype(node))
-            return (
-                yield from fields.tabulated_gradient(
-                    node, bindings, site, sample_value, separate_components=separate_components
-                )
-            )
+            return (yield from fields.tabulated_gradient(node, bindings, site, sample_value))
 
         case Divergence(x, domain):
             grad = yield read(Gradient(x, domain))
