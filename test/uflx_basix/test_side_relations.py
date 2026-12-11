@@ -21,7 +21,7 @@ from uflx.geometry import (
     side_map,
 )
 from uflx.tensors import index, tensor
-from uflx_basix.cells import BasixCell
+from uflx_basix.cells import cell
 from uflx_basix.facets import reference_facet_normal, subentity, subentity_inclusion
 
 from ..uflx.library import StaticTopology, TabulatedTopology
@@ -29,8 +29,8 @@ from .meshes import vertex_mesh
 
 
 def configuration():
-    K = BasixCell(basix.CellType.triangle.value)
-    F = BasixCell(basix.CellType.interval.value)
+    K = cell(basix.CellType.triangle)
+    F = cell(basix.CellType.interval)
     T = StaticTopology((K, K), ((0, 1, 2), (1, 3, 2)))
     S = TabulatedTopology("edge", (F,))
     D, geometry = vertex_mesh(T, ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)))
@@ -45,7 +45,7 @@ def test_topology_requires_only_reference_cells():
     class Cells(AbstractTopology):
         identifier = "test.only_cells"
         value_fields = index_fields = labels = binding_fields = scope = ()
-        cell_types = (BasixCell(basix.CellType.triangle.value),)
+        cell_types = (cell(basix.CellType.triangle),)
 
     T = Cells()
     assert T.dimension == 2
@@ -136,7 +136,7 @@ def test_whole_cells_and_reference_positions_use_the_source_slots():
     with pytest.raises(ValueError, match="source"):
         side_map(S, (D[1], identity))
 
-    P = BasixCell(basix.CellType.point.value)
+    P = cell(basix.CellType.point)
     points = TabulatedTopology("two points", (P, P))
     xi = tensor((num(0.25), num(0.5)))
     A = domain_map(P, xi, K)

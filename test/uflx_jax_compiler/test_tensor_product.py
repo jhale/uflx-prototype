@@ -45,6 +45,34 @@ def test_repeated_interval_factor_keeps_two_coordinates_and_four_basis_columns()
     assert trace(form(mass, (u,)), mass)(([[0.5, 0.5]], [1.0])) == pytest.approx([0.25] * 4)
 
 
+@pytest.mark.parametrize("x_first", [False, True])
+def test_labelled_intervals_in_a_tensor_product_mass_form(x_first):
+    interval = basix.CellType.interval
+    Ix, Iy = cell(interval, label="x"), cell(interval, label="y")
+    p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
+    V = tensor_product(function_space(Ix, p1), function_space(Iy, p1))
+    u, v = function(V, "u"), function(V, "v")
+    first, second = (Ix, Iy) if x_first else (Iy, Ix)
+    g = integral(u * v, first)
+    a = integral(g, second)
+    assert cell(interval, label="x") is Ix
+    assert create_topology(Ix, Iy).cell_types == (Ix, Iy)
+    assert V.domain == (Ix, Iy) and g.domain is second and a.domain is None
+
+    gauss = basix.make_quadrature(interval, 2)
+    mass = np.array([[2, 1], [1, 2]]) / 6
+    assemble = trace(form(a, (v, u)), g, a)
+    np.testing.assert_allclose(assemble(gauss, gauss), np.kron(mass, mass))
+
+    # A vertex rule lumps only the y mass matrix, so a swapped axis is observable.
+    rules = {Ix: gauss, Iy: (np.array([[0.0], [1.0]]), np.array([0.5, 0.5]))}
+    expected = np.kron(mass, np.eye(2) / 2)
+    np.testing.assert_allclose(assemble(rules[first], rules[second]), expected, atol=1e-14)
+    sampled = apply_quadrature(g, *rules[first])
+    fixed = apply_quadrature(integral(sampled, second), *rules[second])
+    np.testing.assert_allclose(trace(form(fixed, (v, u)))(), expected, atol=1e-14)
+
+
 def test_product_mesh_uses_each_geometry_and_cell_density():
     interval = basix.CellType.interval
     mesh = single_cell_mesh(interval)

@@ -11,6 +11,7 @@ from typing import final
 import basix
 
 from uflx.nodes import AbstractReferenceCell, AbstractTopology
+from uflx.typing import Construction
 from uflx_extensions.literals import table
 
 
@@ -19,9 +20,11 @@ class BasixCell(AbstractReferenceCell):
     """A UFLx reference cell with Basix geometry and vertex numbering."""
 
     identifier = "uflx_basix.BasixCell"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    labels = ("label",)
+    value_fields = index_fields = binding_fields = scope = ()
 
     _cell_type_value: int
+    label: str | tuple[Construction, ...]
 
     @property
     def cell_type(self) -> basix.CellType:
@@ -61,10 +64,11 @@ class BasixTopology(AbstractTopology):
             raise ValueError("topology cells must have the same dimension")
 
 
-def cell(cell_type: basix.CellType) -> BasixCell:
-    return BasixCell(cell_type.value)
+def cell(cell_type: basix.CellType, label: str | tuple[Construction, ...] = ()) -> BasixCell:
+    """Return a reference cell. Distinct labels distinguish copies of the same geometry."""
+    return BasixCell(cell_type.value, label)
 
 
-def create_topology(*cell_types: basix.CellType) -> BasixTopology:
-    """Build one local slot per Basix cell type, in the order supplied."""
-    return BasixTopology(tuple(cell(cell_type) for cell_type in cell_types))
+def create_topology(*cell_types: basix.CellType | BasixCell) -> BasixTopology:
+    """Build one local slot per supplied reference cell or cell type, in order."""
+    return BasixTopology(tuple(K if isinstance(K, BasixCell) else cell(K) for K in cell_types))
