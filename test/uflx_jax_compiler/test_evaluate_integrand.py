@@ -12,11 +12,11 @@ import pytest
 from uflx.arithmetic import conjugate, num, real_part
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function
-from uflx.geometry import domain_map, pull_back
+from uflx.geometry import domain_map, euclidean_space, pull_back
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.cells import create_topology
 from uflx_basix.evaluation import evaluate_integrand
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature, weighted_sum
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array, runtime_extent
 from uflx_jax_compiler.interpreter import trace
@@ -62,7 +62,7 @@ def test_product_slot_packs_block_and_vector_elements_and_preserves_value_axes()
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     rt = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
-    (V,) = function_space(T, p1, shape=(2,), scalar_type="complex")
+    (V,) = tensor_product(function_space(T, p1, scalar_type="complex"), euclidean_space((2,)))
     v = function(V, "v")
     (W,) = function_space(T, rt, scalar_type="complex")
     w = function(W, "w")
@@ -86,7 +86,7 @@ def test_symmetric_argument_basis_has_two_off_diagonal_entries():
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = function_space(T, p1, shape=(2, 2), symmetry=True)
+    (V,) = tensor_product(function_space(T, p1), euclidean_space((2, 2)), symmetry=True)
     v = function(V, "v")
     load = integral(v, K)
     points = np.array([[0.2, 0.3]])
@@ -105,7 +105,7 @@ def test_single_precision_real_and_complex_arguments_share_a_basis_table():
     T = create_topology(basix.CellType.interval)
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1, dtype=np.float32)
-    (V,) = function_space(T, p1, shape=(2, 2), scalar_type="complex")
+    (V,) = tensor_product(function_space(T, p1, scalar_type="complex"), euclidean_space((2, 2)))
     v = function(V, "v")
     (W,) = function_space(T, p1)
     w = function(W, "w")

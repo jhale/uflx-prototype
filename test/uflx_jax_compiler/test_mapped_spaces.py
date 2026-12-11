@@ -18,7 +18,7 @@ from uflx.nodes import MappedSpace, ReferenceValue
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
 
@@ -47,7 +47,7 @@ def test_embedded_piola_field_holds_dofs_fixed_under_shape_differentiation():
     T = create_topology(triangle)
     P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     N1E = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
-    X = function_space(T, P1, shape=(3,))
+    X = tensor_product(function_space(T, P1), euclidean_space((3,)))
     x, h = function(X, "x"), function(X, "h")
     mesh = create_mesh(x, euclidean_space((3,)))
     U = function_space(T, N1E)
@@ -88,7 +88,7 @@ def test_field_in_conjugate_mapped_space_uses_physical_mapping(family, conjugate
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    x = function(function_space(T, P1, shape=(2,)), "x")
+    x = function(tensor_product(function_space(T, P1), euclidean_space((2,))), "x")
     mesh = create_mesh(x, euclidean_space((2,)))
     element = basix.create_element(family, K.cell_type, 1)
     V = function_space(mesh, element, scalar_type="complex")

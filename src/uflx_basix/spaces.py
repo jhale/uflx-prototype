@@ -20,6 +20,7 @@ from uflx.nodes import (
     AbstractFunctionSpace,
     AbstractTopology,
     ConjugateSpace,
+    EuclideanSpace,
     MappedSpace,
     Mesh,
     ScalarType,
@@ -187,8 +188,6 @@ class _SymmetricBasixSpace(BasixSpace):
 def function_space(
     domain: AbstractTopology,
     *elements: FiniteElement,
-    shape: tuple[int, ...] = (),
-    symmetry: bool = False,
     scalar_type: NumericalScalarType = ScalarType.real,
 ) -> BasixSpace: ...
 
@@ -197,8 +196,6 @@ def function_space(
 def function_space(
     domain: Mesh,
     *elements: FiniteElement,
-    shape: tuple[int, ...] = (),
-    symmetry: bool = False,
     scalar_type: NumericalScalarType = ScalarType.real,
 ) -> MappedSpace: ...
 
@@ -206,25 +203,57 @@ def function_space(
 def function_space(
     domain: AbstractTopology | Mesh,
     *elements: FiniteElement,
-    shape: tuple[int, ...] = (),
-    symmetry: bool = False,
     scalar_type: NumericalScalarType = ScalarType.real,
 ) -> BasixSpace | MappedSpace:
     """Declare a space on a topology or a physical mesh.
 
     Supply exactly one element per topology slot, in slot order.
-    With symmetry=True, a scalar element and shape=(n, n) give a symmetric
-    matrix field. Coefficients at each scalar DOF are the lower triangle in
-    row order, with no scaling of off-diagonal entries.
+    Each element supplies its native value shape.
     """
     topology = domain.topology if isinstance(domain, Mesh) else domain
 
     data = tuple(element_data(element) for element in elements)
-    space_type = _SymmetricBasixSpace if symmetry else BasixSpace
-    reference = space_type(topology, data, scalar_type, tuple(shape))
+    reference = BasixSpace(topology, data, scalar_type, ())
 
     if isinstance(domain, Mesh):
         if any(e.interpolation_nderivs for e in reference.elements):
             raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
         return MappedSpace(reference, domain, reference.law)
     return reference
+
+
+@overload
+def tensor_product(
+    space: BasixSpace, factor: EuclideanSpace, *, symmetry: bool = False
+) -> BasixSpace: ...
+
+
+@overload
+def tensor_product(
+    space: MappedSpace, factor: EuclideanSpace, *, symmetry: bool = False
+) -> MappedSpace: ...
+
+
+def tensor_product(
+    space: BasixSpace | MappedSpace, factor: EuclideanSpace, *, symmetry: bool = False
+) -> BasixSpace | MappedSpace:
+    """Construct independent copies of a scalar Basix space, one per component of the factor.
+
+    Coefficients are interleaved at each scalar DOF in row-major component order.
+    For a square matrix factor, symmetry=True selects the symmetric subspace and
+    packs its lower triangle in row order, with no off-diagonal scaling.
+    """
+    reference = space.reference_space if isinstance(space, MappedSpace) else space
+    if not isinstance(reference, BasixSpace) or not isinstance(factor, EuclideanSpace):
+        raise TypeError("expected a Basix field space and a Euclidean space")
+    if factor.value_shape == () and not symmetry:
+        return space
+    if reference.value_shape != ():
+        raise ValueError("blocked spaces require a scalar base space")
+    space_type = _SymmetricBasixSpace if symmetry else BasixSpace
+    blocked = space_type(
+        reference.domain, reference.element_data, reference.scalar_type, factor.value_shape
+    )
+    if isinstance(space, MappedSpace):
+        return MappedSpace(blocked, space.mesh, space.law)
+    return blocked

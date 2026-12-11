@@ -22,7 +22,7 @@ from uflx.geometry import create_mesh, euclidean_space, pull_back, side_domain, 
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import subentity
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
@@ -34,9 +34,10 @@ facet_topology = create_topology(interval)
 
 P = basix.ElementFamily.P
 p1 = basix.create_element(P, triangle, 1)
-X = function_space(cell_topology, p1, shape=(2,))
+plane = euclidean_space((2,))
+X = tensor_product(function_space(cell_topology, p1), plane)
 x = function(X, "x")
-cell_mesh = create_mesh(x, euclidean_space((2,)))
+cell_mesh = create_mesh(x, plane)
 cell = cell_mesh[0]
 
 # %% [markdown]

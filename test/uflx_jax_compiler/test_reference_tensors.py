@@ -13,11 +13,11 @@ import pytest
 from uflx.arithmetic import logarithm, num
 from uflx.calculus import divergence, gradient, integral
 from uflx.forms import form, function
-from uflx.geometry import push_forward
+from uflx.geometry import euclidean_space, push_forward
 from uflx.nodes import EuclideanSpace, Mesh
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler._evaluation.finite_elements import fields
 from uflx_jax_compiler.interpreter import trace
@@ -53,7 +53,7 @@ def test_affine_reference_matrices(cell_type, symmetric, degree):
     dim = T.dimension
     p1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
     element = basix.create_element(basix.ElementFamily.P, cell_type, degree)
-    x = function(function_space(T, p1, shape=(dim,)), "x")
+    x = function(tensor_product(function_space(T, p1), euclidean_space((dim,))), "x")
     mesh = Mesh(x, EuclideanSpace((dim,)))
     V = function_space(T, element)
     v, u = function(V, "v"), function(V, "u")
@@ -181,7 +181,7 @@ def test_affine_rt_divergence_reference_matrix():
     triangle = basix.CellType.triangle
     T = create_topology(triangle)
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-    x = function(function_space(T, p1, shape=(2,)), "x")
+    x = function(tensor_product(function_space(T, p1), euclidean_space((2,))), "x")
     mesh = Mesh(x, EuclideanSpace((2,)))
     rt = basix.create_element(basix.ElementFamily.RT, triangle, 2)
     V = function_space(T, rt)

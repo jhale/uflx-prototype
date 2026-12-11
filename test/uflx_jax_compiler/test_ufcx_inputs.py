@@ -10,7 +10,7 @@ from uflx.forms import function
 from uflx.geometry import create_mesh, euclidean_space, push_forward
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
@@ -23,7 +23,7 @@ def test_ufcx_cell_coefficients_and_constants(dtype):
     T = create_topology(cell)
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1, dtype=dtype)
     V = function_space(T, p1)
-    vector_space = function_space(T, p1, shape=(2,))
+    vector_space = tensor_product(function_space(T, p1), euclidean_space((2,)))
     coordinates = function(vector_space, "x")
     u = function(V, "u")
     v = function(vector_space, "v")

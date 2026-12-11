@@ -24,15 +24,16 @@ from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
 
 triangle = basix.CellType.triangle
 topology = create_topology(triangle)
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-x = function(function_space(topology, p1, shape=(3,)), "x")
-mesh = create_mesh(x, euclidean_space((3,)))
+ambient = euclidean_space((3,))
+x = function(tensor_product(function_space(topology, p1), ambient), "x")
+mesh = create_mesh(x, ambient)
 nedelec = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 V = function_space(mesh, nedelec)
 u, v = function(V, "u"), function(V, "v")

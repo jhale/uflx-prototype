@@ -8,9 +8,10 @@ import basix
 import numpy as np
 import pytest
 
+from uflx.geometry import euclidean_space
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 
 
 def test_native_variant_precision_and_dof_order_are_part_of_the_space():
@@ -81,11 +82,13 @@ def test_indexing_a_topology_space_selects_a_reference_space_with_local_dofs():
     T = create_topology(interval, interval)
     single_cell = create_topology(interval)
     p1, p2 = (basix.create_element(basix.ElementFamily.P, interval, degree) for degree in (1, 2))
-    V = function_space(T, p1, p2, shape=(2,), scalar_type="complex")
+    V = tensor_product(function_space(T, p1, p2, scalar_type="complex"), euclidean_space((2,)))
     V_0, V_1 = V
 
     for slot, (local, element) in enumerate(zip((V_0, V_1), (p1, p2), strict=True)):
-        (expected,) = function_space(single_cell, element, shape=(2,), scalar_type="complex")
+        (expected,) = tensor_product(
+            function_space(single_cell, element, scalar_type="complex"), euclidean_space((2,))
+        )
         assert local is V[slot] is expected
         assert local.cell_dofs == (range(2 * element.dim),)
 

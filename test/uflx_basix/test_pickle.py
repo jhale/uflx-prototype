@@ -14,7 +14,7 @@ from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space, push_forward
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature
 
 
@@ -23,7 +23,7 @@ def test_pickled_poisson_form_in_spawned_process():
     T = create_topology(triangle)
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     V = function_space(T, p1)
-    x = function(function_space(T, p1, shape=(T.dimension,)), "x")
+    x = function(tensor_product(function_space(T, p1), euclidean_space((T.dimension,))), "x")
     mesh = create_mesh(x, euclidean_space((T.dimension,)))
 
     u, v = function(V, "u"), function(V, "v")

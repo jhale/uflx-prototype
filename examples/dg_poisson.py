@@ -35,7 +35,7 @@ from uflx.geometry import conormal, create_mesh, euclidean_space, pull_back, sid
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import reference_facet_normal, subentity
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
@@ -74,7 +74,7 @@ for cell_key in cell_keys:
     cell_type = coordinate_element.cell_type
 
     topology = create_topology(cell_type)
-    X = function_space(topology, coordinate_element, shape=(2,))
+    X = tensor_product(function_space(topology, coordinate_element), plane)
     x = function(X, "x")
     mesh = create_mesh(x, plane)
 
@@ -145,7 +145,7 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     minus_type = minus_geometry.cell_type
 
     topology = create_topology(plus_type, minus_type)
-    X = function_space(topology, plus_geometry, minus_geometry, shape=(2,))
+    X = tensor_product(function_space(topology, plus_geometry, minus_geometry), plane)
 
     x = function(X, "x")
     mesh = create_mesh(x, plane)

@@ -23,7 +23,7 @@ from uflx.passes import lower
 from uflx.tensors import index
 from uflx_basix.cells import create_topology
 from uflx_basix.evaluation import evaluate_integrand
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature, weighted_sum
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 from uflx_jax_compiler.interpreter import trace
@@ -36,7 +36,7 @@ vertices = np.array([(1.0, 1.0), (4.0, 2.0), (2.0, 5.0)])
 ambient = euclidean_space((vertices.shape[1],))
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
-x = function(function_space(topology, p1, shape=(ambient.dimension,)), "x")
+x = function(tensor_product(function_space(topology, p1), ambient), "x")
 mesh = create_mesh(x, ambient)
 V = function_space(mesh, p2)
 u, v = function(V, "u"), function(V, "v")

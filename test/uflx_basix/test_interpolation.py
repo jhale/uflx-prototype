@@ -10,9 +10,10 @@ import pytest
 
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
+from uflx.geometry import euclidean_space
 from uflx.tensors import tensor
 from uflx_basix.interpolation import interpolate
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 
 from .meshes import single_cell_mesh
 
@@ -48,7 +49,7 @@ interpolation_cases = pytest.mark.parametrize(
 def interpolation_case(cell_type, family, degree, shape):
     mesh = single_cell_mesh(cell_type)
     element = basix.create_element(family, cell_type, degree)
-    V = function_space(mesh, element, shape=shape)
+    V = tensor_product(function_space(mesh, element), euclidean_space(shape))
     x = coordinate(mesh)
 
     def expression(shape, offset=1):

@@ -194,13 +194,14 @@ def test_local_form_axes_and_applied_coefficients():
 def test_product_basis_with_blocked_and_conjugate_fields():
     import basix
 
+    from uflx.geometry import euclidean_space
     from uflx_basix.cells import create_topology
-    from uflx_basix.spaces import function_space
+    from uflx_basix.spaces import function_space, tensor_product
 
     T = create_topology(basix.CellType.interval)
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (W,) = function_space(T, p1, shape=(2,), scalar_type="complex")
+    (W,) = tensor_product(function_space(T, p1, scalar_type="complex"), euclidean_space((2,)))
     (V,) = function_space(T, p1, scalar_type="complex")
     v, q = function(W, "v"), function(conjugate_space(V), "q")
     c = function(field_space("scalar", None, scalar_type="real"), "c")

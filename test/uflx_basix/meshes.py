@@ -11,10 +11,10 @@ import numpy as np
 import uflx.geometry as geometry
 from uflx.calculus import coordinate
 from uflx.forms import function
-from uflx.geometry import create_mesh
+from uflx.geometry import create_mesh, euclidean_space
 from uflx.nodes import EuclideanSpace, Mesh
 from uflx_basix.cells import BasixCell, cell, create_topology
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.literals import table
 
 from ..uflx.spaces import space as field_space
@@ -24,7 +24,7 @@ from .cells import reference_simplex
 def single_cell_mesh(cell_type):
     T = create_topology(cell_type)
     P1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
-    x = function(function_space(T, P1, shape=(T.dimension,)), "x")
+    x = function(tensor_product(function_space(T, P1), euclidean_space((T.dimension,))), "x")
     return create_mesh(x, EuclideanSpace((T.dimension,)))
 
 
@@ -36,7 +36,7 @@ def vertex_mesh(T, vertices, *, label="x"):
         elements = tuple(
             basix.create_element(basix.ElementFamily.P, K.cell_type, 1) for K in T.cell_types
         )
-        X = function_space(T, *elements, shape=shape)
+        X = tensor_product(function_space(T, *elements), euclidean_space(shape))
         x = function(X, label)
         values = np.empty(X.num_dofs)
         for j, row in enumerate(T.cells):

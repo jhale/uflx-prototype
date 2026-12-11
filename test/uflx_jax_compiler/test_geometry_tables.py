@@ -25,7 +25,7 @@ from uflx.geometry import (
 from uflx.passes import lower
 from uflx.tensors import index, inverse
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
@@ -58,7 +58,12 @@ def test_sample_once_and_reduce_with_independent_weights():
 def test_affine_jacobian_from_vertices_and_explicit_derivative_rows():
     triangle = basix.CellType.triangle
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-    x = function(function_space(create_topology(triangle, triangle), p1, p1, shape=(3,)), "x")
+    x = function(
+        tensor_product(
+            function_space(create_topology(triangle, triangle), p1, p1), euclidean_space((3,))
+        ),
+        "x",
+    )
     mesh = create_mesh(x, euclidean_space((3,)))
     points, _ = basix.make_quadrature(triangle, 2)
     sample = evaluate_at_points(jacobian(mesh[1]), table(points), index("q"))
@@ -85,7 +90,7 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
     p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
     V = function_space(T, p2)
     u, v, k = (function(V, name) for name in ("u", "v", "conductivity"))
-    x = function(function_space(T, p2, shape=(2,)), "x")
+    x = function(tensor_product(function_space(T, p2), euclidean_space((2,))), "x")
     mesh = create_mesh(x, euclidean_space((2,)))
     trial, test, conductivity = (push_forward(f, mesh, V.law) for f in (u, v, k))
     stiffness = conductivity * (gradient(test, mesh) @ gradient(trial, mesh))
@@ -146,7 +151,7 @@ def test_mixed_gradient_keeps_its_geometry_and_other_fields():
     interval = basix.CellType.interval
     T = create_topology(interval)
     p2 = basix.create_element(basix.ElementFamily.P, interval, 2)
-    x = function(function_space(T, p2, shape=(1,)), "x")
+    x = function(tensor_product(function_space(T, p2), euclidean_space((1,))), "x")
     cell_map = create_mesh(x, euclidean_space((1,)))[0]
     cell = cell_map.reference_cell
     (U,) = function_space(T, p2)

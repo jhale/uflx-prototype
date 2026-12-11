@@ -24,15 +24,16 @@ from uflx.geometry import create_mesh, euclidean_space
 from uflx.passes import lower
 from uflx.tensors import broadcast_to
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
 
 triangle = basix.CellType.triangle
 topology = create_topology(triangle)
 P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
-x = function(function_space(topology, P2, shape=(2,)), "x")
-mesh = create_mesh(x, euclidean_space((2,)))
+plane = euclidean_space((2,))
+x = function(tensor_product(function_space(topology, P2), plane), "x")
+mesh = create_mesh(x, plane)
 
 # %% [markdown]
 # Pair a degree-two Raviart-Thomas flux space (Basix convention) with a

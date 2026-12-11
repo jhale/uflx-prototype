@@ -19,7 +19,7 @@ from uflx.geometry import create_mesh, euclidean_space
 from uflx.passes import lower
 from uflx.tensors import index
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 from uflx_jax_compiler._evaluation.finite_elements import fields
@@ -63,7 +63,7 @@ def test_standalone_samples_read_supplied_basix_partials():
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    (U,) = function_space(T, p2, shape=(2,))
+    (U,) = tensor_product(function_space(T, p2), euclidean_space((2,)))
     u = function(U, "u")
     points = runtime_array("points", (runtime_extent("n"), 2), dtype=np.float64)
     samples = evaluate_at_points(gradient(gradient(u, K), K), points, index("q"))
@@ -93,7 +93,7 @@ def test_standalone_samples_read_supplied_basix_partials():
 def test_trace_requires_lowering():
     T = create_topology(basix.CellType.interval)
     p1 = basix.create_element(basix.ElementFamily.P, basix.CellType.interval, 1)
-    x = function(function_space(T, p1, shape=(1,)), "x")
+    x = function(tensor_product(function_space(T, p1), euclidean_space((1,))), "x")
     mesh = create_mesh(x, euclidean_space((1,)))
     volume = integral(num(1), mesh)
     rule = basix.make_quadrature(basix.CellType.interval, 2)

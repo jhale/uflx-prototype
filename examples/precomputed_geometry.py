@@ -24,7 +24,7 @@ from uflx.geometry import create_mesh, euclidean_space
 from uflx.passes import lower
 from uflx.tensors import index
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import evaluate_at_points, weighted_sum
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
@@ -37,7 +37,7 @@ cell_topology = create_topology(triangle)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 
 ambient = euclidean_space((cell_topology.dimension,))
-x = function(function_space(cell_topology, p2, shape=(ambient.dimension,)), "x")
+x = function(tensor_product(function_space(cell_topology, p2), ambient), "x")
 mesh = create_mesh(x, ambient)
 
 V = function_space(mesh, p2)

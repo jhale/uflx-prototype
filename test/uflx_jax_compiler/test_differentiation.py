@@ -230,14 +230,15 @@ def test_basix_second_derivatives_come_from_basis_tabulation():
 def test_second_spatial_derivative_on_a_curved_mesh():
     import basix
 
+    from uflx.geometry import euclidean_space
     from uflx_basix.cells import create_topology
-    from uflx_basix.spaces import function_space
+    from uflx_basix.spaces import function_space, tensor_product
 
     T = create_topology(basix.CellType.interval)
     (K,) = T.cell_types
     element = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     t = element.points[:, 0]
-    coordinates = function(function_space(T, element, shape=(2,)), "x")
+    coordinates = function(tensor_product(function_space(T, element), euclidean_space((2,))), "x")
     curve = create_mesh(coordinates, EuclideanSpace((2,)))
     x = coordinate(curve)[0]
     # grad(x) = (1, 2t) / (1 + 4t**2). Differentiate along the curve at t = 1/2.

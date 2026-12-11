@@ -13,12 +13,12 @@ from uflx.algorithms import bottom_up, substitute_values
 from uflx.arithmetic import logarithm, num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function
-from uflx.geometry import push_forward
+from uflx.geometry import euclidean_space, push_forward
 from uflx.nodes import EuclideanSpace, Integral, Mesh, PullBack
 from uflx.passes import expand_pull_backs, lower
 from uflx.tensors import broadcast_to, index, index_sum, tensor
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points
 from uflx_jax_compiler.interpreter import basis_table_requests, trace
 
@@ -220,7 +220,7 @@ def test_poisson_stiffness_on_a_curved_triangle():
     P = basix.ElementFamily.P
     p1 = basix.create_element(P, triangle, 1)
     p2 = basix.create_element(P, triangle, 2)
-    x = function(function_space(T, p2, shape=(2,)), "x")
+    x = function(tensor_product(function_space(T, p2), euclidean_space((2,))), "x")
     mesh = Mesh(x, EuclideanSpace((2,)))
     V = function_space(T, p1)
     u, v = function(V, "u"), function(V, "v")

@@ -26,7 +26,7 @@ from uflx.nodes import (
 from uflx.nodes import Function as SymbolicFunction
 from uflx.typing import ExpressionScalarType, Extent, NumericalScalarType
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import BasixSpace
+from uflx_basix.spaces import BasixSpace, tensor_product
 from uflx_basix.spaces import function_space as basix_space
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array
 
@@ -58,10 +58,10 @@ def _physical_mesh(mesh: NativeMesh) -> Mesh:
     )
     if element.hash() != cmap.hash():
         raise ValueError("cannot reconstruct the mesh coordinate element from its DOLFINx map")
-    gdim = mesh.geometry.dim
-    X = basix_space(create_topology(cell), element, shape=(gdim,))
+    ambient = euclidean_space((mesh.geometry.dim,))
+    X = tensor_product(basix_space(create_topology(cell), element), ambient)
     x = symbolic_function(X, ("dolfinx.mesh", _mesh_identity(mesh)))
-    return create_mesh(x, euclidean_space((gdim,)))
+    return create_mesh(x, ambient)
 
 
 class _SpaceIdentity(Base):
@@ -122,7 +122,9 @@ def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
     if base.interpolation_nderivs:
         raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
     mesh = _physical_mesh(V.mesh)
-    reference = basix_space(mesh.topology, base, shape=shape, symmetry=symmetry)
+    reference = tensor_product(
+        basix_space(mesh.topology, base), euclidean_space(shape), symmetry=symmetry
+    )
     if reference.num_dofs != element.space_dimension:
         raise ValueError("the DOLFINx element layout is incompatible with the Basix space")
     identity = _SpaceIdentity(id(V._cpp_object))
