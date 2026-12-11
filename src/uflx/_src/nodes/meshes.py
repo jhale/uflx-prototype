@@ -316,10 +316,20 @@ class PushForward(AbstractExpression):
     requires_matching_domains = False
     value_fields = commuting = ("expression",)
     index_fields = labels = binding_fields = scope = ()
-    # The field on a mesh of a function on its topology, carried by a transformation law.
+    # The reference components are transported by one law on each mesh cell.
     expression: AbstractExpression
     mesh: Mesh
     law: TransformationLaw
+
+    def on_reference_cell(self, slot: int) -> AbstractExpression:
+        from .calculus import Coordinate
+        from .maps import DomainMap, PullBack
+
+        cell = self.mesh.topology[slot]
+        if isinstance(self.expression.domain, tuple):
+            K = cell.source
+            return PullBack(self.expression, DomainMap(K, Coordinate(K), K.factors))
+        return PullBack(self.expression, cell)
 
     def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression:
         from ..rules.coordinates import transformed
@@ -327,7 +337,7 @@ class PushForward(AbstractExpression):
 
         match mapping:
             case CellMap(self.mesh, slot):
-                reference = PullBack(self.expression, CellMap(self.mesh.topology, slot))
+                reference = self.on_reference_cell(slot)
                 return transformed(reference, self.law, mapping)
             case _:
                 return PullBack(self, mapping)
@@ -360,8 +370,11 @@ class PushForward(AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        if self.expression.domain not in (None, self.mesh.topology):
-            raise ValueError("push-forward source differs from the topology")
+        source = self.expression.domain
+        if source not in (None, self.mesh.topology) and not (
+            isinstance(source, tuple) and all(cell.source.factors == source for cell in self.mesh)
+        ):
+            raise ValueError("push-forward source differs from the topology or its cell factors")
         _ = self.value_shape
 
 
@@ -432,7 +445,7 @@ class Conormal(AbstractExpression):
         for (_, A), m in zip(self.side_map.entries, self.reference_conormals, strict=True):
             if m.domain not in (None, A.source):
                 raise ValueError("reference conormal has the wrong domain")
-            if m.value_shape != (A.target.dimension,):
+            if m.value_shape != (coordinate_dimension(A.target),):
                 raise ValueError("reference conormal has the wrong shape")
             if m.scalar_type != ScalarType.real or m.argument_spaces != ():
                 raise ValueError("reference conormal must be a real field without arguments")

@@ -55,7 +55,7 @@ def mapped_field(expression: AbstractExpression) -> PushForward | None:
 
 def _piola_identity(
     expression: AbstractExpression,
-) -> tuple[AbstractExpression, TransformationLaw] | None:
+) -> tuple[PushForward, TransformationLaw] | None:
     """Return the reference field and output law of a matching Piola identity."""
     if not isinstance(expression, Divergence | Curl):
         return None
@@ -66,13 +66,11 @@ def _piola_identity(
 
     match expression, field.law:
         case Divergence(), TransformationLaw(("contravariant",), 1):
-            return field.expression, TransformationLaw((), 1)
+            return field, TransformationLaw((), 1)
         case Curl(), TransformationLaw(("covariant",), 0) if (
             field.mesh.dimension == coordinate_dimension(field.mesh)
         ):
-            return field.expression, TransformationLaw(
-                ("contravariant",) * len(expression.value_shape), 1
-            )
+            return field, TransformationLaw(("contravariant",) * len(expression.value_shape), 1)
         case _:
             return None
 
@@ -96,7 +94,7 @@ def piola_pullback(
         return PullBack(operator, mapping)
 
     field, law = identity
-    reference = PullBack(field, mapping.target.topology[mapping.cell_slot])
+    reference = field.on_reference_cell(mapping.cell_slot)
     return transformed(expand(reference, mapping.source), law, mapping)
 
 
@@ -115,7 +113,7 @@ def mapped_coordinates(target: SpatialDomain, phi: DomainMap) -> AbstractExpress
     """Coordinates of the product map, with identity on every untouched factor."""
     from ..nodes.domains import AbstractCoordinateDomain
 
-    if not isinstance(target, tuple):
+    if target == phi.target or not isinstance(target, tuple):
         return phi.parameterisation
     assert isinstance(phi.source, AbstractCoordinateDomain)
     domain = replace_factor(target, phi.target, phi.source)

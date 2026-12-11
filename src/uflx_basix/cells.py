@@ -14,6 +14,14 @@ from uflx.nodes import AbstractReferenceCell, AbstractTopology
 from uflx.typing import Construction
 from uflx_extensions.literals import table
 
+_INTERVAL = basix.CellType.interval
+_PRODUCT_FACTORS = {
+    basix.CellType.quadrilateral: (_INTERVAL,) * 2,
+    basix.CellType.hexahedron: (_INTERVAL,) * 3,
+    basix.CellType.prism: (basix.CellType.triangle, _INTERVAL),
+}
+_PRODUCT_TYPES = {factors: kind for kind, factors in _PRODUCT_FACTORS.items()}
+
 
 @final
 class BasixCell(AbstractReferenceCell):
@@ -23,12 +31,27 @@ class BasixCell(AbstractReferenceCell):
     labels = ("label",)
     value_fields = index_fields = binding_fields = scope = ()
 
-    _cell_type_value: int
+    _description: int | tuple["BasixCell", ...]
     label: str | tuple[Construction, ...]
+
+    def _validate(self):
+        if isinstance(self._description, tuple):
+            if not all(isinstance(factor, BasixCell) for factor in self._description):
+                raise TypeError("expected Basix reference cells as product factors")
+            if tuple(f.cell_type for f in self._description) not in _PRODUCT_TYPES:
+                raise ValueError("unsupported ordered Basix cell factors")
 
     @property
     def cell_type(self) -> basix.CellType:
-        return basix.CellType(self._cell_type_value)
+        if isinstance(self._description, tuple):
+            return _PRODUCT_TYPES[tuple(f.cell_type for f in self._description)]
+        return basix.CellType(self._description)
+
+    @property
+    def factors(self) -> tuple["BasixCell", ...]:
+        if isinstance(self._description, tuple):
+            return self._description
+        return tuple(cell(t) for t in _PRODUCT_FACTORS.get(self.cell_type, ()))
 
     @property
     def dimension(self):
@@ -64,8 +87,14 @@ class BasixTopology(AbstractTopology):
             raise ValueError("topology cells must have the same dimension")
 
 
-def cell(cell_type: basix.CellType, label: str | tuple[Construction, ...] = ()) -> BasixCell:
-    """Return a reference cell. Distinct labels distinguish copies of the same geometry."""
+def cell(
+    cell_type: basix.CellType | tuple[BasixCell, ...], label: str | tuple[Construction, ...] = ()
+) -> BasixCell:
+    """Declare a reference cell by native type or by its ordered Cartesian factors."""
+    if isinstance(cell_type, tuple):
+        return BasixCell(cell_type, label)
+    if cell_type in _PRODUCT_FACTORS:
+        return cell(tuple(cell(f) for f in _PRODUCT_FACTORS[cell_type]), label)
     return BasixCell(cell_type.value, label)
 
 

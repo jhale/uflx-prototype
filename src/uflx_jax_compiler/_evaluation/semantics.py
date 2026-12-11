@@ -464,7 +464,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_compone
             def mapped(local):
                 return pullbacks.pullback_site(mapping, bindings, local, sample_value)
 
-            if isinstance(x.domain, tuple):
+            if isinstance(x.domain, tuple) and x.domain != mapping.target:
                 at = product_domains.map_factor_site(
                     x.domain, mapping.target, node.domain, site, mapped
                 )

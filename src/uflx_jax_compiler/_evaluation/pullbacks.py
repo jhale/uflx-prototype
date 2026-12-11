@@ -11,6 +11,7 @@ from uflx.nodes import AbstractTopology, CellMap, Mesh, SideMap
 from uflx_extensions.quadrature import sampled_points
 
 from .finite_elements.tables import quadrature_tables
+from .product_domains import sample_product
 from .tensors import size
 
 
@@ -47,4 +48,7 @@ def pullback_site(mapping, bindings, site, value):
         if rows:
             return site.at({cell: point}, tabulations={cell: rows})
 
+    if isinstance(mapping.target, tuple):
+        at, _ = sample_product(mapping.target, point, site, value)
+        return at
     return site.at({mapping.target: point})

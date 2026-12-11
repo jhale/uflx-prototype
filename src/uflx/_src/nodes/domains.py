@@ -165,17 +165,28 @@ def is_coordinate_domain(domain: object) -> bool:
     )
 
 
+def is_coordinate_product(domain: Argument[AbstractCoordinateDomain]) -> bool:
+    if isinstance(domain, tuple):
+        return len(domain) >= 2 and all(is_coordinate_product(d) for d in domain)
+    return is_coordinate_domain(domain)
+
+
 def is_coordinate_expression(
-    expression: AbstractExpression, ambient: AbstractCoordinateDomain
+    expression: AbstractExpression, ambient: Argument[AbstractCoordinateDomain]
 ) -> bool:
     return (
         expression.scalar_type == ScalarType.real
         and expression.argument_spaces == ()
-        and expression.value_shape == (ambient.dimension,)
+        and expression.value_shape == (dimension(ambient),)
     )
 
 
 class AbstractReferenceCell(AbstractCoordinateDomain, ABC):
+    @property
+    def factors(self) -> tuple[AbstractReferenceCell, ...]:
+        """Ordered Cartesian factors in reference-coordinate order."""
+        return ()
+
     @property
     @abstractmethod
     def num_vertices(self) -> int: ...

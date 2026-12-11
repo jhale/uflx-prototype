@@ -15,12 +15,13 @@ if TYPE_CHECKING:
     from .nodes.expressions import AbstractExpression
     from .nodes.meshes import CellMap, SideMap
     from .nodes.topology import AbstractTopology
+    from .typing import Argument
 
 
 def domain_map(
     source: AbstractCoordinateDomain | AbstractTopology | tuple[SpatialDomain, ...],
     parameterisation: AbstractExpression,
-    target: AbstractCoordinateDomain,
+    target: Argument[AbstractCoordinateDomain],
 ) -> DomainMap:
     return DomainMap(source, parameterisation, target)
 

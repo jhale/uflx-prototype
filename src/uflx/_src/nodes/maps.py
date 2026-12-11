@@ -20,12 +20,14 @@ from .domains import (
     coordinate_dimension,
     is_coordinate_domain,
     is_coordinate_expression,
+    is_coordinate_product,
     replace_factor,
 )
 from .expressions import AbstractExpression
 from .topology import AbstractTopology
 
 if TYPE_CHECKING:
+    from ..typing import Argument
     from ..typing.nodes import ArgumentSpaces
     from .domains import AbstractCoordinateDomain, FieldDomain, SpatialDomain
     from .indices import AbstractExtent, Index
@@ -38,7 +40,7 @@ class DomainMap(Base):
     value_fields = index_fields = labels = binding_fields = scope = ()
     source: AbstractCoordinateDomain | AbstractTopology | tuple[SpatialDomain, ...]
     parameterisation: AbstractExpression
-    target: AbstractCoordinateDomain
+    target: Argument[AbstractCoordinateDomain]
 
     @property
     @cached
@@ -47,7 +49,7 @@ class DomainMap(Base):
 
     @override
     def _validate(self) -> None:
-        if not is_coordinate_domain(self.target) or not (
+        if not is_coordinate_product(self.target) or not (
             isinstance(self.source, AbstractTopology)
             or is_coordinate_domain(self.source)
             or (
@@ -94,7 +96,11 @@ class PullBack(AbstractExpression):
     @cached
     def domain(self) -> FieldDomain | None:
         target = self.expression.domain
-        if isinstance(self.map, DomainMap) and isinstance(target, tuple):
+        if (
+            isinstance(self.map, DomainMap)
+            and isinstance(target, tuple)
+            and target != self.map.target
+        ):
             if not is_coordinate_domain(self.map.source):
                 raise ValueError("a factorwise map requires a coordinate parameter domain")
             return replace_factor(target, self.map.target, self.map.source)
