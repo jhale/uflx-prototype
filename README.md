@@ -142,6 +142,13 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   and load vector for Poisson’s equation with a unit source.
 - [Mixed Poisson](examples/mixed_poisson.py) couples a Raviart–Thomas flux with
   a discontinuous scalar on a curved triangle.
+- [Tensor-product space on a reference prism
+  (interval-triangle)](examples/tensor_product_cell.py) assembles a mass matrix
+  using Raviart–Thomas basis functions on the triangle and discontinuous linear
+  basis functions on the interval.
+- [Sum factorisation on a reference square](examples/sum_factorisation.py)
+  assembles the Q4 mass matrix by applying one-dimensional quadrature first
+  in the y direction and then in the x direction.
 - [Discontinuous Galerkin Poisson](examples/dg_poisson.py) generates nine cell
   and facet kernels for a mesh with differing cell types and geometric maps.
 - [A scalar unknown on the mesh skeleton](examples/skeleton.py) couples a P1
