@@ -88,7 +88,7 @@ def piola_pullback(
     mapping: DomainMap | CellMap | SideMap,
     expand: Callable[[AbstractExpression, AbstractDomain], AbstractExpression],
 ) -> AbstractExpression:
-    if not is_mesh_cell(mapping) or mapping.parent != operator.domain:
+    if not is_mesh_cell(mapping) or mapping.target != operator.domain:
         return PullBack(operator, mapping)
 
     identity = _piola_identity(operator)
@@ -97,7 +97,7 @@ def piola_pullback(
 
     field, law = identity
     reference = PullBack(field, CellMap(mapping.topology, mapping.cell_slot))
-    return transformed(expand(reference, mapping.reference_cell), law, mapping)
+    return transformed(expand(reference, mapping.source), law, mapping)
 
 
 def chained(f: AbstractExpression) -> bool:
@@ -117,21 +117,19 @@ def mapped_coordinates(target: SpatialDomain, phi: DomainMap) -> AbstractExpress
 
     if not isinstance(target, tuple):
         return phi.parameterisation
-    assert isinstance(phi.parameter_domain, AbstractCoordinateDomain)
-    domain = replace_factor(target, phi.ambient_domain, phi.parameter_domain)
+    assert isinstance(phi.source, AbstractCoordinateDomain)
+    domain = replace_factor(target, phi.target, phi.source)
     assert isinstance(domain, tuple)
     x = Coordinate(domain)
-    target_axes = factor_coordinate_range(target, phi.ambient_domain)
-    source_axes = slice(
-        target_axes.start, target_axes.start + coordinate_dimension(phi.parameter_domain)
-    )
+    target_axes = factor_coordinate_range(target, phi.target)
+    source_axes = slice(target_axes.start, target_axes.start + coordinate_dimension(phi.source))
     entries = [x[i] for i in range(coordinate_dimension(domain))]
     value = phi.parameterisation
     if value.domain is not None:
         # Read the local map at the projection of the product point onto its factor.
         local = tuple(entries[source_axes])
         projection = tensor(local) if len(local) != 0 else Zero((0,), (), (), "real")
-        value = PullBack(value, DomainMap(domain, projection, phi.parameter_domain))
+        value = PullBack(value, DomainMap(domain, projection, phi.source))
 
     entries[source_axes] = [value[i] for i in range(len(target_axes))]
     return tensor(tuple(entries)) if len(entries) != 0 else Zero((0,), phi.free_indices, (), "real")
@@ -149,7 +147,7 @@ def chain_partial(
     axes = derived_indices("uflx.apply_gradients", (f, P), len(f.value_shape))
     r = derived_index("uflx.apply_gradients", f, P, "r")
 
-    target = cast("SpatialDomain", g.domain) if isinstance(g.domain, tuple) else phi.ambient_domain
+    target = cast("SpatialDomain", g.domain) if isinstance(g.domain, tuple) else phi.target
     parameters = mapped_coordinates(target, phi)
     dg = partial(g, target, r)
     outer = indexed(dg if dg.domain is None else PullBack(dg, phi), axes)

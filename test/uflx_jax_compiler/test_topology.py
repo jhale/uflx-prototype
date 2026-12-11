@@ -22,7 +22,7 @@ def test_the_side_data_of_the_diagonal_of_the_example():
     for side, (cells, inclusion) in expected.items():
         A, m = side_data(diagonal, 0, side)
         assert side_map(square, diagonal, side).entries[0][0] is square[cells[0]]
-        assert A.parameter_domain == interval
+        assert A.source == interval
         for t in (0.0, 0.4, 1.0):
             point = trace(A.parameterisation, interval)(np.array([t]))
             assert np.allclose(np.real(point), inclusion(t))

@@ -50,7 +50,7 @@ def test_reference_gradient_of_a_supplied_field():
     triangle = basix.CellType.triangle
     topology = create_topology(triangle)
     cell = topology[0]
-    K = cell.reference_cell
+    K = cell.source
     V = function_space(topology, basix.create_element(basix.ElementFamily.P, triangle, 1))
     u, v = function(V, "u"), function(V, "v")
     derivative = form(gradient(pull_back(u, cell), K), (u,))
@@ -68,7 +68,7 @@ def test_blocked_slot_maps_scalar_gradients_before_expanding_components():
     element = basix.create_element(basix.ElementFamily.P, tetrahedron, 1)
     u = function(tensor_product(function_space(mesh, element), euclidean_space((3,))), "u")
     cell_map = mesh[0]
-    cell = cell_map.reference_cell
+    cell = cell_map.source
     expr = lower_spatial(pull_back(gradient(u, mesh), cell_map))
     kernel = jax.jit(trace(form(expr, (u,)), mesh.coordinate_function, cell))
     coordinates = np.array([[0.0, 0.0, 0.0], [1.0, 0.2, 0.0], [0.0, 2.0, 0.1], [0.3, 0.0, 1.0]])
@@ -96,7 +96,7 @@ def test_blocked_gradient_contractions_substitute_component_indices():
     trace_product = index_sum(g[i, i], (i,)) * index_sum(h[j, j], (j,))
     cell_map = mesh[0]
     expr = lower_spatial(pull_back(shear + trace_product, cell_map))
-    kernel = jax.jit(trace(form(expr, (u, v)), mesh.coordinate_function, cell_map.reference_cell))
+    kernel = jax.jit(trace(form(expr, (u, v)), mesh.coordinate_function, cell_map.source))
 
     x = np.array([[0.0, 0.0, 0.0], [1.0, 0.2, 0.0], [0.0, 2.0, 0.1], [0.3, 0.0, 1.0]])
     point = np.full(3, 0.25)
@@ -119,7 +119,7 @@ def test_interpolation_uses_the_element_sampling_points():
     V = function_space(mesh, P1)
     x = coordinate(mesh)[0]
     interpolant = pull_back(interpolate(x * x, V), mesh[0])
-    at = trace(lower_spatial(interpolant), mesh.coordinate_function, mesh[0].reference_cell)
+    at = trace(lower_spatial(interpolant), mesh.coordinate_function, mesh[0].source)
     assert at([[0, 0], [2, 0], [0, 1]], (0.25, 0.5)) == pytest.approx(1.0)
 
 
@@ -188,8 +188,8 @@ def test_library_conormals_are_separate_from_the_inclusion():
     for K in (cell(basix.CellType.triangle), reference_simplex(2)):
         _, E, _, _ = square(K)
         A, m = side_data(E.topology, 0, "+")
-        vector = value(m, A.parameter_domain, (0.5,))
-        assert m.value_shape == (2,) and A.ambient_domain == K
+        vector = value(m, A.source, (0.5,))
+        assert m.value_shape == (2,) and A.target == K
         assert np.all(np.isfinite(vector)) and np.linalg.norm(vector) > 0
 
 
@@ -265,7 +265,7 @@ def test_custom_element_supplies_its_own_interpolation_functional():
     x = coordinate(mesh)[0]
     for V, expected in ((left, 1.5), (right, 2.5)):
         interpolant = pull_back(interpolate(x, V), mesh[0])
-        at = trace(lower_spatial(interpolant), mesh.coordinate_function, mesh[0].reference_cell)
+        at = trace(lower_spatial(interpolant), mesh.coordinate_function, mesh[0].source)
         assert at([[1.0], [3.0]], (0.5,)) == pytest.approx(expected)
 
 

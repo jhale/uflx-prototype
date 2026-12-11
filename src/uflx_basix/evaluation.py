@@ -77,7 +77,7 @@ def _argument_uses(body, fields, cell):
         slot = 0
         match leaf:
             case nodes.PullBack(field, nodes.CellMap(nodes.AbstractTopology(), cell_slot) as map_):
-                if map_.reference_cell == cell:
+                if map_.source == cell:
                     leaf, slot = field, cell_slot
 
         if leaf in fields and node.domain == cell:
@@ -252,7 +252,7 @@ def evaluate_integrand(form: Form, points, q: Index):
     points = as_real_array(points)
     mapping = _point_map(cell, points, q)
     integrand, tables = _tabulate_arguments(integral, form.arguments, points, q)
-    return Integral(pull_back(integrand, mapping), mapping.parameter_domain), tables
+    return Integral(pull_back(integrand, mapping), mapping.source), tables
 
 
 def _cell_factor(space):

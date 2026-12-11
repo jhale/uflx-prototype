@@ -109,7 +109,7 @@ def test_blocked_coefficients_accept_one_value_per_scalar_dof(shape):
     V = tensor_product(function_space(T, p1, p1), euclidean_space(shape))
     u = function(V, "u")
     values = np.arange(V.num_dofs, dtype=float).reshape(-1, *shape)
-    sample = trace(pull_back(u, T[1]), u, T[1].reference_cell)
+    sample = trace(pull_back(u, T[1]), u, T[1].source)
 
     for coefficients in (values, values.ravel()):
         result = sample(coefficients, p1.points[1])

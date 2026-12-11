@@ -36,9 +36,9 @@ if TYPE_CHECKING:
 class DomainMap(Base):
     identifier = "uflx.DomainMap"
     value_fields = index_fields = labels = binding_fields = scope = ()
-    parameter_domain: AbstractCoordinateDomain | AbstractTopology | tuple[SpatialDomain, ...]
+    source: AbstractCoordinateDomain | AbstractTopology | tuple[SpatialDomain, ...]
     parameterisation: AbstractExpression
-    ambient_domain: AbstractCoordinateDomain
+    target: AbstractCoordinateDomain
 
     @property
     @cached
@@ -47,23 +47,21 @@ class DomainMap(Base):
 
     @override
     def _validate(self) -> None:
-        if not is_coordinate_domain(self.ambient_domain) or not (
-            isinstance(self.parameter_domain, AbstractTopology)
-            or is_coordinate_domain(self.parameter_domain)
+        if not is_coordinate_domain(self.target) or not (
+            isinstance(self.source, AbstractTopology)
+            or is_coordinate_domain(self.source)
             or (
-                isinstance(self.parameter_domain, tuple)
-                and all(
-                    isinstance(d, AbstractDomain) for d in argument_leaves(self.parameter_domain)
-                )
+                isinstance(self.source, tuple)
+                and all(isinstance(d, AbstractDomain) for d in argument_leaves(self.source))
             )
         ):
             raise TypeError("expected coordinate domains for the map")
         f = self.parameterisation
-        if f.domain not in (None, self.parameter_domain):
+        if f.domain not in (None, self.source):
             raise ValueError("parameterisation domain differs")
-        if not is_coordinate_expression(f, self.ambient_domain):
+        if not is_coordinate_expression(f, self.target):
             raise ValueError("invalid coordinate expression")
-        _ = coordinate_dimension(self.parameter_domain)
+        _ = coordinate_dimension(self.source)
 
 
 @final
@@ -95,18 +93,12 @@ class PullBack(AbstractExpression):
     @property
     @cached
     def domain(self) -> FieldDomain | None:
-        from .meshes import CellMap, SideMap
-
-        if isinstance(self.map, CellMap):
-            return self.map.reference_cell
-        if isinstance(self.map, SideMap):
-            return self.map.source
         target = self.expression.domain
-        if isinstance(target, tuple):
-            if not is_coordinate_domain(self.map.parameter_domain):
+        if isinstance(self.map, DomainMap) and isinstance(target, tuple):
+            if not is_coordinate_domain(self.map.source):
                 raise ValueError("a factorwise map requires a coordinate parameter domain")
-            return replace_factor(target, self.map.ambient_domain, self.map.parameter_domain)
-        return self.map.parameter_domain
+            return replace_factor(target, self.map.target, self.map.source)
+        return self.map.source
 
     @property
     @cached
@@ -117,9 +109,8 @@ class PullBack(AbstractExpression):
     def _validate(self) -> None:
         from .validation import merge_indices
 
-        target = self.map.ambient_domain if isinstance(self.map, DomainMap) else self.map.parent
         if isinstance(self.map, DomainMap) and isinstance(self.expression.domain, tuple):
             _ = self.domain
-        elif self.expression.domain not in (None, target):
+        elif self.expression.domain not in (None, self.map.target):
             raise ValueError("pull-back target differs from expression domain")
         _ = merge_indices(self.expression.free_indices, self.map.free_indices)

@@ -18,11 +18,11 @@ if TYPE_CHECKING:
 
 
 def domain_map(
-    parameter_domain: AbstractCoordinateDomain | AbstractTopology | tuple[SpatialDomain, ...],
+    source: AbstractCoordinateDomain | AbstractTopology | tuple[SpatialDomain, ...],
     parameterisation: AbstractExpression,
-    ambient_domain: AbstractCoordinateDomain,
+    target: AbstractCoordinateDomain,
 ) -> DomainMap:
-    return DomainMap(parameter_domain, parameterisation, ambient_domain)
+    return DomainMap(source, parameterisation, target)
 
 
 def pull_back(expression: AbstractExpression, map: DomainMap | CellMap | SideMap) -> PullBack:

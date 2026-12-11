@@ -59,11 +59,11 @@ def evaluate_at_points(
             raise TypeError("an array of points requires a row index")
         mapping = _point_map(expression.domain, points, q)
 
-    source = mapping.parameter_domain
+    source = mapping.source
     if not (
         isinstance(source, nodes.AbstractCoordinateDomain)
         and source.dimension == 0
-        and isinstance(mapping.ambient_domain, AbstractReferenceCell)
+        and isinstance(mapping.target, AbstractReferenceCell)
     ):
         raise ValueError("expected a point map into a reference cell")
     return Integral(pull_back(expression, mapping), source)
@@ -107,7 +107,7 @@ def apply_quadrature(
     if not isinstance(integral, Integral):
         raise TypeError("expected a single Integral")
     if isinstance(points, nodes.DomainMap):
-        if points.ambient_domain != integral.integration_domain:
+        if points.target != integral.integration_domain:
             raise ValueError("point map target does not match the integration domain")
         if len(points.free_indices) != 1:
             raise ValueError("a quadrature point map requires one free row index")
@@ -130,7 +130,7 @@ def keeps_quadrature_point(node: AbstractExpression) -> bool:
         or (
             isinstance(node, nodes.PullBack)
             and isinstance(node.map, nodes.CellMap)
-            and isinstance(node.map.parent, nodes.AbstractTopology)
+            and isinstance(node.map.target, nodes.AbstractTopology)
         )
     )
 
@@ -176,7 +176,7 @@ def _quadrature_operands(node, bindings):
                     if (
                         source is not None
                         and sample.domain is None
-                        and mapping.parameter_domain == domain
+                        and mapping.source == domain
                         and source[1] == q
                         and weights.domain is None
                         and weights.argument_spaces == ()

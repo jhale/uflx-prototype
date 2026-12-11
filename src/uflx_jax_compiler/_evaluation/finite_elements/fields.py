@@ -157,10 +157,10 @@ def tabulated_gradient(gradient, bindings, site, read, *, separate_components=Fa
     if (
         isinstance(field, PullBack)
         and isinstance(field.map, CellMap)
-        and isinstance(field.map.parent, AbstractTopology)
-        and field.map.reference_cell == domain
+        and isinstance(field.map.target, AbstractTopology)
+        and field.map.source == domain
     ):
-        field_domain = field.map.parent
+        field_domain = field.map.target
         field_site = site.same_point(
             domain, field_domain, cells={field_domain: field.map.cell_slot}
         )

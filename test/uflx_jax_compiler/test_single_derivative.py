@@ -44,7 +44,7 @@ def test_material_derivative_at_a_deformation_gradient_on_a_mesh():
     dW = directional_derivative(determinant(F), F, A, H)
     assert dW.domain is apply_derivatives(dW).domain is mesh
     cell = mesh[0]
-    evaluate = trace(lower_form(pull_back(dW, cell)), cell.reference_cell, mesh.coordinate_function)
+    evaluate = trace(lower_form(pull_back(dW, cell)), cell.source, mesh.coordinate_function)
     vertices = np.array([[0, 0], [1, 0], [0, 1]], dtype=float)
     for x0, y0 in ((0.2, 0.3), (0.4, 0.1)):
         # A = [[1 + 2x, 0], [y, 1 + x]]. Contract its cofactor with H.

@@ -26,13 +26,13 @@ def cell_choices(domain):
 def sources(cells):
     if isinstance(cells, tuple):
         return tuple(map(sources, cells))
-    return cells.reference_cell if isinstance(cells, CellMap) else cells
+    return cells.source if isinstance(cells, CellMap) else cells
 
 
-def parents(cells):
+def targets(cells):
     if isinstance(cells, tuple):
-        return tuple(map(parents, cells))
-    return cells.parent if isinstance(cells, CellMap) else cells
+        return tuple(map(targets, cells))
+    return cells.target if isinstance(cells, CellMap) else cells
 
 
 def is_product_location(key):
@@ -96,7 +96,7 @@ def integrand_site(integral, outer, inner):
 def sample_product(cells, point, site, read, *, measure=False):
     """Keep distinct factor sites and multiply their induced volume densities."""
     if isinstance(cells, tuple):
-        domain = parents(cells)
+        domain = targets(cells)
         sites, weights = [], []
         start = 0
         for cell in cells:
@@ -109,8 +109,8 @@ def sample_product(cells, point, site, read, *, measure=False):
 
     if not isinstance(cells, CellMap):
         return site.at({cells: point}), 1
-    parent = cells.parent
-    at = site.at({cells.reference_cell: point}, cells={parent: cells.cell_slot})
+    parent = cells.target
+    at = site.at({cells.source: point}, cells={parent: cells.cell_slot})
     if isinstance(parent, Mesh):
         from uflx._src.passes.lowering import lower_spatial
 

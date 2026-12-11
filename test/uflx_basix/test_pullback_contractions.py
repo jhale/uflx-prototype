@@ -30,7 +30,7 @@ def test_cell_construction_and_coordinate_replacement_keep_one_representation():
     manual = cell_map(D, 0)
     assert isinstance(C, CellMap)
     assert manual is C
-    assert manual.parent is D and manual.cell_slot == 0
+    assert manual.target is D and manual.cell_slot == 0
     assert jacobian(manual) is jacobian(C)
     E = create_mesh(y, EuclideanSpace((2,), "real"))
     assert substitute(C, {x: y}) is cell_map(E, 0)

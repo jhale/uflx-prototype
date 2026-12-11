@@ -82,7 +82,7 @@ def basis_table_requests(expression):
 
         match node:
             case nodes.PullBack(expr, nodes.DomainMap() as mapping):
-                if context is not None and context.domain == mapping.parameter_domain:
+                if context is not None and context.domain == mapping.source:
                     pending.append((mapping.parameterisation, context))
                     context = None
                 pending.append((expr, context if isinstance(expr.domain, tuple) else None))
@@ -125,8 +125,8 @@ def basis_table_requests(expression):
 
             case nodes.PullBack(_, mapping):
                 context = (
-                    replace(context, domain=mapping.parent, slot=mapping.cell_slot)
-                    if mapping.reference_cell == context.domain
+                    replace(context, domain=mapping.target, slot=mapping.cell_slot)
+                    if mapping.source == context.domain
                     else None
                 )
 

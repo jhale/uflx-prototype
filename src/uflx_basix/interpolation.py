@@ -80,7 +80,7 @@ class Interpolate(AbstractExpression):
         source = self.expression
         if source.domain == self.space.domain.ambient_domain:
             ambient_map = domain_map(
-                physical_cell.reference_cell, physical_cell.parameterisation, source.domain
+                physical_cell.source, physical_cell.parameterisation, source.domain
             )
             source = pull_back(source, ambient_map)
         else:
@@ -125,7 +125,7 @@ def _interpolate_cell(f, V: BasixSpace, cell: CellMap):
     q = index(("interpolate", f, basis, "point"))
     weights_at_q = table(np.moveaxis(weights, -1, 0))[q]
 
-    weights_at_q = pull_back(push_forward(weights_at_q, cell.parent, V.law.dual()), cell)
+    weights_at_q = pull_back(push_forward(weights_at_q, cell.target, V.law.dual()), cell)
 
     pairing = index_sum(weights_at_q[(a, *physical)] * f[(*blocks, *physical)], physical)
 

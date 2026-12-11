@@ -48,11 +48,11 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
         create_mesh(y, EuclideanSpace((2,), "real")),
     )
     C = D[1]
-    assert C is cell_map(parent=D, cell_slot=1)
+    assert C is cell_map(target=D, cell_slot=1)
     assert T[1] is cell_map(T, 1)
     assert T[1] is not D[1]
     assert C.construction_arguments == (D, 1)
-    assert C.parent is D and C.topology is T and C.reference_cell is K
+    assert C.target is D and C.topology is T and C.source is K
     assert C.free_indices == ()
     assert C.parameterisation is pull_back(x, cell_map(T, 1))
     assert substitute(C, {x: y}) is E[1]
@@ -104,7 +104,7 @@ def test_side_map_accepts_mixed_endpoints_and_validates_entries():
     A, _ = side_data(S, 0, "+")
     for parent, source in ((D, S), (T, E), (D, E), (T, S)):
         relation = side_map(source, (parent[0], A))
-        assert relation.parent is parent and relation.source is source
+        assert relation.target is parent and relation.source is source
     with pytest.raises(TypeError, match="CellMap handles"):
         SideMap(S, ((0, A),))
     with pytest.raises(ValueError, match="at least one"):

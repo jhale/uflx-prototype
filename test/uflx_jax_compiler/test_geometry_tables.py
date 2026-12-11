@@ -153,7 +153,7 @@ def test_mixed_gradient_keeps_its_geometry_and_other_fields():
     p2 = basix.create_element(basix.ElementFamily.P, interval, 2)
     x = function(tensor_product(function_space(T, p2), euclidean_space((1,))), "x")
     cell_map = create_mesh(x, euclidean_space((1,)))[0]
-    cell = cell_map.reference_cell
+    cell = cell_map.source
     (U,) = function_space(T, p2)
     u = function(U, "u")
     stretch = jacobian(cell_map)[0, 0]

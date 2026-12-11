@@ -378,7 +378,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_compone
             local = lower_spatial(PullBack(node, cell))
             if local.domain is None:
                 return (yield read(local))
-            at = site.same_point(topology, cell.reference_cell)
+            at = site.same_point(topology, cell.source)
             return (yield read(local, arguments, at=at))
 
         case Function(mapped_space=V) if V is not None:
@@ -466,7 +466,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs, separate_compone
 
             if isinstance(x.domain, tuple):
                 at = product_domains.map_factor_site(
-                    x.domain, mapping.ambient_domain, node.domain, site, mapped
+                    x.domain, mapping.target, node.domain, site, mapped
                 )
             else:
                 at = mapped(site)

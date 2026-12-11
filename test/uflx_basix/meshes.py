@@ -78,7 +78,7 @@ def side_map(domain, source, selection=None):
     named = _fixture_sides.get(source, _fixture_sides[S])
     selected = selection if selection is not None else next(iter(named))
     relation = named[selected]
-    if relation.parent != T:
+    if relation.target != T:
         raise ValueError("fixture side has a different parent")
     return geometry.side_map(source, *((domain[cell.cell_slot], A) for cell, A in relation.entries))
 

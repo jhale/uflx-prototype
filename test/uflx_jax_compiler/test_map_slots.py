@@ -25,7 +25,7 @@ def test_side_map_resolves_both_parent_slots_without_indices():
         sm = side_map(S, (T[slot], A))
         assert sm.construction_arguments == (S, ((T[slot], A),))
         assert sm.free_indices == ()
-        assert A.parameter_domain is F and A.ambient_domain is K and A.free_indices == ()
+        assert A.source is F and A.target is K and A.free_indices == ()
         mapped = pull_back(f, sm)
         assert mapped.domain is S
         out = expand_pull_backs(pull_back(mapped, cell_map(S, 0)))

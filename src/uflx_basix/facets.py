@@ -102,7 +102,7 @@ def subentity(
     permutation: int | AbstractExpression = 0,
 ) -> tuple[CellMap, DomainMap]:
     """Pair a topology or mesh cell with its oriented reference inclusion."""
-    K = cell.reference_cell
+    K = cell.source
     if not isinstance(K, BasixCell):
         raise TypeError("subentity requires a Basix reference cell")
     return cell, subentity_inclusion(

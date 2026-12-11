@@ -49,7 +49,7 @@ def outward_conormals(relation):
     # the first reference vertex to choose its outward direction.
     result = []
     for _, A in relation.entries:
-        F, K = A.parameter_domain, A.ambient_domain
+        F, K = A.source, A.target
         point = domain_map(EuclideanSpace((0,), "real"), F.vertices[0], F)
         position = expand_pull_backs(pull_back(A.parameterisation, point))
         result.append(reference_normal(A, tensor((position,)), K))

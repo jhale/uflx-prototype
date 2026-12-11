@@ -50,7 +50,7 @@ def test_cell_point_and_free_index_are_explicit_inputs():
         sample(fields, 1, point)
     for slot, expected in enumerate((-0.3, 0.6)):
         piece = SQUARE[slot]
-        local = trace(pull_back(u[i], piece), u, i, piece.reference_cell)
+        local = trace(pull_back(u[i], piece), u, i, piece.source)
         assert local(fields, 1, point) == pytest.approx(expected)
         # An assembler can also bind the selected field directly.
         assert sample(fields[slot], 1, point) == pytest.approx(expected)
@@ -115,7 +115,7 @@ def test_area_and_mapped_gradient_on_a_thin_triangle(ambient_dimension):
     area = integral(num(1), mesh)
     np.testing.assert_allclose(integrate_at(area, geometry, degree=1), height / 2, atol=0)
     cell = mesh[0]
-    K = cell.reference_cell
+    K = cell.source
     bindings = geometry | {xi: {0: coordinate(K)[0]}}
 
     # The first reference coordinate is x - y / height on the physical triangle.
@@ -215,5 +215,5 @@ def test_surface_gradient_uses_the_supplied_slot_on_a_shared_edge():
         piece = M[slot]
         reference_point = ([0, 0.5], [0.5, 0])[slot]
         local = lower_with_bindings(pull_back(expr, piece), GEOMETRY)
-        actual = trace(local, piece.reference_cell)(reference_point)
+        actual = trace(local, piece.source)(reference_point)
         np.testing.assert_allclose(actual, expected, atol=1e-14)

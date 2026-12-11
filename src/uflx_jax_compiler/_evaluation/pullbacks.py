@@ -21,21 +21,19 @@ def pullback_site(mapping, bindings, site, value):
             raise ValueError("Physical side-map inversion requires lowering before tracing")
 
         cell, inclusion = mapping.entries[site.slot(source)]
-        at = site.at({inclusion.parameter_domain: site.points[source]})
+        at = site.at({inclusion.source: site.points[source]})
         point = jnp.real(value(inclusion.parameterisation, at=at))
 
-        parent = cell.parent
+        parent = cell.target
         if isinstance(parent, Mesh):
-            at = site.at({cell.reference_cell: point})
+            at = site.at({cell.source: point})
             point = jnp.real(value(cell.parameterisation, at=at))
         return site.at({parent: point}, cells={parent: cell.cell_slot})
 
     if isinstance(mapping, CellMap):
-        parent = mapping.parent
+        parent = mapping.target
         if isinstance(parent, AbstractTopology):
-            return site.same_point(
-                mapping.reference_cell, parent, cells={parent: mapping.cell_slot}
-            )
+            return site.same_point(mapping.source, parent, cells={parent: mapping.cell_slot})
         point = jnp.real(value(mapping.parameterisation, at=site))
         return site.at({parent: point}, cells={parent: mapping.cell_slot})
 
@@ -49,4 +47,4 @@ def pullback_site(mapping, bindings, site, value):
         if rows:
             return site.at({cell: point}, tabulations={cell: rows})
 
-    return site.at({mapping.ambient_domain: point})
+    return site.at({mapping.target: point})

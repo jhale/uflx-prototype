@@ -133,8 +133,8 @@ def by_the_points(n):
     return (
         isinstance(n, PullBack)
         and isinstance(n.map, CellMap)
-        and n.map.parent in (D, M)
-        and n.map.reference_cell == POINT
+        and n.map.target in (D, M)
+        and n.map.source == POINT
     )
 
 

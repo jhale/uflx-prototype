@@ -31,7 +31,7 @@ def test_gradient_pullback_uses_covariant_law_for_scalar_and_vector_fields(vecto
     original = pull_back(gradient(u, D), C)
     actual = expand_pull_backs(original)
     expected = transformed(
-        Gradient(expand_pull_backs(pull_back(u, C)), C.reference_cell),
+        Gradient(expand_pull_backs(pull_back(u, C)), C.source),
         TransformationLaw(("covariant",), 0),
         C,
     )
@@ -42,10 +42,10 @@ def test_gradient_pullback_uses_covariant_law_for_scalar_and_vector_fields(vecto
     assert actual.domain is original.domain
     # Straight curve (t, 2t) in R^2: the tangent projection of (1,0) is (1,2)/5.
     # Component two, for a vector field, has ambient gradient (0,1).
-    t = coordinate(C.reference_cell)[0]
+    t = coordinate(C.source)[0]
     env = {x: {0: tensor((t, num(2) * t))}}
     env[u] = coordinate(D) if vector else coordinate(D)[0]
     out = lower_with_bindings(actual, env)
-    value = trace(out, C.reference_cell)([0.3])
+    value = trace(out, C.source)([0.3])
     desired = np.array([[1, 2], [2, 4]]) / 5 if vector else np.array([1, 2]) / 5
     np.testing.assert_allclose(value, desired, atol=1e-6)

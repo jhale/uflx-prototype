@@ -112,8 +112,8 @@ def sipg_facet_integral(test, trial, plus_entry, minus_entry, facet_numbers):
     facet = side_domain(facet_topology, plus_entry)
     plus = side_map(facet, plus_entry)
     minus = side_map(facet, minus_entry)
-    n_p = conormal(plus, reference_facet_normal(plus_entry[0].reference_cell, facet_numbers[0]))
-    n_m = conormal(minus, reference_facet_normal(minus_entry[0].reference_cell, facet_numbers[1]))
+    n_p = conormal(plus, reference_facet_normal(plus_entry[0].source, facet_numbers[0]))
+    n_m = conormal(minus, reference_facet_normal(minus_entry[0].source, facet_numbers[1]))
 
     def jump(w_p, w_m):
         return pull_back(w_p, plus) * n_p + pull_back(w_m, minus) * n_m

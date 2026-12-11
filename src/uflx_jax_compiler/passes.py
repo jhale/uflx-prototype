@@ -27,7 +27,7 @@ def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
     """
     if not isinstance(reference_integral, nodes.Integral):
         raise TypeError("expected a single reference-cell Integral")
-    cell = cell_map.reference_cell
+    cell = cell_map.source
     if reference_integral.integration_domain != cell:
         raise ValueError("the integral must be on the geometry map's reference cell")
     integrand = reference_integral.expression

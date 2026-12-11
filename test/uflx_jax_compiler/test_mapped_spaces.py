@@ -38,7 +38,7 @@ def test_reference_value_of_a_supplied_nedelec_field():
     physical = tensor((num(3.0), num(5.0)))
     applied = apply(reference, (physical,))
     for expr in (applied, lower(applied)):
-        evaluate = trace(expr, mesh.coordinate_function, cell.reference_cell)
+        evaluate = trace(expr, mesh.coordinate_function, cell.source)
         np.testing.assert_allclose(evaluate(vertices, point), [6.0, 15.0])
 
 
@@ -78,7 +78,7 @@ def test_substituting_a_physical_expression_after_cell_lowering():
     coords = np.array([[0.5, 1.0], [1.0, 4.0], [2.0, 1.0]])
     r, s = 0.2, 0.3
     for expr in (action, lower(action)):
-        evaluate = trace(expr, mesh.coordinate_function, mesh[0].reference_cell)
+        evaluate = trace(expr, mesh.coordinate_function, mesh[0].source)
         np.testing.assert_allclose(evaluate(coords, [r, s]), [1 - r - s, r, s] @ coords)
 
 

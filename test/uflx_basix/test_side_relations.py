@@ -50,7 +50,7 @@ def test_topology_requires_only_reference_cells():
     T = Cells()
     assert T.dimension == 2
     assert not hasattr(T, "sides") and not hasattr(T, "side_data")
-    assert cell_map(T, 0).reference_cell == T.cell_types[0]
+    assert cell_map(T, 0).source == T.cell_types[0]
 
 
 def test_entries_and_conormals_validate_their_reference_domains():
@@ -98,7 +98,7 @@ def test_side_factory_uses_cell_handles_and_requires_a_common_parent():
     entries = ((right, A1), (left, A0), (right, A1))
     assert relation is SideMap(source, entries)
     assert relation.construction_arguments == (source, entries)
-    assert relation.parent is D
+    assert relation.target is D
     other = create_mesh(num(2) * D.coordinate_function, D.ambient_domain)
     for wrong_parent in (T[0], other[0]):
         with pytest.raises(ValueError, match="common parent"):

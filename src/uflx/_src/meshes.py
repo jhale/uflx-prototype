@@ -27,8 +27,8 @@ if TYPE_CHECKING:
     from .nodes.domains import AbstractCoordinateDomain
 
 
-def cell_map(parent: AbstractTopology | Mesh, cell_slot: int) -> CellMap:
-    return CellMap(parent, cell_slot)
+def cell_map(target: AbstractTopology | Mesh, cell_slot: int) -> CellMap:
+    return CellMap(target, cell_slot)
 
 
 def create_mesh(
@@ -50,7 +50,7 @@ def push_forward(expression: AbstractExpression, mesh: Mesh, law: Transformation
 
 def is_mesh_cell(m: DomainMap | CellMap | SideMap) -> TypeGuard[CellMap]:
     """Whether a map selects a cell of a physical mesh."""
-    return isinstance(m, CellMap) and isinstance(m.parent, Mesh)
+    return isinstance(m, CellMap) and isinstance(m.target, Mesh)
 
 
 def side_map(source: Mesh | AbstractTopology, *entries: tuple[CellMap, DomainMap]) -> SideMap:
@@ -60,7 +60,7 @@ def side_map(source: Mesh | AbstractTopology, *entries: tuple[CellMap, DomainMap
 def side_domain(source: AbstractTopology, *entries: tuple[CellMap, DomainMap]) -> Mesh:
     """Build the side mesh from inclusions into cells of their common physical parent."""
     side = side_map(source, *entries)
-    parent = side.parent
+    parent = side.target
     if not isinstance(parent, Mesh):
         raise ValueError("side-domain cell handles must belong to a physical mesh")
     coordinate_entries = tuple((parent.topology[cell.cell_slot], A) for cell, A in side.entries)

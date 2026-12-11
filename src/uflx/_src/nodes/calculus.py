@@ -193,7 +193,7 @@ class Gradient(AbstractExpression):
         if reference.domain is None:
             return zero_like(self, self.argument_spaces)
         return transformed(
-            Gradient(reference, mapping.reference_cell),
+            Gradient(reference, mapping.source),
             TransformationLaw(("covariant",), 0),
             mapping,
         )

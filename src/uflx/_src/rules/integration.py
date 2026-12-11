@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 def reference_integral(f: AbstractExpression, D: Mesh, cell_slot: int) -> Integral:
     """Express one local mesh cell's integral on its reference cell."""
     cell = cell_map(D, cell_slot)
-    P = cell.reference_cell
+    P = cell.source
     piece = DomainMap(P, cell.parameterisation, D.ambient_domain)
     g = PullBack(f, piece if f.domain == D.ambient_domain else cell)
     return Integral(multiply(g, density(cell)), P)

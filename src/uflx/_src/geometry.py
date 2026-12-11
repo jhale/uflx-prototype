@@ -37,7 +37,7 @@ def euclidean_space(
 
 
 def jacobian(map: DomainMap | CellMap) -> Gradient:
-    source = map.reference_cell if isinstance(map, CellMap) else map.parameter_domain
+    source = map.source
     if not isinstance(source, (AbstractCoordinateDomain, tuple)):
         raise TypeError("geometry requires a coordinate parameter domain")
     return Gradient(map.parameterisation, source)

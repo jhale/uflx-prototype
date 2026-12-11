@@ -200,14 +200,14 @@ def test_reference_rotation_on_the_second_triangle():
     theta = function(tensor_product(function_space(T, P2, P2), euclidean_space((2,)))[1], "theta")
     V = function_space(T, N1E, N1E)
     result = _interpolate_cell(theta, V[1], cell)
-    assert result.domain is cell.reference_cell
+    assert result.domain is cell.source
 
     # Only the second cell has valid geometry. Supply just its six rotation DOFs per component.
     coords = np.array([[np.nan, np.nan]] * 3 + [[0, 0], [2, 0], [2, 1]])
     r, s = P2.points.T
     X = 2 * (r + s)
     nodal_values = np.column_stack((X**2 - s, X))
-    value = jax.jit(trace(lower(result), x, theta, cell.reference_cell))
+    value = jax.jit(trace(lower(result), x, theta, cell.source))
     np.testing.assert_allclose(value(coords, nodal_values, [0.25, 0.5]), [1.0, 2.5])
 
 

@@ -20,7 +20,7 @@ from .meshes import single_cell_mesh
 
 def test_incompatible_inputs_are_rejected():
     mesh = single_cell_mesh(basix.CellType.triangle)
-    K = mesh[0].reference_cell
+    K = mesh[0].source
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     V = function_space(mesh, P1)
     with pytest.raises(ValueError, match="value shape"):

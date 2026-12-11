@@ -37,9 +37,9 @@ def test_reference_facet_maps_vertices_in_ufcx_order(cell_type, facet, code, ord
         local_entity=facet,
         permutation=code,
     )
-    assert inclusion.ambient_domain is parent_cell
+    assert inclusion.target is parent_cell
     normal = reference_facet_normal(parent_cell, facet)
-    F = inclusion.parameter_domain
+    F = inclusion.source
     points = basix.cell.geometry(F.cell_type)
     mapped = jax.vmap(trace(inclusion.parameterisation, F))(points)
     vertices = basix.cell.topology(cell_type)[-2][facet]
@@ -66,9 +66,7 @@ def test_facet_and_permutation_can_be_supplied_at_runtime():
     )
     normal = reference_facet_normal(parent_cell, facets[1])
     assert inclusion.free_indices == normal.free_indices == ()
-    chart = jax.jit(
-        trace(inclusion.parameterisation, inclusion.parameter_domain, facets, permutations)
-    )
+    chart = jax.jit(trace(inclusion.parameterisation, inclusion.source, facets, permutations))
     outward = jax.jit(trace(normal, facets))
     vertices = basix.cell.geometry(triangle)
     for f, edge in enumerate(basix.cell.topology(triangle)[1]):
@@ -119,7 +117,7 @@ def test_tetrahedron_subentity_inclusion(dimension):
         local_entity=entity_local_index[0],
         permutation=permutation[0],
     )
-    domain = inclusion.parameter_domain
+    domain = inclusion.source
     points = basix.cell.geometry(domain.cell_type)
     runtime = trace(inclusion.parameterisation, domain, entity_local_index, permutation)
     for i, entity in enumerate(entities):

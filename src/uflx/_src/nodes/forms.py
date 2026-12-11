@@ -72,7 +72,7 @@ class Function(AbstractExpression):
         from .meshes import CellMap
 
         match mapping:
-            case CellMap(parent=self.domain) if (field := mapped_field(self)) is not None:
+            case CellMap(target=self.domain) if (field := mapped_field(self)) is not None:
                 return PullBack(field, mapping)
             case _:
                 return None

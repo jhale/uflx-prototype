@@ -43,9 +43,9 @@ def composed(
 ) -> DomainMap:
     # Traversal does not enter stored maps, so lower the parameterisation here.
     return DomainMap(
-        m.reference_cell if isinstance(m, CellMap) else m.parameter_domain,
+        m.source,
         pb(phi.parameterisation, m),
-        phi.ambient_domain,
+        phi.target,
     )
 
 

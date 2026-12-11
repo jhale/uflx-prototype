@@ -71,7 +71,7 @@ mismatches = []
 outflows = []
 for i, end in enumerate(ends):
     side = side_map(junction, end)
-    normal = conormal(side, reference_facet_normal(branches[i].reference_cell, local_endpoints[i]))
+    normal = conormal(side, reference_facet_normal(branches[i].source, local_endpoints[i]))
 
     mismatches.append(pull_back(u, side) - lam)
     outflows.append(pull_back(diffusive_flux, side) @ normal)

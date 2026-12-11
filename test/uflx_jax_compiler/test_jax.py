@@ -266,9 +266,9 @@ def test_pullback_selects_the_cell_of_a_discontinuous_field():
 
     for slot, piece in enumerate(T):
         restriction = pull_back(u, piece)
-        sample = trace(restriction, u, piece.reference_cell)
+        sample = trace(restriction, u, piece.source)
         assert jax.jit(sample)(dofs, point) == pytest.approx(dofs[slot])
-        basis = trace(form(restriction, (u,)), piece.reference_cell)
+        basis = trace(form(restriction, (u,)), piece.source)
         np.testing.assert_allclose(basis(point), np.eye(2)[slot])
 
 
