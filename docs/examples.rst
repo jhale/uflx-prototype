@@ -16,6 +16,7 @@ Each example can be run from the repository root, for example with
    /examples/expression_at_points
    /examples/runtime_quadrature
    /examples/tensor_product_cell
+   /examples/sum_factorisation
    /examples/external_operator
    /examples/precomputed_geometry
    /examples/mixed_poisson
