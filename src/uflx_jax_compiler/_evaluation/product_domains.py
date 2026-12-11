@@ -1,0 +1,89 @@
+# Copyright (C) 2026 Jack S. Hale
+#
+# This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
+#
+# SPDX-License-Identifier:    MIT
+"""Sample ordered factors separately, including repeated uses of one mesh."""
+
+from itertools import product
+from math import prod
+
+import jax
+import jax.numpy as jnp
+
+from uflx._src.nodes.domains import coordinate_dimension
+from uflx.geometry import density
+from uflx.nodes import AbstractDomain, AbstractTopology, CellMap, Mesh
+
+
+def cell_choices(domain):
+    """Enumerate local cell combinations, retaining the domain's nesting."""
+    if isinstance(domain, tuple):
+        return product(*(cell_choices(d) for d in domain))
+    return iter(domain) if isinstance(domain, Mesh | AbstractTopology) else (domain,)
+
+
+def sources(cells):
+    if isinstance(cells, tuple):
+        return tuple(map(sources, cells))
+    return cells.reference_cell if isinstance(cells, CellMap) else cells
+
+
+def parents(cells):
+    if isinstance(cells, tuple):
+        return tuple(map(parents, cells))
+    return cells.parent if isinstance(cells, CellMap) else cells
+
+
+def is_product_location(key):
+    if isinstance(key, tuple):
+        return len(key) >= 2 and all(is_product_location(k) for k in key)
+    return isinstance(key, AbstractDomain | AbstractTopology | CellMap)
+
+
+def flat_point(value, domain):
+    """Accept an ordered tuple of factor points or a packed coordinate vector."""
+    if isinstance(domain, tuple) and isinstance(value, tuple):
+        return jnp.concatenate(tuple(flat_point(v, d) for v, d in zip(value, domain, strict=True)))
+    point = jnp.atleast_1d(jnp.asarray(value, dtype=float))
+    if point.shape != (coordinate_dimension(domain),):
+        raise ValueError("point shape differs from its coordinate domain")
+    return point
+
+
+def sample_product(cells, point, site, read, *, measure=False):
+    """Keep distinct factor sites and multiply their induced volume densities."""
+    if isinstance(cells, tuple):
+        domain = parents(cells)
+        sites, weights, coords = [], [], []
+        start = 0
+        for cell, factor in zip(cells, domain, strict=True):
+            stop = start + coordinate_dimension(sources(cell))
+            local, weight = sample_product(cell, point[start:stop], site, read, measure=measure)
+            sites.append(local)
+            coords.append(local.points[factor])
+            weights.append(weight)
+            start = stop
+        return site.at({domain: jnp.concatenate(coords)}, factors={domain: sites}), prod(weights)
+
+    if not isinstance(cells, CellMap):
+        return site.at({cells: point}), 1
+    parent = cells.parent
+    at = site.at({cells.reference_cell: point}, cells={parent: cells.cell_slot})
+    if isinstance(parent, Mesh):
+        from uflx._src.passes.lowering import lower_spatial
+
+        physical = read(lower_spatial(cells.parameterisation), at=at)
+        weight = read(lower_spatial(density(cells)), at=at) if measure else 1
+        return at.at({parent: physical}), weight
+    return at.at({parent: point}), 1
+
+
+def stop_point_gradients(site):
+    """Stop coordinate derivatives in predicates, including each factor's local coordinates."""
+    points = {d: jax.lax.stop_gradient(p) for d, p in site.points.items()}
+    factors = {
+        domain: tuple(stop_point_gradients(local) for local in locals_)
+        for domain, locals_ in site.factors.items()
+    }
+    return site.at(points, tabulations=site.tabulations, factors=factors)

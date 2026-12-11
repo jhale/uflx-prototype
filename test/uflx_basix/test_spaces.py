@@ -9,8 +9,10 @@ import numpy as np
 import pytest
 
 from uflx.geometry import euclidean_space
+from uflx.nodes import IndexSum
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell, create_topology
+from uflx_basix.evaluation import evaluate_reference_field
 from uflx_basix.spaces import function_space, tensor_product
 
 
@@ -168,3 +170,29 @@ def test_element_can_be_rebuilt_from_graph_data(custom):
     np.testing.assert_allclose(
         rebuilt.tabulate(1, element.points), element.tabulate(1, element.points)
     )
+
+
+def test_reference_field_contracts_one_spatial_factor_per_stage():
+    interval = basix.CellType.interval
+    p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
+    v = function_space(create_topology(interval), p1)
+    space = tensor_product(v, v)
+    points = (np.array([[0.2], [0.8]]), np.array([[0.1], [0.4], [0.9]]))
+    values = evaluate_reference_field(space, np.ones((2, 2)), points)
+    outer = values.expression
+    assert isinstance(outer, IndexSum)
+    children = (outer.expression.first, outer.expression.second)
+    (inner,) = (child for child in children if isinstance(child, IndexSum))
+    (outer_dof,) = outer.indices
+    (inner_dof,) = inner.indices
+    assert outer_dof != inner_dof
+    point_axes = set(values.indices)
+    assert set(dict(outer.free_indices)) == point_axes
+    inner_axes = set(dict(inner.free_indices))
+    assert outer_dof in inner_axes
+    assert len(inner_axes) == 2 and len(inner_axes & point_axes) == 1
+
+    with pytest.raises(ValueError, match="expected coefficient shape"):
+        evaluate_reference_field(space, np.ones((5,)), points)
+    with pytest.raises(ValueError, match="expected 2 factor point sets"):
+        evaluate_reference_field(space, np.ones((2, 2)), points[:1])

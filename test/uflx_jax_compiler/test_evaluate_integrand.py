@@ -15,8 +15,9 @@ from uflx.forms import form, function, symmetric
 from uflx.geometry import domain_map, euclidean_space, pull_back
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.cells import create_topology
-from uflx_basix.evaluation import evaluate_integrand
+from uflx_basix.evaluation import evaluate_integrand, evaluate_reference_field
 from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.tabulation import basis_table_requests
 from uflx_extensions.quadrature import apply_quadrature, weighted_sum
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array, runtime_extent
 from uflx_jax_compiler.interpreter import trace
@@ -190,3 +191,43 @@ def test_empty_reference_gradient_uses_no_table():
     )
     assert tables == {}
     assert trace(samples)().shape == (3, 1, 0)
+
+
+def test_sum_factorised_rt_dg_samples_with_runtime_factor_tables():
+    triangle, interval = basix.CellType.triangle, basix.CellType.interval
+    rt = basix.create_element(basix.ElementFamily.RT, triangle, 1)
+    dg = basix.create_element(basix.ElementFamily.P, interval, 1, discontinuous=True)
+    V = function_space(create_topology(triangle), rt)
+    W = function_space(create_topology(interval), dg)
+    S = tensor_product(V, W)
+    C = runtime_array("C", (rt.dim, dg.dim), dtype=np.float64)
+    X = runtime_array("X", (runtime_extent("nx"), 2), dtype=np.float64)
+    Z = runtime_array("Z", (runtime_extent("nz"), 1), dtype=np.float64)
+    values = evaluate_reference_field(S, C, (X, Z))
+    assert values.value_shape == (X.value_shape[0], Z.value_shape[0], 2)
+    requests = {r.point_source: r for r in basis_table_requests(values)}
+    assert {(p, r.element, r.order) for p, r in requests.items()} == {(X, rt, 0), (Z, dg, 0)}
+    evaluate = jax.jit(trace(values, C, X, Z, requests[X], requests[Z]))
+    x = np.array([[0.2, 0.3], [0.4, 0.1]])
+    z = np.array([[0.1], [0.55], [0.9]])
+    c = np.arange(6.0).reshape(3, 2) - 0.7
+    a, b = rt.tabulate(0, x), dg.tabulate(0, z)
+    # Alter the supplied tables to catch a fallback that silently retabulates at x and z.
+    a, b = 2 * a, 3 * b
+    expected = np.einsum("aic,bj,ij->abc", a[0], b[0, :, :, 0], c)
+    np.testing.assert_allclose(evaluate(c, x, z, a, b), expected, atol=1e-13)
+
+
+def test_repeated_factors_match_basix_tensor_product_hex():
+    element = basix.create_tp_element(
+        basix.ElementFamily.P, basix.CellType.hexahedron, 2, basix.LagrangeVariant.equispaced
+    )
+    (factor_elements,) = element.get_tensor_product_representation()
+    spaces = [function_space(create_topology(e.cell_type), e) for e in factor_elements]
+    z = np.array([[0.13], [0.68]])
+    c = np.arange(element.dim, dtype=float).reshape(3, 3, 3)
+    values = evaluate_reference_field(tensor_product(*spaces), c, (z, z, z))
+    assert len(basis_table_requests(values)) == 1
+    grid = np.stack(np.meshgrid(z[:, 0], z[:, 0], z[:, 0], indexing="ij"), axis=-1)
+    native = element.tabulate(0, grid.reshape(-1, 3))[0, :, :, 0] @ c.ravel()
+    np.testing.assert_allclose(trace(values)(), native.reshape(2, 2, 2), atol=1e-13)

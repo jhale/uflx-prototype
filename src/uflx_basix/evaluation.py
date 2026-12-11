@@ -7,10 +7,12 @@
 """Symbolic integrand evaluation with Basix tabulation tables."""
 
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from math import comb, prod
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from uflx import nodes
 from uflx.algorithms import (
@@ -21,15 +23,16 @@ from uflx.algorithms import (
     occurs,
     substitute_values,
 )
-from uflx.arithmetic import real_part
+from uflx.arithmetic import num, real_part
 from uflx.geometry import pull_back
 from uflx.nodes import AbstractExpression, Form, Index, Integral, ScalarType
 from uflx.tensors import component_tensor, indexed, tensor
 from uflx_extensions.literals import as_real_array
-from uflx_extensions.quadrature import _point_map
+from uflx_extensions.quadrature import _point_map, evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array
 
-from .basis import derivative_rows
+from ._layout import check_coefficient_shape, coefficient_shape, component_indices, factor_leaves
+from .basis import BasixBasis, derivative_rows
 from .cells import BasixCell
 from .spaces import BasixSpace, as_basix_space
 
@@ -249,3 +252,108 @@ def evaluate_integrand(form: Form, points, q: Index):
     mapping = _point_map(cell, points, q)
     integrand, tables = _tabulate_arguments(integral, form.arguments, points, q)
     return Integral(pull_back(integrand, mapping), mapping.parameter_domain), tables
+
+
+def _cell_factor(space):
+    if isinstance(space, nodes.EuclideanSpace | nodes.SymmetricSpace):
+        return space
+    ref = as_basix_space(space)
+    if ref is None:
+        raise TypeError("expected a Basix field space or a Euclidean or symmetric value space")
+    if isinstance(ref.domain, nodes.AbstractTopology):
+        if len(ref.element_data) != 1:
+            raise ValueError("select a reference-cell space for each multi-cell factor")
+        return ref[0]
+    return ref
+
+
+def _take_entries(vector, positions):
+    """Build a shaped view of a symbolic vector using fixed integer selectors."""
+    if positions.ndim == 0:
+        return vector[int(positions)]
+    if not positions.size:
+        return nodes.Zero(
+            positions.shape, vector.free_indices, vector.argument_spaces, vector.scalar_type
+        )
+    return tensor(tuple(_take_entries(vector, part) for part in positions))
+
+
+def evaluate_reference_field(
+    space: nodes.AbstractFunctionSpace,
+    coefficients: AbstractExpression | ArrayLike,
+    points: Sequence[AbstractExpression | ArrayLike],
+) -> AbstractExpression:
+    """Build the sum-factorised reference values on a Cartesian grid of point sets.
+
+    Supply a tuple of point arrays, one per spatial factor in declaration order.
+    Each array has shape (number of points, reference dimension) and may be a
+    literal or symbolic input. Coefficients have one local DOF axis per leaf
+    factor, including value-space factors, or a single flat axis in row-major
+    order. The result has one axis per point set followed by the reference
+    value axes. Mapped spaces supply their reference
+    basis. Select a cell explicitly for a topology with multiple cell slots.
+
+    Each spatial factor contributes a separate sum. Value factors select components.
+    basis_table_requests(result) identifies the per-factor native tabulations.
+    """
+    factors = tuple(map(_cell_factor, factor_leaves(space)))
+    grids = tuple(as_real_array(grid) for grid in points)
+    spatial = sum(isinstance(factor, BasixSpace) for factor in factors)
+    if len(grids) != spatial:
+        raise ValueError(f"expected {spatial} factor point sets, got {len(grids)}")
+    shape = coefficient_shape(factors, as_basix_space)
+    if not isinstance(coefficients, AbstractExpression):
+        data = np.asarray(coefficients)
+        check_coefficient_shape(data.shape, shape)
+        data = data.reshape(shape)
+        coefficients = as_real_array(data.real)
+        if np.iscomplexobj(data):
+            coefficients = coefficients + num(1j) * as_real_array(data.imag)
+    if coefficients.domain is not None or coefficients.free_indices or coefficients.argument_spaces:
+        raise ValueError("expected a domain-independent array of local coefficients")
+    if coefficients.scalar_type not in (ScalarType.real, space.scalar_type):
+        raise ValueError("coefficient scalar type is incompatible with the space")
+
+    if coefficients.value_shape != shape:
+        check_coefficient_shape(coefficients.value_shape, shape)
+        coefficients = _take_entries(coefficients, np.arange(prod(shape)).reshape(shape))
+
+    operands = (space, coefficients, grids)
+    dofs = derived_indices("uflx_basix.field_dof", operands, len(factors))
+    qs = derived_indices("uflx_basix.field_point", operands, spatial)
+    samples = iter(zip(grids, qs, strict=True))
+    components = []
+    terms = []
+    value = indexed(coefficients, dofs)
+    for pos, (factor, dof) in enumerate(zip(factors, dofs, strict=True)):
+        axes = derived_indices(
+            "uflx_basix.field_component", (*operands, pos), len(factor.value_shape)
+        )
+        if isinstance(factor, BasixSpace):
+            grid, q = next(samples)
+            basis = evaluate_at_points(BasixBasis(factor, 0), grid, q)
+            if factor.block_shape:
+                # A blocked scalar DOF stores its independent components consecutively.
+                offsets = np.arange(factor.element(0).dim) * factor.block_size
+                offsets = offsets.reshape((-1,) + (1,) * len(axes))
+                positions = offsets + np.asarray(factor.block_components).reshape(
+                    factor.block_shape
+                )
+                packed = component_tensor(value, (dof,))
+                value = indexed(_take_entries(packed, positions), (dof, *axes))
+                terms.append((basis[dof], dof))
+            else:
+                terms.append((indexed(basis, (dof, *axes)), dof))
+        elif isinstance(factor, nodes.EuclideanSpace) and len(axes) == 1:
+            axes = (dof,)
+        else:
+            positions = component_indices(
+                factor.value_shape, isinstance(factor, nodes.SymmetricSpace)
+            )
+            packed = component_tensor(value, (dof,))
+            value = indexed(_take_entries(packed, positions), axes)
+        components.extend(axes)
+
+    for entry, dof in reversed(terms):
+        value = nodes.IndexSum(entry * value, (dof,))
+    return component_tensor(value, (*qs, *components))

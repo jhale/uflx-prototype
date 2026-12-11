@@ -31,6 +31,7 @@ from uflx.nodes import (
 from uflx.typing import MappedFunctionSpace, NumericalScalarType
 
 from ._elements import BuiltinElement, CustomElement, element_data
+from ._layout import component_indices
 from .cells import BasixCell
 
 
@@ -191,13 +192,7 @@ class _SymmetricBasixSpace(BasixSpace):
 
     @cached_property
     def block_components(self) -> tuple[int, ...]:
-        n = self.block_shape[0]
-
-        def slot(i: int, j: int) -> int:
-            row, col = max(i, j), min(i, j)
-            return row * (row + 1) // 2 + col
-
-        return tuple(slot(i, j) for i in range(n) for j in range(n))
+        return tuple(component_indices(self.block_shape, symmetric=True).ravel().tolist())
 
 
 @overload
