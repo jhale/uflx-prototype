@@ -8,12 +8,18 @@ import basix
 import numpy as np
 import pytest
 
+from uflx._src.algorithms.traversal import preorder
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, symmetric, tensor_product
 from uflx.geometry import create_mesh, euclidean_space
-from uflx_basix.cells import create_topology
+from uflx.nodes import Integral
+from uflx.passes import lower
+from uflx.tensors import component_tensor, index
+from uflx_basix.cells import cell, create_topology
 from uflx_basix.evaluation import evaluate_reference_field
 from uflx_basix.spaces import function_space
+from uflx_basix.tabulation import basis_table_requests
+from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
 
@@ -158,3 +164,108 @@ def test_matrix_component_selection_in_grid_values_and_point_gradients(packed):
     np.testing.assert_allclose(trace(u, v.domain, u)(z[0], c), expected[0])
     grad = trace(gradient(u, v.domain), v.domain, u)(z[0], c)
     np.testing.assert_allclose(grad[..., 0], c[slots, 1] - c[slots, 0])
+
+
+def test_partial_integral_binds_a_unique_occurrence_and_preserves_grouping():
+    A, B, C = map(cell, (basix.CellType.interval, basix.CellType.triangle, basix.CellType.point))
+    X = coordinate(((A, B), (C, A)))
+    with pytest.raises(ValueError, match="more than once"):
+        integral(X, A)
+    with pytest.raises(ValueError, match="valid pair"):
+        integral(X, cell(basix.CellType.tetrahedron))
+
+    g = integral(X, B)
+    assert g.domain == (A, (C, A))
+    point = ([0.2], ([], [0.8]))
+    tri_rule = ([[0.25, 0.5]], [0.5])
+    assert trace(g, g.domain, g)(point, tri_rule) == pytest.approx([0.1, 0.125, 0.25, 0.4])
+    h = integral(X, (C, A))
+    assert h.domain == (A, B)
+    assert trace(h, h.domain, h)(([0.2], [0.1, 0.7]), ([[0.4]], [2.0])) == pytest.approx(
+        [0.4, 0.2, 1.4, 0.8]
+    )
+
+
+@pytest.mark.parametrize("interval_first", [False, True])
+def test_iterated_mass_uses_the_two_factor_tables(interval_first, monkeypatch):
+    from uflx_jax_compiler._evaluation.finite_elements import fields
+
+    triangle, interval = basix.CellType.triangle, basix.CellType.interval
+    rt = basix.create_element(basix.ElementFamily.RT, triangle, 1)
+    dg = basix.create_element(basix.ElementFamily.P, interval, 1, discontinuous=True)
+    V = function_space(create_topology(triangle), rt)[0]
+    W = function_space(create_topology(interval), dg)[0]
+    S = tensor_product(V, W)
+    u, v = function(S, "u"), function(S, "v")
+    whole = integral(v @ u, S.domain)
+    expected = trace(form(whole, (v, u)), whole)(basix.make_quadrature(basix.CellType.prism, 2))
+
+    first, second = reversed(S.domain) if interval_first else S.domain
+    inner = integral(v @ u, first)
+    outer = integral(inner, second)
+    assert inner.domain == second and outer.domain is None
+    rules = {i: basix.make_quadrature(i.integration_domain.cell_type, 2) for i in (inner, outer)}
+    reqs = basis_table_requests(outer)
+    assert {(r.element, r.point_source.integration_domain) for r in reqs} == {
+        (rt, V.domain),
+        (dg, W.domain),
+    }
+    tables = {r: r.element.tabulate(0, rules[r.point_source][0]) for r in reqs}
+    inputs = rules | tables
+    monkeypatch.setattr(fields, "tabulate_rows", lambda *args: pytest.fail("expected fixed table"))
+    actual = trace(form(outer, (v, u)), *inputs)(*inputs.values())
+    np.testing.assert_allclose(actual, expected, atol=1e-12)
+    sampled = apply_quadrature(inner, *rules[inner])
+    assert sampled.domain == second
+    fixed = trace(form(apply_quadrature(integral(sampled, second), *rules[outer]), (v, u)))
+    np.testing.assert_allclose(fixed(), expected, atol=1e-12)
+
+
+def test_partial_mesh_integral_samples_physical_coordinates_and_density():
+    T, I = map(single_cell_mesh, (basix.CellType.triangle, basix.CellType.interval))
+    X = coordinate((T, I))
+    g = integral(X[0] + X[2], I)
+    a = lower(integral(g, T))
+    # Triangle of area 2 and mean x = 2/3, interval [2, 5] with mean z = 7/2.
+    value = trace(a, a, g, T.coordinate_function, I.coordinate_function)(
+        basix.make_quadrature(basix.CellType.triangle, 2),
+        basix.make_quadrature(basix.CellType.interval, 2),
+        np.array([[0.0, 0.0], [2.0, 0.0], [0.0, 2.0]]),
+        np.array([2.0, 5.0]),
+    )
+    assert value == pytest.approx(25.0)
+
+
+def test_gradient_of_partial_integral_selects_only_unbound_coordinates():
+    A, B = cell(basix.CellType.interval), cell(basix.CellType.triangle)
+    X = coordinate((A, B))
+    k = index("component")
+    g = integral(X[k] * X[0], A)
+    assert g.free_indices == ((k, 3),)
+    # Integrate t * (t, x, y) on [0, 1], then take the gradient on the triangle.
+    derivative = lower(gradient(component_tensor(g, (k,)), B))
+
+    rules = {
+        node: basix.make_quadrature(basix.CellType.interval, 2)
+        for node in preorder(derivative)
+        if isinstance(node, Integral)
+    }
+    value = trace(derivative, B, *rules)([0.2, 0.3], *rules.values())
+    np.testing.assert_allclose(value, [[0, 0], [0.5, 0], [0, 0.5]], atol=1e-12)
+
+
+def test_sample_one_factor_at_runtime_points_leaves_other_coordinates_free():
+    T, I = cell(basix.CellType.triangle), cell(basix.CellType.interval)
+    X = coordinate((T, I))
+    q = index("q")
+    z = runtime_array("z", (2, 1), dtype=np.float64)
+    points = np.array([[0.1], [0.8]])
+    x = np.array([0.3, 0.6])
+    values = np.array([[*x, p] for (p,) in points])
+    sampled = evaluate_at_points(X, z, q, domain=I)
+    assert sampled.domain == T
+    assert sampled.free_indices == ((q, 2),)
+    np.testing.assert_allclose(trace(sampled, T, z)(x, points), values)
+    weights = np.array([0.25, 0.75])
+    for result in (weighted_sum(sampled, weights, q), apply_quadrature(integral(X, I), z, weights)):
+        np.testing.assert_allclose(trace(result, T, z)(x, points), weights @ values)

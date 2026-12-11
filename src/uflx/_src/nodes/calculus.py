@@ -340,8 +340,35 @@ class Integral(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> None:
-        return None
+    def domain(self) -> FieldDomain | None:
+        from .meshes import Mesh
+
+        source, region = self.expression.domain, self.integration_domain
+        if source is None or source == region:
+            return None
+        if isinstance(region, Mesh) and source == region.ambient_domain:
+            return None
+
+        matches = 0
+
+        def remove(domain: FieldDomain) -> FieldDomain | None:
+            nonlocal matches
+            if domain == region:
+                matches += 1
+                return None
+            if isinstance(domain, tuple):
+                rest = tuple(r for d in domain if (r := remove(d)) is not None)
+                if len(rest) == 1:
+                    return rest[0]
+                return rest if len(rest) > 0 else None
+            return domain
+
+        remainder = remove(source)
+        if matches > 1:
+            raise ValueError("integration domain occurs more than once in the product")
+        if matches == 0:
+            raise ValueError("expression and domain are not a valid pair")
+        return remainder
 
     @property
     @cached
@@ -354,8 +381,6 @@ class Integral(AbstractExpression):
 
 
 def _validate_calculus(e: Coordinate | Gradient | Divergence | Curl | Integral) -> None:
-    from .meshes import Mesh
-
     P = e.integration_domain if isinstance(e, Integral) else e.domain
     if isinstance(P, tuple) and any(not isinstance(d, AbstractDomain) for d in argument_leaves(P)):
         raise TypeError("spatial calculus requires domains for all product factors")
@@ -363,12 +388,9 @@ def _validate_calculus(e: Coordinate | Gradient | Divergence | Curl | Integral) 
         _ = coordinate_dimension(P)
         return
     f = e.expression
-    domains = (
-        (None, P, P.ambient_domain)
-        if isinstance(e, Integral) and isinstance(P, Mesh)
-        else (None, P)
-    )
-    if f.domain not in domains:
+    if isinstance(e, Integral):
+        _ = e.domain
+    elif f.domain not in (None, P):
         raise ValueError("expression and domain are not a valid pair")
     dim = coordinate_dimension(P)
     if isinstance(e, Divergence) and (f.value_shape == () or f.value_shape[-1] != dim):

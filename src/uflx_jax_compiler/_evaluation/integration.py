@@ -9,7 +9,7 @@ import jax
 import jax.numpy as jnp
 
 from uflx._src.nodes.domains import dimension
-from uflx.nodes import AbstractCoordinateDomain
+from uflx.nodes import AbstractCoordinateDomain, CellMap, Mesh
 from uflx_extensions.quadrature import measure_factors
 
 from . import product_domains, tensors
@@ -19,7 +19,7 @@ from .finite_elements.tables import quadrature_tables
 def integrate(integral, bindings, read, arguments, site):
     """Sample a reference integrand and reduce its leading quadrature axis."""
     domain = integral.integration_domain
-    if isinstance(domain, tuple):
+    if isinstance(domain, tuple) or (isinstance(domain, Mesh) and integral.domain is not None):
         return sum(
             _integrate_cell(integral, cells, bindings, read, arguments, site)
             for cells in product_domains.cell_choices(domain)
@@ -33,14 +33,22 @@ def _integrate_cell(integral, cell, bindings, read, arguments, site):
     domain = product_domains.sources(cell)
     expr = integral.expression
     rule = bindings.get((integral, domain), bindings.get(integral))
+    product_cell = isinstance(cell, tuple | CellMap)
+
+    def sample_site(point, rows):
+        if product_cell:
+            local, volume = product_domains.sample_product(cell, point, site, read, measure=True)
+        else:
+            at_point = {domain: dict(zip(tables, rows, strict=True))} if tables else None
+            local, volume = site.at({domain: point}, tabulations=at_point), 1
+        return product_domains.integrand_site(integral, site, local), volume
+
+    tables = {}
     if rule is None:
         if dimension(domain):
             raise ValueError("supply an explicit quadrature rule for each integral", integral)
-        point = jnp.empty((0,))
-        if isinstance(cell, tuple):
-            at, density = product_domains.sample_product(cell, point, site, read, measure=True)
-            return read(expr, arguments, at=at) * density
-        return read(expr, arguments, at=site.at({domain: point}))
+        at, volume = sample_site(jnp.empty((0,)), ())
+        return read(expr, arguments, at=at) * volume
 
     points, weights = rule
     points, weights = jnp.asarray(points), jnp.asarray(weights)
@@ -63,18 +71,16 @@ def _integrate_cell(integral, cell, bindings, read, arguments, site):
     factors = None if expr in bindings else measure_factors(expr)
 
     def sample(point, *rows):
-        if isinstance(cell, tuple):
-            at, volume = product_domains.sample_product(cell, point, site, read, measure=True)
+        at, volume = sample_site(point, rows)
+        if product_cell:
             return read(expr, arguments, at=at), volume
-        at_point = {domain: dict(zip(tables, rows, strict=True))} if tables else None
-        at = site.at({domain: point}, tabulations=at_point)
         if factors is None:
             return read(expr, arguments, at=at)
         value, density = factors
         return read(value, arguments, at=at), read(density, (), at=at)
 
     samples = jax.vmap(sample)(points, *tables.values())
-    if isinstance(cell, tuple) or factors is not None:
+    if product_cell or factors is not None:
         samples, densities = samples
         scalar_dtype = jnp.result_type(samples, densities)
         tensors.check_dtype(jnp.empty((), scalar_dtype), integral.dtype, integral)

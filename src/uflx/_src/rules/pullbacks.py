@@ -23,6 +23,7 @@ from ..nodes import (
     Form,
     Function,
     Gradient,
+    Integral,
     PullBack,
     PushForward,
     ReferenceValue,
@@ -62,6 +63,8 @@ def pullback_remains(node: PullBack) -> bool:
         return True
 
     match f:
+        case Integral():
+            return True
         case Coordinate():
             return False
         case Conormal() | PullBack(_, SideMap()):

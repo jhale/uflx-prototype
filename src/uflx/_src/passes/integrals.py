@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 def _rule(node: AbstractExpression) -> AbstractExpression:
     match node:
-        case Integral(integrand, Mesh() as mesh):
+        case Integral(integrand, Mesh() as mesh) if node.domain is None:
             slots = range(len(mesh.topology.cell_types))
             return total(reference_integral(integrand, mesh, slot) for slot in slots)
         case _:
@@ -35,7 +35,7 @@ def expand_integrals(f: AbstractExpression) -> AbstractExpression:
 def integrals_expanded(e: AbstractExpression) -> bool:
     def holds(n: AbstractExpression) -> bool:
         match n:
-            case Integral(_, Mesh()):
+            case Integral(_, Mesh()) if n.domain is None:
                 return False
             case _:
                 return True

@@ -81,7 +81,11 @@ def _derivative(node: AbstractExpression) -> str | None:
 def _reference_integral(node: AbstractExpression) -> str | None:
     if (reason := _derivative(node)) is not None:
         return reason
-    if isinstance(node, Integral) and isinstance(node.integration_domain, Mesh):
+    if (
+        isinstance(node, Integral)
+        and isinstance(node.integration_domain, Mesh)
+        and node.domain is None
+    ):
         return "mesh integral remains"
     return None
 
@@ -98,8 +102,8 @@ def derivatives_expanded(expression: AbstractExpression) -> tuple[ContractViolat
 def reference_integration(expression: AbstractExpression) -> tuple[ContractViolation, ...]:
     """Check the derivative-free boundary after mesh integral expansion.
 
-    No mesh integrals or directional derivatives may remain. Other core integral
-    domains, actions, gradients and pull-backs are permitted. No quadrature rule
+    Full mesh integrals and directional derivatives must be expanded. Partial
+    integrals over mesh factors, actions, gradients and pull-backs are permitted. No quadrature rule
     or basis tabulation capability is required. This is a cumulative recipe
     boundary, not the postcondition of integral expansion on arbitrary input.
     """
@@ -164,7 +168,7 @@ def _allowed_in_core_normal_form(e: AbstractExpression) -> bool:
         case Gradient(f, p):
             return gradient_remains(f, p)
         case Integral(_, p):
-            return not isinstance(p, Mesh)
+            return e.domain is not None or not isinstance(p, Mesh)
         case PullBack():
             return pullback_remains(e)
         case Apply(form, _):

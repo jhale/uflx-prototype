@@ -7,8 +7,11 @@
 """Symbolic sampling and explicit quadrature on reference cells."""
 
 from collections.abc import Container
+from functools import cached_property
+from typing import final, overload
 
 from numpy.typing import ArrayLike
+from typing_extensions import override
 
 from uflx import nodes
 from uflx.algorithms import derived_index, derived_indices, is_statically_empty_sum
@@ -20,7 +23,7 @@ from uflx.nodes import (
     Integral,
 )
 from uflx.tensors import component_tensor, index_sum, indexed
-from uflx.typing import FieldDomain, IndexEntry
+from uflx.typing import ArgumentSpaces, ExpressionScalarType, Extent, FieldDomain, IndexEntry
 
 from .literals import as_real_array
 
@@ -40,15 +43,86 @@ def _point_map(
     return domain_map(euclidean_space((0,)), points[q], cell)
 
 
+@final
+class FactorSample(AbstractExpression):
+    """Sample one reference-cell factor, leaving the complementary coordinates free."""
+
+    identifier = "uflx_extensions.FactorSample"
+    is_terminal = is_pointwise = requires_matching_domains = False
+    value_fields = commuting = ("expression",)
+    index_fields = labels = binding_fields = scope = ()
+    expression: AbstractExpression
+    map: nodes.DomainMap
+
+    @cached_property
+    def integral(self) -> Integral:
+        return Integral(self.expression, self.map.ambient_domain)
+
+    @property
+    def domain(self) -> FieldDomain | None:
+        return self.integral.domain
+
+    @property
+    def free_indices(self) -> tuple[tuple[Index, Extent], ...]:
+        indices = dict(self.expression.free_indices)
+        for q, size in self.map.free_indices:
+            if indices.setdefault(q, size) != size:
+                raise ValueError("one index has inconsistent extents")
+        return tuple(indices.items())
+
+    @property
+    def value_shape(self) -> tuple[Extent, ...]:
+        return self.expression.value_shape
+
+    @property
+    def scalar_type(self) -> ExpressionScalarType:
+        return self.expression.scalar_type
+
+    @property
+    def argument_spaces(self) -> ArgumentSpaces:
+        return self.expression.argument_spaces
+
+    @override
+    def _validate(self) -> None:
+        if self.map.parameter_domain != euclidean_space((0,)) or not isinstance(
+            self.map.ambient_domain, AbstractReferenceCell
+        ):
+            raise ValueError("expected a point map into a reference cell")
+        _ = self.domain, self.free_indices
+
+
+@overload
 def evaluate_at_points(
     expression: AbstractExpression, points: AbstractExpression | ArrayLike, q: Index
-) -> Integral:
-    """Evaluate an expression on its reference cell at points[q], leaving q free.
+) -> Integral: ...
 
-    Points can be a concrete array or a real UFLx operand of shape (n, tdim).
-    Free indices and the expression's value shape are preserved.
+
+@overload
+def evaluate_at_points(
+    expression: AbstractExpression,
+    points: AbstractExpression | ArrayLike,
+    q: Index,
+    *,
+    domain: FieldDomain,
+) -> AbstractExpression: ...
+
+
+def evaluate_at_points(
+    expression: AbstractExpression,
+    points: AbstractExpression | ArrayLike,
+    q: Index,
+    *,
+    domain: FieldDomain | None = None,
+) -> AbstractExpression:
+    """Sample a reference field at points[q], leaving q free.
+
+    Supply domain to sample one reference-cell factor of a product field.
+    The result then lives on the remaining factors.
     """
-    mapping = _point_map(expression.domain, points, q)
+    cell = expression.domain if domain is None else domain
+    mapping = _point_map(cell, points, q)
+    if isinstance(expression.domain, tuple):
+        return FactorSample(expression, mapping)
     return Integral(pull_back(expression, mapping), euclidean_space((0,)))
 
 
@@ -90,14 +164,15 @@ def apply_quadrature(
     if not isinstance(integral, Integral):
         raise TypeError("expected a single Integral")
     q = derived_index("uflx_basix.quadrature", integral)
-    mapping = _point_map(integral.integration_domain, points, q)
-    samples = Integral(pull_back(integral.expression, mapping), euclidean_space((0,)))
+    samples = evaluate_at_points(integral.expression, points, q, domain=integral.integration_domain)
     return weighted_sum(samples, weights, q)
 
 
 def keeps_quadrature_point(node: AbstractExpression) -> bool:
     return (
         node.is_pointwise
+        or isinstance(node, FactorSample)
+        or (isinstance(node, Integral) and node.domain is not None)
         or isinstance(node, (nodes.Form, nodes.Gradient, nodes.Divergence, nodes.Curl))
         or (
             isinstance(node, nodes.PullBack)

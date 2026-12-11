@@ -11,12 +11,17 @@ from typing import TYPE_CHECKING
 
 from ..algorithms.rewriting import complete_indices, rewrite
 from ..algorithms.traversal import resolve_requests
-from ..nodes import Apply, Coordinate, DomainMap, Gradient, PullBack, Zero
+from ..nodes import Apply, Coordinate, DomainMap, Gradient, Integral, PullBack, Zero
 from ..nodes.domains import SpatialDomain, coordinate_dimension, dimension
 from ..nodes.static import free_indices
 from ..rules.coordinates import chain_partial, coordinate_partial, piola_law
 from ..rules.differentiation import commute_derivative, derivative_of_node
-from ..rules.gradients import gradient_component, gradient_from_partials, gradient_remains
+from ..rules.gradients import (
+    gradient_component,
+    gradient_from_partials,
+    gradient_remains,
+    integral_partial,
+)
 from ..rules.structural import expand_application
 from ..typing.nodes import SupportsGradientExpansion
 
@@ -47,6 +52,8 @@ def _spatial_partial(
             )
         case Coordinate() if dimension(P) == coordinate_dimension(P):
             result = coordinate_partial(f, P, j)
+        case Integral():
+            result = integral_partial(f, j)
         case PullBack(g, DomainMap() as phi):
             result = chain_partial(f, g, phi, P, j, partial)
         case _ if gradient_remains(f, P):

@@ -51,20 +51,48 @@ def flat_point(value, domain):
     return point
 
 
+def _product_site(domain, sites, site):
+    coords = [local.points[factor] for factor, local in zip(domain, sites, strict=True)]
+    return site.at({domain: jnp.concatenate(coords)}, factors={domain: sites})
+
+
+def integrand_site(integral, outer, inner):
+    """Insert the integrated factor at its original place in the product."""
+    if integral.domain is None:
+        return inner
+
+    def leaves(domain, site):
+        if isinstance(domain, tuple):
+            for factor, local in zip(domain, site.factors[domain], strict=True):
+                yield from leaves(factor, local)
+        else:
+            yield site
+
+    remaining = leaves(integral.domain, outer)
+
+    def restore(domain):
+        if domain == integral.integration_domain:
+            return inner
+        if isinstance(domain, tuple):
+            return _product_site(domain, tuple(map(restore, domain)), outer)
+        return next(remaining)
+
+    return restore(integral.expression.domain)
+
+
 def sample_product(cells, point, site, read, *, measure=False):
     """Keep distinct factor sites and multiply their induced volume densities."""
     if isinstance(cells, tuple):
         domain = parents(cells)
-        sites, weights, coords = [], [], []
+        sites, weights = [], []
         start = 0
-        for cell, factor in zip(cells, domain, strict=True):
+        for cell in cells:
             stop = start + coordinate_dimension(sources(cell))
             local, weight = sample_product(cell, point[start:stop], site, read, measure=measure)
             sites.append(local)
-            coords.append(local.points[factor])
             weights.append(weight)
             start = stop
-        return site.at({domain: jnp.concatenate(coords)}, factors={domain: sites}), prod(weights)
+        return _product_site(domain, sites, site), prod(weights)
 
     if not isinstance(cells, CellMap):
         return site.at({cells: point}), 1

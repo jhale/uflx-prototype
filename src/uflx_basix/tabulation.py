@@ -11,8 +11,13 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from uflx import nodes
-from uflx.algorithms import expression_operands, is_statically_empty_sum
-from uflx_extensions.quadrature import keeps_quadrature_point, sampled_points, sampled_quadrature
+from uflx.algorithms import argument_leaves, expression_operands, is_statically_empty_sum
+from uflx_extensions.quadrature import (
+    FactorSample,
+    keeps_quadrature_point,
+    sampled_points,
+    sampled_quadrature,
+)
 
 if TYPE_CHECKING:
     from basix.finite_element import FiniteElement
@@ -47,6 +52,7 @@ def basis_table_requests(expression):
     Each request identifies the source of the points, a native Basix element
     and the highest reference derivative needed there.
     """
+    from ._layout import factor_leaves
     from .basis import BasixBasis
     from .spaces import as_basix_space
 
@@ -76,12 +82,19 @@ def basis_table_requests(expression):
             continue
 
         match node:
-            case nodes.PullBack(expr, mapping) if (source := sampled_points(mapping)) is not None:
+            case FactorSample(expr, mapping) | nodes.PullBack(expr, mapping) if (
+                source := sampled_points(mapping)
+            ) is not None:
+                if isinstance(node, FactorSample) and context is not None:
+                    pending.append((expr, context))
                 points, _, cell = source
                 pending.extend(((points, None), (expr, _SamplingContext(points, cell))))
                 continue
 
-            case nodes.Integral(_, nodes.AbstractReferenceCell() as cell):
+            case nodes.Integral(expr, nodes.AbstractReferenceCell() as cell):
+                if node.domain is not None and context is not None:
+                    # The integral keeps the outer factor's point while sampling this one.
+                    pending.append((expr, context))
                 context = _SamplingContext(node, cell)
             case nodes.Integral():
                 context = None
@@ -89,11 +102,15 @@ def basis_table_requests(expression):
             case _ if context is None:
                 pass  # Keep looking for nested integrals and sampling maps.
 
-            case nodes.Function() | nodes.ReferenceValue() if node.domain == context.domain:
-                space = as_basix_space(node.space)
-                if space is not None:
-                    key = (context.point_source, space.element_data[context.slot])
-                    orders[key] = max(context.order, orders.get(key, 0))
+            case nodes.Function() | nodes.ReferenceValue():
+                if isinstance(node.space, nodes.TensorProductSpace):
+                    spaces = (f for f in factor_leaves(node.space) if f.domain == context.domain)
+                else:
+                    spaces = (node.space,) if node.domain == context.domain else ()
+                for factor in spaces:
+                    if (space := as_basix_space(factor)) is not None:
+                        key = (context.point_source, space.element_data[context.slot])
+                        orders[key] = max(context.order, orders.get(key, 0))
                 continue
 
             case BasixBasis(space, slot):
@@ -113,7 +130,7 @@ def basis_table_requests(expression):
                 )
 
             case nodes.Gradient() | nodes.Divergence() | nodes.Curl() if (
-                node.domain == context.domain
+                context.domain in argument_leaves(node.domain)
             ):
                 context = replace(context, order=context.order + 1)
 

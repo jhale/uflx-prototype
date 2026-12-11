@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from ..algorithms.rewriting import complete_indices
 from ..algorithms.traversal import preorder, value_rewriter
-from ..nodes import Apply, CellMap, DomainMap, Form, PullBack, SideMap
+from ..nodes import Apply, CellMap, DomainMap, Form, Integral, PullBack, SideMap
 from ..nodes.static import field_terminal
 from ..rules.pullbacks import composed, pointwise, pullback_remains
 from ..rules.structural import expand_application
@@ -52,7 +52,7 @@ def expand_pull_backs(f: AbstractExpression) -> AbstractExpression:
                 local := operand.expand_pullback_with_operands(m, lambda child: pb(child, m))
             ) is not None:
                 return local
-            case _ if field_terminal(operand):
+            case _ if isinstance(operand, Integral) or field_terminal(operand):
                 return node
             case _ if operand.is_pointwise:
                 # PB06. Only these operations preserve pointwise values under pull-back.
