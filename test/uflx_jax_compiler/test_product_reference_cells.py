@@ -8,6 +8,7 @@ import basix
 import numpy as np
 import pytest
 
+from uflx.arithmetic import num
 from uflx.calculus import coordinate, curl, divergence, integral
 from uflx.forms import form, function, tensor_product
 from uflx.geometry import (
@@ -20,7 +21,7 @@ from uflx.geometry import (
 )
 from uflx.passes import lower
 from uflx.tensors import tensor
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import BasixCell, cell, create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
@@ -38,6 +39,8 @@ def test_product_coordinates_at_native_vertices(kind, factors):
     K = cell(kind)
     assert K.factors == tuple(cell(t) for t in factors)
     assert cell(K.factors) is K
+    with pytest.raises(ValueError, match="ordered factors"):
+        BasixCell(kind.value, ())
     chart = domain_map(K, coordinate(K), K.factors)
     # Each position has its own coordinate even when factors compare equal.
     spaces = tuple(
@@ -92,9 +95,13 @@ def test_piola_on_factorised_quad(hdiv):
         read = trace(lower(pull_back(field, mesh[0])), x, ux, uy, quad)
         return read(vertices, coeffs[:2], coeffs[2:], point)
 
-    np.testing.assert_allclose(sample(u), basis(point) @ coeffs)
-    derivative = divergence(u, mesh) if hdiv else curl(u, mesh)
-    np.testing.assert_allclose(sample(derivative), (3.0 if hdiv else 1.0) / det)
+    xi = coordinate(quad)
+    r, s = (xi[0], xi[1]) if hdiv else (xi[1], xi[0])
+    native = push_forward(tensor((num(1) + r, num(3) + num(2) * s)), mesh, law)
+    for field in (u, native):
+        np.testing.assert_allclose(sample(field), basis(point) @ coeffs)
+        derivative = divergence(field, mesh) if hdiv else curl(field, mesh)
+        np.testing.assert_allclose(sample(derivative), (3.0 if hdiv else 1.0) / det)
     points, weights = basix.make_quadrature(quad.cell_type, 2)
     a = apply_quadrature(lower(integral(v @ u, mesh)), points, weights)
     mass = trace(form(a, ((vx, vy), (ux, uy))), x)(vertices)
@@ -102,5 +109,24 @@ def test_piola_on_factorised_quad(hdiv):
     np.testing.assert_allclose(mass, expected, atol=1e-12)
 
     swapped = function(tensor_product(function_space(Iy, C), function_space(Ix, D)), "swapped")
-    with pytest.raises(ValueError, match="source differs"):
+    with pytest.raises(ValueError, match="target differs"):
         push_forward(tensor((swapped, swapped)), mesh, law)
+
+
+def test_reference_field_must_fit_every_cell():
+    quad = cell(basix.CellType.quadrilateral)
+    tri = cell(basix.CellType.triangle)
+    plane = euclidean_space((2,))
+    law = transformation_law((), 0)
+    for cells in ((quad, quad), (quad, tri)):
+        T = create_topology(*cells)
+        elements = tuple(basix.create_element(basix.ElementFamily.P, K.cell_type, 1) for K in cells)
+        x = function(tensor_product(function_space(T, *elements), plane), "x")
+        mesh = create_mesh(x, plane)
+        if cells == (quad, quad):
+            field = push_forward(coordinate(quad), mesh, law)
+            for mapping in mesh:
+                assert lower(pull_back(field, mapping)) is coordinate(quad)
+        else:
+            with pytest.raises(ValueError, match="target differs"):
+                push_forward(coordinate(quad), mesh, law)

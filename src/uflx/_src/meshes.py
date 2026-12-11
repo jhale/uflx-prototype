@@ -42,7 +42,7 @@ def transformation_law(variances: tuple[Variance, ...], weight: int) -> Transfor
 
 
 def push_forward(expression: AbstractExpression, mesh: Mesh, law: TransformationLaw) -> PushForward:
-    """Transport expression values from the mesh topology using the supplied law."""
+    """Transport a reference field to the physical mesh using the supplied law."""
     if not isinstance(expression, AbstractExpression):
         raise TypeError("push_forward requires an expression")
     return PushForward(expression, mesh, law)

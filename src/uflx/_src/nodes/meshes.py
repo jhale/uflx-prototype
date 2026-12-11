@@ -326,8 +326,11 @@ class PushForward(AbstractExpression):
         from .maps import DomainMap, PullBack
 
         cell = self.mesh.topology[slot]
-        if isinstance(self.expression.domain, tuple):
-            K = cell.source
+        K = cell.source
+        source = self.expression.domain
+        if source is K:
+            return self.expression
+        if K.factors and source == K.factors:
             return PullBack(self.expression, DomainMap(K, Coordinate(K), K.factors))
         return PullBack(self.expression, cell)
 
@@ -370,11 +373,10 @@ class PushForward(AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        source = self.expression.domain
-        if source not in (None, self.mesh.topology) and not (
-            isinstance(source, tuple) and all(cell.source.factors == source for cell in self.mesh)
-        ):
-            raise ValueError("push-forward source differs from the topology or its cell factors")
+        topology = self.mesh.topology
+        if self.expression.domain not in (None, topology):
+            for slot in range(len(topology.cell_types)):
+                self.on_reference_cell(slot)
         _ = self.value_shape
 
 

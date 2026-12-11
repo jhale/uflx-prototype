@@ -40,6 +40,10 @@ class BasixCell(AbstractReferenceCell):
                 raise TypeError("expected Basix reference cells as product factors")
             if tuple(f.cell_type for f in self._description) not in _PRODUCT_TYPES:
                 raise ValueError("unsupported ordered Basix cell factors")
+        elif type(self._description) is not int:
+            raise TypeError("expected a Basix cell type value or a tuple of cell factors")
+        elif basix.CellType(self._description) in _PRODUCT_FACTORS:
+            raise ValueError("a product Basix cell is constructed from its ordered factors")
 
     @property
     def cell_type(self) -> basix.CellType:
@@ -51,7 +55,7 @@ class BasixCell(AbstractReferenceCell):
     def factors(self) -> tuple["BasixCell", ...]:
         if isinstance(self._description, tuple):
             return self._description
-        return tuple(cell(t) for t in _PRODUCT_FACTORS.get(self.cell_type, ()))
+        return ()
 
     @property
     def dimension(self):
