@@ -9,11 +9,12 @@ import pytest
 
 from uflx._src.nodes import ConjugateSpace
 from uflx.arithmetic import conjugate, num
-from uflx.calculus import directional_derivative
-from uflx.forms import apply, dual_space, form, function
+from uflx.calculus import coordinate, directional_derivative, integral
+from uflx.forms import apply, dual_space, form, function, symmetric
+from uflx.geometry import euclidean_space
 from uflx.nodes import EuclideanSpace
 from uflx.passes import apply_derivatives
-from uflx.tensors import index, tensor
+from uflx.tensors import determinant, identity, index, tensor
 
 from .spaces import space
 
@@ -77,6 +78,33 @@ def test_point_support_and_no_support():
         directional_derivative(u, u, other, w)
     for point in (num(2), function(V, "a")):
         assert form(directional_derivative(u, u, point, w), (w,)).argument_spaces == (V,)
+
+
+def test_pointwise_parameter_domains_and_nested_derivatives():
+    line = euclidean_space((1,))
+    t = coordinate(line)[0]
+    F = function(symmetric(euclidean_space((2, 2))), "F")
+    I = identity(2)
+    W = determinant(F)
+    for point, direction in ((t * I, I), (I, t * I), (t * I, t * I)):
+        d = directional_derivative(W, F, point, direction)
+        assert d.domain is line
+        assert apply_derivatives(d).domain is line
+
+    q = function(euclidean_space(), "q")
+    first = directional_derivative(q * q * q, q, num(1))
+    second = directional_derivative(first, q, t, num(1))
+    assert second.domain is apply_derivatives(second).domain is line
+    with pytest.raises(ValueError, match="domains differ"):
+        directional_derivative(W, F, t * I, coordinate(euclidean_space((2,)))[0] * I)
+    with pytest.raises(ValueError, match="pointwise"):
+        directional_derivative(integral(q * q, line), q, t, num(1))
+    r = function(q.space, "r")
+    nonlocal_law = directional_derivative(integral(r * r, line), r, q, num(1))
+    with pytest.raises(ValueError, match="pointwise"):
+        directional_derivative(nonlocal_law, q, t, num(1))
+    with pytest.raises(ValueError, match="domain"):
+        apply(form(q, (q,)), (t,))
 
 
 def test_map_valued_variable_is_bindable(variables):

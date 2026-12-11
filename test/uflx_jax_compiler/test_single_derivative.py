@@ -5,23 +5,48 @@
 # SPDX-License-Identifier:    MIT
 """Contracts for form construction around one directional derivative primitive."""
 
+import basix
 import numpy as np
 import pytest
 
 from uflx._src.algorithms.substitution import substitute
 from uflx.arithmetic import conjugate, num
-from uflx.calculus import directional_derivative
+from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import apply, form, function, partial
+from uflx.geometry import euclidean_space, pull_back
 from uflx.nodes import ScalarType
 from uflx.passes import apply_derivatives, expand_applications
+from uflx.passes import lower as lower_form
+from uflx.tensors import determinant, identity, tensor
 from uflx_extensions.complex_differentiation import complex_derivative_parts
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space
+from ..uflx_basix.meshes import single_cell_mesh
 
 
 def lower(e):
     return apply_derivatives(expand_applications(e))
+
+
+def test_material_derivative_at_a_deformation_gradient_on_a_mesh():
+    mesh = single_cell_mesh(basix.CellType.triangle)
+    X = coordinate(mesh)
+    x, y = X[0], X[1]
+    u = tensor((x * x, x * y))
+    F = function(euclidean_space((2, 2)), "F")
+    A = identity(2) + gradient(u, mesh)
+    H = tensor((tensor((y, num(2))), tensor((num(3), x))))
+
+    dW = directional_derivative(determinant(F), F, A, H)
+    assert dW.domain is apply_derivatives(dW).domain is mesh
+    cell = mesh[0]
+    evaluate = trace(lower_form(pull_back(dW, cell)), cell.reference_cell, mesh.coordinate_function)
+    vertices = np.array([[0, 0], [1, 0], [0, 1]], dtype=float)
+    for x0, y0 in ((0.2, 0.3), (0.4, 0.1)):
+        # A = [[1 + 2x, 0], [y, 1 + x]]. Contract its cofactor with H.
+        expected = (1 + x0) * y0 - 2 * y0 + (1 + 2 * x0) * x0
+        assert evaluate([x0, y0], vertices) == pytest.approx(expected)
 
 
 @pytest.mark.parametrize("body", [conjugate, lambda u: u * conjugate(u)])

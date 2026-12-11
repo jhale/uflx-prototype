@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Literal, final
 from typing_extensions import override
 
 from ..typing import Argument, NumericalScalarType
-from .arguments import argument_leaves, map_argument
+from .arguments import argument_leaves, argument_pairs, map_argument
 from .caching import cached
 from .domains import AbstractDomain, SpatialDomain, coordinate_dimension
 from .expressions import AbstractExpression, BindingExpression
@@ -80,13 +80,28 @@ class DirectionalDerivative(BindingExpression["Function"]):
 
     @property
     @cached
+    def _field_parameters(self) -> frozenset[Function]:
+        """Domain-independent variables evaluated or varied at spatial fields."""
+        return frozenset(
+            variable
+            for values in (self.point, self.direction)
+            for variable, value in argument_pairs(self.variable, values)
+            if variable.domain is None and value.domain is not None
+        )
+
+    @property
+    @cached
     def domain(self) -> FieldDomain | None:
+        from .structure import common_operand_domain
+
+        if len(self._field_parameters) > 0:
+            return common_operand_domain(self)
         return self.expression.domain
 
     @override
     def _validate(self) -> None:
         from ..algorithms.occurrence import occurs
-        from .validation import admissible
+        from .validation import admissible, require_pointwise_dependence
 
         xs = argument_leaves(self.variable)
         if len(set(xs)) != len(xs):
@@ -94,8 +109,11 @@ class DirectionalDerivative(BindingExpression["Function"]):
         if any(occurs(x, variable.space) for x in xs for variable in xs):
             raise ValueError("derivative variable spaces must be independent of the variables")
         spaces = map_argument(lambda x: x.space, self.variable)
-        admissible(spaces, self.point)
-        admissible(spaces, self.direction)
+        admissible(spaces, self.point, pointwise_parameters=True)
+        admissible(spaces, self.direction, pointwise_parameters=True)
+        _ = self.domain
+        if len(self._field_parameters) > 0:
+            require_pointwise_dependence(self.expression, self._field_parameters)
 
 
 @final

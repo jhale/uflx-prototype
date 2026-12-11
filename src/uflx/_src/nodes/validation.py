@@ -16,6 +16,7 @@ from .scalar_types import dtype_kind
 if TYPE_CHECKING:
     from ..typing.nodes import IndexEntry
     from .expressions import AbstractExpression
+    from .forms import Function
     from .indices import AbstractExtent, Index
     from .spaces import AbstractFunctionSpace
 
@@ -100,8 +101,10 @@ def product_scalar_type(space: Argument[AbstractFunctionSpace]) -> NumericalScal
 def admissible(
     V: Argument[AbstractFunctionSpace],
     value: Argument[AbstractExpression],
+    *,
+    pointwise_parameters: bool = False,
 ) -> None:
-    from . import ScalarType
+    from . import EuclideanSpace, ScalarType, SymmetricSpace
 
     for space, member in argument_pairs(V, value):
         if member.value_shape != space.value_shape:
@@ -110,5 +113,25 @@ def admissible(
             raise ValueError("argument spaces do not match")
         if member.scalar_type not in (ScalarType.real, space.scalar_type):
             raise ValueError("argument scalar type does not match")
-        if member.domain not in (None, space.domain):
+        if member.domain not in (None, space.domain) and not (
+            pointwise_parameters and isinstance(space, EuclideanSpace | SymmetricSpace)
+        ):
             raise ValueError("argument domain does not match")
+
+
+def require_pointwise_dependence(body: AbstractExpression, parameters: frozenset[Function]) -> None:
+    """A field may replace a parameter only where the law uses its point value."""
+    from ..algorithms.occurrence import occurs
+    from ..algorithms.traversal import walk
+    from ..passes.derivatives import apply_derivatives
+    from .calculus import DirectionalDerivative
+    from .structure import value_operands
+
+    for node in walk((body,), lambda n: value_operands(n) if n.is_pointwise else ()):
+        if node.is_pointwise or node in parameters or not any(occurs(p, node) for p in parameters):
+            continue
+        if isinstance(node, DirectionalDerivative):
+            # D13 resolves the inner binder before its dependence is tested.
+            require_pointwise_dependence(apply_derivatives(node), parameters)
+        else:
+            raise ValueError("field-valued parameters require a pointwise material law")
