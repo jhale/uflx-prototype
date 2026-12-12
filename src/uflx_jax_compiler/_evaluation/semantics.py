@@ -341,7 +341,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 bindings = {k: v for k, v in bindings.items() if k not in node.indices}
                 memo = {}
 
-            return (yield from tensors.bind_indices(node, bindings, read, arguments))
+            return (yield from tensors.bind_indices(node, bindings, read))
 
         case ReferenceValue(Function() as f, V) if f.mapped_space == V:
             data = lookup(bindings, f, f"coefficients:{f.label}")

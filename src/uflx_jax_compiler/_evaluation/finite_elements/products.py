@@ -12,10 +12,7 @@ import jax.numpy as jnp
 
 from uflx.forms import function
 from uflx.nodes import (
-    Form,
-    Function,
     Gradient,
-    Product,
     PullBack,
     TensorProductSpace,
     ValueSpace,
@@ -28,7 +25,6 @@ from uflx_basix._layout import (
     factor_leaves,
     unpack_components,
 )
-from uflx_extensions.quadrature import sampled_quadrature
 
 from . import as_basix_space
 
@@ -105,76 +101,3 @@ def coefficient_value(space, data, site, bindings, *, gradient=False):
             tables[i] = _basis_rows(factor, at, bindings, gradient=True)
             derivatives.append(jnp.moveaxis(contract(tables), value_rank, -1))
     return jnp.concatenate(derivatives, axis=-1)
-
-
-def _is_slot_product(expr, slots):
-    remaining = set(slots)
-    pending = [expr]
-    while pending:
-        term = pending.pop()
-        if isinstance(term, Product):
-            pending.extend((term.first, term.second))
-        elif term in remaining:
-            remaining.remove(term)
-        else:
-            return False
-    return not remaining
-
-
-def reference_contraction(form, inputs):
-    """Trace iterated reference quadrature of scalar tensor-product form slots."""
-    if not isinstance(form, Form) or not form.arguments:
-        return None
-    expr = form.expression
-    rules = {}
-    while (sample := sampled_quadrature(expr, inputs)) is not None:
-        expr, cell, points, weights = sample
-        if cell in rules:
-            return None
-        rules[cell] = points, weights
-    if len(rules) < 2 or not _is_slot_product(expr, form.arguments):
-        return None
-
-    # Quadrature labels follow integral order. DOF labels follow slot and space order.
-    columns = {cell: [] for cell in rules}
-    output_shape = []
-    next_axis = len(rules)
-    for arg in form.arguments:
-        if not isinstance(arg, Function) or not isinstance(arg.space, TensorProductSpace):
-            return None
-        spaces = tuple(factor_leaves(arg.space))
-        if len(spaces) != len(rules) or {s.domain for s in spaces} != rules.keys():
-            return None
-        for space in spaces:
-            if (
-                as_basix_space(space) is not space
-                or space.value_shape
-                or space.scalar_type != "real"
-            ):
-                return None
-            columns[space.domain].append((space.element_data[0], next_axis))
-            next_axis += 1
-        output_shape.append(prod(s.num_dofs for s in spaces))
-    dof_axes = tuple(range(len(rules), next_axis))
-
-    def contract(bindings, read):
-        from .tables import quadrature_tables
-        from .tabulation import tabulate_rows
-
-        operands = []
-        for q, (cell, (points, weights)) in enumerate(rules.items()):
-            w = jnp.asarray(read(weights))
-            operands.extend((w, (q,)))
-            rows = quadrature_tables(points, cell, bindings, len(w))
-            for element, dof in columns[cell]:
-                if element not in rows:
-                    rows[element] = jax.vmap(lambda x: tabulate_rows(element, x, 0))(read(points))
-                basis = rows[element][:, 0, :, 0].astype(float)
-                operands.extend((basis, (q, dof)))
-        tensor = jnp.einsum(*operands, dof_axes)
-        # Materialize the row-major DOFs for the C array ABI. EmitC cannot
-        # return the memref.collapse_shape view produced by a bare reshape.
-        dofs = jnp.arange(tensor.size, dtype=jnp.int32).reshape(output_shape)
-        return jnp.take(tensor, dofs, mode="clip")
-
-    return contract

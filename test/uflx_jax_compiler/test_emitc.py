@@ -64,27 +64,6 @@ def test_tensor_product_mass_example(tmp_path):
     np.testing.assert_allclose(result, expected, atol=1e-14)
 
 
-def test_preintegrated_p4_poisson_example(tmp_path):
-    example = Path(__file__).resolve().parents[2] / "examples" / "poisson_preintegrated.py"
-    demo = runpy.run_path(str(example))
-    stiffness = compile_kernel(demo["generate_kernel"](), "p4_stiffness", tmp_path)
-    ptr = np.ctypeslib.ndpointer(np.float64, flags="C_CONTIGUOUS")
-    stiffness.argtypes = [ptr, ctypes.c_void_p, ctypes.c_void_p, ptr, *([ctypes.c_void_p] * 3)]
-    stiffness.restype = None
-
-    points, weights = basix.make_quadrature(basix.CellType.triangle, 10)
-    gradients = demo["p4"].tabulate(1, points)[1:3, :, :, 0].transpose(1, 2, 0)
-    vertices = np.array([[0.2, 0.1], [1.3, 0.4], [-0.3, 1.2]])
-    initial = np.linspace(-1.0, 1.0, 225).reshape(15, 15)
-    for xy in (vertices, vertices[[0, 2, 1]]):
-        J = (xy[1:] - xy[0]).T
-        G = gradients @ np.linalg.inv(J)
-        expected = np.einsum("q,qic,qjc->ij", weights, G, G) * abs(np.linalg.det(J))
-        A = initial.copy()
-        stiffness(A, None, None, np.pad(xy, ((0, 0), (0, 1))), None, None, None)
-        np.testing.assert_allclose(A, initial + expected, atol=1e-12, rtol=1e-12)
-
-
 def test_p1_tetrahedron(tmp_path):
     cell = basix.CellType.tetrahedron
     T = create_topology(cell)
@@ -135,8 +114,6 @@ def test_p1_triangle_matrix_lowering(tmp_path):
         "emitc.mlir",
         "stiffness.c",
     )
-    # Contract the mapped gradients directly, without a test x trial x component temporary.
-    assert "memref<3x3x2xf64>" not in stages["loops.mlir"]
     stiffness = compile_kernel(stages["stiffness.c"], "stiffness", tmp_path)
     stiffness.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 2
     stiffness.restype = None

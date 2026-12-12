@@ -27,7 +27,6 @@ from uflx_extensions.runtime_arrays import RuntimeArray
 from . import product_domains
 from .context import Sample
 from .finite_elements.fields import local_basis
-from .finite_elements.products import reference_contraction
 from .finite_elements.tables import BasisTable, fixed_basis_tables
 from .semantics import evaluate
 from .tensors import require_backend_dtype
@@ -103,7 +102,6 @@ def trace(expression: AbstractExpression, *inputs):
     ]
 
     constants = fixed_basis_tables(expression, inputs)
-    contract = reference_contraction(expression, inputs)
 
     def action(*values):
         environment = constants.copy()
@@ -149,14 +147,11 @@ def trace(expression: AbstractExpression, *inputs):
 
         for location, point in product_points.items():
             sample, _ = product_domains.sample_product(location, point, sample, read)
-        if contract is not None:
-            return contract(environment, lambda node: read(node, at=sample))
         return jnp.asarray(evaluate(expression, environment, sample, values[len(inputs) :]))
 
-    slots = expression.argument_spaces if contract is None else ()
-    arity = len(inputs) + len(slots)
+    arity = len(inputs) + len(expression.argument_spaces)
     # Wrap the last slot first so the first declared basis is the outermost axis.
-    for i, space in reversed(tuple(enumerate(slots))):
+    for i, space in reversed(tuple(enumerate(expression.argument_spaces))):
         basis = local_basis(space)
         if basis is not None:
             action = _tabulate_slot(action, len(inputs) + i, *basis)
