@@ -175,7 +175,6 @@ def _quadrature_operands(node, bindings):
                     source = sampled_points(mapping)
                     if (
                         source is not None
-                        and sample.domain is None
                         and mapping.source == domain
                         and source[1] == q
                         and weights.domain is None
@@ -214,6 +213,8 @@ def weighted_quadrature_sample(node: AbstractExpression, bindings: Container[obj
     if operands is None:
         return None
     sample, components, _, _, _ = operands
+    if sample.domain is not None:
+        return None
     product = node.expression
     pullback = sample.expression
     expr = pullback.expression

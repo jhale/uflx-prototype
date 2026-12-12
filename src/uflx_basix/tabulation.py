@@ -75,6 +75,8 @@ def basis_table_requests(expression):
         sampled = sampled_quadrature(node)
         if sampled is not None:
             expr, cell, points, weights = sampled
+            if node.domain is not None and context is not None:
+                pending.append((expr, context))
             pending.extend(
                 ((weights, None), (points, None), (expr, _SamplingContext(points, cell)))
             )

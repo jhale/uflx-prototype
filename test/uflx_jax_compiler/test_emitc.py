@@ -1,8 +1,10 @@
 """Compile and run generated C kernels."""
 
 import ctypes
+import runpy
 import shutil
 import subprocess
+from pathlib import Path
 
 import basix
 import jax
@@ -43,6 +45,23 @@ def compile_kernel(source, name, tmp_path):
         check=True,
     )
     return getattr(ctypes.CDLL(str(library)), name)
+
+
+def test_tensor_product_mass_example(tmp_path):
+    example = Path(__file__).resolve().parents[2] / "examples" / "sum_factorisation.py"
+    demo = runpy.run_path(str(example))
+    exported = jax.export.export(jax.jit(demo["assemble"]))()
+    kernel = compile_kernel(generate_c(exported, "mass"), "mass", tmp_path)
+    kernel.argtypes = [np.ctypeslib.ndpointer(np.float64)]
+    kernel.restype = None
+
+    points, weights = demo["rule"]
+    basis = demo["p4"].tabulate(0, points)[0, :, :, 0]
+    interval_mass = basis.T @ (weights[:, None] * basis)
+    expected = np.kron(interval_mass, interval_mass)
+    result = np.empty_like(expected)
+    kernel(result)
+    np.testing.assert_allclose(result, expected, atol=1e-14)
 
 
 def test_p1_tetrahedron(tmp_path):
@@ -95,6 +114,8 @@ def test_p1_triangle_matrix_lowering(tmp_path):
         "emitc.mlir",
         "stiffness.c",
     )
+    # Contract the mapped gradients directly, without a test x trial x component temporary.
+    assert "memref<3x3x2xf64>" not in stages["loops.mlir"]
     stiffness = compile_kernel(stages["stiffness.c"], "stiffness", tmp_path)
     stiffness.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 2
     stiffness.restype = None

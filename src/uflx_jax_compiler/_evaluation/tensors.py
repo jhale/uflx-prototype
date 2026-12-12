@@ -19,6 +19,7 @@ from uflx.nodes import (
     ComponentTensor,
     Division,
     Index,
+    IndexSum,
     Integer,
     Product,
     Sum,
@@ -128,7 +129,7 @@ def indexed(node, array, bindings, read):
     return jnp.asarray(array)[key]
 
 
-def bind_indices(node, bindings, read):
+def bind_indices(node, bindings, read, arguments):
     """A tensor binder reorders axes or sums them out of its scalar body."""
     body = node.expression
     bound = node.indices
@@ -146,6 +147,20 @@ def bind_indices(node, bindings, read):
         if data.shape[axis] == 1:
             return jnp.squeeze(data, axis=axis)
         return jnp.sum(data, axis=axis, dtype=data.dtype)
+
+    if isinstance(node, IndexSum) and isinstance(body, Product) and body not in bindings:
+        left, right = body.first, body.second
+        lhs, rhs = axes(left, bindings), axes(right, bindings)
+        if body.scalar_type == "real" and all(i in lhs and i in rhs for i in bound):
+            # Contract the original operands before form batching introduces the basis axes.
+            split = len(left.argument_spaces)
+            a = yield read(left, arguments[:split])
+            b = yield read(right, arguments[split:])
+
+            def labels(indices):
+                return tuple(order.index(i) for i in indices)
+
+            return jnp.einsum(a, labels(lhs), b, labels(rhs), labels(output))
 
     data = jnp.asarray((yield read(body)))
     if isinstance(node, ComponentTensor):

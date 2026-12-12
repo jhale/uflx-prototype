@@ -5,6 +5,8 @@
 # SPDX-License-Identifier:    MIT
 
 import basix
+import jax
+import jax.numpy as jnp
 import numpy as np
 import pytest
 
@@ -72,6 +74,48 @@ def test_labelled_intervals_in_a_tensor_product_mass_form(x_first):
     sampled = apply_quadrature(g, *rules[first])
     fixed = apply_quadrature(integral(sampled, second), *rules[second])
     np.testing.assert_allclose(trace(form(fixed, (v, u)))(), expected, atol=1e-14)
+
+
+def test_factor_quadrature_traces_one_einsum(monkeypatch):
+    interval = basix.CellType.interval
+    x, y = (cell(interval, label=name) for name in ("x", "y"))
+    p1, p2 = (basix.create_element(basix.ElementFamily.P, interval, n) for n in (1, 2))
+    V = tensor_product(function_space(x, p1), function_space(y, p2))
+    U = tensor_product(function_space(x, p2), function_space(y, p2))
+    v, u = function(V, "v"), function(U, "u")
+
+    px, wx = basix.make_quadrature(interval, degree=4)
+    py, wy = basix.make_quadrature(interval, degree=6)
+    weight = runtime_array("wx", wx.shape, dtype=wx.dtype)
+    inner = apply_quadrature(integral(u * v, x), px, weight)
+    mass = form(apply_quadrature(integral(inner, y), py, wy), (v, u))
+    (table,) = [t for t in basis_table_requests(mass) if t.element == p1]
+    kernel = trace(mass, weight, table)
+
+    calls = []
+    einsum = jnp.einsum
+
+    def record(*args, **kwargs):
+        calls.append([a.shape for a in args[:-1:2]])
+        return einsum(*args, **kwargs)
+
+    monkeypatch.setattr(jnp, "einsum", record)
+    bx = p1.tabulate(0, px) + 0.125
+    ux = p2.tabulate(0, px)[0, :, :, 0]
+    by = p2.tabulate(0, py)[0, :, :, 0]
+    expected = np.kron(bx[0, :, :, 0].T @ (wx[:, None] * ux), by.T @ (wy[:, None] * by))
+    np.testing.assert_allclose(jax.jit(kernel)(wx, bx), expected, atol=1e-14)
+    (operands,) = calls
+    assert sorted(operands) == sorted(
+        [
+            wx.shape,
+            (len(wx), p1.dim),
+            (len(wx), p2.dim),
+            wy.shape,
+            (len(wy), p2.dim),
+            (len(wy), p2.dim),
+        ]
+    )
 
 
 def test_product_mesh_uses_each_geometry_and_cell_density():
