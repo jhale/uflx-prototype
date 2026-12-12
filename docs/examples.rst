@@ -11,6 +11,7 @@ Each example can be run from the repository root, for example with
    /examples/poisson
    /examples/surface_hcurl
    /examples/poisson_emitc
+   /examples/poisson_preintegrated
    /examples/poisson_bfloat16
    /examples/poisson_dolfinx
    /examples/expression_at_points
