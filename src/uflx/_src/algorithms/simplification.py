@@ -1,5 +1,7 @@
 """Local algebraic simplification of symbolic expressions."""
 
+from collections.abc import Container
+
 from ..nodes import (
     AbstractExpression,
     BroadcastTo,
@@ -7,6 +9,7 @@ from ..nodes import (
     Division,
     Float,
     Gradient,
+    Index,
     Indexed,
     IndexSum,
     Integer,
@@ -22,7 +25,9 @@ def _zero(value: AbstractExpression) -> bool:
     return isinstance(value, Zero) or (isinstance(value, (Integer, Float)) and value.value == 0)
 
 
-def _symmetric_terms(expr, indices, bindings):
+def _symmetric_terms(
+    expr: AbstractExpression, indices: tuple[Index, ...], bindings: Container[object]
+) -> tuple[Sum, float] | None:
     """Recognize X[i,j] + X[j,i], optionally multiplied by one half."""
     scale = 1.0
     if isinstance(expr, Product) and expr not in bindings:
@@ -41,13 +46,15 @@ def _symmetric_terms(expr, indices, bindings):
         and a.expression == b.expression
         and a.indices == b.indices[::-1]
         and a.indices in (indices, indices[::-1])
-        and not set(indices).intersection(dict(a.expression.free_indices))
+        and set(indices).isdisjoint(dict(a.expression.free_indices))
     ):
         return expr, scale
     return None
 
 
-def symmetric_contraction_operands(node, bindings=()):
+def symmetric_contraction_operands(
+    node: IndexSum, bindings: Container[object] = ()
+) -> tuple[float, AbstractExpression, Sum] | None:
     """Use transpose invariance of a full contraction of two symmetric sums."""
     if len(node.indices) != 2 or not isinstance(node.expression, Product):
         return None

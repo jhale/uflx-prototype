@@ -337,7 +337,7 @@ class PushForward(AbstractExpression):
         source = self.expression.domain
         if source is K:
             return self.expression
-        if K.factors and source == K.factors:
+        if K.factors != () and source == K.factors:
             return PullBack(self.expression, DomainMap(K, Coordinate(K), K.factors))
         return PullBack(self.expression, cell)
 
@@ -383,7 +383,7 @@ class PushForward(AbstractExpression):
         topology = self.mesh.topology
         if self.expression.domain not in (None, topology):
             for slot in range(len(topology.cell_types)):
-                self.on_reference_cell(slot)
+                _ = self.on_reference_cell(slot)
         _ = self.value_shape
 
 

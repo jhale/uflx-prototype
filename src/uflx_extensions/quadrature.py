@@ -7,6 +7,7 @@
 """Symbolic sampling and explicit quadrature on reference cells."""
 
 from collections.abc import Container
+from typing import NamedTuple
 
 from numpy.typing import ArrayLike
 
@@ -69,7 +70,9 @@ def evaluate_at_points(
     return Integral(pull_back(expression, mapping), source)
 
 
-def measure_factors(expression: AbstractExpression):
+def measure_factors(
+    expression: AbstractExpression,
+) -> tuple[AbstractExpression, AbstractExpression] | None:
     """Split the scalar change-of-variables factor of a reference integrand."""
     match expression:
         case nodes.Product(
@@ -78,12 +81,13 @@ def measure_factors(expression: AbstractExpression):
                 nodes.Absolute(nodes.Determinant()) | nodes.SquareRoot(nodes.Determinant())
             ) as density,
         ) if (
-            not density.free_indices
-            and not density.argument_spaces
+            density.free_indices == ()
+            and density.argument_spaces == ()
             and density.scalar_type == nodes.ScalarType.real
         ):
             return value, density
-    return None
+        case _:
+            return None
 
 
 def weighted_sum(
@@ -159,9 +163,23 @@ def sampled_points(
             return None
 
 
-def _quadrature_operands(node, bindings):
+class _QuadratureOperands(NamedTuple):
+    product: nodes.Product
+    sample: Integral
+    pullback: nodes.PullBack
+    components: tuple[IndexEntry, ...]
+    points: AbstractExpression
+    cell: AbstractReferenceCell
+    weights: AbstractExpression
+
+
+def _quadrature_operands(
+    node: AbstractExpression, bindings: Container[object]
+) -> _QuadratureOperands | None:
     match node:
-        case nodes.IndexSum(nodes.Product(nodes.Indexed(weights, (w,)), sample), (q,)) if w == q:
+        case nodes.IndexSum(
+            nodes.Product(nodes.Indexed(weights, (w,)), sample) as product, (q,)
+        ) if w == q:
             if is_statically_empty_sum(node):
                 return None
             components: tuple[IndexEntry, ...] = ()
@@ -169,7 +187,7 @@ def _quadrature_operands(node, bindings):
                 sample, components = sample.expression, sample.indices
             match sample:
                 case nodes.Integral(
-                    nodes.PullBack(_, nodes.DomainMap() as mapping),
+                    nodes.PullBack(_, nodes.DomainMap() as mapping) as pullback,
                     nodes.AbstractCoordinateDomain(dimension=0) as domain,
                 ):
                     source = sampled_points(mapping)
@@ -185,7 +203,9 @@ def _quadrature_operands(node, bindings):
                         and (sample, domain) not in bindings
                     ):
                         points, _, cell = source
-                        return sample, components, points, cell, weights
+                        return _QuadratureOperands(
+                            product, sample, pullback, components, points, cell, weights
+                        )
                 case _:
                     return None
         case _:
@@ -202,21 +222,20 @@ def sampled_quadrature(
     operands = _quadrature_operands(node, bindings)
     if operands is None:
         return None
-    sample, components, points, cell, weights = operands
-    expr = sample.expression.expression
-    return indexed(expr, components) if components else expr, cell, points, weights
+    expr = operands.pullback.expression
+    if operands.components != ():
+        expr = indexed(expr, operands.components)
+    return expr, operands.cell, operands.points, operands.weights
 
 
-def weighted_quadrature_sample(node: AbstractExpression, bindings: Container[object]):
+def weighted_quadrature_sample(
+    node: AbstractExpression, bindings: Container[object]
+) -> AbstractExpression | None:
     """Group a recognized quadrature sample at its original reference point."""
     operands = _quadrature_operands(node, bindings)
-    if operands is None:
+    if operands is None or operands.sample.domain is not None:
         return None
-    sample, components, _, _, _ = operands
-    if sample.domain is not None:
-        return None
-    product = node.expression
-    pullback = sample.expression
+    product, pullback = operands.product, operands.pullback
     expr = pullback.expression
     if any(part in bindings for part in (product, product.second, pullback, expr)):
         return product
@@ -226,5 +245,5 @@ def weighted_quadrature_sample(node: AbstractExpression, bindings: Container[obj
     value, density = factors
     # Keep one sampling site so the density and the integrand share the Jacobian.
     weighted = value * (product.first * density)
-    at_point = Integral(nodes.PullBack(weighted, pullback.map), sample.integration_domain)
-    return indexed(at_point, components) if components else at_point
+    at_point = Integral(nodes.PullBack(weighted, pullback.map), operands.sample.integration_domain)
+    return indexed(at_point, operands.components) if operands.components != () else at_point
