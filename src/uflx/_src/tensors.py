@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from itertools import combinations
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING
 
 from .algorithms.names import derived_indices
 from .arithmetic import multiply
@@ -27,11 +27,10 @@ from .nodes import (
 from .nodes.scalar_types import numerical_type
 
 if TYPE_CHECKING:
+    from types import EllipsisType
+
     from .nodes.indices import AbstractExtent, Index
     from .typing.nodes import IndexEntry
-
-
-_Expression = TypeVar("_Expression", bound=AbstractExpression)
 
 
 def broadcast_to(
@@ -61,11 +60,16 @@ def indexed(
 def component_tensor(
     expression: AbstractExpression, indices: tuple[Index, ...]
 ) -> AbstractExpression:
-    return _empty_indices(expression) if indices == () else ComponentTensor(expression, indices)
+    if indices == ():
+        if expression.value_shape != ():
+            raise ValueError("empty indices require a scalar")
+        return expression
+    return ComponentTensor(expression, indices)
 
 
 def index_sum(expression: AbstractExpression, indices: tuple[Index, ...]) -> AbstractExpression:
-    return _empty_indices(expression) if indices == () else IndexSum(expression, indices)
+    """Sum over free indices, preserving the value axes of the summand."""
+    return expression if indices == () else IndexSum(expression, indices)
 
 
 def inverse(matrix: AbstractExpression) -> Inverse:
@@ -109,18 +113,25 @@ def matrix_product(first: AbstractExpression, second: AbstractExpression) -> Abs
 
 def component(
     expression: AbstractExpression,
-    entries: tuple[IndexEntry, ...],
+    entries: tuple[IndexEntry | EllipsisType, ...],
 ) -> AbstractExpression:
+    """Keep the axes covered by a single ellipsis, implicit at the end."""
     if type(entries) is not tuple:
         raise TypeError("entries must be a tuple")
-    if entries == ():
+    explicit = tuple(entry for entry in entries if entry is not Ellipsis)
+    if len(entries) > len(explicit) + 1:
+        raise IndexError("only one ellipsis is allowed")
+    if explicit == ():
         return expression
-    if len(entries) < len(expression.value_shape):
-        K = derived_indices(
-            "uflx.component", (expression, entries), len(expression.value_shape) - len(entries)
-        )
-        return ComponentTensor(indexed(expression, (*entries, *K)), K)
-    return indexed(expression, entries)
+    remaining = len(expression.value_shape) - len(explicit)
+    if remaining <= 0:
+        return indexed(expression, explicit)
+
+    split = entries.index(Ellipsis) if len(entries) != len(explicit) else len(explicit)
+    before, after = explicit[:split], explicit[split:]
+    operands = (expression, before, after) if after != () else (expression, before)
+    axes = derived_indices("uflx.component", operands, remaining)
+    return ComponentTensor(indexed(expression, (*before, *axes, *after)), axes)
 
 
 def determinant(matrix: AbstractExpression) -> Determinant:
@@ -131,9 +142,3 @@ def _sign(p: tuple[int, ...]) -> int:
     pairs = combinations(range(len(p)), 2)
     inversions = sum(p[first] > p[second] for first, second in pairs)
     return -1 if inversions % 2 == 1 else 1
-
-
-def _empty_indices(expression: _Expression) -> _Expression:
-    if expression.value_shape != ():
-        raise ValueError("empty indices require a scalar")
-    return expression

@@ -11,8 +11,9 @@ from uflx._src.algorithms.substitution import substitute
 from uflx._src.passes import derivatives
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx.arithmetic import multiply, num
-from uflx.calculus import directional_derivative
+from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient
 from uflx.forms import apply, form, function
+from uflx.geometry import euclidean_space
 from uflx.passes import lower
 from uflx.tensors import component_tensor, index, index_sum, indexed, tensor
 from uflx_jax_compiler.interpreter import trace
@@ -89,7 +90,7 @@ def test_lowering_keeps_a_free_index_distinct_from_a_rebuilt_sum_index(slot_in_f
 
 def test_a_gradient_of_a_tensor_built_with_index_tuples():
     from uflx._src.passes import gradients
-    from uflx.calculus import coordinate, gradient, integral
+    from uflx.calculus import integral
 
     from ..uflx_basix.integrals import K
 
@@ -101,3 +102,25 @@ def test_a_gradient_of_a_tensor_built_with_index_tuples():
     assert in_core_normal_form(out) and not in_core_normal_form(e)
     rule = K.quadrature(1)
     assert np.isclose(trace(out, out)(rule), T[1, 2, 0] / 6, rtol=1e-6)
+
+
+def test_ellipsis_contraction_matches_explicit_components():
+    t = array(T)
+    j = index("j")
+    motion = index_sum(t[..., j] * array(U)[j], (j,))
+    explicit = component_tensor(index_sum(t[i, k, j] * array(U)[j], (j,)), (i, k))
+    for expression in (motion, lower(motion), explicit):
+        np.testing.assert_allclose(value(expression), T @ U, rtol=1e-5)
+    np.testing.assert_allclose(value(index_sum(t[i, ..., i], (i,))), np.einsum("iji->j", T))
+
+
+def test_ellipsis_in_tensor_divergence_and_three_dimensional_curl():
+    P = euclidean_space((3,))
+    x = coordinate(P)
+    field = tensor((x[1] * x[2], x[0] * x[0], x[1]))
+    stress = tensor((field, x))
+    point = [2.0, 3.0, 5.0]
+    div = index_sum(gradient(stress, P)[..., i, i], (i,))
+    for expression in (div, divergence(stress, P)):
+        np.testing.assert_allclose(trace(lower(expression), P)(point), [0, 3])
+    np.testing.assert_allclose(trace(lower(curl(field, P)), P)(point), [1, 3, -1])

@@ -51,7 +51,7 @@ def _spatial_partial(
                 f.scalar_type,
             )
         case Coordinate() if dimension(P) == coordinate_dimension(P):
-            result = coordinate_partial(f, P, j)
+            result = coordinate_partial(P, j)
         case Integral():
             result = integral_partial(f, j)
         case PullBack(g, DomainMap() as phi):

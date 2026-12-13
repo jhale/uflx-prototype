@@ -21,6 +21,8 @@ from .caching import cached
 from .scalar_types import ScalarType, dtype_kind
 
 if TYPE_CHECKING:
+    from types import EllipsisType
+
     from ..typing.nodes import ArgumentSpaces, BindingEntry, IndexEntry
     from .arithmetic import Absolute, Division, Power, Product, Sum
     from .domains import FieldDomain
@@ -193,7 +195,9 @@ class AbstractExpression(Base, ABC):
 
         return absolute(self)
 
-    def __getitem__(self, entries: IndexEntry | tuple[IndexEntry, ...]) -> AbstractExpression:
+    def __getitem__(
+        self, entries: IndexEntry | EllipsisType | tuple[IndexEntry | EllipsisType, ...]
+    ) -> AbstractExpression:
         from ..tensors import component
 
         return component(self, argument_members(entries))

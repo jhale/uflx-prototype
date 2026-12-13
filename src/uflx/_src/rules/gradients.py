@@ -57,22 +57,16 @@ def gradient_remains(f: AbstractExpression, P: SpatialDomain) -> bool:
 
 def gradient_component(f: AbstractExpression, P: SpatialDomain, j: Index) -> AbstractExpression:
     """ST09. Select a component of a retained gradient; also its partial type."""
-    from ..tensors import component_tensor, indexed
-
-    axes = derived_indices("uflx.apply_gradients", (f, P), len(f.value_shape))
-    return component_tensor(indexed(Gradient(f, P), (*axes, j)), axes)
+    return Gradient(f, P)[..., j]
 
 
 def integral_partial(f: Integral, j: Index) -> AbstractExpression:
     """Differentiate the integrand in the coordinates left free by integration."""
     source = cast("SpatialDomain", f.expression.domain)
-    axes = derived_indices("uflx.integral_gradient", (f, j), len(f.value_shape))
     grad = Gradient(f.expression, source)
 
     bound = factor_coordinate_range(source, f.integration_domain)
-    entries = tuple(grad[(*axes, k)] for k in range(coordinate_dimension(source)) if k not in bound)
+    entries = tuple(grad[..., k] for k in range(coordinate_dimension(source)) if k not in bound)
     if len(entries) == 0:
         return Zero(f.value_shape, (*f.free_indices, (j, 0)), f.argument_spaces, f.scalar_type)
-    from ..tensors import component_tensor
-
-    return Integral(component_tensor(Tensor(entries)[j], axes), f.integration_domain)
+    return Integral(Tensor(entries)[j], f.integration_domain)

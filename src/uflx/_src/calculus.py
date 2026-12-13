@@ -8,9 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, overload
 
-from .algorithms.names import derived_indices
+from .algorithms.names import derived_index, derived_indices
 from .algorithms.substitution import freshen
-from .arithmetic import multiply
 from .forms import apply, form, function
 from .nodes import (
     Coordinate,
@@ -20,13 +19,11 @@ from .nodes import (
     Form,
     Function,
     Gradient,
-    Indexed,
-    IndexSum,
     Integral,
     ScalarType,
 )
 from .nodes.domains import SpatialDomain, coordinate_dimension
-from .tensors import component_tensor, permutation_tensor
+from .tensors import index_sum, permutation_tensor
 from .typing import Argument
 
 if TYPE_CHECKING:
@@ -115,17 +112,11 @@ def integral(expression: AbstractExpression, integration_domain: SpatialDomain) 
 
 def expand_divergence(f: AbstractExpression, P: SpatialDomain) -> AbstractExpression:
     # The value of Divergence(f, P), the last axis of f contracted with the axis of the gradient.
-    *lead, k = derived_indices("uflx.divergence", (f, P), len(f.value_shape))
-    entry = IndexSum(Indexed(Gradient(f, P), (*lead, k, k)), (k,))
-    return component_tensor(entry, tuple(lead))
+    k = derived_index("uflx.divergence", f, P)
+    return index_sum(Gradient(f, P)[..., k, k], (k,))
 
 
 def expand_curl(f: AbstractExpression, P: SpatialDomain) -> AbstractExpression:
-    # The value of Curl(f, P), the sum of epsilon[..., j, k] * grad(f)[k, j] over j and k, with
-    # the permutation tensor of rank n, so a vector for n = 3 and a scalar for n = 2.
-    n = coordinate_dimension(P)
-    *out, j, k = derived_indices("uflx.curl", (f, P), n)
-    orientation = Indexed(permutation_tensor(n), (*out, j, k))
-    gradient_entry = Indexed(Gradient(f, P), (k, j))
-    entry = IndexSum(multiply(orientation, gradient_entry), (j, k))
-    return component_tensor(entry, tuple(out))
+    j, k = derived_indices("uflx.curl", (f, P), 2)
+    epsilon = permutation_tensor(coordinate_dimension(P))
+    return index_sum(epsilon[..., j, k] * Gradient(f, P)[k, j], (j, k))

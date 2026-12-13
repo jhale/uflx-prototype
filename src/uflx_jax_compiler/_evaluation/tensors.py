@@ -129,7 +129,7 @@ def indexed(node, array, bindings, read):
 
 
 def bind_indices(node, bindings, read):
-    """A tensor binder reorders axes or sums them out of its scalar body."""
+    """Bind free indices as value axes or sum them out, preserving existing value axes."""
     body = node.expression
     bound = node.indices
     output = axes(node, bindings)

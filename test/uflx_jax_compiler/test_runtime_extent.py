@@ -81,3 +81,13 @@ def test_runtime_quadrature_passes_through_every_pass_unchanged_in_extent():
         env = {q: n, points: P, weights: w}
         for g in (e, out):
             assert np.isclose(trace(g, *env)(*env.values()), expected)
+
+
+def test_tensor_sum_with_runtime_extent_including_zero():
+    n, j = runtime_extent("n"), index("j")
+    values = runtime_array("values", (2, 3, n), dtype=np.float32)
+    total = index_sum(values[..., j], (j,))
+    evaluate = trace(total, values)
+    for count in (0, 1, 5):
+        data = np.arange(6 * count, dtype=np.float32).reshape(2, 3, count)
+        np.testing.assert_array_equal(evaluate(data), data.sum(axis=-1))

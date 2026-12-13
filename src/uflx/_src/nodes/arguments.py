@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from .forms import Function
     from .indices import Index
 
+_Member = TypeVar("_Member")
 _T = TypeVar("_T", bound="Base | int")
 _U = TypeVar("_U", bound="Base | int")
 _R = TypeVar("_R", bound="Base | int")
@@ -30,7 +31,7 @@ def map_argument(fn: Callable[[_T], _R], argument: Argument[_T]) -> Argument[_R]
     return fn(argument)
 
 
-def argument_members(argument: _T | tuple[_T, ...]) -> tuple[_T, ...]:
+def argument_members(argument: _Member | tuple[_Member, ...]) -> tuple[_Member, ...]:
     """Return the immediate members, wrapping a single value."""
     return argument if isinstance(argument, tuple) else (argument,)
 

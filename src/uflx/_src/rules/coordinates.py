@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, cast
 
-from ..algorithms.names import derived_index, derived_indices
+from ..algorithms.names import derived_index
 from ..arithmetic import divide, multiply
 from ..geometry import density, jacobian
 from ..meshes import is_mesh_cell
@@ -104,10 +104,9 @@ def chained(f: AbstractExpression) -> bool:
     return isinstance(f, PullBack) and isinstance(f.map, DomainMap)
 
 
-def coordinate_partial(f: AbstractExpression, P: SpatialDomain, j: Index) -> AbstractExpression:
+def coordinate_partial(P: SpatialDomain, j: Index) -> AbstractExpression:
     """D17. The coordinate derivative on a full-dimensional domain."""
-    i = derived_index("uflx.apply_gradients", f, P)
-    return component_tensor(indexed(identity(coordinate_dimension(P)), (i, j)), (i,))
+    return identity(coordinate_dimension(P))[..., j]
 
 
 def coordinate_projection(
@@ -152,15 +151,14 @@ def chain_partial(
     partial: Callable[[AbstractExpression, SpatialDomain, Index], AbstractExpression],
 ) -> AbstractExpression:
     """CC01. Transport a component derivative through a domain map."""
-    axes = derived_indices("uflx.apply_gradients", (f, P), len(f.value_shape))
     r = derived_index("uflx.apply_gradients", f, P, "r")
 
     target = pullback_target(g, phi)
     parameters = mapped_coordinates(target, phi)
     dg = partial(g, target, r)
-    outer = indexed(dg if dg.domain is None else PullBack(dg, phi), axes)
+    outer = dg if dg.domain is None else PullBack(dg, phi)
     inner = indexed(partial(parameters, P, j), (r,))
-    return component_tensor(index_sum(outer * inner, (r,)), axes)
+    return index_sum(outer * inner, (r,))
 
 
 def transformed(

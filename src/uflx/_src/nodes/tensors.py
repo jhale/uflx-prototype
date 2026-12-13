@@ -217,6 +217,8 @@ class ComponentTensor(BindingExpression[Index]):
 
     @override
     def _validate(self) -> None:
+        if self.expression.value_shape != ():
+            raise ValueError("component tensor requires a scalar")
         _validate_index_binding(self)
 
 
@@ -238,8 +240,8 @@ class IndexSum(BindingExpression[Index]):
 
     @property
     @cached
-    def value_shape(self) -> tuple[()]:
-        return ()
+    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+        return self.expression.value_shape
 
     @property
     @cached
@@ -376,8 +378,6 @@ class Determinant(AbstractExpression):
 def _validate_index_binding(e: ComponentTensor | IndexSum) -> None:
     if e.indices == () or len(set(e.indices)) != len(e.indices):
         raise ValueError("bound indices must be nonempty and distinct")
-    if e.expression.value_shape != ():
-        raise ValueError("index binding requires a scalar")
     if any(i not in dict(e.expression.free_indices) for i in e.indices):
         raise ValueError("bound index is not free")
 
