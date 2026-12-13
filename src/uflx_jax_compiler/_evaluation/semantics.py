@@ -10,7 +10,7 @@ from dataclasses import replace
 import jax
 import jax.numpy as jnp
 
-from uflx.algorithms import is_statically_empty_sum, operands_without_labels
+from uflx.algorithms import is_statically_empty_sum
 from uflx.nodes import (
     Absolute,
     AbstractExpression,
@@ -61,7 +61,7 @@ from . import forms, product_domains, pullbacks, tensors
 from .context import BoundExpression, lookup, operand_value, run
 from .external import evaluate_external
 from .finite_elements import as_basix_space, fields, is_basix_basis, products
-from .integration import integrate
+from .integration import integrate, needs_eager_samples
 
 
 @jax.custom_jvp
@@ -87,32 +87,6 @@ def _complex_sqrt(z):
     imag = jnp.where(infinite_imag | jnp.isneginf(z.real), jnp.inf, root.imag)
     root = jax.lax.complex(real, imag)
     return jnp.where(lower_half, jnp.conj(root), root)
-
-
-def needs_eager_samples(node, bindings):
-    """A mapped predicate would trace both branches, including an unused binding."""
-    pending = [node]
-    seen = set()
-    while pending:
-        node = pending.pop()
-        if node in seen:
-            continue
-        seen.add(node)
-
-        binding = bindings.get(node)
-        if isinstance(binding, BoundExpression):
-            if not binding.is_basis_field:
-                return True
-        elif isinstance(node, (Conditional, Form)):
-            return True
-        elif isinstance(node, Function):
-            # A supplied expression or per-cell field may introduce its own conditional.
-            field = bindings.get(node, bindings.get(f"coefficients:{node.label}"))
-            if isinstance(field, (AbstractExpression, dict)):
-                return True
-        elif not is_statically_empty_sum(node):
-            pending.extend(reversed(operands_without_labels(node)))
-    return False
 
 
 def evaluate(node, bindings, site, arguments=()):
@@ -166,7 +140,11 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             node, (Sum, Product, Division, Power, LessThan)
         ):
             data = expr.value
-        elif isinstance(node, Tensor) and isinstance(expr, Zero) and node.dtype is not None:
+        elif (
+            isinstance(node, (Tensor, Conditional))
+            and isinstance(expr, Zero)
+            and node.dtype is not None
+        ):
             data = jnp.zeros(tensors.shape(expr, bindings), dtype=node.dtype)
         else:
             data = yield read(expr, slots, at=at)

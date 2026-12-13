@@ -5,6 +5,8 @@ import ml_dtypes
 import numpy as np
 import pytest
 
+from uflx.algorithms import simplify
+from uflx.arithmetic import conditional, less_than, num
 from uflx.calculus import integral
 from uflx.nodes import EuclideanSpace
 from uflx.tensors import index, index_sum
@@ -124,3 +126,27 @@ def test_symbolic_cast_is_independent_of_backend_precision(reference_precision):
     assert wide.dtype == np.float64
     with pytest.raises(TypeError, match="x64"):
         trace(wide, a)
+
+
+def test_conditional_zero_after_simplification():
+    x = runtime_array("x", (2,), dtype=np.float32)
+    expr = conditional(less_than(x[0], x[1]), num(0) * x, x)
+    original, simplified = trace(expr, x), trace(simplify(expr), x)
+    for values in ([1, 2], [2, 1]):
+        data = np.array(values, dtype=np.float32)
+        expected = original(data)
+        for evaluate in (simplified, jax.jit(simplified)):
+            result = evaluate(data)
+            assert result.dtype == np.float32
+            np.testing.assert_array_equal(result, expected)
+
+
+def test_complex_conditional_promotes_after_branch_evaluation():
+    x = runtime_array("x", (2,), dtype=np.float32)
+    expr = conditional(less_than(x[0], x[1]), x[0], num(2j))
+    kernel = trace(expr, x)
+    for evaluate in (kernel, jax.jit(kernel)):
+        for values, expected in (([1, 2], 1 + 0j), ([2, 1], 2j)):
+            result = evaluate(np.array(values, dtype=np.float32))
+            assert result.dtype == np.complex64
+            assert result == expected

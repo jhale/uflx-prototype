@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from uflx.algorithms import bottom_up, substitute_values
-from uflx.arithmetic import logarithm, num
+from uflx.arithmetic import conditional, less_than, logarithm, num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import euclidean_space, push_forward
@@ -35,6 +35,18 @@ def test_explicit_sampling_and_quadrature_accept_a_non_basix_reference_cell():
     np.testing.assert_allclose(trace(samples)(), [0.25, 0.75])
     result = apply_quadrature(integral(x, K), points, [0.25, 0.75])
     assert trace(result)() == pytest.approx(0.625)
+
+
+def test_quadrature_only_reads_selected_branches():
+    K = reference_simplex(1)
+    x = coordinate(K)[0]
+    unused = function(space("V", K, scalar_type="real"), "u")
+    f = integral(conditional(less_than(x, num(1)), x, unused), K)
+    rule = np.array([[0.25], [0.75]]), np.array([0.5, 0.5])
+    assert trace(apply_quadrature(f, *rule))() == 0.5
+    assert trace(f, f)(rule) == 0.5
+    with pytest.raises(KeyError):
+        trace(f, f)((np.array([[1.0]]), np.array([1.0])))
 
 
 def test_choose_rules_for_distinct_integrals_on_the_same_cell():

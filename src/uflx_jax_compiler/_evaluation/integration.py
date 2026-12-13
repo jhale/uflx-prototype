@@ -9,11 +9,47 @@ import jax
 import jax.numpy as jnp
 
 from uflx._src.nodes.domains import dimension
-from uflx.nodes import AbstractCoordinateDomain, CellMap, Mesh
+from uflx.algorithms import is_statically_empty_sum, operands_without_labels
+from uflx.nodes import (
+    AbstractCoordinateDomain,
+    AbstractExpression,
+    CellMap,
+    Conditional,
+    Form,
+    Function,
+    Mesh,
+)
 from uflx_extensions.quadrature import measure_factors
 
 from . import product_domains, tensors
+from .context import BoundExpression
 from .finite_elements.tables import quadrature_tables
+
+
+def needs_eager_samples(node, bindings):
+    """A mapped predicate would trace both branches, including an unused binding."""
+    pending = [node]
+    seen = set()
+    while pending:
+        node = pending.pop()
+        if node in seen:
+            continue
+        seen.add(node)
+
+        binding = bindings.get(node)
+        if isinstance(binding, BoundExpression):
+            if not binding.is_basis_field:
+                return True
+        elif isinstance(node, (Conditional, Form)):
+            return True
+        elif isinstance(node, Function):
+            # A supplied expression or per-cell field may introduce its own conditional.
+            field = bindings.get(node, bindings.get(f"coefficients:{node.label}"))
+            if isinstance(field, (AbstractExpression, dict)):
+                return True
+        elif not is_statically_empty_sum(node):
+            pending.extend(reversed(operands_without_labels(node)))
+    return False
 
 
 def integrate(integral, bindings, read, arguments, site):
@@ -79,7 +115,12 @@ def _integrate_cell(integral, cell, bindings, read, arguments, site):
         value, density = factors
         return read(value, arguments, at=at), read(density, (), at=at)
 
-    samples = jax.vmap(sample)(points, *tables.values())
+    if not isinstance(points, jax.core.Tracer) and needs_eager_samples(expr, bindings):
+        # Keep concrete predicates concrete, including when a sample also returns a density.
+        rows = [sample(*row) for row in zip(points, *tables.values(), strict=True)]
+        samples = jax.tree.map(lambda *values: jnp.stack(values), *rows)
+    else:
+        samples = jax.vmap(sample)(points, *tables.values())
     if product_cell or factors is not None:
         samples, densities = samples
         scalar_dtype = jnp.result_type(samples, densities)

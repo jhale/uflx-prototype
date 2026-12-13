@@ -98,13 +98,19 @@ class AbstractExpression(Base, ABC):
             SquareRoot,
             Sum,
         )
-        from .logic import LessThan
+        from .logic import Conditional, LessThan
         from .structure import dtype_operands
         from .tensors import Determinant, Inverse
 
         types = {v.dtype for v in dtype_operands(self)}
         if isinstance(self, LessThan):
             return np.dtype("bool")
+        if (
+            isinstance(self, Conditional)
+            and self.true_value.scalar_type != self.false_value.scalar_type
+        ):
+            # Promote the selected real value to complex using the backend's precision rules.
+            return None
         if isinstance(self, (Sum, Product, Division, Power)) and len(types) > 1:
             # The backend promotes the operands, including weak numerical literals.
             return None
