@@ -1,11 +1,6 @@
 Python API
 ==========
 
-The core builds and rewrites symbolic expressions. The Basix package supplies
-finite elements and quadrature, and the JAX compiler turns expressions into
-callable kernels. See the :doc:`internal node reference <nodes>` for the
-classes used to represent expressions.
-
 Core language
 -------------
 
@@ -39,23 +34,6 @@ Core language
 
 ``uflx.tensors``
 ~~~~~~~~~~~~~~~~
-
-The prototype accepts one ellipsis in ``[]`` or ``component()``. It keeps
-all value axes between the entries on either side, in order. With no
-ellipsis the remaining axes come last, so ``A[i]`` and ``A[i, ...]`` agree.
-For ``A`` of shape ``(2, 3, 4)``, ``A[..., j]`` has shape ``(2, 3)`` and
-``A[i, ..., j]`` has shape ``(3,)``. Full indexing with ``indexed()``
-still takes one entry per axis.
-
-``index_sum`` removes the named free indices and preserves the value shape.
-For a tensor field ``u`` and a direction ``v`` on ``P``, the contraction
-below has the same value shape as ``u`` at any rank.
-
-.. code-block:: python
-
-   j = index("j")
-   G = gradient(u, P)
-   motion = index_sum(G[..., j] * v[j], (j,))
 
 .. automodule:: uflx.tensors
    :members:
