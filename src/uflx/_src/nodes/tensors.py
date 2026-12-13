@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, final
 from typing_extensions import override
 
 from ..typing import ExpressionScalarType, NumericalScalarType
+from .base import binding, operand, value
 from .caching import cached
 from .expressions import AbstractExpression, BindingExpression
 from .indices import Index
@@ -31,12 +32,10 @@ class BroadcastTo(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = ("value",)
-    labels = ()
-    linear_blocks = (operand_fields,)
 
-    value: AbstractExpression
+    value: AbstractExpression = value()
     _value_shape: tuple[int | AbstractExtent, ...]
+    linear_in = ((value,),)
 
     @property
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
@@ -76,10 +75,8 @@ class Tensor(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = True
-    operand_fields = ("entries",)
-    labels = ()
-    linear_blocks = (operand_fields,)
-    entries: tuple[AbstractExpression, ...]
+    entries: tuple[AbstractExpression, ...] = value()
+    linear_in = ((entries,),)
 
     @property
     @cached
@@ -111,12 +108,9 @@ class Indexed(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = ("expression",)
-    operand_fields = ("expression", "indices")
-    labels = ()
-    linear_blocks = (value_fields,)
-    expression: AbstractExpression
-    indices: tuple[IndexEntry, ...]
+    expression: AbstractExpression = value()
+    indices: tuple[IndexEntry, ...] = operand()
+    linear_in = ((expression,),)
 
     @property
     @override
@@ -157,11 +151,9 @@ class ComponentTensor(BindingExpression[Index]):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = ("expression",)
-    binding_fields = ("indices",)
-    labels = ()
-    linear_blocks = (operand_fields,)
-    indices: tuple[Index, ...]
+    expression: AbstractExpression = value()
+    indices: tuple[Index, ...] = binding()
+    linear_in = ((expression,),)
 
     @property
     @cached
@@ -198,11 +190,9 @@ class IndexSum(BindingExpression[Index]):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = ("expression",)
-    binding_fields = ("indices",)
-    labels = ()
-    linear_blocks = (operand_fields,)
-    indices: tuple[Index, ...]
+    expression: AbstractExpression = value()
+    indices: tuple[Index, ...] = binding()
+    linear_in = ((expression,),)
 
     @property
     @override
@@ -236,9 +226,7 @@ class Inverse(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = ("matrix",)
-    labels = ()
-    matrix: AbstractExpression
+    matrix: AbstractExpression = value()
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
         from ..tensors import transpose
@@ -280,9 +268,7 @@ class Determinant(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = ("matrix",)
-    labels = ()
-    matrix: AbstractExpression
+    matrix: AbstractExpression = value()
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
         from ..algorithms.rewriting import zero_like

@@ -22,7 +22,7 @@ from uflx.arithmetic import logarithm
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import function
 from uflx.geometry import domain_map, pull_back
-from uflx.nodes import Complex, EuclideanSpace, Integer, ScalarType
+from uflx.nodes import Complex, EuclideanSpace, Integer, ScalarType, label, value
 from uflx.passes import apply_gradients, expand_pull_backs, lower
 from uflx.tensors import index, tensor
 
@@ -34,9 +34,7 @@ class ExternalOperation(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = ("operand",)
-    labels = ()
-    operand: AbstractExpression
+    operand: AbstractExpression = value()
     value_shape = ()
     free_indices = ()
     argument_spaces = ()
@@ -50,7 +48,6 @@ class LibraryTerminal(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = labels = ()
     label: str
     dtype = np.dtype(np.int32)
     value_shape = (2,)
@@ -73,8 +70,6 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
         is_terminal = False
         is_pointwise = False
         requires_matching_domains = False
-        operand_fields = ("operand",)
-        labels = ()
 
         @property
         def domain(self):
@@ -88,8 +83,6 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
         is_terminal = False
         is_pointwise = True
         requires_matching_domains = False
-        operand_fields = ("operand",)
-        labels = ()
 
     line = EuclideanSpace((1,), "real")
     u = function(space("scalar field", line, scalar_type="real"), "u")
@@ -115,8 +108,6 @@ def test_library_operator_expands_in_gradients():
         is_terminal = False
         is_pointwise = False
         requires_matching_domains = False
-        operand_fields = ("operand",)
-        labels = ()
 
         @property
         def domain(self):
@@ -166,7 +157,6 @@ def test_construction_dependencies_and_value_operands_are_distinct():
 def test_validation_does_not_dispatch_on_class_name():
     class Index(Base):
         identifier = "library.Index"
-        operand_fields = labels = ()
         value: int
 
     assert Index(3).value == 3
@@ -178,9 +168,7 @@ def test_label_does_not_hide_an_operators_value_operand():
         is_terminal = False
         is_pointwise = False
         requires_matching_domains = False
-        operand_fields = ("operand",)
-        labels = ("label",)
-        label: AbstractExpression
+        label: AbstractExpression = label()
 
     x, y = Integer(1), Integer(2)
     e = TaggedOperation(x, x)

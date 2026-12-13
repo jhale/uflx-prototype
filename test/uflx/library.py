@@ -18,7 +18,6 @@ from uflx.nodes import (
 @final
 class RuntimeExtent(AbstractExtent):
     identifier = "toy.RuntimeExtent"
-    operand_fields = labels = ()
     # The extent of the cut cell example, known only at assembly.
     label: str
 
@@ -29,7 +28,6 @@ class RuntimeArray(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = labels = ()
     # A kernel input of the cut cell example, such as quadrature data.
     label: str
     _value_shape: tuple
@@ -46,7 +44,6 @@ class RuntimeArray(AbstractExpression):
 @final
 class StaticTopology(AbstractTopology):
     identifier = "toy.StaticTopology"
-    operand_fields = labels = ()
     # Vertex labels are library connectivity, not core side or orientation data.
     _cell_types: tuple
     cells: tuple
@@ -59,7 +56,6 @@ class StaticTopology(AbstractTopology):
 @final
 class TabulatedTopology(AbstractTopology):
     identifier = "toy.TabulatedTopology"
-    operand_fields = labels = ()
     label: str
     _cell_types: tuple
 

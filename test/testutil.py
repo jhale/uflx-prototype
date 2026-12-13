@@ -127,7 +127,7 @@ def ill_typed(e):
 
 
 def node_error(n):
-    others = [m for name in n.value_fields if name not in passed(n) for m in nodes_in(n, [name])]
+    others = [m for f in n.value_fields if f.name not in passed(n) for m in nodes_in(n, [f])]
     for m in others:
         if isinstance(m, AbstractExpression) and m.argument_spaces:
             return f"{type(n).__name__} has an operand with argument spaces {m.argument_spaces}"

@@ -23,12 +23,12 @@ from ..nodes import (
     Zero,
 )
 from ..nodes.arguments import argument_pairs, binding_name
-from ..nodes.base import construction_field
+from ..nodes.base import NodeField, construction_field
 from ..nodes.structure import construction_nodes, nodes_in
 from ..typing.nodes import BindingEntry, Construction, FormEntry, Renames
 from .binding import binding_signature, scoped_body
 from .occurrence import bound_in, occurs
-from .traversal import map_construction, map_fields, rebuild, resolve
+from .traversal import map_construction, map_fields, rebuild_fields, resolve
 
 if TYPE_CHECKING:
     from ..typing.nodes import Extent
@@ -167,10 +167,10 @@ def substitute(
 
     construction = mode != "values"
 
-    def fields(node: Base) -> tuple[str, ...]:
-        return node.argument_names if construction else node.operand_fields
+    def fields(node: Base) -> tuple[NodeField, ...]:
+        return node.construction_fields if construction else node.operand_fields
 
-    def fixed_label(node: Base, field: str) -> bool:
+    def fixed_label(node: Base, field: NodeField) -> bool:
         return (
             mode == "rename"
             or (mode == "apply" and not isinstance(node, Index))
@@ -183,7 +183,7 @@ def substitute(
     def children(node: Base) -> tuple[Base, ...]:
         selected = tuple(
             field
-            for field in node.argument_names
+            for field in node.construction_fields
             if field not in node.labels or not fixed_label(node, field)
         )
         return nodes_in(node, selected)
@@ -328,10 +328,10 @@ def substitute(
             inner_renames = yield from scope_renames(node, inner_keys, renames)
 
         renamed = dict(renames).get(node)
-        changes: dict[str, Construction] = {}
+        changes: dict[NodeField, Construction] = {}
         free: set[tuple[Function, Function]] = set()
         scoped: set[tuple[Function, Function]] = set()
-        for field in node.argument_names:
+        for field in node.construction_fields:
             if field in node.labels:
                 if renamed is not None:
                     changes[field] = renamed.label
@@ -366,8 +366,9 @@ def substitute(
             )
 
         if isinstance(node, Zero):
-            changes["free_indices"] = _zero_free_indices(changes["free_indices"])
-        result = rebuild(node, **changes)
+            (indices,) = node.operand_fields
+            changes[indices] = _zero_free_indices(changes[indices])
+        result = rebuild_fields(node, changes)
         if isinstance(node, Function) and isinstance(result, Function) and result is not node:
             free.add((node, result))
         if len(scoped) > 0:

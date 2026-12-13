@@ -14,7 +14,7 @@ from typing_extensions import override
 
 from ..typing import ExpressionScalarType
 from .arguments import argument_leaves
-from .base import Base
+from .base import Base, operand, value
 from .caching import cached
 from .domains import (
     AbstractDomain,
@@ -38,10 +38,8 @@ if TYPE_CHECKING:
 @final
 class DomainMap(Base):
     identifier = "uflx.DomainMap"
-    labels = ()
-    operand_fields = ("parameterisation",)
     source: AbstractCoordinateDomain | AbstractTopology | tuple[SpatialDomain, ...]
-    parameterisation: AbstractExpression
+    parameterisation: AbstractExpression = operand()
     target: Argument[AbstractCoordinateDomain]
 
     @property
@@ -74,11 +72,8 @@ class PullBack(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = ("expression",)
-    operand_fields = ("expression", "map")
-    labels = ()
-    expression: AbstractExpression
-    map: DomainMap | SideMap | CellMap
+    expression: AbstractExpression = value()
+    map: DomainMap | SideMap | CellMap = operand()
 
     def forward_derivative_with_dependencies(
         self, at: Transform, derivative: Transform, depends: Callable[[AbstractExpression], bool]

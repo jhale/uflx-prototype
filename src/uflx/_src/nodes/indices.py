@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from .base import Base
+from .base import Base, label
 
 if TYPE_CHECKING:
     from ..typing.nodes import Construction
@@ -22,6 +22,4 @@ class AbstractExtent(Base):
 @final
 class Index(Base):
     identifier = "uflx.Index"
-    labels = ("label",)
-    operand_fields = ()
-    label: str | tuple[Construction, ...]
+    label: str | tuple[Construction, ...] = label()

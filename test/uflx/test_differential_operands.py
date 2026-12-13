@@ -103,6 +103,24 @@ def test_simultaneous_variation_at_an_explicit_point():
     assert alpha_equivalent(lower(directional_derivative(e, u, q)), sample(q, a))
 
 
+def test_vary_an_indexed_observation_before_or_after_binding_the_field():
+    W = space("vector", plane, (2,), "real")
+    w, v = (function(W, name) for name in "wv")
+    i, j = index("i"), index("j")
+    observation = form(sample(w[i], a), (w,))
+    variation = directional_derivative(observation, a, b, h)
+
+    assert operands(w[i]) == [w, i]
+    assert expression_operands(w[i]) == [w]
+    assert variation.argument_spaces == (W,)
+    assert variation.free_indices == ((i, 2),)
+    G = sample(gradient(v, plane), b)
+    expected = lower(index_sum(G[..., j] * h[j], (j,))[i])
+    assert alpha_equivalent(lower(apply(variation, (v,))), expected)
+    applied = apply(observation, (v,))
+    assert alpha_equivalent(lower(directional_derivative(applied, a, b, h)), expected)
+
+
 def test_position_substitution_avoids_capture_in_an_enclosing_form():
     # b is a vector argument. The supplied point b must remain free.
     original = form(sample(u, a) * b[0], (b,))

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Literal, final
 from typing_extensions import override
 
 from ..typing import ExpressionScalarType
+from .base import value
 from .caching import cached
 from .expressions import AbstractExpression
 from .scalar_types import common_scalar_type
@@ -28,10 +29,8 @@ class LessThan(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = True
-    operand_fields = ("first", "second")
-    labels = ()
-    first: AbstractExpression
-    second: AbstractExpression
+    first: AbstractExpression = value()
+    second: AbstractExpression = value()
 
     @property
     def scalar_type(self) -> Literal["boolean"]:
@@ -47,11 +46,11 @@ class LessThan(AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        for value in (self.first, self.second):
+        for operand in (self.first, self.second):
             if (
-                value.scalar_type != "real"
-                or value.value_shape != ()
-                or value.argument_spaces != ()
+                operand.scalar_type != "real"
+                or operand.value_shape != ()
+                or operand.argument_spaces != ()
             ):
                 raise ValueError("comparison requires real scalar fields")
 
@@ -62,12 +61,10 @@ class Conditional(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = True
-    operand_fields = ("predicate", "true_value", "false_value")
-    labels = ()
-    linear_blocks = (("true_value", "false_value"),)
-    predicate: AbstractExpression
-    true_value: AbstractExpression
-    false_value: AbstractExpression
+    predicate: AbstractExpression = value()
+    true_value: AbstractExpression = value()
+    false_value: AbstractExpression = value()
+    linear_in = ((true_value, false_value),)
 
     @property
     @cached

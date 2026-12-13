@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Literal, final
 from typing_extensions import override
 
 from ..typing import Argument, NumericalScalarType
+from .base import value
 from .caching import cached
 from .expressions import AbstractExpression
 from .literals import Complex, Float, Integer, Zero
@@ -32,11 +33,9 @@ class Sum(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = True
-    operand_fields = ("first", "second")
-    labels = ()
-    linear_blocks = (operand_fields,)
-    first: AbstractExpression
-    second: AbstractExpression
+    first: AbstractExpression = value()
+    second: AbstractExpression = value()
+    linear_in = ((first, second),)
 
     @property
     @cached
@@ -64,11 +63,9 @@ class Product(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = True
-    operand_fields = ("first", "second")
-    labels = ()
-    linear_blocks = (("first",), ("second",))
-    first: AbstractExpression
-    second: AbstractExpression
+    first: AbstractExpression = value()
+    second: AbstractExpression = value()
+    linear_in = ((first,), (second,))
 
     @property
     @cached
@@ -97,11 +94,9 @@ class Division(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = True
-    operand_fields = ("numerator", "denominator")
-    labels = ()
-    linear_blocks = (("numerator",),)
-    numerator: AbstractExpression
-    denominator: AbstractExpression
+    numerator: AbstractExpression = value()
+    denominator: AbstractExpression = value()
+    linear_in = ((numerator,),)
 
     def forward_derivative_with_dependencies(
         self,
@@ -144,10 +139,8 @@ class Power(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = True
-    operand_fields = ("base", "exponent")
-    labels = ()
-    base: AbstractExpression
-    exponent: AbstractExpression
+    base: AbstractExpression = value()
+    exponent: AbstractExpression = value()
 
     def forward_derivative_with_dependencies(
         self,
@@ -223,10 +216,8 @@ class Conjugate(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = ("operand",)
-    labels = ()
-    linear_blocks = (operand_fields,)
-    operand: AbstractExpression
+    operand: AbstractExpression = value()
+    linear_in = ((operand,),)
 
     def expand_application(self, arguments: tuple[Argument[AbstractExpression], ...]) -> Conjugate:
         from ..algorithms.rewriting import promote
@@ -278,10 +269,8 @@ class RealPart(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = ("operand",)
-    labels = ()
-    linear_blocks = (operand_fields,)
-    operand: AbstractExpression
+    operand: AbstractExpression = value()
+    linear_in = ((operand,),)
 
     @property
     @cached
@@ -309,10 +298,8 @@ class ImaginaryPart(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = ("operand",)
-    labels = ()
-    linear_blocks = (operand_fields,)
-    operand: AbstractExpression
+    operand: AbstractExpression = value()
+    linear_in = ((operand,),)
 
     @property
     @cached
@@ -340,9 +327,7 @@ class Absolute(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = ("operand",)
-    labels = ()
-    operand: AbstractExpression
+    operand: AbstractExpression = value()
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
         value = at(self.operand)
@@ -374,9 +359,7 @@ class SquareRoot(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = ("operand",)
-    labels = ()
-    operand: AbstractExpression
+    operand: AbstractExpression = value()
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
         return derivative(self.operand) / (Integer(2) * SquareRoot(at(self.operand)))
@@ -407,9 +390,7 @@ class Logarithm(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = ("operand",)
-    labels = ()
-    operand: AbstractExpression
+    operand: AbstractExpression = value()
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
         return derivative(self.operand) / at(self.operand)

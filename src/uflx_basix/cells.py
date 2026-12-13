@@ -10,7 +10,7 @@ from typing import final
 
 import basix
 
-from uflx.nodes import AbstractReferenceCell, AbstractTopology
+from uflx.nodes import AbstractReferenceCell, AbstractTopology, label
 from uflx.typing import Construction
 from uflx_extensions.literals import table
 
@@ -28,11 +28,9 @@ class BasixCell(AbstractReferenceCell):
     """A UFLx reference cell with Basix geometry and vertex numbering."""
 
     identifier = "uflx_basix.BasixCell"
-    labels = ("label",)
-    operand_fields = ()
 
     _description: int | tuple["BasixCell", ...]
-    label: str | tuple[Construction, ...]
+    label: str | tuple[Construction, ...] = label()
 
     def _validate(self):
         if isinstance(self._description, tuple):
@@ -75,7 +73,6 @@ class BasixTopology(AbstractTopology):
     """An ordered collection of local cells with Basix reference geometry."""
 
     identifier = "uflx_basix.BasixTopology"
-    operand_fields = labels = ()
 
     _cell_types: tuple[BasixCell, ...]
 

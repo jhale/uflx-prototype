@@ -12,6 +12,7 @@ from typing_extensions import override
 
 from ..typing import Argument, NumericalScalarType
 from .arguments import argument_leaves, argument_pairs, map_argument
+from .base import binding, value
 from .caching import cached
 from .domains import (
     AbstractDomain,
@@ -39,17 +40,14 @@ class DirectionalDerivative(BindingExpression["Function"]):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = ("expression", "point", "direction")
-    binding_fields = ("variable",)
-    labels = ()
-    # The variable, the point and the direction are a function and two expressions, or tuples.
-    variable: Argument[Function]
-    point: Argument[AbstractExpression]
-    direction: Argument[AbstractExpression]
+    expression: AbstractExpression = value()
+    variable: Argument[Function] = binding()
+    point: Argument[AbstractExpression] = value()
+    direction: Argument[AbstractExpression] = value()
 
     @override
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
-        return self.arguments_from("expression")
+        return self.arguments_from(self.scope[0])
 
     @property
     @cached
@@ -101,7 +99,6 @@ class Coordinate(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = labels = ()
 
     _domain: SpatialDomain
 
@@ -140,12 +137,10 @@ class Gradient(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = ("expression",)
-    labels = ()
-    linear_blocks = (operand_fields,)
 
-    expression: AbstractExpression
+    expression: AbstractExpression = value()
     _domain: SpatialDomain
+    linear_in = ((expression,),)
 
     def expand_pullback_with_operands(
         self, mapping: DomainMap | CellMap | SideMap, pull_back_operand: Transform
@@ -192,13 +187,11 @@ class Divergence(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = ("expression",)
-    labels = ()
-    linear_blocks = (operand_fields,)
     # The trace of the gradient over the last axis of the value shape and the axis of the gradient.
 
-    expression: AbstractExpression
+    expression: AbstractExpression = value()
     _domain: SpatialDomain
+    linear_in = ((expression,),)
 
     def expand_in_gradients(self) -> AbstractExpression:
         from ..calculus import expand_divergence
@@ -236,13 +229,11 @@ class Curl(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = ("expression",)
-    labels = ()
-    linear_blocks = (operand_fields,)
     # The curl of a vector field, contracted with the permutation tensor of rank n.
 
-    expression: AbstractExpression
+    expression: AbstractExpression = value()
     _domain: SpatialDomain
+    linear_in = ((expression,),)
 
     def expand_in_gradients(self) -> AbstractExpression:
         from ..calculus import expand_curl
@@ -282,11 +273,9 @@ class Integral(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = ("expression",)
-    labels = ()
-    linear_blocks = (operand_fields,)
-    expression: AbstractExpression
+    expression: AbstractExpression = value()
     integration_domain: SpatialDomain
+    linear_in = ((expression,),)
 
     @property
     @cached

@@ -12,8 +12,8 @@ import math
 import weakref
 from abc import ABCMeta
 from collections.abc import Callable
-from dataclasses import Field, dataclass, fields
-from typing import TYPE_CHECKING, ClassVar, TypeVar, cast, dataclass_transform
+from dataclasses import Field, dataclass, field, fields
+from typing import TYPE_CHECKING, ClassVar, TypeAlias, TypeVar, cast, dataclass_transform
 
 from .caching import cached
 
@@ -23,7 +23,9 @@ if TYPE_CHECKING:
     from .indices import Index
 
 
+NodeField: TypeAlias = Field["Construction"]
 _Node = TypeVar("_Node")
+_T = TypeVar("_T")
 _table: weakref.WeakValueDictionary[tuple[type[Base], int], Base] = weakref.WeakValueDictionary()
 
 
@@ -51,27 +53,52 @@ class _Interned(ABCMeta):
         return cast("_Node", node)
 
 
-@dataclass_transform(frozen_default=True, eq_default=False)
-class Base(metaclass=_Interned):
-    # Public construction order, derived from dataclass fields.
-    argument_names: ClassVar[tuple[str, ...]] = ()
-    # Mathematical inputs for occurrence, substitution and differentiation.
-    operand_fields: ClassVar[tuple[str, ...]]
-    # Ordinary expression rewrites visit a subset of the operands.
-    value_fields: ClassVar[tuple[str, ...]] = ()
-    # Arguments whose nodes identify the node, which a substitution rebuilds.
-    labels: ClassVar[tuple[str, ...]]
-    # BindingExpression derives the scope from its declarations.
-    binding_fields: ClassVar[tuple[str, ...]] = ()
-    scope: ClassVar[tuple[str, ...]] = ()
+def value() -> _T:
+    """Declare a mathematical operand visited by ordinary value rewrites."""
+    result: _T = field(metadata={operand: True, value: True})
+    return result
 
-    __dataclass_fields__: ClassVar[dict[str, Field[Construction]]]
+
+def operand() -> _T:
+    """Declare a mathematical operand outside ordinary value rewrites."""
+    result: _T = field(metadata={operand: True})
+    return result
+
+
+def binding() -> _T:
+    """Declare names bound in the expression body."""
+    result: _T = field(metadata={binding: True})
+    return result
+
+
+def label() -> _T:
+    """Declare a field that identifies the node."""
+    result: _T = field(metadata={label: True})
+    return result
+
+
+@dataclass_transform(
+    frozen_default=True, eq_default=False, field_specifiers=(value, operand, binding, label)
+)
+class Base(metaclass=_Interned):
+    construction_fields: ClassVar[tuple[NodeField, ...]] = ()
+    argument_names: ClassVar[tuple[str, ...]] = ()
+    operand_fields: ClassVar[tuple[NodeField, ...]]
+    value_fields: ClassVar[tuple[NodeField, ...]] = ()
+    # A type checker sees the annotated instance values in a class body.
+    # At runtime these references must be the node's own dataclass fields.
+    linear_in: tuple[tuple[object, ...], ...] = ()
+    labels: ClassVar[tuple[NodeField, ...]]
+    binding_fields: ClassVar[tuple[NodeField, ...]] = ()
+    scope: ClassVar[tuple[NodeField, ...]] = ()
+
+    __dataclass_fields__: ClassVar[dict[str, NodeField]]
     identifier: ClassVar[str]
 
     @property
     @cached
     def construction_arguments(self) -> tuple[Construction, ...]:
-        return tuple(construction_field(self, name) for name in self.argument_names)
+        return tuple(construction_field(self, f) for f in self.construction_fields)
 
     @property
     @cached
@@ -87,37 +114,36 @@ class Base(metaclass=_Interned):
         # Frozen dataclasses own storage, constructors and positional patterns.
         # Use the public name for a backing field when its accessor exists.
         node_class = dataclass(cls, frozen=True, eq=False, repr=False)
+        cls.construction_fields = fields(node_class)
         cls.argument_names = tuple(
             field.name[1:]
             if field.name.startswith("_") and hasattr(node_class, field.name[1:])
             else field.name
-            for field in fields(node_class)
+            for field in cls.construction_fields
         )
+        for name in ("operand_fields", "value_fields", "binding_fields", "labels", "scope"):
+            if name in vars(cls):
+                raise TypeError(
+                    f"{cls.__name__}.{name} is derived from "
+                    "value(), operand(), binding() and label()"
+                )
+        cls.operand_fields = tuple(f for f in cls.construction_fields if operand in f.metadata)
+        cls.value_fields = tuple(f for f in cls.construction_fields if value in f.metadata)
+        cls.binding_fields = tuple(f for f in cls.construction_fields if binding in f.metadata)
+        cls.labels = tuple(f for f in cls.construction_fields if label in f.metadata)
         if "identifier" in vars(cls):
-            cls._require_field_lists("operand_fields", "labels")
-            if not set(cls.operand_fields).isdisjoint(cls.labels):
-                raise ValueError(f"{cls.__name__}.operand_fields cannot include labels")
-            if "scope" in vars(cls):
-                raise TypeError(f"{cls.__name__}.scope is derived from binding_fields")
             cls.scope = cls._binding_scope()
 
     @classmethod
-    def _binding_scope(cls) -> tuple[str, ...]:
+    def field_named(cls, name: str) -> NodeField:
+        """Look up a construction field by its public constructor name."""
+        return cls.construction_fields[cls.argument_names.index(name)]
+
+    @classmethod
+    def _binding_scope(cls) -> tuple[NodeField, ...]:
         if cls.binding_fields != ():
             raise TypeError(f"{cls.__name__}.binding_fields requires a BindingExpression")
         return ()
-
-    @classmethod
-    def _require_field_lists(cls, *names: str) -> None:
-        for name in names:
-            value: object = vars(cls).get(name)
-            if not isinstance(value, tuple) or not all(
-                isinstance(field, str) for field in cast("tuple[object, ...]", value)
-            ):
-                raise TypeError(f"{cls.__name__} must declare {name} as a tuple of field names")
-            fields = cast("tuple[str, ...]", value)
-            if len(set(fields)) != len(fields) or not set(fields) <= set(cls.argument_names):
-                raise ValueError(f"{cls.__name__}.{name} contains a repeated or unknown field")
 
     def __post_init__(self) -> None:
         self._validate()
@@ -139,9 +165,9 @@ class Base(metaclass=_Interned):
         return ()
 
 
-def construction_field(node: Base, name: str) -> Construction:
-    """Read a named construction argument from a node."""
-    return cast("Construction", getattr(node, name))
+def construction_field(node: Base, field: NodeField) -> Construction:
+    """Read a stored construction argument from a node."""
+    return cast("Construction", getattr(node, field.name))
 
 
 def construction_equal(left: Construction, right: Construction) -> bool:

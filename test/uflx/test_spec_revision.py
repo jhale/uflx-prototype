@@ -24,7 +24,6 @@ from .spaces import space
 
 class Payload(Base):
     identifier = "test.Payload"
-    operand_fields = labels = ()
     payload: object
 
 

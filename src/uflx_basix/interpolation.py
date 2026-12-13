@@ -10,7 +10,7 @@ from typing import final
 import numpy as np
 
 from uflx.geometry import domain_map, pull_back, push_forward
-from uflx.nodes import AbstractExpression, CellMap, DomainMap, SideMap
+from uflx.nodes import AbstractExpression, CellMap, DomainMap, SideMap, value
 from uflx.tensors import component_tensor, index, index_sum, tensor
 from uflx.typing import MappedFunctionSpace
 from uflx_extensions.literals import table
@@ -29,12 +29,10 @@ class Interpolate(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = ("expression",)
-    labels = ()
-    linear_blocks = (operand_fields,)
 
-    expression: AbstractExpression
+    expression: AbstractExpression = value()
     space: MappedFunctionSpace
+    linear_in = ((expression,),)
 
     @property
     def domain(self):

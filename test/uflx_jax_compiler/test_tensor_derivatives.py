@@ -8,10 +8,10 @@
 import numpy as np
 import pytest
 
-from uflx._src.nodes import AbstractExpression, Zero
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import directional_derivative
 from uflx.forms import apply, form, function
+from uflx.nodes import AbstractExpression, Zero, value
 from uflx.passes import apply_derivatives
 from uflx.tensors import tensor
 from uflx_extensions.complex_differentiation import complex_derivative_parts
@@ -27,9 +27,7 @@ class ExternalValue(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = ("operand",)
-    labels = ()
-    operand: AbstractExpression
+    operand: AbstractExpression = value()
 
     @property
     def value_shape(self):

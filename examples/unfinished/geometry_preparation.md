@@ -104,11 +104,11 @@ of the scaled interval gives $2a^2$. At $a=3$, the sensor and the length
 each contribute six to the derivative. The first dependency is visible on
 the operand graph and the second comes from the integration domain.
 
-Each node declares its inputs in `operand_fields`. A `PullBack` includes
-its map, and a `DomainMap` includes its parameterisation. Ordinary expression
-rewrites use the same fields by default (SH09–SH12). Three expressions narrow
-this view with `value_fields`. A `PullBack` rewrites only the field, an
-`Indexed` expression omits the selectors, and a `Zero` omits its free indices.
+Fields marked with `value()` or `operand()` make up `operand_fields`.
+A `PullBack` includes its map, and a `DomainMap` includes its parameterisation.
+Ordinary expression rewrites visit only the fields marked with `value()`
+(SH09–SH12). A `PullBack` rewrites only the field, an `Indexed` expression
+omits the selectors, and a `Zero` omits its free indices.
 
 A local rule chooses which tangents to request. A conditional evaluates
 its predicate at the supplied point and differentiates its branches.

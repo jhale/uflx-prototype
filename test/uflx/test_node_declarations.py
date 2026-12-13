@@ -16,7 +16,6 @@ from uflx._src import nodes
 
 def declaration_errors(source):
     errors = []
-    metadata = {"value_fields", "operand_fields", "binding_fields", "labels"}
     for cls in ast.parse(source).body:
         if not isinstance(cls, ast.ClassDef):
             continue
@@ -24,12 +23,10 @@ def declaration_errors(source):
         stored = {
             node.target.id
             for node in cls.body
-            if isinstance(node, ast.AnnAssign)
-            and isinstance(node.target, ast.Name)
-            and node.value is None
+            if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
         }
         declarations = {
-            target.id: node.value
+            target.id
             for node in cls.body
             if isinstance(node, ast.Assign)
             for target in node.targets
@@ -37,17 +34,8 @@ def declaration_errors(source):
         }
         if "identifier" not in declarations:
             continue
-        names = {name.removeprefix("_") for name in stored}
-        if "binding_fields" in declarations:
-            names.add("expression")  # Inherited from BindingExpression.
         if {"__init__", "__new__"} & methods.keys() or "__match_args__" in declarations:
             errors.append(f"{cls.name}: constructor and positional patterns belong to dataclasses")
-        for field in metadata & declarations.keys():
-            members = ast.literal_eval(declarations[field])
-            if len(set(members)) != len(members) or not set(members) <= names:
-                errors.append(f"{cls.name}.{field}: repeated or unknown field")
-        if "scope" in declarations:
-            errors.append(f"{cls.name}: BindingExpression derives scope")
         for name in stored:
             if not name.startswith("_"):
                 continue
@@ -67,7 +55,7 @@ def test_core_node_declarations_agree():
         assert not (errors := declaration_errors(path.read_text())), (path.name, errors)
     for cls in vars(nodes).values():
         if isinstance(cls, type) and issubclass(cls, nodes.Base) and "identifier" in vars(cls):
-            assert set(cls.binding_fields) <= set(cls.scope) <= set(cls.argument_names), cls
+            assert set(cls.binding_fields) <= set(cls.scope) <= set(fields(cls)), cls
 
 
 def test_shipped_class_identifiers_are_qualified_and_unique():
@@ -111,10 +99,6 @@ def test_dataclasses_supply_constructors_and_patterns():
     "mistake",
     [
         '__match_args__ = ("second", "first")',
-        'operand_fields = ("frist",)',
-        'operand_fields = ("first", "first")',
-        'binding_fields = ("third",)',
-        'scope = ("first",)',
         "def __init__(self, first, second):\n        pass",
         "_third: int",
         "_third: int\n    def third(self) -> int:\n        return self.first",

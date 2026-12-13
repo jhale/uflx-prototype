@@ -43,6 +43,9 @@ from uflx.nodes import (
     Product,
     Sum,
 )
+from uflx.nodes import (
+    value as value_field,
+)
 from uflx.tensors import index_sum, indexed
 from uflx.typing import ExpressionScalarType, FieldDomain, SupportsReverseDerivative, Transform
 
@@ -97,7 +100,6 @@ class AbstractOperation(Base, ABC):
 @final
 class _JVPAction(AbstractOperation):
     identifier = "uflx.extensions.JVPAction"
-    operand_fields = labels = ()
     primal: AbstractOperation
 
     @override
@@ -120,7 +122,6 @@ class Pullback(Base):
     """Binding for a callable taking the primal values followed by the output seed."""
 
     identifier = "uflx.extensions.Pullback"
-    operand_fields = labels = ()
     primal: AbstractOperation
 
     def __getitem__(self, operand: int) -> PullbackComponent:
@@ -132,7 +133,6 @@ class PullbackComponent(AbstractOperation):
     """Symbolic selection of one input cotangent from a pullback."""
 
     identifier = "uflx.extensions.PullbackComponent"
-    operand_fields = labels = ()
     pullback: Pullback
     operand: int
 
@@ -156,7 +156,6 @@ class PullbackComponent(AbstractOperation):
 @final
 class _NamedOperation(AbstractOperation):
     identifier = "uflx.extensions.NamedOperation"
-    operand_fields = labels = ()
     name: str
     arity: int
 
@@ -205,10 +204,8 @@ class ExternalOperator(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = ("operands",)
-    labels = ()
     operation: AbstractOperation
-    operands: tuple[AbstractExpression, ...]
+    operands: tuple[AbstractExpression, ...] = value_field()
 
     @cached_property
     def output_type(self) -> OutputType:

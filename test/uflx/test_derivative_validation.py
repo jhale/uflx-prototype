@@ -112,7 +112,6 @@ def test_pointwise_parameter_domains_and_nested_derivatives():
 def test_pointwise_law_rejects_parameter_dependent_dimensions_and_nonlocal_applications():
     class ParameterExtent(AbstractExtent):
         identifier = "test.ParameterExtent"
-        operand_fields = labels = ()
         size: Function
 
     q = function(euclidean_space(), "q")

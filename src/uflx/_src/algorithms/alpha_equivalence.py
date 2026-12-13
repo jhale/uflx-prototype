@@ -75,7 +75,7 @@ def alpha_equivalent(left: Base, right: Base) -> bool:
             result.add(node)
 
         names = node.bound()
-        for field in node.argument_names:
+        for field in node.construction_fields:
             if field in node.labels:
                 continue
 
@@ -118,7 +118,7 @@ def alpha_equivalent(left: Base, right: Base) -> bool:
         outer_bindings = (left_bindings, right_bindings)
         inner_bindings = (_enter(left_bindings, a), _enter(right_bindings, b))
 
-        for field in reversed(a.argument_names):
+        for field in reversed(a.construction_fields):
             x, y = construction_field(a, field), construction_field(b, field)
             if field in a.labels:
                 if not construction_equal(x, y):

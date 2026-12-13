@@ -16,7 +16,7 @@ from typing_extensions import TypeVar, override
 
 from ..typing import ExpressionScalarType
 from .arguments import argument_leaves, argument_members, binding_name
-from .base import Base, construction_field
+from .base import Base, NodeField, construction_field
 from .caching import cached
 from .scalar_types import ScalarType, dtype_kind
 
@@ -41,12 +41,10 @@ class AbstractExpression(Base, ABC):
         super().__init_subclass__(**kwargs)
         # A node declares its own identifier when it becomes constructible.
         if "identifier" in vars(cls):
-            if "value_fields" not in vars(cls):
-                cls.value_fields = cls.operand_fields
-            else:
-                cls._require_field_lists("value_fields")
-                if not set(cls.value_fields) <= set(cls.operand_fields):
-                    raise ValueError(f"{cls.__name__}.value_fields must select operand_fields")
+            from .structure import validate_blocks
+
+            if isinstance(cls.linear_in, tuple):
+                validate_blocks("linear_in", cls.linear_in, cls.value_fields)
             for name in ("is_terminal", "is_pointwise", "requires_matching_domains"):
                 if type(vars(cls).get(name)) is not bool:
                     raise TypeError(f"{cls.__name__} must declare {name} as True or False")
@@ -57,8 +55,9 @@ class AbstractExpression(Base, ABC):
         super().__post_init__()
         if self.is_terminal and self.value_fields != ():
             raise ValueError("a terminal has no value operands")
-        # A custom form signature can bypass argument_blocks entirely.
-        validate_blocks("linear_blocks", self.linear_blocks, self.value_fields)
+        # An extension may compute its groups from the instance.
+        if not isinstance(type(self).linear_in, tuple):
+            validate_blocks("linear_in", self.linear_in, self.value_fields)
         _ = self.dtype
         _ = operand_indices(self)
         spaces = self.argument_spaces
@@ -78,12 +77,7 @@ class AbstractExpression(Base, ABC):
 
         return operand_indices(self)
 
-    @property
-    def linear_blocks(self) -> tuple[tuple[str, ...], ...]:
-        """Groups of value fields in which the operation is jointly real-linear."""
-        return ()
-
-    def arguments_from(self, *fields: str) -> tuple[ArgumentBlock, ...]:
+    def arguments_from(self, *fields: NodeField) -> tuple[ArgumentBlock, ...]:
         """Share one argument list across the selected value fields."""
         from .structure import ArgumentBlock, expressions_in, value_operands
 
@@ -102,7 +96,8 @@ class AbstractExpression(Base, ABC):
 
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
         """Concatenate independent bindings in the order of application."""
-        groups = self.linear_blocks
+        # validate_blocks has checked membership in value_fields.
+        groups = cast("tuple[tuple[NodeField, ...], ...]", self.linear_in)
         if groups == ():
             # Sharing a signature by default makes no claim about differentiability.
             return self.arguments_from(*self.value_fields)
@@ -248,13 +243,11 @@ class BindingExpression(AbstractExpression, Generic[_Name], ABC):
 
     @classmethod
     @override
-    def _binding_scope(cls) -> tuple[str, ...]:
-        cls._require_field_lists("binding_fields")
-        if cls.binding_fields == () or "expression" not in cls.operand_fields:
+    def _binding_scope(cls) -> tuple[NodeField, ...]:
+        body = cls.field_named("expression")
+        if cls.binding_fields == () or body not in cls.operand_fields:
             raise ValueError(f"{cls.__name__} requires declarations and an expression operand")
-        if not set(cls.binding_fields).isdisjoint((*cls.operand_fields, *cls.labels)):
-            raise ValueError(f"{cls.__name__}.binding_fields cannot be operands or labels")
-        return ("expression", *cls.binding_fields)
+        return (body, *cls.binding_fields)
 
     def binding_entries(self) -> tuple[BindingEntry, ...]:
         """Outer declarations in order, preserving grouped form entries."""

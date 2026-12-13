@@ -4,6 +4,9 @@
 #
 # SPDX-License-Identifier:    MIT
 
+from dataclasses import fields
+from functools import cached_property
+
 import pytest
 
 from uflx._src import nodes
@@ -19,10 +22,11 @@ from uflx._src.nodes import (
     RealPart,
 )
 from uflx._src.nodes.expressions import BindingExpression
+from uflx.algorithms import map_fields, map_values
 from uflx.calculus import coordinate, directional_derivative
 from uflx.forms import apply, conjugate_space, dual_space, form, function, symmetric
 from uflx.geometry import euclidean_space
-from uflx.nodes import ScalarType
+from uflx.nodes import ScalarType, binding, label, operand, value
 from uflx.passes import apply_derivatives, expand_applications
 from uflx.typing import ArgumentBlock
 
@@ -94,8 +98,6 @@ EXPRESSION_DECLARATIONS = {
     "is_terminal": False,
     "is_pointwise": False,
     "requires_matching_domains": False,
-    "operand_fields": (),
-    "labels": (),
 }
 
 
@@ -112,42 +114,166 @@ def test_concrete_expressions_must_declare_each_behaviour(name):
 
 
 def test_binders_derive_scope_and_value_fields_from_their_declarations():
-    declarations = {
-        **EXPRESSION_DECLARATIONS,
-        "identifier": "test.Extension",
-        "__annotations__": {"label": str, "variable": Function},
-        "operand_fields": ("expression",),
-        "labels": ("label",),
-        "binding_fields": ("variable",),
-    }
-    extension = type("Extension", (BindingExpression,), declarations)
-    assert extension.value_fields == extension.operand_fields == ("expression",)
-    assert extension.scope == ("expression", "variable")
-    for fields in [
-        (),
-        ("expression", "label"),
-        ("expression", "variable"),
-        ("expression", "unknown"),
-    ]:
-        with pytest.raises(ValueError):
-            type("Extension", (BindingExpression,), {**declarations, "operand_fields": fields})
-    with pytest.raises(ValueError, match="value_fields"):
-        type("Extension", (BindingExpression,), {**declarations, "value_fields": ("label",)})
-    del declarations["binding_fields"]
-    with pytest.raises(TypeError, match="binding_fields"):
-        type("Extension", (BindingExpression,), declarations)
+    class Body(BindingExpression):
+        expression: AbstractExpression = value()
+
+    class Extension(Body):
+        identifier = "test.Extension"
+        is_terminal = False
+        is_pointwise = False
+        requires_matching_domains = False
+        tag: str = label()
+        variable: Function = binding()
+
+    body, tag, variable = fields(Extension)
+    assert Body.value_fields == Extension.value_fields == Extension.operand_fields == (body,)
+    assert Extension.labels == (tag,)
+    assert Extension.binding_fields == (variable,)
+    assert Extension.scope == (body, variable)
 
 
-@pytest.mark.parametrize("field", ["scope", "binding_fields"])
-def test_ordinary_expressions_cannot_introduce_binding_metadata(field):
+@pytest.mark.parametrize("missing", ["body", "declaration"])
+def test_binders_require_a_body_operand_and_a_declaration(missing):
+    with pytest.raises(ValueError, match="declarations and an expression operand"):
+
+        class Invalid(BindingExpression):
+            identifier = "test.InvalidBinder"
+            is_terminal = False
+            is_pointwise = False
+            requires_matching_domains = False
+            if missing != "body":
+                expression: AbstractExpression = value()
+            if missing != "declaration":
+                variable: Function = binding()
+
+
+def test_field_metadata_preserves_inherited_body_and_binder_scope():
+    body, arguments = fields(Form)
+    assert Form.scope == (body, arguments)
+    assert Form.binding_fields == (arguments,)
+    assert Form.operand_fields == Form.value_fields == (body,)
+    D = nodes.DirectionalDerivative
+    expression, variable, point, direction = fields(D)
+    assert D.scope == (expression, variable)
+    assert D.operand_fields == D.value_fields == (expression, point, direction)
+
+
+def test_linear_in_is_available_before_constructing_an_expression():
+    first, second = fields(Product)
+    assert Product.linear_in == ((first,), (second,))
+    assert nodes.Sum.linear_in == (fields(nodes.Sum),)
+    _, yes, no = fields(nodes.Conditional)
+    assert nodes.Conditional.linear_in == ((yes, no),)
+    for cls in (Form, nodes.Indexed):
+        assert cls.linear_in == ((fields(cls)[0],),)
+    assert nodes.PullBack.linear_in == nodes.DirectionalDerivative.linear_in == ()
+
+    one = nodes.Integer(1)
+    assert Product(one, one).linear_in is Product.linear_in
+    assert nodes.Conditional(nodes.Boolean(True), one, one).linear_in is nodes.Conditional.linear_in
+
+
+@pytest.mark.parametrize("rewrite", [map_fields, map_values])
+def test_field_identity_selects_one_occurrence_and_rejects_foreign_fields(rewrite):
+    a, b = nodes.Integer(1), nodes.Integer(2)
+    product = Product(a, a)
+    first, second = fields(Product)
+    assert rewrite(product, lambda _: b, (first,)) is Product(b, a)
+    assert rewrite(product, lambda _: b, (second,)) is Product(a, b)
+    assert rewrite(product, lambda _: b, names=("first",)) is Product(b, a)
+    other = fields(nodes.Sum)[0]
+    assert other.name == first.name
+    with pytest.raises(ValueError, match="unknown construction field"):
+        rewrite(product, lambda x: x, (other,))
+
+
+def test_linear_in_can_be_inherited_with_its_fields():
+    class Unary(AbstractExpression):
+        body: AbstractExpression = value()
+        linear_in = ((body,),)
+
+    class Extension(Unary):
+        identifier = "test.Unary"
+        is_terminal = False
+        is_pointwise = True
+        requires_matching_domains = False
+        domain = None
+        value_shape = ()
+        scalar_type = ScalarType.real
+
+    assert Unary.linear_in == Extension(nodes.Integer(1)).linear_in == (fields(Unary),)
+
+
+@pytest.mark.parametrize(
+    ("groups", "error"),
+    [
+        (lambda x: (x,), TypeError),
+        (lambda x: ((),), TypeError),
+        (lambda x: ((x,), (x,)), ValueError),
+        (lambda x: (("first",),), ValueError),
+        (lambda x: ((fields(Product)[0],),), ValueError),
+    ],
+)
+def test_static_linearity_is_checked_at_class_definition(groups, error):
+    with pytest.raises(error, match="linear_in"):
+
+        class Invalid(AbstractExpression):
+            identifier = "test.InvalidGroups"
+            is_terminal = False
+            is_pointwise = True
+            requires_matching_domains = False
+            first: AbstractExpression = value()
+            linear_in = groups(first)
+
+
+@pytest.mark.parametrize(("cls", "name"), [(nodes.Indexed, "indices"), (nodes.PullBack, "map")])
+def test_indices_and_maps_are_operands_outside_value_rewrites(cls, name):
+    expression, other = fields(cls)
+    assert other.name == name
+    assert cls.operand_fields == (expression, other)
+    assert cls.value_fields == (expression,)
+    assert cls.binding_fields == cls.labels == ()
+
+
+@pytest.mark.parametrize("role", ["index", "bound", "foreign"])
+def test_linearity_can_only_reference_local_value_fields(role):
+    fields = {"expression": value(), "index": operand(), "bound": binding()}
+    invalid = value() if role == "foreign" else fields[role]
     declarations = {
-        **EXPRESSION_DECLARATIONS,
-        "identifier": "test.Extension",
-        "__annotations__": {"variable": Function},
-        field: ("variable",),
+        "identifier": "test.InvalidLinearity",
+        "__annotations__": {
+            "expression": AbstractExpression,
+            "index": nodes.Index,
+            "bound": Function,
+        },
+        **fields,
+        "linear_in": ((invalid,),),
     }
+    with pytest.raises(ValueError, match="linear_in requires distinct fields"):
+        type("Invalid", (BindingExpression,), declarations)
+
+
+@pytest.mark.parametrize(
+    "field", ["operand_fields", "value_fields", "binding_fields", "labels", "scope"]
+)
+def test_nodes_cannot_override_derived_fields(field):
     with pytest.raises(TypeError, match=field):
-        type("Extension", (AbstractExpression,), declarations)
+        type(
+            "Extension",
+            (AbstractExpression,),
+            {**EXPRESSION_DECLARATIONS, "identifier": "test.Extension", field: ()},
+        )
+
+
+def test_ordinary_expressions_cannot_bind_names():
+    with pytest.raises(TypeError, match="requires a BindingExpression"):
+
+        class Invalid(AbstractExpression):
+            identifier = "test.InvalidBinding"
+            is_terminal = False
+            is_pointwise = False
+            requires_matching_domains = False
+            variable: Function = binding()
 
 
 def test_joint_linearity_shares_arguments_and_varies_both_operands():
@@ -156,11 +282,9 @@ def test_joint_linearity_shares_arguments_and_varies_both_operands():
         is_terminal = False
         is_pointwise = True
         requires_matching_domains = False
-        operand_fields = ("first", "second")
-        linear_blocks = (operand_fields,)
-        labels = ()
-        first: AbstractExpression
-        second: AbstractExpression
+        first: AbstractExpression = value()
+        second: AbstractExpression = value()
+        linear_in = ((first, second),)
         domain = None
         value_shape = ()
         scalar_type = ScalarType.real
@@ -186,9 +310,7 @@ def test_sharing_arguments_alone_does_not_supply_a_derivative():
         is_terminal = False
         is_pointwise = True
         requires_matching_domains = False
-        operand_fields = ("operand",)
-        labels = ()
-        operand: AbstractExpression
+        operand: AbstractExpression = value()
         domain = None
         value_shape = ()
         scalar_type = ScalarType.real
@@ -203,29 +325,27 @@ def test_sharing_arguments_alone_does_not_supply_a_derivative():
 @pytest.mark.parametrize(
     ("blocks", "error"),
     [
-        (((),), TypeError),
-        (("operand",), TypeError),
-        ((("operand",), ("operand",)), ValueError),
-        ((("label",),), ValueError),
+        (lambda e: ((),), TypeError),
+        (lambda e: e.value_fields, TypeError),
+        (lambda e: (e.value_fields, e.value_fields), ValueError),
+        (lambda e: (e.labels,), ValueError),
     ],
 )
-def test_linear_blocks_are_checked_even_with_a_custom_signature(blocks, error):
+def test_linear_in_is_checked_even_with_a_custom_signature(blocks, error):
     class Invalid(AbstractExpression):
         identifier = "test.Invalid"
         is_terminal = False
         is_pointwise = True
         requires_matching_domains = False
-        operand_fields = ("operand",)
-        labels = ("label",)
-        linear_blocks = blocks
-        operand: AbstractExpression
-        label: str
+        linear_in = property(blocks)
+        operand: AbstractExpression = value()
+        label: str = label()
         argument_spaces = ()
         domain = None
         value_shape = ()
         scalar_type = ScalarType.real
 
-    with pytest.raises(error, match="linear_blocks"):
+    with pytest.raises(error, match="linear_in"):
         Invalid(nodes.Integer(1), "x")
 
 
@@ -237,18 +357,16 @@ def test_application_rejects_an_extension_with_unexplained_slots():
         is_terminal = False
         is_pointwise = False
         requires_matching_domains = False
-        operand_fields = ("operand",)
-        labels = ()
-        operand: AbstractExpression
+        operand: AbstractExpression = value()
         domain = None
         value_shape = ()
         scalar_type = ScalarType.real
         argument_spaces = (W,)
 
     u, w = function(V, "u"), function(W, "w")
-    for operand in (u, form(u, (u,)), form(w, (w,))):
+    for expression in (u, form(u, (u,)), form(w, (w,))):
         with pytest.raises(TypeError, match="no application rule for ChangeSpace"):
-            expand_applications(apply(ChangeSpace(operand), (w,)))
+            expand_applications(apply(ChangeSpace(expression), (w,)))
 
 
 def test_same_result_signature_can_share_or_split_arguments():
@@ -266,21 +384,20 @@ def test_binding_composition_orders_occurrences_even_when_all_operands_coincide(
         is_terminal = False
         is_pointwise = True
         requires_matching_domains = False
-        operand_fields = ("first", "second", "third")
-        labels = ("mode",)
-        first: AbstractExpression
-        second: AbstractExpression
-        third: AbstractExpression
-        mode: str
+        first: AbstractExpression = value()
+        second: AbstractExpression = value()
+        third: AbstractExpression = value()
+        mode: str = label()
         domain = None
         value_shape = ()
         scalar_type = ScalarType.real
 
-        @property
-        def linear_blocks(self):
+        @cached_property
+        def linear_in(self) -> tuple[tuple[object, ...], ...]:
             if self.mode == "diagonal":
                 return (self.value_fields,)
-            return (("second",), ("first", "third"))
+            first, second, third = self.value_fields
+            return ((second,), (first, third))
 
     V = space("V", None, scalar_type=ScalarType.real)
     u, v, w = (function(V, name) for name in "uvw")
@@ -307,18 +424,18 @@ def test_shared_arguments_require_distinct_value_fields(field):
         is_terminal = False
         is_pointwise = True
         requires_matching_domains = False
-        operand_fields = ("operand",)
-        labels = ("label",)
-        operand: AbstractExpression
-        label: str
+        operand: AbstractExpression = value()
+        label: str = label()
         domain = None
         value_shape = ()
         scalar_type = ScalarType.real
 
         def argument_blocks(self):
             if field == "raw":
-                return (ArgumentBlock(("label",), ()),)
-            return self.arguments_from("operand", field)
+                return (ArgumentBlock(self.labels, ()),)
+            (body,) = self.value_fields
+            other = {"operand": body, "label": self.labels[0], "missing": fields(Product)[0]}[field]
+            return self.arguments_from(body, other)
 
     with pytest.raises(ValueError, match=r"require.*fields"):
         BadBinding(nodes.Integer(1), "x")
@@ -330,15 +447,13 @@ def test_a_field_cannot_consume_two_independent_blocks():
         is_terminal = False
         is_pointwise = True
         requires_matching_domains = False
-        operand_fields = ("operand",)
-        labels = ()
-        operand: AbstractExpression
+        operand: AbstractExpression = value()
         domain = None
         value_shape = ()
         scalar_type = ScalarType.real
 
         def argument_blocks(self):
-            return self.arguments_from("operand") + self.arguments_from("operand")
+            return self.arguments_from(*self.value_fields) + self.arguments_from(*self.value_fields)
 
     with pytest.raises(ValueError, match="distinct fields"):
         Duplicate(nodes.Integer(1))
@@ -404,7 +519,6 @@ def test_topology_can_derive_a_cell_descriptor_from_its_symbolic_data():
 
     class PolygonTopology(nodes.AbstractTopology):
         identifier = "test.PolygonTopology"
-        operand_fields = labels = ()
         vertices: int
 
         @property

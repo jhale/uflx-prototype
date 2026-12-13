@@ -9,32 +9,66 @@ extension. For example, :func:`uflx.forms.form` creates a
 argument bindings. Concrete node signatures list the construction fields in
 positional order.
 
-A concrete node declares its own ``identifier``, ``operand_fields`` and
-``labels``. The last two are tuples of construction field names. Use ``()``
-for an empty tuple. Labels identify the node. Operands are the mathematical
-inputs shared by value occurrence, substitution and differentiation (SB22).
-They exclude labels and binding declarations.
+A concrete node declares its own ``identifier``. Its ``construction_fields``
+are the objects returned by ``dataclasses.fields``, in constructor order.
+``operand_fields`` and ``labels`` select subsets of these objects. Labels
+identify the node.
+Operands are the mathematical inputs shared by value occurrence, substitution
+and differentiation (SB22). They exclude labels and binding declarations.
 
 The traversal helpers in ``uflx.algorithms`` give three views of a node.
 
 * ``dependencies(e)`` includes every immediate construction dependency in
   field order. Use ``dependencies_without_labels(e)`` to skip labels.
 * ``operands(e)`` follows ``operand_fields``.
-* ``expression_operands(e)`` visits the inputs of ordinary expression
-  rewrites. On expressions, ``value_fields`` defaults to ``operand_fields``.
-  Override it only when these rewrites visit a smaller set of fields.
+* ``expression_operands(e)`` follows ``value_fields``, the operands that
+  ordinary expression rewrites visit.
 
-``BindingExpression`` supplies the ``expression`` body. Each binder declares
+The field helpers in ``uflx.nodes`` mark required constructor arguments.
+For example, ``Form`` declares its body and its bound names together.
+
+.. code-block:: python
+
+   expression: AbstractExpression = value()
+   arguments: tuple[FormEntry, ...] = binding()
+   linear_in = ((expression,),)
+
+Both ``value()`` and ``operand()`` add a field to ``operand_fields``. Only
+``value()`` also adds it to ``value_fields``, which ordinary value rewrites visit.
+``binding()`` introduces bound names and ``label()`` marks a label.
+An unmarked field still participates in construction and identity.
+The interpreter derives the field lists from these markers, including
+those on inherited fields. Omit empty declarations such as
+``operand_fields = labels = ()``. An extension that previously listed names
+in ``operand_fields`` can mark each ordinary expression operand with
+``value()`` and each other mathematical input with ``operand()``.
+
+Use ``argument_names`` to inspect the public constructor names. A field's
+``.name`` can differ from its public name when a property exposes private
+storage. For example, ``Zero.field_named("free_indices").name`` is
+``"_free_indices"``. The traversal helpers ``map_fields`` and ``map_values``
+accept both field objects and public names.
+
+For example, ``PullBack`` declares the field to evaluate and the map that
+specifies where to evaluate it.
+
+.. code-block:: python
+
+   expression: AbstractExpression = value()
+   map: DomainMap | SideMap | CellMap = operand()
+
+Ordinary value rewrites visit only the expression. Substitution can change
+the map, and movement of the evaluation point contributes to the derivative.
+
+``BindingExpression`` supplies the ``expression`` body. Each binder records
 its names in ``binding_fields``. The derived ``scope`` covers the body and
 the declarations themselves. A directional derivative therefore binds its
 variable in the body while leaving the point and direction free.
 
-For example, ``PullBack`` declares ``("expression", "map")`` and ``DomainMap``
-declares ``("parameterisation",)``. Substitution can therefore change the
-position while preserving the map's source and target. Expression rewrites
-still visit only the field (SH09–SH12). Similarly, ``Indexed`` includes
-selectors and ``Zero`` includes its free indices in ``operand_fields``.
-Each local derivative rule chooses which tangents it needs.
+For example, substitution follows ``PullBack.map`` into
+``DomainMap.parameterisation`` while preserving the map's source and target
+(SH09–SH12). Similarly, it follows ``Indexed.indices`` to reach a component
+selector. Each local derivative rule chooses which tangents it needs.
 
 Concrete expressions declare three Boolean flags. ``is_terminal`` identifies
 a leaf of the value traversal. ``is_pointwise`` allows a pull-back to act on
@@ -59,16 +93,34 @@ the other fields are fixed. Addition has a single block.
 .. code-block:: python
 
    # Sum
-   operand_fields = ("first", "second")
-   linear_blocks = (operand_fields,)
+   first: AbstractExpression = value()
+   second: AbstractExpression = value()
+   linear_in = ((first, second),)
 
 Multiplication is linear in each operand separately.
 
 .. code-block:: python
 
    # Product
-   operand_fields = ("first", "second")
-   linear_blocks = (("first",), ("second",))
+   first: AbstractExpression = value()
+   second: AbstractExpression = value()
+   linear_in = ((first,), (second,))
+
+Each inner tuple holds the fields in which the operation is jointly linear.
+The two positions in ``Product(a, a)`` remain distinct even though both
+contain ``a``.
+
+.. code-block:: python
+
+   first, second = Product.value_fields
+   assert Product.linear_in == ((first,), (second,))
+   assert Product(a, a).linear_in is Product.linear_in
+
+The declaration describes the operation on its immediate fields.
+Linearity in a bound argument also depends on how that argument occurs
+in the body. For example, ``form(u * v, (u, v))`` is linear in each of
+its two arguments. In ``form(u * v, ((u, v),))`` the pair is a single
+argument. Doubling the pair multiplies the product by four.
 
 Each block contributes one copy of its operands' argument spaces. Within
 a block these spaces must agree, including tuple grouping. Application
@@ -83,18 +135,33 @@ with no form arguments still varies. For example, in :math:`xF` the
 coefficient :math:`x` contributes no argument slots but contributes
 :math:`(Dx)F` to the derivative.
 
-An extension may compute ``linear_blocks`` as a property of its construction
-data. Each block must be nonempty and each value field can appear at most
-once. Fields outside the blocks receive no arguments. The derivative
-evaluates them at the point without taking their tangents. For example,
+The interpreter checks a static ``linear_in`` tuple at class definition.
+Each block must be nonempty and each value field can appear at most once.
+When the grouping depends on construction data, an extension can use
+``functools.cached_property``. The interpreter checks the result on the
+instance.
+
+.. code-block:: python
+
+   @cached_property
+   def linear_in(self) -> tuple[tuple[object, ...], ...]:
+       first, second = self.value_fields
+       if self.joint:
+           return ((first, second),)
+       return ((first,), (second,))
+
+Fields outside the blocks receive no arguments. The derivative evaluates
+them at the point without taking their tangents. For example,
 ``Conditional`` selects between the two varied branches using the predicate
 evaluated at the point.
 
 .. code-block:: python
 
    # Conditional
-   operand_fields = ("predicate", "true_value", "false_value")
-   linear_blocks = (("true_value", "false_value"),)
+   predicate: AbstractExpression = value()
+   true_value: AbstractExpression = value()
+   false_value: AbstractExpression = value()
+   linear_in = ((true_value, false_value),)
 
 If other fields also contribute to the derivative, supply an explicit
 forward rule. It takes precedence over the block rule. For example,
@@ -113,7 +180,7 @@ body with arguments, keeping the point and direction fixed.
 .. code-block:: python
 
    def argument_blocks(self):
-       return self.arguments_from("expression")
+       return self.arguments_from(self.scope[0])
 
 Structural application freshens bound names and supplies all selected fields
 in one rebuild.

@@ -19,7 +19,7 @@ from uflx.calculus import coordinate, integral, linearize
 from uflx.forms import apply, form, function
 from uflx.forms import partial as partial_form
 from uflx.geometry import domain_map, euclidean_space, pull_back
-from uflx.nodes import AbstractExpression, ScalarType
+from uflx.nodes import AbstractExpression, ScalarType, value
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.external_operators import (
@@ -44,7 +44,6 @@ def vector_type(operands):
 
 class Response(AbstractOperation):
     identifier = "test.ResponseVJP"
-    operand_fields = labels = ()
     output_type = staticmethod(vector_type)
 
 
@@ -138,10 +137,8 @@ def test_reverse_only_library_node_receives_propagated_cotangent():
         is_terminal = False
         is_pointwise = True
         requires_matching_domains = True
-        operand_fields = ("left", "right")
-        labels = ()
-        left: AbstractExpression
-        right: AbstractExpression
+        left: AbstractExpression = value()
+        right: AbstractExpression = value()
         value_shape = free_indices = argument_spaces = ()
         domain = None
         scalar_type = ScalarType.real

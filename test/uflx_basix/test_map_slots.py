@@ -27,7 +27,6 @@ from .meshes import side_data, static_topology
 
 class PlainCell(Base):
     identifier = "test.PlainCell"
-    operand_fields = labels = ()
     dimension = 2
     num_vertices = 3
 

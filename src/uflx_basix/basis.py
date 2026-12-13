@@ -24,7 +24,6 @@ class BasixBasis(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = labels = ()
 
     space: BasixSpace
     cell_slot: int

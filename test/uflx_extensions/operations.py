@@ -10,7 +10,6 @@ from uflx_extensions.external_operators import AbstractOperation, output_type
 
 class Energy(AbstractOperation):
     identifier = "test.Energy"
-    operand_fields = labels = ()
 
     def output_type(self, operands):
         if len(operands) != 2:
@@ -23,7 +22,6 @@ class Energy(AbstractOperation):
 
 class EnergyTangent(AbstractOperation):
     identifier = "test.EnergyTangent"
-    operand_fields = labels = ()
 
     def output_type(self, operands):
         if len(operands) != 4:

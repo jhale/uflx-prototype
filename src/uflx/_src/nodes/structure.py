@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from typing import TYPE_CHECKING, NamedTuple, TypeVar, cast
 
-from .base import Base, construction_field
+from .base import Base, NodeField, construction_field
 from .caching import cached
 from .expressions import AbstractExpression
 
@@ -27,7 +27,7 @@ def dependencies(e: Base) -> list[Base]:
 
 def dependencies_without_labels(e: Base) -> list[Base]:
     """Return construction dependencies in order, skipping label fields."""
-    return list(nodes_in(e, [name for name in e.argument_names if name not in e.labels]))
+    return list(nodes_in(e, [f for f in e.construction_fields if f not in e.labels]))
 
 
 def operands(e: Base) -> list[Base]:
@@ -39,7 +39,7 @@ def _edges(e: Base) -> tuple[Base, ...]:
     # All construction dependencies, including spaces, maps, labels and literal parts.
     memo = vars(e)
     if "edges" not in memo:
-        memo["edges"] = nodes_in(e, e.argument_names)
+        memo["edges"] = nodes_in(e, e.construction_fields)
     return cast("tuple[Base, ...]", memo["edges"])
 
 
@@ -54,12 +54,14 @@ def construction_nodes(value: Construction) -> Iterator[Base]:
             pending.extend(reversed(item))
 
 
-def nodes_in(e: Base, names: Sequence[str]) -> tuple[Base, ...]:
-    return tuple(node for name in names for node in construction_nodes(construction_field(e, name)))
+def nodes_in(e: Base, fields: Sequence[NodeField]) -> tuple[Base, ...]:
+    return tuple(
+        node for field in fields for node in construction_nodes(construction_field(e, field))
+    )
 
 
-def expressions_in(e: Base, names: Sequence[str]) -> tuple[AbstractExpression, ...]:
-    return tuple(x for x in nodes_in(e, names) if isinstance(x, AbstractExpression))
+def expressions_in(e: Base, fields: Sequence[NodeField]) -> tuple[AbstractExpression, ...]:
+    return tuple(x for x in nodes_in(e, fields) if isinstance(x, AbstractExpression))
 
 
 def value_operands(e: Base) -> tuple[AbstractExpression, ...]:
@@ -81,12 +83,12 @@ _T = TypeVar("_T")
 class ArgumentBlock(NamedTuple):
     """Fields sharing one ordered sequence of argument spaces."""
 
-    fields: tuple[str, ...]
+    fields: tuple[NodeField, ...]
     spaces: ArgumentSpaces
 
 
 def validate_blocks(
-    name: str, blocks: tuple[tuple[str, ...], ...], allowed: tuple[str, ...]
+    name: str, blocks: tuple[tuple[object, ...], ...], allowed: tuple[NodeField, ...]
 ) -> None:
     """Each field can belong to at most one block."""
     if blocks == () or (allowed != () and blocks == (allowed,)):
@@ -97,7 +99,7 @@ def validate_blocks(
         raise TypeError(f"{name} must be a tuple of nonempty field tuples")
     fields = tuple(field for block in blocks for field in block)
     if len(set(fields)) != len(fields) or not set(fields) <= set(allowed):
-        raise ValueError(f"{name} requires distinct fields from {allowed}")
+        raise ValueError(f"{name} requires distinct fields from {tuple(f.name for f in allowed)}")
 
 
 @cached
@@ -110,7 +112,7 @@ def argument_bindings(e: AbstractExpression) -> tuple[ArgumentBlock, ...]:
     return tuple(block for block in blocks if block.spaces != ())
 
 
-def bind(e: AbstractExpression, values: tuple[_T, ...]) -> dict[str, tuple[_T, ...]]:
+def bind(e: AbstractExpression, values: tuple[_T, ...]) -> dict[NodeField, tuple[_T, ...]]:
     """Project argument spaces or supplied values onto the same fields."""
     result = {}
     start = 0

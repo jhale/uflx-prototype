@@ -15,6 +15,7 @@ from uflx.nodes import (
     AbstractExpression,
     AbstractExtent,
     ScalarType,
+    label,
 )
 from uflx.typing import Construction, ExpressionScalarType, Extent, dtype_kind
 
@@ -45,7 +46,6 @@ class RuntimeExtent(AbstractExtent):
     """A named axis length that can be shared by several array inputs."""
 
     identifier = "uflx_extensions.RuntimeExtent"
-    operand_fields = labels = ()
     label: str
 
 
@@ -56,9 +56,7 @@ class RuntimeArray(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    labels = ("label",)
-    operand_fields = ()
-    label: str | tuple[Construction, ...]
+    label: str | tuple[Construction, ...] = label()
     _value_shape: tuple[Extent, ...]
 
     dtype_name: str

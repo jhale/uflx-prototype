@@ -92,7 +92,7 @@ def _node_dependencies(
         deps = union(deps, singleton(names[node]))
 
     keys = tuple(names[name] for name in node.bound())
-    for field in node.argument_names:
+    for field in node.construction_fields:
         if field in node.labels:
             continue
 
@@ -150,7 +150,7 @@ class AlphaHasher:
                 continue
 
             if signature is None:
-                fields = tuple(f for f in node.argument_names if f not in node.labels)
+                fields = tuple(f for f in node.construction_fields if f not in node.labels)
                 signature = binding_signature(node)
                 pending.append((node, signature))
 
@@ -189,7 +189,7 @@ class AlphaHasher:
         signature = self._request(self._info[value].signature, env)
         scoped: list[_Request] = []
         outside: list[_Request] = []
-        for field in value.argument_names:
+        for field in value.construction_fields:
             child: Construction = construction_field(value, field)
             if field in value.labels:
                 child = ("opaque", construction_encoding(child))
@@ -200,7 +200,7 @@ class AlphaHasher:
                 outside.append(self._request(child, env))
 
         return _Recipe(
-            ("node", value.identifier, value.argument_names, value.scope),
+            ("node", value.identifier, value.argument_names, tuple(f.name for f in value.scope)),
             (signature, *scoped, *outside),
             tokens,
             len(scoped),

@@ -68,7 +68,9 @@ def test_core_pointwise_classes_match_pb06():
 
 @pytest.mark.parametrize("cls", sorted(CORE_EXPRESSIONS, key=lambda cls: cls.__name__))
 def test_core_binding_declarations_and_scope(cls):
-    assert (cls.binding_fields, cls.scope) == BINDERS.get(cls, ((), ()))
+    declarations = tuple(f.name for f in cls.binding_fields)
+    scope = tuple(f.name for f in cls.scope)
+    assert (declarations, scope) == BINDERS.get(cls, ((), ()))
 
 
 def expression_leaves(value):
@@ -132,7 +134,6 @@ def core_examples():
 
     class Cell(nodes.AbstractReferenceCell):
         identifier = "test.OperandCell"
-        operand_fields = labels = ()
         _dimension: int
 
         @property

@@ -14,6 +14,7 @@ from typing_extensions import override
 from ..typing import Argument, NumericalScalarType
 from .arguments import argument_leaves, map_argument
 from .arithmetic import Conjugate
+from .base import binding, label, value
 from .caching import cached
 from .expressions import AbstractExpression, BindingExpression
 from .scalar_types import numerical_type
@@ -58,10 +59,8 @@ class Function(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    labels = ("label",)
-    operand_fields = ()
     space: AbstractFunctionSpace
-    label: str | tuple[Construction, ...]
+    label: str | tuple[Construction, ...] = label()
 
     @property
     @cached
@@ -109,17 +108,16 @@ class Form(BindingExpression[Function]):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = ("expression",)
-    binding_fields = ("arguments",)
-    labels = ()
-    linear_blocks = (operand_fields,)
-    arguments: tuple[FormEntry, ...]
+    expression: AbstractExpression = value()
+    arguments: tuple[FormEntry, ...] = binding()
+    linear_in = ((expression,),)
 
     def split_arguments(self, values: tuple[_T, ...]) -> tuple[tuple[_T, ...], dict[FormEntry, _T]]:
         """Separate inherited slots and outer declarations for either spaces or values."""
         fields = bind(self, values)
-        named = dict(zip(self.arguments, fields.get("arguments", ()), strict=True))
-        return fields.get("expression", ()), named
+        body, declarations = self.scope
+        named = dict(zip(self.arguments, fields.get(declarations, ()), strict=True))
+        return fields.get(body, ()), named
 
     def bind_arguments(
         self, arguments: tuple[Argument[AbstractExpression], ...]
@@ -186,10 +184,8 @@ class Apply(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = ("form", "arguments")
-    labels = ()
-    form: AbstractExpression
-    arguments: tuple[Argument[AbstractExpression], ...]
+    form: AbstractExpression = value()
+    arguments: tuple[Argument[AbstractExpression], ...] = value()
 
     def forward_derivative_with_dependencies(
         self,
@@ -254,6 +250,6 @@ class Apply(AbstractExpression):
 
         if self.arguments == () or len(self.arguments) != len(self.form.argument_spaces):
             raise ValueError("application must supply every argument slot")
-        for space, value in zip(self.form.argument_spaces, self.arguments, strict=True):
-            admissible(space, value)
+        for space, argument in zip(self.form.argument_spaces, self.arguments, strict=True):
+            admissible(space, argument)
         validate_indexed_application(self.form, self.arguments)

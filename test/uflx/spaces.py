@@ -10,7 +10,6 @@ from uflx.nodes import AbstractDomain, AbstractFunctionSpace, AbstractTopology, 
 
 class FieldSpace(AbstractFunctionSpace):
     identifier = "test.FieldSpace"
-    operand_fields = labels = ()
     name: str
     _value_shape: tuple
     support: AbstractDomain | AbstractTopology | tuple

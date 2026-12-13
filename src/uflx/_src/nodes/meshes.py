@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, ClassVar, Literal, cast, final
 from typing_extensions import Protocol, override, runtime_checkable
 
 from ..typing import NumericalScalarType, Variance
-from .base import Base
+from .base import Base, value
 from .caching import cached
 from .domains import (
     AbstractCoordinateDomain,
@@ -38,7 +38,6 @@ if TYPE_CHECKING:
 @final
 class Mesh(AbstractDomain):
     identifier = "uflx.Mesh"
-    operand_fields = labels = ()
 
     coordinate_function: AbstractExpression
     _ambient_domain: AbstractCoordinateDomain
@@ -86,7 +85,6 @@ class Mesh(AbstractDomain):
 @final
 class CellMap(Base):
     identifier = "uflx.CellMap"
-    operand_fields = labels = ()
     target: AbstractTopology | Mesh
     cell_slot: int
     free_indices: ClassVar[tuple[()]] = ()
@@ -118,7 +116,6 @@ class CellMap(Base):
 @final
 class SideMap(Base):
     identifier = "uflx.SideMap"
-    operand_fields = labels = ()
     source: Mesh | AbstractTopology
     entries: tuple[tuple[CellMap, DomainMap], ...]
 
@@ -162,7 +159,6 @@ class SideMap(Base):
 @final
 class TransformationLaw(Base):
     identifier = "uflx.TransformationLaw"
-    operand_fields = labels = ()
     # The transformation law of a tensor density: a variance for each of the last axes, the
     # others unchanged, and a weight.
     variances: tuple[Variance, ...]
@@ -220,7 +216,6 @@ class MappedSpace(AbstractFunctionSpace):
     """The image of a topology space under a mesh's cell transformations."""
 
     identifier = "uflx.MappedSpace"
-    operand_fields = labels = ()
     reference_space: AbstractFunctionSpace
     mesh: Mesh
     law: TransformationLaw
@@ -264,11 +259,9 @@ class ReferenceValue(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = ("expression",)
-    labels = ()
-    linear_blocks = (operand_fields,)
-    expression: AbstractExpression
+    expression: AbstractExpression = value()
     space: MappedFunctionSpace
+    linear_in = ((expression,),)
 
     def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression:
         from ..rules.coordinates import transformed
@@ -312,13 +305,11 @@ class PushForward(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = ("expression",)
-    labels = ()
-    linear_blocks = (operand_fields,)
     # The reference components are transported by one law on each mesh cell.
-    expression: AbstractExpression
+    expression: AbstractExpression = value()
     mesh: Mesh
     law: TransformationLaw
+    linear_in = ((expression,),)
 
     def on_reference_cell(self, slot: int) -> AbstractExpression:
         from .calculus import Coordinate
@@ -375,7 +366,6 @@ class Conormal(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = labels = ()
     side_map: SideMap
     reference_conormals: tuple[AbstractExpression, ...]
 

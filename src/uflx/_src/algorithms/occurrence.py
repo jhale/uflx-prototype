@@ -12,7 +12,7 @@ from collections.abc import Generator
 from typing import cast
 
 from ..nodes import Base, Function, ReferenceValue
-from ..nodes.base import construction_field
+from ..nodes.base import NodeField, construction_field
 from ..nodes.meshes import mapped_representation
 from ..nodes.structure import construction_nodes, nodes_in
 from ..typing.nodes import Construction
@@ -59,7 +59,7 @@ def occurs_in_metadata(target: Base, node: Construction) -> bool:
         if occurs(target, signature):
             return True
 
-        for field in _scoped(current, current.argument_names, bound_in(target, current)):
+        for field in _scoped(current, current.construction_fields, bound_in(target, current)):
             operand = construction_field(current, field)
             if field in current.operand_fields:
                 pending.extend(construction_nodes(operand))
@@ -98,7 +98,7 @@ def _occurs(target: Base, node: Construction, *, construction: bool) -> bool:
                     shadowed = True
                     break
 
-            fields = current.argument_names if construction else current.operand_fields
+            fields = current.construction_fields if construction else current.operand_fields
             for child in nodes_in(current, _scoped(current, fields, shadowed)):
                 yield needle, child
                 if done[needle, child]:
@@ -111,12 +111,12 @@ def _occurs(target: Base, node: Construction, *, construction: bool) -> bool:
     return any(resolve((target, child), visit, done) for child in construction_nodes(node))
 
 
-def _scoped(node: Base, fields: tuple[str, ...], shadowed: bool) -> list[str]:
+def _scoped(node: Base, fields: tuple[NodeField, ...], shadowed: bool) -> list[NodeField]:
     return [
-        name
-        for name in fields
-        if name not in (*node.labels, *node.binding_fields)
-        and not (shadowed and name in node.scope)
+        field
+        for field in fields
+        if field not in (*node.labels, *node.binding_fields)
+        and not (shadowed and field in node.scope)
     ]
 
 

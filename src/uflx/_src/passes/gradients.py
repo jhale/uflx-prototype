@@ -74,7 +74,7 @@ def _spatial_partial(
         ):
             raise TypeError("cannot commute through dependent operands of DirectionalDerivative")
         case Form() | DirectionalDerivative():
-            result = map_values(f, lambda b: partial(b, P, j), ("expression",))
+            result = map_values(f, lambda b: partial(b, P, j), (f.scope[0],))
         case _ if f.is_pointwise:
             result = derivative_of_node(
                 f, lambda b: partial(b, P, j), lambda b: b.domain is not None

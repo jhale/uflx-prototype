@@ -117,7 +117,6 @@ def test_labels_that_read_alike_are_distinct():
 def test_cache_hits_do_not_initialize_or_validate_again():
     class Counted(Base):
         identifier = "test.Counted"
-        operand_fields = labels = ()
         value: int
         validations: ClassVar[int] = 0
 

@@ -105,7 +105,6 @@ def test_derivative_of_full_terminal_application():
 
     class BilinearSpace(AbstractFunctionSpace):
         identifier = "test.BilinearSpace"
-        operand_fields = labels = ()
         value_shape = ()
         domain = None
         scalar_type = "real"

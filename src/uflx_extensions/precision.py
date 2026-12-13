@@ -5,7 +5,7 @@ from typing import final
 import numpy as np
 from typing_extensions import override
 
-from uflx.nodes import AbstractExpression
+from uflx.nodes import AbstractExpression, value
 from uflx.typing import ExpressionScalarType, Extent, FieldDomain, dtype_kind
 
 __all__ = ["Convert", "convert_format"]
@@ -19,9 +19,7 @@ class Convert(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = ("operand",)
-    labels = ()
-    operand: AbstractExpression
+    operand: AbstractExpression = value()
     dtype_name: str
 
     @property

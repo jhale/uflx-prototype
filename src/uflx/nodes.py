@@ -67,6 +67,7 @@ from ._src.nodes import (
     ValueSpace,
     Zero,
 )
+from ._src.nodes.base import binding, label, operand, value
 from ._src.nodes.spaces import unconjugated_space
 from ._src.typing import Argument, ExpressionScalarType
 
@@ -133,5 +134,9 @@ __all__ = [
     "TransformationLaw",
     "ValueSpace",
     "Zero",
+    "binding",
+    "label",
+    "operand",
     "unconjugated_space",
+    "value",
 ]

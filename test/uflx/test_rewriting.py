@@ -89,13 +89,15 @@ def test_partial_reuses_shared_body_across_unrelated_binders():
     value = a + b + c + d
     expected = nest(value * value, fresh_slots)
     one = num(1)
-    with patch.object(substitution, "rebuild", wraps=rebuild) as rebuild_node:
+    with patch.object(
+        substitution, "rebuild_fields", wraps=substitution.rebuild_fields
+    ) as rebuild_node:
         result = partial(outer, {x: value, a: one, b: one, c: one, d: one})
 
     assert alpha_equivalent(result, expected)
     # All 16 paths reach x*x through the same two innermost forms.
-    visits = [call for call in rebuild_node.call_args_list if call.args == (shared,)]
-    assert len(visits) <= 2
+    visits = [call for call in rebuild_node.call_args_list if call.args[0] is shared]
+    assert 1 <= len(visits) <= 2
 
 
 @pytest.mark.parametrize("spatial", [False, True], ids=["directional", "gradient"])

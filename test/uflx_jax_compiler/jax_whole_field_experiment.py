@@ -116,7 +116,6 @@ def evaluate(node, env, library):
 
 class SampleProduct(AbstractOperation):
     identifier = "experiment.SampleProduct"
-    operand_fields = labels = ()
     order: int
 
     def output_type(self, operands):
