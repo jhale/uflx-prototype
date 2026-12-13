@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, TypeVar, final
 
 import numpy as np
 from typing_extensions import override
@@ -19,6 +19,7 @@ from .caching import cached
 from .expressions import AbstractExpression, BindingExpression
 from .scalar_types import numerical_type
 from .spaces import AbstractFunctionSpace
+from .structure import ArgumentBlock, bind
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -28,6 +29,9 @@ if TYPE_CHECKING:
     from .indices import AbstractExtent
     from .maps import DomainMap
     from .meshes import CellMap, MappedFunctionSpace, SideMap
+
+
+_T = TypeVar("_T")
 
 
 def entry_function(m: Function | Conjugate) -> Function:
@@ -112,18 +116,22 @@ class Form(BindingExpression[Function]):
     forward_derivative = linear_derivative
     arguments: tuple[FormEntry, ...]
 
+    def split_arguments(self, values: tuple[_T, ...]) -> tuple[tuple[_T, ...], dict[FormEntry, _T]]:
+        """Separate inherited slots and outer declarations for either spaces or values."""
+        fields = bind(self, values)
+        named = dict(zip(self.arguments, fields.get("arguments", ()), strict=True))
+        return fields.get("expression", ()), named
+
     def bind_arguments(
         self, arguments: tuple[Argument[AbstractExpression], ...]
     ) -> tuple[AbstractExpression, tuple[Argument[AbstractExpression], ...]]:
         """Supply this form's explicit slots and return its inherited arguments."""
         from ..forms import partial
 
-        body = self.expression
-        inherited = len(body.argument_spaces)
-        if self.arguments != ():
-            supplied = dict(zip(self.arguments, arguments[inherited:], strict=True))
-            body = partial(self, supplied)
-        return body, arguments[:inherited]
+        inherited, named = self.split_arguments(arguments)
+        # Substitute before applying the inherited slots to avoid capturing their values.
+        body = partial(self, named) if len(named) != 0 else self.expression
+        return body, inherited
 
     def expand_application(
         self, arguments: tuple[Argument[AbstractExpression], ...]
@@ -137,12 +145,10 @@ class Form(BindingExpression[Function]):
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         return self.expression.value_shape
 
-    @property
     @override
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        # The arguments of the expression come first, then the entries.
-        return self.expression.argument_spaces + tuple(map(entry_space, self.arguments))
+    def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
+        declared = ArgumentBlock(self.binding_fields, tuple(map(entry_space, self.arguments)))
+        return (*super().argument_blocks(), declared)
 
     @property
     @cached
@@ -162,7 +168,8 @@ class Form(BindingExpression[Function]):
         # Cache the inherited output type while the immediate body is available.
         _ = self.value_shape
         domain = self.domain
-        for space in self.argument_spaces[len(self.expression.argument_spaces) :]:
+        _, named = self.split_arguments(self.argument_spaces)
+        for space in named.values():
             _ = product_scalar_type(space)
 
         binders = self.bound()

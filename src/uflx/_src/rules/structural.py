@@ -18,7 +18,7 @@ from ..forms import apply
 from ..nodes import AbstractExpression, Apply, Base, Form, Gradient, Mesh, PullBack
 from ..nodes.arguments import argument_leaves
 from ..nodes.base import construction_field
-from ..nodes.structure import argument_bindings, dependencies
+from ..nodes.structure import bind, dependencies
 from ..typing import Argument
 from ..typing.nodes import SupportsApplication
 
@@ -49,8 +49,8 @@ def _expand(f: AbstractExpression, args: _Arguments) -> AbstractExpression:
     if isinstance(f, SupportsApplication):
         return f.expand_application(args)
 
-    bindings = argument_bindings(f)
-    if bindings.spaces != f.argument_spaces:
+    # Structural application is defined only for signatures derived from bindings.
+    if type(f).argument_spaces is not AbstractExpression.argument_spaces:
         raise TypeError(f"no application rule for {type(f).__name__}")
 
     # Instantiate all formal parameters simultaneously, after avoiding capture.
@@ -60,8 +60,8 @@ def _expand(f: AbstractExpression, args: _Arguments) -> AbstractExpression:
         return apply(operand, values) if isinstance(operand, AbstractExpression) else operand
 
     changes = {
-        field: map_construction(construction_field(body, field), lambda v: supply(v, args[slots]))
-        for field, slots in bindings.fields
+        field: map_construction(construction_field(body, field), lambda v: supply(v, values))
+        for field, values in bind(f, args).items()
     }
     return cast(AbstractExpression, rebuild(body, **changes))
 

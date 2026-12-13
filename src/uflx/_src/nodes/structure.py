@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from typing import TYPE_CHECKING, NamedTuple, cast
+from typing import TYPE_CHECKING, NamedTuple, TypeVar, cast
 
 from .base import Base, construction_field
 from .caching import cached
@@ -58,7 +58,7 @@ def nodes_in(e: Base, names: Sequence[str]) -> tuple[Base, ...]:
     return tuple(node for name in names for node in construction_nodes(construction_field(e, name)))
 
 
-def _expressions_in(e: Base, names: Sequence[str]) -> tuple[AbstractExpression, ...]:
+def expressions_in(e: Base, names: Sequence[str]) -> tuple[AbstractExpression, ...]:
     return tuple(x for x in nodes_in(e, names) if isinstance(x, AbstractExpression))
 
 
@@ -66,7 +66,7 @@ def value_operands(e: Base) -> tuple[AbstractExpression, ...]:
     """Ordered expression edges, shared by the passes over this immutable node."""
     memo = vars(e)
     if "uflx.value_operands" not in memo:
-        memo["uflx.value_operands"] = _expressions_in(e, e.value_fields)
+        memo["uflx.value_operands"] = expressions_in(e, e.value_fields)
     return cast("tuple[AbstractExpression, ...]", memo["uflx.value_operands"])
 
 
@@ -75,33 +75,40 @@ def expression_operands(e: Base) -> list[AbstractExpression]:
     return list(value_operands(e))
 
 
-class ArgumentBindings(NamedTuple):
-    """The local parameters of an open expression and their uses by field."""
+_T = TypeVar("_T")
 
+
+class ArgumentBlock(NamedTuple):
+    """Fields sharing one ordered sequence of argument spaces."""
+
+    fields: tuple[str, ...]
     spaces: ArgumentSpaces
-    fields: tuple[tuple[str, slice], ...]
-
-
-_NO_ARGUMENTS = ArgumentBindings((), ())
 
 
 @cached
-def argument_bindings(e: AbstractExpression) -> ArgumentBindings:
-    """Bind by operand occurrence, even when two fields hold the very same node."""
-    spaces: ArgumentSpaces = ()
-    fields = []
-    for group in e.argument_groups:
-        operands = value_operands(e) if group == e.value_fields else _expressions_in(e, group)
-        if operands == ():
-            continue
-        signature = operands[0].argument_spaces
-        if any(other.argument_spaces != signature for other in operands[1:]):
-            raise ValueError(f"{type(e).__name__} operands must have the same argument spaces")
-        if signature != ():
-            start = len(spaces)
-            spaces += signature
-            fields.extend((field, slice(start, len(spaces))) for field in group)
-    return ArgumentBindings(spaces, tuple(fields)) if spaces != () else _NO_ARGUMENTS
+def argument_bindings(e: AbstractExpression) -> tuple[ArgumentBlock, ...]:
+    """Independent blocks consume successive arguments in composition order."""
+    blocks = e.argument_blocks()
+    fields = tuple(field for block in blocks for field in block.fields)
+    if len(set(fields)) != len(fields):
+        raise ValueError("argument blocks require distinct fields")
+    if not set(fields) <= set(e.value_fields + e.binding_fields):
+        raise ValueError("argument blocks require value or binding fields")
+    return tuple(block for block in blocks if block.spaces != ())
+
+
+def bind(e: AbstractExpression, values: tuple[_T, ...]) -> dict[str, tuple[_T, ...]]:
+    """Project argument spaces or supplied values onto the same fields."""
+    result = {}
+    start = 0
+    for fields, spaces in argument_bindings(e):
+        end = start + len(spaces)
+        for field in fields:
+            result[field] = values[start:end]
+        start = end
+    if start != len(values):
+        raise ValueError("binding requires one value per argument slot")
+    return result
 
 
 @cached

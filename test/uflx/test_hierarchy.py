@@ -24,6 +24,7 @@ from uflx.forms import apply, conjugate_space, dual_space, form, function, symme
 from uflx.geometry import euclidean_space
 from uflx.nodes import ScalarType, linear_derivative
 from uflx.passes import apply_derivatives, expand_applications
+from uflx.typing import ArgumentBlock
 
 from .spaces import space
 
@@ -210,59 +211,80 @@ def test_same_result_signature_can_share_or_split_arguments():
     assert expand_applications(apply(F * F, (v, w))) is v * w
 
 
-@pytest.mark.parametrize("groups", [("operand",), ((),), None])
-def test_argument_groups_require_nonempty_tuples(groups):
-    with pytest.raises(TypeError, match="argument_groups"):
-        type(
-            "Extension",
-            (AbstractExpression,),
-            {
-                **EXPRESSION_DECLARATIONS,
-                "identifier": "test.Extension",
-                "argument_groups": groups,
-            },
-        )
-
-
-def test_argument_groups_control_order_even_when_all_spaces_and_operands_coincide():
+def test_binding_composition_orders_occurrences_even_when_all_operands_coincide():
     class Pair(AbstractExpression):
         identifier = "test.Pair"
         is_terminal = False
         is_pointwise = True
         requires_matching_domains = False
         operand_fields = ("first", "second", "third")
-        argument_groups = (("second",), ("first", "third"))
-        labels = ()
+        labels = ("mode",)
         first: AbstractExpression
         second: AbstractExpression
         third: AbstractExpression
+        mode: str
         domain = None
         value_shape = ()
         scalar_type = ScalarType.real
 
+        def argument_blocks(self):
+            if self.mode == "diagonal":
+                return super().argument_blocks()
+            return self.arguments_from("second") + self.arguments_from("first", "third")
+
     V = space("V", None, scalar_type=ScalarType.real)
     u, v, w = (function(V, name) for name in "uvw")
     F = form(u, (u,))
-    expr = Pair(F, F, F)
+    expr = Pair(F, F, F, "split")
     assert expr.argument_spaces == (V, V)
-    assert expand_applications(apply(expr, (v, w))) is Pair(w, v, w)
+    assert expand_applications(apply(expr, (v, w))) is Pair(w, v, w, "split")
+    diagonal = Pair(F, F, F, "diagonal")
+    assert diagonal.argument_spaces == (V,)
+    assert expand_applications(apply(diagonal, (v,))) is Pair(v, v, v, "diagonal")
 
 
-@pytest.mark.parametrize("groups", [(("operand",), ("operand",)), (("label",),), (("missing",),)])
-def test_argument_groups_only_bind_distinct_value_fields(groups):
-    with pytest.raises(ValueError, match="argument_groups"):
-        type(
-            "Extension",
-            (AbstractExpression,),
-            {
-                **EXPRESSION_DECLARATIONS,
-                "identifier": "test.Extension",
-                "__annotations__": {"operand": AbstractExpression, "label": str},
-                "operand_fields": ("operand",),
-                "labels": ("label",),
-                "argument_groups": groups,
-            },
-        )
+@pytest.mark.parametrize("field", ["label", "missing", "operand", "raw"])
+def test_shared_arguments_require_distinct_value_fields(field):
+    class BadBinding(AbstractExpression):
+        identifier = "test.BadBinding"
+        is_terminal = False
+        is_pointwise = True
+        requires_matching_domains = False
+        operand_fields = ("operand",)
+        labels = ("label",)
+        operand: AbstractExpression
+        label: str
+        domain = None
+        value_shape = ()
+        scalar_type = ScalarType.real
+
+        def argument_blocks(self):
+            if field == "raw":
+                return (ArgumentBlock(("label",), ()),)
+            return self.arguments_from("operand", field)
+
+    with pytest.raises(ValueError, match=r"require.*fields"):
+        BadBinding(nodes.Integer(1), "x")
+
+
+def test_a_field_cannot_consume_two_independent_blocks():
+    class Duplicate(AbstractExpression):
+        identifier = "test.Duplicate"
+        is_terminal = False
+        is_pointwise = True
+        requires_matching_domains = False
+        operand_fields = ("operand",)
+        labels = ()
+        operand: AbstractExpression
+        domain = None
+        value_shape = ()
+        scalar_type = ScalarType.real
+
+        def argument_blocks(self):
+            return self.arguments_from("operand") + self.arguments_from("operand")
+
+    with pytest.raises(ValueError, match="distinct fields"):
+        Duplicate(nodes.Integer(1))
 
 
 def test_every_concrete_class_is_final():

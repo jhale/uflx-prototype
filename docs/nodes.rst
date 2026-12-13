@@ -53,28 +53,47 @@ If ``F`` has one slot, ``F + F`` supplies a single argument to both occurrences
 of ``F``. In ``F * F`` the occurrences take independent arguments. Both
 expressions can share the same node for ``F``.
 
-The default puts all value fields in one group. Every operand in the group
-must accept the same argument spaces, including tuple grouping. Each
-additional group introduces independent slots in declaration order.
-For example, the following declarations give the rules for ``Product`` and
-``Conditional`` respectively.
+By default, ``argument_blocks()`` shares one argument list across all
+value fields. The operands must accept the same argument spaces, including
+tuple grouping. To share arguments across selected fields, pass their
+names to ``arguments_from`` together. For example, ``Conditional`` supplies
+the same arguments to both branches and leaves its predicate fixed.
 
 .. code-block:: python
 
-   argument_groups = (("first",), ("second",))
-   argument_groups = (("true_value", "false_value"),)
+   def argument_blocks(self):
+       return self.arguments_from("true_value", "false_value")
 
-Each group contributes one copy of its signature. The interpreter records
-which consecutive slots supply each field. Application freshens bound names
-and supplies all fields in one rebuild. Omitted fields stay fixed, including
-the predicate of a conditional and the point and direction of a derivative.
+To give fields independent arguments, concatenate the tuples of blocks.
+In ``Product``, the first operand takes the leading slots and the second
+takes the remaining slots.
 
-An explicit ``Form`` appends its named arguments after the slots of its
-body. Application substitutes those names before supplying the inherited
-slots. Conjugation also defines its own ``expand_application`` to transform
-the supplied values. An extension that defines its own ``argument_spaces``
-must give an application rule or explicitly declare matching groups to
-use structural application.
+.. code-block:: python
+
+   def argument_blocks(self):
+       return self.arguments_from("first") + self.arguments_from("second")
+
+An extension can choose the blocks using the node's construction data.
+The interpreter checks field selections when constructing the expression.
+Structural application freshens bound names and supplies all selected fields
+in one rebuild. Omitted fields stay fixed, including the point and direction
+of a derivative.
+
+An explicit ``Form`` extends the same bindings with a block for its named
+arguments. In ``form(F * G, (w,))``, where ``F`` and ``G`` each take one
+argument, the ``expression`` field receives the first two positions and
+``arguments`` receives the third. The same positions select spaces during
+validation and values during application. The resulting name-to-space
+mapping also checks the selectors and values supplied to ``partial``.
+
+To apply this form to ``(a, b, c)``, first substitute ``c`` for the bound
+``w`` in the body. Then supply ``(a, b)`` to that body. A free occurrence
+of ``w`` inside ``a`` or ``b`` therefore stays free.
+
+Conjugation also defines its own ``expand_application`` to transform
+the supplied values. Structural application requires a signature derived
+from the blocks. An extension that overrides ``argument_spaces`` must
+provide its own rule to expand applications.
 
 Differentiation is independent. For a jointly real-linear operation on
 the value operands, use the shared method from ``uflx.nodes`` as in ``Sum``.

@@ -21,7 +21,7 @@ from .nodes import (
     Index,
 )
 from .nodes.arguments import argument_leaves, argument_pairs
-from .nodes.forms import entry_function, entry_space
+from .nodes.forms import entry_function
 from .nodes.spaces import AbstractFunctionSpace
 from .nodes.validation import admissible, merge_indices
 from .typing import Argument
@@ -56,18 +56,19 @@ def partial(
         raise TypeError("partial requires an explicit Form")
     if len(mapping) == 0:
         return form
-    if any(entry not in form.arguments for entry in mapping):
+    _, spaces = form.split_arguments(form.argument_spaces)
+    if any(entry not in spaces for entry in mapping):
         raise ValueError("selector is not an outer argument entry")
 
     replacements: dict[Function, AbstractExpression] = {}
     remaining = []
-    for entry in form.arguments:
+    for entry, space in spaces.items():
         if entry not in mapping:
             remaining.append(entry)
             continue
 
         value = mapping[entry]
-        admissible(entry_space(entry), value)
+        admissible(space, value)
 
         for member, supplied in argument_pairs(entry, value):
             variable = entry_function(member)

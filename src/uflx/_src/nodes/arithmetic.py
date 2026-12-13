@@ -16,7 +16,7 @@ from .caching import cached
 from .expressions import AbstractExpression
 from .literals import Complex, Float, Integer, Zero
 from .scalar_types import ScalarType, common_scalar_type, numerical_type
-from .structure import common_operand_domain
+from .structure import ArgumentBlock, common_operand_domain
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -66,10 +66,13 @@ class Product(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = True
     operand_fields = ("first", "second")
-    argument_groups = (("first",), ("second",))
     labels = ()
     first: AbstractExpression
     second: AbstractExpression
+
+    @override
+    def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
+        return self.arguments_from("first") + self.arguments_from("second")
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
         return derivative(self.first) * at(self.second) + at(self.first) * derivative(self.second)
@@ -102,10 +105,13 @@ class Division(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = True
     operand_fields = ("numerator", "denominator")
-    argument_groups = (("numerator",),)
     labels = ()
     numerator: AbstractExpression
     denominator: AbstractExpression
+
+    @override
+    def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
+        return self.arguments_from("numerator")
 
     def forward_derivative_with_dependencies(
         self,

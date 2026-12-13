@@ -105,6 +105,40 @@ def test_curried_shared_product_preserves_grouping_and_capture():
     assert expand_applications(apply(expr, values)) is expand_applications(apply(explicit, values))
 
 
+def test_nested_named_and_inherited_slots_with_the_same_space():
+    a, b, c, d = (function(V, name) for name in "abcd")
+    F = form(u * w, (u,))
+    G = form(v * p, (v,))
+    curried = form(F * G, (w, p))
+    assert curried.argument_spaces == (V, V, V, V)
+    expected = (a * c) * (b * d)
+    assert expand_applications(apply(curried, (a, b, c, d))) is expected
+    assert expand_applications(apply(partial(curried, {p: d}), (a, b, c))) is expected
+    assert expand_applications(apply(partial(curried, {w: c}), (a, b, d))) is expected
+
+
+def test_nested_grouped_entry_is_one_slot_after_inherited_arguments():
+    a, b, c = (function(V, name) for name in "abc")
+    curried = form(form(u * w + v, (u,)), ((w, v),))
+    assert curried.argument_spaces == (V, (V, V))
+    expected = a * b + c
+    assert expand_applications(apply(curried, (a, (b, c)))) is expected
+    assert expand_applications(apply(partial(curried, {(w, v): (b, c)}), (a,))) is expected
+    with pytest.raises(ValueError, match="grouping"):
+        partial(curried, {(w, v): b})
+
+
+def test_curried_conjugated_entry_preserves_the_inherited_value():
+    C = space("curried-complex", None, scalar_type="complex")
+    x, y, z = (function(C, name) for name in "xyz")
+    entry = conjugate(y)
+    curried = form(form(x * y, (x,)), (entry,))
+    # The inherited argument is also the outer bound name.
+    expected = y * conjugate(z)
+    assert expand_applications(apply(curried, (y, z))) is expected
+    assert expand_applications(apply(partial(curried, {entry: z}), (y,))) is expected
+
+
 def test_shared_form_dag_is_preserved_when_binding():
     expr = form(u, (u,))
     for _ in range(32):

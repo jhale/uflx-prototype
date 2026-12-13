@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from .domains import FieldDomain
     from .forms import Function
     from .indices import AbstractExtent, Index
+    from .structure import ArgumentBlock
 
 
 class AbstractExpression(Base, ABC):
@@ -35,8 +36,6 @@ class AbstractExpression(Base, ABC):
     # Whether the result depends only on the operands' values at the current point.
     is_pointwise: ClassVar[bool]
     requires_matching_domains: ClassVar[bool]
-    # Fields in a group share arguments. Successive groups bind independent slots.
-    argument_groups: ClassVar[tuple[tuple[str, ...], ...]]
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
@@ -48,25 +47,9 @@ class AbstractExpression(Base, ABC):
                 cls._require_field_lists("value_fields")
                 if not set(cls.value_fields) <= set(cls.operand_fields):
                     raise ValueError(f"{cls.__name__}.value_fields must select operand_fields")
-            cls._validate_argument_groups()
             for name in ("is_terminal", "is_pointwise", "requires_matching_domains"):
                 if type(vars(cls).get(name)) is not bool:
                     raise TypeError(f"{cls.__name__} must declare {name} as True or False")
-
-    @classmethod
-    def _validate_argument_groups(cls) -> None:
-        if "argument_groups" not in vars(cls):
-            # A custom signature alone says nothing about where its slots go.
-            shared = cls.value_fields != () and "argument_spaces" not in vars(cls)
-            cls.argument_groups = (cls.value_fields,) if shared else ()
-            return
-        if not isinstance(cls.argument_groups, tuple) or any(
-            not isinstance(group, tuple) or group == () for group in cls.argument_groups
-        ):
-            raise TypeError("argument_groups must be a tuple of nonempty field groups")
-        fields = tuple(field for group in cls.argument_groups for field in group)
-        if len(set(fields)) != len(fields) or not set(fields) <= set(cls.value_fields):
-            raise ValueError(f"{cls.__name__}.argument_groups must select distinct value fields")
 
     def __post_init__(self) -> None:
         from .structure import common_operand_domain, operand_indices
@@ -93,11 +76,33 @@ class AbstractExpression(Base, ABC):
 
         return operand_indices(self)
 
+    def arguments_from(self, *fields: str) -> tuple[ArgumentBlock, ...]:
+        """Share one argument list across the selected value fields."""
+        from .structure import ArgumentBlock, expressions_in, value_operands
+
+        if fields == self.value_fields:
+            operands = value_operands(self)
+        else:
+            if not set(fields) <= set(self.value_fields):
+                raise ValueError("arguments_from requires value fields")
+            operands = expressions_in(self, fields)
+        if operands == ():
+            return ()
+        spaces = operands[0].argument_spaces
+        if any(other.argument_spaces != spaces for other in operands[1:]):
+            raise ValueError(f"{type(self).__name__} operands must have the same argument spaces")
+        return (ArgumentBlock(fields, spaces),)
+
+    def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
+        """Concatenate independent bindings in the order of application."""
+        return self.arguments_from(*self.value_fields)
+
     @property
+    @cached
     def argument_spaces(self) -> ArgumentSpaces:
         from .structure import argument_bindings
 
-        return argument_bindings(self).spaces
+        return tuple(space for block in argument_bindings(self) for space in block.spaces)
 
     @property
     @abstractmethod

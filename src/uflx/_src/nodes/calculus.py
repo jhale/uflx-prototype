@@ -23,6 +23,7 @@ from .domains import (
 from .expressions import AbstractExpression, BindingExpression
 from .meshes import SideMap
 from .scalar_types import ScalarType, numerical_type
+from .structure import ArgumentBlock
 
 if TYPE_CHECKING:
     from ..typing.nodes import Transform
@@ -40,13 +41,16 @@ class DirectionalDerivative(BindingExpression["Function"]):
     is_pointwise = False
     requires_matching_domains = False
     operand_fields = ("expression", "point", "direction")
-    argument_groups = (("expression",),)
     binding_fields = ("variable",)
     labels = ()
     # The variable, the point and the direction are a function and two expressions, or tuples.
     variable: Argument[Function]
     point: Argument[AbstractExpression]
     direction: Argument[AbstractExpression]
+
+    @override
+    def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
+        return self.arguments_from("expression")
 
     @property
     @cached
