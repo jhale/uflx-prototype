@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, TypeVar, final
 
 from typing_extensions import override
 
-from ..typing import Argument, NumericalScalarType
+from . import scalar_types
 from .base import Base
 from .caching import cached
 from .scalar_types import ScalarType
@@ -19,8 +19,8 @@ from .scalar_types import ScalarType
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from ..typing.nodes import ArgumentSpaces
-    from .domains import EuclideanSpace, FieldDomain
+    from .. import types
+    from .domains import EuclideanSpace
     from .indices import AbstractExtent
 
 
@@ -31,7 +31,7 @@ class AbstractFunctionSpace(Base, ABC):
 
     @property
     @abstractmethod
-    def domain(self) -> FieldDomain | None: ...
+    def domain(self) -> types.FieldDomain | None: ...
 
     @property
     @abstractmethod
@@ -39,11 +39,11 @@ class AbstractFunctionSpace(Base, ABC):
 
     @property
     @abstractmethod
-    def scalar_type(self) -> NumericalScalarType: ...
+    def scalar_type(self) -> scalar_types.NumericalScalarType: ...
 
     @property
     @abstractmethod
-    def argument_spaces(self) -> ArgumentSpaces: ...
+    def argument_spaces(self) -> types.ArgumentSpaces: ...
 
 
 @final
@@ -55,7 +55,7 @@ class TensorProductSpace(AbstractFunctionSpace):
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         domains = tuple(d for factor in self.factors if (d := factor.domain) is not None)
         if len(domains) < 2:
             return next(iter(domains), None)
@@ -66,11 +66,11 @@ class TensorProductSpace(AbstractFunctionSpace):
         return tuple(axis for factor in self.factors for axis in factor.value_shape)
 
     @property
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> types.ArgumentSpaces:
         return tuple(slot for factor in self.factors for slot in factor.argument_spaces)
 
     @property
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         if any(factor.scalar_type == ScalarType.complex for factor in self.factors):
             return ScalarType.complex
         return ScalarType.real
@@ -101,7 +101,7 @@ class SymmetricSpace(AbstractFunctionSpace):
         return self.space.value_shape
 
     @property
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return self.space.scalar_type
 
     @property
@@ -131,7 +131,7 @@ class SymmetricSpace(AbstractFunctionSpace):
             i, j = j, i
         return i * (i + 1) // 2 + j
 
-    def with_scalar_type(self, scalar_type: NumericalScalarType) -> SymmetricSpace:
+    def with_scalar_type(self, scalar_type: scalar_types.NumericalScalarType) -> SymmetricSpace:
         return SymmetricSpace(self.space.with_scalar_type(scalar_type))
 
     @override
@@ -151,7 +151,7 @@ class ConjugateSpace(AbstractFunctionSpace):
     space: AbstractFunctionSpace
 
     @property
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.space.domain
 
     @property
@@ -159,11 +159,11 @@ class ConjugateSpace(AbstractFunctionSpace):
         return self.space.value_shape
 
     @property
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return self.space.scalar_type
 
     @property
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> types.ArgumentSpaces:
         from ..spaces import conjugated
 
         return tuple(conjugated(V) for V in self.space.argument_spaces)
@@ -188,7 +188,7 @@ def unconjugated_space(space: _T) -> _T | AbstractFunctionSpace:
 class DualSpace(AbstractFunctionSpace):
     identifier = "uflx.DualSpace"
     # The antilinear forms on a space, or on the product of a tuple of spaces.
-    space: Argument[AbstractFunctionSpace]
+    space: types.Argument[AbstractFunctionSpace]
 
     @property
     def domain(self) -> None:
@@ -200,14 +200,14 @@ class DualSpace(AbstractFunctionSpace):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         from .validation import product_scalar_type
 
         return product_scalar_type(self.space)
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> types.ArgumentSpaces:
         # The free functions import the nodes, so the import is local.
         from ..spaces import conjugated
 

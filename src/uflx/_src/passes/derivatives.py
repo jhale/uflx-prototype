@@ -9,12 +9,12 @@ from __future__ import annotations
 from functools import cache
 from typing import TYPE_CHECKING
 
+from .. import nodes, types
 from ..algorithms.derivative_geometry import prepare_derivative_body
 from ..algorithms.occurrence import occurs_in_values
 from ..algorithms.rewriting import complete_rewrite, promote, rewrite, zero_like
 from ..algorithms.substitution import freshen, substitute_values
 from ..algorithms.traversal import everywhere, resolve_requests
-from ..nodes import DirectionalDerivative
 from ..nodes.arguments import argument_leaves
 from ..nodes.static import free_indices
 from ..rules.differentiation import derivative_of_node
@@ -23,17 +23,13 @@ from ..rules.structural import expand_application
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from ..nodes.expressions import AbstractExpression
-    from ..nodes.forms import Function
-    from ..typing import Argument
 
-
-def apply_derivatives(f: AbstractExpression) -> AbstractExpression:
+def apply_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Resolve applications and directional derivatives from the inside out."""
 
-    def rule(node: AbstractExpression) -> AbstractExpression:
+    def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         match node:
-            case DirectionalDerivative(g, x, a, h):
+            case nodes.DirectionalDerivative(g, x, a, h):
                 return expand_directional_derivative(g, x, a, h)
             case _:
                 return expand_application(node)
@@ -43,18 +39,18 @@ def apply_derivatives(f: AbstractExpression) -> AbstractExpression:
     return rewrite(f, rule)
 
 
-def _derivatives_complete(e: AbstractExpression) -> bool:
-    return everywhere(e, lambda n: not isinstance(n, DirectionalDerivative))
+def _derivatives_complete(e: nodes.AbstractExpression) -> bool:
+    return everywhere(e, lambda n: not isinstance(n, nodes.DirectionalDerivative))
 
 
 def expand_directional_derivative(
-    f: AbstractExpression,
-    x: Argument[Function],
-    a: Argument[AbstractExpression],
-    h: Argument[AbstractExpression],
-) -> AbstractExpression:
+    f: nodes.AbstractExpression,
+    x: types.Argument[nodes.Function],
+    a: types.Argument[nodes.AbstractExpression],
+    h: types.Argument[nodes.AbstractExpression],
+) -> nodes.AbstractExpression:
     # Evaluate undifferentiated operands at the point; inserted directions stay unchanged.
-    derivative = DirectionalDerivative(f, x, a, h)
+    derivative = nodes.DirectionalDerivative(f, x, a, h)
     field_parameters = frozenset(v for v, _ in derivative.field_arguments)
     f = prepare_derivative_body(f, x, field_parameters=field_parameters)
     xs, points, directions = argument_leaves(x), argument_leaves(a), argument_leaves(h)
@@ -63,17 +59,18 @@ def expand_directional_derivative(
     mapping = dict(zip(xs, points, strict=True))
 
     @cache
-    def at(e: AbstractExpression) -> AbstractExpression:
+    def at(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
         return substitute_values(e, mapping)
 
-    def depends_on_variable(e: AbstractExpression) -> bool:
+    def depends_on_variable(e: nodes.AbstractExpression) -> bool:
         return any(occurs_in_values(v, e) for v in xs)
 
     avoid = (*xs, *points, *directions)
 
     def differentiate(
-        d: Callable[[AbstractExpression], AbstractExpression], e: AbstractExpression
-    ) -> AbstractExpression:
+        d: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+        e: nodes.AbstractExpression,
+    ) -> nodes.AbstractExpression:
         if not depends_on_variable(e):  # L10, SH15, D15.
             return zero_like(e, e.argument_spaces, *points, *directions)
         for variable, direction in zip(xs, directions, strict=True):

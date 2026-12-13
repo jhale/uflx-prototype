@@ -6,12 +6,12 @@
 
 import numpy as np
 
+from uflx import types
 from uflx._src.literals import zero
 from uflx._src.passes import applications
 from uflx._src.passes.applications import applications_expanded
 from uflx.arithmetic import add, conjugate, divide, multiply, num
 from uflx.forms import apply, dual_space, form, function, partial
-from uflx.nodes import ScalarType
 from uflx.tensors import component_tensor, index, index_sum, indexed, tensor
 from uflx_jax_compiler.interpreter import trace
 
@@ -58,7 +58,9 @@ def test_cases():
         check(
             f"zero form, argument with family index i = {kk}",
             form(
-                apply(zero((), (), (V, V), ScalarType.real), (v, multiply(indexed(c, (i,)), w))),
+                apply(
+                    zero((), (), (V, V), types.ScalarType.real), (v, multiply(indexed(c, (i,)), w))
+                ),
                 (v,),
             ),
             {i: kk},

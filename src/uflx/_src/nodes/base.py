@@ -12,18 +12,17 @@ import math
 import weakref
 from abc import ABCMeta
 from collections.abc import Callable
-from dataclasses import Field, dataclass, field, fields
-from typing import TYPE_CHECKING, ClassVar, TypeAlias, TypeVar, cast, dataclass_transform
+from dataclasses import dataclass, field, fields
+from typing import TYPE_CHECKING, ClassVar, TypeVar, cast, dataclass_transform
 
 from .caching import cached
 
 if TYPE_CHECKING:
-    from ..typing.nodes import Construction
+    from .. import types
     from .forms import Function
     from .indices import Index
 
 
-NodeField: TypeAlias = Field["Construction"]
 _Node = TypeVar("_Node")
 _T = TypeVar("_T")
 _table: weakref.WeakValueDictionary[tuple[type[Base], int], Base] = weakref.WeakValueDictionary()
@@ -34,7 +33,7 @@ class _Interned(ABCMeta):
 
     __bases__: tuple[type[object], ...]
 
-    def __call__(cls: type[_Node], *args: Construction) -> _Node:
+    def __call__(cls: type[_Node], *args: types.Construction) -> _Node:
         node_class = cast("type[Base]", cls)
 
         if "identifier" not in node_class.__dict__:
@@ -81,23 +80,23 @@ def label() -> _T:
     frozen_default=True, eq_default=False, field_specifiers=(value, operand, binding, label)
 )
 class Base(metaclass=_Interned):
-    construction_fields: ClassVar[tuple[NodeField, ...]] = ()
+    construction_fields: ClassVar[tuple[types.NodeField, ...]] = ()
     argument_names: ClassVar[tuple[str, ...]] = ()
-    operand_fields: ClassVar[tuple[NodeField, ...]]
-    value_fields: ClassVar[tuple[NodeField, ...]] = ()
+    operand_fields: ClassVar[tuple[types.NodeField, ...]]
+    value_fields: ClassVar[tuple[types.NodeField, ...]] = ()
     # A type checker sees the annotated instance values in a class body.
     # At runtime these references must be the node's own dataclass fields.
     linear_in: tuple[tuple[object, ...], ...] = ()
-    labels: ClassVar[tuple[NodeField, ...]]
-    binding_fields: ClassVar[tuple[NodeField, ...]] = ()
-    scope: ClassVar[tuple[NodeField, ...]] = ()
+    labels: ClassVar[tuple[types.NodeField, ...]]
+    binding_fields: ClassVar[tuple[types.NodeField, ...]] = ()
+    scope: ClassVar[tuple[types.NodeField, ...]] = ()
 
-    __dataclass_fields__: ClassVar[dict[str, NodeField]]
+    __dataclass_fields__: ClassVar[dict[str, types.NodeField]]
     identifier: ClassVar[str]
 
     @property
     @cached
-    def construction_arguments(self) -> tuple[Construction, ...]:
+    def construction_arguments(self) -> tuple[types.Construction, ...]:
         return tuple(construction_field(self, f) for f in self.construction_fields)
 
     @property
@@ -135,12 +134,12 @@ class Base(metaclass=_Interned):
             cls.scope = cls._binding_scope()
 
     @classmethod
-    def field_named(cls, name: str) -> NodeField:
+    def field_named(cls, name: str) -> types.NodeField:
         """Look up a construction field by its public constructor name."""
         return cls.construction_fields[cls.argument_names.index(name)]
 
     @classmethod
-    def _binding_scope(cls) -> tuple[NodeField, ...]:
+    def _binding_scope(cls) -> tuple[types.NodeField, ...]:
         if cls.binding_fields != ():
             raise TypeError(f"{cls.__name__}.binding_fields requires a BindingExpression")
         return ()
@@ -165,12 +164,12 @@ class Base(metaclass=_Interned):
         return ()
 
 
-def construction_field(node: Base, field: NodeField) -> Construction:
+def construction_field(node: Base, field: types.NodeField) -> types.Construction:
     """Read a stored construction argument from a node."""
-    return cast("Construction", getattr(node, field.name))
+    return cast("types.Construction", getattr(node, field.name))
 
 
-def construction_equal(left: Construction, right: Construction) -> bool:
+def construction_equal(left: types.Construction, right: types.Construction) -> bool:
     """Compare construction data exactly, treating embedded nodes as identities.
 
     Unlike Python tuple equality, preserve numeric types and signed floating
@@ -195,7 +194,7 @@ def construction_equal(left: Construction, right: Construction) -> bool:
     return True
 
 
-def construction_encoding(value: Construction) -> str:
+def construction_encoding(value: types.Construction) -> str:
     """Validate and encode construction data with exact scalar types and opaque node identities."""
     if isinstance(value, Base):
         return f"#{value.digest:032x}"
@@ -209,6 +208,6 @@ def construction_encoding(value: Construction) -> str:
     return f"{type(value).__name__}:{value!r}"
 
 
-def _digest_of(identifier: str, values: tuple[Construction, ...]) -> int:
+def _digest_of(identifier: str, values: tuple[types.Construction, ...]) -> int:
     data = construction_encoding((identifier, values)).encode()
     return int.from_bytes(hashlib.blake2b(data, digest_size=16).digest(), "big")

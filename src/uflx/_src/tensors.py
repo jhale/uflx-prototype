@@ -9,44 +9,29 @@ from __future__ import annotations
 from itertools import combinations
 from typing import TYPE_CHECKING
 
+from . import nodes, types
 from .algorithms.names import derived_indices
 from .arithmetic import multiply
-from .nodes import (
-    AbstractExpression,
-    BroadcastTo,
-    ComponentTensor,
-    Determinant,
-    Indexed,
-    IndexSum,
-    Integer,
-    Inverse,
-    ScalarType,
-    Tensor,
-    Zero,
-)
 from .nodes.scalar_types import numerical_type
 
 if TYPE_CHECKING:
     from types import EllipsisType
 
-    from .nodes.indices import AbstractExtent, Index
-    from .typing.nodes import IndexEntry
-
 
 def broadcast_to(
-    value: AbstractExpression, value_shape: tuple[int | AbstractExtent, ...]
-) -> BroadcastTo:
-    return BroadcastTo(value, value_shape)
+    value: nodes.AbstractExpression, value_shape: tuple[int | nodes.AbstractExtent, ...]
+) -> nodes.BroadcastTo:
+    return nodes.BroadcastTo(value, value_shape)
 
 
-def tensor(entries: tuple[AbstractExpression, ...]) -> Tensor:
-    return Tensor(entries)
+def tensor(entries: tuple[nodes.AbstractExpression, ...]) -> nodes.Tensor:
+    return nodes.Tensor(entries)
 
 
 def indexed(
-    expression: AbstractExpression,
-    indices: tuple[IndexEntry, ...],
-) -> AbstractExpression:
+    expression: nodes.AbstractExpression,
+    indices: tuple[types.IndexEntry, ...],
+) -> nodes.AbstractExpression:
     """Select a scalar using one entry per axis. Empty indices select the scalar itself."""
     if type(indices) is not tuple:
         raise TypeError("indices must be a tuple")
@@ -54,67 +39,73 @@ def indexed(
         if expression.value_shape != ():
             raise IndexError("full indexing must cover every axis")
         return expression
-    return Indexed(expression, indices)
+    return nodes.Indexed(expression, indices)
 
 
 def component_tensor(
-    expression: AbstractExpression, indices: tuple[Index, ...]
-) -> AbstractExpression:
+    expression: nodes.AbstractExpression, indices: tuple[nodes.Index, ...]
+) -> nodes.AbstractExpression:
     if indices == ():
         if expression.value_shape != ():
             raise ValueError("empty indices require a scalar")
         return expression
-    return ComponentTensor(expression, indices)
+    return nodes.ComponentTensor(expression, indices)
 
 
-def index_sum(expression: AbstractExpression, indices: tuple[Index, ...]) -> AbstractExpression:
+def index_sum(
+    expression: nodes.AbstractExpression, indices: tuple[nodes.Index, ...]
+) -> nodes.AbstractExpression:
     """Sum over free indices, preserving the value axes of the summand."""
-    return expression if indices == () else IndexSum(expression, indices)
+    return expression if indices == () else nodes.IndexSum(expression, indices)
 
 
-def inverse(matrix: AbstractExpression) -> Inverse:
-    return Inverse(matrix)
+def inverse(matrix: nodes.AbstractExpression) -> nodes.Inverse:
+    return nodes.Inverse(matrix)
 
 
-def identity(n: int) -> AbstractExpression:
+def identity(n: int) -> nodes.AbstractExpression:
     """Construct the n-by-n identity tensor, including the empty (0, 0) tensor."""
     if n == 0:
-        return Zero((0, 0), (), (), ScalarType.real)
-    rows: list[Tensor] = []
+        return nodes.Zero((0, 0), (), (), types.ScalarType.real)
+    rows: list[nodes.Tensor] = []
     for row in range(n):
-        entries = tuple(Integer(1 if row == column else 0) for column in range(n))
-        rows.append(Tensor(entries))
-    return Tensor(tuple(rows))
+        entries = tuple(nodes.Integer(1 if row == column else 0) for column in range(n))
+        rows.append(nodes.Tensor(entries))
+    return nodes.Tensor(tuple(rows))
 
 
-def permutation_tensor(n: int) -> AbstractExpression:
+def permutation_tensor(n: int) -> nodes.AbstractExpression:
     # The Levi-Civita symbol of rank n, the sign of each permutation and 0 elsewhere.
-    def entries(prefix: tuple[int, ...]) -> AbstractExpression:
+    def entries(prefix: tuple[int, ...]) -> nodes.AbstractExpression:
         if len(prefix) == n:
-            return Integer(_sign(prefix) if len(set(prefix)) == n else 0)
-        return Tensor(tuple(entries((*prefix, k)) for k in range(n)))
+            return nodes.Integer(_sign(prefix) if len(set(prefix)) == n else 0)
+        return nodes.Tensor(tuple(entries((*prefix, k)) for k in range(n)))
 
     return entries(())
 
 
-def transpose(matrix: AbstractExpression) -> ComponentTensor:
+def transpose(matrix: nodes.AbstractExpression) -> nodes.ComponentTensor:
     _ = numerical_type(matrix.scalar_type)
     k, l = derived_indices("uflx.transpose", (matrix,), 2)
-    return ComponentTensor(Indexed(matrix, (k, l)), (l, k))
+    return nodes.ComponentTensor(nodes.Indexed(matrix, (k, l)), (l, k))
 
 
-def matrix_product(first: AbstractExpression, second: AbstractExpression) -> AbstractExpression:
+def matrix_product(
+    first: nodes.AbstractExpression, second: nodes.AbstractExpression
+) -> nodes.AbstractExpression:
     i, k, j = derived_indices("uflx.matrix_product", (first, second), 3)
     a = (i,) if len(first.value_shape) == 2 else ()
     b = (j,) if len(second.value_shape) == 2 else ()
-    contracted = IndexSum(multiply(Indexed(first, (*a, k)), Indexed(second, (k, *b))), (k,))
+    contracted = nodes.IndexSum(
+        multiply(nodes.Indexed(first, (*a, k)), nodes.Indexed(second, (k, *b))), (k,)
+    )
     return component_tensor(contracted, a + b)
 
 
 def component(
-    expression: AbstractExpression,
-    entries: tuple[IndexEntry | EllipsisType, ...],
-) -> AbstractExpression:
+    expression: nodes.AbstractExpression,
+    entries: tuple[types.IndexEntry | EllipsisType, ...],
+) -> nodes.AbstractExpression:
     """Keep the axes covered by a single ellipsis, implicit at the end."""
     if type(entries) is not tuple:
         raise TypeError("entries must be a tuple")
@@ -131,11 +122,11 @@ def component(
     before, after = explicit[:split], explicit[split:]
     operands = (expression, before, after) if after != () else (expression, before)
     axes = derived_indices("uflx.component", operands, remaining)
-    return ComponentTensor(indexed(expression, (*before, *axes, *after)), axes)
+    return nodes.ComponentTensor(indexed(expression, (*before, *axes, *after)), axes)
 
 
-def determinant(matrix: AbstractExpression) -> Determinant:
-    return Determinant(matrix)
+def determinant(matrix: nodes.AbstractExpression) -> nodes.Determinant:
+    return nodes.Determinant(matrix)
 
 
 def _sign(p: tuple[int, ...]) -> int:

@@ -5,21 +5,21 @@ from typing import final
 import numpy as np
 from typing_extensions import override
 
-from uflx.nodes import AbstractExpression, value
-from uflx.typing import ExpressionScalarType, Extent, FieldDomain, dtype_kind
+from uflx import nodes, types
+from uflx.nodes import value
 
 __all__ = ["Convert", "convert_format"]
 
 
 @final
-class Convert(AbstractExpression):
+class Convert(nodes.AbstractExpression):
     """Convert a real expression to a concrete floating-point representation."""
 
     identifier = "uflx_extensions.Convert"
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand: AbstractExpression = value()
+    operand: nodes.AbstractExpression = value()
     dtype_name: str
 
     @property
@@ -28,20 +28,20 @@ class Convert(AbstractExpression):
         return np.dtype(self.dtype_name)
 
     @property
-    def scalar_type(self) -> ExpressionScalarType:
+    def scalar_type(self) -> types.ExpressionScalarType:
         return self.operand.scalar_type
 
     @property
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.operand.domain
 
     @property
-    def value_shape(self) -> tuple[Extent, ...]:
+    def value_shape(self) -> tuple[types.Extent, ...]:
         return self.operand.value_shape
 
     @override
     def _validate(self) -> None:
-        if self.scalar_type != "real" or dtype_kind(self.dtype) != "f":
+        if self.scalar_type != "real" or types.dtype_kind(self.dtype) != "f":
             raise TypeError(
                 "conversion requires a real expression and a real floating-point format"
             )
@@ -49,7 +49,9 @@ class Convert(AbstractExpression):
             raise TypeError("conversion nodes require a canonical dtype name")
 
 
-def convert_format(expression: AbstractExpression, dtype: np.dtype | type[np.generic]) -> Convert:
+def convert_format(
+    expression: nodes.AbstractExpression, dtype: np.dtype | type[np.generic]
+) -> Convert:
     """Cast the value of a real expression to the destination format.
 
     Use ``np.float32`` and ``np.float64`` for IEEE 754 binary32 and binary64

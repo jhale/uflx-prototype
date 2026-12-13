@@ -6,70 +6,64 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeGuard
+from typing import TypeGuard
 
-from uflx._src.nodes import (
-    AbstractExpression,
-    AbstractTopology,
-    CellMap,
-    Conormal,
-    DomainMap,
-    Mesh,
-    PullBack,
-    PushForward,
-    SideMap,
-    TransformationLaw,
-)
-
-from .typing import Variance
-
-if TYPE_CHECKING:
-    from .nodes.domains import AbstractCoordinateDomain
+from . import nodes, types
 
 
-def cell_map(target: AbstractTopology | Mesh, cell_slot: int) -> CellMap:
-    return CellMap(target, cell_slot)
+def cell_map(target: nodes.AbstractTopology | nodes.Mesh, cell_slot: int) -> nodes.CellMap:
+    return nodes.CellMap(target, cell_slot)
 
 
 def create_mesh(
-    coordinate_function: AbstractExpression, ambient_domain: AbstractCoordinateDomain
-) -> Mesh:
-    return Mesh(coordinate_function, ambient_domain)
+    coordinate_function: nodes.AbstractExpression, ambient_domain: nodes.AbstractCoordinateDomain
+) -> nodes.Mesh:
+    return nodes.Mesh(coordinate_function, ambient_domain)
 
 
-def transformation_law(variances: tuple[Variance, ...], weight: int) -> TransformationLaw:
-    return TransformationLaw(variances, weight)
+def transformation_law(
+    variances: tuple[types.Variance, ...], weight: int
+) -> nodes.TransformationLaw:
+    return nodes.TransformationLaw(variances, weight)
 
 
-def push_forward(expression: AbstractExpression, mesh: Mesh, law: TransformationLaw) -> PushForward:
+def push_forward(
+    expression: nodes.AbstractExpression, mesh: nodes.Mesh, law: nodes.TransformationLaw
+) -> nodes.PushForward:
     """Transport a reference field to the physical mesh using the supplied law."""
-    if not isinstance(expression, AbstractExpression):
+    if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("push_forward requires an expression")
-    return PushForward(expression, mesh, law)
+    return nodes.PushForward(expression, mesh, law)
 
 
-def is_mesh_cell(m: DomainMap | CellMap | SideMap) -> TypeGuard[CellMap]:
+def is_mesh_cell(m: nodes.DomainMap | nodes.CellMap | nodes.SideMap) -> TypeGuard[nodes.CellMap]:
     """Whether a map selects a cell of a physical mesh."""
-    return isinstance(m, CellMap) and isinstance(m.target, Mesh)
+    return isinstance(m, nodes.CellMap) and isinstance(m.target, nodes.Mesh)
 
 
-def side_map(source: Mesh | AbstractTopology, *entries: tuple[CellMap, DomainMap]) -> SideMap:
-    return SideMap(source, entries)
+def side_map(
+    source: nodes.Mesh | nodes.AbstractTopology, *entries: tuple[nodes.CellMap, nodes.DomainMap]
+) -> nodes.SideMap:
+    return nodes.SideMap(source, entries)
 
 
-def side_domain(source: AbstractTopology, *entries: tuple[CellMap, DomainMap]) -> Mesh:
+def side_domain(
+    source: nodes.AbstractTopology, *entries: tuple[nodes.CellMap, nodes.DomainMap]
+) -> nodes.Mesh:
     """Build the side mesh from inclusions into cells of their common physical parent."""
     side = side_map(source, *entries)
     parent = side.target
-    if not isinstance(parent, Mesh):
+    if not isinstance(parent, nodes.Mesh):
         raise ValueError("side-domain cell handles must belong to a physical mesh")
     coordinate_entries = tuple((parent.topology[cell.cell_slot], A) for cell, A in side.entries)
-    coordinate_map = SideMap(source, coordinate_entries)
+    coordinate_map = nodes.SideMap(source, coordinate_entries)
     return create_mesh(
-        PullBack(parent.coordinate_function, coordinate_map),
+        nodes.PullBack(parent.coordinate_function, coordinate_map),
         parent.ambient_domain,
     )
 
 
-def conormal(side_map: SideMap, *reference_conormals: AbstractExpression) -> Conormal:
-    return Conormal(side_map, reference_conormals)
+def conormal(
+    side_map: nodes.SideMap, *reference_conormals: nodes.AbstractExpression
+) -> nodes.Conormal:
+    return nodes.Conormal(side_map, reference_conormals)

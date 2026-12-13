@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from uflx import types
 from uflx._src.nodes import AbstractExpression, Base
 from uflx.algorithms import (
     dependencies,
@@ -22,7 +23,7 @@ from uflx.arithmetic import logarithm
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import function
 from uflx.geometry import domain_map, pull_back
-from uflx.nodes import Complex, EuclideanSpace, Integer, ScalarType, label, value
+from uflx.nodes import Complex, EuclideanSpace, Integer, label, value
 from uflx.passes import apply_gradients, expand_pull_backs, lower
 from uflx.tensors import index, tensor
 
@@ -39,7 +40,7 @@ class ExternalOperation(AbstractExpression):
     free_indices = ()
     argument_spaces = ()
     domain = None
-    scalar_type = ScalarType.real
+    scalar_type = types.ScalarType.real
 
 
 class LibraryTerminal(AbstractExpression):
@@ -54,7 +55,7 @@ class LibraryTerminal(AbstractExpression):
     free_indices = ()
     argument_spaces = ()
     domain = None
-    scalar_type = ScalarType.real
+    scalar_type = types.ScalarType.real
 
 
 def test_unknown_library_operation_is_not_a_terminal():

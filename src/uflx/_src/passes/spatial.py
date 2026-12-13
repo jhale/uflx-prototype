@@ -7,15 +7,15 @@
 
 from collections.abc import Callable
 
-from ..nodes import AbstractExpression
+from .. import nodes
 from .gradients import apply_gradients
 from .pullbacks import expand_pull_backs
 
 
 def lower_spatial(
-    f: AbstractExpression,
-    evaluate_derivatives: Callable[[AbstractExpression], AbstractExpression],
-) -> AbstractExpression:
+    f: nodes.AbstractExpression,
+    evaluate_derivatives: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+) -> nodes.AbstractExpression:
     # apply_gradients and expand_pull_backs until neither rewrites, the stage of the core after
     # expand_integrals. A graph that the passes leave unchanged is the same object. Gradients on
     # the domains of the forms come first, so a gradient of the coordinates is the identity.

@@ -11,17 +11,10 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from uflx import nodes
 from uflx._src.algorithms.traversal import walk
 from uflx._src.nodes.domains import dimension
 from uflx.algorithms import dependencies_without_labels, is_statically_empty_sum
-from uflx.nodes import (
-    AbstractDomain,
-    AbstractExpression,
-    AbstractExtent,
-    AbstractTopology,
-    Integral,
-    Mesh,
-)
 from uflx_extensions.runtime_arrays import RuntimeArray
 
 from . import product_domains
@@ -66,22 +59,22 @@ def check_inputs(expression, inputs):
         return () if is_statically_empty_sum(node) else dependencies_without_labels(node)
 
     for node in walk((expression,), children):
-        if isinstance(node, AbstractExpression) and node.dtype is not None:
+        if isinstance(node, nodes.AbstractExpression) and node.dtype is not None:
             require_backend_dtype(node.dtype, getattr(node, "label", type(node).__name__))
         if (
-            isinstance(node, Integral)
+            isinstance(node, nodes.Integral)
             and node not in keys
             and (dimension(node.integration_domain) or node in tabulated)
         ):
             domain = node.integration_domain
-            cells = domain.topology.cell_types if isinstance(domain, Mesh) else (domain,)
+            cells = domain.topology.cell_types if isinstance(domain, nodes.Mesh) else (domain,)
             if isinstance(domain, tuple):
                 cells = map(product_domains.sources, product_domains.cell_choices(domain))
             if any((node, cell) not in keys for cell in cells):
                 raise ValueError("supply an explicit quadrature rule for each integral", node)
 
 
-def trace(expression: AbstractExpression, *inputs):
+def trace(expression: nodes.AbstractExpression, *inputs):
     """Return a JAX-traceable function for an expression or a lowered form."""
     check_inputs(expression, inputs)
 
@@ -92,12 +85,12 @@ def trace(expression: AbstractExpression, *inputs):
         for key in inputs
         if isinstance(key, RuntimeArray)
         or (
-            isinstance(key, AbstractExpression)
+            isinstance(key, nodes.AbstractExpression)
             and key.domain is None
-            and any(isinstance(extent, AbstractExtent) for extent in key.value_shape)
+            and any(isinstance(extent, nodes.AbstractExtent) for extent in key.value_shape)
             and not key.argument_spaces
             and not key.free_indices
-            and not isinstance(key, Integral)
+            and not isinstance(key, nodes.Integral)
         )
     ]
 
@@ -108,7 +101,7 @@ def trace(expression: AbstractExpression, *inputs):
         points = {}
         product_points = {}
         for key, value in zip(inputs, values[: len(inputs)], strict=True):
-            if isinstance(key, (AbstractDomain, AbstractTopology)):
+            if isinstance(key, (nodes.AbstractDomain, nodes.AbstractTopology)):
                 points[key] = jnp.asarray(value, dtype=float)
             elif isinstance(key, tuple) and product_domains.is_product_location(key):
                 product_points[key] = product_domains.flat_point(
@@ -122,7 +115,7 @@ def trace(expression: AbstractExpression, *inputs):
             if isinstance(key, RuntimeArray):
                 _check_array_dtype(key, data)
                 shape = data.shape
-            elif callable(data) or isinstance(data, (AbstractExpression, dict)):
+            elif callable(data) or isinstance(data, (nodes.AbstractExpression, dict)):
                 continue
             else:
                 shape = jnp.asarray(data).shape
@@ -132,7 +125,7 @@ def trace(expression: AbstractExpression, *inputs):
             for extent, length in zip(key.value_shape, shape, strict=True):
                 if isinstance(extent, int) and extent != length:
                     raise ValueError(f"expected array shape {key.value_shape}, got {shape}")
-                if isinstance(extent, AbstractExtent):
+                if isinstance(extent, nodes.AbstractExtent):
                     expected = index(environment.get(extent, length))
                     if length != expected:
                         raise ValueError(

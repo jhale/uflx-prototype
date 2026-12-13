@@ -9,50 +9,43 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import cast
 
+from . import nodes, types
 from .algorithms.occurrence import occurs
 from .algorithms.rewriting import complete_family, promote
 from .algorithms.substitution import substitute
-from .nodes import (
-    AbstractExpression,
-    Apply,
-    Conjugate,
-    Form,
-    Function,
-    Index,
-)
 from .nodes.arguments import argument_leaves, argument_pairs
 from .nodes.forms import entry_function
-from .nodes.spaces import AbstractFunctionSpace
 from .nodes.validation import admissible, merge_indices
-from .typing import Argument
-from .typing.nodes import Construction, FormEntry
+from .types import Construction
 
 
-def function(space: AbstractFunctionSpace, label: str | tuple[Construction, ...]) -> Function:
-    return Function(space, label)
+def function(
+    space: nodes.AbstractFunctionSpace, label: str | tuple[Construction, ...]
+) -> nodes.Function:
+    return nodes.Function(space, label)
 
 
 def form(
-    expression: AbstractExpression,
-    arguments: tuple[FormEntry, ...],
-) -> Form:
-    return Form(expression, arguments)
+    expression: nodes.AbstractExpression,
+    arguments: tuple[types.FormEntry, ...],
+) -> nodes.Form:
+    return nodes.Form(expression, arguments)
 
 
 def apply(
-    form: AbstractExpression,
-    arguments: tuple[Argument[AbstractExpression], ...],
-) -> AbstractExpression:
+    form: nodes.AbstractExpression,
+    arguments: tuple[types.Argument[nodes.AbstractExpression], ...],
+) -> nodes.AbstractExpression:
     if arguments == () and form.argument_spaces == ():
         return form
-    return Apply(form, arguments)
+    return nodes.Apply(form, arguments)
 
 
 def partial(
-    form: Form, mapping: Mapping[FormEntry, Argument[AbstractExpression]]
-) -> AbstractExpression:
+    form: nodes.Form, mapping: Mapping[types.FormEntry, types.Argument[nodes.AbstractExpression]]
+) -> nodes.AbstractExpression:
     """Supply values for selected outer arguments and keep the others bound."""
-    if not isinstance(cast("object", form), Form):
+    if not isinstance(cast("object", form), nodes.Form):
         raise TypeError("partial requires an explicit Form")
     if len(mapping) == 0:
         return form
@@ -60,7 +53,7 @@ def partial(
     if any(entry not in spaces for entry in mapping):
         raise ValueError("selector is not an outer argument entry")
 
-    replacements: dict[Function, AbstractExpression] = {}
+    replacements: dict[nodes.Function, nodes.AbstractExpression] = {}
     remaining = []
     for entry, space in spaces.items():
         if entry not in mapping:
@@ -73,8 +66,8 @@ def partial(
         for member, supplied in argument_pairs(entry, value):
             variable = entry_function(member)
             supplied = promote(variable, supplied)
-            if isinstance(member, Conjugate):
-                supplied = Conjugate(supplied)
+            if isinstance(member, nodes.Conjugate):
+                supplied = nodes.Conjugate(supplied)
             replacements[variable] = supplied
 
     values = tuple(replacements.values())
@@ -86,11 +79,13 @@ def partial(
 
     indices = merge_indices(form.free_indices, *(value.free_indices for value in values))
     # Free indices identify the result family even when their labels mention a slot.
-    mapping_with_indices: dict[Function | Index, AbstractExpression | Index] = {**replacements}
+    mapping_with_indices: dict[
+        nodes.Function | nodes.Index, nodes.AbstractExpression | nodes.Index
+    ] = {**replacements}
     mapping_with_indices.update((i, i) for i, _ in form.free_indices if isinstance(i.label, tuple))
     body = cast(
-        "AbstractExpression",
+        "nodes.AbstractExpression",
         substitute(form.expression, mapping_with_indices, mode="apply", retained=retained),
     )
     body = complete_family(indices, body)
-    return Form(body, tuple(remaining)) if len(remaining) > 0 else body
+    return nodes.Form(body, tuple(remaining)) if len(remaining) > 0 else body

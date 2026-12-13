@@ -8,28 +8,21 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
 
-from ..nodes import AbstractExpression, Zero
+from .. import nodes, types
 from ..nodes.static import free_indices
-from ..typing.nodes import ArgumentSpaces
 from .traversal import value_rewriter
-
-if TYPE_CHECKING:
-    from ..nodes.domains import FieldDomain
-    from ..nodes.indices import AbstractExtent, Index
-    from ..nodes.spaces import AbstractFunctionSpace
 
 
 def zero_like(
-    f: AbstractExpression,
-    argument_spaces: ArgumentSpaces,
-    *others: AbstractExpression,
-) -> Zero:
+    f: nodes.AbstractExpression,
+    argument_spaces: types.ArgumentSpaces,
+    *others: nodes.AbstractExpression,
+) -> nodes.Zero:
     if f.scalar_type == "boolean":
         raise ValueError("Boolean zero is undefined")
 
-    return Zero(
+    return nodes.Zero(
         f.value_shape,
         free_indices(f, *others),
         argument_spaces,
@@ -38,8 +31,8 @@ def zero_like(
 
 
 def complete_indices(
-    original: AbstractExpression, replacement: AbstractExpression
-) -> AbstractExpression:
+    original: nodes.AbstractExpression, replacement: nodes.AbstractExpression
+) -> nodes.AbstractExpression:
     """Restore a rewrite's lost family indices, rejecting incompatible signatures.
 
     Promote real replacements into the original complex arithmetic before
@@ -49,11 +42,11 @@ def complete_indices(
 
 
 def complete_rewrite(
-    original: AbstractExpression,
-    replacement: AbstractExpression,
-    domain: FieldDomain | None,
-    indices: tuple[tuple[Index, int | AbstractExtent], ...],
-) -> AbstractExpression:
+    original: nodes.AbstractExpression,
+    replacement: nodes.AbstractExpression,
+    domain: types.FieldDomain | None,
+    indices: tuple[tuple[nodes.Index, int | nodes.AbstractExtent], ...],
+) -> nodes.AbstractExpression:
     """Check a local rewrite with its expected result domain and index family."""
     if (
         original.value_shape != replacement.value_shape
@@ -67,8 +60,9 @@ def complete_rewrite(
 
 
 def complete_family(
-    indices: tuple[tuple[Index, int | AbstractExtent], ...], replacement: AbstractExpression
-) -> AbstractExpression:
+    indices: tuple[tuple[nodes.Index, int | nodes.AbstractExtent], ...],
+    replacement: nodes.AbstractExpression,
+) -> nodes.AbstractExpression:
     """Restore missing family axes after substitution, including unused arguments."""
     expected, actual = dict(indices), dict(replacement.free_indices)
     if not actual.items() <= expected.items():
@@ -76,8 +70,8 @@ def complete_family(
     if actual.keys() == expected.keys():
         return replacement
 
-    if isinstance(replacement, Zero):
-        return Zero(
+    if isinstance(replacement, nodes.Zero):
+        return nodes.Zero(
             replacement.value_shape, indices, replacement.argument_spaces, replacement.scalar_type
         )
 
@@ -100,29 +94,33 @@ def complete_family(
 
 
 def promote(
-    original: AbstractExpression | AbstractFunctionSpace, replacement: AbstractExpression
-) -> AbstractExpression:
+    original: nodes.AbstractExpression | nodes.AbstractFunctionSpace,
+    replacement: nodes.AbstractExpression,
+) -> nodes.AbstractExpression:
     from ..arithmetic import multiply
-    from ..nodes import Complex, Integer, ScalarType
 
     if original.scalar_type == replacement.scalar_type:
         return replacement
-    if original.scalar_type != ScalarType.complex or replacement.scalar_type != ScalarType.real:
+    if (
+        original.scalar_type != types.ScalarType.complex
+        or replacement.scalar_type != types.ScalarType.real
+    ):
         raise ValueError("a rewrite changes scalar type")
 
-    if isinstance(replacement, Zero):
-        return Zero(
+    if isinstance(replacement, nodes.Zero):
+        return nodes.Zero(
             replacement.value_shape,
             replacement.free_indices,
             replacement.argument_spaces,
-            ScalarType.complex,
+            types.ScalarType.complex,
         )
-    return multiply(Complex(Integer(1), Integer(0)), replacement)
+    return multiply(nodes.Complex(nodes.Integer(1), nodes.Integer(0)), replacement)
 
 
 def rewrite(
-    f: AbstractExpression, rule: Callable[[AbstractExpression], AbstractExpression]
-) -> AbstractExpression:
+    f: nodes.AbstractExpression,
+    rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+) -> nodes.AbstractExpression:
     """SH19-SH21. Visit operands, then complete and visit replacements.
 
     Returning the node retains it for this visit. The memo and cycle check belong

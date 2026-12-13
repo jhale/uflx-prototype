@@ -10,17 +10,18 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from itertools import product
 from math import prod
-from typing import TYPE_CHECKING, TypeAlias, TypeVar, final
+from typing import TYPE_CHECKING, TypeVar, final
 
 from typing_extensions import override
 
-from ..typing import Argument, NumericalScalarType
+from . import scalar_types
 from .base import Base
 from .scalar_types import ScalarType, numerical_type
 from .spaces import AbstractFunctionSpace
 from .topology import AbstractTopology
 
 if TYPE_CHECKING:
+    from .. import types
     from .expressions import AbstractExpression
 
 
@@ -39,20 +40,16 @@ class AbstractDomain(Base, ABC):
         return self.ambient_domain.ambient_coordinate_domain
 
 
-FieldDomain: TypeAlias = Argument[AbstractDomain | AbstractTopology]
-SpatialDomain: TypeAlias = Argument[AbstractDomain]
-
-
 _D = TypeVar("_D", bound=AbstractDomain | AbstractTopology)
 
 
 def replace_factor(
-    domain: Argument[_D], factor: FieldDomain, replacement: Argument[_D] | None
-) -> Argument[_D] | None:
+    domain: types.Argument[_D], factor: types.FieldDomain, replacement: types.Argument[_D] | None
+) -> types.Argument[_D] | None:
     """Replace a unique factor, or remove it and unwrap singleton groups."""
     matches = 0
 
-    def visit(part: Argument[_D]) -> Argument[_D] | None:
+    def visit(part: types.Argument[_D]) -> types.Argument[_D] | None:
         nonlocal matches
         if part == factor:
             matches += 1
@@ -70,7 +67,7 @@ def replace_factor(
     return result
 
 
-def dimension(domain: FieldDomain) -> int:
+def dimension(domain: types.FieldDomain) -> int:
     if isinstance(domain, tuple):
         if len(domain) < 2:
             raise ValueError("a product domain needs at least two factors")
@@ -78,7 +75,7 @@ def dimension(domain: FieldDomain) -> int:
     return domain.dimension
 
 
-def coordinate_dimension(domain: FieldDomain) -> int:
+def coordinate_dimension(domain: types.FieldDomain) -> int:
     if isinstance(domain, tuple):
         if len(domain) < 2:
             raise ValueError("a product domain needs at least two factors")
@@ -93,7 +90,7 @@ def coordinate_dimension(domain: FieldDomain) -> int:
     return ambient.dimension
 
 
-def factor_coordinate_range(domain: FieldDomain, factor: FieldDomain) -> range:
+def factor_coordinate_range(domain: types.FieldDomain, factor: types.FieldDomain) -> range:
     """Locate a factor already validated as unique, including a grouped product."""
     pending = [domain]
     start = 0
@@ -126,7 +123,7 @@ class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
     identifier = "uflx.EuclideanSpace"
 
     _value_shape: tuple[int, ...]
-    _scalar_type: NumericalScalarType
+    _scalar_type: scalar_types.NumericalScalarType
 
     @property
     def value_shape(self) -> tuple[int, ...]:
@@ -141,7 +138,7 @@ class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
         return ()
 
     @property
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return self._scalar_type
 
     @property
@@ -165,7 +162,7 @@ class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
             index = index * size + i
         return index
 
-    def with_scalar_type(self, scalar_type: NumericalScalarType) -> EuclideanSpace:
+    def with_scalar_type(self, scalar_type: scalar_types.NumericalScalarType) -> EuclideanSpace:
         return EuclideanSpace(self.value_shape, scalar_type)
 
     @override
@@ -186,14 +183,14 @@ def is_coordinate_domain(domain: object) -> bool:
     )
 
 
-def is_coordinate_product(domain: Argument[AbstractCoordinateDomain]) -> bool:
+def is_coordinate_product(domain: types.Argument[AbstractCoordinateDomain]) -> bool:
     if isinstance(domain, tuple):
         return len(domain) >= 2 and all(is_coordinate_product(d) for d in domain)
     return is_coordinate_domain(domain)
 
 
 def is_coordinate_expression(
-    expression: AbstractExpression, ambient: Argument[AbstractCoordinateDomain]
+    expression: AbstractExpression, ambient: types.Argument[AbstractCoordinateDomain]
 ) -> bool:
     return (
         expression.scalar_type == ScalarType.real

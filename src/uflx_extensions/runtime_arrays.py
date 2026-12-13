@@ -11,13 +11,9 @@ from typing import final
 import numpy as np
 from typing_extensions import override
 
-from uflx.nodes import (
-    AbstractExpression,
-    AbstractExtent,
-    ScalarType,
-    label,
-)
-from uflx.typing import Construction, ExpressionScalarType, Extent, dtype_kind
+from uflx import nodes, types
+from uflx.nodes import label
+from uflx.types import Construction
 
 __all__ = ["RuntimeArray", "RuntimeExtent", "runtime_array", "runtime_extent"]
 
@@ -28,28 +24,28 @@ def _dtype(spec: np.dtype | type[np.generic]) -> np.dtype:
         if dt.type is spec:
             spec = dt
     if isinstance(spec, np.dtype) and spec.isnative and spec.metadata is None:
-        if dtype_kind(spec) in "biufc":
+        if types.dtype_kind(spec) in "biufc":
             return spec
     raise TypeError(f"expected a native fixed-width NumPy scalar type or dtype, got {spec!r}")
 
 
-def _scalar_type(dt: np.dtype) -> ExpressionScalarType:
+def _scalar_type(dt: np.dtype) -> types.ExpressionScalarType:
     if dt.kind == "b":
-        return ScalarType.boolean
-    if dtype_kind(dt) == "c":
-        return ScalarType.complex
-    return ScalarType.real
+        return types.ScalarType.boolean
+    if types.dtype_kind(dt) == "c":
+        return types.ScalarType.complex
+    return types.ScalarType.real
 
 
 @final
-class RuntimeExtent(AbstractExtent):
+class RuntimeExtent(nodes.AbstractExtent):
     """A named axis length that can be shared by several array inputs."""
 
     identifier = "uflx_extensions.RuntimeExtent"
     label: str
 
 
-class RuntimeArray(AbstractExpression):
+class RuntimeArray(nodes.AbstractExpression):
     """A domain-independent typed array with fixed or runtime axis lengths."""
 
     identifier = "uflx_extensions.RuntimeArray"
@@ -57,7 +53,7 @@ class RuntimeArray(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     label: str | tuple[Construction, ...] = label()
-    _value_shape: tuple[Extent, ...]
+    _value_shape: tuple[types.Extent, ...]
 
     dtype_name: str
 
@@ -67,11 +63,11 @@ class RuntimeArray(AbstractExpression):
         return np.dtype(self.dtype_name)
 
     @property
-    def value_shape(self) -> tuple[Extent, ...]:
+    def value_shape(self) -> tuple[types.Extent, ...]:
         return self._value_shape
 
     @property
-    def scalar_type(self) -> ExpressionScalarType:
+    def scalar_type(self) -> types.ExpressionScalarType:
         return _scalar_type(self.dtype)
 
     @property
@@ -83,7 +79,7 @@ class RuntimeArray(AbstractExpression):
         if _dtype(np.dtype(self.dtype_name)).name != self.dtype_name:
             raise TypeError("runtime array nodes require a canonical dtype name")
         for n in self.value_shape:
-            if isinstance(n, AbstractExtent):
+            if isinstance(n, nodes.AbstractExtent):
                 continue
             if type(n) is not int:
                 raise TypeError("expected an integer or an abstract extent")
@@ -98,7 +94,7 @@ def runtime_extent(label: str) -> RuntimeExtent:
 
 def runtime_array(
     label: str | tuple[Construction, ...],
-    shape: Sequence[Extent],
+    shape: Sequence[types.Extent],
     *,
     dtype: np.dtype | type[np.generic],
 ) -> RuntimeArray:

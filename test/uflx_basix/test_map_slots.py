@@ -9,16 +9,16 @@ from operator import getitem
 
 import pytest
 
+from uflx import protocols, types
 from uflx._src.algorithms.substitution import substitute
 from uflx._src.nodes import CellMap, Integral, SideMap, Sum
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, integral
 from uflx.forms import function
 from uflx.geometry import cell_map, create_mesh, domain_map, pull_back, side_map
-from uflx.nodes import Base, EuclideanSpace, ScalarType
+from uflx.nodes import Base, EuclideanSpace
 from uflx.passes import expand_integrals, expand_pull_backs
 from uflx.tensors import index, tensor
-from uflx.typing import AbstractCellType
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
@@ -40,7 +40,7 @@ def configuration():
 
 def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
     K, _, T, _ = configuration()
-    V = space("coordinates", T, (2,), ScalarType.real)
+    V = space("coordinates", T, (2,), types.ScalarType.real)
     x, y = function(V, "x"), function(V, "y")
     D, E = (
         create_mesh(x, EuclideanSpace((2,), "real")),
@@ -65,7 +65,7 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
 @pytest.mark.parametrize("slot", [-1, 2])
 def test_cell_slot_bounds(select, slot):
     _, _, T, _ = configuration()
-    x = function(space("coordinates", T, (2,), ScalarType.real), "x")
+    x = function(space("coordinates", T, (2,), types.ScalarType.real), "x")
     for parent in (T, create_mesh(x, EuclideanSpace((2,), "real"))):
         with pytest.raises(ValueError, match="invalid cell slot"):
             select(parent, slot)
@@ -73,7 +73,7 @@ def test_cell_slot_bounds(select, slot):
 
 def test_cell_selection_rejects_array_indices_and_nonreference_cells():
     _, _, T, _ = configuration()
-    x = function(space("coordinates", T, (2,), ScalarType.real), "x")
+    x = function(space("coordinates", T, (2,), types.ScalarType.real), "x")
     for parent in (T, create_mesh(x, EuclideanSpace((2,), "real"))):
         for slot in (index("cell"), slice(None), (0,), True):
             with pytest.raises(TypeError):
@@ -84,7 +84,7 @@ def test_cell_selection_rejects_array_indices_and_nonreference_cells():
     with pytest.raises(TypeError):
         CellMap(T, 0, 0)
     cell = PlainCell()
-    assert isinstance(cell, AbstractCellType)
+    assert isinstance(cell, protocols.CellType)
     plain = static_topology((cell,), ((0, 1, 2),), ())
     assert plain.dimension == 2 and plain.cell_types[0] is cell
     assert type(plain)(*plain.construction_arguments) is plain
@@ -94,8 +94,8 @@ def test_cell_selection_rejects_array_indices_and_nonreference_cells():
 
 def test_side_map_accepts_mixed_endpoints_and_validates_entries():
     K, _F, T, S = configuration()
-    x = function(space("coordinates", T, (2,), ScalarType.real), "x")
-    y = function(space("side-coordinates", S, (2,), ScalarType.real), "y")
+    x = function(space("coordinates", T, (2,), types.ScalarType.real), "x")
+    y = function(space("side-coordinates", S, (2,), types.ScalarType.real), "y")
     D, E = (
         create_mesh(x, EuclideanSpace((2,), "real")),
         create_mesh(y, EuclideanSpace((2,), "real")),
@@ -125,7 +125,7 @@ def test_coordinate_map_families_keep_array_indices_but_mesh_expansion_has_no_ce
     psi = tensor((num(1), num(2)))[i] * coordinate(K)
     A = domain_map(K, psi, EuclideanSpace((2,), "real"))
     assert A.free_indices == ((i, 2),)
-    x = function(space("coordinates", T, (2,), ScalarType.real), "x")
+    x = function(space("coordinates", T, (2,), types.ScalarType.real), "x")
     D = create_mesh(x, EuclideanSpace((2,), "real"))
     f = tensor((num(2), num(7)))[i]
     out = expand_integrals(integral(f, D))

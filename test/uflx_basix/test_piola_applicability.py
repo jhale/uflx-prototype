@@ -7,6 +7,7 @@
 
 import pytest
 
+from uflx import types
 from uflx._src.algorithms.traversal import everywhere
 from uflx._src.meshes import cell_map
 from uflx._src.nodes import Curl, Divergence, Gradient, PushForward
@@ -15,7 +16,7 @@ from uflx._src.rules.coordinates import piola_law
 from uflx.calculus import curl, divergence
 from uflx.forms import function
 from uflx.geometry import create_mesh, pull_back, transformation_law
-from uflx.nodes import EuclideanSpace, ScalarType
+from uflx.nodes import EuclideanSpace
 from uflx.passes import apply_gradients, expand_pull_backs
 
 from ..uflx.spaces import space
@@ -26,7 +27,9 @@ from .meshes import grouped_topology, push_forward
 def mapped(k, n, variance, weight):
     K = reference_simplex(k)
     T = grouped_topology((K,), ((tuple(range(k + 1)),),), ())
-    x = function(space("piola-coordinates", T, value_shape=(n,), scalar_type=ScalarType.real), "x")
+    x = function(
+        space("piola-coordinates", T, value_shape=(n,), scalar_type=types.ScalarType.real), "x"
+    )
     D = create_mesh(x, EuclideanSpace((n,), "real"))
     f = function(space("piola-field", T, value_shape=(k,)), "f")
     return D, push_forward(f, D, transformation_law((variance,), weight))

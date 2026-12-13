@@ -11,30 +11,23 @@ from typing import NamedTuple
 
 from numpy.typing import ArrayLike
 
-from uflx import nodes
+from uflx import nodes, types
 from uflx.algorithms import derived_index, derived_indices, is_statically_empty_sum
 from uflx.geometry import domain_map, euclidean_space, pull_back
-from uflx.nodes import (
-    AbstractExpression,
-    AbstractReferenceCell,
-    Index,
-    Integral,
-)
 from uflx.tensors import component_tensor, index_sum, indexed
-from uflx.typing import FieldDomain, IndexEntry
 
 from .literals import as_real_array
 
 
 def _point_map(
-    cell: FieldDomain | None,
-    points: AbstractExpression | ArrayLike,
-    q: Index,
+    cell: types.FieldDomain | None,
+    points: nodes.AbstractExpression | ArrayLike,
+    q: nodes.Index,
 ) -> nodes.DomainMap:
     points = as_real_array(points)
-    if not isinstance(cell, AbstractReferenceCell):
+    if not isinstance(cell, nodes.AbstractReferenceCell):
         raise ValueError("point evaluation needs a reference cell")
-    if not isinstance(q, Index):
+    if not isinstance(q, nodes.Index):
         raise TypeError("expected an index for the point rows")
     if len(points.value_shape) != 2 or points.value_shape[1] != cell.dimension:
         raise ValueError("expected reference points of shape (n, tdim)")
@@ -42,10 +35,10 @@ def _point_map(
 
 
 def evaluate_at_points(
-    expression: AbstractExpression,
-    points: nodes.DomainMap | AbstractExpression | ArrayLike,
-    q: Index | None = None,
-) -> Integral:
+    expression: nodes.AbstractExpression,
+    points: nodes.DomainMap | nodes.AbstractExpression | ArrayLike,
+    q: nodes.Index | None = None,
+) -> nodes.Integral:
     """Sample with a map from the one-point domain into a reference cell.
 
     The target selects the sampled factor of a product. For a field on one
@@ -64,15 +57,15 @@ def evaluate_at_points(
     if not (
         isinstance(source, nodes.AbstractCoordinateDomain)
         and source.dimension == 0
-        and isinstance(mapping.target, AbstractReferenceCell)
+        and isinstance(mapping.target, nodes.AbstractReferenceCell)
     ):
         raise ValueError("expected a point map into a reference cell")
-    return Integral(pull_back(expression, mapping), source)
+    return nodes.Integral(pull_back(expression, mapping), source)
 
 
 def measure_factors(
-    expression: AbstractExpression,
-) -> tuple[AbstractExpression, AbstractExpression] | None:
+    expression: nodes.AbstractExpression,
+) -> tuple[nodes.AbstractExpression, nodes.AbstractExpression] | None:
     """Split the scalar change-of-variables factor of a reference integrand."""
     match expression:
         case nodes.Product(
@@ -83,7 +76,7 @@ def measure_factors(
         ) if (
             density.free_indices == ()
             and density.argument_spaces == ()
-            and density.scalar_type == nodes.ScalarType.real
+            and density.scalar_type == types.ScalarType.real
         ):
             return value, density
         case _:
@@ -91,8 +84,8 @@ def measure_factors(
 
 
 def weighted_sum(
-    samples: AbstractExpression, weights: AbstractExpression | ArrayLike, q: Index
-) -> AbstractExpression:
+    samples: nodes.AbstractExpression, weights: nodes.AbstractExpression | ArrayLike, q: nodes.Index
+) -> nodes.AbstractExpression:
     """Sum weights[q] times samples over q, preserving all other axes."""
     weight_array = as_real_array(weights)
     if weight_array.value_shape != (dict(samples.free_indices).get(q),):
@@ -103,12 +96,12 @@ def weighted_sum(
 
 
 def apply_quadrature(
-    integral: Integral,
-    points: nodes.DomainMap | AbstractExpression | ArrayLike,
-    weights: AbstractExpression | ArrayLike,
-) -> AbstractExpression:
+    integral: nodes.Integral,
+    points: nodes.DomainMap | nodes.AbstractExpression | ArrayLike,
+    weights: nodes.AbstractExpression | ArrayLike,
+) -> nodes.AbstractExpression:
     """Evaluate one reference-cell integral by sampling its integrand and summing with weights."""
-    if not isinstance(integral, Integral):
+    if not isinstance(integral, nodes.Integral):
         raise TypeError("expected a single Integral")
     if isinstance(points, nodes.DomainMap):
         if points.target != integral.integration_domain:
@@ -126,10 +119,10 @@ def apply_quadrature(
     return weighted_sum(samples, weights, q)
 
 
-def keeps_quadrature_point(node: AbstractExpression) -> bool:
+def keeps_quadrature_point(node: nodes.AbstractExpression) -> bool:
     return (
         node.is_pointwise
-        or (isinstance(node, Integral) and node.domain is not None)
+        or (isinstance(node, nodes.Integral) and node.domain is not None)
         or isinstance(node, (nodes.Form, nodes.Gradient, nodes.Divergence, nodes.Curl))
         or (
             isinstance(node, nodes.PullBack)
@@ -141,7 +134,7 @@ def keeps_quadrature_point(node: AbstractExpression) -> bool:
 
 def sampled_points(
     mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap,
-) -> tuple[AbstractExpression, Index, AbstractReferenceCell] | None:
+) -> tuple[nodes.AbstractExpression, nodes.Index, nodes.AbstractReferenceCell] | None:
     """Identify the reference cell and row selected by evaluate_at_points."""
     match mapping:
         case nodes.DomainMap(
@@ -156,7 +149,7 @@ def sampled_points(
             and points.domain is None
             and points.argument_spaces == ()
             and points.free_indices == ()
-            and points.scalar_type == nodes.ScalarType.real
+            and points.scalar_type == types.ScalarType.real
         ):
             return points, q, cell
         case _:
@@ -165,16 +158,16 @@ def sampled_points(
 
 class _QuadratureOperands(NamedTuple):
     product: nodes.Product
-    sample: Integral
+    sample: nodes.Integral
     pullback: nodes.PullBack
-    components: tuple[IndexEntry, ...]
-    points: AbstractExpression
-    cell: AbstractReferenceCell
-    weights: AbstractExpression
+    components: tuple[types.IndexEntry, ...]
+    points: nodes.AbstractExpression
+    cell: nodes.AbstractReferenceCell
+    weights: nodes.AbstractExpression
 
 
 def _quadrature_operands(
-    node: AbstractExpression, bindings: Container[object]
+    node: nodes.AbstractExpression, bindings: Container[object]
 ) -> _QuadratureOperands | None:
     match node:
         case nodes.IndexSum(
@@ -182,7 +175,7 @@ def _quadrature_operands(
         ) if w == q:
             if is_statically_empty_sum(node):
                 return None
-            components: tuple[IndexEntry, ...] = ()
+            components: tuple[types.IndexEntry, ...] = ()
             if isinstance(sample, nodes.Indexed):
                 sample, components = sample.expression, sample.indices
             match sample:
@@ -198,7 +191,7 @@ def _quadrature_operands(
                         and weights.domain is None
                         and weights.argument_spaces == ()
                         and weights.free_indices == ()
-                        and weights.scalar_type == nodes.ScalarType.real
+                        and weights.scalar_type == types.ScalarType.real
                         and sample not in bindings
                         and (sample, domain) not in bindings
                     ):
@@ -214,9 +207,15 @@ def _quadrature_operands(
 
 
 def sampled_quadrature(
-    node: AbstractExpression, bindings: Container[object] = ()
+    node: nodes.AbstractExpression, bindings: Container[object] = ()
 ) -> (
-    tuple[AbstractExpression, AbstractReferenceCell, AbstractExpression, AbstractExpression] | None
+    tuple[
+        nodes.AbstractExpression,
+        nodes.AbstractReferenceCell,
+        nodes.AbstractExpression,
+        nodes.AbstractExpression,
+    ]
+    | None
 ):
     """Read the weighted reference-point sum by its algebra, independently of index labels."""
     operands = _quadrature_operands(node, bindings)
@@ -229,8 +228,8 @@ def sampled_quadrature(
 
 
 def weighted_quadrature_sample(
-    node: AbstractExpression, bindings: Container[object]
-) -> AbstractExpression | None:
+    node: nodes.AbstractExpression, bindings: Container[object]
+) -> nodes.AbstractExpression | None:
     """Group a recognized quadrature sample at its original reference point."""
     operands = _quadrature_operands(node, bindings)
     if operands is None or operands.sample.domain is not None:
@@ -245,5 +244,7 @@ def weighted_quadrature_sample(
     value, density = factors
     # Keep one sampling site so the density and the integrand share the Jacobian.
     weighted = value * (product.first * density)
-    at_point = Integral(nodes.PullBack(weighted, pullback.map), operands.sample.integration_domain)
+    at_point = nodes.Integral(
+        nodes.PullBack(weighted, pullback.map), operands.sample.integration_domain
+    )
     return indexed(at_point, operands.components) if operands.components != () else at_point

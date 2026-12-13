@@ -6,26 +6,22 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
-from .nodes import Complex, Float, Integer, Zero
-from .typing.nodes import ArgumentSpaces
-
-if TYPE_CHECKING:
-    from .nodes.indices import AbstractExtent, Index
+from . import nodes, types
 
 
-def num(value: int | float | complex) -> Integer | Float | Complex:
+def num(value: int | float | complex) -> nodes.Integer | nodes.Float | nodes.Complex:
     # A convenience for the interpreter examples; expression factories never convert numbers.
     if isinstance(value, complex):
-        return Complex(Float(value.real), Float(value.imag))
-    return Integer(value) if isinstance(value, int) else Float(value)
+        return nodes.Complex(nodes.Float(value.real), nodes.Float(value.imag))
+    return nodes.Integer(value) if isinstance(value, int) else nodes.Float(value)
 
 
 def zero(
-    value_shape: tuple[int | AbstractExtent, ...],
-    free_indices: tuple[tuple[Index, int | AbstractExtent], ...],
-    argument_spaces: ArgumentSpaces,
+    value_shape: tuple[int | nodes.AbstractExtent, ...],
+    free_indices: tuple[tuple[nodes.Index, int | nodes.AbstractExtent], ...],
+    argument_spaces: types.ArgumentSpaces,
     scalar_type: Literal["real", "complex"],
-) -> Zero:
-    return Zero(value_shape, free_indices, argument_spaces, scalar_type)
+) -> nodes.Zero:
+    return nodes.Zero(value_shape, free_indices, argument_spaces, scalar_type)

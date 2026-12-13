@@ -14,18 +14,17 @@ import numpy as np
 from ml_dtypes import finfo
 from typing_extensions import TypeVar, override
 
-from ..typing import ExpressionScalarType
+from . import scalar_types
 from .arguments import argument_leaves, argument_members, binding_name
-from .base import Base, NodeField, construction_field
+from .base import Base, construction_field
 from .caching import cached
 from .scalar_types import ScalarType, dtype_kind
 
 if TYPE_CHECKING:
     from types import EllipsisType
 
-    from ..typing.nodes import ArgumentSpaces, BindingEntry, IndexEntry
+    from .. import types
     from .arithmetic import Absolute, Division, Power, Product, Sum
-    from .domains import FieldDomain
     from .forms import Function
     from .indices import AbstractExtent, Index
     from .structure import ArgumentBlock
@@ -77,7 +76,7 @@ class AbstractExpression(Base, ABC):
 
         return operand_indices(self)
 
-    def arguments_from(self, *fields: NodeField) -> tuple[ArgumentBlock, ...]:
+    def arguments_from(self, *fields: types.NodeField) -> tuple[ArgumentBlock, ...]:
         """Share one argument list across the selected value fields."""
         from .structure import ArgumentBlock, expressions_in, value_operands
 
@@ -97,7 +96,7 @@ class AbstractExpression(Base, ABC):
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
         """Concatenate independent bindings in the order of application."""
         # validate_blocks has checked membership in value_fields.
-        groups = cast("tuple[tuple[NodeField, ...], ...]", self.linear_in)
+        groups = cast("tuple[tuple[types.NodeField, ...], ...]", self.linear_in)
         if groups == ():
             # Sharing a signature by default makes no claim about differentiability.
             return self.arguments_from(*self.value_fields)
@@ -105,18 +104,18 @@ class AbstractExpression(Base, ABC):
 
     @property
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> types.ArgumentSpaces:
         from .structure import argument_bindings
 
         return tuple(space for block in argument_bindings(self) for space in block.spaces)
 
     @property
     @abstractmethod
-    def domain(self) -> FieldDomain | None: ...
+    def domain(self) -> types.FieldDomain | None: ...
 
     @property
     @abstractmethod
-    def scalar_type(self) -> ExpressionScalarType: ...
+    def scalar_type(self) -> scalar_types.ExpressionScalarType: ...
 
     @property
     @cached
@@ -139,7 +138,7 @@ class AbstractExpression(Base, ABC):
         from .structure import dtype_operands
         from .tensors import Determinant, Inverse
 
-        types = {v.dtype for v in dtype_operands(self)}
+        dtypes = {v.dtype for v in dtype_operands(self)}
         if isinstance(self, LessThan):
             return np.dtype("bool")
         if (
@@ -148,13 +147,13 @@ class AbstractExpression(Base, ABC):
         ):
             # Promote the selected real value to complex using the backend's precision rules.
             return None
-        if isinstance(self, (Sum, Product, Division, Power)) and len(types) > 1:
+        if isinstance(self, (Sum, Product, Division, Power)) and len(dtypes) > 1:
             # The backend promotes the operands, including weak numerical literals.
             return None
-        types.discard(None)
-        if len(types) > 1:
-            raise TypeError(f"{type(self).__name__} requires matching dtypes, got {types}")
-        dtype = next(iter(types), None)
+        dtypes.discard(None)
+        if len(dtypes) > 1:
+            raise TypeError(f"{type(self).__name__} requires matching dtypes, got {dtypes}")
+        dtype = next(iter(dtypes), None)
         if dtype is None:
             return None
         kind = dtype_kind(dtype)
@@ -220,7 +219,7 @@ class AbstractExpression(Base, ABC):
         return absolute(self)
 
     def __getitem__(
-        self, entries: IndexEntry | EllipsisType | tuple[IndexEntry | EllipsisType, ...]
+        self, entries: types.IndexEntry | EllipsisType | tuple[types.IndexEntry | EllipsisType, ...]
     ) -> AbstractExpression:
         from ..tensors import component
 
@@ -243,17 +242,20 @@ class BindingExpression(AbstractExpression, Generic[_Name], ABC):
 
     @classmethod
     @override
-    def _binding_scope(cls) -> tuple[NodeField, ...]:
+    def _binding_scope(cls) -> tuple[types.NodeField, ...]:
         body = cls.field_named("expression")
         if cls.binding_fields == () or body not in cls.operand_fields:
             raise ValueError(f"{cls.__name__} requires declarations and an expression operand")
         return (body, *cls.binding_fields)
 
-    def binding_entries(self) -> tuple[BindingEntry, ...]:
+    def binding_entries(self) -> tuple[types.BindingEntry, ...]:
         """Outer declarations in order, preserving grouped form entries."""
-        entries: list[BindingEntry] = []
+        entries: list[types.BindingEntry] = []
         for field in self.binding_fields:
-            value = cast("BindingEntry | tuple[BindingEntry, ...]", construction_field(self, field))
+            value = cast(
+                "types.BindingEntry | tuple[types.BindingEntry, ...]",
+                construction_field(self, field),
+            )
             entries.extend(value if isinstance(value, tuple) else (value,))
         return tuple(entries)
 

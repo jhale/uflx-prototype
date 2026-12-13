@@ -10,10 +10,10 @@ from __future__ import annotations
 from collections.abc import Generator
 from typing import NamedTuple
 
-from ..nodes import Base, Function, Index
+from .. import nodes, types
 from ..nodes.base import construction_equal, construction_field
 from ..nodes.structure import construction_nodes
-from ..typing.nodes import Bindings, Construction
+from ..types import Construction
 from .binding import binding_signature
 from .occurrence import bound_in
 from .traversal import resolve
@@ -22,11 +22,11 @@ from .traversal import resolve
 class _Comparison(NamedTuple):
     left: Construction
     right: Construction
-    left_bindings: Bindings
-    right_bindings: Bindings
+    left_bindings: types.Bindings
+    right_bindings: types.Bindings
 
 
-def _enter(bindings: Bindings, binder: Base) -> Bindings:
+def _enter(bindings: types.Bindings, binder: nodes.Base) -> types.Bindings:
     names = binder.bound()
     if names == ():
         return bindings
@@ -37,11 +37,13 @@ def _enter(bindings: Bindings, binder: Base) -> Bindings:
     return inherited + tuple((name, (0, slot)) for slot, name in enumerate(names))
 
 
-def _address(name: Function | Index, bindings: Bindings) -> tuple[int, int] | None:
+def _address(
+    name: nodes.Function | nodes.Index, bindings: types.Bindings
+) -> tuple[int, int] | None:
     return next((address for bound, address in bindings if bound == name), None)
 
 
-def alpha_equivalent(left: Base, right: Base) -> bool:
+def alpha_equivalent(left: nodes.Base, right: nodes.Base) -> bool:
     """Compare lexical declarations without changing structural equality.
 
     Labels retain structural identity. Spaces and other construction metadata
@@ -56,22 +58,26 @@ def alpha_equivalent(left: Base, right: Base) -> bool:
     if left is right:
         return True
 
-    dependency_cache: dict[Base, frozenset[Function | Index]] = {}
-    signatures: dict[Base, tuple[Construction, ...]] = {}
+    dependency_cache: dict[nodes.Base, frozenset[nodes.Function | nodes.Index]] = {}
+    signatures: dict[nodes.Base, tuple[Construction, ...]] = {}
 
-    def dependencies(value: Construction) -> Generator[Base, None, set[Function | Index]]:
-        result: set[Function | Index] = set()
+    def dependencies(
+        value: Construction,
+    ) -> Generator[nodes.Base, None, set[nodes.Function | nodes.Index]]:
+        result: set[nodes.Function | nodes.Index] = set()
         for child in construction_nodes(value):
             yield child
             result.update(dependency_cache[child])
         return result
 
-    def node_dependencies(node: Base) -> Generator[Base, None, frozenset[Function | Index]]:
+    def node_dependencies(
+        node: nodes.Base,
+    ) -> Generator[nodes.Base, None, frozenset[nodes.Function | nodes.Index]]:
         signature = binding_signature(node)
         signatures[node] = signature
 
         result = yield from dependencies(signature)
-        if isinstance(node, Function | Index):
+        if isinstance(node, nodes.Function | nodes.Index):
             result.add(node)
 
         names = node.bound()
@@ -86,14 +92,16 @@ def alpha_equivalent(left: Base, right: Base) -> bool:
 
         return frozenset(result)
 
-    def project(node: Base, bindings: Bindings) -> Bindings:
+    def project(node: nodes.Base, bindings: types.Bindings) -> types.Bindings:
         relevant = resolve(node, node_dependencies, dependency_cache)
         return tuple(pair for pair in bindings if pair[0] in relevant)
 
     pending = [_Comparison(left, right, (), ())]
-    seen: set[tuple[Base, Base, Bindings, Bindings]] = set()
+    seen: set[tuple[nodes.Base, nodes.Base, types.Bindings, types.Bindings]] = set()
 
-    def compare_nodes(a: Base, b: Base, left_bindings: Bindings, right_bindings: Bindings) -> bool:
+    def compare_nodes(
+        a: nodes.Base, b: nodes.Base, left_bindings: types.Bindings, right_bindings: types.Bindings
+    ) -> bool:
         if a is b and left_bindings == right_bindings:
             return True
 
@@ -107,7 +115,9 @@ def alpha_equivalent(left: Base, right: Base) -> bool:
             return True
         seen.add(key)
 
-        if isinstance(a, Function | Index) and isinstance(b, Function | Index):
+        if isinstance(a, nodes.Function | nodes.Index) and isinstance(
+            b, nodes.Function | nodes.Index
+        ):
             left_address = _address(a, left_bindings)
             right_address = _address(b, right_bindings)
             if left_address is not None or right_address is not None:
@@ -143,7 +153,7 @@ def alpha_equivalent(left: Base, right: Base) -> bool:
                 _Comparison(x, y, left_bindings, right_bindings)
                 for x, y in zip(reversed(a), reversed(b), strict=True)
             )
-        elif isinstance(a, Base) and isinstance(b, Base):
+        elif isinstance(a, nodes.Base) and isinstance(b, nodes.Base):
             if not compare_nodes(a, b, left_bindings, right_bindings):
                 return False
         elif not construction_equal(a, b):

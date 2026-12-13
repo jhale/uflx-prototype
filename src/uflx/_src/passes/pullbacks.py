@@ -8,65 +8,65 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from .. import nodes, protocols
 from ..algorithms.rewriting import complete_indices
 from ..algorithms.traversal import preorder, value_rewriter
-from ..nodes import Apply, CellMap, DomainMap, Form, Integral, PullBack, SideMap
 from ..nodes.static import field_terminal
 from ..rules.pullbacks import composed, pointwise, pullback_remains
 from ..rules.structural import expand_application
-from ..typing.nodes import SupportsPullback, SupportsPullbackWithOperands
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from ..nodes.expressions import AbstractExpression
 
-
-def expand_pull_backs(f: AbstractExpression) -> AbstractExpression:
+def expand_pull_backs(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     return expand_selected_pull_backs(f, lambda m: True)
 
 
 def expand_selected_pull_backs(
-    f: AbstractExpression, select: Callable[[DomainMap | CellMap | SideMap], bool]
-) -> AbstractExpression:
+    f: nodes.AbstractExpression,
+    select: Callable[[nodes.DomainMap | nodes.CellMap | nodes.SideMap], bool],
+) -> nodes.AbstractExpression:
     """Expand reads along the selected maps, including those exposed by composition."""
 
     def pb(
-        operand: AbstractExpression, mapping: DomainMap | CellMap | SideMap
-    ) -> AbstractExpression:
-        return expand(PullBack(operand, mapping))
+        operand: nodes.AbstractExpression, mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap
+    ) -> nodes.AbstractExpression:
+        return expand(nodes.PullBack(operand, mapping))
 
-    def rule(node: AbstractExpression) -> AbstractExpression:
-        if not isinstance(node, PullBack):
+    def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        if not isinstance(node, nodes.PullBack):
             return expand_application(node)
         operand, m = node.expression, node.map
         if not select(m):
             return node
         match operand:
-            case Form():
+            case nodes.Form():
                 return pointwise(operand, m)
-            case Apply(form, arguments):
-                return Apply(pb(form, m), arguments)
-            case _ if isinstance(m, SideMap) and operand.domain is not None:
+            case nodes.Apply(form, arguments):
+                return nodes.Apply(pb(form, m), arguments)
+            case _ if isinstance(m, nodes.SideMap) and operand.domain is not None:
                 return node
             case _ if operand.domain is None:
                 return operand
-            case PullBack(domain=tuple()):
+            case nodes.PullBack(domain=tuple()):
                 return node
-            case PullBack(g, SideMap() as sm) if isinstance(m, CellMap):
+            case nodes.PullBack(g, nodes.SideMap() as sm) if isinstance(m, nodes.CellMap):
                 outer, inner = sm.entries[m.cell_slot]
                 return pb(pb(g, outer), inner)
-            case PullBack(_, SideMap() | CellMap()):
+            case nodes.PullBack(_, nodes.SideMap() | nodes.CellMap()):
                 return node
-            case PullBack(g, DomainMap() as phi) if isinstance(m, (DomainMap, CellMap)):
+            case nodes.PullBack(g, nodes.DomainMap() as phi) if isinstance(
+                m, (nodes.DomainMap, nodes.CellMap)
+            ):
                 return pb(g, composed(phi, m, pb))
-            case SupportsPullback() if (local := operand.expand_pullback(m)) is not None:
+            case protocols.SupportsPullback() if (local := operand.expand_pullback(m)) is not None:
                 return local
-            case SupportsPullbackWithOperands() if (
+            case protocols.SupportsPullbackWithOperands() if (
                 local := operand.expand_pullback_with_operands(m, lambda child: pb(child, m))
             ) is not None:
                 return local
-            case _ if isinstance(operand, Integral) or field_terminal(operand):
+            case _ if isinstance(operand, nodes.Integral) or field_terminal(operand):
                 return node
             case _ if operand.is_pointwise:
                 # PB06. Only these operations preserve pointwise values under pull-back.
@@ -78,5 +78,5 @@ def expand_selected_pull_backs(
     return expand(f)
 
 
-def pull_backs_expanded(e: AbstractExpression) -> bool:
-    return all(pullback_remains(node) for node in preorder(e) if isinstance(node, PullBack))
+def pull_backs_expanded(e: nodes.AbstractExpression) -> bool:
+    return all(pullback_remains(node) for node in preorder(e) if isinstance(node, nodes.PullBack))

@@ -9,6 +9,26 @@ extension. For example, :func:`uflx.forms.form` creates a
 argument bindings. Concrete node signatures list the construction fields in
 positional order.
 
+When reading a signature, the namespace tells you how a name is used.
+For example, consider the signature of Basix interpolation.
+
+.. code-block:: python
+
+   from uflx import nodes, protocols
+
+   def interpolate(
+       f: nodes.AbstractExpression, V: protocols.MappedFunctionSpace
+   ) -> nodes.AbstractExpression: ...
+
+* ``uflx.nodes`` contains the symbolic class hierarchy. A concrete
+  ``nodes.MappedSpace`` inherits from ``nodes.AbstractFunctionSpace``.
+* ``uflx.protocols`` describes the members an implementation supplies.
+  Both ``nodes.MappedSpace`` and a compatible library space can satisfy
+  ``protocols.MappedFunctionSpace`` without inheriting from it.
+* ``uflx.types`` names annotations and supporting values. For example,
+  ``types.ValueSpace`` is the union of ``nodes.EuclideanSpace`` and
+  ``nodes.SymmetricSpace``. Use either class to construct a space.
+
 A concrete node declares its own ``identifier``. Its ``construction_fields``
 are the objects returned by ``dataclasses.fields``, in constructor order.
 ``operand_fields`` and ``labels`` select subsets of these objects. Labels
@@ -207,7 +227,6 @@ Core nodes
 .. automodule:: uflx.nodes
    :members:
    :undoc-members:
-   :exclude-members: ExpressionScalarType, ScalarType
 
 .. autoclass:: uflx._src.nodes.expressions.BindingExpression
    :members:

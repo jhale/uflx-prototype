@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Literal, final
 
 from typing_extensions import override
 
-from ..typing import Argument, NumericalScalarType
+from . import scalar_types
 from .base import value
 from .caching import cached
 from .expressions import AbstractExpression
@@ -21,8 +21,7 @@ from .structure import common_operand_domain
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from ..typing.nodes import ArgumentSpaces, Transform
-    from .domains import FieldDomain
+    from .. import types
     from .indices import AbstractExtent
     from .spaces import AbstractFunctionSpace
 
@@ -44,11 +43,11 @@ class Sum(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(common_scalar_type(self.first, self.second))
 
     @property
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return common_operand_domain(self)
 
     @override
@@ -75,11 +74,11 @@ class Product(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(common_scalar_type(self.first, self.second))
 
     @property
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return common_operand_domain(self)
 
     @override
@@ -100,8 +99,8 @@ class Division(AbstractExpression):
 
     def forward_derivative_with_dependencies(
         self,
-        at: Transform,
-        derivative: Transform,
+        at: types.Transform,
+        derivative: types.Transform,
         depends_on_variable: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         c = at(self.denominator)
@@ -118,11 +117,11 @@ class Division(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(common_scalar_type(self.numerator, self.denominator))
 
     @property
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return common_operand_domain(self)
 
     @override
@@ -144,8 +143,8 @@ class Power(AbstractExpression):
 
     def forward_derivative_with_dependencies(
         self,
-        at: Transform,
-        derivative: Transform,
+        at: types.Transform,
+        derivative: types.Transform,
         depends_on_variable: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         from ..algorithms.rewriting import zero_like
@@ -193,11 +192,11 @@ class Power(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(common_scalar_type(self.base, self.exponent))
 
     @property
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return common_operand_domain(self)
 
     @override
@@ -219,13 +218,15 @@ class Conjugate(AbstractExpression):
     operand: AbstractExpression = value()
     linear_in = ((operand,),)
 
-    def expand_application(self, arguments: tuple[Argument[AbstractExpression], ...]) -> Conjugate:
+    def expand_application(
+        self, arguments: tuple[types.Argument[AbstractExpression], ...]
+    ) -> Conjugate:
         from ..algorithms.rewriting import promote
         from ..forms import apply
 
         def conjugate_argument(
-            space: Argument[AbstractFunctionSpace], value: Argument[AbstractExpression]
-        ) -> Argument[AbstractExpression]:
+            space: types.Argument[AbstractFunctionSpace], value: types.Argument[AbstractExpression]
+        ) -> types.Argument[AbstractExpression]:
             if isinstance(space, tuple) and isinstance(value, tuple):
                 return tuple(conjugate_argument(s, v) for s, v in zip(space, value, strict=True))
             if isinstance(space, tuple) or isinstance(value, tuple):
@@ -246,7 +247,7 @@ class Conjugate(AbstractExpression):
     @property
     @override
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> types.ArgumentSpaces:
         # The free functions import the nodes, so the import is local.
         from ..spaces import conjugated
 
@@ -254,12 +255,12 @@ class Conjugate(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.operand.scalar_type)
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.operand.domain
 
 
@@ -284,7 +285,7 @@ class RealPart(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.operand.domain
 
     @override
@@ -313,7 +314,7 @@ class ImaginaryPart(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.operand.domain
 
     @override
@@ -329,7 +330,9 @@ class Absolute(AbstractExpression):
     requires_matching_domains = False
     operand: AbstractExpression = value()
 
-    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
+    def forward_derivative(
+        self, at: types.Transform, derivative: types.Transform
+    ) -> AbstractExpression:
         value = at(self.operand)
         return RealPart((Conjugate(value) / Absolute(value)) * derivative(self.operand))
 
@@ -345,7 +348,7 @@ class Absolute(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.operand.domain
 
     @override
@@ -361,7 +364,9 @@ class SquareRoot(AbstractExpression):
     requires_matching_domains = False
     operand: AbstractExpression = value()
 
-    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
+    def forward_derivative(
+        self, at: types.Transform, derivative: types.Transform
+    ) -> AbstractExpression:
         return derivative(self.operand) / (Integer(2) * SquareRoot(at(self.operand)))
 
     @property
@@ -371,12 +376,12 @@ class SquareRoot(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.operand.scalar_type)
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.operand.domain
 
     @override
@@ -392,7 +397,9 @@ class Logarithm(AbstractExpression):
     requires_matching_domains = False
     operand: AbstractExpression = value()
 
-    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
+    def forward_derivative(
+        self, at: types.Transform, derivative: types.Transform
+    ) -> AbstractExpression:
         return derivative(self.operand) / at(self.operand)
 
     @property
@@ -402,12 +409,12 @@ class Logarithm(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.operand.scalar_type)
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.operand.domain
 
     @override

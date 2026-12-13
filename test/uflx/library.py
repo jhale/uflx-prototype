@@ -7,12 +7,8 @@
 
 from typing import final
 
-from uflx.nodes import (
-    AbstractExpression,
-    AbstractExtent,
-    AbstractTopology,
-    ScalarType,
-)
+from uflx import types
+from uflx.nodes import AbstractExpression, AbstractExtent, AbstractTopology
 
 
 @final
@@ -34,7 +30,7 @@ class RuntimeArray(AbstractExpression):
     free_indices = ()
     argument_spaces = ()
     domain = None
-    scalar_type = ScalarType.real
+    scalar_type = types.ScalarType.real
 
     @property
     def value_shape(self):

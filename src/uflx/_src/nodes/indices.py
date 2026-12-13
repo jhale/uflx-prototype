@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, final
 from .base import Base, label
 
 if TYPE_CHECKING:
-    from ..typing.nodes import Construction
+    from .. import types
 
 
 class AbstractExtent(Base):
@@ -22,4 +22,4 @@ class AbstractExtent(Base):
 @final
 class Index(Base):
     identifier = "uflx.Index"
-    label: str | tuple[Construction, ...] = label()
+    label: str | tuple[types.Construction, ...] = label()

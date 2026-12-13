@@ -7,7 +7,6 @@
 
 from ._src.nodes import (
     Absolute,
-    AbstractCellType,
     AbstractCoordinateDomain,
     AbstractDomain,
     AbstractExpression,
@@ -56,7 +55,6 @@ from ._src.nodes import (
     PushForward,
     RealPart,
     ReferenceValue,
-    ScalarType,
     SideMap,
     SquareRoot,
     Sum,
@@ -64,16 +62,13 @@ from ._src.nodes import (
     Tensor,
     TensorProductSpace,
     TransformationLaw,
-    ValueSpace,
     Zero,
 )
 from ._src.nodes.base import binding, label, operand, value
 from ._src.nodes.spaces import unconjugated_space
-from ._src.typing import Argument, ExpressionScalarType
 
 __all__ = [
     "Absolute",
-    "AbstractCellType",
     "AbstractCoordinateDomain",
     "AbstractDomain",
     "AbstractExpression",
@@ -82,7 +77,6 @@ __all__ = [
     "AbstractReferenceCell",
     "AbstractTopology",
     "Apply",
-    "Argument",
     "Base",
     "Boolean",
     "BroadcastTo",
@@ -102,7 +96,6 @@ __all__ = [
     "DomainMap",
     "DualSpace",
     "EuclideanSpace",
-    "ExpressionScalarType",
     "Float",
     "Form",
     "Function",
@@ -124,7 +117,6 @@ __all__ = [
     "PushForward",
     "RealPart",
     "ReferenceValue",
-    "ScalarType",
     "SideMap",
     "SquareRoot",
     "Sum",
@@ -132,7 +124,6 @@ __all__ = [
     "Tensor",
     "TensorProductSpace",
     "TransformationLaw",
-    "ValueSpace",
     "Zero",
     "binding",
     "label",

@@ -10,9 +10,9 @@ from typing import TypeAlias
 
 import jax.numpy as jnp
 
+from uflx import nodes, types
 from uflx.algorithms import promote
-from uflx.nodes import AbstractExpression, Conjugate, TensorProductSpace, unconjugated_space
-from uflx.typing import Argument, Transform
+from uflx.nodes import unconjugated_space
 
 from .context import (
     BoundExpression,
@@ -33,8 +33,8 @@ _Supplied: TypeAlias = BoundExpression | tuple["_Supplied", ...]
 def conjugated(value):
     if isinstance(value, tuple):
         return tuple(conjugated(v) for v in value)
-    if isinstance(value, AbstractExpression):
-        return Conjugate(value)
+    if isinstance(value, nodes.AbstractExpression):
+        return nodes.Conjugate(value)
     if isinstance(value, BoundExpression):
 
         def request(site, slots, transform=None):
@@ -51,9 +51,9 @@ def function_value(node, bindings, site, arguments, read):
     space = node.space
     domain = space.domain
     product = unconjugated_space(space)
-    if isinstance(product, TensorProductSpace) and products.basis_size(product) is not None:
+    if isinstance(product, nodes.TensorProductSpace) and products.basis_size(product) is not None:
         value = lookup(bindings, node, f"coefficients:{node.label}")
-        if isinstance(value, AbstractExpression):
+        if isinstance(value, nodes.AbstractExpression):
             return read(value, arguments)
         if callable(value):
             return value(site.points[domain]) if domain is not None else value()
@@ -66,7 +66,7 @@ def function_value(node, bindings, site, arguments, read):
     value = bindings[node]
     if isinstance(value, dict):
         value = value[site.slot(domain)]
-    if isinstance(value, AbstractExpression):
+    if isinstance(value, nodes.AbstractExpression):
         return read(value, arguments)
 
     if space.argument_spaces:
@@ -83,8 +83,8 @@ def function_value(node, bindings, site, arguments, read):
 
 
 def supplied(
-    operand: Argument[AbstractExpression],
-    signature: Argument[OperandSignature],
+    operand: types.Argument[nodes.AbstractExpression],
+    signature: types.Argument[OperandSignature],
     request: RequestValue,
 ) -> _Supplied:
     """Defer each slot member so a conditional reads it inside the selected branch."""
@@ -98,7 +98,7 @@ def supplied(
     operand = promote(signature, operand)
 
     def read(
-        at: Sample, slots: tuple[object, ...], transform: Transform | None = None
+        at: Sample, slots: tuple[object, ...], transform: types.Transform | None = None
     ) -> Evaluation:
         field = operand if transform is None else transform(operand)
         result = yield OperandRead(request, field, at, slots)
@@ -114,7 +114,7 @@ def form_bindings(declarations, arguments):
         if isinstance(entry, tuple):
             for member, item in zip(entry, value, strict=True):
                 bind(member, item)
-        elif isinstance(entry, Conjugate):
+        elif isinstance(entry, nodes.Conjugate):
             bindings[entry.operand] = conjugated(value)
         else:
             bindings[entry] = value

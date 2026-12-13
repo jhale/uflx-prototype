@@ -10,8 +10,9 @@ from typing import final
 
 import basix
 
-from uflx.nodes import AbstractReferenceCell, AbstractTopology, label
-from uflx.typing import Construction
+from uflx import nodes
+from uflx.nodes import label
+from uflx.types import Construction
 from uflx_extensions.literals import table
 
 _INTERVAL = basix.CellType.interval
@@ -24,7 +25,7 @@ _PRODUCT_TYPES = {factors: kind for kind, factors in _PRODUCT_FACTORS.items()}
 
 
 @final
-class BasixCell(AbstractReferenceCell):
+class BasixCell(nodes.AbstractReferenceCell):
     """A UFLx reference cell with Basix geometry and vertex numbering."""
 
     identifier = "uflx_basix.BasixCell"
@@ -69,7 +70,7 @@ class BasixCell(AbstractReferenceCell):
 
 
 @final
-class BasixTopology(AbstractTopology):
+class BasixTopology(nodes.AbstractTopology):
     """An ordered collection of local cells with Basix reference geometry."""
 
     identifier = "uflx_basix.BasixTopology"
@@ -89,7 +90,8 @@ class BasixTopology(AbstractTopology):
 
 
 def cell(
-    cell_type: basix.CellType | tuple[BasixCell, ...], label: str | tuple[Construction, ...] = ()
+    cell_type: basix.CellType | tuple[BasixCell, ...],
+    label: str | tuple[Construction, ...] = (),
 ) -> BasixCell:
     """Declare a reference cell by native type or by its ordered Cartesian factors."""
     if isinstance(cell_type, tuple):

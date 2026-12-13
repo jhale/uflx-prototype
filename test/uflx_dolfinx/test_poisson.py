@@ -5,6 +5,8 @@ import jax
 import numpy as np
 import pytest
 
+from uflx import protocols
+
 pytest.importorskip("dolfinx")
 import ufl
 from dolfinx import fem, mesh
@@ -14,7 +16,6 @@ import uflx_dolfinx
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
 from uflx.passes import lower
-from uflx.typing import MappedFunctionSpace
 from uflx_extensions.quadrature import apply_quadrature
 
 
@@ -91,7 +92,7 @@ def test_space_from_native_elements(monkeypatch):
     monkeypatch.setattr(type(spaces[0]), "ufl_element", unexpected)
     scalar, vector, edge, symmetric = map(uflx_dolfinx.functionspace, spaces)
     clone = uflx_dolfinx.functionspace(native_clone)
-    assert isinstance(scalar, MappedFunctionSpace)
+    assert isinstance(scalar, protocols.MappedFunctionSpace)
     assert scalar is not clone and scalar.reference_space is clone.reference_space
     assert type(clone)(*clone.construction_arguments) is clone
     assert scalar.domain is vector.domain is edge.domain

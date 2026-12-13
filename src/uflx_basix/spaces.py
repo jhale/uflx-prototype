@@ -15,19 +15,9 @@ from typing import overload
 import basix
 from basix.finite_element import FiniteElement
 
+from uflx import nodes, protocols, types
 from uflx.forms import tensor_product as tensor_product
-from uflx.nodes import (
-    AbstractFunctionSpace,
-    AbstractTopology,
-    EuclideanSpace,
-    MappedSpace,
-    Mesh,
-    ScalarType,
-    TransformationLaw,
-    ValueSpace,
-    unconjugated_space,
-)
-from uflx.typing import MappedFunctionSpace, NumericalScalarType
+from uflx.nodes import unconjugated_space
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import component_indices
@@ -39,22 +29,22 @@ def _dof_offsets(spaces):
     return tuple(accumulate((space.num_dofs for space in spaces), initial=0))
 
 
-def as_basix_space(space: AbstractFunctionSpace) -> BasixSpace | None:
+def as_basix_space(space: nodes.AbstractFunctionSpace) -> BasixSpace | None:
     """Return the Basix reference space underlying a field's space, if any."""
     space = unconjugated_space(space)
-    if isinstance(space, MappedFunctionSpace):
+    if isinstance(space, protocols.MappedFunctionSpace):
         return as_basix_space(space.reference_space)
     return space if isinstance(space, BasixSpace) else None
 
 
-class BasixSpace(AbstractFunctionSpace):
+class BasixSpace(nodes.AbstractFunctionSpace):
     """A Basix finite element on a reference cell or a topology."""
 
     identifier = "uflx_basix.BasixSpace"
 
-    _domain: AbstractTopology | BasixCell
+    _domain: nodes.AbstractTopology | BasixCell
     element_data: tuple[BuiltinElement | CustomElement, ...]
-    block_space: ValueSpace
+    block_space: types.ValueSpace
 
     argument_spaces = ()
 
@@ -62,7 +52,7 @@ class BasixSpace(AbstractFunctionSpace):
         cells = (self.domain,) if isinstance(self.domain, BasixCell) else self.domain.cell_types
         if not cells or len(self.element_data) != len(cells):
             raise ValueError("supply one Basix element per cell slot")
-        if not isinstance(self.block_space, ValueSpace):
+        if not isinstance(self.block_space, types.ValueSpace):
             raise TypeError("expected a Euclidean or symmetric block space")
         if any(n <= 0 for n in self.block_shape):
             raise ValueError("block shape extents must be positive")
@@ -78,7 +68,7 @@ class BasixSpace(AbstractFunctionSpace):
 
     def __getitem__(self, cell_slot: int) -> BasixSpace:
         """Return the reference-cell space and local DOF layout for a topology slot."""
-        if not isinstance(self.domain, AbstractTopology):
+        if not isinstance(self.domain, nodes.AbstractTopology):
             raise TypeError("cell indexing requires a space on a topology")
         if type(cell_slot) is not int:
             raise TypeError("cell slot must be an integer")
@@ -93,13 +83,15 @@ class BasixSpace(AbstractFunctionSpace):
 
     def tensor_product_with(self, right):
         """Use interleaved DOFs for a scalar element with a fixed value factor."""
-        if not isinstance(right, ValueSpace):
+        if not isinstance(right, types.ValueSpace):
             return None
         if right.value_shape and self.value_shape:
             return None
         block = right if right.value_shape else self.block_space
         scalar_type = (
-            ScalarType.complex if right.scalar_type == ScalarType.complex else self.scalar_type
+            types.ScalarType.complex
+            if right.scalar_type == types.ScalarType.complex
+            else self.scalar_type
         )
         return BasixSpace(self.domain, self.element_data, block.with_scalar_type(scalar_type))
 
@@ -136,17 +128,17 @@ class BasixSpace(AbstractFunctionSpace):
         # The transformation law of the map type of the element, as Basix names the six maps.
         match self.element(0).map_type:
             case basix.MapType.identity:
-                return TransformationLaw((), 0)
+                return nodes.TransformationLaw((), 0)
             case basix.MapType.covariantPiola:
-                return TransformationLaw(("covariant",), 0)
+                return nodes.TransformationLaw(("covariant",), 0)
             case basix.MapType.contravariantPiola:
-                return TransformationLaw(("contravariant",), 1)
+                return nodes.TransformationLaw(("contravariant",), 1)
             case basix.MapType.doubleCovariantPiola:
-                return TransformationLaw(("covariant", "covariant"), 0)
+                return nodes.TransformationLaw(("covariant", "covariant"), 0)
             case basix.MapType.doubleContravariantPiola:
-                return TransformationLaw(("contravariant", "contravariant"), 2)
+                return nodes.TransformationLaw(("contravariant", "contravariant"), 2)
             case basix.MapType.L2Piola:
-                return TransformationLaw((), 1)
+                return nodes.TransformationLaw((), 1)
         raise ValueError(f"no transformation law for {self.element(0).map_type}")
 
     @cached_property
@@ -165,45 +157,45 @@ class BasixSpace(AbstractFunctionSpace):
         return self.cell_dofs[-1].stop
 
     @property
-    def domain(self) -> AbstractTopology | BasixCell:
+    def domain(self) -> nodes.AbstractTopology | BasixCell:
         return self._domain
 
     @property
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> types.NumericalScalarType:
         return self.block_space.scalar_type
 
 
 @overload
 def function_space(
-    domain: BasixCell | AbstractTopology,
+    domain: BasixCell | nodes.AbstractTopology,
     *elements: FiniteElement,
-    scalar_type: NumericalScalarType = ScalarType.real,
+    scalar_type: types.NumericalScalarType = types.ScalarType.real,
 ) -> BasixSpace: ...
 
 
 @overload
 def function_space(
-    domain: Mesh,
+    domain: nodes.Mesh,
     *elements: FiniteElement,
-    scalar_type: NumericalScalarType = ScalarType.real,
-) -> MappedSpace: ...
+    scalar_type: types.NumericalScalarType = types.ScalarType.real,
+) -> nodes.MappedSpace: ...
 
 
 def function_space(
-    domain: BasixCell | AbstractTopology | Mesh,
+    domain: BasixCell | nodes.AbstractTopology | nodes.Mesh,
     *elements: FiniteElement,
-    scalar_type: NumericalScalarType = ScalarType.real,
-) -> BasixSpace | MappedSpace:
+    scalar_type: types.NumericalScalarType = types.ScalarType.real,
+) -> BasixSpace | nodes.MappedSpace:
     """Declare a space on a reference cell, topology or physical mesh.
 
     Supply one element for a reference cell, or one per topology slot in slot order.
     Each element supplies its native value shape.
     """
-    if isinstance(domain, Mesh):
+    if isinstance(domain, nodes.Mesh):
         reference = function_space(domain.topology, *elements, scalar_type=scalar_type)
         if any(e.interpolation_nderivs for e in reference.elements):
             raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
-        return MappedSpace(reference, domain, reference.law)
+        return nodes.MappedSpace(reference, domain, reference.law)
 
     data = tuple(element_data(element) for element in elements)
-    return BasixSpace(domain, data, EuclideanSpace((), scalar_type))
+    return BasixSpace(domain, data, nodes.EuclideanSpace((), scalar_type))

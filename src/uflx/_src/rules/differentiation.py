@@ -8,28 +8,24 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from ..nodes.expressions import AbstractExpression
-    from ..typing.nodes import Transform
+from .. import nodes, protocols, types
 
 
 def derivative_of_node(
-    f: AbstractExpression,
-    derivative: Transform,
-    depends_on_variable: Callable[[AbstractExpression], bool],
-    at: Transform = lambda e: e,
-) -> AbstractExpression:
+    f: nodes.AbstractExpression,
+    derivative: types.Transform,
+    depends_on_variable: Callable[[nodes.AbstractExpression], bool],
+    at: types.Transform = lambda e: e,
+) -> nodes.AbstractExpression:
     """Apply the forward rule selected by the node."""
     from ..algorithms.traversal import map_value_fields
     from ..arithmetic import total
-    from ..typing.nodes import SupportsForwardDerivative, SupportsForwardDerivativeWithDependencies
 
     match f:
-        case SupportsForwardDerivative():
+        case protocols.SupportsForwardDerivative():
             return f.forward_derivative(at, derivative)
-        case SupportsForwardDerivativeWithDependencies():
+        case protocols.SupportsForwardDerivativeWithDependencies():
             return f.forward_derivative_with_dependencies(at, derivative, depends_on_variable)
         case _ if (blocks := f.linear_in) != ():
             # Vary one block at a time, keeping all other operands at the point.

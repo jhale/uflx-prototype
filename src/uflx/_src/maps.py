@@ -6,25 +6,20 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from .nodes import DomainMap, PullBack
-
-if TYPE_CHECKING:
-    from .nodes.domains import AbstractCoordinateDomain, SpatialDomain
-    from .nodes.expressions import AbstractExpression
-    from .nodes.meshes import CellMap, SideMap
-    from .nodes.topology import AbstractTopology
-    from .typing import Argument
+from . import nodes, types
 
 
 def domain_map(
-    source: AbstractCoordinateDomain | AbstractTopology | tuple[SpatialDomain, ...],
-    parameterisation: AbstractExpression,
-    target: Argument[AbstractCoordinateDomain],
-) -> DomainMap:
-    return DomainMap(source, parameterisation, target)
+    source: nodes.AbstractCoordinateDomain
+    | nodes.AbstractTopology
+    | tuple[types.SpatialDomain, ...],
+    parameterisation: nodes.AbstractExpression,
+    target: types.Argument[nodes.AbstractCoordinateDomain],
+) -> nodes.DomainMap:
+    return nodes.DomainMap(source, parameterisation, target)
 
 
-def pull_back(expression: AbstractExpression, map: DomainMap | CellMap | SideMap) -> PullBack:
-    return PullBack(expression, map)
+def pull_back(
+    expression: nodes.AbstractExpression, map: nodes.DomainMap | nodes.CellMap | nodes.SideMap
+) -> nodes.PullBack:
+    return nodes.PullBack(expression, map)

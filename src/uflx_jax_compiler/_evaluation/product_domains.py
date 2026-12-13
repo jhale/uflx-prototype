@@ -11,34 +11,34 @@ from math import prod
 import jax
 import jax.numpy as jnp
 
+from uflx import nodes
 from uflx._src.nodes.domains import coordinate_dimension
 from uflx.geometry import density
-from uflx.nodes import AbstractDomain, AbstractTopology, CellMap, Mesh
 
 
 def cell_choices(domain):
     """Enumerate local cell combinations, retaining the domain's nesting."""
     if isinstance(domain, tuple):
         return product(*(cell_choices(d) for d in domain))
-    return iter(domain) if isinstance(domain, Mesh | AbstractTopology) else (domain,)
+    return iter(domain) if isinstance(domain, nodes.Mesh | nodes.AbstractTopology) else (domain,)
 
 
 def sources(cells):
     if isinstance(cells, tuple):
         return tuple(map(sources, cells))
-    return cells.source if isinstance(cells, CellMap) else cells
+    return cells.source if isinstance(cells, nodes.CellMap) else cells
 
 
 def targets(cells):
     if isinstance(cells, tuple):
         return tuple(map(targets, cells))
-    return cells.target if isinstance(cells, CellMap) else cells
+    return cells.target if isinstance(cells, nodes.CellMap) else cells
 
 
 def is_product_location(key):
     if isinstance(key, tuple):
         return len(key) >= 2 and all(is_product_location(k) for k in key)
-    return isinstance(key, AbstractDomain | AbstractTopology | CellMap)
+    return isinstance(key, nodes.AbstractDomain | nodes.AbstractTopology | nodes.CellMap)
 
 
 def flat_point(value, domain):
@@ -107,11 +107,11 @@ def sample_product(cells, point, site, read, *, measure=False):
             start = stop
         return _product_site(domain, sites, site), prod(weights)
 
-    if not isinstance(cells, CellMap):
+    if not isinstance(cells, nodes.CellMap):
         return site.at({cells: point}), 1
     parent = cells.target
     at = site.at({cells.source: point}, cells={parent: cells.cell_slot})
-    if isinstance(parent, Mesh):
+    if isinstance(parent, nodes.Mesh):
         from uflx._src.passes.lowering import lower_spatial
 
         physical = read(lower_spatial(cells.parameterisation), at=at)

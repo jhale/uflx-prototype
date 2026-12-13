@@ -12,45 +12,43 @@ from contextvars import ContextVar
 from functools import partial
 from typing import TypeAlias
 
+from .. import nodes, protocols, types
 from ..algorithms.occurrence import occurs
 from ..algorithms.substitution import freshen
 from ..algorithms.traversal import map_value_fields, resolve_requests, walk
 from ..forms import apply
-from ..nodes import AbstractExpression, Apply, Base, Form, Gradient, Mesh, PullBack
 from ..nodes.arguments import argument_leaves
 from ..nodes.structure import bind, dependencies
-from ..typing import Argument
-from ..typing.nodes import SupportsApplication
 
-_Arguments: TypeAlias = tuple[Argument[AbstractExpression], ...]
-_Check: TypeAlias = Callable[[AbstractExpression, _Arguments], None]
+_Arguments: TypeAlias = tuple[types.Argument[nodes.AbstractExpression], ...]
+_Check: TypeAlias = Callable[[nodes.AbstractExpression, _Arguments], None]
 _checking: ContextVar[_Check | None] = ContextVar("indexed_application_check", default=None)
 
 
-def application_retained(f: AbstractExpression) -> bool:
+def application_retained(f: nodes.AbstractExpression) -> bool:
     """Keep arguments outside transforms that change their interpretation."""
-    from ..nodes import DirectionalDerivative, Function, Gradient, PullBack
+
     from ..nodes.static import field_terminal
 
     # ST17 can only commute application with D when freshening the derivative
     # variables preserves the spaces in which the arguments were supplied.
-    if isinstance(f, DirectionalDerivative):
+    if isinstance(f, nodes.DirectionalDerivative):
         return any(occurs(v, f.argument_spaces) for v in f.bound())
-    return isinstance(f, Function | Gradient | PullBack) or field_terminal(f)
+    return isinstance(f, nodes.Function | nodes.Gradient | nodes.PullBack) or field_terminal(f)
 
 
-def expand_application(node: AbstractExpression) -> AbstractExpression:
-    if not isinstance(node, Apply) or application_retained(node.form):
+def expand_application(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    if not isinstance(node, nodes.Apply) or application_retained(node.form):
         return node
     return _expand(node.form, node.arguments)
 
 
-def _expand(f: AbstractExpression, args: _Arguments) -> AbstractExpression:
-    if isinstance(f, SupportsApplication):
+def _expand(f: nodes.AbstractExpression, args: _Arguments) -> nodes.AbstractExpression:
+    if isinstance(f, protocols.SupportsApplication):
         return f.expand_application(args)
 
     # Structural application is defined only for signatures derived from bindings.
-    if type(f).argument_spaces is not AbstractExpression.argument_spaces:
+    if type(f).argument_spaces is not nodes.AbstractExpression.argument_spaces:
         raise TypeError(f"no application rule for {type(f).__name__}")
 
     # Instantiate all formal parameters simultaneously, after avoiding capture.
@@ -58,7 +56,7 @@ def _expand(f: AbstractExpression, args: _Arguments) -> AbstractExpression:
     return map_value_fields(freshen(f, args), supply)
 
 
-def validate_indexed_application(f: AbstractExpression, args: _Arguments) -> None:
+def validate_indexed_application(f: nodes.AbstractExpression, args: _Arguments) -> None:
     """Use ordinary application and Mesh validation when a family could change geometry."""
     if f.is_terminal:
         return
@@ -70,16 +68,19 @@ def validate_indexed_application(f: AbstractExpression, args: _Arguments) -> Non
     if (request := _checking.get()) is not None:
         return request(f, args)
 
-    nodes: tuple[Base, ...] = tuple(walk((f, *symbolic_forms), dependencies))
-    coordinates = tuple(n.coordinate_function for n in nodes if isinstance(n, Mesh))
+    visited: tuple[nodes.Base, ...] = tuple(walk((f, *symbolic_forms), dependencies))
+    coordinates = tuple(n.coordinate_function for n in visited if isinstance(n, nodes.Mesh))
     if coordinates != () and any(
-        occurs(slot, coordinates) for n in nodes if isinstance(n, Form) for slot in n.bound()
+        occurs(slot, coordinates)
+        for n in visited
+        if isinstance(n, nodes.Form)
+        for slot in n.bound()
     ):
         resolve_requests(_check_application)(f, args)
 
 
-def _check_application(request: _Check, f: AbstractExpression, args: _Arguments) -> None:
-    if isinstance(f, Gradient | PullBack):
+def _check_application(request: _Check, f: nodes.AbstractExpression, args: _Arguments) -> None:
+    if isinstance(f, nodes.Gradient | nodes.PullBack):
         return request(f.expression, args)
     if application_retained(f):
         return

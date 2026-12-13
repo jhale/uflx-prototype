@@ -40,7 +40,6 @@ from .meshes import (
     SideMap,
     TransformationLaw,
 )
-from .scalar_types import ScalarType
 from .spaces import (
     AbstractFunctionSpace,
     ConjugateSpace,
@@ -49,13 +48,10 @@ from .spaces import (
     TensorProductSpace,
 )
 from .tensors import BroadcastTo, ComponentTensor, Determinant, Indexed, IndexSum, Inverse, Tensor
-from .topology import AbstractCellType, AbstractTopology
-
-ValueSpace = EuclideanSpace | SymmetricSpace
+from .topology import AbstractTopology
 
 __all__ = [
     "Absolute",
-    "AbstractCellType",
     "AbstractCoordinateDomain",
     "AbstractDomain",
     "AbstractExpression",
@@ -104,7 +100,6 @@ __all__ = [
     "PushForward",
     "RealPart",
     "ReferenceValue",
-    "ScalarType",
     "SideMap",
     "SquareRoot",
     "Sum",
@@ -112,6 +107,5 @@ __all__ = [
     "Tensor",
     "TensorProductSpace",
     "TransformationLaw",
-    "ValueSpace",
     "Zero",
 ]

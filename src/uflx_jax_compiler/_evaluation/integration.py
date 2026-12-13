@@ -8,17 +8,9 @@
 import jax
 import jax.numpy as jnp
 
+from uflx import nodes
 from uflx._src.nodes.domains import dimension
 from uflx.algorithms import dependencies_without_labels, is_statically_empty_sum
-from uflx.nodes import (
-    AbstractCoordinateDomain,
-    AbstractExpression,
-    CellMap,
-    Conditional,
-    Form,
-    Function,
-    Mesh,
-)
 from uflx_extensions.quadrature import measure_factors
 
 from . import product_domains, tensors
@@ -40,12 +32,12 @@ def needs_eager_samples(node, bindings):
         if isinstance(binding, BoundExpression):
             if not binding.is_basis_field:
                 return True
-        elif isinstance(node, (Conditional, Form)):
+        elif isinstance(node, (nodes.Conditional, nodes.Form)):
             return True
-        elif isinstance(node, Function):
+        elif isinstance(node, nodes.Function):
             # A supplied expression or per-cell field may introduce its own conditional.
             field = bindings.get(node, bindings.get(f"coefficients:{node.label}"))
-            if isinstance(field, (AbstractExpression, dict)):
+            if isinstance(field, (nodes.AbstractExpression, dict)):
                 return True
         elif not is_statically_empty_sum(node):
             pending.extend(reversed(dependencies_without_labels(node)))
@@ -55,12 +47,14 @@ def needs_eager_samples(node, bindings):
 def integrate(integral, bindings, read, arguments, site):
     """Sample a reference integrand and reduce its leading quadrature axis."""
     domain = integral.integration_domain
-    if isinstance(domain, tuple) or (isinstance(domain, Mesh) and integral.domain is not None):
+    if isinstance(domain, tuple) or (
+        isinstance(domain, nodes.Mesh) and integral.domain is not None
+    ):
         return sum(
             _integrate_cell(integral, cells, bindings, read, arguments, site)
             for cells in product_domains.cell_choices(domain)
         )
-    if not isinstance(domain, AbstractCoordinateDomain):
+    if not isinstance(domain, nodes.AbstractCoordinateDomain):
         raise ValueError("Physical mesh integration requires lowering before tracing")
     return _integrate_cell(integral, domain, bindings, read, arguments, site)
 
@@ -69,7 +63,7 @@ def _integrate_cell(integral, cell, bindings, read, arguments, site):
     domain = product_domains.sources(cell)
     expr = integral.expression
     rule = bindings.get((integral, domain), bindings.get(integral))
-    product_cell = isinstance(cell, tuple | CellMap)
+    product_cell = isinstance(cell, tuple | nodes.CellMap)
 
     def sample_site(point, rows):
         if product_cell:

@@ -13,9 +13,9 @@ import numpy as np
 from cffi import FFI
 from dolfinx import fem
 
+from uflx import nodes
 from uflx.algorithms import bottom_up
 from uflx.forms import form as symbolic_form
-from uflx.nodes import AbstractExpression, Form
 from uflx.passes import expand_pull_backs
 from uflx_extensions.runtime_arrays import RuntimeArray
 from uflx_jax_compiler.ufcx import compile_ufcx_cell
@@ -71,7 +71,7 @@ def _create_form(
 
 
 def form(
-    expression: Form,
+    expression: nodes.Form,
     function_spaces: Sequence[fem.FunctionSpace] | None = None,
     *,
     constant_map: Mapping[RuntimeArray, fem.Constant] | None = None,
@@ -107,9 +107,9 @@ def form(
             raise ValueError(f"constant {symbol.label} has dtype {value.dtype}, expected {dtype}")
         if value.value.shape != symbol.value_shape:
             raise ValueError("constant shape does not match the cell kernel")
-    coefficients: dict[AbstractExpression, fem.Function] = {}
+    coefficients: dict[nodes.AbstractExpression, fem.Function] = {}
 
-    def bind(node: AbstractExpression) -> AbstractExpression:
+    def bind(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         if isinstance(node, Constant):
             if node.data.dtype != dtype:
                 raise ValueError(f"constant has dtype {node.data.dtype}, expected {dtype}")

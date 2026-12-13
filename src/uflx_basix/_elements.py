@@ -11,11 +11,11 @@ from typing import final
 import basix
 import numpy as np
 
-from uflx.nodes import Base
+from uflx import nodes
 
 
 @final
-class BuiltinElement(Base):
+class BuiltinElement(nodes.Base):
     identifier = "uflx_basix.BuiltinElement"
 
     family: int
@@ -42,7 +42,7 @@ class BuiltinElement(Base):
 
 
 @final
-class CustomElement(Base):
+class CustomElement(nodes.Base):
     identifier = "uflx_basix.CustomElement"
 
     cell: int

@@ -10,15 +10,9 @@ from math import prod
 import jax
 import jax.numpy as jnp
 
+from uflx import nodes, protocols, types
 from uflx.forms import function
-from uflx.nodes import (
-    Gradient,
-    PullBack,
-    TensorProductSpace,
-    ValueSpace,
-    unconjugated_space,
-)
-from uflx.typing import MappedFunctionSpace
+from uflx.nodes import unconjugated_space
 from uflx_basix._layout import (
     check_coefficient_shape,
     coefficient_shape,
@@ -37,7 +31,7 @@ def basis_size(space):
 def _factor_sites(space, site):
     """Walk leaves in coefficient order while preserving grouped sampling domains."""
     space = unconjugated_space(space)
-    if isinstance(space, TensorProductSpace):
+    if isinstance(space, nodes.TensorProductSpace):
         spatial_count = sum(f.domain is not None for f in space.factors)
         sites = iter(site.factors[space.domain]) if spatial_count >= 2 else None
         for f in space.factors:
@@ -53,18 +47,18 @@ def _basis_rows(space, site, bindings, *, gradient=False):
 
     ref = as_basix_space(space)
     slot_axis = jnp.arange(ref.num_dofs)
-    if not gradient and not isinstance(space, MappedFunctionSpace):
+    if not gradient and not isinstance(space, protocols.MappedFunctionSpace):
         return jax.vmap(lambda i: _basis_field(ref, i, False).request(site, ()))(slot_axis)
 
     field = function(space, ("uflx_jax_compiler.product_factor", space))
-    expression = Gradient(field, space.domain) if gradient else field
-    if isinstance(space, MappedFunctionSpace):
+    expression = nodes.Gradient(field, space.domain) if gradient else field
+    if isinstance(space, protocols.MappedFunctionSpace):
         from uflx._src.passes.lowering import lower_spatial
 
         mesh = space.domain
         if mesh not in site.cells:
             raise ValueError("sample a physical finite-element factor using its cell handle")
-        expression = lower_spatial(PullBack(expression, mesh[site.slot(mesh)]))
+        expression = lower_spatial(nodes.PullBack(expression, mesh[site.slot(mesh)]))
 
     def row(i):
         return evaluate(expression, bindings | {field: _basis_field(ref, i, False)}, site)
@@ -79,7 +73,10 @@ def coefficient_value(space, data, site, bindings, *, gradient=False):
     coefficients = jnp.asarray(data)
     check_coefficient_shape(coefficients.shape, shape)
     coefficients = coefficients.reshape(shape)
-    rows = [None if isinstance(f, ValueSpace) else _basis_rows(f, at, bindings) for f, at in leaves]
+    rows = [
+        None if isinstance(f, types.ValueSpace) else _basis_rows(f, at, bindings)
+        for f, at in leaves
+    ]
 
     def contract(tables):
         value = coefficients

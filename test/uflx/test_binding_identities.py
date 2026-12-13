@@ -7,6 +7,7 @@
 
 import pytest
 
+from uflx import types
 from uflx._src.algorithms.substitution import substitute, substitute_values
 from uflx._src.geometry import _metric
 from uflx._src.nodes import Function, Index
@@ -16,7 +17,7 @@ from uflx.arithmetic import add, multiply, num
 from uflx.calculus import directional_derivative, gradient
 from uflx.forms import apply, form, function, partial, rebind
 from uflx.geometry import domain_map, jacobian
-from uflx.nodes import EuclideanSpace, ScalarType, Zero
+from uflx.nodes import EuclideanSpace, Zero
 from uflx.passes import lower
 from uflx.tensors import component_tensor, index, index_sum, matrix_product, tensor, transpose
 
@@ -25,7 +26,7 @@ from .spaces import space
 P = EuclideanSpace((2,), "real")
 V = space("identity-matrix", P, value_shape=(2, 2))
 A, B, C = (function(V, label) for label in ("A", "B", "C"))
-W = space("identity-coordinate", P, value_shape=(2,), scalar_type=ScalarType.real)
+W = space("identity-coordinate", P, value_shape=(2,), scalar_type=types.ScalarType.real)
 x, y = function(W, "x"), function(W, "y")
 D, E = domain_map(P, x, P), domain_map(P, y, P)
 
@@ -104,7 +105,7 @@ def test_capture_renaming_is_repeatable_and_then_fixed():
 
 
 def test_substitution_freshens_only_the_term_with_a_match():
-    V = space("R", None, scalar_type=ScalarType.real)
+    V = space("R", None, scalar_type=types.ScalarType.real)
     x, w, z = (function(V, name) for name in "xwz")
     F, H = form(x, (x,)), form(w * x, (x,))
     assert replace(F, {w: x}) is F
@@ -118,7 +119,7 @@ def test_substitution_freshens_only_the_term_with_a_match():
 
 
 def test_substitution_uses_only_eligible_outermost_matches_in_scope():
-    V = space("R", None, scalar_type=ScalarType.real)
+    V = space("R", None, scalar_type=types.ScalarType.real)
     x, w, z = (function(V, name) for name in "xwz")
     body = w + z
     assert replace(form(x * body, (x,)), {body: num(3), w: x}) is form(x * num(3), (x,))
@@ -129,7 +130,7 @@ def test_substitution_uses_only_eligible_outermost_matches_in_scope():
 
 
 def test_label_reconstruction_and_original_matches_under_a_binder():
-    V = space("R", None, scalar_type=ScalarType.real)
+    V = space("R", None, scalar_type=types.ScalarType.real)
     x, w = (function(V, name) for name in "xw")
     tagged_w = function(V, ("tag", w))
     tagged_x = function(V, ("tag", x))
@@ -144,7 +145,7 @@ def test_label_reconstruction_and_original_matches_under_a_binder():
 
 
 def test_rebinding_and_supplying_a_slot_preserve_the_free_coefficient():
-    V = space("R", None, scalar_type=ScalarType.real)
+    V = space("R", None, scalar_type=types.ScalarType.real)
     u, v = (function(V, name) for name in "uv")
     w = function(V, ("coefficient", u))
     original = form(u * w, (u,))
@@ -161,7 +162,7 @@ def test_rebinding_and_supplying_a_slot_preserve_the_free_coefficient():
 
 
 def test_capture_avoidance_and_explicit_replacement_in_the_same_label():
-    V = space("R", None, scalar_type=ScalarType.real)
+    V = space("R", None, scalar_type=types.ScalarType.real)
     u, v = (function(V, name) for name in "uv")
     coefficient = function(V, ("coefficient", u, v))
     f = form(u * v * coefficient, (v,))
@@ -174,7 +175,7 @@ def test_capture_avoidance_and_explicit_replacement_in_the_same_label():
 @pytest.mark.parametrize("substitution", [replace, substitute_values])
 def test_index_substitution_freshens_for_a_used_zero_family_index(substitution):
     i, j, k = (index(name) for name in "ijk")
-    summed = index_sum(Zero((), ((i, 2), (j, 2)), (), ScalarType.real), (i,))
+    summed = index_sum(Zero((), ((i, 2), (j, 2)), (), types.ScalarType.real), (i,))
     assert substitution(summed, {k: i}) is summed
     result = substitution(summed, {j: i})
     assert result.indices != (i,)

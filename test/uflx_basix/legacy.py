@@ -8,12 +8,12 @@
 # is the push-forward of a function on the topology, so a user script has one name for each.
 import basix
 
+from uflx import types
 from uflx._src.nodes import AbstractExpression, Base, Function
 from uflx.arithmetic import conjugate
 from uflx.calculus import divergence, gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import pull_back
-from uflx.nodes import ScalarType
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.spaces import function_space
 
@@ -66,13 +66,15 @@ def Coefficient(V, name):
 
 
 def Constant(name, shape=()):
-    return function(field_space(name, None, shape, ScalarType.real), name)
+    return function(field_space(name, None, shape, types.ScalarType.real), name)
 
 
 def FacetNormal(mesh):
     # A placeholder on the mesh, which restrict replaces by the normal of the facets.
     n = mesh.domain.ambient_domain.dimension
-    return function(field_space("facet normal", mesh.domain, (n,), ScalarType.real), "facet normal")
+    return function(
+        field_space("facet normal", mesh.domain, (n,), types.ScalarType.real), "facet normal"
+    )
 
 
 def is_facet_normal(obj):

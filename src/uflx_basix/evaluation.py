@@ -14,7 +14,7 @@ from math import comb, prod
 import numpy as np
 from numpy.typing import ArrayLike
 
-from uflx import nodes
+from uflx import nodes, types
 from uflx.algorithms import (
     argument_leaves,
     complete_family,
@@ -27,7 +27,6 @@ from uflx.algorithms import (
 )
 from uflx.arithmetic import num, real_part
 from uflx.geometry import pull_back
-from uflx.nodes import AbstractExpression, Form, Index, Integral, ScalarType
 from uflx.tensors import component_tensor, indexed, tensor
 from uflx_extensions.literals import as_real_array
 from uflx_extensions.quadrature import _point_map, evaluate_at_points
@@ -48,13 +47,13 @@ from .spaces import BasixSpace, as_basix_space
 @dataclass(frozen=True, slots=True)
 class _ArgumentLayout:
     space: BasixSpace
-    axis: Index
+    axis: nodes.Index
     offset: int
 
 
 @dataclass(frozen=True, slots=True)
 class _ArgumentUse:
-    expression: AbstractExpression
+    expression: nodes.AbstractExpression
     layout: _ArgumentLayout
     slot: int
     order: int
@@ -163,7 +162,7 @@ def _argument_dof_layout(arguments, axes):
 
 def _declare_basis_table(data, uses, points, dimension):
     order = max(use.order for use in uses)
-    needs_complex = any(use.expression.scalar_type == ScalarType.complex for use in uses)
+    needs_complex = any(use.expression.scalar_type == types.ScalarType.complex for use in uses)
 
     element = data.native
     shape = (
@@ -207,11 +206,11 @@ def _argument_replacements(uses, widths, points, q, dimension):
     for data, element_uses in uses_by_element.items():
         order, operand = _declare_basis_table(data, element_uses, points, dimension)
         tables[data.native, order] = operand
-        table_is_complex = operand.scalar_type == ScalarType.complex
+        table_is_complex = operand.scalar_type == types.ScalarType.complex
 
         for use in element_uses:
             value = _basis_value(operand, q, use, widths[use.layout.axis], dimension)
-            if table_is_complex and use.expression.scalar_type == ScalarType.real:
+            if table_is_complex and use.expression.scalar_type == types.ScalarType.real:
                 value = real_part(value)
             replacements[use.expression] = value
 
@@ -236,7 +235,7 @@ def _tabulate_arguments(integral, arguments, points, q):
     return component_tensor(indexed(result, components), axes + components), tables
 
 
-def evaluate_integrand(form: Form, points, q: Index):
+def evaluate_integrand(form: nodes.Form, points, q: nodes.Index):
     """Evaluate the integrand of one lowered reference-cell form, leaving q free.
 
     The integral supplies the integrand and cell. Each declared form argument
@@ -247,7 +246,7 @@ def evaluate_integrand(form: Form, points, q: Index):
     tabulations of the corresponding precision. Form arguments must be evaluated at the
     integration point. Coefficients and geometry retain their sampling expressions.
     """
-    if not isinstance(form.expression, Integral):
+    if not isinstance(form.expression, nodes.Integral):
         raise TypeError("expected a Form over a single reference-cell Integral")
     integral = form.expression
     if integral.argument_spaces:
@@ -259,11 +258,11 @@ def evaluate_integrand(form: Form, points, q: Index):
     points = as_real_array(points)
     mapping = _point_map(cell, points, q)
     integrand, tables = _tabulate_arguments(integral, form.arguments, points, q)
-    return Integral(pull_back(integrand, mapping), mapping.source), tables
+    return nodes.Integral(pull_back(integrand, mapping), mapping.source), tables
 
 
 def _cell_factor(space):
-    if isinstance(space, nodes.ValueSpace):
+    if isinstance(space, types.ValueSpace):
         return space
     ref = as_basix_space(space)
     if ref is None:
@@ -277,9 +276,9 @@ def _cell_factor(space):
 
 def evaluate_reference_field(
     space: nodes.AbstractFunctionSpace,
-    coefficients: AbstractExpression | ArrayLike,
-    points: Sequence[AbstractExpression | ArrayLike],
-) -> AbstractExpression:
+    coefficients: nodes.AbstractExpression | ArrayLike,
+    points: Sequence[nodes.AbstractExpression | ArrayLike],
+) -> nodes.AbstractExpression:
     """Build the sum-factorised reference values on a Cartesian grid of point sets.
 
     Supply a tuple of point arrays, one per spatial factor in declaration order.
@@ -305,7 +304,7 @@ def evaluate_reference_field(
     if len(grids) != spatial:
         raise ValueError(f"expected {spatial} factor point sets, got {len(grids)}")
     shape = coefficient_shape(factors, as_basix_space)
-    if not isinstance(coefficients, AbstractExpression):
+    if not isinstance(coefficients, nodes.AbstractExpression):
         data = np.asarray(coefficients)
         check_coefficient_shape(data.shape, shape)
         data = data.reshape(shape)
@@ -314,7 +313,7 @@ def evaluate_reference_field(
             coefficients = coefficients + num(1j) * as_real_array(data.imag)
     if coefficients.domain is not None or coefficients.free_indices or coefficients.argument_spaces:
         raise ValueError("expected a domain-independent array of local coefficients")
-    if coefficients.scalar_type not in (ScalarType.real, space.scalar_type):
+    if coefficients.scalar_type not in (types.ScalarType.real, space.scalar_type):
         raise ValueError("coefficient scalar type is incompatible with the space")
 
     if coefficients.value_shape != shape:

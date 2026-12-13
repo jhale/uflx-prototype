@@ -7,19 +7,7 @@
 
 from __future__ import annotations
 
-from ..nodes import (
-    AbstractExpression,
-    Apply,
-    Curl,
-    DirectionalDerivative,
-    Divergence,
-    Division,
-    Gradient,
-    Integral,
-    Product,
-    PullBack,
-    Sum,
-)
+from .. import nodes
 from .arithmetic import expand_arithmetic
 from .contracts import core_normal_form
 from .derivatives import apply_derivatives
@@ -27,7 +15,7 @@ from .integrals import expand_integrals
 from .spatial import lower_spatial as spatial_fixed_point
 
 
-def lower(f: AbstractExpression) -> AbstractExpression:
+def lower(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Lower a core expression and verify its core normal form.
 
     Geometry exposed during lowering must satisfy the geometry precondition of
@@ -47,16 +35,16 @@ def lower(f: AbstractExpression) -> AbstractExpression:
     if violations != ():
         reasons = "; ".join(dict.fromkeys(reason for _, reason in violations))
         reducible = (
-            Apply,
-            Curl,
-            DirectionalDerivative,
-            Divergence,
-            Division,
-            Gradient,
-            Integral,
-            Product,
-            PullBack,
-            Sum,
+            nodes.Apply,
+            nodes.Curl,
+            nodes.DirectionalDerivative,
+            nodes.Divergence,
+            nodes.Division,
+            nodes.Gradient,
+            nodes.Integral,
+            nodes.Product,
+            nodes.PullBack,
+            nodes.Sum,
         )
         if any(not isinstance(node, reducible) for node, _ in violations):
             raise TypeError(f"unsupported core lowering: {reasons}", violations)
@@ -64,6 +52,6 @@ def lower(f: AbstractExpression) -> AbstractExpression:
     return out
 
 
-def lower_spatial(f: AbstractExpression) -> AbstractExpression:
+def lower_spatial(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Resolve spatial operations and any derivatives they expose."""
     return spatial_fixed_point(f, apply_derivatives)

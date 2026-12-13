@@ -9,50 +9,38 @@ from __future__ import annotations
 
 from collections.abc import Generator, Iterable, Mapping, Sequence
 from functools import cache
-from typing import TYPE_CHECKING, Literal, TypeVar, cast, overload
+from typing import Literal, TypeAlias, TypeVar, cast, overload
 
-from ..nodes import (
-    AbstractExpression,
-    Base,
-    ComponentTensor,
-    Conjugate,
-    Form,
-    Function,
-    Index,
-    IndexSum,
-    Zero,
-)
+from .. import nodes, types
 from ..nodes.arguments import argument_pairs, binding_name
-from ..nodes.base import NodeField, construction_field
+from ..nodes.base import construction_field
 from ..nodes.structure import construction_nodes, nodes_in
-from ..typing.nodes import BindingEntry, Construction, FormEntry, Renames
+from ..types import Construction
 from .binding import binding_signature, scoped_body
 from .occurrence import bound_in, occurs
 from .traversal import map_construction, map_fields, rebuild_fields, resolve
 
-if TYPE_CHECKING:
-    from ..typing.nodes import Extent
-
-
-_T = TypeVar("_T", bound=Base)
-_K = TypeVar("_K", bound=Base)
+_T = TypeVar("_T", bound=nodes.Base)
+_K = TypeVar("_K", bound=nodes.Base)
 _Replacement = TypeVar("_Replacement", bound=Construction)
-_Entry = TypeVar("_Entry", bound="BindingEntry")
-_IndexBinder = TypeVar("_IndexBinder", ComponentTensor, IndexSum)
+_Entry = TypeVar("_Entry", bound="types.BindingEntry")
+_IndexBinder = TypeVar("_IndexBinder", nodes.ComponentTensor, nodes.IndexSum)
 
-_Match = tuple[Base, frozenset[Base]]
-_Request = tuple[Base, frozenset[Base], Renames]
+_Match: TypeAlias = tuple[nodes.Base, frozenset[nodes.Base]]
+_Request: TypeAlias = tuple[nodes.Base, frozenset[nodes.Base], types.Renames]
 
 
-def _rename(node: Base, name: Index | Function, avoid: Sequence[Construction]) -> Index | Function:
+def _rename(
+    node: nodes.Base, name: nodes.Index | nodes.Function, avoid: Sequence[Construction]
+) -> nodes.Index | nodes.Function:
     # The label refers to the bound operands and to avoid, never to the binding node.
     label = _renamed_label(node, name, avoid)
-    if isinstance(name, Index):
+    if isinstance(name, nodes.Index):
         return type(name)(label)
-    return Function(name.space, label)
+    return nodes.Function(name.space, label)
 
 
-def _fresh_names(node: Base, avoid: Sequence[Construction]) -> Renames:
+def _fresh_names(node: nodes.Base, avoid: Sequence[Construction]) -> types.Renames:
     return tuple(
         (name, _rename(node, name, avoid))
         for name in node.bound()
@@ -71,7 +59,9 @@ def _rename_scope(node: _T, renames: Mapping[_K, Construction]) -> _T:
     )
 
 
-def rename_bound(node: _T, renames: Mapping[Index | Function, Index | Function]) -> _T:
+def rename_bound(
+    node: _T, renames: Mapping[nodes.Index | nodes.Function, nodes.Index | nodes.Function]
+) -> _T:
     """Rename declarations simultaneously, preserving type and lexical scope.
 
     rebind validates entry grouping and conjugation. This operation
@@ -84,7 +74,11 @@ def rename_bound(node: _T, renames: Mapping[Index | Function, Index | Function])
             raise ValueError("unknown bound name")
         if type(old) is not type(new):
             raise ValueError("renaming must preserve the kind of bound name")
-        if isinstance(old, Function) and isinstance(new, Function) and old.space != new.space:
+        if (
+            isinstance(old, nodes.Function)
+            and isinstance(new, nodes.Function)
+            and old.space != new.space
+        ):
             raise ValueError("renaming must preserve parameter spaces")
 
         if new not in names and occurs(new, scoped_body(node)):
@@ -105,82 +99,84 @@ def rename_bound(node: _T, renames: Mapping[Index | Function, Index | Function])
 
 
 @overload
-def rebind(binder: Form, mapping: Mapping[FormEntry, FormEntry]) -> Form: ...
+def rebind(
+    binder: nodes.Form, mapping: Mapping[types.FormEntry, types.FormEntry]
+) -> nodes.Form: ...
 
 
 @overload
-def rebind(binder: _IndexBinder, mapping: Mapping[Index, Index]) -> _IndexBinder: ...
+def rebind(binder: _IndexBinder, mapping: Mapping[nodes.Index, nodes.Index]) -> _IndexBinder: ...
 
 
 def rebind(
-    binder: AbstractExpression, mapping: Mapping[_Entry, BindingEntry]
-) -> Form | ComponentTensor | IndexSum:
+    binder: nodes.AbstractExpression, mapping: Mapping[_Entry, types.BindingEntry]
+) -> nodes.Form | nodes.ComponentTensor | nodes.IndexSum:
     """Rename complete declarations simultaneously, preserving grouping and conjugation."""
-    if not isinstance(binder, Form | ComponentTensor | IndexSum):
+    if not isinstance(binder, nodes.Form | nodes.ComponentTensor | nodes.IndexSum):
         raise TypeError("rebind requires an explicit Form, ComponentTensor or IndexSum")
     if len(mapping) == 0:
         return binder
 
     entries = binder.binding_entries()
-    renames: dict[Index | Function, Index | Function] = {}
-    declarations: Iterable[tuple[BindingEntry, BindingEntry]] = mapping.items()
+    renames: dict[nodes.Index | nodes.Function, nodes.Index | nodes.Function] = {}
+    declarations: Iterable[tuple[types.BindingEntry, types.BindingEntry]] = mapping.items()
     for source, target in declarations:
         if source not in entries:
             raise ValueError("unknown bound declaration")
 
         for old, new in argument_pairs(source, target):
-            if isinstance(old, Conjugate) != isinstance(new, Conjugate):
+            if isinstance(old, nodes.Conjugate) != isinstance(new, nodes.Conjugate):
                 raise ValueError("rebind must preserve conjugation")
             renames[binding_name(old)] = binding_name(new)
 
     return rename_bound(binder, renames)
 
 
-def _zero_free_indices(mapped: Construction) -> tuple[tuple[Index, Extent], ...]:
+def _zero_free_indices(mapped: Construction) -> tuple[tuple[nodes.Index, types.Extent], ...]:
     from ..nodes.validation import free_indices_for_entry, merge_indices
 
     # Zero's free-index signature changes when an index is selected or gathered.
     groups = []
-    for entry, extent in cast("tuple[tuple[Construction, Extent], ...]", mapped):
-        if not (type(entry) is int or isinstance(entry, Index | AbstractExpression)):
+    for entry, extent in cast("tuple[tuple[Construction, types.Extent], ...]", mapped):
+        if not (type(entry) is int or isinstance(entry, nodes.Index | nodes.AbstractExpression)):
             raise TypeError("replacement of an index must be an index entry")
         groups.append(free_indices_for_entry(entry, extent))
     return merge_indices(*groups)
 
 
 def substitute(
-    node: Base,
+    node: nodes.Base,
     mapping: Mapping[_K, Construction],
     *,
     mode: Literal["replace", "rename", "apply", "values"] = "replace",
-    retained: frozenset[Function] = frozenset(),
+    retained: frozenset[nodes.Function] = frozenset(),
 ) -> Construction:
     """Match on the original graph and rebuild with capture-avoiding binder names.
 
     Partial application keeps its retained slots fixed. Report a newly rebuilt
     function with one of those identities if it is free in the resulting body.
     """
-    replacements: dict[Base, Construction] = dict(
+    replacements: dict[nodes.Base, Construction] = dict(
         sorted(mapping.items(), key=lambda pair: pair[0].digest)
     )
-    empty: frozenset[Base] = frozenset()
+    empty: frozenset[nodes.Base] = frozenset()
 
     construction = mode != "values"
 
-    def fields(node: Base) -> tuple[NodeField, ...]:
+    def fields(node: nodes.Base) -> tuple[types.NodeField, ...]:
         return node.construction_fields if construction else node.operand_fields
 
-    def fixed_label(node: Base, field: NodeField) -> bool:
+    def fixed_label(node: nodes.Base, field: types.NodeField) -> bool:
         return (
             mode == "rename"
-            or (mode == "apply" and not isinstance(node, Index))
+            or (mode == "apply" and not isinstance(node, nodes.Index))
             or _is_renamed_label(construction_field(node, field))
         )
 
-    reachable: dict[tuple[Base, Base], bool] = {}
+    reachable: dict[tuple[nodes.Base, nodes.Base], bool] = {}
 
     @cache
-    def children(node: Base) -> tuple[Base, ...]:
+    def children(node: nodes.Base) -> tuple[nodes.Base, ...]:
         selected = tuple(
             field
             for field in node.construction_fields
@@ -188,7 +184,9 @@ def substitute(
         )
         return nodes_in(node, selected)
 
-    def contains(query: tuple[Base, Base]) -> Generator[tuple[Base, Base], None, bool]:
+    def contains(
+        query: tuple[nodes.Base, nodes.Base],
+    ) -> Generator[tuple[nodes.Base, nodes.Base], None, bool]:
         node, key = query
         if node == key:
             return True
@@ -198,23 +196,23 @@ def substitute(
                 return True
         return False
 
-    def visible(node: Base, key: Base) -> bool:
+    def visible(node: nodes.Base, key: nodes.Base) -> bool:
         # A scoped key can distinguish two visits only if the subtree can use it.
         return not bound_in(key, node) and resolve((node, key), contains, reachable)
 
     @cache
-    def eligible(node: Base, keys: frozenset[Base]) -> frozenset[Base]:
+    def eligible(node: nodes.Base, keys: frozenset[nodes.Base]) -> frozenset[nodes.Base]:
         return frozenset(key for key in keys if visible(node, key))
 
-    matched: dict[_Match, frozenset[Base]] = {}
+    matched: dict[_Match, frozenset[nodes.Base]] = {}
 
-    def matches(query: _Match) -> Generator[_Match, None, frozenset[Base]]:
+    def matches(query: _Match) -> Generator[_Match, None, frozenset[nodes.Base]]:
         # A whole-node match masks its children. Label contents never add free occurrences.
         node, keys = query
         if node in keys:
             return frozenset((node,))
 
-        found: set[Base] = set()
+        found: set[nodes.Base] = set()
         for field in fields(node):
             active = eligible(node, keys) if field in node.scope else keys
             if len(active) == 0 or field in node.labels:
@@ -229,12 +227,15 @@ def substitute(
     done: dict[_Request, Construction] = {}
     # Keep the original identity as well as the rebuilt one. A declaration's
     # own occurrences may acquire its new space without becoming free data.
-    introduced: dict[_Request, set[tuple[Function, Function]]] = {}
+    introduced: dict[_Request, set[tuple[nodes.Function, nodes.Function]]] = {}
 
     def function_renames(
-        node: Base, keys: frozenset[Base], scoped: Renames, avoid: tuple[Construction, ...]
-    ) -> Generator[_Request, None, Renames]:
-        names = tuple(name for name in node.bound() if isinstance(name, Function))
+        node: nodes.Base,
+        keys: frozenset[nodes.Base],
+        scoped: types.Renames,
+        avoid: tuple[Construction, ...],
+    ) -> Generator[_Request, None, types.Renames]:
+        names = tuple(name for name in node.bound() if isinstance(name, nodes.Function))
         if names == ():
             return scoped
 
@@ -248,7 +249,7 @@ def substitute(
         for name in names:
             yield name, keys, scoped
             target = done[name, keys, scoped]
-            assert isinstance(target, Function)
+            assert isinstance(target, nodes.Function)
             targets.append(target)
 
         # A slot's space can contain free coefficients even if the body never uses the slot.
@@ -267,17 +268,21 @@ def substitute(
         return scoped + tuple(extra)
 
     def scope_renames(
-        node: Base, keys: frozenset[Base], renames: Renames
-    ) -> Generator[_Request, None, Renames]:
+        node: nodes.Base, keys: frozenset[nodes.Base], renames: types.Renames
+    ) -> Generator[_Request, None, types.Renames]:
         inherited = tuple(pair for pair in renames if visible(node, pair[0]))
 
         scoped_fields = tuple(field for field in fields(node) if field in node.scope)
         # Track surviving free indices alongside substitution keys. A match for
         # a whole expression masks the indices in its original operands.
-        binder = node if construction and isinstance(node, ComponentTensor | IndexSum) else None
+        binder = (
+            node
+            if construction and isinstance(node, nodes.ComponentTensor | nodes.IndexSum)
+            else None
+        )
         free = tuple(i for i, _ in binder.free_indices) if binder is not None else ()
         probes = keys.union(free)
-        used: set[Base] = set()
+        used: set[nodes.Base] = set()
         for child in nodes_in(node, scoped_fields):
             used.update(resolve((child, probes), matches, matched))
 
@@ -297,11 +302,11 @@ def substitute(
             yield index, keys, scoped
 
         occupied = {done[index, keys, scoped] for index in surviving}
-        additional: list[tuple[Index, Index | Function]] = []
+        additional: list[tuple[nodes.Index, nodes.Index | nodes.Function]] = []
         existing = dict(scoped)
         for index in binder.indices:
             target = done[index, keys, scoped]
-            assert isinstance(target, Index)
+            assert isinstance(target, nodes.Index)
             if target in occupied or (
                 target is not index and any(occurs(target, v) for v in replacements_in_scope)
             ):
@@ -328,9 +333,9 @@ def substitute(
             inner_renames = yield from scope_renames(node, inner_keys, renames)
 
         renamed = dict(renames).get(node)
-        changes: dict[NodeField, Construction] = {}
-        free: set[tuple[Function, Function]] = set()
-        scoped: set[tuple[Function, Function]] = set()
+        changes: dict[types.NodeField, Construction] = {}
+        free: set[tuple[nodes.Function, nodes.Function]] = set()
+        scoped: set[tuple[nodes.Function, nodes.Function]] = set()
         for field in node.construction_fields:
             if field in node.labels:
                 if renamed is not None:
@@ -365,14 +370,18 @@ def substitute(
                 value, lambda child: done[child, field_keys, field_renames]
             )
 
-        if isinstance(node, Zero):
+        if isinstance(node, nodes.Zero):
             (indices,) = node.operand_fields
             changes[indices] = _zero_free_indices(changes[indices])
         result = rebuild_fields(node, changes)
-        if isinstance(node, Function) and isinstance(result, Function) and result is not node:
+        if (
+            isinstance(node, nodes.Function)
+            and isinstance(result, nodes.Function)
+            and result is not node
+        ):
             free.add((node, result))
         if len(scoped) > 0:
-            assert isinstance(result, Base)
+            assert isinstance(result, nodes.Base)
             free.update(
                 (old, new)
                 for old, new in scoped
@@ -391,34 +400,34 @@ def substitute(
     return result
 
 
-def replace(e: Base, mapping: Mapping[_K, Construction]) -> Construction:
+def replace(e: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
     """Substitute simultaneously through construction dependencies, respecting binding."""
     return substitute(e, mapping)
 
 
 @overload
 def substitute_values(
-    node: AbstractExpression, mapping: Mapping[Index, Construction]
-) -> AbstractExpression: ...
+    node: nodes.AbstractExpression, mapping: Mapping[nodes.Index, Construction]
+) -> nodes.AbstractExpression: ...
 
 
 @overload
 def substitute_values(
-    node: AbstractExpression, mapping: Mapping[_K, _Replacement]
-) -> AbstractExpression | _Replacement: ...
+    node: nodes.AbstractExpression, mapping: Mapping[_K, _Replacement]
+) -> nodes.AbstractExpression | _Replacement: ...
 
 
 @overload
-def substitute_values(node: Base, mapping: Mapping[_K, Construction]) -> Construction: ...
+def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction: ...
 
 
-def substitute_values(node: Base, mapping: Mapping[_K, Construction]) -> Construction:
+def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
     """Substitute through operands, respecting binding and preserving types and labels."""
     return substitute(node, mapping, mode="values")
 
 
 def _renamed_label(
-    node: Base, name: Base, avoid: Sequence[Construction]
+    node: nodes.Base, name: nodes.Base, avoid: Sequence[Construction]
 ) -> tuple[Construction, ...]:
     """Record a capture-avoidance identity without referring to its binding node.
 

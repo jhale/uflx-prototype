@@ -22,10 +22,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from ..nodes import Base, Function, Index
+from .. import nodes, types
 from ..nodes.base import construction_encoding, construction_field
 from ..nodes.structure import construction_nodes
-from ..typing.nodes import AlphaEnvironment, AlphaKey, Construction
+from ..types import Construction
 from ._alpha_dependencies import Dependency, contains, singleton, union, without
 from ._alpha_summary import Summary, bind, constructor, variable
 from .binding import binding_signature
@@ -52,8 +52,8 @@ class _NodeInfo(NamedTuple):
 
 class _Request(NamedTuple):
     value: Construction
-    environment: AlphaEnvironment
-    key: AlphaKey
+    environment: types.AlphaEnvironment
+    key: types.AlphaKey
 
 
 class _Recipe(NamedTuple):
@@ -63,9 +63,9 @@ class _Recipe(NamedTuple):
     scoped_count: int
 
 
-def _key(value: Construction, environment: AlphaEnvironment) -> AlphaKey:
+def _key(value: Construction, environment: types.AlphaEnvironment) -> types.AlphaKey:
     """Build a side-effect-free key from an already projected environment."""
-    if isinstance(value, Base):
+    if isinstance(value, nodes.Base):
         return ("node", value, environment)
     if isinstance(value, tuple):
         # Ordinary tuple equality would conflate 1 and 1.0.
@@ -73,7 +73,9 @@ def _key(value: Construction, environment: AlphaEnvironment) -> AlphaKey:
     return ("literal", construction_encoding(value))
 
 
-def _value_dependencies(value: Construction, info: Mapping[Base, _NodeInfo]) -> Dependency | None:
+def _value_dependencies(
+    value: Construction, info: Mapping[nodes.Base, _NodeInfo]
+) -> Dependency | None:
     result = None
     for node in construction_nodes(value):
         result = union(result, info[node].dependencies)
@@ -81,14 +83,14 @@ def _value_dependencies(value: Construction, info: Mapping[Base, _NodeInfo]) -> 
 
 
 def _node_dependencies(
-    node: Base,
+    node: nodes.Base,
     signature: tuple[Construction, ...],
-    names: Mapping[Function | Index, int],
-    info: Mapping[Base, _NodeInfo],
+    names: Mapping[nodes.Function | nodes.Index, int],
+    info: Mapping[nodes.Base, _NodeInfo],
 ) -> Dependency | None:
     """Compute dependencies from assigned name keys and completed child information."""
     deps = _value_dependencies(signature, info)
-    if isinstance(node, Function | Index):
+    if isinstance(node, nodes.Function | nodes.Index):
         deps = union(deps, singleton(names[node]))
 
     keys = tuple(names[name] for name in node.bound())
@@ -125,9 +127,9 @@ class AlphaHasher:
     """
 
     def __init__(self) -> None:
-        self._info: dict[Base, _NodeInfo] = {}
-        self._names: dict[Function | Index, int] = {}
-        self._memo: dict[AlphaKey, Summary] = {}
+        self._info: dict[nodes.Base, _NodeInfo] = {}
+        self._names: dict[nodes.Function | nodes.Index, int] = {}
+        self._memo: dict[types.AlphaKey, Summary] = {}
         self._tokens = 0
 
     def clear(self) -> None:
@@ -137,12 +139,12 @@ class AlphaHasher:
         self._memo.clear()
         self._tokens = 0
 
-    def fingerprint(self, expression: Base) -> int:
+    def fingerprint(self, expression: nodes.Base) -> int:
         """Return a candidate key invariant under lexical renaming of bound names."""
         return self._summary(expression).fingerprint
 
-    def _prepare(self, root: Base) -> None:
-        pending: list[tuple[Base, tuple[Construction, ...] | None]] = [(root, None)]
+    def _prepare(self, root: nodes.Base) -> None:
+        pending: list[tuple[nodes.Base, tuple[Construction, ...] | None]] = [(root, None)]
 
         while len(pending) > 0:
             node, signature = pending.pop()
@@ -160,21 +162,23 @@ class AlphaHasher:
                 pending.extend((child, None) for child in children if child not in self._info)
                 continue
 
-            if isinstance(node, Function | Index):
+            if isinstance(node, nodes.Function | nodes.Index):
                 _ = self._names.setdefault(node, len(self._names))
             self._info[node] = _NodeInfo(
                 signature, _node_dependencies(node, signature, self._names, self._info)
             )
 
-    def _request(self, value: Construction, environment: AlphaEnvironment) -> _Request:
-        if isinstance(value, Base):
+    def _request(self, value: Construction, environment: types.AlphaEnvironment) -> _Request:
+        if isinstance(value, nodes.Base):
             deps = self._info[value].dependencies
             environment = tuple(
                 pair for pair in environment if contains(deps, self._names[pair[0]])
             )
         return _Request(value, environment, _key(value, environment))
 
-    def _recipe(self, value: Base | tuple[Construction, ...], env: AlphaEnvironment) -> _Recipe:
+    def _recipe(
+        self, value: nodes.Base | tuple[Construction, ...], env: types.AlphaEnvironment
+    ) -> _Recipe:
         if isinstance(value, tuple):
             return _Recipe(("tuple",), tuple(self._request(child, env) for child in value), None, 0)
 
@@ -206,7 +210,7 @@ class AlphaHasher:
             len(scoped),
         )
 
-    def _summary(self, root: Base) -> Summary:
+    def _summary(self, root: nodes.Base) -> Summary:
         self._prepare(root)
         request = self._request(root, ())
         pending: list[tuple[_Request, _Recipe | None]] = [(request, None)]
@@ -223,7 +227,7 @@ class AlphaHasher:
                 )
                 continue
 
-            if isinstance(value, Function | Index):
+            if isinstance(value, nodes.Function | nodes.Index):
                 token = next((token for name, token in environment if name == value), None)
                 if token is not None:
                     self._memo[key] = constructor(
@@ -231,7 +235,7 @@ class AlphaHasher:
                     )
                     continue
 
-            if isinstance(value, Base) or isinstance(value, tuple):
+            if isinstance(value, nodes.Base) or isinstance(value, tuple):
                 recipe = self._recipe(value, environment)
                 pending.append((current, recipe))
                 pending.extend((child, None) for child in reversed(recipe.children))
@@ -244,7 +248,7 @@ class AlphaHasher:
         return result
 
 
-def alpha_hash(expression: Base) -> int:
+def alpha_hash(expression: nodes.Base) -> int:
     """Hash one expression modulo alpha equivalence using a temporary cache.
 
     Equal fingerprints are only candidate matches: confirm with alpha_equivalent.

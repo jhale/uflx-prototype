@@ -9,27 +9,17 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from uflx import nodes
 from uflx._src.nodes.structure import dtype_operands
 from uflx._src.rules.structural import expand_application
 from uflx.algorithms import resolve
-from uflx.nodes import (
-    AbstractExpression,
-    AbstractExtent,
-    Apply,
-    ComponentTensor,
-    Division,
-    Index,
-    Integer,
-    Product,
-    Sum,
-)
 from uflx_extensions.quadrature import weighted_quadrature_sample
 
 from .context import lookup
 
 
 def size(extent, bindings):
-    return lookup(bindings, extent) if isinstance(extent, AbstractExtent) else extent
+    return lookup(bindings, extent) if isinstance(extent, nodes.AbstractExtent) else extent
 
 
 def axes(node, bindings):
@@ -51,9 +41,9 @@ def dtype(node):
         if (declared := expr.dtype) is not None:
             require_backend_dtype(declared, type(expr).__name__)
             return declared
-        if isinstance(expr, Integer):
+        if isinstance(expr, nodes.Integer):
             return int
-        if isinstance(expr, Apply):
+        if isinstance(expr, nodes.Apply):
             # Use the operands that contribute to the output, including slot substitutions.
             expanded = expand_application(expr)
             source = expr.form if expanded is expr else expanded
@@ -64,12 +54,12 @@ def dtype(node):
         yield from operands
         types = [inferred[x] for x in operands]
         if not any(isinstance(t, np.dtype) for t in types):
-            if isinstance(expr, (Sum, Product)) and types == [int, int]:
+            if isinstance(expr, (nodes.Sum, nodes.Product)) and types == [int, int]:
                 return int
             return {"boolean": bool, "complex": complex, "real": float}[expr.scalar_type]
 
         result = jnp.result_type(*types)
-        if isinstance(expr, Division) and jnp.issubdtype(result, jnp.integer):
+        if isinstance(expr, nodes.Division) and jnp.issubdtype(result, jnp.integer):
             scalar = jax.ShapeDtypeStruct((), result)
             return jax.eval_shape(jnp.divide, scalar, scalar).dtype
         if expr.scalar_type == "real" and jnp.issubdtype(result, jnp.complexfloating):
@@ -115,9 +105,9 @@ def indexed(node, array, bindings, read):
     extents = dict(node.free_indices)
 
     def entry(i):
-        if isinstance(i, AbstractExpression):
+        if isinstance(i, nodes.AbstractExpression):
             return align(read(i), axes(i, bindings), order)
-        if isinstance(i, Index):
+        if isinstance(i, nodes.Index):
             if i in bindings:
                 return bindings[i]
             values = jnp.arange(size(extents[i], bindings))
@@ -148,7 +138,7 @@ def bind_indices(node, bindings, read):
         return jnp.sum(data, axis=axis, dtype=data.dtype)
 
     data = jnp.asarray((yield read(body)))
-    if isinstance(node, ComponentTensor):
+    if isinstance(node, nodes.ComponentTensor):
         data = align(data, order, output + bound)
         return jnp.real(data) if node.scalar_type == "real" else data
 

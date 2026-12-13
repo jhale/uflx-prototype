@@ -7,15 +7,17 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Literal, TypeAlias
 
 import ml_dtypes
 import numpy as np
 
-from ..typing import ExpressionScalarType, NumericalScalarType
-
 if TYPE_CHECKING:
     from .expressions import AbstractExpression
+
+
+NumericalScalarType: TypeAlias = Literal["real", "complex"]
+ExpressionScalarType: TypeAlias = Literal["boolean"] | NumericalScalarType
 
 
 class ScalarType:
@@ -37,12 +39,12 @@ def dtype_kind(dtype: np.dtype) -> str:
 
 def common_scalar_type(*operands: AbstractExpression) -> ExpressionScalarType:
     """Return the common scalar type of the operands."""
-    types = {operand.scalar_type for operand in operands}
-    if ScalarType.boolean in types:
-        if len(types) != 1:
+    kinds = {operand.scalar_type for operand in operands}
+    if ScalarType.boolean in kinds:
+        if len(kinds) != 1:
             raise ValueError("Boolean and numerical values cannot be mixed")
         return ScalarType.boolean
-    return ScalarType.complex if ScalarType.complex in types else ScalarType.real
+    return ScalarType.complex if ScalarType.complex in kinds else ScalarType.real
 
 
 def numerical_type(scalar_type: ExpressionScalarType) -> NumericalScalarType:

@@ -7,10 +7,10 @@
 
 import pytest
 
+from uflx import types
 from uflx._src.literals import zero
 from uflx.calculus import directional_derivative
 from uflx.forms import function
-from uflx.nodes import ScalarType
 from uflx.passes import apply_derivatives
 from uflx.tensors import index
 
@@ -23,7 +23,7 @@ def test_zero_rejects_invalid_scalar_type(bad):
         zero((), (), (), bad)
 
 
-@pytest.mark.parametrize("scalar_type", (ScalarType.real, ScalarType.complex))
+@pytest.mark.parametrize("scalar_type", (types.ScalarType.real, types.ScalarType.complex))
 def test_constant_derivative_preserves_output_type_not_direction_type(scalar_type):
     k = index("derivative-family")
     V = space("complex-variable", None)

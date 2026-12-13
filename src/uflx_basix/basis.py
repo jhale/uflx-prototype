@@ -11,13 +11,13 @@ from typing import final
 
 import basix
 
-from uflx.nodes import AbstractExpression, ScalarType
+from uflx import nodes, types
 
 from .spaces import BasixSpace
 
 
 @final
-class BasixBasis(AbstractExpression):
+class BasixBasis(nodes.AbstractExpression):
     """The unblocked basis of one cell, extended by zero on other cell slots."""
 
     identifier = "uflx_basix.BasixBasis"
@@ -28,7 +28,7 @@ class BasixBasis(AbstractExpression):
     space: BasixSpace
     cell_slot: int
 
-    scalar_type = ScalarType.real
+    scalar_type = types.ScalarType.real
 
     def _validate(self):
         if type(self.cell_slot) is not int:

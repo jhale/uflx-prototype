@@ -14,12 +14,13 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
+from uflx import types
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, integral, linearize
 from uflx.forms import apply, form, function
 from uflx.forms import partial as partial_form
 from uflx.geometry import domain_map, euclidean_space, pull_back
-from uflx.nodes import AbstractExpression, ScalarType, value
+from uflx.nodes import AbstractExpression, value
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.external_operators import (
@@ -141,7 +142,7 @@ def test_reverse_only_library_node_receives_propagated_cotangent():
         right: AbstractExpression = value()
         value_shape = free_indices = argument_spaces = ()
         domain = None
-        scalar_type = ScalarType.real
+        scalar_type = types.ScalarType.real
 
         def reverse_derivative(self, slot, points, cotangent):
             return points[1 - slot] * cotangent

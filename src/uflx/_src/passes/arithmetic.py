@@ -7,30 +7,30 @@
 
 from __future__ import annotations
 
+from .. import nodes
 from ..algorithms.names import derived_indices
 from ..algorithms.rewriting import rewrite
-from ..nodes import AbstractExpression, ComponentTensor, Division, Indexed, Product, Sum
 
 
-def _rule(node: AbstractExpression) -> AbstractExpression:
-    if not isinstance(node, Sum | Product | Division) or node.value_shape == ():
+def _rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    if not isinstance(node, nodes.Sum | nodes.Product | nodes.Division) or node.value_shape == ():
         return node
 
     indices = derived_indices("uflx.expand_arithmetic", (node,), len(node.value_shape))
     first, second = (
         (node.numerator, node.denominator)
-        if isinstance(node, Division)
+        if isinstance(node, nodes.Division)
         else (node.first, node.second)
     )
     if first.value_shape != ():
-        first = Indexed(first, indices)
+        first = nodes.Indexed(first, indices)
     if second.value_shape != ():
-        second = Indexed(second, indices)
+        second = nodes.Indexed(second, indices)
 
     scalar = type(node)(first, second)
-    return ComponentTensor(scalar, indices)
+    return nodes.ComponentTensor(scalar, indices)
 
 
-def expand_arithmetic(f: AbstractExpression) -> AbstractExpression:
+def expand_arithmetic(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """ST13-ST16. Expand tensor sums, scalar products and quotients."""
     return rewrite(f, _rule)

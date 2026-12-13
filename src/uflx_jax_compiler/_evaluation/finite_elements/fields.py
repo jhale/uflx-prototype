@@ -11,18 +11,9 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from uflx import nodes
 from uflx.algorithms import substitute_values
-from uflx.nodes import (
-    AbstractExpression,
-    AbstractTopology,
-    CellMap,
-    Function,
-    Gradient,
-    PullBack,
-    ReferenceValue,
-    TensorProductSpace,
-    unconjugated_space,
-)
+from uflx.nodes import unconjugated_space
 
 from ..context import BoundExpression, lookup
 from . import as_basix_space, basix, is_basix_basis
@@ -68,9 +59,10 @@ def local_basis(slot):
     from .products import basis_size
 
     unwrapped = tuple(map(unconjugated_space, members))
-    if any(isinstance(s, TensorProductSpace) for s in unwrapped):
+    if any(isinstance(s, nodes.TensorProductSpace) for s in unwrapped):
         if any(
-            not isinstance(s, TensorProductSpace) and as_basix_space(s) is None for s in unwrapped
+            not isinstance(s, nodes.TensorProductSpace) and as_basix_space(s) is None
+            for s in unwrapped
         ):
             return None
         sizes = tuple(basis_size(s) for s in members)
@@ -109,16 +101,16 @@ def tabulated_gradient(gradient, bindings, site, read):
     domain = gradient.domain
     field = gradient
     order = 0
-    while isinstance(field, Gradient) and field.domain == domain:
+    while isinstance(field, nodes.Gradient) and field.domain == domain:
         field = field.expression
         order += 1
 
     field_site = site
     field_domain = domain
     if (
-        isinstance(field, PullBack)
-        and isinstance(field.map, CellMap)
-        and isinstance(field.map.target, AbstractTopology)
+        isinstance(field, nodes.PullBack)
+        and isinstance(field.map, nodes.CellMap)
+        and isinstance(field.map.target, nodes.AbstractTopology)
         and field.map.source == domain
     ):
         field_domain = field.map.target
@@ -128,10 +120,10 @@ def tabulated_gradient(gradient, bindings, site, read):
         field = field.expression
 
     slot = field_site.slot(field_domain)
-    leaf = field.expression if isinstance(field, ReferenceValue) else field
+    leaf = field.expression if isinstance(field, nodes.ReferenceValue) else field
 
     binding = None
-    if isinstance(leaf, Function) and as_basix_space(leaf.space) is not None:
+    if isinstance(leaf, nodes.Function) and as_basix_space(leaf.space) is not None:
         binding = lookup(bindings, leaf, f"coefficients:{leaf.label}")
         if isinstance(binding, BoundExpression) and not binding.is_basis_field:
             from uflx._src.passes.lowering import lower_spatial
@@ -140,7 +132,7 @@ def tabulated_gradient(gradient, bindings, site, read):
                 return lower_spatial(substitute_values(gradient, {leaf: operand}))
 
             return (yield binding.request(site, (), differentiate))
-        if callable(binding) or isinstance(binding, AbstractExpression):
+        if callable(binding) or isinstance(binding, nodes.AbstractExpression):
             raise ValueError(
                 "Spatial derivative of a supplied field requires an explicit derivative"
             )
@@ -177,7 +169,7 @@ def _basis_rows(data, domain, site, order):
 
 
 def field_value(space, coefficients, site, read):
-    if isinstance(coefficients, AbstractExpression):
+    if isinstance(coefficients, nodes.AbstractExpression):
         return read(coefficients)
     if callable(coefficients):
         # A form slot may supply a field directly on the reference cell.

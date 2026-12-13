@@ -7,9 +7,9 @@
 
 import pytest
 
+from uflx import types
 from uflx._src.algorithms.rewriting import complete_indices
 from uflx._src.nodes import Zero
-from uflx._src.nodes.scalar_types import ScalarType
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
 from uflx.forms import function
@@ -32,23 +32,23 @@ def test_derivative_restores_unused_point_indices_before_rebuilding_parent():
 
 def test_completion_is_idempotent_and_accepts_reordered_indices():
     i, j = index("i"), index("j")
-    original = Zero((), ((i, 2), (j, 3)), (), ScalarType.real)
+    original = Zero((), ((i, 2), (j, 3)), (), types.ScalarType.real)
     out = complete_indices(original, num(1))
     assert out.free_indices == original.free_indices
     assert complete_indices(original, out) is out
-    reordered = Zero((), ((j, 3), (i, 2)), (), ScalarType.real)
+    reordered = Zero((), ((j, 3), (i, 2)), (), types.ScalarType.real)
     assert complete_indices(original, reordered) is reordered
 
 
 @pytest.mark.parametrize("kind", ["extra", "extent", "shape", "arity"])
 def test_completion_rejects_incompatible_replacements(kind):
     i, j = index("i"), index("j")
-    original = Zero((), ((i, 2),), (), ScalarType.real)
+    original = Zero((), ((i, 2),), (), types.ScalarType.real)
     replacement = {
-        "extra": Zero((), ((j, 2),), (), ScalarType.real),
-        "extent": Zero((), ((i, 3),), (), ScalarType.real),
-        "shape": Zero((2,), ((i, 2),), (), ScalarType.real),
-        "arity": Zero((), ((i, 2),), (space("slot", None),), ScalarType.real),
+        "extra": Zero((), ((j, 2),), (), types.ScalarType.real),
+        "extent": Zero((), ((i, 3),), (), types.ScalarType.real),
+        "shape": Zero((2,), ((i, 2),), (), types.ScalarType.real),
+        "arity": Zero((), ((i, 2),), (space("slot", None),), types.ScalarType.real),
     }[kind]
     with pytest.raises(ValueError):
         complete_indices(original, replacement)

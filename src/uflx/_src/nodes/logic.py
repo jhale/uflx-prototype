@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Literal, final
 
 from typing_extensions import override
 
-from ..typing import ExpressionScalarType
+from . import scalar_types
 from .base import value
 from .caching import cached
 from .expressions import AbstractExpression
@@ -19,7 +19,7 @@ from .scalar_types import common_scalar_type
 from .structure import common_operand_domain
 
 if TYPE_CHECKING:
-    from .domains import FieldDomain
+    from .. import types
     from .indices import AbstractExtent
 
 
@@ -41,7 +41,7 @@ class LessThan(AbstractExpression):
         return ()
 
     @property
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return common_operand_domain(self)
 
     @override
@@ -68,7 +68,7 @@ class Conditional(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> ExpressionScalarType:
+    def scalar_type(self) -> scalar_types.ExpressionScalarType:
         return common_scalar_type(self.true_value, self.false_value)
 
     @property
@@ -76,7 +76,7 @@ class Conditional(AbstractExpression):
         return self.true_value.value_shape
 
     @property
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return common_operand_domain(self)
 
     @override

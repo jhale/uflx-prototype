@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, final
 
 from typing_extensions import override
 
-from ..typing import ExpressionScalarType
+from . import scalar_types
 from .arguments import argument_leaves
 from .base import Base, operand, value
 from .caching import cached
@@ -28,9 +28,8 @@ from .expressions import AbstractExpression
 from .topology import AbstractTopology
 
 if TYPE_CHECKING:
-    from ..typing import Argument
-    from ..typing.nodes import Transform
-    from .domains import AbstractCoordinateDomain, FieldDomain, SpatialDomain
+    from .. import types
+    from .domains import AbstractCoordinateDomain
     from .indices import AbstractExtent, Index
     from .meshes import CellMap, SideMap
 
@@ -38,9 +37,9 @@ if TYPE_CHECKING:
 @final
 class DomainMap(Base):
     identifier = "uflx.DomainMap"
-    source: AbstractCoordinateDomain | AbstractTopology | tuple[SpatialDomain, ...]
+    source: AbstractCoordinateDomain | AbstractTopology | tuple[types.SpatialDomain, ...]
     parameterisation: AbstractExpression = operand()
-    target: Argument[AbstractCoordinateDomain]
+    target: types.Argument[AbstractCoordinateDomain]
 
     @property
     @cached
@@ -76,7 +75,10 @@ class PullBack(AbstractExpression):
     map: DomainMap | SideMap | CellMap = operand()
 
     def forward_derivative_with_dependencies(
-        self, at: Transform, derivative: Transform, depends: Callable[[AbstractExpression], bool]
+        self,
+        at: types.Transform,
+        derivative: types.Transform,
+        depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         """Vary the field and the evaluation point independently."""
         from ..algorithms.names import derived_index
@@ -109,12 +111,12 @@ class PullBack(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> ExpressionScalarType:
+    def scalar_type(self) -> scalar_types.ExpressionScalarType:
         return self.expression.scalar_type
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         target = self.expression.domain
         if (
             isinstance(self.map, DomainMap)

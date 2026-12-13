@@ -7,24 +7,18 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
+from .. import nodes, types
 from ..nodes.arguments import argument_leaves
 from .occurrence import occurs, occurs_in_metadata, occurs_in_values
 from .traversal import walk
 
-if TYPE_CHECKING:
-    from ..nodes.expressions import AbstractExpression
-    from ..nodes.forms import Function
-    from ..typing import Argument
-
 
 def prepare_derivative_body(
-    body: AbstractExpression,
-    variable: Argument[Function],
+    body: nodes.AbstractExpression,
+    variable: types.Argument[nodes.Function],
     *,
-    field_parameters: frozenset[Function] = frozenset(),
-) -> AbstractExpression:
+    field_parameters: frozenset[nodes.Function] = frozenset(),
+) -> nodes.AbstractExpression:
     """Resolve pointwise laws and expose dependencies on geometry before differentiation."""
     from ..passes.derivatives import apply_derivatives
     from ..passes.pullbacks import expand_selected_pull_backs, pull_backs_expanded
@@ -57,10 +51,10 @@ def prepare_derivative_body(
 
 
 def _require_pointwise_dependence(
-    body: AbstractExpression, parameters: frozenset[Function]
+    body: nodes.AbstractExpression, parameters: frozenset[nodes.Function]
 ) -> None:
     """A field may replace a parameter only where the law uses its point value."""
-    from ..nodes.forms import Form
+
     from ..nodes.structure import nodes_in, value_operands
 
     for node in walk((body,), lambda n: value_operands(n) if n.is_pointwise else ()):
@@ -78,7 +72,9 @@ def _require_pointwise_dependence(
             continue
         if node in parameters or not any(occurs(p, node) for p in parameters):
             continue
-        if isinstance(node, Form) and not any(occurs(p, node.argument_spaces) for p in parameters):
+        if isinstance(node, nodes.Form) and not any(
+            occurs(p, node.argument_spaces) for p in parameters
+        ):
             _require_pointwise_dependence(node.expression, parameters.difference(node.bound()))
         else:
             raise ValueError("field-valued parameters require a pointwise material law")

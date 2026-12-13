@@ -9,10 +9,10 @@ from typing import final
 
 import numpy as np
 
+from uflx import nodes, protocols
 from uflx.geometry import domain_map, pull_back, push_forward
-from uflx.nodes import AbstractExpression, CellMap, DomainMap, SideMap, value
+from uflx.nodes import value
 from uflx.tensors import component_tensor, index, index_sum, tensor
-from uflx.typing import MappedFunctionSpace
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import evaluate_at_points
 
@@ -22,7 +22,7 @@ from .spaces import BasixSpace, as_basix_space
 
 
 @final
-class Interpolate(AbstractExpression):
+class Interpolate(nodes.AbstractExpression):
     """Reference components of a mapped interpolant, expanded on a selected cell."""
 
     identifier = "uflx_basix.Interpolate"
@@ -30,8 +30,8 @@ class Interpolate(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
 
-    expression: AbstractExpression = value()
-    space: MappedFunctionSpace
+    expression: nodes.AbstractExpression = value()
+    space: protocols.MappedFunctionSpace
     linear_in = ((expression,),)
 
     @property
@@ -67,8 +67,10 @@ class Interpolate(AbstractExpression):
         if any(element.interpolation_nderivs for element in reference.elements):
             raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
-    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
-        if not isinstance(mapping, CellMap):
+    def expand_pullback(
+        self, mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap
+    ) -> nodes.AbstractExpression | None:
+        if not isinstance(mapping, nodes.CellMap):
             return None
         physical_cell = self.space.domain[mapping.cell_slot]
         space = self._basix_reference_space[mapping.cell_slot]
@@ -83,7 +85,9 @@ class Interpolate(AbstractExpression):
         return _interpolate_cell(source, space, physical_cell)
 
 
-def interpolate(f: AbstractExpression, V: MappedFunctionSpace) -> AbstractExpression:
+def interpolate(
+    f: nodes.AbstractExpression, V: protocols.MappedFunctionSpace
+) -> nodes.AbstractExpression:
     """Interpolate a mesh, ambient, or domain-independent expression into a mapped Basix space.
 
     A symmetric blocked target takes the lower triangle of the physical input.
@@ -91,7 +95,7 @@ def interpolate(f: AbstractExpression, V: MappedFunctionSpace) -> AbstractExpres
     return push_forward(Interpolate(f, V), V.domain, V.law)
 
 
-def _interpolate_cell(f, V: BasixSpace, cell: CellMap):
+def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap):
     block = V.block_space
     if block.coefficient_shape == block.value_shape:
         return _interpolate_components(f, V, cell)
@@ -101,7 +105,7 @@ def _interpolate_cell(f, V: BasixSpace, cell: CellMap):
     return take_entries(interpolated, V.block_components)
 
 
-def _interpolate_components(f, V: BasixSpace, cell: CellMap):
+def _interpolate_components(f, V: BasixSpace, cell: nodes.CellMap):
     basis = BasixBasis(V, 0)
     E = basis.element
     a = index(("interpolate", f, basis, "dof"))

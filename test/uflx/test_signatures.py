@@ -9,11 +9,23 @@ import inspect
 import os
 import re
 from pathlib import Path
-from typing import get_overloads
+from typing import get_overloads, get_type_hints
 
 import pytest
+from typing_extensions import Protocol
 
-from uflx import algorithms, arithmetic, calculus, forms, geometry, nodes, passes, tensors, typing
+from uflx import (
+    algorithms,
+    arithmetic,
+    calculus,
+    forms,
+    geometry,
+    nodes,
+    passes,
+    protocols,
+    tensors,
+    types,
+)
 
 LANGUAGE_MODULES = (arithmetic, calculus, forms, geometry, passes, tensors)
 
@@ -122,16 +134,45 @@ def facade_declarations(source):
     return set(exports)
 
 
-@pytest.mark.parametrize("module", [*LANGUAGE_MODULES, algorithms, nodes, typing])
+@pytest.mark.parametrize("module", [*LANGUAGE_MODULES, algorithms, nodes, types, protocols])
 def test_facade_imports_match_its_declared_exports(module):
     path = Path(module.__file__)
     assert facade_declarations(path.read_text()) == set(module.__all__)
 
 
-def test_nodes_exports_the_same_argument_and_scalar_types_as_typing():
-    assert nodes.Argument is typing.Argument
-    assert nodes.ExpressionScalarType is typing.ExpressionScalarType
-    assert nodes.ScalarType is typing.ScalarType
+def test_nodes_types_and_protocols_have_disjoint_exports():
+    names = [name for module in (nodes, types, protocols) for name in module.__all__]
+    assert len(names) == len(set(names))
+    for name in nodes.__all__:
+        if name[0].isupper():
+            assert issubclass(getattr(nodes, name), nodes.Base), name
+    for name in protocols.__all__:
+        assert Protocol in getattr(protocols, name).__bases__, name
+        assert not name.startswith("Abstract")
+    for name in types.__all__:
+        obj = getattr(types, name)
+        if inspect.isclass(obj):
+            assert Protocol not in obj.__bases__, name
+            assert not issubclass(obj, nodes.Base), name
+
+
+def test_annotations_across_public_namespaces_resolve_at_runtime():
+    assert get_type_hints(forms.function)["return"] is nodes.Function
+    assert (
+        get_type_hints(nodes.AbstractExpression.scalar_type.fget)["return"]
+        == types.ExpressionScalarType
+    )
+    assert (
+        get_type_hints(nodes.AbstractTopology.cell_types.fget)["return"]
+        == tuple[protocols.CellType, ...]
+    )
+    assert get_type_hints(protocols.MappedFunctionSpace.domain.fget)["return"] is nodes.Mesh
+
+
+def test_value_space_alias_and_mapped_space_protocol_support_runtime_checks():
+    space = nodes.EuclideanSpace((2,), types.ScalarType.real)
+    assert isinstance(space, types.ValueSpace)
+    assert not isinstance(space, protocols.MappedFunctionSpace)
 
 
 @pytest.mark.parametrize(

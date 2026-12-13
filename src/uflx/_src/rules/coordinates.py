@@ -8,57 +8,34 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
+from .. import nodes, types
 from ..algorithms.names import derived_index
 from ..arithmetic import divide, multiply
 from ..geometry import density, jacobian
 from ..meshes import is_mesh_cell
-from ..nodes import (
-    AbstractFunctionSpace,
-    CellMap,
-    Coordinate,
-    Curl,
-    Divergence,
-    DomainMap,
-    Function,
-    PullBack,
-    PushForward,
-    ReferenceValue,
-    SideMap,
-    TransformationLaw,
-    Zero,
-)
-from ..nodes.domains import (
-    AbstractCoordinateDomain,
-    SpatialDomain,
-    coordinate_dimension,
-    factor_coordinate_range,
-    replace_factor,
-)
+from ..nodes.domains import coordinate_dimension, factor_coordinate_range, replace_factor
 from ..tensors import component_tensor, determinant, identity, index_sum, indexed, inverse, tensor
 
-if TYPE_CHECKING:
-    from ..nodes.domains import AbstractDomain
-    from ..nodes.expressions import AbstractExpression
-    from ..nodes.indices import Index
 
-
-def mapped_field(expression: AbstractExpression) -> PushForward | None:
+def mapped_field(expression: nodes.AbstractExpression) -> nodes.PushForward | None:
     match expression:
-        case PushForward():
+        case nodes.PushForward():
             return expression
-        case Function(mapped_space=AbstractFunctionSpace() as space):
-            return PushForward(ReferenceValue(expression, space), space.domain, space.law)
+        case nodes.Function(mapped_space=nodes.AbstractFunctionSpace() as space):
+            return nodes.PushForward(
+                nodes.ReferenceValue(expression, space), space.domain, space.law
+            )
         case _:
             return None
 
 
 def _piola_identity(
-    expression: AbstractExpression,
-) -> tuple[PushForward, TransformationLaw] | None:
+    expression: nodes.AbstractExpression,
+) -> tuple[nodes.PushForward, nodes.TransformationLaw] | None:
     """Return the reference field and output law of a matching Piola identity."""
-    if not isinstance(expression, Divergence | Curl):
+    if not isinstance(expression, nodes.Divergence | nodes.Curl):
         return None
 
     field = mapped_field(expression.expression)
@@ -66,104 +43,120 @@ def _piola_identity(
         return None
 
     match expression, field.law:
-        case Divergence(), TransformationLaw(("contravariant",), 1):
-            return field, TransformationLaw((), 1)
-        case Curl(), TransformationLaw(("covariant",), 0) if (
+        case nodes.Divergence(), nodes.TransformationLaw(("contravariant",), 1):
+            return field, nodes.TransformationLaw((), 1)
+        case nodes.Curl(), nodes.TransformationLaw(("covariant",), 0) if (
             field.mesh.dimension == coordinate_dimension(field.mesh)
         ):
-            return field, TransformationLaw(("contravariant",) * len(expression.value_shape), 1)
+            return field, nodes.TransformationLaw(
+                ("contravariant",) * len(expression.value_shape), 1
+            )
         case _:
             return None
 
 
-def piola_law(expression: AbstractExpression) -> TransformationLaw | None:
+def piola_law(expression: nodes.AbstractExpression) -> nodes.TransformationLaw | None:
     """Return the output transformation law, or None when no identity applies."""
     identity = _piola_identity(expression)
     return None if identity is None else identity[1]
 
 
 def piola_pullback(
-    operator: Divergence | Curl,
-    mapping: DomainMap | CellMap | SideMap,
-    expand: Callable[[AbstractExpression, AbstractDomain], AbstractExpression],
-) -> AbstractExpression:
+    operator: nodes.Divergence | nodes.Curl,
+    mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap,
+    expand: Callable[[nodes.AbstractExpression, nodes.AbstractDomain], nodes.AbstractExpression],
+) -> nodes.AbstractExpression:
     if not is_mesh_cell(mapping) or mapping.target != operator.domain:
-        return PullBack(operator, mapping)
+        return nodes.PullBack(operator, mapping)
 
     identity = _piola_identity(operator)
     if identity is None:
-        return PullBack(operator, mapping)
+        return nodes.PullBack(operator, mapping)
 
     field, law = identity
     reference = field.on_reference_cell(mapping.cell_slot)
     return transformed(expand(reference, mapping.source), law, mapping)
 
 
-def chained(f: AbstractExpression) -> bool:
+def chained(f: nodes.AbstractExpression) -> bool:
     # A pull-back by a domain map, whose gradient is the chain rule.
-    return isinstance(f, PullBack) and isinstance(f.map, DomainMap)
+    return isinstance(f, nodes.PullBack) and isinstance(f.map, nodes.DomainMap)
 
 
-def coordinate_partial(P: SpatialDomain, j: Index) -> AbstractExpression:
+def coordinate_partial(P: types.SpatialDomain, j: nodes.Index) -> nodes.AbstractExpression:
     """D17. The coordinate derivative on a full-dimensional domain."""
     return identity(coordinate_dimension(P))[..., j]
 
 
 def coordinate_projection(
-    domain: tuple[SpatialDomain, ...], factor: AbstractCoordinateDomain, start: int
-) -> DomainMap:
+    domain: tuple[types.SpatialDomain, ...], factor: nodes.AbstractCoordinateDomain, start: int
+) -> nodes.DomainMap:
     """Project onto a factor by position, even when the same domain occurs twice."""
-    x = Coordinate(domain)
+    x = nodes.Coordinate(domain)
     local = tuple(x[i] for i in range(start, start + factor.dimension))
-    return DomainMap(domain, tensor(local) if local != () else Zero((0,), (), (), "real"), factor)
+    return nodes.DomainMap(
+        domain, tensor(local) if local != () else nodes.Zero((0,), (), (), "real"), factor
+    )
 
 
-def pullback_target(g: AbstractExpression, phi: DomainMap) -> SpatialDomain:
+def pullback_target(g: nodes.AbstractExpression, phi: nodes.DomainMap) -> types.SpatialDomain:
     """The full target of a pull-back, including untouched product factors."""
-    return cast("SpatialDomain", g.domain) if isinstance(g.domain, tuple) else phi.target
+    return cast("types.SpatialDomain", g.domain) if isinstance(g.domain, tuple) else phi.target
 
 
-def mapped_coordinates(target: SpatialDomain, phi: DomainMap) -> AbstractExpression:
+def mapped_coordinates(
+    target: types.SpatialDomain, phi: nodes.DomainMap
+) -> nodes.AbstractExpression:
     """Coordinates of the product map, with identity on every untouched factor."""
     if target == phi.target or not isinstance(target, tuple):
         return phi.parameterisation
-    assert isinstance(phi.source, AbstractCoordinateDomain)
+    assert isinstance(phi.source, nodes.AbstractCoordinateDomain)
     domain = replace_factor(target, phi.target, phi.source)
     assert isinstance(domain, tuple)
-    x = Coordinate(domain)
+    x = nodes.Coordinate(domain)
     target_axes = factor_coordinate_range(target, phi.target)
     source_axes = slice(target_axes.start, target_axes.start + coordinate_dimension(phi.source))
     entries = [x[i] for i in range(coordinate_dimension(domain))]
     value = phi.parameterisation
     if value.domain is not None:
-        value = PullBack(value, coordinate_projection(domain, phi.source, target_axes.start))
+        value = nodes.PullBack(value, coordinate_projection(domain, phi.source, target_axes.start))
 
     entries[source_axes] = [value[i] for i in range(len(target_axes))]
-    return tensor(tuple(entries)) if len(entries) != 0 else Zero((0,), phi.free_indices, (), "real")
+    return (
+        tensor(tuple(entries))
+        if len(entries) != 0
+        else nodes.Zero((0,), phi.free_indices, (), "real")
+    )
 
 
 def chain_partial(
-    f: AbstractExpression,
-    g: AbstractExpression,
-    phi: DomainMap,
-    P: SpatialDomain,
-    j: Index,
-    partial: Callable[[AbstractExpression, SpatialDomain, Index], AbstractExpression],
-) -> AbstractExpression:
+    f: nodes.AbstractExpression,
+    g: nodes.AbstractExpression,
+    phi: nodes.DomainMap,
+    P: types.SpatialDomain,
+    j: nodes.Index,
+    partial: Callable[
+        [nodes.AbstractExpression, types.SpatialDomain, nodes.Index], nodes.AbstractExpression
+    ],
+) -> nodes.AbstractExpression:
     """CC01. Transport a component derivative through a domain map."""
     r = derived_index("uflx.apply_gradients", f, P, "r")
 
     target = pullback_target(g, phi)
     parameters = mapped_coordinates(target, phi)
     dg = partial(g, target, r)
-    outer = dg if dg.domain is None else PullBack(dg, phi)
+    outer = dg if dg.domain is None else nodes.PullBack(dg, phi)
     inner = indexed(partial(parameters, P, j), (r,))
     return index_sum(outer * inner, (r,))
 
 
 def transformed(
-    ghat: AbstractExpression, law: TransformationLaw, C: CellMap, *, inverse_map: bool = False
-) -> AbstractExpression:
+    ghat: nodes.AbstractExpression,
+    law: nodes.TransformationLaw,
+    C: nodes.CellMap,
+    *,
+    inverse_map: bool = False,
+) -> nodes.AbstractExpression:
     """Transport the final tensor axes and apply the density weight.
 
     The forward map applies the inverse Jacobian transpose to covariant axes and
@@ -173,7 +166,7 @@ def transformed(
     if law.variances == () and law.weight == 0:
         return ghat
 
-    def axes(role: str, count: int) -> tuple[Index, ...]:
+    def axes(role: str, count: int) -> tuple[nodes.Index, ...]:
         return tuple(
             derived_index("uflx.expand_pull_backs", ghat, C, (role, n)) for n in range(count)
         )

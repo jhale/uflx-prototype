@@ -8,11 +8,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import TYPE_CHECKING, ClassVar, Literal, cast, final
+from typing import TYPE_CHECKING, ClassVar, Literal, TypeAlias, cast, final
 
-from typing_extensions import Protocol, override, runtime_checkable
+from typing_extensions import override
 
-from ..typing import NumericalScalarType, Variance
+from . import protocols, scalar_types
 from .base import Base, value
 from .caching import cached
 from .domains import (
@@ -29,8 +29,7 @@ from .spaces import AbstractFunctionSpace, unconjugated_space
 from .topology import AbstractTopology
 
 if TYPE_CHECKING:
-    from ..typing.nodes import ArgumentSpaces
-    from .domains import FieldDomain
+    from .. import types
     from .indices import AbstractExtent
     from .maps import DomainMap, PullBack
 
@@ -156,6 +155,9 @@ class SideMap(Base):
                 raise ValueError("side inclusions must have no free indices")
 
 
+Variance: TypeAlias = Literal["covariant", "contravariant"]
+
+
 @final
 class TransformationLaw(Base):
     identifier = "uflx.TransformationLaw"
@@ -188,27 +190,11 @@ class TransformationLaw(Base):
             raise TypeError("weight must be an integer")
 
 
-@runtime_checkable
-class MappedFunctionSpace(Protocol):
-    """A function space whose physical values are push-forwards of reference values."""
-
-    @property
-    def domain(self) -> Mesh: ...
-
-    @property
-    def reference_space(self) -> AbstractFunctionSpace: ...
-
-    @property
-    def law(self) -> TransformationLaw: ...
-
-    @property
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]: ...
-
-
-def mapped_representation(space: object) -> MappedFunctionSpace | None:
+def mapped_representation(space: object) -> protocols.MappedFunctionSpace | None:
     """Conjugation preserves the real mesh transformation and coefficient layout."""
+
     space = unconjugated_space(space)
-    return space if isinstance(space, MappedFunctionSpace) else None
+    return space if isinstance(space, protocols.MappedFunctionSpace) else None
 
 
 @final
@@ -232,11 +218,11 @@ class MappedSpace(AbstractFunctionSpace):
         return self.mesh
 
     @property
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return self.reference_space.scalar_type
 
     @property
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> types.ArgumentSpaces:
         return self.reference_space.argument_spaces
 
     @property
@@ -260,7 +246,7 @@ class ReferenceValue(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     expression: AbstractExpression = value()
-    space: MappedFunctionSpace
+    space: protocols.MappedFunctionSpace
     linear_in = ((expression,),)
 
     def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression:
@@ -288,7 +274,7 @@ class ReferenceValue(AbstractExpression):
         return self.space.reference_space.value_shape
 
     @property
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
     @override
@@ -343,12 +329,12 @@ class PushForward(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.mesh
 
     @override
@@ -400,7 +386,7 @@ class Conormal(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.side_map.source
 
     @override

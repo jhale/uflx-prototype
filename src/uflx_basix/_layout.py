@@ -10,13 +10,14 @@ from math import prod
 
 import numpy as np
 
-from uflx.nodes import TensorProductSpace, ValueSpace, Zero, unconjugated_space
+from uflx import nodes, types
+from uflx.nodes import unconjugated_space
 from uflx.tensors import tensor
 
 
 def factor_leaves(space):
     space = unconjugated_space(space)
-    if isinstance(space, TensorProductSpace):
+    if isinstance(space, nodes.TensorProductSpace):
         for factor in space.factors:
             yield from factor_leaves(factor)
     else:
@@ -27,7 +28,7 @@ def coefficient_shape(factors, reference_space):
     """One local DOF axis per leaf, or None when a factor has no known basis."""
     sizes = []
     for factor in factors:
-        if isinstance(factor, ValueSpace):
+        if isinstance(factor, types.ValueSpace):
             sizes.append(factor.dimension)
         else:
             ref = reference_space(factor)
@@ -44,7 +45,7 @@ def check_coefficient_shape(actual, shape):
 
 
 @lru_cache
-def component_indices(space: ValueSpace) -> np.ndarray:
+def component_indices(space: types.ValueSpace) -> np.ndarray:
     """Coefficient indices arranged in the shape of the value."""
     indices = (space.component_index(entry) for entry in np.ndindex(space.value_shape))
     positions = np.fromiter(indices, dtype=np.intp).reshape(space.value_shape)
@@ -57,13 +58,13 @@ def take_entries(vector, positions):
     if positions.ndim == 0:
         return vector[int(positions)]
     if not positions.size:
-        return Zero(
+        return nodes.Zero(
             positions.shape, vector.free_indices, vector.argument_spaces, vector.scalar_type
         )
     return tensor(tuple(take_entries(vector, part) for part in positions))
 
 
-def unpack_components(space: ValueSpace, values):
+def unpack_components(space: types.ValueSpace, values):
     """Expand the final independent-component axis of a numerical array."""
     if space.coefficient_shape == space.value_shape:
         return values.reshape((*values.shape[:-1], *space.value_shape))

@@ -6,9 +6,9 @@
 
 from __future__ import annotations
 
-from .nodes import Index
-from .typing.nodes import Construction
+from . import nodes
+from .types import Construction
 
 
-def index(label: str | tuple[Construction, ...]) -> Index:
-    return Index(label)
+def index(label: str | tuple[Construction, ...]) -> nodes.Index:
+    return nodes.Index(label)

@@ -39,10 +39,17 @@ Core language
    :members:
    :undoc-members:
 
-``uflx.typing``
-~~~~~~~~~~~~~~~
+``uflx.types``
+~~~~~~~~~~~~~~
 
-.. automodule:: uflx.typing
+.. automodule:: uflx.types
+
+``uflx.protocols``
+~~~~~~~~~~~~~~~~~~
+
+.. automodule:: uflx.protocols
+   :members:
+   :show-inheritance:
 
 Rewriting and lowering
 ----------------------

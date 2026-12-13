@@ -5,11 +5,12 @@
 # SPDX-License-Identifier:    MIT
 """Shared transformation laws preserve canonical cell geometry and gradient values."""
 
+from uflx import types
 from uflx._src.algorithms.substitution import substitute
 from uflx._src.nodes import CellMap
 from uflx.forms import function
 from uflx.geometry import cell_map, create_mesh, jacobian
-from uflx.nodes import EuclideanSpace, ScalarType
+from uflx.nodes import EuclideanSpace
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
@@ -19,7 +20,7 @@ from .meshes import grouped_topology
 def geometry():
     K = reference_simplex(1)
     T = grouped_topology((K,), (((0, 1),),), ())
-    V = space("canonical-coordinates", T, value_shape=(2,), scalar_type=ScalarType.real)
+    V = space("canonical-coordinates", T, value_shape=(2,), scalar_type=types.ScalarType.real)
     x, y = function(V, "x"), function(V, "y")
     return T, x, y, create_mesh(x, EuclideanSpace((2,), "real"))
 

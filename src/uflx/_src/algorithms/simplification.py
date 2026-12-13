@@ -2,45 +2,32 @@
 
 from collections.abc import Container
 
-from ..nodes import (
-    AbstractExpression,
-    BroadcastTo,
-    ComponentTensor,
-    Division,
-    Float,
-    Gradient,
-    Index,
-    Indexed,
-    IndexSum,
-    Integer,
-    Product,
-    PullBack,
-    Sum,
-    Zero,
-)
+from .. import nodes
 from .rewriting import rewrite, zero_like
 
 
-def _zero(value: AbstractExpression) -> bool:
-    return isinstance(value, Zero) or (isinstance(value, (Integer, Float)) and value.value == 0)
+def _zero(value: nodes.AbstractExpression) -> bool:
+    return isinstance(value, nodes.Zero) or (
+        isinstance(value, (nodes.Integer, nodes.Float)) and value.value == 0
+    )
 
 
 def _symmetric_terms(
-    expr: AbstractExpression, indices: tuple[Index, ...], bindings: Container[object]
-) -> tuple[Sum, float] | None:
+    expr: nodes.AbstractExpression, indices: tuple[nodes.Index, ...], bindings: Container[object]
+) -> tuple[nodes.Sum, float] | None:
     """Recognize X[i,j] + X[j,i], optionally multiplied by one half."""
     scale = 1.0
-    if isinstance(expr, Product) and expr not in bindings:
+    if isinstance(expr, nodes.Product) and expr not in bindings:
         for scalar, value in ((expr.first, expr.second), (expr.second, expr.first)):
-            if isinstance(scalar, Float) and scalar.value == 0.5 and scalar not in bindings:
+            if isinstance(scalar, nodes.Float) and scalar.value == 0.5 and scalar not in bindings:
                 expr, scale = value, 0.5
                 break
-    if not isinstance(expr, Sum) or expr in bindings:
+    if not isinstance(expr, nodes.Sum) or expr in bindings:
         return None
     a, b = expr.first, expr.second
     if (
-        isinstance(a, Indexed)
-        and isinstance(b, Indexed)
+        isinstance(a, nodes.Indexed)
+        and isinstance(b, nodes.Indexed)
         and a not in bindings
         and b not in bindings
         and a.expression == b.expression
@@ -53,10 +40,10 @@ def _symmetric_terms(
 
 
 def symmetric_contraction_operands(
-    node: IndexSum, bindings: Container[object] = ()
-) -> tuple[float, AbstractExpression, Sum] | None:
+    node: nodes.IndexSum, bindings: Container[object] = ()
+) -> tuple[float, nodes.AbstractExpression, nodes.Sum] | None:
     """Use transpose invariance of a full contraction of two symmetric sums."""
-    if len(node.indices) != 2 or not isinstance(node.expression, Product):
+    if len(node.indices) != 2 or not isinstance(node.expression, nodes.Product):
         return None
     product = node.expression
     if product.scalar_type != "real" or product in bindings:
@@ -71,41 +58,41 @@ def symmetric_contraction_operands(
     return 2 * p * q, left_sum.first, right_sum
 
 
-def _simplify(node: AbstractExpression) -> AbstractExpression:
+def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match node:
-        case Sum(a, b) if _zero(a):
+        case nodes.Sum(a, b) if _zero(a):
             return b
-        case Sum(a, b) if _zero(b):
+        case nodes.Sum(a, b) if _zero(b):
             return a
-        case Product(Integer(1) | Float(1.0), b):
+        case nodes.Product(nodes.Integer(1) | nodes.Float(1.0), b):
             return b
-        case Product(a, Integer(1) | Float(1.0)):
+        case nodes.Product(a, nodes.Integer(1) | nodes.Float(1.0)):
             return a
-        case Product(a, b) if _zero(a) or _zero(b):
+        case nodes.Product(a, b) if _zero(a) or _zero(b):
             return zero_like(node, node.argument_spaces)
-        case Division(a, b) if _zero(a) and not _zero(b):
+        case nodes.Division(a, b) if _zero(a) and not _zero(b):
             return zero_like(node, node.argument_spaces)
         case (
-            BroadcastTo(a)
-            | Indexed(a)
-            | ComponentTensor(a)
-            | IndexSum(a)
-            | Gradient(a)
-            | PullBack(a)
+            nodes.BroadcastTo(a)
+            | nodes.Indexed(a)
+            | nodes.ComponentTensor(a)
+            | nodes.IndexSum(a)
+            | nodes.Gradient(a)
+            | nodes.PullBack(a)
         ) if _zero(a):
             return zero_like(node, node.argument_spaces)
-        case IndexSum():
+        case nodes.IndexSum():
             operands = symmetric_contraction_operands(node)
             if operands is None:
                 return node
             scale, term, symmetric = operands
-            value = IndexSum(term * symmetric, node.indices)
-            return value if scale == 1 else Float(scale) * value
+            value = nodes.IndexSum(term * symmetric, node.indices)
+            return value if scale == 1 else nodes.Float(scale) * value
         case _:
             return node
 
 
-def simplify(expression: AbstractExpression) -> AbstractExpression:
+def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Simplify algebraic zeros, unit factors, and symmetric tensor contractions.
 
     This opt-in pass assumes defined, finite operands and nonzero divisors.

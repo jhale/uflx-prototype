@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, TypeVar, final
 import numpy as np
 from typing_extensions import override
 
-from ..typing import Argument, NumericalScalarType
+from . import protocols, scalar_types
 from .arguments import argument_leaves, map_argument
 from .arithmetic import Conjugate
 from .base import binding, label, value
@@ -24,11 +24,10 @@ from .structure import ArgumentBlock, bind
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from ..typing.nodes import ArgumentSpaces, Construction, FormEntry, Transform
-    from .domains import FieldDomain
+    from .. import types
     from .indices import AbstractExtent
     from .maps import DomainMap
-    from .meshes import CellMap, MappedFunctionSpace, SideMap
+    from .meshes import CellMap, SideMap
 
 
 _T = TypeVar("_T")
@@ -42,7 +41,7 @@ def entry_function(m: Function | Conjugate) -> Function:
     return f
 
 
-def entry_space(entry: FormEntry) -> Argument[AbstractFunctionSpace]:
+def entry_space(entry: types.FormEntry) -> types.Argument[AbstractFunctionSpace]:
     # The space of v, the conjugate of the space for conjugate(v), and a tuple for a tuple entry.
     from ..spaces import conjugated
 
@@ -60,11 +59,11 @@ class Function(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     space: AbstractFunctionSpace
-    label: str | tuple[Construction, ...] = label()
+    label: str | tuple[types.Construction, ...] = label()
 
     @property
     @cached
-    def mapped_space(self) -> MappedFunctionSpace | None:
+    def mapped_space(self) -> protocols.MappedFunctionSpace | None:
         from .meshes import mapped_representation
 
         return mapped_representation(self.space)
@@ -88,17 +87,17 @@ class Function(AbstractExpression):
     @property
     @override
     @cached
-    def argument_spaces(self) -> ArgumentSpaces:
+    def argument_spaces(self) -> types.ArgumentSpaces:
         return self.space.argument_spaces
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return self.space.scalar_type
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.space.domain
 
 
@@ -109,10 +108,12 @@ class Form(BindingExpression[Function]):
     is_pointwise = False
     requires_matching_domains = False
     expression: AbstractExpression = value()
-    arguments: tuple[FormEntry, ...] = binding()
+    arguments: tuple[types.FormEntry, ...] = binding()
     linear_in = ((expression,),)
 
-    def split_arguments(self, values: tuple[_T, ...]) -> tuple[tuple[_T, ...], dict[FormEntry, _T]]:
+    def split_arguments(
+        self, values: tuple[_T, ...]
+    ) -> tuple[tuple[_T, ...], dict[types.FormEntry, _T]]:
         """Separate inherited slots and outer declarations for either spaces or values."""
         fields = bind(self, values)
         body, declarations = self.scope
@@ -120,8 +121,8 @@ class Form(BindingExpression[Function]):
         return fields.get(body, ()), named
 
     def bind_arguments(
-        self, arguments: tuple[Argument[AbstractExpression], ...]
-    ) -> tuple[AbstractExpression, tuple[Argument[AbstractExpression], ...]]:
+        self, arguments: tuple[types.Argument[AbstractExpression], ...]
+    ) -> tuple[AbstractExpression, tuple[types.Argument[AbstractExpression], ...]]:
         """Supply this form's explicit slots and return its inherited arguments."""
         from ..forms import partial
 
@@ -131,7 +132,7 @@ class Form(BindingExpression[Function]):
         return body, inherited
 
     def expand_application(
-        self, arguments: tuple[Argument[AbstractExpression], ...]
+        self, arguments: tuple[types.Argument[AbstractExpression], ...]
     ) -> AbstractExpression:
         from ..forms import apply
 
@@ -149,12 +150,12 @@ class Form(BindingExpression[Function]):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.expression.domain
 
     @override
@@ -185,12 +186,12 @@ class Apply(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     form: AbstractExpression = value()
-    arguments: tuple[Argument[AbstractExpression], ...] = value()
+    arguments: tuple[types.Argument[AbstractExpression], ...] = value()
 
     def forward_derivative_with_dependencies(
         self,
-        at: Transform,
-        derivative: Transform,
+        at: types.Transform,
+        derivative: types.Transform,
         depends_on_variable: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         """Vary the form and each dependent argument slot in turn."""
@@ -235,12 +236,12 @@ class Apply(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.form.scalar_type)
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.form.domain
 
     @override

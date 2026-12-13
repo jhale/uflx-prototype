@@ -7,24 +7,26 @@
 
 from __future__ import annotations
 
-from ..nodes import AbstractExpression, Base, Function
+from .. import nodes
 from ..nodes.expressions import BindingExpression
-from ..typing.nodes import Construction
+from ..types import Construction
 
 
-def scoped_body(node: Base) -> AbstractExpression:
+def scoped_body(node: nodes.Base) -> nodes.AbstractExpression:
     """Return the body in which the node binds its names."""
     assert isinstance(node, BindingExpression)
     return node.expression
 
 
-def binding_signature(node: Base) -> tuple[Construction, ...]:
+def binding_signature(node: nodes.Base) -> tuple[Construction, ...]:
     """Ordered function spaces or index extents, independent of binder labels."""
     names = node.bound()
     if names == ():
         return ()
-    if all(isinstance(name, Function) for name in names):
-        return tuple(name.space for name in names if isinstance(name, Function))
+    if all(isinstance(name, nodes.Function) for name in names):
+        return tuple(name.space for name in names if isinstance(name, nodes.Function))
 
     extents = dict(scoped_body(node).free_indices)
-    return tuple(name.space if isinstance(name, Function) else extents[name] for name in names)
+    return tuple(
+        name.space if isinstance(name, nodes.Function) else extents[name] for name in names
+    )

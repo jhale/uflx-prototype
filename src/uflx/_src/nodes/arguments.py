@@ -10,9 +10,8 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING, TypeVar
 
-from ..typing import Argument
-
 if TYPE_CHECKING:
+    from .. import types
     from .arithmetic import Conjugate
     from .base import Base
     from .forms import Function
@@ -24,7 +23,7 @@ _U = TypeVar("_U", bound="Base | int")
 _R = TypeVar("_R", bound="Base | int")
 
 
-def map_argument(fn: Callable[[_T], _R], argument: Argument[_T]) -> Argument[_R]:
+def map_argument(fn: Callable[[_T], _R], argument: types.Argument[_T]) -> types.Argument[_R]:
     """Apply fn to the leaves of one argument, preserving its product structure."""
     if isinstance(argument, tuple):
         return tuple(map_argument(fn, member) for member in argument)
@@ -36,14 +35,14 @@ def argument_members(argument: _Member | tuple[_Member, ...]) -> tuple[_Member, 
     return argument if isinstance(argument, tuple) else (argument,)
 
 
-def argument_leaves(argument: Argument[_T]) -> tuple[_T, ...]:
+def argument_leaves(argument: types.Argument[_T]) -> tuple[_T, ...]:
     """Return the leaves of one argument in declaration order."""
     if isinstance(argument, tuple):
         return tuple(leaf for member in argument for leaf in argument_leaves(member))
     return (argument,)
 
 
-def argument_pairs(left: Argument[_T], right: Argument[_U]) -> Iterator[tuple[_T, _U]]:
+def argument_pairs(left: types.Argument[_T], right: types.Argument[_U]) -> Iterator[tuple[_T, _U]]:
     """Pair leaves at the same position in two identically grouped arguments."""
     if isinstance(left, tuple) and len(left) < 2:
         raise ValueError("a product needs at least two members")

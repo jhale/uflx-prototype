@@ -7,23 +7,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
 
+from .. import nodes, protocols, types
 from ..algorithms.rewriting import complete_indices, rewrite
 from ..algorithms.traversal import map_values, resolve_requests
-from ..nodes import (
-    Apply,
-    Coordinate,
-    DirectionalDerivative,
-    DomainMap,
-    Form,
-    Gradient,
-    Integral,
-    PullBack,
-    Zero,
-)
 from ..nodes.arguments import argument_leaves
-from ..nodes.domains import SpatialDomain, coordinate_dimension, dimension
+from ..nodes.domains import coordinate_dimension, dimension
 from ..nodes.static import free_indices
 from ..rules.coordinates import chain_partial, coordinate_partial, piola_law
 from ..rules.differentiation import derivative_of_node
@@ -34,46 +23,43 @@ from ..rules.gradients import (
     integral_partial,
 )
 from ..rules.structural import expand_application
-from ..typing.nodes import SupportsGradientExpansion
-
-if TYPE_CHECKING:
-    from ..nodes.expressions import AbstractExpression
-    from ..nodes.indices import Index
 
 
 def _spatial_partial(
-    partial: Callable[[AbstractExpression, SpatialDomain, Index], AbstractExpression],
-    f: AbstractExpression,
-    P: SpatialDomain,
-    j: Index,
-) -> AbstractExpression:
+    partial: Callable[
+        [nodes.AbstractExpression, types.SpatialDomain, nodes.Index], nodes.AbstractExpression
+    ],
+    f: nodes.AbstractExpression,
+    P: types.SpatialDomain,
+    j: nodes.Index,
+) -> nodes.AbstractExpression:
     """Compute component j on the last axis of Gradient(f, P)."""
     component = gradient_component(f, P, j)
     match f:
-        case Apply(form, arguments):
-            result = Apply(partial(form, P, j), arguments)
+        case nodes.Apply(form, arguments):
+            result = nodes.Apply(partial(form, P, j), arguments)
         case _ if f.domain is None:
             if f.scalar_type == "boolean":
                 raise ValueError("Boolean values have no gradient")
-            result = Zero(
+            result = nodes.Zero(
                 f.value_shape,
                 (*free_indices(f), (j, coordinate_dimension(P))),
                 f.argument_spaces,
                 f.scalar_type,
             )
-        case Coordinate() if dimension(P) == coordinate_dimension(P):
+        case nodes.Coordinate() if dimension(P) == coordinate_dimension(P):
             result = coordinate_partial(P, j)
-        case Integral():
+        case nodes.Integral():
             result = integral_partial(f, j)
-        case PullBack(g, DomainMap() as phi):
+        case nodes.PullBack(g, nodes.DomainMap() as phi):
             result = chain_partial(f, g, phi, P, j, partial)
         case _ if gradient_remains(f, P):
             return component
-        case DirectionalDerivative() if any(
+        case nodes.DirectionalDerivative() if any(
             x.domain is not None for x in argument_leaves((f.point, f.direction))
         ):
             raise TypeError("cannot commute through dependent operands of DirectionalDerivative")
-        case Form() | DirectionalDerivative():
+        case nodes.Form() | nodes.DirectionalDerivative():
             result = map_values(f, lambda b: partial(b, P, j), (f.scope[0],))
         case _ if f.is_pointwise:
             result = derivative_of_node(
@@ -85,17 +71,17 @@ def _spatial_partial(
     return complete_indices(component, result)
 
 
-def apply_gradients(f: AbstractExpression) -> AbstractExpression:
+def apply_gradients(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Expand spatial differential operators, visiting inner gradients first."""
     partial = resolve_requests(_spatial_partial)
 
-    def rule(node: AbstractExpression) -> AbstractExpression:
+    def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         match node:
-            case SupportsGradientExpansion() if piola_law(node) is None:
+            case protocols.SupportsGradientExpansion() if piola_law(node) is None:
                 return node.expand_in_gradients()
-            case Gradient(Apply(form, arguments), p):
-                return Apply(Gradient(form, p), arguments)
-            case Gradient(g, p) if not gradient_remains(g, p):
+            case nodes.Gradient(nodes.Apply(form, arguments), p):
+                return nodes.Apply(nodes.Gradient(form, p), arguments)
+            case nodes.Gradient(g, p) if not gradient_remains(g, p):
                 return gradient_from_partials(g, p, partial)
             case _:
                 return expand_application(node)

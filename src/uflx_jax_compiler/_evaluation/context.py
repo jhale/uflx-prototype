@@ -15,17 +15,10 @@ from typing import Protocol, TypeAlias
 import jax.numpy as jnp
 from jax.typing import ArrayLike
 
-from uflx.nodes import (
-    AbstractExpression,
-    AbstractFunctionSpace,
-    AbstractTopology,
-    Mesh,
-    ScalarType,
-)
-from uflx.typing import Transform
+from uflx import nodes, types
 
 Evaluation: TypeAlias = Generator["Evaluation | OperandRead | ArrayLike", ArrayLike, ArrayLike]
-OperandSignature: TypeAlias = AbstractExpression | AbstractFunctionSpace
+OperandSignature: TypeAlias = nodes.AbstractExpression | nodes.AbstractFunctionSpace
 
 
 def run(request):
@@ -90,7 +83,10 @@ class Sample:
         if domain in self.cells:
             return self.cells[domain]
 
-        if isinstance(domain, Mesh | AbstractTopology) and len(domain.topology.cell_types) != 1:
+        if (
+            isinstance(domain, nodes.Mesh | nodes.AbstractTopology)
+            and len(domain.topology.cell_types) != 1
+        ):
             raise ValueError("select a local cell slot with a pull-back to its reference cell")
         return 0
 
@@ -102,7 +98,7 @@ class OperandRequest(Protocol):
         self,
         site: Sample,
         slots: tuple[object, ...],
-        transform: Transform | None = None,
+        transform: types.Transform | None = None,
         /,
     ) -> Evaluation | ArrayLike: ...
 
@@ -121,7 +117,7 @@ class RequestValue(Protocol):
 
     def __call__(
         self,
-        expr: AbstractExpression,
+        expr: nodes.AbstractExpression,
         slots: tuple[object, ...],
         /,
         *,
@@ -134,7 +130,7 @@ class OperandRead:
     """A read in the caller's captured scope, shared across uses of its form slot."""
 
     request: RequestValue
-    expression: AbstractExpression
+    expression: nodes.AbstractExpression
     site: Sample
     slots: tuple[object, ...]
 
@@ -182,6 +178,6 @@ def as_argument(value, site: Sample, read=None):
 
 def operand_value(signature, value):
     """Honor a complex slot even when its numerical binding supplied a real value."""
-    if signature.scalar_type == ScalarType.complex:
+    if signature.scalar_type == types.ScalarType.complex:
         return jnp.asarray(value, dtype=None if jnp.iscomplexobj(value) else complex)
     return value

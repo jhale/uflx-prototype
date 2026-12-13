@@ -10,24 +10,18 @@ from typing import TYPE_CHECKING, Literal, final
 
 from typing_extensions import override
 
-from ..typing import Argument, NumericalScalarType
+from . import scalar_types
 from .arguments import argument_leaves, argument_pairs, map_argument
 from .base import binding, value
 from .caching import cached
-from .domains import (
-    AbstractDomain,
-    SpatialDomain,
-    coordinate_dimension,
-    replace_factor,
-)
+from .domains import AbstractDomain, coordinate_dimension, replace_factor
 from .expressions import AbstractExpression, BindingExpression
 from .meshes import SideMap
 from .scalar_types import ScalarType, numerical_type
 from .structure import ArgumentBlock
 
 if TYPE_CHECKING:
-    from ..typing.nodes import Transform
-    from .domains import FieldDomain
+    from .. import types
     from .forms import Function
     from .indices import AbstractExtent
     from .maps import DomainMap
@@ -41,9 +35,9 @@ class DirectionalDerivative(BindingExpression["Function"]):
     is_pointwise = False
     requires_matching_domains = False
     expression: AbstractExpression = value()
-    variable: Argument[Function] = binding()
-    point: Argument[AbstractExpression] = value()
-    direction: Argument[AbstractExpression] = value()
+    variable: types.Argument[Function] = binding()
+    point: types.Argument[AbstractExpression] = value()
+    direction: types.Argument[AbstractExpression] = value()
 
     @override
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
@@ -56,7 +50,7 @@ class DirectionalDerivative(BindingExpression["Function"]):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
     @property
@@ -72,7 +66,7 @@ class DirectionalDerivative(BindingExpression["Function"]):
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         from .structure import common_domain
 
         return common_domain(self.expression, *(value for _, value in self.field_arguments))
@@ -100,7 +94,7 @@ class Coordinate(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
 
-    _domain: SpatialDomain
+    _domain: types.SpatialDomain
 
     def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
         from ..rules.coordinates import mapped_coordinates
@@ -113,7 +107,7 @@ class Coordinate(AbstractExpression):
         return mapping.parameterisation
 
     @property
-    def domain(self) -> SpatialDomain:
+    def domain(self) -> types.SpatialDomain:
         return self._domain
 
     @property
@@ -139,11 +133,11 @@ class Gradient(AbstractExpression):
     requires_matching_domains = False
 
     expression: AbstractExpression = value()
-    _domain: SpatialDomain
+    _domain: types.SpatialDomain
     linear_in = ((expression,),)
 
     def expand_pullback_with_operands(
-        self, mapping: DomainMap | CellMap | SideMap, pull_back_operand: Transform
+        self, mapping: DomainMap | CellMap | SideMap, pull_back_operand: types.Transform
     ) -> AbstractExpression:
         from ..algorithms.rewriting import zero_like
         from ..meshes import is_mesh_cell
@@ -163,7 +157,7 @@ class Gradient(AbstractExpression):
         )
 
     @property
-    def domain(self) -> SpatialDomain:
+    def domain(self) -> types.SpatialDomain:
         return self._domain
 
     @property
@@ -173,7 +167,7 @@ class Gradient(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
     @override
@@ -190,7 +184,7 @@ class Divergence(AbstractExpression):
     # The trace of the gradient over the last axis of the value shape and the axis of the gradient.
 
     expression: AbstractExpression = value()
-    _domain: SpatialDomain
+    _domain: types.SpatialDomain
     linear_in = ((expression,),)
 
     def expand_in_gradients(self) -> AbstractExpression:
@@ -205,7 +199,7 @@ class Divergence(AbstractExpression):
         return piola_pullback(self, mapping, expand_divergence)
 
     @property
-    def domain(self) -> SpatialDomain:
+    def domain(self) -> types.SpatialDomain:
         return self._domain
 
     @property
@@ -215,7 +209,7 @@ class Divergence(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
     @override
@@ -232,7 +226,7 @@ class Curl(AbstractExpression):
     # The curl of a vector field, contracted with the permutation tensor of rank n.
 
     expression: AbstractExpression = value()
-    _domain: SpatialDomain
+    _domain: types.SpatialDomain
     linear_in = ((expression,),)
 
     def expand_in_gradients(self) -> AbstractExpression:
@@ -247,7 +241,7 @@ class Curl(AbstractExpression):
         return piola_pullback(self, mapping, expand_curl)
 
     @property
-    def domain(self) -> SpatialDomain:
+    def domain(self) -> types.SpatialDomain:
         return self._domain
 
     @property
@@ -259,7 +253,7 @@ class Curl(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
     @override
@@ -274,7 +268,7 @@ class Integral(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     expression: AbstractExpression = value()
-    integration_domain: SpatialDomain
+    integration_domain: types.SpatialDomain
     linear_in = ((expression,),)
 
     @property
@@ -284,12 +278,12 @@ class Integral(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         from .meshes import Mesh
 
         source, region = self.expression.domain, self.integration_domain

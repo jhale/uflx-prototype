@@ -12,25 +12,17 @@ import numpy.typing as npt
 from dolfinx import fem, la
 from dolfinx.mesh import Mesh as NativeMesh
 
+from uflx import nodes, types
 from uflx.forms import function as symbolic_function
 from uflx.forms import symmetric
 from uflx.geometry import create_mesh, euclidean_space
-from uflx.nodes import (
-    AbstractExpression,
-    AbstractFunctionSpace,
-    Base,
-    Mesh,
-    TransformationLaw,
-)
-from uflx.nodes import Function as SymbolicFunction
-from uflx.typing import ExpressionScalarType, Extent, FieldDomain, NumericalScalarType
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import BasixSpace, tensor_product
 from uflx_basix.spaces import function_space as basix_space
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array
 
 
-class _MeshIdentity(Base):
+class _MeshIdentity(nodes.Base):
     identifier = "uflx_dolfinx.MeshIdentity"
     native_id: int
 
@@ -43,7 +35,7 @@ def _mesh_identity(mesh: NativeMesh) -> _MeshIdentity:
     return identity
 
 
-def _physical_mesh(mesh: NativeMesh) -> Mesh:
+def _physical_mesh(mesh: NativeMesh) -> nodes.Mesh:
     cell = mesh.basix_cell()
     (cmap,) = mesh.geometry.cmaps
     element = basix.create_element(
@@ -62,7 +54,7 @@ def _physical_mesh(mesh: NativeMesh) -> Mesh:
     return create_mesh(x, ambient)
 
 
-class _SpaceIdentity(Base):
+class _SpaceIdentity(nodes.Base):
     """Keep the live native space available when a symbolic space is reconstructed."""
 
     identifier = "uflx_dolfinx.SpaceIdentity"
@@ -73,29 +65,29 @@ class _SpaceIdentity(Base):
         return vars(self)["function_space"]
 
 
-class _FunctionSpace(AbstractFunctionSpace):
+class _FunctionSpace(nodes.AbstractFunctionSpace):
     """Physical DOLFINx space with a Basix reference basis."""
 
     identifier = "uflx_dolfinx.FunctionSpace"
     reference_space: BasixSpace
-    mesh: Mesh
+    mesh: nodes.Mesh
     identity: _SpaceIdentity
     argument_spaces = ()
 
     @property
-    def domain(self) -> Mesh:
+    def domain(self) -> nodes.Mesh:
         return self.mesh
 
     @property
-    def law(self) -> TransformationLaw:
+    def law(self) -> nodes.TransformationLaw:
         return self.reference_space.law
 
     @property
-    def value_shape(self) -> tuple[Extent, ...]:
+    def value_shape(self) -> tuple[types.Extent, ...]:
         return self.law.mapped_shape(self.reference_space.value_shape, self.domain)
 
     @property
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> types.NumericalScalarType:
         return self.reference_space.scalar_type
 
     def _validate(self) -> None:
@@ -132,16 +124,16 @@ def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
 _T = TypeVar("_T", bound="_Terminal")
 
 
-class _TerminalMeta(type(AbstractExpression)):
+class _TerminalMeta(type(nodes.AbstractExpression)):
     def __call__(cls: type[_T], *args: Any, **kwargs: Any) -> _T:
         # UFLx rebuilds an interned terminal from its symbolic operand.
-        if len(args) == 1 and isinstance(args[0], AbstractExpression) and not kwargs:
+        if len(args) == 1 and isinstance(args[0], nodes.AbstractExpression) and not kwargs:
             return super().__call__(*args)  # pyrefly: ignore[bad-argument-type]
         return cls._from_dolfinx(*args, **kwargs)
 
 
-class _Terminal(AbstractExpression, metaclass=_TerminalMeta):
-    symbol: AbstractExpression
+class _Terminal(nodes.AbstractExpression, metaclass=_TerminalMeta):
+    symbol: nodes.AbstractExpression
 
     if TYPE_CHECKING:
 
@@ -149,15 +141,15 @@ class _Terminal(AbstractExpression, metaclass=_TerminalMeta):
         def _from_dolfinx(cls, *args: Any, **kwargs: Any) -> Self: ...
 
     @property
-    def value_shape(self) -> tuple[Extent, ...]:
+    def value_shape(self) -> tuple[types.Extent, ...]:
         return self.symbol.value_shape
 
     @property
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.symbol.domain
 
     @property
-    def scalar_type(self) -> ExpressionScalarType:
+    def scalar_type(self) -> types.ExpressionScalarType:
         return self.symbol.scalar_type
 
 
@@ -169,7 +161,7 @@ class Function(_Terminal):
     is_pointwise = False
     requires_matching_domains = False
 
-    symbol: SymbolicFunction
+    symbol: nodes.Function
 
     if TYPE_CHECKING:
         data: fem.Function
@@ -177,7 +169,7 @@ class Function(_Terminal):
         def __init__(self, V: fem.FunctionSpace, name: str) -> None: ...
 
     @property
-    def space(self) -> AbstractFunctionSpace:
+    def space(self) -> nodes.AbstractFunctionSpace:
         return self.symbol.space
 
     @property
@@ -196,7 +188,7 @@ class Function(_Terminal):
     def _from_dolfinx(cls, V: fem.FunctionSpace, name: str) -> Self:
         """Return the live field identified by its symbolic space and name."""
         symbol = symbolic_function(functionspace(V), ("dolfinx.function", name))
-        field = cast(Callable[[AbstractExpression], Self], cls)(symbol)
+        field = cast(Callable[[nodes.AbstractExpression], Self], cls)(symbol)
         if "data" not in vars(field):
             vars(field)["data"] = fem.Function(V, name=name, dtype=V.mesh.geometry.x.dtype)
         elif field.data.function_space._cpp_object != V._cpp_object:
@@ -234,7 +226,7 @@ class Constant(_Terminal):
         symbol = runtime_array(
             ("dolfinx.constant", _mesh_identity(domain), name), values.shape, dtype=values.dtype
         )
-        field = cast(Callable[[AbstractExpression], Self], cls)(symbol)
+        field = cast(Callable[[nodes.AbstractExpression], Self], cls)(symbol)
         if "data" not in vars(field):
             vars(field)["data"] = fem.Constant(domain, values)
         return field

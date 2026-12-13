@@ -7,7 +7,7 @@ import jax.numpy as jnp
 import numpy as np
 from jax import ShapeDtypeStruct, export
 
-from uflx.nodes import Function
+from uflx import nodes
 
 from ._evaluation.finite_elements import as_basix_space
 from .emitc import generate_c
@@ -15,7 +15,7 @@ from .interpreter import trace
 
 
 def _coefficient_space(operand):
-    return as_basix_space(operand.space) if isinstance(operand, Function) else None
+    return as_basix_space(operand.space) if isinstance(operand, nodes.Function) else None
 
 
 def with_ufcx_cell_inputs(kernel, inputs, *, dtype):

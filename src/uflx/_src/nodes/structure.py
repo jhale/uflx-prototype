@@ -10,13 +10,12 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from typing import TYPE_CHECKING, NamedTuple, TypeVar, cast
 
-from .base import Base, NodeField, construction_field
+from .base import Base, construction_field
 from .caching import cached
 from .expressions import AbstractExpression
 
 if TYPE_CHECKING:
-    from ..typing.nodes import ArgumentSpaces, Construction
-    from .domains import FieldDomain
+    from .. import types
     from .indices import AbstractExtent, Index
 
 
@@ -43,7 +42,7 @@ def _edges(e: Base) -> tuple[Base, ...]:
     return cast("tuple[Base, ...]", memo["edges"])
 
 
-def construction_nodes(value: Construction) -> Iterator[Base]:
+def construction_nodes(value: types.Construction) -> Iterator[Base]:
     """Iterate nodes inside construction tuples in field order."""
     pending = [value]
     while len(pending) > 0:
@@ -54,13 +53,13 @@ def construction_nodes(value: Construction) -> Iterator[Base]:
             pending.extend(reversed(item))
 
 
-def nodes_in(e: Base, fields: Sequence[NodeField]) -> tuple[Base, ...]:
+def nodes_in(e: Base, fields: Sequence[types.NodeField]) -> tuple[Base, ...]:
     return tuple(
         node for field in fields for node in construction_nodes(construction_field(e, field))
     )
 
 
-def expressions_in(e: Base, fields: Sequence[NodeField]) -> tuple[AbstractExpression, ...]:
+def expressions_in(e: Base, fields: Sequence[types.NodeField]) -> tuple[AbstractExpression, ...]:
     return tuple(x for x in nodes_in(e, fields) if isinstance(x, AbstractExpression))
 
 
@@ -83,12 +82,12 @@ _T = TypeVar("_T")
 class ArgumentBlock(NamedTuple):
     """Fields sharing one ordered sequence of argument spaces."""
 
-    fields: tuple[NodeField, ...]
-    spaces: ArgumentSpaces
+    fields: tuple[types.NodeField, ...]
+    spaces: types.ArgumentSpaces
 
 
 def validate_blocks(
-    name: str, blocks: tuple[tuple[object, ...], ...], allowed: tuple[NodeField, ...]
+    name: str, blocks: tuple[tuple[object, ...], ...], allowed: tuple[types.NodeField, ...]
 ) -> None:
     """Each field can belong to at most one block."""
     if blocks == () or (allowed != () and blocks == (allowed,)):
@@ -112,7 +111,7 @@ def argument_bindings(e: AbstractExpression) -> tuple[ArgumentBlock, ...]:
     return tuple(block for block in blocks if block.spaces != ())
 
 
-def bind(e: AbstractExpression, values: tuple[_T, ...]) -> dict[NodeField, tuple[_T, ...]]:
+def bind(e: AbstractExpression, values: tuple[_T, ...]) -> dict[types.NodeField, tuple[_T, ...]]:
     """Project argument spaces or supplied values onto the same fields."""
     result = {}
     start = 0
@@ -144,12 +143,12 @@ def dtype_operands(e: AbstractExpression) -> tuple[AbstractExpression, ...]:
 
 
 @cached
-def common_operand_domain(e: AbstractExpression) -> FieldDomain | None:
+def common_operand_domain(e: AbstractExpression) -> types.FieldDomain | None:
     """Return the shared domain of the value operands that have one."""
     return common_domain(*value_operands(e))
 
 
-def common_domain(*expressions: AbstractExpression) -> FieldDomain | None:
+def common_domain(*expressions: AbstractExpression) -> types.FieldDomain | None:
     domains = {operand.domain for operand in expressions}
     domains.discard(None)
     if len(domains) > 1:

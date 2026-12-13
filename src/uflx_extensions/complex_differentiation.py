@@ -7,20 +7,19 @@
 
 from __future__ import annotations
 
+from uflx import nodes, types
 from uflx.algorithms import argument_leaves, map_argument
 from uflx.calculus import directional_derivative
-from uflx.nodes import AbstractExpression, Complex, Function, Integer, ScalarType
-from uflx.typing import Argument
 
 __all__ = ["complex_derivative_parts"]
 
 
 def complex_derivative_parts(
-    f: AbstractExpression,
-    x: Argument[Function],
-    a: Argument[AbstractExpression],
-    h: Argument[AbstractExpression],
-) -> tuple[AbstractExpression, AbstractExpression]:
+    f: nodes.AbstractExpression,
+    x: types.Argument[nodes.Function],
+    a: types.Argument[nodes.AbstractExpression],
+    h: types.Argument[nodes.AbstractExpression],
+) -> tuple[nodes.AbstractExpression, nodes.AbstractExpression]:
     """Return the complex-linear and antilinear directional contributions.
 
     This composition neither binds h nor evaluates derivatives. For a fresh
@@ -29,10 +28,10 @@ def complex_derivative_parts(
     differential; each contribution can be complex even when f is real.
     """
     variables = argument_leaves(x)
-    if any(variable.space.scalar_type != ScalarType.complex for variable in variables):
+    if any(variable.space.scalar_type != types.ScalarType.complex for variable in variables):
         raise ValueError("complex derivative parts require a complex variable")
-    i = Complex(Integer(0), Integer(1))
+    i = nodes.Complex(nodes.Integer(0), nodes.Integer(1))
     delta = directional_derivative(f, x, a, h)
     rotated_direction = map_argument(lambda value: i * value, h)
     rotated = directional_derivative(f, x, a, rotated_direction)
-    return (delta - i * rotated) / Integer(2), (delta + i * rotated) / Integer(2)
+    return (delta - i * rotated) / nodes.Integer(2), (delta + i * rotated) / nodes.Integer(2)

@@ -11,9 +11,9 @@ from operator import index
 import basix
 import numpy as np
 
+from uflx import nodes
 from uflx.calculus import coordinate
 from uflx.geometry import domain_map
-from uflx.nodes import AbstractExpression, CellMap, DomainMap
 from uflx_extensions.literals import table
 
 from .cells import BasixCell
@@ -40,9 +40,9 @@ def subentity_inclusion(
     K: BasixCell,
     *,
     dimension: int,
-    local_entity: int | AbstractExpression,
-    permutation: int | AbstractExpression = 0,
-) -> DomainMap:
+    local_entity: int | nodes.AbstractExpression,
+    permutation: int | nodes.AbstractExpression = 0,
+) -> nodes.DomainMap:
     """Map the oriented reference subentity into K.
 
     The parameter domain is the reference cell of the selected entity in
@@ -59,7 +59,7 @@ def subentity_inclusion(
     types = basix.cell.subentity_types(K.cell_type)[dimension]
     name = "facet" if dimension == K.dimension - 1 else "entity"
 
-    if isinstance(local_entity, AbstractExpression):
+    if isinstance(local_entity, nodes.AbstractExpression):
         if len(set(types)) != 1:
             raise ValueError(f"a runtime {name} number requires a single reference {name} type")
         entity_type = types[0]
@@ -74,7 +74,7 @@ def subentity_inclusion(
 
     F = reference_cell(entity_type)
     orders = _vertex_orders(K.cell_type, entity_type, len(entities[0]))
-    if not isinstance(permutation, AbstractExpression):
+    if not isinstance(permutation, nodes.AbstractExpression):
         permutation = index(permutation)
         if not 0 <= permutation < len(orders):
             raise IndexError(f"quadrature permutation is outside the {name}'s orientation range")
@@ -95,12 +95,12 @@ def subentity_inclusion(
 
 
 def subentity(
-    cell: CellMap,
+    cell: nodes.CellMap,
     *,
     dimension: int,
-    local_entity: int | AbstractExpression,
-    permutation: int | AbstractExpression = 0,
-) -> tuple[CellMap, DomainMap]:
+    local_entity: int | nodes.AbstractExpression,
+    permutation: int | nodes.AbstractExpression = 0,
+) -> tuple[nodes.CellMap, nodes.DomainMap]:
     """Pair a topology or mesh cell with its oriented reference inclusion."""
     K = cell.source
     if not isinstance(K, BasixCell):
@@ -111,13 +111,13 @@ def subentity(
 
 
 def reference_facet_normal(
-    K: BasixCell, local_facet: int | AbstractExpression
-) -> AbstractExpression:
+    K: BasixCell, local_facet: int | nodes.AbstractExpression
+) -> nodes.AbstractExpression:
     """Return the outward unit normal to a facet of K in Basix local numbering."""
     if K.dimension == 0:
         raise ValueError("a point has no facets")
     normals = basix.cell.facet_outward_normals(K.cell_type)
-    if isinstance(local_facet, AbstractExpression):
+    if isinstance(local_facet, nodes.AbstractExpression):
         return table(normals)[local_facet]
     facet = index(local_facet)
     if not 0 <= facet < len(normals):

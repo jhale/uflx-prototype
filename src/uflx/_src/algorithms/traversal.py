@@ -10,27 +10,26 @@ from __future__ import annotations
 from collections.abc import Callable, Generator, Hashable, Iterator, Mapping, Sequence
 from typing import Concatenate, ParamSpec, TypeVar, TypeVarTuple, cast
 
-from ..nodes import AbstractExpression, AbstractFunctionSpace, Base
-from ..nodes.base import NodeField, construction_equal, construction_field
+from .. import nodes, types
+from ..nodes.base import construction_equal, construction_field
 from ..nodes.structure import value_operands
-from ..typing import Argument
-from ..typing.nodes import Construction, Transform
+from ..types import Construction
 
-_Expression = TypeVar("_Expression", bound=AbstractExpression)
+_Expression = TypeVar("_Expression", bound=nodes.AbstractExpression)
 _P = ParamSpec("_P")
 _Args = TypeVarTuple("_Args")
 _R = TypeVar("_R")
 _K = TypeVar("_K", bound=Hashable)
 
 
-def rebuild(e: Base, **changes: Construction) -> Construction:
+def rebuild(e: nodes.Base, **changes: Construction) -> Construction:
     """Rebuild using public constructor keywords."""
     if not changes.keys() <= set(e.argument_names):
         raise TypeError(f"{type(e).__name__} takes the arguments {e.argument_names}")
     return rebuild_fields(e, {e.field_named(name): value for name, value in changes.items()})
 
 
-def rebuild_fields(e: Base, changes: Mapping[NodeField, Construction]) -> Construction:
+def rebuild_fields(e: nodes.Base, changes: Mapping[types.NodeField, Construction]) -> Construction:
     """Replace construction arguments by field identity, preserving their positional order."""
     if not changes.keys() <= set(e.construction_fields):
         raise ValueError(f"unknown construction field for {type(e).__name__}")
@@ -41,19 +40,18 @@ def rebuild_fields(e: Base, changes: Mapping[NodeField, Construction]) -> Constr
     if construction_equal(values, e.construction_arguments):
         return e
 
-    from ..nodes import ConjugateSpace, DualSpace
     from ..spaces import conjugate_space, dual_space
 
-    if isinstance(e, ConjugateSpace):
-        return conjugate_space(cast("AbstractFunctionSpace", values[0]))
-    if isinstance(e, DualSpace):
-        return dual_space(cast("Argument[AbstractFunctionSpace]", values[0]))
+    if isinstance(e, nodes.ConjugateSpace):
+        return conjugate_space(cast("nodes.AbstractFunctionSpace", values[0]))
+    if isinstance(e, nodes.DualSpace):
+        return dual_space(cast("types.Argument[nodes.AbstractFunctionSpace]", values[0]))
     return type(e)(*values)
 
 
-def map_construction(value: Construction, fn: Callable[[Base], Construction]) -> Construction:
+def map_construction(value: Construction, fn: Callable[[nodes.Base], Construction]) -> Construction:
     if not isinstance(value, tuple):
-        return fn(value) if isinstance(value, Base) else value
+        return fn(value) if isinstance(value, nodes.Base) else value
 
     # Each parent saves its position and its copy, allocated only on the first change.
     parents: list[tuple[tuple[Construction, ...], int, list[Construction] | None]] = []
@@ -73,7 +71,7 @@ def map_construction(value: Construction, fn: Callable[[Base], Construction]) ->
                 parents.append((entries, i, items))
                 entries, i, items = item, 0, None
                 continue
-            mapped = fn(item) if isinstance(item, Base) else item
+            mapped = fn(item) if isinstance(item, nodes.Base) else item
 
         if mapped is not entries[i]:
             if items is None:
@@ -83,10 +81,12 @@ def map_construction(value: Construction, fn: Callable[[Base], Construction]) ->
 
 
 def map_fields(
-    e: Base, fn: Callable[[Base], Construction], names: Sequence[NodeField | str] | None = None
+    e: nodes.Base,
+    fn: Callable[[nodes.Base], Construction],
+    names: Sequence[types.NodeField | str] | None = None,
 ) -> Construction:
     """Apply fn to nodes in the selected construction fields, or all by default."""
-    changes: dict[NodeField, Construction] = {}
+    changes: dict[types.NodeField, Construction] = {}
     for key in e.construction_fields if names is None else names:
         field = e.field_named(key) if isinstance(key, str) else key
         if field not in e.construction_fields:
@@ -100,22 +100,24 @@ def map_fields(
 
 def map_values(
     e: _Expression,
-    fn: Callable[[AbstractExpression], AbstractExpression],
-    names: Sequence[NodeField | str] | None = None,
+    fn: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+    names: Sequence[types.NodeField | str] | None = None,
 ) -> _Expression:
     """Map fn over the immediate value operands, including those in tuple-valued fields."""
     selected = e.value_fields if names is None else names
-    mapped = map_fields(e, lambda child: fn(cast("AbstractExpression", child)), selected)
+    mapped = map_fields(e, lambda child: fn(cast("nodes.AbstractExpression", child)), selected)
     return cast("_Expression", mapped)
 
 
-def map_value_fields(e: _Expression, transforms: Mapping[NodeField, Transform]) -> _Expression:
+def map_value_fields(
+    e: _Expression, transforms: Mapping[types.NodeField, types.Transform]
+) -> _Expression:
     """Transform occurrences by field, rebuilding once even when operands coincide."""
 
-    def mapped(field: NodeField, transform: Transform) -> Construction:
+    def mapped(field: types.NodeField, transform: types.Transform) -> Construction:
         return map_construction(
             construction_field(e, field),
-            lambda v: transform(v) if isinstance(v, AbstractExpression) else v,
+            lambda v: transform(v) if isinstance(v, nodes.AbstractExpression) else v,
         )
 
     return cast(
@@ -217,14 +219,19 @@ def resolve_requests(
 
 
 def value_rewriter(
-    rule: Callable[[AbstractExpression], AbstractExpression],
-    complete: Callable[[AbstractExpression, AbstractExpression], AbstractExpression] | None = None,
-) -> Callable[[AbstractExpression], AbstractExpression]:
+    rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+    complete: Callable[
+        [nodes.AbstractExpression, nodes.AbstractExpression], nodes.AbstractExpression
+    ]
+    | None = None,
+) -> Callable[[nodes.AbstractExpression], nodes.AbstractExpression]:
     """Share completed values and cycle detection across all requests in one traversal."""
-    done: dict[AbstractExpression, AbstractExpression] = {}
-    active: set[AbstractExpression] = set()
+    done: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
+    active: set[nodes.AbstractExpression] = set()
 
-    def visit(e: AbstractExpression) -> Generator[AbstractExpression, None, AbstractExpression]:
+    def visit(
+        e: nodes.AbstractExpression,
+    ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
         changed = False
         for child in value_operands(e):
             yield child
@@ -247,8 +254,9 @@ def value_rewriter(
 
 
 def bottom_up(
-    f: AbstractExpression, rewrite: Callable[[AbstractExpression], AbstractExpression]
-) -> AbstractExpression:
+    f: nodes.AbstractExpression,
+    rewrite: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+) -> nodes.AbstractExpression:
     """Rewrite each distinct value node once, after visiting its operands."""
     return value_rewriter(rewrite)(f)
 
@@ -266,10 +274,12 @@ def walk(roots: Sequence[_K], children: Callable[[_K], Sequence[_K]]) -> Iterato
             pending.extend(reversed(children(node)))
 
 
-def preorder(e: AbstractExpression) -> Iterator[AbstractExpression]:
+def preorder(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
     """Visit each distinct value node before its operands, in declaration order."""
     return walk((e,), value_operands)
 
 
-def everywhere(e: AbstractExpression, holds: Callable[[AbstractExpression], bool]) -> bool:
+def everywhere(
+    e: nodes.AbstractExpression, holds: Callable[[nodes.AbstractExpression], bool]
+) -> bool:
     return all(map(holds, preorder(e)))

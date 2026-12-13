@@ -11,30 +11,30 @@ import weakref
 from collections.abc import Generator
 from typing import cast
 
-from ..nodes import Base, Function, ReferenceValue
-from ..nodes.base import NodeField, construction_field
+from .. import nodes, types
+from ..nodes.base import construction_field
 from ..nodes.meshes import mapped_representation
 from ..nodes.structure import construction_nodes, nodes_in
-from ..typing.nodes import Construction
+from ..types import Construction
 from .binding import binding_signature
 from .traversal import resolve
 
 
-def occurs(target: Base, node: Construction) -> bool:
+def occurs(target: nodes.Base, node: Construction) -> bool:
     """Test free occurrence through construction dependencies, excluding labels."""
     return _occurs(target, node, construction=True)
 
 
-def occurs_in_values(target: Base, node: Construction) -> bool:
+def occurs_in_values(target: nodes.Base, node: Construction) -> bool:
     """Test free occurrence in values, holding domains and spaces fixed."""
     return _occurs(target, node, construction=False)
 
 
-def occurs_in_metadata(target: Base, node: Construction) -> bool:
+def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
     """Detect dependencies outside the operands, including nested metadata."""
 
     pending = list(construction_nodes(node))
-    seen: set[Base] = set()
+    seen: set[nodes.Base] = set()
 
     while len(pending) > 0:
         current = pending.pop()
@@ -44,8 +44,8 @@ def occurs_in_metadata(target: Base, node: Construction) -> bool:
 
         # A mapped function's reference coefficients are held fixed under mesh motion.
         if (
-            isinstance(current, ReferenceValue)
-            and isinstance(current.expression, Function)
+            isinstance(current, nodes.ReferenceValue)
+            and isinstance(current.expression, nodes.Function)
             and current.expression.mapped_space == current.space
         ):
             if occurs(target, current.space.reference_space):
@@ -69,15 +69,19 @@ def occurs_in_metadata(target: Base, node: Construction) -> bool:
     return False
 
 
-def _occurs(target: Base, node: Construction, *, construction: bool) -> bool:
+def _occurs(target: nodes.Base, node: Construction, *, construction: bool) -> bool:
     cache_name = "uflx.occurrences" if construction else "uflx.value_occurrences"
-    done: dict[tuple[Base, Base], bool] = {}
+    done: dict[tuple[nodes.Base, nodes.Base], bool] = {}
 
-    def visit(query: tuple[Base, Base]) -> Generator[tuple[Base, Base], None, bool]:
+    def visit(
+        query: tuple[nodes.Base, nodes.Base],
+    ) -> Generator[tuple[nodes.Base, nodes.Base], None, bool]:
         needle, current = query
-        memo = cast("weakref.WeakKeyDictionary[Base, bool] | None", vars(current).get(cache_name))
+        memo = cast(
+            "weakref.WeakKeyDictionary[nodes.Base, bool] | None", vars(current).get(cache_name)
+        )
         if memo is None:
-            memo = weakref.WeakKeyDictionary[Base, bool]()
+            memo = weakref.WeakKeyDictionary[nodes.Base, bool]()
             vars(current)[cache_name] = memo
         elif needle in memo:
             return memo[needle]
@@ -111,7 +115,9 @@ def _occurs(target: Base, node: Construction, *, construction: bool) -> bool:
     return any(resolve((target, child), visit, done) for child in construction_nodes(node))
 
 
-def _scoped(node: Base, fields: tuple[NodeField, ...], shadowed: bool) -> list[NodeField]:
+def _scoped(
+    node: nodes.Base, fields: tuple[types.NodeField, ...], shadowed: bool
+) -> list[types.NodeField]:
     return [
         field
         for field in fields
@@ -120,6 +126,6 @@ def _scoped(node: Base, fields: tuple[NodeField, ...], shadowed: bool) -> list[N
     ]
 
 
-def bound_in(target: Base, node: Base) -> bool:
+def bound_in(target: nodes.Base, node: nodes.Base) -> bool:
     """Whether the target contains a name bound on entering this scope."""
     return any(occurs(name, target) for name in node.bound())

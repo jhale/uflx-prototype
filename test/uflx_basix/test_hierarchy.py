@@ -6,6 +6,7 @@
 
 import numpy as np
 
+from uflx import protocols
 from uflx._src import nodes
 from uflx._src.meshes import cell_map
 from uflx._src.nodes import CellMap, Coordinate, Indexed, PullBack
@@ -32,7 +33,7 @@ def test_a_pull_back_leaves_a_gathered_entry_unchanged():
 
 def test_a_reference_cell_is_a_coordinate_domain_and_a_cell_type():
     K = reference_simplex(2)
-    assert isinstance(K, nodes.AbstractCoordinateDomain) and isinstance(K, nodes.AbstractCellType)
+    assert isinstance(K, nodes.AbstractCoordinateDomain) and isinstance(K, protocols.CellType)
     assert K.dimension == 2 and K.num_vertices == 3 and K.vertices.value_shape == (3, 2)
     assert reference_simplex(0).vertices.value_shape == (1, 0)
     assert K != nodes.EuclideanSpace((2,), "real") and reference_simplex(0) != nodes.EuclideanSpace(

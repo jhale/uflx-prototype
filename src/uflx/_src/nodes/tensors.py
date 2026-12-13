@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, final
 
 from typing_extensions import override
 
-from ..typing import ExpressionScalarType, NumericalScalarType
+from . import scalar_types
 from .base import binding, operand, value
 from .caching import cached
 from .expressions import AbstractExpression, BindingExpression
@@ -19,8 +19,7 @@ from .scalar_types import common_scalar_type, numerical_type
 from .structure import common_operand_domain
 
 if TYPE_CHECKING:
-    from ..typing.nodes import IndexEntry, Transform
-    from .domains import FieldDomain
+    from .. import types
     from .indices import AbstractExtent
 
 
@@ -43,12 +42,12 @@ class BroadcastTo(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> ExpressionScalarType:
+    def scalar_type(self) -> scalar_types.ExpressionScalarType:
         return self.value.scalar_type
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.value.domain
 
     @override
@@ -85,11 +84,11 @@ class Tensor(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> ExpressionScalarType:
+    def scalar_type(self) -> scalar_types.ExpressionScalarType:
         return common_scalar_type(*self.entries)
 
     @property
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return common_operand_domain(self)
 
     @override
@@ -109,7 +108,7 @@ class Indexed(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = False
     expression: AbstractExpression = value()
-    indices: tuple[IndexEntry, ...] = operand()
+    indices: tuple[types.IndexEntry, ...] = operand()
     linear_in = ((expression,),)
 
     @property
@@ -130,12 +129,12 @@ class Indexed(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> ExpressionScalarType:
+    def scalar_type(self) -> scalar_types.ExpressionScalarType:
         return self.expression.scalar_type
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.expression.domain
 
     @override
@@ -169,12 +168,12 @@ class ComponentTensor(BindingExpression[Index]):
 
     @property
     @cached
-    def scalar_type(self) -> ExpressionScalarType:
+    def scalar_type(self) -> scalar_types.ExpressionScalarType:
         return self.expression.scalar_type
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.expression.domain
 
     @override
@@ -207,12 +206,12 @@ class IndexSum(BindingExpression[Index]):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.expression.domain
 
     @override
@@ -228,7 +227,9 @@ class Inverse(AbstractExpression):
     requires_matching_domains = False
     matrix: AbstractExpression = value()
 
-    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
+    def forward_derivative(
+        self, at: types.Transform, derivative: types.Transform
+    ) -> AbstractExpression:
         from ..tensors import transpose
 
         matrix = at(self.matrix)
@@ -249,12 +250,12 @@ class Inverse(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.matrix.scalar_type)
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.matrix.domain
 
     @override
@@ -270,7 +271,9 @@ class Determinant(AbstractExpression):
     requires_matching_domains = False
     matrix: AbstractExpression = value()
 
-    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
+    def forward_derivative(
+        self, at: types.Transform, derivative: types.Transform
+    ) -> AbstractExpression:
         from ..algorithms.rewriting import zero_like
         from ..arithmetic import total
 
@@ -295,12 +298,12 @@ class Determinant(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> NumericalScalarType:
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.matrix.scalar_type)
 
     @property
     @cached
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.matrix.domain
 
     @override

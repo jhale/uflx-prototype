@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..typing import Argument, NumericalScalarType
+from . import scalar_types
 from .arguments import argument_pairs
 from .scalar_types import dtype_kind
 
 if TYPE_CHECKING:
-    from ..typing.nodes import IndexEntry
+    from .. import types
     from .expressions import AbstractExpression
     from .indices import AbstractExtent, Index
     from .spaces import AbstractFunctionSpace
@@ -39,7 +39,7 @@ def merge_indices(
 
 
 def free_indices_for_entry(
-    entry: IndexEntry, extent: int | AbstractExtent
+    entry: types.IndexEntry, extent: int | AbstractExtent
 ) -> tuple[tuple[Index, int | AbstractExtent], ...]:
     """Validate one axis selection and return the free indices it contributes."""
     from . import AbstractExpression, Index, Indexed
@@ -70,7 +70,7 @@ def free_indices_for_entry(
 
 
 def index_entry_free_indices(
-    shape: tuple[int | AbstractExtent, ...], indices: tuple[IndexEntry, ...]
+    shape: tuple[int | AbstractExtent, ...], indices: tuple[types.IndexEntry, ...]
 ) -> tuple[tuple[Index, int | AbstractExtent], ...]:
     """Validate full indexing and collect direct free indices before selector free indices."""
     from .indices import Index
@@ -85,34 +85,36 @@ def index_entry_free_indices(
     return (*direct, *gathered)
 
 
-def product_scalar_type(space: Argument[AbstractFunctionSpace]) -> NumericalScalarType:
+def product_scalar_type(
+    space: types.Argument[AbstractFunctionSpace],
+) -> scalar_types.NumericalScalarType:
     """Return the common scalar type of a space or a nested product of spaces."""
     if not isinstance(space, tuple):
         return space.scalar_type
     if len(space) < 2:
         raise ValueError("a product needs at least two members")
-    types: set[NumericalScalarType] = {product_scalar_type(member) for member in space}
-    if len(types) != 1:
+    kinds = {product_scalar_type(member) for member in space}
+    if len(kinds) != 1:
         raise ValueError("a product requires one scalar type")
-    return types.pop()
+    return kinds.pop()
 
 
 def admissible(
-    V: Argument[AbstractFunctionSpace],
-    value: Argument[AbstractExpression],
+    V: types.Argument[AbstractFunctionSpace],
+    value: types.Argument[AbstractExpression],
     *,
     pointwise_parameters: bool = False,
 ) -> None:
-    from . import ScalarType, ValueSpace
+    from .. import types
 
     for space, member in argument_pairs(V, value):
         if member.value_shape != space.value_shape:
             raise ValueError("argument value shape does not match")
         if member.argument_spaces != space.argument_spaces:
             raise ValueError("argument spaces do not match")
-        if member.scalar_type not in (ScalarType.real, space.scalar_type):
+        if member.scalar_type not in (types.ScalarType.real, space.scalar_type):
             raise ValueError("argument scalar type does not match")
         if member.domain not in (None, space.domain) and not (
-            pointwise_parameters and isinstance(space, ValueSpace)
+            pointwise_parameters and isinstance(space, types.ValueSpace)
         ):
             raise ValueError("argument domain does not match")

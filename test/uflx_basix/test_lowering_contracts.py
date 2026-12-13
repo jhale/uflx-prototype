@@ -5,11 +5,12 @@
 # SPDX-License-Identifier:    MIT
 """Diagnostic contracts are read-only checks, independent of lowering recipes."""
 
+from uflx import types
 from uflx._src.passes.contracts import core_normal_form, derivatives_expanded, reference_integration
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, integral
 from uflx.forms import function
-from uflx.nodes import EuclideanSpace, ScalarType
+from uflx.nodes import EuclideanSpace
 
 from ..uflx.library import runtime_array
 from ..uflx.spaces import space
@@ -33,7 +34,7 @@ def test_contract_stops_at_stored_geometry_and_reports_mesh_integrals():
 
     D = square(cell(basix.CellType.triangle))[0]
     q = function(
-        space("coordinates", D.topology, value_shape=(2,), scalar_type=ScalarType.real), "q"
+        space("coordinates", D.topology, value_shape=(2,), scalar_type=types.ScalarType.real), "q"
     )
     coordinates = directional_derivative(q, q, D.coordinate_function, q)
     geometry = create_mesh(coordinates, D.ambient_domain)

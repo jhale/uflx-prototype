@@ -7,9 +7,11 @@
 
 ``Argument[T]`` describes one argument with leaves of type ``T``.
 ``ArgumentSpaces`` describes all slots of a form, and ``FormEntry`` describes one
-binding declaration. For example, ``((V, Q), M)`` is one argument space for
-a velocity-pressure state and a control.
+binding declaration. For example, ``((V, Q), M)`` describes two slots for
+a velocity-pressure state and a control. ``ArgumentBlock`` pairs fields that
+share a sequence of argument spaces with that sequence.
 
+``ValueSpace`` is the union of Euclidean and symmetric spaces.
 Use ``BindingEntry`` for a form entry or a bound index and ``Construction`` for a
 node constructor argument. Scalar categories use ``ExpressionScalarType`` and
 ``NumericalScalarType``, with values named by ``ScalarType``. Indexing uses
@@ -17,32 +19,28 @@ node constructor argument. Scalar categories use ``ExpressionScalarType`` and
 Rewriting and lowering use ``Transform`` and ``ContractViolation``.
 """
 
-from ._src.nodes.domains import FieldDomain, SpatialDomain
-from ._src.nodes.meshes import MappedFunctionSpace
-from ._src.nodes.scalar_types import ScalarType, dtype_kind
-from ._src.nodes.structure import ArgumentBlock
-from ._src.nodes.topology import AbstractCellType
-from ._src.typing import Argument, ExpressionScalarType, NumericalScalarType, Variance
-from ._src.typing.nodes import (
+from ._src.types import (
+    Argument,
+    ArgumentBlock,
     ArgumentSpaces,
     BindingEntry,
     Construction,
     ContractViolation,
+    ExpressionScalarType,
     Extent,
+    FieldDomain,
     FormEntry,
     IndexEntry,
-    SupportsApplication,
-    SupportsForwardDerivative,
-    SupportsForwardDerivativeWithDependencies,
-    SupportsGradientExpansion,
-    SupportsPullback,
-    SupportsPullbackWithOperands,
-    SupportsReverseDerivative,
+    NumericalScalarType,
+    ScalarType,
+    SpatialDomain,
     Transform,
+    ValueSpace,
+    Variance,
+    dtype_kind,
 )
 
 __all__ = [
-    "AbstractCellType",
     "Argument",
     "ArgumentBlock",
     "ArgumentSpaces",
@@ -54,18 +52,11 @@ __all__ = [
     "FieldDomain",
     "FormEntry",
     "IndexEntry",
-    "MappedFunctionSpace",
     "NumericalScalarType",
     "ScalarType",
     "SpatialDomain",
-    "SupportsApplication",
-    "SupportsForwardDerivative",
-    "SupportsForwardDerivativeWithDependencies",
-    "SupportsGradientExpansion",
-    "SupportsPullback",
-    "SupportsPullbackWithOperands",
-    "SupportsReverseDerivative",
     "Transform",
+    "ValueSpace",
     "Variance",
     "dtype_kind",
 ]

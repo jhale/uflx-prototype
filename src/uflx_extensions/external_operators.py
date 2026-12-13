@@ -11,10 +11,11 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from functools import cache, cached_property, reduce
 from operator import add
-from typing import NamedTuple, cast, final, overload
+from typing import NamedTuple, TypeAlias, cast, final, overload
 
 from typing_extensions import override
 
+from uflx import nodes, protocols, types
 from uflx.algorithms import (
     bottom_up,
     derived_indices,
@@ -30,24 +31,9 @@ from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
 from uflx.forms import form, function, partial
 from uflx.nodes import (
-    AbstractExpression,
-    AbstractExtent,
-    Apply,
-    Base,
-    DirectionalDerivative,
-    Form,
-    Function,
-    Indexed,
-    IndexSum,
-    Integral,
-    Product,
-    Sum,
-)
-from uflx.nodes import (
     value as value_field,
 )
 from uflx.tensors import index_sum, indexed
-from uflx.typing import ExpressionScalarType, FieldDomain, SupportsReverseDerivative, Transform
 
 __all__ = [
     "AbstractOperation",
@@ -65,26 +51,26 @@ __all__ = [
 
 
 class OutputType(NamedTuple):
-    value_shape: tuple[int | AbstractExtent, ...]
-    scalar_type: ExpressionScalarType
-    domain: FieldDomain | None
+    value_shape: tuple[int | nodes.AbstractExtent, ...]
+    scalar_type: types.ExpressionScalarType
+    domain: types.FieldDomain | None
 
 
-_OutputRule = Callable[[tuple[AbstractExpression, ...]], OutputType]
+_OutputRule: TypeAlias = Callable[[tuple[nodes.AbstractExpression, ...]], OutputType]
 
 
 def output_type(
-    value_shape: tuple[int | AbstractExtent, ...],
-    scalar_type: ExpressionScalarType,
-    domain: FieldDomain | None,
+    value_shape: tuple[int | nodes.AbstractExtent, ...],
+    scalar_type: types.ExpressionScalarType,
+    domain: types.FieldDomain | None,
 ) -> OutputType:
     """Describe the value returned by an external operation."""
     return OutputType(value_shape, scalar_type, domain)
 
 
-class AbstractOperation(Base, ABC):
+class AbstractOperation(nodes.Base, ABC):
     @abstractmethod
-    def output_type(self, operands: tuple[AbstractExpression, ...]) -> OutputType:
+    def output_type(self, operands: tuple[nodes.AbstractExpression, ...]) -> OutputType:
         """Validate the operand signature and describe the result, or raise ValueError."""
         ...
 
@@ -103,7 +89,7 @@ class _JVPAction(AbstractOperation):
     primal: AbstractOperation
 
     @override
-    def output_type(self, operands: tuple[AbstractExpression, ...]) -> OutputType:
+    def output_type(self, operands: tuple[nodes.AbstractExpression, ...]) -> OutputType:
         n = len(operands) // 2
         points, directions = operands[:n], operands[n:]
         typed_points = []
@@ -118,7 +104,7 @@ class _JVPAction(AbstractOperation):
 
 
 @final
-class Pullback(Base):
+class Pullback(nodes.Base):
     """Binding for a callable taking the primal values followed by the output seed."""
 
     identifier = "uflx.extensions.Pullback"
@@ -137,7 +123,7 @@ class PullbackComponent(AbstractOperation):
     operand: int
 
     @override
-    def output_type(self, operands: tuple[AbstractExpression, ...]) -> OutputType:
+    def output_type(self, operands: tuple[nodes.AbstractExpression, ...]) -> OutputType:
         *points, seed = operands
         result = self.pullback.primal.output_type(tuple(points))
         if seed.value_shape != result.value_shape:
@@ -167,7 +153,7 @@ class _NamedOperation(AbstractOperation):
             raise ValueError("arity must be a nonnegative integer")
 
     @override
-    def output_type(self, operands: tuple[AbstractExpression, ...]) -> OutputType:
+    def output_type(self, operands: tuple[nodes.AbstractExpression, ...]) -> OutputType:
         if len(operands) != self.arity:
             raise ValueError(f"{self.name} expects {self.arity} operands, got {len(operands)}")
         return self._output_rule(operands)
@@ -199,28 +185,28 @@ def operation(name: str, arity: int, output_type: _OutputRule) -> AbstractOperat
 
 
 @final
-class ExternalOperator(AbstractExpression):
+class ExternalOperator(nodes.AbstractExpression):
     identifier = "uflx.extensions.ExternalOperator"
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
     operation: AbstractOperation
-    operands: tuple[AbstractExpression, ...] = value_field()
+    operands: tuple[nodes.AbstractExpression, ...] = value_field()
 
     @cached_property
     def output_type(self) -> OutputType:
         return self.operation.output_type(self.operands)
 
     @property
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+    def value_shape(self) -> tuple[int | nodes.AbstractExtent, ...]:
         return self.output_type.value_shape
 
     @property
-    def scalar_type(self) -> ExpressionScalarType:
+    def scalar_type(self) -> types.ExpressionScalarType:
         return self.output_type.scalar_type
 
     @property
-    def domain(self) -> FieldDomain | None:
+    def domain(self) -> types.FieldDomain | None:
         return self.output_type.domain
 
     @property
@@ -228,13 +214,18 @@ class ExternalOperator(AbstractExpression):
     def argument_spaces(self) -> tuple[()]:
         return ()
 
-    def forward_derivative(self, at: Transform, derivative: Transform) -> ExternalOperator:
+    def forward_derivative(
+        self, at: types.Transform, derivative: types.Transform
+    ) -> ExternalOperator:
         points = tuple(map(at, self.operands))
         directions = tuple(map(derivative, self.operands))
         return external_operator(self.operation.jvp_operator(), points + directions)
 
     def reverse_derivative(
-        self, slot: int, points: tuple[AbstractExpression, ...], cotangent: AbstractExpression
+        self,
+        slot: int,
+        points: tuple[nodes.AbstractExpression, ...],
+        cotangent: nodes.AbstractExpression,
     ) -> ExternalOperator:
         if self.operands[slot].scalar_type != "real" or self.scalar_type != "real":
             raise ValueError("external VJP requires real operands and results")
@@ -243,27 +234,27 @@ class ExternalOperator(AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        if isinstance(self.operation, AbstractExpression):
+        if isinstance(self.operation, nodes.AbstractExpression):
             raise ValueError("external operation metadata cannot be an expression")
 
 
 def external_operator(
-    operation: AbstractOperation, operands: tuple[AbstractExpression, ...]
+    operation: AbstractOperation, operands: tuple[nodes.AbstractExpression, ...]
 ) -> ExternalOperator:
     return ExternalOperator(operation, operands)
 
 
-def _select_pullback(node: AbstractExpression) -> AbstractExpression:
+def _select_pullback(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match node:
-        case Form(
-            Apply(
-                DirectionalDerivative(
-                    Form() as residual,
-                    Function() as wrt,
-                    AbstractExpression() as point,
-                    Function() as h,
+        case nodes.Form(
+            nodes.Apply(
+                nodes.DirectionalDerivative(
+                    nodes.Form() as residual,
+                    nodes.Function() as wrt,
+                    nodes.AbstractExpression() as point,
+                    nodes.Function() as h,
                 ),
-                (AbstractExpression() as seed,),
+                (nodes.AbstractExpression() as seed,),
             ),
             (slot,),
         ) if slot == h:
@@ -274,7 +265,7 @@ def _select_pullback(node: AbstractExpression) -> AbstractExpression:
             return node
 
 
-def apply_external_derivatives(f: AbstractExpression) -> AbstractExpression:
+def apply_external_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Expand seeded reverse actions before expanding the remaining forward derivatives.
 
     A direct full application or an explicitly expanded full Jacobian uses
@@ -288,33 +279,38 @@ def apply_external_derivatives(f: AbstractExpression) -> AbstractExpression:
 
 @overload
 def jvp(
-    expression: Form, wrt: Function, point: AbstractExpression, direction: AbstractExpression
-) -> Form: ...
+    expression: nodes.Form,
+    wrt: nodes.Function,
+    point: nodes.AbstractExpression,
+    direction: nodes.AbstractExpression,
+) -> nodes.Form: ...
 
 
 @overload
 def jvp(
-    expression: AbstractExpression,
-    wrt: Function,
-    point: AbstractExpression,
-    direction: AbstractExpression,
-) -> AbstractExpression: ...
+    expression: nodes.AbstractExpression,
+    wrt: nodes.Function,
+    point: nodes.AbstractExpression,
+    direction: nodes.AbstractExpression,
+) -> nodes.AbstractExpression: ...
 
 
 def jvp(
-    expression: AbstractExpression,
-    wrt: Function,
-    point: AbstractExpression,
-    direction: AbstractExpression,
-) -> AbstractExpression:
+    expression: nodes.AbstractExpression,
+    wrt: nodes.Function,
+    point: nodes.AbstractExpression,
+    direction: nodes.AbstractExpression,
+) -> nodes.AbstractExpression:
     """Push direction through expression at point, preserving its open form slots."""
-    if isinstance(expression, Form):
+    if isinstance(expression, nodes.Form):
         residual = freshen(expression, (wrt, point, direction))
         return form(jvp(residual.expression, wrt, point, direction), residual.arguments)
     return apply_external_derivatives(directional_derivative(expression, wrt, point, direction))
 
 
-def _pair(left: AbstractExpression, right: AbstractExpression) -> AbstractExpression:
+def _pair(
+    left: nodes.AbstractExpression, right: nodes.AbstractExpression
+) -> nodes.AbstractExpression:
     if left.value_shape != right.value_shape:
         raise ValueError("cotangent and value shapes differ")
     if left.value_shape == ():
@@ -324,14 +320,14 @@ def _pair(left: AbstractExpression, right: AbstractExpression) -> AbstractExpres
 
 
 def _residual_vjp(
-    residual: Form,
-    variable: Function,
-    point: AbstractExpression,
-    direction: Function,
-    seed: AbstractExpression,
-) -> Form:
+    residual: nodes.Form,
+    variable: nodes.Function,
+    point: nodes.AbstractExpression,
+    direction: nodes.Function,
+    seed: nodes.AbstractExpression,
+) -> nodes.Form:
     """Differentiate with the test slot open, then supply its value."""
-    if len(residual.arguments) != 1 or not isinstance(residual.arguments[0], Function):
+    if len(residual.arguments) != 1 or not isinstance(residual.arguments[0], nodes.Function):
         raise ValueError("expected a residual with one test function")
     test = residual.arguments[0]
     if (residual.value_shape, residual.free_indices, residual.expression.argument_spaces) != (
@@ -350,38 +346,40 @@ def _residual_vjp(
     body = _pullback(residual.expression, variable, point, direction, num(1))
     adjoint = form(body, (direction, test))
     result = partial(adjoint, {test: seed})
-    assert isinstance(result, Form)
+    assert isinstance(result, nodes.Form)
     return result
 
 
 def _pullback(
-    expression: AbstractExpression,
-    variable: Function,
-    point: AbstractExpression,
-    direction: Function,
-    seed: AbstractExpression,
-) -> AbstractExpression:
+    expression: nodes.AbstractExpression,
+    variable: nodes.Function,
+    point: nodes.AbstractExpression,
+    direction: nodes.Function,
+    seed: nodes.AbstractExpression,
+) -> nodes.AbstractExpression:
     """Pair the fixed seed with the variation, propagating cotangents to active operands."""
     from uflx.passes import apply_derivatives
 
-    def at(node: AbstractExpression) -> AbstractExpression:
+    def at(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         return node if point == variable else substitute_values(node, {variable: point})
 
     @cache
-    def needs_reverse_traversal(node: AbstractExpression) -> bool:
+    def needs_reverse_traversal(node: nodes.AbstractExpression) -> bool:
         return occurs_in_values(variable, node) and (
-            isinstance(node, SupportsReverseDerivative)
+            isinstance(node, protocols.SupportsReverseDerivative)
             or any(map(needs_reverse_traversal, expression_operands(node)))
         )
 
-    def reverse(node: AbstractExpression, cotangent: AbstractExpression) -> AbstractExpression:
+    def reverse(
+        node: nodes.AbstractExpression, cotangent: nodes.AbstractExpression
+    ) -> nodes.AbstractExpression:
         if not needs_reverse_traversal(node):
             return _pair(
                 cotangent,
                 apply_derivatives(directional_derivative(node, variable, point, direction)),
             )
         match node:
-            case SupportsReverseDerivative():
+            case protocols.SupportsReverseDerivative():
                 operands = expression_operands(node)
                 primals = tuple(map(at, operands))
                 contributions = []
@@ -390,20 +388,20 @@ def _pullback(
                         bar = node.reverse_derivative(slot, primals, cotangent)
                         contributions.append(reverse(operand, bar))
                 return reduce(add, contributions)
-            case Integral(body, domain) if cotangent.domain is None:
-                return Integral(reverse(body, cotangent), domain)
-            case Sum(left, right):
+            case nodes.Integral(body, domain) if cotangent.domain is None:
+                return nodes.Integral(reverse(body, cotangent), domain)
+            case nodes.Sum(left, right):
                 return reverse(left, cotangent) + reverse(right, cotangent)
-            case Product(left, right):
+            case nodes.Product(left, right):
                 factors = (left, right)
-            case IndexSum(Product(Indexed(left, a), Indexed(right, b)), axes) if (
-                a == b == axes and not any(i in axes for i, _ in free_indices(left, right))
-            ):
+            case nodes.IndexSum(
+                nodes.Product(nodes.Indexed(left, a), nodes.Indexed(right, b)), axes
+            ) if a == b == axes and not any(i in axes for i, _ in free_indices(left, right)):
                 factors = (left, right)
             case _:
                 raise TypeError(f"unsupported external adjoint through {type(node).__name__}")
 
-        terms: list[AbstractExpression] = []
+        terms: list[nodes.AbstractExpression] = []
         for value, factor in (factors, factors[::-1]):
             if occurs_in_values(variable, value):
                 factor = at(factor)
@@ -423,22 +421,25 @@ def _pullback(
 
 
 def vjp(
-    residual: AbstractExpression, wrt: Function, point: AbstractExpression, seed: AbstractExpression
-) -> Form:
+    residual: nodes.AbstractExpression,
+    wrt: nodes.Function,
+    point: nodes.AbstractExpression,
+    seed: nodes.AbstractExpression,
+) -> nodes.Form:
     """Pull a fixed seed through a real expression or one-slot residual at point.
 
     For an expression F, the resulting form pairs seed with DF(point)[h] over
     all output components. For a residual, seed supplies the test-slot value.
     """
-    if isinstance(residual, Form) and residual.argument_spaces != ():
+    if isinstance(residual, nodes.Form) and residual.argument_spaces != ():
         residual = freshen(residual, (wrt, point, seed))
         direction = function(wrt.space, ("uflx.extensions.vjp", residual, wrt, point, seed))
         adjoint = _residual_vjp(residual, wrt, point, direction, seed)
         result = apply_external_derivatives(adjoint)
-        assert isinstance(result, Form)
+        assert isinstance(result, nodes.Form)
         return result
 
-    objective = residual.expression if isinstance(residual, Form) else residual
+    objective = residual.expression if isinstance(residual, nodes.Form) else residual
     if len(objective.free_indices) > 0 or len(objective.argument_spaces) > 0:
         raise ValueError("expected an expression without free indices or argument slots")
     if seed.value_shape != objective.value_shape or seed.argument_spaces != ():
