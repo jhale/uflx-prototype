@@ -43,16 +43,6 @@ class Boolean(AbstractExpression):
 
     @property
     @cached
-    def free_indices(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def argument_spaces(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
     def scalar_type(self) -> Literal["boolean"]:
         return ScalarType.boolean
 
@@ -79,16 +69,6 @@ class Integer(AbstractExpression):
     @property
     @cached
     def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
@@ -125,16 +105,6 @@ class Float(AbstractExpression):
 
     @property
     @cached
-    def free_indices(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def argument_spaces(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
     def scalar_type(self) -> Literal["real"]:
         return ScalarType.real
 
@@ -157,16 +127,6 @@ class Complex(AbstractExpression):
     @property
     @cached
     def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
@@ -205,10 +165,12 @@ class Zero(AbstractExpression):
         return self._value_shape
 
     @property
+    @override
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
         return self._free_indices
 
     @property
+    @override
     def argument_spaces(self) -> ArgumentSpaces:
         return self._argument_spaces
 

@@ -18,9 +18,9 @@ from .scalar_types import common_scalar_type
 from .structure import common_operand_domain
 
 if TYPE_CHECKING:
-    from ..typing.nodes import ArgumentSpaces, Transform
+    from ..typing.nodes import Transform
     from .domains import FieldDomain
-    from .indices import AbstractExtent, Index
+    from .indices import AbstractExtent
 
 
 @final
@@ -43,19 +43,8 @@ class LessThan(AbstractExpression):
         return ()
 
     @property
-    def argument_spaces(self) -> tuple[()]:
-        return ()
-
-    @property
     def domain(self) -> FieldDomain | None:
         return common_operand_domain(self)
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        from .static import free_indices
-
-        return free_indices(self.first, self.second)
 
     @override
     def _validate(self) -> None:
@@ -75,7 +64,7 @@ class Conditional(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = True
     operand_fields = ("predicate", "true_value", "false_value")
-    commuting = ("true_value", "false_value")
+    argument_groups = (("true_value", "false_value"),)
     labels = ()
     predicate: AbstractExpression
     true_value: AbstractExpression
@@ -96,19 +85,8 @@ class Conditional(AbstractExpression):
         return self.true_value.value_shape
 
     @property
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.true_value.argument_spaces
-
-    @property
     def domain(self) -> FieldDomain | None:
         return common_operand_domain(self)
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        from .static import free_indices
-
-        return free_indices(self.predicate, self.true_value, self.false_value)
 
     @override
     def _validate(self) -> None:
@@ -118,8 +96,5 @@ class Conditional(AbstractExpression):
             or self.predicate.argument_spaces != ()
         ):
             raise ValueError("selection requires a scalar Boolean predicate")
-        if (
-            self.true_value.value_shape != self.false_value.value_shape
-            or self.true_value.argument_spaces != self.false_value.argument_spaces
-        ):
-            raise ValueError("conditional branches must have equal shapes and argument spaces")
+        if self.true_value.value_shape != self.false_value.value_shape:
+            raise ValueError("conditional branch shapes differ")

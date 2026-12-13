@@ -35,8 +35,8 @@ class AbstractExpression(Base, ABC):
     # Whether the result depends only on the operands' values at the current point.
     is_pointwise: ClassVar[bool]
     requires_matching_domains: ClassVar[bool]
-    # Value fields transformed by the shared commuting rule.
-    commuting: ClassVar[tuple[str, ...]]
+    # Fields in a group share arguments. Successive groups bind independent slots.
+    argument_groups: ClassVar[tuple[tuple[str, ...], ...]]
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
@@ -48,43 +48,56 @@ class AbstractExpression(Base, ABC):
                 cls._require_field_lists("value_fields")
                 if not set(cls.value_fields) <= set(cls.operand_fields):
                     raise ValueError(f"{cls.__name__}.value_fields must select operand_fields")
-            # A concrete extension must opt into any commuting rule itself.
-            if "commuting" not in vars(cls):
-                cls.commuting = ()
-            cls._require_field_lists("commuting")
-            if not set(cls.commuting) <= set(cls.value_fields):
-                raise ValueError(f"{cls.__name__}.commuting must select value fields")
+            cls._validate_argument_groups()
             for name in ("is_terminal", "is_pointwise", "requires_matching_domains"):
                 if type(vars(cls).get(name)) is not bool:
                     raise TypeError(f"{cls.__name__} must declare {name} as True or False")
 
+    @classmethod
+    def _validate_argument_groups(cls) -> None:
+        if "argument_groups" not in vars(cls):
+            # A custom signature alone says nothing about where its slots go.
+            shared = cls.value_fields != () and "argument_spaces" not in vars(cls)
+            cls.argument_groups = (cls.value_fields,) if shared else ()
+            return
+        if not isinstance(cls.argument_groups, tuple) or any(
+            not isinstance(group, tuple) or group == () for group in cls.argument_groups
+        ):
+            raise TypeError("argument_groups must be a tuple of nonempty field groups")
+        fields = tuple(field for group in cls.argument_groups for field in group)
+        if len(set(fields)) != len(fields) or not set(fields) <= set(cls.value_fields):
+            raise ValueError(f"{cls.__name__}.argument_groups must select distinct value fields")
+
     def __post_init__(self) -> None:
-        from .structure import common_operand_domain, expression_operands
-        from .validation import merge_indices
+        from .structure import common_operand_domain, operand_indices
 
         super().__post_init__()
         if self.is_terminal and self.value_fields != ():
             raise ValueError("a terminal has no value operands")
         _ = self.dtype
-        operands = expression_operands(self)
-        _ = merge_indices(*(x.free_indices for x in operands))
-        if self.scalar_type == ScalarType.boolean and self.argument_spaces != ():
+        _ = operand_indices(self)
+        spaces = self.argument_spaces
+        if self.scalar_type == ScalarType.boolean and spaces != ():
             raise ValueError("Boolean expressions cannot take arguments")
         if self.requires_matching_domains:
             _ = common_operand_domain(self)
 
-    # Every concrete class states its static type, so the abstract class has no defaults.
     @property
     @abstractmethod
     def value_shape(self) -> tuple[int | AbstractExtent, ...]: ...
 
     @property
-    @abstractmethod
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]: ...
+    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
+        """Collect indices from the value operands in order of first occurrence."""
+        from .structure import operand_indices
+
+        return operand_indices(self)
 
     @property
-    @abstractmethod
-    def argument_spaces(self) -> ArgumentSpaces: ...
+    def argument_spaces(self) -> ArgumentSpaces:
+        from .structure import argument_bindings
+
+        return argument_bindings(self).spaces
 
     @property
     @abstractmethod

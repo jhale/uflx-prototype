@@ -5,8 +5,8 @@ from typing import final
 import numpy as np
 from typing_extensions import override
 
-from uflx.nodes import AbstractExpression, Index
-from uflx.typing import ArgumentSpaces, ExpressionScalarType, Extent, FieldDomain, dtype_kind
+from uflx.nodes import AbstractExpression
+from uflx.typing import ExpressionScalarType, Extent, FieldDomain, dtype_kind
 
 __all__ = ["Convert", "convert_format"]
 
@@ -36,14 +36,6 @@ class Convert(AbstractExpression):
     @property
     def domain(self) -> FieldDomain | None:
         return self.operand.domain
-
-    @property
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.operand.argument_spaces
-
-    @property
-    def free_indices(self) -> tuple[tuple[Index, Extent], ...]:
-        return self.operand.free_indices
 
     @property
     def value_shape(self) -> tuple[Extent, ...]:

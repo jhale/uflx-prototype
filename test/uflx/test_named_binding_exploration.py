@@ -81,6 +81,41 @@ def test_full_application_works_on_sums_and_nested_forms():
     assert apply(num(1), ()) is num(1)
 
 
+def test_shared_and_independent_occurrences_agree_with_explicit_binders():
+    # Free coefficients in one summand are bound names in the other.
+    F, G = form(u * v, (u,)), form(v * u, (v,))
+    a, b = function(V, "a"), function(V, "b")
+    shared = form(a * v + a * u, (a,))
+    independent = form((a * v) * (b * v), (a, b))
+    for expr, explicit, values in ((F + G, shared, (w,)), (F * F, independent, (v, u))):
+        assert expr.argument_spaces == explicit.argument_spaces
+        assert expand_applications(apply(expr, values)) is expand_applications(
+            apply(explicit, values)
+        )
+
+
+def test_curried_shared_product_preserves_grouping_and_capture():
+    a, b, c = (function(V, name) for name in "abc")
+    F = form(u * w + v, ((u, v),))
+    G = form(u * w, (u,))
+    expr = form((F + F) * G, (w,))
+    explicit = form(((a * w + b) + (a * w + b)) * (c * w), ((a, b), c, w))
+    assert expr.argument_spaces == explicit.argument_spaces == ((V, V), V, V)
+    values = ((w, p), u, v)
+    assert expand_applications(apply(expr, values)) is expand_applications(apply(explicit, values))
+
+
+def test_shared_form_dag_is_preserved_when_binding():
+    expr = form(u, (u,))
+    for _ in range(32):
+        expr = expr + expr
+    body = expand_applications(apply(expr, (v,)))
+    for _ in range(32):
+        assert body.first is body.second
+        body = body.first
+    assert body is v
+
+
 def test_mixed_entries_preserve_grouping():
     f = form(u + v, ((u, v),))
     assert partial(f, {(u, v): (w, p)}) is w + p

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, final
 
 from typing_extensions import override
 
+from ..rules.differentiation import linear_derivative
 from ..typing import ExpressionScalarType, NumericalScalarType
 from .caching import cached
 from .expressions import AbstractExpression, BindingExpression
@@ -18,7 +19,7 @@ from .scalar_types import common_scalar_type, numerical_type
 from .structure import common_operand_domain
 
 if TYPE_CHECKING:
-    from ..typing.nodes import ArgumentSpaces, IndexEntry, Transform
+    from ..typing.nodes import IndexEntry, Transform
     from .domains import FieldDomain
     from .indices import AbstractExtent
 
@@ -31,8 +32,9 @@ class BroadcastTo(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = commuting = ("value",)
+    operand_fields = ("value",)
     labels = ()
+    forward_derivative = linear_derivative
 
     value: AbstractExpression
     _value_shape: tuple[int | AbstractExtent, ...]
@@ -40,16 +42,6 @@ class BroadcastTo(AbstractExpression):
     @property
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         return self._value_shape
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.value.free_indices
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.value.argument_spaces
 
     @property
     @cached
@@ -85,26 +77,15 @@ class Tensor(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = True
-    operand_fields = commuting = ("entries",)
+    operand_fields = ("entries",)
     labels = ()
+    forward_derivative = linear_derivative
     entries: tuple[AbstractExpression, ...]
 
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         return (len(self.entries), *self.entries[0].value_shape)
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        from .static import free_indices
-
-        return free_indices(*self.entries)
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.entries[0].argument_spaces
 
     @property
     @cached
@@ -119,11 +100,7 @@ class Tensor(AbstractExpression):
     def _validate(self) -> None:
         if self.entries == ():
             raise ValueError("tensor entries must be nonempty")
-        if any(
-            f.value_shape != self.entries[0].value_shape
-            or f.argument_spaces != self.entries[0].argument_spaces
-            for f in self.entries
-        ):
+        if any(f.value_shape != self.entries[0].value_shape for f in self.entries):
             raise ValueError("tensor entry types differ")
 
 
@@ -135,13 +112,15 @@ class Indexed(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = commuting = ("expression",)
+    value_fields = ("expression",)
     operand_fields = ("expression", "indices")
     labels = ()
+    forward_derivative = linear_derivative
     expression: AbstractExpression
     indices: tuple[IndexEntry, ...]
 
     @property
+    @override
     @cached
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
         from .validation import index_entry_free_indices, merge_indices
@@ -155,11 +134,6 @@ class Indexed(AbstractExpression):
     @cached
     def value_shape(self) -> tuple[()]:
         return ()
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.expression.argument_spaces
 
     @property
     @cached
@@ -184,9 +158,10 @@ class ComponentTensor(BindingExpression[Index]):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = commuting = ("expression",)
+    operand_fields = ("expression",)
     binding_fields = ("indices",)
     labels = ()
+    forward_derivative = linear_derivative
     indices: tuple[Index, ...]
 
     @property
@@ -196,14 +171,10 @@ class ComponentTensor(BindingExpression[Index]):
         return tuple(free[i] for i in self.indices)
 
     @property
+    @override
     @cached
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
         return tuple((i, n) for i, n in self.expression.free_indices if i not in self.indices)
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.expression.argument_spaces
 
     @property
     @cached
@@ -228,12 +199,14 @@ class IndexSum(BindingExpression[Index]):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = commuting = ("expression",)
+    operand_fields = ("expression",)
     binding_fields = ("indices",)
     labels = ()
+    forward_derivative = linear_derivative
     indices: tuple[Index, ...]
 
     @property
+    @override
     @cached
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
         return tuple((i, n) for i, n in self.expression.free_indices if i not in self.indices)
@@ -242,11 +215,6 @@ class IndexSum(BindingExpression[Index]):
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         return self.expression.value_shape
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.expression.argument_spaces
 
     @property
     @cached
@@ -294,16 +262,6 @@ class Inverse(AbstractExpression):
 
     @property
     @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.matrix.free_indices
-
-    @property
-    @cached
-    def argument_spaces(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
     def scalar_type(self) -> NumericalScalarType:
         return numerical_type(self.matrix.scalar_type)
 
@@ -348,16 +306,6 @@ class Determinant(AbstractExpression):
     @property
     @cached
     def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.matrix.free_indices
-
-    @property
-    @cached
-    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property

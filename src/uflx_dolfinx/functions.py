@@ -163,14 +163,6 @@ class _Terminal(AbstractExpression, metaclass=_TerminalMeta):
     def scalar_type(self) -> ExpressionScalarType:
         return self.symbol.scalar_type
 
-    @property
-    def argument_spaces(self) -> tuple[()]:
-        return ()
-
-    @property
-    def free_indices(self) -> tuple[()]:
-        return ()
-
 
 class Function(_Terminal):
     """A live DOLFINx field usable as a UFLx expression."""

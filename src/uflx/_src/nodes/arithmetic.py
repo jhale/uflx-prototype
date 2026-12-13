@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Literal, final
 
 from typing_extensions import override
 
+from ..rules.differentiation import linear_derivative
 from ..typing import Argument, NumericalScalarType
 from .caching import cached
 from .expressions import AbstractExpression
@@ -22,7 +23,7 @@ if TYPE_CHECKING:
 
     from ..typing.nodes import ArgumentSpaces, Transform
     from .domains import FieldDomain
-    from .indices import AbstractExtent, Index
+    from .indices import AbstractExtent
     from .spaces import AbstractFunctionSpace
 
 
@@ -32,8 +33,9 @@ class Sum(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = True
-    operand_fields = commuting = ("first", "second")
+    operand_fields = ("first", "second")
     labels = ()
+    forward_derivative = linear_derivative
     first: AbstractExpression
     second: AbstractExpression
 
@@ -41,16 +43,6 @@ class Sum(AbstractExpression):
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         return self.first.value_shape
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return tuple(dict(self.first.free_indices + self.second.free_indices).items())
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.first.argument_spaces
 
     @property
     @cached
@@ -65,8 +57,6 @@ class Sum(AbstractExpression):
     def _validate(self) -> None:
         if self.first.value_shape != self.second.value_shape:
             raise ValueError("sum value shapes differ")
-        if self.first.argument_spaces != self.second.argument_spaces:
-            raise ValueError("sum argument spaces differ")
 
 
 @final
@@ -76,6 +66,7 @@ class Product(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = True
     operand_fields = ("first", "second")
+    argument_groups = (("first",), ("second",))
     labels = ()
     first: AbstractExpression
     second: AbstractExpression
@@ -83,27 +74,11 @@ class Product(AbstractExpression):
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
         return derivative(self.first) * at(self.second) + at(self.first) * derivative(self.second)
 
-    def expand_application(self, arguments: tuple[Argument[AbstractExpression], ...]) -> Product:
-        from ..forms import apply
-
-        split = len(self.first.argument_spaces)
-        return apply(self.first, arguments[:split]) * apply(self.second, arguments[split:])
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.first.argument_spaces + self.second.argument_spaces
-
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         first_shape = self.first.value_shape
         return self.second.value_shape if first_shape == () else first_shape
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return tuple(dict(self.first.free_indices + self.second.free_indices).items())
 
     @property
     @cached
@@ -127,7 +102,7 @@ class Division(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = True
     operand_fields = ("numerator", "denominator")
-    commuting = ("numerator",)
+    argument_groups = (("numerator",),)
     labels = ()
     numerator: AbstractExpression
     denominator: AbstractExpression
@@ -149,16 +124,6 @@ class Division(AbstractExpression):
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         return self.numerator.value_shape
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return tuple(dict(self.numerator.free_indices + self.denominator.free_indices).items())
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.numerator.argument_spaces
 
     @property
     @cached
@@ -239,16 +204,6 @@ class Power(AbstractExpression):
 
     @property
     @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return tuple(dict(self.base.free_indices + self.exponent.free_indices).items())
-
-    @property
-    @cached
-    def argument_spaces(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
     def scalar_type(self) -> NumericalScalarType:
         return numerical_type(common_scalar_type(self.base, self.exponent))
 
@@ -272,8 +227,9 @@ class Conjugate(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = commuting = ("operand",)
+    operand_fields = ("operand",)
     labels = ()
+    forward_derivative = linear_derivative
     operand: AbstractExpression
 
     def expand_application(self, arguments: tuple[Argument[AbstractExpression], ...]) -> Conjugate:
@@ -301,11 +257,7 @@ class Conjugate(AbstractExpression):
         return self.operand.value_shape
 
     @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.operand.free_indices
-
-    @property
+    @override
     @cached
     def argument_spaces(self) -> ArgumentSpaces:
         # The free functions import the nodes, so the import is local.
@@ -330,23 +282,14 @@ class RealPart(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = commuting = ("operand",)
+    operand_fields = ("operand",)
     labels = ()
+    forward_derivative = linear_derivative
     operand: AbstractExpression
 
     @property
     @cached
     def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.operand.free_indices
-
-    @property
-    @cached
-    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
@@ -370,23 +313,14 @@ class ImaginaryPart(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    operand_fields = commuting = ("operand",)
+    operand_fields = ("operand",)
     labels = ()
+    forward_derivative = linear_derivative
     operand: AbstractExpression
 
     @property
     @cached
     def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.operand.free_indices
-
-    @property
-    @cached
-    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
@@ -425,16 +359,6 @@ class Absolute(AbstractExpression):
 
     @property
     @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.operand.free_indices
-
-    @property
-    @cached
-    def argument_spaces(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
     def scalar_type(self) -> Literal["real"]:
         return ScalarType.real
 
@@ -468,16 +392,6 @@ class SquareRoot(AbstractExpression):
 
     @property
     @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.operand.free_indices
-
-    @property
-    @cached
-    def argument_spaces(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
     def scalar_type(self) -> NumericalScalarType:
         return numerical_type(self.operand.scalar_type)
 
@@ -507,16 +421,6 @@ class Logarithm(AbstractExpression):
     @property
     @cached
     def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.operand.free_indices
-
-    @property
-    @cached
-    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property

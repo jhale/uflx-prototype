@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from ..algorithms.derivative_geometry import prepare_derivative_body
 from ..algorithms.occurrence import occurs_in_values
 from ..algorithms.rewriting import complete_rewrite, promote, rewrite, zero_like
-from ..algorithms.substitution import substitute_values
+from ..algorithms.substitution import freshen, substitute_values
 from ..algorithms.traversal import everywhere, resolve_requests
 from ..nodes import DirectionalDerivative
 from ..nodes.arguments import argument_leaves
@@ -81,7 +81,7 @@ def expand_directional_derivative(
                 out = direction
                 break
         else:
-            out = derivative_of_node(e, d, depends_on_variable, avoid, at)
+            out = derivative_of_node(freshen(e, avoid), d, depends_on_variable, at)
         # A subexpression inside an independent integral keeps its own spatial domain.
         lifted = any(occurs_in_values(v, e) for v in field_parameters)
         domain = derivative.domain if lifted else e.domain

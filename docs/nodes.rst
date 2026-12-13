@@ -41,12 +41,52 @@ a leaf of the value traversal. ``is_pointwise`` allows a pull-back to act on
 the operands at the same spatial point. ``requires_matching_domains`` checks
 that the value operands with a domain share one.
 
-An expression may opt into the shared application and derivative rules
-by declaring ``commuting``, a subset of ``value_fields``. For example, a sum
-declares ``operand_fields = commuting = ("first", "second")``. Division accepts
-form arguments through the numerator only and supplies its own quotient
-rule for differentiation. A concrete class that omits ``commuting`` gets
-no implicit rule, even when its parent opts in.
+By default, ``AbstractExpression`` collects the free indices of its value
+operands in order of first occurrence and checks that their extents agree.
+Index binders override ``free_indices`` to remove the indices they bind.
+
+Argument bindings
+-----------------
+
+A form can take arguments even when it has no single list of bound names.
+If ``F`` has one slot, ``F + F`` supplies a single argument to both occurrences
+of ``F``. In ``F * F`` the occurrences take independent arguments. Both
+expressions can share the same node for ``F``.
+
+The default puts all value fields in one group. Every operand in the group
+must accept the same argument spaces, including tuple grouping. Each
+additional group introduces independent slots in declaration order.
+For example, the following declarations give the rules for ``Product`` and
+``Conditional`` respectively.
+
+.. code-block:: python
+
+   argument_groups = (("first",), ("second",))
+   argument_groups = (("true_value", "false_value"),)
+
+Each group contributes one copy of its signature. The interpreter records
+which consecutive slots supply each field. Application freshens bound names
+and supplies all fields in one rebuild. Omitted fields stay fixed, including
+the predicate of a conditional and the point and direction of a derivative.
+
+An explicit ``Form`` appends its named arguments after the slots of its
+body. Application substitutes those names before supplying the inherited
+slots. Conjugation also defines its own ``expand_application`` to transform
+the supplied values. An extension that defines its own ``argument_spaces``
+must give an application rule or explicitly declare matching groups to
+use structural application.
+
+Differentiation is independent. For a jointly real-linear operation on
+the value operands, use the shared method from ``uflx.nodes`` as in ``Sum``.
+
+.. code-block:: python
+
+   operand_fields = ("first", "second")
+   forward_derivative = linear_derivative
+
+This rebuilds the node with each value operand differentiated. A node
+such as ``Division`` can use ordinary application and supply its own
+derivative rule.
 
 Core nodes
 ----------

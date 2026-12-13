@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, ClassVar, Literal, cast, final
 
 from typing_extensions import Protocol, override, runtime_checkable
 
+from ..rules.differentiation import linear_derivative
 from ..typing import NumericalScalarType, Variance
 from .base import Base
 from .caching import cached
@@ -24,7 +25,6 @@ from .domains import (
     is_coordinate_expression,
 )
 from .expressions import AbstractExpression
-from .indices import Index
 from .scalar_types import ScalarType, numerical_type
 from .spaces import AbstractFunctionSpace, unconjugated_space
 from .topology import AbstractTopology
@@ -265,8 +265,9 @@ class ReferenceValue(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = commuting = ("expression",)
+    operand_fields = ("expression",)
     labels = ()
+    forward_derivative = linear_derivative
     expression: AbstractExpression
     space: MappedFunctionSpace
 
@@ -295,14 +296,6 @@ class ReferenceValue(AbstractExpression):
         return self.space.reference_space.value_shape
 
     @property
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.expression.free_indices
-
-    @property
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.expression.argument_spaces
-
-    @property
     def scalar_type(self) -> NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
@@ -320,8 +313,9 @@ class PushForward(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = commuting = ("expression",)
+    operand_fields = ("expression",)
     labels = ()
+    forward_derivative = linear_derivative
     # The reference components are transported by one law on each mesh cell.
     expression: AbstractExpression
     mesh: Mesh
@@ -359,11 +353,6 @@ class PushForward(AbstractExpression):
 
     @property
     @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.expression.free_indices
-
-    @property
-    @cached
     def scalar_type(self) -> NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
@@ -371,11 +360,6 @@ class PushForward(AbstractExpression):
     @cached
     def domain(self) -> FieldDomain | None:
         return self.mesh
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.expression.argument_spaces
 
     @override
     def _validate(self) -> None:
@@ -429,16 +413,6 @@ class Conormal(AbstractExpression):
     @cached
     def domain(self) -> FieldDomain | None:
         return self.side_map.source
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def argument_spaces(self) -> tuple[()]:
-        return ()
 
     @override
     def _validate(self) -> None:

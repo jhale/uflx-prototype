@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Literal, final
 
 from typing_extensions import override
 
+from ..rules.differentiation import linear_derivative
 from ..typing import Argument, NumericalScalarType
 from .arguments import argument_leaves, argument_pairs, map_argument
 from .caching import cached
@@ -24,10 +25,10 @@ from .meshes import SideMap
 from .scalar_types import ScalarType, numerical_type
 
 if TYPE_CHECKING:
-    from ..typing.nodes import ArgumentSpaces, Transform
+    from ..typing.nodes import Transform
     from .domains import FieldDomain
     from .forms import Function
-    from .indices import AbstractExtent, Index
+    from .indices import AbstractExtent
     from .maps import DomainMap
     from .meshes import CellMap
 
@@ -39,7 +40,7 @@ class DirectionalDerivative(BindingExpression["Function"]):
     is_pointwise = False
     requires_matching_domains = False
     operand_fields = ("expression", "point", "direction")
-    commuting = ("expression",)
+    argument_groups = (("expression",),)
     binding_fields = ("variable",)
     labels = ()
     # The variable, the point and the direction are a function and two expressions, or tuples.
@@ -47,34 +48,10 @@ class DirectionalDerivative(BindingExpression["Function"]):
     point: Argument[AbstractExpression]
     direction: Argument[AbstractExpression]
 
-    def expand_application(
-        self, arguments: tuple[Argument[AbstractExpression], ...]
-    ) -> DirectionalDerivative:
-        from ..algorithms.substitution import freshen
-        from ..forms import apply
-
-        fresh = freshen(self, arguments)
-        return DirectionalDerivative(
-            apply(fresh.expression, arguments), fresh.variable, fresh.point, fresh.direction
-        )
-
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         return self.expression.value_shape
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        from .static import free_indices
-        from .structure import expression_operands
-
-        return free_indices(*expression_operands(self))
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.expression.argument_spaces
 
     @property
     @cached
@@ -149,16 +126,6 @@ class Coordinate(AbstractExpression):
     def scalar_type(self) -> Literal["real"]:
         return ScalarType.real
 
-    @property
-    @cached
-    def free_indices(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def argument_spaces(self) -> tuple[()]:
-        return ()
-
     @override
     def _validate(self) -> None:
         _validate_calculus(self)
@@ -170,8 +137,9 @@ class Gradient(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = commuting = ("expression",)
+    operand_fields = ("expression",)
     labels = ()
+    forward_derivative = linear_derivative
 
     expression: AbstractExpression
     _domain: SpatialDomain
@@ -210,16 +178,6 @@ class Gradient(AbstractExpression):
     def scalar_type(self) -> NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.expression.free_indices
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.expression.argument_spaces
-
     @override
     def _validate(self) -> None:
         _validate_calculus(self)
@@ -231,8 +189,9 @@ class Divergence(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = commuting = ("expression",)
+    operand_fields = ("expression",)
     labels = ()
+    forward_derivative = linear_derivative
     # The trace of the gradient over the last axis of the value shape and the axis of the gradient.
 
     expression: AbstractExpression
@@ -263,16 +222,6 @@ class Divergence(AbstractExpression):
     def scalar_type(self) -> NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.expression.free_indices
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.expression.argument_spaces
-
     @override
     def _validate(self) -> None:
         _validate_calculus(self)
@@ -284,8 +233,9 @@ class Curl(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = commuting = ("expression",)
+    operand_fields = ("expression",)
     labels = ()
+    forward_derivative = linear_derivative
     # The curl of a vector field, contracted with the permutation tensor of rank n.
 
     expression: AbstractExpression
@@ -318,16 +268,6 @@ class Curl(AbstractExpression):
     def scalar_type(self) -> NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.expression.free_indices
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.expression.argument_spaces
-
     @override
     def _validate(self) -> None:
         _validate_calculus(self)
@@ -339,8 +279,9 @@ class Integral(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = commuting = ("expression",)
+    operand_fields = ("expression",)
     labels = ()
+    forward_derivative = linear_derivative
     expression: AbstractExpression
     integration_domain: SpatialDomain
 
@@ -348,12 +289,6 @@ class Integral(AbstractExpression):
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         return self.expression.value_shape
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        # Mesh integration binds its own cell index, never an integrand index.
-        return self.expression.free_indices
 
     @property
     @cached
@@ -372,11 +307,6 @@ class Integral(AbstractExpression):
             return None
 
         return replace_factor(source, region, None)
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.expression.argument_spaces
 
     @override
     def _validate(self) -> None:

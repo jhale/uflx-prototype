@@ -118,12 +118,11 @@ For example, $M(p,b)=(m(p),b)$ has an identity block on the second factor
 in its spatial Jacobian. Varying a parameter of $m$ at fixed $(p,b)$ gives
 $DM(p,b)=(Dm(p),0)$, so only the first factor contributes to the motion.
 
-The `commuting` tuple records a separate mathematical fact. Consider
-`conditional(p, F, F / c)` for a form `F`. Application supplies arguments
-to both copies of `F` and leaves `p` and `c` alone. Differentiation evaluates
-`p` at the supplied point and may require the derivative of `c`. Neither
-operation follows every input in the same way. Nodes opt into the shared
-commuting rule only where it applies.
+In `conditional(p, F, F / c)`, the two branches share one group of
+arguments and division supplies its arguments to the numerator. Applying
+the expression therefore reaches both copies of the form `F` while
+leaving `p` and `c` fixed. Differentiation evaluates `p` at the supplied
+point and may require the derivative of `c`.
 
 ### Comparison with UFL
 

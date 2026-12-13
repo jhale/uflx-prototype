@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, final
 import numpy as np
 from typing_extensions import override
 
+from ..rules.differentiation import linear_derivative
 from ..typing import Argument, NumericalScalarType
 from .arguments import argument_leaves, map_argument
 from .arithmetic import Conjugate
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
 
     from ..typing.nodes import ArgumentSpaces, Construction, FormEntry, Transform
     from .domains import FieldDomain
-    from .indices import AbstractExtent, Index
+    from .indices import AbstractExtent
     from .maps import DomainMap
     from .meshes import CellMap, MappedFunctionSpace, SideMap
 
@@ -83,6 +84,7 @@ class Function(AbstractExpression):
         return self.space.value_shape
 
     @property
+    @override
     @cached
     def argument_spaces(self) -> ArgumentSpaces:
         return self.space.argument_spaces
@@ -97,11 +99,6 @@ class Function(AbstractExpression):
     def domain(self) -> FieldDomain | None:
         return self.space.domain
 
-    @property
-    @cached
-    def free_indices(self) -> tuple[()]:
-        return ()
-
 
 @final
 class Form(BindingExpression[Function]):
@@ -109,9 +106,10 @@ class Form(BindingExpression[Function]):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    operand_fields = commuting = ("expression",)
+    operand_fields = ("expression",)
     binding_fields = ("arguments",)
     labels = ()
+    forward_derivative = linear_derivative
     arguments: tuple[FormEntry, ...]
 
     def bind_arguments(
@@ -140,15 +138,11 @@ class Form(BindingExpression[Function]):
         return self.expression.value_shape
 
     @property
+    @override
     @cached
     def argument_spaces(self) -> ArgumentSpaces:
         # The arguments of the expression come first, then the entries.
         return self.expression.argument_spaces + tuple(map(entry_space, self.arguments))
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.expression.free_indices
 
     @property
     @cached
@@ -232,17 +226,10 @@ class Apply(AbstractExpression):
         return self.form.value_shape
 
     @property
+    @override
     @cached
     def argument_spaces(self) -> tuple[()]:
         return ()
-
-    @property
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        arguments = (m for slot in self.arguments for m in argument_leaves(slot))
-        from .static import free_indices
-
-        return free_indices(self.form, *arguments)
 
     @property
     @cached

@@ -29,8 +29,6 @@ class BasixBasis(AbstractExpression):
     space: BasixSpace
     cell_slot: int
 
-    free_indices = ()
-    argument_spaces = ()
     scalar_type = ScalarType.real
 
     def _validate(self):

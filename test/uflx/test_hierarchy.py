@@ -19,10 +19,11 @@ from uflx._src.nodes import (
     RealPart,
 )
 from uflx._src.nodes.expressions import BindingExpression
-from uflx.calculus import coordinate
-from uflx.forms import conjugate_space, dual_space, function, symmetric
+from uflx.calculus import coordinate, directional_derivative
+from uflx.forms import apply, conjugate_space, dual_space, form, function, symmetric
 from uflx.geometry import euclidean_space
-from uflx.nodes import ScalarType
+from uflx.nodes import ScalarType, linear_derivative
+from uflx.passes import apply_derivatives, expand_applications
 
 from .spaces import space
 
@@ -31,7 +32,6 @@ EXPRESSIONS = (
     "ImaginaryPart SquareRoot Logarithm Tensor Indexed ComponentTensor IndexSum Inverse "
     "Coordinate Gradient DirectionalDerivative Integral PullBack Conormal Function Form Apply "
 ).split()
-STATIC_TYPE = {"value_shape", "free_indices", "argument_spaces", "domain", "scalar_type"}
 OTHERS = [
     "Index",
     "ConjugateSpace",
@@ -75,13 +75,12 @@ def test_a_dual_space_has_the_conjugate_argument_space():
     assert dual_space(dual_space(V)) is V
 
 
-def test_every_expression_class_states_its_static_type():
-    # The abstract class has no defaults, so each concrete class decides its own.
+def test_expressions_declare_shape_domain_and_scalar_type():
+    required = {"value_shape", "domain", "scalar_type"}
+    assert AbstractExpression.__abstractmethods__ == required
     for cls in concrete_classes():
         if issubclass(cls, AbstractExpression):
-            own = set(vars(cls)) | set(cls.argument_names)
-            assert STATIC_TYPE <= own, cls.__name__
-    assert AbstractExpression.__abstractmethods__ >= STATIC_TYPE
+            assert required <= set(vars(cls)) | set(cls.argument_names), cls.__name__
 
 
 def concrete_classes():
@@ -150,20 +149,120 @@ def test_ordinary_expressions_cannot_introduce_binding_metadata(field):
         type("Extension", (AbstractExpression,), declarations)
 
 
-def test_commuting_is_local_and_limited_to_value_fields():
-    intermediate = type("Intermediate", (AbstractExpression,), {"commuting": ("input",)})
-    declarations = {
-        **EXPRESSION_DECLARATIONS,
-        "identifier": "test.Extension",
-        "__annotations__": {"input": AbstractExpression, "label": str},
-        "operand_fields": ("input",),
-        "labels": ("label",),
-    }
-    assert type("Extension", (intermediate,), declarations).commuting == ()
-    with pytest.raises(ValueError, match="commuting"):
-        type("Extension", (intermediate,), {**declarations, "commuting": ("label",)})
-    with pytest.raises(TypeError, match="commuting"):
-        type("Extension", (intermediate,), {**declarations, "commuting": True})
+def test_extension_shares_arguments_and_selects_its_derivative_independently():
+    class PairSum(AbstractExpression):
+        identifier = "test.PairSum"
+        forward_derivative = linear_derivative
+        is_terminal = False
+        is_pointwise = True
+        requires_matching_domains = False
+        operand_fields = ("first", "second")
+        labels = ()
+        first: AbstractExpression
+        second: AbstractExpression
+        domain = None
+        value_shape = ()
+        scalar_type = ScalarType.real
+
+    V = space("V", None, scalar_type=ScalarType.real)
+    u, v = function(V, "u"), function(V, "v")
+    F = form(u, (u,))
+    assert PairSum(F, F).argument_spaces == (V,)
+    assert expand_applications(apply(PairSum(F, F), (v,))) is PairSum(v, v)
+    assert apply_derivatives(directional_derivative(PairSum(u, u), u, v)) is PairSum(v, v)
+    grouped = form(u * v, ((u, v),))
+    pair = PairSum(grouped, grouped)
+    assert expand_applications(apply(pair, ((v, u),))) is PairSum(v * u, v * u)
+    with pytest.raises(ValueError, match="argument spaces"):
+        PairSum(form(u * v, (u, v)), grouped)
+    with pytest.raises(ValueError, match="argument spaces"):
+        PairSum(F, v)
+
+
+def test_application_rejects_an_extension_with_unexplained_slots():
+    V, W = space("V", None, scalar_type="real"), space("W", None, scalar_type="real")
+
+    class ChangeSpace(AbstractExpression):
+        identifier = "test.ChangeSpace"
+        is_terminal = False
+        is_pointwise = False
+        requires_matching_domains = False
+        operand_fields = ("operand",)
+        labels = ()
+        operand: AbstractExpression
+        domain = None
+        value_shape = ()
+        scalar_type = ScalarType.real
+        argument_spaces = (W,)
+
+    u, w = function(V, "u"), function(W, "w")
+    for operand in (u, form(u, (u,)), form(w, (w,))):
+        with pytest.raises(TypeError, match="no application rule for ChangeSpace"):
+            expand_applications(apply(ChangeSpace(operand), (w,)))
+
+
+def test_same_result_signature_can_share_or_split_arguments():
+    V = space("V", None, scalar_type=ScalarType.real)
+    u, v, w = (function(V, name) for name in "uvw")
+    F, G = form(u, (u,)), form(u * v, (u, v))
+    assert (G + G).argument_spaces == (F * F).argument_spaces == (V, V)
+    assert expand_applications(apply(G + G, (v, w))) is v * w + v * w
+    assert expand_applications(apply(F * F, (v, w))) is v * w
+
+
+@pytest.mark.parametrize("groups", [("operand",), ((),), None])
+def test_argument_groups_require_nonempty_tuples(groups):
+    with pytest.raises(TypeError, match="argument_groups"):
+        type(
+            "Extension",
+            (AbstractExpression,),
+            {
+                **EXPRESSION_DECLARATIONS,
+                "identifier": "test.Extension",
+                "argument_groups": groups,
+            },
+        )
+
+
+def test_argument_groups_control_order_even_when_all_spaces_and_operands_coincide():
+    class Pair(AbstractExpression):
+        identifier = "test.Pair"
+        is_terminal = False
+        is_pointwise = True
+        requires_matching_domains = False
+        operand_fields = ("first", "second", "third")
+        argument_groups = (("second",), ("first", "third"))
+        labels = ()
+        first: AbstractExpression
+        second: AbstractExpression
+        third: AbstractExpression
+        domain = None
+        value_shape = ()
+        scalar_type = ScalarType.real
+
+    V = space("V", None, scalar_type=ScalarType.real)
+    u, v, w = (function(V, name) for name in "uvw")
+    F = form(u, (u,))
+    expr = Pair(F, F, F)
+    assert expr.argument_spaces == (V, V)
+    assert expand_applications(apply(expr, (v, w))) is Pair(w, v, w)
+
+
+@pytest.mark.parametrize("groups", [(("operand",), ("operand",)), (("label",),), (("missing",),)])
+def test_argument_groups_only_bind_distinct_value_fields(groups):
+    with pytest.raises(ValueError, match="argument_groups"):
+        type(
+            "Extension",
+            (AbstractExpression,),
+            {
+                **EXPRESSION_DECLARATIONS,
+                "identifier": "test.Extension",
+                "__annotations__": {"operand": AbstractExpression, "label": str},
+                "operand_fields": ("operand",),
+                "labels": ("label",),
+                "argument_groups": groups,
+            },
+        )
 
 
 def test_every_concrete_class_is_final():

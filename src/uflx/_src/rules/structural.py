@@ -7,44 +7,24 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from contextvars import ContextVar
-from typing import TypeAlias, TypeVar
+from typing import TypeAlias, cast
 
 from ..algorithms.occurrence import occurs
 from ..algorithms.substitution import freshen
-from ..algorithms.traversal import map_values, resolve_requests, walk
+from ..algorithms.traversal import map_construction, rebuild, resolve_requests, walk
 from ..forms import apply
 from ..nodes import AbstractExpression, Apply, Base, Form, Gradient, Mesh, PullBack
 from ..nodes.arguments import argument_leaves
-from ..nodes.structure import dependencies
+from ..nodes.base import construction_field
+from ..nodes.structure import argument_bindings, dependencies
 from ..typing import Argument
-from ..typing.nodes import Construction, SupportsApplication
+from ..typing.nodes import SupportsApplication
 
-_Expression = TypeVar("_Expression", bound=AbstractExpression)
 _Arguments: TypeAlias = tuple[Argument[AbstractExpression], ...]
 _Check: TypeAlias = Callable[[AbstractExpression, _Arguments], None]
 _checking: ContextVar[_Check | None] = ContextVar("indexed_application_check", default=None)
-
-
-def commute(
-    f: _Expression,
-    transform: Callable[[AbstractExpression], AbstractExpression],
-    avoid: Sequence[Construction],
-    independent: Callable[[AbstractExpression], bool],
-    at: Callable[[AbstractExpression], AbstractExpression] = lambda e: e,
-) -> _Expression:
-    """Move an operation through the node's declared operands, keeping other values fixed."""
-    from ..nodes.structure import nodes_in
-
-    unchanged = tuple(name for name in f.value_fields if name not in f.commuting)
-    if any(
-        isinstance(value, AbstractExpression) and not independent(value)
-        for value in nodes_in(f, unchanged)
-    ):
-        raise TypeError(f"cannot commute through dependent operands of {type(f).__name__}")
-    fresh = freshen(f, avoid)
-    return map_values(map_values(fresh, at, unchanged), transform, f.commuting)
 
 
 def application_retained(f: AbstractExpression) -> bool:
@@ -65,19 +45,25 @@ def expand_application(node: AbstractExpression) -> AbstractExpression:
     return _expand(node.form, node.arguments)
 
 
-def _expand(f: AbstractExpression, arguments: _Arguments) -> AbstractExpression:
-    match f:
-        case SupportsApplication():
-            return f.expand_application(arguments)
-        case _ if f.commuting != ():
-            return commute(
-                f,
-                lambda operand: apply(operand, arguments),
-                arguments,
-                lambda operand: operand.argument_spaces == (),
-            )
-        case _:
-            raise TypeError(f"no application rule for {type(f).__name__}")
+def _expand(f: AbstractExpression, args: _Arguments) -> AbstractExpression:
+    if isinstance(f, SupportsApplication):
+        return f.expand_application(args)
+
+    bindings = argument_bindings(f)
+    if bindings.spaces != f.argument_spaces:
+        raise TypeError(f"no application rule for {type(f).__name__}")
+
+    # Instantiate all formal parameters simultaneously, after avoiding capture.
+    body = freshen(f, args)
+
+    def supply(operand: Base, values: _Arguments) -> Base:
+        return apply(operand, values) if isinstance(operand, AbstractExpression) else operand
+
+    changes = {
+        field: map_construction(construction_field(body, field), lambda v: supply(v, args[slots]))
+        for field, slots in bindings.fields
+    }
+    return cast(AbstractExpression, rebuild(body, **changes))
 
 
 def validate_indexed_application(f: AbstractExpression, args: _Arguments) -> None:
@@ -103,7 +89,7 @@ def validate_indexed_application(f: AbstractExpression, args: _Arguments) -> Non
 def _check_application(request: _Check, f: AbstractExpression, args: _Arguments) -> None:
     if isinstance(f, Gradient | PullBack):
         return request(f.expression, args)
-    if application_retained(f) or (not isinstance(f, SupportsApplication) and f.commuting == ()):
+    if application_retained(f):
         return
     token = _checking.set(request)
     try:

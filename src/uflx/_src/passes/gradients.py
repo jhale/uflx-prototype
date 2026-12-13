@@ -10,12 +10,23 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from ..algorithms.rewriting import complete_indices, rewrite
-from ..algorithms.traversal import resolve_requests
-from ..nodes import Apply, Coordinate, DomainMap, Gradient, Integral, PullBack, Zero
+from ..algorithms.traversal import map_values, resolve_requests
+from ..nodes import (
+    Apply,
+    Coordinate,
+    DirectionalDerivative,
+    DomainMap,
+    Form,
+    Gradient,
+    Integral,
+    PullBack,
+    Zero,
+)
+from ..nodes.arguments import argument_leaves
 from ..nodes.domains import SpatialDomain, coordinate_dimension, dimension
 from ..nodes.static import free_indices
 from ..rules.coordinates import chain_partial, coordinate_partial, piola_law
-from ..rules.differentiation import commute_derivative, derivative_of_node
+from ..rules.differentiation import derivative_of_node
 from ..rules.gradients import (
     gradient_component,
     gradient_from_partials,
@@ -58,9 +69,18 @@ def _spatial_partial(
             result = chain_partial(f, g, phi, P, j, partial)
         case _ if gradient_remains(f, P):
             return component
+        case DirectionalDerivative() if any(
+            x.domain is not None for x in argument_leaves((f.point, f.direction))
+        ):
+            raise TypeError("cannot commute through dependent operands of DirectionalDerivative")
+        case Form() | DirectionalDerivative():
+            result = map_values(f, lambda b: partial(b, P, j), ("expression",))
+        case _ if f.is_pointwise:
+            result = derivative_of_node(
+                f, lambda b: partial(b, P, j), lambda b: b.domain is not None
+            )
         case _:
-            rule = derivative_of_node if f.is_pointwise else commute_derivative
-            result = rule(f, lambda b: partial(b, P, j), lambda b: b.domain is not None, ())
+            raise TypeError(f"no derivative rule for {type(f).__name__}")
 
     return complete_indices(component, result)
 

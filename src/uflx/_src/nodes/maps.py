@@ -29,7 +29,7 @@ from .topology import AbstractTopology
 
 if TYPE_CHECKING:
     from ..typing import Argument
-    from ..typing.nodes import ArgumentSpaces, Transform
+    from ..typing.nodes import Transform
     from .domains import AbstractCoordinateDomain, FieldDomain, SpatialDomain
     from .indices import AbstractExtent, Index
     from .meshes import CellMap, SideMap
@@ -74,7 +74,7 @@ class PullBack(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = commuting = ("expression",)
+    value_fields = ("expression",)
     operand_fields = ("expression", "map")
     labels = ()
     expression: AbstractExpression
@@ -107,6 +107,7 @@ class PullBack(AbstractExpression):
         return self.expression.value_shape
 
     @property
+    @override
     @cached
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
         return tuple((dict(self.expression.free_indices) | dict(self.map.free_indices)).items())
@@ -129,11 +130,6 @@ class PullBack(AbstractExpression):
                 raise ValueError("a factorwise map requires a coordinate parameter domain")
             return replace_factor(target, self.map.target, self.map.source)
         return self.map.source
-
-    @property
-    @cached
-    def argument_spaces(self) -> ArgumentSpaces:
-        return self.expression.argument_spaces
 
     @override
     def _validate(self) -> None:

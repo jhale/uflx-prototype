@@ -37,7 +37,6 @@ from uflx.nodes import (
     DirectionalDerivative,
     Form,
     Function,
-    Index,
     Indexed,
     IndexSum,
     Integral,
@@ -228,12 +227,9 @@ class ExternalOperator(AbstractExpression):
         return self.output_type.domain
 
     @property
+    @override
     def argument_spaces(self) -> tuple[()]:
         return ()
-
-    @property
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return free_indices(*self.operands)
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> ExternalOperator:
         points = tuple(map(at, self.operands))

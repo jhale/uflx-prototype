@@ -7,12 +7,24 @@ import pytest
 
 from uflx.algorithms import simplify
 from uflx.arithmetic import conditional, less_than, num
-from uflx.calculus import integral
+from uflx.calculus import directional_derivative, integral
+from uflx.forms import apply, form, function
 from uflx.nodes import EuclideanSpace
+from uflx.passes import apply_derivatives, expand_applications
 from uflx.tensors import index, index_sum
 from uflx_extensions.precision import Convert, convert_format
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 from uflx_jax_compiler.interpreter import trace
+
+
+def test_conversion_shares_form_arguments_without_assuming_a_derivative():
+    V = EuclideanSpace((), "real")
+    u, v = function(V, "u"), function(V, "v")
+    cast_form = convert_format(form(u, (u,)), np.float32)
+    result = expand_applications(apply(cast_form, (v,)))
+    assert result is convert_format(v, np.float32)
+    with pytest.raises(TypeError, match="no derivative rule for Convert"):
+        apply_derivatives(directional_derivative(result, v, u))
 
 
 def test_product_and_accumulation_round_independently():

@@ -80,14 +80,6 @@ class RuntimeArray(AbstractExpression):
     def domain(self) -> None:
         return None
 
-    @property
-    def free_indices(self) -> tuple[()]:
-        return ()
-
-    @property
-    def argument_spaces(self) -> tuple[()]:
-        return ()
-
     @override
     def _validate(self) -> None:
         if _dtype(np.dtype(self.dtype_name)).name != self.dtype_name:

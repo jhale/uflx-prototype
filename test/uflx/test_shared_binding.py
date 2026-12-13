@@ -12,8 +12,10 @@ from uflx._src.algorithms.binding import binding_signature
 from uflx._src.algorithms.occurrence import occurs
 from uflx._src.algorithms.substitution import rename_bound, substitute
 from uflx.arithmetic import num
-from uflx.calculus import directional_derivative
-from uflx.forms import form, function, rebind
+from uflx.calculus import directional_derivative, gradient
+from uflx.forms import apply, form, function, rebind
+from uflx.geometry import euclidean_space
+from uflx.passes import apply_derivatives, apply_gradients, expand_applications
 from uflx.tensors import component_tensor, index, index_sum, tensor
 
 from .spaces import space
@@ -146,3 +148,28 @@ def test_alpha_comparison_handles_a_shared_dag():
     for _ in range(24):
         left, right = left + left, right + right
     assert alpha_equivalent(form(left, (u,)), form(right, (v,)))
+
+
+@pytest.mark.parametrize("bind", [component_tensor, index_sum])
+def test_linear_rules_preserve_a_free_index_in_the_argument_or_direction(bind):
+    f = bind(form(vector[i] * u, (u,)), (i,))
+    applied = expand_applications(apply(f, (vector[i],)))
+    assert alpha_equivalent(applied, bind(vector[j] * vector[i], (j,)))
+
+    def vary(bound):
+        expr = bind(vector[bound] * u, (bound,))
+        return apply_derivatives(directional_derivative(expr, u, vector[i]))
+
+    assert alpha_equivalent(vary(i), vary(j))
+    assert applied.free_indices == vary(i).free_indices == ((i, 2),)
+
+
+def test_spatial_partial_under_a_derivative_requires_fixed_point_and_direction():
+    P = euclidean_space((1,))
+    f = function(space("field", P, scalar_type="real"), "f")
+    fixed = directional_derivative(f * f, f, v, w)
+    assert apply_gradients(gradient(fixed, P)).value_shape == (1,)
+    for point, direction in ((f, w), (v, f)):
+        moving = directional_derivative(f * f, f, point, direction)
+        with pytest.raises(TypeError, match="DirectionalDerivative"):
+            apply_gradients(gradient(moving, P))
