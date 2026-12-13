@@ -52,11 +52,13 @@ class AbstractExpression(Base, ABC):
                     raise TypeError(f"{cls.__name__} must declare {name} as True or False")
 
     def __post_init__(self) -> None:
-        from .structure import common_operand_domain, operand_indices
+        from .structure import common_operand_domain, operand_indices, validate_blocks
 
         super().__post_init__()
         if self.is_terminal and self.value_fields != ():
             raise ValueError("a terminal has no value operands")
+        # A custom form signature can bypass argument_blocks entirely.
+        validate_blocks("linear_blocks", self.linear_blocks, self.value_fields)
         _ = self.dtype
         _ = operand_indices(self)
         spaces = self.argument_spaces
@@ -75,6 +77,11 @@ class AbstractExpression(Base, ABC):
         from .structure import operand_indices
 
         return operand_indices(self)
+
+    @property
+    def linear_blocks(self) -> tuple[tuple[str, ...], ...]:
+        """Groups of value fields in which the operation is jointly real-linear."""
+        return ()
 
     def arguments_from(self, *fields: str) -> tuple[ArgumentBlock, ...]:
         """Share one argument list across the selected value fields."""
@@ -95,7 +102,11 @@ class AbstractExpression(Base, ABC):
 
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
         """Concatenate independent bindings in the order of application."""
-        return self.arguments_from(*self.value_fields)
+        groups = self.linear_blocks
+        if groups == ():
+            # Sharing a signature by default makes no claim about differentiability.
+            return self.arguments_from(*self.value_fields)
+        return tuple(block for fields in groups for block in self.arguments_from(*fields))
 
     @property
     @cached

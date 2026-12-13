@@ -22,7 +22,7 @@ from uflx._src.nodes.expressions import BindingExpression
 from uflx.calculus import coordinate, directional_derivative
 from uflx.forms import apply, conjugate_space, dual_space, form, function, symmetric
 from uflx.geometry import euclidean_space
-from uflx.nodes import ScalarType, linear_derivative, multilinear_derivative
+from uflx.nodes import ScalarType
 from uflx.passes import apply_derivatives, expand_applications
 from uflx.typing import ArgumentBlock
 
@@ -150,14 +150,14 @@ def test_ordinary_expressions_cannot_introduce_binding_metadata(field):
         type("Extension", (AbstractExpression,), declarations)
 
 
-def test_extension_shares_arguments_and_selects_its_derivative_independently():
+def test_joint_linearity_shares_arguments_and_varies_both_operands():
     class PairSum(AbstractExpression):
         identifier = "test.PairSum"
-        forward_derivative = linear_derivative
         is_terminal = False
         is_pointwise = True
         requires_matching_domains = False
         operand_fields = ("first", "second")
+        linear_blocks = (operand_fields,)
         labels = ()
         first: AbstractExpression
         second: AbstractExpression
@@ -178,6 +178,55 @@ def test_extension_shares_arguments_and_selects_its_derivative_independently():
         PairSum(form(u * v, (u, v)), grouped)
     with pytest.raises(ValueError, match="argument spaces"):
         PairSum(F, v)
+
+
+def test_sharing_arguments_alone_does_not_supply_a_derivative():
+    class Read(AbstractExpression):
+        identifier = "test.Read"
+        is_terminal = False
+        is_pointwise = True
+        requires_matching_domains = False
+        operand_fields = ("operand",)
+        labels = ()
+        operand: AbstractExpression
+        domain = None
+        value_shape = ()
+        scalar_type = ScalarType.real
+
+    V = space("V", None, scalar_type="real")
+    u, v = function(V, "u"), function(V, "v")
+    assert expand_applications(apply(Read(form(u, (u,))), (v,))) is Read(v)
+    with pytest.raises(TypeError, match="no derivative rule for Read"):
+        apply_derivatives(directional_derivative(Read(u), u, v))
+
+
+@pytest.mark.parametrize(
+    ("blocks", "error"),
+    [
+        (((),), TypeError),
+        (("operand",), TypeError),
+        ((("operand",), ("operand",)), ValueError),
+        ((("label",),), ValueError),
+    ],
+)
+def test_linear_blocks_are_checked_even_with_a_custom_signature(blocks, error):
+    class Invalid(AbstractExpression):
+        identifier = "test.Invalid"
+        is_terminal = False
+        is_pointwise = True
+        requires_matching_domains = False
+        operand_fields = ("operand",)
+        labels = ("label",)
+        linear_blocks = blocks
+        operand: AbstractExpression
+        label: str
+        argument_spaces = ()
+        domain = None
+        value_shape = ()
+        scalar_type = ScalarType.real
+
+    with pytest.raises(error, match="linear_blocks"):
+        Invalid(nodes.Integer(1), "x")
 
 
 def test_application_rejects_an_extension_with_unexplained_slots():
@@ -214,7 +263,6 @@ def test_same_result_signature_can_share_or_split_arguments():
 def test_binding_composition_orders_occurrences_even_when_all_operands_coincide():
     class Pair(AbstractExpression):
         identifier = "test.Pair"
-        forward_derivative = multilinear_derivative
         is_terminal = False
         is_pointwise = True
         requires_matching_domains = False
@@ -228,10 +276,11 @@ def test_binding_composition_orders_occurrences_even_when_all_operands_coincide(
         value_shape = ()
         scalar_type = ScalarType.real
 
-        def argument_blocks(self):
+        @property
+        def linear_blocks(self):
             if self.mode == "diagonal":
-                return super().argument_blocks()
-            return self.arguments_from("second") + self.arguments_from("first", "third")
+                return (self.value_fields,)
+            return (("second",), ("first", "third"))
 
     V = space("V", None, scalar_type=ScalarType.real)
     u, v, w = (function(V, name) for name in "uvw")

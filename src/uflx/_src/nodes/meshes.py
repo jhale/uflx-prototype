@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, ClassVar, Literal, cast, final
 
 from typing_extensions import Protocol, override, runtime_checkable
 
-from ..rules.differentiation import linear_derivative
 from ..typing import NumericalScalarType, Variance
 from .base import Base
 from .caching import cached
@@ -267,7 +266,7 @@ class ReferenceValue(AbstractExpression):
     requires_matching_domains = False
     operand_fields = ("expression",)
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
     expression: AbstractExpression
     space: MappedFunctionSpace
 
@@ -315,7 +314,7 @@ class PushForward(AbstractExpression):
     requires_matching_domains = False
     operand_fields = ("expression",)
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
     # The reference components are transported by one law on each mesh cell.
     expression: AbstractExpression
     mesh: Mesh

@@ -10,13 +10,12 @@ from typing import TYPE_CHECKING, Literal, final
 
 from typing_extensions import override
 
-from ..rules.differentiation import linear_derivative, multilinear_derivative
 from ..typing import Argument, NumericalScalarType
 from .caching import cached
 from .expressions import AbstractExpression
 from .literals import Complex, Float, Integer, Zero
 from .scalar_types import ScalarType, common_scalar_type, numerical_type
-from .structure import ArgumentBlock, common_operand_domain
+from .structure import common_operand_domain
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -35,7 +34,7 @@ class Sum(AbstractExpression):
     requires_matching_domains = True
     operand_fields = ("first", "second")
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
     first: AbstractExpression
     second: AbstractExpression
 
@@ -67,13 +66,9 @@ class Product(AbstractExpression):
     requires_matching_domains = True
     operand_fields = ("first", "second")
     labels = ()
-    forward_derivative = multilinear_derivative
+    linear_blocks = (("first",), ("second",))
     first: AbstractExpression
     second: AbstractExpression
-
-    @override
-    def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
-        return self.arguments_from("first") + self.arguments_from("second")
 
     @property
     @cached
@@ -104,12 +99,9 @@ class Division(AbstractExpression):
     requires_matching_domains = True
     operand_fields = ("numerator", "denominator")
     labels = ()
+    linear_blocks = (("numerator",),)
     numerator: AbstractExpression
     denominator: AbstractExpression
-
-    @override
-    def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
-        return self.arguments_from("numerator")
 
     def forward_derivative_with_dependencies(
         self,
@@ -233,7 +225,7 @@ class Conjugate(AbstractExpression):
     requires_matching_domains = False
     operand_fields = ("operand",)
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
     operand: AbstractExpression
 
     def expand_application(self, arguments: tuple[Argument[AbstractExpression], ...]) -> Conjugate:
@@ -288,7 +280,7 @@ class RealPart(AbstractExpression):
     requires_matching_domains = False
     operand_fields = ("operand",)
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
     operand: AbstractExpression
 
     @property
@@ -319,7 +311,7 @@ class ImaginaryPart(AbstractExpression):
     requires_matching_domains = False
     operand_fields = ("operand",)
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
     operand: AbstractExpression
 
     @property

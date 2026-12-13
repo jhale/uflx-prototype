@@ -150,6 +150,26 @@ def test_application_supplies_only_the_branches_and_numerator():
     assert expand_applications(apply(g, (q,))) is conditional(predicate, value, value / Integer(2))
 
 
+def test_repeated_functional_on_velocity_pressure_pairs():
+    velocity = space("velocity", None, (2,), "real")
+    pressure = space("pressure", None, scalar_type="real")
+    X = (velocity, pressure)
+    F, G, H = (function(dual_space(X), name) for name in "FGH")
+    left = (function(velocity, "v"), function(pressure, "p"))
+    right = (function(velocity, "w"), function(pressure, "r"))
+
+    def vary(e):
+        return directional_derivative(e, F, G, H)
+
+    assert (F + F).argument_spaces == (X,)
+    assert (F * F).argument_spaces == (X, X)
+    dl, dr = apply(H, (left,)), apply(H, (right,))
+    assert apply_derivatives(apply(vary(F + F), (left,))) is dl + dl
+    expected = dl * apply(G, (right,)) + apply(G, (left,)) * dr
+    assert apply_derivatives(apply(vary(F * F), (left, right))) is expected
+    assert apply_derivatives(vary(apply(F * F, (left, right)))) is expected
+
+
 def test_vary_coefficient_and_functional_before_or_after_supplying_a_fixed_test_function():
     S = space("scalar", None, scalar_type="real")
     x, y, d, v = (function(S, name) for name in "xydv")

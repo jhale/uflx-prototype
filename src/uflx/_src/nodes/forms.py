@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, TypeVar, final
 import numpy as np
 from typing_extensions import override
 
-from ..rules.differentiation import linear_derivative
 from ..typing import Argument, NumericalScalarType
 from .arguments import argument_leaves, map_argument
 from .arithmetic import Conjugate
@@ -113,7 +112,7 @@ class Form(BindingExpression[Function]):
     operand_fields = ("expression",)
     binding_fields = ("arguments",)
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
     arguments: tuple[FormEntry, ...]
 
     def split_arguments(self, values: tuple[_T, ...]) -> tuple[tuple[_T, ...], dict[FormEntry, _T]]:

@@ -15,37 +15,6 @@ if TYPE_CHECKING:
     from ..typing.nodes import Transform
 
 
-def linear_derivative(
-    self: AbstractExpression, at: Transform, derivative: Transform
-) -> AbstractExpression:
-    """Differentiate an operation jointly real-linear in its value operands."""
-    from ..algorithms.traversal import map_values
-
-    return map_values(self, derivative)
-
-
-def multilinear_derivative(
-    self: AbstractExpression, at: Transform, derivative: Transform
-) -> AbstractExpression:
-    """Vary one jointly linear block at a time, evaluating other fields at the point."""
-    from ..algorithms.traversal import map_value_fields
-    from ..arithmetic import total
-    from ..nodes.structure import argument_bindings
-
-    # Bound declarations introduce slots, but only value operands vary.
-    terms = []
-    for block in argument_bindings(self):
-        if not any(name in self.value_fields for name in block.fields):
-            continue
-        transforms = {
-            name: derivative if name in block.fields else at for name in self.value_fields
-        }
-        terms.append(map_value_fields(self, transforms))
-    if len(terms) == 0:
-        raise TypeError("multilinear differentiation requires a block of value operands")
-    return total(terms)
-
-
 def derivative_of_node(
     f: AbstractExpression,
     derivative: Transform,
@@ -53,6 +22,8 @@ def derivative_of_node(
     at: Transform = lambda e: e,
 ) -> AbstractExpression:
     """Apply the forward rule selected by the node."""
+    from ..algorithms.traversal import map_value_fields
+    from ..arithmetic import total
     from ..typing.nodes import SupportsForwardDerivative, SupportsForwardDerivativeWithDependencies
 
     match f:
@@ -60,5 +31,11 @@ def derivative_of_node(
             return f.forward_derivative(at, derivative)
         case SupportsForwardDerivativeWithDependencies():
             return f.forward_derivative_with_dependencies(at, derivative, depends_on_variable)
+        case _ if (blocks := f.linear_blocks) != ():
+            # Vary one block at a time, keeping all other operands at the point.
+            return total(
+                map_value_fields(f, {k: derivative if k in block else at for k in f.value_fields})
+                for block in blocks
+            )
         case _:
             raise TypeError(f"no derivative rule for {type(f).__name__}")

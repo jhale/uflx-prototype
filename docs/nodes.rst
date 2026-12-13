@@ -45,39 +45,78 @@ By default, ``AbstractExpression`` collects the free indices of its value
 operands in order of first occurrence and checks that their extents agree.
 Index binders override ``free_indices`` to remove the indices they bind.
 
-Argument bindings
------------------
+Multilinearity and form arguments
+---------------------------------
 
-A form can take arguments even when it has no single list of bound names.
-If ``F`` has one slot, ``F + F`` supplies a single argument to both occurrences
-of ``F``. In ``F * F`` the occurrences take independent arguments. Both
+Suppose ``F`` takes a single argument. In ``F + F`` the two occurrences
+share that argument. In ``F * F`` they take independent arguments. Both
 expressions can share the same node for ``F``.
 
-By default, ``argument_blocks()`` shares one argument list across all
-value fields. The operands must accept the same argument spaces, including
-tuple grouping. To share arguments across selected fields, pass their
-names to ``arguments_from`` together. For example, ``Conditional`` supplies
-the same arguments to both branches and leaves its predicate fixed.
+The distinction follows from the linearity of the operations. A block
+lists value fields in which an operation is jointly real-linear when
+the other fields are fixed. Addition has a single block.
+
+.. code-block:: python
+
+   # Sum
+   operand_fields = ("first", "second")
+   linear_blocks = (operand_fields,)
+
+Multiplication is linear in each operand separately.
+
+.. code-block:: python
+
+   # Product
+   operand_fields = ("first", "second")
+   linear_blocks = (("first",), ("second",))
+
+Each block contributes one copy of its operands' argument spaces. Within
+a block these spaces must agree, including tuple grouping. Application
+supplies successive arguments to the blocks in order. For example, if
+``F`` takes a velocity-pressure pair, ``F + F`` takes one pair and
+``F * F`` takes two pairs.
+
+The derivative varies one block at a time and adds the results. At
+:math:`(a,b)` in direction :math:`(h,k)`, the one block of ``Sum`` gives
+:math:`h+k`. The two blocks of ``Product`` give :math:`hb+ak`. A coefficient
+with no form arguments still varies. For example, in :math:`xF` the
+coefficient :math:`x` contributes no argument slots but contributes
+:math:`(Dx)F` to the derivative.
+
+An extension may compute ``linear_blocks`` as a property of its construction
+data. Each block must be nonempty and each value field can appear at most
+once. Fields outside the blocks receive no arguments. The derivative
+evaluates them at the point without taking their tangents. For example,
+``Conditional`` selects between the two varied branches using the predicate
+evaluated at the point.
+
+.. code-block:: python
+
+   # Conditional
+   operand_fields = ("predicate", "true_value", "false_value")
+   linear_blocks = (("true_value", "false_value"),)
+
+If other fields also contribute to the derivative, supply an explicit
+forward rule. It takes precedence over the block rule. For example,
+``Division`` is linear in its numerator for fixed denominator, yet the
+quotient rule must also account for a varying denominator.
+
+Binding and application rules
+-----------------------------
+
+With no declared linear blocks, the default ``argument_blocks()`` shares
+one argument list across all value fields and supplies no derivative rule.
+An extension can override ``argument_blocks()`` to specify application
+independently. For instance, ``DirectionalDerivative`` supplies only its
+body with arguments, keeping the point and direction fixed.
 
 .. code-block:: python
 
    def argument_blocks(self):
-       return self.arguments_from("true_value", "false_value")
+       return self.arguments_from("expression")
 
-To give fields independent arguments, concatenate the tuples of blocks.
-In ``Product``, the first operand takes the leading slots and the second
-takes the remaining slots.
-
-.. code-block:: python
-
-   def argument_blocks(self):
-       return self.arguments_from("first") + self.arguments_from("second")
-
-An extension can choose the blocks using the node's construction data.
-The interpreter checks field selections when constructing the expression.
 Structural application freshens bound names and supplies all selected fields
-in one rebuild. Omitted fields stay fixed, including the point and direction
-of a derivative.
+in one rebuild.
 
 An explicit ``Form`` extends the same bindings with a block for its named
 arguments. In ``form(F * G, (w,))``, where ``F`` and ``G`` each take one
@@ -94,41 +133,6 @@ Conjugation also defines its own ``expand_application`` to transform
 the supplied values. Structural application requires a signature derived
 from the blocks. An extension that overrides ``argument_spaces`` must
 provide its own rule to expand applications.
-
-Differentiating by argument block
----------------------------------
-
-For an operation jointly real-linear in all its value operands, use
-``linear_derivative`` from ``uflx.nodes`` as in ``Sum``.
-
-.. code-block:: python
-
-   operand_fields = ("first", "second")
-   forward_derivative = linear_derivative
-
-This rebuilds the node with all value operands differentiated together.
-If the operation is jointly real-linear within each block when the other
-blocks are fixed, it can reuse the argument blocks for differentiation.
-For example, ``Product`` uses the following rule.
-
-.. code-block:: python
-
-   forward_derivative = multilinear_derivative
-
-   def argument_blocks(self):
-       return self.arguments_from("first") + self.arguments_from("second")
-
-The rule varies one block at a time and adds the results. At the point
-:math:`(a,b)` in direction :math:`(h,k)`, the two blocks give
-:math:`hb + ak`. This works even if both operands are the same expression,
-or if one of them takes no form arguments. Named declarations introduce
-argument positions but contribute no variation.
-
-Fields outside the blocks are evaluated at the point. Use this rule only
-when those fields contribute no derivative term. In ``Conditional`` both
-branches vary together and the predicate selects the branch at the point.
-In ``Division`` the denominator takes no form arguments but its variation
-contributes to the quotient rule, so the node supplies its own derivative.
 
 Core nodes
 ----------

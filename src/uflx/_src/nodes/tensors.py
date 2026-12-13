@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, final
 
 from typing_extensions import override
 
-from ..rules.differentiation import linear_derivative
 from ..typing import ExpressionScalarType, NumericalScalarType
 from .caching import cached
 from .expressions import AbstractExpression, BindingExpression
@@ -34,7 +33,7 @@ class BroadcastTo(AbstractExpression):
     requires_matching_domains = False
     operand_fields = ("value",)
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
 
     value: AbstractExpression
     _value_shape: tuple[int | AbstractExtent, ...]
@@ -79,7 +78,7 @@ class Tensor(AbstractExpression):
     requires_matching_domains = True
     operand_fields = ("entries",)
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
     entries: tuple[AbstractExpression, ...]
 
     @property
@@ -115,7 +114,7 @@ class Indexed(AbstractExpression):
     value_fields = ("expression",)
     operand_fields = ("expression", "indices")
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (value_fields,)
     expression: AbstractExpression
     indices: tuple[IndexEntry, ...]
 
@@ -161,7 +160,7 @@ class ComponentTensor(BindingExpression[Index]):
     operand_fields = ("expression",)
     binding_fields = ("indices",)
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
     indices: tuple[Index, ...]
 
     @property
@@ -202,7 +201,7 @@ class IndexSum(BindingExpression[Index]):
     operand_fields = ("expression",)
     binding_fields = ("indices",)
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
     indices: tuple[Index, ...]
 
     @property

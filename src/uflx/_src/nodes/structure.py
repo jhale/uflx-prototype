@@ -85,17 +85,29 @@ class ArgumentBlock(NamedTuple):
     spaces: ArgumentSpaces
 
 
+def validate_blocks(
+    name: str, blocks: tuple[tuple[str, ...], ...], allowed: tuple[str, ...]
+) -> None:
+    """Each field can belong to at most one block."""
+    if blocks == () or (allowed != () and blocks == (allowed,)):
+        return  # The node already validates the full list of fields.
+    if not isinstance(blocks, tuple) or any(
+        not isinstance(block, tuple) or block == () for block in blocks
+    ):
+        raise TypeError(f"{name} must be a tuple of nonempty field tuples")
+    fields = tuple(field for block in blocks for field in block)
+    if len(set(fields)) != len(fields) or not set(fields) <= set(allowed):
+        raise ValueError(f"{name} requires distinct fields from {allowed}")
+
+
 @cached
 def argument_bindings(e: AbstractExpression) -> tuple[ArgumentBlock, ...]:
     """Independent blocks consume successive arguments in composition order."""
     blocks = e.argument_blocks()
-    fields = tuple(field for block in blocks for field in block.fields)
-    if len(set(fields)) != len(fields):
-        raise ValueError("argument blocks require distinct fields")
-    if not set(fields) <= set(e.value_fields + e.binding_fields):
-        raise ValueError("argument blocks require value or binding fields")
-    # Even a block with no form slots can vary under differentiation.
-    return blocks
+    validate_blocks(
+        "argument_blocks", tuple(b.fields for b in blocks), e.value_fields + e.binding_fields
+    )
+    return tuple(block for block in blocks if block.spaces != ())
 
 
 def bind(e: AbstractExpression, values: tuple[_T, ...]) -> dict[str, tuple[_T, ...]]:
@@ -103,8 +115,6 @@ def bind(e: AbstractExpression, values: tuple[_T, ...]) -> dict[str, tuple[_T, .
     result = {}
     start = 0
     for fields, spaces in argument_bindings(e):
-        if spaces == ():
-            continue
         end = start + len(spaces)
         for field in fields:
             result[field] = values[start:end]

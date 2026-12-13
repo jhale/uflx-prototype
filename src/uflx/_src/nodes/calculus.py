@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Literal, final
 
 from typing_extensions import override
 
-from ..rules.differentiation import linear_derivative
 from ..typing import Argument, NumericalScalarType
 from .arguments import argument_leaves, argument_pairs, map_argument
 from .caching import cached
@@ -143,7 +142,7 @@ class Gradient(AbstractExpression):
     requires_matching_domains = False
     operand_fields = ("expression",)
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
 
     expression: AbstractExpression
     _domain: SpatialDomain
@@ -195,7 +194,7 @@ class Divergence(AbstractExpression):
     requires_matching_domains = False
     operand_fields = ("expression",)
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
     # The trace of the gradient over the last axis of the value shape and the axis of the gradient.
 
     expression: AbstractExpression
@@ -239,7 +238,7 @@ class Curl(AbstractExpression):
     requires_matching_domains = False
     operand_fields = ("expression",)
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
     # The curl of a vector field, contracted with the permutation tensor of rank n.
 
     expression: AbstractExpression
@@ -285,7 +284,7 @@ class Integral(AbstractExpression):
     requires_matching_domains = False
     operand_fields = ("expression",)
     labels = ()
-    forward_derivative = linear_derivative
+    linear_blocks = (operand_fields,)
     expression: AbstractExpression
     integration_domain: SpatialDomain
 
