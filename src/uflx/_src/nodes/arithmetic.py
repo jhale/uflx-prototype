@@ -96,15 +96,15 @@ class Division(AbstractExpression):
     denominator: AbstractExpression = value()
     linear_in = ((numerator,),)
 
-    def forward_derivative_with_dependencies(
+    def forward_derivative(
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
         derivative: Callable[[AbstractExpression], AbstractExpression],
-        depends_on_variable: Callable[[AbstractExpression], bool],
+        depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         c = at(self.denominator)
         db = derivative(self.numerator)
-        if not depends_on_variable(self.denominator):
+        if not depends(self.denominator):
             return db / c
         quotient = at(self.numerator) / c
         return (db - quotient * derivative(self.denominator)) / c
@@ -140,11 +140,11 @@ class Power(AbstractExpression):
     base: AbstractExpression = value()
     exponent: AbstractExpression = value()
 
-    def forward_derivative_with_dependencies(
+    def forward_derivative(
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
         derivative: Callable[[AbstractExpression], AbstractExpression],
-        depends_on_variable: Callable[[AbstractExpression], bool],
+        depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         from ..algorithms.rewriting import zero_like
 
@@ -164,7 +164,7 @@ class Power(AbstractExpression):
 
         base, exponent = at(self.base), at(self.exponent)
         db = derivative(self.base)
-        if not depends_on_variable(self.exponent):
+        if not depends(self.exponent):
             # Keep literal exponents literal so repeated derivatives reach the unit rule.
             if isinstance(literal, (Integer, Float)):
                 real = (
@@ -333,6 +333,7 @@ class Absolute(AbstractExpression):
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
         derivative: Callable[[AbstractExpression], AbstractExpression],
+        _depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         value = at(self.operand)
         return RealPart((Conjugate(value) / Absolute(value)) * derivative(self.operand))
@@ -369,6 +370,7 @@ class SquareRoot(AbstractExpression):
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
         derivative: Callable[[AbstractExpression], AbstractExpression],
+        _depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         return derivative(self.operand) / (Integer(2) * SquareRoot(at(self.operand)))
 
@@ -404,6 +406,7 @@ class Logarithm(AbstractExpression):
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
         derivative: Callable[[AbstractExpression], AbstractExpression],
+        _depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         return derivative(self.operand) / at(self.operand)
 

@@ -60,10 +60,8 @@ def expand_selected_pull_backs(
                 m, (nodes.DomainMap, nodes.CellMap)
             ):
                 return pb(g, composed(phi, m, pb))
-            case protocols.SupportsPullback() if (local := operand.expand_pullback(m)) is not None:
-                return local
-            case protocols.SupportsPullbackWithOperands() if (
-                local := operand.expand_pullback_with_operands(m, lambda child: pb(child, m))
+            case protocols.SupportsPullback() if (
+                local := operand.expand_pullback(m, lambda child: pb(child, m))
             ) is not None:
                 return local
             case _ if isinstance(operand, nodes.Integral) or field_terminal(operand):

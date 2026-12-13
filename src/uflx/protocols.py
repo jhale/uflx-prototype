@@ -15,10 +15,8 @@ from ._src.nodes.protocols import CellType, MappedFunctionSpace
 from ._src.protocols import (
     SupportsApplication,
     SupportsForwardDerivative,
-    SupportsForwardDerivativeWithDependencies,
     SupportsGradientExpansion,
     SupportsPullback,
-    SupportsPullbackWithOperands,
     SupportsReverseDerivative,
 )
 
@@ -27,9 +25,7 @@ __all__ = [
     "MappedFunctionSpace",
     "SupportsApplication",
     "SupportsForwardDerivative",
-    "SupportsForwardDerivativeWithDependencies",
     "SupportsGradientExpansion",
     "SupportsPullback",
-    "SupportsPullbackWithOperands",
     "SupportsReverseDerivative",
 ]

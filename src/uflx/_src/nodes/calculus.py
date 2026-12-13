@@ -97,7 +97,11 @@ class Coordinate(AbstractExpression):
 
     _domain: types.SpatialDomain
 
-    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
+    def expand_pullback(
+        self,
+        mapping: DomainMap | CellMap | SideMap,
+        _pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
+    ) -> AbstractExpression | None:
         from ..rules.coordinates import mapped_coordinates
         from .maps import DomainMap
 
@@ -137,7 +141,7 @@ class Gradient(AbstractExpression):
     _domain: types.SpatialDomain
     linear_in = ((expression,),)
 
-    def expand_pullback_with_operands(
+    def expand_pullback(
         self,
         mapping: DomainMap | CellMap | SideMap,
         pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
@@ -195,7 +199,11 @@ class Divergence(AbstractExpression):
 
         return expand_divergence(self.expression, self.domain)
 
-    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression:
+    def expand_pullback(
+        self,
+        mapping: DomainMap | CellMap | SideMap,
+        _pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
+    ) -> AbstractExpression:
         from ..calculus import expand_divergence
         from ..rules.coordinates import piola_pullback
 
@@ -237,7 +245,11 @@ class Curl(AbstractExpression):
 
         return expand_curl(self.expression, self.domain)
 
-    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression:
+    def expand_pullback(
+        self,
+        mapping: DomainMap | CellMap | SideMap,
+        _pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
+    ) -> AbstractExpression:
         from ..calculus import expand_curl
         from ..rules.coordinates import piola_pullback
 

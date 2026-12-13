@@ -74,7 +74,7 @@ class PullBack(AbstractExpression):
     expression: AbstractExpression = value()
     map: DomainMap | SideMap | CellMap = operand()
 
-    def forward_derivative_with_dependencies(
+    def forward_derivative(
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
         derivative: Callable[[AbstractExpression], AbstractExpression],

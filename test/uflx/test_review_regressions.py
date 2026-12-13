@@ -24,7 +24,7 @@ from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import function
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Complex, EuclideanSpace, Integer, label, value
-from uflx.passes import apply_gradients, expand_pull_backs, lower
+from uflx.passes import apply_derivatives, apply_gradients, expand_pull_backs, lower
 from uflx.tensors import index, tensor
 
 from .spaces import space
@@ -76,7 +76,7 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
         def domain(self):
             return self.operand.domain
 
-        def forward_derivative(self, at, derivative):
+        def forward_derivative(self, at, derivative, _depends):
             return derivative(self.operand)
 
     class PointwiseOperation(FieldOperation):
@@ -101,6 +101,29 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
     moving = pull_back(coordinate(line)[0], domain_map(line, tensor((u,)), line))
     expected = pull_back(v, mapping) + tensor((v,))[0]
     assert lower(directional_derivative(fixed + moving, u, v)) is lower(expected)
+
+
+def test_library_rule_checks_dependence_before_substituting_a_shared_point():
+    class Scaled(ExternalOperation):
+        identifier = "library.Scaled"
+        is_terminal = False
+        is_pointwise = True
+        requires_matching_domains = True
+        scale: AbstractExpression = value()
+
+        def forward_derivative(self, at, derivative, depends):
+            term = at(self.scale) * derivative(self.operand)
+            if depends(self.scale):
+                term += derivative(self.scale) * at(self.operand)
+            return term
+
+    scalar = EuclideanSpace((), "real")
+    u, a, h = (function(scalar, label) for label in "uah")
+    # Both factors have value a at the point, but only u varies.
+    fixed = directional_derivative(Scaled(u, a), u, a, h)
+    varying = directional_derivative(Scaled(u, u), u, a, h)
+    assert apply_derivatives(fixed) is a * h
+    assert apply_derivatives(varying) is a * h + h * a
 
 
 def test_library_operator_expands_in_gradients():

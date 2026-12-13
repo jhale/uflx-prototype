@@ -188,6 +188,37 @@ forward rule. It takes precedence over the block rule. For example,
 ``Division`` is linear in its numerator for fixed denominator, yet the
 quotient rule must also account for a varying denominator.
 
+Local derivative and pullback rules
+-----------------------------------
+
+Implement ``forward_derivative(self, at, derivative, depends)`` for a local
+forward rule. Call the three functions on the original operands. For
+example, the quotient rule can skip the denominator's tangent when it is
+independent of the variable.
+
+.. code-block:: python
+
+   def forward_derivative(self, at, derivative, depends):
+       a, b = self.numerator, self.denominator
+       c = at(b)
+       if not depends(b):
+           return derivative(a) / c
+       return (derivative(a) - at(a) / c * derivative(b)) / c
+
+For a directional derivative, ``at(e)`` substitutes the point and
+``depends(e)`` checks for free dependence before that substitution. For
+spatial partials of pointwise nodes, ``at(e)`` returns ``e`` and
+``depends(e)`` checks whether it has a domain.
+
+Implement ``expand_pullback(self, mapping, pull_back_operand)`` for a local
+pullback rule. Call ``pull_back_operand(e)`` when the formula needs the
+expanded value of an operand under the same map. For example, ``Gradient``
+checks whether the pulled-back field has become constant. Return ``None``
+to let the shared rules handle the pullback.
+
+Both hooks receive their callbacks positionally. Rules can leave a
+callback unused, for example ``forward_derivative(self, at, derivative, _depends)``.
+
 Binding and application rules
 -----------------------------
 

@@ -31,23 +31,16 @@ class SupportsForwardDerivative(Protocol):
         self,
         at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
         derivative: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+        depends: Callable[[nodes.AbstractExpression], bool],
         /,
     ) -> nodes.AbstractExpression:
-        """Build the action using each operand's point value and directional derivative."""
+        """Build the action from point values and directional derivatives.
+
+        Call ``depends(e)`` on the original operand to test for dependence
+        before point substitution. For spatial partials it tests whether
+        the operand has a domain.
+        """
         ...
-
-
-@runtime_checkable
-class SupportsForwardDerivativeWithDependencies(Protocol):
-    """A forward rule whose choice of formula depends on which operands vary."""
-
-    def forward_derivative_with_dependencies(
-        self,
-        at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-        derivative: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-        depends_on_variable: Callable[[nodes.AbstractExpression], bool],
-        /,
-    ) -> nodes.AbstractExpression: ...
 
 
 @runtime_checkable
@@ -62,22 +55,16 @@ class SupportsPullback(Protocol):
     """A local pullback rule for an expression."""
 
     def expand_pullback(
-        self, mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap, /
-    ) -> nodes.AbstractExpression | None:
-        """Return the pulled-back expression, or None to continue with the shared rules."""
-        ...
-
-
-@runtime_checkable
-class SupportsPullbackWithOperands(Protocol):
-    """A pullback rule that can inspect an operand's expanded pullback under the same map."""
-
-    def expand_pullback_with_operands(
         self,
         mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap,
         pull_back_operand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
         /,
-    ) -> nodes.AbstractExpression | None: ...
+    ) -> nodes.AbstractExpression | None:
+        """Return the pulled-back expression, or None to try the shared rules.
+
+        Call ``pull_back_operand(e)`` to expand an operand under this same map.
+        """
+        ...
 
 
 @runtime_checkable

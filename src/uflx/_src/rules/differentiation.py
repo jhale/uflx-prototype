@@ -24,9 +24,7 @@ def derivative_of_node(
 
     match f:
         case protocols.SupportsForwardDerivative():
-            return f.forward_derivative(at, derivative)
-        case protocols.SupportsForwardDerivativeWithDependencies():
-            return f.forward_derivative_with_dependencies(at, derivative, depends_on_variable)
+            return f.forward_derivative(at, derivative, depends_on_variable)
         case _ if (blocks := f.linear_in) != ():
             # Vary one block at a time, keeping all other operands at the point.
             return total(

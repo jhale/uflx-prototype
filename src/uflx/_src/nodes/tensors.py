@@ -232,6 +232,7 @@ class Inverse(AbstractExpression):
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
         derivative: Callable[[AbstractExpression], AbstractExpression],
+        _depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         from ..tensors import transpose
 
@@ -278,6 +279,7 @@ class Determinant(AbstractExpression):
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
         derivative: Callable[[AbstractExpression], AbstractExpression],
+        _depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         from ..algorithms.rewriting import zero_like
         from ..arithmetic import total

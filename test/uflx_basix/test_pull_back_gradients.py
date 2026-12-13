@@ -70,7 +70,7 @@ def test_gradient_uses_the_expanded_value_of_a_node_pullback():
         scalar_type = "real"
         deferred: int
 
-        def expand_pullback(self, mapping):
+        def expand_pullback(self, mapping, _pull_back_operand):
             return pull_back(num(3), mapping) if self.deferred else num(3)
 
     cell = D[0]

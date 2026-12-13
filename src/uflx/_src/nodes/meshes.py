@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING, ClassVar, Literal, cast, final
 
 from typing_extensions import override
@@ -246,7 +246,11 @@ class ReferenceValue(AbstractExpression):
     space: protocols.MappedFunctionSpace
     linear_in = ((expression,),)
 
-    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression:
+    def expand_pullback(
+        self,
+        mapping: DomainMap | CellMap | SideMap,
+        _pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
+    ) -> AbstractExpression:
         from ..rules.coordinates import transformed
         from .forms import Function
         from .maps import PullBack
@@ -307,7 +311,11 @@ class PushForward(AbstractExpression):
             return PullBack(self.expression, DomainMap(K, Coordinate(K), K.factors))
         return PullBack(self.expression, cell)
 
-    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression:
+    def expand_pullback(
+        self,
+        mapping: DomainMap | CellMap | SideMap,
+        _pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
+    ) -> AbstractExpression:
         from ..rules.coordinates import transformed
         from .maps import PullBack
 
@@ -352,7 +360,11 @@ class Conormal(AbstractExpression):
     side_map: SideMap
     reference_conormals: tuple[AbstractExpression, ...]
 
-    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
+    def expand_pullback(
+        self,
+        mapping: DomainMap | CellMap | SideMap,
+        _pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
+    ) -> AbstractExpression | None:
         from ..arithmetic import square_root
         from ..geometry import jacobian
         from ..tensors import inverse, transpose

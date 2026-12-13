@@ -69,7 +69,11 @@ class Function(AbstractExpression):
 
         return mapped_representation(self.space)
 
-    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
+    def expand_pullback(
+        self,
+        mapping: DomainMap | CellMap | SideMap,
+        _pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
+    ) -> AbstractExpression | None:
         from ..rules.coordinates import mapped_field
         from .maps import PullBack
         from .meshes import CellMap
@@ -189,22 +193,22 @@ class Apply(AbstractExpression):
     form: AbstractExpression = value()
     arguments: tuple[types.Argument[AbstractExpression], ...] = value()
 
-    def forward_derivative_with_dependencies(
+    def forward_derivative(
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
         derivative: Callable[[AbstractExpression], AbstractExpression],
-        depends_on_variable: Callable[[AbstractExpression], bool],
+        depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         """Vary the form and each dependent argument slot in turn."""
         from ..arithmetic import total
 
         points = tuple(map_argument(at, slot) for slot in self.arguments)
         terms = []
-        if depends_on_variable(self.form):
+        if depends(self.form):
             terms.append(Apply(derivative(self.form), points))
 
         for i, slot in enumerate(self.arguments):
-            if not any(map(depends_on_variable, argument_leaves(slot))):
+            if not any(map(depends, argument_leaves(slot))):
                 continue
             arguments = list(points)
             arguments[i] = map_argument(derivative, slot)

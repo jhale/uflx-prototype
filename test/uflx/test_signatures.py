@@ -178,6 +178,9 @@ def test_extension_signatures_expose_callbacks_and_variance_choices():
         == rule["derivative"]
         == Callable[[nodes.AbstractExpression], nodes.AbstractExpression]
     )
+    assert rule["depends"] == Callable[[nodes.AbstractExpression], bool]
+    pullback = get_type_hints(protocols.SupportsPullback.expand_pullback)
+    assert pullback["pull_back_operand"] == rule["derivative"]
     law = get_type_hints(geometry.transformation_law)
     assert law["variances"] == tuple[Literal["covariant", "contravariant"], ...]
 

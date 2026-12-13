@@ -220,6 +220,7 @@ class ExternalOperator(nodes.AbstractExpression):
         self,
         at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
         derivative: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+        _depends: Callable[[nodes.AbstractExpression], bool],
     ) -> ExternalOperator:
         points = tuple(map(at, self.operands))
         directions = tuple(map(derivative, self.operands))
