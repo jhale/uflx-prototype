@@ -48,10 +48,14 @@ def commute(
 
 
 def application_retained(f: AbstractExpression) -> bool:
-    """ST03 and ST04. Retain applications of transformed forms and library terminals."""
-    from ..nodes import Function, Gradient, PullBack
+    """Keep arguments outside transforms that change their interpretation."""
+    from ..nodes import DirectionalDerivative, Function, Gradient, PullBack
     from ..nodes.static import field_terminal
 
+    # ST17 can only commute application with D when freshening the derivative
+    # variables preserves the spaces in which the arguments were supplied.
+    if isinstance(f, DirectionalDerivative):
+        return any(occurs(v, f.argument_spaces) for v in f.bound())
     return isinstance(f, Function | Gradient | PullBack) or field_terminal(f)
 
 

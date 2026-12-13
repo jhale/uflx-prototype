@@ -45,7 +45,7 @@ class RuntimeExtent(AbstractExtent):
     """A named axis length that can be shared by several array inputs."""
 
     identifier = "uflx_extensions.RuntimeExtent"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
     label: str
 
 
@@ -57,7 +57,7 @@ class RuntimeArray(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     labels = ("label",)
-    value_fields = index_fields = binding_fields = scope = commuting = ()
+    value_fields = binding_fields = scope = ()
     label: str | tuple[Construction, ...]
     _value_shape: tuple[Extent, ...]
 

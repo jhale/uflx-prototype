@@ -38,7 +38,7 @@ def contains(e, predicate):
     def walk(n):
         if n not in seen:
             seen[n] = predicate(n) or any(
-                walk(c) for c in nodes_in(n, (*n.value_fields, *n.index_fields))
+                walk(c) for c in nodes_in(n, n.operand_fields(fixed_geometry=True))
             )
         return seen[n]
 

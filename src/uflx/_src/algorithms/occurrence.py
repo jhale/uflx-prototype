@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import weakref
 from collections.abc import Generator
-from typing import cast
+from typing import Literal, cast
 
 from ..nodes import Base, Function, ReferenceValue
 from ..nodes.base import construction_field
@@ -22,16 +22,21 @@ from .traversal import resolve
 
 def occurs(target: Base, node: Construction) -> bool:
     """Test free occurrence through construction dependencies, excluding labels."""
-    return _occurs(target, node, True)
+    return _occurs(target, node, None)
 
 
 def occurs_in_values(target: Base, node: Construction) -> bool:
     """Test free occurrence in values, holding domains and spaces fixed."""
-    return _occurs(target, node, False)
+    return _occurs(target, node, "values")
 
 
-def occurs_in_metadata(target: Base, node: Construction) -> bool:
-    """Detect dependencies outside value/index operands, including nested metadata."""
+def depends_on(target: Base, node: Construction) -> bool:
+    """Free occurrence in the operands used by the differential."""
+    return _occurs(target, node, "operands")
+
+
+def occurs_in_metadata(target: Base, node: Construction, *, fixed_geometry: bool = True) -> bool:
+    """Detect dependencies outside the chosen operands, including nested metadata."""
 
     pending = list(construction_nodes(node))
     seen: set[Base] = set()
@@ -59,9 +64,10 @@ def occurs_in_metadata(target: Base, node: Construction) -> bool:
         if occurs(target, signature):
             return True
 
-        for field in _scoped(current, True, bound_in(target, current)):
+        fields = current.operand_fields(fixed_geometry=fixed_geometry)
+        for field in _scoped(current, current.argument_names, bound_in(target, current)):
             operand = construction_field(current, field)
-            if field in (*current.value_fields, *current.index_fields):
+            if field in fields:
                 pending.extend(construction_nodes(operand))
             elif occurs(target, operand):
                 return True
@@ -69,8 +75,8 @@ def occurs_in_metadata(target: Base, node: Construction) -> bool:
     return False
 
 
-def _occurs(target: Base, node: Construction, dependencies: bool) -> bool:
-    cache_name = "occurrences" if dependencies else "value_occurrences"
+def _occurs(target: Base, node: Construction, walk: Literal["values", "operands"] | None) -> bool:
+    cache_name = f"uflx.occurrences.{walk}"
     done: dict[tuple[Base, Base], bool] = {}
 
     def visit(query: tuple[Base, Base]) -> Generator[tuple[Base, Base], None, bool]:
@@ -83,7 +89,7 @@ def _occurs(target: Base, node: Construction, dependencies: bool) -> bool:
             return memo[needle]
 
         found = current == needle
-        if not found and dependencies:
+        if not found and walk is None:
             for child in construction_nodes(binding_signature(current)):
                 yield needle, child
                 if done[needle, child]:
@@ -98,7 +104,10 @@ def _occurs(target: Base, node: Construction, dependencies: bool) -> bool:
                     shadowed = True
                     break
 
-            for child in operands(current, _scoped(current, dependencies, shadowed)):
+            fields = current.argument_names
+            if walk is not None:
+                fields = current.operand_fields(fixed_geometry=walk == "values")
+            for child in operands(current, _scoped(current, fields, shadowed)):
                 yield needle, child
                 if done[needle, child]:
                     found = True
@@ -110,8 +119,7 @@ def _occurs(target: Base, node: Construction, dependencies: bool) -> bool:
     return any(resolve((target, child), visit, done) for child in construction_nodes(node))
 
 
-def _scoped(node: Base, dependencies: bool, shadowed: bool) -> list[str]:
-    fields = node.argument_names if dependencies else (*node.value_fields, *node.index_fields)
+def _scoped(node: Base, fields: tuple[str, ...], shadowed: bool) -> list[str]:
     return [
         name
         for name in fields
@@ -120,6 +128,6 @@ def _scoped(node: Base, dependencies: bool, shadowed: bool) -> list[str]:
     ]
 
 
-def bound_in(target: Base, node: Base, dependencies: bool = True) -> bool:
+def bound_in(target: Base, node: Base) -> bool:
     """Whether the target contains a name bound on entering this scope."""
-    return any(_occurs(name, target, dependencies) for name in node.bound())
+    return any(occurs(name, target) for name in node.bound())

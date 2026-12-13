@@ -10,15 +10,15 @@ from functools import cache
 from typing import TYPE_CHECKING
 
 from ..algorithms.derivative_geometry import prepare_derivative_body
-from ..algorithms.occurrence import occurs_in_values
+from ..algorithms.occurrence import depends_on
 from ..algorithms.rewriting import complete_rewrite, promote, rewrite, zero_like
-from ..algorithms.substitution import substitute_values
+from ..algorithms.substitution import at_point
 from ..algorithms.traversal import everywhere, resolve_requests
 from ..nodes import DirectionalDerivative
 from ..nodes.arguments import argument_leaves
 from ..nodes.static import free_indices
 from ..rules.differentiation import derivative_of_node
-from .applications import expand_applications
+from ..rules.structural import expand_application
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -29,24 +29,18 @@ if TYPE_CHECKING:
 
 
 def apply_derivatives(f: AbstractExpression) -> AbstractExpression:
-    """Expand directional derivatives using node, linear and structural rules."""
-    differentiate = cache(expand_directional_derivative)
+    """Resolve applications and directional derivatives from the inside out."""
 
     def rule(node: AbstractExpression) -> AbstractExpression:
         match node:
             case DirectionalDerivative(g, x, a, h):
-                return differentiate(g, x, a, h)
+                return expand_directional_derivative(g, x, a, h)
             case _:
-                return node
+                return expand_application(node)
 
-    # Applying a newly exposed action can reveal another derivative.
-    seen: set[AbstractExpression] = set()
-    while f not in seen:
-        seen.add(f)
-        f = expand_applications(rewrite(f, rule))
-        if _derivatives_complete(f):
-            return f
-    raise ValueError("derivative rewriting made no progress", f)
+    # Resolve each binder in its own scope. An application inside D contributes
+    # to the variation, while an application of D supplies its arguments afterwards.
+    return rewrite(f, rule)
 
 
 def _derivatives_complete(e: AbstractExpression) -> bool:
@@ -70,10 +64,10 @@ def expand_directional_derivative(
 
     @cache
     def at(e: AbstractExpression) -> AbstractExpression:
-        return substitute_values(e, mapping)
+        return at_point(e, mapping)
 
     def depends_on_variable(e: AbstractExpression) -> bool:
-        return any(occurs_in_values(v, e) for v in xs)
+        return any(depends_on(v, e) for v in xs)
 
     avoid = (*xs, *points, *directions)
 
@@ -89,7 +83,7 @@ def expand_directional_derivative(
         else:
             out = derivative_of_node(e, d, depends_on_variable, avoid, at)
         # A subexpression inside an independent integral keeps its own spatial domain.
-        lifted = any(occurs_in_values(v, e) for v in field_parameters)
+        lifted = any(depends_on(v, e) for v in field_parameters)
         domain = derivative.domain if lifted else e.domain
         return complete_rewrite(e, out, domain, free_indices(e, *points, *directions))
 

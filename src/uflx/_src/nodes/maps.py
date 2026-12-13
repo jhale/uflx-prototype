@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, final
 
 from typing_extensions import override
@@ -28,7 +29,7 @@ from .topology import AbstractTopology
 
 if TYPE_CHECKING:
     from ..typing import Argument
-    from ..typing.nodes import ArgumentSpaces
+    from ..typing.nodes import ArgumentSpaces, Transform
     from .domains import AbstractCoordinateDomain, FieldDomain, SpatialDomain
     from .indices import AbstractExtent, Index
     from .meshes import CellMap, SideMap
@@ -37,10 +38,14 @@ if TYPE_CHECKING:
 @final
 class DomainMap(Base):
     identifier = "uflx.DomainMap"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
     source: AbstractCoordinateDomain | AbstractTopology | tuple[SpatialDomain, ...]
     parameterisation: AbstractExpression
     target: Argument[AbstractCoordinateDomain]
+
+    @override
+    def operand_fields(self, *, fixed_geometry: bool) -> tuple[str, ...]:
+        return () if fixed_geometry else ("parameterisation",)
 
     @property
     @cached
@@ -73,9 +78,42 @@ class PullBack(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     value_fields = commuting = ("expression",)
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
     expression: AbstractExpression
     map: DomainMap | SideMap | CellMap
+
+    @property
+    def evaluation_map(self) -> DomainMap | None:
+        """A full evaluation has a position in the field's own coordinate system."""
+        if isinstance(self.map, DomainMap) and self.expression.domain == self.map.target:
+            return self.map
+        return None
+
+    @override
+    def operand_fields(self, *, fixed_geometry: bool) -> tuple[str, ...]:
+        if not fixed_geometry and self.evaluation_map is not None:
+            return (*self.value_fields, "map")
+        return self.value_fields
+
+    def forward_derivative_with_dependencies(
+        self, at: Transform, derivative: Transform, depends: Callable[[AbstractExpression], bool]
+    ) -> AbstractExpression:
+        """Vary the field and the evaluation point independently."""
+        from ..algorithms.names import derived_indices
+        from ..calculus import gradient
+        from ..tensors import component_tensor, index_sum
+
+        f, phi = self.expression, self.evaluation_map
+        if phi is None or not depends(phi.parameterisation):
+            return PullBack(derivative(f), self.map)
+
+        point = DomainMap(phi.source, at(phi.parameterisation), phi.target)
+        G = PullBack(gradient(at(f), phi.target), point)
+        velocity = derivative(phi.parameterisation)
+        *axes, j = derived_indices("uflx.evaluation", (G, velocity), len(G.value_shape))
+        entry = index_sum(G[*axes, j] * velocity[j], (j,))
+        motion = component_tensor(entry, tuple(axes))
+        return PullBack(derivative(f), point) + motion if depends(f) else motion
 
     @property
     @cached

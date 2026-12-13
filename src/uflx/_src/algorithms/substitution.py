@@ -154,7 +154,7 @@ def substitute(
     node: Base,
     mapping: Mapping[_K, Construction],
     *,
-    mode: Literal["replace", "rename", "apply", "values"] = "replace",
+    mode: Literal["replace", "rename", "apply", "values", "operands"] = "replace",
     retained: frozenset[Function] = frozenset(),
 ) -> Construction:
     """Match on the original graph and rebuild with capture-avoiding binder names.
@@ -167,12 +167,12 @@ def substitute(
     )
     empty: frozenset[Base] = frozenset()
 
+    construction = mode not in ("values", "operands")
+
     def fields(node: Base) -> tuple[str, ...]:
-        if mode != "values" or isinstance(node, Zero):
+        if construction:
             return node.argument_names
-        if node.labels != ():
-            return ()
-        return (*node.value_fields, *node.index_fields)
+        return node.operand_fields(fixed_geometry=mode == "values")
 
     def fixed_label(node: Base, field: str) -> bool:
         return (
@@ -280,7 +280,7 @@ def substitute(
         scoped_fields = tuple(field for field in fields(node) if field in node.scope)
         # Track surviving free indices alongside substitution keys. A match for
         # a whole expression masks the indices in its original operands.
-        binder = node if mode != "values" and isinstance(node, ComponentTensor | IndexSum) else None
+        binder = node if construction and isinstance(node, ComponentTensor | IndexSum) else None
         free = tuple(i for i, _ in binder.free_indices) if binder is not None else ()
         probes = keys.union(free)
         used: set[Base] = set()
@@ -399,6 +399,13 @@ def substitute(
 def replace(e: Base, mapping: Mapping[_K, Construction]) -> Construction:
     """Substitute simultaneously through construction dependencies, respecting binding."""
     return substitute(e, mapping)
+
+
+def at_point(
+    node: AbstractExpression, mapping: Mapping[Function, AbstractExpression]
+) -> AbstractExpression:
+    """Evaluate the same operands that the differential checks for dependence."""
+    return cast("AbstractExpression", substitute(node, mapping, mode="operands"))
 
 
 @overload

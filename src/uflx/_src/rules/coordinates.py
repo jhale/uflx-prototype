@@ -30,6 +30,7 @@ from ..nodes import (
     Zero,
 )
 from ..nodes.domains import (
+    AbstractCoordinateDomain,
     SpatialDomain,
     coordinate_dimension,
     factor_coordinate_range,
@@ -109,10 +110,17 @@ def coordinate_partial(f: AbstractExpression, P: SpatialDomain, j: Index) -> Abs
     return component_tensor(indexed(identity(coordinate_dimension(P)), (i, j)), (i,))
 
 
+def coordinate_projection(
+    domain: tuple[SpatialDomain, ...], factor: AbstractCoordinateDomain, start: int
+) -> DomainMap:
+    """Project onto a factor by position, even when the same domain occurs twice."""
+    x = Coordinate(domain)
+    local = tuple(x[i] for i in range(start, start + factor.dimension))
+    return DomainMap(domain, tensor(local) if local != () else Zero((0,), (), (), "real"), factor)
+
+
 def mapped_coordinates(target: SpatialDomain, phi: DomainMap) -> AbstractExpression:
     """Coordinates of the product map, with identity on every untouched factor."""
-    from ..nodes.domains import AbstractCoordinateDomain
-
     if target == phi.target or not isinstance(target, tuple):
         return phi.parameterisation
     assert isinstance(phi.source, AbstractCoordinateDomain)
@@ -124,10 +132,7 @@ def mapped_coordinates(target: SpatialDomain, phi: DomainMap) -> AbstractExpress
     entries = [x[i] for i in range(coordinate_dimension(domain))]
     value = phi.parameterisation
     if value.domain is not None:
-        # Read the local map at the projection of the product point onto its factor.
-        local = tuple(entries[source_axes])
-        projection = tensor(local) if len(local) != 0 else Zero((0,), (), (), "real")
-        value = PullBack(value, DomainMap(domain, projection, phi.source))
+        value = PullBack(value, coordinate_projection(domain, phi.source, target_axes.start))
 
     entries[source_axes] = [value[i] for i in range(len(target_axes))]
     return tensor(tuple(entries)) if len(entries) != 0 else Zero((0,), phi.free_indices, (), "real")

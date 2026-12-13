@@ -112,7 +112,7 @@ def test_real_linear_complex_variation_and_determinant_at_singular_matrix():
 
 class Sine(AbstractOperation):
     identifier = "test.Sine"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
 
     def output_type(self, operands):
         return output_type((), "real", operands[0].domain)

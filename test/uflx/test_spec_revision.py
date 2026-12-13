@@ -24,7 +24,7 @@ from .spaces import space
 
 class Payload(Base):
     identifier = "test.Payload"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
     payload: object
 
 

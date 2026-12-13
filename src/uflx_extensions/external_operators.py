@@ -16,15 +16,15 @@ from typing import NamedTuple, cast, final, overload
 from typing_extensions import override
 
 from uflx.algorithms import (
+    at_point,
     bottom_up,
+    depends_on,
     derived_indices,
     expression_operands,
     free_indices,
     freshen,
     occurs,
-    occurs_in_values,
     prepare_derivative_body,
-    substitute_values,
 )
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
@@ -98,7 +98,7 @@ class AbstractOperation(Base, ABC):
 @final
 class _JVPAction(AbstractOperation):
     identifier = "uflx.extensions.JVPAction"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
     primal: AbstractOperation
 
     @override
@@ -121,7 +121,7 @@ class Pullback(Base):
     """Binding for a callable taking the primal values followed by the output seed."""
 
     identifier = "uflx.extensions.Pullback"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
     primal: AbstractOperation
 
     def __getitem__(self, operand: int) -> PullbackComponent:
@@ -133,7 +133,7 @@ class PullbackComponent(AbstractOperation):
     """Symbolic selection of one input cotangent from a pullback."""
 
     identifier = "uflx.extensions.PullbackComponent"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
     pullback: Pullback
     operand: int
 
@@ -157,7 +157,7 @@ class PullbackComponent(AbstractOperation):
 @final
 class _NamedOperation(AbstractOperation):
     identifier = "uflx.extensions.NamedOperation"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
     name: str
     arity: int
 
@@ -207,7 +207,7 @@ class ExternalOperator(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     value_fields = ("operands",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    labels = binding_fields = scope = ()
     operation: AbstractOperation
     operands: tuple[AbstractExpression, ...]
 
@@ -372,11 +372,11 @@ def _pullback(
     from uflx.passes import apply_derivatives
 
     def at(node: AbstractExpression) -> AbstractExpression:
-        return node if point == variable else substitute_values(node, {variable: point})
+        return node if point == variable else at_point(node, {variable: point})
 
     @cache
     def needs_reverse_traversal(node: AbstractExpression) -> bool:
-        return occurs_in_values(variable, node) and (
+        return depends_on(variable, node) and (
             isinstance(node, SupportsReverseDerivative)
             or any(map(needs_reverse_traversal, expression_operands(node)))
         )
@@ -393,7 +393,7 @@ def _pullback(
                 primals = tuple(map(at, operands))
                 contributions = []
                 for slot, operand in enumerate(operands):
-                    if occurs_in_values(variable, operand):
+                    if depends_on(variable, operand):
                         bar = node.reverse_derivative(slot, primals, cotangent)
                         contributions.append(reverse(operand, bar))
                 return reduce(add, contributions)
@@ -412,7 +412,7 @@ def _pullback(
 
         terms: list[AbstractExpression] = []
         for value, factor in (factors, factors[::-1]):
-            if occurs_in_values(variable, value):
+            if depends_on(variable, value):
                 factor = at(factor)
                 weight = (
                     _pair(cotangent, factor)

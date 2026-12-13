@@ -44,7 +44,7 @@ def vector_type(operands):
 
 class Response(AbstractOperation):
     identifier = "test.ResponseVJP"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
     output_type = staticmethod(vector_type)
 
 
@@ -139,7 +139,7 @@ def test_reverse_only_library_node_receives_propagated_cotangent():
         is_pointwise = True
         requires_matching_domains = True
         value_fields = ("left", "right")
-        index_fields = labels = binding_fields = scope = commuting = ()
+        labels = binding_fields = scope = ()
         left: AbstractExpression
         right: AbstractExpression
         value_shape = free_indices = argument_spaces = ()

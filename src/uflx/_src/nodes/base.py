@@ -57,8 +57,6 @@ class Base(metaclass=_Interned):
     argument_names: ClassVar[tuple[str, ...]] = ()
     # Expression operands evaluated by passes; all construction arguments remain dependencies.
     value_fields: ClassVar[tuple[str, ...]]
-    # Index entries selected when instantiating a value, excluding identity labels.
-    index_fields: ClassVar[tuple[str, ...]]
     # Arguments whose nodes identify the node, which a substitution rebuilds.
     labels: ClassVar[tuple[str, ...]]
     # A binding node names the arguments where its bound names are in scope.
@@ -68,6 +66,10 @@ class Base(metaclass=_Interned):
 
     __dataclass_fields__: ClassVar[dict[str, Field[Construction]]]
     identifier: ClassVar[str]
+
+    def operand_fields(self, *, fixed_geometry: bool) -> tuple[str, ...]:
+        """Inputs read at a point. SB22 holds geometry fixed during value substitution."""
+        return self.value_fields
 
     @property
     @cached
@@ -95,9 +97,7 @@ class Base(metaclass=_Interned):
             for field in fields(node_class)
         )
         if "identifier" in vars(cls):
-            cls._require_field_lists(
-                "value_fields", "index_fields", "labels", "binding_fields", "scope"
-            )
+            cls._require_field_lists("value_fields", "labels", "binding_fields", "scope")
 
     @classmethod
     def _require_field_lists(cls, *names: str) -> None:

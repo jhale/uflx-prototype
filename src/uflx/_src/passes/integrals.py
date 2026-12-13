@@ -8,28 +8,41 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..algorithms.occurrence import occurs
 from ..algorithms.rewriting import rewrite
 from ..algorithms.traversal import everywhere
 from ..arithmetic import total
 from ..nodes import Integral, Mesh
-from ..rules.integration import reference_integral
+from ..rules.integration import reference_integral, reference_product
 
 if TYPE_CHECKING:
     from ..nodes.expressions import AbstractExpression
-
-
-def _rule(node: AbstractExpression) -> AbstractExpression:
-    match node:
-        case Integral(integrand, Mesh() as mesh) if node.domain is None:
-            slots = range(len(mesh.topology.cell_types))
-            return total(reference_integral(integrand, mesh, slot) for slot in slots)
-        case _:
-            return node
+    from ..nodes.forms import Function
 
 
 def expand_integrals(f: AbstractExpression) -> AbstractExpression:
     """Expand inner mesh integrals first, preserving free integrand indices."""
-    return rewrite(f, _rule)
+    return expand_reference_integrals(f, varying=())
+
+
+def expand_reference_integrals(
+    f: AbstractExpression, *, varying: tuple[Function, ...]
+) -> AbstractExpression:
+    """Expand full mesh integrals and expose product geometry when it varies."""
+
+    def rule(node: AbstractExpression) -> AbstractExpression:
+        match node:
+            case Integral(integrand, Mesh() as mesh) if node.domain is None:
+                slots = range(len(mesh.topology.cell_types))
+                return total(reference_integral(integrand, mesh, slot) for slot in slots)
+            case Integral(integrand, tuple() as domains) if node.domain is None and any(
+                occurs(v, domains) for v in varying
+            ):
+                return reference_product(integrand, domains)
+            case _:
+                return node
+
+    return rewrite(f, rule)
 
 
 def integrals_expanded(e: AbstractExpression) -> bool:

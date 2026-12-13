@@ -40,7 +40,12 @@ class AbstractExpression(Base, ABC):
         super().__init_subclass__(**kwargs)
         # A node declares its own identifier when it becomes constructible.
         if "identifier" in vars(cls):
+            # A concrete extension must opt into any commuting rule itself.
+            if "commuting" not in vars(cls):
+                cls.commuting = ()
             cls._require_field_lists("commuting")
+            if not set(cls.commuting) <= set(cls.value_fields):
+                raise ValueError(f"{cls.__name__}.commuting must select value fields")
             for name in ("is_terminal", "is_pointwise", "requires_matching_domains"):
                 if type(vars(cls).get(name)) is not bool:
                     raise TypeError(f"{cls.__name__} must declare {name} as True or False")

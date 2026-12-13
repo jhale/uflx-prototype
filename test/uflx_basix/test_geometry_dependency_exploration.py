@@ -8,13 +8,15 @@
 import pytest
 
 from uflx._src.algorithms.occurrence import occurs, occurs_in_metadata
+from uflx.algorithms import alpha_equivalent
 from uflx.arithmetic import num
-from uflx.calculus import directional_derivative
-from uflx.forms import form, function
-from uflx.passes import apply_derivatives
+from uflx.calculus import directional_derivative, gradient, integral
+from uflx.forms import apply, form, function
+from uflx.passes import apply_derivatives, expand_applications, lower
+from uflx_basix.spaces import function_space
 
 from ..uflx.spaces import space
-from .shape_derivatives import D, functionals, v0, v1, x0, x1
+from .shape_derivatives import D, functionals, p1, v0, v1, x0, x1
 
 
 def test_geometry_dependence_is_detected_even_with_value_dependence():
@@ -60,3 +62,14 @@ def test_dependent_inherited_slots_are_also_rejected():
     u = function(space("dependent-inner-parameter", D, scalar_type="real"), "u")
     with pytest.raises(ValueError, match="argument space depends"):
         form(form(u, (u,)), (x0,))
+
+
+def test_application_preserves_a_shape_derivatives_slot_space():
+    V = function_space(D, p1, p1)
+    u, v, p = (function(V, label) for label in ("u", "v", "p"))
+    residual = form(integral(gradient(u, D) @ gradient(v, D), D), (v,))
+    variation = directional_derivative(residual, x0, v0)
+    action = apply(variation, (p,))
+    assert expand_applications(action) is action
+    staged = apply(apply_derivatives(variation), (p,))
+    assert alpha_equivalent(lower(action), lower(staged))

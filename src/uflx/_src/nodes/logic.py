@@ -30,7 +30,7 @@ class LessThan(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = True
     value_fields = ("first", "second")
-    index_fields = labels = binding_fields = scope = commuting = ()
+    labels = binding_fields = scope = ()
     first: AbstractExpression
     second: AbstractExpression
 
@@ -76,7 +76,7 @@ class Conditional(AbstractExpression):
     requires_matching_domains = True
     value_fields = ("predicate", "true_value", "false_value")
     commuting = ("true_value", "false_value")
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
     predicate: AbstractExpression
     true_value: AbstractExpression
     false_value: AbstractExpression

@@ -42,7 +42,7 @@ class DirectionalDerivative(BindingExpression["Function"]):
     commuting = ("expression",)
     binding_fields = ("variable",)
     scope = ("expression", "variable")
-    index_fields = labels = ()
+    labels = ()
     # The variable, the point and the direction are a function and two expressions, or tuples.
     expression: AbstractExpression
     variable: Argument[Function]
@@ -123,7 +123,7 @@ class Coordinate(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
+    value_fields = labels = binding_fields = scope = ()
 
     _domain: SpatialDomain
 
@@ -173,7 +173,7 @@ class Gradient(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     value_fields = commuting = ("expression",)
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
 
     expression: AbstractExpression
     _domain: SpatialDomain
@@ -234,7 +234,7 @@ class Divergence(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     value_fields = commuting = ("expression",)
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
     # The trace of the gradient over the last axis of the value shape and the axis of the gradient.
 
     expression: AbstractExpression
@@ -287,7 +287,7 @@ class Curl(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     value_fields = commuting = ("expression",)
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
     # The curl of a vector field, contracted with the permutation tensor of rank n.
 
     expression: AbstractExpression
@@ -342,7 +342,7 @@ class Integral(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     value_fields = commuting = ("expression",)
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
     expression: AbstractExpression
     integration_domain: SpatialDomain
 

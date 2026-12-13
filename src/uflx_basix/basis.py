@@ -24,7 +24,7 @@ class BasixBasis(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
+    value_fields = labels = binding_fields = scope = ()
 
     space: BasixSpace
     cell_slot: int

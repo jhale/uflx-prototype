@@ -55,7 +55,7 @@ class Function(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     labels = ("label",)
-    value_fields = index_fields = binding_fields = scope = commuting = ()
+    value_fields = binding_fields = scope = ()
     space: AbstractFunctionSpace
     label: str | tuple[Construction, ...]
 
@@ -112,7 +112,7 @@ class Form(BindingExpression[Function]):
     value_fields = commuting = ("expression",)
     binding_fields = ("arguments",)
     scope = ("expression", "arguments")
-    index_fields = labels = ()
+    labels = ()
     expression: AbstractExpression
     arguments: tuple[FormEntry, ...]
 
@@ -189,7 +189,7 @@ class Apply(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     value_fields = ("form", "arguments")
-    index_fields = labels = binding_fields = scope = commuting = ()
+    labels = binding_fields = scope = ()
     form: AbstractExpression
     arguments: tuple[Argument[AbstractExpression], ...]
 

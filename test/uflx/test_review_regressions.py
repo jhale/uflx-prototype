@@ -30,7 +30,7 @@ class ExternalOperation(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     value_fields = ("operand",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    labels = binding_fields = scope = ()
     operand: AbstractExpression
     value_shape = ()
     free_indices = ()
@@ -45,7 +45,7 @@ class LibraryTerminal(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
+    value_fields = labels = binding_fields = scope = ()
     label: str
     dtype = np.dtype(np.int32)
     value_shape = (2,)
@@ -69,7 +69,7 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
         is_pointwise = False
         requires_matching_domains = False
         value_fields = ("operand",)
-        index_fields = labels = binding_fields = scope = commuting = ()
+        labels = binding_fields = scope = ()
 
         @property
         def domain(self):
@@ -81,7 +81,7 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
         is_pointwise = True
         requires_matching_domains = False
         value_fields = ("operand",)
-        index_fields = labels = binding_fields = scope = commuting = ()
+        labels = binding_fields = scope = ()
 
     line = EuclideanSpace((1,), "real")
     u = function(space("scalar field", line, scalar_type="real"), "u")
@@ -100,7 +100,7 @@ def test_library_operator_expands_in_gradients():
         is_pointwise = False
         requires_matching_domains = False
         value_fields = ("operand",)
-        index_fields = labels = binding_fields = scope = commuting = ()
+        labels = binding_fields = scope = ()
 
         @property
         def domain(self):
@@ -148,7 +148,26 @@ def test_construction_dependencies_and_value_operands_are_distinct():
 def test_validation_does_not_dispatch_on_class_name():
     class Index(Base):
         identifier = "library.Index"
-        value_fields = index_fields = labels = binding_fields = scope = ()
+        value_fields = labels = binding_fields = scope = ()
         value: int
 
     assert Index(3).value == 3
+
+
+def test_label_does_not_hide_an_operators_value_operand():
+    class TaggedOperation(ExternalOperation):
+        identifier = "library.TaggedOperation"
+        is_terminal = False
+        is_pointwise = False
+        requires_matching_domains = False
+        value_fields = ("operand",)
+        labels = ("label",)
+        binding_fields = scope = ()
+        label: AbstractExpression
+
+    x, y = Integer(1), Integer(2)
+    e = TaggedOperation(x, x)
+    assert occurs_in_values(x, e)
+    result = substitute_values(e, {x: y})
+    assert result is TaggedOperation(y, x)
+    assert not occurs_in_values(x, result)

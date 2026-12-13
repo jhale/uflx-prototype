@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from ..nodes.arguments import argument_leaves
 from .occurrence import occurs, occurs_in_metadata
-from .traversal import everywhere, walk
+from .traversal import walk
 
 if TYPE_CHECKING:
     from ..nodes.expressions import AbstractExpression
@@ -26,25 +26,24 @@ def prepare_derivative_body(
     field_parameters: frozenset[Function] = frozenset(),
 ) -> AbstractExpression:
     """Resolve pointwise laws and expose dependencies on geometry before differentiation."""
-    if len(field_parameters) > 0:
-        from ..nodes import DirectionalDerivative
-        from ..passes.applications import expand_applications
-        from ..passes.derivatives import apply_derivatives
-
-        body = expand_applications(body)
-        if not everywhere(body, lambda node: not isinstance(node, DirectionalDerivative)):
-            body = apply_derivatives(body)
-        _require_pointwise_dependence(body, field_parameters)
+    from ..passes.derivatives import apply_derivatives
 
     variables = argument_leaves(variable)
-    if any(occurs_in_metadata(v, body) for v in variables):
-        from ..passes.applications import expand_applications
-        from ..passes.derivatives import apply_derivatives
-        from ..passes.integrals import expand_integrals
+    varying_geometry = any(occurs_in_metadata(v, body) for v in variables)
+    if len(field_parameters) == 0 and not varying_geometry:
+        return body
+
+    body = apply_derivatives(body)
+    if len(field_parameters) > 0:
+        _require_pointwise_dependence(body, field_parameters)
+
+    if varying_geometry:
+        from ..passes.integrals import expand_reference_integrals
         from ..passes.spatial import lower_spatial
 
-        body = lower_spatial(expand_integrals(expand_applications(body)), apply_derivatives)
-        if any(occurs_in_metadata(v, body) for v in variables):
+        reference = expand_reference_integrals(body, varying=variables)
+        body = lower_spatial(reference, apply_derivatives)
+        if any(occurs_in_metadata(v, body, fixed_geometry=False) for v in variables):
             raise ValueError(
                 "differentiation has unresolved geometry or space dependence; "
                 "an explicit reference representation or derivative rule is required"

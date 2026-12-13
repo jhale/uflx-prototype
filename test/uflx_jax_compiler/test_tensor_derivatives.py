@@ -28,7 +28,7 @@ class ExternalValue(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     value_fields = ("operand",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    labels = binding_fields = scope = ()
     operand: AbstractExpression
 
     @property

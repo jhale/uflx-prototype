@@ -10,7 +10,8 @@ import numpy as np
 import pytest
 
 from uflx._src.algorithms.traversal import preorder
-from uflx.calculus import coordinate, gradient, integral
+from uflx.arithmetic import num
+from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import form, function, symmetric, tensor_product
 from uflx.geometry import create_mesh, domain_map, euclidean_space, pull_back
 from uflx.nodes import Integral
@@ -140,6 +141,29 @@ def test_repeated_two_cell_mesh_visits_all_ordered_cell_pairs():
     # Each P1 basis integrates to half the length of its own interval.
     expected = np.outer([0.5, 0.5, 1.0, 1.0], [0.5, 0.5, 1.0, 1.0])
     assert values.reshape(4, 4) == pytest.approx(expected)
+
+
+def test_nested_product_shape_derivatives_preserve_factor_positions():
+    mesh = single_cell_mesh(basix.CellType.interval)
+    x = mesh.coordinate_function
+    h = function(x.space, "h")
+    ref = mesh[0].source
+    domain = ((mesh, mesh), ref)
+    z = coordinate(domain)
+    energy = integral(z[0] + num(2) * z[1] + num(3) * z[2], domain)
+    first = directional_derivative(energy, x, h)
+    second = directional_derivative(first, x, h)
+
+    def evaluate(expr):
+        result = lower(expr)
+        (piece,) = (e for e in preorder(result) if isinstance(e, Integral))
+        assert piece.integration_domain == ((ref, ref), ref)
+        rule = ([[0.25, 0.75, 0.5]], [1.0])
+        return trace(result, x, h, piece)([0.0, 2.0], [0.0, 1.0], rule)
+
+    # At this sample the energy is (1.75 L + 1.5) L² for interval length L.
+    assert evaluate(first) == pytest.approx(27)
+    assert evaluate(second) == pytest.approx(24)
 
 
 def test_three_interval_factors():

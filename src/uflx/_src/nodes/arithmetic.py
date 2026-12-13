@@ -33,7 +33,7 @@ class Sum(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = True
     value_fields = commuting = ("first", "second")
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
     first: AbstractExpression
     second: AbstractExpression
 
@@ -76,7 +76,7 @@ class Product(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = True
     value_fields = ("first", "second")
-    index_fields = labels = binding_fields = scope = commuting = ()
+    labels = binding_fields = scope = ()
     first: AbstractExpression
     second: AbstractExpression
 
@@ -128,7 +128,7 @@ class Division(AbstractExpression):
     requires_matching_domains = True
     value_fields = ("numerator", "denominator")
     commuting = ("numerator",)
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
     numerator: AbstractExpression
     denominator: AbstractExpression
 
@@ -184,7 +184,7 @@ class Power(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = True
     value_fields = ("base", "exponent")
-    index_fields = labels = binding_fields = scope = commuting = ()
+    labels = binding_fields = scope = ()
     base: AbstractExpression
     exponent: AbstractExpression
 
@@ -273,7 +273,7 @@ class Conjugate(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = False
     value_fields = commuting = ("operand",)
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
     operand: AbstractExpression
 
     def expand_application(self, arguments: tuple[Argument[AbstractExpression], ...]) -> Conjugate:
@@ -331,7 +331,7 @@ class RealPart(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = False
     value_fields = commuting = ("operand",)
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
     operand: AbstractExpression
 
     @property
@@ -371,7 +371,7 @@ class ImaginaryPart(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = False
     value_fields = commuting = ("operand",)
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
     operand: AbstractExpression
 
     @property
@@ -411,7 +411,7 @@ class Absolute(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = False
     value_fields = ("operand",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    labels = binding_fields = scope = ()
     operand: AbstractExpression
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
@@ -455,7 +455,7 @@ class SquareRoot(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = False
     value_fields = ("operand",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    labels = binding_fields = scope = ()
     operand: AbstractExpression
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
@@ -498,7 +498,7 @@ class Logarithm(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = False
     value_fields = ("operand",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    labels = binding_fields = scope = ()
     operand: AbstractExpression
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:

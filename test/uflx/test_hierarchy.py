@@ -94,11 +94,9 @@ EXPRESSION_DECLARATIONS = {
     "is_pointwise": False,
     "requires_matching_domains": False,
     "value_fields": (),
-    "index_fields": (),
     "labels": (),
     "binding_fields": (),
     "scope": (),
-    "commuting": (),
 }
 
 
@@ -112,6 +110,22 @@ def test_concrete_expressions_must_declare_each_behaviour(name):
     declarations[name] = 1
     with pytest.raises(TypeError, match=name):
         type("NewExpression", (intermediate,), declarations)
+
+
+def test_commuting_is_local_and_limited_to_value_fields():
+    intermediate = type("Intermediate", (AbstractExpression,), {"commuting": ("input",)})
+    declarations = {
+        **EXPRESSION_DECLARATIONS,
+        "identifier": "test.Extension",
+        "__annotations__": {"input": AbstractExpression, "label": str},
+        "value_fields": ("input",),
+        "labels": ("label",),
+    }
+    assert type("Extension", (intermediate,), declarations).commuting == ()
+    with pytest.raises(ValueError, match="commuting"):
+        type("Extension", (intermediate,), {**declarations, "commuting": ("label",)})
+    with pytest.raises(TypeError, match="commuting"):
+        type("Extension", (intermediate,), {**declarations, "commuting": True})
 
 
 def test_every_concrete_class_is_final():
@@ -174,7 +188,7 @@ def test_topology_can_derive_a_cell_descriptor_from_its_symbolic_data():
 
     class PolygonTopology(nodes.AbstractTopology):
         identifier = "test.PolygonTopology"
-        value_fields = index_fields = labels = binding_fields = scope = ()
+        value_fields = labels = binding_fields = scope = ()
         vertices: int
 
         @property

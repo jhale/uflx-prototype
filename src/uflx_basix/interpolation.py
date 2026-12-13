@@ -30,7 +30,7 @@ class Interpolate(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     value_fields = commuting = ("expression",)
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
     argument_spaces = ()
 
     expression: AbstractExpression

@@ -16,7 +16,7 @@ from uflx._src import nodes
 
 def declaration_errors(source):
     errors = []
-    metadata = {"value_fields", "scope", "binding_fields", "labels", "index_fields", "commuting"}
+    metadata = {"value_fields", "scope", "binding_fields", "labels", "commuting"}
     for cls in ast.parse(source).body:
         if not isinstance(cls, ast.ClassDef):
             continue

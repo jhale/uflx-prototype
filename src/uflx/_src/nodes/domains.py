@@ -124,7 +124,7 @@ class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
     """A fixed-shape value space, usable as a coordinate domain over real scalars."""
 
     identifier = "uflx.EuclideanSpace"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
 
     _value_shape: tuple[int, ...]
     _scalar_type: NumericalScalarType

@@ -32,7 +32,7 @@ class BroadcastTo(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = False
     value_fields = commuting = ("value",)
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
 
     value: AbstractExpression
     _value_shape: tuple[int | AbstractExtent, ...]
@@ -86,7 +86,7 @@ class Tensor(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = True
     value_fields = commuting = ("entries",)
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
     entries: tuple[AbstractExpression, ...]
 
     @property
@@ -136,10 +136,14 @@ class Indexed(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = False
     value_fields = commuting = ("expression",)
-    index_fields = ("indices",)
     labels = binding_fields = scope = ()
     expression: AbstractExpression
     indices: tuple[IndexEntry, ...]
+
+    @override
+    def operand_fields(self, *, fixed_geometry: bool) -> tuple[str, ...]:
+        """Gather selectors are instantiated but do not determine the result dtype."""
+        return (*self.value_fields, "indices")
 
     @property
     @cached
@@ -187,7 +191,7 @@ class ComponentTensor(BindingExpression[Index]):
     value_fields = commuting = ("expression",)
     binding_fields = ("indices",)
     scope = ("expression", "indices")
-    index_fields = labels = ()
+    labels = ()
     expression: AbstractExpression
     indices: tuple[Index, ...]
 
@@ -231,7 +235,7 @@ class IndexSum(BindingExpression[Index]):
     value_fields = commuting = ("expression",)
     binding_fields = ("indices",)
     scope = ("expression", "indices")
-    index_fields = labels = ()
+    labels = ()
     expression: AbstractExpression
     indices: tuple[Index, ...]
 
@@ -272,7 +276,7 @@ class Inverse(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = False
     value_fields = ("matrix",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    labels = binding_fields = scope = ()
     matrix: AbstractExpression
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
@@ -326,7 +330,7 @@ class Determinant(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = False
     value_fields = ("matrix",)
-    index_fields = labels = binding_fields = scope = commuting = ()
+    labels = binding_fields = scope = ()
     matrix: AbstractExpression
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:

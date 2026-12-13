@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 @final
 class Mesh(AbstractDomain):
     identifier = "uflx.Mesh"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
 
     coordinate_function: AbstractExpression
     _ambient_domain: AbstractCoordinateDomain
@@ -87,7 +87,7 @@ class Mesh(AbstractDomain):
 @final
 class CellMap(Base):
     identifier = "uflx.CellMap"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
     target: AbstractTopology | Mesh
     cell_slot: int
     free_indices: ClassVar[tuple[()]] = ()
@@ -119,7 +119,7 @@ class CellMap(Base):
 @final
 class SideMap(Base):
     identifier = "uflx.SideMap"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
     source: Mesh | AbstractTopology
     entries: tuple[tuple[CellMap, DomainMap], ...]
 
@@ -163,7 +163,7 @@ class SideMap(Base):
 @final
 class TransformationLaw(Base):
     identifier = "uflx.TransformationLaw"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
     # The transformation law of a tensor density: a variance for each of the last axes, the
     # others unchanged, and a weight.
     variances: tuple[Variance, ...]
@@ -221,7 +221,7 @@ class MappedSpace(AbstractFunctionSpace):
     """The image of a topology space under a mesh's cell transformations."""
 
     identifier = "uflx.MappedSpace"
-    value_fields = index_fields = labels = binding_fields = scope = ()
+    value_fields = labels = binding_fields = scope = ()
     reference_space: AbstractFunctionSpace
     mesh: Mesh
     law: TransformationLaw
@@ -265,9 +265,8 @@ class ReferenceValue(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = ("expression",)
-    commuting = ("expression",)
-    index_fields = labels = binding_fields = scope = ()
+    value_fields = commuting = ("expression",)
+    labels = binding_fields = scope = ()
     expression: AbstractExpression
     space: MappedFunctionSpace
 
@@ -322,7 +321,7 @@ class PushForward(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     value_fields = commuting = ("expression",)
-    index_fields = labels = binding_fields = scope = ()
+    labels = binding_fields = scope = ()
     # The reference components are transported by one law on each mesh cell.
     expression: AbstractExpression
     mesh: Mesh
@@ -393,7 +392,7 @@ class Conormal(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = index_fields = labels = binding_fields = scope = commuting = ()
+    value_fields = labels = binding_fields = scope = ()
     side_map: SideMap
     reference_conormals: tuple[AbstractExpression, ...]
 
