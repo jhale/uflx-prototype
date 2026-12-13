@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from .. import nodes, types
+from .. import nodes
 from ..algorithms.traversal import everywhere, preorder
 from ..nodes.static import field_terminal
 from ..rules.coordinates import piola_law
@@ -27,7 +27,7 @@ from ..rules.structural import application_retained
 
 def _violations(
     expression: nodes.AbstractExpression, rule: Callable[[nodes.AbstractExpression], str | None]
-) -> tuple[types.ContractViolation, ...]:
+) -> tuple[tuple[nodes.AbstractExpression, str], ...]:
     return tuple(
         (node, reason) for node in preorder(expression) if (reason := rule(node)) is not None
     )
@@ -53,7 +53,7 @@ def _reference_integral(node: nodes.AbstractExpression) -> str | None:
 
 def derivatives_expanded(
     expression: nodes.AbstractExpression,
-) -> tuple[types.ContractViolation, ...]:
+) -> tuple[tuple[nodes.AbstractExpression, str], ...]:
     """Check that no directional derivatives remain in expression operands.
 
     Actions, spatial operators and mesh integrals are permitted. This does not
@@ -64,7 +64,7 @@ def derivatives_expanded(
 
 def reference_integration(
     expression: nodes.AbstractExpression,
-) -> tuple[types.ContractViolation, ...]:
+) -> tuple[tuple[nodes.AbstractExpression, str], ...]:
     """Check the derivative-free boundary after mesh integral expansion.
 
     Full mesh integrals and directional derivatives must be expanded. Partial
@@ -75,7 +75,9 @@ def reference_integration(
     return _violations(expression, _reference_integral)
 
 
-def core_normal_form(expression: nodes.AbstractExpression) -> tuple[types.ContractViolation, ...]:
+def core_normal_form(
+    expression: nodes.AbstractExpression,
+) -> tuple[tuple[nodes.AbstractExpression, str], ...]:
     """Diagnose violations of the interpreter's existing core normal form.
 
     Delegate allowed-node patterns to the existing predicate. Accepted terminal

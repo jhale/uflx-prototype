@@ -9,14 +9,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from .. import nodes, protocols, types
+from .. import nodes, protocols
 
 
 def derivative_of_node(
     f: nodes.AbstractExpression,
-    derivative: types.Transform,
+    derivative: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
     depends_on_variable: Callable[[nodes.AbstractExpression], bool],
-    at: types.Transform = lambda e: e,
+    at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression] = lambda e: e,
 ) -> nodes.AbstractExpression:
     """Apply the forward rule selected by the node."""
     from ..algorithms.traversal import map_value_fields

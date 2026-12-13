@@ -8,8 +8,9 @@ import ast
 import inspect
 import os
 import re
+from collections.abc import Callable
 from pathlib import Path
-from typing import get_overloads, get_type_hints
+from typing import Literal, get_overloads, get_type_hints
 
 import pytest
 from typing_extensions import Protocol
@@ -151,6 +152,7 @@ def test_nodes_types_and_protocols_have_disjoint_exports():
         assert not name.startswith("Abstract")
     for name in types.__all__:
         obj = getattr(types, name)
+        assert not inspect.isroutine(obj), name
         if inspect.isclass(obj):
             assert Protocol not in obj.__bases__, name
             assert not issubclass(obj, nodes.Base), name
@@ -167,6 +169,17 @@ def test_annotations_across_public_namespaces_resolve_at_runtime():
         == tuple[protocols.CellType, ...]
     )
     assert get_type_hints(protocols.MappedFunctionSpace.domain.fget)["return"] is nodes.Mesh
+
+
+def test_extension_signatures_expose_callbacks_and_variance_choices():
+    rule = get_type_hints(protocols.SupportsForwardDerivative.forward_derivative)
+    assert (
+        rule["at"]
+        == rule["derivative"]
+        == Callable[[nodes.AbstractExpression], nodes.AbstractExpression]
+    )
+    law = get_type_hints(geometry.transformation_law)
+    assert law["variances"] == tuple[Literal["covariant", "contravariant"], ...]
 
 
 def test_value_space_alias_and_mapped_space_protocol_support_runtime_checks():

@@ -5,6 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Lexical form slots, supplied fields and simultaneous directional derivatives."""
 
+from collections.abc import Callable
 from dataclasses import replace
 from typing import TypeAlias
 
@@ -18,7 +19,6 @@ from .context import (
     BoundExpression,
     Evaluation,
     OperandRead,
-    OperandSignature,
     RequestValue,
     Sample,
     as_argument,
@@ -84,7 +84,7 @@ def function_value(node, bindings, site, arguments, read):
 
 def supplied(
     operand: types.Argument[nodes.AbstractExpression],
-    signature: types.Argument[OperandSignature],
+    signature: types.Argument[nodes.AbstractExpression | nodes.AbstractFunctionSpace],
     request: RequestValue,
 ) -> _Supplied:
     """Defer each slot member so a conditional reads it inside the selected branch."""
@@ -98,7 +98,9 @@ def supplied(
     operand = promote(signature, operand)
 
     def read(
-        at: Sample, slots: tuple[object, ...], transform: types.Transform | None = None
+        at: Sample,
+        slots: tuple[object, ...],
+        transform: Callable[[nodes.AbstractExpression], nodes.AbstractExpression] | None = None,
     ) -> Evaluation:
         field = operand if transform is None else transform(operand)
         result = yield OperandRead(request, field, at, slots)

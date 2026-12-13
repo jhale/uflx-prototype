@@ -169,7 +169,9 @@ class _NamedOperation(AbstractOperation):
         return operation, (self.name, self.arity, self._output_rule)
 
 
-def operation(name: str, arity: int, output_type: _OutputRule) -> AbstractOperation:
+def operation(
+    name: str, arity: int, output_type: Callable[[tuple[nodes.AbstractExpression, ...]], OutputType]
+) -> AbstractOperation:
     """Declare an external operation. Its rule validates operands and returns their result type.
 
     The name and arity identify the symbolic operation. Reuse the same rule when
@@ -215,7 +217,9 @@ class ExternalOperator(nodes.AbstractExpression):
         return ()
 
     def forward_derivative(
-        self, at: types.Transform, derivative: types.Transform
+        self,
+        at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+        derivative: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
     ) -> ExternalOperator:
         points = tuple(map(at, self.operands))
         directions = tuple(map(derivative, self.operands))

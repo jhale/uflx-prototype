@@ -20,9 +20,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import NamedTuple, TypeAlias
 
-from .. import nodes, types
+from .. import nodes
 from ..nodes.base import construction_encoding, construction_field
 from ..nodes.structure import construction_nodes
 from ..types import Construction
@@ -50,10 +50,13 @@ class _NodeInfo(NamedTuple):
     dependencies: Dependency | None
 
 
+_AlphaEnvironment: TypeAlias = tuple[tuple[nodes.Function | nodes.Index, int], ...]
+
+
 class _Request(NamedTuple):
     value: Construction
-    environment: types.AlphaEnvironment
-    key: types.AlphaKey
+    environment: _AlphaEnvironment
+    key: tuple[object, ...]
 
 
 class _Recipe(NamedTuple):
@@ -63,7 +66,7 @@ class _Recipe(NamedTuple):
     scoped_count: int
 
 
-def _key(value: Construction, environment: types.AlphaEnvironment) -> types.AlphaKey:
+def _key(value: Construction, environment: _AlphaEnvironment) -> tuple[object, ...]:
     """Build a side-effect-free key from an already projected environment."""
     if isinstance(value, nodes.Base):
         return ("node", value, environment)
@@ -129,7 +132,7 @@ class AlphaHasher:
     def __init__(self) -> None:
         self._info: dict[nodes.Base, _NodeInfo] = {}
         self._names: dict[nodes.Function | nodes.Index, int] = {}
-        self._memo: dict[types.AlphaKey, Summary] = {}
+        self._memo: dict[tuple[object, ...], Summary] = {}
         self._tokens = 0
 
     def clear(self) -> None:
@@ -168,7 +171,7 @@ class AlphaHasher:
                 signature, _node_dependencies(node, signature, self._names, self._info)
             )
 
-    def _request(self, value: Construction, environment: types.AlphaEnvironment) -> _Request:
+    def _request(self, value: Construction, environment: _AlphaEnvironment) -> _Request:
         if isinstance(value, nodes.Base):
             deps = self._info[value].dependencies
             environment = tuple(
@@ -177,7 +180,7 @@ class AlphaHasher:
         return _Request(value, environment, _key(value, environment))
 
     def _recipe(
-        self, value: nodes.Base | tuple[Construction, ...], env: types.AlphaEnvironment
+        self, value: nodes.Base | tuple[Construction, ...], env: _AlphaEnvironment
     ) -> _Recipe:
         if isinstance(value, tuple):
             return _Recipe(("tuple",), tuple(self._request(child, env) for child in value), None, 0)

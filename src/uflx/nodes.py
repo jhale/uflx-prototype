@@ -65,6 +65,7 @@ from ._src.nodes import (
     Zero,
 )
 from ._src.nodes.base import binding, label, operand, value
+from ._src.nodes.scalar_types import dtype_kind
 from ._src.nodes.spaces import unconjugated_space
 
 __all__ = [
@@ -126,6 +127,7 @@ __all__ = [
     "TransformationLaw",
     "Zero",
     "binding",
+    "dtype_kind",
     "label",
     "operand",
     "unconjugated_space",

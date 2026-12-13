@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, TypeVar, final
 
 import numpy as np
@@ -22,8 +23,6 @@ from .spaces import AbstractFunctionSpace
 from .structure import ArgumentBlock, bind
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from .. import types
     from .indices import AbstractExtent
     from .maps import DomainMap
@@ -41,7 +40,9 @@ def entry_function(m: Function | Conjugate) -> Function:
     return f
 
 
-def entry_space(entry: types.FormEntry) -> types.Argument[AbstractFunctionSpace]:
+def entry_space(
+    entry: types.Argument[Function | Conjugate],
+) -> types.Argument[AbstractFunctionSpace]:
     # The space of v, the conjugate of the space for conjugate(v), and a tuple for a tuple entry.
     from ..spaces import conjugated
 
@@ -87,7 +88,7 @@ class Function(AbstractExpression):
     @property
     @override
     @cached
-    def argument_spaces(self) -> types.ArgumentSpaces:
+    def argument_spaces(self) -> tuple[types.Argument[AbstractFunctionSpace], ...]:
         return self.space.argument_spaces
 
     @property
@@ -108,12 +109,12 @@ class Form(BindingExpression[Function]):
     is_pointwise = False
     requires_matching_domains = False
     expression: AbstractExpression = value()
-    arguments: tuple[types.FormEntry, ...] = binding()
+    arguments: tuple[types.Argument[Function | Conjugate], ...] = binding()
     linear_in = ((expression,),)
 
     def split_arguments(
         self, values: tuple[_T, ...]
-    ) -> tuple[tuple[_T, ...], dict[types.FormEntry, _T]]:
+    ) -> tuple[tuple[_T, ...], dict[types.Argument[Function | Conjugate], _T]]:
         """Separate inherited slots and outer declarations for either spaces or values."""
         fields = bind(self, values)
         body, declarations = self.scope
@@ -190,8 +191,8 @@ class Apply(AbstractExpression):
 
     def forward_derivative_with_dependencies(
         self,
-        at: types.Transform,
-        derivative: types.Transform,
+        at: Callable[[AbstractExpression], AbstractExpression],
+        derivative: Callable[[AbstractExpression], AbstractExpression],
         depends_on_variable: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         """Vary the form and each dependent argument slot in turn."""

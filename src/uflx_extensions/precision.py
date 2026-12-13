@@ -41,7 +41,7 @@ class Convert(nodes.AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        if self.scalar_type != "real" or types.dtype_kind(self.dtype) != "f":
+        if self.scalar_type != "real" or nodes.dtype_kind(self.dtype) != "f":
             raise TypeError(
                 "conversion requires a real expression and a real floating-point format"
             )

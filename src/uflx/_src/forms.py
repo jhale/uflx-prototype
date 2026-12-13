@@ -27,7 +27,7 @@ def function(
 
 def form(
     expression: nodes.AbstractExpression,
-    arguments: tuple[types.FormEntry, ...],
+    arguments: tuple[types.Argument[nodes.Function | nodes.Conjugate], ...],
 ) -> nodes.Form:
     return nodes.Form(expression, arguments)
 
@@ -42,7 +42,10 @@ def apply(
 
 
 def partial(
-    form: nodes.Form, mapping: Mapping[types.FormEntry, types.Argument[nodes.AbstractExpression]]
+    form: nodes.Form,
+    mapping: Mapping[
+        types.Argument[nodes.Function | nodes.Conjugate], types.Argument[nodes.AbstractExpression]
+    ],
 ) -> nodes.AbstractExpression:
     """Supply values for selected outer arguments and keep the others bound."""
     if not isinstance(cast("object", form), nodes.Form):

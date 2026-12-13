@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Generator, Hashable, Iterator, Mapping, Sequence
+from dataclasses import Field
 from typing import Concatenate, ParamSpec, TypeVar, TypeVarTuple, cast
 
 from .. import nodes, types
@@ -29,7 +30,9 @@ def rebuild(e: nodes.Base, **changes: Construction) -> Construction:
     return rebuild_fields(e, {e.field_named(name): value for name, value in changes.items()})
 
 
-def rebuild_fields(e: nodes.Base, changes: Mapping[types.NodeField, Construction]) -> Construction:
+def rebuild_fields(
+    e: nodes.Base, changes: Mapping[Field[Construction], Construction]
+) -> Construction:
     """Replace construction arguments by field identity, preserving their positional order."""
     if not changes.keys() <= set(e.construction_fields):
         raise ValueError(f"unknown construction field for {type(e).__name__}")
@@ -83,10 +86,10 @@ def map_construction(value: Construction, fn: Callable[[nodes.Base], Constructio
 def map_fields(
     e: nodes.Base,
     fn: Callable[[nodes.Base], Construction],
-    names: Sequence[types.NodeField | str] | None = None,
+    names: Sequence[Field[Construction] | str] | None = None,
 ) -> Construction:
     """Apply fn to nodes in the selected construction fields, or all by default."""
-    changes: dict[types.NodeField, Construction] = {}
+    changes: dict[Field[Construction], Construction] = {}
     for key in e.construction_fields if names is None else names:
         field = e.field_named(key) if isinstance(key, str) else key
         if field not in e.construction_fields:
@@ -101,7 +104,7 @@ def map_fields(
 def map_values(
     e: _Expression,
     fn: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-    names: Sequence[types.NodeField | str] | None = None,
+    names: Sequence[Field[Construction] | str] | None = None,
 ) -> _Expression:
     """Map fn over the immediate value operands, including those in tuple-valued fields."""
     selected = e.value_fields if names is None else names
@@ -110,11 +113,17 @@ def map_values(
 
 
 def map_value_fields(
-    e: _Expression, transforms: Mapping[types.NodeField, types.Transform]
+    e: _Expression,
+    transforms: Mapping[
+        Field[Construction], Callable[[nodes.AbstractExpression], nodes.AbstractExpression]
+    ],
 ) -> _Expression:
     """Transform occurrences by field, rebuilding once even when operands coincide."""
 
-    def mapped(field: types.NodeField, transform: types.Transform) -> Construction:
+    def mapped(
+        field: Field[Construction],
+        transform: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+    ) -> Construction:
         return map_construction(
             construction_field(e, field),
             lambda v: transform(v) if isinstance(v, nodes.AbstractExpression) else v,

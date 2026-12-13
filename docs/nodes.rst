@@ -50,7 +50,7 @@ For example, ``Form`` declares its body and its bound names together.
 .. code-block:: python
 
    expression: AbstractExpression = value()
-   arguments: tuple[FormEntry, ...] = binding()
+   arguments: tuple[types.Argument[Function | Conjugate], ...] = binding()
    linear_in = ((expression,),)
 
 Both ``value()`` and ``operand()`` add a field to ``operand_fields``. Only

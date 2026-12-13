@@ -12,7 +12,7 @@ import math
 import weakref
 from abc import ABCMeta
 from collections.abc import Callable
-from dataclasses import dataclass, field, fields
+from dataclasses import Field, dataclass, field, fields
 from typing import TYPE_CHECKING, ClassVar, TypeVar, cast, dataclass_transform
 
 from .caching import cached
@@ -80,18 +80,18 @@ def label() -> _T:
     frozen_default=True, eq_default=False, field_specifiers=(value, operand, binding, label)
 )
 class Base(metaclass=_Interned):
-    construction_fields: ClassVar[tuple[types.NodeField, ...]] = ()
+    construction_fields: ClassVar[tuple[Field[types.Construction], ...]] = ()
     argument_names: ClassVar[tuple[str, ...]] = ()
-    operand_fields: ClassVar[tuple[types.NodeField, ...]]
-    value_fields: ClassVar[tuple[types.NodeField, ...]] = ()
+    operand_fields: ClassVar[tuple[Field[types.Construction], ...]]
+    value_fields: ClassVar[tuple[Field[types.Construction], ...]] = ()
     # A type checker sees the annotated instance values in a class body.
     # At runtime these references must be the node's own dataclass fields.
     linear_in: tuple[tuple[object, ...], ...] = ()
-    labels: ClassVar[tuple[types.NodeField, ...]]
-    binding_fields: ClassVar[tuple[types.NodeField, ...]] = ()
-    scope: ClassVar[tuple[types.NodeField, ...]] = ()
+    labels: ClassVar[tuple[Field[types.Construction], ...]]
+    binding_fields: ClassVar[tuple[Field[types.Construction], ...]] = ()
+    scope: ClassVar[tuple[Field[types.Construction], ...]] = ()
 
-    __dataclass_fields__: ClassVar[dict[str, types.NodeField]]
+    __dataclass_fields__: ClassVar[dict[str, Field[types.Construction]]]
     identifier: ClassVar[str]
 
     @property
@@ -134,12 +134,12 @@ class Base(metaclass=_Interned):
             cls.scope = cls._binding_scope()
 
     @classmethod
-    def field_named(cls, name: str) -> types.NodeField:
+    def field_named(cls, name: str) -> Field[types.Construction]:
         """Look up a construction field by its public constructor name."""
         return cls.construction_fields[cls.argument_names.index(name)]
 
     @classmethod
-    def _binding_scope(cls) -> tuple[types.NodeField, ...]:
+    def _binding_scope(cls) -> tuple[Field[types.Construction], ...]:
         if cls.binding_fields != ():
             raise TypeError(f"{cls.__name__}.binding_fields requires a BindingExpression")
         return ()
@@ -164,7 +164,7 @@ class Base(metaclass=_Interned):
         return ()
 
 
-def construction_field(node: Base, field: types.NodeField) -> types.Construction:
+def construction_field(node: Base, field: Field[types.Construction]) -> types.Construction:
     """Read a stored construction argument from a node."""
     return cast("types.Construction", getattr(node, field.name))
 

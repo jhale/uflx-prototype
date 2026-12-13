@@ -8,8 +8,9 @@
 from __future__ import annotations
 
 from collections.abc import Generator, Iterable, Mapping, Sequence
+from dataclasses import Field
 from functools import cache
-from typing import Literal, TypeAlias, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Literal, TypeAlias, TypeVar, cast, overload
 
 from .. import nodes, types
 from ..nodes.arguments import argument_pairs, binding_name
@@ -20,14 +21,18 @@ from .binding import binding_signature, scoped_body
 from .occurrence import bound_in, occurs
 from .traversal import map_construction, map_fields, rebuild_fields, resolve
 
+if TYPE_CHECKING:
+    from ..nodes.expressions import BindingEntry
+
 _T = TypeVar("_T", bound=nodes.Base)
 _K = TypeVar("_K", bound=nodes.Base)
 _Replacement = TypeVar("_Replacement", bound=Construction)
-_Entry = TypeVar("_Entry", bound="types.BindingEntry")
+_Entry = TypeVar("_Entry", bound="BindingEntry")
 _IndexBinder = TypeVar("_IndexBinder", nodes.ComponentTensor, nodes.IndexSum)
 
+_Renames: TypeAlias = tuple[tuple[nodes.Base, nodes.Function | nodes.Index], ...]
 _Match: TypeAlias = tuple[nodes.Base, frozenset[nodes.Base]]
-_Request: TypeAlias = tuple[nodes.Base, frozenset[nodes.Base], types.Renames]
+_Request: TypeAlias = tuple[nodes.Base, frozenset[nodes.Base], _Renames]
 
 
 def _rename(
@@ -40,7 +45,7 @@ def _rename(
     return nodes.Function(name.space, label)
 
 
-def _fresh_names(node: nodes.Base, avoid: Sequence[Construction]) -> types.Renames:
+def _fresh_names(node: nodes.Base, avoid: Sequence[Construction]) -> _Renames:
     return tuple(
         (name, _rename(node, name, avoid))
         for name in node.bound()
@@ -100,7 +105,11 @@ def rename_bound(
 
 @overload
 def rebind(
-    binder: nodes.Form, mapping: Mapping[types.FormEntry, types.FormEntry]
+    binder: nodes.Form,
+    mapping: Mapping[
+        types.Argument[nodes.Function | nodes.Conjugate],
+        types.Argument[nodes.Function | nodes.Conjugate],
+    ],
 ) -> nodes.Form: ...
 
 
@@ -109,7 +118,7 @@ def rebind(binder: _IndexBinder, mapping: Mapping[nodes.Index, nodes.Index]) -> 
 
 
 def rebind(
-    binder: nodes.AbstractExpression, mapping: Mapping[_Entry, types.BindingEntry]
+    binder: nodes.AbstractExpression, mapping: Mapping[_Entry, BindingEntry]
 ) -> nodes.Form | nodes.ComponentTensor | nodes.IndexSum:
     """Rename complete declarations simultaneously, preserving grouping and conjugation."""
     if not isinstance(binder, nodes.Form | nodes.ComponentTensor | nodes.IndexSum):
@@ -119,7 +128,7 @@ def rebind(
 
     entries = binder.binding_entries()
     renames: dict[nodes.Index | nodes.Function, nodes.Index | nodes.Function] = {}
-    declarations: Iterable[tuple[types.BindingEntry, types.BindingEntry]] = mapping.items()
+    declarations: Iterable[tuple[BindingEntry, BindingEntry]] = mapping.items()
     for source, target in declarations:
         if source not in entries:
             raise ValueError("unknown bound declaration")
@@ -163,10 +172,10 @@ def substitute(
 
     construction = mode != "values"
 
-    def fields(node: nodes.Base) -> tuple[types.NodeField, ...]:
+    def fields(node: nodes.Base) -> tuple[Field[Construction], ...]:
         return node.construction_fields if construction else node.operand_fields
 
-    def fixed_label(node: nodes.Base, field: types.NodeField) -> bool:
+    def fixed_label(node: nodes.Base, field: Field[Construction]) -> bool:
         return (
             mode == "rename"
             or (mode == "apply" and not isinstance(node, nodes.Index))
@@ -232,9 +241,9 @@ def substitute(
     def function_renames(
         node: nodes.Base,
         keys: frozenset[nodes.Base],
-        scoped: types.Renames,
+        scoped: _Renames,
         avoid: tuple[Construction, ...],
-    ) -> Generator[_Request, None, types.Renames]:
+    ) -> Generator[_Request, None, _Renames]:
         names = tuple(name for name in node.bound() if isinstance(name, nodes.Function))
         if names == ():
             return scoped
@@ -268,8 +277,8 @@ def substitute(
         return scoped + tuple(extra)
 
     def scope_renames(
-        node: nodes.Base, keys: frozenset[nodes.Base], renames: types.Renames
-    ) -> Generator[_Request, None, types.Renames]:
+        node: nodes.Base, keys: frozenset[nodes.Base], renames: _Renames
+    ) -> Generator[_Request, None, _Renames]:
         inherited = tuple(pair for pair in renames if visible(node, pair[0]))
 
         scoped_fields = tuple(field for field in fields(node) if field in node.scope)
@@ -333,7 +342,7 @@ def substitute(
             inner_renames = yield from scope_renames(node, inner_keys, renames)
 
         renamed = dict(renames).get(node)
-        changes: dict[types.NodeField, Construction] = {}
+        changes: dict[Field[Construction], Construction] = {}
         free: set[tuple[nodes.Function, nodes.Function]] = set()
         scoped: set[tuple[nodes.Function, nodes.Function]] = set()
         for field in node.construction_fields:

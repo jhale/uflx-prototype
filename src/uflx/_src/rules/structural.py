@@ -20,8 +20,9 @@ from ..forms import apply
 from ..nodes.arguments import argument_leaves
 from ..nodes.structure import bind, dependencies
 
-_Arguments: TypeAlias = tuple[types.Argument[nodes.AbstractExpression], ...]
-_Check: TypeAlias = Callable[[nodes.AbstractExpression, _Arguments], None]
+_Check: TypeAlias = Callable[
+    [nodes.AbstractExpression, tuple[types.Argument[nodes.AbstractExpression], ...]], None
+]
 _checking: ContextVar[_Check | None] = ContextVar("indexed_application_check", default=None)
 
 
@@ -43,7 +44,9 @@ def expand_application(node: nodes.AbstractExpression) -> nodes.AbstractExpressi
     return _expand(node.form, node.arguments)
 
 
-def _expand(f: nodes.AbstractExpression, args: _Arguments) -> nodes.AbstractExpression:
+def _expand(
+    f: nodes.AbstractExpression, args: tuple[types.Argument[nodes.AbstractExpression], ...]
+) -> nodes.AbstractExpression:
     if isinstance(f, protocols.SupportsApplication):
         return f.expand_application(args)
 
@@ -56,7 +59,9 @@ def _expand(f: nodes.AbstractExpression, args: _Arguments) -> nodes.AbstractExpr
     return map_value_fields(freshen(f, args), supply)
 
 
-def validate_indexed_application(f: nodes.AbstractExpression, args: _Arguments) -> None:
+def validate_indexed_application(
+    f: nodes.AbstractExpression, args: tuple[types.Argument[nodes.AbstractExpression], ...]
+) -> None:
     """Use ordinary application and Mesh validation when a family could change geometry."""
     if f.is_terminal:
         return
@@ -79,7 +84,11 @@ def validate_indexed_application(f: nodes.AbstractExpression, args: _Arguments) 
         resolve_requests(_check_application)(f, args)
 
 
-def _check_application(request: _Check, f: nodes.AbstractExpression, args: _Arguments) -> None:
+def _check_application(
+    request: _Check,
+    f: nodes.AbstractExpression,
+    args: tuple[types.Argument[nodes.AbstractExpression], ...],
+) -> None:
     if isinstance(f, nodes.Gradient | nodes.PullBack):
         return request(f.expression, args)
     if application_retained(f):

@@ -16,7 +16,7 @@ from .traversal import value_rewriter
 
 def zero_like(
     f: nodes.AbstractExpression,
-    argument_spaces: types.ArgumentSpaces,
+    argument_spaces: tuple[types.Argument[nodes.AbstractFunctionSpace], ...],
     *others: nodes.AbstractExpression,
 ) -> nodes.Zero:
     if f.scalar_type == "boolean":

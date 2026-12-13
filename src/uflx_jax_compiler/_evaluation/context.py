@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 from types import GeneratorType
 from typing import Protocol, TypeAlias
@@ -18,7 +18,6 @@ from jax.typing import ArrayLike
 from uflx import nodes, types
 
 Evaluation: TypeAlias = Generator["Evaluation | OperandRead | ArrayLike", ArrayLike, ArrayLike]
-OperandSignature: TypeAlias = nodes.AbstractExpression | nodes.AbstractFunctionSpace
 
 
 def run(request):
@@ -98,7 +97,7 @@ class OperandRequest(Protocol):
         self,
         site: Sample,
         slots: tuple[object, ...],
-        transform: types.Transform | None = None,
+        transform: Callable[[nodes.AbstractExpression], nodes.AbstractExpression] | None = None,
         /,
     ) -> Evaluation | ArrayLike: ...
 
@@ -107,7 +106,7 @@ class OperandRequest(Protocol):
 class BoundExpression:
     """An operand with its lexical bindings captured in request(site, slots)."""
 
-    signature: OperandSignature
+    signature: nodes.AbstractExpression | nodes.AbstractFunctionSpace
     request: OperandRequest
     is_basis_field: bool = False
 

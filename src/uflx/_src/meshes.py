@@ -6,9 +6,9 @@
 
 from __future__ import annotations
 
-from typing import TypeGuard
+from typing import Literal, TypeGuard
 
-from . import nodes, types
+from . import nodes
 
 
 def cell_map(target: nodes.AbstractTopology | nodes.Mesh, cell_slot: int) -> nodes.CellMap:
@@ -22,7 +22,7 @@ def create_mesh(
 
 
 def transformation_law(
-    variances: tuple[types.Variance, ...], weight: int
+    variances: tuple[Literal["covariant", "contravariant"], ...], weight: int
 ) -> nodes.TransformationLaw:
     return nodes.TransformationLaw(variances, weight)
 

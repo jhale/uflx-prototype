@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import TYPE_CHECKING, ClassVar, Literal, TypeAlias, cast, final
+from typing import TYPE_CHECKING, ClassVar, Literal, cast, final
 
 from typing_extensions import override
 
@@ -155,15 +155,12 @@ class SideMap(Base):
                 raise ValueError("side inclusions must have no free indices")
 
 
-Variance: TypeAlias = Literal["covariant", "contravariant"]
-
-
 @final
 class TransformationLaw(Base):
     identifier = "uflx.TransformationLaw"
     # The transformation law of a tensor density: a variance for each of the last axes, the
     # others unchanged, and a weight.
-    variances: tuple[Variance, ...]
+    variances: tuple[Literal["covariant", "contravariant"], ...]
     weight: int
 
     def dual(self) -> TransformationLaw:
@@ -222,7 +219,7 @@ class MappedSpace(AbstractFunctionSpace):
         return self.reference_space.scalar_type
 
     @property
-    def argument_spaces(self) -> types.ArgumentSpaces:
+    def argument_spaces(self) -> tuple[types.Argument[AbstractFunctionSpace], ...]:
         return self.reference_space.argument_spaces
 
     @property

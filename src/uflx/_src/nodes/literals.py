@@ -21,6 +21,7 @@ from .scalar_types import ScalarType
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent, Index
+    from .spaces import AbstractFunctionSpace
 
 
 @final
@@ -147,7 +148,7 @@ class Zero(AbstractExpression):
 
     _value_shape: tuple[int | AbstractExtent, ...]
     _free_indices: tuple[tuple[Index, int | AbstractExtent], ...] = operand()
-    _argument_spaces: types.ArgumentSpaces
+    _argument_spaces: tuple[types.Argument[AbstractFunctionSpace], ...]
     _scalar_type: scalar_types.NumericalScalarType
 
     def expand_application(self, arguments: tuple[types.Argument[AbstractExpression], ...]) -> Zero:
@@ -166,7 +167,7 @@ class Zero(AbstractExpression):
 
     @property
     @override
-    def argument_spaces(self) -> types.ArgumentSpaces:
+    def argument_spaces(self) -> tuple[types.Argument[AbstractFunctionSpace], ...]:
         return self._argument_spaces
 
     @property

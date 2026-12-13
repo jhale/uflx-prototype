@@ -24,7 +24,7 @@ def _dtype(spec: np.dtype | type[np.generic]) -> np.dtype:
         if dt.type is spec:
             spec = dt
     if isinstance(spec, np.dtype) and spec.isnative and spec.metadata is None:
-        if types.dtype_kind(spec) in "biufc":
+        if nodes.dtype_kind(spec) in "biufc":
             return spec
     raise TypeError(f"expected a native fixed-width NumPy scalar type or dtype, got {spec!r}")
 
@@ -32,7 +32,7 @@ def _dtype(spec: np.dtype | type[np.generic]) -> np.dtype:
 def _scalar_type(dt: np.dtype) -> types.ExpressionScalarType:
     if dt.kind == "b":
         return types.ScalarType.boolean
-    if types.dtype_kind(dt) == "c":
+    if nodes.dtype_kind(dt) == "c":
         return types.ScalarType.complex
     return types.ScalarType.real
 

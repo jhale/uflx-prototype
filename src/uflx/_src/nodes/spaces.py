@@ -43,7 +43,7 @@ class AbstractFunctionSpace(Base, ABC):
 
     @property
     @abstractmethod
-    def argument_spaces(self) -> types.ArgumentSpaces: ...
+    def argument_spaces(self) -> tuple[types.Argument[AbstractFunctionSpace], ...]: ...
 
 
 @final
@@ -66,7 +66,7 @@ class TensorProductSpace(AbstractFunctionSpace):
         return tuple(axis for factor in self.factors for axis in factor.value_shape)
 
     @property
-    def argument_spaces(self) -> types.ArgumentSpaces:
+    def argument_spaces(self) -> tuple[types.Argument[AbstractFunctionSpace], ...]:
         return tuple(slot for factor in self.factors for slot in factor.argument_spaces)
 
     @property
@@ -163,7 +163,7 @@ class ConjugateSpace(AbstractFunctionSpace):
         return self.space.scalar_type
 
     @property
-    def argument_spaces(self) -> types.ArgumentSpaces:
+    def argument_spaces(self) -> tuple[types.Argument[AbstractFunctionSpace], ...]:
         from ..spaces import conjugated
 
         return tuple(conjugated(V) for V in self.space.argument_spaces)
@@ -207,7 +207,7 @@ class DualSpace(AbstractFunctionSpace):
 
     @property
     @cached
-    def argument_spaces(self) -> types.ArgumentSpaces:
+    def argument_spaces(self) -> tuple[types.Argument[AbstractFunctionSpace], ...]:
         # The free functions import the nodes, so the import is local.
         from ..spaces import conjugated
 

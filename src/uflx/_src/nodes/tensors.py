@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, final
 
 from typing_extensions import override
@@ -228,7 +229,9 @@ class Inverse(AbstractExpression):
     matrix: AbstractExpression = value()
 
     def forward_derivative(
-        self, at: types.Transform, derivative: types.Transform
+        self,
+        at: Callable[[AbstractExpression], AbstractExpression],
+        derivative: Callable[[AbstractExpression], AbstractExpression],
     ) -> AbstractExpression:
         from ..tensors import transpose
 
@@ -272,7 +275,9 @@ class Determinant(AbstractExpression):
     matrix: AbstractExpression = value()
 
     def forward_derivative(
-        self, at: types.Transform, derivative: types.Transform
+        self,
+        at: Callable[[AbstractExpression], AbstractExpression],
+        derivative: Callable[[AbstractExpression], AbstractExpression],
     ) -> AbstractExpression:
         from ..algorithms.rewriting import zero_like
         from ..arithmetic import total

@@ -76,8 +76,8 @@ class PullBack(AbstractExpression):
 
     def forward_derivative_with_dependencies(
         self,
-        at: types.Transform,
-        derivative: types.Transform,
+        at: Callable[[AbstractExpression], AbstractExpression],
+        derivative: Callable[[AbstractExpression], AbstractExpression],
         depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         """Vary the field and the evaluation point independently."""

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from dataclasses import Field
 from typing import TYPE_CHECKING, ClassVar, Generic, Never, cast
 
 import numpy as np
@@ -22,12 +23,16 @@ from .scalar_types import ScalarType, dtype_kind
 
 if TYPE_CHECKING:
     from types import EllipsisType
+    from typing import TypeAlias
 
     from .. import types
-    from .arithmetic import Absolute, Division, Power, Product, Sum
+    from .arithmetic import Absolute, Conjugate, Division, Power, Product, Sum
     from .forms import Function
     from .indices import AbstractExtent, Index
+    from .spaces import AbstractFunctionSpace
     from .structure import ArgumentBlock
+
+    BindingEntry: TypeAlias = types.Argument[Function | Conjugate] | Index
 
 
 class AbstractExpression(Base, ABC):
@@ -76,7 +81,7 @@ class AbstractExpression(Base, ABC):
 
         return operand_indices(self)
 
-    def arguments_from(self, *fields: types.NodeField) -> tuple[ArgumentBlock, ...]:
+    def arguments_from(self, *fields: Field[types.Construction]) -> tuple[ArgumentBlock, ...]:
         """Share one argument list across the selected value fields."""
         from .structure import ArgumentBlock, expressions_in, value_operands
 
@@ -96,7 +101,7 @@ class AbstractExpression(Base, ABC):
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
         """Concatenate independent bindings in the order of application."""
         # validate_blocks has checked membership in value_fields.
-        groups = cast("tuple[tuple[types.NodeField, ...], ...]", self.linear_in)
+        groups = cast("tuple[tuple[Field[types.Construction], ...], ...]", self.linear_in)
         if groups == ():
             # Sharing a signature by default makes no claim about differentiability.
             return self.arguments_from(*self.value_fields)
@@ -104,7 +109,7 @@ class AbstractExpression(Base, ABC):
 
     @property
     @cached
-    def argument_spaces(self) -> types.ArgumentSpaces:
+    def argument_spaces(self) -> tuple[types.Argument[AbstractFunctionSpace], ...]:
         from .structure import argument_bindings
 
         return tuple(space for block in argument_bindings(self) for space in block.spaces)
@@ -242,18 +247,18 @@ class BindingExpression(AbstractExpression, Generic[_Name], ABC):
 
     @classmethod
     @override
-    def _binding_scope(cls) -> tuple[types.NodeField, ...]:
+    def _binding_scope(cls) -> tuple[Field[types.Construction], ...]:
         body = cls.field_named("expression")
         if cls.binding_fields == () or body not in cls.operand_fields:
             raise ValueError(f"{cls.__name__} requires declarations and an expression operand")
         return (body, *cls.binding_fields)
 
-    def binding_entries(self) -> tuple[types.BindingEntry, ...]:
+    def binding_entries(self) -> tuple[BindingEntry, ...]:
         """Outer declarations in order, preserving grouped form entries."""
-        entries: list[types.BindingEntry] = []
+        entries: list[BindingEntry] = []
         for field in self.binding_fields:
             value = cast(
-                "types.BindingEntry | tuple[types.BindingEntry, ...]",
+                "BindingEntry | tuple[BindingEntry, ...]",
                 construction_field(self, field),
             )
             entries.extend(value if isinstance(value, tuple) else (value,))

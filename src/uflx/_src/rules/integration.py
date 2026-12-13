@@ -10,7 +10,6 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from functools import reduce
 from itertools import product
-from typing import TypeAlias
 
 from .. import nodes, types
 from ..algorithms.traversal import map_values, resolve_requests
@@ -34,10 +33,9 @@ def reference_integral(
     return nodes.Integral(multiply(g, density(cell)), P)
 
 
-_Factor: TypeAlias = nodes.CellMap | nodes.AbstractCoordinateDomain
-
-
-def _charts(domain: types.SpatialDomain) -> Iterator[types.Argument[_Factor]]:
+def _charts(
+    domain: types.SpatialDomain,
+) -> Iterator[types.Argument[nodes.CellMap | nodes.AbstractCoordinateDomain]]:
     """One chart per ordered choice of cells, preserving the product grouping."""
     match domain:
         case tuple():
@@ -50,14 +48,16 @@ def _charts(domain: types.SpatialDomain) -> Iterator[types.Argument[_Factor]]:
             raise ValueError("product factor requires a reference representation", domain)
 
 
-def _source(chart: _Factor) -> nodes.AbstractCoordinateDomain:
+def _source(
+    chart: nodes.CellMap | nodes.AbstractCoordinateDomain,
+) -> nodes.AbstractCoordinateDomain:
     return chart.source if isinstance(chart, nodes.CellMap) else chart
 
 
 def _product_piece(
     f: nodes.AbstractExpression,
     coordinate: nodes.Coordinate,
-    charts: tuple[types.Argument[_Factor], ...],
+    charts: tuple[types.Argument[nodes.CellMap | nodes.AbstractCoordinateDomain], ...],
 ) -> nodes.Integral:
     reference = tuple(map_argument(_source, chart) for chart in charts)
     position: list[nodes.AbstractExpression] = []

@@ -28,7 +28,10 @@ class SupportsForwardDerivative(Protocol):
     """A directional derivative rule, also used for spatial partials of pointwise nodes."""
 
     def forward_derivative(
-        self, at: types.Transform, derivative: types.Transform, /
+        self,
+        at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+        derivative: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+        /,
     ) -> nodes.AbstractExpression:
         """Build the action using each operand's point value and directional derivative."""
         ...
@@ -40,8 +43,8 @@ class SupportsForwardDerivativeWithDependencies(Protocol):
 
     def forward_derivative_with_dependencies(
         self,
-        at: types.Transform,
-        derivative: types.Transform,
+        at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+        derivative: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
         depends_on_variable: Callable[[nodes.AbstractExpression], bool],
         /,
     ) -> nodes.AbstractExpression: ...
@@ -72,7 +75,7 @@ class SupportsPullbackWithOperands(Protocol):
     def expand_pullback_with_operands(
         self,
         mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap,
-        pull_back_operand: types.Transform,
+        pull_back_operand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
         /,
     ) -> nodes.AbstractExpression | None: ...
 

@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal, final
 
 from typing_extensions import override
@@ -137,7 +138,9 @@ class Gradient(AbstractExpression):
     linear_in = ((expression,),)
 
     def expand_pullback_with_operands(
-        self, mapping: DomainMap | CellMap | SideMap, pull_back_operand: types.Transform
+        self,
+        mapping: DomainMap | CellMap | SideMap,
+        pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
     ) -> AbstractExpression:
         from ..algorithms.rewriting import zero_like
         from ..meshes import is_mesh_cell

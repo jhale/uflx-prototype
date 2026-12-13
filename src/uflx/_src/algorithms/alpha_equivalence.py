@@ -8,9 +8,9 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-from typing import NamedTuple
+from typing import NamedTuple, TypeAlias
 
-from .. import nodes, types
+from .. import nodes
 from ..nodes.base import construction_equal, construction_field
 from ..nodes.structure import construction_nodes
 from ..types import Construction
@@ -18,15 +18,17 @@ from .binding import binding_signature
 from .occurrence import bound_in
 from .traversal import resolve
 
+_Bindings: TypeAlias = tuple[tuple[nodes.Function | nodes.Index, tuple[int, int]], ...]
+
 
 class _Comparison(NamedTuple):
     left: Construction
     right: Construction
-    left_bindings: types.Bindings
-    right_bindings: types.Bindings
+    left_bindings: _Bindings
+    right_bindings: _Bindings
 
 
-def _enter(bindings: types.Bindings, binder: nodes.Base) -> types.Bindings:
+def _enter(bindings: _Bindings, binder: nodes.Base) -> _Bindings:
     names = binder.bound()
     if names == ():
         return bindings
@@ -37,9 +39,7 @@ def _enter(bindings: types.Bindings, binder: nodes.Base) -> types.Bindings:
     return inherited + tuple((name, (0, slot)) for slot, name in enumerate(names))
 
 
-def _address(
-    name: nodes.Function | nodes.Index, bindings: types.Bindings
-) -> tuple[int, int] | None:
+def _address(name: nodes.Function | nodes.Index, bindings: _Bindings) -> tuple[int, int] | None:
     return next((address for bound, address in bindings if bound == name), None)
 
 
@@ -92,15 +92,15 @@ def alpha_equivalent(left: nodes.Base, right: nodes.Base) -> bool:
 
         return frozenset(result)
 
-    def project(node: nodes.Base, bindings: types.Bindings) -> types.Bindings:
+    def project(node: nodes.Base, bindings: _Bindings) -> _Bindings:
         relevant = resolve(node, node_dependencies, dependency_cache)
         return tuple(pair for pair in bindings if pair[0] in relevant)
 
     pending = [_Comparison(left, right, (), ())]
-    seen: set[tuple[nodes.Base, nodes.Base, types.Bindings, types.Bindings]] = set()
+    seen: set[tuple[nodes.Base, nodes.Base, _Bindings, _Bindings]] = set()
 
     def compare_nodes(
-        a: nodes.Base, b: nodes.Base, left_bindings: types.Bindings, right_bindings: types.Bindings
+        a: nodes.Base, b: nodes.Base, left_bindings: _Bindings, right_bindings: _Bindings
     ) -> bool:
         if a is b and left_bindings == right_bindings:
             return True

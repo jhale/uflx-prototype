@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import weakref
 from collections.abc import Generator
+from dataclasses import Field
 from typing import cast
 
-from .. import nodes, types
+from .. import nodes
 from ..nodes.base import construction_field
 from ..nodes.meshes import mapped_representation
 from ..nodes.structure import construction_nodes, nodes_in
@@ -116,8 +117,8 @@ def _occurs(target: nodes.Base, node: Construction, *, construction: bool) -> bo
 
 
 def _scoped(
-    node: nodes.Base, fields: tuple[types.NodeField, ...], shadowed: bool
-) -> list[types.NodeField]:
+    node: nodes.Base, fields: tuple[Field[Construction], ...], shadowed: bool
+) -> list[Field[Construction]]:
     return [
         field
         for field in fields

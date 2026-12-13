@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from dataclasses import Field
 from typing import TYPE_CHECKING, NamedTuple, TypeVar, cast
 
 from .base import Base, construction_field
@@ -17,6 +18,7 @@ from .expressions import AbstractExpression
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent, Index
+    from .spaces import AbstractFunctionSpace
 
 
 def dependencies(e: Base) -> list[Base]:
@@ -53,13 +55,15 @@ def construction_nodes(value: types.Construction) -> Iterator[Base]:
             pending.extend(reversed(item))
 
 
-def nodes_in(e: Base, fields: Sequence[types.NodeField]) -> tuple[Base, ...]:
+def nodes_in(e: Base, fields: Sequence[Field[types.Construction]]) -> tuple[Base, ...]:
     return tuple(
         node for field in fields for node in construction_nodes(construction_field(e, field))
     )
 
 
-def expressions_in(e: Base, fields: Sequence[types.NodeField]) -> tuple[AbstractExpression, ...]:
+def expressions_in(
+    e: Base, fields: Sequence[Field[types.Construction]]
+) -> tuple[AbstractExpression, ...]:
     return tuple(x for x in nodes_in(e, fields) if isinstance(x, AbstractExpression))
 
 
@@ -82,12 +86,14 @@ _T = TypeVar("_T")
 class ArgumentBlock(NamedTuple):
     """Fields sharing one ordered sequence of argument spaces."""
 
-    fields: tuple[types.NodeField, ...]
-    spaces: types.ArgumentSpaces
+    fields: tuple[Field[types.Construction], ...]
+    spaces: tuple[types.Argument[AbstractFunctionSpace], ...]
 
 
 def validate_blocks(
-    name: str, blocks: tuple[tuple[object, ...], ...], allowed: tuple[types.NodeField, ...]
+    name: str,
+    blocks: tuple[tuple[object, ...], ...],
+    allowed: tuple[Field[types.Construction], ...],
 ) -> None:
     """Each field can belong to at most one block."""
     if blocks == () or (allowed != () and blocks == (allowed,)):
@@ -111,7 +117,9 @@ def argument_bindings(e: AbstractExpression) -> tuple[ArgumentBlock, ...]:
     return tuple(block for block in blocks if block.spaces != ())
 
 
-def bind(e: AbstractExpression, values: tuple[_T, ...]) -> dict[types.NodeField, tuple[_T, ...]]:
+def bind(
+    e: AbstractExpression, values: tuple[_T, ...]
+) -> dict[Field[types.Construction], tuple[_T, ...]]:
     """Project argument spaces or supplied values onto the same fields."""
     result = {}
     start = 0

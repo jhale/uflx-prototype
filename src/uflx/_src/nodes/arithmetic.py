@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal, final
 
 from typing_extensions import override
@@ -19,8 +20,6 @@ from .scalar_types import ScalarType, common_scalar_type, numerical_type
 from .structure import common_operand_domain
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from .. import types
     from .indices import AbstractExtent
     from .spaces import AbstractFunctionSpace
@@ -99,8 +98,8 @@ class Division(AbstractExpression):
 
     def forward_derivative_with_dependencies(
         self,
-        at: types.Transform,
-        derivative: types.Transform,
+        at: Callable[[AbstractExpression], AbstractExpression],
+        derivative: Callable[[AbstractExpression], AbstractExpression],
         depends_on_variable: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         c = at(self.denominator)
@@ -143,8 +142,8 @@ class Power(AbstractExpression):
 
     def forward_derivative_with_dependencies(
         self,
-        at: types.Transform,
-        derivative: types.Transform,
+        at: Callable[[AbstractExpression], AbstractExpression],
+        derivative: Callable[[AbstractExpression], AbstractExpression],
         depends_on_variable: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         from ..algorithms.rewriting import zero_like
@@ -247,7 +246,7 @@ class Conjugate(AbstractExpression):
     @property
     @override
     @cached
-    def argument_spaces(self) -> types.ArgumentSpaces:
+    def argument_spaces(self) -> tuple[types.Argument[AbstractFunctionSpace], ...]:
         # The free functions import the nodes, so the import is local.
         from ..spaces import conjugated
 
@@ -331,7 +330,9 @@ class Absolute(AbstractExpression):
     operand: AbstractExpression = value()
 
     def forward_derivative(
-        self, at: types.Transform, derivative: types.Transform
+        self,
+        at: Callable[[AbstractExpression], AbstractExpression],
+        derivative: Callable[[AbstractExpression], AbstractExpression],
     ) -> AbstractExpression:
         value = at(self.operand)
         return RealPart((Conjugate(value) / Absolute(value)) * derivative(self.operand))
@@ -365,7 +366,9 @@ class SquareRoot(AbstractExpression):
     operand: AbstractExpression = value()
 
     def forward_derivative(
-        self, at: types.Transform, derivative: types.Transform
+        self,
+        at: Callable[[AbstractExpression], AbstractExpression],
+        derivative: Callable[[AbstractExpression], AbstractExpression],
     ) -> AbstractExpression:
         return derivative(self.operand) / (Integer(2) * SquareRoot(at(self.operand)))
 
@@ -398,7 +401,9 @@ class Logarithm(AbstractExpression):
     operand: AbstractExpression = value()
 
     def forward_derivative(
-        self, at: types.Transform, derivative: types.Transform
+        self,
+        at: Callable[[AbstractExpression], AbstractExpression],
+        derivative: Callable[[AbstractExpression], AbstractExpression],
     ) -> AbstractExpression:
         return derivative(self.operand) / at(self.operand)
 

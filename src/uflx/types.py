@@ -5,58 +5,46 @@
 # SPDX-License-Identifier:    MIT
 """Type annotations for UFLx programs and extensions.
 
-``Argument[T]`` describes one argument with leaves of type ``T``.
-``ArgumentSpaces`` describes all slots of a form, and ``FormEntry`` describes one
-binding declaration. For example, ``((V, Q), M)`` describes two slots for
-a velocity-pressure state and a control. ``ArgumentBlock`` pairs fields that
-share a sequence of argument spaces with that sequence.
+Each form slot has type ``Argument[T]``, a leaf or a nested product of
+leaves. The outer tuple lists the slots. For example, ``((V, Q), M)`` has
+two slots, one for a velocity-pressure pair and one for a control.
 
-``ValueSpace`` is the union of Euclidean and symmetric spaces.
-Use ``BindingEntry`` for a form entry or a bound index and ``Construction`` for a
-node constructor argument. Scalar categories use ``ExpressionScalarType`` and
-``NumericalScalarType``, with values named by ``ScalarType``. Indexing uses
-``Extent`` and ``IndexEntry``, and transformation laws use ``Variance``.
-Rewriting and lowering use ``Transform`` and ``ContractViolation``.
+* A declaration uses ``Argument[nodes.Function | nodes.Conjugate]``.
+* Its space uses ``Argument[nodes.AbstractFunctionSpace]``.
+* Application supplies ``Argument[nodes.AbstractExpression]``.
+
+``SpatialDomain`` describes a domain or a product of domains. ``FieldDomain`` also admits
+topologies. ``ValueSpace`` is the union of Euclidean and symmetric spaces.
+Use ``Construction`` for a node constructor argument. Scalar categories use
+``ExpressionScalarType`` and ``NumericalScalarType``, with values named by
+``ScalarType``. Indexing uses ``Extent`` and ``IndexEntry``. An ``ArgumentBlock``
+groups fields that share the same sequence of argument spaces.
 """
 
 from ._src.types import (
     Argument,
     ArgumentBlock,
-    ArgumentSpaces,
-    BindingEntry,
     Construction,
-    ContractViolation,
     ExpressionScalarType,
     Extent,
     FieldDomain,
-    FormEntry,
     IndexEntry,
     NumericalScalarType,
     ScalarType,
     SpatialDomain,
-    Transform,
     ValueSpace,
-    Variance,
-    dtype_kind,
 )
 
 __all__ = [
     "Argument",
     "ArgumentBlock",
-    "ArgumentSpaces",
-    "BindingEntry",
     "Construction",
-    "ContractViolation",
     "ExpressionScalarType",
     "Extent",
     "FieldDomain",
-    "FormEntry",
     "IndexEntry",
     "NumericalScalarType",
     "ScalarType",
     "SpatialDomain",
-    "Transform",
     "ValueSpace",
-    "Variance",
-    "dtype_kind",
 ]
