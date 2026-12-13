@@ -82,37 +82,41 @@ field already expressed on its reference cell is read at a fixed
 reference point. Adding another physical transport term there would
 double-count motion.
 
-## What should be an operand?
+## Which expressions are operands?
 
-The same pull-back participates in several operations. Each one needs
-a precise account of which inputs it reads.
+A pull-back reads the field and the map. A domain map reads its
+parameterisation. The same declarations determine free occurrences,
+substitution and evaluation at a differentiation point (SB22).
 
-| Operation on `pull_back(u, domain_map(P, a, Q))` | What it sees |
-| --- | --- |
-| Construction and capture checks | The field, the whole map, and their spaces and domains |
-| Ordinary value substitution (SB22) | The field |
-| Substitution at a differentiation point | The field and the position, with source and target fixed |
-| Directional derivative | The field contribution and the position contribution, each when active |
+```python
+e = pull_back(u, domain_map(P, a, Q))
+assert occurs_in_values(a, e)
+assert substitute_values(e, {a: b}) is pull_back(u, domain_map(P, b, Q))
+```
 
-The differential needs every operand read at the point, even when its
-tangent is never requested. For example, a conditional reads the predicate
-at the point and differentiates the branches. A discrete selector can
-change the chosen component without having a derivative. Only the local
-rule decides which tangents it needs.
+The source `P`, target `Q` and the space of `u` belong to the construction
+graph. If they also depend on `a`, D22 must expose that dependence and D23
+must check it after preparation. Ordinary substitution leaves them alone.
 
-For most nodes the only declaration is `value_fields`. Occurrence and
-substitution both ask for `operand_fields(fixed_geometry=...)`, which
-defaults to those fields. Four nodes extend the default.
+For example, let `a` move a sensor along a line and scale an interval of
+length two. For positive `a`, multiplying the observation `a` by the length
+of the scaled interval gives $2a^2$. At $a=3$, the sensor and the length
+each contribute six to the derivative. The first dependency is visible on
+the operand graph and the second comes from the integration domain.
 
-* `Indexed` exposes selectors for substitution and `Zero` exposes the
-  indices of a zero family. They do so even with fixed geometry.
-* `PullBack` exposes its map when the map targets the whole field domain
-  and geometry may vary. `DomainMap` then exposes its parameterisation.
+Each node declares its inputs in `operand_fields`. A `PullBack` includes
+its map, and a `DomainMap` includes its parameterisation. Ordinary expression
+rewrites use the same fields by default (SH09–SH12). Three expressions narrow
+this view with `value_fields`. A `PullBack` rewrites only the field, an
+`Indexed` expression omits the selectors, and a `Zero` omits its free indices.
 
-The initial D22 check uses the fixed-geometry boundary so it can find
-hidden geometry. Dependency checks, point substitution and the final D23
-check use the wider boundary. A factorwise map still needs a rule lifting
-its velocity to the full product.
+A local rule chooses which tangents to request. A conditional evaluates
+its predicate at the supplied point and differentiates its branches.
+Moving the evaluation point of a spatially constant field contributes
+zero. For a factorwise map, both chain rules use the same product coordinates.
+For example, $M(p,b)=(m(p),b)$ has an identity block on the second factor
+in its spatial Jacobian. Varying a parameter of $m$ at fixed $(p,b)$ gives
+$DM(p,b)=(Dm(p),0)$, so only the first factor contributes to the motion.
 
 The `commuting` tuple records a separate mathematical fact. Consider
 `conditional(p, F, F / c)` for a form `F`. Application supplies arguments
@@ -127,9 +131,9 @@ UFL already has an operand graph and operator-specific differentiation.
 For example, the [UFL conditional rule](https://github.com/FEniCS/ufl/blob/2026.3.0/ufl/algorithms/apply_derivatives.py#L692-L704)
 requests only the branch derivatives. UFL also
 [prepares geometry before applying coordinate derivatives](https://github.com/FEniCS/ufl/blob/2026.3.0/ufl/algorithms/compute_form_data.py#L164-L220).
-The additional requirement here is to expose the position in an explicit
-map without changing the general substitution contract. A UFL operator
-with field and position as ordinary operands could use the same chain rule.
+In UFLx the explicit map carries the position as an operand. This lets
+the chain rule use ordinary substitution for both the field and its
+evaluation point.
 
 ## Reproduce
 

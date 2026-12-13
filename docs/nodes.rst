@@ -9,19 +9,32 @@ extension. For example, :func:`uflx.forms.form` creates a
 argument bindings. Concrete node signatures list the construction fields in
 positional order.
 
-A concrete node declares its own ``identifier`` and four tuples of construction
-field names. Use ``()`` for an empty tuple. The ``value_fields`` tuple lists
-the expression inputs visited by ordinary rewrites. The ``labels`` tuple
-identifies fields that name the node. A binder lists its declarations in
-``binding_fields`` and every field where they are in scope in ``scope``.
+A concrete node declares its own ``identifier``, ``operand_fields`` and
+``labels``. The last two are tuples of construction field names. Use ``()``
+for an empty tuple. Labels identify the node. Operands are the mathematical
+inputs shared by value occurrence, substitution and differentiation (SB22).
+They exclude labels and binding declarations.
 
-Occurrence and substitution both use ``operand_fields(fixed_geometry=...)``.
-The default returns ``value_fields``. Override this method when evaluating a
-node reads additional inputs. For example, ``Indexed`` also reads selectors
-and ``Zero`` exposes its free indices. With fixed geometry, a ``PullBack``
-exposes just the field. At a differentiation point a full-domain pull-back
-also exposes its map, whose input is its parameterisation. Each local
-derivative rule chooses which operand derivatives to request.
+The traversal helpers in ``uflx.algorithms`` give three views of a node.
+
+* ``dependencies(e)`` includes every immediate construction dependency in
+  field order. Use ``dependencies_without_labels(e)`` to skip labels.
+* ``operands(e)`` follows ``operand_fields``.
+* ``expression_operands(e)`` visits the inputs of ordinary expression
+  rewrites. On expressions, ``value_fields`` defaults to ``operand_fields``.
+  Override it only when these rewrites visit a smaller set of fields.
+
+``BindingExpression`` supplies the ``expression`` body. Each binder declares
+its names in ``binding_fields``. The derived ``scope`` covers the body and
+the declarations themselves. A directional derivative therefore binds its
+variable in the body while leaving the point and direction free.
+
+For example, ``PullBack`` declares ``("expression", "map")`` and ``DomainMap``
+declares ``("parameterisation",)``. Substitution can therefore change the
+position while preserving the map's source and target. Expression rewrites
+still visit only the field (SH09–SH12). Similarly, ``Indexed`` includes
+selectors and ``Zero`` includes its free indices in ``operand_fields``.
+Each local derivative rule chooses which tangents it needs.
 
 Concrete expressions declare three Boolean flags. ``is_terminal`` identifies
 a leaf of the value traversal. ``is_pointwise`` allows a pull-back to act on
@@ -30,7 +43,7 @@ that the value operands with a domain share one.
 
 An expression may opt into the shared application and derivative rules
 by declaring ``commuting``, a subset of ``value_fields``. For example, a sum
-declares ``value_fields = commuting = ("first", "second")``. Division accepts
+declares ``operand_fields = commuting = ("first", "second")``. Division accepts
 form arguments through the numerator only and supplies its own quotient
 rule for differentiation. A concrete class that omits ``commuting`` gets
 no implicit rule, even when its parent opts in.

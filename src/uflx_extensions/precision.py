@@ -19,8 +19,8 @@ class Convert(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = ("operand",)
-    labels = binding_fields = scope = ()
+    operand_fields = ("operand",)
+    labels = ()
     operand: AbstractExpression
     dtype_name: str
 

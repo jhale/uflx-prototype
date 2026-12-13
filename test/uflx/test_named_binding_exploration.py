@@ -139,8 +139,8 @@ def geometry_data():
 def test_geometry_occurrence_and_capture():
     x, y, e = geometry_data()
     assert occurs(x, e)
-    assert occurs_in_metadata(x, e)
-    assert not occurs_in_values(x, e)
+    assert not occurs_in_metadata(x, e)
+    assert occurs_in_values(x, e)
     with pytest.raises(ValueError, match="capture"):
         rebind(form(e, (y,)), {y: x})
     replacement = form(integral(e, EuclideanSpace((1,), "real")), (y,))
@@ -150,7 +150,7 @@ def test_geometry_occurrence_and_capture():
         partial(form(apply(dual, (y,)), (dual, x)), {dual: replacement})
 
 
-def test_substitution_freshens_against_metadata_capture():
+def test_substitution_freshens_against_capture_inside_map():
     x, _, e = geometry_data()
     original = form(u, (x,))
     result = substitute(original, {u: e})

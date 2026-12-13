@@ -24,9 +24,9 @@ from ..nodes import (
 )
 from ..nodes.arguments import argument_pairs, binding_name
 from ..nodes.base import construction_field
-from ..nodes.structure import construction_nodes, nodes_in, operands
+from ..nodes.structure import construction_nodes, nodes_in
 from ..typing.nodes import BindingEntry, Construction, FormEntry, Renames
-from .binding import binding_signature, scoped_body_fields
+from .binding import binding_signature, scoped_body
 from .occurrence import bound_in, occurs
 from .traversal import map_construction, map_fields, rebuild, resolve
 
@@ -87,9 +87,7 @@ def rename_bound(node: _T, renames: Mapping[Index | Function, Index | Function])
         if isinstance(old, Function) and isinstance(new, Function) and old.space != new.space:
             raise ValueError("renaming must preserve parameter spaces")
 
-        if new not in names and any(
-            occurs(new, child) for child in operands(node, scoped_body_fields(node))
-        ):
+        if new not in names and occurs(new, scoped_body(node)):
             raise ValueError("renaming would capture free data")
 
     targets = tuple(renames.get(name, name) for name in names)
@@ -154,7 +152,7 @@ def substitute(
     node: Base,
     mapping: Mapping[_K, Construction],
     *,
-    mode: Literal["replace", "rename", "apply", "values", "operands"] = "replace",
+    mode: Literal["replace", "rename", "apply", "values"] = "replace",
     retained: frozenset[Function] = frozenset(),
 ) -> Construction:
     """Match on the original graph and rebuild with capture-avoiding binder names.
@@ -167,12 +165,10 @@ def substitute(
     )
     empty: frozenset[Base] = frozenset()
 
-    construction = mode not in ("values", "operands")
+    construction = mode != "values"
 
     def fields(node: Base) -> tuple[str, ...]:
-        if construction:
-            return node.argument_names
-        return node.operand_fields(fixed_geometry=mode == "values")
+        return node.argument_names if construction else node.operand_fields
 
     def fixed_label(node: Base, field: str) -> bool:
         return (
@@ -224,7 +220,7 @@ def substitute(
             if len(active) == 0 or field in node.labels:
                 continue
 
-            for child in operands(node, (field,)):
+            for child in nodes_in(node, (field,)):
                 yield child, active
                 found.update(matched[child, active])
 
@@ -242,13 +238,11 @@ def substitute(
         if names == ():
             return scoped
 
-        body = tuple(operands(node, scoped_body_fields(node)))
-        occupied: set[Function] = set()
-        for child in body:
-            yield child, keys, scoped
-            occupied.update(
-                new for old, new in introduced.get((child, keys, scoped), ()) if old not in names
-            )
+        body = scoped_body(node)
+        yield body, keys, scoped
+        occupied = {
+            new for old, new in introduced.get((body, keys, scoped), ()) if old not in names
+        }
 
         targets = []
         for name in names:
@@ -266,7 +260,7 @@ def substitute(
             if (
                 target in occupied
                 or occurs(target, spaces)
-                or (target is not name and occurs(target, (*body, *avoid)))
+                or (target is not name and occurs(target, (body, *avoid)))
             ):
                 extra.append((name, _rename(node, name, (target, *avoid))))
             occupied.add(target)
@@ -284,7 +278,7 @@ def substitute(
         free = tuple(i for i, _ in binder.free_indices) if binder is not None else ()
         probes = keys.union(free)
         used: set[Base] = set()
-        for child in operands(node, scoped_fields):
+        for child in nodes_in(node, scoped_fields):
             used.update(resolve((child, probes), matches, matched))
 
         used_keys = used & keys
@@ -401,13 +395,6 @@ def replace(e: Base, mapping: Mapping[_K, Construction]) -> Construction:
     return substitute(e, mapping)
 
 
-def at_point(
-    node: AbstractExpression, mapping: Mapping[Function, AbstractExpression]
-) -> AbstractExpression:
-    """Evaluate the same operands that the differential checks for dependence."""
-    return cast("AbstractExpression", substitute(node, mapping, mode="operands"))
-
-
 @overload
 def substitute_values(
     node: AbstractExpression, mapping: Mapping[Index, Construction]
@@ -420,8 +407,12 @@ def substitute_values(
 ) -> AbstractExpression | _Replacement: ...
 
 
-def substitute_values(node: AbstractExpression, mapping: Mapping[_K, Construction]) -> Construction:
-    """Substitute through expression values, preserving binding, geometry and identity metadata."""
+@overload
+def substitute_values(node: Base, mapping: Mapping[_K, Construction]) -> Construction: ...
+
+
+def substitute_values(node: Base, mapping: Mapping[_K, Construction]) -> Construction:
+    """Substitute through operands, respecting binding and preserving types and labels."""
     return substitute(node, mapping, mode="values")
 
 

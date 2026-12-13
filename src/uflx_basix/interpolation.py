@@ -29,8 +29,8 @@ class Interpolate(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = commuting = ("expression",)
-    labels = binding_fields = scope = ()
+    operand_fields = commuting = ("expression",)
+    labels = ()
     argument_spaces = ()
 
     expression: AbstractExpression

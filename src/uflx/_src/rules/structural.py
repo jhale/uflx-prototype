@@ -17,7 +17,7 @@ from ..algorithms.traversal import map_values, resolve_requests, walk
 from ..forms import apply
 from ..nodes import AbstractExpression, Apply, Base, Form, Gradient, Mesh, PullBack
 from ..nodes.arguments import argument_leaves
-from ..nodes.structure import operands
+from ..nodes.structure import dependencies
 from ..typing import Argument
 from ..typing.nodes import Construction, SupportsApplication
 
@@ -92,7 +92,7 @@ def validate_indexed_application(f: AbstractExpression, args: _Arguments) -> Non
     if (request := _checking.get()) is not None:
         return request(f, args)
 
-    nodes: tuple[Base, ...] = tuple(walk((f, *symbolic_forms), operands))
+    nodes: tuple[Base, ...] = tuple(walk((f, *symbolic_forms), dependencies))
     coordinates = tuple(n.coordinate_function for n in nodes if isinstance(n, Mesh))
     if coordinates != () and any(
         occurs(slot, coordinates) for n in nodes if isinstance(n, Form) for slot in n.bound()

@@ -15,7 +15,7 @@ from uflx.nodes import AbstractReferenceCell, Integer, ScalarType, Tensor, Zero
 @final
 class ReferenceSimplex(AbstractReferenceCell):
     identifier = "toy.ReferenceSimplex"
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
     # The unit simplex, with vertex 0 at the origin and vertex v the unit vector e_(v-1).
     _dimension: int
 

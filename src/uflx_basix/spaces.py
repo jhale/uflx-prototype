@@ -51,7 +51,7 @@ class BasixSpace(AbstractFunctionSpace):
     """A Basix finite element on a reference cell or a topology."""
 
     identifier = "uflx_basix.BasixSpace"
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
 
     _domain: AbstractTopology | BasixCell
     element_data: tuple[BuiltinElement | CustomElement, ...]

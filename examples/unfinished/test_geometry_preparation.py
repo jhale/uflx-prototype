@@ -13,14 +13,16 @@ from examples.unfinished.language_probes import (
     surface,
     surface_adjoint,
 )
+from uflx._src.algorithms.occurrence import occurs_in_metadata
 from uflx._src.algorithms.traversal import preorder
-from uflx.algorithms import alpha_equivalent
+from uflx.algorithms import alpha_equivalent, occurs_in_values, substitute_values
 from uflx.arithmetic import num
-from uflx.calculus import directional_derivative, gradient, integral
+from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import apply, form, function, tensor_product
-from uflx.geometry import create_mesh, euclidean_space
+from uflx.geometry import create_mesh, domain_map, euclidean_space, pull_back
 from uflx.nodes import Integral
 from uflx.passes import apply_derivatives, lower
+from uflx.tensors import tensor
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_jax_compiler.interpreter import trace
@@ -126,3 +128,22 @@ def test_sensor_variations():
     data[b] = data.pop(a)
     data[q] = np.ones(6)
     assert evaluate(lower(joint), data) == pytest.approx(0.21 * (1 + 0.17))
+
+
+def test_one_parameter_moves_both_a_mesh_and_an_observation():
+    line, point = euclidean_space((1,)), euclidean_space((0,))
+    interval = basix.CellType.interval
+    p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
+    X = tensor_product(function_space(create_topology(interval), p1), line)
+    x = function(X, "x")
+    a = function(euclidean_space(), "scale")
+    length = integral(num(1), create_mesh(a * x, line))
+    sensor = pull_back(coordinate(line)[0], domain_map(point, tensor((a,)), line))
+    energy = length * sensor
+
+    assert occurs_in_values(a, energy) and occurs_in_metadata(a, energy)
+    assert substitute_values(energy, {a: num(3)}) is length * substitute_values(sensor, {a: num(3)})
+
+    # With endpoints 0 and 2, E(a) = 2 a² for positive a. Each contribution is 6.
+    d = directional_derivative(energy, a, num(3), num(1))
+    assert evaluate(lower(d), {x: [0.0, 2.0]}, ([[0.5]], [1.0])) == pytest.approx(12)

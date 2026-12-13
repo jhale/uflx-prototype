@@ -16,7 +16,7 @@ from uflx._src import nodes
 
 def declaration_errors(source):
     errors = []
-    metadata = {"value_fields", "scope", "binding_fields", "labels", "commuting"}
+    metadata = {"value_fields", "operand_fields", "binding_fields", "labels", "commuting"}
     for cls in ast.parse(source).body:
         if not isinstance(cls, ast.ClassDef):
             continue
@@ -38,22 +38,16 @@ def declaration_errors(source):
         if "identifier" not in declarations:
             continue
         names = {name.removeprefix("_") for name in stored}
+        if "binding_fields" in declarations:
+            names.add("expression")  # Inherited from BindingExpression.
         if {"__init__", "__new__"} & methods.keys() or "__match_args__" in declarations:
             errors.append(f"{cls.name}: constructor and positional patterns belong to dataclasses")
         for field in metadata & declarations.keys():
             members = ast.literal_eval(declarations[field])
             if len(set(members)) != len(members) or not set(members) <= names:
                 errors.append(f"{cls.name}.{field}: repeated or unknown field")
-        scope = set(ast.literal_eval(declarations["scope"])) if "scope" in declarations else set()
-        binding = (
-            set(ast.literal_eval(declarations["binding_fields"]))
-            if "binding_fields" in declarations
-            else set()
-        )
-        if "scope" in declarations and not binding <= scope:
-            errors.append(f"{cls.name}: declarations must belong to their binding scope")
-        if (scope or "bound" in methods) and not binding:
-            errors.append(f"{cls.name}: binding requires declaration fields")
+        if "scope" in declarations:
+            errors.append(f"{cls.name}: BindingExpression derives scope")
         for name in stored:
             if not name.startswith("_"):
                 continue
@@ -117,9 +111,9 @@ def test_dataclasses_supply_constructors_and_patterns():
     "mistake",
     [
         '__match_args__ = ("second", "first")',
-        'value_fields = ("frist",)',
-        'value_fields = ("first", "first")',
-        'scope = ("first",)\n    binding_fields = ("second",)',
+        'operand_fields = ("frist",)',
+        'operand_fields = ("first", "first")',
+        'binding_fields = ("third",)',
         'scope = ("first",)',
         "def __init__(self, first, second):\n        pass",
         "_third: int",

@@ -38,14 +38,11 @@ if TYPE_CHECKING:
 @final
 class DomainMap(Base):
     identifier = "uflx.DomainMap"
-    value_fields = labels = binding_fields = scope = ()
+    labels = ()
+    operand_fields = ("parameterisation",)
     source: AbstractCoordinateDomain | AbstractTopology | tuple[SpatialDomain, ...]
     parameterisation: AbstractExpression
     target: Argument[AbstractCoordinateDomain]
-
-    @override
-    def operand_fields(self, *, fixed_geometry: bool) -> tuple[str, ...]:
-        return () if fixed_geometry else ("parameterisation",)
 
     @property
     @cached
@@ -78,22 +75,10 @@ class PullBack(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     value_fields = commuting = ("expression",)
-    labels = binding_fields = scope = ()
+    operand_fields = ("expression", "map")
+    labels = ()
     expression: AbstractExpression
     map: DomainMap | SideMap | CellMap
-
-    @property
-    def evaluation_map(self) -> DomainMap | None:
-        """A full evaluation has a position in the field's own coordinate system."""
-        if isinstance(self.map, DomainMap) and self.expression.domain == self.map.target:
-            return self.map
-        return None
-
-    @override
-    def operand_fields(self, *, fixed_geometry: bool) -> tuple[str, ...]:
-        if not fixed_geometry and self.evaluation_map is not None:
-            return (*self.value_fields, "map")
-        return self.value_fields
 
     def forward_derivative_with_dependencies(
         self, at: Transform, derivative: Transform, depends: Callable[[AbstractExpression], bool]
@@ -101,15 +86,17 @@ class PullBack(AbstractExpression):
         """Vary the field and the evaluation point independently."""
         from ..algorithms.names import derived_indices
         from ..calculus import gradient
+        from ..rules.coordinates import mapped_coordinates, pullback_target
         from ..tensors import component_tensor, index_sum
 
-        f, phi = self.expression, self.evaluation_map
-        if phi is None or not depends(phi.parameterisation):
-            return PullBack(derivative(f), self.map)
+        f, phi = self.expression, self.map
+        if not isinstance(phi, DomainMap) or not depends(phi.parameterisation):
+            return PullBack(derivative(f), phi)
 
         point = DomainMap(phi.source, at(phi.parameterisation), phi.target)
-        G = PullBack(gradient(at(f), phi.target), point)
-        velocity = derivative(phi.parameterisation)
+        target = pullback_target(f, phi)
+        G = PullBack(gradient(at(f), target), point)
+        velocity = derivative(mapped_coordinates(target, phi))
         *axes, j = derived_indices("uflx.evaluation", (G, velocity), len(G.value_shape))
         entry = index_sum(G[*axes, j] * velocity[j], (j,))
         motion = component_tensor(entry, tuple(axes))

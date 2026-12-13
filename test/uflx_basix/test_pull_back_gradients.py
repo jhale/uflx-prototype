@@ -65,7 +65,7 @@ def test_gradient_uses_the_expanded_value_of_a_node_pullback():
         is_terminal = True
         is_pointwise = False
         requires_matching_domains = False
-        value_fields = labels = binding_fields = scope = ()
+        operand_fields = labels = ()
         value_shape = free_indices = argument_spaces = ()
         domain = D
         scalar_type = "real"

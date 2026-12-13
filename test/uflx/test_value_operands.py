@@ -132,7 +132,7 @@ def core_examples():
 
     class Cell(nodes.AbstractReferenceCell):
         identifier = "test.OperandCell"
-        value_fields = labels = binding_fields = scope = ()
+        operand_fields = labels = ()
         _dimension: int
 
         @property

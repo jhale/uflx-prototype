@@ -480,6 +480,24 @@ def test_factor_map_can_depend_on_a_finite_element_field():
     )
 
 
+@pytest.mark.parametrize("nested", [False, True])
+def test_moving_factor_evaluates_velocity_on_its_own_source(nested):
+    A, B, P = (cell(basix.CellType.interval, label=n) for n in ("A", "B", "P"))
+    p1 = basix.create_element(basix.ElementFamily.P, P.cell_type, 1)
+    V, W, T = (function_space(c, p1) for c in (A, B, P))
+    w, h = (function(T, name) for name in ("w", "h"))
+    f = function(tensor_product(W, tensor_product(V, W) if nested else V), "f")
+    g = pull_back(f, domain_map(P, tensor((w,)), A))
+    dg = lower(directional_derivative(g, w, h))
+    # The last basis function is the product of all coordinates. Replace w(p)
+    # by its variation h(p) = 1 - p, leaving each sibling coordinate intact.
+    point = ([0.6], ([0.25], [0.4])) if nested else ([0.6], [0.25])
+    values = [0.0] * (7 if nested else 3) + [1.0]
+    evaluate = trace(dg, g.domain, w, h, f)
+    expected = 0.6 * (1 - 0.25) * (0.4 if nested else 1)
+    assert evaluate(point, [0.0, 1.0], [1.0, 0.0], values) == pytest.approx(expected)
+
+
 def test_labelled_point_source_distinguishes_an_existing_point_factor():
     I = cell(basix.CellType.interval)
     P = cell(basix.CellType.point, label="sample")

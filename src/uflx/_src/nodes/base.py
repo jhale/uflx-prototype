@@ -55,21 +55,18 @@ class _Interned(ABCMeta):
 class Base(metaclass=_Interned):
     # Public construction order, derived from dataclass fields.
     argument_names: ClassVar[tuple[str, ...]] = ()
-    # Expression operands evaluated by passes; all construction arguments remain dependencies.
-    value_fields: ClassVar[tuple[str, ...]]
+    # Mathematical inputs for occurrence, substitution and differentiation.
+    operand_fields: ClassVar[tuple[str, ...]]
+    # Ordinary expression rewrites visit a subset of the operands.
+    value_fields: ClassVar[tuple[str, ...]] = ()
     # Arguments whose nodes identify the node, which a substitution rebuilds.
     labels: ClassVar[tuple[str, ...]]
-    # A binding node names the arguments where its bound names are in scope.
-    scope: ClassVar[tuple[str, ...]]
-    # Declaration operands are renamed, but are not free occurrences.
-    binding_fields: ClassVar[tuple[str, ...]]
+    # BindingExpression derives the scope from its declarations.
+    binding_fields: ClassVar[tuple[str, ...]] = ()
+    scope: ClassVar[tuple[str, ...]] = ()
 
     __dataclass_fields__: ClassVar[dict[str, Field[Construction]]]
     identifier: ClassVar[str]
-
-    def operand_fields(self, *, fixed_geometry: bool) -> tuple[str, ...]:
-        """Inputs read at a point. SB22 holds geometry fixed during value substitution."""
-        return self.value_fields
 
     @property
     @cached
@@ -97,7 +94,18 @@ class Base(metaclass=_Interned):
             for field in fields(node_class)
         )
         if "identifier" in vars(cls):
-            cls._require_field_lists("value_fields", "labels", "binding_fields", "scope")
+            cls._require_field_lists("operand_fields", "labels")
+            if not set(cls.operand_fields).isdisjoint(cls.labels):
+                raise ValueError(f"{cls.__name__}.operand_fields cannot include labels")
+            if "scope" in vars(cls):
+                raise TypeError(f"{cls.__name__}.scope is derived from binding_fields")
+            cls.scope = cls._binding_scope()
+
+    @classmethod
+    def _binding_scope(cls) -> tuple[str, ...]:
+        if cls.binding_fields != ():
+            raise TypeError(f"{cls.__name__}.binding_fields requires a BindingExpression")
+        return ()
 
     @classmethod
     def _require_field_lists(cls, *names: str) -> None:

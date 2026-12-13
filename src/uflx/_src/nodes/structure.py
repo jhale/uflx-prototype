@@ -19,14 +19,19 @@ if TYPE_CHECKING:
     from .domains import FieldDomain
 
 
-def operands(e: Base, names: Sequence[str] | None = None) -> list[Base]:
-    """Return immediate node dependencies in construction order, optionally selecting fields."""
-    return list(_edges(e) if names is None else nodes_in(e, names))
+def dependencies(e: Base) -> list[Base]:
+    """Return all immediate construction dependencies, including labels."""
+    return list(_edges(e))
 
 
-def operands_without_labels(e: Base) -> list[Base]:
-    """Return immediate dependencies in construction order, skipping label fields."""
-    return operands(e, [name for name in e.argument_names if name not in e.labels])
+def dependencies_without_labels(e: Base) -> list[Base]:
+    """Return construction dependencies in order, skipping label fields."""
+    return list(nodes_in(e, [name for name in e.argument_names if name not in e.labels]))
+
+
+def operands(e: Base) -> list[Base]:
+    """Return the immediate mathematical inputs used by value substitution."""
+    return list(nodes_in(e, e.operand_fields))
 
 
 def _edges(e: Base) -> tuple[Base, ...]:

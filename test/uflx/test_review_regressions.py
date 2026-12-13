@@ -11,10 +11,15 @@ import numpy as np
 import pytest
 
 from uflx._src.nodes import AbstractExpression, Base
-from uflx._src.nodes.structure import expression_operands, operands
-from uflx.algorithms import occurs_in_values, substitute_values
+from uflx.algorithms import (
+    dependencies,
+    expression_operands,
+    occurs_in_values,
+    operands,
+    substitute_values,
+)
 from uflx.arithmetic import logarithm
-from uflx.calculus import coordinate, gradient
+from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import function
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Complex, EuclideanSpace, Integer, ScalarType
@@ -29,8 +34,8 @@ class ExternalOperation(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = ("operand",)
-    labels = binding_fields = scope = ()
+    operand_fields = ("operand",)
+    labels = ()
     operand: AbstractExpression
     value_shape = ()
     free_indices = ()
@@ -45,7 +50,7 @@ class LibraryTerminal(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
     label: str
     dtype = np.dtype(np.int32)
     value_shape = (2,)
@@ -68,20 +73,23 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
         is_terminal = False
         is_pointwise = False
         requires_matching_domains = False
-        value_fields = ("operand",)
-        labels = binding_fields = scope = ()
+        operand_fields = ("operand",)
+        labels = ()
 
         @property
         def domain(self):
             return self.operand.domain
+
+        def forward_derivative(self, at, derivative):
+            return derivative(self.operand)
 
     class PointwiseOperation(FieldOperation):
         identifier = "library.PointwiseOperation"
         is_terminal = False
         is_pointwise = True
         requires_matching_domains = False
-        value_fields = ("operand",)
-        labels = binding_fields = scope = ()
+        operand_fields = ("operand",)
+        labels = ()
 
     line = EuclideanSpace((1,), "real")
     u = function(space("scalar field", line, scalar_type="real"), "u")
@@ -92,6 +100,14 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
     with pytest.raises(TypeError, match="no pull-back rule"):
         expand_pull_backs(pull_back(FieldOperation(u), mapping))
 
+    # A fixed read commutes with variation of the field even when a sibling
+    # read moves. Only the latter needs a spatial derivative.
+    v = function(u.space, "v")
+    fixed = pull_back(FieldOperation(u), mapping)
+    moving = pull_back(coordinate(line)[0], domain_map(line, tensor((u,)), line))
+    expected = pull_back(v, mapping) + tensor((v,))[0]
+    assert lower(directional_derivative(fixed + moving, u, v)) is lower(expected)
+
 
 def test_library_operator_expands_in_gradients():
     class FirstPartial(ExternalOperation):
@@ -99,8 +115,8 @@ def test_library_operator_expands_in_gradients():
         is_terminal = False
         is_pointwise = False
         requires_matching_domains = False
-        value_fields = ("operand",)
-        labels = binding_fields = scope = ()
+        operand_fields = ("operand",)
+        labels = ()
 
         @property
         def domain(self):
@@ -138,17 +154,19 @@ def test_construction_dependencies_and_value_operands_are_distinct():
     V = space("dependencies", None)
     source = function(V, "source")
     f = function(V, ("derived", source))
-    assert operands(f) == [V, source]
+    assert dependencies(f) == [V, source]
+    assert operands(f) == []
     assert expression_operands(f) == []
     c = Complex(Integer(1), Integer(2))
-    assert operands(c) == [Integer(1), Integer(2)]
+    assert dependencies(c) == [Integer(1), Integer(2)]
+    assert operands(c) == []
     assert expression_operands(c) == []
 
 
 def test_validation_does_not_dispatch_on_class_name():
     class Index(Base):
         identifier = "library.Index"
-        value_fields = labels = binding_fields = scope = ()
+        operand_fields = labels = ()
         value: int
 
     assert Index(3).value == 3
@@ -160,9 +178,8 @@ def test_label_does_not_hide_an_operators_value_operand():
         is_terminal = False
         is_pointwise = False
         requires_matching_domains = False
-        value_fields = ("operand",)
+        operand_fields = ("operand",)
         labels = ("label",)
-        binding_fields = scope = ()
         label: AbstractExpression
 
     x, y = Integer(1), Integer(2)

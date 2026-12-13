@@ -38,13 +38,11 @@ class DirectionalDerivative(BindingExpression["Function"]):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = ("expression", "point", "direction")
+    operand_fields = ("expression", "point", "direction")
     commuting = ("expression",)
     binding_fields = ("variable",)
-    scope = ("expression", "variable")
     labels = ()
     # The variable, the point and the direction are a function and two expressions, or tuples.
-    expression: AbstractExpression
     variable: Argument[Function]
     point: Argument[AbstractExpression]
     direction: Argument[AbstractExpression]
@@ -123,7 +121,7 @@ class Coordinate(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
 
     _domain: SpatialDomain
 
@@ -172,8 +170,8 @@ class Gradient(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = commuting = ("expression",)
-    labels = binding_fields = scope = ()
+    operand_fields = commuting = ("expression",)
+    labels = ()
 
     expression: AbstractExpression
     _domain: SpatialDomain
@@ -233,8 +231,8 @@ class Divergence(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = commuting = ("expression",)
-    labels = binding_fields = scope = ()
+    operand_fields = commuting = ("expression",)
+    labels = ()
     # The trace of the gradient over the last axis of the value shape and the axis of the gradient.
 
     expression: AbstractExpression
@@ -286,8 +284,8 @@ class Curl(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = commuting = ("expression",)
-    labels = binding_fields = scope = ()
+    operand_fields = commuting = ("expression",)
+    labels = ()
     # The curl of a vector field, contracted with the permutation tensor of rank n.
 
     expression: AbstractExpression
@@ -341,8 +339,8 @@ class Integral(AbstractExpression):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = commuting = ("expression",)
-    labels = binding_fields = scope = ()
+    operand_fields = commuting = ("expression",)
+    labels = ()
     expression: AbstractExpression
     integration_domain: SpatialDomain
 

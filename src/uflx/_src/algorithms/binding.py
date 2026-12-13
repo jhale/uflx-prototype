@@ -8,13 +8,14 @@
 from __future__ import annotations
 
 from ..nodes import AbstractExpression, Base, Function
-from ..nodes.structure import operands
+from ..nodes.expressions import BindingExpression
 from ..typing.nodes import Construction
 
 
-def scoped_body_fields(node: Base) -> tuple[str, ...]:
-    """Fields in the lexical scope, excluding declarations themselves."""
-    return tuple(field for field in node.scope if field not in node.binding_fields)
+def scoped_body(node: Base) -> AbstractExpression:
+    """Return the body in which the node binds its names."""
+    assert isinstance(node, BindingExpression)
+    return node.expression
 
 
 def binding_signature(node: Base) -> tuple[Construction, ...]:
@@ -25,10 +26,5 @@ def binding_signature(node: Base) -> tuple[Construction, ...]:
     if all(isinstance(name, Function) for name in names):
         return tuple(name.space for name in names if isinstance(name, Function))
 
-    extents = {
-        index: extent
-        for body in operands(node, scoped_body_fields(node))
-        if isinstance(body, AbstractExpression)
-        for index, extent in body.free_indices
-    }
+    extents = dict(scoped_body(node).free_indices)
     return tuple(name.space if isinstance(name, Function) else extents[name] for name in names)

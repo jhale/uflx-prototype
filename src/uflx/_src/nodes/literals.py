@@ -28,7 +28,7 @@ class Boolean(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
     value: bool
 
     @override
@@ -68,7 +68,7 @@ class Integer(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
     value: int
 
     @override
@@ -108,7 +108,7 @@ class Float(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
     value: float
 
     @override
@@ -150,7 +150,7 @@ class Complex(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
     real: Integer | Float
     imag: Integer | Float
 
@@ -186,18 +186,14 @@ class Zero(AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = labels = binding_fields = scope = ()
+    value_fields = labels = ()
+    operand_fields = ("free_indices",)
     # The fields are the static type.
 
     _value_shape: tuple[int | AbstractExtent, ...]
     _free_indices: tuple[tuple[Index, int | AbstractExtent], ...]
     _argument_spaces: ArgumentSpaces
     _scalar_type: NumericalScalarType
-
-    @override
-    def operand_fields(self, *, fixed_geometry: bool) -> tuple[str, ...]:
-        """Selecting a member of a zero family leaves shape and argument spaces fixed."""
-        return ("free_indices",)
 
     def expand_application(self, arguments: tuple[Argument[AbstractExpression], ...]) -> Zero:
         from ..algorithms.rewriting import zero_like

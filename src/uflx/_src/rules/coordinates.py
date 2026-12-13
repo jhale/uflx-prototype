@@ -119,6 +119,11 @@ def coordinate_projection(
     return DomainMap(domain, tensor(local) if local != () else Zero((0,), (), (), "real"), factor)
 
 
+def pullback_target(g: AbstractExpression, phi: DomainMap) -> SpatialDomain:
+    """The full target of a pull-back, including untouched product factors."""
+    return cast("SpatialDomain", g.domain) if isinstance(g.domain, tuple) else phi.target
+
+
 def mapped_coordinates(target: SpatialDomain, phi: DomainMap) -> AbstractExpression:
     """Coordinates of the product map, with identity on every untouched factor."""
     if target == phi.target or not isinstance(target, tuple):
@@ -150,7 +155,7 @@ def chain_partial(
     axes = derived_indices("uflx.apply_gradients", (f, P), len(f.value_shape))
     r = derived_index("uflx.apply_gradients", f, P, "r")
 
-    target = cast("SpatialDomain", g.domain) if isinstance(g.domain, tuple) else phi.target
+    target = pullback_target(g, phi)
     parameters = mapped_coordinates(target, phi)
     dg = partial(g, target, r)
     outer = indexed(dg if dg.domain is None else PullBack(dg, phi), axes)

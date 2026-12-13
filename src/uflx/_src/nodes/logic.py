@@ -29,8 +29,8 @@ class LessThan(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = True
-    value_fields = ("first", "second")
-    labels = binding_fields = scope = ()
+    operand_fields = ("first", "second")
+    labels = ()
     first: AbstractExpression
     second: AbstractExpression
 
@@ -74,9 +74,9 @@ class Conditional(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = True
-    value_fields = ("predicate", "true_value", "false_value")
+    operand_fields = ("predicate", "true_value", "false_value")
     commuting = ("true_value", "false_value")
-    labels = binding_fields = scope = ()
+    labels = ()
     predicate: AbstractExpression
     true_value: AbstractExpression
     false_value: AbstractExpression

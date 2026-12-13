@@ -9,7 +9,7 @@ import jax
 import jax.numpy as jnp
 
 from uflx._src.nodes.domains import dimension
-from uflx.algorithms import is_statically_empty_sum, operands_without_labels
+from uflx.algorithms import dependencies_without_labels, is_statically_empty_sum
 from uflx.nodes import (
     AbstractCoordinateDomain,
     AbstractExpression,
@@ -48,7 +48,7 @@ def needs_eager_samples(node, bindings):
             if isinstance(field, (AbstractExpression, dict)):
                 return True
         elif not is_statically_empty_sum(node):
-            pending.extend(reversed(operands_without_labels(node)))
+            pending.extend(reversed(dependencies_without_labels(node)))
     return False
 
 

@@ -18,6 +18,7 @@ from uflx._src.nodes import (
     Product,
     RealPart,
 )
+from uflx._src.nodes.expressions import BindingExpression
 from uflx.calculus import coordinate
 from uflx.forms import conjugate_space, dual_space, function, symmetric
 from uflx.geometry import euclidean_space
@@ -93,10 +94,8 @@ EXPRESSION_DECLARATIONS = {
     "is_terminal": False,
     "is_pointwise": False,
     "requires_matching_domains": False,
-    "value_fields": (),
+    "operand_fields": (),
     "labels": (),
-    "binding_fields": (),
-    "scope": (),
 }
 
 
@@ -112,13 +111,52 @@ def test_concrete_expressions_must_declare_each_behaviour(name):
         type("NewExpression", (intermediate,), declarations)
 
 
+def test_binders_derive_scope_and_value_fields_from_their_declarations():
+    declarations = {
+        **EXPRESSION_DECLARATIONS,
+        "identifier": "test.Extension",
+        "__annotations__": {"label": str, "variable": Function},
+        "operand_fields": ("expression",),
+        "labels": ("label",),
+        "binding_fields": ("variable",),
+    }
+    extension = type("Extension", (BindingExpression,), declarations)
+    assert extension.value_fields == extension.operand_fields == ("expression",)
+    assert extension.scope == ("expression", "variable")
+    for fields in [
+        (),
+        ("expression", "label"),
+        ("expression", "variable"),
+        ("expression", "unknown"),
+    ]:
+        with pytest.raises(ValueError):
+            type("Extension", (BindingExpression,), {**declarations, "operand_fields": fields})
+    with pytest.raises(ValueError, match="value_fields"):
+        type("Extension", (BindingExpression,), {**declarations, "value_fields": ("label",)})
+    del declarations["binding_fields"]
+    with pytest.raises(TypeError, match="binding_fields"):
+        type("Extension", (BindingExpression,), declarations)
+
+
+@pytest.mark.parametrize("field", ["scope", "binding_fields"])
+def test_ordinary_expressions_cannot_introduce_binding_metadata(field):
+    declarations = {
+        **EXPRESSION_DECLARATIONS,
+        "identifier": "test.Extension",
+        "__annotations__": {"variable": Function},
+        field: ("variable",),
+    }
+    with pytest.raises(TypeError, match=field):
+        type("Extension", (AbstractExpression,), declarations)
+
+
 def test_commuting_is_local_and_limited_to_value_fields():
     intermediate = type("Intermediate", (AbstractExpression,), {"commuting": ("input",)})
     declarations = {
         **EXPRESSION_DECLARATIONS,
         "identifier": "test.Extension",
         "__annotations__": {"input": AbstractExpression, "label": str},
-        "value_fields": ("input",),
+        "operand_fields": ("input",),
         "labels": ("label",),
     }
     assert type("Extension", (intermediate,), declarations).commuting == ()
@@ -188,7 +226,7 @@ def test_topology_can_derive_a_cell_descriptor_from_its_symbolic_data():
 
     class PolygonTopology(nodes.AbstractTopology):
         identifier = "test.PolygonTopology"
-        value_fields = labels = binding_fields = scope = ()
+        operand_fields = labels = ()
         vertices: int
 
         @property

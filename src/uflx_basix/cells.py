@@ -29,7 +29,7 @@ class BasixCell(AbstractReferenceCell):
 
     identifier = "uflx_basix.BasixCell"
     labels = ("label",)
-    value_fields = binding_fields = scope = ()
+    operand_fields = ()
 
     _description: int | tuple["BasixCell", ...]
     label: str | tuple[Construction, ...]
@@ -75,7 +75,7 @@ class BasixTopology(AbstractTopology):
     """An ordered collection of local cells with Basix reference geometry."""
 
     identifier = "uflx_basix.BasixTopology"
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
 
     _cell_types: tuple[BasixCell, ...]
 

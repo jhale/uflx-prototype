@@ -32,7 +32,7 @@ from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array
 
 class _MeshIdentity(Base):
     identifier = "uflx_dolfinx.MeshIdentity"
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
     native_id: int
 
 
@@ -67,7 +67,7 @@ class _SpaceIdentity(Base):
     """Keep the live native space available when a symbolic space is reconstructed."""
 
     identifier = "uflx_dolfinx.SpaceIdentity"
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
     native_id: int
 
     @property
@@ -79,7 +79,7 @@ class _FunctionSpace(AbstractFunctionSpace):
     """Physical DOLFINx space with a Basix reference basis."""
 
     identifier = "uflx_dolfinx.FunctionSpace"
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
     reference_space: BasixSpace
     mesh: Mesh
     identity: _SpaceIdentity
@@ -179,7 +179,7 @@ class Function(_Terminal):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
 
     symbol: SymbolicFunction
 
@@ -223,7 +223,7 @@ class Constant(_Terminal):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
 
     symbol: RuntimeArray
 

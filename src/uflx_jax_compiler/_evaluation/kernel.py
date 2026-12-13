@@ -13,7 +13,7 @@ import numpy as np
 
 from uflx._src.algorithms.traversal import walk
 from uflx._src.nodes.domains import dimension
-from uflx.algorithms import is_statically_empty_sum, operands_without_labels
+from uflx.algorithms import dependencies_without_labels, is_statically_empty_sum
 from uflx.nodes import (
     AbstractDomain,
     AbstractExpression,
@@ -63,7 +63,7 @@ def check_inputs(expression, inputs):
 
     def children(node):
         # Derived index labels can name the integral that quadrature already expanded.
-        return () if is_statically_empty_sum(node) else operands_without_labels(node)
+        return () if is_statically_empty_sum(node) else dependencies_without_labels(node)
 
     for node in walk((expression,), children):
         if isinstance(node, AbstractExpression) and node.dtype is not None:

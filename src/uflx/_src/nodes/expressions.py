@@ -40,6 +40,12 @@ class AbstractExpression(Base, ABC):
         super().__init_subclass__(**kwargs)
         # A node declares its own identifier when it becomes constructible.
         if "identifier" in vars(cls):
+            if "value_fields" not in vars(cls):
+                cls.value_fields = cls.operand_fields
+            else:
+                cls._require_field_lists("value_fields")
+                if not set(cls.value_fields) <= set(cls.operand_fields):
+                    raise ValueError(f"{cls.__name__}.value_fields must select operand_fields")
             # A concrete extension must opt into any commuting rule itself.
             if "commuting" not in vars(cls):
                 cls.commuting = ()
@@ -204,6 +210,18 @@ _Name = TypeVar("_Name", bound="Function | Index", default="Function | Index")
 
 class BindingExpression(AbstractExpression, Generic[_Name], ABC):
     """Bind the declared functions or indices in the expression body."""
+
+    expression: AbstractExpression
+
+    @classmethod
+    @override
+    def _binding_scope(cls) -> tuple[str, ...]:
+        cls._require_field_lists("binding_fields")
+        if cls.binding_fields == () or "expression" not in cls.operand_fields:
+            raise ValueError(f"{cls.__name__} requires declarations and an expression operand")
+        if not set(cls.binding_fields).isdisjoint((*cls.operand_fields, *cls.labels)):
+            raise ValueError(f"{cls.__name__}.binding_fields cannot be operands or labels")
+        return ("expression", *cls.binding_fields)
 
     def binding_entries(self) -> tuple[BindingEntry, ...]:
         """Outer declarations in order, preserving grouped form entries."""

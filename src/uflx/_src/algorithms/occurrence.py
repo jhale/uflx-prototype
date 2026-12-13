@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import weakref
 from collections.abc import Generator
-from typing import Literal, cast
+from typing import cast
 
 from ..nodes import Base, Function, ReferenceValue
 from ..nodes.base import construction_field
 from ..nodes.meshes import mapped_representation
-from ..nodes.structure import construction_nodes, operands
+from ..nodes.structure import construction_nodes, nodes_in
 from ..typing.nodes import Construction
 from .binding import binding_signature
 from .traversal import resolve
@@ -22,21 +22,16 @@ from .traversal import resolve
 
 def occurs(target: Base, node: Construction) -> bool:
     """Test free occurrence through construction dependencies, excluding labels."""
-    return _occurs(target, node, None)
+    return _occurs(target, node, construction=True)
 
 
 def occurs_in_values(target: Base, node: Construction) -> bool:
     """Test free occurrence in values, holding domains and spaces fixed."""
-    return _occurs(target, node, "values")
+    return _occurs(target, node, construction=False)
 
 
-def depends_on(target: Base, node: Construction) -> bool:
-    """Free occurrence in the operands used by the differential."""
-    return _occurs(target, node, "operands")
-
-
-def occurs_in_metadata(target: Base, node: Construction, *, fixed_geometry: bool = True) -> bool:
-    """Detect dependencies outside the chosen operands, including nested metadata."""
+def occurs_in_metadata(target: Base, node: Construction) -> bool:
+    """Detect dependencies outside the operands, including nested metadata."""
 
     pending = list(construction_nodes(node))
     seen: set[Base] = set()
@@ -64,10 +59,9 @@ def occurs_in_metadata(target: Base, node: Construction, *, fixed_geometry: bool
         if occurs(target, signature):
             return True
 
-        fields = current.operand_fields(fixed_geometry=fixed_geometry)
         for field in _scoped(current, current.argument_names, bound_in(target, current)):
             operand = construction_field(current, field)
-            if field in fields:
+            if field in current.operand_fields:
                 pending.extend(construction_nodes(operand))
             elif occurs(target, operand):
                 return True
@@ -75,8 +69,8 @@ def occurs_in_metadata(target: Base, node: Construction, *, fixed_geometry: bool
     return False
 
 
-def _occurs(target: Base, node: Construction, walk: Literal["values", "operands"] | None) -> bool:
-    cache_name = f"uflx.occurrences.{walk}"
+def _occurs(target: Base, node: Construction, *, construction: bool) -> bool:
+    cache_name = "uflx.occurrences" if construction else "uflx.value_occurrences"
     done: dict[tuple[Base, Base], bool] = {}
 
     def visit(query: tuple[Base, Base]) -> Generator[tuple[Base, Base], None, bool]:
@@ -89,7 +83,7 @@ def _occurs(target: Base, node: Construction, walk: Literal["values", "operands"
             return memo[needle]
 
         found = current == needle
-        if not found and walk is None:
+        if not found and construction:
             for child in construction_nodes(binding_signature(current)):
                 yield needle, child
                 if done[needle, child]:
@@ -104,10 +98,8 @@ def _occurs(target: Base, node: Construction, walk: Literal["values", "operands"
                     shadowed = True
                     break
 
-            fields = current.argument_names
-            if walk is not None:
-                fields = current.operand_fields(fixed_geometry=walk == "values")
-            for child in operands(current, _scoped(current, fields, shadowed)):
+            fields = current.argument_names if construction else current.operand_fields
+            for child in nodes_in(current, _scoped(current, fields, shadowed)):
                 yield needle, child
                 if done[needle, child]:
                     found = True

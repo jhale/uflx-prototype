@@ -31,8 +31,8 @@ class BroadcastTo(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = commuting = ("value",)
-    labels = binding_fields = scope = ()
+    operand_fields = commuting = ("value",)
+    labels = ()
 
     value: AbstractExpression
     _value_shape: tuple[int | AbstractExtent, ...]
@@ -85,8 +85,8 @@ class Tensor(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = True
-    value_fields = commuting = ("entries",)
-    labels = binding_fields = scope = ()
+    operand_fields = commuting = ("entries",)
+    labels = ()
     entries: tuple[AbstractExpression, ...]
 
     @property
@@ -136,14 +136,10 @@ class Indexed(AbstractExpression):
     is_pointwise = True
     requires_matching_domains = False
     value_fields = commuting = ("expression",)
-    labels = binding_fields = scope = ()
+    operand_fields = ("expression", "indices")
+    labels = ()
     expression: AbstractExpression
     indices: tuple[IndexEntry, ...]
-
-    @override
-    def operand_fields(self, *, fixed_geometry: bool) -> tuple[str, ...]:
-        """Gather selectors are instantiated but do not determine the result dtype."""
-        return (*self.value_fields, "indices")
 
     @property
     @cached
@@ -188,11 +184,9 @@ class ComponentTensor(BindingExpression[Index]):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = commuting = ("expression",)
+    operand_fields = commuting = ("expression",)
     binding_fields = ("indices",)
-    scope = ("expression", "indices")
     labels = ()
-    expression: AbstractExpression
     indices: tuple[Index, ...]
 
     @property
@@ -232,11 +226,9 @@ class IndexSum(BindingExpression[Index]):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = commuting = ("expression",)
+    operand_fields = commuting = ("expression",)
     binding_fields = ("indices",)
-    scope = ("expression", "indices")
     labels = ()
-    expression: AbstractExpression
     indices: tuple[Index, ...]
 
     @property
@@ -275,8 +267,8 @@ class Inverse(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = ("matrix",)
-    labels = binding_fields = scope = ()
+    operand_fields = ("matrix",)
+    labels = ()
     matrix: AbstractExpression
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
@@ -329,8 +321,8 @@ class Determinant(AbstractExpression):
     is_terminal = False
     is_pointwise = True
     requires_matching_domains = False
-    value_fields = ("matrix",)
-    labels = binding_fields = scope = ()
+    operand_fields = ("matrix",)
+    labels = ()
     matrix: AbstractExpression
 
     def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:

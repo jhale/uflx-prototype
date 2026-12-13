@@ -17,7 +17,7 @@ from uflx.nodes import Base
 @final
 class BuiltinElement(Base):
     identifier = "uflx_basix.BuiltinElement"
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
 
     family: int
     cell: int
@@ -45,7 +45,7 @@ class BuiltinElement(Base):
 @final
 class CustomElement(Base):
     identifier = "uflx_basix.CustomElement"
-    value_fields = labels = binding_fields = scope = ()
+    operand_fields = labels = ()
 
     cell: int
     value_shape: tuple

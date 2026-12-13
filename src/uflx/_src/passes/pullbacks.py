@@ -17,10 +17,20 @@ from ..rules.structural import expand_application
 from ..typing.nodes import SupportsPullback, SupportsPullbackWithOperands
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from ..nodes.expressions import AbstractExpression
 
 
 def expand_pull_backs(f: AbstractExpression) -> AbstractExpression:
+    return expand_selected_pull_backs(f, lambda m: True)
+
+
+def expand_selected_pull_backs(
+    f: AbstractExpression, select: Callable[[DomainMap | CellMap | SideMap], bool]
+) -> AbstractExpression:
+    """Expand reads along the selected maps, including those exposed by composition."""
+
     def pb(
         operand: AbstractExpression, mapping: DomainMap | CellMap | SideMap
     ) -> AbstractExpression:
@@ -30,6 +40,8 @@ def expand_pull_backs(f: AbstractExpression) -> AbstractExpression:
         if not isinstance(node, PullBack):
             return expand_application(node)
         operand, m = node.expression, node.map
+        if not select(m):
+            return node
         match operand:
             case Form():
                 return pointwise(operand, m)

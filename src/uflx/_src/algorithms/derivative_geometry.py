@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..nodes.arguments import argument_leaves
-from .occurrence import occurs, occurs_in_metadata
+from .occurrence import occurs, occurs_in_metadata, occurs_in_values
 from .traversal import walk
 
 if TYPE_CHECKING:
@@ -27,13 +27,12 @@ def prepare_derivative_body(
 ) -> AbstractExpression:
     """Resolve pointwise laws and expose dependencies on geometry before differentiation."""
     from ..passes.derivatives import apply_derivatives
+    from ..passes.pullbacks import expand_selected_pull_backs, pull_backs_expanded
 
     variables = argument_leaves(variable)
     varying_geometry = any(occurs_in_metadata(v, body) for v in variables)
-    if len(field_parameters) == 0 and not varying_geometry:
-        return body
-
-    body = apply_derivatives(body)
+    if len(field_parameters) > 0 or varying_geometry:
+        body = apply_derivatives(body)
     if len(field_parameters) > 0:
         _require_pointwise_dependence(body, field_parameters)
 
@@ -43,11 +42,17 @@ def prepare_derivative_body(
 
         reference = expand_reference_integrals(body, varying=variables)
         body = lower_spatial(reference, apply_derivatives)
-        if any(occurs_in_metadata(v, body, fixed_geometry=False) for v in variables):
+        if any(occurs_in_metadata(v, body) for v in variables):
             raise ValueError(
                 "differentiation has unresolved geometry or space dependence; "
                 "an explicit reference representation or derivative rule is required"
             )
+    elif not pull_backs_expanded(body):
+        # Only a moving read needs a spatial derivative. Fixed reads can
+        # commute with D even if the field has no pull-back rule.
+        body = expand_selected_pull_backs(
+            body, lambda m: any(occurs_in_values(v, m) for v in variables)
+        )
     return body
 
 

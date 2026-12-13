@@ -23,5 +23,5 @@ class AbstractExtent(Base):
 class Index(Base):
     identifier = "uflx.Index"
     labels = ("label",)
-    value_fields = binding_fields = scope = ()
+    operand_fields = ()
     label: str | tuple[Construction, ...]
