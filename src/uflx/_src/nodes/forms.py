@@ -69,11 +69,7 @@ class Function(AbstractExpression):
 
         return mapped_representation(self.space)
 
-    def expand_pullback(
-        self,
-        mapping: DomainMap | CellMap | SideMap,
-        _pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
-    ) -> AbstractExpression | None:
+    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
         from ..rules.coordinates import mapped_field
         from .maps import PullBack
         from .meshes import CellMap

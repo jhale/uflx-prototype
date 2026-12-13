@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal, final
 
 from typing_extensions import override
@@ -17,7 +16,7 @@ from .base import binding, value
 from .caching import cached
 from .domains import AbstractDomain, coordinate_dimension, replace_factor
 from .expressions import AbstractExpression, BindingExpression
-from .meshes import SideMap
+from .meshes import SideMap, TransformationLaw
 from .scalar_types import ScalarType, numerical_type
 from .structure import ArgumentBlock
 
@@ -97,11 +96,7 @@ class Coordinate(AbstractExpression):
 
     _domain: types.SpatialDomain
 
-    def expand_pullback(
-        self,
-        mapping: DomainMap | CellMap | SideMap,
-        _pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
-    ) -> AbstractExpression | None:
+    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
         from ..rules.coordinates import mapped_coordinates
         from .maps import DomainMap
 
@@ -142,26 +137,15 @@ class Gradient(AbstractExpression):
     linear_in = ((expression,),)
 
     def expand_pullback(
-        self,
-        mapping: DomainMap | CellMap | SideMap,
-        pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
-    ) -> AbstractExpression:
-        from ..algorithms.rewriting import zero_like
+        self, mapping: DomainMap | CellMap | SideMap
+    ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from ..meshes import is_mesh_cell
-        from ..rules.coordinates import transformed
         from .maps import PullBack
-        from .meshes import TransformationLaw
 
         if not is_mesh_cell(mapping):
             return PullBack(self, mapping)
-        reference = pull_back_operand(self.expression)
-        if reference.domain is None:
-            return zero_like(self, self.argument_spaces)
-        return transformed(
-            Gradient(reference, mapping.source),
-            TransformationLaw(("covariant",), 0),
-            mapping,
-        )
+        reference = Gradient(PullBack(self.expression, mapping), mapping.source)
+        return reference, TransformationLaw(("covariant",), 0)
 
     @property
     def domain(self) -> types.SpatialDomain:
@@ -200,14 +184,11 @@ class Divergence(AbstractExpression):
         return expand_divergence(self.expression, self.domain)
 
     def expand_pullback(
-        self,
-        mapping: DomainMap | CellMap | SideMap,
-        _pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
-    ) -> AbstractExpression:
-        from ..calculus import expand_divergence
+        self, mapping: DomainMap | CellMap | SideMap
+    ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 
-        return piola_pullback(self, mapping, expand_divergence)
+        return piola_pullback(self, mapping)
 
     @property
     def domain(self) -> types.SpatialDomain:
@@ -246,14 +227,11 @@ class Curl(AbstractExpression):
         return expand_curl(self.expression, self.domain)
 
     def expand_pullback(
-        self,
-        mapping: DomainMap | CellMap | SideMap,
-        _pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
-    ) -> AbstractExpression:
-        from ..calculus import expand_curl
+        self, mapping: DomainMap | CellMap | SideMap
+    ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 
-        return piola_pullback(self, mapping, expand_curl)
+        return piola_pullback(self, mapping)
 
     @property
     def domain(self) -> types.SpatialDomain:

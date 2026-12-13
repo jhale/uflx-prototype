@@ -11,8 +11,10 @@ from typing import TYPE_CHECKING
 from .. import nodes, protocols
 from ..algorithms.rewriting import complete_indices
 from ..algorithms.traversal import preorder, value_rewriter
+from ..meshes import is_mesh_cell
 from ..nodes.static import field_terminal
-from ..rules.pullbacks import composed, pointwise, pullback_remains
+from ..rules.coordinates import transformed
+from ..rules.pullbacks import pointwise, pullback_remains
 from ..rules.structural import expand_application
 
 if TYPE_CHECKING:
@@ -59,11 +61,18 @@ def expand_selected_pull_backs(
             case nodes.PullBack(g, nodes.DomainMap() as phi) if isinstance(
                 m, (nodes.DomainMap, nodes.CellMap)
             ):
-                return pb(g, composed(phi, m, pb))
-            case protocols.SupportsPullback() if (
-                local := operand.expand_pullback(m, lambda child: pb(child, m))
-            ) is not None:
-                return local
+                # The value traversal does not enter a map's parameterisation.
+                parameters = pb(phi.parameterisation, m)
+                return pb(g, nodes.DomainMap(m.source, parameters, phi.target))
+            case protocols.SupportsPullback() if (local := operand.expand_pullback(m)) is not None:
+                if not isinstance(local, tuple):
+                    return local
+                reference, law = local
+                if not is_mesh_cell(m):
+                    raise ValueError("a transformation law requires a mesh cell")
+                if reference.domain not in (None, m.source):
+                    raise ValueError("reference value belongs to a different cell")
+                return transformed(expand(reference), law, m)
             case _ if isinstance(operand, nodes.Integral) or field_terminal(operand):
                 return node
             case _ if operand.is_pointwise:

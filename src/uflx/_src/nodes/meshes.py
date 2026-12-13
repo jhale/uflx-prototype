@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, ClassVar, Literal, cast, final
 
 from typing_extensions import override
@@ -246,11 +246,7 @@ class ReferenceValue(AbstractExpression):
     space: protocols.MappedFunctionSpace
     linear_in = ((expression,),)
 
-    def expand_pullback(
-        self,
-        mapping: DomainMap | CellMap | SideMap,
-        _pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
-    ) -> AbstractExpression:
+    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression:
         from ..rules.coordinates import transformed
         from .forms import Function
         from .maps import PullBack
@@ -312,17 +308,13 @@ class PushForward(AbstractExpression):
         return PullBack(self.expression, cell)
 
     def expand_pullback(
-        self,
-        mapping: DomainMap | CellMap | SideMap,
-        _pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
-    ) -> AbstractExpression:
-        from ..rules.coordinates import transformed
+        self, mapping: DomainMap | CellMap | SideMap
+    ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from .maps import PullBack
 
         match mapping:
             case CellMap(self.mesh, slot):
-                reference = self.on_reference_cell(slot)
-                return transformed(reference, self.law, mapping)
+                return self.on_reference_cell(slot), self.law
             case _:
                 return PullBack(self, mapping)
 
@@ -360,11 +352,7 @@ class Conormal(AbstractExpression):
     side_map: SideMap
     reference_conormals: tuple[AbstractExpression, ...]
 
-    def expand_pullback(
-        self,
-        mapping: DomainMap | CellMap | SideMap,
-        _pull_back_operand: Callable[[AbstractExpression], AbstractExpression],
-    ) -> AbstractExpression | None:
+    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
         from ..arithmetic import square_root
         from ..geometry import jacobian
         from ..tensors import inverse, transpose

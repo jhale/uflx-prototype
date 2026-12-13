@@ -7,29 +7,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 from .. import nodes
 from ..algorithms.substitution import freshen
 from ..algorithms.traversal import map_values
 from ..nodes.static import field_terminal
 from .coordinates import piola_law
-
-
-def composed(
-    phi: nodes.DomainMap,
-    m: nodes.DomainMap | nodes.CellMap,
-    pb: Callable[
-        [nodes.AbstractExpression, nodes.DomainMap | nodes.CellMap | nodes.SideMap],
-        nodes.AbstractExpression,
-    ],
-) -> nodes.DomainMap:
-    # Traversal does not enter stored maps, so lower the parameterisation here.
-    return nodes.DomainMap(
-        m.source,
-        pb(phi.parameterisation, m),
-        phi.target,
-    )
 
 
 def pointwise(

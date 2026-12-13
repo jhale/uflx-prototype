@@ -16,6 +16,7 @@ from ..arithmetic import divide, multiply
 from ..geometry import density, jacobian
 from ..meshes import is_mesh_cell
 from ..nodes.domains import coordinate_dimension, factor_coordinate_range, replace_factor
+from ..nodes.static import is_statically_zero
 from ..tensors import component_tensor, determinant, identity, index_sum, indexed, inverse, tensor
 
 
@@ -64,8 +65,7 @@ def piola_law(expression: nodes.AbstractExpression) -> nodes.TransformationLaw |
 def piola_pullback(
     operator: nodes.Divergence | nodes.Curl,
     mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap,
-    expand: Callable[[nodes.AbstractExpression, nodes.AbstractDomain], nodes.AbstractExpression],
-) -> nodes.AbstractExpression:
+) -> nodes.AbstractExpression | tuple[nodes.AbstractExpression, nodes.TransformationLaw]:
     if not is_mesh_cell(mapping) or mapping.target != operator.domain:
         return nodes.PullBack(operator, mapping)
 
@@ -74,8 +74,8 @@ def piola_pullback(
         return nodes.PullBack(operator, mapping)
 
     field, law = identity
-    reference = field.on_reference_cell(mapping.cell_slot)
-    return transformed(expand(reference, mapping.source), law, mapping)
+    reference = type(operator)(field.on_reference_cell(mapping.cell_slot), mapping.source)
+    return reference.expand_in_gradients(), law
 
 
 def chained(f: nodes.AbstractExpression) -> bool:
@@ -163,6 +163,10 @@ def transformed(
     the Jacobian to contravariant axes. It divides by the signed determinant
     (or the density on an embedded cell) raised to the weight.
     """
+    if not inverse_map and is_statically_zero(ghat):
+        assert isinstance(C.target, nodes.Mesh)
+        shape = law.mapped_shape(ghat.value_shape, C.target)
+        return nodes.Zero(shape, ghat.free_indices, ghat.argument_spaces, ghat.scalar_type)
     if law.variances == () and law.weight == 0:
         return ghat
 

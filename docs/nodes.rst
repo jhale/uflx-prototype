@@ -210,14 +210,28 @@ For a directional derivative, ``at(e)`` substitutes the point and
 spatial partials of pointwise nodes, ``at(e)`` returns ``e`` and
 ``depends(e)`` checks whether it has a domain.
 
-Implement ``expand_pullback(self, mapping, pull_back_operand)`` for a local
-pullback rule. Call ``pull_back_operand(e)`` when the formula needs the
-expanded value of an operand under the same map. For example, ``Gradient``
-checks whether the pulled-back field has become constant. Return ``None``
-to let the shared rules handle the pullback.
-
-Both hooks receive their callbacks positionally. Rules can leave a
+The forward rule receives the callbacks positionally. A rule can leave a
 callback unused, for example ``forward_derivative(self, at, derivative, _depends)``.
+
+Implement ``expand_pullback(self, mapping)`` for a local pullback rule.
+Return a replacement expression or ``None`` to try the shared rules. The
+pass expands any new pullbacks in the replacement.
+
+For a physical mesh cell, the rule can also return a pair
+``(reference_expression, transformation_law)``. The expression belongs to
+that reference cell or has no domain. The pass expands its pullbacks
+before applying the law. For example, the cell rule for ``Gradient`` is
+
+.. code-block:: python
+
+   reference = Gradient(PullBack(self.expression, mapping), mapping.source)
+   return reference, TransformationLaw(("covariant",), 0)
+
+If the field becomes spatially constant on the cell, its reference
+gradient is zero. Transport then gives a zero with the physical shape,
+without constructing an inverse Jacobian. The order matters for mapped
+fields. A constant reference vector can have varying physical components
+on a curved cell.
 
 Binding and application rules
 -----------------------------

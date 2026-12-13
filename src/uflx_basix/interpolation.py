@@ -5,7 +5,6 @@
 # SPDX-License-Identifier:    MIT
 """Symbolic interpolation using library basis data and core mapping operations."""
 
-from collections.abc import Callable
 from typing import final
 
 import numpy as np
@@ -69,9 +68,7 @@ class Interpolate(nodes.AbstractExpression):
             raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
     def expand_pullback(
-        self,
-        mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap,
-        _pull_back_operand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+        self, mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap
     ) -> nodes.AbstractExpression | None:
         if not isinstance(mapping, nodes.CellMap):
             return None

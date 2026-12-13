@@ -6,9 +6,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeGuard
 
-from . import Boolean, Complex, Float, IndexSum, Integer, Zero
+from . import Boolean, Complex, Float, Gradient, IndexSum, Integer, Zero
 
 if TYPE_CHECKING:
     from .expressions import AbstractExpression
@@ -29,6 +29,11 @@ def free_indices(*es: AbstractExpression) -> tuple[tuple[Index, int | AbstractEx
 def field_terminal(e: AbstractExpression) -> bool:
     # Literal terminals have their own evaluation rows; fields may remain unevaluated.
     return e.is_terminal and not isinstance(e, (Boolean, Integer, Float, Complex, Zero))
+
+
+def is_statically_zero(node: AbstractExpression) -> TypeGuard[Zero | Gradient]:
+    """Recognise typed zeros and gradients of spatially constant values."""
+    return isinstance(node, Zero) or (isinstance(node, Gradient) and node.expression.domain is None)
 
 
 def is_statically_empty_sum(node: AbstractExpression) -> bool:

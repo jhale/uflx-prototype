@@ -55,14 +55,12 @@ class SupportsPullback(Protocol):
     """A local pullback rule for an expression."""
 
     def expand_pullback(
-        self,
-        mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap,
-        pull_back_operand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-        /,
-    ) -> nodes.AbstractExpression | None:
-        """Return the pulled-back expression, or None to try the shared rules.
+        self, mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap, /
+    ) -> nodes.AbstractExpression | tuple[nodes.AbstractExpression, nodes.TransformationLaw] | None:
+        """Return a replacement or None to try the shared rules.
 
-        Call ``pull_back_operand(e)`` to expand an operand under this same map.
+        For a mesh cell, a rule can return a reference expression and its
+        transformation law. The pass expands the expression before transport.
         """
         ...
 

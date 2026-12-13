@@ -5,6 +5,7 @@
 # SPDX-License-Identifier:    MIT
 
 import basix
+import pytest
 
 from uflx._src.algorithms.traversal import everywhere
 from uflx._src.nodes import Inverse
@@ -26,6 +27,61 @@ def nodes(e):
     return found
 
 
+def test_gradient_transport_uses_only_the_selected_reference_cell():
+    from uflx.forms import function
+    from uflx.geometry import create_mesh
+    from uflx.nodes import Gradient
+    from uflx.passes import expand_pull_backs
+
+    from ..uflx.spaces import space
+    from .meshes import static_topology
+
+    cells = (K, cell(basix.CellType.quadrilateral))
+    topology = static_topology(cells, ((0, 1, 2), (1, 3, 4, 2)))
+    X = function(space("chart", topology, (2,), "real"), "X")
+    mesh = create_mesh(X, EuclideanSpace((2,), "real"))
+    u = function(space("scalar", mesh, (), "real"), "u")
+
+    for slot, reference in enumerate(cells):
+        mapping = mesh[slot]
+        result = expand_pull_backs(pull_back(gradient(u, mesh), mapping))
+        assert result.domain is reference
+        assert Gradient(pull_back(u, mapping), reference) in nodes(result)
+
+
+def test_extension_can_request_transport_only_on_the_matching_mesh_cell():
+    from uflx.calculus import coordinate
+    from uflx.geometry import domain_map, transformation_law
+    from uflx.nodes import AbstractDomain, AbstractExpression, AbstractReferenceCell
+    from uflx.passes import expand_pull_backs
+
+    class LocalField(AbstractExpression):
+        identifier = "test.LocalField"
+        is_terminal = True
+        is_pointwise = False
+        requires_matching_domains = False
+        value_shape = (2,)
+        free_indices = argument_spaces = ()
+        scalar_type = "real"
+        support: AbstractDomain
+        reference: AbstractReferenceCell
+
+        @property
+        def domain(self):
+            return self.support
+
+        def expand_pullback(self, mapping):
+            return coordinate(self.reference), transformation_law((), 0)
+
+    assert expand_pull_backs(pull_back(LocalField(D, K), D[0])) is coordinate(K)
+    other = cell(basix.CellType.quadrilateral)
+    with pytest.raises(ValueError, match="different cell"):
+        expand_pull_backs(pull_back(LocalField(D, other), D[0]))
+    identity = domain_map(other, coordinate(other), other)
+    with pytest.raises(ValueError, match="requires a mesh cell"):
+        expand_pull_backs(pull_back(LocalField(other, other), identity))
+
+
 def test_constant_gradient_preserves_embedding_shape():
     from uflx._src.nodes import Zero
     from uflx.geometry import cell_map, create_mesh
@@ -44,6 +100,20 @@ def test_constant_gradient_preserves_embedding_shape():
     assert result.scalar_type == "complex"
 
 
+def test_constant_form_gradient_preserves_free_indices_and_argument_spaces():
+    from uflx.forms import form, function
+    from uflx.nodes import Zero
+    from uflx.passes import expand_pull_backs
+    from uflx.tensors import index
+
+    V = EuclideanSpace((4,), "complex")
+    u, i = function(V, "u"), index("i")
+    slope = gradient(form(u[i], (u,)), D)
+    assert expand_pull_backs(pull_back(slope, D[0])) is Zero(
+        (D.ambient_domain.dimension,), ((i, 4),), (V,), "complex"
+    )
+
+
 def test_reference_constant_with_piola_mapping_is_not_a_physical_constant():
     from uflx._src.nodes import Zero
     from uflx.geometry import cell_map, push_forward, transformation_law
@@ -60,6 +130,8 @@ def test_gradient_uses_the_expanded_value_of_a_node_pullback():
     from uflx.nodes import AbstractExpression, Zero
     from uflx.passes import expand_pull_backs
 
+    reads = []
+
     class ConstantField(AbstractExpression):
         identifier = "test.ConstantField"
         is_terminal = True
@@ -70,12 +142,22 @@ def test_gradient_uses_the_expanded_value_of_a_node_pullback():
         scalar_type = "real"
         deferred: int
 
-        def expand_pullback(self, mapping, _pull_back_operand):
+        def expand_pullback(self, mapping):
+            reads.append((self, mapping))
             return pull_back(num(3), mapping) if self.deferred else num(3)
 
     cell = D[0]
     for field in (ConstantField(0), ConstantField(1)):
-        assert expand_pull_backs(pull_back(field, cell)) is num(3)
-        assert expand_pull_backs(pull_back(gradient(field, D), cell)) is Zero(
-            (D.ambient_domain.dimension,), (), (), "real"
-        )
+        value = pull_back(field, cell)
+        slope = pull_back(gradient(field, D), cell)
+        zero = Zero((D.ambient_domain.dimension,), (), (), "real")
+        assert expand_pull_backs(value) is num(3)
+        assert expand_pull_backs(slope) is zero
+        # Both requests share the same completed field pullback in either order.
+        for expression, expected in (
+            (slope * value, zero * num(3)),
+            (value * slope, num(3) * zero),
+        ):
+            reads.clear()
+            assert expand_pull_backs(expression) is expected
+            assert reads == [(field, cell)]
