@@ -7,14 +7,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator, Hashable, Iterator, Sequence
+from collections.abc import Callable, Generator, Hashable, Iterator, Mapping, Sequence
 from typing import Concatenate, ParamSpec, TypeVar, TypeVarTuple, cast
 
 from ..nodes import AbstractExpression, AbstractFunctionSpace, Base
 from ..nodes.base import construction_equal, construction_field
 from ..nodes.structure import value_operands
 from ..typing import Argument
-from ..typing.nodes import Construction
+from ..typing.nodes import Construction, Transform
 
 _Expression = TypeVar("_Expression", bound=AbstractExpression)
 _P = ParamSpec("_P")
@@ -102,6 +102,18 @@ def map_values(
     fields = e.value_fields if names is None else names
     mapped = map_fields(e, lambda child: fn(cast("AbstractExpression", child)), fields)
     return cast("_Expression", mapped)
+
+
+def map_value_fields(e: _Expression, transforms: Mapping[str, Transform]) -> _Expression:
+    """Transform occurrences by field, rebuilding once even when operands coincide."""
+
+    def mapped(name: str, transform: Transform) -> Construction:
+        return map_construction(
+            construction_field(e, name),
+            lambda v: transform(v) if isinstance(v, AbstractExpression) else v,
+        )
+
+    return cast("_Expression", rebuild(e, **{k: mapped(k, fn) for k, fn in transforms.items()}))
 
 
 def memoized(rule: Callable[Concatenate[Callable[_P, _R], _P], _R]) -> Callable[_P, _R]:

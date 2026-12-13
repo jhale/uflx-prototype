@@ -9,15 +9,15 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from contextvars import ContextVar
-from typing import TypeAlias, cast
+from functools import partial
+from typing import TypeAlias
 
 from ..algorithms.occurrence import occurs
 from ..algorithms.substitution import freshen
-from ..algorithms.traversal import map_construction, rebuild, resolve_requests, walk
+from ..algorithms.traversal import map_value_fields, resolve_requests, walk
 from ..forms import apply
 from ..nodes import AbstractExpression, Apply, Base, Form, Gradient, Mesh, PullBack
 from ..nodes.arguments import argument_leaves
-from ..nodes.base import construction_field
 from ..nodes.structure import bind, dependencies
 from ..typing import Argument
 from ..typing.nodes import SupportsApplication
@@ -54,16 +54,8 @@ def _expand(f: AbstractExpression, args: _Arguments) -> AbstractExpression:
         raise TypeError(f"no application rule for {type(f).__name__}")
 
     # Instantiate all formal parameters simultaneously, after avoiding capture.
-    body = freshen(f, args)
-
-    def supply(operand: Base, values: _Arguments) -> Base:
-        return apply(operand, values) if isinstance(operand, AbstractExpression) else operand
-
-    changes = {
-        field: map_construction(construction_field(body, field), lambda v: supply(v, values))
-        for field, values in bind(f, args).items()
-    }
-    return cast(AbstractExpression, rebuild(body, **changes))
+    supply = {field: partial(apply, arguments=values) for field, values in bind(f, args).items()}
+    return map_value_fields(freshen(f, args), supply)
 
 
 def validate_indexed_application(f: AbstractExpression, args: _Arguments) -> None:

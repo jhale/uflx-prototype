@@ -94,7 +94,8 @@ def argument_bindings(e: AbstractExpression) -> tuple[ArgumentBlock, ...]:
         raise ValueError("argument blocks require distinct fields")
     if not set(fields) <= set(e.value_fields + e.binding_fields):
         raise ValueError("argument blocks require value or binding fields")
-    return tuple(block for block in blocks if block.spaces != ())
+    # Even a block with no form slots can vary under differentiation.
+    return blocks
 
 
 def bind(e: AbstractExpression, values: tuple[_T, ...]) -> dict[str, tuple[_T, ...]]:
@@ -102,6 +103,8 @@ def bind(e: AbstractExpression, values: tuple[_T, ...]) -> dict[str, tuple[_T, .
     result = {}
     start = 0
     for fields, spaces in argument_bindings(e):
+        if spaces == ():
+            continue
         end = start + len(spaces)
         for field in fields:
             result[field] = values[start:end]

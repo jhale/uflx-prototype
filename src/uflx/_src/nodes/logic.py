@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Literal, final
 
 from typing_extensions import override
 
+from ..rules.differentiation import multilinear_derivative
 from ..typing import ExpressionScalarType
 from .caching import cached
 from .expressions import AbstractExpression
@@ -18,7 +19,6 @@ from .scalar_types import common_scalar_type
 from .structure import ArgumentBlock, common_operand_domain
 
 if TYPE_CHECKING:
-    from ..typing.nodes import Transform
     from .domains import FieldDomain
     from .indices import AbstractExtent
 
@@ -65,6 +65,7 @@ class Conditional(AbstractExpression):
     requires_matching_domains = True
     operand_fields = ("predicate", "true_value", "false_value")
     labels = ()
+    forward_derivative = multilinear_derivative
     predicate: AbstractExpression
     true_value: AbstractExpression
     false_value: AbstractExpression
@@ -72,11 +73,6 @@ class Conditional(AbstractExpression):
     @override
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
         return self.arguments_from("true_value", "false_value")
-
-    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
-        return Conditional(
-            at(self.predicate), derivative(self.true_value), derivative(self.false_value)
-        )
 
     @property
     @cached

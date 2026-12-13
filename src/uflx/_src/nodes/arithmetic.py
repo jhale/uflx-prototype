@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Literal, final
 
 from typing_extensions import override
 
-from ..rules.differentiation import linear_derivative
+from ..rules.differentiation import linear_derivative, multilinear_derivative
 from ..typing import Argument, NumericalScalarType
 from .caching import cached
 from .expressions import AbstractExpression
@@ -67,15 +67,13 @@ class Product(AbstractExpression):
     requires_matching_domains = True
     operand_fields = ("first", "second")
     labels = ()
+    forward_derivative = multilinear_derivative
     first: AbstractExpression
     second: AbstractExpression
 
     @override
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
         return self.arguments_from("first") + self.arguments_from("second")
-
-    def forward_derivative(self, at: Transform, derivative: Transform) -> AbstractExpression:
-        return derivative(self.first) * at(self.second) + at(self.first) * derivative(self.second)
 
     @property
     @cached

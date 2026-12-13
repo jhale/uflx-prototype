@@ -22,7 +22,7 @@ from uflx._src.nodes.expressions import BindingExpression
 from uflx.calculus import coordinate, directional_derivative
 from uflx.forms import apply, conjugate_space, dual_space, form, function, symmetric
 from uflx.geometry import euclidean_space
-from uflx.nodes import ScalarType, linear_derivative
+from uflx.nodes import ScalarType, linear_derivative, multilinear_derivative
 from uflx.passes import apply_derivatives, expand_applications
 from uflx.typing import ArgumentBlock
 
@@ -214,6 +214,7 @@ def test_same_result_signature_can_share_or_split_arguments():
 def test_binding_composition_orders_occurrences_even_when_all_operands_coincide():
     class Pair(AbstractExpression):
         identifier = "test.Pair"
+        forward_derivative = multilinear_derivative
         is_terminal = False
         is_pointwise = True
         requires_matching_domains = False
@@ -241,6 +242,13 @@ def test_binding_composition_orders_occurrences_even_when_all_operands_coincide(
     diagonal = Pair(F, F, F, "diagonal")
     assert diagonal.argument_spaces == (V,)
     assert expand_applications(apply(diagonal, (v,))) is Pair(v, v, v, "diagonal")
+
+    # The same occurrence grouping determines which operands vary together.
+    split = Pair(u, u, u, "split")
+    expected = Pair(v, w, v, "split") + Pair(w, v, w, "split")
+    assert apply_derivatives(directional_derivative(split, u, v, w)) is expected
+    shared = Pair(u, u, u, "diagonal")
+    assert apply_derivatives(directional_derivative(shared, u, v, w)) is Pair(w, w, w, "diagonal")
 
 
 @pytest.mark.parametrize("field", ["label", "missing", "operand", "raw"])

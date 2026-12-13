@@ -68,7 +68,7 @@ from ._src.nodes import (
     Zero,
 )
 from ._src.nodes.spaces import unconjugated_space
-from ._src.rules.differentiation import linear_derivative
+from ._src.rules.differentiation import linear_derivative, multilinear_derivative
 from ._src.typing import Argument, ExpressionScalarType
 
 __all__ = [
@@ -135,5 +135,6 @@ __all__ = [
     "ValueSpace",
     "Zero",
     "linear_derivative",
+    "multilinear_derivative",
     "unconjugated_space",
 ]

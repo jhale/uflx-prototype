@@ -95,17 +95,40 @@ the supplied values. Structural application requires a signature derived
 from the blocks. An extension that overrides ``argument_spaces`` must
 provide its own rule to expand applications.
 
-Differentiation is independent. For a jointly real-linear operation on
-the value operands, use the shared method from ``uflx.nodes`` as in ``Sum``.
+Differentiating by argument block
+---------------------------------
+
+For an operation jointly real-linear in all its value operands, use
+``linear_derivative`` from ``uflx.nodes`` as in ``Sum``.
 
 .. code-block:: python
 
    operand_fields = ("first", "second")
    forward_derivative = linear_derivative
 
-This rebuilds the node with each value operand differentiated. A node
-such as ``Division`` can use ordinary application and supply its own
-derivative rule.
+This rebuilds the node with all value operands differentiated together.
+If the operation is jointly real-linear within each block when the other
+blocks are fixed, it can reuse the argument blocks for differentiation.
+For example, ``Product`` uses the following rule.
+
+.. code-block:: python
+
+   forward_derivative = multilinear_derivative
+
+   def argument_blocks(self):
+       return self.arguments_from("first") + self.arguments_from("second")
+
+The rule varies one block at a time and adds the results. At the point
+:math:`(a,b)` in direction :math:`(h,k)`, the two blocks give
+:math:`hb + ak`. This works even if both operands are the same expression,
+or if one of them takes no form arguments. Named declarations introduce
+argument positions but contribute no variation.
+
+Fields outside the blocks are evaluated at the point. Use this rule only
+when those fields contribute no derivative term. In ``Conditional`` both
+branches vary together and the predicate selects the branch at the point.
+In ``Division`` the denominator takes no form arguments but its variation
+contributes to the quotient rule, so the node supplies its own derivative.
 
 Core nodes
 ----------

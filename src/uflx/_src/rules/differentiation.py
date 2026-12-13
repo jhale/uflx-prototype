@@ -24,6 +24,28 @@ def linear_derivative(
     return map_values(self, derivative)
 
 
+def multilinear_derivative(
+    self: AbstractExpression, at: Transform, derivative: Transform
+) -> AbstractExpression:
+    """Vary one jointly linear block at a time, evaluating other fields at the point."""
+    from ..algorithms.traversal import map_value_fields
+    from ..arithmetic import total
+    from ..nodes.structure import argument_bindings
+
+    # Bound declarations introduce slots, but only value operands vary.
+    terms = []
+    for block in argument_bindings(self):
+        if not any(name in self.value_fields for name in block.fields):
+            continue
+        transforms = {
+            name: derivative if name in block.fields else at for name in self.value_fields
+        }
+        terms.append(map_value_fields(self, transforms))
+    if len(terms) == 0:
+        raise TypeError("multilinear differentiation requires a block of value operands")
+    return total(terms)
+
+
 def derivative_of_node(
     f: AbstractExpression,
     derivative: Transform,

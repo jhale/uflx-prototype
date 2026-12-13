@@ -11,7 +11,7 @@ from uflx.algorithms import (
 )
 from uflx.arithmetic import conditional, less_than
 from uflx.calculus import coordinate, directional_derivative, gradient
-from uflx.forms import apply, form, function
+from uflx.forms import apply, dual_space, form, function
 from uflx.geometry import domain_map, euclidean_space, pull_back
 from uflx.nodes import Integer, Zero
 from uflx.passes import apply_derivatives, expand_applications, lower
@@ -148,6 +148,22 @@ def test_application_supplies_only_the_branches_and_numerator():
     g = conditional(predicate, f, f / Integer(2))
     value = sample(q, a)
     assert expand_applications(apply(g, (q,))) is conditional(predicate, value, value / Integer(2))
+
+
+def test_vary_coefficient_and_functional_before_or_after_supplying_a_fixed_test_function():
+    S = space("scalar", None, scalar_type="real")
+    x, y, d, v = (function(S, name) for name in "xydv")
+    F, G, H = (function(dual_space(S), name) for name in "FGH")
+    g, k = apply(G, (v,)), apply(H, (v,))
+
+    def vary(e):
+        return directional_derivative(e, (x, F), (y, G), (d, H))
+
+    # x supplies no form slots, but varies in both the product and the quotient.
+    expr = conditional(less_than(x, Integer(0)), x * F, F / x)
+    expected = conditional(less_than(y, Integer(0)), d * g + y * k, (k - (g / y) * d) / y)
+    assert apply_derivatives(apply(vary(expr), (v,))) is expected
+    assert apply_derivatives(vary(apply(expr, (v,)))) is expected
 
 
 def test_zero_family_exposes_indices_and_preserves_argument_spaces():
