@@ -16,6 +16,7 @@ from typing_extensions import override
 
 from . import scalar_types
 from .base import Base
+from .caching import cached
 from .scalar_types import ScalarType, numerical_type
 from .spaces import AbstractFunctionSpace
 from .topology import AbstractTopology
@@ -141,6 +142,14 @@ class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
     @property
     def coefficient_shape(self) -> tuple[int, ...]:
         return self.value_shape
+
+    @property
+    @cached
+    def basis(self) -> AbstractExpression:
+        """Unit tensors in row-major coefficient order."""
+        from ..tensors import value_basis
+
+        return value_basis(self)
 
     def independent_components(self) -> Iterator[tuple[int, ...]]:
         """Value entries in coefficient order."""

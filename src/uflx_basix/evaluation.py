@@ -28,7 +28,7 @@ from uflx.algorithms import (
 )
 from uflx.arithmetic import num, real_part
 from uflx.geometry import pull_back
-from uflx.tensors import component_tensor, identity, indexed, tensor
+from uflx.tensors import component_tensor, indexed, tensor
 from uflx_extensions.literals import as_real_array
 from uflx_extensions.quadrature import _point_map, evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array
@@ -109,10 +109,7 @@ def _basis_value(operand, q, use, width, dim):
         if not shape:
             return next(entries)
         extent, inner_shape = shape[0], shape[1:]
-        children = tuple(pack(inner_shape, entries) for _ in range(extent))
-        if all(isinstance(child, nodes.Zero) for child in children):
-            return nodes.Zero((extent, *children[0].value_shape), (), (), scalar_type)
-        return tensor(children)
+        return tensor(tuple(pack(inner_shape, entries) for _ in range(extent)))
 
     def native_component(dof, component):
         partials = (operand[row, q, dof, component] for row in rows)
@@ -122,20 +119,15 @@ def _basis_value(operand, q, use, width, dim):
         if block is None:
             components = (native_component(dof, component) for component in range(value_size))
             return pack(value_shape, components)
-        zero = nodes.Zero(derivative_shape, (), (), scalar_type)
+        # A blocked basis function is the scalar basis times a value-space basis tensor.
         value = native_component(dof, 0)
-        blocked_components = (value if k == block else zero for k in space.block_components.flat)
-        return pack(value_shape, blocked_components)
+        basis = space.block_space.basis
+        rank = len(value_shape)
+        axes = derived_indices("uflx_basix.block_basis", (basis, block, value), rank + use.order)
+        return component_tensor(basis[block, *axes[:rank]] * indexed(value, axes[rank:]), axes)
 
     if layout.block is not None:
-        if len(value_shape) == 1:
-            # The vector basis is φ_d e_b, including for derivatives of φ_d.
-            value = native_component(layout.axis, 0)
-            axes = derived_indices("uflx_basix.vector_basis", (value, layout.block), 1 + use.order)
-            delta = identity(space.block_size)[layout.block, axes[0]]
-            return component_tensor(delta * indexed(value, axes[1:]), axes)
-        columns = tuple(column(layout.axis, k) for k in range(space.block_size))
-        return tensor(columns)[layout.block]
+        return column(layout.axis, layout.block)
     if width == operand.value_shape[2] and not space.block_shape:
         return column(layout.axis)
 

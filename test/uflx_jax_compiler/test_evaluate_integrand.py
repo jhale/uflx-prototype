@@ -132,6 +132,26 @@ def test_symmetric_argument_basis_has_two_off_diagonal_entries():
     np.testing.assert_allclose(values.reshape(expected.shape), expected)
 
 
+@pytest.mark.parametrize("order", [0, 1])
+def test_symmetric_basis_contraction_counts_both_shear_entries(order):
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
+    p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    (V,) = tensor_product(function_space(T, p1), symmetric(euclidean_space((2, 2))))
+    v, u = function(V, "v"), function(V, "u")
+    axes = tuple(map(index, "ijk" if order else "ij"))
+    a, b = (gradient(v, K), gradient(u, K)) if order else (v, u)
+    body = index_sum(a[axes] * b[axes], axes)
+    points = np.array([[0.2, 0.3]])
+    samples, tables = evaluate_integrand(form(integral(body, K), (v, u)), points, index("q"))
+    rows = p1.tabulate(order, points)
+    D = rows[order:, ..., 0]
+    expected = np.einsum("kqi,kqj,ab->qiajb", D, D, np.diag([1, 2, 1]))
+    for expr in (samples, simplify(samples)):
+        values = trace(expr, tables[p1, order])(rows)
+        np.testing.assert_allclose(values, expected, atol=1e-13)
+
+
 def test_single_precision_real_and_complex_arguments_share_a_basis_table():
     T = create_topology(basix.CellType.interval)
     (K,) = T.cell_types

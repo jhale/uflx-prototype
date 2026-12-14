@@ -63,15 +63,27 @@ def inverse(matrix: nodes.AbstractExpression) -> nodes.Inverse:
     return nodes.Inverse(matrix)
 
 
+def value_basis(space: types.ValueSpace) -> nodes.AbstractExpression:
+    """Canonical basis with shape (space.dimension, *space.value_shape).
+
+    Each basis tensor has ones at every entry sharing its coefficient.
+    In particular, symmetric off-diagonal basis tensors have two ones.
+    """
+    shape = (space.dimension, *space.value_shape)
+    if space.dimension == 0:
+        return nodes.Zero(shape, (), (), types.ScalarType.real)
+
+    def build(indices: tuple[int, ...]) -> nodes.AbstractExpression:
+        if len(indices) == len(shape):
+            return nodes.Integer(int(indices[0] == space.component_index(indices[1:])))
+        return tensor(tuple(build((*indices, k)) for k in range(shape[len(indices)])))
+
+    return build(())
+
+
 def identity(n: int) -> nodes.AbstractExpression:
     """Construct the n-by-n identity tensor, including the empty (0, 0) tensor."""
-    if n == 0:
-        return nodes.Zero((0, 0), (), (), types.ScalarType.real)
-    rows: list[nodes.Tensor] = []
-    for row in range(n):
-        entries = tuple(nodes.Integer(1 if row == column else 0) for column in range(n))
-        rows.append(nodes.Tensor(entries))
-    return nodes.Tensor(tuple(rows))
+    return nodes.EuclideanSpace((n,), types.ScalarType.real).basis
 
 
 def permutation_tensor(n: int) -> nodes.AbstractExpression:

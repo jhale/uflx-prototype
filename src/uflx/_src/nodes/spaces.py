@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
     from .. import types
     from .domains import EuclideanSpace
+    from .expressions import AbstractExpression
     from .indices import AbstractExtent
 
 
@@ -116,6 +117,14 @@ class SymmetricSpace(AbstractFunctionSpace):
     @property
     def coefficient_shape(self) -> tuple[int]:
         return (self.dimension,)
+
+    @property
+    @cached
+    def basis(self) -> AbstractExpression:
+        """Symmetric basis tensors in lower-triangle coefficient order."""
+        from ..tensors import value_basis
+
+        return value_basis(self)
 
     def independent_components(self) -> Iterator[tuple[int, int]]:
         """Value entries in lower-triangle coefficient order."""
