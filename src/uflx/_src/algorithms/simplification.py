@@ -4,6 +4,7 @@ from collections.abc import Container
 
 from .. import nodes
 from .rewriting import rewrite, zero_like
+from .substitution import substitute_values
 
 
 def _zero(value: nodes.AbstractExpression) -> bool:
@@ -81,6 +82,12 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             | nodes.PullBack(a)
         ) if _zero(a):
             return zero_like(node, node.argument_spaces)
+        case nodes.Indexed(nodes.ComponentTensor(body, bound), selectors):
+            return substitute_values(body, dict(zip(bound, selectors, strict=True)))
+        case nodes.ComponentTensor(nodes.Indexed(a, selectors), bound) if (
+            selectors == bound and set(bound).isdisjoint(dict(a.free_indices))
+        ):
+            return a
         case nodes.IndexSum():
             operands = symmetric_contraction_operands(node)
             if operands is None:
@@ -93,7 +100,10 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 
 def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Simplify algebraic zeros, unit factors, and symmetric tensor contractions.
+    """Simplify zeros, unit factors, tensor indexing, and symmetric contractions.
+
+    Indexing a component tensor substitutes the selectors into its body (β).
+    Rebuilding a tensor from its own components in axis order recovers it (η).
 
     This opt-in pass assumes defined, finite operands and nonzero divisors.
     It need not preserve floating-point exceptions or the sign of zero.

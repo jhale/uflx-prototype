@@ -1,10 +1,10 @@
-"""Static signatures of algebraic zero rewrites."""
+"""Algebraic simplification and preservation of index bindings."""
 
 from uflx.algorithms import simplify
 from uflx.arithmetic import num
 from uflx.forms import form, function
 from uflx.nodes import Zero
-from uflx.tensors import broadcast_to, index, index_sum
+from uflx.tensors import broadcast_to, component_tensor, index, index_sum, transpose
 
 from .spaces import space
 
@@ -27,6 +27,38 @@ def test_zero_product_preserves_form_axis():
     assert simplify(linear * num(1.0)) is linear
 
 
+def test_tensor_beta_substitutes_simultaneously():
+    a = function(space("matrix", None, (3, 3)), "a")
+    i, j = index("i"), index("j")
+    t = component_tensor(-a[i, j], (i, j))
+    assert simplify(t[j, i]) is -a[j, i]
+    assert simplify(t[i, i]) is -a[i, i]
+    assert simplify(t[1][j]) is -a[1, j]
+
+
+def test_tensor_beta_avoids_capture_by_inner_sum():
+    a = function(space("matrix", None, (3, 3)), "a")
+    i, j = index("i"), index("j")
+    rows = component_tensor(index_sum(a[i, j], (j,)), (i,))
+    result = simplify(rows[j])
+    (k,) = result.indices
+    assert k != j
+    assert result is index_sum(a[j, k], (k,))
+
+
+def test_tensor_eta_requires_independent_axes_in_order():
+    a = function(space("matrix", None, (2, 3)), "a")
+    i, j = index("i"), index("j")
+    assert simplify(component_tensor(a[i, j], (i, j))) is a
+    assert simplify(transpose(a)) is transpose(a)
+    assert simplify(transpose(transpose(a))) is a
+
+    # Here i also chooses a row, so removing the binder would leave i free.
+    family = broadcast_to(a[i, 0], (2,))
+    diagonal = component_tensor(family[i], (i,))
+    assert simplify(diagonal) is diagonal
+
+
 def test_full_contraction_of_symmetric_parts():
     V = space("matrix", None, (3, 3), "real")
     a, b = (function(V, name) for name in ("a", "b"))
@@ -36,6 +68,12 @@ def test_full_contraction_of_symmetric_parts():
     right = (b[j, i] + b[i, j]) * half
     assert simplify(index_sum(left * right, (i, j))) is half * index_sum(
         a[i, j] * (b[j, i] + b[i, j]), (i, j)
+    )
+    k, l = index("k"), index("l")
+    strain_a = component_tensor(left, (i, j))
+    strain_b = component_tensor(right, (i, j))
+    assert simplify(index_sum(strain_a[k, l] * strain_b[k, l], (k, l))) is half * index_sum(
+        a[k, l] * (b[l, k] + b[k, l]), (k, l)
     )
     partial = index_sum(left * right, (i,))
     assert simplify(partial) is partial
