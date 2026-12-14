@@ -17,7 +17,7 @@ from .arguments import argument_leaves, map_argument
 from .arithmetic import Conjugate
 from .base import binding, label, value
 from .caching import cached
-from .expressions import AbstractExpression, BindingExpression
+from .expressions import AbstractExpression, BindingExpression, Terminal
 from .scalar_types import numerical_type
 from .spaces import AbstractFunctionSpace
 from .structure import ArgumentBlock, bind
@@ -54,11 +54,8 @@ def entry_space(
 
 
 @final
-class Function(AbstractExpression):
+class Function(Terminal):
     identifier = "uflx.Function"
-    is_terminal = True
-    is_pointwise = False
-    requires_matching_domains = False
     space: AbstractFunctionSpace
     label: str | tuple[types.Construction, ...] = label()
 

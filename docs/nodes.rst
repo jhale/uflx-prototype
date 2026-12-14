@@ -90,10 +90,21 @@ For example, substitution follows ``PullBack.map`` into
 (SH09–SH12). Similarly, it follows ``Indexed.indices`` to reach a component
 selector. Each local derivative rule chooses which tangents it needs.
 
-Concrete expressions declare three Boolean flags. ``is_terminal`` identifies
-a leaf of the value traversal. ``is_pointwise`` allows a pull-back to act on
-the operands at the same spatial point. ``requires_matching_domains`` checks
-that the value operands with a domain share one.
+Every concrete expression must declare or inherit three Boolean flags.
+``is_terminal`` identifies a leaf of the value traversal. ``is_pointwise``
+allows a pull-back to act on the operands at the same spatial point.
+``requires_matching_domains`` checks that the value operands with a domain
+share one. ``AbstractExpression`` supplies no defaults for these flags.
+
+The core uses two abstract classes to share these declarations.
+``Terminal`` has no value operands. ``Pointwise`` checks and inherits the
+common domain of its operands, ignoring domain-free values. If all operands
+are domain-free, its domain is ``None``. Operations that change the domain,
+such as integration and pull-back, supply their own rules.
+
+The static properties ``value_shape``, ``scalar_type`` and ``domain`` remain
+abstract on ``AbstractExpression``. A class can implement them with a
+constant, a computed property or an implementation inherited from its base.
 
 By default, ``AbstractExpression`` collects the free indices of its value
 operands in order of first occurrence and checks that their extents agree.

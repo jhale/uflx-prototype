@@ -80,12 +80,12 @@ def test_a_dual_space_has_the_conjugate_argument_space():
     assert dual_space(dual_space(V)) is V
 
 
-def test_expressions_declare_shape_domain_and_scalar_type():
+def test_expressions_implement_shape_domain_and_scalar_type():
     required = {"value_shape", "domain", "scalar_type"}
     assert AbstractExpression.__abstractmethods__ == required
     for cls in concrete_classes():
         if issubclass(cls, AbstractExpression):
-            assert required <= set(vars(cls)) | set(cls.argument_names), cls.__name__
+            assert not cls.__abstractmethods__, cls.__name__
 
 
 def concrete_classes():
@@ -101,13 +101,30 @@ EXPRESSION_DECLARATIONS = {
 }
 
 
+@pytest.mark.parametrize("name", ["value_shape", "domain", "scalar_type"])
+def test_an_omitted_static_property_keeps_the_expression_abstract(name):
+    declarations = dict(
+        EXPRESSION_DECLARATIONS,
+        identifier="test.Incomplete",
+        value_shape=(),
+        domain=None,
+        scalar_type=types.ScalarType.real,
+    )
+    del declarations[name]
+    incomplete = type("Incomplete", (AbstractExpression,), declarations)
+    with pytest.raises(TypeError, match=name):
+        incomplete()
+
+
 @pytest.mark.parametrize("name", EXPRESSION_DECLARATIONS)
-def test_concrete_expressions_must_declare_each_behaviour(name):
+def test_concrete_expressions_must_declare_or_inherit_each_behaviour(name):
     intermediate = type("Intermediate", (AbstractExpression,), EXPRESSION_DECLARATIONS.copy())
     declarations = {**EXPRESSION_DECLARATIONS, "identifier": "test.NewExpression"}
     del declarations[name]
     with pytest.raises(TypeError, match=name):
-        type("NewExpression", (intermediate,), declarations)
+        type("NewExpression", (AbstractExpression,), declarations)
+    inherited = type("NewExpression", (intermediate,), declarations)
+    assert getattr(inherited, name) is EXPRESSION_DECLARATIONS[name]
     declarations[name] = 1
     with pytest.raises(TypeError, match=name):
         type("NewExpression", (intermediate,), declarations)

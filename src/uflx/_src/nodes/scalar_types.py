@@ -19,11 +19,13 @@ if TYPE_CHECKING:
 NumericalScalarType: TypeAlias = Literal["real", "complex"]
 ExpressionScalarType: TypeAlias = Literal["boolean"] | NumericalScalarType
 
+SCALAR_SHAPE: Final[tuple[()]] = ()
+
 
 class ScalarType:
-    boolean: Final = "boolean"
-    real: Final = "real"
-    complex: Final = "complex"
+    boolean: Final[Literal["boolean"]] = "boolean"
+    real: Final[Literal["real"]] = "real"
+    complex: Final[Literal["complex"]] = "complex"
 
 
 def dtype_kind(dtype: np.dtype) -> str:

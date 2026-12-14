@@ -50,8 +50,10 @@ class AbstractExpression(Base, ABC):
             if isinstance(cls.linear_in, tuple):
                 validate_blocks("linear_in", cls.linear_in, cls.value_fields)
             for name in ("is_terminal", "is_pointwise", "requires_matching_domains"):
-                if type(vars(cls).get(name)) is not bool:
-                    raise TypeError(f"{cls.__name__} must declare {name} as True or False")
+                if type(getattr(cls, name, None)) is not bool:
+                    raise TypeError(
+                        f"{cls.__name__} must declare or inherit {name} as True or False"
+                    )
 
     def __post_init__(self) -> None:
         from .structure import common_operand_domain, operand_indices, validate_blocks
@@ -235,6 +237,28 @@ class AbstractExpression(Base, ABC):
 
     def __bool__(self) -> Never:
         raise TypeError("symbolic expressions have no Python truth value")
+
+
+class Terminal(AbstractExpression, ABC):
+    """A leaf of the value traversal. Its static type is supplied explicitly."""
+
+    is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+
+
+class Pointwise(AbstractExpression, ABC):
+    """A pointwise operation on values sharing a common domain."""
+
+    is_terminal = False
+    is_pointwise = True
+    requires_matching_domains = True
+
+    @property
+    def domain(self) -> types.FieldDomain | None:
+        from .structure import common_operand_domain
+
+        return common_operand_domain(self)
 
 
 _Name = TypeVar("_Name", bound="Function | Index", default="Function | Index")

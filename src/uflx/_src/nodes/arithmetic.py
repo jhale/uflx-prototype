@@ -6,18 +6,18 @@
 
 from __future__ import annotations
 
+from abc import ABC
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Literal, final
+from typing import TYPE_CHECKING, final
 
 from typing_extensions import override
 
 from . import scalar_types
 from .base import value
 from .caching import cached
-from .expressions import AbstractExpression
+from .expressions import AbstractExpression, Pointwise
 from .literals import Complex, Float, Integer, Zero
 from .scalar_types import ScalarType, common_scalar_type, numerical_type
-from .structure import common_operand_domain
 
 if TYPE_CHECKING:
     from .. import types
@@ -26,11 +26,8 @@ if TYPE_CHECKING:
 
 
 @final
-class Sum(AbstractExpression):
+class Sum(Pointwise):
     identifier = "uflx.Sum"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = True
     first: AbstractExpression = value()
     second: AbstractExpression = value()
     linear_in = ((first, second),)
@@ -45,10 +42,6 @@ class Sum(AbstractExpression):
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(common_scalar_type(self.first, self.second))
 
-    @property
-    def domain(self) -> types.FieldDomain | None:
-        return common_operand_domain(self)
-
     @override
     def _validate(self) -> None:
         if self.first.value_shape != self.second.value_shape:
@@ -56,11 +49,8 @@ class Sum(AbstractExpression):
 
 
 @final
-class Product(AbstractExpression):
+class Product(Pointwise):
     identifier = "uflx.Product"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = True
     first: AbstractExpression = value()
     second: AbstractExpression = value()
     linear_in = ((first,), (second,))
@@ -76,10 +66,6 @@ class Product(AbstractExpression):
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(common_scalar_type(self.first, self.second))
 
-    @property
-    def domain(self) -> types.FieldDomain | None:
-        return common_operand_domain(self)
-
     @override
     def _validate(self) -> None:
         if self.first.value_shape != () and self.second.value_shape != ():
@@ -87,11 +73,8 @@ class Product(AbstractExpression):
 
 
 @final
-class Division(AbstractExpression):
+class Division(Pointwise):
     identifier = "uflx.Division"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = True
     numerator: AbstractExpression = value()
     denominator: AbstractExpression = value()
     linear_in = ((numerator,),)
@@ -119,10 +102,6 @@ class Division(AbstractExpression):
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(common_scalar_type(self.numerator, self.denominator))
 
-    @property
-    def domain(self) -> types.FieldDomain | None:
-        return common_operand_domain(self)
-
     @override
     def _validate(self) -> None:
         if self.denominator.value_shape != ():
@@ -132,11 +111,9 @@ class Division(AbstractExpression):
 
 
 @final
-class Power(AbstractExpression):
+class Power(Pointwise):
     identifier = "uflx.Power"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = True
+    value_shape = scalar_types.SCALAR_SHAPE
     base: AbstractExpression = value()
     exponent: AbstractExpression = value()
 
@@ -186,17 +163,8 @@ class Power(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(common_scalar_type(self.base, self.exponent))
-
-    @property
-    def domain(self) -> types.FieldDomain | None:
-        return common_operand_domain(self)
 
     @override
     def _validate(self) -> None:
@@ -209,11 +177,8 @@ class Power(AbstractExpression):
 
 
 @final
-class Conjugate(AbstractExpression):
+class Conjugate(Pointwise):
     identifier = "uflx.Conjugate"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = False
     operand: AbstractExpression = value()
     linear_in = ((operand,),)
 
@@ -257,77 +222,38 @@ class Conjugate(AbstractExpression):
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.operand.scalar_type)
 
-    @property
-    @cached
-    def domain(self) -> types.FieldDomain | None:
-        return self.operand.domain
+
+class _ScalarFunction(Pointwise, ABC):
+    operand: AbstractExpression = value()
+    value_shape = scalar_types.SCALAR_SHAPE
+
+    @override
+    def _validate(self) -> None:
+        _ = numerical_type(self.operand.scalar_type)
+        if self.operand.value_shape != ():
+            raise ValueError("operation requires a scalar")
+        if self.operand.argument_spaces != ():
+            raise ValueError("nonlinear operand has argument spaces")
 
 
 @final
-class RealPart(AbstractExpression):
+class RealPart(_ScalarFunction):
     identifier = "uflx.RealPart"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = False
-    operand: AbstractExpression = value()
-    linear_in = ((operand,),)
-
-    @property
-    @cached
-    def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def scalar_type(self) -> Literal["real"]:
-        return ScalarType.real
-
-    @property
-    @cached
-    def domain(self) -> types.FieldDomain | None:
-        return self.operand.domain
-
-    @override
-    def _validate(self) -> None:
-        _scalar_operand(self.operand)
+    scalar_type = ScalarType.real
+    linear_in = (_ScalarFunction.value_fields,)
 
 
 @final
-class ImaginaryPart(AbstractExpression):
+class ImaginaryPart(_ScalarFunction):
     identifier = "uflx.ImaginaryPart"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = False
-    operand: AbstractExpression = value()
-    linear_in = ((operand,),)
-
-    @property
-    @cached
-    def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def scalar_type(self) -> Literal["real"]:
-        return ScalarType.real
-
-    @property
-    @cached
-    def domain(self) -> types.FieldDomain | None:
-        return self.operand.domain
-
-    @override
-    def _validate(self) -> None:
-        _scalar_operand(self.operand)
+    scalar_type = ScalarType.real
+    linear_in = (_ScalarFunction.value_fields,)
 
 
 @final
-class Absolute(AbstractExpression):
+class Absolute(_ScalarFunction):
     identifier = "uflx.Absolute"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = False
-    operand: AbstractExpression = value()
+    scalar_type = ScalarType.real
 
     def forward_derivative(
         self,
@@ -338,33 +264,10 @@ class Absolute(AbstractExpression):
         value = at(self.operand)
         return RealPart((Conjugate(value) / Absolute(value)) * derivative(self.operand))
 
-    @property
-    @cached
-    def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def scalar_type(self) -> Literal["real"]:
-        return ScalarType.real
-
-    @property
-    @cached
-    def domain(self) -> types.FieldDomain | None:
-        return self.operand.domain
-
-    @override
-    def _validate(self) -> None:
-        _scalar_operand(self.operand)
-
 
 @final
-class SquareRoot(AbstractExpression):
+class SquareRoot(_ScalarFunction):
     identifier = "uflx.SquareRoot"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = False
-    operand: AbstractExpression = value()
 
     def forward_derivative(
         self,
@@ -376,31 +279,13 @@ class SquareRoot(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.operand.scalar_type)
 
-    @property
-    @cached
-    def domain(self) -> types.FieldDomain | None:
-        return self.operand.domain
-
-    @override
-    def _validate(self) -> None:
-        _scalar_operand(self.operand)
-
 
 @final
-class Logarithm(AbstractExpression):
+class Logarithm(_ScalarFunction):
     identifier = "uflx.Logarithm"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = False
-    operand: AbstractExpression = value()
 
     def forward_derivative(
         self,
@@ -412,27 +297,5 @@ class Logarithm(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.operand.scalar_type)
-
-    @property
-    @cached
-    def domain(self) -> types.FieldDomain | None:
-        return self.operand.domain
-
-    @override
-    def _validate(self) -> None:
-        _scalar_operand(self.operand)
-
-
-def _scalar_operand(f: AbstractExpression, nonlinear: bool = True) -> None:
-    _ = numerical_type(f.scalar_type)
-    if f.value_shape != ():
-        raise ValueError("operation requires a scalar")
-    if nonlinear and f.argument_spaces != ():
-        raise ValueError("nonlinear operand has argument spaces")

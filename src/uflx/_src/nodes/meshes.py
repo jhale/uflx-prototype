@@ -23,7 +23,7 @@ from .domains import (
     is_coordinate_domain,
     is_coordinate_expression,
 )
-from .expressions import AbstractExpression
+from .expressions import AbstractExpression, Terminal
 from .scalar_types import ScalarType, numerical_type
 from .spaces import AbstractFunctionSpace, unconjugated_space
 from .topology import AbstractTopology
@@ -344,11 +344,9 @@ class PushForward(AbstractExpression):
 
 
 @final
-class Conormal(AbstractExpression):
+class Conormal(Terminal):
     identifier = "uflx.Conormal"
-    is_terminal = True
-    is_pointwise = False
-    requires_matching_domains = False
+    scalar_type = ScalarType.real
     side_map: SideMap
     reference_conormals: tuple[AbstractExpression, ...]
 
@@ -375,11 +373,6 @@ class Conormal(AbstractExpression):
         if not isinstance(domain, Mesh):
             raise TypeError("conormal requires a mesh side")
         return (coordinate_dimension(domain),)
-
-    @property
-    @cached
-    def scalar_type(self) -> Literal["real"]:
-        return ScalarType.real
 
     @property
     @cached

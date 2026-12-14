@@ -7,42 +7,27 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, final
+from typing import TYPE_CHECKING, final
 
 from typing_extensions import override
 
 from . import scalar_types
 from .base import value
 from .caching import cached
-from .expressions import AbstractExpression
-from .scalar_types import common_scalar_type
-from .structure import common_operand_domain
+from .expressions import AbstractExpression, Pointwise
+from .scalar_types import ScalarType, common_scalar_type
 
 if TYPE_CHECKING:
-    from .. import types
     from .indices import AbstractExtent
 
 
 @final
-class LessThan(AbstractExpression):
+class LessThan(Pointwise):
     identifier = "uflx.LessThan"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = True
+    value_shape = scalar_types.SCALAR_SHAPE
+    scalar_type = ScalarType.boolean
     first: AbstractExpression = value()
     second: AbstractExpression = value()
-
-    @property
-    def scalar_type(self) -> Literal["boolean"]:
-        return "boolean"
-
-    @property
-    def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    def domain(self) -> types.FieldDomain | None:
-        return common_operand_domain(self)
 
     @override
     def _validate(self) -> None:
@@ -56,11 +41,8 @@ class LessThan(AbstractExpression):
 
 
 @final
-class Conditional(AbstractExpression):
+class Conditional(Pointwise):
     identifier = "uflx.Conditional"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = True
     predicate: AbstractExpression = value()
     true_value: AbstractExpression = value()
     false_value: AbstractExpression = value()
@@ -74,10 +56,6 @@ class Conditional(AbstractExpression):
     @property
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         return self.true_value.value_shape
-
-    @property
-    def domain(self) -> types.FieldDomain | None:
-        return common_operand_domain(self)
 
     @override
     def _validate(self) -> None:

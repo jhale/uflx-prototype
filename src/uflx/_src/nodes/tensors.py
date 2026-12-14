@@ -14,10 +14,9 @@ from typing_extensions import override
 from . import scalar_types
 from .base import binding, operand, value
 from .caching import cached
-from .expressions import AbstractExpression, BindingExpression
+from .expressions import AbstractExpression, BindingExpression, Pointwise
 from .indices import Index
 from .scalar_types import common_scalar_type, numerical_type
-from .structure import common_operand_domain
 
 if TYPE_CHECKING:
     from .. import types
@@ -25,13 +24,10 @@ if TYPE_CHECKING:
 
 
 @final
-class BroadcastTo(AbstractExpression):
+class BroadcastTo(Pointwise):
     """Repeat a value along leading and singleton axes."""
 
     identifier = "uflx.BroadcastTo"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = False
 
     value: AbstractExpression = value()
     _value_shape: tuple[int | AbstractExtent, ...]
@@ -45,11 +41,6 @@ class BroadcastTo(AbstractExpression):
     @cached
     def scalar_type(self) -> scalar_types.ExpressionScalarType:
         return self.value.scalar_type
-
-    @property
-    @cached
-    def domain(self) -> types.FieldDomain | None:
-        return self.value.domain
 
     @override
     def _validate(self) -> None:
@@ -70,11 +61,8 @@ class BroadcastTo(AbstractExpression):
 
 
 @final
-class Tensor(AbstractExpression):
+class Tensor(Pointwise):
     identifier = "uflx.Tensor"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = True
     entries: tuple[AbstractExpression, ...] = value()
     linear_in = ((entries,),)
 
@@ -88,10 +76,6 @@ class Tensor(AbstractExpression):
     def scalar_type(self) -> scalar_types.ExpressionScalarType:
         return common_scalar_type(*self.entries)
 
-    @property
-    def domain(self) -> types.FieldDomain | None:
-        return common_operand_domain(self)
-
     @override
     def _validate(self) -> None:
         if self.entries == ():
@@ -101,13 +85,11 @@ class Tensor(AbstractExpression):
 
 
 @final
-class Indexed(AbstractExpression):
+class Indexed(Pointwise):
     """A scalar component selected by a nonempty tuple of indices."""
 
     identifier = "uflx.Indexed"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = False
+    value_shape = scalar_types.SCALAR_SHAPE
     expression: AbstractExpression = value()
     indices: tuple[types.IndexEntry, ...] = operand()
     linear_in = ((expression,),)
@@ -125,18 +107,8 @@ class Indexed(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
     def scalar_type(self) -> scalar_types.ExpressionScalarType:
         return self.expression.scalar_type
-
-    @property
-    @cached
-    def domain(self) -> types.FieldDomain | None:
-        return self.expression.domain
 
     @override
     def _validate(self) -> None:
@@ -146,11 +118,8 @@ class Indexed(AbstractExpression):
 
 
 @final
-class ComponentTensor(BindingExpression[Index]):
+class ComponentTensor(BindingExpression[Index], Pointwise):
     identifier = "uflx.ComponentTensor"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = False
     expression: AbstractExpression = value()
     indices: tuple[Index, ...] = binding()
     linear_in = ((expression,),)
@@ -172,11 +141,6 @@ class ComponentTensor(BindingExpression[Index]):
     def scalar_type(self) -> scalar_types.ExpressionScalarType:
         return self.expression.scalar_type
 
-    @property
-    @cached
-    def domain(self) -> types.FieldDomain | None:
-        return self.expression.domain
-
     @override
     def _validate(self) -> None:
         if self.expression.value_shape != ():
@@ -185,11 +149,8 @@ class ComponentTensor(BindingExpression[Index]):
 
 
 @final
-class IndexSum(BindingExpression[Index]):
+class IndexSum(BindingExpression[Index], Pointwise):
     identifier = "uflx.IndexSum"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = False
     expression: AbstractExpression = value()
     indices: tuple[Index, ...] = binding()
     linear_in = ((expression,),)
@@ -210,22 +171,14 @@ class IndexSum(BindingExpression[Index]):
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.expression.scalar_type)
 
-    @property
-    @cached
-    def domain(self) -> types.FieldDomain | None:
-        return self.expression.domain
-
     @override
     def _validate(self) -> None:
         _validate_index_binding(self)
 
 
 @final
-class Inverse(AbstractExpression):
+class Inverse(Pointwise):
     identifier = "uflx.Inverse"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = False
     matrix: AbstractExpression = value()
 
     def forward_derivative(
@@ -257,22 +210,15 @@ class Inverse(AbstractExpression):
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.matrix.scalar_type)
 
-    @property
-    @cached
-    def domain(self) -> types.FieldDomain | None:
-        return self.matrix.domain
-
     @override
     def _validate(self) -> None:
         _matrix_operand(self.matrix, rectangular=True)
 
 
 @final
-class Determinant(AbstractExpression):
+class Determinant(Pointwise):
     identifier = "uflx.Determinant"
-    is_terminal = False
-    is_pointwise = True
-    requires_matching_domains = False
+    value_shape = scalar_types.SCALAR_SHAPE
     matrix: AbstractExpression = value()
 
     def forward_derivative(
@@ -300,18 +246,8 @@ class Determinant(AbstractExpression):
 
     @property
     @cached
-    def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         return numerical_type(self.matrix.scalar_type)
-
-    @property
-    @cached
-    def domain(self) -> types.FieldDomain | None:
-        return self.matrix.domain
 
     @override
     def _validate(self) -> None:

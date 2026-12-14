@@ -7,15 +7,15 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Literal, cast, final
+from abc import ABC
+from typing import TYPE_CHECKING, cast, final
 
 from typing_extensions import override
 
 from . import scalar_types
 from .arguments import argument_leaves
 from .base import operand
-from .caching import cached
-from .expressions import AbstractExpression
+from .expressions import AbstractExpression, Terminal
 from .scalar_types import ScalarType
 
 if TYPE_CHECKING:
@@ -24,12 +24,17 @@ if TYPE_CHECKING:
     from .spaces import AbstractFunctionSpace
 
 
+class _Literal(Terminal, ABC):
+    @property
+    def domain(self) -> None:
+        return None
+
+
 @final
-class Boolean(AbstractExpression):
+class Boolean(_Literal):
     identifier = "uflx.Boolean"
-    is_terminal = True
-    is_pointwise = False
-    requires_matching_domains = False
+    value_shape = scalar_types.SCALAR_SHAPE
+    scalar_type = ScalarType.boolean
     value: bool
 
     @override
@@ -37,28 +42,12 @@ class Boolean(AbstractExpression):
         if type(self.value) is not bool:
             raise TypeError(f"Boolean takes a bool, not {self.value!r}")
 
-    @property
-    @cached
-    def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def scalar_type(self) -> Literal["boolean"]:
-        return ScalarType.boolean
-
-    @property
-    @cached
-    def domain(self) -> None:
-        return None
-
 
 @final
-class Integer(AbstractExpression):
+class Integer(_Literal):
     identifier = "uflx.Integer"
-    is_terminal = True
-    is_pointwise = False
-    requires_matching_domains = False
+    value_shape = scalar_types.SCALAR_SHAPE
+    scalar_type = ScalarType.real
     value: int
 
     @override
@@ -66,28 +55,12 @@ class Integer(AbstractExpression):
         if type(self.value) is not int:
             raise TypeError(f"Integer takes an int, not {self.value!r}")
 
-    @property
-    @cached
-    def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def scalar_type(self) -> Literal["real"]:
-        return ScalarType.real
-
-    @property
-    @cached
-    def domain(self) -> None:
-        return None
-
 
 @final
-class Float(AbstractExpression):
+class Float(_Literal):
     identifier = "uflx.Float"
-    is_terminal = True
-    is_pointwise = False
-    requires_matching_domains = False
+    value_shape = scalar_types.SCALAR_SHAPE
+    scalar_type = ScalarType.real
     value: float
 
     @override
@@ -97,53 +70,19 @@ class Float(AbstractExpression):
         if not math.isfinite(self.value):
             raise ValueError(f"Float takes a finite float, not {self.value!r}")
 
-    @property
-    @cached
-    def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def scalar_type(self) -> Literal["real"]:
-        return ScalarType.real
-
-    @property
-    @cached
-    def domain(self) -> None:
-        return None
-
 
 @final
-class Complex(AbstractExpression):
+class Complex(_Literal):
     identifier = "uflx.Complex"
-    is_terminal = True
-    is_pointwise = False
-    requires_matching_domains = False
+    value_shape = scalar_types.SCALAR_SHAPE
+    scalar_type = ScalarType.complex
     real: Integer | Float
     imag: Integer | Float
 
-    @property
-    @cached
-    def value_shape(self) -> tuple[()]:
-        return ()
-
-    @property
-    @cached
-    def scalar_type(self) -> Literal["complex"]:
-        return ScalarType.complex
-
-    @property
-    @cached
-    def domain(self) -> None:
-        return None
-
 
 @final
-class Zero(AbstractExpression):
+class Zero(_Literal):
     identifier = "uflx.Zero"
-    is_terminal = True
-    is_pointwise = False
-    requires_matching_domains = False
     # The fields are the static type.
 
     _value_shape: tuple[int | AbstractExtent, ...]
@@ -173,10 +112,6 @@ class Zero(AbstractExpression):
     @property
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         return self._scalar_type
-
-    @property
-    def domain(self) -> None:
-        return None
 
     @override
     def _validate(self) -> None:
