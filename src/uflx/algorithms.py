@@ -11,7 +11,13 @@ from ._src.algorithms.names import derived_index, derived_indices
 from ._src.algorithms.occurrence import occurs, occurs_in_values
 from ._src.algorithms.occurrence import occurs_in_values as depends_on
 from ._src.algorithms.rewriting import complete_family, complete_indices, promote
-from ._src.algorithms.simplification import lower_optimised, optimise, reduce_tensors, simplify
+from ._src.algorithms.simplification import (
+    factor_measure,
+    lower_optimised,
+    optimise,
+    reduce_tensors,
+    simplify,
+)
 from ._src.algorithms.substitution import freshen, replace, substitute_values
 from ._src.algorithms.substitution import substitute_values as at_point
 from ._src.algorithms.traversal import bottom_up, map_fields, map_values, memoized, resolve
@@ -39,6 +45,7 @@ __all__ = [
     "derived_indices",
     "entry_function",
     "expression_operands",
+    "factor_measure",
     "free_indices",
     "freshen",
     "is_statically_empty_sum",

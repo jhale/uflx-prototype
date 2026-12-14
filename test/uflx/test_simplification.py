@@ -1,6 +1,6 @@
 """Algebraic simplification and preservation of index bindings."""
 
-from uflx.algorithms import optimise, reduce_tensors, simplify
+from uflx.algorithms import factor_measure, optimise, reduce_tensors, simplify
 from uflx.arithmetic import num
 from uflx.forms import form, function, symmetric
 from uflx.geometry import euclidean_space
@@ -17,6 +17,38 @@ from uflx.tensors import (
 
 from .library import RuntimeArray, RuntimeExtent
 from .spaces import space
+
+
+def test_real_measure_weights():
+    a, b, d = (function(euclidean_space(), name) for name in "abd")
+    sign = abs(d) / d
+    reciprocal = num(1) / abs(d)
+    original = (a * (b / d)) * abs(d)
+    assert simplify(original) is original
+    assert optimise(original) is (a * b) * sign
+    assert optimise(abs(d) * (a / d + b / d)) is (a + b) * sign
+    assert optimise((a / d) * (b / d) * abs(d)) is (a * b) * reciprocal
+    assert factor_measure(a / d / d, abs(d), b / d / d) == (
+        a * b,
+        reciprocal * (reciprocal * reciprocal),
+    )
+    mixed = (a / d + b) * abs(d)
+    assert optimise(mixed) is mixed
+    z = function(euclidean_space(scalar_type="complex"), "z")
+    complex_weight = (a / z) * (b / z) * abs(z)
+    assert optimise(complex_weight) is complex_weight
+
+
+def test_measure_divisor_must_be_independent_of_the_contraction():
+    i, j = index("i"), index("j")
+    a, d = (function(euclidean_space((3,)), name) for name in "ad")
+    total = index_sum(a[i] / d[j], (i,))
+    assert optimise(total * abs(d[j])) is index_sum(a[i], (i,)) * (abs(d[j]) / d[j])
+    bound = index_sum(a[i] / d[i], (i,)) * abs(d[i])
+    assert optimise(bound) is bound
+    empty = function(euclidean_space((0,)), "empty")
+    expr = index_sum(empty[i] / d[j], (i,)) * abs(d[j])
+    assert optimise(expr) is expr
 
 
 def test_indexed_zero_keeps_shape_type_and_free_indices():

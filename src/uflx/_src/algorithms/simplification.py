@@ -3,8 +3,10 @@
 from collections import Counter
 from collections.abc import Callable
 from fractions import Fraction
+from functools import reduce
 from itertools import product
 from math import prod
+from operator import mul
 
 from .. import nodes
 from ..nodes.static import free_indices
@@ -248,12 +250,83 @@ def _exact_float(value: Fraction, original: nodes.AbstractExpression) -> nodes.A
     return nodes.Float(rounded) if rounded == value else original
 
 
+def factor_measure(
+    *factors: nodes.AbstractExpression,
+) -> tuple[nodes.AbstractExpression, nodes.AbstractExpression | None]:
+    """Split a product containing |d| into a numerator and a common scale.
+
+    Collect divisions by the same real d through products, sums with equal
+    weights and nonempty contractions. With no cancellation
+    return the original product and None.
+    """
+    for k, measure in enumerate(factors):
+        if not isinstance(measure, nodes.Absolute) or measure.operand.scalar_type != "real":
+            continue
+        rest = factors[:k] + factors[k + 1 :]
+        if len(rest) == 0:
+            break
+        value = reduce(mul, rest)
+        numerator, n = resolve_requests(_remove_divisor)(value, measure.operand)
+        if n > 0:
+            return numerator, _measure_scale(measure, n)
+    return (reduce(mul, factors) if len(factors) > 0 else nodes.Float(1.0)), None
+
+
+def _remove_divisor(
+    read: Callable[
+        [nodes.AbstractExpression, nodes.AbstractExpression], tuple[nodes.AbstractExpression, int]
+    ],
+    e: nodes.AbstractExpression,
+    d: nodes.AbstractExpression,
+) -> tuple[nodes.AbstractExpression, int]:
+    match e:
+        case nodes.Division(a, b) if b == d:
+            x, n = read(a, d)
+            return x, n + 1
+        case nodes.Product(a, b):
+            x, m = read(a, d)
+            y, n = read(b, d)
+            if m + n > 0:
+                return _simplify(x * y), m + n
+        case nodes.Sum(a, b):
+            x, m = read(a, d)
+            y, n = read(b, d)
+            if m == n and n > 0:
+                return x + y, n
+        case nodes.IndexSum(a, indices) if set(indices).isdisjoint(dict(d.free_indices)):
+            dims = dict(a.free_indices)
+            if all(isinstance(dims[i], int) and dims[i] != 0 for i in indices):
+                x, n = read(a, d)
+                return index_sum(x, indices), n
+        case _:
+            pass
+    return e, 0
+
+
+def _measure_scale(measure: nodes.Absolute, n: int) -> nodes.AbstractExpression:
+    """|d| / d^n = sign(d)^n / |d|^(n-1). Keep shared powers compact."""
+    one = nodes.Integer(1)
+    scale: nodes.AbstractExpression = measure / measure.operand if n % 2 == 1 else one
+    reciprocal: nodes.AbstractExpression = one / measure
+    n -= 1
+    while n > 0:
+        if n % 2 == 1:
+            scale = reciprocal if scale is one else scale * reciprocal
+        n //= 2
+        if n > 0:
+            reciprocal = reciprocal * reciprocal
+    return scale
+
+
 def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match node:
         case nodes.Division(nodes.Integer(p), nodes.Integer(q)) if q != 0 and p != 0:
             return _exact_float(Fraction(p, q), node)
         case nodes.Product(nodes.Float(a), nodes.Float(b)) if a != 0 and b != 0:
             return _exact_float(Fraction(a) * Fraction(b), node)
+        case nodes.Product(x, nodes.Absolute() as m) | nodes.Product(nodes.Absolute() as m, x):
+            numerator, scale = factor_measure(x, m)
+            return numerator * scale if scale is not None else _simplify(node)
         case nodes.IndexSum() if not _zero(node.expression):
             factors = resolve_requests(_factors)(node.expression)
         case _:
