@@ -58,6 +58,25 @@ def test_local_samples_share_native_values_and_mixed_partials():
         )
 
 
+def test_blocked_gradient_keeps_native_dofs_and_components_separate():
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
+    p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
+    (V,) = tensor_product(function_space(T, p2), euclidean_space((2,)))
+    v, u = function(V, "v"), function(V, "u")
+    i, j = index("i"), index("j")
+    body = index_sum(gradient(v, K)[i, j] * gradient(u, K)[i, j], (i, j))
+    points, _ = basix.make_quadrature(K.cell_type, 2)
+    samples, tables = evaluate_integrand(form(integral(body, K), (v, u)), points, index("q"))
+    assert samples.value_shape == (p2.dim, 2, p2.dim, 2)
+    assert set(tables) == {(p2, 1)}
+    rows = p2.tabulate(1, points)
+    values = trace(samples, tables[p2, 1])(rows)
+    D = rows[1:, ..., 0]
+    expected = np.einsum("kqi,kqj,ab->qiajb", D, D, np.eye(2))
+    np.testing.assert_allclose(values, expected, atol=1e-13)
+
+
 def test_product_slot_packs_block_and_vector_elements_and_preserves_value_axes():
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
@@ -99,7 +118,9 @@ def test_symmetric_argument_basis_has_two_off_diagonal_entries():
     np.testing.assert_allclose(trace(discrete)(), expected)
 
     samples, tables = evaluate_integrand(form(load, (v,)), points, index("q"))
-    np.testing.assert_allclose(trace(samples, tables[p1, 0])(rows)[0], expected)
+    assert samples.value_shape == (p1.dim, V.block_size, 2, 2)
+    values = trace(samples, tables[p1, 0])(rows)[0]
+    np.testing.assert_allclose(values.reshape(expected.shape), expected)
 
 
 def test_single_precision_real_and_complex_arguments_share_a_basis_table():
@@ -118,9 +139,9 @@ def test_single_precision_real_and_complex_arguments_share_a_basis_table():
     assert basis.dtype == np.complex64
     rows = p1.tabulate(0, points)
     result = jax.jit(trace(samples, basis))(rows.astype(basis.dtype))
-    expected = np.zeros((len(points), 4 * p1.dim, p1.dim), dtype=np.float32)
+    expected = np.zeros((len(points), p1.dim, 4, p1.dim), dtype=np.float32)
     values = rows[0, :, :, 0]
-    expected[:, ::4, :] = values[:, :, None] * values[:, None, :]
+    expected[:, :, 0, :] = values[:, :, None] * values[:, None, :]
     assert result.dtype == expected.dtype
     np.testing.assert_allclose(result, expected)
 

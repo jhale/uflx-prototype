@@ -18,6 +18,7 @@ from uflx import nodes, types
 from uflx.algorithms import (
     argument_leaves,
     complete_family,
+    derived_index,
     derived_indices,
     entry_function,
     expression_operands,
@@ -49,6 +50,7 @@ class _ArgumentLayout:
     space: BasixSpace
     axis: nodes.Index
     offset: int
+    block: nodes.Index | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +127,9 @@ def _basis_value(operand, q, use, width, dim):
         blocked_components = (value if k == block else zero for k in space.block_components.flat)
         return pack(value_shape, blocked_components)
 
+    if layout.block is not None:
+        columns = tuple(column(layout.axis, k) for k in range(space.block_size))
+        return tensor(columns)[layout.block]
     if width == operand.value_shape[2] and not space.block_shape:
         return column(layout.axis)
 
@@ -144,8 +149,9 @@ def _argument_dof_layout(arguments, axes):
     widths = {}
 
     for axis, entry in zip(axes, arguments, strict=True):
-        width = 0
-        for member in argument_leaves(entry):
+        widths[axis] = 0
+        members = tuple(argument_leaves(entry))
+        for member in members:
             f = entry_function(member)
             space = as_basix_space(f.space)
             if space is None:
@@ -153,9 +159,17 @@ def _argument_dof_layout(arguments, axes):
             if f.mapped_space is not None:
                 f = nodes.ReferenceValue(f, f.mapped_space)
 
-            fields[f] = _ArgumentLayout(space, axis, width)
-            width += space.num_dofs
-        widths[axis] = width
+            # A single blocked element has a Cartesian DOF layout. A sum of
+            # fields or cell slots instead occupies contiguous packed ranges.
+            offset = widths[axis]
+            block = None
+            if space.block_shape and len(members) == len(space.element_data) == 1:
+                block = derived_index("uflx_basix.form_block", axis)
+                widths[axis] = space.element(0).dim
+                widths[block] = space.block_size
+            else:
+                widths[axis] += space.num_dofs
+            fields[f] = _ArgumentLayout(space, axis, offset, block)
 
     return fields, widths
 
@@ -232,14 +246,17 @@ def _tabulate_arguments(integral, arguments, points, q):
     free_indices = dict(result.free_indices) | widths
     result = complete_family(tuple(free_indices.items()), result)
     components = derived_indices("uflx_basix.form_component", sampling, len(body.value_shape))
-    return component_tensor(indexed(result, components), axes + components), tables
+    return component_tensor(indexed(result, components), tuple(widths) + components), tables
 
 
 def evaluate_integrand(form: nodes.Form, points, q: nodes.Index):
     """Evaluate the integrand of one lowered reference-cell form, leaving q free.
 
-    The integral supplies the integrand and cell. Each declared form argument
-    contributes a leading local DOF axis, in declaration order.
+    The leading axes hold the local DOFs of each argument in declaration order.
+    A single blocked element contributes two axes, native DOF followed by
+    independent component. Flatten these together for interleaved numbering.
+    All other arguments, including mixed fields and multiple cell slots,
+    contribute one packed DOF axis each.
     The second result maps (native element, highest derivative order) to the
     runtime_array used for its form arguments. Supply element.tabulate(order, points)
     in the declared array dtype. An element used by a complex argument takes complex
