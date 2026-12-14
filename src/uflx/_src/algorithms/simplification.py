@@ -3,10 +3,11 @@
 from collections.abc import Container
 
 from .. import nodes
-from ..tensors import component, indexed
+from ..tensors import component, identity, index_sum, indexed
 from .alpha_equivalence import alpha_equivalent
 from .rewriting import rewrite, zero_like
 from .substitution import substitute_values
+from .traversal import walk
 
 
 def _zero(value: nodes.AbstractExpression) -> bool:
@@ -76,6 +77,39 @@ def _reconstruct(tensor: nodes.Tensor) -> nodes.AbstractExpression:
     return tensor
 
 
+def _contract_identity(node: nodes.IndexSum) -> nodes.AbstractExpression:
+    """Use ∑ᵢ δᵢⱼ f(i) = f(j), preserving product grouping and argument order."""
+
+    def factors(x: nodes.AbstractExpression) -> tuple[nodes.AbstractExpression, ...]:
+        return (x.first, x.second) if isinstance(x, nodes.Product) else ()
+
+    one = nodes.Integer(1)
+    for factor in walk((node.expression,), factors):
+        match factor:
+            case nodes.Indexed(nodes.Tensor(entries) as a, (i, j)):
+                if a.value_shape != (len(entries), len(entries)) or a != identity(len(entries)):
+                    continue
+                if i not in node.indices:
+                    i, j = j, i
+            case nodes.Indexed(nodes.Tensor(entries), (i,)):
+                # Projection of a fixed row of the identity leaves a unit vector.
+                if entries.count(one) != 1 or entries.count(nodes.Integer(0)) != len(entries) - 1:
+                    continue
+                j = entries.index(one)
+            case _:
+                continue
+        if i not in node.indices or not isinstance(j, nodes.Index | int):
+            continue
+        body = substitute_values(node.expression, {factor: one, i: j})
+        assert isinstance(body, nodes.AbstractExpression)
+        free = dict(body.free_indices)
+        # If only the delta carried the remaining summed index, its sum is n.
+        if j in node.indices and j not in free:
+            body = nodes.Integer(len(entries)) * body
+        return index_sum(body, tuple(k for k in node.indices if k in free))
+    return node
+
+
 def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match node:
         case nodes.Sum(a, b) if _zero(a):
@@ -112,7 +146,7 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         case nodes.IndexSum():
             operands = symmetric_contraction_operands(node)
             if operands is None:
-                return node
+                return _contract_identity(node)
             scale, term, symmetric = operands
             value = nodes.IndexSum(term * symmetric, node.indices)
             return value if scale == 1 else nodes.Float(scale) * value
@@ -126,6 +160,7 @@ def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     A fixed leading index selects an entry of an explicit tensor (projection).
     Indexing a component tensor substitutes the selectors into its body (β).
     Rebuilding a tensor from its own components in axis order recovers it (η).
+    Contracting an identity tensor substitutes one index for the other.
 
     This opt-in pass assumes defined, finite operands and nonzero divisors.
     It need not preserve floating-point exceptions or the sign of zero.

@@ -28,7 +28,7 @@ from uflx.algorithms import (
 )
 from uflx.arithmetic import num, real_part
 from uflx.geometry import pull_back
-from uflx.tensors import component_tensor, indexed, tensor
+from uflx.tensors import component_tensor, identity, indexed, tensor
 from uflx_extensions.literals import as_real_array
 from uflx_extensions.quadrature import _point_map, evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array
@@ -128,6 +128,12 @@ def _basis_value(operand, q, use, width, dim):
         return pack(value_shape, blocked_components)
 
     if layout.block is not None:
+        if len(value_shape) == 1:
+            # The vector basis is φ_d e_b, including for derivatives of φ_d.
+            value = native_component(layout.axis, 0)
+            axes = derived_indices("uflx_basix.vector_basis", (value, layout.block), 1 + use.order)
+            delta = identity(space.block_size)[layout.block, axes[0]]
+            return component_tensor(delta * indexed(value, axes[1:]), axes)
         columns = tuple(column(layout.axis, k) for k in range(space.block_size))
         return tensor(columns)[layout.block]
     if width == operand.value_shape[2] and not space.block_shape:

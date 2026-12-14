@@ -4,7 +4,15 @@ from uflx.algorithms import simplify
 from uflx.arithmetic import num
 from uflx.forms import form, function
 from uflx.nodes import Zero
-from uflx.tensors import broadcast_to, component_tensor, index, index_sum, tensor, transpose
+from uflx.tensors import (
+    broadcast_to,
+    component_tensor,
+    identity,
+    index,
+    index_sum,
+    tensor,
+    transpose,
+)
 
 from .spaces import space
 
@@ -94,6 +102,36 @@ def test_tensor_eta_requires_independent_axes_in_order():
     family = broadcast_to(a[i, 0], (2,))
     diagonal = component_tensor(family[i], (i,))
     assert simplify(diagonal) is diagonal
+
+
+def test_identity_contractions():
+    v = function(space("vector", None, (3,)), "v")
+    a = function(space("matrix", None, (3, 2)), "a")
+    i, j = index("i"), index("j")
+    I = identity(3)
+    assert simplify(I @ v) is v
+    assert simplify(v @ I) is v
+    assert simplify(I @ a @ identity(2)) is a
+    assert simplify(I @ I) is I
+    assert simplify(index_sum(I[1, i] * v[i], (i,))) is v[1]
+    assert simplify(index_sum(v[i] * I[i, 1], (i,))) is v[1]
+    assert simplify(index_sum(I[i, i], (i,))) is num(3)
+    assert simplify(index_sum(I[i, j] * I[i, j], (i, j))) is num(3)
+
+
+def test_identity_contraction_respects_scope_and_other_sums():
+    a = function(space("matrix", None, (3, 3)), "a")
+    i, j, k = index("i"), index("j"), index("k")
+    I = identity(3)
+    assert simplify(index_sum(I[i, j] * a[i, j], (i, j))) is index_sum(a[j, j], (j,))
+    rows = index_sum(a[i, j], (j,))
+    result = simplify(index_sum(I[i, j] * rows, (i,)))
+    (l,) = result.indices
+    assert l != j
+    assert result is index_sum(a[j, l], (l,))
+    for expr in (I[i, j] + a[i, j], a[i, j] * a[j, i], I[j, k] * a[i, k]):
+        total = index_sum(expr, (i,))
+        assert simplify(total) is total
 
 
 def test_full_contraction_of_symmetric_parts():
