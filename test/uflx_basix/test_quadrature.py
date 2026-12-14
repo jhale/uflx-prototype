@@ -36,6 +36,20 @@ def test_rule_shape_must_match_the_cell():
         apply_quadrature(expr, [[0.5]], [1.0])
 
 
+def test_factor_rules_follow_reference_cell_order():
+    prism = cell(basix.CellType.prism)
+    a = integral(num(1), prism)
+    triangle, interval = (basix.make_quadrature(K.cell_type, 2) for K in prism.factors)
+    with pytest.raises(ValueError, match="per reference factor"):
+        apply_quadrature(a, (triangle,))
+    with pytest.raises(ValueError, match="shape"):
+        apply_quadrature(a, (interval, triangle))
+    with pytest.raises(ValueError, match="point index"):
+        apply_quadrature(a, (triangle, (interval[0], [1.0])))
+    with pytest.raises(ValueError, match="product cell"):
+        apply_quadrature(integral(num(1), prism.factors[0]), (triangle, interval))
+
+
 def test_weights_must_match_the_sample_index():
     K = cell(basix.CellType.interval)
     q = index("q")

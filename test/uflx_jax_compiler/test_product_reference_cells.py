@@ -4,12 +4,15 @@
 #
 # SPDX-License-Identifier:    MIT
 
+import runpy
+from pathlib import Path
+
 import basix
 import numpy as np
 import pytest
 
 from uflx.arithmetic import num
-from uflx.calculus import coordinate, curl, divergence, integral
+from uflx.calculus import coordinate, curl, divergence, gradient, integral
 from uflx.forms import form, function, tensor_product
 from uflx.geometry import (
     create_mesh,
@@ -19,12 +22,65 @@ from uflx.geometry import (
     push_forward,
     transformation_law,
 )
+from uflx.nodes import MappedSpace
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import BasixCell, cell, create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
+
+
+@pytest.mark.parametrize("example", ["sum_factorisation", "tensor_product_cell"])
+def test_physical_product_mass(example):
+    demo = runpy.run_path(str(Path(__file__).parents[2] / "examples" / f"{example}.py"))
+    mesh, K = demo["mesh"], demo["mesh"][0].source
+    assert demo["u"].domain is demo["v"].domain is demo["a"].integration_domain is mesh
+    assert demo["a_ref"].integration_domain is K
+    assert demo["a_q"].domain is None
+
+    # Independent reference calculation with one full-cell rule.
+    points, weights = basix.make_quadrature(K.cell_type, 10)
+    if example == "sum_factorisation":
+        first = second = demo["p4"]
+        density = 3 * (2 + points[:, 1])
+    else:
+        first, second = demo["rt"], demo["dg"]
+        density = 2 * 3 * 4
+    left = first.tabulate(0, points[:, :-1].copy())[0]
+    right = second.tabulate(0, points[:, -1:].copy())[0, :, :, 0]
+    expected = np.einsum("q,qic,qj,qkc,ql->ijkl", weights * density, left, right, left, right)
+    matrix = demo["M"]
+    np.testing.assert_allclose(matrix, expected.reshape(matrix.shape), atol=1e-12)
+
+
+def test_mapped_product_slots_and_gradients():
+    I = basix.CellType.interval
+    Ix, Iy = cell(I, label="x"), cell(I, label="y")
+    K = cell((Ix, Iy))
+    topology = create_topology(K, K)
+    q1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    plane = euclidean_space((2,))
+    x = function(tensor_product(function_space(topology, q1, q1), plane), "x")
+    mesh = create_mesh(x, plane)
+    p1 = basix.create_element(basix.ElementFamily.P, I, 1)
+    A, B = function_space(Ix, p1), function_space(Iy, p1)
+    law = transformation_law((), 0)
+    with pytest.raises(ValueError, match="reference factors"):
+        MappedSpace(tensor_product(B, A), mesh, law)
+    V = MappedSpace(tensor_product(A, B), mesh, law)
+    u = function(V, "u")
+    vertices = np.vstack([basix.geometry(K.cell_type) * scale for scale in (2, 3)])
+    # The second block represents xi * eta on the cell with side length three.
+    grad = lower(pull_back(gradient(u, mesh), mesh[1]))
+    coefficients = np.zeros(8)
+    coefficients[-1] = 1
+    value = trace(grad, K, x, u)([0.25, 0.75], vertices, coefficients)
+    np.testing.assert_allclose(value, [0.75 / 3, 0.25 / 3], atol=1e-12)
+    moment = lower(integral(u, mesh))
+    rule = basix.make_quadrature(K.cell_type, 2)
+    result = trace(form(moment, (u,)), x, moment.first, moment.second)(vertices, rule, rule)
+    np.testing.assert_allclose(result, np.repeat([4 / 4, 9 / 4], 4))
 
 
 @pytest.mark.parametrize(

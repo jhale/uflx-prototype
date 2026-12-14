@@ -14,12 +14,13 @@ from uflx.arithmetic import conditional, less_than, logarithm, num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import euclidean_space, push_forward
-from uflx.nodes import EuclideanSpace, Integral, Mesh, PullBack
+from uflx.nodes import EuclideanSpace, IndexSum, Integral, Mesh, PullBack
 from uflx.passes import expand_pull_backs, lower
 from uflx.tensors import broadcast_to, index, index_sum, tensor
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points
+from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 from uflx_jax_compiler.interpreter import basis_table_requests, trace
 
 from ..testutil import contains
@@ -156,6 +157,7 @@ def test_custom_rule_preserves_tensor_and_free_axes():
     expr = integral(tensor((num(1), num(2)))[i] * x, K)
     points, weights = basix.make_quadrature(K.cell_type, 2, rule=basix.QuadratureType.xiao_gimbutas)
     quadrature = apply_quadrature(expr, points, weights)
+    assert isinstance(quadrature, IndexSum)
     assert (
         quadrature.value_shape == expr.value_shape and quadrature.free_indices == expr.free_indices
     )
@@ -186,6 +188,40 @@ def test_basix_rule_on_a_tensor_product_cell(cell_type):
     assert trace(
         apply_quadrature(moment, *basix.make_quadrature(K.cell_type, 2))
     )() == pytest.approx(5 / 6)
+
+
+def test_factor_rules_keep_independent_axes_and_accept_tuple_data():
+    K = cell(basix.CellType.quadrilateral)
+    x = coordinate(K)
+    a = integral(x[0] * x[1], K)
+    rule = (((0.0,), (1.0,)), (0.25, 0.75))
+    # One rule on the diagonal and two independent copies have different moments.
+    diagonal = apply_quadrature(a, ((0.0, 0.0), (1.0, 1.0)), rule[1])
+    product = apply_quadrature(a, (rule, rule))
+    assert trace(diagonal)() == pytest.approx(0.75)
+    assert trace(product)() == pytest.approx(0.75**2)
+
+
+def test_three_factor_rules_with_runtime_points_and_weights():
+    K = cell(basix.CellType.hexahedron)
+    n = runtime_extent("n")
+    points = runtime_array("points", (n, 1), dtype=np.float64)
+    weights = runtime_array("weights", (n,), dtype=np.float64)
+    rules = (
+        ([[0.25]], [1.0]),
+        (points, weights),
+        basix.make_quadrature(basix.CellType.interval, 4),
+    )
+    i = index("row")
+    expr = integral(tensor((num(1), num(2)))[i] * coordinate(K), K)
+    result = apply_quadrature(expr, rules)
+    assert isinstance(result, IndexSum) and len(result.indices) == 3
+    assert result.free_indices == expr.free_indices
+    assert result.value_shape == expr.value_shape
+    sample = trace(result, points, weights)
+    value = sample(np.array([[0.0], [1.0]]), np.array([0.2, 0.8]))
+    np.testing.assert_allclose(value, [[0.25, 0.8, 0.5], [0.5, 1.6, 1.0]])
+    np.testing.assert_array_equal(sample(np.empty((0, 1)), np.empty(0)), np.zeros((2, 3)))
 
 
 @pytest.mark.parametrize("degree", [1, 2])

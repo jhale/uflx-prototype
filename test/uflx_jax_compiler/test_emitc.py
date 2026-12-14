@@ -50,18 +50,23 @@ def compile_kernel(source, name, tmp_path):
 def test_tensor_product_mass_example(tmp_path):
     example = Path(__file__).resolve().parents[2] / "examples" / "sum_factorisation.py"
     demo = runpy.run_path(str(example))
-    exported = jax.export.export(jax.jit(demo["assemble"]))()
+    vertices = demo["vertices"]
+    exported = jax.export.export(jax.jit(demo["assemble"]))(vertices)
     kernel = compile_kernel(generate_c(exported, "mass"), "mass", tmp_path)
-    kernel.argtypes = [np.ctypeslib.ndpointer(np.float64)]
+    kernel.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 2
     kernel.restype = None
 
     points, weights = demo["rule"]
     basis = demo["p4"].tabulate(0, points)[0, :, :, 0]
     interval_mass = basis.T @ (weights[:, None] * basis)
-    expected = np.kron(interval_mass, interval_mass)
+    # Width varies linearly from 2 to 3, with constant height 3.
+    density = 3 * (2 + points[:, 0])
+    weighted_mass = basis.T @ ((density * weights)[:, None] * basis)
+    expected = np.kron(interval_mass, weighted_mass)
     result = np.empty_like(expected)
-    kernel(result)
-    np.testing.assert_allclose(result, expected, atol=1e-14)
+    for scale in (1.0, 2.0):
+        kernel(scale * vertices, result)
+        np.testing.assert_allclose(result, scale**2 * expected, atol=1e-14)
 
 
 def test_p1_tetrahedron(tmp_path):

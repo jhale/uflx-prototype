@@ -196,7 +196,7 @@ def mapped_representation(space: object) -> protocols.MappedFunctionSpace | None
 
 @final
 class MappedSpace(AbstractFunctionSpace):
-    """The image of a topology space under a mesh's cell transformations."""
+    """Map a topology space or the same product basis on each mesh cell."""
 
     identifier = "uflx.MappedSpace"
     reference_space: AbstractFunctionSpace
@@ -229,8 +229,14 @@ class MappedSpace(AbstractFunctionSpace):
 
     @override
     def _validate(self) -> None:
-        if self.reference_space.domain != self.mesh.topology or self.argument_spaces != ():
+        domain = self.reference_space.domain
+        if isinstance(domain, tuple):
+            if any(cell.source.factors != domain for cell in self.mesh):
+                raise ValueError("reference factors must match every mesh cell in order")
+        elif domain != self.mesh.topology:
             raise ValueError("a mapped field space requires a space on the mesh topology")
+        if self.argument_spaces != ():
+            raise ValueError("a mapped field space cannot have argument spaces")
         _ = self.value_shape
 
 

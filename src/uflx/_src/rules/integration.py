@@ -15,7 +15,6 @@ from .. import nodes, types
 from ..algorithms.traversal import map_values, resolve_requests
 from ..arithmetic import multiply, total
 from ..geometry import density
-from ..meshes import cell_map
 from ..nodes.arguments import argument_pairs, map_argument
 from ..nodes.domains import coordinate_dimension
 from ..tensors import tensor
@@ -26,11 +25,14 @@ def reference_integral(
     f: nodes.AbstractExpression, D: nodes.Mesh, cell_slot: int
 ) -> nodes.Integral:
     """Express one local mesh cell's integral on its reference cell."""
-    cell = cell_map(D, cell_slot)
-    P = cell.source
-    piece = nodes.DomainMap(P, cell.parameterisation, D.ambient_domain)
-    g = nodes.PullBack(f, piece if f.domain == D.ambient_domain else cell)
-    return nodes.Integral(multiply(g, density(cell)), P)
+    cell = D[cell_slot]
+    mapping = (
+        nodes.DomainMap(cell.source, cell.parameterisation, D.ambient_domain)
+        if f.domain == D.ambient_domain
+        else cell
+    )
+    integrand = nodes.PullBack(f, mapping) * density(cell)
+    return nodes.Integral(integrand, cell.source)
 
 
 def _charts(

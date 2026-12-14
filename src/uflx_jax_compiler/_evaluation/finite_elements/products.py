@@ -23,9 +23,42 @@ from uflx_basix._layout import (
 from . import as_basix_space
 
 
+def as_product_space(space):
+    """Find the product basis before any physical transformation."""
+    space = unconjugated_space(space)
+    if isinstance(space, protocols.MappedFunctionSpace):
+        space = unconjugated_space(space.reference_space)
+    return space if isinstance(space, nodes.TensorProductSpace) else None
+
+
 def basis_size(space):
-    shape = coefficient_shape(factor_leaves(space), as_basix_space)
-    return None if shape is None else prod(shape)
+    product = as_product_space(space)
+    if product is None:
+        ref = as_basix_space(space)
+        return None if ref is None else ref.num_dofs
+    shape = coefficient_shape(factor_leaves(product), as_basix_space)
+    if shape is None:
+        return None
+    cells = (
+        len(space.domain.topology.cell_types)
+        if isinstance(space.domain, nodes.Mesh) and isinstance(product.domain, tuple)
+        else 1
+    )
+    return cells * prod(shape)
+
+
+def cell_value(field, data, site, bindings, read, *, gradient=False):
+    """Restrict the topology's coefficients and coordinates to one product cell."""
+    from ..product_domains import sample_product
+
+    space = as_product_space(field.space)
+    topology = field.domain
+    if isinstance(space.domain, tuple):
+        count = len(topology.cell_types)
+        if count > 1:
+            data = jnp.asarray(data).reshape(count, basis_size(space))[site.slot(topology)]
+        site, _ = sample_product(space.domain, site.points[topology], site, read)
+    return coefficient_value(space, data, site, bindings, gradient=gradient)
 
 
 def _factor_sites(space, site):

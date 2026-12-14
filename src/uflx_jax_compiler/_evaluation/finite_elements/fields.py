@@ -13,7 +13,6 @@ import numpy as np
 
 from uflx import nodes
 from uflx.algorithms import substitute_values
-from uflx.nodes import unconjugated_space
 
 from ..context import BoundExpression, lookup
 from . import as_basix_space, basix, is_basix_basis
@@ -56,15 +55,9 @@ def _basis_field(space, dof, whole_axis):
 def local_basis(slot):
     """Return the iteration axes and indexed basis of a Basix form slot."""
     members, structure = jax.tree.flatten(slot)
-    from .products import basis_size
+    from .products import as_product_space, basis_size
 
-    unwrapped = tuple(map(unconjugated_space, members))
-    if any(isinstance(s, nodes.TensorProductSpace) for s in unwrapped):
-        if any(
-            not isinstance(s, nodes.TensorProductSpace) and as_basix_space(s) is None
-            for s in unwrapped
-        ):
-            return None
+    if any(as_product_space(s) is not None for s in members):
         sizes = tuple(basis_size(s) for s in members)
         if None in sizes:
             return None
@@ -98,6 +91,8 @@ def local_basis(slot):
 
 def tabulated_gradient(gradient, bindings, site, read):
     """Contract native reference derivative rows with the usual field DOFs or form slot."""
+    from . import products
+
     domain = gradient.domain
     field = gradient
     order = 0
@@ -122,8 +117,11 @@ def tabulated_gradient(gradient, bindings, site, read):
     slot = field_site.slot(field_domain)
     leaf = field.expression if isinstance(field, nodes.ReferenceValue) else field
 
-    binding = None
-    if isinstance(leaf, nodes.Function) and as_basix_space(leaf.space) is not None:
+    product = (
+        isinstance(field, nodes.ReferenceValue)
+        and products.as_product_space(field.space) is not None
+    )
+    if isinstance(leaf, nodes.Function) and (product or as_basix_space(leaf.space) is not None):
         binding = lookup(bindings, leaf, f"coefficients:{leaf.label}")
         if isinstance(binding, BoundExpression) and not binding.is_basis_field:
             from uflx._src.passes.lowering import lower_spatial
@@ -136,6 +134,10 @@ def tabulated_gradient(gradient, bindings, site, read):
             raise ValueError(
                 "Spatial derivative of a supplied field requires an explicit derivative"
             )
+        if product:
+            if order != 1:
+                raise ValueError("product bases support first derivatives only")
+            return products.cell_value(field, binding, field_site, bindings, read, gradient=True)
     elif is_basix_basis(leaf):
         if slot != leaf.cell_slot:
             return jnp.zeros(gradient.value_shape, dtype=float)

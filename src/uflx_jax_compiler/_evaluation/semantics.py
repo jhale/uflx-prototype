@@ -298,6 +298,9 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                         site, arguments, lambda operand: nodes.ReferenceValue(operand, V)
                     )
                 )
+            if products.as_product_space(V) is not None:
+                value = products.cell_value(node, data, site, bindings, sample_value)
+                return operand_value(node, value)
             reference = as_basix_space(V.reference_space) or V.reference_space
             return operand_value(node, fields.field_value(reference, data, site, read_input))
 

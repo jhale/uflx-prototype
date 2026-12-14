@@ -7,36 +7,41 @@
 """Symbolic sampling and explicit quadrature on reference cells."""
 
 from collections.abc import Container
-from typing import NamedTuple
+from functools import reduce
+from typing import NamedTuple, TypeAlias, cast, overload
 
 from numpy.typing import ArrayLike
 
 from uflx import nodes, types
 from uflx.algorithms import derived_index, derived_indices, is_statically_empty_sum
+from uflx.arithmetic import multiply
 from uflx.geometry import domain_map, euclidean_space, pull_back
-from uflx.tensors import component_tensor, index_sum, indexed
+from uflx.tensors import index_sum, indexed, tensor
 
 from .literals import as_real_array
 
+_Array: TypeAlias = nodes.AbstractExpression | ArrayLike
+_Rule: TypeAlias = tuple[_Array, _Array]
 
-def _point_map(
-    cell: types.FieldDomain | None,
-    points: nodes.AbstractExpression | ArrayLike,
-    q: nodes.Index,
-) -> nodes.DomainMap:
-    points = as_real_array(points)
+
+def _point_rows(points: _Array, dimension: int) -> nodes.AbstractExpression:
+    rows = as_real_array(points)
+    if len(rows.value_shape) != 2 or rows.value_shape[1] != dimension:
+        raise ValueError("expected reference points of shape (n, tdim)")
+    return rows
+
+
+def _point_map(cell: types.FieldDomain | None, points: _Array, q: nodes.Index) -> nodes.DomainMap:
     if not isinstance(cell, nodes.AbstractReferenceCell):
         raise ValueError("point evaluation needs a reference cell")
     if not isinstance(q, nodes.Index):
         raise TypeError("expected an index for the point rows")
-    if len(points.value_shape) != 2 or points.value_shape[1] != cell.dimension:
-        raise ValueError("expected reference points of shape (n, tdim)")
-    return domain_map(euclidean_space((0,)), points[q], cell)
+    return domain_map(euclidean_space((0,)), _point_rows(points, cell.dimension)[q], cell)
 
 
 def evaluate_at_points(
     expression: nodes.AbstractExpression,
-    points: nodes.DomainMap | nodes.AbstractExpression | ArrayLike,
+    points: nodes.DomainMap | _Array,
     q: nodes.Index | None = None,
 ) -> nodes.Integral:
     """Sample with a map from the one-point domain into a reference cell.
@@ -83,28 +88,74 @@ def measure_factors(
             return None
 
 
+def _weight(weights: _Array, q: nodes.Index, n: types.Extent | None) -> nodes.AbstractExpression:
+    w = as_real_array(weights)
+    if w.value_shape != (n,):
+        raise ValueError("expected weights of shape (n,) matching the samples' point index")
+    return w[q]
+
+
 def weighted_sum(
-    samples: nodes.AbstractExpression, weights: nodes.AbstractExpression | ArrayLike, q: nodes.Index
+    samples: nodes.AbstractExpression, weights: _Array, q: nodes.Index
 ) -> nodes.AbstractExpression:
     """Sum weights[q] times samples over q, preserving all other axes."""
-    weight_array = as_real_array(weights)
-    if weight_array.value_shape != (dict(samples.free_indices).get(q),):
-        raise ValueError("expected weights of shape (n,) matching the samples' point index")
-    # Keep generated index names stable across the move from uflx_basix.
-    axes = derived_indices("uflx_basix.quadrature_component", (samples,), len(samples.value_shape))
-    return component_tensor(index_sum(weight_array[q] * indexed(samples, axes), (q,)), axes)
+    w = _weight(weights, q, dict(samples.free_indices).get(q))
+    return index_sum(w * samples, (q,))
+
+
+@overload
+def apply_quadrature(
+    integral: nodes.Integral,
+    points: nodes.DomainMap | _Array,
+    weights: _Array,
+) -> nodes.AbstractExpression: ...
+
+
+@overload
+def apply_quadrature(
+    integral: nodes.Integral, points: tuple[_Rule, ...]
+) -> nodes.AbstractExpression: ...
 
 
 def apply_quadrature(
     integral: nodes.Integral,
-    points: nodes.DomainMap | nodes.AbstractExpression | ArrayLike,
-    weights: nodes.AbstractExpression | ArrayLike,
+    points: nodes.DomainMap | _Array | tuple[_Rule, ...],
+    weights: _Array | None = None,
 ) -> nodes.AbstractExpression:
-    """Evaluate one reference-cell integral by sampling its integrand and summing with weights."""
+    """Discretise a reference integral with a whole-cell rule or one rule per factor.
+
+    Use ``apply_quadrature(a, points, weights)`` for a single rule. For a product
+    cell, ``apply_quadrature(a, (rule_x, rule_y))`` takes (points, weights) pairs
+    in cell factor order. Each factor contributes one independent index to the sum.
+    """
     if not isinstance(integral, nodes.Integral):
         raise TypeError("expected a single Integral")
+    cell = integral.integration_domain
+    if weights is None:
+        if not isinstance(points, tuple):
+            raise TypeError("expected a tuple of factor rules")
+        if not isinstance(cell, nodes.AbstractReferenceCell) or cell.factors == ():
+            raise ValueError("factor rules require a reference product cell")
+        rules = cast(tuple[_Rule, ...], points)
+        if len(rules) != len(cell.factors):
+            raise ValueError("supply one (points, weights) pair per reference factor")
+
+        axes = derived_indices("uflx.product_quadrature", (integral,), len(rules))
+        coordinates = []
+        weights_at_point = []
+        for factor, rule, q in zip(cell.factors, rules, axes, strict=True):
+            if not isinstance(rule, tuple) or len(rule) != 2:
+                raise ValueError("expected a (points, weights) pair for each factor")
+            rows = _point_rows(rule[0], factor.dimension)
+            coordinates.extend(rows[q, i] for i in range(factor.dimension))
+            weights_at_point.append(_weight(rule[1], q, rows.value_shape[0]))
+
+        mapping = domain_map(euclidean_space((0,)), tensor(tuple(coordinates)), cell)
+        samples = evaluate_at_points(integral.expression, mapping)
+        return index_sum(reduce(multiply, weights_at_point) * samples, axes)
+
     if isinstance(points, nodes.DomainMap):
-        if points.target != integral.integration_domain:
+        if points.target != cell:
             raise ValueError("point map target does not match the integration domain")
         if len(points.free_indices) != 1:
             raise ValueError("a quadrature point map requires one free row index")
@@ -114,7 +165,7 @@ def apply_quadrature(
         mapping = points
     else:
         q = derived_index("uflx_basix.quadrature", integral)
-        mapping = _point_map(integral.integration_domain, points, q)
+        mapping = _point_map(cell, points, q)
     samples = evaluate_at_points(integral.expression, mapping)
     return weighted_sum(samples, weights, q)
 
