@@ -19,8 +19,6 @@ if TYPE_CHECKING:
 NumericalScalarType: TypeAlias = Literal["real", "complex"]
 ExpressionScalarType: TypeAlias = Literal["boolean"] | NumericalScalarType
 
-SCALAR_SHAPE: Final[tuple[()]] = ()
-
 
 class ScalarType:
     boolean: Final[Literal["boolean"]] = "boolean"

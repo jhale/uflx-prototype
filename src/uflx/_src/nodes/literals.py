@@ -33,8 +33,7 @@ class _Literal(Terminal, ABC):
 @final
 class Boolean(_Literal):
     identifier = "uflx.Boolean"
-    value_shape = scalar_types.SCALAR_SHAPE
-    scalar_type = ScalarType.boolean
+    value_shape, scalar_type = (), ScalarType.boolean
     value: bool
 
     @override
@@ -46,8 +45,7 @@ class Boolean(_Literal):
 @final
 class Integer(_Literal):
     identifier = "uflx.Integer"
-    value_shape = scalar_types.SCALAR_SHAPE
-    scalar_type = ScalarType.real
+    value_shape, scalar_type = (), ScalarType.real
     value: int
 
     @override
@@ -59,8 +57,7 @@ class Integer(_Literal):
 @final
 class Float(_Literal):
     identifier = "uflx.Float"
-    value_shape = scalar_types.SCALAR_SHAPE
-    scalar_type = ScalarType.real
+    value_shape, scalar_type = (), ScalarType.real
     value: float
 
     @override
@@ -74,8 +71,7 @@ class Float(_Literal):
 @final
 class Complex(_Literal):
     identifier = "uflx.Complex"
-    value_shape = scalar_types.SCALAR_SHAPE
-    scalar_type = ScalarType.complex
+    value_shape, scalar_type = (), ScalarType.complex
     real: Integer | Float
     imag: Integer | Float
 

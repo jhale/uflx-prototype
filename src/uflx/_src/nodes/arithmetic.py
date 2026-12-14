@@ -113,9 +113,12 @@ class Division(Pointwise):
 @final
 class Power(Pointwise):
     identifier = "uflx.Power"
-    value_shape = scalar_types.SCALAR_SHAPE
     base: AbstractExpression = value()
     exponent: AbstractExpression = value()
+
+    @property
+    def value_shape(self) -> tuple[()]:
+        return ()
 
     def forward_derivative(
         self,
@@ -225,7 +228,10 @@ class Conjugate(Pointwise):
 
 class _ScalarFunction(Pointwise, ABC):
     operand: AbstractExpression = value()
-    value_shape = scalar_types.SCALAR_SHAPE
+
+    @property
+    def value_shape(self) -> tuple[()]:
+        return ()
 
     @override
     def _validate(self) -> None:

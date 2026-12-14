@@ -187,16 +187,9 @@ def unconjugated_space(space: _T) -> _T | AbstractFunctionSpace:
 @final
 class DualSpace(AbstractFunctionSpace):
     identifier = "uflx.DualSpace"
+    domain, value_shape = None, ()
     # The antilinear forms on a space, or on the product of a tuple of spaces.
     space: types.Argument[AbstractFunctionSpace]
-
-    @property
-    def domain(self) -> None:
-        return None
-
-    @property
-    def value_shape(self) -> tuple[()]:
-        return ()
 
     @property
     @cached

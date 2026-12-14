@@ -228,7 +228,6 @@ class Apply(AbstractExpression):
 
     @property
     @override
-    @cached
     def argument_spaces(self) -> tuple[()]:
         return ()
 

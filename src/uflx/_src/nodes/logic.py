@@ -24,8 +24,7 @@ if TYPE_CHECKING:
 @final
 class LessThan(Pointwise):
     identifier = "uflx.LessThan"
-    value_shape = scalar_types.SCALAR_SHAPE
-    scalar_type = ScalarType.boolean
+    value_shape, scalar_type = (), ScalarType.boolean
     first: AbstractExpression = value()
     second: AbstractExpression = value()
 

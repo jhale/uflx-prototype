@@ -89,10 +89,13 @@ class Indexed(Pointwise):
     """A scalar component selected by a nonempty tuple of indices."""
 
     identifier = "uflx.Indexed"
-    value_shape = scalar_types.SCALAR_SHAPE
     expression: AbstractExpression = value()
     indices: tuple[types.IndexEntry, ...] = operand()
     linear_in = ((expression,),)
+
+    @property
+    def value_shape(self) -> tuple[()]:
+        return ()
 
     @property
     @override
@@ -218,8 +221,11 @@ class Inverse(Pointwise):
 @final
 class Determinant(Pointwise):
     identifier = "uflx.Determinant"
-    value_shape = scalar_types.SCALAR_SHAPE
     matrix: AbstractExpression = value()
+
+    @property
+    def value_shape(self) -> tuple[()]:
+        return ()
 
     def forward_derivative(
         self,

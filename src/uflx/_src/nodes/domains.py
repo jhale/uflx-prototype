@@ -121,6 +121,7 @@ class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
     """A fixed-shape value space, usable as a coordinate domain over real scalars."""
 
     identifier = "uflx.EuclideanSpace"
+    domain, argument_spaces = None, ()
 
     _value_shape: tuple[int, ...]
     _scalar_type: scalar_types.NumericalScalarType
@@ -128,14 +129,6 @@ class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
     @property
     def value_shape(self) -> tuple[int, ...]:
         return self._value_shape
-
-    @property
-    def domain(self) -> None:
-        return None
-
-    @property
-    def argument_spaces(self) -> tuple[()]:
-        return ()
 
     @property
     def scalar_type(self) -> scalar_types.NumericalScalarType:
