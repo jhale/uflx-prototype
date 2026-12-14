@@ -25,7 +25,7 @@ It is a potential successor to UFL, the language used by FEniCSx and Firedrake.
 
 This repository contains an alpha version of the core language and a basic JAX
 tracer/compiler. The implementation is feature complete with respect to the
-specification. The five packages under `src/` contain about 9,500 Python source lines,
+specification. The five packages under `src/` contain about 9,300 Python source lines,
 excluding tests.
 
 The final design, if accepted, will be reimplemented in a structured way at
@@ -294,19 +294,19 @@ Out-of-scope:
 
 ## Statistics
 
-Measured on 13 December 2026 at commit `cd08094c8d` using Radon 6.0.1 on the
+Measured on 14 December 2026 at commit `8811fc72cd` using Radon 6.0.1 on the
 five Python packages under `src/`.
 
 ### Lines of code
 
 | Package | Source lines |
 |---|---:|
-| uflx | 5,823 |
+| uflx | 5,543 |
 | uflx_basix | 925 |
 | uflx_dolfinx | 296 |
 | uflx_extensions | 726 |
 | uflx_jax_compiler | 1,769 |
-| Total | 9,539 |
+| Total | 9,259 |
 
 ### Complexity
 
@@ -322,13 +322,13 @@ unfairly scores its cyclomatic complexity.
 
 | Radon score | uflx | uflx_basix | uflx_dolfinx | uflx_extensions | uflx_jax_compiler | Total | Distribution |
 |---|---:|---:|---:|---:|---:|---:|:---|
-| 1–5 | 523 | 63 | 20 | 44 | 94 | 744 | <img src="docs/complexity-bar.svg" width="372" height="10" alt=""> |
+| 1–5 | 467 | 63 | 20 | 44 | 94 | 688 | <img src="docs/complexity-bar.svg" width="344" height="10" alt=""> |
 | 6–10 | 45 | 6 | 2 | 11 | 24 | 88 | <img src="docs/complexity-bar.svg" width="44" height="10" alt=""> |
 | 11–15 | 19 | 2 | 0 | 4 | 7 | 32 | <img src="docs/complexity-bar.svg" width="16" height="10" alt=""> |
 | 16–20 | 6 | 1 | 1 | 0 | 5 | 13 | <img src="docs/complexity-bar.svg" width="7" height="10" alt=""> |
 | 21–40 | 2 | 1 | 0 | 0 | 0 | 3 | <img src="docs/complexity-bar.svg" width="2" height="10" alt=""> |
 | 41+ | 0 | 0 | 0 | 0 | 1 | 1 | <img src="docs/complexity-bar.svg" width="1" height="10" alt=""> |
-| Total | 595 | 73 | 23 | 59 | 131 | 881 |  |
+| Total | 539 | 73 | 23 | 59 | 131 | 825 |  |
 
 ## LLM statement
 
