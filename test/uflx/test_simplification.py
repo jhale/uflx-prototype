@@ -4,7 +4,7 @@ from uflx.algorithms import simplify
 from uflx.arithmetic import num
 from uflx.forms import form, function
 from uflx.nodes import Zero
-from uflx.tensors import broadcast_to, component_tensor, index, index_sum, transpose
+from uflx.tensors import broadcast_to, component_tensor, index, index_sum, tensor, transpose
 
 from .spaces import space
 
@@ -25,6 +25,43 @@ def test_zero_product_preserves_form_axis():
     linear = form(v, (v,))
     assert simplify(num(0) * linear) is Zero((), (), (V,), "real")
     assert simplify(linear * num(1.0)) is linear
+
+
+def test_tensor_projection():
+    V = space("vector", None, (3,))
+    a, b = function(V, "a"), function(V, "b")
+    i, j = index("i"), index("j")
+    rows = tensor((a, b))
+    assert simplify(rows[1]) is b
+    assert simplify(rows[0, j]) is a[j]
+    assert simplify(rows[i, j]) is rows[i, j]
+    assert simplify(tensor((rows, rows))[1, 0, 2]) is a[2]
+
+
+def test_tensor_projection_preserves_type_and_free_indices():
+    i = index("i")
+    a = function(space("vector", None, (3,)), "a")
+    entries = tensor((Zero((), (), (), "real"), a[i]))
+    assert simplify(entries[0]) is Zero((), ((i, 3),), (), "complex")
+
+
+def test_tensor_reconstruction():
+    a = function(space("matrix", None, (2, 3)), "a")
+    i = index("i")
+    assert simplify(tensor((a[0], a[1]))) is a
+    assert simplify(tensor(tuple(component_tensor(a[k, i], (i,)) for k in range(2)))) is a
+    assert simplify(tensor(tuple(a[i, j] for j in range(3)))) is a[i]
+    rows = tuple(tensor(tuple(a[k, j] for j in range(3))) for k in range(2))
+    assert simplify(tensor(rows)) is a
+
+
+def test_tensor_reconstruction_requires_one_complete_ordered_source():
+    V = space("vector", None, (2,))
+    a, b = function(V, "a"), function(V, "b")
+    assert simplify(tensor((a[0], a[1]))) is a
+    for entries in ((a[0],), (a[1], a[0]), (a[0], a[0]), (a[0], b[1])):
+        t = tensor(entries)
+        assert simplify(t) is t
 
 
 def test_tensor_beta_substitutes_simultaneously():

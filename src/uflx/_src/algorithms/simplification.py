@@ -3,6 +3,8 @@
 from collections.abc import Container
 
 from .. import nodes
+from ..tensors import component, indexed
+from .alpha_equivalence import alpha_equivalent
 from .rewriting import rewrite, zero_like
 from .substitution import substitute_values
 
@@ -59,6 +61,21 @@ def symmetric_contraction_operands(
     return 2 * p * q, left_sum.first, right_sum
 
 
+def _reconstruct(tensor: nodes.Tensor) -> nodes.AbstractExpression:
+    """Recover a tensor or slice from all its leading components in order."""
+    match tensor.entries[0]:
+        case nodes.Indexed(a, indices) | nodes.ComponentTensor(nodes.Indexed(a, indices)):
+            # Keep any selectors before the axes being reconstructed.
+            prefix = indices[: -len(tensor.value_shape)]
+        case _:
+            return tensor
+    if a.value_shape[len(prefix) :] == tensor.value_shape and all(
+        alpha_equivalent(entry, a[*prefix, k]) for k, entry in enumerate(tensor.entries)
+    ):
+        return component(a, prefix)
+    return tensor
+
+
 def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match node:
         case nodes.Sum(a, b) if _zero(a):
@@ -82,6 +99,10 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             | nodes.PullBack(a)
         ) if _zero(a):
             return zero_like(node, node.argument_spaces)
+        case nodes.Indexed(nodes.Tensor(entries), (int(k), *rest)):
+            return indexed(entries[k], tuple(rest))
+        case nodes.Tensor():
+            return _reconstruct(node)
         case nodes.Indexed(nodes.ComponentTensor(body, bound), selectors):
             return substitute_values(body, dict(zip(bound, selectors, strict=True)))
         case nodes.ComponentTensor(nodes.Indexed(a, selectors), bound) if (
@@ -102,6 +123,7 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
 def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Simplify zeros, unit factors, tensor indexing, and symmetric contractions.
 
+    A fixed leading index selects an entry of an explicit tensor (projection).
     Indexing a component tensor substitutes the selectors into its body (β).
     Rebuilding a tensor from its own components in axis order recovers it (η).
 
