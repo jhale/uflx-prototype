@@ -1,7 +1,8 @@
 """Local algebraic simplification of symbolic expressions."""
 
 from collections import Counter
-from collections.abc import Callable, Container
+from collections.abc import Callable
+from fractions import Fraction
 from itertools import product
 from math import prod
 
@@ -20,50 +21,65 @@ def _zero(value: nodes.AbstractExpression) -> bool:
     )
 
 
-def _symmetric_terms(
-    expr: nodes.AbstractExpression, indices: tuple[nodes.Index, ...], bindings: Container[object]
-) -> tuple[nodes.Sum, float] | None:
-    """Recognize X[i,j] + X[j,i], optionally multiplied by one half."""
-    scale = 1.0
-    if isinstance(expr, nodes.Product) and expr not in bindings:
-        for scalar, value in ((expr.first, expr.second), (expr.second, expr.first)):
-            if isinstance(scalar, nodes.Float) and scalar.value == 0.5 and scalar not in bindings:
-                expr, scale = value, 0.5
-                break
-    if not isinstance(expr, nodes.Sum) or expr in bindings:
-        return None
-    a, b = expr.first, expr.second
-    if (
-        isinstance(a, nodes.Indexed)
-        and isinstance(b, nodes.Indexed)
-        and a not in bindings
-        and b not in bindings
-        and a.expression == b.expression
-        and a.indices == b.indices[::-1]
-        and a.indices in (indices, indices[::-1])
-        and set(indices).isdisjoint(dict(a.expression.free_indices))
-    ):
-        return expr, scale
-    return None
+def _contracted_pair(
+    node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
+) -> tuple[nodes.AbstractExpression, nodes.AbstractExpression] | None:
+    """Find two contracted factors up to index-independent scalar multiples."""
+    bound = set(node.indices)
+
+    def independent(x: nodes.AbstractExpression) -> bool:
+        # Moving form arguments could permute slots.
+        return x.argument_spaces == () and bound.isdisjoint(dict(x.free_indices))
+
+    pair = []
+    for x, count in factors.items():
+        if independent(x):
+            continue
+        # A shared product can encode a large power. Never expand it.
+        if len(pair) + count > 2:
+            return None
+        while isinstance(x, nodes.Division) and independent(x.denominator):
+            x = x.numerator
+        pair.extend([x] * count)
+    return (pair[0], pair[1]) if len(pair) == 2 else None
 
 
-def symmetric_contraction_operands(
-    node: nodes.IndexSum, bindings: Container[object] = ()
-) -> tuple[float, nodes.AbstractExpression, nodes.Sum] | None:
-    """Use transpose invariance of a full contraction of two symmetric sums."""
-    if len(node.indices) != 2 or not isinstance(node.expression, nodes.Product):
-        return None
-    product = node.expression
-    if product.scalar_type != "real" or product in bindings:
-        return None
-    left = _symmetric_terms(product.first, node.indices, bindings)
-    right = _symmetric_terms(product.second, node.indices, bindings)
-    if left is None or right is None:
-        return None
-    # (X + Xᵀ) : (Y + Yᵀ) = 2 X : (Y + Yᵀ).
-    left_sum, p = left
-    right_sum, q = right
-    return 2 * p * q, left_sum.first, right_sum
+def _symmetric_part(
+    expr: nodes.AbstractExpression, indices: tuple[nodes.Index, ...]
+) -> nodes.Indexed | None:
+    """Return one term of X[i,j] + X[j,i] when X is independent of i and j."""
+    match expr:
+        case nodes.Sum(nodes.Indexed(x, ij) as term, nodes.Indexed(y, ji)) if (
+            x == y
+            and ij == ji[::-1]
+            and ij in (indices, indices[::-1])
+            and set(indices).isdisjoint(dict(x.free_indices))
+        ):
+            return term
+        case _:
+            return None
+
+
+def _contract_symmetric(
+    node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
+) -> nodes.AbstractExpression:
+    """Use (X + Xᵀ) : (Y + Yᵀ) = 2 X : (Y + Yᵀ)."""
+    if len(node.indices) != 2 or node.scalar_type != "real" or node.value_shape != ():
+        return node
+    pair = _contracted_pair(node, factors)
+    if pair is None:
+        return node
+    left, right = pair
+    term = _symmetric_part(left, node.indices)
+    if term is None or _symmetric_part(right, node.indices) is None:
+        return node
+
+    # An empty sum must not evaluate a coefficient outside the sum.
+    dims = dict(node.expression.free_indices)
+    if any(not isinstance(dims[i], int) or dims[i] == 0 for i in node.indices):
+        return node
+    scale = substitute_values(node.expression, dict.fromkeys(pair, nodes.Integer(1)))
+    return (nodes.Float(2.0) * scale) * index_sum(term * right, node.indices)
 
 
 def _reconstruct(tensor: nodes.Tensor) -> nodes.AbstractExpression:
@@ -223,17 +239,29 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             return _reduce_tensors(node)
 
 
+def _exact_float(value: Fraction, original: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    """Fold a literal coefficient only if its value is exactly representable."""
+    try:
+        rounded = float(value)
+    except OverflowError:
+        return original
+    return nodes.Float(rounded) if rounded == value else original
+
+
 def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    if not isinstance(node, nodes.IndexSum) or _zero(node.expression):
-        return _simplify(node)
+    match node:
+        case nodes.Division(nodes.Integer(p), nodes.Integer(q)) if q != 0 and p != 0:
+            return _exact_float(Fraction(p, q), node)
+        case nodes.Product(nodes.Float(a), nodes.Float(b)) if a != 0 and b != 0:
+            return _exact_float(Fraction(a) * Fraction(b), node)
+        case nodes.IndexSum() if not _zero(node.expression):
+            factors = resolve_requests(_factors)(node.expression)
+        case _:
+            return _simplify(node)
 
-    operands = symmetric_contraction_operands(node)
-    if operands is not None:
-        scale, term, symmetric = operands
-        value = nodes.IndexSum(term * symmetric, node.indices)
-        return value if scale == 1 else nodes.Float(scale) * value
-
-    factors = resolve_requests(_factors)(node.expression)
+    result = _contract_symmetric(node, factors)
+    if result is not node:
+        return result
     result = _contract_identity(node, factors)
     return _contract_constants(node, factors) if result is node else result
 
@@ -260,6 +288,7 @@ def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
 def optimise(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Simplify and exploit symmetry and small constant tensor contractions.
 
+    Fold integer ratios and float products only when exactly representable.
     In addition to the assumptions of ``simplify``, allow changes to the
     order of floating-point operations and hence to rounding.
     """

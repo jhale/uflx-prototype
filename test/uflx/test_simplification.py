@@ -15,6 +15,7 @@ from uflx.tensors import (
     transpose,
 )
 
+from .library import RuntimeArray, RuntimeExtent
 from .spaces import space
 
 
@@ -219,3 +220,44 @@ def test_full_contraction_of_symmetric_parts():
     dependent = indexed_matrix[i, j] + indexed_matrix[j, i]
     full = index_sum(dependent * right, (i, j))
     assert optimise(full) is full
+
+
+def test_symmetric_contraction_with_scalar_factors():
+    a, b = (function(euclidean_space((3, 3)), name) for name in ("a", "b"))
+    p = function(euclidean_space(), "p")
+    q = function(euclidean_space((3,)), "q")
+    i, j, k = map(index, "ijk")
+    left = a[i, j] + a[j, i]
+    right = b[i, j] + b[j, i]
+    contract = lambda x: index_sum(x, (i, j))
+    reduced = contract(a[i, j] * right)
+
+    half = num(1) / num(2)
+    assert optimise(contract((half * left) * (right * half))) is num(0.5) * reduced
+    assert optimise(contract((left / num(2)) * (right / num(2)))) is num(0.5) * reduced
+    assert optimise(contract((p * left) * (right * q[k]))) is num(2.0) * (p * q[k]) * reduced
+    assert optimise(contract(left * left)) is num(2.0) * contract(a[i, j] * left)
+
+    # A nested sum can bind the same names independently.
+    weight = contract(left)
+    assert optimise(contract(weight * left * right)) is num(2.0) * weight * reduced
+    for body in (q[i] * left * right, left * (right / q[j]), left * form(p, (p,)) * right):
+        expr = contract(body)
+        assert optimise(expr) is expr
+
+
+def test_symmetric_contraction_keeps_division_inside_a_possibly_empty_sum():
+    p = function(euclidean_space(), "p")
+    i, j = index("i"), index("j")
+    for n in (0, RuntimeExtent("n")):
+        x = RuntimeArray("x", (n, n))
+        symmetric = x[i, j] + x[j, i]
+        expr = index_sum((symmetric / p) * symmetric, (i, j))
+        assert optimise(expr) is expr
+
+
+def test_literal_coefficients_fold_only_when_exact():
+    assert optimise(num(3) / num(4)) is num(0.75)
+    assert optimise(num(0.25) * num(0.25)) is num(0.0625)
+    for expr in (num(1) / num(3), num(1) / num(0), num(0.1) * num(0.1), num(1e300) * num(1e300)):
+        assert optimise(expr) is expr
