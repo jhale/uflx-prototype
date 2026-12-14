@@ -2,7 +2,8 @@
 
 from uflx.algorithms import simplify
 from uflx.arithmetic import num
-from uflx.forms import form, function
+from uflx.forms import form, function, symmetric
+from uflx.geometry import euclidean_space
 from uflx.nodes import Zero
 from uflx.tensors import (
     broadcast_to,
@@ -132,6 +133,57 @@ def test_identity_contraction_respects_scope_and_other_sums():
     for expr in (I[i, j] + a[i, j], a[i, j] * a[j, i], I[j, k] * a[i, k]):
         total = index_sum(expr, (i,))
         assert simplify(total) is total
+
+
+def test_value_basis_contractions():
+    a, b, i, j, k = map(index, "abijk")
+    for shape in ((2, 3), (2, 2, 2)):
+        V = euclidean_space(shape)
+        E = V.basis
+        axes = (i, j, k)[: len(shape)]
+        gram = index_sum(E[a, *axes] * E[b, *axes], axes)
+        assert simplify(gram) is identity(V.dimension)[a, b]
+
+    E = symmetric(euclidean_space((2, 2))).basis
+    gram = index_sum(E[a, i, j] * E[b, i, j], (i, j))
+    metric = tensor(
+        tuple(tensor(tuple(map(num, row))) for row in ((1, 0, 0), (0, 2, 0), (0, 0, 1)))
+    )
+    assert simplify(gram) is metric[a, b]
+    assert (
+        simplify(index_sum(E[a, i, j] * E[a, i, j], (i, j)))
+        is tensor(tuple(map(num, (1, 2, 1))))[a]
+    )
+
+
+def test_constant_contraction_keeps_runtime_indices_and_argument_order():
+    i, j = index("i"), index("j")
+    A = tensor((tensor((num(2), num(3))), tensor((num(-1), num(4)))))
+    V, W = space("V", None, (2,)), space("W", None, (2,))
+    v, w = function(V, "v"), function(W, "w")
+    x, y = form(v, (v,))[j], form(w, (w,))[j]
+    expression = index_sum((x * A[i, j]) * (A[i, j] * y), (i, j))
+    result = simplify(expression)
+    assert result is index_sum(tensor((num(5), num(25)))[j] * (x * y), (j,))
+    assert result.argument_spaces == (V, W)
+    assert simplify(result) is result
+
+
+def test_constant_contraction_does_not_expand_a_large_outer_product():
+    a, b, c, d, i = map(index, "abcdi")
+    E = euclidean_space((2, 2)).basis
+    expr = index_sum(E[a, b, i] * E[c, d, i], (i,))
+    assert simplify(expr) is expr
+
+
+def test_constant_contraction_respects_shared_products():
+    i = index("i")
+    x = tensor((num(2), num(-3)))[i]
+    assert simplify(index_sum(x * x, (i,))) is num(13)
+    for _ in range(50):
+        x = x * x
+    expr = index_sum(x, (i,))
+    assert simplify(expr) is expr
 
 
 def test_full_contraction_of_symmetric_parts():

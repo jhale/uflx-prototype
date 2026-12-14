@@ -1,13 +1,17 @@
 """Local algebraic simplification of symbolic expressions."""
 
-from collections.abc import Container
+from collections import Counter
+from collections.abc import Callable, Container
+from itertools import product
+from math import prod
 
 from .. import nodes
+from ..nodes.static import free_indices
 from ..tensors import component, identity, index_sum, indexed
 from .alpha_equivalence import alpha_equivalent
 from .rewriting import rewrite, zero_like
 from .substitution import substitute_values
-from .traversal import walk
+from .traversal import preorder, resolve_requests
 
 
 def _zero(value: nodes.AbstractExpression) -> bool:
@@ -77,14 +81,78 @@ def _reconstruct(tensor: nodes.Tensor) -> nodes.AbstractExpression:
     return tensor
 
 
-def _contract_identity(node: nodes.IndexSum) -> nodes.AbstractExpression:
-    """Use ∑ᵢ δᵢⱼ f(i) = f(j), preserving product grouping and argument order."""
+def _factors(
+    read: Callable[[nodes.AbstractExpression], Counter[nodes.AbstractExpression]],
+    x: nodes.AbstractExpression,
+) -> Counter[nodes.AbstractExpression]:
+    """Count repeated factors without expanding shared products."""
+    if isinstance(x, nodes.Product):
+        return read(x.first) + read(x.second)
+    return Counter((x,))
 
-    def factors(x: nodes.AbstractExpression) -> tuple[nodes.AbstractExpression, ...]:
-        return (x.first, x.second) if isinstance(x, nodes.Product) else ()
 
+def _integer_entry(factor: nodes.Indexed, values: dict[nodes.Index, int]) -> int:
+    entry = factor.expression
+    for i in factor.indices:
+        assert isinstance(entry, nodes.Tensor) and isinstance(i, nodes.Index | int)
+        entry = entry.entries[i if isinstance(i, int) else values[i]]
+    assert isinstance(entry, nodes.Integer)
+    return entry.value
+
+
+def _contract_constants(
+    node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
+) -> nodes.AbstractExpression:
+    """Contract the integer factors without expanding any field-dependent sums."""
+    candidates = set(node.indices)
+    literals: dict[nodes.Indexed, int] = {}
+    for x, count in factors.items():
+        if (
+            isinstance(x, nodes.Indexed)
+            and isinstance(x.expression, nodes.Tensor)
+            and all(isinstance(i, nodes.Index | int) for i in x.indices)
+            and all(isinstance(v, nodes.Tensor | nodes.Integer) for v in preorder(x.expression))
+        ):
+            literals[x] = count
+        else:
+            candidates.difference_update(dict(x.free_indices))
+    if len(candidates) == 0:
+        return node
+
+    constants = {
+        x: n for x, n in literals.items() if not candidates.isdisjoint(dict(x.free_indices))
+    }
+    bound = tuple(i for i in node.indices if i in candidates)
+    dims = {i: n for i, n in free_indices(*constants) if isinstance(n, int)}
+    axes = tuple(i for i in dims if i not in bound)
+    # Avoid a larger dense table or more work than a pairwise contraction.
+    # Count repeated factors too, since shared products can encode large powers.
+    size = sum(prod(n for n in x.expression.value_shape if isinstance(n, int)) for x in constants)
+    work = prod(dims.values()) * sum(constants.values())
+    if prod(dims[i] for i in axes) > size or work > size**2:
+        return node
+
+    def build(prefix: tuple[int, ...]) -> nodes.AbstractExpression:
+        if len(prefix) < len(axes):
+            extent = dims[axes[len(prefix)]]
+            return nodes.Tensor(tuple(build((*prefix, k)) for k in range(extent)))
+        total = 0
+        for key in product(*(range(dims[i]) for i in bound)):
+            values = dict(zip(axes + bound, prefix + key, strict=True))
+            total += prod(_integer_entry(x, values) ** n for x, n in constants.items())
+        return nodes.Integer(total)
+
+    table = indexed(build(()), axes)
+    body = substitute_values(node.expression, dict.fromkeys(constants, nodes.Integer(1)))
+    return index_sum(table * body, tuple(i for i in node.indices if i not in bound))
+
+
+def _contract_product(node: nodes.IndexSum) -> nodes.AbstractExpression:
+    """Eliminate identities symbolically, then fold fully constant contractions."""
+
+    factors = resolve_requests(_factors)(node.expression)
     one = nodes.Integer(1)
-    for factor in walk((node.expression,), factors):
+    for factor in factors:
         match factor:
             case nodes.Indexed(nodes.Tensor(entries) as a, (i, j)):
                 if a.value_shape != (len(entries), len(entries)) or a != identity(len(entries)):
@@ -107,7 +175,7 @@ def _contract_identity(node: nodes.IndexSum) -> nodes.AbstractExpression:
         if j in node.indices and j not in free:
             body = nodes.Integer(len(entries)) * body
         return index_sum(body, tuple(k for k in node.indices if k in free))
-    return node
+    return _contract_constants(node, factors)
 
 
 def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -146,7 +214,7 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         case nodes.IndexSum():
             operands = symmetric_contraction_operands(node)
             if operands is None:
-                return _contract_identity(node)
+                return _contract_product(node)
             scale, term, symmetric = operands
             value = nodes.IndexSum(term * symmetric, node.indices)
             return value if scale == 1 else nodes.Float(scale) * value
@@ -161,6 +229,7 @@ def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     Indexing a component tensor substitutes the selectors into its body (β).
     Rebuilding a tensor from its own components in axis order recovers it (η).
     Contracting an identity tensor substitutes one index for the other.
+    Small contractions confined to explicit integer tensors are evaluated exactly.
 
     This opt-in pass assumes defined, finite operands and nonzero divisors.
     It need not preserve floating-point exceptions or the sign of zero.

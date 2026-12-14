@@ -147,7 +147,10 @@ def test_symmetric_basis_contraction_counts_both_shear_entries(order):
     rows = p1.tabulate(order, points)
     D = rows[order:, ..., 0]
     expected = np.einsum("kqi,kqj,ab->qiajb", D, D, np.diag([1, 2, 1]))
-    for expr in (samples, simplify(samples)):
+    reduced = simplify(samples)
+    sums = [x.indices for x in preorder(reduced) if isinstance(x, IndexSum)]
+    assert sums == ([(axes[2],)] if order else [])
+    for expr in (samples, reduced):
         values = trace(expr, tables[p1, order])(rows)
         np.testing.assert_allclose(values, expected, atol=1e-13)
 
