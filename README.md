@@ -125,11 +125,12 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   duality, multi-linear maps (operators), and conjugates.
 - Lambda-calculus inspired features for bound objects, including full (`apply`)
   and partial (`partial`) application, and rebinding (`rebind`).
-- A [core normal
+- `uflx.passes.lower` produces the [core normal
   form](https://fenics.github.io/uflx/language/evaluation/#the-core-normal-form)
-  which specifies what the standard lowering produces, and a 'typical'
-  downstream tabulator and compiler might accept. Downstream consumers are free
-  to compose fine-grained lowerings and make other decisions.
+  without optional algebraic rewrites. `uflx.algorithms.lower_optimised`
+  also optimises physical expressions before pullback and reference expressions
+  after expansion. It assumes finite, defined operands and nonzero divisors
+  and can change floating-point rounding.
 - A clear policy on language extensions, from simple passes through to full
   language extensions. External operators and a complex derivative helper is
   currently implemented as language extensions.

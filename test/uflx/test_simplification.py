@@ -1,6 +1,6 @@
 """Algebraic simplification and preservation of index bindings."""
 
-from uflx.algorithms import simplify
+from uflx.algorithms import optimise, reduce_tensors, simplify
 from uflx.arithmetic import num
 from uflx.forms import form, function, symmetric
 from uflx.geometry import euclidean_space
@@ -36,57 +36,65 @@ def test_zero_product_preserves_form_axis():
     assert simplify(linear * num(1.0)) is linear
 
 
+def test_tensor_reduction_preserves_scalar_arithmetic():
+    x = function(euclidean_space((3,)), "x")
+    i = index("i")
+    ratios = component_tensor(num(0) / x[i], (i,))
+    assert reduce_tensors(ratios[1]) is num(0) / x[1]
+    assert simplify(ratios[1]) is Zero((), (), (), "real")
+
+
 def test_tensor_projection():
     V = space("vector", None, (3,))
     a, b = function(V, "a"), function(V, "b")
     i, j = index("i"), index("j")
     rows = tensor((a, b))
-    assert simplify(rows[1]) is b
-    assert simplify(rows[0, j]) is a[j]
-    assert simplify(rows[i, j]) is rows[i, j]
-    assert simplify(tensor((rows, rows))[1, 0, 2]) is a[2]
+    assert reduce_tensors(rows[1]) is b
+    assert reduce_tensors(rows[0, j]) is a[j]
+    assert reduce_tensors(rows[i, j]) is rows[i, j]
+    assert reduce_tensors(tensor((rows, rows))[1, 0, 2]) is a[2]
 
 
 def test_tensor_projection_preserves_type_and_free_indices():
     i = index("i")
     a = function(space("vector", None, (3,)), "a")
     entries = tensor((Zero((), (), (), "real"), a[i]))
-    assert simplify(entries[0]) is Zero((), ((i, 3),), (), "complex")
+    assert reduce_tensors(entries[0]) is Zero((), ((i, 3),), (), "complex")
 
 
 def test_tensor_reconstruction():
     a = function(space("matrix", None, (2, 3)), "a")
     i = index("i")
-    assert simplify(tensor((a[0], a[1]))) is a
-    assert simplify(tensor(tuple(component_tensor(a[k, i], (i,)) for k in range(2)))) is a
-    assert simplify(tensor(tuple(a[i, j] for j in range(3)))) is a[i]
+    assert reduce_tensors(tensor((a[0], a[1]))) is a
+    assert reduce_tensors(tensor(tuple(component_tensor(a[k, i], (i,)) for k in range(2)))) is a
+    assert reduce_tensors(tensor(tuple(a[i, j] for j in range(3)))) is a[i]
     rows = tuple(tensor(tuple(a[k, j] for j in range(3))) for k in range(2))
-    assert simplify(tensor(rows)) is a
+    assert reduce_tensors(tensor(rows)) is a
 
 
 def test_tensor_reconstruction_requires_one_complete_ordered_source():
     V = space("vector", None, (2,))
     a, b = function(V, "a"), function(V, "b")
-    assert simplify(tensor((a[0], a[1]))) is a
+    assert reduce_tensors(tensor((a[0], a[1]))) is a
     for entries in ((a[0],), (a[1], a[0]), (a[0], a[0]), (a[0], b[1])):
         t = tensor(entries)
-        assert simplify(t) is t
+        assert reduce_tensors(t) is t
 
 
 def test_tensor_beta_substitutes_simultaneously():
     a = function(space("matrix", None, (3, 3)), "a")
     i, j = index("i"), index("j")
     t = component_tensor(-a[i, j], (i, j))
-    assert simplify(t[j, i]) is -a[j, i]
-    assert simplify(t[i, i]) is -a[i, i]
-    assert simplify(t[1][j]) is -a[1, j]
+    assert reduce_tensors(t[j, i]) is -a[j, i]
+    assert reduce_tensors(t[i, i]) is -a[i, i]
+    assert reduce_tensors(t[1][j]) is -a[1, j]
 
 
 def test_tensor_beta_avoids_capture_by_inner_sum():
     a = function(space("matrix", None, (3, 3)), "a")
     i, j = index("i"), index("j")
     rows = component_tensor(index_sum(a[i, j], (j,)), (i,))
-    result = simplify(rows[j])
+    result = reduce_tensors(rows[j])
     (k,) = result.indices
     assert k != j
     assert result is index_sum(a[j, k], (k,))
@@ -95,14 +103,14 @@ def test_tensor_beta_avoids_capture_by_inner_sum():
 def test_tensor_eta_requires_independent_axes_in_order():
     a = function(space("matrix", None, (2, 3)), "a")
     i, j = index("i"), index("j")
-    assert simplify(component_tensor(a[i, j], (i, j))) is a
-    assert simplify(transpose(a)) is transpose(a)
-    assert simplify(transpose(transpose(a))) is a
+    assert reduce_tensors(component_tensor(a[i, j], (i, j))) is a
+    assert reduce_tensors(transpose(a)) is transpose(a)
+    assert reduce_tensors(transpose(transpose(a))) is a
 
     # Here i also chooses a row, so removing the binder would leave i free.
     family = broadcast_to(a[i, 0], (2,))
     diagonal = component_tensor(family[i], (i,))
-    assert simplify(diagonal) is diagonal
+    assert reduce_tensors(diagonal) is diagonal
 
 
 def test_identity_contractions():
@@ -110,6 +118,7 @@ def test_identity_contractions():
     a = function(space("matrix", None, (3, 2)), "a")
     i, j = index("i"), index("j")
     I = identity(3)
+    assert reduce_tensors(I @ v) is not v
     assert simplify(I @ v) is v
     assert simplify(v @ I) is v
     assert simplify(I @ a @ identity(2)) is a
@@ -142,16 +151,16 @@ def test_value_basis_contractions():
         E = V.basis
         axes = (i, j, k)[: len(shape)]
         gram = index_sum(E[a, *axes] * E[b, *axes], axes)
-        assert simplify(gram) is identity(V.dimension)[a, b]
+        assert optimise(gram) is identity(V.dimension)[a, b]
 
     E = symmetric(euclidean_space((2, 2))).basis
     gram = index_sum(E[a, i, j] * E[b, i, j], (i, j))
     metric = tensor(
         tuple(tensor(tuple(map(num, row))) for row in ((1, 0, 0), (0, 2, 0), (0, 0, 1)))
     )
-    assert simplify(gram) is metric[a, b]
+    assert optimise(gram) is metric[a, b]
     assert (
-        simplify(index_sum(E[a, i, j] * E[a, i, j], (i, j)))
+        optimise(index_sum(E[a, i, j] * E[a, i, j], (i, j)))
         is tensor(tuple(map(num, (1, 2, 1))))[a]
     )
 
@@ -163,27 +172,29 @@ def test_constant_contraction_keeps_runtime_indices_and_argument_order():
     v, w = function(V, "v"), function(W, "w")
     x, y = form(v, (v,))[j], form(w, (w,))[j]
     expression = index_sum((x * A[i, j]) * (A[i, j] * y), (i, j))
-    result = simplify(expression)
+    result = optimise(expression)
     assert result is index_sum(tensor((num(5), num(25)))[j] * (x * y), (j,))
     assert result.argument_spaces == (V, W)
-    assert simplify(result) is result
+    assert optimise(result) is result
 
 
 def test_constant_contraction_does_not_expand_a_large_outer_product():
     a, b, c, d, i = map(index, "abcdi")
     E = euclidean_space((2, 2)).basis
     expr = index_sum(E[a, b, i] * E[c, d, i], (i,))
-    assert simplify(expr) is expr
+    assert optimise(expr) is expr
 
 
 def test_constant_contraction_respects_shared_products():
     i = index("i")
     x = tensor((num(2), num(-3)))[i]
-    assert simplify(index_sum(x * x, (i,))) is num(13)
+    square = index_sum(x * x, (i,))
+    assert simplify(square) is square
+    assert optimise(square) is num(13)
     for _ in range(50):
         x = x * x
     expr = index_sum(x, (i,))
-    assert simplify(expr) is expr
+    assert optimise(expr) is expr
 
 
 def test_full_contraction_of_symmetric_parts():
@@ -193,18 +204,18 @@ def test_full_contraction_of_symmetric_parts():
     half = num(0.5)
     left = half * (a[i, j] + a[j, i])
     right = (b[j, i] + b[i, j]) * half
-    assert simplify(index_sum(left * right, (i, j))) is half * index_sum(
-        a[i, j] * (b[j, i] + b[i, j]), (i, j)
-    )
+    full = index_sum(left * right, (i, j))
+    assert simplify(full) is full
+    assert optimise(full) is half * index_sum(a[i, j] * (b[j, i] + b[i, j]), (i, j))
     k, l = index("k"), index("l")
     strain_a = component_tensor(left, (i, j))
     strain_b = component_tensor(right, (i, j))
-    assert simplify(index_sum(strain_a[k, l] * strain_b[k, l], (k, l))) is half * index_sum(
+    assert optimise(index_sum(strain_a[k, l] * strain_b[k, l], (k, l))) is half * index_sum(
         a[k, l] * (b[l, k] + b[k, l]), (k, l)
     )
     partial = index_sum(left * right, (i,))
-    assert simplify(partial) is partial
+    assert optimise(partial) is partial
     indexed_matrix = broadcast_to(a[i, j], (3, 3))
     dependent = indexed_matrix[i, j] + indexed_matrix[j, i]
     full = index_sum(dependent * right, (i, j))
-    assert simplify(full) is full
+    assert optimise(full) is full

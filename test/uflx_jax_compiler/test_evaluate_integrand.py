@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from uflx._src.algorithms.traversal import preorder
-from uflx.algorithms import simplify
+from uflx.algorithms import optimise, simplify
 from uflx.arithmetic import conjugate, num, real_part
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, symmetric
@@ -147,7 +147,7 @@ def test_symmetric_basis_contraction_counts_both_shear_entries(order):
     rows = p1.tabulate(order, points)
     D = rows[order:, ..., 0]
     expected = np.einsum("kqi,kqj,ab->qiajb", D, D, np.diag([1, 2, 1]))
-    reduced = simplify(samples)
+    reduced = optimise(samples)
     sums = [x.indices for x in preorder(reduced) if isinstance(x, IndexSum)]
     assert sums == ([(axes[2],)] if order else [])
     for expr in (samples, reduced):

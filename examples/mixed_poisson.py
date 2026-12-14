@@ -16,12 +16,11 @@ import basix
 import jax
 import numpy as np
 
-from uflx.algorithms import simplify
+from uflx.algorithms import lower_optimised
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, divergence, integral
 from uflx.forms import apply, form, function
 from uflx.geometry import create_mesh, euclidean_space
-from uflx.passes import lower
 from uflx.tensors import broadcast_to
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space, tensor_product
@@ -72,8 +71,8 @@ zero_state = (broadcast_to(num(0), V.value_shape), num(0))
 hessian = directional_derivative(residual(state), state, zero_state, trial_direction)
 
 residual_at_zero = residual(zero_state)
-hessian_ref = lower(hessian)
-residual_ref = simplify(lower(residual_at_zero))
+hessian_ref = lower_optimised(hessian)
+residual_ref = lower_optimised(residual_at_zero)
 
 # Degree 8 approximates the rational flux mass term on the curved cell.
 matrix_rule = basix.make_quadrature(triangle, degree=8)
@@ -116,9 +115,8 @@ zero_flux, zero_scalar = zero_state
 mixed_form = form(hessian, (test, trial_direction))
 selected = apply(mixed_form, ((tau, zero_scalar), (zero_flux, delta_u)))
 
-# This is a very simple algebraic simplifier that eliminates the term involving
-# the product with zero.
-block_ref = simplify(lower(selected))
+# Optimised lowering eliminates products with the zero components of the directions.
+block_ref = lower_optimised(selected)
 block_sum = apply_quadrature(block_ref, *matrix_rule)
 block_form = form(block_sum, (tau, delta_u))
 evaluate_block = trace(block_form, x)

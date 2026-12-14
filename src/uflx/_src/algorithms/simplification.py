@@ -147,10 +147,10 @@ def _contract_constants(
     return index_sum(table * body, tuple(i for i in node.indices if i not in bound))
 
 
-def _contract_product(node: nodes.IndexSum) -> nodes.AbstractExpression:
-    """Eliminate identities symbolically, then fold fully constant contractions."""
-
-    factors = resolve_requests(_factors)(node.expression)
+def _contract_identity(
+    node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
+) -> nodes.AbstractExpression:
+    """Eliminate an identity factor by substituting its contracted index."""
     one = nodes.Integer(1)
     for factor in factors:
         match factor:
@@ -175,7 +175,23 @@ def _contract_product(node: nodes.IndexSum) -> nodes.AbstractExpression:
         if j in node.indices and j not in free:
             body = nodes.Integer(len(entries)) * body
         return index_sum(body, tuple(k for k in node.indices if k in free))
-    return _contract_constants(node, factors)
+    return node
+
+
+def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    match node:
+        case nodes.Indexed(nodes.Tensor(entries), (int(k), *rest)):
+            return indexed(entries[k], tuple(rest))
+        case nodes.Tensor():
+            return _reconstruct(node)
+        case nodes.Indexed(nodes.ComponentTensor(body, bound), selectors):
+            return substitute_values(body, dict(zip(bound, selectors, strict=True)))
+        case nodes.ComponentTensor(nodes.Indexed(a, selectors), bound) if (
+            selectors == bound and set(bound).isdisjoint(dict(a.free_indices))
+        ):
+            return a
+        case _:
+            return node
 
 
 def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -201,37 +217,66 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             | nodes.PullBack(a)
         ) if _zero(a):
             return zero_like(node, node.argument_spaces)
-        case nodes.Indexed(nodes.Tensor(entries), (int(k), *rest)):
-            return indexed(entries[k], tuple(rest))
-        case nodes.Tensor():
-            return _reconstruct(node)
-        case nodes.Indexed(nodes.ComponentTensor(body, bound), selectors):
-            return substitute_values(body, dict(zip(bound, selectors, strict=True)))
-        case nodes.ComponentTensor(nodes.Indexed(a, selectors), bound) if (
-            selectors == bound and set(bound).isdisjoint(dict(a.free_indices))
-        ):
-            return a
         case nodes.IndexSum():
-            operands = symmetric_contraction_operands(node)
-            if operands is None:
-                return _contract_product(node)
-            scale, term, symmetric = operands
-            value = nodes.IndexSum(term * symmetric, node.indices)
-            return value if scale == 1 else nodes.Float(scale) * value
+            return _contract_identity(node, resolve_requests(_factors)(node.expression))
         case _:
-            return node
+            return _reduce_tensors(node)
+
+
+def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    if not isinstance(node, nodes.IndexSum) or _zero(node.expression):
+        return _simplify(node)
+
+    operands = symmetric_contraction_operands(node)
+    if operands is not None:
+        scale, term, symmetric = operands
+        value = nodes.IndexSum(term * symmetric, node.indices)
+        return value if scale == 1 else nodes.Float(scale) * value
+
+    factors = resolve_requests(_factors)(node.expression)
+    result = _contract_identity(node, factors)
+    return _contract_constants(node, factors) if result is node else result
+
+
+def reduce_tensors(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    """Reduce tensor notation without rewriting scalar arithmetic.
+
+    Select entries of explicit tensors, substitute indices into component
+    tensors (β) and recover tensors from their ordered components (η).
+    """
+    return rewrite(expression, _reduce_tensors)
 
 
 def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Simplify zeros, unit factors, tensor indexing, and symmetric contractions.
+    """Reduce tensor notation, zeros, unit factors and identity contractions.
 
-    A fixed leading index selects an entry of an explicit tensor (projection).
-    Indexing a component tensor substitutes the selectors into its body (β).
-    Rebuilding a tensor from its own components in axis order recovers it (η).
-    Contracting an identity tensor substitutes one index for the other.
-    Small contractions confined to explicit integer tensors are evaluated exactly.
-
-    This opt-in pass assumes defined, finite operands and nonzero divisors.
-    It need not preserve floating-point exceptions or the sign of zero.
+    Assumes defined, finite operands and nonzero divisors. Eliminating a
+    zero product can discard an operand, including a division. Floating-point
+    exceptions and the sign of zero need not be preserved.
     """
     return rewrite(expression, _simplify)
+
+
+def optimise(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    """Simplify and exploit symmetry and small constant tensor contractions.
+
+    In addition to the assumptions of ``simplify``, allow changes to the
+    order of floating-point operations and hence to rounding.
+    """
+    return rewrite(expression, _optimise)
+
+
+def lower_optimised(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    """Lower to checked core normal form under the assumptions of ``optimise``.
+
+    Optimise physical contractions after differentiation, before pullback
+    obscures them. Optimise again to reduce the indexing and arithmetic
+    introduced by expansion. This assumes finite, defined operands and
+    nonzero divisors, and permits changes to rounding. Use ``lower`` to
+    preserve explicit arithmetic.
+    """
+    from ..passes.derivatives import apply_derivatives
+    from ..passes.lowering import checked_core, expand_to_core
+
+    physical = optimise(apply_derivatives(f))
+    return checked_core(optimise(expand_to_core(physical)))

@@ -27,6 +27,28 @@ def nodes(e):
     return found
 
 
+def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
+    from uflx.algorithms import lower_optimised
+    from uflx.calculus import integral
+    from uflx.forms import function
+    from uflx.passes import lower
+    from uflx.tensors import index, index_sum
+
+    from ..uflx.spaces import space
+
+    V = space("displacement", D, (2,), "real")
+    A, B = (gradient(function(V, name), D) for name in ("u", "v"))
+    i, j = index("i"), index("j")
+    symmetric = B[i, j] + B[j, i]
+    full = index_sum((A[i, j] + A[j, i]) * symmetric, (i, j))
+    reduced = num(2.0) * index_sum(A[i, j] * symmetric, (i, j))
+    original, expected = integral(full, D), integral(reduced, D)
+    assert lower(original) is not lower(expected)
+    result = lower_optimised(original)
+    assert result is lower_optimised(expected)
+    assert lower_optimised(result) is result
+
+
 def test_gradient_transport_uses_only_the_selected_reference_cell():
     from uflx.forms import function
     from uflx.geometry import create_mesh
