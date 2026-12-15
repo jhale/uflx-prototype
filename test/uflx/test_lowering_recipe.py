@@ -36,3 +36,17 @@ def test_optimised_lowering_simplifies_components_introduced_by_expansion():
     expected = u[0] + v[0]
     assert lower(expression) is not expected
     assert lower_optimised(expression) is expected
+
+
+def test_optimised_energy_derivatives():
+    from uflx.tensors import index, index_sum
+
+    V = euclidean_space((2,))
+    u, v, h = (function(V, name) for name in "uvh")
+    i = index("i")
+    dot = lambda a, b: index_sum(a[i] * b[i], (i,))
+    energy = num(0.5) * dot(u, u) - u[0] + num(1.5) * u[0] * u[0]
+    residual = directional_derivative(energy, u, v)
+    tangent = directional_derivative(residual, u, h)
+    assert lower_optimised(residual) is dot(v, u) + (num(-1) + num(3.0) * u[0]) * v[0]
+    assert lower_optimised(tangent) is dot(v, h) + num(3.0) * (v[0] * h[0])

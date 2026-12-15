@@ -6,7 +6,7 @@ from fractions import Fraction
 from functools import reduce
 from itertools import product
 from math import prod
-from operator import mul
+from operator import add, mul
 
 from .. import nodes
 from ..nodes.static import free_indices
@@ -62,6 +62,11 @@ def _symmetric_part(
             return None
 
 
+def _nonempty(node: nodes.IndexSum) -> bool:
+    dims = dict(node.expression.free_indices)
+    return all(isinstance(dims[i], int) and dims[i] != 0 for i in node.indices)
+
+
 def _contract_symmetric(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression:
@@ -77,8 +82,7 @@ def _contract_symmetric(
         return node
 
     # An empty sum must not evaluate a coefficient outside the sum.
-    dims = dict(node.expression.free_indices)
-    if any(not isinstance(dims[i], int) or dims[i] == 0 for i in node.indices):
+    if not _nonempty(node):
         return node
     scale = substitute_values(node.expression, dict.fromkeys(pair, nodes.Integer(1)))
     return (nodes.Float(2.0) * scale) * index_sum(term * right, node.indices)
@@ -303,23 +307,106 @@ def _remove_divisor(
     return e, 0
 
 
-def _measure_scale(measure: nodes.Absolute, n: int) -> nodes.AbstractExpression:
-    """|d| / d^n = sign(d)^n / |d|^(n-1). Keep shared powers compact."""
-    one = nodes.Integer(1)
-    scale: nodes.AbstractExpression = measure / measure.operand if n % 2 == 1 else one
-    reciprocal: nodes.AbstractExpression = one / measure
-    n -= 1
+def _power(x: nodes.AbstractExpression, n: int) -> nodes.AbstractExpression:
+    """Rebuild repeated factors without expanding shared powers."""
+    result = None
     while n > 0:
         if n % 2 == 1:
-            scale = reciprocal if scale is one else scale * reciprocal
+            result = x if result is None else result * x
         n //= 2
         if n > 0:
-            reciprocal = reciprocal * reciprocal
-    return scale
+            x = x * x
+    assert result is not None
+    return result
+
+
+def _measure_scale(measure: nodes.Absolute, n: int) -> nodes.AbstractExpression:
+    """|d| / d^n = sign(d)^n / |d|^(n-1)."""
+    sign = measure / measure.operand
+    if n == 1:
+        return sign
+    magnitude = _power(nodes.Integer(1) / measure, n - 1)
+    return sign * magnitude if n % 2 == 1 else magnitude
+
+
+def _product(factors: Counter[nodes.AbstractExpression]) -> nodes.AbstractExpression:
+    if len(factors) == 0:
+        return nodes.Integer(1)
+    return reduce(mul, (_power(x, n) for x, n in factors.items()))
+
+
+def _collect(node: nodes.Sum) -> nodes.AbstractExpression:
+    """Collect scalar products without distributing over sums or permuting argument slots."""
+    if node.value_shape != () or node.argument_spaces != ():
+        return node
+    a, b = node.first, node.second
+    if isinstance(a, nodes.Integer | nodes.Float) and isinstance(b, nodes.Integer | nodes.Float):
+        return _exact_float(Fraction(a.value) + Fraction(b.value), node)
+    if a == b:
+        return nodes.Float(2.0) * a
+
+    # Look through additions only. Products containing sums stay factored.
+    terms: list[nodes.AbstractExpression] = [node]
+    seen = set()
+    products = []
+    factors = resolve_requests(_factors)
+    while len(terms) > 0:
+        term = terms.pop()
+        if isinstance(term, nodes.Sum):
+            # Keep shared sums intact. Flattening a DAG as a tree can be exponential.
+            if term in seen:
+                return node
+            seen.add(term)
+            terms.extend((term.second, term.first))
+        else:
+            products.append((term, factors(term)))
+
+    frequency = Counter(
+        x for _, fs in products for x in fs if not isinstance(x, nodes.Float | nodes.Integer)
+    )
+    x = max(frequency, key=frequency.__getitem__, default=None)
+    if x is None or frequency[x] < 2:
+        return node
+    group = [fs for _, fs in products if x in fs]
+    common = reduce(lambda left, right: left & right, group)
+    # Leave numerical coefficients in the sum so they can be added exactly.
+    common = Counter({f: n for f, n in common.items() if f in frequency})
+    coefficient = reduce(add, (_product(fs - common) for fs in group))
+    # Keep unrelated terms in place, including the first use of input fields.
+    first = next(k for k, (_, fs) in enumerate(products) if x in fs)
+    result = [term for term, fs in products if x not in fs]
+    result.insert(first, coefficient * _product(common))
+    return reduce(add, result)
+
+
+def _extract_scale(node: nodes.IndexSum) -> nodes.AbstractExpression:
+    """Hoist a scalar independent of the bound indices of a nonempty sum."""
+    body = node.expression
+    if not isinstance(body, nodes.Product) or not _nonempty(node):
+        return node
+    for scale, value in ((body.first, body.second), (body.second, body.first)):
+        if (
+            scale.value_shape == ()
+            and scale.argument_spaces == ()
+            and set(node.indices).isdisjoint(dict(scale.free_indices))
+        ):
+            return scale * index_sum(value, node.indices)
+    return node
 
 
 def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match node:
+        case nodes.Sum(a, b) if not _zero(a) and not _zero(b):
+            return _collect(node)
+        case nodes.Product(nodes.Float(a), y) | nodes.Product(y, nodes.Float(a)) if isinstance(
+            y, nodes.Product
+        ):
+            match y:
+                case nodes.Product(nodes.Float(b), x) | nodes.Product(x, nodes.Float(b)):
+                    scale = _exact_float(Fraction(a) * Fraction(b), node)
+                    return node if scale is node else scale * x
+                case _:
+                    return _simplify(node)
         case nodes.Division(nodes.Integer(p), nodes.Integer(q)) if q != 0 and p != 0:
             return _exact_float(Fraction(p, q), node)
         case nodes.Product(nodes.Float(a), nodes.Float(b)) if a != 0 and b != 0:
@@ -336,7 +423,9 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     if result is not node:
         return result
     result = _contract_identity(node, factors)
-    return _contract_constants(node, factors) if result is node else result
+    if result is node:
+        result = _contract_constants(node, factors)
+    return _extract_scale(node) if result is node else result
 
 
 def reduce_tensors(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -361,7 +450,8 @@ def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
 def optimise(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Simplify and exploit symmetry and small constant tensor contractions.
 
-    Fold integer ratios and float products only when exactly representable.
+    Collect common scalar factors and move independent scales out of nonempty sums.
+    Fold literal coefficients only when exactly representable.
     In addition to the assumptions of ``simplify``, allow changes to the
     order of floating-point operations and hence to rounding.
     """

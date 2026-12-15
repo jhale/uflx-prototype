@@ -291,5 +291,55 @@ def test_symmetric_contraction_keeps_division_inside_a_possibly_empty_sum():
 def test_literal_coefficients_fold_only_when_exact():
     assert optimise(num(3) / num(4)) is num(0.75)
     assert optimise(num(0.25) * num(0.25)) is num(0.0625)
-    for expr in (num(1) / num(3), num(1) / num(0), num(0.1) * num(0.1), num(1e300) * num(1e300)):
+    x = function(euclidean_space(), "x")
+    for expr in (
+        num(1) / num(3),
+        num(1) / num(0),
+        num(0.1) + num(0.2),
+        num(0.1) * num(0.1),
+        num(0.1) * (num(0.1) * x),
+        num(1e300) * num(1e300),
+    ):
+        assert optimise(expr) is expr
+
+
+def test_collect_scalar_terms():
+    x, y, z = (function(euclidean_space(), name) for name in "xyz")
+    expr = x * y + z + y * x
+    assert simplify(expr) is expr
+    assert optimise(expr) is num(2.0) * (x * y) + z
+    assert optimise(x * y + z * x) is (y + z) * x
+    assert optimise(x * x * y + y * x) is (x + num(1)) * (x * y)
+    assert optimise(num(0.5) * (x + x)) is x
+    assert optimise((x + x) * num(0.5)) is x
+    assert optimise(x * num(0.5) + x * num(0.5)) is x
+
+
+def test_collect_preserves_indices_and_argument_order():
+    i = index("i")
+    x = function(euclidean_space((3,)), "x")[i]
+    assert optimise(x - x) is Zero((), ((i, 3),), (), "real")
+    V = euclidean_space()
+    v, w = function(V, "v"), function(V, "w")
+    a, b = form(v, (v,)), form(w, (w,))
+    # These have identical slot spaces, but opposite slot order.
+    expr = a * b + b * a
+    assert optimise(expr) is expr
+
+
+def test_collect_shared_powers():
+    x, y, z = (function(euclidean_space(), name) for name in "xyz")
+    for _ in range(50):
+        x = x * x
+    assert optimise(x * y + z * x) is (y + z) * x
+
+
+def test_extract_independent_scale():
+    i, j = index("i"), index("j")
+    x, y = (function(euclidean_space((3,)), name) for name in "xy")
+    assert optimise(index_sum(x[i] * y[j], (i,))) is y[j] * index_sum(x[i], (i,))
+    assert optimise(index_sum(y[j] * x[i], (i,))) is y[j] * index_sum(x[i], (i,))
+    for n in (0, RuntimeExtent("n")):
+        v = RuntimeArray("v", (n,))
+        expr = index_sum((num(1) / y[j]) * v[i], (i,))
         assert optimise(expr) is expr
