@@ -8,9 +8,11 @@
 from uflx import types
 from uflx._src.algorithms.substitution import substitute
 from uflx._src.nodes import CellMap
+from uflx.algorithms import simplify
 from uflx.forms import function
-from uflx.geometry import cell_map, create_mesh, jacobian
-from uflx.nodes import EuclideanSpace
+from uflx.geometry import cell_map, create_mesh, jacobian, transformation_law
+from uflx.nodes import EuclideanSpace, MappedSpace, ReferenceValue, Zero
+from uflx.tensors import index
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
@@ -36,3 +38,11 @@ def test_cell_construction_and_coordinate_replacement_keep_one_representation():
     E = create_mesh(y, EuclideanSpace((2,), "real"))
     assert substitute(C, {x: y}) is cell_map(E, 0)
     assert substitute(jacobian(C), {x: y}) is jacobian(cell_map(E, 0))
+
+
+def test_zero_reference_value_has_reference_shape():
+    T, _, _, mesh = geometry()
+    V = MappedSpace(space("tangent", T, (1,)), mesh, transformation_law(("covariant",), 0))
+    family = ((index("i"), 3),)
+    physical = Zero((2,), family, (), "complex")
+    assert simplify(ReferenceValue(physical, V)) is Zero((1,), family, (), "complex")

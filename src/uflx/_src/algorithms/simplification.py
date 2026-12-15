@@ -237,6 +237,7 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             | nodes.IndexSum(a)
             | nodes.Gradient(a)
             | nodes.PullBack(a)
+            | nodes.ReferenceValue(a)
         ) if _zero(a):
             return zero_like(node, node.argument_spaces)
         case nodes.IndexSum():
