@@ -6,6 +6,7 @@
 """Traverse, compare and rewrite UFLx expression graphs."""
 
 from ._src.algorithms.alpha_equivalence import alpha_equivalent
+from ._src.algorithms.alpha_hash import AlphaHasher
 from ._src.algorithms.derivative_geometry import prepare_derivative_body
 from ._src.algorithms.names import derived_index, derived_indices
 from ._src.algorithms.occurrence import occurs, occurs_in_values
@@ -32,6 +33,7 @@ from ._src.nodes.structure import (
 )
 
 __all__ = [
+    "AlphaHasher",
     "alpha_equivalent",
     "argument_leaves",
     "at_point",
