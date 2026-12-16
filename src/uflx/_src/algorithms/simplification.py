@@ -258,7 +258,7 @@ def _exact_float(value: Fraction, original: nodes.AbstractExpression) -> nodes.A
 def factor_measure(
     *factors: nodes.AbstractExpression,
 ) -> tuple[nodes.AbstractExpression, nodes.AbstractExpression | None]:
-    """Split a product containing |d| into a numerator and a common scale.
+    """Split a product containing ``|d|`` into a numerator and a common scale.
 
     Collect divisions by the same real d through products, sums with equal
     weights and nonempty contractions. With no cancellation
