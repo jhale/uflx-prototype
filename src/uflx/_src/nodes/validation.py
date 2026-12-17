@@ -106,6 +106,9 @@ def admissible(
     pointwise_parameters: bool = False,
 ) -> None:
     from .. import types
+    from ..rules.coordinates import check_mapped_value
+    from .domains import coordinate_dimension
+    from .meshes import Mesh, mapped_representation
 
     for space, member in argument_pairs(V, value):
         if member.value_shape != space.value_shape:
@@ -118,3 +121,8 @@ def admissible(
             pointwise_parameters and isinstance(space, types.ValueSpace)
         ):
             raise ValueError("argument domain does not match")
+        domain = space.domain
+        if isinstance(domain, Mesh) and domain.dimension < coordinate_dimension(domain):
+            mapped = mapped_representation(space)
+            if mapped is not None and mapped.law.variances != ():
+                check_mapped_value(member, mapped.law)

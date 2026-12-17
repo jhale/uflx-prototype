@@ -12,11 +12,13 @@ from typing import cast
 
 from .. import nodes, types
 from ..algorithms.names import derived_index
+from ..algorithms.traversal import resolve_requests
 from ..arithmetic import divide, multiply
 from ..geometry import density, jacobian
 from ..meshes import is_mesh_cell
 from ..nodes.domains import coordinate_dimension, factor_coordinate_range, replace_factor
 from ..nodes.static import is_statically_zero
+from ..nodes.structure import value_operands
 from ..tensors import component_tensor, determinant, identity, index_sum, indexed, inverse, tensor
 
 
@@ -30,6 +32,67 @@ def mapped_field(expression: nodes.AbstractExpression) -> nodes.PushForward | No
             )
         case _:
             return None
+
+
+def _tangential(
+    check: Callable[[nodes.AbstractExpression, int | nodes.Index], bool],
+    value: nodes.AbstractExpression,
+    axis: int | nodes.Index,
+) -> bool:
+    """Follow a trailing value axis (negative position) or its free index through a contraction."""
+
+    def independent(operand: nodes.AbstractExpression) -> bool:
+        if isinstance(axis, int):
+            return operand.value_shape == ()
+        return axis not in dict(operand.free_indices)
+
+    if is_statically_zero(value):
+        return True
+    if independent(value):
+        return False
+    if isinstance(axis, int):
+        if (field := mapped_field(value)) is not None:
+            return -axis <= len(field.law.variances)
+        if isinstance(value, nodes.Gradient):
+            # The derivative axis is tangential. The coordinate gradient is a symmetric projector.
+            return axis == -1 or isinstance(value.expression, nodes.Coordinate)
+
+    match value:
+        case nodes.ComponentTensor(body, indices):
+            return check(body, indices[axis] if isinstance(axis, int) else axis)
+        case nodes.Indexed(source, indices) if isinstance(axis, nodes.Index):
+            # A diagonal or a selector depending on the same index can mix components.
+            if any(isinstance(i, nodes.AbstractExpression) and not independent(i) for i in indices):
+                return False
+            if axis not in indices:
+                return check(source, axis)
+            if indices.count(axis) != 1 or not independent(source):
+                return False
+            return check(source, indices.index(axis) - len(indices))
+
+        case nodes.IndexSum(x) | nodes.Conjugate(x) | nodes.RealPart(x) | nodes.ImaginaryPart(x):
+            return check(x, axis)
+        case nodes.Sum() | nodes.Product() | nodes.Division() | nodes.Conditional():
+            operands = tuple(zip(value.value_fields, value_operands(value), strict=True))
+        case _:
+            return False
+
+    # For componentwise arithmetic, only one jointly linear group may vary with the axis.
+    for group in value.linear_in:
+        if all(independent(x) for field, x in operands if field not in group):
+            return all(check(x, axis) for field, x in operands if field in group)
+    return False
+
+
+def check_mapped_value(value: nodes.AbstractExpression, law: nodes.TransformationLaw) -> None:
+    """On an embedded mesh both variances map into the same tangent plane."""
+    check = resolve_requests(_tangential)
+    for axis in range(-len(law.variances), 0):
+        if not check(value, axis):
+            raise ValueError(
+                f"cannot establish tangency of argument axis {axis}. "
+                "Project each mapped axis with P = gradient(coordinate(M), M)"
+            )
 
 
 def _piola_identity(
