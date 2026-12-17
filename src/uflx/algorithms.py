@@ -13,6 +13,7 @@ from ._src.algorithms.occurrence import occurs, occurs_in_values
 from ._src.algorithms.occurrence import occurs_in_values as depends_on
 from ._src.algorithms.rewriting import complete_family, complete_indices, promote
 from ._src.algorithms.simplification import (
+    expand_pseudoinverses,
     factor_measure,
     lower_optimised,
     optimise,
@@ -46,6 +47,7 @@ __all__ = [
     "derived_index",
     "derived_indices",
     "entry_function",
+    "expand_pseudoinverses",
     "expression_operands",
     "factor_measure",
     "free_indices",

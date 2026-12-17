@@ -9,13 +9,14 @@ import numpy as np
 import pytest
 
 from uflx._src.algorithms.traversal import everywhere
-from uflx._src.nodes import Division, Product, Sum
+from uflx._src.nodes import Division, Inverse, Product, Sum
 from uflx._src.passes.contracts import in_core_normal_form
+from uflx.algorithms import expand_pseudoinverses
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
 from uflx.forms import apply, form, function
 from uflx.passes import apply_derivatives, expand_arithmetic, lower
-from uflx.tensors import index, indexed
+from uflx.tensors import index, indexed, inverse
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.library import runtime_array, runtime_extent
@@ -46,6 +47,21 @@ def test_arithmetic_preserves_nodes_and_lowers_values(shape):
         assert expand_arithmetic(expanded) is expanded
         assert lower(expression) is expanded
         assert lower(expanded) is expanded
+
+
+@pytest.mark.parametrize("shape", [(3, 1), (3, 2), (2, 2)])
+def test_optional_pseudoinverse_expansion(shape):
+    a = runtime_array("a", shape)
+    expression = inverse(a)
+    assert lower(expression) is expression
+    expanded = expand_pseudoinverses(expression)
+    assert (expanded is expression) == (shape[0] == shape[1])
+    assert everywhere(
+        expanded, lambda e: not isinstance(e, Inverse) or e.value_shape[0] == e.value_shape[1]
+    )
+    assert expand_pseudoinverses(expanded) is expanded
+    values = np.random.default_rng(42).normal(size=shape)
+    np.testing.assert_allclose(trace(expanded, a)(values), np.linalg.pinv(values), atol=1e-12)
 
 
 def test_symbolic_axes_and_free_indices_survive_expansion():

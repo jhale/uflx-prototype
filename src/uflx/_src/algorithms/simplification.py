@@ -10,7 +10,7 @@ from operator import add, mul
 
 from .. import nodes
 from ..nodes.static import free_indices
-from ..tensors import component, identity, index_sum, indexed
+from ..tensors import component, identity, index_sum, indexed, inverse, transpose
 from .alpha_equivalence import alpha_equivalent
 from .rewriting import rewrite, zero_like
 from .substitution import substitute_values
@@ -427,6 +427,24 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     if result is node:
         result = _contract_constants(node, factors)
     return _extract_scale(node) if result is node else result
+
+
+def expand_pseudoinverses(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    """Express full-column-rank pseudoinverses using square Gram matrices.
+
+    This is optional because forming the Gram matrix squares the condition
+    number. Numerical backends can instead solve the least-squares problem.
+    """
+
+    def expand(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        match node:
+            case nodes.Inverse(x) if x.value_shape[0] != x.value_shape[1]:
+                xt = transpose(x)
+                return inverse(xt @ x) @ xt
+            case _:
+                return node
+
+    return rewrite(expression, expand)
 
 
 def reduce_tensors(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
