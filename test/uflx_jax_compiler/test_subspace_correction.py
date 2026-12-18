@@ -4,12 +4,13 @@
 
 import numpy as np
 
-from examples.subspace_correction import assemble_vector, correction, poisson_energy, variations
+from examples.subspace_correction import jacobi, poisson_energy, schwarz
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
 from uflx.forms import function
 from uflx.geometry import euclidean_space
 from uflx.passes import apply_derivatives
+from uflx.tensors import component_tensor, index
 from uflx_extensions.literals import table
 from uflx_jax_compiler.interpreter import trace
 
@@ -24,8 +25,7 @@ state = np.array([0.25, -0.5, 0.75])
 
 
 def test_jacobi_and_its_directional_derivative():
-    r, a = variations(energy, x)
-    step = x + num(2 / 3) * correction(r, a, V.basis)
+    step = x + num(2 / 3) * jacobi(energy, x)
     expected = state + (2 / 3) * (b - A @ state) / A.diagonal()
     np.testing.assert_allclose(trace(step, x)(state), expected, atol=1e-6)
 
@@ -37,16 +37,14 @@ def test_jacobi_and_its_directional_derivative():
 
 
 def test_overlapping_subspaces():
-    r, a = variations(energy, x)
     rows = np.eye(3)[[[0, 1], [1, 2]]]
-    delta = correction(r, a, table(rows))
+    delta = schwarz(energy, x, table(rows))
     expected = sum(R.T @ np.linalg.solve(R @ A @ R.T, R @ (b - A @ state)) for R in rows)
     np.testing.assert_allclose(trace(delta, x)(state), expected, atol=1e-6)
 
 
 def test_coordinate_newton():
-    r, a = variations(energy + x[1] ** num(4) / num(4), x)
-    delta = correction(r, a, V.basis)
+    delta = jacobi(energy + x[1] ** num(4) / num(4), x)
     rhs = b - A @ state
     rhs[1] -= state[1] ** 3
     diagonal = A.diagonal().copy()
@@ -58,8 +56,9 @@ def test_quadratic_shared_vertex_and_permuted_midpoints():
     # Basix orders endpoints before the midpoint. Global DOF 2 is shared.
     cells = ((None, 2, 1), (2, None, 0))
     E = poisson_energy(x, (0, 1, 4), cells, degree=2)
-    r, a = variations(E, x)
-    delta = correction(r, a, V.basis)
+    delta = jacobi(E, x)
+    i = index("i")
+    residual = apply_derivatives(component_tensor(-directional_derivative(E, x, V.basis[i]), (i,)))
 
     # Independently scatter the exact P2 element matrices and loads.
     K = np.zeros((3, 3))
@@ -73,7 +72,5 @@ def test_quadratic_shared_vertex_and_permuted_midpoints():
                 for j, col in enumerate(dofs):
                     if col is not None:
                         K[row, col] += local[i, j]
-    np.testing.assert_allclose(
-        trace(assemble_vector(r, V.basis), x)(state), f - K @ state, atol=1e-5
-    )
+    np.testing.assert_allclose(trace(residual, x)(state), f - K @ state, atol=1e-5)
     np.testing.assert_allclose(trace(delta, x)(state), (f - K @ state) / K.diagonal(), atol=1e-6)
