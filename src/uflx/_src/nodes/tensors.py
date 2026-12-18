@@ -24,43 +24,6 @@ if TYPE_CHECKING:
 
 
 @final
-class BroadcastTo(Pointwise):
-    """Repeat a value along leading and singleton axes."""
-
-    identifier = "uflx.BroadcastTo"
-
-    value: AbstractExpression = value()
-    _value_shape: tuple[int | AbstractExtent, ...]
-    linear_in = ((value,),)
-
-    @property
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return self._value_shape
-
-    @property
-    @cached
-    def scalar_type(self) -> scalar_types.ExpressionScalarType:
-        return self.value.scalar_type
-
-    @override
-    def _validate(self) -> None:
-        from .validation import extent
-
-        for n in self.value_shape:
-            extent(n)
-        source = self.value.value_shape
-        if len(source) > len(self.value_shape):
-            raise ValueError("broadcast target has too few axes")
-        aligned_axes = zip(reversed(source), reversed(self.value_shape))
-        compatible = all(
-            source_extent == target_extent or source_extent == 1
-            for source_extent, target_extent in aligned_axes
-        )
-        if not compatible:
-            raise ValueError("broadcast axes must match or have source extent one")
-
-
-@final
 class Tensor(Pointwise):
     identifier = "uflx.Tensor"
     entries: tuple[AbstractExpression, ...] = value()
@@ -122,16 +85,27 @@ class Indexed(Pointwise):
 
 @final
 class ComponentTensor(BindingExpression[Index], Pointwise):
+    """Build value axes from free indices or repeat a scalar along explicit extents."""
+
     identifier = "uflx.ComponentTensor"
     expression: AbstractExpression = value()
-    indices: tuple[Index, ...] = binding()
+    axes: tuple[Index | int | AbstractExtent, ...] = binding()
     linear_in = ((expression,),)
+
+    @property
+    @cached
+    def indices(self) -> tuple[Index, ...]:
+        return tuple(i for i in self.axes if isinstance(i, Index))
+
+    @override
+    def binding_entries(self) -> tuple[Index, ...]:
+        return self.indices
 
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         free = dict(self.expression.free_indices)
-        return tuple(free[i] for i in self.indices)
+        return tuple(free[i] if isinstance(i, Index) else i for i in self.axes)
 
     @property
     @override
@@ -148,7 +122,13 @@ class ComponentTensor(BindingExpression[Index], Pointwise):
     def _validate(self) -> None:
         if self.expression.value_shape != ():
             raise ValueError("component tensor requires a scalar")
-        _validate_index_binding(self)
+        from .validation import extent
+
+        for axis in self.axes:
+            if not isinstance(axis, Index):
+                extent(axis)
+        if self.indices != () or self.axes == ():
+            _validate_index_binding(self)
 
 
 @final

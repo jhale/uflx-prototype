@@ -20,6 +20,9 @@ def scoped_body(node: nodes.Base) -> nodes.AbstractExpression:
 
 def binding_signature(node: nodes.Base) -> tuple[Construction, ...]:
     """Ordered function spaces or index extents, independent of binder labels."""
+    if isinstance(node, nodes.ComponentTensor):
+        # Explicit repetition extents also contribute construction dependencies.
+        return node.value_shape
     names = node.bound()
     if names == ():
         return ()

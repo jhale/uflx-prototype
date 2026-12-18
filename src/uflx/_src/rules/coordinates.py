@@ -58,8 +58,9 @@ def _tangential(
             return axis == -1 or isinstance(value.expression, nodes.Coordinate)
 
     match value:
-        case nodes.ComponentTensor(body, indices):
-            return check(body, indices[axis] if isinstance(axis, int) else axis)
+        case nodes.ComponentTensor(body, axes):
+            entry = axes[axis] if isinstance(axis, int) else axis
+            return isinstance(entry, nodes.Index) and check(body, entry)
         case nodes.Indexed(source, indices) if isinstance(axis, nodes.Index):
             # A diagonal or a selector depending on the same index can mix components.
             if any(isinstance(i, nodes.AbstractExpression) and not independent(i) for i in indices):

@@ -111,7 +111,6 @@ def _allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             | nodes.ImaginaryPart()
             | nodes.SquareRoot()
             | nodes.Logarithm()
-            | nodes.BroadcastTo()
             | nodes.Tensor()
             | nodes.Indexed()
             | nodes.ComponentTensor()

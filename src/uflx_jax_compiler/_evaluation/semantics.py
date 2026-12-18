@@ -266,11 +266,6 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 matrix_op = jax.vmap(matrix_op)
             return matrix_op(jnp.asarray((yield read(a, ()))))
 
-        case nodes.BroadcastTo(x, _):
-            target = tensors.shape(node, bindings)
-            if 0 in target:
-                return jnp.empty(target, dtype=tensors.dtype(node))
-            return jnp.broadcast_to((yield from operand(x)), target)
         case nodes.Tensor(entries):
             parts = []
             for x in entries:

@@ -28,7 +28,7 @@ TERMINALS = {
 
 # SB02-SB04 give the declarations and the fields where each declaration is in scope.
 BINDERS = {
-    nodes.ComponentTensor: (("indices",), ("expression", "indices")),
+    nodes.ComponentTensor: (("axes",), ("expression", "axes")),
     nodes.IndexSum: (("indices",), ("expression", "indices")),
     nodes.Form: (("arguments",), ("expression", "arguments")),
     nodes.DirectionalDerivative: (("variable",), ("expression", "variable")),
@@ -59,7 +59,6 @@ def test_core_pointwise_classes_match_pb06():
         nodes.Inverse,
         nodes.Determinant,
         nodes.Tensor,
-        nodes.BroadcastTo,
         nodes.Indexed,
         nodes.ComponentTensor,
         nodes.IndexSum,
@@ -117,7 +116,6 @@ def core_examples():
         entry,
         nodes.IndexSum(entry, (i,)),
         nodes.ComponentTensor(entry, (i,)),
-        nodes.BroadcastTo(one, (2,)),
         nodes.Determinant(matrix),
         nodes.Inverse(matrix),
         predicate,

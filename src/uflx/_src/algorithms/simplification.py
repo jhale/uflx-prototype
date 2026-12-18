@@ -206,10 +206,12 @@ def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             return indexed(entries[k], tuple(rest))
         case nodes.Tensor():
             return _reconstruct(node)
-        case nodes.Indexed(nodes.ComponentTensor(body, bound), selectors):
-            return substitute_values(body, dict(zip(bound, selectors, strict=True)))
-        case nodes.ComponentTensor(nodes.Indexed(a, selectors), bound) if (
-            selectors == bound and set(bound).isdisjoint(dict(a.free_indices))
+        case nodes.Indexed(nodes.ComponentTensor(body, axes) as tensor, selectors) if (
+            axes == tensor.indices
+        ):
+            return substitute_values(body, dict(zip(tensor.indices, selectors, strict=True)))
+        case nodes.ComponentTensor(nodes.Indexed(a, selectors), axes) as tensor if (
+            selectors == axes == tensor.indices and set(axes).isdisjoint(dict(a.free_indices))
         ):
             return a
         case _:
@@ -231,8 +233,7 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         case nodes.Division(a, b) if _zero(a) and not _zero(b):
             return zero_like(node, node.argument_spaces)
         case (
-            nodes.BroadcastTo(a)
-            | nodes.Indexed(a)
+            nodes.Indexed(a)
             | nodes.ComponentTensor(a)
             | nodes.IndexSum(a)
             | nodes.Gradient(a)

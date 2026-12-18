@@ -140,3 +140,17 @@ def test_contracted_forms_receive_their_own_slots():
     assert trace(total, a)(np.array([1.0, 2.0, 3.0]), 2.0, 5.0) == 60.0
     weighted = index_sum(left * form(v * a[i], (v,)), (i,))
     assert trace(weighted, a)(np.array([1.0, 2.0, 3.0]), 2.0, 5.0) == 140.0
+
+
+def test_broadcast_mixes_symbolic_repetition_and_bound_indices():
+    n = RuntimeExtent("n")
+    a = runtime_array("a", (2, 1, 3), dtype=np.float64)
+    values = np.arange(6.0).reshape(2, 1, 3)
+    expr = broadcast_to(a, (4, 2, n, 3))
+    np.testing.assert_array_equal(
+        trace(expr, a, n)(values, 5), np.broadcast_to(values, (4, 2, 5, 3))
+    )
+    assert trace(expr, n)(0).shape == (4, 2, 0, 3)
+
+    empty = runtime_array("empty", (n,), dtype=np.float64)
+    assert trace(broadcast_to(empty, (n,)), n)(0).shape == (0,)

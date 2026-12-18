@@ -124,6 +124,14 @@ def bind_indices(node, bindings, read):
     bound = node.indices
     output = axes(node, bindings)
     order = axes(body, bindings)
+    if isinstance(node, nodes.ComponentTensor):
+        target = shape(node, bindings)
+        if 0 in target:
+            return jnp.empty(target, dtype=dtype(node))
+        data = align(jnp.asarray((yield read(body))), order, output + node.axes)
+        data = jnp.broadcast_to(data, target)
+        return jnp.real(data) if node.scalar_type == "real" else data
+
     extents = dict(body.free_indices)
     if any(size(extents[i], bindings) == 0 for i in bound):
         return jnp.zeros(shape(node, bindings), dtype=dtype(node))
@@ -138,10 +146,6 @@ def bind_indices(node, bindings, read):
         return jnp.sum(data, axis=axis, dtype=data.dtype)
 
     data = jnp.asarray((yield read(body)))
-    if isinstance(node, nodes.ComponentTensor):
-        data = align(data, order, output + bound)
-        return jnp.real(data) if node.scalar_type == "real" else data
-
     reduction_axes = tuple(order.index(i) for i in bound)
     return jnp.sum(data, axis=reduction_axes, dtype=data.dtype)
 

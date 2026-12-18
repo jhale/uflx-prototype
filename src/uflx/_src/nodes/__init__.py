@@ -47,7 +47,7 @@ from .spaces import (
     SymmetricSpace,
     TensorProductSpace,
 )
-from .tensors import BroadcastTo, ComponentTensor, Determinant, Indexed, IndexSum, Inverse, Tensor
+from .tensors import ComponentTensor, Determinant, Indexed, IndexSum, Inverse, Tensor
 from .topology import AbstractTopology
 
 __all__ = [
@@ -62,7 +62,6 @@ __all__ = [
     "Apply",
     "Base",
     "Boolean",
-    "BroadcastTo",
     "CellMap",
     "Complex",
     "ComponentTensor",

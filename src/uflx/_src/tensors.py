@@ -20,8 +20,32 @@ if TYPE_CHECKING:
 
 def broadcast_to(
     value: nodes.AbstractExpression, value_shape: tuple[int | nodes.AbstractExtent, ...]
-) -> nodes.BroadcastTo:
-    return nodes.BroadcastTo(value, value_shape)
+) -> nodes.AbstractExpression:
+    """Repeat a value along leading and singleton axes."""
+    from .nodes.validation import extent
+
+    for n in value_shape:
+        extent(n)
+    source = value.value_shape
+    # Keep the lazy component construction when the result could be empty.
+    if source == value_shape and all(isinstance(n, int) and n > 0 for n in source):
+        return value
+    offset = len(value_shape) - len(source)
+    if offset < 0:
+        raise ValueError("broadcast target has too few axes")
+
+    axes: list[nodes.Index | types.Extent] = list(value_shape)
+    selectors: list[nodes.Index | int] = []
+    indices = derived_indices("uflx.broadcast_to", (value, value_shape), len(source))
+    for k, (n, i) in enumerate(zip(source, indices, strict=True), offset):
+        if n == value_shape[k]:
+            axes[k] = i
+            selectors.append(i)
+        elif n == 1:
+            selectors.append(0)
+        else:
+            raise ValueError("broadcast axes must match or have source extent one")
+    return nodes.ComponentTensor(indexed(value, tuple(selectors)), tuple(axes))
 
 
 def tensor(entries: tuple[nodes.AbstractExpression, ...]) -> nodes.Tensor:
