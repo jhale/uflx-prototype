@@ -155,3 +155,15 @@ def test_nested_complex_derivative_and_symbolic_lowering():
         np.testing.assert_allclose(
             trace(apply_derivatives(part), *operands)(*step[0], step[1]), value, atol=1e-6
         )
+
+
+def test_nested_tuple_derivative_at_explicit_point():
+    X = ((R, R), R)
+    x, point, direction = (function(X, name) for name in ("x", "point", "h"))
+    (a, b), c = x
+    derivative = directional_derivative(a * b + num(2) * b * c, x, point, direction)
+    # Bind the point and direction as separate slots, each with its own nesting.
+    differential = form(passes(derivative), (point, direction))
+    evaluate = trace(differential)
+    value = evaluate(((2.0, 3.0), 5.0), ((7.0, 11.0), 13.0))
+    assert np.isclose(value, 7 * 3 + 2 * 11 + 2 * (11 * 5 + 3 * 13))
