@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import cast
+from typing import TypeAlias, cast, overload
 
 from . import nodes, types
 from .algorithms.occurrence import occurs
@@ -15,14 +15,48 @@ from .algorithms.rewriting import complete_family, promote
 from .algorithms.substitution import substitute
 from .nodes.arguments import argument_leaves, argument_pairs
 from .nodes.forms import entry_function
-from .nodes.validation import admissible, merge_indices
+from .nodes.validation import admissible, merge_indices, product_scalar_type
 from .types import Construction
 
+_Space: TypeAlias = nodes.AbstractFunctionSpace | tuple["_Space", ...]
+_Function: TypeAlias = nodes.Function | tuple["_Function", ...]
 
+
+@overload
 def function(
     space: nodes.AbstractFunctionSpace, label: str | tuple[Construction, ...]
-) -> nodes.Function:
-    return nodes.Function(space, label)
+) -> nodes.Function: ...
+
+
+@overload
+def function(
+    space: tuple[nodes.AbstractFunctionSpace, ...], label: str | tuple[Construction, ...]
+) -> tuple[nodes.Function, ...]: ...
+
+
+@overload
+def function(
+    space: tuple[_Space, ...],
+    label: str | tuple[Construction, ...],
+) -> tuple[_Function, ...]: ...
+
+
+def function(space: _Space, label: str | tuple[Construction, ...]) -> _Function:
+    """Name a function or a tuple of functions with the same grouping as the spaces.
+
+    Each tuple needs at least two members and all leaves must share a scalar type.
+    A leaf at zero-based path p has label ``("uflx.function", label, p)``.
+    """
+    if not isinstance(space, tuple):
+        return nodes.Function(space, label)
+    _ = product_scalar_type(space)
+
+    def visit(member: _Space, path: tuple[int, ...]) -> _Function:
+        if isinstance(member, tuple):
+            return tuple(visit(child, (*path, i)) for i, child in enumerate(member))
+        return nodes.Function(member, ("uflx.function", label, path))
+
+    return visit(space, ())
 
 
 def form(

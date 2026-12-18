@@ -10,7 +10,7 @@ import os
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal, get_overloads, get_type_hints
+from typing import Literal, get_args, get_origin, get_overloads, get_type_hints
 
 import pytest
 from typing_extensions import Protocol
@@ -159,7 +159,10 @@ def test_nodes_types_and_protocols_have_disjoint_exports():
 
 
 def test_annotations_across_public_namespaces_resolve_at_runtime():
-    assert get_type_hints(forms.function)["return"] is nodes.Function
+    assert get_type_hints(get_overloads(forms.function)[0])["return"] is nodes.Function
+    single, grouped = get_args(get_type_hints(forms.function)["return"])
+    assert single is nodes.Function
+    assert get_origin(grouped) is tuple
     assert (
         get_type_hints(nodes.AbstractExpression.scalar_type.fget)["return"]
         == types.ExpressionScalarType
