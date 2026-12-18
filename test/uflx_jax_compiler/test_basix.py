@@ -23,6 +23,7 @@ from uflx.tensors import index, index_sum
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.interpolation import interpolate
 from uflx_basix.spaces import function_space, tensor_product
+from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
 
 from ..testutil import table
@@ -44,6 +45,23 @@ from .quadrature import integrate_at
 def value(e, P=None, X=()):
     points = {P: X} if P is not None else {}
     return np.real(trace(lower_spatial(e), *points)(*points.values()))
+
+
+def test_quadratic_form_tabulates_the_element_diagonal():
+    triangle = basix.CellType.triangle
+    topology = create_topology(triangle)
+    (K,) = topology.cell_types
+    (V,) = function_space(topology, basix.create_element(basix.ElementFamily.P, triangle, 2))
+    u, v, w = (function(V, name) for name in "uvw")
+    mass = apply_quadrature(integral(v * u, K), *basix.make_quadrature(triangle, 4))
+    a = form(mass, (v, u))
+    q = form(apply(a, (w, w)), (w,))
+    A = trace(a)()
+    np.testing.assert_allclose(trace(q)(), np.diag(A))
+
+    coefficients = np.arange(6.0)
+    value = trace(apply(q, (u,)), u)(coefficients)
+    np.testing.assert_allclose(value, coefficients @ A @ coefficients)
 
 
 def test_reference_gradient_of_a_supplied_field():

@@ -111,9 +111,8 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   well-understood algebraic settings.
 - Explicit argument binding for form construction. In `e = conjugate(v) * u`,
   the complex scalar functions `v` and `u` are both free.
-  `a = form(e, (conjugate(v), u))` binds them as arguments, declaring
-  antilinearity in `v` and linearity in `u`. For a function `w` in the same
-  space as `u`, `partial(a, {u: w})` leaves an antilinear form in `v`.
+  `a = form(e, (conjugate(v), u))` binds the conjugate of `v` and `u`
+  as two arguments. The body determines linearity.
 - Mixed forms can bind a nested tuple such as `((velocity, pressure), control)`
   as one argument. There is no separate mixed space to construct.
 - A single directional derivative system, covering variational calculus on

@@ -63,6 +63,7 @@ def form(
     expression: nodes.AbstractExpression,
     arguments: tuple[types.Argument[nodes.Function | nodes.Conjugate], ...],
 ) -> nodes.Form:
+    """Bind the listed arguments in order. The body may depend on them nonlinearly."""
     return nodes.Form(expression, arguments)
 
 

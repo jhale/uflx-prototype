@@ -40,6 +40,15 @@ def check(name, e, ienv=None):
     assert not (ill_typed(e) or ill_typed(out)), (name, ill_typed(e) or ill_typed(out))
 
 
+def test_nonlinear_argument_survives_partial_application():
+    F = form(v * u * u, (v, u))
+    q = partial(F, {v: w})
+    assert q.argument_spaces == (V,)
+    for expr in (apply(q, (z,)), apply(F, (w, z))):
+        for result in (expr, applications.expand_applications(expr)):
+            assert np.isclose(trace(result, w, z)(3.0, 2.0), 12.0)
+
+
 def test_cases():
     a = multiply(u, conjugate(v))
     F = form(a, (conjugate(v), u))
