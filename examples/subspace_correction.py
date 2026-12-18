@@ -5,11 +5,8 @@
 # %% [markdown]
 """# One Jacobi step without a stiffness matrix
 
-For symmetric A, the energy is E(x) = xᵀAx / 2 - bᵀx. How do we get the
-Jacobi correction (b - Ax)ᵢ / Aᵢᵢ using only E?
-
-Vary just coefficient i. The slope of the energy gives (Ax - b)ᵢ.
-Differentiate once more in the same direction to get Aᵢᵢ.
+Jacobi uses the same free index i for both variations. Schwarz uses
+independent indices i and j to form a block on each patch.
 """
 
 # %%
@@ -36,22 +33,19 @@ def jacobi(energy, x):
     i = index("i")
     e_i = x.space.basis[i]
 
-    slope = directional_derivative(energy, x, e_i)
-    residual_i = -slope
-    diagonal_i = directional_derivative(slope, x, e_i)
+    dE_i = directional_derivative(energy, x, e_i)
+    diagonal_i = directional_derivative(dE_i, x, e_i)
 
     # Collect the scalar correction for each i into a vector.
-    correction = component_tensor(residual_i / diagonal_i, (i,))
+    correction = component_tensor(-dE_i / diagonal_i, (i,))
     return apply_derivatives(correction)
 
 
 # %% [markdown]
 # ## Build the energy for a Poisson problem
 #
-# Solve -u″ = 1 with zero values at both ends. On each interval the
-# energy density is |grad u|² / 2 - u. Neighbouring cells use the same
-# coefficient at their shared vertex. By summing the energies first,
-# we include both cells in the slope and curvature at that vertex.
+# Each occurrence of x[i] in the cell sum contributes to the same
+# global derivative. The division in jacobi therefore follows assembly.
 
 
 # %%
@@ -90,10 +84,6 @@ def poisson_energy(x, vertices, dofmap, degree=1):
 #
 #     position       0 ─── 1 ───── 3 ─── 4 ─────── 7
 #     field value    0    x[0]    x[1]  x[2]       0
-#
-# Check the first entry by hand. At zero, its two cells contribute
-# 1/2 + 2/2 to the residual and 1/1 + 1/2 to the diagonal. Their ratio
-# is 1, so damping gives a first entry of 2/3.
 
 # %%
 if __name__ == "__main__":
@@ -120,11 +110,11 @@ def schwarz(energy, x, patches):
     """Add the corrections from all patches, including their overlap."""
     k, i, j = index("k"), index("i"), index("j")
     R = patches[k]
-    slope = directional_derivative(energy, x, R[i])
-    curvature = directional_derivative(slope, x, R[j])
+    dE_i = directional_derivative(energy, x, R[i])
+    d2E_ij = directional_derivative(dE_i, x, R[j])
 
-    residual = component_tensor(-slope, (i,))
-    block = component_tensor(curvature, (i, j))
+    residual = component_tensor(-dE_i, (i,))
+    block = component_tensor(d2E_ij, (i, j))
     local_correction = inverse(block) @ residual
     correction = index_sum(transpose(R) @ local_correction, (k,))
     return apply_derivatives(correction)
