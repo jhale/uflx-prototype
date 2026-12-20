@@ -207,6 +207,44 @@ def sampled_points(
             return None
 
 
+def sampled_grid(
+    mapping: nodes.DomainMap,
+) -> (
+    tuple[tuple[nodes.Index, ...], tuple[nodes.AbstractExpression, ...], nodes.AbstractExpression]
+    | None
+):
+    """Return the axes, point tables and source identifying a sampling grid.
+
+    A dense rule is identified by its point table. A Cartesian product of
+    interval rules is identified by its indexed coordinate tensor.
+    """
+    if (source := sampled_points(mapping)) is not None:
+        points, q, _ = source
+        return (q,), (points,), points
+    if not (
+        isinstance(mapping.source, nodes.AbstractCoordinateDomain)
+        and mapping.source.dimension == 0
+        and isinstance(mapping.target, nodes.AbstractReferenceCell)
+        and isinstance(mapping.parameterisation, nodes.Tensor)
+        and len(mapping.parameterisation.entries) > 1
+    ):
+        return None
+    factors: dict[nodes.Index, nodes.AbstractExpression] = {}
+    for entry in mapping.parameterisation.entries:
+        match entry:
+            case nodes.Indexed(x, (nodes.Index() as q, 0)) if (
+                q not in factors
+                and x.domain is None
+                and x.argument_spaces == ()
+                and x.free_indices == ()
+                and x.value_shape[1:] == (1,)
+            ):
+                factors[q] = x
+            case _:
+                return None
+    return tuple(factors), tuple(factors.values()), mapping.parameterisation
+
+
 class _QuadratureOperands(NamedTuple):
     product: nodes.Product
     sample: nodes.Integral

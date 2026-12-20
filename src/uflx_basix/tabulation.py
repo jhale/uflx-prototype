@@ -10,15 +10,16 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from uflx import nodes
+from uflx import calculus, nodes
 from uflx.algorithms import argument_leaves, expression_operands, is_statically_empty_sum
 from uflx_extensions.quadrature import (
     keeps_quadrature_point,
-    sampled_points,
+    sampled_grid,
     sampled_quadrature,
 )
 
 if TYPE_CHECKING:
+    import numpy as np
     from basix.finite_element import FiniteElement
 
     from ._elements import BuiltinElement, CustomElement
@@ -33,7 +34,7 @@ class BasisTable:
     order: int
 
     @property
-    def element(self) -> FiniteElement:
+    def element(self) -> FiniteElement[np.float32] | FiniteElement[np.float64]:
         return self._element_data.native
 
 
@@ -45,11 +46,12 @@ class _SamplingContext:
     order: int = 0
 
 
-def basis_table_requests(expression):
+def basis_table_requests(expression: nodes.AbstractExpression) -> tuple[BasisTable, ...]:
     """Return the optional basis-table inputs of a reference-cell form in traversal order.
 
     Each request identifies the source of the points, a native Basix element
-    and the highest reference derivative needed there.
+    and the highest reference derivative needed there. Cartesian grids use
+    the indexed coordinate tensor as the source, preserving the axis order.
     """
     from ._layout import factor_leaves
     from .basis import BasixBasis
@@ -85,12 +87,23 @@ def basis_table_requests(expression):
         match node:
             case nodes.PullBack(expr, nodes.DomainMap() as mapping):
                 if context is not None and context.domain == mapping.source:
+                    if (
+                        isinstance(mapping.source, nodes.AbstractReferenceCell)
+                        and mapping.target == mapping.source.factors
+                        and mapping.parameterisation == calculus.coordinate(mapping.source)
+                    ):
+                        # A product chart groups the same coordinates into factor domains.
+                        for factor in mapping.source.factors:
+                            pending.append((expr, replace(context, domain=factor)))
+                        continue
                     pending.append((mapping.parameterisation, context))
                     context = None
                 pending.append((expr, context if isinstance(expr.domain, tuple) else None))
-                if (source := sampled_points(mapping)) is not None:
-                    points, _, cell = source
-                    pending.extend(((points, None), (expr, _SamplingContext(points, cell))))
+                if (source := sampled_grid(mapping)) is not None:
+                    _, _, points = source
+                    pending.extend(
+                        ((points, None), (expr, _SamplingContext(points, mapping.target)))
+                    )
                 continue
 
             case nodes.Integral(expr, nodes.AbstractReferenceCell() as cell):
@@ -108,8 +121,12 @@ def basis_table_requests(expression):
             case nodes.Function() | nodes.ReferenceValue():
                 if isinstance(node.space, nodes.TensorProductSpace):
                     spaces = (f for f in factor_leaves(node.space) if f.domain == context.domain)
+                elif node.domain != context.domain:
+                    continue
+                elif isinstance(node.space, nodes.MappedSpace):
+                    spaces = factor_leaves(node.space.reference_space)
                 else:
-                    spaces = (node.space,) if node.domain == context.domain else ()
+                    spaces = (node.space,)
                 for factor in spaces:
                     if (space := as_basix_space(factor)) is not None:
                         key = (context.point_source, space.element_data[context.slot])

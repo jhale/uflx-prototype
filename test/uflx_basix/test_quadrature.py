@@ -8,12 +8,14 @@ import basix
 import pytest
 
 from uflx.arithmetic import num
-from uflx.calculus import coordinate, integral
-from uflx.forms import form
+from uflx.calculus import coordinate, gradient, integral
+from uflx.forms import form, function
 from uflx.geometry import domain_map, euclidean_space
 from uflx.nodes import EuclideanSpace
 from uflx.tensors import index
 from uflx_basix.cells import cell
+from uflx_basix.spaces import function_space
+from uflx_basix.tabulation import basis_table_requests
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
 
@@ -73,3 +75,15 @@ def test_point_map_selects_the_cell_and_carries_its_row_index():
         evaluate_at_points(x, domain_map(K, x, K))
     with pytest.raises(ValueError, match="already free"):
         apply_quadrature(integral(x[0] * rows[q, 0], K), mapping, [0.5, 0.5])
+
+
+def test_product_grid_basis_requests():
+    K = cell(basix.CellType.quadrilateral)
+    element = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
+    u = function(function_space(K, element), "u")
+    rule = basix.make_quadrature(basix.CellType.interval, 4)
+    a = apply_quadrature(integral(u + gradient(u, K)[0], K), (rule, rule))
+    (request,) = basis_table_requests(a)
+    assert request.element == element
+    assert request.order == 1
+    assert len(request.point_source.free_indices) == 2
