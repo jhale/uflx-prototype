@@ -26,6 +26,21 @@ V = space("field", plane, scalar_type="real")
 u, q = (function(V, name) for name in "uq")
 
 
+def test_supply_explicit_form_before_differentiating_its_application():
+    R = space("scalar", None, scalar_type="real")
+    x, w, dx = (function(R, name) for name in ("x", "w", "dx"))
+    operator = function(dual_space(R), "operator")
+    derivative = directional_derivative(apply(operator, (x,)), x, dx)
+    assert apply_derivatives(derivative) is apply(operator, (dx,))
+
+    quadratic = form(w * w, (w,))
+    expr = apply(form(derivative, (operator,)), (quadratic,))
+    expected = dx * x + x * dx
+    for candidate in (expr, expand_applications(expr)):
+        assert apply_derivatives(candidate) is expected
+        assert lower(candidate) is lower(expected)
+
+
 def sample(field, position):
     return pull_back(field, domain_map(point, position, plane))
 

@@ -19,13 +19,14 @@ from ..nodes.arguments import argument_leaves
 from ..nodes.static import free_indices
 from ..rules.differentiation import derivative_of_node
 from ..rules.structural import expand_application
+from .applications import expand_applications
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 
 def apply_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Resolve applications and directional derivatives from the inside out."""
+    """Supply explicit forms before differentiating their applications."""
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         match node:
@@ -34,9 +35,9 @@ def apply_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
             case _:
                 return expand_application(node)
 
-    # Resolve each binder in its own scope. An application inside D contributes
-    # to the variation, while an application of D supplies its arguments afterwards.
-    return rewrite(f, rule)
+    # An outer application can supply a nonlinear body for an operator inside D.
+    # Keep expanding applications exposed by the derivative rules as well.
+    return rewrite(expand_applications(f), rule)
 
 
 def _derivatives_complete(e: nodes.AbstractExpression) -> bool:
