@@ -10,6 +10,9 @@ from itertools import product
 from typing import final
 
 import basix
+import numpy as np
+from basix.finite_element import FiniteElement
+from typing_extensions import override
 
 from uflx import nodes, types
 
@@ -30,7 +33,8 @@ class BasixBasis(nodes.AbstractExpression):
 
     scalar_type = types.ScalarType.real
 
-    def _validate(self):
+    @override
+    def _validate(self) -> None:
         if type(self.cell_slot) is not int:
             raise TypeError("cell slot must be an integer")
 
@@ -38,15 +42,15 @@ class BasixBasis(nodes.AbstractExpression):
             raise ValueError("basis slot is outside the space")
 
     @property
-    def domain(self):
+    def domain(self) -> types.FieldDomain:
         return self.space.domain
 
     @property
-    def element(self):
-        return self.space.element(self.cell_slot)
+    def element(self) -> FiniteElement[np.float32] | FiniteElement[np.float64]:
+        return self.space.element_data[self.cell_slot].native
 
     @property
-    def value_shape(self):
+    def value_shape(self) -> tuple[int, ...]:
         return (self.element.dim, *self.element.value_shape)
 
 

@@ -355,3 +355,11 @@ def test_extract_independent_scale():
         v = RuntimeArray("v", (n,))
         expr = index_sum((num(1) / y[j]) * v[i], (i,))
         assert optimise(expr) is expr
+
+
+def test_singleton_tensor_contraction_preserves_other_indices():
+    i, j, k = map(index, "ijk")
+    a = function(euclidean_space((3, 1, 2)), "a")
+    b = function(euclidean_space((2,)), "b")
+    total = index_sum(a[i, j, k] * tensor((b[k],))[j], (i, j))
+    assert optimise(total) == optimise(index_sum(a[i, 0, k] * b[k], (i,)))

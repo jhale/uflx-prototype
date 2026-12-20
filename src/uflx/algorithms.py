@@ -22,7 +22,14 @@ from ._src.algorithms.simplification import (
 )
 from ._src.algorithms.substitution import freshen, replace, substitute_values
 from ._src.algorithms.substitution import substitute_values as at_point
-from ._src.algorithms.traversal import bottom_up, map_fields, map_values, memoized, resolve
+from ._src.algorithms.traversal import (
+    bottom_up,
+    map_fields,
+    map_values,
+    memoized,
+    preorder,
+    resolve,
+)
 from ._src.nodes.arguments import argument_leaves, map_argument
 from ._src.nodes.forms import entry_function
 from ._src.nodes.static import free_indices, is_statically_empty_sum
@@ -62,6 +69,7 @@ __all__ = [
     "occurs_in_values",
     "operands",
     "optimise",
+    "preorder",
     "prepare_derivative_body",
     "promote",
     "reduce_tensors",

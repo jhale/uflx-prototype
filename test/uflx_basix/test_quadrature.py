@@ -5,22 +5,36 @@
 # SPDX-License-Identifier:    MIT
 
 import basix
+import numpy as np
 import pytest
 
+from uflx.algorithms import lower_optimised
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function
-from uflx.geometry import domain_map, euclidean_space
+from uflx.geometry import domain_map, euclidean_space, pull_back
 from uflx.nodes import EuclideanSpace
-from uflx.tensors import index
+from uflx.tensors import index, tensor
+from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell
+from uflx_basix.discretisation import tabulate
+from uflx_basix.facets import subentity_inclusion
 from uflx_basix.spaces import function_space
-from uflx_basix.tabulation import basis_table_requests
+from uflx_basix.tabulation import basis_table_requests, tabulate_grid
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
 
 
-def test_quadrature_requires_one_reference_integral():
+def test_form_rule_samples_each_reference_integral():
+    K = cell(basix.CellType.interval)
+    x = coordinate(K)[0]
+    a, b = integral(x, K), integral(x * x, K)
+    rule = basix.make_quadrature(K.cell_type, 2)
+    sampled = apply_quadrature(form(a + b, ()), rule)
+    assert sampled.expression == apply_quadrature(a, *rule) + apply_quadrature(b, *rule)
+
+
+def test_separate_points_and_weights_require_one_reference_integral():
     K = cell(basix.CellType.interval)
     a = integral(coordinate(K)[0], K)
     points, weights = basix.make_quadrature(K.cell_type, 2)
@@ -87,3 +101,78 @@ def test_product_grid_basis_requests():
     assert request.element == element
     assert request.order == 1
     assert len(request.point_source.free_indices) == 2
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_tabulate_grid_preserves_point_and_derivative_order(dtype):
+    x, y = np.array([[0.1], [0.7]]), np.array([[0.4], [0.2], [0.9]])
+    points = np.array([(a, b) for a in x[:, 0] for b in y[:, 0]])
+    element = basix.create_element(
+        basix.ElementFamily.P, basix.CellType.quadrilateral, 2, dtype=dtype
+    )
+    expected = element.tabulate(2, points.astype(dtype)).astype(np.float64)
+    grid = tabulate_grid(element, 2, (x, y))
+    assert grid.shape == (6, 2, 3, 9, 1)
+    assert grid.dtype == np.float64
+    np.testing.assert_array_equal(grid.reshape(expected.shape), expected)
+
+    factor = basix.create_element(basix.ElementFamily.P, basix.CellType.interval, 2, dtype=dtype)
+    values = tabulate_grid(factor, 1, (x, y), axis=1)
+    np.testing.assert_array_equal(values, factor.tabulate(1, y.astype(dtype)))
+    dense = tabulate_grid(factor, 1, (points,), axis=1)
+    np.testing.assert_array_equal(dense, np.tile(values, (1, 2, 1, 1)))
+
+
+def test_form_rule_distinguishes_two_dense_rows_from_interval_rules():
+    K = cell(basix.CellType.quadrilateral)
+    a = form(integral(coordinate(K)[0], K), ())
+    points = ((0.2, 0.4), (0.8, 0.6))
+    weights = (0.5, 0.5)
+    dense = apply_quadrature(a, (points, weights))
+    assert dense.expression == apply_quadrature(a.expression, points, weights)
+    rule = (((0.2,), (0.8,)), weights)
+    grid = apply_quadrature(a, (rule, rule))
+    assert grid.expression == apply_quadrature(a.expression, (rule, rule))
+
+
+@pytest.mark.parametrize("dense", [False, True])
+def test_projected_basis_uses_only_its_coordinate(dense):
+    K = cell(basix.CellType.quadrilateral)
+    interval = K.factors[1]
+    element = basix.create_element(basix.ElementFamily.P, interval.cell_type, 2)
+    phi = BasixBasis(function_space(interval, element), 0)
+    projection = domain_map(K, tensor((coordinate(K)[1],)), interval)
+    dy = lower_optimised(gradient(pull_back(phi, projection), K)[0, 1])
+    a = form(integral(dy, K), ())
+    if dense:
+        points = np.array([[0.2, 0.9], [0.7, 0.1]])
+        rule = (points, np.array([0.3, 0.7]))
+        expected = points[:, 1:]
+    else:
+        rule = tuple(basix.make_quadrature(interval.cell_type, d) for d in (4, 6))
+        expected = rule[1][0]
+    sampled = apply_quadrature(a, rule)
+    (request,) = basis_table_requests(sampled.expression)
+    assert (request.element, request.order) == (element, 1)
+    assert not basis_table_requests(sampled.expression, include_product_factors=False)
+    _, tables = tabulate(sampled)
+    (values,) = [data for data in tables.values() if data.ndim == 4]
+    np.testing.assert_array_equal(values, element.tabulate(1, expected))
+
+
+@pytest.mark.parametrize("permutation", [0, 1])
+def test_edge_values_and_parent_derivatives_share_a_table(permutation):
+    K = cell(basix.CellType.triangle)
+    element = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
+    phi = BasixBasis(function_space(K, element), 0)
+    edge = subentity_inclusion(K, dimension=1, local_entity=0, permutation=permutation)
+    value = pull_back(phi, edge)[0]
+    derivative = pull_back(gradient(phi, K), edge)[0, 1]
+    a = form(integral(value + derivative, edge.source), ())
+    points = np.array([[0.2], [0.65]])
+    _, tables = tabulate(apply_quadrature(a, (points, np.array([0.3, 0.7]))))
+    (values,) = [data for data in tables.values() if data.ndim == 4]
+    parent = np.hstack((1 - points, points))
+    if permutation:
+        parent = parent[:, ::-1].copy()
+    np.testing.assert_allclose(values, element.tabulate(1, parent), atol=1e-14)

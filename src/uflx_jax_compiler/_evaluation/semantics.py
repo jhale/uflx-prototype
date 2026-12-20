@@ -13,6 +13,7 @@ import jax.numpy as jnp
 from uflx import nodes
 from uflx.algorithms import is_statically_empty_sum
 from uflx_extensions.external_operators import ExternalOperator
+from uflx_extensions.literals import ArrayLiteral
 from uflx_extensions.precision import Convert
 from uflx_extensions.quadrature import keeps_quadrature_point
 
@@ -135,6 +136,8 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
     match node:
         case Convert(x, _):
             return jnp.asarray((yield read(x)), dtype=tensors.dtype(node))
+        case ArrayLiteral():
+            return jnp.asarray(node.values)
         case nodes.Boolean(v) | nodes.Float(v):
             return v
         case nodes.Integer(v):

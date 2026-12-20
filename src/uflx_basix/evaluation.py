@@ -7,7 +7,7 @@
 """Symbolic integrand evaluation with Basix tabulation tables."""
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from math import comb, prod
 
@@ -61,7 +61,9 @@ class _ArgumentUse:
     order: int
 
 
-def _argument_uses(body, fields, cell):
+def _reference_operands(
+    body: nodes.AbstractExpression, cell: nodes.AbstractReferenceCell
+) -> Iterator[tuple[nodes.AbstractExpression, nodes.AbstractExpression, int, int]]:
     """Match whole derivatives before their operands, only at the integration point."""
     seen = set()
     pending = [body]
@@ -88,6 +90,11 @@ def _argument_uses(body, fields, cell):
                 if map_.source == cell:
                     leaf, slot = field, cell_slot
 
+        yield node, leaf, slot, order
+
+
+def _argument_uses(body, fields, cell):
+    for node, leaf, slot, order in _reference_operands(body, cell):
         if leaf in fields and node.domain == cell:
             yield _ArgumentUse(node, fields[leaf], slot, order)
         elif any(occurs(f, node) for f in fields):
@@ -96,31 +103,52 @@ def _argument_uses(body, fields, cell):
             )
 
 
+def reference_tensor(
+    shape: Sequence[int], entries: tuple[nodes.AbstractExpression, ...]
+) -> nodes.AbstractExpression:
+    """Pack scalar entries in value-major order with derivative axes last."""
+    if len(entries) != prod(shape):
+        raise ValueError("Wrong number of reference tensor entries")
+    values = iter(entries)
+
+    def pack(axis: int) -> nodes.AbstractExpression:
+        if axis == len(shape):
+            return next(values)
+        return tensor(tuple(pack(axis + 1) for _ in range(shape[axis])))
+
+    return pack(0)
+
+
+def _native_value(
+    operand: nodes.AbstractExpression,
+    points: tuple[nodes.Index, ...],
+    dof: nodes.Index | int,
+    value_shape: Sequence[int],
+    dim: int,
+    order: int,
+) -> nodes.AbstractExpression:
+    rows = derivative_rows(dim, order)
+    entries = tuple(
+        operand[row, *points, dof, component]
+        for component in range(prod(value_shape))
+        for row in rows
+    )
+    return reference_tensor((*value_shape, *((dim,) * order)), entries)
+
+
 def _basis_value(operand, q, use, width, dim):
     layout = use.layout
     space = layout.space
     value_shape = space.value_shape
-    value_size = prod(value_shape)
-    derivative_shape = (dim,) * use.order
-    rows = derivative_rows(dim, use.order)
     scalar_type = operand.scalar_type
 
-    def pack(shape, entries):
-        if not shape:
-            return next(entries)
-        extent, inner_shape = shape[0], shape[1:]
-        return tensor(tuple(pack(inner_shape, entries) for _ in range(extent)))
-
-    def native_component(dof, component):
-        partials = (operand[row, q, dof, component] for row in rows)
-        return pack(derivative_shape, partials)
-
     def column(dof, block=None):
+        value = _native_value(
+            operand, (q,), dof, value_shape if block is None else (), dim, use.order
+        )
         if block is None:
-            components = (native_component(dof, component) for component in range(value_size))
-            return pack(value_shape, components)
+            return value
         # A blocked basis function is the scalar basis times a value-space basis tensor.
-        value = native_component(dof, 0)
         basis = space.block_space.basis
         rank = len(value_shape)
         axes = derived_indices("uflx_basix.block_basis", (basis, block, value), rank + use.order)

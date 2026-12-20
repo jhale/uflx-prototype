@@ -3,12 +3,16 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Discover the Basix tables needed at a form's reference sampling points."""
+"""Discover and evaluate Basix tables at a form's reference sampling points."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+
+import numpy as np
+from numpy import asarray, ascontiguousarray, stack
 
 from uflx import calculus, nodes
 from uflx.algorithms import argument_leaves, expression_operands, is_statically_empty_sum
@@ -19,8 +23,8 @@ from uflx_extensions.quadrature import (
 )
 
 if TYPE_CHECKING:
-    import numpy as np
     from basix.finite_element import FiniteElement
+    from numpy.typing import NDArray
 
     from ._elements import BuiltinElement, CustomElement
 
@@ -46,8 +50,29 @@ class _SamplingContext:
     order: int = 0
 
 
+def projection_axis(mapping: nodes.DomainMap) -> int | None:
+    """Recognise a single interval coordinate of a Cartesian reference cell."""
+    source = mapping.source
+    factors = source.factors if isinstance(source, nodes.AbstractReferenceCell) else source
+    if isinstance(factors, tuple) and all(
+        isinstance(f, nodes.AbstractReferenceCell) and f.dimension == 1 for f in factors
+    ):
+        match mapping.parameterisation:
+            case nodes.Tensor((nodes.Indexed(nodes.Coordinate(domain), (int(k),)),)) if (
+                domain == source and 0 <= k < len(factors) and mapping.target == factors[k]
+            ):
+                return k
+            case _:
+                pass
+    return None
+
+
 def basis_table_requests(
-    expression: nodes.AbstractExpression, *, include_product_factors: bool = True
+    expression: nodes.AbstractExpression,
+    *,
+    include_product_factors: bool = True,
+    map_points: Callable[[nodes.DomainMap, nodes.AbstractExpression], nodes.AbstractExpression]
+    | None = None,
 ) -> tuple[BasisTable, ...]:
     """Return the optional basis-table inputs of a reference-cell form in traversal order.
 
@@ -56,6 +81,7 @@ def basis_table_requests(
     the indexed coordinate tensor as the source, preserving the axis order.
     Disable include_product_factors for consumers that cannot split a cell's
     coordinates into the point sets of its reference factors.
+    Supply map_points to follow fixed reference inclusions at dense points.
     """
     from ._layout import factor_leaves
     from .basis import BasixBasis
@@ -90,6 +116,17 @@ def basis_table_requests(
 
         match node:
             case nodes.PullBack(expr, nodes.DomainMap() as mapping):
+                if (
+                    context is not None
+                    and include_product_factors
+                    and projection_axis(mapping) is not None
+                    and (
+                        context.domain == mapping.source
+                        or (isinstance(mapping.source, tuple) and context.domain == mapping.target)
+                    )
+                ):
+                    pending.append((expr, replace(context, domain=mapping.target)))
+                    continue
                 if context is not None and context.domain == mapping.source:
                     if (
                         include_product_factors
@@ -100,6 +137,16 @@ def basis_table_requests(
                         # A product chart groups the same coordinates into factor domains.
                         for factor in mapping.source.factors:
                             pending.append((expr, replace(context, domain=factor)))
+                        continue
+                    if (
+                        map_points is not None
+                        and isinstance(mapping.source, nodes.AbstractReferenceCell)
+                        and isinstance(mapping.target, nodes.AbstractReferenceCell)
+                    ):
+                        points = map_points(mapping, context.point_source)
+                        pending.append(
+                            (expr, replace(context, domain=mapping.target, point_source=points))
+                        )
                         continue
                     pending.append((mapping.parameterisation, context))
                     context = None
@@ -168,4 +215,31 @@ def basis_table_requests(
 
     return tuple(
         BasisTable(point_source, data, order) for (point_source, data), order in orders.items()
+    )
+
+
+def tabulate_grid(
+    element: FiniteElement[np.float32] | FiniteElement[np.float64],
+    order: int,
+    grids: tuple[NDArray[np.float64], ...],
+    axis: int | None = None,
+) -> NDArray[np.float64]:
+    """Tabulate a cell or one interval factor, retaining all point axes.
+
+    One array gives a dense point set. Multiple arrays give a Cartesian
+    product of interval rules. Keep Basix's derivative and flat value axes.
+    """
+    if len(grids) == 1:
+        (points,) = grids
+        if axis is not None:
+            points = points[:, axis : axis + 1]
+    elif axis is not None:
+        points = grids[axis]
+    else:
+        points = stack(np.meshgrid(*(g[:, 0] for g in grids), indexing="ij"), axis=-1)
+    flat = points.reshape(-1, cast(int, points.shape[-1]))
+    native = cast("FiniteElement[np.float32 | np.float64]", element)
+    values = native.tabulate(order, asarray(flat, dtype=native.points.dtype))
+    return ascontiguousarray(values, dtype=np.float64).reshape(
+        len(values), *points.shape[:-1], element.dim, element.value_size
     )

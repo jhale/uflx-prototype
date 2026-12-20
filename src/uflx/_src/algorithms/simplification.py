@@ -181,6 +181,11 @@ def _contract_identity(
                     continue
                 if i not in node.indices:
                     i, j = j, i
+            case nodes.Indexed(nodes.Tensor((_,)), (i,)) if i in node.indices:
+                # A one-component contraction (e.g. the derivative of an
+                # interval projection) has only the zeroth term.
+                body = substitute_values(node.expression, {i: 0})
+                return index_sum(body, tuple(k for k in node.indices if k != i))
             case nodes.Indexed(nodes.Tensor(entries), (i,)):
                 # Projection of a fixed row of the identity leaves a unit vector.
                 if entries.count(one) != 1 or entries.count(nodes.Integer(0)) != len(entries) - 1:

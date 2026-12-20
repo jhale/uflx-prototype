@@ -1,0 +1,443 @@
+# SPDX-License-Identifier: MIT
+"""Discretise a real UFLx form by expanding its fields in a reference basis.
+
+Use one DOF axis per spatial factor. Mixed arguments keep their slot tree
+until tabulation, when each nonzero block becomes a tensor expression.
+"""
+
+from collections.abc import Callable, Mapping
+from functools import cache, reduce
+from itertools import product
+from operator import mul
+from typing import cast
+
+import basix
+import numpy as np
+from basix.finite_element import FiniteElement
+from numpy import asarray, ones
+from numpy.typing import NDArray
+
+from uflx import algorithms, calculus, geometry, nodes, passes, tensors, types
+from uflx.algorithms import (
+    lower_optimised,
+    map_argument,
+    preorder,
+    substitute_values,
+)
+from uflx.forms import form, function
+from uflx.geometry import euclidean_space
+from uflx.tensors import index_sum
+from uflx_basix.basis import BasixBasis
+from uflx_basix.spaces import BasixSpace, function_space
+from uflx_extensions import literals, quadrature
+
+from .cells import BasixCell
+from .evaluation import _native_value, reference_tensor
+from .tabulation import basis_table_requests, projection_axis, tabulate_grid
+
+
+def _fixed(n: types.Extent) -> int:
+    if not isinstance(n, int):
+        raise ValueError("Expected fixed finite element dimensions")
+    return n
+
+
+def _factors(
+    field: nodes.Function, factorise: bool
+) -> tuple[tuple[BasixSpace, ...], types.ValueSpace]:
+    """Reference basis in the field's own DOF order."""
+    mapped = field.mapped_space
+    space = field.space if mapped is None else mapped.reference_space
+    if field.scalar_type != "real":
+        raise ValueError("Expected a real field")
+    if isinstance(space, nodes.TensorProductSpace):
+        if not all(isinstance(s, BasixSpace) for s in space.factors):
+            raise ValueError("Expected Basix factors")
+        factors = cast(tuple[BasixSpace, ...], space.factors)
+        if any(s.value_shape for s in factors[:-1]):
+            raise ValueError("Expected scalar leading factors")
+        return factors, factors[-1].block_space
+    if not isinstance(space, BasixSpace) or len(space.element_data) != 1:
+        raise ValueError("Expected a real Basix field on one cell type")
+    element = space.element_data[0].native
+    if factorise and element.has_tensor_product_factorisation:
+        (elements,) = element.get_tensor_product_representation()
+        domain = space.domain
+        cell = domain.cell_types[0] if isinstance(domain, nodes.AbstractTopology) else domain
+        if not isinstance(cell, BasixCell):
+            raise ValueError("Expected a Basix cell")
+        factors = tuple(function_space(c, e) for c, e in zip(cell.factors, elements, strict=True))
+        return factors, space.block_space
+    return (space,), space.block_space
+
+
+def _shape(field: nodes.Function, factorise: bool) -> tuple[int, ...]:
+    factors, block = _factors(field, factorise)
+    if not isinstance(block, nodes.EuclideanSpace):
+        raise ValueError("Expected an ordinary coefficient block")
+    return (*(f.element_data[0].native.dim for f in factors), *block.value_shape)
+
+
+def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
+    """Return the array associated with a free finite element field."""
+    return function(euclidean_space(_shape(field, factorise)), ("dofs", field))
+
+
+def discretise(
+    a: nodes.Form,
+    *,
+    factorise: bool = False,
+    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
+) -> nodes.Form:
+    """Replace each argument leaf by its DOF array, preserving the slot tree.
+
+    Keep reference integrals exact. Free Basix fields, including geometry,
+    become Euclidean functions identified by dofs(field). Supply coefficients
+    to override individual arrays. Domain-independent parameters stay free.
+    With factorise=True, expose the DOF axes of native tensor products.
+    Already sampled forms retain their point maps and reduction axes.
+    """
+    replacements: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
+
+    def expand(field: nodes.Function, data: nodes.AbstractExpression) -> None:
+        factors, _ = _factors(field, factorise)
+        # Reference lowering exposes the pre-Piola value of a mapped field.
+        mapped = field.mapped_space
+        value = (
+            nodes.ReferenceValue(field, mapped)
+            if isinstance(mapped, nodes.AbstractFunctionSpace)
+            else field
+        )
+        axes = algorithms.derived_indices("local_dof", (data,), len(factors))
+        if len(factors) == 1:
+            phi = BasixBasis(factors[0], 0)[axes]
+        else:
+            # Topologies acquire coordinates only after selecting the reference cell.
+            if isinstance(value.domain, nodes.AbstractTopology):
+                value = geometry.pull_back(value, value.domain[0])
+            if isinstance(value.domain, nodes.AbstractReferenceCell):
+                domain = value.domain
+            elif isinstance(value.domain, tuple) and all(
+                isinstance(d, BasixCell) for d in value.domain
+            ):
+                domain = cast(tuple[BasixCell, ...], value.domain)
+            else:
+                raise ValueError("Expected a reference cell or its spatial factors")
+            x = calculus.coordinate(domain)
+            columns = []
+            for k, (space, i) in enumerate(zip(factors, axes, strict=True)):
+                if (
+                    not isinstance(space.domain, BasixCell)
+                    or space.domain.cell_type != basix.CellType.interval
+                ):
+                    raise ValueError("Expected interval factors")
+                projection = geometry.domain_map(domain, tensors.tensor((x[k],)), space.domain)
+                columns.append(geometry.pull_back(BasixBasis(space, 0), projection)[i])
+            phi = reduce(mul, columns)
+        replacements[value] = index_sum(data[axes] * phi, axes)
+
+    def argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
+        if not isinstance(field, nodes.Function):
+            raise ValueError("Expected real function arguments")
+        result = dofs(field, factorise=factorise)
+        expand(field, result)
+        return result
+
+    slots = tuple(map_argument(argument, entry) for entry in a.arguments)
+    bound = set(a.bound())
+    if coefficients is None:
+        coefficients = {}
+    for field, data in coefficients.items():
+        if field in bound:
+            raise ValueError("Use partial to supply a form argument")
+        shape = _shape(field, factorise)
+        if data.value_shape != shape or data.domain is not None:
+            raise ValueError(f"Expected a coefficient array of shape {shape}")
+        expand(field, data)
+
+    sampled = isinstance(a.expression, nodes.IndexSum) and any(
+        isinstance(n, nodes.PullBack)
+        and isinstance(n.map, nodes.DomainMap)
+        and isinstance(n.map.source, nodes.AbstractCoordinateDomain)
+        and n.map.source.dimension == 0
+        for n in preorder(a.expression)
+    )
+    reference = a.expression if sampled else lower_optimised(a.expression)
+    for node in preorder(reference):
+        if (
+            isinstance(node, nodes.Function)
+            and node not in coefficients
+            and node not in bound
+            and node.domain is not None
+        ):
+            expand(node, dofs(node, factorise=factorise))
+
+    if isinstance(reference, nodes.Integral):
+        return form(lower_optimised(substitute_values(reference, replacements)), slots)
+
+    # Keep the original point maps and reduction axes. Lower only the
+    # reference operands inserted at those points.
+    @cache
+    def lower_operand(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        if (
+            node.is_pointwise
+            or isinstance(node, nodes.Integral)
+            or (isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.DomainMap))
+        ):
+            return algorithms.map_values(node, lower_operand)
+        if node.domain is None:
+            return node
+        value = lower_optimised(substitute_values(node, replacements))
+        shape = tuple(map(_fixed, node.value_shape))
+        if not bool(shape):
+            return value
+        return reference_tensor(
+            shape,
+            tuple(
+                algorithms.reduce_tensors(tensors.indexed(value, indices))
+                for indices in product(*map(range, shape))
+            ),
+        )
+
+    return form(lower_operand(reference), slots)
+
+
+def _literal(e: nodes.AbstractExpression) -> NDArray[np.float64]:
+    data = asarray(literals.literal_values(e), dtype=np.float64)
+    if not bool(data.size) or not bool(np.isfinite(data).all()):
+        raise ValueError("Expected nonempty quadrature arrays with finite entries")
+    return data
+
+
+def _map_points(
+    chart: nodes.DomainMap, points: nodes.AbstractExpression
+) -> nodes.AbstractExpression:
+    """Evaluate the affine chart built by facets.subentity_inclusion at dense points."""
+    X = _literal(points)
+
+    def evaluate(x: nodes.AbstractExpression) -> NDArray[np.float64]:
+        match x:
+            case nodes.Sum(
+                origin, nodes.Product(tangent, nodes.Indexed(nodes.Coordinate(domain), (int(j),)))
+            ) if domain == chart.source:
+                return evaluate(origin) + X[:, j, None] * _literal(tangent)
+            case _:
+                return np.broadcast_to(_literal(x), (len(X), *map(_fixed, x.value_shape)))
+
+    return literals.array(evaluate(algorithms.reduce_tensors(chart.parameterisation)))
+
+
+def _columns(arg: nodes.Function, axes: tuple[nodes.Index, ...]) -> nodes.AbstractExpression:
+    """Apply one canonical basis per axis without a flattened product identity."""
+    inner = algorithms.derived_indices("column", (arg,), len(axes))
+    return tensors.component_tensor(
+        reduce(
+            mul,
+            (
+                tensors.identity(_fixed(n))[i, j]
+                for n, i, j in zip(arg.value_shape, axes, inner, strict=True)
+            ),
+        ),
+        inner,
+    )
+
+
+def tabulate_blocks(
+    a: nodes.Form, *, cellwise: tuple[nodes.AbstractExpression, ...] = ()
+) -> tuple[
+    dict[tuple[nodes.Function, ...], nodes.AbstractExpression],
+    dict[nodes.Function, NDArray[np.float64]],
+]:
+    """Sample a discrete sum and expose one tensor per nonzero combination of slots.
+
+    For a fixed subentity inclusion and dense rule, sample the parent basis
+    and its reference derivatives at the mapped points. The lowered form
+    already contains the change of measure.
+
+    Return basis and weight arrays for binding with partial. In the native
+    Basix layout, snap basis entries within 16 double-precision epsilons
+    of zero or signed unity to those values. Expressions in
+    cellwise must be constant across the cell. Evaluate each at the first
+    point when it occurs in the simplified block.
+    """
+    expression = passes.expand_applications(a.expression)
+    if not isinstance(expression, nodes.IndexSum):
+        raise ValueError("Expected one sampled quadrature sum")
+    tables: dict[nodes.Function, NDArray[np.float64]] = {}
+    map_points = cache(_map_points)
+    requests = basis_table_requests(expression, map_points=map_points)
+    orders = {(r.point_source, r.element): r.order for r in requests}
+
+    def bind(data: NDArray[np.float64], name: str) -> nodes.AbstractExpression:
+        t = function(euclidean_space(data.shape), name)
+        tables[t] = data
+        return t
+
+    @cache
+    def sampler(
+        mapping: nodes.DomainMap,
+    ) -> Callable[[BasixBasis, int, int | None], nodes.AbstractExpression]:
+        grid = quadrature.sampled_grid(mapping)
+        if grid is None:
+            raise NotImplementedError("Expected a fixed point table or Cartesian grid")
+        if not isinstance(mapping.target, nodes.AbstractReferenceCell):
+            raise ValueError("Expected a reference grid")
+        dim = mapping.target.dimension
+        qs, points, source = grid
+        grids = tuple(map(_literal, points))
+
+        @cache
+        def rows(
+            element: FiniteElement[np.float32] | FiniteElement[np.float64], axis: int | None
+        ) -> nodes.AbstractExpression:
+            raw = tabulate_grid(element, orders[source, element], grids, axis)
+            # Keep Basix roundoff policy independent of storage and scheduling.
+            for exact in (-1.0, 0.0, 1.0):
+                raw[np.abs(raw - exact) <= 16 * np.finfo(raw.dtype).eps] = exact
+            return bind(raw, f"basis{len(tables)}")
+
+        @cache
+        def sample(phi: BasixBasis, order: int, axis: int | None) -> nodes.AbstractExpression:
+            i = algorithms.derived_index("basis_dof", phi)
+            element = phi.element
+            axes = qs
+            if axis is not None and len(qs) > 1:
+                axes = (qs[axis],)
+                # Equal point sets share storage, but keep distinct free indices.
+                axis = points.index(points[axis])
+            table = rows(element, axis)
+            dimension = dim if axis is None else 1
+            value = _native_value(table, axes, i, element.value_shape, dimension, order)
+            axes = algorithms.derived_indices("basis_value", (value,), len(value.value_shape))
+            return tensors.component_tensor(tensors.indexed(value, axes), (i, *axes))
+
+        return sample
+
+    grids: set[nodes.DomainMap] = set()
+    point_axes = set(expression.indices)
+
+    @cache
+    def read(
+        e: nodes.AbstractExpression, mapping: nodes.DomainMap | None = None
+    ) -> nodes.AbstractExpression:
+        match e:
+            case nodes.Conjugate(x) | nodes.RealPart(x) if x.scalar_type == "real":
+                return read(x, mapping)
+            case nodes.PullBack(body, nodes.DomainMap(source, x, target)) if (
+                isinstance(source, nodes.AbstractReferenceCell)
+                and target == source.factors
+                and x == calculus.coordinate(source)
+            ):
+                return read(body, mapping)
+            case nodes.Integral(body, nodes.AbstractCoordinateDomain(dimension=0)):
+                return read(body, mapping)
+            case nodes.PullBack(
+                body, nodes.DomainMap(nodes.AbstractCoordinateDomain(dimension=0)) as point
+            ):
+                # Nested interpolation can use a separate set of points.
+                if mapping is None:
+                    if set(dict(point.free_indices)) != point_axes:
+                        raise ValueError("Sum indices must match the sampling grid")
+                    grids.add(point)
+                return read(body, point)
+            case nodes.Function() | literals.ArrayLiteral():
+                return e
+            case _:
+                pass
+        if (
+            mapping is None
+            and isinstance(e, (nodes.Tensor, nodes.Zero))
+            and bool(e.value_shape)
+            and not bool(e.free_indices)
+            and e.domain is None
+            and not any(isinstance(n, nodes.Function) for n in preorder(e))
+        ):
+            return bind(_literal(e), "weights" if not bool(tables) else f"weights{len(tables)}")
+        if e.is_pointwise:
+            return algorithms.map_values(e, lambda child: read(child, mapping))
+        if isinstance(e, (nodes.Boolean, nodes.Integer, nodes.Float, nodes.Zero)):
+            return e
+        axis = None
+        if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.DomainMap):
+            axis = projection_axis(e.map)
+            if axis is None:
+                if mapping is None or mapping.target != e.map.source:
+                    raise ValueError("Expected a sampled reference inclusion")
+                grid = quadrature.sampled_points(mapping)
+                if grid is None:
+                    raise NotImplementedError("Expected a dense grid on the reference inclusion")
+                points, q, _ = grid
+                parent = geometry.domain_map(
+                    mapping.source, map_points(e.map, points)[q], e.map.target
+                )
+                grids.add(parent)
+                return read(e.expression, parent)
+            e = e.expression
+        order = 0
+        while isinstance(e, nodes.Gradient):
+            order += 1
+            e = e.expression
+        if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.CellMap):
+            e = e.expression
+        if not isinstance(e, BasixBasis) or mapping is None:
+            raise ValueError(f"Expected a sampled reference basis, got {type(e).__name__}")
+        return sampler(mapping)(e, order, axis)
+
+    slots = [
+        tuple(algorithms.entry_function(x) for x in algorithms.argument_leaves(slot))
+        for slot in a.arguments
+    ]
+    axes = {f: algorithms.derived_indices("output", (f,), len(f.value_shape)) for f in a.bound()}
+    summand = expression.expression
+    results = {}
+    sampled = read(summand)
+    constants = {}
+    for invariant in cellwise:
+        for point in grids:
+            if point.target == invariant.domain:
+                x = algorithms.optimise(read(invariant, point))
+                if bool(x.free_indices):
+                    constants[x] = substitute_values(x, {q: 0 for q, _ in x.free_indices})
+
+    # Inactive mixed fields can leave explicit tensors of scalar zeros.
+    def zero_tensor(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        if isinstance(node, nodes.Tensor) and all(isinstance(x, nodes.Zero) for x in node.entries):
+            return nodes.Zero(node.value_shape, node.free_indices, (), "real")
+        return node
+
+    for block in product(*slots):
+        replacements = {
+            f: _columns(f, indices) if f in block else nodes.Zero(f.value_shape, (), (), "real")
+            for f, indices in axes.items()
+        }
+        selected = substitute_values(sampled, replacements)
+        value = algorithms.optimise(selected)
+        if len(axes) > len(block):
+            value = algorithms.optimise(algorithms.bottom_up(value, zero_tensor))
+        if bool(constants):
+            value = substitute_values(value, constants)
+        if isinstance(value, nodes.Zero):
+            continue
+        # A cellwise substitution can remove the last use of a quadrature axis.
+        for q, size in summand.free_indices:
+            if q not in dict(value.free_indices):
+                value = literals.array(ones(_fixed(size)))[q] * value
+        outputs = tuple(i for f in block for i in axes[f])
+        extra = algorithms.derived_indices("result", (expression,), len(value.value_shape))
+        integrand = tensors.component_tensor(tensors.indexed(value, extra), (*outputs, *extra))
+        results[block] = index_sum(integrand, expression.indices)
+    return results, tables
+
+
+def tabulate(
+    a: nodes.Form,
+) -> tuple[nodes.AbstractExpression, dict[nodes.Function, NDArray[np.float64]]]:
+    """Expose the DOF axes of a sampled form as a dense tensor."""
+    if any(isinstance(slot, tuple) for slot in a.arguments):
+        raise ValueError("Select a dense argument block before tabulation")
+    results, tables = tabulate_blocks(a)
+    if not bool(results):
+        shape = tuple(n for f in a.bound() for n in f.value_shape) + a.value_shape
+        return nodes.Zero(shape, (), (), "real"), tables
+    (expr,) = results.values()
+    return expr, tables

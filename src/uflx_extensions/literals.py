@@ -6,16 +6,62 @@
 
 """Convert between real numerical arrays and UFLx literals."""
 
-from typing import TypeAlias
+from math import prod
+from typing import TypeAlias, final
 
 import numpy as np
-from numpy import asarray, zeros
+from numpy import asarray, frombuffer, iscomplexobj, isfinite, zeros
 from numpy.typing import ArrayLike, NDArray
+from typing_extensions import override
 
 from uflx import nodes, types
 from uflx.tensors import tensor
 
 LiteralValues: TypeAlias = float | int | tuple["LiteralValues", ...] | NDArray[np.float64]
+
+
+@final
+class ArrayLiteral(nodes.AbstractExpression):
+    """A dense real constant stored as one immutable UFLx terminal."""
+
+    identifier = "uflx_extensions.ArrayLiteral"
+    is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    scalar_type = types.ScalarType.real
+    _value_shape: tuple[int, ...]
+    data: str
+
+    @property
+    def domain(self) -> None:
+        return None
+
+    @property
+    def value_shape(self) -> tuple[int, ...]:
+        return self._value_shape
+
+    @property
+    def values(self) -> NDArray[np.float64]:
+        """Read a fresh view backed by immutable bytes."""
+        return frombuffer(bytes.fromhex(self.data), dtype="<f8").reshape(self.value_shape)
+
+    @override
+    def _validate(self) -> None:
+        if any(type(n) is not int or n < 0 for n in self.value_shape):
+            raise ValueError("expected nonnegative integer array extents")
+        if len(self.data) != 16 * prod(self.value_shape) or self.data != self.data.lower():
+            raise ValueError("expected a canonical float64 payload matching the shape")
+        if not bool(isfinite(self.values).all()):
+            raise ValueError("array entries must be finite")
+
+
+def array(values: ArrayLike) -> ArrayLiteral:
+    """Snapshot a real array in row-major order, independently of source layout."""
+    data = asarray(values)
+    if iscomplexobj(data):
+        raise ValueError("expected a real array")
+    # UFLx construction data accepts strings. Fix byte order for portable identity.
+    return ArrayLiteral(data.shape, asarray(data, dtype="<f8").tobytes().hex())
 
 
 def table(values: ArrayLike) -> nodes.AbstractExpression:
@@ -52,6 +98,8 @@ def as_real_array(data: nodes.AbstractExpression | ArrayLike) -> nodes.AbstractE
 def literal_values(node: nodes.AbstractExpression) -> LiteralValues:
     """Read the numerical values of a real UFLx literal array."""
     match node:
+        case ArrayLiteral():
+            return node.values
         case nodes.Float(x) | nodes.Integer(x):
             return x
         case nodes.Tensor(entries):

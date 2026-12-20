@@ -28,7 +28,12 @@ class BuiltinElement(nodes.Base):
     dtype: str
 
     @cached_property
-    def native(self) -> basix.finite_element.FiniteElement:
+    def native(
+        self,
+    ) -> (
+        basix.finite_element.FiniteElement[np.float32]
+        | basix.finite_element.FiniteElement[np.float64]
+    ):
         return basix.create_element(
             basix.ElementFamily(self.family),
             basix.CellType(self.cell),
@@ -60,7 +65,12 @@ class CustomElement(nodes.Base):
     dtype: str
 
     @cached_property
-    def native(self) -> basix.finite_element.FiniteElement:
+    def native(
+        self,
+    ) -> (
+        basix.finite_element.FiniteElement[np.float32]
+        | basix.finite_element.FiniteElement[np.float64]
+    ):
         def array(data):
             shape, values = data
             return np.frombuffer(bytes.fromhex(values), dtype=self.dtype).reshape(shape)
