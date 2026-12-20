@@ -13,7 +13,7 @@ from ..nodes.static import free_indices
 from ..tensors import component, identity, index_sum, indexed, inverse, transpose
 from .alpha_equivalence import alpha_equivalent
 from .rewriting import rewrite, zero_like
-from .substitution import substitute_values
+from .substitution import freshen, substitute_values
 from .traversal import preorder, resolve_requests
 
 
@@ -206,6 +206,9 @@ def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             return indexed(entries[k], tuple(rest))
         case nodes.Tensor():
             return _reconstruct(node)
+        case nodes.Indexed(nodes.IndexSum() as total, selectors):
+            total = freshen(total, selectors)
+            return index_sum(indexed(total.expression, selectors), total.indices)
         case nodes.Indexed(nodes.ComponentTensor(body, axes) as tensor, selectors) if (
             axes == tensor.indices
         ):
@@ -451,8 +454,9 @@ def expand_pseudoinverses(expression: nodes.AbstractExpression) -> nodes.Abstrac
 def reduce_tensors(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Reduce tensor notation without rewriting scalar arithmetic.
 
-    Select entries of explicit tensors, substitute indices into component
-    tensors (β) and recover tensors from their ordered components (η).
+    Select entries of explicit tensors, push component selection through
+    index sums, substitute indices into component tensors (β) and recover
+    tensors from their ordered components (η).
     """
     return rewrite(expression, _reduce_tensors)
 
