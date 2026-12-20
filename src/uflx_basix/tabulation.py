@@ -46,12 +46,16 @@ class _SamplingContext:
     order: int = 0
 
 
-def basis_table_requests(expression: nodes.AbstractExpression) -> tuple[BasisTable, ...]:
+def basis_table_requests(
+    expression: nodes.AbstractExpression, *, include_product_factors: bool = True
+) -> tuple[BasisTable, ...]:
     """Return the optional basis-table inputs of a reference-cell form in traversal order.
 
     Each request identifies the source of the points, a native Basix element
     and the highest reference derivative needed there. Cartesian grids use
     the indexed coordinate tensor as the source, preserving the axis order.
+    Disable include_product_factors for consumers that cannot split a cell's
+    coordinates into the point sets of its reference factors.
     """
     from ._layout import factor_leaves
     from .basis import BasixBasis
@@ -88,7 +92,8 @@ def basis_table_requests(expression: nodes.AbstractExpression) -> tuple[BasisTab
             case nodes.PullBack(expr, nodes.DomainMap() as mapping):
                 if context is not None and context.domain == mapping.source:
                     if (
-                        isinstance(mapping.source, nodes.AbstractReferenceCell)
+                        include_product_factors
+                        and isinstance(mapping.source, nodes.AbstractReferenceCell)
                         and mapping.target == mapping.source.factors
                         and mapping.parameterisation == calculus.coordinate(mapping.source)
                     ):
@@ -123,13 +128,18 @@ def basis_table_requests(expression: nodes.AbstractExpression) -> tuple[BasisTab
                     spaces = (f for f in factor_leaves(node.space) if f.domain == context.domain)
                 elif node.domain != context.domain:
                     continue
-                elif isinstance(node.space, nodes.MappedSpace):
+                elif include_product_factors and isinstance(node.space, nodes.MappedSpace):
                     spaces = factor_leaves(node.space.reference_space)
                 else:
                     spaces = (node.space,)
                 for factor in spaces:
                     if (space := as_basix_space(factor)) is not None:
-                        key = (context.point_source, space.element_data[context.slot])
+                        # Only topology spaces follow the parent cell slot. Each
+                        # reference factor carries its own single cell element.
+                        slot = (
+                            context.slot if isinstance(space.domain, nodes.AbstractTopology) else 0
+                        )
+                        key = (context.point_source, space.element_data[slot])
                         orders[key] = max(context.order, orders.get(key, 0))
                 continue
 
