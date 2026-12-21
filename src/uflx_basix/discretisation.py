@@ -209,22 +209,44 @@ def _literal(e: nodes.AbstractExpression) -> NDArray[np.float64]:
     return data
 
 
+def _selection(
+    x: nodes.AbstractExpression,
+) -> tuple[nodes.AbstractExpression, tuple[types.IndexEntry, ...]]:
+    """Recover a bank of literal arrays and the indices selecting its leading axes."""
+    if isinstance(x, nodes.ComponentTensor) and isinstance(x.expression, nodes.Indexed):
+        entry = x.expression
+        rank = len(x.value_shape)
+        if rank > 0 and entry.indices[-rank:] == x.axes:
+            return entry.expression, entry.indices[:-rank]
+    return x, ()
+
+
 def _map_points(
     chart: nodes.DomainMap, points: nodes.AbstractExpression
 ) -> nodes.AbstractExpression:
-    """Evaluate the affine chart built by facets.subentity_inclusion at dense points."""
+    """Map all reference points, retaining the chart's entity and orientation selectors."""
     X = _literal(points)
-
-    def evaluate(x: nodes.AbstractExpression) -> NDArray[np.float64]:
-        match x:
-            case nodes.Sum(
-                origin, nodes.Product(tangent, nodes.Indexed(nodes.Coordinate(domain), (int(j),)))
-            ) if domain == chart.source:
-                return evaluate(origin) + X[:, j, None] * _literal(tangent)
+    x = algorithms.reduce_tensors(chart.parameterisation)
+    tangents = []
+    while isinstance(x, nodes.Sum):
+        match x.second:
+            case nodes.Product(tangent, nodes.Indexed(nodes.Coordinate(domain), (int(j),))) if (
+                domain == chart.source
+            ):
+                tangents.append((j, tangent))
             case _:
-                return np.broadcast_to(_literal(x), (len(X), *map(_fixed, x.value_shape)))
-
-    return literals.array(evaluate(algorithms.reduce_tensors(chart.parameterisation)))
+                raise ValueError("Expected an affine subentity inclusion")
+        x = x.first
+    base, selectors = _selection(x)
+    origin = _literal(base)
+    mapped = np.broadcast_to(origin[..., None, :], (*origin.shape[:-1], len(X), origin.shape[-1]))
+    for j, tangent in reversed(tangents):
+        direction, indices = _selection(tangent)
+        if indices != selectors:
+            raise ValueError("Expected a common selection for the reference chart")
+        mapped = mapped + X[:, j, None] * _literal(direction)[..., None, :]
+    bank = literals.array(mapped)
+    return bank[selectors] if bool(selectors) else bank
 
 
 def _columns(arg: nodes.Function, axes: tuple[nodes.Index, ...]) -> nodes.AbstractExpression:
@@ -250,7 +272,7 @@ def tabulate_blocks(
 ]:
     """Sample a discrete sum and expose one tensor per nonzero combination of slots.
 
-    For a fixed subentity inclusion and dense rule, sample the parent basis
+    For a subentity inclusion and dense rule, sample the parent basis
     and its reference derivatives at the mapped points. The lowered form
     already contains the change of measure.
 
@@ -274,6 +296,21 @@ def tabulate_blocks(
         return t
 
     @cache
+    def rows(
+        element: FiniteElement[np.float32] | FiniteElement[np.float64],
+        order: int,
+        points: tuple[nodes.AbstractExpression, ...],
+        axis: int | None,
+        selector_count: int,
+    ) -> nodes.AbstractExpression:
+        # Share the full tabulation across selectors, sides and quadrature indices.
+        raw = tabulate_grid(element, order, tuple(map(_literal, points)), axis)
+        for exact in (-1.0, 0.0, 1.0):
+            raw[np.abs(raw - exact) <= 16 * np.finfo(raw.dtype).eps] = exact
+        # Basix puts derivative order first. Move selector axes ahead of it.
+        return bind(np.moveaxis(raw, 0, selector_count), f"basis{len(tables)}")
+
+    @cache
     def sampler(
         mapping: nodes.DomainMap,
     ) -> Callable[[BasixBasis, int, int | None], nodes.AbstractExpression]:
@@ -284,17 +321,10 @@ def tabulate_blocks(
             raise ValueError("Expected a reference grid")
         dim = mapping.target.dimension
         qs, points, source = grid
-        grids = tuple(map(_literal, points))
-
-        @cache
-        def rows(
-            element: FiniteElement[np.float32] | FiniteElement[np.float64], axis: int | None
-        ) -> nodes.AbstractExpression:
-            raw = tabulate_grid(element, orders[source, element], grids, axis)
-            # Keep Basix roundoff policy independent of storage and scheduling.
-            for exact in (-1.0, 0.0, 1.0):
-                raw[np.abs(raw - exact) <= 16 * np.finfo(raw.dtype).eps] = exact
-            return bind(raw, f"basis{len(tables)}")
+        selectors: tuple[types.IndexEntry, ...] = ()
+        if len(points) == 1:
+            dense, selectors = _selection(points[0])
+            points = (dense,)
 
         @cache
         def sample(phi: BasixBasis, order: int, axis: int | None) -> nodes.AbstractExpression:
@@ -305,7 +335,9 @@ def tabulate_blocks(
                 axes = (qs[axis],)
                 # Equal point sets share storage, but keep distinct free indices.
                 axis = points.index(points[axis])
-            table = rows(element, axis)
+            table = rows(element, orders[source, element], points, axis, len(selectors))
+            if bool(selectors):
+                table = table[selectors]
             dimension = dim if axis is None else 1
             value = _native_value(table, axes, i, element.value_shape, dimension, order)
             axes = algorithms.derived_indices("basis_value", (value,), len(value.value_shape))

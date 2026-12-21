@@ -176,3 +176,38 @@ def test_edge_values_and_parent_derivatives_share_a_table(permutation):
     if permutation:
         parent = parent[:, ::-1].copy()
     np.testing.assert_allclose(values, element.tabulate(1, parent), atol=1e-14)
+
+
+@pytest.mark.parametrize(
+    "parent, face, count",
+    [
+        (basix.CellType.tetrahedron, basix.CellType.triangle, 6),
+        (basix.CellType.hexahedron, basix.CellType.quadrilateral, 8),
+    ],
+)
+def test_runtime_face_tables(parent, face, count):
+    from uflx_extensions.runtime_arrays import runtime_array
+
+    K = cell(parent)
+    element = basix.create_element(basix.ElementFamily.P, parent, 2)
+    phi = BasixBasis(function_space(K, element), 0)
+    facets = runtime_array("facet", (1,), dtype=np.int32)
+    permutations = runtime_array("permutation", (1,), dtype=np.uint8)
+    inclusion = subentity_inclusion(
+        K, dimension=2, local_entity=facets[0], permutation=permutations[0]
+    )
+    trace = pull_back(gradient(phi, K), inclusion)
+    a = form(integral(trace[0, 0], inclusion.source), ())
+    points = np.array([[0.1, 0.6], [0.25, 0.3]])
+    _, tables = tabulate(apply_quadrature(a, (points, np.array([0.3, 0.7]))))
+    (values,) = [data for data in tables.values() if data.ndim == 6]
+    faces = basix.topology(parent)[2]
+    assert values.shape[:2] == (len(faces), count)
+    p1 = basix.create_element(basix.ElementFamily.P, parent, 1)
+    for f, vertices in enumerate(faces):
+        for code in range(count):
+            order = np.array(vertices, dtype=np.int32)
+            p1.permute_subentity_closure_inv(order, code, face)
+            v = basix.geometry(parent)[order]
+            mapped = v[0] + points @ (v[1:3] - v[0])
+            np.testing.assert_allclose(values[f, code], element.tabulate(1, mapped), atol=1e-14)

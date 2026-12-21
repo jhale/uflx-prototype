@@ -232,7 +232,7 @@ def tabulate_grid(
     if len(grids) == 1:
         (points,) = grids
         if axis is not None:
-            points = points[:, axis : axis + 1]
+            points = points[..., axis : axis + 1]
     elif axis is not None:
         points = grids[axis]
     else:
