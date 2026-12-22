@@ -98,9 +98,9 @@ def test_partial_reuses_shared_body_across_unrelated_binders():
         result = partial(outer, {0: value, 1: one, 2: one, 3: one, 4: one})
 
     assert alpha_equivalent(result, expected)
-    # All 16 paths reach x*x through the same two innermost forms.
-    visits = [call for call in rebuild_node.call_args_list if call.args[0] is shared]
-    assert 1 <= len(visits) <= 2
+    # Binding has already replaced x*x. All paths share the substituted body.
+    assert rebuild_node.call_count == 0
+    assert sum(node is value * value for node in walk(result)) == 1
 
 
 @pytest.mark.parametrize("spatial", [False, True], ids=["directional", "gradient"])

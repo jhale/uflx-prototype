@@ -18,13 +18,13 @@ def example():
     x, y, w = (function(V, name) for name in "xyw")
 
     # Python parameter names are local. Both styles produce ordinary forms.
-    F = scoped.form(V, lambda u: u * w)
-    assert F is form(x * w, (x,)).canonical
+    F = form(V, lambda u: u * w)
+    assert F is form(x * w, (x,))
     assert F.free_functions == (w,)
 
     shared = (y + w) * w
-    A = scoped.form(V, lambda u: u * shared)
-    assert A is scoped.form(V, lambda v: v * shared)
+    A = form(V, lambda u: u * shared)
+    assert A is form(V, lambda v: v * shared)
     assert A.expression.second is shared
 
     # A free coefficient can use the same name as a source argument.
@@ -34,7 +34,7 @@ def example():
     assert expand_applications(apply(G, (y,))) is y * x
 
     # The second slot becomes the first remaining slot.
-    H = scoped.form((V, V), lambda u, v: u * v + w)
+    H = form((V, V), lambda u, v: u * v + w)
     R = partial(H, {0: y})
     assert partial(R, {0: x}) is y * x + w
 

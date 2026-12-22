@@ -166,3 +166,51 @@ def test_open_argument_cannot_capture_a_reference_in_a_supplied_value():
     assert occurs(detached, staged)
     assert staged.free_functions == (detached, w)
     assert partial(staged, {0: y}) is (detached + w) * y
+
+
+def test_both_form_styles_share_one_canonical_graph():
+    f = form(x * y + w, (x, y))
+    assert f is form((V, V), lambda a, b: a * b + w)
+    assert f is form(y * z + w, (y, z)) is f.canonical
+    assert partial(f, {0: z}) is form(V, lambda b: z * b + w)
+    assert partial(f, {1: z}) is form(V, lambda a: a * z + w)
+
+
+def test_builders_can_close_over_an_existing_form_or_a_detached_slot():
+    inner = form(V, lambda b: b * w)
+    outer = form(V, lambda a: a * inner)
+    assert outer.expression.second is inner
+    assert outer is form(x * form(y * w, (y,)), (x,))
+    assert partial(outer, {0: z}) is z * inner
+
+    old = inner.arguments[0]
+    f = form(V, lambda a: a * old)
+    assert f is form(x * old, (x,))
+    assert f.arguments[0] is not old
+    assert partial(f, {0: z}) is z * old
+
+
+def test_outer_slot_is_visible_in_prebuilt_and_nested_forms():
+    inner = form(x * y, (y,))
+    f = form(inner, (x,))
+    assert f is form(V, lambda a: form(V, lambda b: a * b))
+    assert f is form(V, lambda a: form(a * y, (y,)))
+    assert partial(f, {0: w}) is form(w * y, (y,))
+    value = apply(inner, (z,))
+    assert partial(f, {0: value}) is form(value * y, (y,))
+
+
+def test_closed_form_survives_wrapping_without_renumbering():
+    f = form(V, lambda x: x)
+    for _ in range(64):
+        previous = f
+        f = form(apply(previous, (x,)), (x,))
+        assert f.expression.form is previous
+        assert f.arguments[0] is not previous.arguments[0]
+    assert expand_applications(apply(f, (z,))) is z
+
+
+def test_callable_preserves_product_argument_grouping():
+    f = form(((V, V), V), lambda pair, t: pair[0] * pair[1] + t)
+    assert f is form(x * y + z, ((x, y), z))
+    assert partial(f, {0: (z, w)}) is form(V, lambda t: z * w + t)

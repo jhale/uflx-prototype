@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from uflx.arithmetic import less_than, num, real_part
-from uflx.forms import apply, form, function, partial, rebind
+from uflx.forms import apply, form, function, partial
 from uflx.passes import lower
 from uflx.tensors import broadcast_to, index, index_sum, tensor
 from uflx_extensions.precision import convert_format
@@ -54,7 +54,7 @@ def test_slot_substitution_preserves_runtime_array_identity():
     i = index(("test.axis", u, 0))
     summed = index_sum(a[i], (i,))
     f = form(u * v * summed, (u, v))
-    assert rebind(f, {u: w}) is form(w * v * summed, (w, v))
+    assert f is form(w * v * summed, (w, v))
 
     two, three = num(2), num(3)
     staged = partial(f, {0: two})

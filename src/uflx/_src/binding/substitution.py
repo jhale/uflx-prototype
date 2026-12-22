@@ -7,14 +7,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator, Iterable, Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from dataclasses import Field
-from typing import TYPE_CHECKING, NamedTuple, TypeAlias, TypeVar, cast, overload
+from typing import NamedTuple, TypeAlias, TypeVar, cast, overload
 
 from .. import nodes, types
 from ..algorithms.reconstruction import map_construction, map_fields, rebuild_fields
 from ..algorithms.scheduler import resolve
-from ..nodes.arguments import argument_pairs, binding_name
 from ..nodes.base import construction_field
 from ..nodes.structure import construction_nodes
 from ..types import Construction
@@ -22,13 +21,9 @@ from .matching import Fields, Matches, nonlabels, operand_fields, replacement_fi
 from .occurrence import bound_in, occurs
 from .scope import binding_signature, scoped_body
 
-if TYPE_CHECKING:
-    from ..nodes.expressions import BindingEntry
-
 _T = TypeVar("_T", bound=nodes.Base)
 _K = TypeVar("_K", bound=nodes.Base)
 _Replacement = TypeVar("_Replacement", bound=Construction)
-_Entry = TypeVar("_Entry", bound="BindingEntry")
 _IndexBinder = TypeVar("_IndexBinder", nodes.ComponentTensor, nodes.IndexSum)
 
 _Renames: TypeAlias = tuple[tuple[nodes.Base, nodes.Function | nodes.Index], ...]
@@ -70,9 +65,8 @@ def rename_bound(
 ) -> _T:
     """Rename declarations simultaneously, preserving type and lexical scope.
 
-    rebind validates entry grouping and conjugation. This operation
-    handles names uniformly, including derivative variables whose evaluation
-    point and direction lie outside their scope.
+    A derivative binds its variable only in its body, leaving the evaluation
+    point and direction outside its scope.
     """
     names = node.bound()
     for old, new in renames.items():
@@ -104,42 +98,14 @@ def rename_bound(
     return result
 
 
-@overload
-def rebind(
-    binder: nodes.Form,
-    mapping: Mapping[
-        types.Argument[nodes.Function | nodes.Conjugate],
-        types.Argument[nodes.Function | nodes.Conjugate],
-    ],
-) -> nodes.Form: ...
-
-
-@overload
-def rebind(binder: _IndexBinder, mapping: Mapping[nodes.Index, nodes.Index]) -> _IndexBinder: ...
-
-
-def rebind(
-    binder: nodes.AbstractExpression, mapping: Mapping[_Entry, BindingEntry]
-) -> nodes.Form | nodes.ComponentTensor | nodes.IndexSum:
-    """Rename complete declarations simultaneously, preserving grouping and conjugation."""
-    if not isinstance(binder, nodes.Form | nodes.ComponentTensor | nodes.IndexSum):
-        raise TypeError("rebind requires an explicit Form, ComponentTensor or IndexSum")
-    if len(mapping) == 0:
-        return binder
-
-    entries = binder.binding_entries()
-    renames: dict[nodes.Index | nodes.Function, nodes.Index | nodes.Function] = {}
-    declarations: Iterable[tuple[BindingEntry, BindingEntry]] = mapping.items()
-    for source, target in declarations:
-        if source not in entries:
-            raise ValueError("unknown bound declaration")
-
-        for old, new in argument_pairs(source, target):
-            if isinstance(old, nodes.Conjugate) != isinstance(new, nodes.Conjugate):
-                raise ValueError("rebind must preserve conjugation")
-            renames[binding_name(old)] = binding_name(new)
-
-    return rename_bound(binder, renames)
+def rebind(binder: _IndexBinder, mapping: Mapping[nodes.Index, nodes.Index]) -> _IndexBinder:
+    """Rename bound indices simultaneously, preserving their extents and order."""
+    if not isinstance(binder, nodes.ComponentTensor | nodes.IndexSum):
+        raise TypeError("rebind requires a ComponentTensor or IndexSum")
+    renames: dict[nodes.Function | nodes.Index, nodes.Function | nodes.Index] = dict(
+        mapping.items()
+    )
+    return rename_bound(binder, renames) if len(mapping) != 0 else binder
 
 
 def _zero_free_indices(mapped: Construction) -> tuple[tuple[nodes.Index, types.Extent], ...]:

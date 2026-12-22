@@ -20,6 +20,7 @@ True
 True
 """
 
-from ._src.scoped_builders import component_tensor, directional_derivative, form, index_sum
+from ._src.forms import form
+from ._src.scoped_builders import component_tensor, directional_derivative, index_sum
 
 __all__ = ["component_tensor", "directional_derivative", "form", "index_sum"]

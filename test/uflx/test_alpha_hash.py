@@ -16,8 +16,9 @@ from uflx._src.binding.alpha_hash import alpha_hash
 from uflx.arithmetic import conjugate, num
 from uflx.binding import alpha_equivalent
 from uflx.calculus import directional_derivative
-from uflx.forms import form, function, rebind
-from uflx.tensors import component_tensor, index, index_sum, tensor
+from uflx.forms import form, function
+from uflx.nodes import Form
+from uflx.tensors import component_tensor, index, index_sum, rebind, tensor
 
 from .spaces import space
 
@@ -46,7 +47,7 @@ def test_all_binders(kind):
             left = directional_derivative(u * u, u, w, w)
             right = directional_derivative(v * v, v, w, w)
     assert_same(left, right)
-    assert left is not right  # Ordinary interning still distinguishes names.
+    assert (left is right) == (kind == "form")
 
 
 def test_shadowing_grouping_conjugation_and_free_identity():
@@ -76,8 +77,8 @@ def test_opaque_labels_preserve_numeric_types(labels):
     a, b = (function(V, ("label", label)) for label in labels)
     assert alpha_hash(a) != alpha_hash(b)
     assert_same(form(a, (a,)), form(b, (b,)))
-    assert alpha_hash(function(V, ("label", form(a, (a,))))) != alpha_hash(
-        function(V, ("label", form(b, (b,))))
+    assert alpha_hash(function(V, ("label", Form(a, (a,))))) != alpha_hash(
+        function(V, ("label", Form(b, (b,))))
     )
 
 
@@ -133,6 +134,7 @@ def test_cross_process_determinism():
     code = """
 from uflx._src.binding.alpha_hash import alpha_hash
 from uflx.forms import form, function
+from uflx.nodes import Form
 from test.uflx.spaces import space
 v = function(space('hash', None, scalar_type='real'), 'v')
 print(alpha_hash(form(v * v, (v,))))
@@ -151,22 +153,24 @@ print(alpha_hash(form(v * v, (v,))))
 
 
 @pytest.mark.parametrize("kind", ["simple", "swap", "group", "conjugate", "shadow"])
-def test_rebind_form_fingerprints(kind):
+def test_form_fingerprints_ignore_parameter_names(kind):
     V = space("hash-rebind", None, scalar_type="complex")
     u, v, w, p = (function(V, name) for name in ("u", "v", "w", "p"))
     match kind:
         case "simple":
-            original, renames = form(u * u + w, (u,)), {u: v}
+            left, right = form(u * u + w, (u,)), form(v * v + w, (v,))
         case "swap":
-            original, renames = form(u + num(2) * v, (u, v)), {u: v, v: u}
+            left, right = form(u + num(2) * v, (u, v)), form(v + num(2) * u, (v, u))
         case "group":
-            original, renames = form(u + num(2) * v, ((u, v),)), {(u, v): (w, p)}
+            left, right = form(u + num(2) * v, ((u, v),)), form(w + num(2) * p, ((w, p),))
         case "conjugate":
-            original = form(u * conjugate(v), (u, conjugate(v)))
-            renames = {u: w, conjugate(v): conjugate(p)}
+            left = form(u * conjugate(v), (u, conjugate(v)))
+            right = form(w * conjugate(p), (w, conjugate(p)))
         case "shadow":
-            original, renames = form(form(u, (w,)) + form(u, (u,)), (u,)), {u: v}
-    assert_same(original, rebind(original, renames))
+            left = form(form(u, (w,)) + form(u, (u,)), (u,))
+            right = form(form(v, (w,)) + form(u, (u,)), (v,))
+    assert left is right
+    assert_same(left, right)
 
 
 @pytest.mark.parametrize("constructor", [component_tensor, index_sum])
@@ -182,7 +186,7 @@ def test_rebinding_preserves_the_hash_with_a_labelled_free_coefficient():
     u, v = function(V, "u"), function(V, "v")
     c = function(V, ("library.coefficient", u))
     original = form(c, (u,))
-    renamed = rebind(original, {u: v})
+    renamed = form(c, (v,))
     assert_same(original, renamed)
     other = function(V, ("library.coefficient", v))
     assert alpha_hash(original) != alpha_hash(form(other, (v,)))

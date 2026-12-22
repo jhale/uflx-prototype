@@ -12,7 +12,7 @@ from contextvars import ContextVar
 from inspect import Parameter, signature
 from typing import TypeVar, final
 
-from . import nodes, tensors
+from . import nodes, tensors, types
 
 _depth = ContextVar("uflx.scoped.depth", default=0)
 _T = TypeVar("_T")
@@ -37,7 +37,7 @@ def _arity(builder: Callable[..., object]) -> int:
     return len(parameters)
 
 
-def _call(builder: Callable[..., _T], symbols: tuple[nodes.Base, ...]) -> _T:
+def _call(builder: Callable[..., _T], symbols: tuple[types.Argument[nodes.Base], ...]) -> _T:
     token = _depth.set(_depth.get() + 1)
     try:
         return builder(*symbols)
@@ -45,19 +45,20 @@ def _call(builder: Callable[..., _T], symbols: tuple[nodes.Base, ...]) -> _T:
         _depth.reset(token)
 
 
-def form(
-    space: nodes.AbstractFunctionSpace | tuple[nodes.AbstractFunctionSpace, ...],
+def stage_form(
+    space: types.Argument[nodes.AbstractFunctionSpace],
     builder: Callable[..., nodes.AbstractExpression],
-) -> nodes.Form:
-    """Build an ordinary form with one anonymous slot per positional parameter."""
+) -> tuple[nodes.AbstractExpression, tuple[types.Argument[nodes.Function], ...]]:
+    """Evaluate once with temporary parameters distinct from any captured slots."""
+    from .forms import function
+
     spaces = space if isinstance(space, tuple) else (space,)
     if _arity(builder) != len(spaces):
         raise ValueError("expected one space for each builder parameter")
     variables = tuple(
-        nodes.Function(V, (BuilderParameter(_depth.get(), i),)) for i, V in enumerate(spaces)
+        function(V, (BuilderParameter(_depth.get(), i),)) for i, V in enumerate(spaces)
     )
-    body = _call(builder, variables)
-    return nodes.Form(body, variables).canonical
+    return _call(builder, variables), variables
 
 
 def _indexed(

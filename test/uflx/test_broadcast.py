@@ -7,10 +7,9 @@
 
 import pytest
 
-from uflx.forms import rebind
 from uflx.nodes import Boolean, ComponentTensor, Zero
 from uflx.optimisation import reduce_tensors
-from uflx.tensors import broadcast_to, index, tensor
+from uflx.tensors import broadcast_to, index, rebind, tensor
 
 from .library import RuntimeArray, RuntimeExtent
 

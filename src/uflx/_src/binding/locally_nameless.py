@@ -5,7 +5,8 @@
 # SPDX-License-Identifier:    MIT
 """Canonicalise binders inside ordinary UFLx graphs.
 
-An address is a de Bruijn level (counted from the root) and a slot. The same
+An address is the height of a binder above its innermost scope and a slot.
+Wrapping a closed form leaves all its addresses unchanged. The same
 address labels a declaration and its uses, even under another binder. Thus
 ordinary index validation can still associate a use with its declared axis.
 """
@@ -28,7 +29,7 @@ from .occurrence import bound_in, occurs
 
 Name: TypeAlias = nodes.Function | nodes.Index
 _Bindings: TypeAlias = tuple[tuple[Name, Name], ...]
-_Request: TypeAlias = tuple[Base, int, _Bindings]
+_Request: TypeAlias = tuple[Base, _Bindings]
 _T = TypeVar("_T", bound=Base)
 
 
@@ -51,22 +52,52 @@ class _LooseSlot(ValueError):
     """A reference to a binder outside the given graph."""
 
 
-def _close(root: Base, start: int = 0) -> Base:
+def _height(root: Base) -> int:
+    """Count nested binders on the longest path, ignoring opaque labels."""
+    done: dict[Base, int] = {}
+
+    def visit(node: Base) -> Generator[Base, None, int]:
+        cached = vars(node).get("uflx.height")
+        if cached is not None:
+            return cast("int", cached)
+        children = dependencies_without_labels(node)
+        yield from children
+        height = max((done[child] for child in children), default=0) + bool(node.bound())
+        vars(node)["uflx.height"] = height
+        return height
+
+    return resolve(root, visit, done)
+
+
+def _close(root: Base, start: int = 0, *, detached: bool = False) -> Base:
     """Give each declaration and its references the same address."""
     done: dict[_Request, Base] = {}
+    free: set[Name] = set()
 
     def visit(request: _Request) -> Generator[_Request, None, Base]:
-        node, level, outer = request
+        node, outer = request
         if isinstance(node, Name):
             for name, target in outer:
                 if name is node:
                     return target
-            if is_bound(node) and cast("Bound", node.label[0]).level >= start:
-                raise _LooseSlot("bound slot outside its scope")
+            if is_bound(node):
+                # Detached bodies normally refer to higher enclosing levels.
+                # Only a collision with a local level requires a second pass.
+                level = cast("Bound", node.label[0]).level
+                if level >= start and not (detached and level >= _height(root)):
+                    raise _LooseSlot("bound slot outside its scope")
+
+        # A previously closed form can be shared unchanged unless we bind
+        # one of its free names. Include names from spaces and domains here.
+        known = cast("frozenset[Name] | None", vars(node).get("uflx.free_names"))
+        if start == 0 and known is not None and all(name not in known for name, _ in outer):
+            free.update(known)
+            return node
 
         inner = outer
         names = node.bound()
         if names != ():
+            level = start + _height(node) - 1
             # Keep only bindings visible in this subtree so shared bodies can
             # reuse work under unrelated declarations.
             inherited = tuple((k, v) for k, v in outer if not bound_in(k, node) and occurs(k, node))
@@ -77,8 +108,8 @@ def _close(root: Base, start: int = 0) -> Base:
                     local.append((name, nodes.Index(label)))
                 else:
                     # A slot's space can refer to an outer coordinate field.
-                    yield name.space, level, outer
-                    space = done[name.space, level, outer]
+                    yield name.space, outer
+                    space = done[name.space, outer]
                     assert isinstance(space, nodes.AbstractFunctionSpace)
                     local.append((name, nodes.Function(space, label)))
             inner = inherited + tuple(local)
@@ -87,23 +118,23 @@ def _close(root: Base, start: int = 0) -> Base:
         for field in nonlabels(node):
             inside = names != () and field in node.scope
             bindings = inner if inside else outer
-            depth = level + 1 if inside else level
             value = construction_field(node, field)
             for child in construction_nodes(value):
-                yield child, depth, bindings
-            mapped = map_construction(value, lambda child: done[child, depth, bindings])
+                yield child, bindings
+            mapped = map_construction(value, lambda child: done[child, bindings])
             if mapped is not value:
                 changes[field] = mapped
 
         result = rebuild_fields(node, changes) if len(changes) != 0 else node
         assert isinstance(result, Base)
-        if isinstance(result, nodes.Form):
-            # Opening a nested form requires unique addresses, regardless of
-            # the level at which they start. Avoid re-closing a forwarded chain.
-            vars(result)["uflx.closed"] = True
+        if isinstance(result, Name):
+            free.add(result)
         return result
 
-    return resolve((root, start, ()), visit, done)
+    result = resolve((root, ()), visit, done)
+    if start == 0 and isinstance(result, nodes.Form) and not any(map(is_bound, free)):
+        vars(result)["uflx.free_names"] = frozenset(free)
+    return result
 
 
 def abstract(expression: _T) -> _T:
@@ -114,7 +145,7 @@ def abstract(expression: _T) -> _T:
 def canonical(expression: _T) -> _T:
     """Keep references to enclosing binders free in a detached body."""
     try:
-        return abstract(expression)
+        return cast("_T", _close(expression, detached=True))
     except _LooseSlot:
         return cast("_T", _close(expression, _next_level((expression,))))
 
@@ -176,8 +207,7 @@ def closed_form(form: nodes.Form, values: tuple[Base, ...]) -> nodes.Form:
     start = _next_level(values)
     if start > 0:
         return cast("nodes.Form", _close(form, max(start, _next_level((form,)))))
-    # An inner form already has distinct slots, even when they start above zero.
-    return form if "uflx.closed" in vars(form) else form.canonical
+    return form.canonical
 
 
 def fill_slots(body: Base, done: dict[Base, Base]) -> Base:
@@ -187,7 +217,12 @@ def fill_slots(body: Base, done: dict[Base, Base]) -> Base:
     with the supplied values keeps them opaque, even during swaps.
     """
 
+    targets = frozenset(done)
+
     def visit(node: Base) -> Generator[Base, None, Base]:
+        known = cast("frozenset[Name] | None", vars(node).get("uflx.free_names"))
+        if known is not None and targets.isdisjoint(known):
+            return node
         yield from dependencies_without_labels(node)
         result = map_fields(node, done.__getitem__, nonlabels(node))
         assert isinstance(result, Base)

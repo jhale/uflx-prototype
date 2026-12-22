@@ -55,8 +55,8 @@ def walk(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
     >>> from uflx.nodes import Function
     >>> x, y = (function(euclidean_space(), name) for name in ("x", "y"))
     >>> f = form(x * x + y, (x,))
-    >>> [n.label for n in walk(f) if isinstance(n, Function)]
-    ['x', 'y']
+    >>> [n for n in walk(f) if isinstance(n, Function)] == [f.arguments[0], y]
+    True
     """
     return walk_graph((e,), value_operands)
 

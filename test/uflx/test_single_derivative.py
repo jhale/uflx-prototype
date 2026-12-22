@@ -65,7 +65,7 @@ def test_factory_is_interned_and_point_substitution_commutes(complex_):
     assert form(directional_derivative(F, u, a, w), (w,)) is e
     assert substitute(e, {a: b}) is form(directional_derivative(F, u, b, w), (w,))
     if not complex_:
-        assert e is Form(DirectionalDerivative(F, u, a, w), (w,))
+        assert e is Form(DirectionalDerivative(F, u, a, w), (w,)).canonical
 
 
 @pytest.mark.parametrize("conjugated", [False, True])

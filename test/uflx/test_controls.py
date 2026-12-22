@@ -21,8 +21,10 @@ def test_sequential_substitution_captures(monkeypatch):
         function(space("V", None, scalar_type=types.ScalarType.real), "y0"),
         function(space("V", None, scalar_type=types.ScalarType.real), "y1"),
     )
-    e = apply(form(multiply(y0, y1), ((y0, y1),)), ((y1, num(2)),))
-    assert applications.expand_applications(e) == multiply(y1, num(2))
+    f = form(multiply(y0, y1), ((y0, y1),))
+    detached = f.bound()[1]
+    e = apply(f, ((detached, num(2)),))
+    assert applications.expand_applications(e) == multiply(detached, num(2))
 
     def sequential(form, mapping):
         e = form.expression

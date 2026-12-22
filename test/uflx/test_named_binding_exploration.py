@@ -14,7 +14,7 @@ from uflx._src.nodes import Apply
 from uflx.arithmetic import conjugate, num
 from uflx.binding import alpha_equivalent, occurs, occurs_in_values
 from uflx.calculus import directional_derivative, integral
-from uflx.forms import apply, dual_space, form, function, partial, rebind
+from uflx.forms import apply, dual_space, form, function, partial
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import EuclideanSpace, Zero
 from uflx.passes import expand_applications
@@ -37,19 +37,17 @@ def test_free_input_can_share_the_name_of_a_remaining_argument():
     f = form(u * v, (u, v))
     staged = partial(f, {0: v})
     assert occurs(v, staged)
-    assert staged is partial(rebind(f, {v: p}), {0: v})
+    assert staged is partial(form(u * p, (u, p)), {0: v})
     assert partial(staged, {0: w}) is v * w
 
 
-def test_rebind_swaps_but_rejects_capture_and_duplicates():
+def test_slot_order_is_independent_of_names_and_rejects_duplicates():
     f = form(u * v, (u, v))
-    renamed = rebind(f, {u: v, v: u})
-    assert renamed is form(v * u, (v, u))
-    assert alpha_equivalent(f, renamed)
-    with pytest.raises(ValueError, match="duplicate"):
-        rebind(f, {u: v})
-    with pytest.raises(ValueError, match="capture"):
-        rebind(form(u * v, (u,)), {u: v})
+    assert f is form(v * u, (v, u))
+    assert f is not form(u * v, (v, u))
+    with pytest.raises(ValueError, match="distinct"):
+        form(u * v, (v, v))
+    assert form(u * v, (u,)).free_functions == (v,)
 
 
 def test_nested_shadowing_and_internal_capture():
@@ -154,11 +152,9 @@ def test_shared_form_dag_is_preserved_when_binding():
 def test_mixed_entries_preserve_grouping():
     f = form(u + v, ((u, v),))
     assert partial(f, {0: (w, p)}) is w + p
-    assert rebind(f, {(u, v): (w, p)}) is form(w + p, ((w, p),))
+    assert f is form(w + p, ((w, p),))
     with pytest.raises(ValueError, match="grouping"):
         partial(f, {0: w})
-    with pytest.raises(ValueError, match="grouping"):
-        rebind(f, {(u, v): w})
 
 
 def test_conjugated_entry_and_space_validation():
@@ -166,11 +162,9 @@ def test_conjugated_entry_and_space_validation():
     c, d = function(C, "c"), function(C, "d")
     f = form(conjugate(c), (conjugate(c),))
     assert partial(f, {0: d}) is conjugate(conjugate(d))
-    assert rebind(f, {conjugate(c): conjugate(d)}) is form(conjugate(d), (conjugate(d),))
-    with pytest.raises(ValueError, match="conjugation"):
-        rebind(f, {conjugate(c): d})
-    with pytest.raises(ValueError, match="spaces"):
-        rebind(form(u, (u,)), {u: c})
+    assert f is form(conjugate(d), (conjugate(d),))
+    assert f is not form(conjugate(d), (d,))
+    assert form(u, (u,)) is not form(c, (c,))
 
 
 def test_dual_argument_is_one_slot():
@@ -181,9 +175,9 @@ def test_dual_argument_is_one_slot():
     assert alpha_equivalent(expand_applications(result), form(u * v, (v,)))
 
 
-def test_alpha_comparison_is_lexical_and_does_not_change_identity():
+def test_alpha_equivalent_forms_share_identity():
     f, g = form(u, (u,)), form(v, (v,))
-    assert f != g
+    assert f is g
     assert alpha_equivalent(f, g)
     assert not alpha_equivalent(form(form(u, (v,)), (u,)), form(form(u, (u,)), (v,)))
     assert not alpha_equivalent(form(u * v, (u, v)), form(u * v, (v, u)))
@@ -211,8 +205,8 @@ def test_geometry_occurrence_and_capture():
     assert occurs(x, e)
     assert not occurs_in_metadata(x, e)
     assert occurs_in_values(x, e)
-    with pytest.raises(ValueError, match="capture"):
-        rebind(form(e, (y,)), {y: x})
+    assert occurs(x, form(e, (y,)))
+    assert not occurs(x, form(e, (x,)))
     replacement = form(integral(e, EuclideanSpace((1,), "real")), (y,))
     dual = function(dual_space(y.space), "dual")
     # A higher-order argument can carry the retained name only in its map data.
@@ -242,14 +236,15 @@ def test_nested_product_is_one_complete_slot():
     body = u + num(2) * v + num(3) * w
     f = form(body, (slot,))
     assert f.argument_spaces == (((V, V), V),)
-    assert f.bound() == (u, v, w)
+    ((a, b), c) = f.arguments[0]
+    assert f.bound() == (a, b, c)
     assert dual_space(f.argument_spaces[0]).argument_spaces == f.argument_spaces
     zero = Zero((), (), f.argument_spaces, "real")
     assert expand_applications(apply(zero, (values,))).argument_spaces == ()
     expected = x + num(2) * y + num(3) * z
     assert partial(f, {0: values}) is expand_applications(apply(f, (values,))) is expected
-    renamed = rebind(f, {slot: values})
-    assert renamed is form(expected, (values,))
+    renamed = form(expected, (values,))
+    assert f is renamed
     assert alpha_equivalent(f, renamed)
     assert alpha_hash(f) == alpha_hash(renamed)
     regrouped = form(body, ((u, (v, w)),))
@@ -259,7 +254,7 @@ def test_nested_product_is_one_complete_slot():
     with pytest.raises(ValueError, match="grouping"):
         partial(f, {0: (x, y)})
     with pytest.raises(ValueError, match="grouping"):
-        rebind(f, {slot: (x, (y, z))})
+        partial(f, {0: (x, (y, z))})
     with pytest.raises(ValueError, match="grouping"):
         apply(f, ((x, y, z),))
     with pytest.raises(ValueError, match="grouping"):

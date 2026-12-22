@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import TypeAlias, cast, overload
 
 from . import nodes, types
@@ -18,8 +18,8 @@ from .nodes.structure import construction_nodes
 from .nodes.validation import admissible, merge_indices, product_scalar_type
 from .types import Construction
 
-_Space: TypeAlias = nodes.AbstractFunctionSpace | tuple["_Space", ...]
-_Function: TypeAlias = nodes.Function | tuple["_Function", ...]
+_Space: TypeAlias = types.Argument[nodes.AbstractFunctionSpace]
+_Function: TypeAlias = types.Argument[nodes.Function]
 
 
 @overload
@@ -36,9 +36,9 @@ def function(
 
 @overload
 def function(
-    space: tuple[_Space, ...],
+    space: _Space,
     label: str | tuple[Construction, ...],
-) -> tuple[_Function, ...]: ...
+) -> _Function: ...
 
 
 def function(space: _Space, label: str | tuple[Construction, ...]) -> _Function:
@@ -59,11 +59,33 @@ def function(space: _Space, label: str | tuple[Construction, ...]) -> _Function:
     return visit(space, ())
 
 
+_Arguments: TypeAlias = tuple[types.Argument[nodes.Function | nodes.Conjugate], ...]
+_Builder: TypeAlias = Callable[..., nodes.AbstractExpression]
+
+
+@overload
+def form(expression: nodes.AbstractExpression, arguments: _Arguments) -> nodes.Form: ...
+
+
+@overload
+def form(expression: _Space, arguments: _Builder) -> nodes.Form: ...
+
+
 def form(
-    expression: nodes.AbstractExpression,
-    arguments: tuple[types.Argument[nodes.Function | nodes.Conjugate], ...],
+    expression: nodes.AbstractExpression | _Space, arguments: _Arguments | _Builder
 ) -> nodes.Form:
-    return nodes.Form(expression, arguments)
+    """Bind functions in an expression or call a builder once with one function per space."""
+    from .scoped_builders import stage_form
+
+    if isinstance(expression, nodes.AbstractExpression):
+        if not isinstance(arguments, tuple):
+            raise TypeError("expected a tuple of arguments for an expression")
+        body, variables = expression, arguments
+    else:
+        if not callable(arguments):
+            raise TypeError("expected a callable for the supplied spaces")
+        body, variables = stage_form(expression, arguments)
+    return nodes.Form(body, variables).canonical
 
 
 def apply(
@@ -116,4 +138,6 @@ def partial(
     body = fill_slots(scope.expression, values)
     assert isinstance(body, nodes.AbstractExpression)
     body = complete_family(indices, body)
-    return nodes.Form(body, tuple(remaining)) if len(remaining) != 0 else body
+    if len(remaining) != 0:
+        return nodes.Form(body, tuple(remaining)).canonical
+    return body.canonical if isinstance(body, nodes.Form) else body

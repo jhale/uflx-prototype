@@ -55,11 +55,20 @@ def check_inputs(expression, inputs):
 
     tabulated = {key.point_source for key in keys if isinstance(key, BasisTable)}
 
+    # Binding changes an integral's operands. Reject a rule keyed by its old
+    # value even when there is a default rule for the bound integral.
+    sources = set()
+    for key in keys:
+        source = key[0] if isinstance(key, tuple) and len(key) == 2 else key
+        if isinstance(source, nodes.Integral):
+            sources.add(source)
+
     def children(node):
         # Derived index labels can name the integral that quadrature already expanded.
         return () if is_statically_empty_sum(node) else dependencies_without_labels(node)
 
     for node in walk_graph((expression,), children):
+        sources.discard(node)
         if isinstance(node, nodes.AbstractExpression) and node.dtype is not None:
             require_backend_dtype(node.dtype, getattr(node, "label", type(node).__name__))
         if (
@@ -73,10 +82,16 @@ def check_inputs(expression, inputs):
                 cells = map(product_domains.sources, product_domains.cell_choices(domain))
             if any((node, cell) not in keys for cell in cells):
                 raise ValueError("supply an explicit quadrature rule for each integral", node)
+    if sources:
+        raise ValueError("use quadrature keys from the bound expression", sources.pop())
 
 
 def trace(expression: nodes.AbstractExpression, *inputs):
-    """Return a JAX-traceable function for an expression or a lowered form."""
+    """Return a JAX-traceable function for an expression or a lowered form.
+
+    Take integral keys from the expression being traced. For a single integral
+    bound by a form f, pass trace(f, f.expression) to supply a runtime rule.
+    """
     check_inputs(expression, inputs)
 
     # Runtime extents are structural types. Bind them from array shapes while

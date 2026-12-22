@@ -12,10 +12,11 @@ from uflx._src.binding.substitution import rename_bound, substitute
 from uflx.arithmetic import num
 from uflx.binding import alpha_equivalent, occurs
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import apply, form, function, rebind
+from uflx.forms import apply, form, function
 from uflx.geometry import euclidean_space
+from uflx.nodes import Form
 from uflx.passes import apply_derivatives, apply_gradients, expand_applications
-from uflx.tensors import component_tensor, index, index_sum, tensor
+from uflx.tensors import component_tensor, index, index_sum, rebind, tensor
 
 from .spaces import space
 
@@ -29,7 +30,7 @@ vector = tensor((num(2), num(3)))
 def binder(request):
     match request.param:
         case "form":
-            return form(u * w, (u,)), u, v
+            return Form(u * w, (u,)), u, v
         case "tensor":
             return component_tensor(vector[i] * w, (i,)), i, j
         case "sum":
@@ -105,7 +106,7 @@ def test_derivative_point_and_direction_are_outside_the_renamed_scope():
 def test_renaming_tuple_derivative_preserves_variable_order_and_evaluation_operands():
     node = directional_derivative(u * v, (u, v), (v, u), (w, a))
     assert rename_bound(node, {v: u, u: v}) is directional_derivative(v * u, (v, u), (v, u), (w, a))
-    with pytest.raises(TypeError, match="explicit Form"):
+    with pytest.raises(TypeError, match="ComponentTensor or IndexSum"):
         rebind(node, {u: w})
 
 

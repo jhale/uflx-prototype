@@ -188,7 +188,7 @@ def test_public_jvp_vjp_pairing_for_automatically_derived_actions():
     law = operation("test.linear_map", 1, vector_type)
     residual = form(integral(external_operator(law, (u,)) @ v, K), (v,))
     forward, reverse = jvp(residual, u, u, h), vjp(residual, u, u, z)
-    assert forward.arguments == (v,)
+    assert forward.argument_spaces == (v.space,)
     assert reverse.arguments[0].space == V
     assert reverse.arguments[0] not in (u, v, h, z)
 

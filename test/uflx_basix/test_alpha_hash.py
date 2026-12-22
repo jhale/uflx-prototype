@@ -7,9 +7,9 @@
 
 from uflx._src.binding.alpha_hash import alpha_hash
 from uflx.arithmetic import num
-from uflx.binding import alpha_equivalent
+from uflx.binding import alpha_equivalent, replace
 from uflx.calculus import integral
-from uflx.forms import form, function, partial, rebind
+from uflx.forms import form, function, partial
 
 from ..uflx.test_alpha_hash import assert_same
 from .test_alpha_equivalence import geometry
@@ -18,10 +18,10 @@ from .test_alpha_equivalence import geometry
 def test_rebinding_mesh_coordinates_preserves_the_form_fingerprint():
     x, y, c = geometry()
     original = form(integral(c, c.domain), (x,))
-    renamed = rebind(original, {x: y})
+    renamed = form(replace(integral(c, c.domain), {x: y}), (y,))
     assert_same(original, renamed)
-    assert not alpha_equivalent(original.expression, renamed.expression)
-    assert alpha_hash(original.expression) != alpha_hash(renamed.expression)
+    assert original is renamed
+    assert alpha_hash(partial(original, {0: x})) != alpha_hash(partial(renamed, {0: y}))
 
 
 def test_inner_coordinate_binder_shadows_a_slot_on_its_mesh():
@@ -34,8 +34,8 @@ def test_inner_coordinate_binder_shadows_a_slot_on_its_mesh():
         return form(form(term - term, (x,)), (slot,))
 
     original = nested(slot=c, coefficient=c)
-    renamed = rebind(original, {c: p})
-    assert renamed is nested(slot=p, coefficient=c)
+    renamed = nested(slot=p, coefficient=c)
+    assert renamed is original
     assert alpha_equivalent(partial(original, {0: num(7)}), original.expression)
     assert_same(original, renamed)
 

@@ -8,9 +8,9 @@
 import pytest
 
 from uflx.arithmetic import num
-from uflx.binding import alpha_equivalent
+from uflx.binding import alpha_equivalent, replace
 from uflx.calculus import integral
-from uflx.forms import apply, form, function, partial, rebind
+from uflx.forms import apply, form, function, partial
 from uflx.geometry import create_mesh
 from uflx.nodes import EuclideanSpace, MappedSpace, ReferenceValue, TransformationLaw
 from uflx.passes import expand_applications
@@ -30,16 +30,14 @@ def geometry():
     return x, y, function(V, "c")
 
 
-def test_geometry_dependent_coefficient_after_public_rebind():
+def test_geometry_dependent_coefficient_uses_the_canonical_slot():
     x, y, c = geometry()
     left = form(integral(c, c.domain), (x,))
-    right = rebind(left, {x: y})
-    assert right.expression.expression.space.domain.coordinate_function is y
-    assert alpha_equivalent(left, right)
-    assert alpha_equivalent(right, left)
-    assert rebind(right, {y: x}) is left
-    # Without the outer binding correspondence these are different fields.
-    assert not alpha_equivalent(left.expression, right.expression)
+    right = form(integral(replace(c, {x: y}), replace(c.domain, {x: y})), (y,))
+    assert left is right
+    assert left.expression.expression.space.domain.coordinate_function is left.arguments[0]
+    assert partial(left, {0: x}) is integral(c, c.domain)
+    assert partial(left, {0: y}) is replace(integral(c, c.domain), {x: y})
 
 
 def test_form_output_domain_is_independent_of_bound_functions():
@@ -97,7 +95,7 @@ def test_partial_avoids_capture_when_geometry_rebuilds_a_free_coefficient():
     original = form(body, (x, slot))
 
     staged = partial(original, {0: y})
-    assert staged is partial(rebind(original, {slot: fresh}), {0: y})
+    assert staged is partial(form(replace(body, {slot: fresh}), (x, fresh)), {0: y})
 
     value = num(3)
     expected = integral(slot, D) * integral(value, D)
@@ -123,7 +121,8 @@ def test_partial_preserves_alpha_equivalence_when_coefficient_spaces_coincide(bi
     cy = function(space("alpha-physical", D, scalar_type="real"), "c")
     slot = cx if bind_on_x else cy
     inner = form(integral(cx, cx.domain) * integral(cy, D), (slot,))
-    renamed = rebind(inner, {slot: function(slot.space, "fresh")})
+    fresh = function(slot.space, "fresh")
+    renamed = form(replace(integral(cx, cx.domain) * integral(cy, D), {slot: fresh}), (fresh,))
     two = num(2)
     outer = form(apply(inner, (two,)) - apply(renamed, (two,)), (x,))
 
@@ -150,7 +149,7 @@ def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
     mesh = create_mesh(ReferenceValue(coordinates, coordinates.space), ambient)
     p = function(space("pressure", mesh, scalar_type="real"), "p")
     inner = form(num(0), (slot, p))
-    renamed = rebind(inner, {slot: function(slot.space, "fresh")})
+    renamed = form(num(0), (function(slot.space, "fresh"), p))
     values = (tensor((num(2),)), num(3))
 
     def outer(inner_form):
@@ -177,6 +176,6 @@ def test_parameter_metadata_is_relevant_to_cache_context():
     # The same c is encountered once with x bound and once with x free.
     body = integral(c, c.domain)
     left = form(body, (x,)) + form(body, (y,))
-    right_first = rebind(form(body, (x,)), {x: y})
+    right_first = form(replace(body, {x: y}), (y,))
     right = right_first + form(body, (x,))
     assert not alpha_equivalent(left, right)

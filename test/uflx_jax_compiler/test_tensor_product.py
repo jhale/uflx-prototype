@@ -44,8 +44,8 @@ def test_repeated_interval_factor_keeps_two_coordinates_and_four_basis_columns()
     weights = np.outer([0.75, 0.25], [0.25, 0.75]).ravel()
     assert trace(form(u, (u,)), domain)(point) == pytest.approx(weights)
     assert trace(u, domain, u)(point, np.arange(4)) == pytest.approx(weights @ np.arange(4))
-    mass = integral(u, domain)
-    assert trace(form(mass, (u,)), mass)(([[0.5, 0.5]], [1.0])) == pytest.approx([0.25] * 4)
+    mass = form(integral(u, domain), (u,))
+    assert trace(mass, mass.expression)(([[0.5, 0.5]], [1.0])) == pytest.approx([0.25] * 4)
 
 
 @pytest.mark.parametrize("x_first", [False, True])
@@ -64,7 +64,8 @@ def test_labelled_intervals_in_a_tensor_product_mass_form(x_first):
 
     gauss = basix.make_quadrature(interval, 2)
     mass = np.array([[2, 1], [1, 2]]) / 6
-    assemble = trace(form(a, (v, u)), g, a)
+    bilinear = form(a, (v, u))
+    assemble = trace(bilinear, bilinear.expression.expression, bilinear.expression)
     np.testing.assert_allclose(assemble(gauss, gauss), np.kron(mass, mass))
 
     # A vertex rule lumps only the y mass matrix, so a swapped axis is observable.
@@ -115,8 +116,8 @@ def test_product_mesh_uses_each_geometry_and_cell_density():
     )
     weights = np.outer([0.75, 0.25], [0.25, 0.75]).ravel()
     assert trace(form(u, (u,)), locations, coordinates)(point, vertices) == pytest.approx(weights)
-    area = integral(u, domain)
-    assert trace(form(area, (u,)), area, coordinates)(
+    area = form(integral(u, domain), (u,))
+    assert trace(area, area.expression, coordinates)(
         ([[0.5, 0.5]], [1.0]), vertices
     ) == pytest.approx(np.ones(4))
     derivative = gradient(u, domain)
@@ -137,7 +138,7 @@ def test_repeated_two_cell_mesh_visits_all_ordered_cell_pairs():
     u = function(tensor_product(v, v), "u")
     measure = integral(u, (mesh, mesh))
     test = form(measure, (u,))
-    values = trace(test, measure, x)(([[0.5, 0.5]], [1.0]), [0.0, 1.0, 1.0, 3.0])
+    values = trace(test, test.expression, x)(([[0.5, 0.5]], [1.0]), [0.0, 1.0, 1.0, 3.0])
     # Each P1 basis integrates to half the length of its own interval.
     expected = np.outer([0.5, 0.5, 1.0, 1.0], [0.5, 0.5, 1.0, 1.0])
     assert values.reshape(4, 4) == pytest.approx(expected)
@@ -279,15 +280,19 @@ def test_iterated_mass_uses_the_two_factor_tables(interval_first, monkeypatch):
     W = function_space(create_topology(interval), dg)[0]
     S = tensor_product(V, W)
     u, v = function(S, "u"), function(S, "v")
-    whole = integral(v @ u, S.domain)
-    expected = trace(form(whole, (v, u)), whole)(basix.make_quadrature(basix.CellType.prism, 2))
+    whole = form(integral(v @ u, S.domain), (v, u))
+    expected = trace(whole, whole.expression)(basix.make_quadrature(basix.CellType.prism, 2))
 
     first, second = reversed(S.domain) if interval_first else S.domain
     inner = integral(v @ u, first)
     outer = integral(inner, second)
     assert inner.domain == second and outer.domain is None
-    rules = {i: basix.make_quadrature(i.integration_domain.cell_type, 2) for i in (inner, outer)}
-    reqs = basis_table_requests(outer)
+    bilinear = form(outer, (v, u))
+    rules = {
+        i: basix.make_quadrature(i.integration_domain.cell_type, 2)
+        for i in (bilinear.expression.expression, bilinear.expression)
+    }
+    reqs = basis_table_requests(bilinear)
     assert {(r.element, r.point_source.integration_domain) for r in reqs} == {
         (rt, V.domain),
         (dg, W.domain),
@@ -295,11 +300,11 @@ def test_iterated_mass_uses_the_two_factor_tables(interval_first, monkeypatch):
     tables = {r: r.element.tabulate(0, rules[r.point_source][0]) for r in reqs}
     inputs = rules | tables
     monkeypatch.setattr(fields, "tabulate_rows", lambda *args: pytest.fail("expected fixed table"))
-    actual = trace(form(outer, (v, u)), *inputs)(*inputs.values())
+    actual = trace(bilinear, *inputs)(*inputs.values())
     np.testing.assert_allclose(actual, expected, atol=1e-12)
-    sampled = apply_quadrature(inner, *rules[inner])
+    sampled = apply_quadrature(inner, *rules[bilinear.expression.expression])
     assert sampled.domain == second
-    fixed = form(apply_quadrature(integral(sampled, second), *rules[outer]), (v, u))
+    fixed = form(apply_quadrature(integral(sampled, second), *rules[bilinear.expression]), (v, u))
     for expression in (fixed, lower(fixed)):
         requests = basis_table_requests(expression)
         assert {r.element for r in requests} == {rt, dg}

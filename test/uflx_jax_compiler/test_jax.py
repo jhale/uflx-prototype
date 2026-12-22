@@ -15,7 +15,7 @@ import pytest
 
 from uflx.arithmetic import conditional, conjugate, less_than, num, square_root
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import apply, conjugate_space, dual_space, form, function, rebind
+from uflx.forms import apply, conjugate_space, dual_space, form, function
 from uflx.forms import partial as partial_form
 from uflx.geometry import pull_back
 from uflx.passes import lower
@@ -117,7 +117,7 @@ def test_symbolic_coefficient_uses_caller_bindings():
     applied = apply(f, (two,))
     for expr in (
         applied,
-        apply(rebind(f, {u: v}), (two,)),
+        apply(form(v * w, (v,)), (two,)),
         partial_form(f, {0: two}),
         lower(applied),
     ):

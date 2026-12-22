@@ -71,13 +71,14 @@ def test_blocked_contraction_keeps_native_dofs_and_components_separate(order):
     i, j = index("i"), index("j")
     body = index_sum(gradient(v, K)[i, j] * gradient(u, K)[i, j], (i, j)) if order else v @ u
     points, _ = basix.make_quadrature(K.cell_type, 2)
-    samples, tables = evaluate_integrand(form(integral(body, K), (v, u)), points, index("q"))
+    bilinear = form(integral(body, K), (v, u))
+    samples, tables = evaluate_integrand(bilinear, points, index("q"))
     assert samples.value_shape == (p2.dim, 3, p2.dim, 3)
     assert set(tables) == {(p2, order)}
     reduced = simplify(samples)
     # Only the derivative axis, if present, still needs a sum.
     sums = [x.indices for x in walk(reduced) if isinstance(x, IndexSum)]
-    assert sums == ([(j,)] if order else [])
+    assert sums == ([bilinear.expression.expression.indices[1:]] if order else [])
     rows = p2.tabulate(order, points)
     D = rows[order:, ..., 0]
     expected = np.einsum("kqi,kqj,ab->qiajb", D, D, np.eye(3))
@@ -143,13 +144,14 @@ def test_symmetric_basis_contraction_counts_both_shear_entries(order):
     a, b = (gradient(v, K), gradient(u, K)) if order else (v, u)
     body = index_sum(a[axes] * b[axes], axes)
     points = np.array([[0.2, 0.3]])
-    samples, tables = evaluate_integrand(form(integral(body, K), (v, u)), points, index("q"))
+    bilinear = form(integral(body, K), (v, u))
+    samples, tables = evaluate_integrand(bilinear, points, index("q"))
     rows = p1.tabulate(order, points)
     D = rows[order:, ..., 0]
     expected = np.einsum("kqi,kqj,ab->qiajb", D, D, np.diag([1, 2, 1]))
     reduced = optimise(samples)
     sums = [x.indices for x in walk(reduced) if isinstance(x, IndexSum)]
-    assert sums == ([(axes[2],)] if order else [])
+    assert sums == ([bilinear.expression.expression.indices[2:]] if order else [])
     for expr in (samples, reduced):
         values = trace(expr, tables[p1, order])(rows)
         np.testing.assert_allclose(values, expected, atol=1e-13)

@@ -10,12 +10,12 @@ import pytest
 from uflx import types
 from uflx._src.binding.substitution import substitute
 from uflx._src.geometry import _metric
-from uflx._src.nodes import Function, Index
+from uflx._src.nodes import Index
 from uflx._src.passes.lowering import lower_spatial
 from uflx.arithmetic import add, multiply, num
 from uflx.binding import alpha_equivalent, replace, substitute_values
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import apply, form, function, partial, rebind
+from uflx.forms import apply, form, function, partial
 from uflx.geometry import domain_map, jacobian
 from uflx.nodes import EuclideanSpace, Zero
 from uflx.passes import lower
@@ -98,16 +98,15 @@ def test_independent_intermediate_construction_shares_nodes():
     assert add(first, second).first is first
 
 
-def test_capture_renaming_is_repeatable_and_then_fixed():
+def test_free_substitution_preserves_the_anonymous_slot():
     V = space("identity-scalar", None)
     u, v, w = (function(V, name) for name in ("u", "v", "w"))
     expression = form(u * v, (v,))
     renamed = substitute(expression, {u: v})
     assert substitute(expression, {u: v}) is renamed
     bound = renamed.arguments[0]
-    assert bound is Function(
-        V, ("uflx.rename", v, (expression.expression, expression.arguments), (v,))
-    )
+    assert bound is expression.arguments[0]
+    assert renamed.expression is v * bound
     changed = substitute(renamed, {v: w})
     assert changed.arguments[0] is bound
     # A fixed label still permits direct substitution of the named object itself.
@@ -159,8 +158,8 @@ def test_rebinding_and_supplying_a_slot_preserve_the_free_coefficient():
     u, v = (function(V, name) for name in "uv")
     w = function(V, ("coefficient", u))
     original = form(u * w, (u,))
-    rebound = rebind(original, {u: v})
-    assert rebound is form(v * w, (v,))
+    rebound = form(v * w, (v,))
+    assert rebound is original
     assert alpha_equivalent(original, rebound)
 
     a = num(2)

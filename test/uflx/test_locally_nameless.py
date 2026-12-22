@@ -61,10 +61,10 @@ def test_free_insertion_preserves_bound_occurrences():
     assert occurs(x, result)
 
 
-def test_nested_binders_rebase_their_levels_on_opening():
+def test_nested_binders_number_slots_from_the_inside():
     s = abstract(form(form(x * y + w, (y,)), (x,)))
-    assert s.arguments == (function(V, (Bound(0, 0),)),)
-    assert s.expression.arguments == (function(V, (Bound(1, 0),)),)
+    assert s.arguments == (function(V, (Bound(1, 0),)),)
+    assert s.expression.arguments == (function(V, (Bound(0, 0),)),)
     inner = instantiate(s, (y,))
     assert inner is abstract(form(y * x + w, (x,)))
     assert instantiate(inner, (x,)) is y * x + w
@@ -171,7 +171,7 @@ def test_slot_positions_are_independent_of_free_names():
     changed = substitute(abstract(f), {w: x})
     assert instantiate(changed, (y,)) is y * x
     # The regular form API accepts the canonical form directly.
-    assert changed.arguments != f.arguments
+    assert changed.arguments == f.arguments
     assert partial(changed, {0: y}) is y * x
 
 
@@ -215,7 +215,7 @@ def test_same_slot_number_in_nested_index_sums_keeps_both_extents():
     assert alpha_equivalent(nested, closed)
 
 
-def test_inserted_binders_get_levels_relative_to_the_insertion_site():
+def test_inserted_binders_preserve_inner_addresses():
     summed = index_sum(a[i], (i,))
     closed = abstract(form(x * w, (x,)))
     inserted = substitute(closed, {w: abstract(summed)})
@@ -223,9 +223,10 @@ def test_inserted_binders_get_levels_relative_to_the_insertion_site():
     assert instantiate(inserted, (w,)) is abstract(w * summed)
 
 
-def test_ordinary_forms_share_canonical_storage_but_keep_source_declarations():
+def test_ordinary_forms_share_canonical_storage():
     f, g = form(x * w, (x,)), form(y * w, (y,))
-    assert f.arguments == (x,) and g.arguments == (y,)
+    assert f is g is f.canonical
+    assert f.bound() == (f.expression.first,)
     assert f.canonical is g.canonical is f.canonical.canonical
     assert partial(f, {0: z}) is partial(g, {0: z}) is z * w
     assert w.canonical is w
@@ -259,11 +260,11 @@ def test_partial_keeps_inserted_tensor_construction():
     assert partial(form(x * x, (x,)), {0: supplied}) is supplied * supplied
 
 
-def test_canonical_cache_releases_both_graphs():
+def test_canonical_cache_releases_form_and_coefficient():
     def references():
         coefficient = function(V, "canonical-lifetime")
         f = form(x * coefficient, (x,))
-        return weakref.ref(f), weakref.ref(f.canonical), weakref.ref(coefficient)
+        return weakref.ref(f), weakref.ref(coefficient)
 
     refs = references()
     gc.collect()
@@ -287,24 +288,21 @@ def test_forwarding_reuses_closed_inner_forms(monkeypatch):
     assert partial(closed, {0: y}) is y * w
 
 
-def test_live_named_form_does_not_pin_a_second_graph(monkeypatch):
-    f = form(x * function(V, "temporary-view"), (x,))
-    graph = f.canonical
-    ref, digest = weakref.ref(graph), graph.digest
-    assert f.canonical is graph
-    del graph
+def test_form_does_not_retain_source_names_or_reclose(monkeypatch):
+    x = function(V, "temporary-view")
+    ref = weakref.ref(x)
+    f = form(x * w, (x,))
+    del x
     gc.collect()
     assert ref() is None
 
-    with monkeypatch.context() as patch:
+    def unexpected_close(*args):
+        pytest.fail("re-closed a canonical form")
 
-        def unexpected_close(*args):
-            pytest.fail("forgot the fingerprint after the canonical graph was released")
-
-        patch.setattr(locally_nameless, "_close", unexpected_close)
-        assert f.canonical_digest == digest
-
-    assert f.canonical.digest == digest
+    monkeypatch.setattr(locally_nameless, "_close", unexpected_close)
+    assert f.canonical is f
+    assert f.canonical_digest == f.digest
+    assert partial(f, {0: z}) is z * w
 
 
 def test_siblings_differing_only_in_bound_names_share_the_result():

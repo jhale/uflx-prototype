@@ -5,13 +5,19 @@
 # SPDX-License-Identifier:    MIT
 """Functions, function spaces, form arguments and application.
 
-Use names to write an expression. Supply values by position, starting at
-zero. A free coefficient can have the same name as a bound argument.
+Bind functions in an existing expression or supply a space for each parameter
+of a callable. Both styles produce the same form. Only free coefficients keep
+their names. Supply arguments by position, starting at zero.
 
 >>> from uflx.forms import form, function, partial
 >>> from uflx.geometry import euclidean_space
 >>> x, y, w = (function(euclidean_space(), name) for name in "xyw")
 >>> f = form(x * y, (x, y))
+>>> V = euclidean_space()
+>>> f is form((V, V), lambda u, v: u * v)
+True
+>>> form(V, lambda u: u * w) is form(x * w, (x,))
+True
 >>> g = partial(f, {0: y})
 >>> g.free_functions == (y,)
 True
@@ -26,7 +32,6 @@ Each call addresses the current outer arguments. A tuple is one argument.
 True
 """
 
-from ._src.binding.substitution import rebind
 from ._src.forms import apply, form, function, partial
 from ._src.spaces import conjugate_space, dual_space, symmetric, tensor_product
 
@@ -37,7 +42,6 @@ __all__ = [
     "form",
     "function",
     "partial",
-    "rebind",
     "symmetric",
     "tensor_product",
 ]

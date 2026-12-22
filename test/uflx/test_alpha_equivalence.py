@@ -13,7 +13,8 @@ import pytest
 from uflx._src.binding import alpha_equivalence, locally_nameless
 from uflx.arithmetic import num
 from uflx.binding import alpha_equivalent
-from uflx.forms import form, function, rebind
+from uflx.forms import form, function
+from uflx.nodes import Form
 from uflx.tensors import index
 
 from .spaces import space
@@ -24,7 +25,7 @@ def test_rebinding_preserves_a_free_functions_label():
     u, v = function(V, "u"), function(V, "v")
     c = function(V, ("library.coefficient", u))
     left = form(c, (u,))
-    right = rebind(left, {u: v})
+    right = form(c, (v,))
     assert right.expression is c
     assert alpha_equivalent(left, right)
     other = function(V, ("library.coefficient", v))
@@ -57,7 +58,7 @@ def test_free_labels_preserve_exact_construction_identity(kind, first, second):
 def test_nodes_embedded_in_labels_remain_opaque():
     V = space("alpha-opaque-label", None, scalar_type="real")
     u, v = function(V, "u"), function(V, "v")
-    f, g = form(u, (u,)), form(v, (v,))
+    f, g = Form(u, (u,)), Form(v, (v,))
     assert alpha_equivalent(f, g)
     assert not alpha_equivalent(function(V, ("label", f)), function(V, ("label", g)))
 
@@ -111,7 +112,5 @@ def test_irrelevant_scopes_do_not_expand_shared_dag():
             return visit.call_count
 
     small, large = visits(6), visits(12)
-    # Count work rather than wall-clock time. Whole-scope memoisation grows
-    # approximately 64-fold here; projected contexts should grow linearly.
-    assert small > 0
-    assert large <= 3 * small
+    # Identical interned forms need no additional traversal during comparison.
+    assert small == large == 0

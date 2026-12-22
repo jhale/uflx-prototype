@@ -123,8 +123,8 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   differentiating with respect to them.
 - An implementation of more advanced functional analysis concepts such as
   duality, multi-linear maps (operators), and conjugates.
-- Lambda-calculus inspired features for bound objects, including full (`apply`)
-  and partial (`partial`) application, and rebinding (`rebind`).
+- Build forms from expressions or callables. Supply arguments by position
+  with `apply` or `partial`. Use `uflx.tensors.rebind` to rename bound indices.
 - `uflx.algorithms` provides four graph operations. Use `walk` and `analyse`
   for inspection, and `bottom_up` and `rewrite` for transformations.
   `uflx.binding` handles free names, substitution and alpha equivalence.
