@@ -13,18 +13,16 @@ ordinary index validation can still associate a use with its declared axis.
 
 from __future__ import annotations
 
-from collections.abc import Generator, Mapping
+from collections.abc import Generator
 from dataclasses import Field
 from typing import TypeAlias, TypeVar, cast, final
 
 from .. import nodes
 from ..algorithms.reconstruction import map_construction, rebuild_fields
-from ..algorithms.rewriting import promote
 from ..algorithms.scheduler import resolve
 from ..algorithms.traversal import walk_graph
 from ..nodes.base import Base, construction_field
 from ..nodes.structure import construction_nodes, dependencies_without_labels
-from ..nodes.validation import admissible
 from ..types import Construction
 from .occurrence import bound_in, occurs
 
@@ -174,59 +172,3 @@ def loose_slots(roots: tuple[Base, ...]) -> frozenset[Name]:
 def next_level(roots: tuple[Base, ...]) -> int:
     """Start new slots above every reference to an enclosing binder."""
     return max((cast("Bound", n.label[0]).level for n in loose_slots(roots)), default=-1) + 1
-
-
-def _value(name: Name, value: Base, *, pointwise_parameters: bool = False) -> Base:
-    """Check a supplied value against its original variable's static type."""
-    if isinstance(value, Name) and is_bound(value):
-        raise ValueError("cannot supply a loose slot")
-    if isinstance(name, nodes.Index):
-        if not isinstance(value, nodes.Index):
-            raise TypeError("expected an index")
-        return value
-    if not isinstance(value, nodes.AbstractExpression):
-        raise TypeError("expected a function value")
-    admissible(name.space, value, pointwise_parameters=pointwise_parameters)
-    return promote(name, value)
-
-
-def substitute(term: Base, mapping: Mapping[Name, Base]) -> Base:
-    """Replace free names simultaneously. Only original occurrences match."""
-    if any(is_bound(key) for key in mapping):
-        raise ValueError("use instantiate to supply a bound slot")
-    values: dict[Base, Base] = {k.canonical: _value(k, v) for k, v in mapping.items()}
-    from .substitution import substitute as replace_names
-
-    result = replace_names(term.canonical, values, fields=nonlabels)
-    assert isinstance(result, Base)
-    return result.canonical
-
-
-def instantiate(
-    scope: nodes.Form | nodes.IndexSum | nodes.ComponentTensor | nodes.DirectionalDerivative,
-    values: tuple[Base, ...],
-) -> nodes.AbstractExpression:
-    """Open one binder with one value per variable, in flat declaration order."""
-    names = scope.bound()
-    if len(values) != len(names):
-        raise ValueError("expected one value per bound slot")
-    pointwise = isinstance(scope, nodes.DirectionalDerivative)
-    checked = tuple(
-        _value(name, value, pointwise_parameters=pointwise)
-        for name, value in zip(names, values, strict=True)
-    )
-    from .substitution import fill_slots
-
-    closed = closed_form(scope, checked)
-    slots: dict[Base, Base] = dict(zip(closed.bound(), checked, strict=True))
-    result = fill_slots(closed.expression, slots)
-    assert isinstance(result, nodes.AbstractExpression)
-    return result.canonical
-
-
-def closed_form(form: _T, values: tuple[Base, ...]) -> _T:
-    """Keep the form's declarations distinct from open references in its inputs."""
-    start = next_level(values)
-    if start > 0:
-        return cast("_T", _close(form, max(start, next_level((form,)))))
-    return form.canonical

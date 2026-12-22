@@ -3,14 +3,15 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Use experimental scopes on both sides of Poisson lowering."""
+"""Check scope instantiation on both sides of Poisson lowering."""
 
 import basix
 import pytest
 
 from uflx import scoped
-from uflx._src.binding.locally_nameless import abstract, instantiate
-from uflx.binding import alpha_equivalent
+from uflx._src.binding.locally_nameless import abstract
+from uflx._src.binding.scope import instantiate
+from uflx.binding import alpha_equivalent, replace
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, partial
 from uflx.passes import lower
@@ -30,13 +31,15 @@ def poisson():
 
 @pytest.mark.parametrize("lower_first", [False, True])
 def test_stiffness_form(lower_first):
-    _, u, v, body = poisson()
+    mesh, u, v, body = poisson()
     f = form(lower(body) if lower_first else body, (v, u))
     p, q = function(v.space, "p"), function(u.space, "q")
     s = abstract(f)
     assert alpha_equivalent(s, f)
     result = instantiate(s, (p, q))
-    expected = partial(f, {0: p, 1: q})
+    direct = integral(gradient(q, mesh) @ gradient(p, mesh), mesh)
+    expected = lower(direct) if lower_first else direct
+    assert partial(f, {0: p, 1: q}) is result
     assert alpha_equivalent(result, expected)
     assert alpha_equivalent(lower(result), lower(expected))
 
@@ -50,7 +53,8 @@ def test_binding_coordinates_also_closes_the_dependent_spaces():
     assert alpha_equivalent(closed, f)
     assert instantiate(closed, (x,)) is abstract(body)
     moved = instantiate(closed, (y,))
-    expected = partial(f, {0: y})
+    expected = replace(body, {x: y})
+    assert partial(f, {0: y}) is moved
     assert alpha_equivalent(moved, expected)
     assert expected.canonical is moved
     assert alpha_equivalent(lower(moved), lower(expected))

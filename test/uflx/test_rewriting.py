@@ -241,7 +241,8 @@ def test_derivative_of_wide_tensor_replays_once(monkeypatch):
 
     def counted(node, *args):
         nonlocal starts
-        if node is variation.expression:
+        # Opening a scope can give the differentiated variable a fresh name.
+        if isinstance(node, Tensor) and node.entries[1:] == entries[1:]:
             starts += 1
         return original(node, *args)
 

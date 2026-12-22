@@ -15,7 +15,7 @@ from .. import nodes
 from ..algorithms.rewriting import rewrite, zero_like
 from ..algorithms.scheduler import resolve_requests
 from ..binding.alpha_equivalence import alpha_equivalent
-from ..binding.substitution import substitute_values
+from ..binding.scope import instantiate
 from ..tensors import component, index_sum, indexed, inverse, transpose
 from .contractions import contract_constants, contract_identity, contract_symmetric, extract_scale
 
@@ -57,10 +57,10 @@ def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             return indexed(entries[k], tuple(rest))
         case nodes.Tensor():
             return _reconstruct(node)
-        case nodes.Indexed(nodes.ComponentTensor(body, axes) as tensor, selectors) if (
-            axes == tensor.indices
+        case nodes.Indexed(nodes.ComponentTensor() as tensor, selectors) if (
+            tensor.axes == tensor.indices
         ):
-            return substitute_values(body, dict(zip(tensor.indices, selectors, strict=True)))
+            return instantiate(tensor, selectors)
         case nodes.ComponentTensor(nodes.Indexed(a, selectors), axes) as tensor if (
             selectors == axes == tensor.indices and set(axes).isdisjoint(dict(a.free_indices))
         ):

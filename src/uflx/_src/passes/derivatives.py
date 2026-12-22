@@ -13,8 +13,9 @@ from .. import nodes
 from ..algorithms.rewriting import complete_rewrite, promote, rewrite, zero_like
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import everywhere, tensor_requests
-from ..binding.occurrence import occurs, occurs_in_values
-from ..binding.substitution import fill_slots, freshen, substitute_values
+from ..binding.occurrence import occurs_in_values
+from ..binding.scope import evaluate_metadata, open_scope
+from ..binding.substitution import freshen, substitute_values
 from ..derivative_geometry import prepare_derivative_body
 from ..nodes.arguments import argument_pairs
 from ..nodes.static import free_indices
@@ -46,13 +47,19 @@ def expand_directional_derivative(
     derivative: nodes.DirectionalDerivative,
 ) -> nodes.AbstractExpression:
     """Evaluate undifferentiated operands at the point and insert directions unchanged."""
+    derivative = open_scope(derivative)
     x = derivative.variable
     field_parameters = frozenset(v for v, _ in derivative.field_arguments)
     f = prepare_derivative_body(derivative.expression, x, field_parameters=field_parameters)
     points = {v: promote(v, p) for v, p in argument_pairs(x, derivative.point)}
     directions = {v: promote(v, h) for v, h in argument_pairs(x, derivative.direction)}
     supplied = (*points.values(), *directions.values())
-    avoid = (*points, *supplied)
+
+    # A rule may be replayed after requesting a child. Reuse its opening
+    # so the child's identity stays the same on every replay.
+    @cache
+    def prepare_binder(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        return freshen(e, supplied)
 
     @cache
     def at(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -70,15 +77,12 @@ def expand_directional_derivative(
         if e in directions:  # D11.
             out = directions[e]
         else:
-            out = derivative_of_node(freshen(e, avoid), d, depends_on_variable, at)
+            operand = prepare_binder(e) if e.scope != () else e
+            out = derivative_of_node(operand, d, depends_on_variable, at)
         # A subexpression inside an independent integral keeps its own spatial domain.
         lifted = any(occurs_in_values(v, e) for v in field_parameters)
         domain = derivative.domain if lifted else e.domain
         return complete_rewrite(e, out, domain, free_indices(e, *supplied))
 
     result = resolve_requests(differentiate, batch=tensor_requests)(f)
-    if any(occurs(v, result) for v in points):
-        # Evaluate mesh-dependent spaces of retained arguments and fixed coefficients.
-        result = fill_slots(result, points)
-        assert isinstance(result, nodes.AbstractExpression)
-    return result
+    return evaluate_metadata(result, points)

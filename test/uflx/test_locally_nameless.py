@@ -12,12 +12,8 @@ import weakref
 import pytest
 
 from uflx._src.binding import locally_nameless
-from uflx._src.binding.locally_nameless import (
-    Bound,
-    abstract,
-    instantiate,
-    substitute,
-)
+from uflx._src.binding.locally_nameless import Bound, abstract
+from uflx._src.binding.scope import instantiate, open_scope
 from uflx.algorithms import bottom_up, walk
 from uflx.arithmetic import conjugate, num
 from uflx.binding import alpha_equivalent, occurs, replace, substitute_values
@@ -53,11 +49,11 @@ def test_interning_forgets_only_bound_names():
 def test_free_insertion_preserves_bound_occurrences():
     f = form(x * w, (x,))
     s = abstract(f)
-    result = substitute(s, {w: x, x: z})
+    result = substitute_values(s, {w: x, x: z})
     assert result.expression.first is s.expression.first
     assert result.expression.second is x
     assert instantiate(result, (y,)) is y * x
-    assert alpha_equivalent(result, substitute_values(f, {w: x}))
+    assert alpha_equivalent(result, replace(f, {w: x}))
     assert occurs(x, result)
 
 
@@ -79,17 +75,17 @@ def test_supplied_expressions_remain_open_to_later_substitutions():
     opened = instantiate(abstract(f), (y, x))
     assert opened is partial(f, {0: y, 1: x})
     term = instantiate(abstract(f), (y * w, z))
-    assert substitute(term, {y: z, z: x}) is (z * w) / x
+    assert substitute_values(term, {y: z, z: x}) is (z * w) / x
 
 
 def test_index_capture_with_different_extents():
     summed = index_sum(a[i] * w, (i,))
     s = abstract(summed)
     assert s is abstract(index_sum(a[j] * w, (j,)))
-    result = substitute(s, {w: b[i]})
+    result = substitute_values(s, {w: b[i]})
     assert result.expression.first is s.expression.first
     assert result.free_indices == ((i, 3),)
-    assert alpha_equivalent(result, substitute_values(summed, {w: b[i]}))
+    assert result is index_sum(a[j] * b[i], (j,))
     assert instantiate(result, (j,)) is a[j] * b[i]
 
 
@@ -97,7 +93,7 @@ def test_derivative_only_binds_its_expression():
     d = directional_derivative(x * w, x, x, z)
     s = abstract(d)
     assert (s.point, s.direction) == (x, z)
-    out = substitute(s, {x: y, z: w, w: x})
+    out = substitute_values(s, {x: y, z: w, w: x})
     assert out.point is y and out.direction is w
     assert alpha_equivalent(out, directional_derivative(z * x, z, y, w))
 
@@ -160,7 +156,7 @@ def test_slot_validation():
         instantiate(s, ())
     with pytest.raises(ValueError, match="shape"):
         instantiate(s, (a,))
-    with pytest.raises(TypeError, match="index"):
+    with pytest.raises(TypeError, match="integer array"):
         instantiate(abstract(index_sum(a[i], (i,))), (x,))
     with pytest.raises(ValueError, match="slot"):
         abstract(s.expression)
@@ -168,7 +164,7 @@ def test_slot_validation():
 
 def test_slot_positions_are_independent_of_free_names():
     f = form(x * w, (x,))
-    changed = substitute(abstract(f), {w: x})
+    changed = substitute_values(abstract(f), {w: x})
     assert instantiate(changed, (y,)) is y * x
     # The regular form API accepts the canonical form directly.
     assert changed.arguments == f.arguments
@@ -177,7 +173,7 @@ def test_slot_positions_are_independent_of_free_names():
 
 def test_merging_free_names_is_canonical():
     f = form(x * w + z, (x,))
-    changed = substitute(abstract(f), {w: z})
+    changed = substitute_values(abstract(f), {w: z})
     direct = abstract(form(x * z + z, (x,)))
     assert changed is direct
     assert instantiate(changed, (y,)) is y * z + z
@@ -218,7 +214,7 @@ def test_same_slot_number_in_nested_index_sums_keeps_both_extents():
 def test_inserted_binders_preserve_inner_addresses():
     summed = index_sum(a[i], (i,))
     closed = abstract(form(x * w, (x,)))
-    inserted = substitute(closed, {w: abstract(summed)})
+    inserted = substitute_values(closed, {w: abstract(summed)})
     assert inserted is abstract(form(x * summed, (x,)))
     assert instantiate(inserted, (w,)) is abstract(w * summed)
 
@@ -388,7 +384,7 @@ def test_application_needs_no_named_substitution(monkeypatch):
 def test_free_substitution_preserves_detached_slots_inside_an_expression():
     f = form(x * w, (x,))
     detached = f.arguments[0]
-    for operation in (substitute, substitute_values, replace):
+    for operation in (substitute_values, replace):
         result = operation(f, {w: detached + y})
         assert occurs(detached, result)
         assert partial(result, {0: z}) is z * (detached + y)
@@ -397,7 +393,7 @@ def test_free_substitution_preserves_detached_slots_inside_an_expression():
 def test_inserting_a_binder_restores_the_same_form_as_direct_construction():
     summed = index_sum(a[i], (i,))
     f = form(x * w, (x,))
-    for operation in (substitute, substitute_values, replace):
+    for operation in (substitute_values, replace):
         assert operation(f, {w: summed}) is form(x * summed, (x,))
 
 
@@ -434,3 +430,83 @@ def test_a_detached_key_only_matches_outside_its_binder():
     for operation in (replace, substitute_values):
         assert operation(exposed, {slot: y}) is directional_derivative(x * w, x, y, y)
         assert operation(derivative, {slot * w: z}) is derivative
+
+
+@pytest.mark.parametrize(
+    "binder",
+    [
+        form(form(x * y, (y,)), (x,)),
+        directional_derivative(x * w, x, x, y),
+        component_tensor(a[i], (i,)),
+        index_sum(a[i], (i,)),
+    ],
+)
+def test_openings_are_independent_and_reclosing_restores_identity(binder):
+    first, second = open_scope(binder), open_scope(binder)
+    assert first.bound() != second.bound()
+    assert occurs(first.bound()[0], first.expression)
+    assert not occurs(first.bound()[0], second.expression)
+    assert first.canonical is second.canonical is binder
+
+
+def test_open_derivative_leaves_external_arguments_alone():
+    variation = directional_derivative(x * y, (x, y), (x, y), (y, x))
+    opened = open_scope(variation)
+    assert opened.expression is opened.variable[0] * opened.variable[1]
+    assert opened.point == (x, y)
+    assert opened.direction == (y, x)
+
+
+def test_partial_does_not_capture_a_detached_remaining_slot():
+    f = form(x * y, (x, y))
+    detached = f.arguments[1]
+    staged = partial(f, {0: detached})
+    assert occurs(detached, staged)
+    assert partial(staged, {0: z}) is detached * z
+    with pytest.raises(TypeError, match="function value"):
+        partial(f, {0: None})
+
+
+def test_tensor_selection_avoids_a_colliding_inner_index():
+    loose = index_sum(a[i], (i,)).indices[0]
+    rows = component_tensor(index_sum(a[i] * b[j], (j,)), (i,))
+    assert instantiate(rows, (loose,)) is index_sum(a[loose] * b[j], (j,))
+    assert instantiate(rows, (1,)) is index_sum(a[1] * b[j], (j,))
+    with pytest.raises(IndexError):
+        instantiate(rows, (2,))
+
+
+def test_full_application_and_tensor_selection_do_not_open_unrelated_scopes(monkeypatch):
+    from uflx._src.binding import scope, substitution
+    from uflx.optimisation import reduce_tensors
+
+    def unexpected(*args):
+        pytest.fail("supplying closed values should fill the stored body directly")
+
+    monkeypatch.setattr(scope, "open_scope", unexpected)
+    monkeypatch.setattr(substitution, "open_scope", unexpected)
+    assert partial(form(x * w, (x,)), {0: y}) is y * w
+    assert reduce_tensors(component_tensor(a[i] * w, (i,))[0]) is num(2) * w
+
+
+def test_derivative_replay_reuses_a_fresh_inner_binder(monkeypatch):
+    from uflx._src.binding import substitution
+    from uflx.passes import apply_derivatives
+
+    # Opening the derivative can put the inner index at the same address
+    # as a detached index in the direction. Their extents differ.
+    loose = index_sum(b[j], (j,)).indices[0]
+    variation = directional_derivative(index_sum(a[i] * x, (i,)), x, z, b[loose])
+    openings = []
+
+    def counted(node):
+        assert node not in openings, "a replay must see the same fresh variables"
+        openings.append(node)
+        return open_scope(node)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(substitution, "open_scope", counted)
+        result = apply_derivatives(variation)
+    assert len(openings) == 1
+    assert result.free_indices == ((loose, 3),)
+    assert apply_derivatives(variation) is result

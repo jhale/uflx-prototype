@@ -10,13 +10,8 @@ from collections.abc import Callable, Mapping
 from typing import TypeAlias, cast, overload
 
 from . import nodes, types
-from .algorithms.rewriting import complete_family, promote
-from .binding.locally_nameless import closed_form
-from .binding.substitution import fill_slots
-from .nodes.arguments import argument_pairs
-from .nodes.forms import entry_function, entry_space
-from .nodes.structure import construction_nodes
-from .nodes.validation import admissible, merge_indices, product_scalar_type
+from .binding.scope import instantiate
+from .nodes.validation import product_scalar_type
 from .types import Construction
 
 _Space: TypeAlias = nodes.AbstractFunctionSpace | tuple["_Space", ...]
@@ -112,34 +107,12 @@ def partial(
         raise TypeError("partial requires an explicit Form")
     if len(mapping) == 0:
         return form
-    for position in mapping:
+    for position, supplied in mapping.items():
         if type(position) is not int:
             raise TypeError("expected an integer argument position")
         if not 0 <= position < len(form.arguments):
             raise IndexError("outer argument position out of range")
+        if supplied is None:
+            raise TypeError("expected a function value")
 
-    scope = closed_form(form, tuple(construction_nodes(tuple(mapping.values()))))
-    remaining = []
-    values: dict[nodes.Base, nodes.Base] = {}
-    indices = form.free_indices
-    for position, entry in enumerate(scope.arguments):
-        if position not in mapping:
-            remaining.append(entry)
-            continue
-
-        value = mapping[position]
-        admissible(entry_space(entry), value)
-        for member, supplied in argument_pairs(entry, value):
-            slot = entry_function(member)
-            supplied = promote(slot, supplied)
-            indices = merge_indices(indices, supplied.free_indices)
-            values[slot] = (
-                nodes.Conjugate(supplied) if isinstance(member, nodes.Conjugate) else supplied
-            )
-
-    body = fill_slots(scope.expression, values)
-    assert isinstance(body, nodes.AbstractExpression)
-    body = complete_family(indices, body)
-    if len(remaining) != 0:
-        return nodes.Form(body, tuple(remaining)).canonical
-    return body.canonical if isinstance(body, nodes.Form) else body
+    return instantiate(form, tuple(mapping.get(i) for i in range(len(form.arguments))))

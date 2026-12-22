@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from abc import ABC
-from typing import TYPE_CHECKING, TypeVar, cast, final
+from typing import TYPE_CHECKING, TypeVar, final
 
 from typing_extensions import override
 
@@ -45,11 +45,9 @@ class DirectionalDerivative(BindingExpression["Function"]):
 
     def _at_point(self, metadata: _Metadata) -> _Metadata:
         """Expose the mesh and spaces at the evaluation point of a shape derivative."""
-        from ..binding.occurrence import occurs
-        from ..binding.substitution import fill_slots
+        from ..binding.scope import evaluate_metadata
 
-        points = {x: p for x, p in argument_pairs(self.variable, self.point) if occurs(x, metadata)}
-        return cast("_Metadata", fill_slots(metadata, points)) if len(points) != 0 else metadata
+        return evaluate_metadata(metadata, dict(argument_pairs(self.variable, self.point)))
 
     @override
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:

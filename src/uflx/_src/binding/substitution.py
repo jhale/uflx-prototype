@@ -16,12 +16,13 @@ from dataclasses import Field
 from typing import TypeAlias, TypeVar, cast, overload
 
 from .. import nodes, types
-from ..algorithms.reconstruction import map_construction, map_fields, rebuild_fields
+from ..algorithms.reconstruction import map_construction, rebuild_fields
 from ..algorithms.scheduler import resolve
 from ..nodes.base import construction_field
 from ..nodes.structure import construction_nodes
 from ..types import Construction
-from .locally_nameless import Bound, Name, is_bound, loose_slots, next_level, nonlabels
+from .locally_nameless import Name, is_bound, loose_slots, nonlabels
+from .scope import open_scope
 
 _T = TypeVar("_T", bound=nodes.Base)
 _K = TypeVar("_K", bound=nodes.Base)
@@ -41,7 +42,7 @@ def _operands(node: nodes.Base) -> tuple[Field[Construction], ...]:
 
 
 def freshen(node: _T, avoid: Sequence[Construction]) -> _T:
-    """Move a declaration above any loose slots in incoming expressions."""
+    """Open a binder only when its declarations could capture an incoming slot."""
     if node.scope == ():
         return node
     return _protect(node, loose_slots(tuple(construction_nodes(tuple(avoid)))))
@@ -54,21 +55,7 @@ def _protect(node: _T, avoid: frozenset[Name]) -> _T:
     if not all(map(is_bound, names)):
         node = node.canonical
         names = node.bound()
-    if avoid.isdisjoint(names):
-        return node
-
-    # Only move this binder. A closed subexpression must still match its
-    # original key. The point and direction of a derivative stay outside.
-    new_level = next_level((node, *avoid))
-    slots: dict[nodes.Base, nodes.Base] = {}
-    for i, name in enumerate(names):
-        label = (Bound(new_level, i),)
-        slots[name] = (
-            nodes.Index(label)
-            if isinstance(name, nodes.Index)
-            else nodes.Function(name.space, label)
-        )
-    return cast("_T", map_fields(node, lambda child: fill_slots(child, slots), node.scope))
+    return node if avoid.isdisjoint(names) else open_scope(node)
 
 
 def _zero_free_indices(mapped: Construction) -> tuple[tuple[nodes.Index, types.Extent], ...]:
@@ -113,9 +100,10 @@ def _rewrite(
     return resolve(root, visit, done)
 
 
-def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base]) -> nodes.Base:
-    """Open slots whose addresses have already been separated from the inputs."""
-    result = _rewrite(body, values, nonlabels, frozenset())
+def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes.Base:
+    """Fill known slots. Only incoming values can collide with inner declarations."""
+    incoming = tuple(construction_nodes(tuple(values.values())))
+    result = _rewrite(body, values, nonlabels, loose_slots(incoming))
     assert isinstance(result, nodes.Base)
     return result
 
