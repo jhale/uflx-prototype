@@ -54,6 +54,47 @@ Core language
 Rewriting and lowering
 ----------------------
 
+Traversing an expression
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use ``walk`` to inspect nodes in preorder and ``analyse`` to compute a result
+for every node from the results of its operands. Both follow value operands
+in declaration order. A shared node is visited once, even when it appears
+in several operand positions.
+
+>>> from uflx.algorithms import analyse, bottom_up, rewrite, walk
+>>> from uflx.arithmetic import num
+>>> from uflx.tensors import tensor
+>>> a, b, c = map(num, (1, 2, 3))
+>>> row = tensor((a, a))
+>>> list(walk(row)) == [row, a]
+True
+>>> def count_leaves(node, children):
+...     return sum(children) if children else 1
+>>> counts = analyse(row, count_leaves)
+>>> counts[a], counts[row]
+(1, 2)
+
+The two transformations visit operands before their parent. Choose
+``bottom_up`` when each replacement should stand as supplied. Choose
+``rewrite`` when a replacement can expose further work for the same rule.
+
+>>> def step(node):
+...     return {a: b, b: c}.get(node, node)
+>>> bottom_up(row, step) == tensor((b, b))
+True
+>>> rewrite(row, step) == tensor((c, c))
+True
+
+``rewrite`` checks replacement compatibility and restores missing free
+indices. Return the input node when the rule has finished. Cyclic requests
+raise ``ValueError``. The rule must also avoid generating an unbounded
+sequence of distinct expressions.
+
+All four operations follow the expression's value fields. For example, a
+form's body is visited and its argument declarations are skipped. Use
+``substitute_values`` for substitution that respects bound names.
+
 ``uflx.algorithms``
 ~~~~~~~~~~~~~~~~~~~
 

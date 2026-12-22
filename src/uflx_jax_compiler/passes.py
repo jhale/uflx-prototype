@@ -8,8 +8,7 @@
 import numpy as np
 
 from uflx import nodes
-from uflx._src.algorithms.traversal import resolve
-from uflx.algorithms import bottom_up, expression_operands, map_values
+from uflx.algorithms import analyse, expression_operands, map_values, resolve
 from uflx.calculus import integral
 from uflx.passes import lower as lower
 from uflx_extensions.quadrature import keeps_quadrature_point
@@ -34,9 +33,7 @@ def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
     chart = cell_map.parameterisation
 
     # False means fixed, True means coordinate-dependent, None needs other data.
-    dependencies = {}
-
-    def classify(node):
+    def classify(node, children):
         depends = None
         if node is chart:
             depends = True
@@ -47,7 +44,6 @@ def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
         elif isinstance(node, nodes.Coordinate) and node.domain == cell:
             depends = False
         elif keeps_quadrature_point(node) and not isinstance(node, nodes.PullBack):
-            children = [dependencies[child] for child in expression_operands(node)]
             if None not in children and node.domain in (None, cell):
                 depends = any(children)
         if isinstance(node, nodes.Indexed) and any(
@@ -59,10 +55,9 @@ def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
             for n in (*node.value_shape, *(n for _, n in node.free_indices))
         ):
             depends = None
-        dependencies[node] = depends
-        return node
+        return depends
 
-    bottom_up(integrand, classify)
+    dependencies = analyse(integrand, classify)
     geometry = {}
     rewritten = {}
 

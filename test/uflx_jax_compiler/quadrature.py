@@ -7,7 +7,7 @@
 
 import basix
 
-from uflx.algorithms import bottom_up, expression_operands, memoized, substitute_values
+from uflx.algorithms import bottom_up, substitute_values, walk
 from uflx.geometry import pull_back
 from uflx.nodes import AbstractExpression, CellMap, Function, Integral, PullBack
 from uflx.passes import lower
@@ -53,8 +53,7 @@ def integrate_at(expression, bindings, *arguments, degree):
     expression = lower_with_bindings(expression, bindings)
     inputs = dict(bindings)
 
-    @memoized
-    def visit(walk, node):
+    for node in walk(expression):
         if isinstance(node, Integral):
             domain = node.integration_domain
             if isinstance(domain, BasixCell):
@@ -62,8 +61,4 @@ def integrate_at(expression, bindings, *arguments, degree):
             else:
                 rule = domain.quadrature(degree)
             inputs[node, domain] = rule
-        for child in expression_operands(node):
-            walk(child)
-
-    visit(expression)
     return trace(expression, *inputs)(*inputs.values(), *arguments)

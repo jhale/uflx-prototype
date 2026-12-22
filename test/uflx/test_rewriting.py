@@ -10,7 +10,6 @@ from unittest.mock import patch
 import pytest
 
 from uflx._src.algorithms import substitution
-from uflx._src.algorithms.rewriting import rewrite
 from uflx._src.algorithms.traversal import (
     map_construction,
     rebuild,
@@ -19,7 +18,7 @@ from uflx._src.algorithms.traversal import (
     value_rewriter,
 )
 from uflx._src.passes import derivatives, lowering, spatial
-from uflx.algorithms import alpha_equivalent, bottom_up, replace
+from uflx.algorithms import alpha_equivalent, analyse, bottom_up, replace, rewrite, walk
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, gradient
 from uflx.forms import apply, form, function, partial
@@ -295,3 +294,52 @@ def test_request_batch_propagates_cycles_and_errors():
     with pytest.raises(TypeError, match="invalid input"):
         evaluate("invalid")
     assert evaluate("leaf") == 1
+
+
+def test_walk_and_analyse_share_nodes_but_keep_operand_positions():
+    a, b = num(1), num(2)
+    row = tensor((b, a, b))
+    root = tensor((row, row))
+    assert list(walk(root)) == [root, row, b, a]
+    calls = []
+
+    def collect(node, children):
+        calls.append(node)
+        return children if children else node.value
+
+    results = analyse(root, collect)
+    assert results == {a: 1, b: 2, row: (2, 1, 2), root: ((2, 1, 2), (2, 1, 2))}
+    assert calls == [b, a, row, root]
+
+
+def test_walk_and_analyse_are_stack_safe():
+    root = num(1)
+    for _ in range(1500):
+        root = root + root
+    assert sum(1 for _ in walk(root)) == 1501
+    depths = analyse(root, lambda _, children: 1 + max(children, default=0))
+    assert depths[root] == 1501
+
+
+def test_rewrite_checks_replacement_shape_while_bottom_up_accepts_it():
+    x = num(1)
+    vector = tensor((x, x))
+    assert bottom_up(x, lambda _: vector) is vector
+    with pytest.raises(ValueError, match="matching shapes"):
+        rewrite(x, lambda _: vector)
+
+
+def test_walk_and_analyse_follow_values_and_skip_unused_declarations():
+    V = space("unused", None, scalar_type="real")
+    x, y = function(V, "x"), function(V, "y")
+    root = form(x, (y,))
+    assert list(walk(root)) == [root, x]
+    assert analyse(root, lambda _, children: len(children)) == {x: 0, root: 1}
+
+
+def test_analyse_keeps_results_local_to_each_call():
+    x = num(1)
+    root = x + x
+    results = analyse(root, lambda _, children: sum(children) if children else 1)
+    results[x] = 100
+    assert analyse(root, lambda _, children: sum(children) if children else 2) == {x: 2, root: 4}

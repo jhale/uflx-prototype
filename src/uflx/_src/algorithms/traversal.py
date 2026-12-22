@@ -246,6 +246,27 @@ def resolve_requests(
     return evaluate
 
 
+def analyse(
+    root: nodes.AbstractExpression,
+    combine: Callable[[nodes.AbstractExpression, tuple[_R, ...]], _R],
+) -> dict[nodes.AbstractExpression, _R]:
+    """Return one analysis result per distinct value node, including the root.
+
+    Call combine once per distinct node, with an empty tuple at leaves.
+    Repeated operands occupy repeated positions in declaration order.
+    All value operands are visited. The returned dictionary belongs to the caller.
+    """
+    done: dict[nodes.AbstractExpression, _R] = {}
+
+    def visit(node: nodes.AbstractExpression) -> Generator[nodes.AbstractExpression, None, _R]:
+        operands = value_operands(node)
+        yield from operands
+        return combine(node, tuple(map(done.__getitem__, operands)))
+
+    _ = resolve(root, visit, done)
+    return done
+
+
 def value_rewriter(
     rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
     complete: Callable[
@@ -285,7 +306,10 @@ def bottom_up(
     f: nodes.AbstractExpression,
     rewrite: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
-    """Rewrite each distinct value node once, after visiting its operands."""
+    """Apply the rule once per distinct input node, after visiting its operands.
+
+    Accept replacements as supplied. Use rewrite to check and visit them.
+    """
     return value_rewriter(rewrite)(f)
 
 

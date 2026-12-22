@@ -123,7 +123,8 @@ def rewrite(
 ) -> nodes.AbstractExpression:
     """SH19-SH21. Visit operands, then complete and visit replacements.
 
-    Returning the node retains it for this visit. The memo and cycle check belong
-    to this invocation; they add no state to expression nodes.
+    Check compatibility, restore missing indices and visit new expressions
+    with the same rule. Returning the rebuilt node ends that visit. Cyclic
+    requests raise ValueError. Use bottom_up to accept replacements as supplied.
     """
     return value_rewriter(rule, complete_indices)(f)

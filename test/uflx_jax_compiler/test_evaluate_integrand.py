@@ -9,8 +9,7 @@ import jax
 import numpy as np
 import pytest
 
-from uflx._src.algorithms.traversal import preorder
-from uflx.algorithms import optimise, simplify
+from uflx.algorithms import optimise, simplify, walk
 from uflx.arithmetic import conjugate, num, real_part
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, symmetric
@@ -76,7 +75,7 @@ def test_blocked_contraction_keeps_native_dofs_and_components_separate(order):
     assert set(tables) == {(p2, order)}
     reduced = simplify(samples)
     # Only the derivative axis, if present, still needs a sum.
-    sums = [x.indices for x in preorder(reduced) if isinstance(x, IndexSum)]
+    sums = [x.indices for x in walk(reduced) if isinstance(x, IndexSum)]
     assert sums == ([(j,)] if order else [])
     rows = p2.tabulate(order, points)
     D = rows[order:, ..., 0]
@@ -148,7 +147,7 @@ def test_symmetric_basis_contraction_counts_both_shear_entries(order):
     D = rows[order:, ..., 0]
     expected = np.einsum("kqi,kqj,ab->qiajb", D, D, np.diag([1, 2, 1]))
     reduced = optimise(samples)
-    sums = [x.indices for x in preorder(reduced) if isinstance(x, IndexSum)]
+    sums = [x.indices for x in walk(reduced) if isinstance(x, IndexSum)]
     assert sums == ([(axes[2],)] if order else [])
     for expr in (samples, reduced):
         values = trace(expr, tables[p1, order])(rows)

@@ -9,7 +9,7 @@ import jax
 import numpy as np
 import pytest
 
-from uflx._src.algorithms.traversal import preorder
+from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import form, function, symmetric, tensor_product
@@ -156,7 +156,7 @@ def test_nested_product_shape_derivatives_preserve_factor_positions():
 
     def evaluate(expr):
         result = lower(expr)
-        (piece,) = (e for e in preorder(result) if isinstance(e, Integral))
+        (piece,) = (e for e in walk(result) if isinstance(e, Integral))
         assert piece.integration_domain == ((ref, ref), ref)
         rule = ([[0.25, 0.75, 0.5]], [1.0])
         return trace(result, x, h, piece)([0.0, 2.0], [0.0, 1.0], rule)
@@ -263,7 +263,7 @@ def test_partial_integral_binds_a_unique_occurrence_and_preserves_grouping():
     )
 
     derivative = lower(gradient(h, h.domain))
-    rules = {n: ([[0.4]], [2.0]) for n in preorder(derivative) if isinstance(n, Integral)}
+    rules = {n: ([[0.4]], [2.0]) for n in walk(derivative) if isinstance(n, Integral)}
     actual = trace(derivative, h.domain, *rules)(([0.2], [0.1, 0.7]), *rules.values())
     np.testing.assert_allclose(actual, 2 * np.eye(4, 3))
 
@@ -335,7 +335,7 @@ def test_gradient_of_partial_integral_selects_only_unbound_coordinates():
 
     rules = {
         node: basix.make_quadrature(basix.CellType.interval, 2)
-        for node in preorder(derivative)
+        for node in walk(derivative)
         if isinstance(node, Integral)
     }
     value = trace(derivative, B, *rules)([0.2, 0.3], *rules.values())

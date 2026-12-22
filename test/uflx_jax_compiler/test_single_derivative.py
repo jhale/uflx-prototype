@@ -11,7 +11,7 @@ import pytest
 
 from uflx import types
 from uflx._src.algorithms.substitution import substitute
-from uflx._src.algorithms.traversal import preorder
+from uflx.algorithms import walk
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import apply, form, function, partial
@@ -81,9 +81,7 @@ def test_mixed_derivative_of_a_local_parameter_times_a_functional():
     d = directional_derivative(q * integral(b * b, Q), (q, b), (x, y), (num(1), y * y))
     out = lower_form(d)
     assert d.domain is out.domain is P
-    rules = {
-        n: basix.make_quadrature(interval, 4) for n in preorder(out) if isinstance(n, Integral)
-    }
+    rules = {n: basix.make_quadrature(interval, 4) for n in walk(out) if isinstance(n, Integral)}
     evaluate = trace(out, P, *rules)
     # Integral of y² plus 2x times the integral of y³ on the unit interval.
     for z in (0.2, 0.6):
