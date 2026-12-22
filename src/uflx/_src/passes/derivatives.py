@@ -14,7 +14,7 @@ from ..algorithms.derivative_geometry import prepare_derivative_body
 from ..algorithms.occurrence import occurs_in_values
 from ..algorithms.rewriting import complete_rewrite, promote, rewrite, zero_like
 from ..algorithms.substitution import freshen, substitute_values
-from ..algorithms.traversal import everywhere, resolve_requests
+from ..algorithms.traversal import everywhere, resolve_requests, tensor_requests
 from ..nodes.arguments import argument_leaves
 from ..nodes.static import free_indices
 from ..rules.differentiation import derivative_of_node
@@ -84,4 +84,4 @@ def expand_directional_derivative(
         domain = derivative.domain if lifted else e.domain
         return complete_rewrite(e, out, domain, free_indices(e, *points, *directions))
 
-    return resolve_requests(differentiate)(f)
+    return resolve_requests(differentiate, batch=tensor_requests)(f)

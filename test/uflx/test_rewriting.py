@@ -11,13 +11,19 @@ import pytest
 
 from uflx._src.algorithms import substitution
 from uflx._src.algorithms.rewriting import rewrite
-from uflx._src.algorithms.traversal import map_construction, rebuild, value_rewriter
-from uflx._src.passes import lowering, spatial
+from uflx._src.algorithms.traversal import (
+    map_construction,
+    rebuild,
+    resolve_requests,
+    tensor_requests,
+    value_rewriter,
+)
+from uflx._src.passes import derivatives, lowering, spatial
 from uflx.algorithms import alpha_equivalent, bottom_up, replace
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, gradient
 from uflx.forms import apply, form, function, partial
-from uflx.nodes import EuclideanSpace
+from uflx.nodes import EuclideanSpace, Tensor, Zero
 from uflx.passes import apply_gradients, lower
 from uflx.tensors import tensor
 
@@ -225,3 +231,67 @@ def test_spatial_cycle_across_rounds_raises(monkeypatch):
     monkeypatch.setattr(spatial, "expand_pull_backs", lambda e: e)
     with pytest.raises(ValueError, match="spatial lowering cycle"):
         lowering.lower_spatial(num(1))
+
+
+def test_derivative_of_wide_tensor_replays_once(monkeypatch):
+    V = space("wide", None, scalar_type="real")
+    x, h = function(V, "x"), function(V, "h")
+    entries = (x, *(function(V, str(i)) for i in range(63)))
+    wide = tensor(entries)
+    starts = 0
+    original = derivatives.derivative_of_node
+
+    def counted(node, *args):
+        nonlocal starts
+        if node is wide:
+            starts += 1
+        return original(node, *args)
+
+    monkeypatch.setattr(derivatives, "derivative_of_node", counted)
+    result = derivatives.apply_derivatives(directional_derivative(wide, x, h))
+    assert starts == 2  # First missing child, then one pass over the resolved entries.
+    assert result.entries[0] is h
+    assert all(isinstance(e, Zero) for e in result.entries[1:])
+
+
+def test_tensor_requests_keep_context_and_skip_independent_branches():
+    a, b = num(1), num(2)
+    row = tensor((a, b, a))
+    matrix = tensor((row, row))
+    leaves = []
+
+    def rule(read, node, scale):
+        if scale == 0:
+            return 0
+        if isinstance(node, Tensor):
+            return sum(read(child, scale) for child in node.entries)
+        leaves.append((node, scale))
+        return scale * node.value
+
+    evaluate = resolve_requests(rule, batch=tensor_requests)
+    assert evaluate(matrix, 0) == 0
+    assert leaves == []
+    assert evaluate(matrix, 2) == 16
+    assert evaluate(matrix, 3) == 24
+    assert leaves == [(a, 2), (b, 2), (a, 3), (b, 3)]
+
+
+def test_request_batch_propagates_cycles_and_errors():
+    def rule(read, key):
+        if key == "start":
+            return read("leaf") + read("start")
+        if key == "invalid":
+            raise TypeError("invalid input")
+        return 1
+
+    def batch(key):
+        if key == "start":
+            yield ("leaf",)
+            yield ("start",)
+
+    evaluate = resolve_requests(rule, batch=batch)
+    with pytest.raises(ValueError, match="rewrite cycle"):
+        evaluate("start")
+    with pytest.raises(TypeError, match="invalid input"):
+        evaluate("invalid")
+    assert evaluate("leaf") == 1

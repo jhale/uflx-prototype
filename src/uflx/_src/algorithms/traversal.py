@@ -196,13 +196,27 @@ class _PendingRequest(BaseException):
     """Suspend a pure rule until its requested result is available."""
 
 
+def tensor_requests(
+    node: nodes.AbstractExpression, *context: *_Args
+) -> Iterator[tuple[nodes.AbstractExpression, *_Args]]:
+    """For rules that map every tensor entry in the same context."""
+    if isinstance(node, nodes.Tensor):
+        for entry in node.entries:
+            yield (entry, *context)
+
+
 def resolve_requests(
     rule: Callable[[Callable[[*_Args], _R], *_Args], _R],
+    *,
+    batch: Callable[[*_Args], Iterator[tuple[*_Args]]] | None = None,
 ) -> Callable[[*_Args], _R]:
     """Evaluate a pure rule on demand using the same work stack as graph rewrites.
 
     A rule can request children conditionally through its synchronous callback.
     On a cache miss, resolve that child and replay the rule with the result available.
+    On the first miss only, batch may also yield dependencies guaranteed to
+    be requested by this rule. This avoids replaying a growing prefix for
+    every operand of a wide node. A rule returning without a miss skips it.
     Ordinary exceptions from the rule propagate to the caller.
     """
     done: dict[tuple[*_Args], _R] = {}
@@ -213,13 +227,18 @@ def resolve_requests(
         return done[args]
 
     def visit(args: tuple[*_Args]) -> Generator[tuple[*_Args], None, _R]:
+        pending_batch = batch
         while True:
             try:
                 return rule(request, *args)
             except _PendingRequest as missing:
                 child = cast("tuple[*_Args]", missing.args[0])
-            # Retry the local rule once the requested operand is in the cache.
             yield child
+            if pending_batch is not None:
+                for key in pending_batch(*args):
+                    if key not in done:
+                        yield key
+                pending_batch = None
 
     def evaluate(*args: *_Args) -> _R:
         return resolve(args, visit, done)

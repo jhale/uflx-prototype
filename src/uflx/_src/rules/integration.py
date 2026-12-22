@@ -12,7 +12,7 @@ from functools import reduce
 from itertools import product
 
 from .. import nodes, types
-from ..algorithms.traversal import map_values, resolve_requests
+from ..algorithms.traversal import map_values, resolve_requests, tensor_requests
 from ..arithmetic import multiply, total
 from ..geometry import density
 from ..nodes.arguments import argument_pairs, map_argument
@@ -90,7 +90,9 @@ def _product_piece(
             return map_values(node, read)
         raise ValueError("product integrand requires a reference representation", node)
 
-    return nodes.Integral(reduce(multiply, weights, resolve_requests(sample)(f)), reference)
+    return nodes.Integral(
+        reduce(multiply, weights, resolve_requests(sample, batch=tensor_requests)(f)), reference
+    )
 
 
 def reference_product(

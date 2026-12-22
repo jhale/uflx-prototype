@@ -10,7 +10,7 @@ from collections.abc import Callable
 
 from .. import nodes, protocols, types
 from ..algorithms.rewriting import complete_indices, rewrite
-from ..algorithms.traversal import map_values, resolve_requests
+from ..algorithms.traversal import map_values, resolve_requests, tensor_requests
 from ..nodes.arguments import argument_leaves
 from ..nodes.domains import coordinate_dimension, dimension
 from ..nodes.static import free_indices
@@ -73,7 +73,7 @@ def _spatial_partial(
 
 def apply_gradients(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Expand spatial differential operators, visiting inner gradients first."""
-    partial = resolve_requests(_spatial_partial)
+    partial = resolve_requests(_spatial_partial, batch=tensor_requests)
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         match node:
