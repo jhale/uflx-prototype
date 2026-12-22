@@ -44,16 +44,35 @@ def _address(name: nodes.Function | nodes.Index, bindings: _Bindings) -> tuple[i
 
 
 def alpha_equivalent(left: nodes.Base, right: nodes.Base) -> bool:
-    """Compare lexical declarations without changing structural equality.
+    """Check whether two expressions differ only in the names they bind.
 
-    Labels retain structural identity. Spaces and other construction metadata
-    are compared under the enclosing bindings, including parameter signatures
-    outside their own binder. No algebraic or type normalisation is performed.
+    Bound arguments and summed indices may be renamed consistently.
+    Free names, labels and the order of operations still matter.
 
-    Cache keys retain only bindings relevant to each subtree, preserving their
-    lexical addresses. Thus irrelevant enclosing scopes do not multiply work on
-    shared nodes. Ordinary node equality, hashing and interning are unchanged.
+    **Simple** — Rename a form argument.
+
+    >>> from uflx.binding import alpha_equivalent
+    >>> from uflx.forms import form, function
+    >>> from uflx.geometry import euclidean_space
+    >>> u, v = (function(euclidean_space(), name) for name in ("u", "v"))
+    >>> alpha_equivalent(form(u, (u,)), form(v, (v,)))
+    True
+    >>> alpha_equivalent(u, v)
+    False
+
+    **Advanced** — Compare sums written with different dummy indices.
+
+    >>> from uflx.binding import alpha_equivalent
+    >>> from uflx.forms import function
+    >>> from uflx.geometry import euclidean_space
+    >>> from uflx.tensors import index, index_sum
+    >>> v = function(euclidean_space((3,)), "v")
+    >>> i, j = index("i"), index("j")
+    >>> alpha_equivalent(index_sum(v[i] * v[i], (i,)), index_sum(v[j] * v[j], (j,)))
+    True
     """
+    # Cache keys retain only bindings relevant to each subtree, with their
+    # lexical addresses. This lets unrelated enclosing scopes share work.
 
     if left is right:
         return True

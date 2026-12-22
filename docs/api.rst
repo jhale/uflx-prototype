@@ -54,46 +54,30 @@ Core language
 Rewriting and lowering
 ----------------------
 
-Traversing an expression
-~~~~~~~~~~~~~~~~~~~~~~~~
+Choosing an operation
+~~~~~~~~~~~~~~~~~~~~~
 
-Use ``walk`` to inspect nodes in preorder and ``analyse`` to compute a result
-for every node from the results of its operands. Both follow value operands
-in declaration order. A shared node is visited once, even when it appears
-in several operand positions.
+Every function in ``uflx.algorithms``, ``uflx.binding`` and ``uflx.optimisation``
+has two self-contained examples. The examples use ``==`` to check the
+structure of a symbolic result.
 
->>> from uflx.algorithms import analyse, bottom_up, rewrite, walk
->>> from uflx.arithmetic import num
->>> from uflx.tensors import tensor
->>> a, b, c = map(num, (1, 2, 3))
->>> row = tensor((a, a))
->>> list(walk(row)) == [row, a]
-True
->>> def count_leaves(node, children):
-...     return sum(children) if children else 1
->>> counts = analyse(row, count_leaves)
->>> counts[a], counts[row]
-(1, 2)
-
-The two transformations visit operands before their parent. Choose
-``bottom_up`` when each replacement should stand as supplied. Choose
-``rewrite`` when a replacement can expose further work for the same rule.
-
->>> def step(node):
-...     return {a: b, b: c}.get(node, node)
->>> bottom_up(row, step) == tensor((b, b))
-True
->>> rewrite(row, step) == tensor((c, c))
-True
-
-``rewrite`` checks replacement compatibility and restores missing free
-indices. Return the input node when the rule has finished. Cyclic requests
-raise ``ValueError``. The rule must also avoid generating an unbounded
-sequence of distinct expressions.
-
-All four operations follow the expression's value fields. For example, a
-form's body is visited and its argument declarations are skipped. Use
-:func:`uflx.binding.substitute_values` for substitution that respects bound names.
+* **Inspect an expression.** Use :func:`~uflx.algorithms.walk` to visit
+  distinct nodes or :func:`~uflx.algorithms.analyse` to compute a result
+  for each node from its operands.
+* **Apply a rule.** Use :func:`~uflx.algorithms.bottom_up` for one pass or
+  :func:`~uflx.algorithms.rewrite` to check and visit replacements too.
+  Both follow value operands. A form's body is visited and its argument
+  declarations are skipped.
+* **Work with bound names.** Compare expressions with
+  :func:`~uflx.binding.alpha_equivalent`. Use :func:`~uflx.binding.occurs`
+  and :func:`~uflx.binding.replace` to include spaces and domains, or
+  :func:`~uflx.binding.occurs_in_values` and :func:`~uflx.binding.substitute_values`
+  to keep them fixed.
+* **Reduce arithmetic.** Start with :func:`~uflx.optimisation.reduce_tensors`
+  to keep scalar arithmetic intact. Use :func:`~uflx.optimisation.simplify`
+  for identities or :func:`~uflx.optimisation.optimise` when rounding may change.
+* **Lower a form.** Choose :func:`~uflx.passes.lower` to preserve explicit
+  arithmetic or :func:`~uflx.optimisation.lower_optimised` to optimise as well.
 
 ``uflx.algorithms``
 ~~~~~~~~~~~~~~~~~~~

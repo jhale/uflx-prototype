@@ -411,7 +411,30 @@ def substitute(
 
 
 def replace(e: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
-    """Substitute simultaneously through construction dependencies, respecting binding."""
+    """Replace matching parts of a node, including its spaces and domains.
+
+    Apply all replacements simultaneously to the original graph. Bound
+    names are protected, and declarations are renamed when needed to keep
+    inserted names free.
+
+    **Simple** — Swap two operands in one pass.
+
+    >>> from uflx.arithmetic import num
+    >>> from uflx.binding import replace
+    >>> a, b = num(2), num(3)
+    >>> replace(a / b, {a: b, b: a}) == b / a
+    True
+
+    **Advanced** — Rebuild a vector expression in a larger space.
+
+    >>> from uflx.binding import replace
+    >>> from uflx.forms import function
+    >>> from uflx.geometry import euclidean_space
+    >>> plane, space = euclidean_space((2,)), euclidean_space((3,))
+    >>> u = function(plane, "u")
+    >>> replace(u + u, {plane: space}).value_shape
+    (3,)
+    """
     return substitute(e, mapping)
 
 
@@ -432,7 +455,33 @@ def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> C
 
 
 def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
-    """Substitute through operands, respecting binding and preserving types and labels."""
+    """Replace free operands together while keeping spaces and labels fixed.
+
+    The replacements may include evaluation points and index values. If an
+    inserted name would become bound, the enclosing declaration is renamed.
+
+    **Simple** — Select a vector component by giving its index a value.
+
+    >>> from uflx.binding import substitute_values
+    >>> from uflx.forms import function
+    >>> from uflx.geometry import euclidean_space
+    >>> from uflx.tensors import index
+    >>> v = function(euclidean_space((3,)), "v")
+    >>> i = index("i")
+    >>> substitute_values(v[i], {i: 1}) == v[1]
+    True
+
+    **Advanced** — Insert a free coefficient with the same name as a form argument.
+
+    >>> from uflx.binding import alpha_equivalent, substitute_values
+    >>> from uflx.forms import form, function
+    >>> from uflx.geometry import euclidean_space
+    >>> x, y, z = (function(euclidean_space(), name) for name in "xyz")
+    >>> f = form(x * y, (y,))
+    >>> result = substitute_values(f, {x: y})
+    >>> alpha_equivalent(result, form(y * z, (z,)))
+    True
+    """
     return substitute(node, mapping, mode="values")
 
 

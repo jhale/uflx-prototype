@@ -22,12 +22,62 @@ from .traversal import resolve
 
 
 def occurs(target: nodes.Base, node: Construction) -> bool:
-    """Test free occurrence through construction dependencies, excluding labels."""
+    """Check whether a target occurs free anywhere in a node's construction.
+
+    This includes spaces and domains and skips labels. A name is free
+    where no enclosing declaration binds it.
+
+    **Simple** — Check whether an expression uses a coefficient.
+
+    >>> from uflx.binding import occurs
+    >>> from uflx.forms import function
+    >>> from uflx.geometry import euclidean_space
+    >>> u = function(euclidean_space(), "u")
+    >>> occurs(u, u * u)
+    True
+
+    **Advanced** — Distinguish a bound argument from its space and a free coefficient.
+
+    >>> from uflx.binding import occurs
+    >>> from uflx.forms import form, function
+    >>> from uflx.geometry import euclidean_space
+    >>> V = euclidean_space()
+    >>> u, v = function(V, "u"), function(V, "v")
+    >>> f = form(u * v, (v,))
+    >>> occurs(v, f), occurs(V, f), occurs(u, f)
+    (False, True, True)
+    """
     return _occurs(target, node, construction=True)
 
 
 def occurs_in_values(target: nodes.Base, node: Construction) -> bool:
-    """Test free occurrence in values, holding domains and spaces fixed."""
+    """Check whether a target occurs free in the mathematical operands.
+
+    Follow values and evaluation points while holding spaces and domains
+    fixed. Use ``occurs`` to include those spaces and domains in the search.
+
+    **Simple** — Distinguish a function from its space.
+
+    >>> from uflx.binding import occurs_in_values
+    >>> from uflx.forms import function
+    >>> from uflx.geometry import euclidean_space
+    >>> V = euclidean_space()
+    >>> u = function(V, "u")
+    >>> occurs_in_values(u, u * u), occurs_in_values(V, u * u)
+    (True, False)
+
+    **Advanced** — Detect a dependency on the point where a field is evaluated.
+
+    >>> from uflx.binding import occurs_in_values
+    >>> from uflx.calculus import coordinate
+    >>> from uflx.forms import function
+    >>> from uflx.geometry import domain_map, euclidean_space, pull_back
+    >>> point, plane = euclidean_space((0,)), euclidean_space((2,))
+    >>> position = function(plane, "position")
+    >>> sample = pull_back(coordinate(plane), domain_map(point, position, plane))
+    >>> occurs_in_values(position, sample)
+    True
+    """
     return _occurs(target, node, construction=False)
 
 

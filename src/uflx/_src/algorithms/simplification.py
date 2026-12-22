@@ -449,43 +449,128 @@ def expand_pseudoinverses(expression: nodes.AbstractExpression) -> nodes.Abstrac
 
 
 def reduce_tensors(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Reduce tensor notation without rewriting scalar arithmetic.
+    """Remove redundant tensor construction and indexing.
 
-    Select entries of explicit tensors, substitute indices into component
-    tensors (β) and recover tensors from their ordered components (η).
+    Select entries, substitute component indices and recover tensors from
+    their ordered components. Scalar arithmetic stays as written.
+
+    **Simple** — Extract the second entry of an explicit vector.
+
+    >>> from uflx.arithmetic import num
+    >>> from uflx.optimisation import reduce_tensors
+    >>> from uflx.tensors import tensor
+    >>> row = tensor((num(3), num(5)))
+    >>> reduce_tensors(row[1]) == num(5)
+    True
+
+    **Advanced** — Select a row of a matrix before summing its entries.
+
+    >>> from uflx.forms import function
+    >>> from uflx.geometry import euclidean_space
+    >>> from uflx.optimisation import reduce_tensors
+    >>> from uflx.tensors import component_tensor, index, index_sum
+    >>> A = function(euclidean_space((2, 3)), "A")
+    >>> i, j = index("i"), index("j")
+    >>> rows = component_tensor(index_sum(A[i, j], (j,)), (i,))
+    >>> reduce_tensors(rows[1]) == index_sum(A[1, j], (j,))
+    True
     """
     return rewrite(expression, _reduce_tensors)
 
 
 def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Reduce tensor notation, zeros, unit factors and identity contractions.
+    """Remove redundant tensor operations, zero terms and identity factors.
 
-    Assumes defined, finite operands and nonzero divisors. Eliminating a
-    zero product can discard an operand, including a division. Floating-point
-    exceptions and the sign of zero need not be preserved.
+    Assume finite, defined operands and nonzero divisors. Removing a term
+    can suppress a floating-point exception or change the sign of zero.
+
+    **Simple** — Remove multiplication by one.
+
+    >>> from uflx.arithmetic import num
+    >>> from uflx.optimisation import simplify
+    >>> a = num(5)
+    >>> simplify(num(1) * a) == a
+    True
+
+    **Advanced** — Collapse an indexed sum against a row of the identity matrix.
+
+    >>> from uflx.forms import function
+    >>> from uflx.geometry import euclidean_space
+    >>> from uflx.optimisation import simplify
+    >>> from uflx.tensors import identity, index, index_sum
+    >>> v = function(euclidean_space((3,)), "v")
+    >>> i = index("i")
+    >>> expr = index_sum(identity(3)[1, i] * v[i], (i,))
+    >>> simplify(expr) == v[1]
+    True
     """
     return rewrite(expression, _simplify)
 
 
 def optimise(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Simplify and exploit symmetry and small constant tensor contractions.
+    """Simplify an expression and reduce repeated arithmetic.
 
-    Collect common scalar factors and move independent scales out of nonempty sums.
-    Fold literal coefficients only when exactly representable.
-    In addition to the assumptions of ``simplify``, allow changes to the
-    order of floating-point operations and hence to rounding.
+    Factor common terms, exploit symmetry and evaluate small constant
+    tensor sums. Like ``simplify``, assume finite, defined operands and
+    nonzero divisors. Reordering operations can change rounding.
+
+    **Simple** — Combine two copies of a scalar.
+
+    >>> from uflx.arithmetic import num
+    >>> from uflx.forms import function
+    >>> from uflx.geometry import euclidean_space
+    >>> from uflx.optimisation import optimise
+    >>> x = function(euclidean_space(), "x")
+    >>> optimise(x + x) == num(2.0) * x
+    True
+
+    **Advanced** — Evaluate the squared length of a constant vector.
+
+    >>> from uflx.arithmetic import num
+    >>> from uflx.optimisation import optimise
+    >>> from uflx.tensors import index, index_sum, tensor
+    >>> i = index("i")
+    >>> v = tensor((num(2), num(-3)))
+    >>> optimise(index_sum(v[i] * v[i], (i,))) == num(13)
+    True
     """
     return rewrite(expression, _optimise)
 
 
 def lower_optimised(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Lower to checked core normal form under the assumptions of ``optimise``.
+    """Expand an expression into checked core operations with algebraic optimisation.
 
-    Optimise physical contractions after differentiation, before pullback
-    obscures them. Optimise again to reduce the indexing and arithmetic
-    introduced by expansion. This assumes finite, defined operands and
-    nonzero divisors, and permits changes to rounding. Use ``lower`` to
-    preserve explicit arithmetic.
+    Optimise after differentiation and again after expansion to the reference
+    cell. This assumes finite, defined operands and nonzero divisors and can
+    change rounding. Use ``uflx.passes.lower`` to preserve explicit arithmetic.
+
+    **Simple** — Differentiate a square in the unit direction.
+
+    >>> from uflx.arithmetic import num
+    >>> from uflx.calculus import directional_derivative
+    >>> from uflx.forms import function
+    >>> from uflx.geometry import euclidean_space
+    >>> from uflx.optimisation import lower_optimised
+    >>> x = function(euclidean_space(), "x")
+    >>> lower_optimised(directional_derivative(x * x, x, num(1))) == num(2.0) * x
+    True
+
+    **Advanced** — Differentiate a quadratic energy twice to get a dot product.
+
+    >>> from uflx.arithmetic import num
+    >>> from uflx.calculus import directional_derivative
+    >>> from uflx.forms import function
+    >>> from uflx.geometry import euclidean_space
+    >>> from uflx.optimisation import lower_optimised
+    >>> from uflx.tensors import index, index_sum
+    >>> V = euclidean_space((3,))
+    >>> u, v, h = (function(V, name) for name in "uvh")
+    >>> i = index("i")
+    >>> energy = num(0.5) * index_sum(u[i] * u[i], (i,))
+    >>> residual = directional_derivative(energy, u, v)
+    >>> tangent = directional_derivative(residual, u, h)
+    >>> lower_optimised(tangent) == index_sum(v[i] * h[i], (i,))
+    True
     """
     from ..passes.derivatives import apply_derivatives
     from ..passes.lowering import checked_core, expand_to_core

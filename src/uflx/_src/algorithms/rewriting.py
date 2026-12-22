@@ -122,10 +122,35 @@ def rewrite(
     f: nodes.AbstractExpression,
     rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
-    """SH19-SH21. Visit operands, then complete and visit replacements.
+    """Transform operands first, then check and visit each replacement.
 
-    Check compatibility, restore missing indices and visit new expressions
-    with the same rule. Returning the rebuilt node ends that visit. Cyclic
-    requests raise ValueError. Use bottom_up to accept replacements as supplied.
+    Return the node unchanged to finish its visit. A replacement must have
+    a compatible shape, argument spaces, domain and scalar type. Missing
+    free indices are restored. Cycles raise ``ValueError``. The rule must
+    also avoid generating an endless sequence of distinct expressions.
+
+    **Simple** — Follow a replacement chain to its end.
+
+    >>> from uflx.algorithms import rewrite
+    >>> from uflx.arithmetic import num
+    >>> a, b, c = map(num, (1, 2, 3))
+    >>> steps = {a: b, b: c}
+    >>> rewrite(a, lambda n: steps.get(n, n)) == c
+    True
+
+    **Advanced** — Replace every component by a constant and keep the index range.
+
+    >>> from uflx.algorithms import rewrite
+    >>> from uflx.arithmetic import num
+    >>> from uflx.forms import function
+    >>> from uflx.geometry import euclidean_space
+    >>> from uflx.tensors import index
+    >>> v = function(euclidean_space((3,)), "v")
+    >>> i = index("i")
+    >>> entry = v[i]
+    >>> result = rewrite(entry, lambda n: num(7) if n == entry else n)
+    >>> result.free_indices == ((i, 3),)
+    True
     """
+    # SH19-SH21. Complete replacements before visiting them.
     return value_rewriter(rule, complete_indices)(f)
