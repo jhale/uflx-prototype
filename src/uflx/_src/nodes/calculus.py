@@ -7,13 +7,13 @@
 from __future__ import annotations
 
 from abc import ABC
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, TypeVar, cast, final
 
 from typing_extensions import override
 
 from . import scalar_types
 from .arguments import argument_leaves, argument_pairs, map_argument
-from .base import binding, value
+from .base import Base, binding, value
 from .caching import cached
 from .domains import AbstractDomain, coordinate_dimension, replace_factor
 from .expressions import AbstractExpression, BindingExpression, Terminal
@@ -29,6 +29,9 @@ if TYPE_CHECKING:
     from .meshes import CellMap
 
 
+_Metadata = TypeVar("_Metadata", bound=Base)
+
+
 @final
 class DirectionalDerivative(BindingExpression["Function"]):
     identifier = "uflx.DirectionalDerivative"
@@ -40,9 +43,22 @@ class DirectionalDerivative(BindingExpression["Function"]):
     point: types.Argument[AbstractExpression] = value()
     direction: types.Argument[AbstractExpression] = value()
 
+    def _at_point(self, metadata: _Metadata) -> _Metadata:
+        """Expose the mesh and spaces at the evaluation point of a shape derivative."""
+        from ..binding.occurrence import occurs
+        from ..binding.substitution import fill_slots
+
+        points = {x: p for x, p in argument_pairs(self.variable, self.point) if occurs(x, metadata)}
+        return cast("_Metadata", fill_slots(metadata, points)) if len(points) != 0 else metadata
+
     @override
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
-        return self.arguments_from(self.scope[0])
+        spaces = self.expression.argument_spaces
+        if spaces == ():
+            return ()
+        return (
+            ArgumentBlock((self.scope[0],), tuple(map_argument(self._at_point, s) for s in spaces)),
+        )
 
     @property
     @cached
@@ -68,9 +84,12 @@ class DirectionalDerivative(BindingExpression["Function"]):
     @property
     @cached
     def domain(self) -> types.FieldDomain | None:
-        from .structure import common_domain
+        from .structure import merge_domains
 
-        return common_domain(self.expression, *(value for _, value in self.field_arguments))
+        domain = self.expression.domain
+        if domain is not None:
+            domain = map_argument(self._at_point, domain)
+        return merge_domains(domain, *(value.domain for _, value in self.field_arguments))
 
     @override
     def _validate(self) -> None:

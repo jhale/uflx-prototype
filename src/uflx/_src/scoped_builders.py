@@ -67,7 +67,7 @@ def _indexed(
 ) -> nodes.AbstractExpression:
     axes = tuple(nodes.Index((BuilderParameter(_depth.get(), i),)) for i in range(_arity(builder)))
     body = _call(builder, axes)
-    return bind(body, axes).canonical
+    return bind(body, axes)
 
 
 def index_sum(builder: Callable[..., nodes.AbstractExpression]) -> nodes.AbstractExpression:
@@ -87,8 +87,10 @@ def directional_derivative(
     direction: nodes.AbstractExpression,
 ) -> nodes.DirectionalDerivative:
     """Bind the builder parameter in the expression only."""
+    from .calculus import directional_derivative as differentiate
+
     if _arity(builder) != 1:
         raise ValueError("expected one derivative parameter")
     variable = nodes.Function(at.space, (BuilderParameter(_depth.get(), 0),))
     body = _call(builder, (variable,))
-    return nodes.DirectionalDerivative(body, variable, at, direction).canonical
+    return differentiate(body, variable, at, direction)

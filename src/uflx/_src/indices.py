@@ -17,8 +17,8 @@ def index(label: str | tuple[Construction, ...]) -> nodes.Index:
 def derived_index(purpose: str, *dependencies: Construction) -> nodes.Index:
     """Identify an index by its purpose and ordered structural dependencies.
 
-    Keep dependency order and tuple nesting: both are part of existing identity.
-    Substitution rewrites nodes inside this label, just as in other derived labels.
+    Dependency order and tuple nesting matter. Structural replacement visits
+    this label while the index is free. Binding replaces it with a slot.
     """
     return nodes.Index((purpose, *dependencies))
 

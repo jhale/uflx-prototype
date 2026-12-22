@@ -39,14 +39,14 @@ def test_derivative_at_the_variable_is_the_same_node():
     u, v, a, h, k = (function(V, name) for name in "uvahk")
     body = u * v
     for variable, point, direction in ((u, a, h), ((u, v), (a, v), (h, k))):
-        expected = DirectionalDerivative(body, variable, variable, direction)
+        expected = DirectionalDerivative(body, variable, variable, direction).canonical
         assert directional_derivative(body, variable, direction) is expected
         assert (
             directional_derivative(expression=body, variable=variable, direction=direction)
             is expected
         )
         assert directional_derivative(body, variable, variable, direction) is expected
-        at_point = DirectionalDerivative(body, variable, point, direction)
+        at_point = DirectionalDerivative(body, variable, point, direction).canonical
         assert directional_derivative(body, variable, point, direction=direction) is at_point
         assert directional_derivative(body, variable, point=point, direction=direction) is at_point
         assert substitute(expected, {u: a}) is at_point

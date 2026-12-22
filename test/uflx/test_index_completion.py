@@ -27,7 +27,7 @@ def test_derivative_restores_unused_point_indices_before_rebuilding_parent():
     out = apply_derivatives(component_tensor(derivative, (k,)))
     assert out.value_shape == (2,)
     assert out.free_indices == ()
-    assert out.expression.free_indices == ((k, 2),)
+    assert out.expression.free_indices == ((out.indices[0], 2),)
 
 
 def test_completion_is_idempotent_and_accepts_reordered_indices():

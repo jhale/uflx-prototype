@@ -58,17 +58,17 @@ def directional_derivative(
     **keywords: types.Argument[nodes.AbstractExpression],
 ) -> nodes.DirectionalDerivative:
     """Take the directional derivative at the variable itself or at an explicit point."""
-    if len(values) == 1 and len(keywords) == 0:
-        return nodes.DirectionalDerivative(expression, variable, variable, values[0])
-    if values == () and keywords.keys() == {"direction"}:
-        return nodes.DirectionalDerivative(expression, variable, variable, keywords["direction"])
 
     def at(
         point: types.Argument[nodes.AbstractExpression],
         direction: types.Argument[nodes.AbstractExpression],
     ) -> nodes.DirectionalDerivative:
-        return nodes.DirectionalDerivative(expression, variable, point, direction)
+        return nodes.DirectionalDerivative(expression, variable, point, direction).canonical
 
+    if len(values) == 1 and len(keywords) == 0:
+        return at(variable, values[0])
+    if values == () and keywords.keys() == {"direction"}:
+        return at(variable, keywords["direction"])
     return at(*values, **keywords)
 
 

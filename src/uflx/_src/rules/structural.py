@@ -36,7 +36,7 @@ def application_retained(f: nodes.AbstractExpression) -> bool:
     # ST17 can only commute application with D when freshening the derivative
     # variables preserves the spaces in which the arguments were supplied.
     if isinstance(f, nodes.DirectionalDerivative):
-        return any(occurs(v, f.argument_spaces) for v in f.bound())
+        return any(occurs(v, f.expression.argument_spaces) for v in f.bound())
     return isinstance(f, nodes.Function | nodes.Gradient | nodes.PullBack) or field_terminal(f)
 
 

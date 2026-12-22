@@ -97,7 +97,7 @@ def map_values(
     """Map fn over the immediate value operands, including those in tuple-valued fields."""
     selected = e.value_fields if fields is None else fields
     mapped = map_fields(e, lambda child: fn(cast("nodes.AbstractExpression", child)), selected)
-    return cast("_Expression", mapped)
+    return _finish(e, mapped)
 
 
 def map_value_fields(
@@ -117,9 +117,13 @@ def map_value_fields(
             lambda v: transform(v) if isinstance(v, nodes.AbstractExpression) else v,
         )
 
-    return cast(
-        "_Expression", rebuild_fields(e, {f: mapped(f, fn) for f, fn in transforms.items()})
-    )
+    return _finish(e, rebuild_fields(e, {f: mapped(f, fn) for f, fn in transforms.items()}))
+
+
+def _finish(original: _Expression, mapped: Construction) -> _Expression:
+    """Changing the body can change the height of a binder."""
+    result = cast("_Expression", mapped)
+    return result.canonical if result is not original and result.scope != () else result
 
 
 def rebuild_values(

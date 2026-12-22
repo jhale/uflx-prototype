@@ -9,8 +9,8 @@ import pytest
 
 from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx.arithmetic import num
-from uflx.binding import alpha_equivalent, occurs
-from uflx.calculus import directional_derivative, gradient, integral
+from uflx.binding import alpha_equivalent, occurs, replace
+from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import apply, form, function
 from uflx.passes import apply_derivatives, expand_applications, lower
 from uflx_basix.spaces import function_space
@@ -73,3 +73,11 @@ def test_application_preserves_a_shape_derivatives_slot_space():
     assert expand_applications(action) is action
     staged = apply(apply_derivatives(variation), (p,))
     assert alpha_equivalent(lower(action), lower(staged))
+
+
+def test_shape_derivative_exposes_the_mesh_at_its_point():
+    position = coordinate(D)
+    variation = directional_derivative(position, x0, v0)
+    assert (variation + position).domain is D
+    moved = replace(D, {x0: v1})
+    assert directional_derivative(position, x0, v1, v0).domain is moved

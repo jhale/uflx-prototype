@@ -5,7 +5,6 @@
 # SPDX-License-Identifier:    MIT
 """Tensor construction, indexing and contractions."""
 
-from ._src.binding.substitution import rebind
 from ._src.indices import index
 from ._src.tensors import (
     broadcast_to,
@@ -32,7 +31,6 @@ __all__ = [
     "indexed",
     "inverse",
     "matrix_product",
-    "rebind",
     "tensor",
     "transpose",
 ]

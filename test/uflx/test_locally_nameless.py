@@ -20,7 +20,7 @@ from uflx._src.binding.locally_nameless import (
 )
 from uflx.algorithms import bottom_up, walk
 from uflx.arithmetic import conjugate, num
-from uflx.binding import alpha_equivalent, occurs, substitute_values
+from uflx.binding import alpha_equivalent, occurs, replace, substitute_values
 from uflx.calculus import directional_derivative
 from uflx.forms import apply, form, function, partial
 from uflx.geometry import euclidean_space
@@ -372,7 +372,7 @@ def test_application_needs_no_named_substitution(monkeypatch):
     def unexpected(*args, **kwargs):
         pytest.fail("application fell back to named substitution")
 
-    monkeypatch.setattr(substitution, "_Substitution", unexpected)
+    monkeypatch.setattr(substitution, "substitute", unexpected)
     f = scoped.form((V, V, V), lambda r, s, t: r * s * t)
     staged = partial(f, {0: y})
     assert staged.argument_spaces == (V, V)
@@ -383,3 +383,54 @@ def test_application_needs_no_named_substitution(monkeypatch):
     inner = partial(g, {0: z})
     assert inner.argument_spaces == (V,)
     assert alpha_equivalent(partial(inner, {0: w}), index_sum(a[i] * z * w, (i,)))
+
+
+def test_free_substitution_preserves_detached_slots_inside_an_expression():
+    f = form(x * w, (x,))
+    detached = f.arguments[0]
+    for operation in (substitute, substitute_values, replace):
+        result = operation(f, {w: detached + y})
+        assert occurs(detached, result)
+        assert partial(result, {0: z}) is z * (detached + y)
+
+
+def test_inserting_a_binder_restores_the_same_form_as_direct_construction():
+    summed = index_sum(a[i], (i,))
+    f = form(x * w, (x,))
+    for operation in (substitute, substitute_values, replace):
+        assert operation(f, {w: summed}) is form(x * summed, (x,))
+
+
+def test_rebuilt_coefficient_label_cannot_capture_a_derivative_variable():
+    u, v = (function(V, ("coefficient", k)) for k in (x, y))
+    d = directional_derivative(u * v, u, z, w)
+    changed = replace(d, {y: x})
+    assert occurs(u, changed)
+    assert changed is directional_derivative(y * u, y, z, w)
+    assert changed.variable is not u
+
+
+def test_derivative_and_index_factories_intern_alpha_equivalent_binders():
+    d = directional_derivative(x * w, x, x, y)
+    assert d is directional_derivative(z * w, z, x, y)
+    assert (d.point, d.direction) == (x, y)
+    assert d.expression is d.variable * w
+    for bind in (index_sum, component_tensor):
+        assert bind(a[i], (i,)) is bind(a[j], (j,))
+
+
+def test_rebuilding_a_sum_after_adding_an_inner_sum_restores_canonical_slots():
+    outer = index_sum(a[i] * w, (i,))
+    inner = index_sum(b[j], (j,))
+    rebuilt = bottom_up(outer, lambda node: inner if node is w else node)
+    assert rebuilt is index_sum(a[i] * inner, (i,))
+    assert rebuilt.indices != inner.indices
+
+
+def test_a_detached_key_only_matches_outside_its_binder():
+    derivative = directional_derivative(x * w, x, y, z)
+    slot = derivative.variable
+    exposed = directional_derivative(x * w, x, slot, slot)
+    for operation in (replace, substitute_values):
+        assert operation(exposed, {slot: y}) is directional_derivative(x * w, x, y, y)
+        assert operation(derivative, {slot * w: z}) is derivative

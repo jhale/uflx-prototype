@@ -419,7 +419,8 @@ def _pullback(
     derivative = directional_derivative(expression, variable, point, direction)
     if seed.domain not in (None, derivative.domain):
         raise ValueError("expected a seed compatible with the derivative domain")
-    parameters = frozenset(v for v, _ in derivative.field_arguments)
+    # Reverse traversal uses the original expression and its free variable.
+    parameters = frozenset((variable,)) if derivative.field_arguments != () else frozenset()
     return reverse(prepare_derivative_body(expression, variable, field_parameters=parameters), seed)
 
 

@@ -108,8 +108,8 @@ class Base(metaclass=_Interned):
     def canonical(self) -> Self:
         """Share a graph with every consistent renaming of the bound variables.
 
-        Public form constructors already return this graph. Other binders
-        can retain their source names until canonicalisation is requested.
+        Public binder factories already return this graph. Rebuilding an
+        expression may change the nesting depth of its declarations.
         """
         from ..binding.locally_nameless import canonical
 

@@ -157,7 +157,11 @@ def common_operand_domain(e: AbstractExpression) -> types.FieldDomain | None:
 
 
 def common_domain(*expressions: AbstractExpression) -> types.FieldDomain | None:
-    domains = {operand.domain for operand in expressions}
+    return merge_domains(*(operand.domain for operand in expressions))
+
+
+def merge_domains(*values: types.FieldDomain | None) -> types.FieldDomain | None:
+    domains = set(values)
     domains.discard(None)
     if len(domains) > 1:
         raise ValueError("operand domains differ")

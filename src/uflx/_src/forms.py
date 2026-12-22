@@ -11,7 +11,8 @@ from typing import TypeAlias, cast, overload
 
 from . import nodes, types
 from .algorithms.rewriting import complete_family, promote
-from .binding.locally_nameless import closed_form, fill_slots
+from .binding.locally_nameless import closed_form
+from .binding.substitution import fill_slots
 from .nodes.arguments import argument_pairs
 from .nodes.forms import entry_function, entry_space
 from .nodes.structure import construction_nodes

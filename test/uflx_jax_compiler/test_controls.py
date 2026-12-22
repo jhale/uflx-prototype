@@ -10,8 +10,7 @@ import pytest
 from uflx._src.algorithms.rewriting import zero_like
 from uflx._src.binding import substitution
 from uflx._src.passes import derivatives
-from uflx.forms import function
-from uflx.nodes import Form
+from uflx.forms import form, function
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space
@@ -21,10 +20,13 @@ from .test_pipeline import main as pipeline_trials
 def test_without_freshening_values_change(monkeypatch):
     V = space("capture-control", None)
     u, v = (function(V, name) for name in ("u", "v"))
-    expression = Form(u * v, (v,))
-    monkeypatch.setattr(substitution, "_rename", lambda node, name, avoid: name)
-    captured = substitution.substitute_values(expression, {u: v})
-    assert trace(captured, v)(2.0, 3.0) == 9.0
+    expression = form(u * v, (v,))
+    (slot,) = expression.bound()
+    safe = substitution.substitute_values(expression, {u: slot})
+    assert trace(safe, slot)(2.0, 3.0) == 6.0
+    monkeypatch.setattr(substitution, "_protect", lambda node, start: node)
+    captured = substitution.substitute_values(expression, {u: slot})
+    assert trace(captured, slot)(2.0, 3.0) == 9.0
 
 
 def test_a_zero_without_argument_spaces_is_ill_typed(monkeypatch):

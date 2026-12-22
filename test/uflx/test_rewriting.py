@@ -235,17 +235,18 @@ def test_derivative_of_wide_tensor_replays_once(monkeypatch):
     x, h = function(V, "x"), function(V, "h")
     entries = (x, *(function(V, str(i)) for i in range(63)))
     wide = tensor(entries)
+    variation = directional_derivative(wide, x, h)
     starts = 0
     original = derivatives.derivative_of_node
 
     def counted(node, *args):
         nonlocal starts
-        if node is wide:
+        if node is variation.expression:
             starts += 1
         return original(node, *args)
 
     monkeypatch.setattr(derivatives, "derivative_of_node", counted)
-    result = derivatives.apply_derivatives(directional_derivative(wide, x, h))
+    result = derivatives.apply_derivatives(variation)
     assert starts == 2  # First missing child, then one pass over the resolved entries.
     assert result.entries[0] is h
     assert all(isinstance(e, Zero) for e in result.entries[1:])

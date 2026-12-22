@@ -7,10 +7,11 @@
 
 from uflx import scoped
 from uflx.binding import replace
+from uflx.calculus import directional_derivative
 from uflx.forms import apply, form, function, partial
 from uflx.geometry import euclidean_space
 from uflx.passes import expand_applications
-from uflx.tensors import tensor
+from uflx.tensors import component_tensor, index, index_sum, tensor
 
 
 def example():
@@ -43,6 +44,12 @@ def example():
     square = scoped.index_sum(lambda i: a[i] * a[i])
     outer = scoped.component_tensor(lambda i, j: a[i] * a[j])
     derivative = scoped.directional_derivative(lambda u: u * u, at=x, direction=y)
+
+    # Explicit names and builder parameters give the same interned objects.
+    i, j = index("i"), index("j")
+    assert square is index_sum(a[i] * a[i], (i,))
+    assert outer is component_tensor(a[i] * a[j], (i, j))
+    assert derivative is directional_derivative(w * w, w, x, y)
 
     print("Free coefficients", tuple(v.label for v in G.free_functions))
     print("After supplying y", partial(G, {0: y}))

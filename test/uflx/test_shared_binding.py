@@ -8,15 +8,14 @@
 import pytest
 
 from uflx._src.binding.scope import binding_signature
-from uflx._src.binding.substitution import rename_bound, substitute
+from uflx._src.binding.substitution import substitute
 from uflx.arithmetic import num
 from uflx.binding import alpha_equivalent, occurs
 from uflx.calculus import directional_derivative, gradient
 from uflx.forms import apply, form, function
 from uflx.geometry import euclidean_space
-from uflx.nodes import Form
 from uflx.passes import apply_derivatives, apply_gradients, expand_applications
-from uflx.tensors import component_tensor, index, index_sum, rebind, tensor
+from uflx.tensors import component_tensor, index, index_sum, tensor
 
 from .spaces import space
 
@@ -30,90 +29,83 @@ vector = tensor((num(2), num(3)))
 def binder(request):
     match request.param:
         case "form":
-            return Form(u * w, (u,)), u, v
+            return form(u * w, (u,)), form(v * w, (v,)), u
         case "tensor":
-            return component_tensor(vector[i] * w, (i,)), i, j
+            return component_tensor(vector[i] * w, (i,)), component_tensor(vector[j] * w, (j,)), i
         case "sum":
-            return index_sum(vector[i] * w, (i,)), i, j
+            return index_sum(vector[i] * w, (i,)), index_sum(vector[j] * w, (j,)), i
         case "derivative":
-            return directional_derivative(u * w, u, a, a), u, v
+            return directional_derivative(u * w, u, a, a), directional_derivative(v * w, v, a, a), u
 
 
-def test_renaming_preserves_signature_and_alpha_equivalence(binder):
-    node, old, new = binder
-    renamed = rename_bound(node, {old: new})
-    assert renamed is not node
-    assert renamed.bound() == (new,)
-    assert binding_signature(renamed) == binding_signature(node)
-    assert alpha_equivalent(node, renamed)
+def test_alpha_renaming_does_not_change_the_node(binder):
+    node, renamed, old = binder
+    assert node is renamed is node.canonical
+    assert node.bound() != (old,)
     assert not occurs(old, node)
-    assert not occurs(new, renamed)
     assert occurs(w, node)
-    assert rename_bound(renamed, {new: old}) is node
 
 
 def test_substitution_does_not_replace_declarations(binder):
-    node, old, new = binder
-    assert substitute(node, {old: new}) is node
+    node, _, old = binder
+    (slot,) = node.bound()
+    assert substitute(node, {slot: old}) is node
+    assert substitute(node, {old: slot}) is node
 
 
 def test_capture_avoidance_preserves_inserted_free_names(binder):
-    node, old, new = binder
+    node, _, old = binder
     inserted = old if old is u else vector[i]
     result = substitute(node, {w: inserted})
-    expected = substitute(rename_bound(node, {old: new}), {w: inserted})
-    assert result.bound() != (old,)
+    assert result.bound() == node.bound()
     assert occurs(old, result)
-    assert alpha_equivalent(result, expected)
     assert substitute(node, {w: inserted}) is result
 
 
-def test_unknown_declarations_are_rejected(binder):
-    node, _, new = binder
-    with pytest.raises(ValueError, match="unknown bound"):
-        rename_bound(node, {new: new})
+def test_inserting_a_loose_slot_preserves_its_identity(binder):
+    node, _, old = binder
+    (slot,) = node.bound()
+    inserted = slot if old is u else vector[slot]
+    result = substitute(node, {w: inserted})
+    assert result.bound() != (slot,)
+    assert occurs(slot, result)
+    assert result.expression.second is inserted
 
 
 @pytest.mark.parametrize("constructor", [component_tensor, index_sum])
-def test_public_rebind_handles_index_binders(constructor):
+def test_free_index_is_distinct_from_the_declaration(constructor):
     node = constructor(vector[i] * vector[j], (i,))
-    assert rebind(node, {i: k}) is constructor(vector[k] * vector[j], (k,))
-    with pytest.raises(ValueError, match="capture"):
-        rebind(node, {i: j})
+    assert node is constructor(vector[k] * vector[j], (k,))
+    assert node.free_indices == ((j, 2),)
 
 
 def test_index_swaps_preserve_ordered_extents():
     matrix = tensor((tensor((num(1), num(2), num(3))), tensor((num(4), num(5), num(6)))))
     node = component_tensor(matrix[i, j], (i, j))
-    result = rebind(node, {i: j, j: i})
-    assert result is component_tensor(matrix[j, i], (j, i))
+    result = component_tensor(matrix[j, i], (j, i))
+    assert node is result
     assert binding_signature(result) == (2, 3)
-    assert alpha_equivalent(node, result)
-    with pytest.raises(ValueError, match="duplicate"):
-        rebind(node, {i: j})
+    with pytest.raises(ValueError):
+        component_tensor(matrix[i, j], (i, i))
 
 
 def test_derivative_point_and_direction_are_outside_the_renamed_scope():
     node = directional_derivative(u * u, u, v, v)
-    # v is free outside the scope: renaming u to v does not capture that use.
-    renamed = rename_bound(node, {u: v})
-    assert renamed is directional_derivative(v * v, v, v, v)
-    assert alpha_equivalent(node, renamed)
-    assert occurs(v, renamed)
-    assert substitute(renamed, {v: w}) is directional_derivative(v * v, v, w, w)
+    assert node is directional_derivative(v * v, v, v, v)
+    assert occurs(v, node)
+    assert substitute(node, {v: w}) is directional_derivative(v * v, v, w, w)
 
 
 def test_renaming_tuple_derivative_preserves_variable_order_and_evaluation_operands():
     node = directional_derivative(u * v, (u, v), (v, u), (w, a))
-    assert rename_bound(node, {v: u, u: v}) is directional_derivative(v * u, (v, u), (v, u), (w, a))
-    with pytest.raises(TypeError, match="ComponentTensor or IndexSum"):
-        rebind(node, {u: w})
+    assert node is directional_derivative(v * u, (v, u), (v, u), (w, a))
+    assert node is not directional_derivative(v * u, (u, v), (v, u), (w, a))
 
 
-def test_derivative_body_capture_is_rejected():
+def test_derivative_body_keeps_a_free_coefficient():
     node = directional_derivative(u * v, u, a, a)
-    with pytest.raises(ValueError, match="capture"):
-        rename_bound(node, {u: v})
+    assert node is not directional_derivative(v * v, v, a, a)
+    assert occurs(v, node)
 
 
 def test_function_and_index_scopes_nest_without_a_special_rule():

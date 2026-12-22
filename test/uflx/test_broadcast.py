@@ -9,7 +9,7 @@ import pytest
 
 from uflx.nodes import Boolean, ComponentTensor, Zero
 from uflx.optimisation import reduce_tensors
-from uflx.tensors import broadcast_to, index, rebind, tensor
+from uflx.tensors import broadcast_to, index, tensor
 
 from .library import RuntimeArray, RuntimeExtent
 
@@ -27,7 +27,8 @@ def test_repeated_axes_are_not_bound_names():
     assert isinstance(expr, ComponentTensor)
     (i,) = expr.bound()
     j = index("j")
-    assert rebind(expr, {i: j}) is ComponentTensor(v[j], (n, n, j))
+    assert expr.axes == (n, n, i)
+    assert expr is ComponentTensor(v[j], (n, n, j)).canonical
     assert expr.scalar_type == "boolean"
     assert broadcast_to(v, v.value_shape) is v
 

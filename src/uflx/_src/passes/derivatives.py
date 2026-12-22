@@ -13,8 +13,8 @@ from .. import nodes
 from ..algorithms.rewriting import complete_rewrite, promote, rewrite, zero_like
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import everywhere, tensor_requests
-from ..binding.occurrence import occurs_in_values
-from ..binding.substitution import freshen, substitute_values
+from ..binding.occurrence import occurs, occurs_in_values
+from ..binding.substitution import fill_slots, freshen, substitute_values
 from ..derivative_geometry import prepare_derivative_body
 from ..nodes.arguments import argument_pairs
 from ..nodes.static import free_indices
@@ -76,4 +76,9 @@ def expand_directional_derivative(
         domain = derivative.domain if lifted else e.domain
         return complete_rewrite(e, out, domain, free_indices(e, *supplied))
 
-    return resolve_requests(differentiate, batch=tensor_requests)(f)
+    result = resolve_requests(differentiate, batch=tensor_requests)(f)
+    if any(occurs(v, result) for v in points):
+        # Evaluate mesh-dependent spaces of retained arguments and fixed coefficients.
+        result = fill_slots(result, points)
+        assert isinstance(result, nodes.AbstractExpression)
+    return result

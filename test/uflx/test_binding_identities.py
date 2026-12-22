@@ -53,10 +53,11 @@ def test_derived_indices_allow_a_later_whole_expression_match():
     rebuilt = replace(transpose(A), {A: B})
     assert replace(rebuilt, {transpose(B): C}) is C
 
-    # Value substitution keeps the original labels, including those of the axes.
+    # Bound axes no longer carry labels derived from the source matrix.
     values = substitute_values(transpose(A), {A: B})
     assert alpha_equivalent(values, rebuilt)
-    assert replace(values, {transpose(B): C}) is values
+    assert values is rebuilt
+    assert replace(values, {transpose(B): C}) is C
 
 
 @pytest.mark.parametrize("factory", [jacobian, _metric])

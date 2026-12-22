@@ -18,7 +18,7 @@ from uflx.binding import alpha_equivalent
 from uflx.calculus import directional_derivative
 from uflx.forms import form, function
 from uflx.nodes import Form
-from uflx.tensors import component_tensor, index, index_sum, rebind, tensor
+from uflx.tensors import component_tensor, index, index_sum, tensor
 
 from .spaces import space
 
@@ -47,7 +47,7 @@ def test_all_binders(kind):
             left = directional_derivative(u * u, u, w, w)
             right = directional_derivative(v * v, v, w, w)
     assert_same(left, right)
-    assert (left is right) == (kind == "form")
+    assert left is right
 
 
 def test_shadowing_grouping_conjugation_and_free_identity():
@@ -178,7 +178,7 @@ def test_rebind_index_fingerprints(constructor):
     i, j = index("i"), index("j")
     a = tensor((num(2), num(3)))
     original = constructor(a[i], (i,))
-    assert_same(original, rebind(original, {i: j}))
+    assert_same(original, constructor(a[j], (j,)))
 
 
 def test_rebinding_preserves_the_hash_with_a_labelled_free_coefficient():
