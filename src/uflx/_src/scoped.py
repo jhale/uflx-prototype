@@ -13,14 +13,12 @@ from functools import cached_property
 from typing import TypeAlias, overload
 
 from . import forms, nodes, types
-from .algorithms.rewriting import complete_family
 from .algorithms.traversal import walk_graph
-from .binding.locally_nameless import abstract, instantiate, is_bound
+from .binding.locally_nameless import is_bound
 from .binding.substitution import freshen
 from .binding.substitution import replace as structural_replace
 from .nodes.forms import entry_space
 from .nodes.structure import operands
-from .nodes.validation import merge_indices
 
 _Entry: TypeAlias = types.Argument[nodes.Function | nodes.Conjugate]
 _Value: TypeAlias = types.Argument[nodes.AbstractExpression]
@@ -43,10 +41,10 @@ class Form:
         if tuple(map(entry_space, self.arguments)) != tuple(map(entry_space, self.named.arguments)):
             raise ValueError("selectors must match the declared spaces and grouping")
 
-    @cached_property
+    @property
     def scope(self) -> nodes.Form:
         """The same form with a canonical internal name for each bound variable."""
-        return abstract(self.named)
+        return self.named.canonical
 
     @property
     def expression(self) -> nodes.AbstractExpression:
@@ -118,14 +116,11 @@ def partial(form: Form, mapping: Mapping[_Entry, _Value]) -> Form | nodes.Abstra
     if remaining != ():
         named = freshen(named, tuple(mapping.values()))
     declarations = dict(zip(form.arguments, named.arguments, strict=True))
-    supplied, retained = forms.prepare_arguments(
-        named, {declarations[k]: v for k, v in mapping.items()}
-    )
-    values = tuple(supplied.get(name, name) for name in named.bound())
-    body = instantiate(form.scope, values)
-    indices = merge_indices(named.free_indices, *(v.free_indices for v in supplied.values()))
-    body = complete_family(indices, body)
-    return Form(remaining, nodes.Form(body, retained)) if remaining != () else body
+    result = forms.partial(named, {declarations[k]: v for k, v in mapping.items()})
+    if remaining == ():
+        return result.canonical
+    assert isinstance(result, nodes.Form)
+    return Form(remaining, result)
 
 
 def replace(form: Form, mapping: Mapping[nodes.Base, types.Construction]) -> Form:

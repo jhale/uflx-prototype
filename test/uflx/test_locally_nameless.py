@@ -3,12 +3,15 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Compare experimental scopes against the named implementation."""
+"""Check canonical slots, named selectors and graph sharing."""
 
+import gc
 import pickle
+import weakref
 
 import pytest
 
+from uflx._src.binding import locally_nameless
 from uflx._src.binding.locally_nameless import (
     Bound,
     abstract,
@@ -19,7 +22,7 @@ from uflx.algorithms import bottom_up, walk
 from uflx.arithmetic import conjugate, num
 from uflx.binding import alpha_equivalent, occurs, substitute_values
 from uflx.calculus import directional_derivative
-from uflx.forms import form, function, partial
+from uflx.forms import apply, form, function, partial
 from uflx.geometry import euclidean_space
 from uflx.nodes import Product
 from uflx.tensors import component_tensor, index, index_sum, tensor, transpose
@@ -221,3 +224,67 @@ def test_inserted_binders_get_levels_relative_to_the_insertion_site():
     inserted = substitute(closed, {w: abstract(summed)})
     assert inserted is abstract(form(x * summed, (x,)))
     assert instantiate(inserted, (w,)) is abstract(w * summed)
+
+
+def test_ordinary_forms_share_canonical_storage_but_keep_named_selectors():
+    f, g = form(x * w, (x,)), form(y * w, (y,))
+    assert f.arguments == (x,) and g.arguments == (y,)
+    assert f.canonical is g.canonical is f.canonical.canonical
+    assert partial(f, {x: z}) is partial(g, {y: z}) is z * w
+    assert w.canonical is w
+
+
+def test_detached_body_preserves_outer_references():
+    f = form(form(x * y, (y,)), (x,)).canonical
+    (outer,) = f.arguments
+    body = f.expression
+    assert outer.canonical is outer
+    assert body.canonical is body
+    assert body.canonical is form(outer * z, (z,)).canonical
+    assert occurs(outer, body.canonical)
+    assert body.canonical is not form(z * z, (z,)).canonical
+
+
+def test_curried_selectors_survive_successive_ordinary_calls():
+    f = form(form(form(x * y * z, (z,)), (y,)), (x,))
+    inner = partial(f, {x: w})
+    assert inner is form(form(w * y * z, (z,)), (y,))
+    last = partial(inner, {y: x})
+    assert partial(last, {z: y}) is w * x * y
+    captured = partial(f, {x: y})
+    assert occurs(y, captured)
+    assert captured.arguments != (y,)
+    assert partial(partial(captured, {captured.arguments[0]: w}), {z: x}) is y * w * x
+
+
+def test_partial_keeps_inserted_tensor_construction():
+    supplied = index_sum(a[i], (i,))
+    assert partial(form(x * x, (x,)), {x: supplied}) is supplied * supplied
+
+
+def test_canonical_cache_lives_only_as_long_as_its_owner():
+    def references():
+        coefficient = function(V, "canonical-lifetime")
+        f = form(x * coefficient, (x,))
+        return weakref.ref(f), weakref.ref(f.canonical), weakref.ref(coefficient)
+
+    refs = references()
+    gc.collect()
+    assert all(ref() is None for ref in refs)
+
+
+def test_forwarding_reuses_closed_inner_forms(monkeypatch):
+    f = form(x * w, (x,))
+    for _ in range(12):
+        f = form(apply(f, (x,)), (x,))
+    closed = f.canonical
+
+    def unexpected_close(*args):
+        pytest.fail("re-closed a form whose slots already identify its declarations")
+
+    monkeypatch.setattr(locally_nameless, "_close", unexpected_close)
+    for _ in range(12):
+        call = partial(closed, {closed.arguments[0]: y})
+        assert call.arguments == (y,)
+        closed = call.form
+    assert partial(closed, {closed.arguments[0]: y}) is y * w

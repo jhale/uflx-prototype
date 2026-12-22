@@ -178,12 +178,12 @@ def substitute(
     fields: Fields = replacement_fields,
     retained: frozenset[nodes.Function] = frozenset(),
 ) -> Construction:
-    """Replace original matches simultaneously. Retained slots must keep their identity."""
+    """Replace original matches simultaneously."""
     if len(mapping) == 0:
         return node
 
-    substitution = _Substitution(mapping, fields, retained)
-    scope = _Scope(frozenset(mapping).union(retained))
+    substitution = _Substitution(mapping, fields)
+    scope = _Scope(frozenset(mapping))
     result = resolve((node, scope), substitution.visit, substitution.done)
     if any(new in retained for _, new in result.introduced):
         raise ValueError("partial would capture a retained argument; rebind it explicitly first")
@@ -197,13 +197,11 @@ class _Substitution:
         self,
         mapping: Mapping[_K, Construction],
         fields: Fields,
-        retained: frozenset[nodes.Function],
     ) -> None:
         # Fresh labels must be independent of the order in which the mapping was built.
         self.replacements: dict[nodes.Base, Construction] = dict(
             sorted(mapping.items(), key=lambda pair: pair[0].digest)
         )
-        self.retained = retained
         self.fields = fields
         self.matches = Matches(fields)
         self.done: dict[_Request, _Result] = {}
@@ -212,7 +210,7 @@ class _Substitution:
         node, outer = request
         # A whole-node match hides its children. Never substitute into an inserted value.
         if node in outer.keys:
-            return _Result(node if node in self.retained else self.replacements[node])
+            return _Result(self.replacements[node])
         if len(outer.keys) == 0 and outer.renames == ():
             return _Result(node)
 

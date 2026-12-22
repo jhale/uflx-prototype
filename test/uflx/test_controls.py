@@ -24,10 +24,11 @@ def test_sequential_substitution_captures(monkeypatch):
     e = apply(form(multiply(y0, y1), ((y0, y1),)), ((y1, num(2)),))
     assert applications.expand_applications(e) == multiply(y1, num(2))
 
-    def sequential(e, mapping, *, fields, retained):
+    def sequential(form, mapping, retained):
+        e = form.expression
         for name, value in mapping.items():
-            e = substitution.substitute(e, {name: value}, fields=fields, retained=retained)
+            e = substitution.substitute_values(e, {name: value})
         return e
 
-    monkeypatch.setattr(forms, "substitute", sequential)
+    monkeypatch.setattr(forms, "open_form", sequential)
     assert applications.expand_applications(e) == multiply(num(2), num(2))

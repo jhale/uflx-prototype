@@ -6,10 +6,11 @@
 """Metadata and DAG-sharing regressions for lexical alpha comparison."""
 
 import sys
+from unittest.mock import patch
 
 import pytest
 
-from uflx._src.binding import alpha_equivalence
+from uflx._src.binding import alpha_equivalence, locally_nameless
 from uflx.arithmetic import num
 from uflx.binding import alpha_equivalent
 from uflx.forms import form, function, rebind
@@ -63,13 +64,13 @@ def test_nodes_embedded_in_labels_remain_opaque():
 
 def test_comparison_skips_shared_subtrees_outside_binders(monkeypatch):
     shared = num(3) * num(4)
-    signature = alpha_equivalence.binding_signature
+    read = alpha_equivalence.construction_field
 
-    def check(node):
+    def check(node, field):
         assert node is not shared
-        return signature(node)
+        return read(node, field)
 
-    monkeypatch.setattr(alpha_equivalence, "binding_signature", check)
+    monkeypatch.setattr(alpha_equivalence, "construction_field", check)
     assert not alpha_equivalent(shared + num(1), shared + num(2))
 
 
@@ -105,24 +106,9 @@ def test_irrelevant_scopes_do_not_expand_shared_dag():
         for _ in range(depth):
             left = form(left, (u,)) + form(left, (v,))
             right = form(right, (w,)) + form(right, (p,))
-        count = 0
-
-        def profile(frame, event, arg):
-            nonlocal count
-            if (
-                event == "call"
-                and frame.f_code.co_filename == alpha_equivalent.__code__.co_filename
-                and frame.f_code.co_name in ("compare", "compare_nodes", "node_dependencies")
-            ):
-                count += 1
-
-        previous = sys.getprofile()
-        try:
-            sys.setprofile(profile)
+        with patch.object(locally_nameless, "nonlabels", wraps=locally_nameless.nonlabels) as visit:
             assert alpha_equivalent(left, right)
-        finally:
-            sys.setprofile(previous)
-        return count
+            return visit.call_count
 
     small, large = visits(6), visits(12)
     # Count work rather than wall-clock time. Whole-scope memoisation grows

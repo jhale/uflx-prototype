@@ -13,7 +13,7 @@ import weakref
 from abc import ABCMeta
 from collections.abc import Callable
 from dataclasses import Field, dataclass, field, fields
-from typing import TYPE_CHECKING, ClassVar, TypeVar, cast, dataclass_transform
+from typing import TYPE_CHECKING, ClassVar, Self, TypeVar, cast, dataclass_transform
 
 from .caching import cached
 
@@ -103,6 +103,17 @@ class Base(metaclass=_Interned):
     @cached
     def digest(self) -> int:
         return _digest_of(self.identifier, self.construction_arguments)
+
+    @property
+    def canonical(self) -> Self:
+        """Share a graph with every consistent renaming of the bound variables.
+
+        The original graph keeps the names used to select arguments. Both graphs
+        use the same node classes and share unchanged subexpressions.
+        """
+        from ..binding.locally_nameless import canonical
+
+        return canonical(self)
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)

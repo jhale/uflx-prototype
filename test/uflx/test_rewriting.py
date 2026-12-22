@@ -13,7 +13,7 @@ from uflx._src.algorithms.reconstruction import map_construction, rebuild_fields
 from uflx._src.algorithms.rewriting import value_rewriter
 from uflx._src.algorithms.scheduler import resolve_requests
 from uflx._src.algorithms.traversal import tensor_requests
-from uflx._src.binding import substitution
+from uflx._src.binding import locally_nameless
 from uflx._src.passes import derivatives, lowering, spatial
 from uflx.algorithms import analyse, bottom_up, rewrite, walk
 from uflx.arithmetic import num
@@ -93,7 +93,7 @@ def test_partial_reuses_shared_body_across_unrelated_binders():
     expected = nest(value * value, fresh_slots)
     one = num(1)
     with patch.object(
-        substitution, "rebuild_fields", wraps=substitution.rebuild_fields
+        locally_nameless, "rebuild_fields", wraps=locally_nameless.rebuild_fields
     ) as rebuild_node:
         result = partial(outer, {x: value, a: one, b: one, c: one, d: one})
 

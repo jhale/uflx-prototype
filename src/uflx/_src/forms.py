@@ -11,11 +11,14 @@ from typing import TypeAlias, cast, overload
 
 from . import nodes, types
 from .algorithms.rewriting import complete_family, promote
+from .algorithms.traversal import walk_graph
+from .binding.locally_nameless import is_bound, open_form
 from .binding.matching import argument_fields
 from .binding.occurrence import occurs
 from .binding.substitution import substitute
 from .nodes.arguments import argument_leaves, argument_pairs
 from .nodes.forms import entry_function
+from .nodes.structure import dependencies_without_labels
 from .nodes.validation import admissible, merge_indices, product_scalar_type
 from .types import Construction
 
@@ -96,19 +99,31 @@ def partial(
         raise ValueError("partial would capture a retained argument; rebind it explicitly first")
 
     indices = merge_indices(form.free_indices, *(value.free_indices for value in values))
-    # Free indices identify the result family even when their labels mention a slot.
-    mapping_with_indices: dict[
-        nodes.Function | nodes.Index, nodes.AbstractExpression | nodes.Index
-    ] = {**replacements}
-    mapping_with_indices.update((i, i) for i, _ in form.free_indices if isinstance(i.label, tuple))
-    body = cast(
-        "nodes.AbstractExpression",
-        substitute(
-            form.expression, mapping_with_indices, fields=argument_fields, retained=retained
-        ),
-    )
+    # A returned form still exposes the next selectors and any index labels
+    # derived from the supplied arguments. Abstraction erases those spellings.
+    if isinstance(form.expression, nodes.Form) or (
+        len(retained) != 0 and _derived_axes(form.expression)
+    ):
+        names: dict[nodes.Base, nodes.Base] = {**replacements}
+        names.update((k, k) for k in retained)
+        names.update((i, i) for i, _ in form.free_indices)
+        body = substitute(form.expression, names, fields=argument_fields, retained=retained)
+        assert isinstance(body, nodes.AbstractExpression)
+    else:
+        body = open_form(form, replacements, retained)
+
     body = complete_family(indices, body)
     return nodes.Form(body, remaining) if len(remaining) > 0 else body
+
+
+def _derived_axes(body: nodes.Base) -> bool:
+    """Does a bound axis carry a user-visible derived label?"""
+    return any(
+        isinstance(axis.label, tuple) and not is_bound(axis)
+        for node in walk_graph((body,), dependencies_without_labels)
+        if isinstance(node, nodes.ComponentTensor | nodes.IndexSum)
+        for axis in node.indices
+    )
 
 
 def prepare_arguments(

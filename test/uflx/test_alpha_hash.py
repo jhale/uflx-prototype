@@ -6,15 +6,13 @@
 """Alpha fingerprints preserve lexical identity and support cache reuse."""
 
 import os
-import random
 import subprocess
 import sys
 
 import pytest
 
-import uflx._src.binding._alpha_dependencies as sets
-import uflx._src.binding.alpha_hash as alpha
-from uflx._src.binding.alpha_hash import AlphaHasher, alpha_hash
+from uflx._src.binding import locally_nameless
+from uflx._src.binding.alpha_hash import alpha_hash
 from uflx.arithmetic import conjugate, num
 from uflx.binding import alpha_equivalent
 from uflx.calculus import directional_derivative
@@ -27,8 +25,8 @@ from .spaces import space
 def assert_same(left, right):
     assert alpha_equivalent(left, right)
     assert alpha_hash(left) == alpha_hash(right)
-    h = AlphaHasher()
-    assert h.fingerprint(left) == h.fingerprint(right) == alpha_hash(left)
+    assert left.canonical is right.canonical
+    assert left.canonical.digest == alpha_hash(left)
 
 
 @pytest.mark.parametrize("kind", ["form", "tensor", "sum", "derivative"])
@@ -83,7 +81,7 @@ def test_opaque_labels_preserve_numeric_types(labels):
     )
 
 
-def test_deep_dag_and_clear(monkeypatch):
+def test_deep_dag_and_cache_reuse(monkeypatch):
     V = space("hash-deep", None, scalar_type="real")
     u, v = function(V, "u"), function(V, "v")
     a, b = u, v
@@ -92,47 +90,14 @@ def test_deep_dag_and_clear(monkeypatch):
     a, b = form(a, (u,)), form(b, (v,))
     limit = sys.getrecursionlimit()
     assert_same(a, b)
-    h = AlphaHasher()
-    first = h.fingerprint(a)
-    visits = len(h._memo)
+    first = alpha_hash(a)
 
-    def unexpected_assembly(*args):
-        pytest.fail("cached fingerprint recomputed a summary")
+    def unexpected_rewrite(*args):
+        pytest.fail("cached fingerprint traversed the graph again")
 
-    with monkeypatch.context() as patch:
-        patch.setattr(alpha, "_assemble", unexpected_assembly)
-        assert h.fingerprint(a) == first
-    assert len(h._memo) == visits
-    h.clear()
-    assert not h._memo and not h._info and not h._names
-    assert h.fingerprint(a) == first
+    monkeypatch.setattr(locally_nameless, "_close", unexpected_rewrite)
+    assert alpha_hash(a) == alpha_hash(a.canonical) == first
     assert sys.getrecursionlimit() == limit
-
-
-def test_dependency_sets_match_python_sets_and_preserve_snapshots():
-    rng = random.Random(83)
-    snapshots = [(None, frozenset())]
-    for name in range(80):
-        snapshots.append((sets.singleton(name), frozenset((name,))))
-    for _ in range(500):
-        a, expected_a = rng.choice(snapshots)
-        b, expected_b = rng.choice(snapshots)
-        result = sets.union(a, b)
-        removed = tuple(rng.randrange(80) for _ in range(3))
-        result = sets.without(result, removed)
-        expected = (expected_a | expected_b).difference(removed)
-        snapshots.append((result, expected))
-        assert sets.union(result, result) is result
-
-    def keys(tree):
-        if tree is not None:
-            yield from keys(tree.left)
-            yield tree.key
-            yield from keys(tree.right)
-
-    for tree, expected in snapshots:
-        assert list(keys(tree)) == sorted(expected)
-        assert {name for name in range(81) if sets.contains(tree, name)} == expected
 
 
 def test_dependency_and_irrelevant_scope_scaling(monkeypatch):
@@ -140,28 +105,26 @@ def test_dependency_and_irrelevant_scope_scaling(monkeypatch):
     u, v = function(V, "u"), function(V, "v")
 
     created = 0
-    original_node = sets._node
+    original_node = locally_nameless.nonlabels
 
     def counted_node(*args):
         nonlocal created
         created += 1
         return original_node(*args)
 
-    monkeypatch.setattr(sets, "_node", counted_node)
+    monkeypatch.setattr(locally_nameless, "nonlabels", counted_node)
 
     def work(count, scoped):
         before = created
         body = num(1) if scoped else u
         for k in range(count):
             body = form(body, (u,)) + form(body, (v,)) if scoped else body + function(V, str(k))
-        h = AlphaHasher()
-        h.fingerprint(body)
-        return len(h._memo), created - before
+        alpha_hash(body)
+        return created - before
 
     for scoped, n in ((True, 12), (False, 512)):
         small, large = work(n, scoped), work(2 * n, scoped)
-        assert large[0] < 3 * small[0]
-        assert large[1] < 3 * small[1]
+        assert 0 < small < large < 3 * small
 
 
 def test_cross_process_determinism():
@@ -183,16 +146,6 @@ print(alpha_hash(form(v * v, (v,))))
         )
         outputs.add(result.stdout)
     assert len(outputs) == 1
-
-
-def test_tuple_cache_keys_preserve_identity_and_hold_references():
-    first, second = tuple([1]), tuple([1])
-    key = alpha._key(first, ())
-    assert key == alpha._key(first, ())
-    assert hash(key) == hash(alpha._key(first, ()))
-    assert key != alpha._key(second, ())
-    assert key != alpha._key((1.0,), ())
-    assert key[1].value is first
 
 
 @pytest.mark.parametrize("kind", ["simple", "swap", "group", "conjugate", "shadow"])
