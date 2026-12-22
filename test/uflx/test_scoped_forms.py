@@ -33,7 +33,7 @@ def test_preserve_selectors_when_replacement_makes_one_free():
 
     g = scoped.replace(f, {w: x})
     assert g.arguments == g.free_functions == (x,)
-    assert g.scope.body is f.scope.body
+    assert g.scope.expression.first is f.scope.expression.first
     (bound,) = g.named.arguments
     assert bound is not x
     assert g.expression is bound * x

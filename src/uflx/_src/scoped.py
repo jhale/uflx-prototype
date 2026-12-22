@@ -8,16 +8,18 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cached_property
 from typing import TypeAlias, overload
 
 from . import forms, nodes, types
 from .algorithms.rewriting import complete_family
-from .binding.locally_nameless import Scope, abstract, instantiate, materialise
+from .algorithms.traversal import walk_graph
+from .binding.locally_nameless import abstract, instantiate, is_bound
 from .binding.substitution import freshen
 from .binding.substitution import replace as structural_replace
 from .nodes.forms import entry_space
+from .nodes.structure import operands
 from .nodes.validation import merge_indices
 
 _Entry: TypeAlias = types.Argument[nodes.Function | nodes.Conjugate]
@@ -34,16 +36,17 @@ class Form:
 
     arguments: tuple[_Entry, ...]
     named: nodes.Form
-    scope: Scope = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         if len(set(self.arguments)) != len(self.arguments):
             raise ValueError("form selectors must be distinct")
         if tuple(map(entry_space, self.arguments)) != tuple(map(entry_space, self.named.arguments)):
             raise ValueError("selectors must match the declared spaces and grouping")
-        scope = abstract(self.named)
-        assert isinstance(scope, Scope)
-        object.__setattr__(self, "scope", scope)
+
+    @cached_property
+    def scope(self) -> nodes.Form:
+        """The same form with a canonical internal name for each bound variable."""
+        return abstract(self.named)
 
     @property
     def expression(self) -> nodes.AbstractExpression:
@@ -57,7 +60,11 @@ class Form:
     @cached_property
     def free_functions(self) -> tuple[nodes.Function, ...]:
         """Free function operands in first-occurrence order, excluding labels and types."""
-        return tuple(n for n in self.scope.captures if isinstance(n, nodes.Function))
+        return tuple(
+            n
+            for n in walk_graph((self.scope,), operands)
+            if isinstance(n, nodes.Function) and not is_bound(n)
+        )
 
 
 @overload
@@ -115,8 +122,7 @@ def partial(form: Form, mapping: Mapping[_Entry, _Value]) -> Form | nodes.Abstra
         named, {declarations[k]: v for k, v in mapping.items()}
     )
     values = tuple(supplied.get(name, name) for name in named.bound())
-    body = materialise(instantiate(form.scope, values))
-    assert isinstance(body, nodes.AbstractExpression)
+    body = instantiate(form.scope, values)
     indices = merge_indices(named.free_indices, *(v.free_indices for v in supplied.values()))
     body = complete_family(indices, body)
     return Form(remaining, nodes.Form(body, retained)) if remaining != () else body

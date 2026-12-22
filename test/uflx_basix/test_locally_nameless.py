@@ -8,7 +8,8 @@
 import basix
 import pytest
 
-from uflx._src.binding.locally_nameless import abstract, instantiate, materialise
+from uflx import scoped
+from uflx._src.binding.locally_nameless import abstract, instantiate
 from uflx.binding import alpha_equivalent
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, partial
@@ -33,22 +34,29 @@ def test_stiffness_form(lower_first):
     f = form(lower(body) if lower_first else body, (v, u))
     p, q = function(v.space, "p"), function(u.space, "q")
     s = abstract(f)
-    assert alpha_equivalent(materialise(s), f)
-    result = materialise(instantiate(s, (p, q)))
+    assert alpha_equivalent(s, f)
+    result = instantiate(s, (p, q))
     expected = partial(f, {v: p, u: q})
     assert alpha_equivalent(result, expected)
     assert alpha_equivalent(lower(result), lower(expected))
 
 
-def test_mesh_coordinate_binding_requires_dependent_spaces():
+def test_binding_coordinates_also_closes_the_dependent_spaces():
     mesh, _, _, body = poisson()
-    with pytest.raises(NotImplementedError, match="dependent metadata"):
-        abstract(form(body, (mesh.coordinate_function,)))
+    x = mesh.coordinate_function
+    y = function(x.space, "moved")
+    f = form(body, (x,))
+    closed = abstract(f)
+    assert alpha_equivalent(closed, f)
+    assert instantiate(closed, (x,)) is abstract(body)
+    moved = instantiate(closed, (y,))
+    expected = partial(f, {x: y})
+    assert alpha_equivalent(moved, expected)
+    assert scoped.partial(scoped.form(body, (x,)), {x: y}) is moved
+    assert alpha_equivalent(lower(moved), lower(expected))
 
 
 def test_scoped_poisson_builder_and_incremental_application():
-    from uflx import scoped
-
     mesh, u, v, body = poisson()
     f = scoped.form(
         (v.space, u.space),

@@ -3,244 +3,146 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Experimental scopes for fixed-space UFLx expressions.
+"""Canonicalise binders inside ordinary UFLx graphs.
 
-Adapt the Bound/Free distinction from Haskell's bound. Each scope stores its
-free terms in a tuple. An enclosing scope can map that tuple without entering
-the body, shifting indices or inspecting the values it inserts.
+An address is a de Bruijn level (counted from the root) and a slot. The same
+address labels a declaration and its uses, even under another binder. Thus
+ordinary index validation can still associate a use with its declared axis.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator, Mapping
-from typing import TypeAlias, cast
+from collections.abc import Generator, Mapping
+from typing import TypeAlias, TypeVar, cast, final
 
 from .. import nodes
-from ..algorithms.reconstruction import map_construction
+from ..algorithms.reconstruction import map_construction, rebuild_fields
 from ..algorithms.rewriting import promote
 from ..algorithms.scheduler import resolve
 from ..nodes.base import Base, construction_field
-from ..nodes.structure import construction_nodes, nodes_in
+from ..nodes.structure import construction_nodes
 from ..nodes.validation import admissible
-from ..types import Construction, Extent
-from .occurrence import occurs_in_metadata
+from .matching import nonlabels
+from .occurrence import bound_in, occurs
 
 Name: TypeAlias = nodes.Function | nodes.Index
-_Binder: TypeAlias = (
-    nodes.Form | nodes.IndexSum | nodes.ComponentTensor | nodes.DirectionalDerivative
-)
-_constructors: dict[str, Callable[..., Base]] = {
-    name: cls
-    for name in nodes.__all__
-    if isinstance(cls := getattr(nodes, name), type) and issubclass(cls, Base)
-}
+_Bindings: TypeAlias = tuple[tuple[Name, Base], ...]
+_Request: TypeAlias = tuple[Base, int, _Bindings]
+_T = TypeVar("_T", bound=Base)
 
 
+@final
 class Bound(Base):
-    """A slot declared by the immediately enclosing scope."""
+    """An internal name, distinct from every ordinary string or tuple label."""
 
     identifier = "uflx.Bound"
+    level: int
     slot: int
 
 
-class Free(Base):
-    """A reference to a term in the immediately enclosing environment."""
-
-    identifier = "uflx.Free"
-    slot: int
-
-
-class Operation(Base):
-    """Delay construction until all slot references have concrete values."""
-
-    identifier = "uflx.Operation"
-    kind: str
-    arguments: tuple[Construction, ...]
+def is_bound(name: Name) -> bool:
+    return (
+        isinstance(name.label, tuple) and len(name.label) == 1 and isinstance(name.label[0], Bound)
+    )
 
 
-class Scope(Base):
-    """A closed body with explicit arguments and an environment of free terms."""
+def _rewrite(root: Base, replacements: _Bindings) -> Base:
+    """Close declarations and simultaneously fill the given names."""
+    done: dict[_Request, Base] = {}
 
-    identifier = "uflx.Scope"
-    kind: str
-    signature: tuple[nodes.AbstractFunctionSpace | Extent, ...]
-    declaration: Construction
-    body: Base
-    captures: tuple[Base, ...]
-    outside: tuple[Construction, ...]
+    def visit(request: _Request) -> Generator[_Request, None, Base]:
+        node, level, outer = request
+        if isinstance(node, Name):
+            for name, target in outer:
+                if name is node:
+                    # A local reference already has its address. An inserted
+                    # expression gets its own binders at the insertion level.
+                    if isinstance(target, Name) and is_bound(target):
+                        return target
+                    yield target, level, ()
+                    return done[target, level, ()]
+            if is_bound(node):
+                raise ValueError("bound slot outside its scope")
 
+        inner = outer
+        names = node.bound()
+        if names != ():
+            # Keep only bindings visible in this subtree so shared bodies can
+            # reuse work under unrelated declarations.
+            inherited = tuple((k, v) for k, v in outer if not bound_in(k, node) and occurs(k, node))
+            local: list[tuple[Name, Base]] = []
+            for i, name in enumerate(names):
+                label = (Bound(level, i),)
+                if isinstance(name, nodes.Index):
+                    local.append((name, nodes.Index(label)))
+                else:
+                    # A slot's space can refer to an outer coordinate field.
+                    yield name.space, level, outer
+                    space = done[name.space, level, outer]
+                    assert isinstance(space, nodes.AbstractFunctionSpace)
+                    local.append((name, nodes.Function(space, label)))
+            inner = inherited + tuple(local)
 
-def _map(term: Base, leaf: Callable[[Base], Base]) -> Base:
-    """Map exposed leaves simultaneously, once per shared node."""
-    done: dict[Base, Base] = {}
+        changes = {}
+        for field in nonlabels(node):
+            inside = names != () and field in node.scope
+            bindings = inner if inside else outer
+            depth = level + 1 if inside else level
+            value = construction_field(node, field)
+            for child in construction_nodes(value):
+                yield child, depth, bindings
+            mapped = map_construction(value, lambda child: done[child, depth, bindings])
+            if mapped is not value:
+                changes[field] = mapped
 
-    def visit(node: Base) -> Generator[Base, None, Base]:
-        if isinstance(node, Scope):
-            yield from node.captures
-            yield from construction_nodes(node.outside)
-            captures = tuple(done[c] for c in node.captures)
-            outside = tuple(map_construction(a, done.__getitem__) for a in node.outside)
-            return Scope(node.kind, node.signature, node.declaration, node.body, captures, outside)
-        if isinstance(node, Operation):
-            yield from construction_nodes(node.arguments)
-            args = tuple(map_construction(a, done.__getitem__) for a in node.arguments)
-            return Operation(node.kind, args)
-        return leaf(node)
-
-    return resolve(term, visit, done)
-
-
-def _close(node: _Binder, body: Base, outside: tuple[Construction, ...]) -> Scope:
-    names = node.bound()
-    slots = {name: Bound(i) for i, name in enumerate(names)}
-    captures: dict[Name, Free] = {}
-
-    def bind(value: Base) -> Base:
-        if isinstance(value, nodes.Function | nodes.Index):
-            if value in slots:
-                return slots[value]
-            if value not in captures:
-                captures[value] = Free(len(captures))
-            return captures[value]
-        return value
-
-    def declare(value: Base) -> Base:
-        if isinstance(value, nodes.Conjugate):
-            return Operation("Conjugate", (declare(value.operand),))
-        return bind(value)
-
-    if any(occurs_in_metadata(name, node.expression) for name in names):
-        raise NotImplementedError("a slot occurs in dependent metadata")
-    extents = dict(node.expression.free_indices)
-    signature = tuple(n.space if isinstance(n, nodes.Function) else extents[n] for n in names)
-    (field,) = node.binding_fields
-    declaration = map_construction(construction_field(node, field), declare)
-    closed = _map(body, bind)
-    return Scope(type(node).__name__, signature, declaration, closed, tuple(captures), outside)
-
-
-def abstract(expression: Base) -> Base:
-    """Close all binders, starting with the innermost ones. Keep labels opaque."""
-    if isinstance(expression, Bound | Free):
-        raise ValueError("cannot insert a loose slot")
-    if expression.operand_fields == () and expression.scope == ():
-        return expression
-    done: dict[Base, Base] = {}
-
-    def visit(node: Base) -> Generator[Base, None, Base]:
-        if node.operand_fields == () and node.scope == ():
+        if len(changes) == 0:
             return node
-        kind = type(node).__name__
-        if _constructors.get(kind) is not type(node):
-            raise NotImplementedError(f"unsupported extension {kind}")
-        yield from nodes_in(node, node.operand_fields)
+        result = rebuild_fields(node, changes)
+        assert isinstance(result, Base)
+        return result
 
-        def argument(field_value: Construction) -> Construction:
-            return map_construction(field_value, done.__getitem__)
-
-        if isinstance(node, _Binder):
-            outside = tuple(
-                argument(construction_field(node, field))
-                for field in node.operand_fields
-                if field not in node.scope
-            )
-            return _close(node, done[node.expression], outside)
-        args = tuple(
-            argument(value) if field in node.operand_fields else value
-            for field, value in zip(
-                node.construction_fields, node.construction_arguments, strict=True
-            )
-        )
-        return Operation(kind, args)
-
-    return resolve(expression, visit, done)
+    return resolve((root, 0, replacements), visit, done)
 
 
-def instantiate(scope: Scope, values: tuple[Base, ...]) -> Base:
-    """Open one body with one value per variable, in flat declaration order.
+def abstract(expression: _T) -> _T:
+    """Give all binders canonical names. Binder-free subgraphs retain their identity."""
+    return cast("_T", _rewrite(expression, ()))
 
-    This is lexical opening. Grouping, conjugating arguments and completing
-    index families for unused slots belong to form application.
-    """
-    if len(values) != len(scope.signature):
-        raise ValueError("expected one value per bound slot")
 
-    terms = []
-    for parameter, value in zip(scope.signature, values, strict=True):
-        if isinstance(parameter, nodes.AbstractFunctionSpace):
-            if not isinstance(value, nodes.AbstractExpression):
-                raise TypeError("expected a function value")
-            admissible(parameter, value, pointwise_parameters=scope.kind == "DirectionalDerivative")
-            terms.append(abstract(promote(parameter, value)))
-        elif isinstance(value, nodes.Index):
-            terms.append(value)
-        else:
+def _value(name: Name, value: Base, *, pointwise_parameters: bool = False) -> Base:
+    """Check a supplied value against its original variable's static type."""
+    if isinstance(value, Name) and is_bound(value):
+        raise ValueError("cannot supply a loose slot")
+    if isinstance(name, nodes.Index):
+        if not isinstance(value, nodes.Index):
             raise TypeError("expected an index")
-
-    def fill(ref: Base) -> Base:
-        if isinstance(ref, Bound):
-            return terms[ref.slot]
-        if isinstance(ref, Free):
-            return scope.captures[ref.slot]
-        return ref
-
-    return _map(scope.body, fill)
+        return value
+    if not isinstance(value, nodes.AbstractExpression):
+        raise TypeError("expected a function value")
+    admissible(name.space, value, pointwise_parameters=pointwise_parameters)
+    return promote(name, value)
 
 
 def substitute(term: Base, mapping: Mapping[Name, Base]) -> Base:
-    """Replace free names in a closed term. Insertions are simultaneous."""
-
-    def replace(name: Base) -> Base:
-        if not isinstance(name, nodes.Function | nodes.Index) or name not in mapping:
-            return name
-        value = mapping[name]
-        if isinstance(name, nodes.Index) and isinstance(value, nodes.Index):
-            return value
-        if isinstance(name, nodes.Function) and isinstance(value, nodes.AbstractExpression):
-            admissible(name.space, value)
-            return abstract(promote(name, value))
-        raise TypeError("expected an index pair or a function and its value")
-
-    return _map(abstract(term), replace)
+    """Replace free names simultaneously. Only original occurrences match."""
+    if any(is_bound(key) for key in mapping):
+        raise ValueError("use instantiate to supply a bound slot")
+    return _rewrite(term, tuple((k, _value(k, v)) for k, v in mapping.items()))
 
 
-def materialise(term: Base) -> Base:
-    """Return to named UFLx, choosing deterministic names only at this boundary.
-
-    The result preserves binding up to alpha equivalence. A caller that needs
-    the original public selectors must keep them separately from the scope.
-    """
-    done: dict[Base, Base] = {}
-
-    def visit(node: Base) -> Generator[Base, None, Base]:
-        if isinstance(node, Scope):
-            names = tuple(
-                nodes.Function(space, ("uflx.rename", "experiment.slot", node.digest, i))
-                if isinstance(space, nodes.AbstractFunctionSpace)
-                else nodes.Index(("uflx.rename", "experiment.slot", node.digest, i))
-                for i, space in enumerate(node.signature)
-            )
-
-            def declare(ref: Base) -> Base:
-                if isinstance(ref, Operation) and ref.kind == "Conjugate":
-                    (slot,) = ref.arguments
-                    assert isinstance(slot, Bound)
-                    return nodes.Conjugate(cast("nodes.Function", names[slot.slot]))
-                assert isinstance(ref, Bound)
-                return names[ref.slot]
-
-            declaration = map_construction(node.declaration, declare)
-            body = instantiate(node, names)
-            yield body
-            yield from construction_nodes(node.outside)
-            outside = tuple(map_construction(a, done.__getitem__) for a in node.outside)
-            return _constructors[node.kind](done[body], declaration, *outside)
-        if isinstance(node, Operation):
-            yield from construction_nodes(node.arguments)
-            args = tuple(map_construction(a, done.__getitem__) for a in node.arguments)
-            return _constructors[node.kind](*args)
-        if isinstance(node, Bound | Free):
-            raise ValueError("slot outside a scope")
-        return node
-
-    return resolve(term, visit, done)
+def instantiate(
+    scope: nodes.Form | nodes.IndexSum | nodes.ComponentTensor | nodes.DirectionalDerivative,
+    values: tuple[Base, ...],
+) -> nodes.AbstractExpression:
+    """Open one binder with one value per variable, in flat declaration order."""
+    names = scope.bound()
+    if len(values) != len(names):
+        raise ValueError("expected one value per bound slot")
+    pointwise = isinstance(scope, nodes.DirectionalDerivative)
+    pairs = tuple(
+        (name, _value(name, value, pointwise_parameters=pointwise))
+        for name, value in zip(names, values, strict=True)
+    )
+    result = _rewrite(scope.expression, pairs)
+    assert isinstance(result, nodes.AbstractExpression)
+    return result

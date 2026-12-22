@@ -23,6 +23,14 @@ def example():
     assert F.expression is x * w
     assert F.named is scoped.form(V, lambda x: x * w).named
 
+    # The two views use ordinary UFLx nodes and share the free subtree.
+    shared = (y + w) * w
+    A = scoped.form(x * shared, (x,))
+    B = scoped.form(V, lambda u: u * shared)
+    assert A.scope is B.scope
+    assert type(A.scope.expression) is type(A.expression)
+    assert A.scope.expression.second is shared
+
     # After replacement, x is both a selector and a free coefficient.
     G = scoped.replace(F, {w: x})
     assert G.arguments == (x,)
