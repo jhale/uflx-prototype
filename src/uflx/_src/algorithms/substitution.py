@@ -54,6 +54,7 @@ def _fresh_names(node: nodes.Base, avoid: Sequence[Construction]) -> _Renames:
 
 
 def freshen(node: _T, avoid: Sequence[Construction]) -> _T:
+    """Rename declarations on this node that would capture free names in avoid."""
     renames = _fresh_names(node, avoid)
     return _rename_scope(node, dict(renames)) if renames != () else node
 

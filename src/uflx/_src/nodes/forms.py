@@ -33,7 +33,7 @@ _T = TypeVar("_T")
 
 
 def entry_function(m: Function | Conjugate) -> Function:
-    # The function v of an entry v or conjugate(v).
+    """Return the function v underlying a form argument v or conjugate(v)."""
     f = m.operand if isinstance(m, Conjugate) else m
     if not isinstance(f, Function):
         raise ValueError("form arguments must be functions or their conjugates")

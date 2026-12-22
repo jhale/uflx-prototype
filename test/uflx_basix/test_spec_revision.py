@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from uflx import types
-from uflx.algorithms import replace
+from uflx.binding import replace
 from uflx.forms import function
 from uflx.geometry import cell_map, create_mesh
 from uflx.nodes import EuclideanSpace, Zero

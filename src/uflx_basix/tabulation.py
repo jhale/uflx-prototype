@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from uflx import nodes
-from uflx.algorithms import argument_leaves, expression_operands, is_statically_empty_sum
+from uflx.extension import argument_leaves, expression_operands, is_statically_empty_sum
 from uflx_extensions.quadrature import (
     keeps_quadrature_point,
     sampled_points,

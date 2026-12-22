@@ -33,7 +33,7 @@ def test_mixed_differential_and_explicit_parts_match_finite_difference(real_outp
     data = {a: 0.7 + 0.4j, h: 0.2 - 0.6j, b: 0.8, k: -0.3}
     full = directional_derivative(f, (z, r), (a, b), (h, k))
     # Differentiate each independent block, then evaluate the other block at its point.
-    from uflx.algorithms import replace
+    from uflx.binding import replace
 
     plus, minus = complex_derivative_parts(replace(f, {r: b}), z, a, h)
     real_block = directional_derivative(replace(f, {z: a}), r, b, k)

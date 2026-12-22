@@ -15,7 +15,7 @@ from typing import TypeAlias
 from .. import nodes, protocols, types
 from ..algorithms.occurrence import occurs
 from ..algorithms.substitution import freshen
-from ..algorithms.traversal import map_value_fields, resolve_requests, walk
+from ..algorithms.traversal import map_value_fields, resolve_requests, walk_graph
 from ..forms import apply
 from ..nodes.arguments import argument_leaves
 from ..nodes.structure import bind, dependencies
@@ -73,7 +73,7 @@ def validate_indexed_application(
     if (request := _checking.get()) is not None:
         return request(f, args)
 
-    visited: tuple[nodes.Base, ...] = tuple(walk((f, *symbolic_forms), dependencies))
+    visited: tuple[nodes.Base, ...] = tuple(walk_graph((f, *symbolic_forms), dependencies))
     coordinates = tuple(n.coordinate_function for n in visited if isinstance(n, nodes.Mesh))
     if coordinates != () and any(
         occurs(slot, coordinates)

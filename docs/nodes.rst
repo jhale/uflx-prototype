@@ -36,13 +36,10 @@ identify the node.
 Operands are the mathematical inputs shared by value occurrence, substitution
 and differentiation (SB22). They exclude labels and binding declarations.
 
-The traversal helpers in ``uflx.algorithms`` give three views of a node.
-
-* ``dependencies(e)`` includes every immediate construction dependency in
-  field order. Use ``dependencies_without_labels(e)`` to skip labels.
-* ``operands(e)`` follows ``operand_fields``.
-* ``expression_operands(e)`` follows ``value_fields``, the operands that
-  ordinary expression rewrites visit.
+For the immediate expression operands in declaration order, use
+:func:`uflx.extension.expression_operands`. It follows ``value_fields`` and
+preserves repeated entries. To visit each distinct expression in the graph,
+use :func:`uflx.algorithms.walk`.
 
 The field helpers in ``uflx.nodes`` mark required constructor arguments.
 For example, ``Form`` declares its body and its bound names together.
@@ -66,8 +63,7 @@ in ``operand_fields`` can mark each ordinary expression operand with
 Use ``argument_names`` to inspect the public constructor names. A field's
 ``.name`` can differ from its public name when a property exposes private
 storage. For example, ``Zero.field_named("free_indices").name`` is
-``"_free_indices"``. The traversal helpers ``map_fields`` and ``map_values``
-accept both field objects and public names.
+``"_free_indices"``.
 
 For example, ``PullBack`` declares the field to evaluate and the map that
 specifies where to evaluate it.

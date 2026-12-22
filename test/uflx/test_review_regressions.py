@@ -12,15 +12,11 @@ import pytest
 
 from uflx import types
 from uflx._src.nodes import AbstractExpression, Base
-from uflx.algorithms import (
-    dependencies,
-    expression_operands,
-    occurs_in_values,
-    operands,
-    substitute_values,
-)
+from uflx._src.nodes.structure import dependencies, operands
 from uflx.arithmetic import logarithm
+from uflx.binding import occurs_in_values, substitute_values
 from uflx.calculus import coordinate, directional_derivative, gradient
+from uflx.extension import expression_operands
 from uflx.forms import function
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Complex, EuclideanSpace, Integer, label, value

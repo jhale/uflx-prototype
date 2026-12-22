@@ -125,9 +125,12 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   duality, multi-linear maps (operators), and conjugates.
 - Lambda-calculus inspired features for bound objects, including full (`apply`)
   and partial (`partial`) application, and rebinding (`rebind`).
+- `uflx.algorithms` provides four graph operations. Use `walk` and `analyse`
+  for inspection, and `bottom_up` and `rewrite` for transformations.
+  `uflx.binding` handles free names, substitution and alpha equivalence.
 - `uflx.passes.lower` produces the [core normal
   form](https://fenics.github.io/uflx/language/evaluation/#the-core-normal-form)
-  without optional algebraic rewrites. `uflx.algorithms.lower_optimised`
+  without optional algebraic rewrites. `uflx.optimisation.lower_optimised`
   also optimises physical expressions before pullback and reference expressions
   after expansion. It assumes finite, defined operands and nonzero divisors
   and can change floating-point rounding.
@@ -336,7 +339,7 @@ I used OpenAI Astra 6.1, OpenAI Astra 6.2, and Claude Opus 5.5.
 
 - `uflx` has been built carefully and most of the code has been reviewed,
   edited, and adjusted by hand. The majority of the complexity is in
-  `uflx.algorithms`. `uflx.rules` and `uflx.passes` are pretty easy to follow,
+  `uflx._src.algorithms`. `uflx._src.rules` and `uflx._src.passes` are pretty easy to follow,
   unlike the core language specification description.
 - `uflx_basix` is LLM-generated, with some manual work done to get
   `interpolate` implemented elegantly. 

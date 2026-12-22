@@ -12,9 +12,10 @@ import jax.numpy as jnp
 import numpy as np
 
 from uflx import nodes
-from uflx._src.algorithms.traversal import walk
+from uflx._src.algorithms.traversal import walk_graph
 from uflx._src.nodes.domains import dimension
-from uflx.algorithms import dependencies_without_labels, is_statically_empty_sum
+from uflx._src.nodes.structure import dependencies_without_labels
+from uflx.extension import is_statically_empty_sum
 from uflx_extensions.runtime_arrays import RuntimeArray
 
 from . import product_domains
@@ -58,7 +59,7 @@ def check_inputs(expression, inputs):
         # Derived index labels can name the integral that quadrature already expanded.
         return () if is_statically_empty_sum(node) else dependencies_without_labels(node)
 
-    for node in walk((expression,), children):
+    for node in walk_graph((expression,), children):
         if isinstance(node, nodes.AbstractExpression) and node.dtype is not None:
             require_backend_dtype(node.dtype, getattr(node, "label", type(node).__name__))
         if (

@@ -16,11 +16,11 @@ import basix
 import jax
 import numpy as np
 
-from uflx.algorithms import lower_optimised
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, divergence, integral
 from uflx.forms import apply, form, function
 from uflx.geometry import create_mesh, euclidean_space
+from uflx.optimisation import lower_optimised
 from uflx.tensors import broadcast_to
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space, tensor_product

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Generator, Hashable, Iterator, Mapping, Sequence
 from dataclasses import Field
-from typing import Concatenate, ParamSpec, TypeVar, TypeVarTuple, cast
+from typing import TypeVar, TypeVarTuple, cast
 
 from .. import nodes, types
 from ..nodes.base import construction_equal, construction_field
@@ -17,7 +17,6 @@ from ..nodes.structure import value_operands
 from ..types import Construction
 
 _Expression = TypeVar("_Expression", bound=nodes.AbstractExpression)
-_P = ParamSpec("_P")
 _Args = TypeVarTuple("_Args")
 _R = TypeVar("_R")
 _K = TypeVar("_K", bound=Hashable)
@@ -132,19 +131,6 @@ def map_value_fields(
     return cast(
         "_Expression", rebuild_fields(e, {f: mapped(f, fn) for f, fn in transforms.items()})
     )
-
-
-def memoized(rule: Callable[Concatenate[Callable[_P, _R], _P], _R]) -> Callable[_P, _R]:
-    """Give rule a recursive visitor with a cache shared for the lifetime of the visitor."""
-    memo: dict[tuple[object, ...], _R] = {}
-
-    def recurse(*args: _P.args, **kwargs: _P.kwargs) -> _R:
-        key = (*args, *kwargs.items())
-        if key not in memo:
-            memo[key] = rule(recurse, *args, **kwargs)
-        return memo[key]
-
-    return recurse
 
 
 def resolve(
@@ -313,7 +299,7 @@ def bottom_up(
     return value_rewriter(rewrite)(f)
 
 
-def walk(roots: Sequence[_K], children: Callable[[_K], Sequence[_K]]) -> Iterator[_K]:
+def walk_graph(roots: Sequence[_K], children: Callable[[_K], Sequence[_K]]) -> Iterator[_K]:
     """Visit each distinct node before its children, in declaration order."""
     pending = list(reversed(roots))
     seen: set[_K] = set()
@@ -326,12 +312,12 @@ def walk(roots: Sequence[_K], children: Callable[[_K], Sequence[_K]]) -> Iterato
             pending.extend(reversed(children(node)))
 
 
-def preorder(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
+def walk(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
     """Visit each distinct value node before its operands, in declaration order."""
-    return walk((e,), value_operands)
+    return walk_graph((e,), value_operands)
 
 
 def everywhere(
     e: nodes.AbstractExpression, holds: Callable[[nodes.AbstractExpression], bool]
 ) -> bool:
-    return all(map(holds, preorder(e)))
+    return all(map(holds, walk(e)))

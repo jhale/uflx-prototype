@@ -1,16 +1,11 @@
 """Occurrence, substitution and differentiation agree on evaluation operands."""
 
 from uflx._src.algorithms.occurrence import occurs_in_metadata
-from uflx.algorithms import (
-    alpha_equivalent,
-    expression_operands,
-    occurs,
-    occurs_in_values,
-    operands,
-    substitute_values,
-)
+from uflx._src.nodes.structure import operands
 from uflx.arithmetic import conditional, less_than
+from uflx.binding import alpha_equivalent, occurs, occurs_in_values, substitute_values
 from uflx.calculus import coordinate, directional_derivative, gradient
+from uflx.extension import expression_operands
 from uflx.forms import apply, dual_space, form, function
 from uflx.geometry import domain_map, euclidean_space, pull_back
 from uflx.nodes import Integer, Zero

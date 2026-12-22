@@ -9,11 +9,11 @@ import basix
 import numpy as np
 import pytest
 
-from uflx.algorithms import lower_optimised
 from uflx.arithmetic import conditional, imaginary_part, less_than, num, real_part
 from uflx.calculus import coordinate, directional_derivative, divergence, gradient
 from uflx.forms import apply, form, function, partial
 from uflx.geometry import create_mesh, euclidean_space, pull_back, push_forward
+from uflx.optimisation import lower_optimised
 from uflx.passes import lower
 from uflx.tensors import component_tensor, index, index_sum, tensor
 from uflx_basix.cells import create_topology

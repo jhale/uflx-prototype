@@ -15,18 +15,17 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from uflx import nodes, types
-from uflx.algorithms import (
+from uflx.arithmetic import num, real_part
+from uflx.binding import occurs, substitute_values
+from uflx.extension import (
     argument_leaves,
     complete_family,
     derived_index,
     derived_indices,
     entry_function,
     expression_operands,
-    occurs,
     promote,
-    substitute_values,
 )
-from uflx.arithmetic import num, real_part
 from uflx.geometry import pull_back
 from uflx.tensors import component_tensor, indexed, tensor
 from uflx_extensions.literals import as_real_array

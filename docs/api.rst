@@ -93,7 +93,7 @@ sequence of distinct expressions.
 
 All four operations follow the expression's value fields. For example, a
 form's body is visited and its argument declarations are skipped. Use
-``substitute_values`` for substitution that respects bound names.
+:func:`uflx.binding.substitute_values` for substitution that respects bound names.
 
 ``uflx.algorithms``
 ~~~~~~~~~~~~~~~~~~~
@@ -102,10 +102,35 @@ form's body is visited and its argument declarations are skipped. Use
    :members:
    :undoc-members:
 
+``uflx.binding``
+~~~~~~~~~~~~~~~~
+
+.. automodule:: uflx.binding
+   :members:
+   :undoc-members:
+
 ``uflx.passes``
 ~~~~~~~~~~~~~~~
 
 .. automodule:: uflx.passes
+   :members:
+   :undoc-members:
+
+``uflx.optimisation``
+~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: uflx.optimisation
+   :members:
+   :undoc-members:
+
+``uflx.extension``
+~~~~~~~~~~~~~~~~~~
+
+Use this module to implement new operations. The separate
+``uflx_extensions`` package contains implementations such as quadrature
+and external operators.
+
+.. automodule:: uflx.extension
    :members:
    :undoc-members:
 

@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from .. import nodes
-from ..algorithms.traversal import everywhere, preorder
+from ..algorithms.traversal import everywhere, walk
 from ..nodes.static import field_terminal
 from ..rules.coordinates import piola_law
 from ..rules.gradients import gradient_remains
@@ -28,9 +28,7 @@ from ..rules.structural import application_retained
 def _violations(
     expression: nodes.AbstractExpression, rule: Callable[[nodes.AbstractExpression], str | None]
 ) -> tuple[tuple[nodes.AbstractExpression, str], ...]:
-    return tuple(
-        (node, reason) for node in preorder(expression) if (reason := rule(node)) is not None
-    )
+    return tuple((node, reason) for node in walk(expression) if (reason := rule(node)) is not None)
 
 
 def _derivative(node: nodes.AbstractExpression) -> str | None:

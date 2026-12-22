@@ -11,7 +11,7 @@ import jax
 import jax.numpy as jnp
 
 from uflx import nodes
-from uflx.algorithms import is_statically_empty_sum
+from uflx.extension import is_statically_empty_sum
 from uflx_extensions.external_operators import ExternalOperator
 from uflx_extensions.precision import Convert
 from uflx_extensions.quadrature import keeps_quadrature_point

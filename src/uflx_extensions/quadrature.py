@@ -13,8 +13,8 @@ from typing import NamedTuple, TypeAlias, cast, overload
 from numpy.typing import ArrayLike
 
 from uflx import nodes, types
-from uflx.algorithms import derived_index, derived_indices, is_statically_empty_sum
 from uflx.arithmetic import multiply
+from uflx.extension import derived_index, derived_indices, is_statically_empty_sum
 from uflx.geometry import domain_map, euclidean_space, pull_back
 from uflx.tensors import index_sum, indexed, tensor
 

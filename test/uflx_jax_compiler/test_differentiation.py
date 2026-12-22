@@ -12,8 +12,8 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from uflx.algorithms import substitute_values
 from uflx.arithmetic import conditional, conjugate, less_than, num
+from uflx.binding import substitute_values
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import function
 from uflx.geometry import create_mesh, pull_back

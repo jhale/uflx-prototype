@@ -14,9 +14,9 @@ import pytest
 
 import uflx._src.algorithms._alpha_dependencies as sets
 import uflx._src.algorithms.alpha_hash as alpha
-from uflx._src.algorithms.alpha_hash import alpha_hash
-from uflx.algorithms import AlphaHasher, alpha_equivalent
+from uflx._src.algorithms.alpha_hash import AlphaHasher, alpha_hash
 from uflx.arithmetic import conjugate, num
+from uflx.binding import alpha_equivalent
 from uflx.calculus import directional_derivative
 from uflx.forms import form, function, rebind
 from uflx.tensors import component_tensor, index, index_sum, tensor

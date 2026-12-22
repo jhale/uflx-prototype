@@ -7,10 +7,10 @@
 
 import pytest
 
-from uflx.algorithms import simplify
 from uflx.arithmetic import num
 from uflx.forms import symmetric
 from uflx.geometry import euclidean_space
+from uflx.optimisation import simplify
 from uflx.tensors import identity, tensor
 
 from .library import runtime_array

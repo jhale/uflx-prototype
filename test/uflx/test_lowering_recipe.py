@@ -5,11 +5,11 @@
 # SPDX-License-Identifier:    MIT
 """Completed recipes honor output contracts after substitution and extension work."""
 
-from uflx.algorithms import lower_optimised
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import function
 from uflx.geometry import euclidean_space
+from uflx.optimisation import lower_optimised
 from uflx.passes import lower
 
 from .spaces import space

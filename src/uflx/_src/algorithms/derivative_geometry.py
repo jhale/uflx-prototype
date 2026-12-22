@@ -10,7 +10,7 @@ from __future__ import annotations
 from .. import nodes, types
 from ..nodes.arguments import argument_leaves
 from .occurrence import occurs, occurs_in_metadata, occurs_in_values
-from .traversal import walk
+from .traversal import walk_graph
 
 
 def prepare_derivative_body(
@@ -57,7 +57,7 @@ def _require_pointwise_dependence(
 
     from ..nodes.structure import nodes_in, value_operands
 
-    for node in walk((body,), lambda n: value_operands(n) if n.is_pointwise else ()):
+    for node in walk_graph((body,), lambda n: value_operands(n) if n.is_pointwise else ()):
         if node.is_pointwise:
             metadata = nodes_in(
                 node,

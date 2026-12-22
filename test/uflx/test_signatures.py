@@ -18,10 +18,13 @@ from typing_extensions import Protocol
 from uflx import (
     algorithms,
     arithmetic,
+    binding,
     calculus,
+    extension,
     forms,
     geometry,
     nodes,
+    optimisation,
     passes,
     protocols,
     tensors,
@@ -135,10 +138,20 @@ def facade_declarations(source):
     return set(exports)
 
 
-@pytest.mark.parametrize("module", [*LANGUAGE_MODULES, algorithms, nodes, types, protocols])
+@pytest.mark.parametrize(
+    "module",
+    [*LANGUAGE_MODULES, algorithms, binding, extension, optimisation, nodes, types, protocols],
+)
 def test_facade_imports_match_its_declared_exports(module):
     path = Path(module.__file__)
     assert facade_declarations(path.read_text()) == set(module.__all__)
+
+
+def test_graph_algorithms_have_a_single_public_home():
+    assert set(algorithms.__all__) == {"walk", "analyse", "bottom_up", "rewrite"}
+    modules = (algorithms, binding, extension, optimisation)
+    functions = [getattr(module, name) for module in modules for name in module.__all__]
+    assert len(functions) == len(set(functions))
 
 
 def test_nodes_types_and_protocols_have_disjoint_exports():

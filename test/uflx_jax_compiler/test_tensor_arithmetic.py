@@ -10,10 +10,11 @@ import pytest
 
 from uflx._src.nodes import Division, Inverse, Product, Sum
 from uflx._src.passes.contracts import in_core_normal_form
-from uflx.algorithms import expand_pseudoinverses, walk
+from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
 from uflx.forms import apply, form, function
+from uflx.optimisation import expand_pseudoinverses
 from uflx.passes import apply_derivatives, expand_arithmetic, lower
 from uflx.tensors import index, indexed, inverse
 from uflx_jax_compiler.interpreter import trace

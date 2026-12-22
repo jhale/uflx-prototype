@@ -8,10 +8,10 @@
 from uflx import types
 from uflx._src.algorithms.substitution import substitute
 from uflx._src.nodes import CellMap
-from uflx.algorithms import simplify
 from uflx.forms import function
 from uflx.geometry import cell_map, create_mesh, jacobian, transformation_law
 from uflx.nodes import EuclideanSpace, MappedSpace, ReferenceValue, Zero
+from uflx.optimisation import simplify
 from uflx.tensors import index
 
 from ..uflx.spaces import space

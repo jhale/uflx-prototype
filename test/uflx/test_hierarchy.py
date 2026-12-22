@@ -11,7 +11,7 @@ import pytest
 
 from uflx import protocols, types
 from uflx._src import nodes
-from uflx._src.algorithms.traversal import rebuild
+from uflx._src.algorithms.traversal import map_fields, map_values, rebuild
 from uflx._src.nodes import (
     AbstractExpression,
     Base,
@@ -23,7 +23,6 @@ from uflx._src.nodes import (
     RealPart,
 )
 from uflx._src.nodes.expressions import BindingExpression
-from uflx.algorithms import map_fields, map_values
 from uflx.calculus import coordinate, directional_derivative
 from uflx.forms import apply, conjugate_space, dual_space, form, function, symmetric
 from uflx.geometry import euclidean_space

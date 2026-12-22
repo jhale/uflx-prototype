@@ -8,8 +8,8 @@
 import pytest
 
 from uflx._src.algorithms.occurrence import occurs, occurs_in_metadata
-from uflx.algorithms import alpha_equivalent
 from uflx.arithmetic import num
+from uflx.binding import alpha_equivalent
 from uflx.calculus import directional_derivative, gradient, integral
 from uflx.forms import apply, form, function
 from uflx.passes import apply_derivatives, expand_applications, lower

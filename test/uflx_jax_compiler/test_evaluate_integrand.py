@@ -9,12 +9,13 @@ import jax
 import numpy as np
 import pytest
 
-from uflx.algorithms import optimise, simplify, walk
+from uflx.algorithms import walk
 from uflx.arithmetic import conjugate, num, real_part
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, symmetric
 from uflx.geometry import domain_map, euclidean_space, pull_back
 from uflx.nodes import IndexSum
+from uflx.optimisation import optimise, simplify
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.cells import create_topology
 from uflx_basix.evaluation import evaluate_integrand, evaluate_reference_field

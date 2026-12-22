@@ -13,8 +13,8 @@ import pytest
 
 from uflx import types
 from uflx._src.nodes import Base, Function, Index, Indexed
-from uflx.algorithms import replace
 from uflx.arithmetic import add, conditional, divide, less_than, multiply, power
+from uflx.binding import replace
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import conjugate_space, dual_space, form, function
 from uflx.nodes import EuclideanSpace, Float, Integer, unconjugated_space

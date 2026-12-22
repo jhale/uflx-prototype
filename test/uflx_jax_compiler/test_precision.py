@@ -5,11 +5,11 @@ import ml_dtypes
 import numpy as np
 import pytest
 
-from uflx.algorithms import simplify
 from uflx.arithmetic import conditional, less_than, num
 from uflx.calculus import directional_derivative, integral
 from uflx.forms import apply, form, function
 from uflx.nodes import EuclideanSpace
+from uflx.optimisation import simplify
 from uflx.passes import apply_derivatives, expand_applications
 from uflx.tensors import index, index_sum
 from uflx_extensions.precision import Convert, convert_format

@@ -90,7 +90,12 @@ def test_extension_uses_public_core_modules(package):
     for path in files(package):
         modules = PUBLIC_MODULES
         if package == "uflx_basix" and path.name not in {"evaluation.py", "tabulation.py"}:
-            modules = modules - {"uflx.algorithms"}
+            modules = modules - {
+                "uflx.algorithms",
+                "uflx.binding",
+                "uflx.extension",
+                "uflx.optimisation",
+            }
         for m in imported(path):
             if m.partition(".")[0] == "uflx":
                 assert m in modules, (path, m)

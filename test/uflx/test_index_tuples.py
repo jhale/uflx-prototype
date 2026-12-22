@@ -6,8 +6,8 @@
 
 import pytest
 
-from uflx.algorithms import alpha_equivalent, replace
 from uflx.arithmetic import num
+from uflx.binding import alpha_equivalent, replace
 from uflx.tensors import component, component_tensor, index, index_sum, indexed
 
 from .library import runtime_array, runtime_extent

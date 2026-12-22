@@ -12,7 +12,7 @@ from typing import TypeAlias
 import jax.numpy as jnp
 
 from uflx import nodes, types
-from uflx.algorithms import promote
+from uflx.extension import promote
 from uflx.nodes import unconjugated_space
 
 from .context import (

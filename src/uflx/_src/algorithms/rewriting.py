@@ -97,6 +97,7 @@ def promote(
     original: nodes.AbstractExpression | nodes.AbstractFunctionSpace,
     replacement: nodes.AbstractExpression,
 ) -> nodes.AbstractExpression:
+    """Match the original scalar type, allowing only real-to-complex promotion."""
     from ..arithmetic import multiply
 
     if original.scalar_type == replacement.scalar_type:

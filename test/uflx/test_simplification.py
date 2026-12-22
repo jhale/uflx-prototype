@@ -1,10 +1,11 @@
 """Algebraic simplification and preservation of index bindings."""
 
-from uflx.algorithms import factor_measure, optimise, reduce_tensors, simplify
+from uflx._src.algorithms.simplification import factor_measure
 from uflx.arithmetic import num
 from uflx.forms import form, function, symmetric
 from uflx.geometry import euclidean_space
 from uflx.nodes import Zero
+from uflx.optimisation import optimise, reduce_tensors, simplify
 from uflx.tensors import (
     broadcast_to,
     component_tensor,

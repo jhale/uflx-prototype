@@ -14,7 +14,7 @@ from ..tensors import component, identity, index_sum, indexed, inverse, transpos
 from .alpha_equivalence import alpha_equivalent
 from .rewriting import rewrite, zero_like
 from .substitution import substitute_values
-from .traversal import preorder, resolve_requests
+from .traversal import resolve_requests, walk
 
 
 def _zero(value: nodes.AbstractExpression) -> bool:
@@ -133,7 +133,7 @@ def _contract_constants(
             isinstance(x, nodes.Indexed)
             and isinstance(x.expression, nodes.Tensor)
             and all(isinstance(i, nodes.Index | int) for i in x.indices)
-            and all(isinstance(v, nodes.Tensor | nodes.Integer) for v in preorder(x.expression))
+            and all(isinstance(v, nodes.Tensor | nodes.Integer) for v in walk(x.expression))
         ):
             literals[x] = count
         else:

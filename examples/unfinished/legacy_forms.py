@@ -8,8 +8,9 @@
 
 import basix
 
-from uflx.algorithms import occurs_in_values, walk
+from uflx.algorithms import walk
 from uflx.arithmetic import num
+from uflx.binding import occurs_in_values
 from uflx.calculus import integral
 from uflx.forms import form, function
 from uflx.geometry import euclidean_space

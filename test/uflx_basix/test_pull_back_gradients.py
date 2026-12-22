@@ -22,9 +22,9 @@ D, _, _, GEOMETRY = square(K)
 
 
 def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
-    from uflx.algorithms import lower_optimised
     from uflx.calculus import integral
     from uflx.forms import function
+    from uflx.optimisation import lower_optimised
     from uflx.passes import lower
     from uflx.tensors import index, index_sum
 

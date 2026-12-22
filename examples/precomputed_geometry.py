@@ -17,7 +17,7 @@ import basix
 import jax
 import numpy as np
 
-from uflx.algorithms import substitute_values
+from uflx.binding import substitute_values
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space

@@ -11,8 +11,8 @@ The four independent data are endpoint values and physical endpoint slopes.
 
 import numpy as np
 
-from uflx.algorithms import replace
 from uflx.arithmetic import num
+from uflx.binding import replace
 from uflx.calculus import directional_derivative
 from uflx.forms import function
 from uflx.passes import apply_derivatives

@@ -7,7 +7,8 @@
 
 import basix
 
-from uflx.algorithms import bottom_up, substitute_values, walk
+from uflx.algorithms import bottom_up, walk
+from uflx.binding import substitute_values
 from uflx.geometry import pull_back
 from uflx.nodes import AbstractExpression, CellMap, Function, Integral, PullBack
 from uflx.passes import lower

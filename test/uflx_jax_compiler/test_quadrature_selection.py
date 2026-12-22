@@ -9,8 +9,9 @@ import jax
 import numpy as np
 import pytest
 
-from uflx.algorithms import bottom_up, substitute_values
+from uflx.algorithms import bottom_up
 from uflx.arithmetic import conditional, less_than, logarithm, num
+from uflx.binding import substitute_values
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import euclidean_space, push_forward

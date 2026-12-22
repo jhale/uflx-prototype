@@ -18,8 +18,9 @@ from uflx._src.algorithms.traversal import (
     value_rewriter,
 )
 from uflx._src.passes import derivatives, lowering, spatial
-from uflx.algorithms import alpha_equivalent, analyse, bottom_up, replace, rewrite, walk
+from uflx.algorithms import analyse, bottom_up, rewrite, walk
 from uflx.arithmetic import num
+from uflx.binding import alpha_equivalent, replace
 from uflx.calculus import directional_derivative, gradient
 from uflx.forms import apply, form, function, partial
 from uflx.nodes import EuclideanSpace, Tensor, Zero

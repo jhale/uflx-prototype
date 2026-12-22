@@ -7,8 +7,8 @@ numerical backend is involved. Successful lowering checks representability only.
 
 import basix
 
-from uflx.algorithms import alpha_equivalent, occurs_in_values
 from uflx.arithmetic import logarithm, num
+from uflx.binding import alpha_equivalent, occurs_in_values
 from uflx.calculus import coordinate, directional_derivative, gradient, integral, linearize
 from uflx.forms import apply, form, function, tensor_product
 from uflx.geometry import create_mesh, density, domain_map, euclidean_space, pull_back

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from .. import nodes, protocols
 from ..algorithms.rewriting import complete_indices
-from ..algorithms.traversal import preorder, value_rewriter
+from ..algorithms.traversal import value_rewriter, walk
 from ..meshes import is_mesh_cell
 from ..nodes.static import field_terminal
 from ..rules.coordinates import transformed
@@ -86,4 +86,4 @@ def expand_selected_pull_backs(
 
 
 def pull_backs_expanded(e: nodes.AbstractExpression) -> bool:
-    return all(pullback_remains(node) for node in preorder(e) if isinstance(node, nodes.PullBack))
+    return all(pullback_remains(node) for node in walk(e) if isinstance(node, nodes.PullBack))

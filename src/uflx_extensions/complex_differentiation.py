@@ -8,8 +8,8 @@
 from __future__ import annotations
 
 from uflx import nodes, types
-from uflx.algorithms import argument_leaves, map_argument
 from uflx.calculus import directional_derivative
+from uflx.extension import argument_leaves, map_argument
 
 __all__ = ["complex_derivative_parts"]
 
