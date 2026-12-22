@@ -39,21 +39,21 @@ _constructors: dict[str, Callable[..., Base]] = {
 class Bound(Base):
     """A slot declared by the immediately enclosing scope."""
 
-    identifier = "experiment.Bound"
+    identifier = "uflx.Bound"
     slot: int
 
 
 class Free(Base):
     """A reference to a term in the immediately enclosing environment."""
 
-    identifier = "experiment.Free"
+    identifier = "uflx.Free"
     slot: int
 
 
 class Operation(Base):
     """Delay construction until all slot references have concrete values."""
 
-    identifier = "experiment.Operation"
+    identifier = "uflx.Operation"
     kind: str
     arguments: tuple[Construction, ...]
 
@@ -61,7 +61,7 @@ class Operation(Base):
 class Scope(Base):
     """A closed body with explicit arguments and an environment of free terms."""
 
-    identifier = "experiment.Scope"
+    identifier = "uflx.Scope"
     kind: str
     signature: tuple[nodes.AbstractFunctionSpace | Extent, ...]
     declaration: Construction
