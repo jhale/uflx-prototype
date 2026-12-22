@@ -11,7 +11,7 @@ import pytest
 
 from uflx import protocols, types
 from uflx._src import nodes
-from uflx._src.algorithms.reconstruction import map_fields, map_values, rebuild
+from uflx._src.algorithms.reconstruction import map_fields, map_values, rebuild_fields
 from uflx._src.nodes import (
     AbstractExpression,
     Base,
@@ -196,7 +196,8 @@ def test_field_identity_selects_one_occurrence_and_rejects_foreign_fields(rewrit
     first, second = fields(Product)
     assert rewrite(product, lambda _: b, (first,)) is Product(b, a)
     assert rewrite(product, lambda _: b, (second,)) is Product(a, b)
-    assert rewrite(product, lambda _: b, names=("first",)) is Product(b, a)
+    with pytest.raises(ValueError, match="unknown construction field"):
+        rewrite(product, lambda _: b, ("first",))
     other = fields(nodes.Sum)[0]
     assert other.name == first.name
     with pytest.raises(ValueError, match="unknown construction field"):
@@ -546,7 +547,8 @@ def test_topology_can_derive_a_cell_descriptor_from_its_symbolic_data():
     (cell,) = topology.cell_types
     assert isinstance(cell, protocols.CellType)
     assert topology.dimension == 2 and cell.num_vertices == 5
-    assert rebuild(topology, vertices=3).cell_types[0].num_vertices == 3
+    (vertices,) = topology.construction_fields
+    assert rebuild_fields(topology, {vertices: 3}).cell_types[0].num_vertices == 3
 
 
 def test_nodes_are_immutable_and_take_their_arguments():
@@ -557,9 +559,9 @@ def test_nodes_are_immutable_and_take_their_arguments():
         nodes.Integer()
     with pytest.raises(TypeError):
         nodes.Integer(1, 2)
-    with pytest.raises(TypeError):
-        rebuild(e, other=3)
-    assert rebuild(e, value=2) is nodes.Integer(2)
+    with pytest.raises(ValueError, match="unknown construction field"):
+        rebuild_fields(e, {nodes.Sum.field_named("first"): 3})
+    assert rebuild_fields(e, {e.field_named("value"): 2}) is nodes.Integer(2)
     assert nodes.Sum.argument_names == ("first", "second")
     assert nodes.Form.argument_names == ("expression", "arguments")
 
@@ -578,7 +580,7 @@ def test_complex_value_space(shape):
         None,
         (),
     )
-    assert rebuild(real, scalar_type="complex") is V
+    assert rebuild_fields(real, {real.field_named("scalar_type"): "complex"}) is V
     with pytest.raises(TypeError, match="domain"):
         coordinate(V)
 

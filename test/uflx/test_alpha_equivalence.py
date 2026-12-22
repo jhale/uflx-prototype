@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+from uflx._src.binding import alpha_equivalence
 from uflx.arithmetic import num
 from uflx.binding import alpha_equivalent
 from uflx.forms import form, function, rebind
@@ -58,6 +59,18 @@ def test_nodes_embedded_in_labels_remain_opaque():
     f, g = form(u, (u,)), form(v, (v,))
     assert alpha_equivalent(f, g)
     assert not alpha_equivalent(function(V, ("label", f)), function(V, ("label", g)))
+
+
+def test_comparison_skips_shared_subtrees_outside_binders(monkeypatch):
+    shared = num(3) * num(4)
+    signature = alpha_equivalence.binding_signature
+
+    def check(node):
+        assert node is not shared
+        return signature(node)
+
+    monkeypatch.setattr(alpha_equivalence, "binding_signature", check)
+    assert not alpha_equivalent(shared + num(1), shared + num(2))
 
 
 def test_deep_shared_graph_without_changing_recursion_limit():

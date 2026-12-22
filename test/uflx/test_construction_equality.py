@@ -7,7 +7,7 @@
 
 import pytest
 
-from uflx._src.algorithms.reconstruction import rebuild
+from uflx._src.algorithms.reconstruction import rebuild_fields
 from uflx._src.nodes.base import construction_encoding, construction_equal
 from uflx.binding import alpha_equivalent
 from uflx.forms import form, function
@@ -42,8 +42,9 @@ def test_rebuild_does_not_discard_identity_changes(first, second):
     original = function(V, ("label", first))
     expected = function(V, ("label", second))
     assert original is not expected
-    assert rebuild(original, label=("label", second)) is expected
-    assert rebuild(original, label=("label", first)) is original
+    (label,) = original.labels
+    assert rebuild_fields(original, {label: ("label", second)}) is expected
+    assert rebuild_fields(original, {label: ("label", first)}) is original
 
 
 def test_embedded_nodes_are_not_alpha_normalised():

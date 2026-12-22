@@ -9,14 +9,14 @@ from __future__ import annotations
 from functools import cache
 from typing import TYPE_CHECKING
 
-from .. import nodes, types
+from .. import nodes
 from ..algorithms.rewriting import complete_rewrite, promote, rewrite, zero_like
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import everywhere, tensor_requests
 from ..binding.occurrence import occurs_in_values
 from ..binding.substitution import freshen, substitute_values
 from ..derivative_geometry import prepare_derivative_body
-from ..nodes.arguments import argument_leaves
+from ..nodes.arguments import argument_pairs
 from ..nodes.static import free_indices
 from ..rules.differentiation import derivative_of_node
 from ..rules.structural import expand_application
@@ -29,11 +29,9 @@ def apply_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Resolve applications and directional derivatives from the inside out."""
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-        match node:
-            case nodes.DirectionalDerivative(g, x, a, h):
-                return expand_directional_derivative(g, x, a, h)
-            case _:
-                return expand_application(node)
+        if isinstance(node, nodes.DirectionalDerivative):
+            return expand_directional_derivative(node)
+        return expand_application(node)
 
     # Resolve each binder in its own scope. An application inside D contributes
     # to the variation, while an application of D supplies its arguments afterwards.
@@ -45,44 +43,37 @@ def _derivatives_complete(e: nodes.AbstractExpression) -> bool:
 
 
 def expand_directional_derivative(
-    f: nodes.AbstractExpression,
-    x: types.Argument[nodes.Function],
-    a: types.Argument[nodes.AbstractExpression],
-    h: types.Argument[nodes.AbstractExpression],
+    derivative: nodes.DirectionalDerivative,
 ) -> nodes.AbstractExpression:
-    # Evaluate undifferentiated operands at the point; inserted directions stay unchanged.
-    derivative = nodes.DirectionalDerivative(f, x, a, h)
+    """Evaluate undifferentiated operands at the point and insert directions unchanged."""
+    x = derivative.variable
     field_parameters = frozenset(v for v, _ in derivative.field_arguments)
-    f = prepare_derivative_body(f, x, field_parameters=field_parameters)
-    xs, points, directions = argument_leaves(x), argument_leaves(a), argument_leaves(h)
-    points = tuple(promote(v, p) for v, p in zip(xs, points, strict=True))
-    directions = tuple(promote(v, w) for v, w in zip(xs, directions, strict=True))
-    mapping = dict(zip(xs, points, strict=True))
+    f = prepare_derivative_body(derivative.expression, x, field_parameters=field_parameters)
+    points = {v: promote(v, p) for v, p in argument_pairs(x, derivative.point)}
+    directions = {v: promote(v, h) for v, h in argument_pairs(x, derivative.direction)}
+    supplied = (*points.values(), *directions.values())
+    avoid = (*points, *supplied)
 
     @cache
     def at(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
-        return substitute_values(e, mapping)
+        return substitute_values(e, points)
 
     def depends_on_variable(e: nodes.AbstractExpression) -> bool:
-        return any(occurs_in_values(v, e) for v in xs)
-
-    avoid = (*xs, *points, *directions)
+        return any(occurs_in_values(v, e) for v in points)
 
     def differentiate(
         d: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
         e: nodes.AbstractExpression,
     ) -> nodes.AbstractExpression:
         if not depends_on_variable(e):  # L10, SH15, D15.
-            return zero_like(e, e.argument_spaces, *points, *directions)
-        for variable, direction in zip(xs, directions, strict=True):
-            if e == variable:  # D11.
-                out = direction
-                break
+            return zero_like(e, e.argument_spaces, *supplied)
+        if e in directions:  # D11.
+            out = directions[e]
         else:
             out = derivative_of_node(freshen(e, avoid), d, depends_on_variable, at)
         # A subexpression inside an independent integral keeps its own spatial domain.
         lifted = any(occurs_in_values(v, e) for v in field_parameters)
         domain = derivative.domain if lifted else e.domain
-        return complete_rewrite(e, out, domain, free_indices(e, *points, *directions))
+        return complete_rewrite(e, out, domain, free_indices(e, *supplied))
 
     return resolve_requests(differentiate, batch=tensor_requests)(f)

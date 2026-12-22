@@ -19,13 +19,6 @@ from ..types import Construction
 _Expression = TypeVar("_Expression", bound=nodes.AbstractExpression)
 
 
-def rebuild(e: nodes.Base, **changes: Construction) -> Construction:
-    """Rebuild using public constructor keywords."""
-    if not changes.keys() <= set(e.argument_names):
-        raise TypeError(f"{type(e).__name__} takes the arguments {e.argument_names}")
-    return rebuild_fields(e, {e.field_named(name): value for name, value in changes.items()})
-
-
 def rebuild_fields(
     e: nodes.Base, changes: Mapping[Field[Construction], Construction]
 ) -> Construction:
@@ -82,12 +75,11 @@ def map_construction(value: Construction, fn: Callable[[nodes.Base], Constructio
 def map_fields(
     e: nodes.Base,
     fn: Callable[[nodes.Base], Construction],
-    names: Sequence[Field[Construction] | str] | None = None,
+    fields: Sequence[Field[Construction]],
 ) -> Construction:
-    """Apply fn to nodes in the selected construction fields, or all by default."""
+    """Apply fn to nodes in the selected construction fields."""
     changes: dict[Field[Construction], Construction] = {}
-    for key in e.construction_fields if names is None else names:
-        field = e.field_named(key) if isinstance(key, str) else key
+    for field in fields:
         if field not in e.construction_fields:
             raise ValueError(f"unknown construction field for {type(e).__name__}")
         value = construction_field(e, field)
@@ -100,10 +92,10 @@ def map_fields(
 def map_values(
     e: _Expression,
     fn: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-    names: Sequence[Field[Construction] | str] | None = None,
+    fields: Sequence[Field[Construction]] | None = None,
 ) -> _Expression:
     """Map fn over the immediate value operands, including those in tuple-valued fields."""
-    selected = e.value_fields if names is None else names
+    selected = e.value_fields if fields is None else fields
     mapped = map_fields(e, lambda child: fn(cast("nodes.AbstractExpression", child)), selected)
     return cast("_Expression", mapped)
 

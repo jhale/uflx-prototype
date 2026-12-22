@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from functools import cache
 from typing import NamedTuple, TypeAlias
 
 from .. import nodes
@@ -77,8 +78,8 @@ def alpha_equivalent(left: nodes.Base, right: nodes.Base) -> bool:
     if left is right:
         return True
 
+    signature = cache(binding_signature)
     dependency_cache: dict[nodes.Base, frozenset[nodes.Function | nodes.Index]] = {}
-    signatures: dict[nodes.Base, tuple[Construction, ...]] = {}
 
     def dependencies(
         value: Construction,
@@ -92,10 +93,7 @@ def alpha_equivalent(left: nodes.Base, right: nodes.Base) -> bool:
     def node_dependencies(
         node: nodes.Base,
     ) -> Generator[nodes.Base, None, frozenset[nodes.Function | nodes.Index]]:
-        signature = binding_signature(node)
-        signatures[node] = signature
-
-        result = yield from dependencies(signature)
+        result = yield from dependencies(signature(node))
         if isinstance(node, nodes.Function | nodes.Index):
             result.add(node)
 
@@ -112,6 +110,8 @@ def alpha_equivalent(left: nodes.Base, right: nodes.Base) -> bool:
         return frozenset(result)
 
     def project(node: nodes.Base, bindings: _Bindings) -> _Bindings:
+        if bindings == ():
+            return ()
         relevant = resolve(node, node_dependencies, dependency_cache)
         return tuple(pair for pair in bindings if pair[0] in relevant)
 
@@ -157,7 +157,7 @@ def alpha_equivalent(left: nodes.Base, right: nodes.Base) -> bool:
             field_bindings = inner_bindings if field in a.scope else outer_bindings
             pending.append(_Comparison(x, y, *field_bindings))
 
-        pending.append(_Comparison(signatures[a], signatures[b], *outer_bindings))
+        pending.append(_Comparison(signature(a), signature(b), *outer_bindings))
         return True
 
     while len(pending) > 0:

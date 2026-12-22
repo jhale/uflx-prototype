@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from uflx._src.algorithms.reconstruction import map_construction, rebuild
+from uflx._src.algorithms.reconstruction import map_construction, rebuild_fields
 from uflx._src.algorithms.rewriting import value_rewriter
 from uflx._src.algorithms.scheduler import resolve_requests
 from uflx._src.algorithms.traversal import tensor_requests
@@ -160,7 +160,7 @@ def test_replacement_operands_are_processed_and_shared_nodes_reused():
     out = rewrite(tensor((num(1), num(1))), rule)
     assert out == tensor((num(2), num(2)))
     assert calls.count(num(1)) == calls.count(num(2)) == 1
-    assert rebuild(out, entries=out.entries) is out
+    assert rebuild_fields(out, {out.field_named("entries"): out.entries}) is out
 
 
 def test_fixed_and_dynamic_visits_on_shared_branches():
