@@ -13,7 +13,7 @@ from examples.unfinished.language_probes import (
     surface,
     surface_adjoint,
 )
-from uflx._src.algorithms.occurrence import occurs_in_metadata
+from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.binding import alpha_equivalent, occurs_in_values, substitute_values

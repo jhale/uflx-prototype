@@ -7,12 +7,12 @@
 
 import pytest
 
-from uflx._src.algorithms.alpha_equivalence import alpha_equivalent
-from uflx._src.algorithms.alpha_hash import alpha_hash
-from uflx._src.algorithms.occurrence import occurs, occurs_in_metadata, occurs_in_values
-from uflx._src.algorithms.substitution import substitute
+from uflx._src.binding.alpha_hash import alpha_hash
+from uflx._src.binding.occurrence import occurs_in_metadata
+from uflx._src.binding.substitution import substitute
 from uflx._src.nodes import Apply
 from uflx.arithmetic import conjugate, num
+from uflx.binding import alpha_equivalent, occurs, occurs_in_values
 from uflx.calculus import directional_derivative, integral
 from uflx.forms import apply, dual_space, form, function, partial, rebind
 from uflx.geometry import domain_map, pull_back

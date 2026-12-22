@@ -8,8 +8,8 @@
 from __future__ import annotations
 
 from .. import nodes
-from ..algorithms.names import derived_indices
 from ..algorithms.rewriting import rewrite
+from ..indices import derived_indices
 
 
 def _rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:

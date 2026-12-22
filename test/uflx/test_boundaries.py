@@ -237,32 +237,20 @@ def test_private_helpers_stay_in_their_module():
 @pytest.mark.parametrize(
     ("module", "forbidden"),
     [
-        ("nodes.expressions", {"algorithms", "rules", "passes"}),
+        ("nodes.expressions", {"algorithms", "binding", "optimisation", "rules", "passes"}),
         ("nodes.meshes", {"passes"}),
-        ("nodes.structure", {"algorithms", "rules", "passes"}),
-        (
-            "nodes.static",
-            {
-                "algorithms.occurrence",
-                "algorithms.rewriting",
-                "algorithms.substitution",
-                "algorithms.traversal",
-                "passes",
-            },
-        ),
-        (
-            "algorithms.traversal",
-            {"algorithms.occurrence", "algorithms.rewriting", "algorithms.substitution", "passes"},
-        ),
-        ("algorithms.occurrence", {"algorithms.substitution", "passes"}),
-        ("algorithms.rewriting", {"algorithms.substitution", "passes"}),
-        ("algorithms.substitution", {"passes"}),
+        ("nodes.structure", {"algorithms", "binding", "optimisation", "rules", "passes"}),
+        ("nodes.static", {"algorithms", "binding", "optimisation", "passes"}),
+        ("algorithms", {"binding", "optimisation", "rules", "passes"}),
+        ("algorithms.traversal", {"algorithms.rewriting"}),
+        ("binding", {"optimisation", "rules", "passes"}),
+        ("binding.occurrence", {"binding.substitution"}),
         ("forms", {"passes"}),
-        ("rules.structural", {"passes"}),
-        ("rules.differentiation", {"passes"}),
-        ("rules.coordinates", {"passes"}),
-        ("rules.pullbacks", {"passes"}),
-        ("rules.integration", {"passes"}),
+        ("rules", {"optimisation", "passes"}),
+        ("optimisation.contractions", {"optimisation.simplification", "passes"}),
+        ("optimisation.simplification", {"passes"}),
+        ("passes", {"optimisation"}),
+        ("derivative_geometry", {"passes.contracts", "passes.lowering"}),
         ("passes.applications", {"passes.contracts", "passes.lowering"}),
         ("passes.derivatives", {"passes.contracts", "passes.lowering"}),
         ("passes.integrals", {"passes.contracts", "passes.lowering"}),
@@ -275,9 +263,18 @@ def test_private_helpers_stay_in_their_module():
 def test_core_dependency_layers(module, forbidden):
     """Queries and transformations must not depend on their callers or recipes."""
     prefix = "uflx._src."
-    path = SOURCE.joinpath(*(prefix + module).split(".")).with_suffix(".py")
+    target = SOURCE.joinpath(*(prefix + module).split("."))
+    paths = sorted(target.rglob("*.py")) if target.is_dir() else [target.with_suffix(".py")]
+    assert paths
+    for path in paths:
+        for dependency in imported(path):
+            assert not any(
+                dependency == prefix + name or dependency.startswith(prefix + name + ".")
+                for name in forbidden
+            ), (path, dependency)
+
+
+def test_scheduler_is_independent_of_uflx():
+    path = SOURCE / "uflx" / "_src" / "algorithms" / "scheduler.py"
     for dependency in imported(path):
-        assert not any(
-            dependency == prefix + name or dependency.startswith(prefix + name + ".")
-            for name in forbidden
-        ), (module, dependency)
+        assert dependency.partition(".")[0] != "uflx", dependency

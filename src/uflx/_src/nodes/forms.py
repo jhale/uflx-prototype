@@ -158,7 +158,7 @@ class Form(BindingExpression[Function]):
 
     @override
     def _validate(self) -> None:
-        from ..algorithms.occurrence import occurs
+        from ..binding.occurrence import occurs
         from .validation import product_scalar_type
 
         # Cache the inherited output type while the immediate body is available.

@@ -74,7 +74,7 @@ class DirectionalDerivative(BindingExpression["Function"]):
 
     @override
     def _validate(self) -> None:
-        from ..algorithms.occurrence import occurs
+        from ..binding.occurrence import occurs
         from .validation import admissible
 
         xs = argument_leaves(self.variable)

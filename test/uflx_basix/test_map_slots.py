@@ -10,7 +10,7 @@ from operator import getitem
 import pytest
 
 from uflx import protocols, types
-from uflx._src.algorithms.substitution import substitute
+from uflx._src.binding.substitution import substitute
 from uflx._src.nodes import CellMap, Integral, SideMap, Sum
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, integral

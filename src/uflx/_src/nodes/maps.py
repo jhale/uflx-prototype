@@ -81,8 +81,8 @@ class PullBack(AbstractExpression):
         depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         """Vary the field and the evaluation point independently."""
-        from ..algorithms.names import derived_index
         from ..calculus import gradient
+        from ..indices import derived_index
         from ..rules.coordinates import mapped_coordinates, pullback_target
         from ..tensors import index_sum
 

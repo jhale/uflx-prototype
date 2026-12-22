@@ -7,7 +7,7 @@
 import numpy as np
 import pytest
 
-from uflx._src.algorithms.substitution import substitute
+from uflx._src.binding.substitution import substitute
 from uflx._src.passes import derivatives
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx.arithmetic import multiply, num

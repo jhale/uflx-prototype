@@ -7,7 +7,7 @@
 
 from uflx import types
 from uflx._src import forms
-from uflx._src.algorithms import substitution
+from uflx._src.binding import substitution
 from uflx._src.passes import applications
 from uflx.arithmetic import multiply, num
 from uflx.forms import apply, form, function

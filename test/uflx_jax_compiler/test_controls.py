@@ -7,8 +7,8 @@
 
 import pytest
 
-from uflx._src.algorithms import substitution
 from uflx._src.algorithms.rewriting import zero_like
+from uflx._src.binding import substitution
 from uflx._src.passes import derivatives
 from uflx.forms import form, function
 from uflx_jax_compiler.interpreter import trace

@@ -1,6 +1,6 @@
 """Algebraic simplification and preservation of index bindings."""
 
-from uflx._src.algorithms.simplification import factor_measure
+from uflx._src.optimisation.simplification import factor_measure
 from uflx.arithmetic import num
 from uflx.forms import form, function, symmetric
 from uflx.geometry import euclidean_space

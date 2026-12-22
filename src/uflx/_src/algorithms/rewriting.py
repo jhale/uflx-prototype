@@ -75,8 +75,8 @@ def complete_family(
             replacement.value_shape, indices, replacement.argument_spaces, replacement.scalar_type
         )
 
+    from ..indices import derived_indices
     from ..tensors import broadcast_to, component_tensor, indexed
-    from .names import derived_indices
 
     # SH06. Selecting a repeated value preserves an index without introducing a sum.
     for i, n in indices:

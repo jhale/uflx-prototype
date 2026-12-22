@@ -8,7 +8,8 @@
 import numpy as np
 
 from uflx import nodes
-from uflx._src.algorithms.traversal import map_values, resolve
+from uflx._src.algorithms.scheduler import resolve
+from uflx._src.algorithms.traversal import map_values
 from uflx._src.extension import expression_operands
 from uflx.algorithms import analyse
 from uflx.calculus import integral

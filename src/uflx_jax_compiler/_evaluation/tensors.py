@@ -10,7 +10,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from uflx import nodes
-from uflx._src.algorithms.traversal import resolve
+from uflx._src.algorithms.scheduler import resolve
 from uflx._src.nodes.structure import dtype_operands
 from uflx._src.rules.structural import expand_application
 from uflx_extensions.quadrature import weighted_quadrature_sample

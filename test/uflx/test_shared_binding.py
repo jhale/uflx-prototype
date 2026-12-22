@@ -7,11 +7,10 @@
 
 import pytest
 
-from uflx._src.algorithms.alpha_equivalence import alpha_equivalent
-from uflx._src.algorithms.binding import binding_signature
-from uflx._src.algorithms.occurrence import occurs
-from uflx._src.algorithms.substitution import rename_bound, substitute
+from uflx._src.binding.scope import binding_signature
+from uflx._src.binding.substitution import rename_bound, substitute
 from uflx.arithmetic import num
+from uflx.binding import alpha_equivalent, occurs
 from uflx.calculus import directional_derivative, gradient
 from uflx.forms import apply, form, function, rebind
 from uflx.geometry import euclidean_space

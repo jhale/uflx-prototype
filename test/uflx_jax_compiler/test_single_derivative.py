@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from uflx import types
-from uflx._src.algorithms.substitution import substitute
+from uflx._src.binding.substitution import substitute
 from uflx.algorithms import walk
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral

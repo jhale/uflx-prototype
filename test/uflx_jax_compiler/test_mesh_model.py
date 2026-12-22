@@ -7,7 +7,7 @@
 
 import numpy as np
 
-from uflx._src.algorithms.substitution import substitute
+from uflx._src.binding.substitution import substitute
 from uflx._src.passes.lowering import lower_spatial
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, integral

@@ -11,12 +11,12 @@ from collections.abc import Generator
 from typing import NamedTuple, TypeAlias
 
 from .. import nodes
+from ..algorithms.scheduler import resolve
 from ..nodes.base import construction_equal, construction_field
 from ..nodes.structure import construction_nodes
 from ..types import Construction
-from .binding import binding_signature
 from .occurrence import bound_in
-from .traversal import resolve
+from .scope import binding_signature
 
 _Bindings: TypeAlias = tuple[tuple[nodes.Function | nodes.Index, tuple[int, int]], ...]
 

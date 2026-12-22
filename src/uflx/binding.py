@@ -10,9 +10,9 @@ and substitute_values to operate on mathematical operands while preserving
 labels and types.
 """
 
-from ._src.algorithms.alpha_equivalence import alpha_equivalent
-from ._src.algorithms.occurrence import occurs, occurs_in_values
-from ._src.algorithms.substitution import replace, substitute_values
+from ._src.binding.alpha_equivalence import alpha_equivalent
+from ._src.binding.occurrence import occurs, occurs_in_values
+from ._src.binding.substitution import replace, substitute_values
 
 __all__ = [
     "alpha_equivalent",

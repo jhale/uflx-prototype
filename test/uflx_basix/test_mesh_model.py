@@ -6,7 +6,7 @@
 """Concrete checks of mesh support versus explicit integration geometry."""
 
 from uflx import types
-from uflx._src.algorithms.substitution import substitute
+from uflx._src.binding.substitution import substitute
 from uflx._src.meshes import cell_map
 from uflx._src.nodes import Mesh
 from uflx.arithmetic import num

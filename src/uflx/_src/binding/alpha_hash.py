@@ -28,8 +28,8 @@ from ..nodes.structure import construction_nodes
 from ..types import Construction
 from ._alpha_dependencies import Dependency, contains, singleton, union, without
 from ._alpha_summary import Summary, bind, constructor, variable
-from .binding import binding_signature
 from .occurrence import bound_in
+from .scope import binding_signature
 
 
 @dataclass(frozen=True, eq=False, slots=True)

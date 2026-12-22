@@ -13,13 +13,14 @@ from functools import cache
 from typing import TYPE_CHECKING, Literal, TypeAlias, TypeVar, cast, overload
 
 from .. import nodes, types
+from ..algorithms.scheduler import resolve
+from ..algorithms.traversal import map_construction, map_fields, rebuild_fields
 from ..nodes.arguments import argument_pairs, binding_name
 from ..nodes.base import construction_field
 from ..nodes.structure import construction_nodes, nodes_in
 from ..types import Construction
-from .binding import binding_signature, scoped_body
 from .occurrence import bound_in, occurs
-from .traversal import map_construction, map_fields, rebuild_fields, resolve
+from .scope import binding_signature, scoped_body
 
 if TYPE_CHECKING:
     from ..nodes.expressions import BindingEntry

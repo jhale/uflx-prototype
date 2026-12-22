@@ -10,8 +10,8 @@ from itertools import combinations
 from typing import TYPE_CHECKING
 
 from . import nodes, types
-from .algorithms.names import derived_indices
 from .arithmetic import multiply
+from .indices import derived_indices
 from .nodes.scalar_types import numerical_type
 
 if TYPE_CHECKING:

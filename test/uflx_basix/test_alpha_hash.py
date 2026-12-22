@@ -5,9 +5,9 @@
 # SPDX-License-Identifier:    MIT
 """Alpha fingerprints preserve lexical identity and support cache reuse."""
 
-from uflx._src.algorithms.alpha_equivalence import alpha_equivalent
-from uflx._src.algorithms.alpha_hash import alpha_hash
+from uflx._src.binding.alpha_hash import alpha_hash
 from uflx.arithmetic import num
+from uflx.binding import alpha_equivalent
 from uflx.calculus import integral
 from uflx.forms import form, function, partial, rebind
 

@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Functions, function spaces, form arguments and application."""
 
-from ._src.algorithms.substitution import rebind
+from ._src.binding.substitution import rebind
 from ._src.forms import apply, form, function, partial
 from ._src.spaces import conjugate_space, dual_space, symmetric, tensor_product
 

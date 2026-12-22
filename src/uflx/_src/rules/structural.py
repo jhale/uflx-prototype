@@ -13,9 +13,10 @@ from functools import partial
 from typing import TypeAlias
 
 from .. import nodes, protocols, types
-from ..algorithms.occurrence import occurs
-from ..algorithms.substitution import freshen
-from ..algorithms.traversal import map_value_fields, resolve_requests, walk_graph
+from ..algorithms.scheduler import resolve_requests
+from ..algorithms.traversal import map_value_fields, walk_graph
+from ..binding.occurrence import occurs
+from ..binding.substitution import freshen
 from ..forms import apply
 from ..nodes.arguments import argument_leaves
 from ..nodes.structure import bind, dependencies

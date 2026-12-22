@@ -3,4 +3,4 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Traversal, rewriting and capture-avoiding substitution."""
+"""Schedule dependencies, traverse expression graphs and check rewrites."""

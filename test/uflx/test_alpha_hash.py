@@ -12,9 +12,9 @@ import sys
 
 import pytest
 
-import uflx._src.algorithms._alpha_dependencies as sets
-import uflx._src.algorithms.alpha_hash as alpha
-from uflx._src.algorithms.alpha_hash import AlphaHasher, alpha_hash
+import uflx._src.binding._alpha_dependencies as sets
+import uflx._src.binding.alpha_hash as alpha
+from uflx._src.binding.alpha_hash import AlphaHasher, alpha_hash
 from uflx.arithmetic import conjugate, num
 from uflx.binding import alpha_equivalent
 from uflx.calculus import directional_derivative
@@ -166,7 +166,7 @@ def test_dependency_and_irrelevant_scope_scaling(monkeypatch):
 
 def test_cross_process_determinism():
     code = """
-from uflx._src.algorithms.alpha_hash import alpha_hash
+from uflx._src.binding.alpha_hash import alpha_hash
 from uflx.forms import form, function
 from test.uflx.spaces import space
 v = function(space('hash', None, scalar_type='real'), 'v')

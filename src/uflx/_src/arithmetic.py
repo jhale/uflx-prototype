@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterable
 from functools import reduce
 
 from . import nodes
-from .algorithms.names import derived_indices
+from .indices import derived_indices
 
 
 def add(first: nodes.AbstractExpression, second: nodes.AbstractExpression) -> nodes.Sum:

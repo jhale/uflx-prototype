@@ -8,7 +8,7 @@
 import basix
 import pytest
 
-from uflx._src.algorithms.substitution import substitute
+from uflx._src.binding.substitution import substitute
 from uflx._src.nodes import AbstractTopology, SideMap
 from uflx.arithmetic import num
 from uflx.calculus import coordinate

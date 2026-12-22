@@ -7,10 +7,10 @@
 
 from __future__ import annotations
 
-from .. import nodes, types
-from ..nodes.arguments import argument_leaves
-from .occurrence import occurs, occurs_in_metadata, occurs_in_values
-from .traversal import walk_graph
+from . import nodes, types
+from .algorithms.traversal import walk_graph
+from .binding.occurrence import occurs, occurs_in_metadata, occurs_in_values
+from .nodes.arguments import argument_leaves
 
 
 def prepare_derivative_body(
@@ -20,8 +20,8 @@ def prepare_derivative_body(
     field_parameters: frozenset[nodes.Function] = frozenset(),
 ) -> nodes.AbstractExpression:
     """Resolve pointwise laws and expose dependencies on geometry before differentiation."""
-    from ..passes.derivatives import apply_derivatives
-    from ..passes.pullbacks import expand_selected_pull_backs, pull_backs_expanded
+    from .passes.derivatives import apply_derivatives
+    from .passes.pullbacks import expand_selected_pull_backs, pull_backs_expanded
 
     variables = argument_leaves(variable)
     varying_geometry = any(occurs_in_metadata(v, body) for v in variables)
@@ -31,8 +31,8 @@ def prepare_derivative_body(
         _require_pointwise_dependence(body, field_parameters)
 
     if varying_geometry:
-        from ..passes.integrals import expand_reference_integrals
-        from ..passes.spatial import lower_spatial
+        from .passes.integrals import expand_reference_integrals
+        from .passes.spatial import lower_spatial
 
         reference = expand_reference_integrals(body, varying=variables)
         body = lower_spatial(reference, apply_derivatives)
@@ -55,7 +55,7 @@ def _require_pointwise_dependence(
 ) -> None:
     """A field may replace a parameter only where the law uses its point value."""
 
-    from ..nodes.structure import nodes_in, value_operands
+    from .nodes.structure import nodes_in, value_operands
 
     for node in walk_graph((body,), lambda n: value_operands(n) if n.is_pointwise else ()):
         if node.is_pointwise:

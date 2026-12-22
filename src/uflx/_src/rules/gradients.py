@@ -11,7 +11,7 @@ from collections.abc import Callable
 from typing import cast
 
 from .. import nodes, types
-from ..algorithms.names import derived_index, derived_indices
+from ..indices import derived_index, derived_indices
 from ..nodes.domains import coordinate_dimension, dimension, factor_coordinate_range
 from ..nodes.static import field_terminal
 from .coordinates import chained, piola_law

@@ -10,10 +10,10 @@ layout of the core implementation. Keep the imports explicit and limited
 to the operations those packages use.
 """
 
-from .algorithms.derivative_geometry import prepare_derivative_body
-from .algorithms.names import derived_index, derived_indices
 from .algorithms.rewriting import complete_family, promote
-from .algorithms.substitution import freshen
+from .binding.substitution import freshen
+from .derivative_geometry import prepare_derivative_body
+from .indices import derived_index, derived_indices
 from .nodes.arguments import argument_leaves, map_argument
 from .nodes.forms import entry_function
 from .nodes.static import free_indices, is_statically_empty_sum

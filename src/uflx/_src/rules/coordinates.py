@@ -11,10 +11,10 @@ from collections.abc import Callable
 from typing import cast
 
 from .. import nodes, types
-from ..algorithms.names import derived_index
-from ..algorithms.traversal import resolve_requests
+from ..algorithms.scheduler import resolve_requests
 from ..arithmetic import divide, multiply
 from ..geometry import density, jacobian
+from ..indices import derived_index
 from ..meshes import is_mesh_cell
 from ..nodes.domains import coordinate_dimension, factor_coordinate_range, replace_factor
 from ..nodes.static import is_statically_zero

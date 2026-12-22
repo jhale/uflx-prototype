@@ -10,9 +10,9 @@ from collections.abc import Mapping
 from typing import TypeAlias, cast, overload
 
 from . import nodes, types
-from .algorithms.occurrence import occurs
 from .algorithms.rewriting import complete_family, promote
-from .algorithms.substitution import substitute
+from .binding.occurrence import occurs
+from .binding.substitution import substitute
 from .nodes.arguments import argument_leaves, argument_pairs
 from .nodes.forms import entry_function
 from .nodes.validation import admissible, merge_indices, product_scalar_type

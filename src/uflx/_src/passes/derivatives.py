@@ -10,11 +10,12 @@ from functools import cache
 from typing import TYPE_CHECKING
 
 from .. import nodes, types
-from ..algorithms.derivative_geometry import prepare_derivative_body
-from ..algorithms.occurrence import occurs_in_values
 from ..algorithms.rewriting import complete_rewrite, promote, rewrite, zero_like
-from ..algorithms.substitution import freshen, substitute_values
-from ..algorithms.traversal import everywhere, resolve_requests, tensor_requests
+from ..algorithms.scheduler import resolve_requests
+from ..algorithms.traversal import everywhere, tensor_requests
+from ..binding.occurrence import occurs_in_values
+from ..binding.substitution import freshen, substitute_values
+from ..derivative_geometry import prepare_derivative_body
 from ..nodes.arguments import argument_leaves
 from ..nodes.static import free_indices
 from ..rules.differentiation import derivative_of_node

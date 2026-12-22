@@ -13,12 +13,12 @@ from dataclasses import Field
 from typing import cast
 
 from .. import nodes
+from ..algorithms.scheduler import resolve
 from ..nodes.base import construction_field
 from ..nodes.meshes import mapped_representation
 from ..nodes.structure import construction_nodes, nodes_in
 from ..types import Construction
-from .binding import binding_signature
-from .traversal import resolve
+from .scope import binding_signature
 
 
 def occurs(target: nodes.Base, node: Construction) -> bool:

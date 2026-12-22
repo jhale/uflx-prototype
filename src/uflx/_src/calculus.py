@@ -9,9 +9,9 @@ from __future__ import annotations
 from typing import overload
 
 from . import nodes, types
-from .algorithms.names import derived_index, derived_indices
-from .algorithms.substitution import freshen
+from .binding.substitution import freshen
 from .forms import apply, form, function
+from .indices import derived_index, derived_indices
 from .nodes.domains import coordinate_dimension
 from .tensors import index_sum, permutation_tensor
 

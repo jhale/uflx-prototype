@@ -9,14 +9,14 @@ from unittest.mock import patch
 
 import pytest
 
-from uflx._src.algorithms import substitution
+from uflx._src.algorithms.scheduler import resolve_requests
 from uflx._src.algorithms.traversal import (
     map_construction,
     rebuild,
-    resolve_requests,
     tensor_requests,
     value_rewriter,
 )
+from uflx._src.binding import substitution
 from uflx._src.passes import derivatives, lowering, spatial
 from uflx.algorithms import analyse, bottom_up, rewrite, walk
 from uflx.arithmetic import num

@@ -8,7 +8,7 @@
 import pytest
 
 from uflx import types
-from uflx._src.algorithms.substitution import substitute
+from uflx._src.binding.substitution import substitute
 from uflx._src.nodes import DirectionalDerivative, Form
 from uflx.arithmetic import conjugate
 from uflx.calculus import directional_derivative

@@ -10,7 +10,8 @@ from collections.abc import Callable
 
 from .. import nodes, protocols, types
 from ..algorithms.rewriting import complete_indices, rewrite
-from ..algorithms.traversal import map_values, resolve_requests, tensor_requests
+from ..algorithms.scheduler import resolve_requests
+from ..algorithms.traversal import map_values, tensor_requests
 from ..nodes.arguments import argument_leaves
 from ..nodes.domains import coordinate_dimension, dimension
 from ..nodes.static import free_indices

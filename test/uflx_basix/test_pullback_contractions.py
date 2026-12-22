@@ -6,7 +6,7 @@
 """Shared transformation laws preserve canonical cell geometry and gradient values."""
 
 from uflx import types
-from uflx._src.algorithms.substitution import substitute
+from uflx._src.binding.substitution import substitute
 from uflx._src.nodes import CellMap
 from uflx.forms import function
 from uflx.geometry import cell_map, create_mesh, jacobian, transformation_law

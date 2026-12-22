@@ -9,12 +9,8 @@ Choose a transformation according to the numerical assumptions it permits.
 Use uflx.passes.lower to preserve the explicit arithmetic.
 """
 
-from ._src.algorithms.simplification import (
-    lower_optimised,
-    optimise,
-    reduce_tensors,
-    simplify,
-)
+from ._src.optimisation.lowering import lower_optimised
+from ._src.optimisation.simplification import optimise, reduce_tensors, simplify
 
 __all__ = [
     "lower_optimised",

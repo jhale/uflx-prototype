@@ -8,12 +8,12 @@
 import pytest
 
 from uflx import types
-from uflx._src.algorithms.substitution import substitute, substitute_values
+from uflx._src.binding.substitution import substitute
 from uflx._src.geometry import _metric
 from uflx._src.nodes import Function, Index
 from uflx._src.passes.lowering import lower_spatial
 from uflx.arithmetic import add, multiply, num
-from uflx.binding import alpha_equivalent, replace
+from uflx.binding import alpha_equivalent, replace, substitute_values
 from uflx.calculus import directional_derivative, gradient
 from uflx.forms import apply, form, function, partial, rebind
 from uflx.geometry import domain_map, jacobian

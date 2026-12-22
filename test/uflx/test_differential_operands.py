@@ -1,6 +1,6 @@
 """Occurrence, substitution and differentiation agree on evaluation operands."""
 
-from uflx._src.algorithms.occurrence import occurs_in_metadata
+from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx._src.nodes.structure import expression_operands, operands
 from uflx.arithmetic import conditional, less_than
 from uflx.binding import alpha_equivalent, occurs, occurs_in_values, substitute_values

@@ -7,8 +7,8 @@
 
 import pytest
 
-from uflx._src.algorithms.alpha_equivalence import alpha_equivalent
 from uflx.arithmetic import num
+from uflx.binding import alpha_equivalent
 from uflx.calculus import integral
 from uflx.forms import apply, form, function, partial, rebind
 from uflx.geometry import create_mesh

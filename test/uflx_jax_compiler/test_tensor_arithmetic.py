@@ -8,8 +8,8 @@
 import numpy as np
 import pytest
 
-from uflx._src.algorithms.simplification import expand_pseudoinverses
 from uflx._src.nodes import Division, Inverse, Product, Sum
+from uflx._src.optimisation.simplification import expand_pseudoinverses
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx.algorithms import walk
 from uflx.arithmetic import num

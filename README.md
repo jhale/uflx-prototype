@@ -266,6 +266,23 @@ called with new vertex coordinates to evaluate another triangle.
 - `uflx_extensions` provides explicit quadrature, array literals, complex
   differentiation and external operators.
 
+### Finding a graph operation
+
+The public modules for graph operations import their implementations
+from matching folders under `src/uflx/_src`.
+
+- `algorithms/` handles graph traversal. Start with `traversal.py` for
+  `walk`, `analyse` and `bottom_up`, or `rewriting.py` for `rewrite`.
+  The dependency scheduler in `scheduler.py` works with any hashable keys.
+- `binding/` tracks which names are in scope, finds free occurrences,
+  substitutes expressions and compares expressions up to renaming of
+  bound variables.
+- `passes/` applies the language rules and lowers expressions.
+  Forward and reverse differentiation share the geometry preparation
+  code in `_src/derivative_geometry.py`.
+- `optimisation/` contains optional algebraic rewrites, tensor contractions
+  and the optimised lowering sequence.
+
 ## Filing issues
 
 Open an issue in this repository with the smallest example you can give.
@@ -339,7 +356,8 @@ I used OpenAI Astra 6.1, OpenAI Astra 6.2, and Claude Opus 5.5.
 
 - `uflx` has been built carefully and most of the code has been reviewed,
   edited, and adjusted by hand. The majority of the complexity is in
-  `uflx._src.algorithms`. `uflx._src.rules` and `uflx._src.passes` are pretty easy to follow,
+  `uflx._src.algorithms`, `uflx._src.binding` and `uflx._src.optimisation`.
+  `uflx._src.rules` and `uflx._src.passes` are pretty easy to follow,
   unlike the core language specification description.
 - `uflx_basix` is LLM-generated, with some manual work done to get
   `interpolate` implemented elegantly. 

@@ -7,10 +7,10 @@
 from __future__ import annotations
 
 from .. import nodes
-from ..algorithms.occurrence import occurs
 from ..algorithms.rewriting import rewrite
 from ..algorithms.traversal import everywhere
 from ..arithmetic import total
+from ..binding.occurrence import occurs
 from ..rules.integration import reference_integral, reference_product
 
 
