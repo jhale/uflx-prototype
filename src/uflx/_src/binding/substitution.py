@@ -9,16 +9,16 @@ from __future__ import annotations
 
 from collections.abc import Generator, Iterable, Mapping, Sequence
 from dataclasses import Field
-from functools import cache
-from typing import TYPE_CHECKING, Literal, TypeAlias, TypeVar, cast, overload
+from typing import TYPE_CHECKING, NamedTuple, TypeAlias, TypeVar, cast, overload
 
 from .. import nodes, types
 from ..algorithms.reconstruction import map_construction, map_fields, rebuild_fields
 from ..algorithms.scheduler import resolve
 from ..nodes.arguments import argument_pairs, binding_name
 from ..nodes.base import construction_field
-from ..nodes.structure import construction_nodes, nodes_in
+from ..nodes.structure import construction_nodes
 from ..types import Construction
+from .matching import Fields, Matches, nonlabels, operand_fields, replacement_fields
 from .occurrence import bound_in, occurs
 from .scope import binding_signature, scoped_body
 
@@ -32,8 +32,6 @@ _Entry = TypeVar("_Entry", bound="BindingEntry")
 _IndexBinder = TypeVar("_IndexBinder", nodes.ComponentTensor, nodes.IndexSum)
 
 _Renames: TypeAlias = tuple[tuple[nodes.Base, nodes.Function | nodes.Index], ...]
-_Match: TypeAlias = tuple[nodes.Base, frozenset[nodes.Base]]
-_Request: TypeAlias = tuple[nodes.Base, frozenset[nodes.Base], _Renames]
 
 
 def _rename(
@@ -62,7 +60,8 @@ def freshen(node: _T, avoid: Sequence[Construction]) -> _T:
 
 def _rename_scope(node: _T, renames: Mapping[_K, Construction]) -> _T:
     return cast(
-        "_T", map_fields(node, lambda child: substitute(child, renames, mode="rename"), node.scope)
+        "_T",
+        map_fields(node, lambda child: substitute(child, renames, fields=nonlabels), node.scope),
     )
 
 
@@ -155,111 +154,113 @@ def _zero_free_indices(mapped: Construction) -> tuple[tuple[nodes.Index, types.E
     return merge_indices(*groups)
 
 
+class _Scope(NamedTuple):
+    """Original keys still in scope, and lexical renames made by enclosing binders."""
+
+    keys: frozenset[nodes.Base]
+    renames: _Renames = ()
+
+
+_Request: TypeAlias = tuple[nodes.Base, _Scope]
+
+
+class _Result(NamedTuple):
+    """Track changed free functions so a rebuilt declaration cannot capture them."""
+
+    value: Construction
+    introduced: frozenset[tuple[nodes.Function, nodes.Function]] = frozenset()
+
+
 def substitute(
     node: nodes.Base,
     mapping: Mapping[_K, Construction],
     *,
-    mode: Literal["replace", "rename", "apply", "values"] = "replace",
+    fields: Fields = replacement_fields,
     retained: frozenset[nodes.Function] = frozenset(),
 ) -> Construction:
-    """Match on the original graph and rebuild with capture-avoiding binder names.
+    """Replace original matches simultaneously. Retained slots must keep their identity."""
+    if len(mapping) == 0:
+        return node
 
-    Partial application keeps its retained slots fixed. Report a newly rebuilt
-    function with one of those identities if it is free in the resulting body.
-    """
-    replacements: dict[nodes.Base, Construction] = dict(
-        sorted(mapping.items(), key=lambda pair: pair[0].digest)
-    )
-    empty: frozenset[nodes.Base] = frozenset()
+    substitution = _Substitution(mapping, fields, retained)
+    scope = _Scope(frozenset(mapping).union(retained))
+    result = resolve((node, scope), substitution.visit, substitution.done)
+    if any(new in retained for _, new in result.introduced):
+        raise ValueError("partial would capture a retained argument; rebind it explicitly first")
+    return result.value
 
-    construction = mode != "values"
 
-    def fields(node: nodes.Base) -> tuple[Field[Construction], ...]:
-        return node.construction_fields if construction else node.operand_fields
+class _Substitution:
+    """Share results only between visits with the same lexical scope."""
 
-    def fixed_label(node: nodes.Base, field: Field[Construction]) -> bool:
-        return (
-            mode == "rename"
-            or (mode == "apply" and not isinstance(node, nodes.Index))
-            or _is_renamed_label(construction_field(node, field))
+    def __init__(
+        self,
+        mapping: Mapping[_K, Construction],
+        fields: Fields,
+        retained: frozenset[nodes.Function],
+    ) -> None:
+        # Fresh labels must be independent of the order in which the mapping was built.
+        self.replacements: dict[nodes.Base, Construction] = dict(
+            sorted(mapping.items(), key=lambda pair: pair[0].digest)
         )
+        self.retained = retained
+        self.fields = fields
+        self.matches = Matches(fields)
+        self.done: dict[_Request, _Result] = {}
 
-    reachable: dict[tuple[nodes.Base, nodes.Base], bool] = {}
+    def visit(self, request: _Request) -> Generator[_Request, None, _Result]:
+        node, outer = request
+        # A whole-node match hides its children. Never substitute into an inserted value.
+        if node in outer.keys:
+            return _Result(node if node in self.retained else self.replacements[node])
+        if len(outer.keys) == 0 and outer.renames == ():
+            return _Result(node)
 
-    @cache
-    def children(node: nodes.Base) -> tuple[nodes.Base, ...]:
-        selected = tuple(
-            field
-            for field in node.construction_fields
-            if field not in node.labels or not fixed_label(node, field)
+        inner = outer
+        if node.scope != ():
+            inner = yield from self.enter(node, outer)
+        return (yield from self.rebuild(node, outer, inner))
+
+    def enter(self, node: nodes.Base, outer: _Scope) -> Generator[_Request, None, _Scope]:
+        """Protect declarations and freshen only for values actually inserted here."""
+        keys = self.matches.eligible(node, outer.keys)
+        inherited = tuple(pair for pair in outer.renames if self.matches.visible(node, pair[0]))
+        if len(keys) == 0 and inherited == ():
+            return _Scope(keys)
+
+        # A whole-node match can remove an index that would otherwise clash
+        # with a rebuilt axis. Probe for surviving indices along with the keys.
+        binder = (
+            node
+            if isinstance(node, nodes.ComponentTensor | nodes.IndexSum)
+            and any(field in self.fields(node) for field in node.binding_fields)
+            else None
         )
-        return nodes_in(node, selected)
+        free = tuple(i for i, _ in binder.free_indices) if binder is not None else ()
+        used = self.matches.in_scope(node, keys.union(free))
+        avoid = tuple(v for k, v in self.replacements.items() if k in keys and k in used)
+        scope = _Scope(keys, inherited + _fresh_names(node, avoid))
 
-    def contains(
-        query: tuple[nodes.Base, nodes.Base],
-    ) -> Generator[tuple[nodes.Base, nodes.Base], None, bool]:
-        node, key = query
-        if node == key:
-            return True
-        for child in children(node):
-            yield child, key
-            if reachable[child, key]:
-                return True
-        return False
+        if binder is not None:
+            surviving = tuple(i for i in free if i in used)
+            return (yield from self.index_scope(binder, scope, avoid, surviving))
+        return (yield from self.function_scope(node, scope, avoid))
 
-    def visible(node: nodes.Base, key: nodes.Base) -> bool:
-        # A scoped key can distinguish two visits only if the subtree can use it.
-        return not bound_in(key, node) and resolve((node, key), contains, reachable)
-
-    @cache
-    def eligible(node: nodes.Base, keys: frozenset[nodes.Base]) -> frozenset[nodes.Base]:
-        return frozenset(key for key in keys if visible(node, key))
-
-    matched: dict[_Match, frozenset[nodes.Base]] = {}
-
-    def matches(query: _Match) -> Generator[_Match, None, frozenset[nodes.Base]]:
-        # A whole-node match masks its children. Label contents never add free occurrences.
-        node, keys = query
-        if node in keys:
-            return frozenset((node,))
-
-        found: set[nodes.Base] = set()
-        for field in fields(node):
-            active = eligible(node, keys) if field in node.scope else keys
-            if len(active) == 0 or field in node.labels:
-                continue
-
-            for child in nodes_in(node, (field,)):
-                yield child, active
-                found.update(matched[child, active])
-
-        return frozenset(found)
-
-    done: dict[_Request, Construction] = {}
-    # Keep the original identity as well as the rebuilt one. A declaration's
-    # own occurrences may acquire its new space without becoming free data.
-    introduced: dict[_Request, set[tuple[nodes.Function, nodes.Function]]] = {}
-
-    def function_renames(
-        node: nodes.Base,
-        keys: frozenset[nodes.Base],
-        scoped: _Renames,
-        avoid: tuple[Construction, ...],
-    ) -> Generator[_Request, None, _Renames]:
+    def function_scope(
+        self, node: nodes.Base, scope: _Scope, avoid: tuple[Construction, ...]
+    ) -> Generator[_Request, None, _Scope]:
+        """Check both ways a slot and a free function can acquire the same identity."""
         names = tuple(name for name in node.bound() if isinstance(name, nodes.Function))
         if names == ():
-            return scoped
+            return scope
 
         body = scoped_body(node)
-        yield body, keys, scoped
-        occupied = {
-            new for old, new in introduced.get((body, keys, scoped), ()) if old not in names
-        }
-
+        yield body, scope
+        occupied = {new for old, new in self.done[body, scope].introduced if old not in names}
         targets = []
         for name in names:
-            yield name, keys, scoped
-            target = done[name, keys, scoped]
+            yield name, scope
+            target = self.done[name, scope].value
             assert isinstance(target, nodes.Function)
             targets.append(target)
 
@@ -267,8 +268,6 @@ def substitute(
         spaces = tuple(target.space for target in targets)
         extra = []
         for name, target in zip(names, targets, strict=True):
-            # Check both directions: free data can become the declaration, or
-            # the declaration can become an existing free or supplied function.
             if (
                 target in occupied
                 or occurs(target, spaces)
@@ -276,139 +275,104 @@ def substitute(
             ):
                 extra.append((name, _rename(node, name, (target, *avoid))))
             occupied.add(target)
-        return scoped + tuple(extra)
+        return _Scope(scope.keys, scope.renames + tuple(extra))
 
-    def scope_renames(
-        node: nodes.Base, keys: frozenset[nodes.Base], renames: _Renames
-    ) -> Generator[_Request, None, _Renames]:
-        inherited = tuple(pair for pair in renames if visible(node, pair[0]))
-
-        scoped_fields = tuple(field for field in fields(node) if field in node.scope)
-        # Track surviving free indices alongside substitution keys. A match for
-        # a whole expression masks the indices in its original operands.
-        binder = (
-            node
-            if construction and isinstance(node, nodes.ComponentTensor | nodes.IndexSum)
-            else None
-        )
-        free = tuple(i for i, _ in binder.free_indices) if binder is not None else ()
-        probes = keys.union(free)
-        used: set[nodes.Base] = set()
-        for child in nodes_in(node, scoped_fields):
-            used.update(resolve((child, probes), matches, matched))
-
-        used_keys = used & keys
-        replacements_in_scope = tuple(
-            value for key, value in replacements.items() if key in used_keys
-        )
-        scoped = inherited + _fresh_names(node, replacements_in_scope)
-        if binder is None:
-            return (yield from function_renames(node, keys, scoped, replacements_in_scope))
-
-        # A rebuilt index label can coincide with a free index, an inserted
-        # value's index, or another declaration. Resolve names before rebuilding
-        # the body, while their original lexical roles are still distinct.
-        surviving = tuple(i for i in free if i in used)
-        for index in (*surviving, *binder.indices):
-            yield index, keys, scoped
-
-        occupied = {done[index, keys, scoped] for index in surviving}
-        additional: list[tuple[nodes.Index, nodes.Index | nodes.Function]] = []
-        existing = dict(scoped)
-        for index in binder.indices:
-            target = done[index, keys, scoped]
+    def index_scope(
+        self,
+        node: nodes.ComponentTensor | nodes.IndexSum,
+        scope: _Scope,
+        avoid: tuple[Construction, ...],
+        surviving: tuple[nodes.Index, ...],
+    ) -> Generator[_Request, None, _Scope]:
+        """Choose distinct axes before rebuilding a body that depends on their extents."""
+        for index in surviving:
+            yield index, scope
+        occupied = {self.done[i, scope].value for i in surviving}
+        extra = []
+        existing = dict(scope.renames)
+        for index in node.indices:
+            yield index, scope
+            target = self.done[index, scope].value
             assert isinstance(target, nodes.Index)
-            if target in occupied or (
-                target is not index and any(occurs(target, v) for v in replacements_in_scope)
-            ):
-                target = _rename(binder, index, (target, *replacements_in_scope))
+            if target in occupied or (target is not index and occurs(target, avoid)):
+                target = _rename(node, index, (target, *avoid))
             occupied.add(target)
-            # Use the declaration's chosen identity even under a nested scope.
             if target is not existing.get(index, index):
-                additional.append((index, target))
-        return scoped + tuple(additional)
+                extra.append((index, target))
+        return _Scope(scope.keys, scope.renames + tuple(extra))
 
-    def visit(request: _Request) -> Generator[_Request, None, Construction]:
-        node, keys, renames = request
-
-        # Match the original node before applying any enclosing binder's renames.
-        if node in keys:
-            return node if node in retained else replacements[node]
-        if len(keys) == 0 and renames == ():
-            return node
-
-        selected = fields(node)
-        inner_keys, inner_renames = keys, renames
-        if node.scope != ():
-            inner_keys = eligible(node, keys)
-            inner_renames = yield from scope_renames(node, inner_keys, renames)
-
-        renamed = dict(renames).get(node)
+    def rebuild(
+        self, node: nodes.Base, outer: _Scope, inner: _Scope
+    ) -> Generator[_Request, None, _Result]:
+        """Only the body and its declarations see the binder's new scope."""
+        selected = self.fields(node)
         changes: dict[Field[Construction], Construction] = {}
         free: set[tuple[nodes.Function, nodes.Function]] = set()
         scoped: set[tuple[nodes.Function, nodes.Function]] = set()
         for field in node.construction_fields:
+            scope = inner if field in node.scope else outer
             if field in node.labels:
+                renamed = dict(outer.renames).get(node)
                 if renamed is not None:
                     changes[field] = renamed.label
                     continue
-                if fixed_label(node, field):
-                    continue
-                # Only substitutions rebuild a label. Lexical renames act on
-                # occurrences of the name itself, outside other names' labels.
-                field_keys, field_renames = keys, ()
-            elif field in node.scope:
-                field_keys, field_renames = inner_keys, inner_renames
-            else:
-                field_keys, field_renames = keys, renames
-
+                # Explicit replacements can change labels. Lexical renames cannot.
+                scope = _Scope(outer.keys)
             if field not in selected:
-                # A declaration excluded from value substitution still needs its binder's rename.
-                field_keys = empty
-
-            if len(field_keys) == 0 and field_renames == ():
+                # A declaration excluded from value substitution still needs its rename.
+                if scope.renames == ():
+                    continue
+                scope = _Scope(frozenset(), scope.renames)
+            if len(scope.keys) == 0 and scope.renames == ():
                 continue
 
             value = construction_field(node, field)
+            changed = False
             for child in construction_nodes(value):
-                dependency = (child, field_keys, field_renames)
-                yield dependency
-                if len(introduced) > 0 and field not in node.labels:
+                yield child, scope
+                result = self.done[child, scope]
+                if result.value is not child:
+                    changed = True
+                if len(result.introduced) > 0 and field not in node.labels:
                     occurrences = scoped if field in node.scope else free
-                    occurrences.update(introduced.get(dependency, ()))
+                    occurrences.update(result.introduced)
+            if changed:
+                changes[field] = map_construction(
+                    value, lambda child: self.done[child, scope].value
+                )
 
-            changes[field] = map_construction(
-                value, lambda child: done[child, field_keys, field_renames]
-            )
+        if len(changes) == 0:
+            return _Result(node)
 
-        if isinstance(node, nodes.Zero):
-            (indices,) = node.operand_fields
+        return _finish(node, changes, free, scoped)
+
+
+def _finish(
+    node: nodes.Base,
+    changes: dict[Field[Construction], Construction],
+    free: set[tuple[nodes.Function, nodes.Function]],
+    scoped: set[tuple[nodes.Function, nodes.Function]],
+) -> _Result:
+    """Report changed functions that remain free outside this node."""
+    if isinstance(node, nodes.Zero):
+        (indices,) = node.operand_fields
+        if indices in changes:
             changes[indices] = _zero_free_indices(changes[indices])
-        result = rebuild_fields(node, changes)
-        if (
-            isinstance(node, nodes.Function)
-            and isinstance(result, nodes.Function)
-            and result is not node
-        ):
-            free.add((node, result))
-        if len(scoped) > 0:
-            assert isinstance(result, nodes.Base)
-            free.update(
-                (old, new)
-                for old, new in scoped
-                if old not in node.bound() and not bound_in(new, result)
-            )
-        if len(free) > 0:
-            introduced[request] = free
-        return result
-
-    # Match the original retained slots as identities without treating them
-    # as supplied values when freshening inner binders.
-    root = (node, frozenset(replacements).union(retained), ())
-    result = resolve(root, visit, done)
-    if any(new in retained for _, new in introduced.get(root, ())):
-        raise ValueError("partial would capture a retained argument; rebind it explicitly first")
-    return result
+    result = rebuild_fields(node, changes)
+    if (
+        isinstance(node, nodes.Function)
+        and isinstance(result, nodes.Function)
+        and result is not node
+    ):
+        free.add((node, result))
+    if len(scoped) > 0:
+        assert isinstance(result, nodes.Base)
+        free.update(
+            (old, new)
+            for old, new in scoped
+            if old not in node.bound() and not bound_in(new, result)
+        )
+    return _Result(result, frozenset(free))
 
 
 def replace(e: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
@@ -483,7 +447,7 @@ def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> C
     >>> alpha_equivalent(result, form(y * z, (z,)))
     True
     """
-    return substitute(node, mapping, mode="values")
+    return substitute(node, mapping, fields=operand_fields)
 
 
 def _renamed_label(
@@ -496,8 +460,3 @@ def _renamed_label(
     """
     body = tuple(construction_field(node, field) for field in node.scope)
     return ("uflx.rename", name, body, tuple(avoid))
-
-
-def _is_renamed_label(label: Construction) -> bool:
-    """Whether a label records a fixed capture-avoidance identity."""
-    return isinstance(label, tuple) and label[:1] == ("uflx.rename",)

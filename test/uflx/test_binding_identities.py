@@ -49,6 +49,16 @@ def test_factory_and_substitution_share_the_same_node(factory):
     assert substitute(substitute(original, {A: B}), {B: C}) is factory(C)
 
 
+def test_derived_indices_allow_a_later_whole_expression_match():
+    rebuilt = replace(transpose(A), {A: B})
+    assert replace(rebuilt, {transpose(B): C}) is C
+
+    # Value substitution keeps the original labels, including those of the axes.
+    values = substitute_values(transpose(A), {A: B})
+    assert alpha_equivalent(values, rebuilt)
+    assert replace(values, {transpose(B): C}) is values
+
+
 @pytest.mark.parametrize("factory", [jacobian, _metric])
 def test_geometry_identity_follows_parameterisation(factory):
     original = factory(D)

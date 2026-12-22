@@ -11,6 +11,7 @@ from typing import TypeAlias, cast, overload
 
 from . import nodes, types
 from .algorithms.rewriting import complete_family, promote
+from .binding.matching import argument_fields
 from .binding.occurrence import occurs
 from .binding.substitution import substitute
 from .nodes.arguments import argument_leaves, argument_pairs
@@ -122,7 +123,9 @@ def partial(
     mapping_with_indices.update((i, i) for i, _ in form.free_indices if isinstance(i.label, tuple))
     body = cast(
         "nodes.AbstractExpression",
-        substitute(form.expression, mapping_with_indices, mode="apply", retained=retained),
+        substitute(
+            form.expression, mapping_with_indices, fields=argument_fields, retained=retained
+        ),
     )
     body = complete_family(indices, body)
     return nodes.Form(body, tuple(remaining)) if len(remaining) > 0 else body
