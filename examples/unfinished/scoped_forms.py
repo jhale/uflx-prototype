@@ -26,7 +26,7 @@ def example():
     shared = (y + w) * w
     A = form(V, lambda u: u * shared)
     assert A is form(V, lambda v: v * shared)
-    assert A.opened.expression.second is shared
+    assert A.opened.body.second is shared
 
     # A free coefficient can use the same name as a source argument.
     G = replace(F, {w: x})

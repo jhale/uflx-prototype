@@ -321,7 +321,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             )
 
         case nodes.Form():
-            body, declarations = node.opened.expression, node.opened.arguments
+            body, declarations = node.opened
             n = len(body.argument_spaces)
             return (
                 yield read(

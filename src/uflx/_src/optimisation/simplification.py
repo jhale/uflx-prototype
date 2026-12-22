@@ -28,7 +28,7 @@ def _zero(value: nodes.AbstractExpression) -> bool:
 
 def _reconstruct(tensor: nodes.Tensor) -> nodes.AbstractExpression:
     """Recover a tensor or slice from all its leading components in order."""
-    match tensor.entries[0].opened:
+    match tensor.entries[0].inspection:
         case nodes.Indexed(a, indices) | nodes.ComponentTensor(nodes.Indexed(a, indices)):
             # Keep any selectors before the axes being reconstructed.
             prefix = indices[: -len(tensor.value_shape)]
@@ -52,7 +52,7 @@ def _factors(
 
 
 def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    match node.opened:
+    match node.inspection:
         case nodes.Indexed(nodes.Tensor(entries), (int(k), *rest)):
             return indexed(entries[k], tuple(rest))
         case nodes.Tensor() as tensor:
@@ -70,7 +70,7 @@ def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 
 def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    match node.opened:
+    match node.inspection:
         case nodes.Sum(a, b) if _zero(a):
             return b
         case nodes.Sum(a, b) if _zero(b):
@@ -92,9 +92,9 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             | nodes.ReferenceValue(a)
         ) if _zero(a):
             return zero_like(node, node.argument_spaces)
-        case nodes.IndexSum():
+        case nodes.IndexSum() as summed:
             return contract_identity(
-                node.opened, resolve_requests(_factors)(node.opened.expression)
+                summed, resolve_requests(_factors)(summed.expression)
             ).canonical
         case _:
             return _reduce_tensors(node)
@@ -138,7 +138,7 @@ def _remove_divisor(
     e: nodes.AbstractExpression,
     d: nodes.AbstractExpression,
 ) -> tuple[nodes.AbstractExpression, int]:
-    match e.opened:
+    match e.inspection:
         case nodes.Division(a, b) if b == d:
             x, n = read(a, d)
             return x, n + 1

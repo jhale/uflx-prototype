@@ -45,7 +45,7 @@ def test_repeated_interval_factor_keeps_two_coordinates_and_four_basis_columns()
     assert trace(form(u, (u,)), domain)(point) == pytest.approx(weights)
     assert trace(u, domain, u)(point, np.arange(4)) == pytest.approx(weights @ np.arange(4))
     mass = form(integral(u, domain), (u,))
-    assert trace(mass, mass.opened.expression)(([[0.5, 0.5]], [1.0])) == pytest.approx([0.25] * 4)
+    assert trace(mass, mass.opened.body)(([[0.5, 0.5]], [1.0])) == pytest.approx([0.25] * 4)
 
 
 @pytest.mark.parametrize("x_first", [False, True])
@@ -65,7 +65,7 @@ def test_labelled_intervals_in_a_tensor_product_mass_form(x_first):
     gauss = basix.make_quadrature(interval, 2)
     mass = np.array([[2, 1], [1, 2]]) / 6
     bilinear = form(a, (v, u))
-    assemble = trace(bilinear, bilinear.opened.expression.expression, bilinear.opened.expression)
+    assemble = trace(bilinear, bilinear.opened.body.expression, bilinear.opened.body)
     np.testing.assert_allclose(assemble(gauss, gauss), np.kron(mass, mass))
 
     # A vertex rule lumps only the y mass matrix, so a swapped axis is observable.
@@ -117,7 +117,7 @@ def test_product_mesh_uses_each_geometry_and_cell_density():
     weights = np.outer([0.75, 0.25], [0.25, 0.75]).ravel()
     assert trace(form(u, (u,)), locations, coordinates)(point, vertices) == pytest.approx(weights)
     area = form(integral(u, domain), (u,))
-    assert trace(area, area.opened.expression, coordinates)(
+    assert trace(area, area.opened.body, coordinates)(
         ([[0.5, 0.5]], [1.0]), vertices
     ) == pytest.approx(np.ones(4))
     derivative = gradient(u, domain)
@@ -138,7 +138,7 @@ def test_repeated_two_cell_mesh_visits_all_ordered_cell_pairs():
     u = function(tensor_product(v, v), "u")
     measure = integral(u, (mesh, mesh))
     test = form(measure, (u,))
-    values = trace(test, test.opened.expression, x)(([[0.5, 0.5]], [1.0]), [0.0, 1.0, 1.0, 3.0])
+    values = trace(test, test.opened.body, x)(([[0.5, 0.5]], [1.0]), [0.0, 1.0, 1.0, 3.0])
     # Each P1 basis integrates to half the length of its own interval.
     expected = np.outer([0.5, 0.5, 1.0, 1.0], [0.5, 0.5, 1.0, 1.0])
     assert values.reshape(4, 4) == pytest.approx(expected)
@@ -281,7 +281,7 @@ def test_iterated_mass_uses_the_two_factor_tables(interval_first, monkeypatch):
     S = tensor_product(V, W)
     u, v = function(S, "u"), function(S, "v")
     whole = form(integral(v @ u, S.domain), (v, u))
-    expected = trace(whole, whole.opened.expression)(basix.make_quadrature(basix.CellType.prism, 2))
+    expected = trace(whole, whole.opened.body)(basix.make_quadrature(basix.CellType.prism, 2))
 
     first, second = reversed(S.domain) if interval_first else S.domain
     inner = integral(v @ u, first)
@@ -290,7 +290,7 @@ def test_iterated_mass_uses_the_two_factor_tables(interval_first, monkeypatch):
     bilinear = form(outer, (v, u))
     rules = {
         i: basix.make_quadrature(i.integration_domain.cell_type, 2)
-        for i in (bilinear.opened.expression.expression, bilinear.opened.expression)
+        for i in (bilinear.opened.body.expression, bilinear.opened.body)
     }
     reqs = basis_table_requests(bilinear)
     assert {(r.element, r.point_source.integration_domain) for r in reqs} == {
@@ -302,11 +302,9 @@ def test_iterated_mass_uses_the_two_factor_tables(interval_first, monkeypatch):
     monkeypatch.setattr(fields, "tabulate_rows", lambda *args: pytest.fail("expected fixed table"))
     actual = trace(bilinear, *inputs)(*inputs.values())
     np.testing.assert_allclose(actual, expected, atol=1e-12)
-    sampled = apply_quadrature(inner, *rules[bilinear.opened.expression.expression])
+    sampled = apply_quadrature(inner, *rules[bilinear.opened.body.expression])
     assert sampled.domain == second
-    fixed = form(
-        apply_quadrature(integral(sampled, second), *rules[bilinear.opened.expression]), (v, u)
-    )
+    fixed = form(apply_quadrature(integral(sampled, second), *rules[bilinear.opened.body]), (v, u))
     for expression in (fixed, lower(fixed)):
         requests = basis_table_requests(expression)
         assert {r.element for r in requests} == {rt, dg}

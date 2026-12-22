@@ -90,7 +90,7 @@ def trace(expression: nodes.AbstractExpression, *inputs):
     """Return a JAX-traceable function for an expression or a lowered form.
 
     Take integral keys from the expression being traced. For a single integral
-    bound by a form f, pass trace(f, f.opened.expression) to supply a runtime rule.
+    bound by a form f, pass trace(f, f.opened.body) to supply a runtime rule.
     """
     check_inputs(expression, inputs)
 

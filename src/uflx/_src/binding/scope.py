@@ -12,7 +12,7 @@ directly to the private template.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from typing import TypeAlias, TypeVar, cast, final
+from typing import TypeAlias, TypeVar, cast, final, overload
 from uuid import uuid4
 
 from .. import nodes, types
@@ -52,8 +52,19 @@ class Local(nodes.Base):
     position: int
 
 
-def open_scope(binder: _T) -> _T:
-    """Expose the outer variables as fresh names. Close again with .canonical.
+_Other = TypeVar("_Other", nodes.ComponentTensor, nodes.IndexSum, nodes.DirectionalDerivative)
+
+
+@overload
+def open_scope(binder: nodes.Form) -> types.OpenForm: ...
+
+
+@overload
+def open_scope(binder: _Other) -> _Other: ...
+
+
+def open_scope(binder: nodes.Base) -> nodes.Base | types.OpenForm:
+    """Expose the outer variables as fresh names. Rebuild a form with form(body, arguments).
 
     Only the body and declarations change. In particular the point and
     direction of a derivative are outside the variable's scope.
@@ -66,7 +77,7 @@ def open_scope(binder: _T) -> _T:
     >>> x = function(euclidean_space(), "x")
     >>> view = open_scope(form(x * x, (x,)))
     >>> (v,) = view.arguments
-    >>> view.expression is v * v
+    >>> view.body is v * v
     True
 
     **Advanced** — Put a name from one opening back into the original form.
@@ -80,6 +91,12 @@ def open_scope(binder: _T) -> _T:
     >>> partial(substitute_values(f, {y: v}), {0: x}) is x * v
     True
     """
+    view = open_node(binder)
+    return view.opened if isinstance(view, nodes.Form) else view
+
+
+def open_node(binder: _T) -> _T:
+    """Open one node for generic reconstruction, retaining its field layout."""
     from .substitution import fill_slots
 
     if binder.scope == ():
@@ -118,9 +135,11 @@ def instantiate(
 
     # Family completion can construct new binders around a partial result.
     # Keep retained arguments as ordinary names until the final form is closed.
-    scope = open_scope(binder) if None in values else template(binder.canonical)
-    if isinstance(scope, nodes.Form):
-        return _apply_form(scope, values)
+    if isinstance(binder, nodes.Form):
+        view = open_scope(binder) if None in values else template(binder.canonical).opened
+        return _apply_form(view, values)
+
+    scope = template(binder.canonical)
 
     names = scope.bound()
     if len(values) != len(names):
@@ -143,14 +162,14 @@ def instantiate(
     return _finish(body, replacements.values())
 
 
-def _apply_form(scope: nodes.Form, values: _Inputs) -> nodes.AbstractExpression:
+def _apply_form(scope: types.OpenForm, values: _Inputs) -> nodes.AbstractExpression:
     """Match grouped arguments before filling the underlying function slots."""
     from .substitution import fill_slots
 
     if len(values) != len(scope.arguments):
         raise ValueError("expected one value per form argument")
 
-    indices = scope.free_indices
+    indices = scope.body.free_indices
     remaining = []
     replacements: dict[nodes.Function, nodes.AbstractExpression] = {}
     for entry, value in zip(scope.arguments, values, strict=True):
@@ -167,7 +186,7 @@ def _apply_form(scope: nodes.Form, values: _Inputs) -> nodes.AbstractExpression:
             replacements[name] = (
                 nodes.Conjugate(supplied) if isinstance(member, nodes.Conjugate) else supplied
             )
-    body = fill_slots(scope.expression, replacements)
+    body = fill_slots(scope.body, replacements)
     assert isinstance(body, nodes.AbstractExpression)
     body = complete_family(indices, body)
     if len(remaining) != 0:

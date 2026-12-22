@@ -82,12 +82,12 @@ def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
     """
     if wrt.scalar_type != types.ScalarType.real:
         raise ValueError("linearize requires a real variable; use complex_derivative_parts")
-    residual = open_scope(residual)
-    if len(residual.arguments) != 1 or not isinstance(residual.arguments[0], nodes.Function):
+    view = open_scope(residual)
+    if len(view.arguments) != 1 or not isinstance(view.arguments[0], nodes.Function):
         raise ValueError("expected a residual with one test function")
-    if residual.expression.argument_spaces != () or residual.value_shape != ():
+    if view.body.argument_spaces != () or residual.value_shape != ():
         raise ValueError("expected a scalar residual with one test slot")
-    test = residual.arguments[0]
+    test = view.arguments[0]
     direction = function(wrt.space, ("uflx.linearize", residual, wrt))
     derivative = directional_derivative(residual, wrt, direction)
     # Keep the test value outside the derivative, including when it depends on wrt.

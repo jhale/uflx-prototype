@@ -70,7 +70,10 @@ def test_inserting_a_loose_slot_preserves_its_identity(binder):
     result = substitute(node, {w: inserted})
     assert result.bound() != (slot,)
     assert occurs(slot, result)
-    assert result.opened.expression.second is inserted
+    from uflx.nodes import Form
+
+    body = result.opened.body if isinstance(result, Form) else result.opened.expression
+    assert body.second is inserted
 
 
 @pytest.mark.parametrize("constructor", [component_tensor, index_sum])

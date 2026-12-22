@@ -39,6 +39,10 @@ def declaration_errors(source):
         for name in stored:
             if not name.startswith("_"):
                 continue
+            # A scoped field is exposed only as part of a complete opening.
+            cls_type = getattr(nodes, cls.name, None)
+            if cls_type is not None and name in {f.name for f in cls_type.scope}:
+                continue
             getter = methods.get(name[1:])
             expected = ast.parse(f"return self.{name}").body[0]
             if (

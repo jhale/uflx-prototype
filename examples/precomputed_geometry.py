@@ -66,7 +66,7 @@ tables = {
     for value in geometry
 }
 integrand = substitute_values(
-    stiffness.opened.expression, {value: table[q] for value, table in tables.items()}
+    stiffness.opened.body, {value: table[q] for value, table in tables.items()}
 )
 
 samples = evaluate_at_points(integrand, points, q)

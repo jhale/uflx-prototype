@@ -75,8 +75,6 @@ def _require_pointwise_dependence(
         if isinstance(node, nodes.Form) and not any(
             occurs(p, node.argument_spaces) for p in parameters
         ):
-            _require_pointwise_dependence(
-                node.opened.expression, parameters.difference(node.bound())
-            )
+            _require_pointwise_dependence(node.opened.body, parameters.difference(node.bound()))
         else:
             raise ValueError("field-valued parameters require a pointwise material law")

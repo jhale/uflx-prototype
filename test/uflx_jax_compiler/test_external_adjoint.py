@@ -79,10 +79,10 @@ def test_external_adjoint_assembles_transpose_without_a_tangent_rule():
     adjoint = vjp(residual, u, u, z)
     (direction,) = adjoint.opened.arguments
     assert direction.space == h.space
-    transpose = form(adjoint.opened.expression, (direction, z))
+    transpose = form(adjoint.opened.body, (direction, z))
 
     def compile(f, op, impl, *inputs):
-        body = apply_quadrature(f.opened.expression, *basix.make_quadrature(K.cell_type, 3))
+        body = apply_quadrature(f.opened.body, *basix.make_quadrature(K.cell_type, 3))
         return jax.jit(partial(trace(form(body, f.opened.arguments), op, *inputs), impl))
 
     def response(field):
@@ -195,7 +195,7 @@ def test_public_jvp_vjp_pairing_for_automatically_derived_actions():
     rule = basix.make_quadrature(K.cell_type, 2)
 
     def pairing(linear_form, slot_value, *inputs):
-        body = apply_quadrature(linear_form.opened.expression, *rule)
+        body = apply_quadrature(linear_form.opened.body, *rule)
         return trace(apply(form(body, linear_form.opened.arguments), (slot_value,)), *inputs)
 
     A = jnp.array([[2.0, 3.0], [-1.0, 4.0]])
@@ -258,7 +258,7 @@ def test_scalar_objective_vjp_matches_seeded_residual_and_analytic_gradient():
     lifted = vjp(form(integral(density * test, K), (test,)), u, u, seed)
     rule = basix.make_quadrature(K.cell_type, 2)
     for derivative in (direct, lifted):
-        sampled = apply_quadrature(derivative.opened.expression, *rule)
+        sampled = apply_quadrature(derivative.opened.body, *rule)
         kernel = trace(form(sampled, derivative.opened.arguments), law.vjp_operator(), u)
         # J = integral(u²/2), u has nodal values [1, 4]. The gradient is M u.
         values = kernel(

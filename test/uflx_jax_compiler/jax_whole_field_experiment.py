@@ -97,7 +97,7 @@ def evaluate(node, env, library):
         return pointwise(operator.mul, read(node.first), read(node.second))
     if isinstance(node, Apply):
         bindings = dict(zip(node.form.opened.arguments, map(read, node.arguments), strict=True))
-        return evaluate(node.form.opened.expression, env | bindings, library)
+        return evaluate(node.form.opened.body, env | bindings, library)
     if isinstance(node, DirectionalDerivative):
         variables = node.bound()
         points = node.point if isinstance(node.point, tuple) else (node.point,)

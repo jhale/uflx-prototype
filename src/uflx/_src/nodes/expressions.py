@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import Field
-from typing import TYPE_CHECKING, ClassVar, Generic, Never, cast
+from typing import TYPE_CHECKING, ClassVar, Generic, Never, Self, cast
 
 import numpy as np
 from ml_dtypes import finfo
@@ -267,13 +267,11 @@ _Name = TypeVar("_Name", bound="Function | Index", default="Function | Index")
 class BindingExpression(AbstractExpression, Generic[_Name], ABC):
     """Bind the declared functions or indices in the expression body."""
 
-    expression: AbstractExpression
-
     @classmethod
     @override
     def _binding_scope(cls) -> tuple[Field[types.Construction], ...]:
-        body = cls.field_named("expression")
-        if cls.binding_fields == () or body not in cls.operand_fields:
+        body = next((f for f in cls.operand_fields if f.name in ("expression", "_body")), None)
+        if cls.binding_fields == () or body is None:
             raise ValueError(f"{cls.__name__} requires declarations and an expression operand")
         return (body, *cls.binding_fields)
 
@@ -296,3 +294,11 @@ class BindingExpression(AbstractExpression, Generic[_Name], ABC):
             for member in argument_leaves(entry)
         )
         return cast("tuple[_Name, ...]", tuple(names))
+
+
+class ExpressionBinder(BindingExpression[_Name], ABC):
+    """An index or derivative binder whose opening has the same node type."""
+
+    @property
+    def opened(self) -> Self:
+        return self.inspection

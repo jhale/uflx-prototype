@@ -121,7 +121,7 @@ def test_position_substitution_avoids_capture_in_an_enclosing_form():
     result = substitute_values(original, {a: b})
     (fresh,) = result.opened.arguments
     assert fresh != b
-    assert result.opened.expression is sample(u, b) * fresh[0]
+    assert result.opened.body is sample(u, b) * fresh[0]
     assert occurs_in_values(b, result) and not occurs_in_values(fresh, result)
 
 

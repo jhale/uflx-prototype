@@ -63,9 +63,7 @@ def test_mass_matrix_and_action_use_native_arrays(monkeypatch):
     mass = integral(trial * test, interval)
     matrix, action = form(mass, (test, trial)), form(mass, (test,))
     (table,) = basis_table_requests(matrix)
-    assert (
-        table.element == p2 and table.order == 0 and table.point_source is matrix.opened.expression
-    )
+    assert table.element == p2 and table.order == 0 and table.point_source is matrix.opened.body
     points, weights = basix.make_quadrature(interval.cell_type, 4)
     values = p2.tabulate(0, points)
     # Deliberately different rows detect any resampling or reconstruction of local DOFs.
@@ -77,11 +75,11 @@ def test_mass_matrix_and_action_use_native_arrays(monkeypatch):
         pytest.fail("the supplied basis table should suffice")
 
     monkeypatch.setattr(type(p2), "tabulate", unexpected)
-    compiled = trace(matrix, matrix.opened.expression, table)
+    compiled = trace(matrix, matrix.opened.body, table)
     np.testing.assert_allclose(jax.jit(compiled)((points, weights), values), expected)
     coeffs = np.array([2.0, -1.0, 3.0])
     (action_table,) = basis_table_requests(action)
-    kernel = trace(action, trial, action.opened.expression, action_table)
+    kernel = trace(action, trial, action.opened.body, action_table)
     fixed_basis = jax.jit(lambda coeffs, rule: kernel(coeffs, rule, values))
     np.testing.assert_allclose(fixed_basis(coeffs, (points, weights)), expected @ coeffs)
     with pytest.raises(ValueError, match="floating Basix table with shape"):
@@ -105,7 +103,7 @@ def test_form_inside_integral_uses_the_quadrature_derivative_table():
     integrated_form = integral(form(derivative, (u,)), pyramid)
     linear = form(load, (u,))
     for expression, rule in (
-        (linear, linear.opened.expression),
+        (linear, linear.opened.body),
         (integrated_form, integrated_form),
     ):
         (table,) = basis_table_requests(expression)
@@ -130,8 +128,8 @@ def test_curved_poisson_uses_one_table_for_fields_and_geometry():
     s, t = p2.points.T
     vertices = np.column_stack((s, t + 0.4 * s * t))
     points, weights = basix.make_quadrature(triangle, 2)
-    ordinary = trace(matrix, coords, matrix.opened.expression)
-    kernel = trace(matrix, coords, matrix.opened.expression, table)
+    ordinary = trace(matrix, coords, matrix.opened.body)
+    kernel = trace(matrix, coords, matrix.opened.body, table)
     compiled = jax.jit(kernel).lower(vertices, (points, weights), p2.tabulate(1, points)).compile()
     for p, w in ((points, weights), (points * 0.8, weights[::-1] * 0.7)):
         values = p2.tabulate(1, p)
@@ -158,9 +156,9 @@ def test_independent_integrals_can_start_with_identical_rules():
     first, second = discover_table_requests(linear)
     assert basis_table_requests(linear) == (first, second)
     assert (first.point_source, first.order, second.point_source, second.order) == (
-        linear.opened.expression.first,
+        linear.opened.body.first,
         0,
-        linear.opened.expression.second,
+        linear.opened.body.second,
         2,
     )
     points, weights = basix.make_quadrature(triangle.cell_type, 2)
@@ -219,9 +217,7 @@ def test_tabulations_are_local_to_slot_and_sampling_coordinate():
     assert (ltab.element, rtab.element) == (first, second)
     points, weights = basix.make_quadrature(triangle.cell_type, 2)
     left, right = 2 * first.tabulate(0, points), 3 * second.tabulate(0, points)
-    actual = jax.jit(trace(linear, linear.opened.expression, ltab, rtab))(
-        (points, weights), left, right
-    )
+    actual = jax.jit(trace(linear, linear.opened.body, ltab, rtab))((points, weights), left, right)
     expected = np.concatenate([weights @ data[0, :, :, 0] for data in (left, right)])
     np.testing.assert_allclose(actual, expected, atol=1e-14)
 

@@ -563,7 +563,7 @@ def test_nodes_are_immutable_and_take_their_arguments():
         rebuild_fields(e, {nodes.Sum.field_named("first"): 3})
     assert rebuild_fields(e, {e.field_named("value"): 2}) is nodes.Integer(2)
     assert nodes.Sum.argument_names == ("first", "second")
-    assert nodes.Form.argument_names == ("expression", "arguments")
+    assert nodes.Form.argument_names == ("body", "arguments")
 
 
 @pytest.mark.parametrize("shape", [(), (0,), (2,), (2, 3)])

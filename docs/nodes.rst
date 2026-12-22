@@ -9,11 +9,12 @@ extension. For example, :func:`uflx.forms.form` creates a
 argument bindings. Concrete node signatures list the construction fields in
 positional order.
 
-Use ``f.opened`` to inspect a form. Its ``expression`` and ``arguments``
+Use ``f.opened`` to inspect a form. The resulting :class:`uflx.types.OpenForm`
+holds its ``body`` and ``arguments``. These
 share the same ordinary variables, and repeated reads use the same view as
 :func:`uflx.algorithms.walk`. Match patterns against that view. To transform
 a body independently, :func:`uflx.binding.open_scope` gives each call fresh
-variables. Closing the view with ``.canonical`` recovers the original node.
+variables. Pass both fields to ``form`` to close the view again.
 
 .. code-block:: python
 
@@ -25,8 +26,8 @@ variables. Closing the view with ``.canonical`` recovers the original node.
    f = form(x * x, (x,))
    view = open_scope(f)
    (v,) = view.arguments
-   assert view.expression is v * v
-   assert view.canonical is f
+   assert view.body is v * v
+   assert form(view.body, view.arguments) is f
 
 When reading a signature, the namespace tells you how a name is used.
 For example, consider the signature of Basix interpolation.
@@ -65,9 +66,9 @@ For example, ``Form`` declares its body and its bound names together.
 
 .. code-block:: python
 
-   expression: AbstractExpression = value()
-   arguments: tuple[types.Argument[Function | Conjugate], ...] = binding()
-   linear_in = ((expression,),)
+   _body: AbstractExpression = value()
+   _arguments: tuple[types.Argument[Function | Conjugate], ...] = binding()
+   linear_in = ((_body,),)
 
 Both ``value()`` and ``operand()`` add a field to ``operand_fields``. Only
 ``value()`` also adds it to ``value_fields``, which ordinary value rewrites visit.
@@ -95,7 +96,7 @@ specifies where to evaluate it.
 Ordinary value rewrites visit only the expression. Substitution can change
 the map, and movement of the evaluation point contributes to the derivative.
 
-``BindingExpression`` supplies the ``expression`` body. Each binder records
+Each ``BindingExpression`` declares a body and records
 its names in ``binding_fields``. The derived ``scope`` covers the body and
 the declarations themselves. A directional derivative therefore binds its
 variable in the body while leaving the point and direction free.
@@ -278,8 +279,8 @@ in one rebuild.
 
 An explicit ``Form`` extends the same bindings with a block for its named
 arguments. In ``form(F * G, (w,))``, where ``F`` and ``G`` each take one
-argument, the ``expression`` field receives the first two positions and
-``arguments`` receives the third. The same positions select spaces during
+argument, the body receives the first two positions and the declaration of
+``w`` receives the third. The same positions select spaces during
 validation and values during application. The resulting name-to-space
 mapping also checks the selectors and values supplied to ``partial``.
 

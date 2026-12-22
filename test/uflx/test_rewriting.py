@@ -71,7 +71,7 @@ def test_deep_shared_graph_lowering_and_scoped_replacement():
     replaced = replace(form(original + y, (y,)), {x: y})
     (fresh,) = replaced.opened.arguments
     assert fresh is not y
-    assert replaced.opened.expression is expected + fresh
+    assert replaced.opened.body is expected + fresh
 
 
 def test_partial_reuses_shared_body_across_unrelated_binders():

@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import TypeAlias, TypeVar
+from typing import NamedTuple, TypeAlias, TypeVar
 
 from . import nodes
 from .nodes.scalar_types import ExpressionScalarType as ExpressionScalarType
@@ -26,3 +26,10 @@ ValueSpace: TypeAlias = nodes.EuclideanSpace | nodes.SymmetricSpace
 Construction: TypeAlias = nodes.Base | int | float | str | tuple["Construction", ...]
 Extent: TypeAlias = int | nodes.AbstractExtent
 IndexEntry: TypeAlias = int | nodes.Index | nodes.AbstractExpression
+
+
+class OpenForm(NamedTuple):
+    """The body and grouped arguments of one opening of a form."""
+
+    body: nodes.AbstractExpression
+    arguments: tuple[Argument[nodes.Function | nodes.Conjugate], ...]

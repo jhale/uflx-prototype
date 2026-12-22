@@ -25,9 +25,7 @@ def test_rebinding_an_opened_variable_changes_values():
     safe = substitution.substitute_values(expression, {u: slot})
     assert trace(safe, slot)(2.0, 3.0) == 6.0
     # Deliberately capture the inserted name by binding it again.
-    captured = form(
-        substitution.substitute_values(expression.opened.expression, {u: slot}), (slot,)
-    )
+    captured = form(substitution.substitute_values(expression.opened.body, {u: slot}), (slot,))
     assert trace(captured, slot)(2.0, 3.0) == 9.0
 
 

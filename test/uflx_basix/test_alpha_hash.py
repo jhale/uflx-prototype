@@ -36,7 +36,7 @@ def test_inner_coordinate_binder_shadows_a_slot_on_its_mesh():
     original = nested(slot=c, coefficient=c)
     renamed = nested(slot=p, coefficient=c)
     assert renamed is original
-    assert alpha_equivalent(partial(original, {0: num(7)}), original.opened.expression)
+    assert alpha_equivalent(partial(original, {0: num(7)}), original.opened.body)
     assert_same(original, renamed)
 
     different = nested(slot=p, coefficient=p)

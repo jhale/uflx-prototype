@@ -37,10 +37,10 @@ def test_interning_forgets_only_bound_names():
     assert s is abstract(form(y * w, (y,)))
     slot = function(V, (Bound(0, 0),))
     assert s is form(slot * w, (slot,))
-    assert s.opened.expression.second is w
+    assert s.opened.body.second is w
     assert pickle.loads(pickle.dumps(s)) is s
     assert s is not abstract(form(x * z, (x,)))
-    assert s.opened.expression.first is not abstract(form(x * z, (x,))).opened.expression.first
+    assert s.opened.body.first is not abstract(form(x * z, (x,))).opened.body.first
     assert abstract(form(x, (x, y))) is not abstract(form(x, (y, x)))
     assert abstract(form(x, (x, y))) is not abstract(form(x, ((x, y),)))
     assert abstract(form(x, (x,))) is not abstract(form(x, (x, y)))
@@ -50,8 +50,8 @@ def test_free_insertion_preserves_bound_occurrences():
     f = form(x * w, (x,))
     s = abstract(f)
     result = substitute_values(s, {w: x, x: z})
-    assert result.opened.expression.first is result.opened.arguments[0]
-    assert result.opened.expression.second is x
+    assert result.opened.body.first is result.opened.arguments[0]
+    assert result.opened.body.second is x
     assert instantiate(result, (y,)) is y * x
     assert alpha_equivalent(result, replace(f, {w: x}))
     assert occurs(x, result)
@@ -60,9 +60,9 @@ def test_free_insertion_preserves_bound_occurrences():
 def test_opening_nested_binders_preserves_the_outer_reference():
     s = abstract(form(form(x * y + w, (y,)), (x,)))
     outer = s.opened
-    inner = outer.expression.opened
+    inner = outer.body.opened
     assert outer.arguments != inner.arguments
-    assert inner.expression is outer.arguments[0] * inner.arguments[0] + w
+    assert inner.body is outer.arguments[0] * inner.arguments[0] + w
     inner = instantiate(s, (y,))
     assert inner is abstract(form(y * x + w, (x,)))
     assert instantiate(inner, (x,)) is y * x + w
@@ -135,7 +135,7 @@ def test_shared_expression_in_different_scopes():
     shared = x * y
     term = abstract(form(shared, (x,)) + form(shared, (y,)))
     first, second = term.first, term.second
-    assert first.opened.expression is not second.opened.expression
+    assert first.opened.body is not second.opened.body
     assert instantiate(first, (w,)) is w * y
     assert instantiate(second, (w,)) is x * w
 
@@ -186,8 +186,8 @@ def test_ordinary_subtrees_are_shared_inside_and_outside_a_binder():
     assert abstract(shared) is shared
     regular = x * shared
     closed = abstract(form(regular, (x,)))
-    assert type(closed.opened.expression) is type(regular) is Product
-    assert closed.opened.expression.second is shared
+    assert type(closed.opened.body) is type(regular) is Product
+    assert closed.opened.body.second is shared
     assert shared in set(walk(closed))
     assert bottom_up(closed, lambda e: e) is closed
     assert instantiate(closed, (x,)) is regular
@@ -224,7 +224,7 @@ def test_inserted_binders_preserve_inner_addresses():
 def test_ordinary_forms_share_canonical_storage():
     f, g = form(x * w, (x,)), form(y * w, (y,))
     assert f is g is f.canonical
-    assert f.bound() == (f.opened.expression.first,)
+    assert f.bound() == (f.opened.body.first,)
     assert f.canonical is g.canonical is f.canonical.canonical
     assert partial(f, {0: z}) is partial(g, {0: z}) is z * w
     assert w.canonical is w
@@ -233,7 +233,7 @@ def test_ordinary_forms_share_canonical_storage():
 def test_detached_body_preserves_outer_references():
     f = form(form(x * y, (y,)), (x,)).canonical
     (outer,) = f.opened.arguments
-    body = f.opened.expression
+    body = f.opened.body
     assert outer.canonical is outer
     assert body.canonical is body
     assert body.canonical is form(outer * z, (z,)).canonical
@@ -306,14 +306,14 @@ def test_form_does_not_retain_source_names_or_reclose(monkeypatch):
 def test_siblings_differing_only_in_bound_names_share_the_result():
     left, right = form(x * y, (y,)), form(x * z, (z,))
     f = form(left + right, (x, w))
-    assert f.canonical.opened.expression.first is f.canonical.opened.expression.second
+    assert f.canonical.opened.body.first is f.canonical.opened.body.second
     assert (
         partial(f, {0: w * z, 1: z}).canonical
         is (form(w * z * y, (y,)) + form(w * z * y, (y,))).canonical
     )
     staged = partial(f, {0: num(2)})
-    assert staged.opened.expression.first is staged.opened.expression.second
-    assert partial(staged.opened.expression.first, {0: w}) is num(2) * w
+    assert staged.opened.body.first is staged.opened.body.second
+    assert partial(staged.opened.body.first, {0: w}) is num(2) * w
 
 
 def test_derived_axes_cannot_merge_or_capture_an_inserted_index():
@@ -321,13 +321,13 @@ def test_derived_axes_cannot_merge_or_capture_an_inserted_index():
     body = component_tensor(a[d] * b[e] * x, (d, e))
     f = form(body, (x, z))
     staged = partial(f, {0: y})
-    components = staged.opened.expression.opened
+    components = staged.opened.body.opened
     p, q = components.indices
     assert p is not q
     assert components.expression is a[p] * b[q] * y
     inserted = partial(f, {0: a[e]})
     assert inserted.free_indices == ((e, 2),)
-    assert e not in inserted.opened.expression.opened.indices
+    assert e not in inserted.opened.body.opened.indices
 
 
 def test_a_shadowed_argument_does_not_change_its_derived_axis():
@@ -352,7 +352,7 @@ def test_an_embedded_form_in_an_axis_label_is_never_rewritten():
     axis = index(("axis", form(x, (x,))))
     f = form(index_sum(x * a[axis], (axis,)), (x, y))
     staged = partial(f, {0: num(2)})
-    assert staged.opened.expression.opened.indices != (axis,)
+    assert staged.opened.body.opened.indices != (axis,)
     assert alpha_equivalent(staged, form(index_sum(num(2) * a[i], (i,)), (y,)))
 
 
@@ -446,6 +446,14 @@ def test_a_detached_key_only_matches_outside_its_binder():
 )
 def test_openings_are_independent_and_reclosing_restores_identity(binder):
     first, second = open_scope(binder), open_scope(binder)
+    from uflx.nodes import Form
+
+    if isinstance(binder, Form):
+        assert first.arguments != second.arguments
+        assert occurs(first.arguments[0], first.body)
+        assert not occurs(first.arguments[0], second.body)
+        assert form(*first) is form(*second) is binder
+        return
     assert binder.argument_blocks() == first.argument_blocks()
     assert first.bound() != second.bound()
     assert occurs(first.bound()[0], first.expression)
@@ -486,7 +494,7 @@ def test_full_application_and_tensor_selection_do_not_open_unrelated_scopes(monk
     def unexpected(*args):
         pytest.fail("supplying closed values should fill the stored body directly")
 
-    monkeypatch.setattr(scope, "open_scope", unexpected)
+    monkeypatch.setattr(scope, "open_node", unexpected)
     assert partial(form(x * w, (x,)), {0: y}) is y * w
     assert instantiate(component_tensor(a[i] * w, (i,)), (0,)) is a[0] * w
 
@@ -500,15 +508,17 @@ def test_derivative_replay_reuses_a_fresh_inner_binder(monkeypatch):
     variation = directional_derivative(index_sum(a[i] * x, (i,)), x, z, b[loose])
     openings = []
 
+    original = scope.open_node
+
     def counted(node):
-        assert node not in openings, "a replay must see the same fresh variables"
-        openings.append(node)
-        return open_scope(node)
+        if node is not variation:
+            openings.append(node)
+        return original(node)
 
     with monkeypatch.context() as patch:
-        patch.setattr(scope, "open_scope", counted)
+        patch.setattr(scope, "open_node", counted)
         result = apply_derivatives(variation)
-    assert any(node.scope for node in openings)
+    assert openings and len(openings) == len(set(openings))
     assert result.free_indices == ((loose, 3),)
     assert apply_derivatives(variation) is result
 
@@ -522,10 +532,10 @@ def test_traversal_and_patterns_cannot_expose_slots():
     match f:
         case Form(_, _):
             pytest.fail("the closed form exposed a body through a positional pattern")
-    assert f.construction_arguments == (f.opened.expression, f.opened.arguments)
-    assert f.opened.expression in set(walk(f))
+    assert f.construction_arguments == (f.opened.body, f.opened.arguments)
+    assert f.opened.body in set(walk(f))
     assert not any(isinstance(n, Bound) for n in walk_graph((f,), dependencies))
-    assert f.opened.canonical is f
+    assert form(*f.opened) is f
     assert pickle.loads(pickle.dumps(f)) is f
 
 

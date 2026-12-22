@@ -16,7 +16,7 @@ from .arguments import argument_leaves, argument_pairs, map_argument
 from .base import Base, binding, value
 from .caching import cached
 from .domains import AbstractDomain, coordinate_dimension, replace_factor
-from .expressions import AbstractExpression, BindingExpression, Terminal
+from .expressions import AbstractExpression, ExpressionBinder, Terminal
 from .meshes import SideMap, TransformationLaw
 from .scalar_types import ScalarType, numerical_type
 from .structure import ArgumentBlock
@@ -33,7 +33,7 @@ _Metadata = TypeVar("_Metadata", bound=Base)
 
 
 @final
-class DirectionalDerivative(BindingExpression["Function"]):
+class DirectionalDerivative(ExpressionBinder["Function"]):
     identifier = "uflx.DirectionalDerivative"
     is_terminal = False
     is_pointwise = False

@@ -102,9 +102,17 @@ class Form(BindingExpression[Function]):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    expression: AbstractExpression = value()
-    arguments: tuple[types.Argument[Function | Conjugate], ...] = binding()
-    linear_in = ((expression,),)
+    _body: AbstractExpression = value()
+    _arguments: tuple[types.Argument[Function | Conjugate], ...] = binding()
+    linear_in = ((_body,),)
+
+    @property
+    def opened(self) -> types.OpenForm:
+        """The body and declarations used by read-only traversal of this form."""
+        from .. import types
+
+        view = self.inspection
+        return types.OpenForm(view._body, view._arguments)
 
     @property
     @cached
@@ -126,7 +134,7 @@ class Form(BindingExpression[Function]):
         """Number of explicit argument groups, excluding inherited slots."""
         from .base import template
 
-        return len(template(self).arguments)
+        return len(template(self)._arguments)
 
     def bind_arguments(
         self, arguments: tuple[types.Argument[AbstractExpression], ...]
@@ -138,7 +146,7 @@ class Form(BindingExpression[Function]):
         body, declarations = self.scope
         outer = fields.get(declarations, ())
         # Fill the outer slots before applying inherited arguments.
-        result = partial(self, dict(enumerate(outer))) if outer != () else self.opened.expression
+        result = partial(self, dict(enumerate(outer))) if outer != () else self.opened.body
         return result, fields.get(body, ())
 
     def expand_application(
@@ -151,7 +159,7 @@ class Form(BindingExpression[Function]):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return self.expression.value_shape
+        return self._body.value_shape
 
     @override
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
@@ -163,12 +171,12 @@ class Form(BindingExpression[Function]):
     @property
     @cached
     def scalar_type(self) -> scalar_types.NumericalScalarType:
-        return numerical_type(self.expression.scalar_type)
+        return numerical_type(self._body.scalar_type)
 
     @property
     @cached
     def domain(self) -> types.FieldDomain | None:
-        return self.expression.domain
+        return self._body.domain
 
     @override
     def _validate(self) -> None:
@@ -178,7 +186,7 @@ class Form(BindingExpression[Function]):
         # Cache the inherited output type while the immediate body is available.
         _ = self.value_shape
         domain = self.domain
-        for entry in self.arguments:
+        for entry in self._arguments:
             _ = product_scalar_type(entry_space(entry))
 
         binders = self.bound()

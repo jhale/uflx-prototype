@@ -14,7 +14,7 @@ from typing_extensions import override
 from . import scalar_types
 from .base import binding, operand, value
 from .caching import cached
-from .expressions import AbstractExpression, BindingExpression, Pointwise
+from .expressions import AbstractExpression, ExpressionBinder, Pointwise
 from .indices import Index
 from .scalar_types import common_scalar_type, numerical_type
 
@@ -84,7 +84,7 @@ class Indexed(Pointwise):
 
 
 @final
-class ComponentTensor(BindingExpression[Index], Pointwise):
+class ComponentTensor(ExpressionBinder[Index], Pointwise):
     """Build value axes from free indices or repeat a scalar along explicit extents."""
 
     identifier = "uflx.ComponentTensor"
@@ -133,7 +133,7 @@ class ComponentTensor(BindingExpression[Index], Pointwise):
 
 
 @final
-class IndexSum(BindingExpression[Index], Pointwise):
+class IndexSum(ExpressionBinder[Index], Pointwise):
     identifier = "uflx.IndexSum"
     expression: AbstractExpression = value()
     indices: tuple[Index, ...] = binding()

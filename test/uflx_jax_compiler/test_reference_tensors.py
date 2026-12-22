@@ -62,7 +62,7 @@ def test_affine_reference_matrices(cell_type, symmetric, degree):
     rule = basix.make_quadrature(cell_type, 2)
     kernel = trace(form(apply_quadrature(a, *rule), (v, u)), x)
     reference_form = form(a, (v, u))
-    inputs = (x, reference_form.opened.expression)
+    inputs = (x, reference_form.opened.body)
     ordinary = trace(reference_form, *inputs)
 
     coord = p1.points.copy()
@@ -99,10 +99,8 @@ def test_nonlinear_coefficient_with_two_rules(degree):
     a = apply_quadrature(mass, *rule)
     sampled = form(a + weight, (v, u))
     reference = form(mass + weight, (v, u))
-    combined = trace(sampled, c, sampled.opened.expression.second)
-    ordinary = trace(
-        reference, c, reference.opened.expression.first, reference.opened.expression.second
-    )
+    combined = trace(sampled, c, sampled.opened.body.second)
+    ordinary = trace(reference, c, reference.opened.body.first, reference.opened.body.second)
     dofs = np.linspace(0.5, 1.3, E.dim)
     np.testing.assert_allclose(
         jax.jit(combined)(dofs, user_rule),
@@ -152,7 +150,7 @@ def test_fixed_basis_table_precision(monkeypatch):
     L = form(apply_quadrature(integral_v, *rule), (v,))
     kernel = trace(L)
     reference = form(integral_v, (v,))
-    ordinary = trace(reference, reference.opened.expression)
+    ordinary = trace(reference, reference.opened.body)
 
     def traced_basis(*args):
         pytest.fail("Fixed scalar basis values should be tabulated by Basix at quadrature points")
@@ -179,7 +177,7 @@ def test_explicit_point_measure_in_a_sampled_form():
     original = sampled.opened.expression.second
     with pytest.raises(ValueError, match="bound expression"):
         trace(L, (original, original.integration_domain))
-    point_integral = L.opened.expression.opened.expression.second
+    point_integral = L.opened.body.opened.expression.second
     reweighted = trace(L, (point_integral, point_integral.integration_domain))
     actual = reweighted((np.empty((2, 0)), [0.2, 0.3]))
     np.testing.assert_allclose(actual, 0.5 * trace(L)(), atol=1e-14)

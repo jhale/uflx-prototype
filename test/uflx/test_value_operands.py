@@ -30,7 +30,7 @@ TERMINALS = {
 BINDERS = {
     nodes.ComponentTensor: (("axes",), ("expression", "axes")),
     nodes.IndexSum: (("indices",), ("expression", "indices")),
-    nodes.Form: (("arguments",), ("expression", "arguments")),
+    nodes.Form: (("_arguments",), ("_body", "_arguments")),
     nodes.DirectionalDerivative: (("variable",), ("expression", "variable")),
 }
 CORE_EXPRESSIONS = {

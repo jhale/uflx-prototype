@@ -31,8 +31,8 @@ def test_replacement_and_application_do_not_capture_a_free_argument_name():
 
     g = replace(f, {w: x})
     assert g.free_functions == (x,)
-    assert g.opened.expression.first is not f.opened.expression.first
-    assert g.opened.expression is g.opened.arguments[0] * x
+    assert g.opened.body.first is not f.opened.body.first
+    assert g.opened.body is g.opened.arguments[0] * x
     assert partial(g, {0: y}) is y * x
     assert expand_applications(apply(g, (y,))) is y * x
     assert partial(replace(g, {x: z}), {0: y}) is y * z
@@ -179,7 +179,7 @@ def test_both_form_styles_share_one_canonical_graph():
 def test_builders_can_close_over_an_existing_form_or_a_detached_slot():
     inner = form(V, lambda b: b * w)
     outer = form(V, lambda a: a * inner)
-    assert outer.opened.expression.second is inner
+    assert outer.opened.body.second is inner
     assert outer is form(x * form(y * w, (y,)), (x,))
     assert partial(outer, {0: z}) is z * inner
 
@@ -205,7 +205,7 @@ def test_closed_form_survives_wrapping_without_renumbering():
     for _ in range(64):
         previous = f
         f = form(apply(previous, (x,)), (x,))
-        assert f.opened.expression.form is previous
+        assert f.opened.body.form is previous
         assert f.opened.arguments[0] is not previous.opened.arguments[0]
     assert expand_applications(apply(f, (z,))) is z
 
@@ -214,3 +214,19 @@ def test_callable_preserves_product_argument_grouping():
     f = form(((V, V), V), lambda pair, t: pair[0] * pair[1] + t)
     assert f is form(x * y + z, ((x, y), z))
     assert partial(f, {0: (z, w)}) is form(V, lambda t: z * w + t)
+
+
+def test_form_view_keeps_the_body_and_grouped_arguments_together():
+    from uflx.binding import open_scope
+    from uflx.types import OpenForm
+
+    f = form(x * y + w, ((x, y),))
+    assert not hasattr(f, "expression")
+    assert not hasattr(f, "arguments")
+    assert not hasattr(f, "body")
+    view = open_scope(f)
+    assert isinstance(view, OpenForm)
+    body, ((u, v),) = view
+    assert body is u * v + w
+    assert view.arguments != f.opened.arguments
+    assert form(*view) is f

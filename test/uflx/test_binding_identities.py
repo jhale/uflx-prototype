@@ -107,9 +107,9 @@ def test_free_substitution_preserves_the_anonymous_slot():
     assert substitute(expression, {u: v}) is renamed
     bound = renamed.opened.arguments[0]
     assert bound is not expression.opened.arguments[0]
-    assert renamed.opened.expression is v * bound
+    assert renamed.opened.body is v * bound
     changed = substitute(renamed, {v: w})
-    assert changed.opened.expression is w * changed.opened.arguments[0]
+    assert changed.opened.body is w * changed.opened.arguments[0]
     # A fixed label still permits direct substitution of the named object itself.
     assert substitute(bound, {bound: w}) is w
 
@@ -125,7 +125,7 @@ def test_substitution_freshens_only_the_term_with_a_match():
     assert result.second is replace(H, {w: x})
     (fresh,) = result.second.opened.arguments
     assert fresh is not x
-    assert result.second.opened.expression is x * fresh
+    assert result.second.opened.body is x * fresh
 
 
 def test_substitution_uses_only_eligible_outermost_matches_in_scope():
@@ -151,7 +151,7 @@ def test_label_reconstruction_and_original_matches_under_a_binder():
     result = replace(form(x * tagged_x, (x,)), {tagged_x: x})
     (fresh,) = result.opened.arguments
     assert fresh is not x
-    assert result.opened.expression is fresh * x
+    assert result.opened.body is fresh * x
 
 
 def test_rebinding_and_supplying_a_slot_preserve_the_free_coefficient():
@@ -179,7 +179,7 @@ def test_capture_avoidance_and_explicit_replacement_in_the_same_label():
     result = replace(f, {u: v})
     (fresh,) = result.opened.arguments
     assert fresh is not v
-    assert result.opened.expression is v * fresh * function(V, ("coefficient", v, v))
+    assert result.opened.body is v * fresh * function(V, ("coefficient", v, v))
 
 
 @pytest.mark.parametrize("substitution", [replace, substitute_values])

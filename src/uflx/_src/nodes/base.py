@@ -139,15 +139,10 @@ class Base(metaclass=_Interned):
             if getattr(parent, "__final__", False):
                 raise TypeError(f"{parent.__name__} is final")
         # Frozen dataclasses own storage, constructors and positional patterns.
-        # Use the public name for a backing field when its accessor exists.
+        # Private fields use the same public constructor names as other fields.
         node_class = dataclass(cls, frozen=True, eq=False, repr=False)
         cls.construction_fields = fields(node_class)
-        cls.argument_names = tuple(
-            field.name[1:]
-            if field.name.startswith("_") and hasattr(node_class, field.name[1:])
-            else field.name
-            for field in cls.construction_fields
-        )
+        cls.argument_names = tuple(f.name.removeprefix("_") for f in cls.construction_fields)
         for name in ("operand_fields", "value_fields", "binding_fields", "labels", "scope"):
             if name in vars(cls):
                 raise TypeError(
@@ -179,12 +174,12 @@ class Base(metaclass=_Interned):
         """Open declarations for one transformation. Other nodes pass through unchanged."""
         if self.scope == ():
             return self
-        from ..binding.scope import open_scope
+        from ..binding.scope import open_node
 
-        return open_scope(self)
+        return open_node(self)
 
     @property
-    def opened(self) -> Self:
+    def inspection(self) -> Self:
         """One consistent opening for inspecting or rebuilding a graph."""
         data = vars(self)
         if "_template" not in data:
@@ -257,7 +252,7 @@ def _restore(cls: type[Base], args: tuple[types.Construction, ...]) -> Base:
 def construction_field(node: Base, field: Field[types.Construction]) -> types.Construction:
     """Read an argument, opening scoped fields together."""
     if field in node.scope:
-        node = node.opened
+        node = node.inspection
     return cast("types.Construction", getattr(node, field.name))
 
 
