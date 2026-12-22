@@ -44,3 +44,22 @@ def test_mesh_coordinate_binding_requires_dependent_spaces():
     mesh, _, _, body = poisson()
     with pytest.raises(NotImplementedError, match="dependent metadata"):
         abstract(form(body, (mesh.coordinate_function,)))
+
+
+def test_scoped_poisson_builder_and_incremental_application():
+    from uflx import scoped
+
+    mesh, u, v, body = poisson()
+    f = scoped.form(
+        (v.space, u.space),
+        lambda v, u: integral(gradient(u, mesh) @ gradient(v, mesh), mesh),
+    )
+    assert f.arguments == (v, u)
+    assert f.free_functions == ()
+    assert f.scope is scoped.form(body, (v, u)).scope
+    p, q = function(v.space, "p"), function(u.space, "q")
+    g = scoped.partial(f, {v: p})
+    assert g.arguments == (u,)
+    actual = scoped.partial(g, {u: q})
+    expected = partial(form(body, (v, u)), {v: p, u: q})
+    assert alpha_equivalent(lower(actual), lower(expected))

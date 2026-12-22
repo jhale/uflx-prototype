@@ -87,6 +87,40 @@ def partial(
         raise TypeError("partial requires an explicit Form")
     if len(mapping) == 0:
         return form
+    replacements, remaining = prepare_arguments(form, mapping)
+    values = tuple(replacements.values())
+    retained = frozenset(
+        entry_function(member) for entry in remaining for member in argument_leaves(entry)
+    )
+    if any(occurs(variable, values) for variable in retained):
+        raise ValueError("partial would capture a retained argument; rebind it explicitly first")
+
+    indices = merge_indices(form.free_indices, *(value.free_indices for value in values))
+    # Free indices identify the result family even when their labels mention a slot.
+    mapping_with_indices: dict[
+        nodes.Function | nodes.Index, nodes.AbstractExpression | nodes.Index
+    ] = {**replacements}
+    mapping_with_indices.update((i, i) for i, _ in form.free_indices if isinstance(i.label, tuple))
+    body = cast(
+        "nodes.AbstractExpression",
+        substitute(
+            form.expression, mapping_with_indices, fields=argument_fields, retained=retained
+        ),
+    )
+    body = complete_family(indices, body)
+    return nodes.Form(body, remaining) if len(remaining) > 0 else body
+
+
+def prepare_arguments(
+    form: nodes.Form,
+    mapping: Mapping[
+        types.Argument[nodes.Function | nodes.Conjugate], types.Argument[nodes.AbstractExpression]
+    ],
+) -> tuple[
+    dict[nodes.Function, nodes.AbstractExpression],
+    tuple[types.Argument[nodes.Function | nodes.Conjugate], ...],
+]:
+    """Check selected entries and flatten grouped and conjugated values in slot order."""
     _, spaces = form.split_arguments(form.argument_spaces)
     if any(entry not in spaces for entry in mapping):
         raise ValueError("selector is not an outer argument entry")
@@ -108,24 +142,4 @@ def partial(
                 supplied = nodes.Conjugate(supplied)
             replacements[variable] = supplied
 
-    values = tuple(replacements.values())
-    retained = frozenset(
-        entry_function(member) for entry in remaining for member in argument_leaves(entry)
-    )
-    if any(occurs(variable, values) for variable in retained):
-        raise ValueError("partial would capture a retained argument; rebind it explicitly first")
-
-    indices = merge_indices(form.free_indices, *(value.free_indices for value in values))
-    # Free indices identify the result family even when their labels mention a slot.
-    mapping_with_indices: dict[
-        nodes.Function | nodes.Index, nodes.AbstractExpression | nodes.Index
-    ] = {**replacements}
-    mapping_with_indices.update((i, i) for i, _ in form.free_indices if isinstance(i.label, tuple))
-    body = cast(
-        "nodes.AbstractExpression",
-        substitute(
-            form.expression, mapping_with_indices, fields=argument_fields, retained=retained
-        ),
-    )
-    body = complete_family(indices, body)
-    return nodes.Form(body, tuple(remaining)) if len(remaining) > 0 else body
+    return replacements, tuple(remaining)

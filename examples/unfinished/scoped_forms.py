@@ -3,63 +3,56 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Keep user-facing argument names outside the shared mathematical scope.
+"""Run with PYTHONPATH=src python examples/unfinished/scoped_forms.py."""
 
-Run with PYTHONPATH=src python examples/unfinished/scoped_forms.py.
-This sketch handles full application of flat, unindexed function arguments.
-"""
-
-from dataclasses import dataclass, replace
-
-from uflx._src.binding.locally_nameless import Scope, abstract, instantiate, materialise, substitute
-from uflx.binding import alpha_equivalent
-from uflx.forms import form, function
+from uflx import scoped
+from uflx.forms import function
 from uflx.geometry import euclidean_space
-from uflx.nodes import Function
-
-
-@dataclass(frozen=True)
-class NamedForm:
-    arguments: tuple[Function, ...]
-    scope: Scope
-
-    def supply(self, values):
-        if values.keys() != set(self.arguments):
-            raise ValueError("supply exactly the declared arguments")
-        return materialise(instantiate(self.scope, tuple(values[x] for x in self.arguments)))
-
-    def replace_free(self, mapping):
-        return replace(self, scope=substitute(self.scope, mapping))
-
-
-def named_form(body, *arguments):
-    return NamedForm(arguments, abstract(form(body, arguments)))
+from uflx.passes import expand_applications
+from uflx.tensors import tensor
 
 
 def example():
     V = euclidean_space()
-    x, y, w = (function(V, label) for label in "xyw")
-    f = named_form(x * w, x)
-    g = named_form(y * w, y)
+    x, y, w = (function(V, name) for name in "xyw")
 
-    # Different public selectors, identical interned mathematics.
-    assert f.arguments != g.arguments
-    assert f.scope is g.scope
+    # Use named arguments or introduce them with a Python function.
+    F = scoped.form(x * w, (x,))
+    assert F.arguments == (x,)
+    assert F.free_functions == (w,)
+    assert F.expression is x * w
+    assert F.named is scoped.form(V, lambda x: x * w).named
 
-    # x now plays two roles. The selector still refers to the original slot.
-    changed = f.replace_free({w: x})
-    assert changed.scope.body is f.scope.body
-    assert changed.supply({x: y}) is y * x
+    # After replacement, x is both a selector and a free coefficient.
+    G = scoped.replace(F, {w: x})
+    assert G.arguments == (x,)
+    assert G.free_functions == (x,)
+    assert scoped.partial(G, {x: y}) is y * x
+    assert expand_applications(scoped.apply(G, (y,))) is y * x
 
-    # The ordinary named representation needs a distinct binder here.
-    rendered = materialise(changed.scope)
-    assert rendered.arguments != (x,)
-    assert alpha_equivalent(rendered, form(y * x, (y,)))
+    # G.named is an ordinary UFLx form. Its declaration keeps the two roles
+    # distinct when inspecting the body or handing it to an existing pass.
+    (bound,) = G.named.arguments
+    assert bound is not x
+    assert G.expression is bound * x
 
-    print("Original body", f.scope.body)
-    print("Original free terms", f.scope.captures)
-    print("Updated free terms", changed.scope.captures)
-    print("After supplying y", changed.supply({x: y}))
+    # Supply some arguments now and keep the others for later.
+    H = scoped.form((V, V), lambda x, y: x * y + w)
+    R = scoped.partial(H, {x: y})
+    assert R.arguments == (y,)
+    assert scoped.partial(R, {y: x}) is y * x + w
+
+    # Index and derivative builders produce ordinary symbolic expressions.
+    a = tensor((x, y))
+    square = scoped.index_sum(lambda i: a[i] * a[i])
+    outer = scoped.component_tensor(lambda i, j: a[i] * a[j])
+    derivative = scoped.directional_derivative(lambda u: u * u, at=x, direction=y)
+
+    print("Selectors", tuple(v.label for v in G.arguments))
+    print("Free coefficients", tuple(v.label for v in G.free_functions))
+    print("After supplying y", scoped.partial(G, {x: y}))
+    print("Squared norm and outer product shapes", square.value_shape, outer.value_shape)
+    print("Derivative point", derivative.point)
 
 
 if __name__ == "__main__":
