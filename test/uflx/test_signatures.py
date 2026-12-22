@@ -194,6 +194,7 @@ def test_nodes_types_and_protocols_have_disjoint_exports():
 
 
 def test_annotations_across_public_namespaces_resolve_at_runtime():
+    assert get_type_hints(forms.form)["return"] is nodes.Form
     assert get_type_hints(get_overloads(forms.function)[0])["return"] is nodes.Function
     single, grouped = get_args(get_type_hints(forms.function)["return"])
     assert single is nodes.Function

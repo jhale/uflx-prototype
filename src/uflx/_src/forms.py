@@ -18,8 +18,8 @@ from .nodes.structure import construction_nodes
 from .nodes.validation import admissible, merge_indices, product_scalar_type
 from .types import Construction
 
-_Space: TypeAlias = types.Argument[nodes.AbstractFunctionSpace]
-_Function: TypeAlias = types.Argument[nodes.Function]
+_Space: TypeAlias = nodes.AbstractFunctionSpace | tuple["_Space", ...]
+_Function: TypeAlias = nodes.Function | tuple["_Function", ...]
 
 
 @overload
@@ -59,7 +59,8 @@ def function(space: _Space, label: str | tuple[Construction, ...]) -> _Function:
     return visit(space, ())
 
 
-_Arguments: TypeAlias = tuple[types.Argument[nodes.Function | nodes.Conjugate], ...]
+_Parameter: TypeAlias = nodes.Function | nodes.Conjugate | tuple["_Parameter", ...]
+_Arguments: TypeAlias = tuple[_Parameter, ...]
 _Builder: TypeAlias = Callable[..., nodes.AbstractExpression]
 
 
