@@ -95,7 +95,7 @@ def test_partial_reuses_shared_body_across_unrelated_binders():
     with patch.object(
         locally_nameless, "rebuild_fields", wraps=locally_nameless.rebuild_fields
     ) as rebuild_node:
-        result = partial(outer, {x: value, a: one, b: one, c: one, d: one})
+        result = partial(outer, {0: value, 1: one, 2: one, 3: one, 4: one})
 
     assert alpha_equivalent(result, expected)
     # All 16 paths reach x*x through the same two innermost forms.

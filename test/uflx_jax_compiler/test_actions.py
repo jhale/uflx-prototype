@@ -44,7 +44,7 @@ def test_cases():
     a = multiply(u, conjugate(v))
     F = form(a, (conjugate(v), u))
     check("bilinear form, action at 1 then 0", apply(F, (z, w)))
-    check("action at 0 leaves a linear form", partial(F, {conjugate(v): z}))
+    check("action at 0 leaves a linear form", partial(F, {0: z}))
     check(
         "sum and product of forms",
         form(apply(add(multiply(num(3), F), F), (conjugate(v), w)), (conjugate(v),)),
@@ -60,7 +60,7 @@ def test_cases():
         ),
     )
     check("conjugate of a form", form(apply(conjugate(F), (z, conjugate(u))), (conjugate(u),)))
-    check("pairing remains", partial(form(multiply(apply(l, (v,)), u), (v, u)), {v: w}))
+    check("pairing remains", partial(form(multiply(apply(l, (v,)), u), (v, u)), {0: w}))
 
     # The family index i of g must not be captured by the ComponentTensor that binds i.
     c = tensor((num(1), num(2)))

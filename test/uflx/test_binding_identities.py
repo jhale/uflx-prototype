@@ -121,7 +121,7 @@ def test_substitution_freshens_only_the_term_with_a_match():
     assert replace(F, {w: x}) is F
     result = replace(F + H, {w: x, z: x})
     assert result.first is F
-    assert partial(result.first, {x: num(2)}) is num(2)
+    assert partial(result.first, {0: num(2)}) is num(2)
     assert result.second is replace(H, {w: x})
     (fresh,) = result.second.arguments
     assert fresh is not x
@@ -167,7 +167,7 @@ def test_rebinding_and_supplying_a_slot_preserve_the_free_coefficient():
     for f in (original, rebound):
         assert lower(apply(f, (a,))) is a * w
     two_slots = form(u * v * w, (u, v))
-    assert partial(two_slots, {u: a}) is form(a * v * w, (v,))
+    assert alpha_equivalent(partial(two_slots, {0: a}), form(a * v * w, (v,)))
     assert replace(w, {u: a}) is function(V, ("coefficient", a))
 
 

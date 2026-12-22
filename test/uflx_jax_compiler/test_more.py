@@ -89,7 +89,7 @@ def test_cases():
     check("vector mass form, actions at 1 and 0", apply(M, (U2, tensor((w, z)))))
     check(
         "vector form, argument a component tensor",
-        partial(M, {U: component_tensor(multiply(indexed(c, (k,)), w), (k,))}),
+        partial(M, {1: component_tensor(multiply(indexed(c, (k,)), w), (k,))}),
         vals=(cplx(2),),
     )
     check("vector pairing remains", apply(form(multiply(apply(lW, (Y,)), u), (Y,)), (U2,)))

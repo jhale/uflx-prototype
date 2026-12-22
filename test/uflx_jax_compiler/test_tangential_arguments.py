@@ -44,12 +44,12 @@ def test_ambient_input_rejected_at_each_binding(family):
         with pytest.raises(ValueError, match="tangency"):
             apply(f, (z,))
         with pytest.raises(ValueError, match="tangency"):
-            partial(f, {u: z})
+            partial(f, {0: z})
     with pytest.raises(ValueError, match="tangency"):
         directional_derivative(u, u, z, u)
     with pytest.raises(ValueError, match="tangency"):
         directional_derivative(u, u, u, z)
-    partial(a, {u: P @ z})
+    partial(a, {0: P @ z})
     directional_derivative(u, u, P @ z, u)
     directional_derivative(u, u, u, P @ z)
 

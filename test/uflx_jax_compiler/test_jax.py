@@ -79,7 +79,7 @@ def test_shared_expression_in_separate_conditional_traces():
     x, u = (function(V, name) for name in "xu")
     square = x * x
     piece = form(conditional(less_than(x, num(0)), u, u + u) + u, (u,))
-    for expr in (partial_form(piece, {u: square}), apply(piece, (square,))):
+    for expr in (partial_form(piece, {0: square}), apply(piece, (square,))):
         kernel = trace(expr, x)
         with jax.checking_leaks():
             evaluate = jax.jit(jax.vmap(jax.value_and_grad(kernel)))
@@ -96,7 +96,7 @@ def test_conditional_product_slot_gradient():
     delta = x - num(1)
     operands = (x, square_root(delta * delta))
     direct = apply(select, (operands,))
-    for expr in (direct, partial_form(select, {slot: operands}), lower(direct)):
+    for expr in (direct, partial_form(select, {0: operands}), lower(direct)):
         evaluate = jax.jit(jax.value_and_grad(trace(expr, x)))
         np.testing.assert_allclose(evaluate(1.0), (1.0, 1.0))
         np.testing.assert_allclose(evaluate(-1.0), (2.0, -1.0))
@@ -118,7 +118,7 @@ def test_symbolic_coefficient_uses_caller_bindings():
     for expr in (
         applied,
         apply(rebind(f, {u: v}), (two,)),
-        partial_form(f, {u: two}),
+        partial_form(f, {0: two}),
         lower(applied),
     ):
         kernel = trace(expr, w, u)
@@ -179,7 +179,7 @@ def test_local_form_axes_and_applied_coefficients():
     u_dofs = jnp.array([-1.0, 3.0, 5.0])
     np.testing.assert_allclose(trace(apply(L, (u,)), u)(u_dofs), b @ u_dofs)
     w = function(W, "w")
-    np.testing.assert_allclose(trace(partial_form(mass, {u: w}), w)(u_dofs), A @ u_dofs)
+    np.testing.assert_allclose(trace(partial_form(mass, {1: w}), w)(u_dofs), A @ u_dofs)
     v_dofs = jnp.array([2.0, 4.0])
     action = trace(apply(mass, (v, u)), v, u)
     np.testing.assert_allclose(action(v_dofs, u_dofs), v_dofs @ A @ u_dofs)

@@ -36,7 +36,7 @@ def test_stiffness_form(lower_first):
     s = abstract(f)
     assert alpha_equivalent(s, f)
     result = instantiate(s, (p, q))
-    expected = partial(f, {v: p, u: q})
+    expected = partial(f, {0: p, 1: q})
     assert alpha_equivalent(result, expected)
     assert alpha_equivalent(lower(result), lower(expected))
 
@@ -50,9 +50,9 @@ def test_binding_coordinates_also_closes_the_dependent_spaces():
     assert alpha_equivalent(closed, f)
     assert instantiate(closed, (x,)) is abstract(body)
     moved = instantiate(closed, (y,))
-    expected = partial(f, {x: y})
+    expected = partial(f, {0: y})
     assert alpha_equivalent(moved, expected)
-    assert scoped.partial(scoped.form(body, (x,)), {x: y}) is moved
+    assert expected.canonical is moved
     assert alpha_equivalent(lower(moved), lower(expected))
 
 
@@ -62,12 +62,12 @@ def test_scoped_poisson_builder_and_incremental_application():
         (v.space, u.space),
         lambda v, u: integral(gradient(u, mesh) @ gradient(v, mesh), mesh),
     )
-    assert f.arguments == (v, u)
+    assert f.argument_spaces == (v.space, u.space)
     assert f.free_functions == ()
-    assert f.scope is scoped.form(body, (v, u)).scope
+    assert f is form(body, (v, u)).canonical
     p, q = function(v.space, "p"), function(u.space, "q")
-    g = scoped.partial(f, {v: p})
-    assert g.arguments == (u,)
-    actual = scoped.partial(g, {u: q})
-    expected = partial(form(body, (v, u)), {v: p, u: q})
+    g = partial(f, {0: p})
+    assert g.argument_spaces == (u.space,)
+    actual = partial(g, {0: q})
+    expected = partial(form(body, (v, u)), {0: p, 1: q})
     assert alpha_equivalent(lower(actual), lower(expected))

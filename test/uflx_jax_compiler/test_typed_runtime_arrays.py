@@ -57,9 +57,9 @@ def test_slot_substitution_preserves_runtime_array_identity():
     assert rebind(f, {u: w}) is form(w * v * summed, (w, v))
 
     two, three = num(2), num(3)
-    j = index(("test.axis", two, 0))
-    staged = partial(f, {u: two})
-    assert staged is form(two * v * index_sum(a[j], (j,)), (v,))
+    staged = partial(f, {0: two})
+    assert staged.expression.second is f.canonical.expression.second
+    assert staged.expression.second.expression.expression is a
     direct = lower(apply(f, (two, three)))
     assert lower(apply(staged, (three,))) is direct
     assert trace(direct, a)(np.array([4, 5], dtype=np.float32)) == 54

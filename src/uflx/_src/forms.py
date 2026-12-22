@@ -12,10 +12,9 @@ from typing import TypeAlias, cast, overload
 from . import nodes, types
 from .algorithms.rewriting import complete_family, promote
 from .binding.locally_nameless import closed_form, fill_slots
-from .binding.occurrence import occurs
-from .binding.presentation import restore_names
-from .nodes.arguments import argument_leaves, argument_pairs
-from .nodes.forms import entry_function
+from .nodes.arguments import argument_pairs
+from .nodes.forms import entry_function, entry_space
+from .nodes.structure import construction_nodes
 from .nodes.validation import admissible, merge_indices, product_scalar_type
 from .types import Construction
 
@@ -78,88 +77,43 @@ def apply(
 
 def partial(
     form: nodes.Form,
-    mapping: Mapping[
-        types.Argument[nodes.Function | nodes.Conjugate], types.Argument[nodes.AbstractExpression]
-    ],
+    mapping: Mapping[int, types.Argument[nodes.AbstractExpression]],
 ) -> nodes.AbstractExpression:
-    """Supply values for selected outer arguments and keep the others bound."""
+    """Supply outer arguments simultaneously by zero-based position.
+
+    A grouped argument occupies one position. Remaining arguments keep their
+    order and are numbered from zero again on the next call.
+    """
     if not isinstance(cast("object", form), nodes.Form):
         raise TypeError("partial requires an explicit Form")
     if len(mapping) == 0:
         return form
-    replacements, remaining = prepare_arguments(form, mapping)
-    # The ordinary API uses the declarations themselves as selectors.
-    # A supplied value or a rebuilt field may make one of those names free.
-    capture = "partial would capture a retained argument; rebind it explicitly first"
-    values = tuple(replacements.values())
-    if any(occurs(entry_function(m), values) for e in remaining for m in argument_leaves(e)):
-        raise ValueError(capture)
-    result = open_form(form, replacements, remaining)
-    if remaining != ():
-        assert isinstance(result, nodes.Form)
-        if result.arguments != remaining:
-            raise ValueError(capture)
-    return result
+    for position in mapping:
+        if type(position) is not int:
+            raise TypeError("expected an integer argument position")
+        if not 0 <= position < len(form.arguments):
+            raise IndexError("outer argument position out of range")
 
-
-def open_form(
-    form: nodes.Form,
-    replacements: Mapping[nodes.Function, nodes.AbstractExpression],
-    remaining: tuple[types.Argument[nodes.Function | nodes.Conjugate], ...],
-) -> nodes.AbstractExpression:
-    """Fill supplied slots once. Keep the others bound until names are safe to restore."""
-    scope = closed_form(form)
-    values: dict[nodes.Base, nodes.Base] = {
-        slot: replacements[name]
-        for name, slot in zip(form.bound(), scope.bound(), strict=True)
-        if name in replacements
-    }
-    body = fill_slots(scope.expression, values)
-    assert isinstance(body, nodes.AbstractExpression)
-    if remaining != ():
-        entries = dict(zip(form.arguments, scope.arguments, strict=True))
-        template = nodes.Form(form.expression, remaining)
-        opened = nodes.Form(body, tuple(entries[key] for key in remaining))
-        restored = restore_names(template, opened, replacements)
-        assert isinstance(restored, nodes.Form)
-        body, remaining = restored.expression, restored.arguments
-    elif isinstance(form.expression, nodes.Form):
-        body = restore_names(form.expression, body, replacements)
-
-    indices = merge_indices(form.free_indices, *(v.free_indices for v in replacements.values()))
-    body = complete_family(indices, body)
-    return nodes.Form(body, remaining) if remaining != () else body
-
-
-def prepare_arguments(
-    form: nodes.Form,
-    mapping: Mapping[
-        types.Argument[nodes.Function | nodes.Conjugate], types.Argument[nodes.AbstractExpression]
-    ],
-) -> tuple[
-    dict[nodes.Function, nodes.AbstractExpression],
-    tuple[types.Argument[nodes.Function | nodes.Conjugate], ...],
-]:
-    """Check selected entries and flatten grouped and conjugated values in slot order."""
-    _, spaces = form.split_arguments(form.argument_spaces)
-    if any(entry not in spaces for entry in mapping):
-        raise ValueError("selector is not an outer argument entry")
-
-    replacements: dict[nodes.Function, nodes.AbstractExpression] = {}
+    scope = closed_form(form, tuple(construction_nodes(tuple(mapping.values()))))
     remaining = []
-    for entry, space in spaces.items():
-        if entry not in mapping:
+    values: dict[nodes.Base, nodes.Base] = {}
+    indices = form.free_indices
+    for position, entry in enumerate(scope.arguments):
+        if position not in mapping:
             remaining.append(entry)
             continue
 
-        value = mapping[entry]
-        admissible(space, value)
-
+        value = mapping[position]
+        admissible(entry_space(entry), value)
         for member, supplied in argument_pairs(entry, value):
-            variable = entry_function(member)
-            supplied = promote(variable, supplied)
-            if isinstance(member, nodes.Conjugate):
-                supplied = nodes.Conjugate(supplied)
-            replacements[variable] = supplied
+            slot = entry_function(member)
+            supplied = promote(slot, supplied)
+            indices = merge_indices(indices, supplied.free_indices)
+            values[slot] = (
+                nodes.Conjugate(supplied) if isinstance(member, nodes.Conjugate) else supplied
+            )
 
-    return replacements, tuple(remaining)
+    body = fill_slots(scope.expression, values)
+    assert isinstance(body, nodes.AbstractExpression)
+    body = complete_family(indices, body)
+    return nodes.Form(body, tuple(remaining)) if len(remaining) != 0 else body

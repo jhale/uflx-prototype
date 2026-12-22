@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, TypeVar, final
+from typing import TYPE_CHECKING, final
 
 import numpy as np
 from typing_extensions import override
@@ -27,9 +27,6 @@ if TYPE_CHECKING:
     from .indices import AbstractExtent
     from .maps import DomainMap
     from .meshes import CellMap, SideMap
-
-
-_T = TypeVar("_T")
 
 
 def entry_function(m: Function | Conjugate) -> Function:
@@ -109,14 +106,21 @@ class Form(BindingExpression[Function]):
     arguments: tuple[types.Argument[Function | Conjugate], ...] = binding()
     linear_in = ((expression,),)
 
-    def split_arguments(
-        self, values: tuple[_T, ...]
-    ) -> tuple[tuple[_T, ...], dict[types.Argument[Function | Conjugate], _T]]:
-        """Separate inherited slots and outer declarations for either spaces or values."""
-        fields = bind(self, values)
-        body, declarations = self.scope
-        named = dict(zip(self.arguments, fields.get(declarations, ()), strict=True))
-        return fields.get(body, ()), named
+    @property
+    @cached
+    def free_functions(self) -> tuple[Function, ...]:
+        """Free function operands in first-occurrence order, excluding labels and types."""
+        from ..algorithms.traversal import walk_graph
+        from ..binding.locally_nameless import is_bound
+        from ..binding.occurrence import occurs_in_values
+        from .structure import operands
+
+        scope = self.canonical
+        return tuple(
+            n
+            for n in walk_graph((scope,), operands)
+            if isinstance(n, Function) and (not is_bound(n) or occurs_in_values(n, scope))
+        )
 
     def bind_arguments(
         self, arguments: tuple[types.Argument[AbstractExpression], ...]
@@ -124,10 +128,12 @@ class Form(BindingExpression[Function]):
         """Supply this form's explicit slots and return its inherited arguments."""
         from ..forms import partial
 
-        inherited, named = self.split_arguments(arguments)
-        # Substitute before applying the inherited slots to avoid capturing their values.
-        body = partial(self, named) if len(named) != 0 else self.expression
-        return body, inherited
+        fields = bind(self, arguments)
+        body, declarations = self.scope
+        outer = fields.get(declarations, ())
+        # Fill the outer slots before applying inherited arguments.
+        result = partial(self, dict(enumerate(outer))) if outer != () else self.expression
+        return result, fields.get(body, ())
 
     def expand_application(
         self, arguments: tuple[types.Argument[AbstractExpression], ...]
@@ -164,9 +170,8 @@ class Form(BindingExpression[Function]):
         # Cache the inherited output type while the immediate body is available.
         _ = self.value_shape
         domain = self.domain
-        _, named = self.split_arguments(self.argument_spaces)
-        for space in named.values():
-            _ = product_scalar_type(space)
+        for entry in self.arguments:
+            _ = product_scalar_type(entry_space(entry))
 
         binders = self.bound()
         if len(set(binders)) != len(binders):

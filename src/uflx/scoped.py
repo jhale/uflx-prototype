@@ -3,48 +3,23 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Experimental forms with stable argument selectors.
+"""Build ordinary UFLx expressions from Python callables.
 
-Use F.arguments to select slots, and F.named to pass a regular form to the
-rest of UFLx. If a selector also occurs free, F.named.arguments shows the
-declarations used in F.expression.
+Builders evaluate once on temporary symbols. Parameter names are local to
+the Python function. Use the ordinary form operations on the result.
 
 >>> from uflx import scoped
->>> from uflx.forms import function
+>>> from uflx.forms import function, partial
 >>> from uflx.geometry import euclidean_space
 >>> V = euclidean_space()
->>> x, y, w = (function(V, name) for name in "xyw")
->>> F = scoped.form(x * w, (x,))
->>> G = scoped.replace(F, {w: x})
->>> G.arguments == G.free_functions == (x,)
+>>> x, y = (function(V, name) for name in "xy")
+>>> f = scoped.form((V, V), lambda u, v: u * v + x)
+>>> f is scoped.form((V, V), lambda a, b: a * b + x)
 True
->>> scoped.partial(G, {x: y}) is y * x
+>>> partial(f, {1: y, 0: x}) is x * y + x
 True
-
-A callable is evaluated once on symbolic arguments. Its parameter names
-supply the default selectors. Keep its temporary symbols local to the call.
-
->>> H = scoped.form((V, V), lambda x, y: x * y + w)
->>> H.arguments == (x, y)
-True
->>> scoped.partial(H, {x: y, y: x}) is y * x + w
-True
-
-F.scope is an ordinary UFLx form with canonical internal names. It shares
-unchanged subexpressions with F.named. Its bound names are local to the
-enclosing form and should stay inside it.
 """
 
-from ._src.scoped import Form, apply, form, partial, replace
-from ._src.scoped_builders import component_tensor, directional_derivative, index_sum
+from ._src.scoped_builders import component_tensor, directional_derivative, form, index_sum
 
-__all__ = [
-    "Form",
-    "apply",
-    "component_tensor",
-    "directional_derivative",
-    "form",
-    "index_sum",
-    "partial",
-    "replace",
-]
+__all__ = ["component_tensor", "directional_derivative", "form", "index_sum"]

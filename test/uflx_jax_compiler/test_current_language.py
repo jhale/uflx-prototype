@@ -88,7 +88,7 @@ def test_full_application_and_family_completion():
     i = index("unused")
     data = tensor((num(2), num(3)))[i]
     for result in (
-        partial(form(x, (x, y)), {y: data}),
+        partial(form(x, (x, y)), {1: data}),
         expand_applications(apply(form(x, (y,)), (data,))),
     ):
         assert result.free_indices == ((i, 2),)

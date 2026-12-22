@@ -113,7 +113,7 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   the complex scalar functions `v` and `u` are both free.
   `a = form(e, (conjugate(v), u))` binds them as arguments, declaring
   antilinearity in `v` and linearity in `u`. For a function `w` in the same
-  space as `u`, `partial(a, {u: w})` leaves an antilinear form in `v`.
+  space as `u`, `partial(a, {1: w})` leaves an antilinear form in `v`.
 - Mixed forms can bind a nested tuple such as `((velocity, pressure), control)`
   as one argument. There is no separate mixed space to construct.
 - A single directional derivative system, covering variational calculus on

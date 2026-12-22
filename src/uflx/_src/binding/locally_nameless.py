@@ -116,12 +116,17 @@ def canonical(expression: _T) -> _T:
     try:
         return abstract(expression)
     except _LooseSlot:
-        levels = (
-            cast("Bound", name.label[0]).level
-            for name in walk_graph((expression,), dependencies_without_labels)
-            if isinstance(name, Name) and is_bound(name) and occurs(name, expression)
-        )
-        return cast("_T", _close(expression, max(levels) + 1))
+        return cast("_T", _close(expression, _next_level((expression,))))
+
+
+def _next_level(roots: tuple[Base, ...]) -> int:
+    """Start new slots above every reference to an enclosing binder."""
+    levels = (
+        cast("Bound", name.label[0]).level
+        for name in walk_graph(roots, dependencies_without_labels)
+        if isinstance(name, Name) and is_bound(name) and occurs(name, roots)
+    )
+    return max(levels, default=-1) + 1
 
 
 def _value(name: Name, value: Base, *, pointwise_parameters: bool = False) -> Base:
@@ -166,8 +171,12 @@ def instantiate(
     return result.canonical
 
 
-def closed_form(form: nodes.Form) -> nodes.Form:
-    """An inner form already has distinct slots, even if its levels start above zero."""
+def closed_form(form: nodes.Form, values: tuple[Base, ...]) -> nodes.Form:
+    """Keep the form's declarations distinct from open references in its inputs."""
+    start = _next_level(values)
+    if start > 0:
+        return cast("nodes.Form", _close(form, max(start, _next_level((form,)))))
+    # An inner form already has distinct slots, even when they start above zero.
     return form if "uflx.closed" in vars(form) else form.canonical
 
 

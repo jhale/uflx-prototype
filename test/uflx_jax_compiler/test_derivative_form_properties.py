@@ -72,7 +72,7 @@ def main(trials):
         )
         if rnd.random() < 0.4:
             # An action on the new argument, the derivative in a fixed direction.
-            e = partial(e, {entry: rnd.choice([z, add(u, z)])})
+            e = partial(e, {0: rnd.choice([z, add(u, z)])})
         rows["real" if space is R else ("holomorphic" if holomorphic else "general")] += 1
         out = derivatives.apply_derivatives(applications.expand_applications(e))
         check_types(typed, e, out)

@@ -348,7 +348,7 @@ def _residual_vjp(
 
     body = _pullback(residual.expression, variable, point, direction, num(1))
     adjoint = form(body, (direction, test))
-    result = partial(adjoint, {test: seed})
+    result = partial(adjoint, {1: seed})
     assert isinstance(result, nodes.Form)
     return result
 

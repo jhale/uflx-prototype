@@ -68,7 +68,7 @@ def test_only_the_mesh_coordinate_slot_requires_an_unindexed_field():
     with pytest.raises(ValueError, match="mesh coordinates must have no free indices"):
         apply(F, ((family, y),))
     with pytest.raises(ValueError, match="mesh coordinates must have no free indices"):
-        partial(F, {slot: (family, y)})
+        partial(F, {0: (family, y)})
 
 
 def test_indexed_coordinates_forwarded_to_an_inner_form():
@@ -88,7 +88,7 @@ def test_indexed_coordinates_forwarded_to_an_inner_form():
         apply(product, (x, family))
 
 
-def test_partial_rejects_capture_when_geometry_rebuilds_a_free_coefficient():
+def test_partial_avoids_capture_when_geometry_rebuilds_a_free_coefficient():
     x, y, c = geometry()
     D = create_mesh(y, EuclideanSpace((1,), "real"))
     slot = function(space("alpha-physical", D, scalar_type="real"), "c")
@@ -96,13 +96,12 @@ def test_partial_rejects_capture_when_geometry_rebuilds_a_free_coefficient():
     body = integral(c, c.domain) * integral(slot, D)
     original = form(body, (x, slot))
 
-    with pytest.raises(ValueError, match="retained argument"):
-        partial(original, {x: y})
+    staged = partial(original, {0: y})
+    assert staged is partial(rebind(original, {slot: fresh}), {0: y})
 
     value = num(3)
     expected = integral(slot, D) * integral(value, D)
     assert expand_applications(apply(original, (y, value))) is expected
-    staged = partial(rebind(original, {slot: fresh}), {x: y})
     assert expand_applications(apply(staged, (value,))) is expected
 
 
@@ -113,7 +112,7 @@ def test_partial_allows_a_rebuilt_name_bound_by_an_inner_form():
     inner = form(integral(c, c.domain), (c,))
     value = num(3)
     body = apply(inner, (value,)) * integral(slot, D)
-    staged = partial(form(body, (x, slot)), {x: y})
+    staged = partial(form(body, (x, slot)), {0: y})
     assert expand_applications(apply(staged, (value,))) is integral(value, D) * integral(value, D)
 
 
@@ -131,7 +130,7 @@ def test_partial_preserves_alpha_equivalence_when_coefficient_spaces_coincide(bi
     coefficient, supplied = integral(cy, D), integral(two, D)
     term = supplied * coefficient if bind_on_x else coefficient * supplied
     assert expand_applications(apply(outer, (y,))) is term - term
-    assert expand_applications(partial(outer, {x: y})) is term - term
+    assert expand_applications(partial(outer, {0: y})) is term - term
 
 
 @pytest.mark.parametrize("used", [False, True])
@@ -157,8 +156,8 @@ def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
     def outer(inner_form):
         return form(apply(inner_form, values), (x,))
 
-    staged = partial(outer(inner), {x: y})
-    assert alpha_equivalent(staged, partial(outer(renamed), {x: y}))
+    staged = partial(outer(inner), {0: y})
+    assert alpha_equivalent(staged, partial(outer(renamed), {0: y}))
     assert expand_applications(staged) is expand_applications(apply(outer(inner), (y,))) is num(0)
 
 

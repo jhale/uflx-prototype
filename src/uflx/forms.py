@@ -5,29 +5,24 @@
 # SPDX-License-Identifier:    MIT
 """Functions, function spaces, form arguments and application.
 
-Select arguments by the names used to build the form. Expressions expose
-a shared canonical graph on demand. Its internal names identify slots
-within their enclosing scopes. The named expression remembers the
-canonical digest. Keep a reference to the canonical graph if you plan
-to traverse it repeatedly.
+Use names to write an expression. Supply values by position, starting at
+zero. A free coefficient can have the same name as a bound argument.
 
 >>> from uflx.forms import form, function, partial
 >>> from uflx.geometry import euclidean_space
 >>> x, y, w = (function(euclidean_space(), name) for name in "xyw")
->>> f, g = form(x * w, (x,)), form(y * w, (y,))
->>> f.canonical is g.canonical
+>>> f = form(x * y, (x, y))
+>>> g = partial(f, {0: y})
+>>> g.free_functions == (y,)
 True
->>> partial(f, {x: y}) is partial(g, {y: y}) is y * w
+>>> partial(g, {0: w}) is y * w
 True
 
-Applying an outer form restores the inner argument names where safe.
-Read the returned arguments when a value contains a name the form binds.
+Each call addresses the current outer arguments. A tuple is one argument.
 
->>> outer = form(form(x * y, (y,)), (x,))
->>> partial(outer, {x: w}).arguments == (y,)
-True
->>> inner = partial(outer, {x: y})
->>> partial(inner, {inner.arguments[0]: w}) is y * w
+>>> outer = form(form(x * y + w, (w,)), ((x, y),))
+>>> inner = partial(outer, {0: (y, x)})
+>>> partial(inner, {0: w}) is y * x + w
 True
 """
 

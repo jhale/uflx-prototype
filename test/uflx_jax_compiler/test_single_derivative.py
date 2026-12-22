@@ -114,7 +114,7 @@ def test_new_argument_follows_existing_form_arguments():
     F = form(u * u * v, (v,))
     e = form(directional_derivative(F, u, w), (w,))
     assert e.argument_spaces == (V, V)
-    applied = lower(partial(e, {w: h}))
+    applied = lower(partial(e, {0: h}))
     assert applied.argument_spaces == (V,)
     assert np.isclose(trace(applied, u, h)(2, 3, 5), 60)
 

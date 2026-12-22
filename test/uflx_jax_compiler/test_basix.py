@@ -57,7 +57,7 @@ def test_reference_gradient_of_a_supplied_field():
     # v(r, s) = 1 + 2r + 4s, so v(1/4, 1/4) = 5/2.
     for operand, expected in ((v, [2, 4]), (v * v, [10, 20])):
         direct = apply(derivative, (operand,))
-        substituted = lower_spatial(partial(derivative, {u: operand}))
+        substituted = lower_spatial(partial(derivative, {0: operand}))
         for expr in (direct, substituted):
             np.testing.assert_allclose(trace(expr, v, K)([1.0, 3.0, 5.0], [0.25, 0.25]), expected)
 

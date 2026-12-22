@@ -25,19 +25,20 @@ V = space("binding-probe", None, scalar_type="real")
 u, v, w, p = (function(V, name) for name in ("u", "v", "w", "p"))
 
 
-def test_partial_is_simultaneous_and_preserves_retained_names():
+def test_partial_is_simultaneous_and_keeps_remaining_slots():
     f = form(u * v, (u, v))
-    assert partial(f, {u: v, v: u}) is v * u
-    assert partial(f, {u: w}) is form(w * v, (v,))
-    assert partial(f, {u: v, v: u}) is partial(f, {v: u, u: v})
+    assert partial(f, {0: v, 1: u}) is v * u
+    assert alpha_equivalent(partial(f, {0: w}), form(w * v, (v,)))
+    assert partial(f, {0: v, 1: u}) is partial(f, {1: u, 0: v})
     assert partial(f, {}) is f
 
 
-def test_retained_capture_requires_explicit_rebind():
+def test_free_input_can_share_the_name_of_a_remaining_argument():
     f = form(u * v, (u, v))
-    with pytest.raises(ValueError, match="retained argument"):
-        partial(f, {u: v})
-    assert partial(rebind(f, {v: p}), {u: v}) is form(v * p, (p,))
+    staged = partial(f, {0: v})
+    assert occurs(v, staged)
+    assert staged is partial(rebind(f, {v: p}), {0: v})
+    assert partial(staged, {0: w}) is v * w
 
 
 def test_rebind_swaps_but_rejects_capture_and_duplicates():
@@ -53,18 +54,18 @@ def test_rebind_swaps_but_rejects_capture_and_duplicates():
 
 def test_nested_shadowing_and_internal_capture():
     inner = form(u * v, (v,))
-    assert partial(form(inner, (v,)), {v: w}) is inner
-    result = partial(form(inner, (u,)), {u: v})
+    assert alpha_equivalent(partial(form(inner, (v,)), {0: w}), inner)
+    result = partial(form(inner, (u,)), {0: v})
     assert alpha_equivalent(result, form(v * p, (p,)))
     assert occurs(v, result)
 
 
-def test_partial_rejects_ambiguous_maps_and_inner_selectors():
+def test_partial_requires_a_form_and_an_outer_position():
     f = form(u * v, (u, v))
     with pytest.raises(TypeError, match="explicit Form"):
-        partial(f + f, {u: w})
-    with pytest.raises(ValueError, match="outer argument"):
-        partial(form(f, (w,)), {u: p})
+        partial(f + f, {0: w})
+    with pytest.raises(IndexError, match="outer argument"):
+        partial(form(f, (w,)), {1: p})
 
 
 def test_full_application_works_on_sums_and_nested_forms():
@@ -113,8 +114,8 @@ def test_nested_named_and_inherited_slots_with_the_same_space():
     assert curried.argument_spaces == (V, V, V, V)
     expected = (a * c) * (b * d)
     assert expand_applications(apply(curried, (a, b, c, d))) is expected
-    assert expand_applications(apply(partial(curried, {p: d}), (a, b, c))) is expected
-    assert expand_applications(apply(partial(curried, {w: c}), (a, b, d))) is expected
+    assert expand_applications(apply(partial(curried, {1: d}), (a, b, c))) is expected
+    assert expand_applications(apply(partial(curried, {0: c}), (a, b, d))) is expected
 
 
 def test_nested_grouped_entry_is_one_slot_after_inherited_arguments():
@@ -123,9 +124,9 @@ def test_nested_grouped_entry_is_one_slot_after_inherited_arguments():
     assert curried.argument_spaces == (V, (V, V))
     expected = a * b + c
     assert expand_applications(apply(curried, (a, (b, c)))) is expected
-    assert expand_applications(apply(partial(curried, {(w, v): (b, c)}), (a,))) is expected
+    assert expand_applications(apply(partial(curried, {0: (b, c)}), (a,))) is expected
     with pytest.raises(ValueError, match="grouping"):
-        partial(curried, {(w, v): b})
+        partial(curried, {0: b})
 
 
 def test_curried_conjugated_entry_preserves_the_inherited_value():
@@ -136,7 +137,7 @@ def test_curried_conjugated_entry_preserves_the_inherited_value():
     # The inherited argument is also the outer bound name.
     expected = y * conjugate(z)
     assert expand_applications(apply(curried, (y, z))) is expected
-    assert expand_applications(apply(partial(curried, {entry: z}), (y,))) is expected
+    assert expand_applications(apply(partial(curried, {0: z}), (y,))) is expected
 
 
 def test_shared_form_dag_is_preserved_when_binding():
@@ -152,10 +153,10 @@ def test_shared_form_dag_is_preserved_when_binding():
 
 def test_mixed_entries_preserve_grouping():
     f = form(u + v, ((u, v),))
-    assert partial(f, {(u, v): (w, p)}) is w + p
+    assert partial(f, {0: (w, p)}) is w + p
     assert rebind(f, {(u, v): (w, p)}) is form(w + p, ((w, p),))
-    with pytest.raises(ValueError, match="outer argument"):
-        partial(f, {u: w})
+    with pytest.raises(ValueError, match="grouping"):
+        partial(f, {0: w})
     with pytest.raises(ValueError, match="grouping"):
         rebind(f, {(u, v): w})
 
@@ -164,7 +165,7 @@ def test_conjugated_entry_and_space_validation():
     C = space("complex-binding", None, scalar_type="complex")
     c, d = function(C, "c"), function(C, "d")
     f = form(conjugate(c), (conjugate(c),))
-    assert partial(f, {conjugate(c): d}) is conjugate(conjugate(d))
+    assert partial(f, {0: d}) is conjugate(conjugate(d))
     assert rebind(f, {conjugate(c): conjugate(d)}) is form(conjugate(d), (conjugate(d),))
     with pytest.raises(ValueError, match="conjugation"):
         rebind(f, {conjugate(c): d})
@@ -176,8 +177,8 @@ def test_dual_argument_is_one_slot():
     load = function(dual_space(V), "load")
     pairing = form(apply(load, (v,)), (load, v))
     symbolic_load = form(u * w, (w,))
-    result = partial(pairing, {load: symbolic_load})
-    assert expand_applications(result) is form(u * v, (v,))
+    result = partial(pairing, {0: symbolic_load})
+    assert alpha_equivalent(expand_applications(result), form(u * v, (v,)))
 
 
 def test_alpha_comparison_is_lexical_and_does_not_change_identity():
@@ -215,8 +216,9 @@ def test_geometry_occurrence_and_capture():
     replacement = form(integral(e, EuclideanSpace((1,), "real")), (y,))
     dual = function(dual_space(y.space), "dual")
     # A higher-order argument can carry the retained name only in its map data.
-    with pytest.raises(ValueError, match="retained argument"):
-        partial(form(apply(dual, (y,)), (dual, x)), {dual: replacement})
+    staged = partial(form(apply(dual, (y,)), (dual, x)), {0: replacement})
+    assert occurs(x, staged)
+    assert alpha_equivalent(partial(staged, {0: y}), apply(replacement, (y,)))
 
 
 def test_substitution_freshens_against_capture_inside_map():
@@ -245,7 +247,7 @@ def test_nested_product_is_one_complete_slot():
     zero = Zero((), (), f.argument_spaces, "real")
     assert expand_applications(apply(zero, (values,))).argument_spaces == ()
     expected = x + num(2) * y + num(3) * z
-    assert partial(f, {slot: values}) is expand_applications(apply(f, (values,))) is expected
+    assert partial(f, {0: values}) is expand_applications(apply(f, (values,))) is expected
     renamed = rebind(f, {slot: values})
     assert renamed is form(expected, (values,))
     assert alpha_equivalent(f, renamed)
@@ -254,8 +256,8 @@ def test_nested_product_is_one_complete_slot():
     assert not alpha_equivalent(f, regrouped)
     assert alpha_hash(f) != alpha_hash(regrouped)
 
-    with pytest.raises(ValueError, match="outer argument"):
-        partial(f, {(u, v): (x, y)})
+    with pytest.raises(ValueError, match="grouping"):
+        partial(f, {0: (x, y)})
     with pytest.raises(ValueError, match="grouping"):
         rebind(f, {slot: (x, (y, z))})
     with pytest.raises(ValueError, match="grouping"):

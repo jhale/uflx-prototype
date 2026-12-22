@@ -226,10 +226,9 @@ def test_partial_linearization_dispatches_only_the_requested_external_rule(monke
         guard.setattr(AbstractOperation, "jvp_operator", unexpected)
         guard.setattr(AbstractOperation, "vjp_operator", unexpected)
         B = linearize(R, u)
-        direction, test = B.arguments
         # The seed depends on u but is held fixed during differentiation.
-        seeded = partial_form(B, {test: u})
-        pushed = partial_form(B, {direction: u})
+        seeded = partial_form(B, {1: u})
+        pushed = partial_form(B, {0: u})
 
     with monkeypatch.context() as guard:
         guard.setattr(AbstractOperation, "jvp_operator", unexpected)
