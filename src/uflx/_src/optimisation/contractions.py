@@ -20,7 +20,7 @@ def _contracted_pair(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> tuple[nodes.AbstractExpression, nodes.AbstractExpression] | None:
     """Find two contracted factors up to index-independent scalar multiples."""
-    bound = set(node.indices)
+    bound = set(node.opened.indices)
 
     def independent(x: nodes.AbstractExpression) -> bool:
         # Moving form arguments could permute slots.
@@ -56,29 +56,31 @@ def _symmetric_part(
 
 
 def _nonempty(node: nodes.IndexSum) -> bool:
-    dims = dict(node.expression.free_indices)
-    return all(isinstance(dims[i], int) and dims[i] != 0 for i in node.indices)
+    summand, indices = node.opened
+    dims = dict(summand.free_indices)
+    return all(isinstance(dims[i], int) and dims[i] != 0 for i in indices)
 
 
 def contract_symmetric(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression:
     """Use (X + Xᵀ) : (Y + Yᵀ) = 2 X : (Y + Yᵀ)."""
-    if len(node.indices) != 2 or node.scalar_type != "real" or node.value_shape != ():
+    summand, indices = node.opened
+    if len(indices) != 2 or node.scalar_type != "real" or node.value_shape != ():
         return node
     pair = _contracted_pair(node, factors)
     if pair is None:
         return node
     left, right = pair
-    term = _symmetric_part(left, node.indices)
-    if term is None or _symmetric_part(right, node.indices) is None:
+    term = _symmetric_part(left, indices)
+    if term is None or _symmetric_part(right, indices) is None:
         return node
 
     # An empty sum must not evaluate a coefficient outside the sum.
     if not _nonempty(node):
         return node
-    scale = substitute_values(node.expression, dict.fromkeys(pair, nodes.Integer(1)))
-    return (nodes.Float(2.0) * scale) * index_sum(term * right, node.indices)
+    scale = substitute_values(summand, dict.fromkeys(pair, nodes.Integer(1)))
+    return (nodes.Float(2.0) * scale) * index_sum(term * right, indices)
 
 
 def _integer_entry(factor: nodes.Indexed, values: dict[nodes.Index, int]) -> int:
@@ -94,7 +96,8 @@ def contract_constants(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression:
     """Contract the integer factors without expanding any field-dependent sums."""
-    candidates = set(node.indices)
+    summand, indices = node.opened
+    candidates = set(indices)
     literals: dict[nodes.Indexed, int] = {}
     for x, count in factors.items():
         if (
@@ -112,7 +115,7 @@ def contract_constants(
     constants = {
         x: n for x, n in literals.items() if not candidates.isdisjoint(dict(x.free_indices))
     }
-    bound = tuple(i for i in node.indices if i in candidates)
+    bound = tuple(i for i in indices if i in candidates)
     dims = {i: n for i, n in free_indices(*constants) if isinstance(n, int)}
     axes = tuple(i for i in dims if i not in bound)
     # Avoid a larger dense table or more work than a pairwise contraction.
@@ -133,21 +136,22 @@ def contract_constants(
         return nodes.Integer(total)
 
     table = indexed(build(()), axes)
-    body = substitute_values(node.expression, dict.fromkeys(constants, nodes.Integer(1)))
-    return index_sum(table * body, tuple(i for i in node.indices if i not in bound))
+    body = substitute_values(summand, dict.fromkeys(constants, nodes.Integer(1)))
+    return index_sum(table * body, tuple(i for i in indices if i not in bound))
 
 
 def contract_identity(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression:
     """Eliminate an identity factor by substituting its contracted index."""
+    summand, indices = node.opened
     one = nodes.Integer(1)
     for factor in factors:
         match factor:
             case nodes.Indexed(nodes.Tensor(entries) as a, (i, j)):
                 if a.value_shape != (len(entries), len(entries)) or a != identity(len(entries)):
                     continue
-                if i not in node.indices:
+                if i not in indices:
                     i, j = j, i
             case nodes.Indexed(nodes.Tensor(entries), (i,)):
                 # Projection of a fixed row of the identity leaves a unit vector.
@@ -156,28 +160,28 @@ def contract_identity(
                 j = entries.index(one)
             case _:
                 continue
-        if i not in node.indices or not isinstance(j, nodes.Index | int):
+        if i not in indices or not isinstance(j, nodes.Index | int):
             continue
-        body = substitute_values(node.expression, {factor: one, i: j})
+        body = substitute_values(summand, {factor: one, i: j})
         assert isinstance(body, nodes.AbstractExpression)
         free = dict(body.free_indices)
         # If only the delta carried the remaining summed index, its sum is n.
-        if j in node.indices and j not in free:
+        if j in indices and j not in free:
             body = nodes.Integer(len(entries)) * body
-        return index_sum(body, tuple(k for k in node.indices if k in free))
+        return index_sum(body, tuple(k for k in indices if k in free))
     return node
 
 
 def extract_scale(node: nodes.IndexSum) -> nodes.AbstractExpression:
     """Hoist a scalar independent of the bound indices of a nonempty sum."""
-    body = node.expression
+    body, indices = node.opened
     if not isinstance(body, nodes.Product) or not _nonempty(node):
         return node
     for scale, value in ((body.first, body.second), (body.second, body.first)):
         if (
             scale.value_shape == ()
             and scale.argument_spaces == ()
-            and set(node.indices).isdisjoint(dict(scale.free_indices))
+            and set(indices).isdisjoint(dict(scale.free_indices))
         ):
-            return scale * index_sum(value, node.indices)
+            return scale * index_sum(value, indices)
     return node

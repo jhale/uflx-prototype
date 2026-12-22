@@ -9,25 +9,59 @@ extension. For example, :func:`uflx.forms.form` creates a
 argument bindings. Concrete node signatures list the construction fields in
 positional order.
 
-Use ``f.opened`` to inspect a form. The resulting :class:`uflx.types.OpenForm`
-holds its ``body`` and ``arguments``. These
-share the same ordinary variables, and repeated reads use the same view as
-:func:`uflx.algorithms.walk`. Match patterns against that view. To transform
-a body independently, :func:`uflx.binding.open_scope` gives each call fresh
-variables. Pass both fields to ``form`` to close the view again.
+Use ``node.opened`` for inspection. It shares names with
+:func:`uflx.algorithms.walk` and returns the same immutable record on every
+read. For an independent transformation, :func:`uflx.binding.open_scope`
+gives each call fresh names. Keep the body and declarations from the same
+opening together.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Node
+     - Opening
+     - Fields
+   * - Form
+     - :class:`uflx.types.OpenForm`
+     - ``body, arguments``
+   * - IndexSum
+     - :class:`uflx.types.OpenIndexSum`
+     - ``body, indices``
+   * - ComponentTensor
+     - :class:`uflx.types.OpenComponentTensor`
+     - ``body, axes``
+   * - DirectionalDerivative
+     - :class:`uflx.types.OpenDerivative`
+     - ``body, variable``
+
+Pass the fields back to the constructor to close the scope. A component
+tensor's ``axes`` include repetition sizes. Its ``indices`` contain just the
+bound indices. A derivative's point and direction stay on the original node
+because its variable binds only in the body.
 
 .. code-block:: python
 
    from uflx.binding import open_scope
+   from uflx.calculus import directional_derivative
    from uflx.forms import form, function
    from uflx.geometry import euclidean_space
+   from uflx.tensors import component_tensor, index, index_sum, tensor
 
-   x = function(euclidean_space(), "x")
+   x, y = (function(euclidean_space(), name) for name in "xy")
    f = form(x * x, (x,))
    view = open_scope(f)
    (v,) = view.arguments
    assert view.body is v * v
-   assert form(view.body, view.arguments) is f
+   assert form(*view) is f
+
+   a, i = tensor((x, y)), index("i")
+   s = index_sum(a[i], (i,))
+   assert index_sum(*open_scope(s)) is s
+   t = component_tensor(a[i], (i, 3))
+   assert component_tensor(*open_scope(t)) is t
+
+   d = directional_derivative(x * x, x, x, y)
+   assert directional_derivative(*open_scope(d), d.point, d.direction) is d
 
 When reading a signature, the namespace tells you how a name is used.
 For example, consider the signature of Basix interpolation.

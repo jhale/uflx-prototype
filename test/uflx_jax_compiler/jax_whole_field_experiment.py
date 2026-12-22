@@ -106,7 +106,7 @@ def evaluate(node, env, library):
 
         def perturbed(epsilon):
             bindings = {v: pointwise(perturb, x, h, epsilon) for v, x, h in seeds}
-            return evaluate(node.expression, env | bindings, library)
+            return evaluate(node.opened.body, env | bindings, library)
 
         return jax.jvp(perturbed, (0.0,), (1.0,))[1]
     if isinstance(node, ExternalOperator):

@@ -98,16 +98,9 @@ def passed(n):
             return ("operand",)
         case Tensor():
             return ("entries",)
-        case (
-            Indexed()
-            | ComponentTensor()
-            | IndexSum()
-            | Gradient()
-            | DirectionalDerivative()
-            | Integral()
-            | PullBack()
-            | Form()
-        ):
+        case Form() | ComponentTensor() | IndexSum() | DirectionalDerivative():
+            return ("_body",)
+        case Indexed() | Gradient() | Integral() | PullBack():
             return ("expression",)
         case Apply():
             return ("form", "arguments")

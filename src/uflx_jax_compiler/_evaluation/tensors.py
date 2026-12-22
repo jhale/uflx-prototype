@@ -120,15 +120,15 @@ def indexed(node, array, bindings, read):
 
 def bind_indices(node, bindings, read):
     """Bind free indices as value axes or sum them out, preserving existing value axes."""
-    body = node.expression
-    bound = node.indices
+    body = node.opened.body
+    bound = node.opened.indices
     output = axes(node, bindings)
     order = axes(body, bindings)
     if isinstance(node, nodes.ComponentTensor):
         target = shape(node, bindings)
         if 0 in target:
             return jnp.empty(target, dtype=dtype(node))
-        data = align(jnp.asarray((yield read(body))), order, output + node.axes)
+        data = align(jnp.asarray((yield read(body))), order, output + node.opened.axes)
         data = jnp.broadcast_to(data, target)
         return jnp.real(data) if node.scalar_type == "real" else data
 

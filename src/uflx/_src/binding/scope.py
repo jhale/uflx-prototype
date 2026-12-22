@@ -16,10 +16,10 @@ from typing import TypeAlias, TypeVar, cast, final, overload
 from uuid import uuid4
 
 from .. import nodes, types
-from ..algorithms.reconstruction import map_fields
+from ..algorithms.reconstruction import map_construction
 from ..algorithms.rewriting import complete_family, promote
 from ..nodes.arguments import argument_pairs
-from ..nodes.base import template
+from ..nodes.base import construction_field, template
 from ..nodes.forms import entry_function, entry_space
 from ..nodes.validation import admissible, free_indices_for_entry, merge_indices
 from ..types import Construction
@@ -34,8 +34,8 @@ def binding_signature(node: nodes.Base) -> tuple[Construction, ...]:
         # Explicit repetition extents also contribute construction dependencies.
         return node.value_shape
     if isinstance(node, nodes.IndexSum):
-        extents = dict(node.expression.free_indices)
-        return tuple(extents[i] for i in node.indices)
+        extents = dict(node.opened.body.free_indices)
+        return tuple(extents[i] for i in node.opened.indices)
     return tuple(name.space for name in node.bound() if isinstance(name, nodes.Function))
 
 
@@ -52,7 +52,12 @@ class Local(nodes.Base):
     position: int
 
 
-_Other = TypeVar("_Other", nodes.ComponentTensor, nodes.IndexSum, nodes.DirectionalDerivative)
+_Binder: TypeAlias = (
+    nodes.Form | nodes.ComponentTensor | nodes.IndexSum | nodes.DirectionalDerivative
+)
+_Opening: TypeAlias = (
+    types.OpenForm | types.OpenComponentTensor | types.OpenIndexSum | types.OpenDerivative
+)
 
 
 @overload
@@ -60,14 +65,24 @@ def open_scope(binder: nodes.Form) -> types.OpenForm: ...
 
 
 @overload
-def open_scope(binder: _Other) -> _Other: ...
+def open_scope(binder: nodes.IndexSum) -> types.OpenIndexSum: ...
 
 
-def open_scope(binder: nodes.Base) -> nodes.Base | types.OpenForm:
-    """Expose the outer variables as fresh names. Rebuild a form with form(body, arguments).
+@overload
+def open_scope(binder: nodes.ComponentTensor) -> types.OpenComponentTensor: ...
 
-    Only the body and declarations change. In particular the point and
-    direction of a derivative are outside the variable's scope.
+
+@overload
+def open_scope(binder: nodes.DirectionalDerivative) -> types.OpenDerivative: ...
+
+
+def open_scope(binder: _Binder) -> _Opening:
+    """Return a body and its declarations with fresh names for each call.
+
+    Use the node's cached ``opened`` view for inspection. Pass both fields
+    of a fresh view to ``form``, ``index_sum`` or ``component_tensor`` to close it.
+    For ``directional_derivative``, also pass the original point and direction.
+    Both lie outside the variable's scope.
 
     **Simple** — Inspect a form using the same name in the declaration and body.
 
@@ -91,12 +106,12 @@ def open_scope(binder: nodes.Base) -> nodes.Base | types.OpenForm:
     >>> partial(substitute_values(f, {y: v}), {0: x}) is x * v
     True
     """
-    view = open_node(binder)
-    return view.opened if isinstance(view, nodes.Form) else view
+    fields = open_fields(binder)
+    return type(template(binder).opened)._make(fields)
 
 
-def open_node(binder: _T) -> _T:
-    """Open one node for generic reconstruction, retaining its field layout."""
+def open_fields(binder: nodes.Base) -> tuple[Construction, ...]:
+    """Open the body and declarations together without rebuilding the binder."""
     from .substitution import fill_slots
 
     if binder.scope == ():
@@ -114,7 +129,10 @@ def open_node(binder: _T) -> _T:
             if isinstance(name, nodes.Index)
             else nodes.Function(name.space, label)
         )
-    return cast("_T", map_fields(closed, lambda n: fill_slots(n, names), closed.scope))
+    return tuple(
+        map_construction(construction_field(closed, field), lambda n: fill_slots(n, names))
+        for field in closed.scope
+    )
 
 
 def evaluate_metadata(node: _T, points: Mapping[nodes.Function, nodes.AbstractExpression]) -> _T:
@@ -127,7 +145,7 @@ def evaluate_metadata(node: _T, points: Mapping[nodes.Function, nodes.AbstractEx
 
 
 def instantiate(
-    binder: nodes.Form | nodes.DirectionalDerivative | nodes.ComponentTensor | nodes.IndexSum,
+    binder: _Binder,
     values: _Inputs,
 ) -> nodes.AbstractExpression:
     """Supply values simultaneously. None keeps a whole form argument open."""
@@ -145,7 +163,7 @@ def instantiate(
     if len(values) != len(names):
         raise ValueError("expected one value per bound slot")
     replacements: dict[nodes.Base, nodes.Base | int] = {}
-    extents = dict(scope.expression.free_indices)
+    extents = dict(scope.opened.body.free_indices)
     for name, value in zip(names, values, strict=True):
         if isinstance(name, nodes.Index):
             if not isinstance(value, (nodes.Index, int, nodes.AbstractExpression)):
@@ -157,7 +175,7 @@ def instantiate(
                 raise TypeError("expected a function value")
             admissible(name.space, value, pointwise_parameters=True)
             replacements[name] = promote(name, value)
-    body = fill_slots(scope.expression, replacements)
+    body = fill_slots(scope.opened.body, replacements)
     assert isinstance(body, nodes.AbstractExpression)
     return _finish(body, replacements.values())
 

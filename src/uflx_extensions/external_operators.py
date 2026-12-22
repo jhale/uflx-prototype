@@ -259,12 +259,11 @@ def _select_pullback(node: nodes.AbstractExpression) -> nodes.AbstractExpression
             pass
         case _:
             return node
-    match derivative.opened:
+    match derivative:
         case nodes.DirectionalDerivative(
-            nodes.Form() as residual,
-            nodes.Function() as wrt,
-            nodes.AbstractExpression() as point,
-            nodes.Function() as h,
+            opened=(nodes.Form() as residual, nodes.Function() as wrt),
+            point=nodes.AbstractExpression() as point,
+            direction=nodes.Function() as h,
         ) if h == slot:
             if any(occurs(h, value) for value in (seed, residual, point)):
                 return node
@@ -387,7 +386,6 @@ def _pullback(
                 cotangent,
                 apply_derivatives(directional_derivative(node, variable, point, direction)),
             )
-        node = node.inspection
         match node:
             case protocols.SupportsReverseDerivative():
                 operands = expression_operands(node)
@@ -405,7 +403,7 @@ def _pullback(
             case nodes.Product(left, right):
                 factors = (left, right)
             case nodes.IndexSum(
-                nodes.Product(nodes.Indexed(left, a), nodes.Indexed(right, b)), axes
+                opened=(nodes.Product(nodes.Indexed(left, a), nodes.Indexed(right, b)), axes)
             ) if a == b == axes and not any(i in axes for i, _ in free_indices(left, right)):
                 factors = (left, right)
             case _:
@@ -427,7 +425,7 @@ def _pullback(
     if seed.domain not in (None, derivative.domain):
         raise ValueError("expected a seed compatible with the derivative domain")
     # Reverse traversal uses the original expression and its free variable.
-    parameters = frozenset((variable,)) if derivative.field_arguments != () else frozenset()
+    parameters = frozenset(v for v, _ in derivative.field_arguments(variable))
     return reverse(prepare_derivative_body(expression, variable, field_parameters=parameters), seed)
 
 

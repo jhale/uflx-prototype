@@ -28,10 +28,10 @@ TERMINALS = {
 
 # SB02-SB04 give the declarations and the fields where each declaration is in scope.
 BINDERS = {
-    nodes.ComponentTensor: (("axes",), ("expression", "axes")),
-    nodes.IndexSum: (("indices",), ("expression", "indices")),
+    nodes.ComponentTensor: (("_axes",), ("_body", "_axes")),
+    nodes.IndexSum: (("_indices",), ("_body", "_indices")),
     nodes.Form: (("_arguments",), ("_body", "_arguments")),
-    nodes.DirectionalDerivative: (("variable",), ("expression", "variable")),
+    nodes.DirectionalDerivative: (("_variable",), ("_body", "_variable")),
 }
 CORE_EXPRESSIONS = {
     cls

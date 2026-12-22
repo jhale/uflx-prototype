@@ -16,7 +16,7 @@ from .arguments import argument_leaves, argument_pairs, map_argument
 from .base import Base, binding, value
 from .caching import cached
 from .domains import AbstractDomain, coordinate_dimension, replace_factor
-from .expressions import AbstractExpression, ExpressionBinder, Terminal
+from .expressions import AbstractExpression, BindingExpression, Terminal
 from .meshes import SideMap, TransformationLaw
 from .scalar_types import ScalarType, numerical_type
 from .structure import ArgumentBlock
@@ -33,51 +33,57 @@ _Metadata = TypeVar("_Metadata", bound=Base)
 
 
 @final
-class DirectionalDerivative(ExpressionBinder["Function"]):
+class DirectionalDerivative(BindingExpression["Function"]):
     identifier = "uflx.DirectionalDerivative"
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    expression: AbstractExpression = value()
-    variable: types.Argument[Function] = binding()
+    _body: AbstractExpression = value()
+    _variable: types.Argument[Function] = binding()
     point: types.Argument[AbstractExpression] = value()
     direction: types.Argument[AbstractExpression] = value()
+
+    @property
+    @override
+    @cached
+    def opened(self) -> types.OpenDerivative:
+        from .. import types
+
+        return types.OpenDerivative._make(self._scope_values())
 
     def _at_point(self, metadata: _Metadata) -> _Metadata:
         """Expose the mesh and spaces at the evaluation point of a shape derivative."""
         from ..binding.scope import evaluate_metadata
 
-        return evaluate_metadata(metadata, dict(argument_pairs(self.variable, self.point)))
+        return evaluate_metadata(metadata, dict(argument_pairs(self.opened.variable, self.point)))
 
     @override
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
-        spaces = self.opened.expression.argument_spaces
+        spaces = self.opened.body.argument_spaces
         if spaces == ():
             return ()
         return (
-            ArgumentBlock(
-                (self.scope[0],), tuple(map_argument(self.opened._at_point, s) for s in spaces)
-            ),
+            ArgumentBlock((self.scope[0],), tuple(map_argument(self._at_point, s) for s in spaces)),
         )
 
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return self.expression.value_shape
+        return self._body.value_shape
 
     @property
     @cached
     def scalar_type(self) -> scalar_types.NumericalScalarType:
-        return numerical_type(self.expression.scalar_type)
+        return numerical_type(self._body.scalar_type)
 
-    @property
-    @cached
-    def field_arguments(self) -> tuple[tuple[Function, AbstractExpression], ...]:
+    def field_arguments(
+        self, variables: types.Argument[Function]
+    ) -> tuple[tuple[Function, AbstractExpression], ...]:
         """Spatial points and directions supplied to domain-independent variables."""
         return tuple(
             (variable, value)
             for values in (self.point, self.direction)
-            for variable, value in argument_pairs(self.opened.variable, values)
+            for variable, value in argument_pairs(variables, values)
             if variable.domain is None and value.domain is not None
         )
 
@@ -86,10 +92,11 @@ class DirectionalDerivative(ExpressionBinder["Function"]):
     def domain(self) -> types.FieldDomain | None:
         from .structure import merge_domains
 
-        domain = self.expression.domain
+        domain = self._body.domain
         if domain is not None:
             domain = map_argument(self._at_point, domain)
-        return merge_domains(domain, *(value.domain for _, value in self.field_arguments))
+        fields = self.field_arguments(self._variable)
+        return merge_domains(domain, *(value.domain for _, value in fields))
 
     @override
     def _validate(self) -> None:
@@ -97,12 +104,12 @@ class DirectionalDerivative(ExpressionBinder["Function"]):
         from .validation import admissible
 
         _ = self.value_shape
-        xs = argument_leaves(self.variable)
+        xs = argument_leaves(self._variable)
         if len(set(xs)) != len(xs):
             raise ValueError("derivative variables must be distinct")
         if any(occurs(x, variable.space) for x in xs for variable in xs):
             raise ValueError("derivative variable spaces must be independent of the variables")
-        spaces = map_argument(lambda x: x.space, self.variable)
+        spaces = map_argument(lambda x: x.space, self._variable)
         admissible(spaces, self.point, pointwise_parameters=True)
         admissible(spaces, self.direction, pointwise_parameters=True)
         _ = self.domain

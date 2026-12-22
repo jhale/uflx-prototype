@@ -260,10 +260,9 @@ def evaluate_integrand(form: nodes.Form, points, q: nodes.Index):
     tabulations of the corresponding precision. Form arguments must be evaluated at the
     integration point. Coefficients and geometry retain their sampling expressions.
     """
-    view = form.opened
-    if not isinstance(view.body, nodes.Integral):
+    if not isinstance(form, nodes.Form) or not isinstance(form.opened.body, nodes.Integral):
         raise TypeError("expected a Form over a single reference-cell Integral")
-    integral = view.body
+    integral, arguments = form.opened
     if integral.argument_spaces:
         raise ValueError("declare the form arguments on the outer Form")
     cell = integral.integration_domain
@@ -272,7 +271,7 @@ def evaluate_integrand(form: nodes.Form, points, q: nodes.Index):
 
     points = as_real_array(points)
     mapping = _point_map(cell, points, q)
-    integrand, tables = _tabulate_arguments(integral, view.arguments, points, q)
+    integrand, tables = _tabulate_arguments(integral, arguments, points, q)
     return nodes.Integral(pull_back(integrand, mapping), mapping.source), tables
 
 

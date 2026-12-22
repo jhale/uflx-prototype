@@ -12,7 +12,7 @@ from contextvars import ContextVar
 from inspect import Parameter, signature
 from typing import TypeVar, final
 
-from . import nodes, tensors, types
+from . import nodes, types
 
 _depth = ContextVar("uflx.scoped.depth", default=0)
 _T = TypeVar("_T")
@@ -63,21 +63,19 @@ def stage_form(
 
 def _indexed(
     builder: Callable[..., nodes.AbstractExpression],
-    bind: Callable[[nodes.AbstractExpression, tuple[nodes.Index, ...]], nodes.AbstractExpression],
-) -> nodes.AbstractExpression:
+) -> tuple[nodes.AbstractExpression, tuple[nodes.Index, ...]]:
     axes = tuple(nodes.Index((BuilderParameter(_depth.get(), i),)) for i in range(_arity(builder)))
-    body = _call(builder, axes)
-    return bind(body, axes)
+    return _call(builder, axes), axes
 
 
-def index_sum(builder: Callable[..., nodes.AbstractExpression]) -> nodes.AbstractExpression:
+def index_sum(builder: Callable[..., nodes.AbstractExpression]) -> nodes.IndexSum:
     """Sum over one index per positional parameter."""
-    return _indexed(builder, tensors.index_sum)
+    return nodes.IndexSum(*_indexed(builder)).canonical
 
 
-def component_tensor(builder: Callable[..., nodes.AbstractExpression]) -> nodes.AbstractExpression:
+def component_tensor(builder: Callable[..., nodes.AbstractExpression]) -> nodes.ComponentTensor:
     """Construct one tensor axis per positional parameter."""
-    return _indexed(builder, tensors.component_tensor)
+    return nodes.ComponentTensor(*_indexed(builder)).canonical
 
 
 def directional_derivative(

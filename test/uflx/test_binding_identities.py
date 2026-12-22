@@ -206,7 +206,7 @@ def test_rebuilt_component_indices_keep_distinct_axes():
     p, q = out.opened.indices
     assert p is not q
     assert out.value_shape == (2, 3)
-    assert out.opened.expression is a[p] * b[q]
+    assert out.opened.body is a[p] * b[q]
 
 
 def test_rebuilt_sum_index_is_fresh_for_inserted_values():
@@ -218,7 +218,7 @@ def test_rebuilt_sum_index_is_fresh_for_inserted_values():
 
     (p,) = out.opened.indices
     assert out.free_indices == ((j, 3),)
-    assert out.opened.expression is a[p] * b[j]
+    assert out.opened.body is a[p] * b[j]
 
 
 def test_rebuilt_sum_index_can_reuse_a_name_removed_by_a_whole_node_match():

@@ -14,7 +14,7 @@ from typing_extensions import override
 from . import scalar_types
 from .base import binding, operand, value
 from .caching import cached
-from .expressions import AbstractExpression, ExpressionBinder, Pointwise
+from .expressions import AbstractExpression, BindingExpression, Pointwise
 from .indices import Index
 from .scalar_types import common_scalar_type, numerical_type
 
@@ -84,80 +84,91 @@ class Indexed(Pointwise):
 
 
 @final
-class ComponentTensor(ExpressionBinder[Index], Pointwise):
+class ComponentTensor(BindingExpression[Index], Pointwise):
     """Build value axes from free indices or repeat a scalar along explicit extents."""
 
     identifier = "uflx.ComponentTensor"
-    expression: AbstractExpression = value()
-    axes: tuple[Index | int | AbstractExtent, ...] = binding()
-    linear_in = ((expression,),)
+    _body: AbstractExpression = value()
+    _axes: tuple[Index | int | AbstractExtent, ...] = binding()
+    linear_in = ((_body,),)
 
     @property
+    @override
     @cached
-    def indices(self) -> tuple[Index, ...]:
-        return tuple(i for i in self.opened.axes if isinstance(i, Index))
+    def opened(self) -> types.OpenComponentTensor:
+        from .. import types
+
+        return types.OpenComponentTensor._make(self._scope_values())
 
     @override
     def binding_entries(self) -> tuple[Index, ...]:
-        return self.indices
+        return self.opened.indices
 
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        free = dict(self.expression.free_indices)
-        return tuple(free[i] if isinstance(i, Index) else i for i in self.axes)
+        free = dict(self._body.free_indices)
+        return tuple(free[i] if isinstance(i, Index) else i for i in self._axes)
 
     @property
     @override
     @cached
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return tuple((i, n) for i, n in self.expression.free_indices if i not in self.indices)
+        return tuple((i, n) for i, n in self._body.free_indices if i not in self.opened.indices)
 
     @property
     @cached
     def scalar_type(self) -> scalar_types.ExpressionScalarType:
-        return self.expression.scalar_type
+        return self._body.scalar_type
 
     @override
     def _validate(self) -> None:
-        if self.expression.value_shape != ():
+        if self._body.value_shape != ():
             raise ValueError("component tensor requires a scalar")
         from .validation import extent
 
-        for axis in self.axes:
+        for axis in self._axes:
             if not isinstance(axis, Index):
                 extent(axis)
-        if self.indices != () or self.axes == ():
-            _validate_index_binding(self)
+        if self.opened.indices != () or self._axes == ():
+            _validate_index_binding(self._body, self.opened.indices)
         _ = self.free_indices, self.value_shape
 
 
 @final
-class IndexSum(ExpressionBinder[Index], Pointwise):
+class IndexSum(BindingExpression[Index], Pointwise):
     identifier = "uflx.IndexSum"
-    expression: AbstractExpression = value()
-    indices: tuple[Index, ...] = binding()
-    linear_in = ((expression,),)
+    _body: AbstractExpression = value()
+    _indices: tuple[Index, ...] = binding()
+    linear_in = ((_body,),)
+
+    @property
+    @override
+    @cached
+    def opened(self) -> types.OpenIndexSum:
+        from .. import types
+
+        return types.OpenIndexSum._make(self._scope_values())
 
     @property
     @override
     @cached
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return tuple((i, n) for i, n in self.expression.free_indices if i not in self.indices)
+        return tuple((i, n) for i, n in self._body.free_indices if i not in self._indices)
 
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return self.expression.value_shape
+        return self._body.value_shape
 
     @property
     @cached
     def scalar_type(self) -> scalar_types.NumericalScalarType:
-        return numerical_type(self.expression.scalar_type)
+        return numerical_type(self._body.scalar_type)
 
     @override
     def _validate(self) -> None:
-        _validate_index_binding(self)
+        _validate_index_binding(self._body, self._indices)
         _ = self.free_indices, self.value_shape
 
 
@@ -242,10 +253,10 @@ class Determinant(Pointwise):
         _matrix_operand(self.matrix)
 
 
-def _validate_index_binding(e: ComponentTensor | IndexSum) -> None:
-    if e.indices == () or len(set(e.indices)) != len(e.indices):
+def _validate_index_binding(body: AbstractExpression, indices: tuple[Index, ...]) -> None:
+    if indices == () or len(set(indices)) != len(indices):
         raise ValueError("bound indices must be nonempty and distinct")
-    if any(i not in dict(e.expression.free_indices) for i in e.indices):
+    if any(i not in dict(body.free_indices) for i in indices):
         raise ValueError("bound index is not free")
 
 

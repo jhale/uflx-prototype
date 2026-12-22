@@ -116,7 +116,7 @@ def test_lower_derivative_of_deep_sum_preserves_grouping(spatial):
         result = lower(gradient(expression, domain))
         (axis,) = result.opened.indices
         term = gradient(w, domain)[axis]
-        result = result.opened.expression
+        result = result.opened.body
     else:
         result = lower(directional_derivative(expression, w, h))
         term = h

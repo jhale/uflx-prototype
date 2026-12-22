@@ -11,12 +11,13 @@ import weakref
 
 import pytest
 
+from uflx import types
 from uflx._src.binding import locally_nameless
 from uflx._src.binding.locally_nameless import Bound, abstract
-from uflx._src.binding.scope import instantiate, open_scope
+from uflx._src.binding.scope import instantiate
 from uflx.algorithms import bottom_up, walk
 from uflx.arithmetic import conjugate, num
-from uflx.binding import alpha_equivalent, occurs, replace, substitute_values
+from uflx.binding import alpha_equivalent, occurs, open_scope, replace, substitute_values
 from uflx.calculus import directional_derivative
 from uflx.forms import apply, form, function, partial
 from uflx.geometry import euclidean_space
@@ -85,7 +86,7 @@ def test_index_capture_with_different_extents():
     s = abstract(summed)
     assert s is abstract(index_sum(a[j] * w, (j,)))
     result = substitute_values(s, {w: b[i]})
-    assert result.opened.expression.first is a[result.opened.indices[0]]
+    assert result.opened.body.first is a[result.opened.indices[0]]
     assert result.free_indices == ((i, 3),)
     assert result is index_sum(a[j] * b[i], (j,))
     assert instantiate(result, (j,)) is a[j] * b[i]
@@ -197,8 +198,8 @@ def test_a_shared_product_can_be_bound_in_one_operand_and_free_in_another():
     shared = x * w
     derivative = abstract(directional_derivative(shared, x, shared, z))
     assert derivative.point is shared
-    assert derivative.opened.expression is derivative.opened.variable * w
-    assert derivative.opened.expression is not shared
+    assert derivative.opened.body is derivative.opened.variable * w
+    assert derivative.opened.body is not shared
     assert instantiate(derivative, (y,)) is y * w
 
 
@@ -206,9 +207,9 @@ def test_same_slot_number_in_nested_index_sums_keeps_both_extents():
     nested = index_sum(index_sum(a[i] * b[j], (j,)), (i,))
     closed = abstract(nested)
     (outer,) = closed.opened.indices
-    (inner,) = closed.opened.expression.opened.indices
+    (inner,) = closed.opened.body.opened.indices
     assert outer is not inner
-    assert closed.opened.expression.opened.expression.free_indices == ((outer, 2), (inner, 3))
+    assert closed.opened.body.opened.body.free_indices == ((outer, 2), (inner, 3))
     assert closed.free_indices == ()
     assert alpha_equivalent(nested, closed)
 
@@ -324,7 +325,7 @@ def test_derived_axes_cannot_merge_or_capture_an_inserted_index():
     components = staged.opened.body.opened
     p, q = components.indices
     assert p is not q
-    assert components.expression is a[p] * b[q] * y
+    assert components.body is a[p] * b[q] * y
     inserted = partial(f, {0: a[e]})
     assert inserted.free_indices == ((e, 2),)
     assert e not in inserted.opened.body.opened.indices
@@ -413,7 +414,7 @@ def test_derivative_and_index_factories_intern_alpha_equivalent_binders():
     d = directional_derivative(x * w, x, x, y)
     assert d is directional_derivative(z * w, z, x, y)
     assert (d.point, d.direction) == (x, y)
-    assert d.opened.expression is d.opened.variable * w
+    assert d.opened.body is d.opened.variable * w
     for bind in (index_sum, component_tensor):
         assert bind(a[i], (i,)) is bind(a[j], (j,))
 
@@ -436,37 +437,53 @@ def test_a_detached_key_only_matches_outside_its_binder():
 
 
 @pytest.mark.parametrize(
-    "binder",
+    "binder, record, close",
     [
-        form(form(x * y, (y,)), (x,)),
-        directional_derivative(x * w, x, x, y),
-        component_tensor(a[i], (i,)),
-        index_sum(a[i], (i,)),
+        (form(form(x * y, (y,)), (x,)), types.OpenForm, form),
+        (index_sum(a[i], (i,)), types.OpenIndexSum, index_sum),
+        (component_tensor(a[i], (i, 3)), types.OpenComponentTensor, component_tensor),
+        (
+            directional_derivative(x * w, x, x, y),
+            types.OpenDerivative,
+            lambda body, variable: directional_derivative(body, variable, x, y),
+        ),
     ],
 )
-def test_openings_are_independent_and_reclosing_restores_identity(binder):
-    first, second = open_scope(binder), open_scope(binder)
-    from uflx.nodes import Form
+def test_openings_are_independent_and_reclosing_restores_identity(binder, record, close):
+    from uflx._src.algorithms.traversal import walk_graph
+    from uflx._src.nodes.structure import dependencies
 
-    if isinstance(binder, Form):
-        assert first.arguments != second.arguments
-        assert occurs(first.arguments[0], first.body)
-        assert not occurs(first.arguments[0], second.body)
-        assert form(*first) is form(*second) is binder
-        return
-    assert binder.argument_blocks() == first.argument_blocks()
-    assert first.bound() != second.bound()
-    assert occurs(first.bound()[0], first.expression)
-    assert not occurs(first.bound()[0], second.expression)
-    assert first.canonical is second.canonical is binder
+    stable = binder.opened
+    first, second = open_scope(binder), open_scope(binder)
+    assert binder.opened is stable
+    assert len({stable.body, first.body, second.body}) == 3
+    assert len({stable[1], first[1], second[1]}) == 3
+    for view in (stable, first, second):
+        assert isinstance(view, record)
+        assert close(*view) is binder
+    assert binder.construction_arguments[:2] == stable
+    assert stable.body in set(walk(binder))
+    assert not any(isinstance(n, Bound) for n in walk_graph((binder,), dependencies))
+    assert pickle.loads(pickle.dumps(binder)) is binder
+
+
+def test_open_component_tensor_keeps_repetition_axes_in_place():
+    repeated = component_tensor(a[i], (3, i, 4))
+    view = open_scope(repeated)
+    (k,) = view.indices
+    assert view.body is a[k]
+    assert view.axes == (3, k, 4)
+    assert component_tensor(*view) is repeated
+    assert repeated.value_shape == (3, 2, 4)
 
 
 def test_open_derivative_leaves_external_arguments_alone():
     variation = directional_derivative(x * y, (x, y), (x, y), (y, x))
     opened = open_scope(variation)
-    assert opened.expression is opened.variable[0] * opened.variable[1]
-    assert opened.point == (x, y)
-    assert opened.direction == (y, x)
+    assert opened.body is opened.variable[0] * opened.variable[1]
+    assert variation.point == (x, y)
+    assert variation.direction == (y, x)
+    assert directional_derivative(*opened, variation.point, variation.direction) is variation
 
 
 def test_partial_does_not_capture_a_detached_remaining_slot():
@@ -494,7 +511,7 @@ def test_full_application_and_tensor_selection_do_not_open_unrelated_scopes(monk
     def unexpected(*args):
         pytest.fail("supplying closed values should fill the stored body directly")
 
-    monkeypatch.setattr(scope, "open_node", unexpected)
+    monkeypatch.setattr(scope, "open_fields", unexpected)
     assert partial(form(x * w, (x,)), {0: y}) is y * w
     assert instantiate(component_tensor(a[i] * w, (i,)), (0,)) is a[0] * w
 
@@ -508,7 +525,7 @@ def test_derivative_replay_reuses_a_fresh_inner_binder(monkeypatch):
     variation = directional_derivative(index_sum(a[i] * x, (i,)), x, z, b[loose])
     openings = []
 
-    original = scope.open_node
+    original = scope.open_fields
 
     def counted(node):
         if node is not variation:
@@ -516,27 +533,25 @@ def test_derivative_replay_reuses_a_fresh_inner_binder(monkeypatch):
         return original(node)
 
     with monkeypatch.context() as patch:
-        patch.setattr(scope, "open_node", counted)
+        patch.setattr(scope, "open_fields", counted)
         result = apply_derivatives(variation)
     assert openings and len(openings) == len(set(openings))
     assert result.free_indices == ((loose, 3),)
     assert apply_derivatives(variation) is result
 
 
-def test_traversal_and_patterns_cannot_expose_slots():
-    from uflx._src.algorithms.traversal import walk_graph
-    from uflx._src.nodes.structure import dependencies
-    from uflx.nodes import Form
+def test_positional_patterns_cannot_expose_slots():
+    from uflx.nodes import ComponentTensor, DirectionalDerivative, Form, IndexSum
 
-    f = form(index_sum(x * a[i], (i,)), (x,))
-    match f:
-        case Form(_, _):
-            pytest.fail("the closed form exposed a body through a positional pattern")
-    assert f.construction_arguments == (f.opened.body, f.opened.arguments)
-    assert f.opened.body in set(walk(f))
-    assert not any(isinstance(n, Bound) for n in walk_graph((f,), dependencies))
-    assert form(*f.opened) is f
-    assert pickle.loads(pickle.dumps(f)) is f
+    for binder in (
+        form(x * y, (x,)),
+        index_sum(a[i], (i,)),
+        component_tensor(a[i], (i,)),
+        directional_derivative(x * w, x, x, y),
+    ):
+        match binder:
+            case Form(_, _) | IndexSum(_, _) | ComponentTensor(_, _) | DirectionalDerivative(_, _):
+                pytest.fail("the closed binder exposed a body through a positional pattern")
 
 
 def test_rewrites_do_not_capture_a_name_saved_during_inspection():

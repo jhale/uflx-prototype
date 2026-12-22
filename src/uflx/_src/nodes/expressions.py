@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import Field
-from typing import TYPE_CHECKING, ClassVar, Generic, Never, Self, cast
+from typing import TYPE_CHECKING, ClassVar, Generic, Never, cast
 
 import numpy as np
 from ml_dtypes import finfo
@@ -275,6 +275,12 @@ class BindingExpression(AbstractExpression, Generic[_Name], ABC):
             raise ValueError(f"{cls.__name__} requires declarations and an expression operand")
         return (body, *cls.binding_fields)
 
+    @property
+    @cached
+    def opened(self) -> tuple[types.Construction, ...]:
+        """The body and declarations shared by all reads during traversal."""
+        return self._scope_values()
+
     def binding_entries(self) -> tuple[BindingEntry, ...]:
         """Outer declarations in order, preserving grouped form entries."""
         entries: list[BindingEntry] = []
@@ -294,11 +300,3 @@ class BindingExpression(AbstractExpression, Generic[_Name], ABC):
             for member in argument_leaves(entry)
         )
         return cast("tuple[_Name, ...]", tuple(names))
-
-
-class ExpressionBinder(BindingExpression[_Name], ABC):
-    """An index or derivative binder whose opening has the same node type."""
-
-    @property
-    def opened(self) -> Self:
-        return self.inspection

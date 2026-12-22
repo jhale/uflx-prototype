@@ -174,10 +174,10 @@ def test_explicit_point_measure_in_a_sampled_form():
     rule = basix.make_quadrature(K.cell_type, 2)
     sampled = apply_quadrature(integral(v, K), *rule)
     L = form(sampled, (v,))
-    original = sampled.opened.expression.second
+    original = sampled.opened.body.second
     with pytest.raises(ValueError, match="bound expression"):
         trace(L, (original, original.integration_domain))
-    point_integral = L.opened.body.opened.expression.second
+    point_integral = L.opened.body.opened.body.second
     reweighted = trace(L, (point_integral, point_integral.integration_domain))
     actual = reweighted((np.empty((2, 0)), [0.2, 0.3]))
     np.testing.assert_allclose(actual, 0.5 * trace(L)(), atol=1e-14)

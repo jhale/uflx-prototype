@@ -19,6 +19,7 @@ from .caching import cached
 
 if TYPE_CHECKING:
     from .. import types
+    from .expressions import BindingExpression
     from .forms import Function
     from .indices import Index
 
@@ -170,23 +171,27 @@ class Base(metaclass=_Interned):
     def __post_init__(self) -> None:
         self._validate()
 
+    def _scope_values(self) -> tuple[types.Construction, ...]:
+        """Keep validation on the raw fields and open sealed scopes for inspection."""
+        if "_template" not in vars(self):
+            return tuple(cast("types.Construction", getattr(self, f.name)) for f in self.scope)
+        from ..binding.scope import open_fields
+
+        return open_fields(self)
+
     def fresh_view(self) -> Self:
-        """Open declarations for one transformation. Other nodes pass through unchanged."""
+        """Supply a named binder to transformations that rebuild by field."""
         if self.scope == ():
             return self
-        from ..binding.scope import open_node
+        from ..binding.scope import open_fields
 
-        return open_node(self)
-
-    @property
-    def inspection(self) -> Self:
-        """One consistent opening for inspecting or rebuilding a graph."""
-        data = vars(self)
-        if "_template" not in data:
-            return self
-        if "opened" not in data:
-            data["opened"] = self.fresh_view()
-        return cast("Self", data["opened"])
+        args = dict(zip(self.scope, open_fields(self), strict=True))
+        return type(self)(
+            *(
+                args[f] if f in args else construction_field(self, f)
+                for f in self.construction_fields
+            )
+        )
 
     def __hash__(self) -> int:
         return self.digest
@@ -252,7 +257,8 @@ def _restore(cls: type[Base], args: tuple[types.Construction, ...]) -> Base:
 def construction_field(node: Base, field: Field[types.Construction]) -> types.Construction:
     """Read an argument, opening scoped fields together."""
     if field in node.scope:
-        node = node.inspection
+        binder = cast("BindingExpression", node)
+        return binder.opened[node.scope.index(field)]
     return cast("types.Construction", getattr(node, field.name))
 
 

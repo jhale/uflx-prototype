@@ -59,7 +59,7 @@ def test_slot_substitution_preserves_runtime_array_identity():
     two, three = num(2), num(3)
     staged = partial(f, {0: two})
     assert staged.opened.body.second is f.canonical.opened.body.second
-    assert staged.opened.body.second.opened.expression.expression is a
+    assert staged.opened.body.second.opened.body.expression is a
     direct = lower(apply(f, (two, three)))
     assert lower(apply(staged, (three,))) is direct
     assert trace(direct, a)(np.array([4, 5], dtype=np.float32)) == 54

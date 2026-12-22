@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from itertools import combinations
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeAlias, overload
 
 from . import nodes, types
 from .arithmetic import multiply
@@ -16,6 +16,8 @@ from .nodes.scalar_types import numerical_type
 
 if TYPE_CHECKING:
     from types import EllipsisType
+
+_Axis: TypeAlias = nodes.Index | types.Extent
 
 
 def broadcast_to(
@@ -66,14 +68,39 @@ def indexed(
     return nodes.Indexed(expression, indices)
 
 
+@overload
 def component_tensor(
-    expression: nodes.AbstractExpression, indices: tuple[nodes.Index, ...]
+    expression: nodes.AbstractExpression, indices: tuple[_Axis, *tuple[_Axis, ...]]
+) -> nodes.ComponentTensor: ...
+
+
+@overload
+def component_tensor(
+    expression: nodes.AbstractExpression, indices: tuple[_Axis, ...]
+) -> nodes.AbstractExpression: ...
+
+
+def component_tensor(
+    expression: nodes.AbstractExpression, indices: tuple[_Axis, ...]
 ) -> nodes.AbstractExpression:
+    """Build axes from free indices or repeat the component along explicit extents."""
     if indices == ():
         if expression.value_shape != ():
             raise ValueError("empty indices require a scalar")
         return expression
     return nodes.ComponentTensor(expression, indices).canonical
+
+
+@overload
+def index_sum(
+    expression: nodes.AbstractExpression, indices: tuple[nodes.Index, *tuple[nodes.Index, ...]]
+) -> nodes.IndexSum: ...
+
+
+@overload
+def index_sum(
+    expression: nodes.AbstractExpression, indices: tuple[nodes.Index, ...]
+) -> nodes.AbstractExpression: ...
 
 
 def index_sum(

@@ -76,7 +76,7 @@ def test_pair_interaction():
     _, x, h = surface()
     derivative = pair_interaction()()
     view = derivative.opened
-    original = lower(view.expression)
+    original = lower(view.body)
     X = curved_patch()
     H = np.random.default_rng(42).normal(size=X.shape) * 0.2
     # Deliberately asymmetric samples distinguish the two copies of one cell.
@@ -126,7 +126,7 @@ def test_sensor_variations():
 
     # Move the observation and vary the field simultaneously at an explicit point.
     view = d.opened
-    joint = directional_derivative(view.expression, (view.variable, u), (b, u), (h, q))
+    joint = directional_derivative(view.body, (view.variable, u), (b, u), (h, q))
     data[b] = data.pop(a)
     data[q] = np.ones(6)
     assert evaluate(lower(joint), data) == pytest.approx(0.21 * (1 + 0.17))

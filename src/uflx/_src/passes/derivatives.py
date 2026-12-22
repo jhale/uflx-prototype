@@ -47,10 +47,9 @@ def expand_directional_derivative(
     derivative: nodes.DirectionalDerivative,
 ) -> nodes.AbstractExpression:
     """Evaluate undifferentiated operands at the point and insert directions unchanged."""
-    derivative = open_scope(derivative)
-    x = derivative.variable
-    field_parameters = frozenset(v for v, _ in derivative.field_arguments)
-    f = prepare_derivative_body(derivative.expression, x, field_parameters=field_parameters)
+    body, x = open_scope(derivative)
+    field_parameters = frozenset(v for v, _ in derivative.field_arguments(x))
+    f = prepare_derivative_body(body, x, field_parameters=field_parameters)
     points = {v: promote(v, p) for v, p in argument_pairs(x, derivative.point)}
     directions = {v: promote(v, h) for v, h in argument_pairs(x, derivative.direction)}
     supplied = (*points.values(), *directions.values())

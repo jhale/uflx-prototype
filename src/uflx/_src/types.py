@@ -33,3 +33,29 @@ class OpenForm(NamedTuple):
 
     body: nodes.AbstractExpression
     arguments: tuple[Argument[nodes.Function | nodes.Conjugate], ...]
+
+
+class OpenIndexSum(NamedTuple):
+    """The summand and its ordered summation indices."""
+
+    body: nodes.AbstractExpression
+    indices: tuple[nodes.Index, ...]
+
+
+class OpenComponentTensor(NamedTuple):
+    """A scalar component and its axes, including explicit repetition extents."""
+
+    body: nodes.AbstractExpression
+    axes: tuple[nodes.Index | Extent, ...]
+
+    @property
+    def indices(self) -> tuple[nodes.Index, ...]:
+        """Only axes that bind indices."""
+        return tuple(i for i in self.axes if isinstance(i, nodes.Index))
+
+
+class OpenDerivative(NamedTuple):
+    """The differentiated body and its variable. The point and direction stay outside."""
+
+    body: nodes.AbstractExpression
+    variable: Argument[nodes.Function]

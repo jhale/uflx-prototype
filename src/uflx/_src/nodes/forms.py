@@ -107,12 +107,13 @@ class Form(BindingExpression[Function]):
     linear_in = ((_body,),)
 
     @property
+    @override
+    @cached
     def opened(self) -> types.OpenForm:
         """The body and declarations used by read-only traversal of this form."""
         from .. import types
 
-        view = self.inspection
-        return types.OpenForm(view._body, view._arguments)
+        return types.OpenForm._make(self._scope_values())
 
     @property
     @cached

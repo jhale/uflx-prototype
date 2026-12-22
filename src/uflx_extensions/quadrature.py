@@ -195,8 +195,8 @@ def sampled_points(
     ):
         return None
     cell = mapping.target
-    match mapping.parameterisation.inspection:
-        case nodes.ComponentTensor(nodes.Indexed(points, (q, j)), (k,)) if (
+    match mapping.parameterisation:
+        case nodes.ComponentTensor(opened=(nodes.Indexed(points, (q, j)), (k,))) if (
             j == k
             and q != j
             and isinstance(q, nodes.Index)
@@ -223,9 +223,9 @@ class _QuadratureOperands(NamedTuple):
 def _quadrature_operands(
     node: nodes.AbstractExpression, bindings: Container[object]
 ) -> _QuadratureOperands | None:
-    match node.inspection:
+    match node:
         case nodes.IndexSum(
-            nodes.Product(nodes.Indexed(weights, (w,)), sample) as product, (q,)
+            opened=(nodes.Product(nodes.Indexed(weights, (w,)), sample) as product, (q,))
         ) if w == q:
             if is_statically_empty_sum(node):
                 return None

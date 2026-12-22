@@ -39,5 +39,5 @@ def is_statically_zero(node: AbstractExpression) -> TypeGuard[Zero | Gradient]:
 def is_statically_empty_sum(node: AbstractExpression) -> bool:
     """Return whether an index sum binds an index of known extent zero."""
     return isinstance(node, IndexSum) and any(
-        extent == 0 for i, extent in node.opened.expression.free_indices if i in node.opened.indices
+        extent == 0 for i, extent in node.opened.body.free_indices if i in node.opened.indices
     )

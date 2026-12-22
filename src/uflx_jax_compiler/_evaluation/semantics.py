@@ -278,10 +278,10 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
         case nodes.IndexSum() if is_statically_empty_sum(node):
             return jnp.zeros(tensors.shape(node, bindings), dtype=tensors.dtype(node))
         case nodes.ComponentTensor() | nodes.IndexSum():
-            node = node.opened
-            if any(i in bindings for i in node.indices):
+            indices = node.opened.indices
+            if any(i in bindings for i in indices):
                 # Cached values may depend on the caller's selection of a bound index.
-                bindings = {k: v for k, v in bindings.items() if k not in node.indices}
+                bindings = {k: v for k, v in bindings.items() if k not in indices}
                 memo = {}
 
             return (yield from tensors.bind_indices(node, bindings, read))
