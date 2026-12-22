@@ -15,9 +15,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from uflx import nodes, types
-from uflx.arithmetic import num, real_part
-from uflx.binding import occurs, substitute_values
-from uflx.extension import (
+from uflx._src.extension import (
     argument_leaves,
     complete_family,
     derived_index,
@@ -26,6 +24,8 @@ from uflx.extension import (
     expression_operands,
     promote,
 )
+from uflx.arithmetic import num, real_part
+from uflx.binding import occurs, substitute_values
 from uflx.geometry import pull_back
 from uflx.tensors import component_tensor, indexed, tensor
 from uflx_extensions.literals import as_real_array

@@ -20,7 +20,6 @@ from uflx import (
     arithmetic,
     binding,
     calculus,
-    extension,
     forms,
     geometry,
     nodes,
@@ -30,6 +29,7 @@ from uflx import (
     tensors,
     types,
 )
+from uflx._src import extension as internal_extension
 
 LANGUAGE_MODULES = (arithmetic, calculus, forms, geometry, passes, tensors)
 
@@ -140,16 +140,38 @@ def facade_declarations(source):
 
 @pytest.mark.parametrize(
     "module",
-    [*LANGUAGE_MODULES, algorithms, binding, extension, optimisation, nodes, types, protocols],
+    [
+        *LANGUAGE_MODULES,
+        algorithms,
+        binding,
+        optimisation,
+        nodes,
+        types,
+        protocols,
+        internal_extension,
+    ],
 )
 def test_facade_imports_match_its_declared_exports(module):
     path = Path(module.__file__)
     assert facade_declarations(path.read_text()) == set(module.__all__)
 
 
-def test_graph_algorithms_have_a_single_public_home():
+def test_graph_operations_have_distinct_public_and_internal_interfaces():
     assert set(algorithms.__all__) == {"walk", "analyse", "bottom_up", "rewrite"}
-    modules = (algorithms, binding, extension, optimisation)
+    assert set(binding.__all__) == {
+        "alpha_equivalent",
+        "occurs",
+        "occurs_in_values",
+        "replace",
+        "substitute_values",
+    }
+    assert set(optimisation.__all__) == {
+        "lower_optimised",
+        "optimise",
+        "reduce_tensors",
+        "simplify",
+    }
+    modules = (algorithms, binding, optimisation, internal_extension)
     functions = [getattr(module, name) for module in modules for name in module.__all__]
     assert len(functions) == len(set(functions))
 

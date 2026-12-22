@@ -16,16 +16,17 @@ from typing import NamedTuple, TypeAlias, cast, final, overload
 from typing_extensions import override
 
 from uflx import nodes, protocols, types
-from uflx.algorithms import bottom_up
-from uflx.arithmetic import num
-from uflx.binding import freshen, occurs, occurs_in_values, substitute_values
-from uflx.calculus import directional_derivative
-from uflx.extension import (
+from uflx._src.extension import (
     derived_indices,
     expression_operands,
     free_indices,
+    freshen,
     prepare_derivative_body,
 )
+from uflx.algorithms import bottom_up
+from uflx.arithmetic import num
+from uflx.binding import occurs, occurs_in_values, substitute_values
+from uflx.calculus import directional_derivative
 from uflx.forms import form, function, partial
 from uflx.nodes import (
     value as value_field,

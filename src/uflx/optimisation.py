@@ -10,7 +10,6 @@ Use uflx.passes.lower to preserve the explicit arithmetic.
 """
 
 from ._src.algorithms.simplification import (
-    expand_pseudoinverses,
     lower_optimised,
     optimise,
     reduce_tensors,
@@ -18,7 +17,6 @@ from ._src.algorithms.simplification import (
 )
 
 __all__ = [
-    "expand_pseudoinverses",
     "lower_optimised",
     "optimise",
     "reduce_tensors",

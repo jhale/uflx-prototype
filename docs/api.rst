@@ -123,17 +123,6 @@ form's body is visited and its argument declarations are skipped. Use
    :members:
    :undoc-members:
 
-``uflx.extension``
-~~~~~~~~~~~~~~~~~~
-
-Use this module to implement new operations. The separate
-``uflx_extensions`` package contains implementations such as quadrature
-and external operators.
-
-.. automodule:: uflx.extension
-   :members:
-   :undoc-members:
-
 Basix integration
 -----------------
 

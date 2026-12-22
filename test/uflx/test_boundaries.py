@@ -86,16 +86,13 @@ def test_package_dependencies(package):
 
 
 @pytest.mark.parametrize("package", ["uflx_basix", "uflx_extensions"])
-def test_extension_uses_public_core_modules(package):
+def test_bundled_extensions_use_only_public_modules_and_the_shared_interface(package):
     for path in files(package):
         modules = PUBLIC_MODULES
-        if package == "uflx_basix" and path.name not in {"evaluation.py", "tabulation.py"}:
-            modules = modules - {
-                "uflx.algorithms",
-                "uflx.binding",
-                "uflx.extension",
-                "uflx.optimisation",
-            }
+        if package == "uflx_extensions" or path.name in {"evaluation.py", "tabulation.py"}:
+            modules = modules | {"uflx._src.extension"}
+        else:
+            modules = modules - {"uflx.algorithms", "uflx.binding", "uflx.optimisation"}
         for m in imported(path):
             if m.partition(".")[0] == "uflx":
                 assert m in modules, (path, m)

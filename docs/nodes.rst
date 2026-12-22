@@ -36,10 +36,10 @@ identify the node.
 Operands are the mathematical inputs shared by value occurrence, substitution
 and differentiation (SB22). They exclude labels and binding declarations.
 
-For the immediate expression operands in declaration order, use
-:func:`uflx.extension.expression_operands`. It follows ``value_fields`` and
-preserves repeated entries. To visit each distinct expression in the graph,
-use :func:`uflx.algorithms.walk`.
+Use :func:`uflx.algorithms.walk` to visit each distinct expression in
+the graph. Use :func:`uflx.algorithms.analyse` when you need the results
+of the immediate value operands in declaration order. Repeated operands
+contribute a result at each position.
 
 The field helpers in ``uflx.nodes`` mark required constructor arguments.
 For example, ``Form`` declares its body and its bound names together.
