@@ -9,13 +9,10 @@ from unittest.mock import patch
 
 import pytest
 
+from uflx._src.algorithms.reconstruction import map_construction, rebuild
+from uflx._src.algorithms.rewriting import value_rewriter
 from uflx._src.algorithms.scheduler import resolve_requests
-from uflx._src.algorithms.traversal import (
-    map_construction,
-    rebuild,
-    tensor_requests,
-    value_rewriter,
-)
+from uflx._src.algorithms.traversal import tensor_requests
 from uflx._src.binding import substitution
 from uflx._src.passes import derivatives, lowering, spatial
 from uflx.algorithms import analyse, bottom_up, rewrite, walk
@@ -320,6 +317,24 @@ def test_walk_and_analyse_are_stack_safe():
     assert sum(1 for _ in walk(root)) == 1501
     depths = analyse(root, lambda _, children: 1 + max(children, default=0))
     assert depths[root] == 1501
+
+
+def test_fixed_passes_finish_shared_operands_before_either_parent():
+    a, b, c = map(num, (1, 2, 3))
+    shared = a + b
+    left, right = shared * c, c + shared
+    root = tensor((left, right, shared))
+    expected = [a, b, shared, c, left, right, root]
+    assert list(analyse(root, lambda node, children: None)) == expected
+
+    visits = []
+
+    def identity(node):
+        visits.append(node)
+        return node
+
+    assert bottom_up(root, identity) is root
+    assert visits == expected
 
 
 def test_rewrite_checks_replacement_shape_while_bottom_up_accepts_it():

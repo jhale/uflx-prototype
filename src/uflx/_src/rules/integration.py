@@ -12,8 +12,9 @@ from functools import reduce
 from itertools import product
 
 from .. import nodes, types
+from ..algorithms.reconstruction import map_values
 from ..algorithms.scheduler import resolve_requests
-from ..algorithms.traversal import map_values, tensor_requests
+from ..algorithms.traversal import tensor_requests
 from ..arithmetic import multiply, total
 from ..geometry import density
 from ..nodes.arguments import argument_pairs, map_argument

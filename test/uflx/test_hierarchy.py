@@ -11,7 +11,7 @@ import pytest
 
 from uflx import protocols, types
 from uflx._src import nodes
-from uflx._src.algorithms.traversal import map_fields, map_values, rebuild
+from uflx._src.algorithms.reconstruction import map_fields, map_values, rebuild
 from uflx._src.nodes import (
     AbstractExpression,
     Base,

@@ -9,8 +9,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from .. import nodes, protocols
-from ..algorithms.rewriting import complete_indices
-from ..algorithms.traversal import value_rewriter, walk
+from ..algorithms.rewriting import value_rewriter
+from ..algorithms.traversal import walk
 from ..meshes import is_mesh_cell
 from ..nodes.static import field_terminal
 from ..rules.coordinates import transformed
@@ -81,7 +81,7 @@ def expand_selected_pull_backs(
             case _:
                 raise TypeError(f"no pull-back rule for {type(operand).__name__}")
 
-    expand = value_rewriter(rule, complete_indices)
+    expand = value_rewriter(rule)
     return expand(f)
 
 

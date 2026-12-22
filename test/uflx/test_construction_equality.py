@@ -7,7 +7,7 @@
 
 import pytest
 
-from uflx._src.algorithms.traversal import rebuild
+from uflx._src.algorithms.reconstruction import rebuild
 from uflx._src.nodes.base import construction_encoding, construction_equal
 from uflx.binding import alpha_equivalent
 from uflx.forms import form, function

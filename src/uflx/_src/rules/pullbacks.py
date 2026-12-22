@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from .. import nodes
-from ..algorithms.traversal import map_values
+from ..algorithms.reconstruction import map_values
 from ..binding.substitution import freshen
 from ..nodes.static import field_terminal
 from .coordinates import piola_law

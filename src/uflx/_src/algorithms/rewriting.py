@@ -3,15 +3,86 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Type compatibility and completion of expression rewrites."""
+"""Check expression rewrites and follow their replacements."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 
 from .. import nodes, types
 from ..nodes.static import free_indices
-from .traversal import value_rewriter
+from ..nodes.structure import value_operands
+from .reconstruction import map_values
+from .scheduler import resolve
+
+
+def rewrite(
+    f: nodes.AbstractExpression,
+    rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+) -> nodes.AbstractExpression:
+    """Transform operands first, then check and visit each replacement.
+
+    Return the node unchanged to finish its visit. A replacement must have
+    a compatible shape, argument spaces, domain and scalar type. Missing
+    free indices are restored. Cycles raise ``ValueError``. The rule must
+    also avoid generating an endless sequence of distinct expressions.
+
+    **Simple** — Follow a replacement chain to its end.
+
+    >>> from uflx.algorithms import rewrite
+    >>> from uflx.arithmetic import num
+    >>> a, b, c = map(num, (1, 2, 3))
+    >>> steps = {a: b, b: c}
+    >>> rewrite(a, lambda n: steps.get(n, n)) == c
+    True
+
+    **Advanced** — Replace every component by a constant and keep the index range.
+
+    >>> from uflx.algorithms import rewrite
+    >>> from uflx.arithmetic import num
+    >>> from uflx.forms import function
+    >>> from uflx.geometry import euclidean_space
+    >>> from uflx.tensors import index
+    >>> v = function(euclidean_space((3,)), "v")
+    >>> i = index("i")
+    >>> entry = v[i]
+    >>> result = rewrite(entry, lambda n: num(7) if n == entry else n)
+    >>> result.free_indices == ((i, 3),)
+    True
+    """
+    return value_rewriter(rule)(f)
+
+
+def value_rewriter(
+    rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+) -> Callable[[nodes.AbstractExpression], nodes.AbstractExpression]:
+    """Share results and cycle detection when a rule requests nested rewrites."""
+    done: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
+    active: set[nodes.AbstractExpression] = set()
+
+    def visit(
+        node: nodes.AbstractExpression,
+    ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
+        # Check each result as it arrives to avoid a second scan of unchanged operands.
+        changed = False
+        for child in value_operands(node):
+            yield child
+            if done[child] is not child:
+                changed = True
+
+        rebuilt = map_values(node, done.__getitem__) if changed else node
+        replacement = rule(rebuilt)
+        if replacement == rebuilt:
+            return rebuilt
+
+        # SH19-SH21. Restoring the original indices can undo the replacement.
+        replacement = complete_indices(rebuilt, replacement)
+        if replacement == rebuilt:
+            return rebuilt
+        yield replacement
+        return done[replacement]
+
+    return lambda root: resolve(root, visit, done, active)
 
 
 def zero_like(
@@ -116,41 +187,3 @@ def promote(
             types.ScalarType.complex,
         )
     return multiply(nodes.Complex(nodes.Integer(1), nodes.Integer(0)), replacement)
-
-
-def rewrite(
-    f: nodes.AbstractExpression,
-    rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-) -> nodes.AbstractExpression:
-    """Transform operands first, then check and visit each replacement.
-
-    Return the node unchanged to finish its visit. A replacement must have
-    a compatible shape, argument spaces, domain and scalar type. Missing
-    free indices are restored. Cycles raise ``ValueError``. The rule must
-    also avoid generating an endless sequence of distinct expressions.
-
-    **Simple** — Follow a replacement chain to its end.
-
-    >>> from uflx.algorithms import rewrite
-    >>> from uflx.arithmetic import num
-    >>> a, b, c = map(num, (1, 2, 3))
-    >>> steps = {a: b, b: c}
-    >>> rewrite(a, lambda n: steps.get(n, n)) == c
-    True
-
-    **Advanced** — Replace every component by a constant and keep the index range.
-
-    >>> from uflx.algorithms import rewrite
-    >>> from uflx.arithmetic import num
-    >>> from uflx.forms import function
-    >>> from uflx.geometry import euclidean_space
-    >>> from uflx.tensors import index
-    >>> v = function(euclidean_space((3,)), "v")
-    >>> i = index("i")
-    >>> entry = v[i]
-    >>> result = rewrite(entry, lambda n: num(7) if n == entry else n)
-    >>> result.free_indices == ((i, 3),)
-    True
-    """
-    # SH19-SH21. Complete replacements before visiting them.
-    return value_rewriter(rule, complete_indices)(f)

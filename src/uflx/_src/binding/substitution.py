@@ -13,8 +13,8 @@ from functools import cache
 from typing import TYPE_CHECKING, Literal, TypeAlias, TypeVar, cast, overload
 
 from .. import nodes, types
+from ..algorithms.reconstruction import map_construction, map_fields, rebuild_fields
 from ..algorithms.scheduler import resolve
-from ..algorithms.traversal import map_construction, map_fields, rebuild_fields
 from ..nodes.arguments import argument_pairs, binding_name
 from ..nodes.base import construction_field
 from ..nodes.structure import construction_nodes, nodes_in

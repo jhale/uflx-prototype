@@ -13,8 +13,9 @@ from functools import partial
 from typing import TypeAlias
 
 from .. import nodes, protocols, types
+from ..algorithms.reconstruction import map_value_fields
 from ..algorithms.scheduler import resolve_requests
-from ..algorithms.traversal import map_value_fields, walk_graph
+from ..algorithms.traversal import walk_graph
 from ..binding.occurrence import occurs
 from ..binding.substitution import freshen
 from ..forms import apply

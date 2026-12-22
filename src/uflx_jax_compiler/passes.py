@@ -8,8 +8,8 @@
 import numpy as np
 
 from uflx import nodes
+from uflx._src.algorithms.reconstruction import rebuild_values
 from uflx._src.algorithms.scheduler import resolve
-from uflx._src.algorithms.traversal import map_values
 from uflx._src.extension import expression_operands
 from uflx.algorithms import analyse
 from uflx.calculus import integral
@@ -84,7 +84,7 @@ def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
         ):
             return node
         yield from expression_operands(node)
-        return map_values(node, rewritten.__getitem__)
+        return rebuild_values(node, rewritten)
 
     residual = resolve(integrand, split, rewritten)
     return integral(residual, cell), geometry

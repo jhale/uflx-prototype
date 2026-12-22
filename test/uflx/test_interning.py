@@ -16,7 +16,7 @@ from typing import ClassVar
 
 import pytest
 
-from uflx._src.algorithms.traversal import map_fields, rebuild
+from uflx._src.algorithms.reconstruction import map_fields, rebuild
 from uflx._src.nodes import Base, Complex, Float, Function, Index, Indexed, Integer, Sum, Tensor
 from uflx._src.nodes.base import _digest_of
 from uflx.binding import occurs

@@ -19,7 +19,7 @@ def derivative_of_node(
     at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression] = lambda e: e,
 ) -> nodes.AbstractExpression:
     """Apply the forward rule selected by the node."""
-    from ..algorithms.traversal import map_value_fields
+    from ..algorithms.reconstruction import map_value_fields
     from ..arithmetic import total
 
     match f:
