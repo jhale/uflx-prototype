@@ -262,7 +262,7 @@ def test_partial_keeps_inserted_tensor_construction():
     assert partial(form(x * x, (x,)), {x: supplied}) is supplied * supplied
 
 
-def test_canonical_cache_lives_only_as_long_as_its_owner():
+def test_canonical_cache_releases_both_graphs():
     def references():
         coefficient = function(V, "canonical-lifetime")
         f = form(x * coefficient, (x,))
@@ -288,3 +288,102 @@ def test_forwarding_reuses_closed_inner_forms(monkeypatch):
         assert call.arguments == (y,)
         closed = call.form
     assert partial(closed, {closed.arguments[0]: y}) is y * w
+
+
+def test_live_named_form_does_not_pin_a_second_graph(monkeypatch):
+    f = form(x * function(V, "temporary-view"), (x,))
+    graph = f.canonical
+    ref, digest = weakref.ref(graph), graph.digest
+    assert f.canonical is graph
+    del graph
+    gc.collect()
+    assert ref() is None
+
+    with monkeypatch.context() as patch:
+
+        def unexpected_close(*args):
+            pytest.fail("forgot the fingerprint after the canonical graph was released")
+
+        patch.setattr(locally_nameless, "_close", unexpected_close)
+        assert f.canonical_digest == digest
+
+    assert f.canonical.digest == digest
+
+
+def test_original_sibling_names_survive_sharing_one_canonical_binder():
+    left, right = form(x * y, (y,)), form(x * z, (z,))
+    f = form(left + right, (x, w))
+    assert f.canonical.expression.first is f.canonical.expression.second
+    assert (
+        partial(f, {x: w * z, w: z}).canonical
+        is (form(w * z * y, (y,)) + form(w * z * y, (y,))).canonical
+    )
+    staged = partial(f, {x: num(2)})
+    assert staged.expression.first.arguments == (y,)
+    assert staged.expression.second.arguments == (z,)
+
+
+def test_derived_axes_cannot_merge_or_capture_an_inserted_index():
+    d, e = index(("axis", x)), index(("axis", y))
+    body = component_tensor(a[d] * b[e] * x, (d, e))
+    f = form(body, (x, z))
+    staged = partial(f, {x: y})
+    p, q = staged.expression.indices
+    assert p is not q
+    assert staged.expression.expression is a[p] * b[q] * y
+    inserted = partial(f, {x: a[e]})
+    assert inserted.free_indices == ((e, 2),)
+    assert e not in inserted.expression.indices
+
+
+def test_a_shadowed_selector_does_not_change_its_derived_axis():
+    axis = index(("axis", x))
+    inner = form(index_sum(x * a[axis] * w, (axis,)), (x,))
+    f = form(inner, (x, w))
+    changed = partial(f, {x: y, w: z})
+    assert changed is form(index_sum(x * a[axis] * z, (axis,)), (x,))
+
+
+def test_derived_axis_tracks_compound_dependencies_but_keeps_opaque_labels():
+    tag = function(V, ("coefficient", x))
+    axis = index(("axis", (x + y, tag)))
+    f = form(index_sum(a[axis] * x * tag, (axis,)), (x, y))
+    changed = partial(f, {x: z})
+    assert changed.expression.indices == (index(("axis", (z + y, tag))),)
+    assert occurs(tag, changed)
+
+
+def test_derived_label_respects_the_scope_of_an_embedded_form():
+    axis = index(("axis", form(x, (x,))))
+    f = form(index_sum(x * a[axis], (axis,)), (x, y))
+    staged = partial(f, {x: num(2)})
+    assert staged.expression.indices == (axis,)
+
+
+def test_remaining_canonical_selectors_survive_a_gap_in_the_slot_numbers():
+    f = form(x * y * z, (x, y, z)).canonical
+    first, second, third = f.arguments
+    pair = partial(f, {first: w})
+    last = partial(pair, {second: x})
+    assert last.arguments == (third,)
+    assert partial(last, {third: y}) is w * x * y
+
+
+def test_neither_form_api_needs_named_substitution_to_apply(monkeypatch):
+    from uflx import scoped
+    from uflx._src.binding import substitution
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("application fell back to named substitution")
+
+    monkeypatch.setattr(substitution, "_Substitution", unexpected)
+    f = scoped.form(x * y * z, (x, y, z))
+    staged = scoped.partial(f, {x: y})
+    assert staged.arguments == (y, z)
+    assert staged.free_functions == (y,)
+    assert scoped.partial(staged, {y: x, z: w}) is y * x * w
+    axis = index(("axis", x))
+    g = form(form(index_sum(a[axis] * x * y, (axis,)), (y,)), (x,))
+    inner = partial(g, {x: z})
+    assert inner.arguments == (y,)
+    assert inner.expression.indices == (index(("axis", z)),)

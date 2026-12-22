@@ -113,7 +113,22 @@ class Base(metaclass=_Interned):
         """
         from ..binding.locally_nameless import canonical
 
-        return canonical(self)
+        # Remember only the digest. The interning table can recover the
+        # canonical graph while another operation still holds it.
+        digest = cast("int | None", vars(self).get("canonical_digest"))
+        if digest is not None:
+            live = _table.get((type(self), digest))
+            if live is not None:
+                return cast("Self", live)
+        graph = canonical(self)
+        vars(self)["canonical_digest"] = vars(graph)["canonical_digest"] = graph.digest
+        return graph
+
+    @property
+    @cached
+    def canonical_digest(self) -> int:
+        """Fingerprint the canonical graph without retaining it."""
+        return self.canonical.digest
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)

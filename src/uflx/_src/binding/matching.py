@@ -50,11 +50,6 @@ def _fixed_label(label: Construction) -> bool:
     return isinstance(label, tuple) and label[:1] == ("uflx.rename",)
 
 
-def argument_fields(node: nodes.Base) -> tuple[Field[Construction], ...]:
-    """Supplying a slot preserves coefficient labels but updates derived indices."""
-    return replacement_fields(node) if isinstance(node, nodes.Index) else nonlabels(node)
-
-
 class Matches:
     """Separate structural reachability from free, outermost matches (SB07-SB08)."""
 

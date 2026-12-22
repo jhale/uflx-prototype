@@ -112,25 +112,16 @@ def abstract(expression: _T) -> _T:
 
 
 def canonical(expression: _T) -> _T:
-    """Normalise once per graph, keeping detached references free."""
-    memo = vars(expression)
-    if "uflx.canonical" not in memo:
-        try:
-            result = abstract(expression)
-        except _LooseSlot:
-            # A body taken from another canonical graph may refer to its
-            # ancestors. Start above those addresses to avoid capturing them.
-            levels = (
-                cast("Bound", name.label[0]).level
-                for name in walk_graph((expression,), dependencies_without_labels)
-                if isinstance(name, Name) and is_bound(name) and occurs(name, expression)
-            )
-            result = cast("_T", _close(expression, max(levels) + 1))
-        # A self-reference would keep the weakly interned graph alive.
-        memo["uflx.canonical"] = None if result is expression else result
-        vars(result)["uflx.canonical"] = None
-    cached = cast("_T | None", memo["uflx.canonical"])
-    return expression if cached is None else cached
+    """Keep references to enclosing binders free in a detached body."""
+    try:
+        return abstract(expression)
+    except _LooseSlot:
+        levels = (
+            cast("Bound", name.label[0]).level
+            for name in walk_graph((expression,), dependencies_without_labels)
+            if isinstance(name, Name) and is_bound(name) and occurs(name, expression)
+        )
+        return cast("_T", _close(expression, max(levels) + 1))
 
 
 def _value(name: Name, value: Base, *, pointwise_parameters: bool = False) -> Base:
@@ -152,7 +143,7 @@ def substitute(term: Base, mapping: Mapping[Name, Base]) -> Base:
     if any(is_bound(key) for key in mapping):
         raise ValueError("use instantiate to supply a bound slot")
     values: dict[Base, Base] = {k.canonical: _value(k, v) for k, v in mapping.items()}
-    return _fill(term.canonical, values).canonical
+    return fill_slots(term.canonical, values).canonical
 
 
 def instantiate(
@@ -170,32 +161,17 @@ def instantiate(
     )
     closed = scope.canonical
     slots: dict[Base, Base] = dict(zip(closed.bound(), checked, strict=True))
-    result = _fill(closed.expression, slots)
+    result = fill_slots(closed.expression, slots)
     assert isinstance(result, nodes.AbstractExpression)
     return result.canonical
 
 
-def open_form(
-    form: nodes.Form,
-    replacements: Mapping[nodes.Function, nodes.AbstractExpression],
-    retained: frozenset[nodes.Function],
-) -> nodes.AbstractExpression:
-    """Supply checked values simultaneously, restoring the remaining selectors."""
-    if not any(occurs(name, form.expression) for name in replacements):
-        return form.expression
-    scope = form if "uflx.closed" in vars(form) else form.canonical
-    slots: dict[Base, Base] = {
-        slot: replacements.get(name, name)
-        for slot, name in zip(scope.bound(), form.bound(), strict=True)
-    }
-    result = _fill(scope.expression, slots, retained)
-    assert isinstance(result, nodes.AbstractExpression)
-    return result
+def closed_form(form: nodes.Form) -> nodes.Form:
+    """An inner form already has distinct slots, even if its levels start above zero."""
+    return form if "uflx.closed" in vars(form) else form.canonical
 
 
-def _fill(
-    body: Base, done: dict[Base, Base], retained: frozenset[nodes.Function] = frozenset()
-) -> Base:
+def fill_slots(body: Base, done: dict[Base, Base]) -> Base:
     """Replace slots in a canonical body in one bottom-up pass.
 
     Every slot already identifies its declaration. Seeding the traversal
@@ -206,11 +182,6 @@ def _fill(
         yield from dependencies_without_labels(node)
         result = map_fields(node, done.__getitem__, nonlabels(node))
         assert isinstance(result, Base)
-        if isinstance(result, nodes.Function) and result in retained:
-            # Rebuilding a mesh can give a free field the name of a retained slot.
-            raise ValueError(
-                "partial would capture a retained argument; rebind it explicitly first"
-            )
         return result
 
     return resolve(body, visit, done)

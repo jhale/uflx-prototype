@@ -7,7 +7,9 @@
 
 Select arguments by the names used to build the form. Expressions expose
 a shared canonical graph on demand. Its internal names identify slots
-within their enclosing scopes.
+within their enclosing scopes. The named expression remembers the
+canonical digest. Keep a reference to the canonical graph if you plan
+to traverse it repeatedly.
 
 >>> from uflx.forms import form, function, partial
 >>> from uflx.geometry import euclidean_space
@@ -16,6 +18,16 @@ within their enclosing scopes.
 >>> f.canonical is g.canonical
 True
 >>> partial(f, {x: y}) is partial(g, {y: y}) is y * w
+True
+
+Applying an outer form restores the inner argument names where safe.
+Read the returned arguments when a value contains a name the form binds.
+
+>>> outer = form(form(x * y, (y,)), (x,))
+>>> partial(outer, {x: w}).arguments == (y,)
+True
+>>> inner = partial(outer, {x: y})
+>>> partial(inner, {inner.arguments[0]: w}) is y * w
 True
 """
 

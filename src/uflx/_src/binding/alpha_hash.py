@@ -12,4 +12,4 @@ from .. import nodes
 
 def alpha_hash(expression: nodes.Base) -> int:
     """Return the construction digest after abstracting bound names."""
-    return expression.canonical.digest
+    return expression.canonical_digest

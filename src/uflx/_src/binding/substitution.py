@@ -176,7 +176,6 @@ def substitute(
     mapping: Mapping[_K, Construction],
     *,
     fields: Fields = replacement_fields,
-    retained: frozenset[nodes.Function] = frozenset(),
 ) -> Construction:
     """Replace original matches simultaneously."""
     if len(mapping) == 0:
@@ -185,8 +184,6 @@ def substitute(
     substitution = _Substitution(mapping, fields)
     scope = _Scope(frozenset(mapping))
     result = resolve((node, scope), substitution.visit, substitution.done)
-    if any(new in retained for _, new in result.introduced):
-        raise ValueError("partial would capture a retained argument; rebind it explicitly first")
     return result.value
 
 

@@ -90,13 +90,15 @@ def test_deep_dag_and_cache_reuse(monkeypatch):
     a, b = form(a, (u,)), form(b, (v,))
     limit = sys.getrecursionlimit()
     assert_same(a, b)
+    canonical = a.canonical
     first = alpha_hash(a)
 
     def unexpected_rewrite(*args):
         pytest.fail("cached fingerprint traversed the graph again")
 
     monkeypatch.setattr(locally_nameless, "_close", unexpected_rewrite)
-    assert alpha_hash(a) == alpha_hash(a.canonical) == first
+    assert a.canonical is canonical
+    assert alpha_hash(a) == alpha_hash(canonical) == first
     assert sys.getrecursionlimit() == limit
 
 

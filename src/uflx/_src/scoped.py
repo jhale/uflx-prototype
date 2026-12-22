@@ -15,7 +15,6 @@ from typing import TypeAlias, overload
 from . import forms, nodes, types
 from .algorithms.traversal import walk_graph
 from .binding.locally_nameless import is_bound
-from .binding.substitution import freshen
 from .binding.substitution import replace as structural_replace
 from .nodes.forms import entry_space
 from .nodes.structure import operands
@@ -110,13 +109,11 @@ def partial(form: Form, mapping: Mapping[_Entry, _Value]) -> Form | nodes.Abstra
         raise ValueError("selector is not an outer argument entry")
 
     remaining = tuple(k for k in form.arguments if k not in mapping)
-    # Only retained declarations need names in the output. A supplied value
-    # can mention a retained selector, so freshen the named view in that case.
-    named = form.named
-    if remaining != ():
-        named = freshen(named, tuple(mapping.values()))
-    declarations = dict(zip(form.arguments, named.arguments, strict=True))
-    result = forms.partial(named, {declarations[k]: v for k, v in mapping.items()})
+    declarations = dict(zip(form.arguments, form.named.arguments, strict=True))
+    supplied, retained = forms.prepare_arguments(
+        form.named, {declarations[k]: v for k, v in mapping.items()}
+    )
+    result = forms.open_form(form.named, supplied, retained)
     if remaining == ():
         return result.canonical
     assert isinstance(result, nodes.Form)
