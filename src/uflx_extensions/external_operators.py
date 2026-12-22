@@ -20,12 +20,11 @@ from uflx._src.extension import (
     derived_indices,
     expression_operands,
     free_indices,
-    freshen,
     prepare_derivative_body,
 )
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import num
-from uflx.binding import occurs, occurs_in_values, substitute_values
+from uflx.binding import occurs, occurs_in_values, open_scope, substitute_values
 from uflx.calculus import directional_derivative
 from uflx.forms import form, function, partial
 from uflx.nodes import (
@@ -248,24 +247,22 @@ def external_operator(
 
 
 def _select_pullback(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    match node:
-        case nodes.Form(
-            nodes.Apply(
-                nodes.DirectionalDerivative(
+    match node.opened:
+        case nodes.Form(nodes.Apply(nodes.DirectionalDerivative() as derivative, (seed,)), (slot,)):
+            match derivative.opened:
+                case nodes.DirectionalDerivative(
                     nodes.Form() as residual,
                     nodes.Function() as wrt,
                     nodes.AbstractExpression() as point,
                     nodes.Function() as h,
-                ),
-                (nodes.AbstractExpression() as seed,),
-            ),
-            (slot,),
-        ) if slot == h:
-            if occurs(h, seed) or occurs(h, residual) or occurs(h, point):
-                return node
-            return _residual_vjp(freshen(residual, (point,)), wrt, point, h, seed)
+                ) if h == slot and isinstance(seed, nodes.AbstractExpression):
+                    if not any(occurs(h, value) for value in (seed, residual, point)):
+                        return _residual_vjp(open_scope(residual), wrt, point, h, seed)
+                case _:
+                    return node
         case _:
             return node
+    return node
 
 
 def apply_external_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -306,7 +303,7 @@ def jvp(
 ) -> nodes.AbstractExpression:
     """Push direction through expression at point, preserving its open form slots."""
     if isinstance(expression, nodes.Form):
-        residual = freshen(expression, (wrt, point, direction))
+        residual = open_scope(expression)
         return form(jvp(residual.expression, wrt, point, direction), residual.arguments)
     return apply_external_derivatives(directional_derivative(expression, wrt, point, direction))
 
@@ -381,6 +378,7 @@ def _pullback(
                 cotangent,
                 apply_derivatives(directional_derivative(node, variable, point, direction)),
             )
+        node = node.opened
         match node:
             case protocols.SupportsReverseDerivative():
                 operands = expression_operands(node)
@@ -436,7 +434,7 @@ def vjp(
     all output components. For a residual, seed supplies the test-slot value.
     """
     if isinstance(residual, nodes.Form) and residual.argument_spaces != ():
-        residual = freshen(residual, (wrt, point, seed))
+        residual = open_scope(residual)
         direction = function(wrt.space, ("uflx.extensions.vjp", residual, wrt, point, seed))
         adjoint = _residual_vjp(residual, wrt, point, direction, seed)
         result = apply_external_derivatives(adjoint)

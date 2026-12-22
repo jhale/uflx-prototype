@@ -131,7 +131,9 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
         inputs = {
             f: runtime_array(f.label, (n, *f.value_shape), dtype=np.float64) for f in geometry
         }
-        body = substitute_values(residual.expression, {f: data[q] for f, data in inputs.items()})
+        body = substitute_values(
+            residual.opened.expression, {f: data[q] for f, data in inputs.items()}
+        )
         samples = evaluate_at_points(body, points, q)
         a = form(weighted_sum(samples, weights, q), (v, u))
         (basis,) = basis_table_requests(a)
@@ -171,7 +173,7 @@ def test_mixed_gradient_keeps_its_geometry_and_other_fields():
     q = index("q")
     values = trace(evaluate_at_points(term, points, q), x)(coords)
     np.testing.assert_allclose(values, 1 + 2 * points[:, 0])
-    body = substitute_values(residual.expression, {operand: table(values)[q]})
+    body = substitute_values(residual.opened.expression, {operand: table(values)[q]})
     weighted = weighted_sum(evaluate_at_points(body, points, q), weights, q)
     actual = trace(lower(weighted), u, x)(s**2, coords)
     direct = apply_quadrature(lower(original), points, weights)

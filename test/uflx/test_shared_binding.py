@@ -57,7 +57,8 @@ def test_capture_avoidance_preserves_inserted_free_names(binder):
     node, _, old = binder
     inserted = old if old is u else vector[i]
     result = substitute(node, {w: inserted})
-    assert result.bound() == node.bound()
+    assert len(result.bound()) == len(node.bound())
+    assert result.bound() != node.bound()
     assert occurs(old, result)
     assert substitute(node, {w: inserted}) is result
 
@@ -69,7 +70,7 @@ def test_inserting_a_loose_slot_preserves_its_identity(binder):
     result = substitute(node, {w: inserted})
     assert result.bound() != (slot,)
     assert occurs(slot, result)
-    assert result.expression.second is inserted
+    assert result.opened.expression.second is inserted
 
 
 @pytest.mark.parametrize("constructor", [component_tensor, index_sum])

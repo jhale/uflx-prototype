@@ -161,6 +161,7 @@ def test_graph_operations_have_distinct_public_and_internal_interfaces():
     assert set(binding.__all__) == {
         "alpha_equivalent",
         "occurs",
+        "open_scope",
         "occurs_in_values",
         "replace",
         "substitute_values",

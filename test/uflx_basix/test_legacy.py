@@ -51,5 +51,5 @@ def demo():
 
 def test_the_arguments_of_a_classic_form_are_the_functions_on_the_topology():
     a, _ = demo()
-    v, u = a.arguments
+    v, u = a.opened.arguments
     assert isinstance(v, Conjugate) and v.operand.domain == T and u.domain == T

@@ -5,57 +5,34 @@
 # SPDX-License-Identifier:    MIT
 """Simultaneous substitution on graphs with anonymous binders.
 
-Ordinary names cannot collide with slots. Only expressions taken out of
-their scope can bring in a slot that a local declaration would capture.
+Public rewrites open binders with fresh names. Only slot filling walks the private template.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import Field
 from typing import TypeAlias, TypeVar, cast, overload
 
 from .. import nodes, types
 from ..algorithms.reconstruction import map_construction, rebuild_fields
 from ..algorithms.scheduler import resolve
-from ..nodes.base import construction_field
+from ..nodes.base import construction_field, template
 from ..nodes.structure import construction_nodes
 from ..types import Construction
-from .locally_nameless import Name, is_bound, loose_slots, nonlabels
-from .scope import open_scope
+from .locally_nameless import Name, nonlabels
 
-_T = TypeVar("_T", bound=nodes.Base)
 _K = TypeVar("_K", bound=nodes.Base)
 _Replacement = TypeVar("_Replacement", bound=Construction)
 _Fields: TypeAlias = Callable[[nodes.Base], tuple[Field[Construction], ...]]
 
 
 def _structural(node: nodes.Base) -> tuple[Field[Construction], ...]:
-    # User labels can have structural dependencies. Slot addresses are private.
-    if isinstance(node, Name) and is_bound(node):
-        return nonlabels(node)
     return node.construction_fields
 
 
 def _operands(node: nodes.Base) -> tuple[Field[Construction], ...]:
     return node.operand_fields
-
-
-def freshen(node: _T, avoid: Sequence[Construction]) -> _T:
-    """Open a binder only when its declarations could capture an incoming slot."""
-    if node.scope == ():
-        return node
-    return _protect(node, loose_slots(tuple(construction_nodes(tuple(avoid)))))
-
-
-def _protect(node: _T, avoid: frozenset[Name]) -> _T:
-    names = node.bound()
-    if names == ():
-        return node
-    if not all(map(is_bound, names)):
-        node = node.canonical
-        names = node.bound()
-    return node if avoid.isdisjoint(names) else open_scope(node)
 
 
 def _zero_free_indices(mapped: Construction) -> tuple[tuple[nodes.Index, types.Extent], ...]:
@@ -70,9 +47,7 @@ def _zero_free_indices(mapped: Construction) -> tuple[tuple[nodes.Index, types.E
     return merge_indices(*groups)
 
 
-def _rewrite(
-    root: nodes.Base, mapping: Mapping[_K, Construction], fields: _Fields, avoid: frozenset[Name]
-) -> Construction:
+def _rewrite(root: nodes.Base, mapping: Mapping[_K, Construction], fields: _Fields) -> Construction:
     """Replace original matches once. Inserted values are already complete."""
     done: dict[nodes.Base, Construction] = dict(mapping.items())
     targets = frozenset(mapping)
@@ -82,7 +57,9 @@ def _rewrite(
             known = cast("frozenset[Name] | None", vars(node).get("uflx.free_names"))
             if known is not None and targets.isdisjoint(known):
                 return node
-        current = _protect(node, avoid) if node.scope != () else node
+            current = template(node)
+        else:
+            current = node.fresh_view()
         changes = {}
         for field in fields(current):
             value = construction_field(current, field)
@@ -92,8 +69,10 @@ def _rewrite(
                 if isinstance(current, nodes.Zero) and field in current.operand_fields:
                     mapped = _zero_free_indices(mapped)
                 changes[field] = mapped
-        result = rebuild_fields(current, changes) if len(changes) != 0 else current
-        if result is not node and isinstance(result, nodes.Base) and result.scope != ():
+        if len(changes) == 0:
+            return node
+        result = rebuild_fields(current, changes)
+        if isinstance(result, nodes.Base) and node.scope != () and fields is not nonlabels:
             return result.canonical
         return result
 
@@ -101,9 +80,8 @@ def _rewrite(
 
 
 def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes.Base:
-    """Fill known slots. Only incoming values can collide with inner declarations."""
-    incoming = tuple(construction_nodes(tuple(values.values())))
-    result = _rewrite(body, values, nonlabels, loose_slots(incoming))
+    """Supply private slots or free names in the body and its metadata."""
+    result = _rewrite(body, values, nonlabels)
     assert isinstance(result, nodes.Base)
     return result
 
@@ -111,11 +89,8 @@ def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes
 def substitute(
     node: nodes.Base, mapping: Mapping[_K, Construction], *, fields: _Fields = _structural
 ) -> Construction:
-    """Keep both loose keys and loose replacement values outside local scopes."""
-    if len(mapping) == 0:
-        return node
-    incoming = (*mapping, *construction_nodes(tuple(mapping.values())))
-    return _rewrite(node, mapping, fields, loose_slots(incoming))
+    """Simultaneously replace free occurrences."""
+    return _rewrite(node, mapping, fields) if len(mapping) != 0 else node
 
 
 def replace(e: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:

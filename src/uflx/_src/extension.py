@@ -11,7 +11,6 @@ to the operations those packages use.
 """
 
 from .algorithms.rewriting import complete_family, promote
-from .binding.substitution import freshen
 from .derivative_geometry import prepare_derivative_body
 from .indices import derived_index, derived_indices
 from .nodes.arguments import argument_leaves, map_argument
@@ -27,7 +26,6 @@ __all__ = [
     "entry_function",
     "expression_operands",
     "free_indices",
-    "freshen",
     "is_statically_empty_sum",
     "map_argument",
     "prepare_derivative_body",

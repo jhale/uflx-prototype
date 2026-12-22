@@ -48,6 +48,8 @@ class _Interned(ABCMeta):
         if node is None:
             node = cast("Base", super().__call__(*args))
             vars(node).update(construction_arguments=args, digest=digest)
+            if node.scope != ():
+                node = _seal(node)
             _table[key] = node
         return cast("_Node", node)
 
@@ -111,7 +113,7 @@ class Base(metaclass=_Interned):
         Public binder factories already return this graph. Rebuilding an
         expression may change the nesting depth of its declarations.
         """
-        from ..binding.locally_nameless import canonical
+        from ..binding.locally_nameless import abstract
 
         # Remember only the digest. The interning table can recover the
         # canonical graph while another operation still holds it.
@@ -120,7 +122,7 @@ class Base(metaclass=_Interned):
             live = _table.get((type(self), digest))
             if live is not None:
                 return cast("Self", live)
-        graph = canonical(self)
+        graph = abstract(self)
         vars(self)["canonical_digest"] = vars(graph)["canonical_digest"] = graph.digest
         return graph
 
@@ -173,11 +175,31 @@ class Base(metaclass=_Interned):
     def __post_init__(self) -> None:
         self._validate()
 
+    def fresh_view(self) -> Self:
+        """Open declarations for one transformation. Other nodes pass through unchanged."""
+        if self.scope == ():
+            return self
+        from ..binding.scope import open_scope
+
+        return open_scope(self)
+
+    @property
+    def opened(self) -> Self:
+        """One consistent opening for inspecting or rebuilding a graph."""
+        data = vars(self)
+        if "_template" not in data:
+            return self
+        if "opened" not in data:
+            data["opened"] = self.fresh_view()
+        return cast("Self", data["opened"])
+
     def __hash__(self) -> int:
         return self.digest
 
     def __reduce__(self) -> tuple[Callable[..., Base], tuple[object, ...]]:
         """Unpickle through the interning constructor, omitting derived caches."""
+        if "_template" in vars(self):
+            return _restore, (type(self), self.construction_arguments)
         return type(self), self.construction_arguments
 
     def __repr__(self) -> str:
@@ -190,8 +212,52 @@ class Base(metaclass=_Interned):
         return ()
 
 
+def _seal(node: Base) -> Base:
+    """Expose the validated output and external operands, keeping the template private."""
+    from ..binding.locally_nameless import is_bound
+
+    names = node.bound()
+    if names == () or not all(map(is_bound, names)):
+        return node
+
+    public = object.__new__(type(node))
+    data = vars(public)
+    data["_template"] = node
+    for f in node.construction_fields:
+        if f not in node.scope:
+            data[f.name] = construction_field(node, f)
+    # Copy only the output type. Validation's operand caches contain private slots.
+    metadata = (
+        "digest",
+        "dtype",
+        "value_shape",
+        "scalar_type",
+        "domain",
+        "argument_spaces",
+        "argument_bindings",
+        "free_indices",
+        "common_operand_domain",
+    )
+    validated = cast("dict[str, object]", vars(node))
+    data.update((k, validated[k]) for k in metadata if k in validated)
+    if "free_indices" not in data:
+        data["operand_indices"] = validated["operand_indices"]
+    return public
+
+
+def template(node: _Node) -> _Node:
+    """Private lexical view. Never pass its operands to a traversal callback."""
+    return cast("_Node", vars(node).get("_template", node))
+
+
+def _restore(cls: type[Base], args: tuple[types.Construction, ...]) -> Base:
+    return cls(*args).canonical
+
+
 def construction_field(node: Base, field: Field[types.Construction]) -> types.Construction:
-    """Read a stored construction argument from a node."""
+    """Read an argument, opening scoped fields together."""
+    if field in node.scope:
+        node = node.opened
     return cast("types.Construction", getattr(node, field.name))
 
 

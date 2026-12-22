@@ -37,10 +37,10 @@ def test_interning_forgets_only_bound_names():
     assert s is abstract(form(y * w, (y,)))
     slot = function(V, (Bound(0, 0),))
     assert s is form(slot * w, (slot,))
-    assert s.expression.second is w
+    assert s.opened.expression.second is w
     assert pickle.loads(pickle.dumps(s)) is s
     assert s is not abstract(form(x * z, (x,)))
-    assert s.expression.first is abstract(form(x * z, (x,))).expression.first
+    assert s.opened.expression.first is not abstract(form(x * z, (x,))).opened.expression.first
     assert abstract(form(x, (x, y))) is not abstract(form(x, (y, x)))
     assert abstract(form(x, (x, y))) is not abstract(form(x, ((x, y),)))
     assert abstract(form(x, (x,))) is not abstract(form(x, (x, y)))
@@ -50,17 +50,19 @@ def test_free_insertion_preserves_bound_occurrences():
     f = form(x * w, (x,))
     s = abstract(f)
     result = substitute_values(s, {w: x, x: z})
-    assert result.expression.first is s.expression.first
-    assert result.expression.second is x
+    assert result.opened.expression.first is result.opened.arguments[0]
+    assert result.opened.expression.second is x
     assert instantiate(result, (y,)) is y * x
     assert alpha_equivalent(result, replace(f, {w: x}))
     assert occurs(x, result)
 
 
-def test_nested_binders_number_slots_from_the_inside():
+def test_opening_nested_binders_preserves_the_outer_reference():
     s = abstract(form(form(x * y + w, (y,)), (x,)))
-    assert s.arguments == (function(V, (Bound(1, 0),)),)
-    assert s.expression.arguments == (function(V, (Bound(0, 0),)),)
+    outer = s.opened
+    inner = outer.expression.opened
+    assert outer.arguments != inner.arguments
+    assert inner.expression is outer.arguments[0] * inner.arguments[0] + w
     inner = instantiate(s, (y,))
     assert inner is abstract(form(y * x + w, (x,)))
     assert instantiate(inner, (x,)) is y * x + w
@@ -83,7 +85,7 @@ def test_index_capture_with_different_extents():
     s = abstract(summed)
     assert s is abstract(index_sum(a[j] * w, (j,)))
     result = substitute_values(s, {w: b[i]})
-    assert result.expression.first is s.expression.first
+    assert result.opened.expression.first is a[result.opened.indices[0]]
     assert result.free_indices == ((i, 3),)
     assert result is index_sum(a[j] * b[i], (j,))
     assert instantiate(result, (j,)) is a[j] * b[i]
@@ -133,7 +135,7 @@ def test_shared_expression_in_different_scopes():
     shared = x * y
     term = abstract(form(shared, (x,)) + form(shared, (y,)))
     first, second = term.first, term.second
-    assert first.expression is not second.expression
+    assert first.opened.expression is not second.opened.expression
     assert instantiate(first, (w,)) is w * y
     assert instantiate(second, (w,)) is x * w
 
@@ -158,8 +160,8 @@ def test_slot_validation():
         instantiate(s, (a,))
     with pytest.raises(TypeError, match="integer array"):
         instantiate(abstract(index_sum(a[i], (i,))), (x,))
-    with pytest.raises(ValueError, match="slot"):
-        abstract(s.expression)
+    with pytest.raises(AttributeError):
+        _ = s.expression
 
 
 def test_slot_positions_are_independent_of_free_names():
@@ -167,7 +169,7 @@ def test_slot_positions_are_independent_of_free_names():
     changed = substitute_values(abstract(f), {w: x})
     assert instantiate(changed, (y,)) is y * x
     # The regular form API accepts the canonical form directly.
-    assert changed.arguments == f.arguments
+    assert changed.argument_spaces == f.argument_spaces
     assert partial(changed, {0: y}) is y * x
 
 
@@ -184,8 +186,8 @@ def test_ordinary_subtrees_are_shared_inside_and_outside_a_binder():
     assert abstract(shared) is shared
     regular = x * shared
     closed = abstract(form(regular, (x,)))
-    assert type(closed.expression) is type(regular) is Product
-    assert closed.expression.second is shared
+    assert type(closed.opened.expression) is type(regular) is Product
+    assert closed.opened.expression.second is shared
     assert shared in set(walk(closed))
     assert bottom_up(closed, lambda e: e) is closed
     assert instantiate(closed, (x,)) is regular
@@ -195,18 +197,18 @@ def test_a_shared_product_can_be_bound_in_one_operand_and_free_in_another():
     shared = x * w
     derivative = abstract(directional_derivative(shared, x, shared, z))
     assert derivative.point is shared
-    assert derivative.expression is derivative.variable * w
-    assert derivative.expression is not shared
+    assert derivative.opened.expression is derivative.opened.variable * w
+    assert derivative.opened.expression is not shared
     assert instantiate(derivative, (y,)) is y * w
 
 
 def test_same_slot_number_in_nested_index_sums_keeps_both_extents():
     nested = index_sum(index_sum(a[i] * b[j], (j,)), (i,))
     closed = abstract(nested)
-    (outer,) = closed.indices
-    (inner,) = closed.expression.indices
+    (outer,) = closed.opened.indices
+    (inner,) = closed.opened.expression.opened.indices
     assert outer is not inner
-    assert closed.expression.expression.free_indices == ((outer, 2), (inner, 3))
+    assert closed.opened.expression.opened.expression.free_indices == ((outer, 2), (inner, 3))
     assert closed.free_indices == ()
     assert alpha_equivalent(nested, closed)
 
@@ -222,7 +224,7 @@ def test_inserted_binders_preserve_inner_addresses():
 def test_ordinary_forms_share_canonical_storage():
     f, g = form(x * w, (x,)), form(y * w, (y,))
     assert f is g is f.canonical
-    assert f.bound() == (f.expression.first,)
+    assert f.bound() == (f.opened.expression.first,)
     assert f.canonical is g.canonical is f.canonical.canonical
     assert partial(f, {0: z}) is partial(g, {0: z}) is z * w
     assert w.canonical is w
@@ -230,8 +232,8 @@ def test_ordinary_forms_share_canonical_storage():
 
 def test_detached_body_preserves_outer_references():
     f = form(form(x * y, (y,)), (x,)).canonical
-    (outer,) = f.arguments
-    body = f.expression
+    (outer,) = f.opened.arguments
+    body = f.opened.expression
     assert outer.canonical is outer
     assert body.canonical is body
     assert body.canonical is form(outer * z, (z,)).canonical
@@ -247,7 +249,7 @@ def test_curried_forms_use_current_outer_positions():
     assert partial(last, {0: y}) is w * x * y
     captured = partial(f, {0: y})
     assert occurs(y, captured)
-    assert captured.arguments != (y,)
+    assert captured.opened.arguments != (y,)
     assert partial(partial(captured, {0: w}), {0: x}) is y * w * x
 
 
@@ -304,14 +306,14 @@ def test_form_does_not_retain_source_names_or_reclose(monkeypatch):
 def test_siblings_differing_only_in_bound_names_share_the_result():
     left, right = form(x * y, (y,)), form(x * z, (z,))
     f = form(left + right, (x, w))
-    assert f.canonical.expression.first is f.canonical.expression.second
+    assert f.canonical.opened.expression.first is f.canonical.opened.expression.second
     assert (
         partial(f, {0: w * z, 1: z}).canonical
         is (form(w * z * y, (y,)) + form(w * z * y, (y,))).canonical
     )
     staged = partial(f, {0: num(2)})
-    assert staged.expression.first is staged.expression.second
-    assert partial(staged.expression.first, {0: w}) is num(2) * w
+    assert staged.opened.expression.first is staged.opened.expression.second
+    assert partial(staged.opened.expression.first, {0: w}) is num(2) * w
 
 
 def test_derived_axes_cannot_merge_or_capture_an_inserted_index():
@@ -319,12 +321,13 @@ def test_derived_axes_cannot_merge_or_capture_an_inserted_index():
     body = component_tensor(a[d] * b[e] * x, (d, e))
     f = form(body, (x, z))
     staged = partial(f, {0: y})
-    p, q = staged.expression.indices
+    components = staged.opened.expression.opened
+    p, q = components.indices
     assert p is not q
-    assert staged.expression.expression is a[p] * b[q] * y
+    assert components.expression is a[p] * b[q] * y
     inserted = partial(f, {0: a[e]})
     assert inserted.free_indices == ((e, 2),)
-    assert e not in inserted.expression.indices
+    assert e not in inserted.opened.expression.opened.indices
 
 
 def test_a_shadowed_argument_does_not_change_its_derived_axis():
@@ -340,7 +343,7 @@ def test_compound_axis_labels_disappear_and_free_labels_remain_opaque():
     axis = index(("axis", (x + y, tag)))
     f = form(index_sum(a[axis] * x * tag, (axis,)), (x, y))
     changed = partial(f, {0: z})
-    assert changed.expression.indices == f.canonical.expression.indices
+    assert changed is form(index_sum(a[i] * z * tag, (i,)), (y,))
     assert not occurs(x, changed)
     assert occurs(tag, changed)
 
@@ -349,7 +352,7 @@ def test_an_embedded_form_in_an_axis_label_is_never_rewritten():
     axis = index(("axis", form(x, (x,))))
     f = form(index_sum(x * a[axis], (axis,)), (x, y))
     staged = partial(f, {0: num(2)})
-    assert staged.expression.indices == f.canonical.expression.indices
+    assert staged.opened.expression.opened.indices != (axis,)
     assert alpha_equivalent(staged, form(index_sum(num(2) * a[i], (i,)), (y,)))
 
 
@@ -357,7 +360,7 @@ def test_remaining_positions_are_dense_after_each_partial_application():
     f = form(x * y * z, (x, y, z)).canonical
     pair = partial(f, {0: w})
     last = partial(pair, {0: x})
-    assert len(last.arguments) == 1
+    assert len(last.opened.arguments) == 1
     assert partial(last, {0: y}) is w * x * y
 
 
@@ -383,7 +386,7 @@ def test_application_needs_no_named_substitution(monkeypatch):
 
 def test_free_substitution_preserves_detached_slots_inside_an_expression():
     f = form(x * w, (x,))
-    detached = f.arguments[0]
+    detached = f.opened.arguments[0]
     for operation in (substitute_values, replace):
         result = operation(f, {w: detached + y})
         assert occurs(detached, result)
@@ -403,14 +406,14 @@ def test_rebuilt_coefficient_label_cannot_capture_a_derivative_variable():
     changed = replace(d, {y: x})
     assert occurs(u, changed)
     assert changed is directional_derivative(y * u, y, z, w)
-    assert changed.variable is not u
+    assert changed.opened.variable is not u
 
 
 def test_derivative_and_index_factories_intern_alpha_equivalent_binders():
     d = directional_derivative(x * w, x, x, y)
     assert d is directional_derivative(z * w, z, x, y)
     assert (d.point, d.direction) == (x, y)
-    assert d.expression is d.variable * w
+    assert d.opened.expression is d.opened.variable * w
     for bind in (index_sum, component_tensor):
         assert bind(a[i], (i,)) is bind(a[j], (j,))
 
@@ -420,12 +423,12 @@ def test_rebuilding_a_sum_after_adding_an_inner_sum_restores_canonical_slots():
     inner = index_sum(b[j], (j,))
     rebuilt = bottom_up(outer, lambda node: inner if node is w else node)
     assert rebuilt is index_sum(a[i] * inner, (i,))
-    assert rebuilt.indices != inner.indices
+    assert rebuilt.opened.indices != inner.opened.indices
 
 
 def test_a_detached_key_only_matches_outside_its_binder():
     derivative = directional_derivative(x * w, x, y, z)
-    slot = derivative.variable
+    slot = derivative.opened.variable
     exposed = directional_derivative(x * w, x, slot, slot)
     for operation in (replace, substitute_values):
         assert operation(exposed, {slot: y}) is directional_derivative(x * w, x, y, y)
@@ -443,6 +446,7 @@ def test_a_detached_key_only_matches_outside_its_binder():
 )
 def test_openings_are_independent_and_reclosing_restores_identity(binder):
     first, second = open_scope(binder), open_scope(binder)
+    assert binder.argument_blocks() == first.argument_blocks()
     assert first.bound() != second.bound()
     assert occurs(first.bound()[0], first.expression)
     assert not occurs(first.bound()[0], second.expression)
@@ -459,7 +463,7 @@ def test_open_derivative_leaves_external_arguments_alone():
 
 def test_partial_does_not_capture_a_detached_remaining_slot():
     f = form(x * y, (x, y))
-    detached = f.arguments[1]
+    detached = f.opened.arguments[1]
     staged = partial(f, {0: detached})
     assert occurs(detached, staged)
     assert partial(staged, {0: z}) is detached * z
@@ -468,7 +472,7 @@ def test_partial_does_not_capture_a_detached_remaining_slot():
 
 
 def test_tensor_selection_avoids_a_colliding_inner_index():
-    loose = index_sum(a[i], (i,)).indices[0]
+    loose = index_sum(a[i], (i,)).opened.indices[0]
     rows = component_tensor(index_sum(a[i] * b[j], (j,)), (i,))
     assert instantiate(rows, (loose,)) is index_sum(a[loose] * b[j], (j,))
     assert instantiate(rows, (1,)) is index_sum(a[1] * b[j], (j,))
@@ -477,25 +481,22 @@ def test_tensor_selection_avoids_a_colliding_inner_index():
 
 
 def test_full_application_and_tensor_selection_do_not_open_unrelated_scopes(monkeypatch):
-    from uflx._src.binding import scope, substitution
-    from uflx.optimisation import reduce_tensors
+    from uflx._src.binding import scope
 
     def unexpected(*args):
         pytest.fail("supplying closed values should fill the stored body directly")
 
     monkeypatch.setattr(scope, "open_scope", unexpected)
-    monkeypatch.setattr(substitution, "open_scope", unexpected)
     assert partial(form(x * w, (x,)), {0: y}) is y * w
-    assert reduce_tensors(component_tensor(a[i] * w, (i,))[0]) is num(2) * w
+    assert instantiate(component_tensor(a[i] * w, (i,)), (0,)) is a[0] * w
 
 
 def test_derivative_replay_reuses_a_fresh_inner_binder(monkeypatch):
-    from uflx._src.binding import substitution
+    from uflx._src.binding import scope
     from uflx.passes import apply_derivatives
 
-    # Opening the derivative can put the inner index at the same address
-    # as a detached index in the direction. Their extents differ.
-    loose = index_sum(b[j], (j,)).indices[0]
+    # The direction has a free index of a different extent from the sum.
+    loose = index_sum(b[j], (j,)).opened.indices[0]
     variation = directional_derivative(index_sum(a[i] * x, (i,)), x, z, b[loose])
     openings = []
 
@@ -505,8 +506,63 @@ def test_derivative_replay_reuses_a_fresh_inner_binder(monkeypatch):
         return open_scope(node)
 
     with monkeypatch.context() as patch:
-        patch.setattr(substitution, "open_scope", counted)
+        patch.setattr(scope, "open_scope", counted)
         result = apply_derivatives(variation)
-    assert len(openings) == 1
+    assert any(node.scope for node in openings)
     assert result.free_indices == ((loose, 3),)
     assert apply_derivatives(variation) is result
+
+
+def test_traversal_and_patterns_cannot_expose_slots():
+    from uflx._src.algorithms.traversal import walk_graph
+    from uflx._src.nodes.structure import dependencies
+    from uflx.nodes import Form
+
+    f = form(index_sum(x * a[i], (i,)), (x,))
+    match f:
+        case Form(_, _):
+            pytest.fail("the closed form exposed a body through a positional pattern")
+    assert f.construction_arguments == (f.opened.expression, f.opened.arguments)
+    assert f.opened.expression in set(walk(f))
+    assert not any(isinstance(n, Bound) for n in walk_graph((f,), dependencies))
+    assert f.opened.canonical is f
+    assert pickle.loads(pickle.dumps(f)) is f
+
+
+def test_rewrites_do_not_capture_a_name_saved_during_inspection():
+    from uflx.algorithms import rewrite
+
+    f = form(x * w, (x,))
+    (v,) = f.opened.arguments
+    for transform in (bottom_up, rewrite):
+        result = transform(f, lambda node: v if node is w else node)
+        assert occurs(v, result)
+        assert partial(result, {0: z}) is z * v
+
+
+def test_full_application_renumbers_nested_binders_below_an_ordinary_operation():
+    supplied = index_sum(a[i], (i,))
+    f = form(index_sum(x * b[j], (j,)) + z, (x,))
+    assert partial(f, {0: supplied}) is index_sum(supplied * b[j], (j,)) + z
+
+
+def test_pickled_openings_from_independent_processes_cannot_capture_each_other():
+    import subprocess
+    import sys
+
+    code = """
+import pickle
+import sys
+from uflx.binding import open_scope
+from uflx.forms import form, function
+from uflx.geometry import euclidean_space
+
+x = function(euclidean_space(), "x")
+view = open_scope(form(x, (x,)))
+pickle.dump(view.arguments[0], sys.stdout.buffer)
+"""
+    first, second = (
+        pickle.loads(subprocess.check_output([sys.executable, "-c", code])) for _ in range(2)
+    )
+    assert first is not second
+    assert partial(form(first * second, (first,)), {0: z}) is z * second

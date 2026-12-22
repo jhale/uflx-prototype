@@ -12,7 +12,6 @@ from typing import TypeVar, TypeVarTuple
 
 from .. import nodes
 from ..nodes.structure import value_operands
-from .reconstruction import rebuild_values
 
 _Args = TypeVarTuple("_Args")
 _R = TypeVar("_R")
@@ -55,7 +54,7 @@ def walk(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
     >>> from uflx.nodes import Function
     >>> x, y = (function(euclidean_space(), name) for name in ("x", "y"))
     >>> f = form(x * x + y, (x,))
-    >>> [n for n in walk(f) if isinstance(n, Function)] == [f.arguments[0], y]
+    >>> [n for n in walk(f) if isinstance(n, Function)] == [f.opened.arguments[0], y]
     True
     """
     return walk_graph((e,), value_operands)
@@ -120,42 +119,6 @@ def analyse(
         children = tuple(done[child] for child in value_operands(node))
         done[node] = combine(node, children)
     return done
-
-
-def bottom_up(
-    f: nodes.AbstractExpression,
-    rewrite: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-) -> nodes.AbstractExpression:
-    """Transform each distinct input node once, after its operands.
-
-    The rule receives the node rebuilt with its transformed operands.
-    Its replacement is used as supplied. Use ``rewrite`` to check and
-    process replacements too.
-
-    **Simple** — Follow just the first step of a replacement chain.
-
-    >>> from uflx.algorithms import bottom_up
-    >>> from uflx.arithmetic import num
-    >>> a, b, c = map(num, (1, 2, 3))
-    >>> steps = {a: b, b: c}
-    >>> bottom_up(a, lambda n: steps.get(n, n)) == b
-    True
-
-    **Advanced** — Scale each input once, even though the new expression contains it.
-
-    >>> from uflx.algorithms import bottom_up
-    >>> from uflx.arithmetic import num
-    >>> from uflx.forms import function
-    >>> from uflx.geometry import euclidean_space
-    >>> x = function(euclidean_space(), "x")
-    >>> scaled = num(2) * x
-    >>> bottom_up(x * x, lambda n: scaled if n == x else n) == scaled * scaled
-    True
-    """
-    done: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
-    for node in postorder(f):
-        done[node] = rewrite(rebuild_values(node, done))
-    return done[f]
 
 
 def tensor_requests(

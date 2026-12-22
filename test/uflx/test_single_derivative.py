@@ -28,8 +28,8 @@ def test_apply_derivative_of_a_functional_keeps_its_argument_fixed():
 
     expanded = expand_applications(action)
     assert isinstance(expanded, DirectionalDerivative)
-    assert expanded.variable != A
-    assert expanded.expression is apply(expanded.variable, (g,))
+    assert expanded.opened.variable != A
+    assert expanded.opened.expression is apply(expanded.opened.variable, (g,))
     assert expanded.point is A and expanded.direction is H
     assert lower(action) is apply(H, (g,))
 

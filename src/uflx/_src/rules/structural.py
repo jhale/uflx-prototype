@@ -17,7 +17,6 @@ from ..algorithms.reconstruction import map_value_fields
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import walk_graph
 from ..binding.occurrence import occurs
-from ..binding.substitution import freshen
 from ..forms import apply
 from ..nodes.arguments import argument_leaves
 from ..nodes.structure import bind, dependencies
@@ -36,7 +35,7 @@ def application_retained(f: nodes.AbstractExpression) -> bool:
     # ST17 can only commute application with D when freshening the derivative
     # variables preserves the spaces in which the arguments were supplied.
     if isinstance(f, nodes.DirectionalDerivative):
-        return any(occurs(v, f.expression.argument_spaces) for v in f.bound())
+        return any(occurs(v, f.opened.expression.argument_spaces) for v in f.bound())
     return isinstance(f, nodes.Function | nodes.Gradient | nodes.PullBack) or field_terminal(f)
 
 
@@ -58,7 +57,7 @@ def _expand(
 
     # Instantiate all formal parameters simultaneously, after avoiding capture.
     supply = {field: partial(apply, arguments=values) for field, values in bind(f, args).items()}
-    return map_value_fields(freshen(f, args), supply)
+    return map_value_fields(f.fresh_view(), supply)
 
 
 def validate_indexed_application(

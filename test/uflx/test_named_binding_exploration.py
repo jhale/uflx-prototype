@@ -219,7 +219,7 @@ def test_substitution_freshens_against_capture_inside_map():
     x, _, e = geometry_data()
     original = form(u, (x,))
     result = substitute(original, {u: e})
-    assert result.arguments != (x,)
+    assert result.opened.arguments != (x,)
     assert occurs(x, result)
 
 
@@ -236,7 +236,7 @@ def test_nested_product_is_one_complete_slot():
     body = u + num(2) * v + num(3) * w
     f = form(body, (slot,))
     assert f.argument_spaces == (((V, V), V),)
-    ((a, b), c) = f.arguments[0]
+    ((a, b), c) = f.opened.arguments[0]
     assert f.bound() == (a, b, c)
     assert dual_space(f.argument_spaces[0]).argument_spaces == f.argument_spaces
     zero = Zero((), (), f.argument_spaces, "real")

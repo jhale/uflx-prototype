@@ -110,9 +110,9 @@ def partial(
     for position, supplied in mapping.items():
         if type(position) is not int:
             raise TypeError("expected an integer argument position")
-        if not 0 <= position < len(form.arguments):
+        if not 0 <= position < form.arity:
             raise IndexError("outer argument position out of range")
         if supplied is None:
             raise TypeError("expected a function value")
 
-    return instantiate(form, tuple(mapping.get(i) for i in range(len(form.arguments))))
+    return instantiate(form, tuple(mapping.get(i) for i in range(form.arity)))

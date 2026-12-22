@@ -27,7 +27,7 @@ def test_sequential_substitution_captures(monkeypatch):
     assert applications.expand_applications(e) == multiply(detached, num(2))
 
     def sequential(form, mapping):
-        e = form.expression
+        e = form.opened.expression
         for name, value in zip(form.bound(), mapping[0], strict=True):
             e = substitution.substitute_values(e, {name: value})
         return e

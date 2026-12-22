@@ -14,7 +14,7 @@ from typing import cast
 
 from .. import nodes
 from ..algorithms.scheduler import resolve
-from ..nodes.base import construction_field
+from ..nodes.base import construction_field, template
 from ..nodes.meshes import mapped_representation
 from ..nodes.structure import construction_nodes, nodes_in
 from ..types import Construction
@@ -111,7 +111,7 @@ def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
             return True
 
         for field in _scoped(current, current.construction_fields, bound_in(target, current)):
-            operand = construction_field(current, field)
+            operand = construction_field(template(current), field)
             if field in current.operand_fields:
                 pending.extend(construction_nodes(operand))
             elif occurs(target, operand):
@@ -147,14 +147,14 @@ def _occurs(target: nodes.Base, node: Construction, *, construction: bool) -> bo
 
         if not found:
             shadowed = False
-            for name in current.bound():
+            for name in template(current).bound():
                 yield name, needle
                 if done[name, needle]:
                     shadowed = True
                     break
 
             fields = current.construction_fields if construction else current.operand_fields
-            for child in nodes_in(current, _scoped(current, fields, shadowed)):
+            for child in nodes_in(template(current), _scoped(current, fields, shadowed)):
                 yield needle, child
                 if done[needle, child]:
                     found = True
@@ -179,4 +179,4 @@ def _scoped(
 
 def bound_in(target: nodes.Base, node: nodes.Base) -> bool:
     """Whether the target contains a name bound on entering this scope."""
-    return any(occurs(name, target) for name in node.bound())
+    return any(occurs(name, target) for name in template(node).bound())

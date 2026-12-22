@@ -75,14 +75,15 @@ def test_argument_scope_under_dilation():
 def test_pair_interaction():
     _, x, h = surface()
     derivative = pair_interaction()()
-    original = lower(derivative.expression)
+    view = derivative.opened
+    original = lower(view.expression)
     X = curved_patch()
     H = np.random.default_rng(42).normal(size=X.shape) * 0.2
     # Deliberately asymmetric samples distinguish the two copies of one cell.
     rule = np.array([[0.15, 0.22, 0.21, 0.53], [0.5, 0.4, 0.03, 0.1]]), np.array([0.1, 0.15])
 
     def energy(t):
-        return evaluate(original, {x: X + t * H}, rule)
+        return evaluate(original, {view.variable: X + t * H}, rule)
 
     actual = evaluate(lower(derivative), {x: X, h: H}, rule)
     assert actual == pytest.approx((energy(1e-5) - energy(-1e-5)) / 2e-5, rel=1e-8)
@@ -113,7 +114,7 @@ def test_unknown_product_transport_is_rejected():
 
 def test_sensor_variations():
     d = moving_observation()()
-    a, h = d.variable, d.direction
+    a, h = d.point, d.direction
     u = function(function_space(K, P2), "u")
     q, b = function(u.space, "q"), function(a.space, "b")
     r, s = P2.points.T
@@ -124,7 +125,8 @@ def test_sensor_variations():
     assert evaluate(lower(second), data) == pytest.approx(0.17**2 + 0.21 * 0.04)
 
     # Move the observation and vary the field simultaneously at an explicit point.
-    joint = directional_derivative(d.expression, (a, u), (b, u), (h, q))
+    view = d.opened
+    joint = directional_derivative(view.expression, (view.variable, u), (b, u), (h, q))
     data[b] = data.pop(a)
     data[q] = np.ones(6)
     assert evaluate(lower(joint), data) == pytest.approx(0.21 * (1 + 0.17))

@@ -105,11 +105,11 @@ def test_free_substitution_preserves_the_anonymous_slot():
     expression = form(u * v, (v,))
     renamed = substitute(expression, {u: v})
     assert substitute(expression, {u: v}) is renamed
-    bound = renamed.arguments[0]
-    assert bound is expression.arguments[0]
-    assert renamed.expression is v * bound
+    bound = renamed.opened.arguments[0]
+    assert bound is not expression.opened.arguments[0]
+    assert renamed.opened.expression is v * bound
     changed = substitute(renamed, {v: w})
-    assert changed.arguments[0] is bound
+    assert changed.opened.expression is w * changed.opened.arguments[0]
     # A fixed label still permits direct substitution of the named object itself.
     assert substitute(bound, {bound: w}) is w
 
@@ -123,9 +123,9 @@ def test_substitution_freshens_only_the_term_with_a_match():
     assert result.first is F
     assert partial(result.first, {0: num(2)}) is num(2)
     assert result.second is replace(H, {w: x})
-    (fresh,) = result.second.arguments
+    (fresh,) = result.second.opened.arguments
     assert fresh is not x
-    assert result.second.expression is x * fresh
+    assert result.second.opened.expression is x * fresh
 
 
 def test_substitution_uses_only_eligible_outermost_matches_in_scope():
@@ -149,9 +149,9 @@ def test_label_reconstruction_and_original_matches_under_a_binder():
     assert substitute_values(original, {w: x}) is original
     # Renaming x first would also rename x inside the key's label and lose the match.
     result = replace(form(x * tagged_x, (x,)), {tagged_x: x})
-    (fresh,) = result.arguments
+    (fresh,) = result.opened.arguments
     assert fresh is not x
-    assert result.expression is fresh * x
+    assert result.opened.expression is fresh * x
 
 
 def test_rebinding_and_supplying_a_slot_preserve_the_free_coefficient():
@@ -177,9 +177,9 @@ def test_capture_avoidance_and_explicit_replacement_in_the_same_label():
     coefficient = function(V, ("coefficient", u, v))
     f = form(u * v * coefficient, (v,))
     result = replace(f, {u: v})
-    (fresh,) = result.arguments
+    (fresh,) = result.opened.arguments
     assert fresh is not v
-    assert result.expression is v * fresh * function(V, ("coefficient", v, v))
+    assert result.opened.expression is v * fresh * function(V, ("coefficient", v, v))
 
 
 @pytest.mark.parametrize("substitution", [replace, substitute_values])
@@ -188,7 +188,7 @@ def test_index_substitution_freshens_for_a_used_zero_family_index(substitution):
     summed = index_sum(Zero((), ((i, 2), (j, 2)), (), types.ScalarType.real), (i,))
     assert substitution(summed, {k: i}) is summed
     result = substitution(summed, {j: i})
-    assert result.indices != (i,)
+    assert result.opened.indices != (i,)
     assert result.free_indices == ((i, 2),)
 
 
@@ -203,10 +203,10 @@ def test_rebuilt_component_indices_keep_distinct_axes():
     b = tensor((num(5), num(7), num(11)))
     out = replace(component_tensor(a[i] * b[j], (i, j)), {A: B})
 
-    p, q = out.indices
+    p, q = out.opened.indices
     assert p is not q
     assert out.value_shape == (2, 3)
-    assert out.expression is a[p] * b[q]
+    assert out.opened.expression is a[p] * b[q]
 
 
 def test_rebuilt_sum_index_is_fresh_for_inserted_values():
@@ -216,9 +216,9 @@ def test_rebuilt_sum_index_is_fresh_for_inserted_values():
     w = function(space("scalar", None, scalar_type="real"), "w")
     out = replace(index_sum(a[i] * w, (i,)), {A: B, w: b[j]})
 
-    (p,) = out.indices
+    (p,) = out.opened.indices
     assert out.free_indices == ((j, 3),)
-    assert out.expression is a[p] * b[j]
+    assert out.opened.expression is a[p] * b[j]
 
 
 def test_rebuilt_sum_index_can_reuse_a_name_removed_by_a_whole_node_match():

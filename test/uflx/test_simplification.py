@@ -129,7 +129,7 @@ def test_tensor_beta_avoids_capture_by_inner_sum():
     i, j = index("i"), index("j")
     rows = component_tensor(index_sum(a[i, j], (j,)), (i,))
     result = reduce_tensors(rows[j])
-    (k,) = result.indices
+    (k,) = result.opened.indices
     assert k != j
     assert result is index_sum(a[j, k], (k,))
 
@@ -170,7 +170,7 @@ def test_identity_contraction_respects_scope_and_other_sums():
     assert simplify(index_sum(I[i, j] * a[i, j], (i, j))) is index_sum(a[j, j], (j,))
     rows = index_sum(a[i, j], (j,))
     result = simplify(index_sum(I[i, j] * rows, (i,)))
-    (l,) = result.indices
+    (l,) = result.opened.indices
     assert l != j
     assert result is index_sum(a[j, l], (l,))
     for expr in (I[i, j] + a[i, j], a[i, j] * a[j, i], I[j, k] * a[i, k]):

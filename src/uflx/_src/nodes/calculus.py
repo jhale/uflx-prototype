@@ -51,11 +51,13 @@ class DirectionalDerivative(BindingExpression["Function"]):
 
     @override
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
-        spaces = self.expression.argument_spaces
+        spaces = self.opened.expression.argument_spaces
         if spaces == ():
             return ()
         return (
-            ArgumentBlock((self.scope[0],), tuple(map_argument(self._at_point, s) for s in spaces)),
+            ArgumentBlock(
+                (self.scope[0],), tuple(map_argument(self.opened._at_point, s) for s in spaces)
+            ),
         )
 
     @property
@@ -75,7 +77,7 @@ class DirectionalDerivative(BindingExpression["Function"]):
         return tuple(
             (variable, value)
             for values in (self.point, self.direction)
-            for variable, value in argument_pairs(self.variable, values)
+            for variable, value in argument_pairs(self.opened.variable, values)
             if variable.domain is None and value.domain is not None
         )
 
@@ -94,6 +96,7 @@ class DirectionalDerivative(BindingExpression["Function"]):
         from ..binding.occurrence import occurs
         from .validation import admissible
 
+        _ = self.value_shape
         xs = argument_leaves(self.variable)
         if len(set(xs)) != len(xs):
             raise ValueError("derivative variables must be distinct")

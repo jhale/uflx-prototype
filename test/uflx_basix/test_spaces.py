@@ -178,12 +178,12 @@ def test_reference_field_contracts_one_spatial_factor_per_stage():
     space = tensor_product(v, v)
     points = (np.array([[0.2], [0.8]]), np.array([[0.1], [0.4], [0.9]]))
     values = evaluate_reference_field(space, np.ones((2, 2)), points)
-    outer = values.expression
+    outer = values.opened.expression
     assert isinstance(outer, IndexSum)
-    children = (outer.expression.first, outer.expression.second)
+    children = (outer.opened.expression.first, outer.opened.expression.second)
     (inner,) = (child for child in children if isinstance(child, IndexSum))
-    (outer_dof,) = outer.indices
-    (inner_dof,) = inner.indices
+    (outer_dof,) = outer.opened.indices
+    (inner_dof,) = inner.opened.indices
     assert outer_dof != inner_dof
     point_axes = set(values.indices)
     assert set(dict(outer.free_indices)) == point_axes

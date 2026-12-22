@@ -28,7 +28,7 @@ def _zero(value: nodes.AbstractExpression) -> bool:
 
 def _reconstruct(tensor: nodes.Tensor) -> nodes.AbstractExpression:
     """Recover a tensor or slice from all its leading components in order."""
-    match tensor.entries[0]:
+    match tensor.entries[0].opened:
         case nodes.Indexed(a, indices) | nodes.ComponentTensor(nodes.Indexed(a, indices)):
             # Keep any selectors before the axes being reconstructed.
             prefix = indices[: -len(tensor.value_shape)]
@@ -52,13 +52,13 @@ def _factors(
 
 
 def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    match node:
+    match node.opened:
         case nodes.Indexed(nodes.Tensor(entries), (int(k), *rest)):
             return indexed(entries[k], tuple(rest))
-        case nodes.Tensor():
-            return _reconstruct(node)
+        case nodes.Tensor() as tensor:
+            return _reconstruct(tensor)
         case nodes.Indexed(nodes.ComponentTensor() as tensor, selectors) if (
-            tensor.axes == tensor.indices
+            tensor.opened.axes == tensor.opened.indices
         ):
             return instantiate(tensor, selectors)
         case nodes.ComponentTensor(nodes.Indexed(a, selectors), axes) as tensor if (
@@ -70,7 +70,7 @@ def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 
 def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    match node:
+    match node.opened:
         case nodes.Sum(a, b) if _zero(a):
             return b
         case nodes.Sum(a, b) if _zero(b):
@@ -93,7 +93,9 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         ) if _zero(a):
             return zero_like(node, node.argument_spaces)
         case nodes.IndexSum():
-            return contract_identity(node, resolve_requests(_factors)(node.expression))
+            return contract_identity(
+                node.opened, resolve_requests(_factors)(node.opened.expression)
+            ).canonical
         case _:
             return _reduce_tensors(node)
 
@@ -136,7 +138,7 @@ def _remove_divisor(
     e: nodes.AbstractExpression,
     d: nodes.AbstractExpression,
 ) -> tuple[nodes.AbstractExpression, int]:
-    match e:
+    match e.opened:
         case nodes.Division(a, b) if b == d:
             x, n = read(a, d)
             return x, n + 1
@@ -252,7 +254,8 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         case nodes.Product(x, nodes.Absolute() as m) | nodes.Product(nodes.Absolute() as m, x):
             numerator, scale = factor_measure(x, m)
             return numerator * scale if scale is not None else _simplify(node)
-        case nodes.IndexSum() if not _zero(node.expression):
+        case nodes.IndexSum() if not _zero(node.opened.expression):
+            node = node.opened
             factors = resolve_requests(_factors)(node.expression)
         case _:
             return _simplify(node)
@@ -263,7 +266,7 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     result = contract_identity(node, factors)
     if result is node:
         result = contract_constants(node, factors)
-    return extract_scale(node) if result is node else result
+    return extract_scale(node).canonical if result is node else result
 
 
 def expand_pseudoinverses(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:

@@ -187,16 +187,19 @@ def sampled_points(
     mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap,
 ) -> tuple[nodes.AbstractExpression, nodes.Index, nodes.AbstractReferenceCell] | None:
     """Identify the reference cell and row selected by evaluate_at_points."""
-    match mapping:
-        case nodes.DomainMap(
-            nodes.AbstractCoordinateDomain(dimension=0),
-            nodes.ComponentTensor(nodes.Indexed(points, (q, j)), (k,)),
-            cell,
-        ) if (
+    if not (
+        isinstance(mapping, nodes.DomainMap)
+        and isinstance(mapping.source, nodes.AbstractCoordinateDomain)
+        and mapping.source.dimension == 0
+        and isinstance(mapping.target, nodes.AbstractReferenceCell)
+    ):
+        return None
+    cell = mapping.target
+    match mapping.parameterisation.opened:
+        case nodes.ComponentTensor(nodes.Indexed(points, (q, j)), (k,)) if (
             j == k
             and q != j
             and isinstance(q, nodes.Index)
-            and isinstance(cell, nodes.AbstractReferenceCell)
             and points.domain is None
             and points.argument_spaces == ()
             and points.free_indices == ()
@@ -220,7 +223,7 @@ class _QuadratureOperands(NamedTuple):
 def _quadrature_operands(
     node: nodes.AbstractExpression, bindings: Container[object]
 ) -> _QuadratureOperands | None:
-    match node:
+    match node.opened:
         case nodes.IndexSum(
             nodes.Product(nodes.Indexed(weights, (w,)), sample) as product, (q,)
         ) if w == q:

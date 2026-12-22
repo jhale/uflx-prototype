@@ -20,8 +20,7 @@ from typing import TypeAlias, TypeVar, cast, final
 from .. import nodes
 from ..algorithms.reconstruction import map_construction, rebuild_fields
 from ..algorithms.scheduler import resolve
-from ..algorithms.traversal import walk_graph
-from ..nodes.base import Base, construction_field
+from ..nodes.base import Base, construction_field, template
 from ..nodes.structure import construction_nodes, dependencies_without_labels
 from ..types import Construction
 from .occurrence import bound_in, occurs
@@ -54,11 +53,7 @@ def is_bound(name: Name) -> bool:
     )
 
 
-class _LooseSlot(ValueError):
-    """A reference to a binder outside the given graph."""
-
-
-def _height(root: Base) -> int:
+def height(root: Base) -> int:
     """Count nested binders on the longest path, ignoring opaque labels."""
     done: dict[Base, int] = {}
 
@@ -66,16 +61,16 @@ def _height(root: Base) -> int:
         cached = vars(node).get("uflx.height")
         if cached is not None:
             return cast("int", cached)
-        children = dependencies_without_labels(node)
+        children = dependencies_without_labels(template(node))
         yield from children
-        height = max((done[child] for child in children), default=0) + bool(node.bound())
+        height = max((done[child] for child in children), default=0) + bool(template(node).bound())
         vars(node)["uflx.height"] = height
         return height
 
     return resolve(root, visit, done)
 
 
-def _close(root: Base, start: int = 0, *, detached: bool = False) -> Base:
+def _close(root: Base) -> Base:
     """Give each declaration and its references the same address."""
     done: dict[_Request, Base] = {}
     free: set[Name] = set()
@@ -87,23 +82,19 @@ def _close(root: Base, start: int = 0, *, detached: bool = False) -> Base:
                 if name is node:
                     return target
             if is_bound(node):
-                # Detached bodies normally refer to higher enclosing levels.
-                # Only a collision with a local level requires a second pass.
-                level = cast("Bound", node.label[0]).level
-                if level >= start and not (detached and level >= _height(root)):
-                    raise _LooseSlot("bound slot outside its scope")
+                raise ValueError("bound slot outside its scope")
 
         # A previously closed binder can be shared unchanged unless we bind
         # one of its free names. Include names from spaces and domains here.
         known = cast("frozenset[Name] | None", vars(node).get("uflx.free_names"))
-        if start == 0 and known is not None and all(name not in known for name, _ in outer):
+        if known is not None and all(name not in known for name, _ in outer):
             free.update(known)
             return node
 
         inner = outer
-        names = node.bound()
+        names = template(node).bound()
         if names != ():
-            level = start + _height(node) - 1
+            level = height(node) - 1
             # Keep only bindings visible in this subtree so shared bodies can
             # reuse work under unrelated declarations.
             inherited = tuple((k, v) for k, v in outer if not bound_in(k, node) and occurs(k, node))
@@ -124,21 +115,21 @@ def _close(root: Base, start: int = 0, *, detached: bool = False) -> Base:
         for field in nonlabels(node):
             inside = names != () and field in node.scope
             bindings = inner if inside else outer
-            value = construction_field(node, field)
+            value = construction_field(template(node), field)
             for child in construction_nodes(value):
                 yield child, bindings
             mapped = map_construction(value, lambda child: done[child, bindings])
             if mapped is not value:
                 changes[field] = mapped
 
-        result = rebuild_fields(node, changes) if len(changes) != 0 else node
+        result = rebuild_fields(template(node), changes) if len(changes) != 0 else node
         assert isinstance(result, Base)
         if isinstance(result, Name):
             free.add(result)
         return result
 
     result = resolve((root, ()), visit, done)
-    if start == 0 and result.scope != () and not any(map(is_bound, free)):
+    if result.scope != ():
         vars(result)["uflx.free_names"] = frozenset(free)
     return result
 
@@ -146,29 +137,3 @@ def _close(root: Base, start: int = 0, *, detached: bool = False) -> Base:
 def abstract(expression: _T) -> _T:
     """Give all binders canonical names. Binder-free subgraphs retain their identity."""
     return cast("_T", _close(expression))
-
-
-def canonical(expression: _T) -> _T:
-    """Keep references to enclosing binders free in a detached body."""
-    try:
-        return cast("_T", _close(expression, detached=True))
-    except _LooseSlot:
-        return cast("_T", _close(expression, next_level((expression,))))
-
-
-def loose_slots(roots: tuple[Base, ...]) -> frozenset[Name]:
-    """Find references to binders outside these graphs."""
-
-    def children(node: Base) -> list[Base]:
-        return [] if "uflx.free_names" in vars(node) else dependencies_without_labels(node)
-
-    return frozenset(
-        name
-        for name in walk_graph(roots, children)
-        if isinstance(name, Name) and is_bound(name) and occurs(name, roots)
-    )
-
-
-def next_level(roots: tuple[Base, ...]) -> int:
-    """Start new slots above every reference to an enclosing binder."""
-    return max((cast("Bound", n.label[0]).level for n in loose_slots(roots)), default=-1) + 1

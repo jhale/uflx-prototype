@@ -80,7 +80,7 @@ def test_mapped_product_slots_and_gradients():
     moment = lower(integral(u, mesh))
     rule = basix.make_quadrature(K.cell_type, 2)
     linear = form(moment, (u,))
-    result = trace(linear, x, linear.expression.first, linear.expression.second)(
+    result = trace(linear, x, linear.opened.expression.first, linear.opened.expression.second)(
         vertices, rule, rule
     )
     np.testing.assert_allclose(result, np.repeat([4 / 4, 9 / 4], 4))

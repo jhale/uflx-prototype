@@ -119,9 +119,9 @@ def test_position_substitution_avoids_capture_in_an_enclosing_form():
     # b is a vector argument. The supplied point b must remain free.
     original = form(sample(u, a) * b[0], (b,))
     result = substitute_values(original, {a: b})
-    (fresh,) = result.arguments
+    (fresh,) = result.opened.arguments
     assert fresh != b
-    assert result.expression is sample(u, b) * fresh[0]
+    assert result.opened.expression is sample(u, b) * fresh[0]
     assert occurs_in_values(b, result) and not occurs_in_values(fresh, result)
 
 

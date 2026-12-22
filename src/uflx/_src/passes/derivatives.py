@@ -15,7 +15,7 @@ from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import everywhere, tensor_requests
 from ..binding.occurrence import occurs_in_values
 from ..binding.scope import evaluate_metadata, open_scope
-from ..binding.substitution import freshen, substitute_values
+from ..binding.substitution import substitute_values
 from ..derivative_geometry import prepare_derivative_body
 from ..nodes.arguments import argument_pairs
 from ..nodes.static import free_indices
@@ -55,12 +55,6 @@ def expand_directional_derivative(
     directions = {v: promote(v, h) for v, h in argument_pairs(x, derivative.direction)}
     supplied = (*points.values(), *directions.values())
 
-    # A rule may be replayed after requesting a child. Reuse its opening
-    # so the child's identity stays the same on every replay.
-    @cache
-    def prepare_binder(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
-        return freshen(e, supplied)
-
     @cache
     def at(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
         return substitute_values(e, points)
@@ -77,8 +71,7 @@ def expand_directional_derivative(
         if e in directions:  # D11.
             out = directions[e]
         else:
-            operand = prepare_binder(e) if e.scope != () else e
-            out = derivative_of_node(operand, d, depends_on_variable, at)
+            out = derivative_of_node(e, d, depends_on_variable, at)
         # A subexpression inside an independent integral keeps its own spatial domain.
         lifted = any(occurs_in_values(v, e) for v in field_parameters)
         domain = derivative.domain if lifted else e.domain

@@ -126,6 +126,7 @@ def form(
             return node.symbol
         return node
 
+    expression = expression.opened
     integrand = bottom_up(expression.expression, bind)
     # Binding a live field exposes its mapped symbol in existing cell pull-backs.
     discrete = symbolic_form(

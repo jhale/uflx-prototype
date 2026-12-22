@@ -9,6 +9,25 @@ extension. For example, :func:`uflx.forms.form` creates a
 argument bindings. Concrete node signatures list the construction fields in
 positional order.
 
+Use ``f.opened`` to inspect a form. Its ``expression`` and ``arguments``
+share the same ordinary variables, and repeated reads use the same view as
+:func:`uflx.algorithms.walk`. Match patterns against that view. To transform
+a body independently, :func:`uflx.binding.open_scope` gives each call fresh
+variables. Closing the view with ``.canonical`` recovers the original node.
+
+.. code-block:: python
+
+   from uflx.binding import open_scope
+   from uflx.forms import form, function
+   from uflx.geometry import euclidean_space
+
+   x = function(euclidean_space(), "x")
+   f = form(x * x, (x,))
+   view = open_scope(f)
+   (v,) = view.arguments
+   assert view.expression is v * v
+   assert view.canonical is f
+
 When reading a signature, the namespace tells you how a name is used.
 For example, consider the signature of Basix interpolation.
 

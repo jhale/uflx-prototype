@@ -260,6 +260,7 @@ def evaluate_integrand(form: nodes.Form, points, q: nodes.Index):
     tabulations of the corresponding precision. Form arguments must be evaluated at the
     integration point. Coefficients and geometry retain their sampling expressions.
     """
+    form = form.opened
     if not isinstance(form.expression, nodes.Integral):
         raise TypeError("expected a Form over a single reference-cell Integral")
     integral = form.expression

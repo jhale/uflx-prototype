@@ -26,7 +26,7 @@ def test_rebinding_preserves_a_free_functions_label():
     c = function(V, ("library.coefficient", u))
     left = form(c, (u,))
     right = form(c, (v,))
-    assert right.expression is c
+    assert right.opened.expression is c
     assert alpha_equivalent(left, right)
     other = function(V, ("library.coefficient", v))
     assert not alpha_equivalent(left, form(other, (v,)))

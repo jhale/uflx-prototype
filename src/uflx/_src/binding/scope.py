@@ -5,20 +5,21 @@
 # SPDX-License-Identifier:    MIT
 """Inspect a scope with open_scope or supply its arguments with instantiate.
 
-Opening gives an algorithm fresh variables. Instantiating works directly on
-the stored body and only opens declarations that could capture an input.
+Opening gives an algorithm fresh variables. Instantiation supplies values
+directly to the private template.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from itertools import count
+from collections.abc import Iterable, Mapping
 from typing import TypeAlias, TypeVar, cast, final
+from uuid import uuid4
 
 from .. import nodes, types
 from ..algorithms.reconstruction import map_fields
 from ..algorithms.rewriting import complete_family, promote
 from ..nodes.arguments import argument_pairs
+from ..nodes.base import template
 from ..nodes.forms import entry_function, entry_space
 from ..nodes.validation import admissible, free_indices_for_entry, merge_indices
 from ..types import Construction
@@ -28,6 +29,7 @@ def binding_signature(node: nodes.Base) -> tuple[Construction, ...]:
     """Ordered function spaces or index extents, independent of binder labels."""
     if node.scope == ():
         return ()
+    node = template(node)
     if isinstance(node, nodes.ComponentTensor):
         # Explicit repetition extents also contribute construction dependencies.
         return node.value_shape
@@ -39,7 +41,6 @@ def binding_signature(node: nodes.Base) -> tuple[Construction, ...]:
 
 _Inputs: TypeAlias = tuple[types.Argument[nodes.AbstractExpression] | nodes.Index | int | None, ...]
 _T = TypeVar("_T", bound=nodes.Base)
-_openings = count()
 
 
 @final
@@ -56,13 +57,38 @@ def open_scope(binder: _T) -> _T:
 
     Only the body and declarations change. In particular the point and
     direction of a derivative are outside the variable's scope.
+
+    **Simple** — Inspect a form using the same name in the declaration and body.
+
+    >>> from uflx.binding import open_scope
+    >>> from uflx.forms import form, function
+    >>> from uflx.geometry import euclidean_space
+    >>> x = function(euclidean_space(), "x")
+    >>> view = open_scope(form(x * x, (x,)))
+    >>> (v,) = view.arguments
+    >>> view.expression is v * v
+    True
+
+    **Advanced** — Put a name from one opening back into the original form.
+
+    >>> from uflx.binding import open_scope, substitute_values
+    >>> from uflx.forms import form, function, partial
+    >>> from uflx.geometry import euclidean_space
+    >>> x, y = (function(euclidean_space(), c) for c in "xy")
+    >>> f = form(x * y, (x,))
+    >>> (v,) = open_scope(f).arguments
+    >>> partial(substitute_values(f, {y: v}), {0: x}) is x * v
+    True
     """
     from .substitution import fill_slots
 
     if binder.scope == ():
         raise TypeError("expected a binding expression")
-    closed = binder.canonical
-    frame = next(_openings)
+    closed = template(binder)
+    if closed is binder:
+        closed = template(binder.canonical)
+    # A variable saved by another process must also stay free after unpickling.
+    frame = uuid4().int
     names: dict[nodes.Base, nodes.Base] = {}
     for i, name in enumerate(closed.bound()):
         label = (Local(frame, i),)
@@ -90,7 +116,9 @@ def instantiate(
     """Supply values simultaneously. None keeps a whole form argument open."""
     from .substitution import fill_slots
 
-    scope = binder.canonical
+    # Family completion can construct new binders around a partial result.
+    # Keep retained arguments as ordinary names until the final form is closed.
+    scope = open_scope(binder) if None in values else template(binder.canonical)
     if isinstance(scope, nodes.Form):
         return _apply_form(scope, values)
 
@@ -112,18 +140,15 @@ def instantiate(
             replacements[name] = promote(name, value)
     body = fill_slots(scope.expression, replacements)
     assert isinstance(body, nodes.AbstractExpression)
-    return body
+    return _finish(body, replacements.values())
 
 
 def _apply_form(scope: nodes.Form, values: _Inputs) -> nodes.AbstractExpression:
     """Match grouped arguments before filling the underlying function slots."""
-    from .substitution import fill_slots, freshen
+    from .substitution import fill_slots
 
     if len(values) != len(scope.arguments):
         raise ValueError("expected one value per form argument")
-    if None in values:
-        # A retained declaration must stay distinct from inserted arguments.
-        scope = freshen(scope, tuple(v for v in values if v is not None))
 
     indices = scope.free_indices
     remaining = []
@@ -145,4 +170,17 @@ def _apply_form(scope: nodes.Form, values: _Inputs) -> nodes.AbstractExpression:
     body = fill_slots(scope.expression, replacements)
     assert isinstance(body, nodes.AbstractExpression)
     body = complete_family(indices, body)
-    return nodes.Form(body, tuple(remaining)).canonical if len(remaining) != 0 else body
+    if len(remaining) != 0:
+        return nodes.Form(body, tuple(remaining)).canonical
+    return _finish(body, replacements.values())
+
+
+def _finish(
+    body: nodes.AbstractExpression, values: Iterable[nodes.Base | int]
+) -> nodes.AbstractExpression:
+    """An inserted binder can change the height of any enclosing declaration."""
+    from .locally_nameless import height
+
+    if any(isinstance(v, nodes.Base) and height(v) > 0 for v in values):
+        return body.canonical
+    return body

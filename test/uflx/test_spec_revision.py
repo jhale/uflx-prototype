@@ -125,4 +125,4 @@ def test_replacement_is_simultaneous_and_dictionary_order_independent():
     a = replace(e, {u: v, w: Integer(1)})
     b = replace(e, {w: Integer(1), u: v})
     assert a is b
-    assert isinstance(a.arguments[0], Function) and a.arguments[0] is not v
+    assert isinstance(a.opened.arguments[0], Function) and a.opened.arguments[0] is not v

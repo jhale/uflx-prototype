@@ -69,9 +69,9 @@ def test_deep_shared_graph_lowering_and_scoped_replacement():
     assert replace(original, {x: y}) is expected
 
     replaced = replace(form(original + y, (y,)), {x: y})
-    (fresh,) = replaced.arguments
+    (fresh,) = replaced.opened.arguments
     assert fresh is not y
-    assert replaced.expression is expected + fresh
+    assert replaced.opened.expression is expected + fresh
 
 
 def test_partial_reuses_shared_body_across_unrelated_binders():
@@ -114,9 +114,9 @@ def test_lower_derivative_of_deep_sum_preserves_grouping(spatial):
 
     if spatial:
         result = lower(gradient(expression, domain))
-        (axis,) = result.indices
+        (axis,) = result.opened.indices
         term = gradient(w, domain)[axis]
-        result = result.expression
+        result = result.opened.expression
     else:
         result = lower(directional_derivative(expression, w, h))
         term = h

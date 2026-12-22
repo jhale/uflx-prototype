@@ -57,7 +57,7 @@ def _tangential(
             # The derivative axis is tangential. The coordinate gradient is a symmetric projector.
             return axis == -1 or isinstance(value.expression, nodes.Coordinate)
 
-    match value:
+    match value.opened:
         case nodes.ComponentTensor(body, axes):
             entry = axes[axis] if isinstance(axis, int) else axis
             return isinstance(entry, nodes.Index) and check(body, entry)

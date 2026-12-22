@@ -17,15 +17,17 @@ from ..uflx.spaces import space
 from .test_pipeline import main as pipeline_trials
 
 
-def test_without_freshening_values_change(monkeypatch):
+def test_rebinding_an_opened_variable_changes_values():
     V = space("capture-control", None)
     u, v = (function(V, name) for name in ("u", "v"))
     expression = form(u * v, (v,))
     (slot,) = expression.bound()
     safe = substitution.substitute_values(expression, {u: slot})
     assert trace(safe, slot)(2.0, 3.0) == 6.0
-    monkeypatch.setattr(substitution, "_protect", lambda node, start: node)
-    captured = substitution.substitute_values(expression, {u: slot})
+    # Deliberately capture the inserted name by binding it again.
+    captured = form(
+        substitution.substitute_values(expression.opened.expression, {u: slot}), (slot,)
+    )
     assert trace(captured, slot)(2.0, 3.0) == 9.0
 
 

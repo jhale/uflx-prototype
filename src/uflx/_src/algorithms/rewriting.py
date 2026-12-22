@@ -12,8 +12,59 @@ from collections.abc import Callable, Generator
 from .. import nodes, types
 from ..nodes.static import free_indices
 from ..nodes.structure import value_operands
-from .reconstruction import map_values
+from .reconstruction import rebuild_values
 from .scheduler import resolve
+
+
+def _visit_operands(
+    node: nodes.AbstractExpression, done: dict[nodes.AbstractExpression, nodes.AbstractExpression]
+) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
+    """Fresh declarations keep names from earlier inspections free during a rewrite."""
+    view = node.fresh_view()
+    yield from value_operands(view)
+    rebuilt = rebuild_values(view, done)
+    return node if rebuilt is view else rebuilt
+
+
+def bottom_up(
+    f: nodes.AbstractExpression,
+    rewrite: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+) -> nodes.AbstractExpression:
+    """Transform each distinct input node once, after its operands.
+
+    The rule receives the node rebuilt with its transformed operands.
+    Its replacement is used as supplied. Use ``rewrite`` to check and
+    process replacements too.
+
+    **Simple** — Follow just the first step of a replacement chain.
+
+    >>> from uflx.algorithms import bottom_up
+    >>> from uflx.arithmetic import num
+    >>> a, b, c = map(num, (1, 2, 3))
+    >>> steps = {a: b, b: c}
+    >>> bottom_up(a, lambda n: steps.get(n, n)) == b
+    True
+
+    **Advanced** — Scale each input once, even though the new expression contains it.
+
+    >>> from uflx.algorithms import bottom_up
+    >>> from uflx.arithmetic import num
+    >>> from uflx.forms import function
+    >>> from uflx.geometry import euclidean_space
+    >>> x = function(euclidean_space(), "x")
+    >>> scaled = num(2) * x
+    >>> bottom_up(x * x, lambda n: scaled if n == x else n) == scaled * scaled
+    True
+    """
+    done: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
+
+    def visit(
+        node: nodes.AbstractExpression,
+    ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
+        rebuilt = yield from _visit_operands(node, done)
+        return rewrite(rebuilt)
+
+    return resolve(f, visit, done)
 
 
 def rewrite(
@@ -63,14 +114,7 @@ def value_rewriter(
     def visit(
         node: nodes.AbstractExpression,
     ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
-        # Check each result as it arrives to avoid a second scan of unchanged operands.
-        changed = False
-        for child in value_operands(node):
-            yield child
-            if done[child] is not child:
-                changed = True
-
-        rebuilt = map_values(node, done.__getitem__) if changed else node
+        rebuilt = yield from _visit_operands(node, done)
         replacement = rule(rebuilt)
         if replacement == rebuilt:
             return rebuilt

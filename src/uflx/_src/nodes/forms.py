@@ -111,7 +111,6 @@ class Form(BindingExpression[Function]):
     def free_functions(self) -> tuple[Function, ...]:
         """Free function operands in first-occurrence order, excluding labels and types."""
         from ..algorithms.traversal import walk_graph
-        from ..binding.locally_nameless import is_bound
         from ..binding.occurrence import occurs_in_values
         from .structure import operands
 
@@ -119,8 +118,15 @@ class Form(BindingExpression[Function]):
         return tuple(
             n
             for n in walk_graph((scope,), operands)
-            if isinstance(n, Function) and (not is_bound(n) or occurs_in_values(n, scope))
+            if isinstance(n, Function) and occurs_in_values(n, scope)
         )
+
+    @property
+    def arity(self) -> int:
+        """Number of explicit argument groups, excluding inherited slots."""
+        from .base import template
+
+        return len(template(self).arguments)
 
     def bind_arguments(
         self, arguments: tuple[types.Argument[AbstractExpression], ...]
@@ -132,7 +138,7 @@ class Form(BindingExpression[Function]):
         body, declarations = self.scope
         outer = fields.get(declarations, ())
         # Fill the outer slots before applying inherited arguments.
-        result = partial(self, dict(enumerate(outer))) if outer != () else self.expression
+        result = partial(self, dict(enumerate(outer))) if outer != () else self.opened.expression
         return result, fields.get(body, ())
 
     def expand_application(
@@ -149,7 +155,9 @@ class Form(BindingExpression[Function]):
 
     @override
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
-        declared = ArgumentBlock(self.binding_fields, tuple(map(entry_space, self.arguments)))
+        declared = ArgumentBlock(
+            self.binding_fields, tuple(map(entry_space, self.opened.arguments))
+        )
         return (*super().argument_blocks(), declared)
 
     @property

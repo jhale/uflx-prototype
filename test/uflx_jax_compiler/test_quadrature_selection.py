@@ -216,7 +216,7 @@ def test_three_factor_rules_with_runtime_points_and_weights():
     i = index("row")
     expr = integral(tensor((num(1), num(2)))[i] * coordinate(K), K)
     result = apply_quadrature(expr, rules)
-    assert isinstance(result, IndexSum) and len(result.indices) == 3
+    assert isinstance(result, IndexSum) and len(result.opened.indices) == 3
     assert result.free_indices == expr.free_indices
     assert result.value_shape == expr.value_shape
     sample = trace(result, points, weights)

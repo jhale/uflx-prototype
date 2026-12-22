@@ -31,8 +31,8 @@ def test_replacement_and_application_do_not_capture_a_free_argument_name():
 
     g = replace(f, {w: x})
     assert g.free_functions == (x,)
-    assert g.expression.first is f.expression.first
-    assert g.expression is g.arguments[0] * x
+    assert g.opened.expression.first is not f.opened.expression.first
+    assert g.opened.expression is g.opened.arguments[0] * x
     assert partial(g, {0: y}) is y * x
     assert expand_applications(apply(g, (y,))) is y * x
     assert partial(replace(g, {x: z}), {0: y}) is y * z
@@ -134,16 +134,16 @@ def test_structural_replacements_still_see_composite_keys_and_spaces():
 
 def test_a_previous_builders_declaration_is_free_in_the_next_builder():
     v = tensor((x, y))
-    (old,) = scoped.index_sum(lambda i: v[i]).indices
+    (old,) = scoped.index_sum(lambda i: v[i]).opened.indices
     summed = scoped.index_sum(lambda i: v[i] * v[old])
     assert summed.free_indices == ((old, 2),)
-    assert summed.indices != (old,)
+    assert summed.opened.indices != (old,)
 
     original = scoped.directional_derivative(lambda u: u * u, at=x, direction=y)
-    saved = original.variable
+    saved = original.opened.variable
     second = scoped.directional_derivative(lambda u: u * saved, at=x, direction=y)
     assert occurs(saved, second)
-    assert second.variable is not saved
+    assert second.opened.variable is not saved
 
 
 def test_builder_symbols_cannot_capture_user_labels():
@@ -161,7 +161,7 @@ def test_builder_symbols_cannot_capture_user_labels():
 def test_open_argument_cannot_capture_a_reference_in_a_supplied_value():
     f = scoped.form((V, V), lambda u, v: u * v)
     other = scoped.form((V, V), lambda a, b: b - a)
-    detached = other.arguments[1]
+    detached = other.opened.arguments[1]
     staged = partial(f, {0: detached + w})
     assert occurs(detached, staged)
     assert staged.free_functions == (detached, w)
@@ -179,14 +179,14 @@ def test_both_form_styles_share_one_canonical_graph():
 def test_builders_can_close_over_an_existing_form_or_a_detached_slot():
     inner = form(V, lambda b: b * w)
     outer = form(V, lambda a: a * inner)
-    assert outer.expression.second is inner
+    assert outer.opened.expression.second is inner
     assert outer is form(x * form(y * w, (y,)), (x,))
     assert partial(outer, {0: z}) is z * inner
 
-    old = inner.arguments[0]
+    old = inner.opened.arguments[0]
     f = form(V, lambda a: a * old)
     assert f is form(x * old, (x,))
-    assert f.arguments[0] is not old
+    assert f.opened.arguments[0] is not old
     assert partial(f, {0: z}) is z * old
 
 
@@ -205,8 +205,8 @@ def test_closed_form_survives_wrapping_without_renumbering():
     for _ in range(64):
         previous = f
         f = form(apply(previous, (x,)), (x,))
-        assert f.expression.form is previous
-        assert f.arguments[0] is not previous.arguments[0]
+        assert f.opened.expression.form is previous
+        assert f.opened.arguments[0] is not previous.opened.arguments[0]
     assert expand_applications(apply(f, (z,))) is z
 
 

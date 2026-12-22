@@ -35,7 +35,10 @@ def test_geometry_dependent_coefficient_uses_the_canonical_slot():
     left = form(integral(c, c.domain), (x,))
     right = form(integral(replace(c, {x: y}), replace(c.domain, {x: y})), (y,))
     assert left is right
-    assert left.expression.expression.space.domain.coordinate_function is left.arguments[0]
+    assert (
+        left.opened.expression.opened.expression.space.domain.coordinate_function
+        is left.opened.arguments[0]
+    )
     assert partial(left, {0: x}) is integral(c, c.domain)
     assert partial(left, {0: y}) is replace(integral(c, c.domain), {x: y})
 

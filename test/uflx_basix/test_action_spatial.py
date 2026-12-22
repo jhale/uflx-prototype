@@ -62,6 +62,5 @@ def test_side_pullback_transforms_output_before_deferral_and_keeps_tuple_family(
 def test_pullback_of_bound_form_keeps_binding_entries_in_the_original_space():
     _, _, _, v, A, psi = setup()
     out = expand_pull_backs(pull_back(A, psi))
-    assert out.arguments == A.arguments
-    assert out.arguments[0].space is v.space
+    assert out.opened.arguments[0].space is v.space
     assert out.argument_spaces == A.argument_spaces

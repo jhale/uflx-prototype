@@ -95,7 +95,7 @@ class ComponentTensor(BindingExpression[Index], Pointwise):
     @property
     @cached
     def indices(self) -> tuple[Index, ...]:
-        return tuple(i for i in self.axes if isinstance(i, Index))
+        return tuple(i for i in self.opened.axes if isinstance(i, Index))
 
     @override
     def binding_entries(self) -> tuple[Index, ...]:
@@ -129,6 +129,7 @@ class ComponentTensor(BindingExpression[Index], Pointwise):
                 extent(axis)
         if self.indices != () or self.axes == ():
             _validate_index_binding(self)
+        _ = self.free_indices, self.value_shape
 
 
 @final
@@ -157,6 +158,7 @@ class IndexSum(BindingExpression[Index], Pointwise):
     @override
     def _validate(self) -> None:
         _validate_index_binding(self)
+        _ = self.free_indices, self.value_shape
 
 
 @final

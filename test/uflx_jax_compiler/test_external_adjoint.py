@@ -77,13 +77,13 @@ def test_external_adjoint_assembles_transpose_without_a_tangent_rule():
     law = Response()
     residual = form(integral(external_operator(law, (u,)) @ v, K), (v,))
     adjoint = vjp(residual, u, u, z)
-    (direction,) = adjoint.arguments
+    (direction,) = adjoint.opened.arguments
     assert direction.space == h.space
-    transpose = form(adjoint.expression, (direction, z))
+    transpose = form(adjoint.opened.expression, (direction, z))
 
     def compile(f, op, impl, *inputs):
-        body = apply_quadrature(f.expression, *basix.make_quadrature(K.cell_type, 3))
-        return jax.jit(partial(trace(form(body, f.arguments), op, *inputs), impl))
+        body = apply_quadrature(f.opened.expression, *basix.make_quadrature(K.cell_type, 3))
+        return jax.jit(partial(trace(form(body, f.opened.arguments), op, *inputs), impl))
 
     def response(field):
         def evaluate(point):
@@ -162,7 +162,7 @@ def test_jvp_direction_remains_free_when_it_is_also_the_test_function():
     residual = form(external_operator(square, (u,)) * v, (v,))
 
     tangent = jvp(residual, u, u, v)
-    (test,) = tangent.arguments
+    (test,) = tangent.opened.arguments
     assert test != v
     kernel = trace(tangent, square, square.jvp_operator(), u, v)
     assert kernel(lambda x: x * x, lambda x, h: 2 * x * h, 2.0, 3.0, 5.0) == 60.0
@@ -189,14 +189,14 @@ def test_public_jvp_vjp_pairing_for_automatically_derived_actions():
     residual = form(integral(external_operator(law, (u,)) @ v, K), (v,))
     forward, reverse = jvp(residual, u, u, h), vjp(residual, u, u, z)
     assert forward.argument_spaces == (v.space,)
-    assert reverse.arguments[0].space == V
-    assert reverse.arguments[0] not in (u, v, h, z)
+    assert reverse.opened.arguments[0].space == V
+    assert reverse.opened.arguments[0] not in (u, v, h, z)
 
     rule = basix.make_quadrature(K.cell_type, 2)
 
     def pairing(linear_form, slot_value, *inputs):
-        body = apply_quadrature(linear_form.expression, *rule)
-        return trace(apply(form(body, linear_form.arguments), (slot_value,)), *inputs)
+        body = apply_quadrature(linear_form.opened.expression, *rule)
+        return trace(apply(form(body, linear_form.opened.arguments), (slot_value,)), *inputs)
 
     A = jnp.array([[2.0, 3.0], [-1.0, 4.0]])
     values = np.array([1.0, 2.0, 3.0, 4.0])
@@ -258,8 +258,8 @@ def test_scalar_objective_vjp_matches_seeded_residual_and_analytic_gradient():
     lifted = vjp(form(integral(density * test, K), (test,)), u, u, seed)
     rule = basix.make_quadrature(K.cell_type, 2)
     for derivative in (direct, lifted):
-        sampled = apply_quadrature(derivative.expression, *rule)
-        kernel = trace(form(sampled, derivative.arguments), law.vjp_operator(), u)
+        sampled = apply_quadrature(derivative.opened.expression, *rule)
+        kernel = trace(form(sampled, derivative.opened.arguments), law.vjp_operator(), u)
         # J = integral(u²/2), u has nodal values [1, 4]. The gradient is M u.
         values = kernel(
             lambda field, seed: (lambda point: field(point) * seed,), np.array([1.0, 4.0])

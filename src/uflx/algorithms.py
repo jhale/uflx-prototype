@@ -10,8 +10,8 @@ expressions with bottom_up to accept replacements as supplied or rewrite
 to check and visit them. All four follow value operands.
 """
 
-from ._src.algorithms.rewriting import rewrite
-from ._src.algorithms.traversal import analyse, bottom_up, walk
+from ._src.algorithms.rewriting import bottom_up, rewrite
+from ._src.algorithms.traversal import analyse, walk
 
 __all__ = [
     "analyse",

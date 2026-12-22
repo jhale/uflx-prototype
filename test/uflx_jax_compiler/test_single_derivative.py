@@ -124,7 +124,7 @@ def test_substitution_avoids_capturing_a_form_direction():
     u, z, w = (function(V, label) for label in ("u", "z", "w"))
     e = form(directional_derivative(u * z, u, u, w), (w,))
     changed = substitute(e, {z: w})
-    assert changed.arguments[0] is not w
+    assert changed.opened.arguments[0] is not w
     assert np.isclose(trace(lower(changed), u, w)(2, 3, 7), 21)
 
 

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from .. import nodes
 from ..algorithms.reconstruction import map_values
-from ..binding.substitution import freshen
 from ..nodes.static import field_terminal
 from .coordinates import piola_law
 
@@ -17,7 +16,7 @@ from .coordinates import piola_law
 def pointwise(
     f: nodes.AbstractExpression, m: nodes.DomainMap | nodes.CellMap | nodes.SideMap
 ) -> nodes.AbstractExpression:
-    fresh = freshen(f, [m])
+    fresh = f.fresh_view()
     return map_values(
         fresh, lambda operand: operand if operand.domain is None else nodes.PullBack(operand, m)
     )
