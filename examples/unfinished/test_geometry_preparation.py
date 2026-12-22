@@ -14,8 +14,7 @@ from examples.unfinished.language_probes import (
     surface_adjoint,
 )
 from uflx._src.algorithms.occurrence import occurs_in_metadata
-from uflx._src.algorithms.traversal import preorder
-from uflx.algorithms import alpha_equivalent, occurs_in_values, substitute_values
+from uflx.algorithms import alpha_equivalent, occurs_in_values, substitute_values, walk
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import apply, form, function, tensor_product
@@ -35,7 +34,7 @@ def precision():
 
 
 def evaluate(expr, values, rule=None):
-    integrals = [i for i in preorder(expr) if isinstance(i, Integral)]
+    integrals = [i for i in walk(expr) if isinstance(i, Integral)]
     return float(trace(expr, *values, *integrals)(*values.values(), *(rule for _ in integrals)))
 
 

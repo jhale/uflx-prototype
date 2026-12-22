@@ -7,9 +7,9 @@
 
 import numpy as np
 
-from uflx._src.algorithms.traversal import everywhere
 from uflx._src.nodes import Apply, DirectionalDerivative
 from uflx._src.passes.contracts import core_normal_form, derivatives_expanded
+from uflx.algorithms import walk
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import directional_derivative
 from uflx.forms import apply, dual_space, form, function
@@ -27,7 +27,7 @@ def test_actions_exposed_by_binding_are_finished():
     wrapper = form(apply(l, (conjugate(u),)), (l,))
     point = form(num(2) * conjugate(v), (conjugate(v),))
     result = expand_applications(apply(wrapper, (point,)))
-    assert everywhere(result, lambda n: not isinstance(n, Apply))
+    assert all(not isinstance(n, Apply) for n in walk(result))
     assert np.isclose(trace(result, u)(3 + 1j), 2 * (3 - 1j))
 
 
@@ -38,7 +38,7 @@ def test_derivative_finishes_actions_created_by_dual_direction():
     direction = form(num(2) * conjugate(v), (conjugate(v),))
     e = directional_derivative(apply(l, (conjugate(u),)), l, l, direction)
     out = apply_derivatives(e)
-    assert everywhere(out, lambda n: not isinstance(n, Apply | DirectionalDerivative))
+    assert all(not isinstance(n, Apply | DirectionalDerivative) for n in walk(out))
     assert np.isclose(trace(out, u)(3 + 1j), 2 * (3 - 1j))
     assert not core_normal_form(lower(e))
 
@@ -51,7 +51,7 @@ def test_point_substitution_exposes_action_and_another_derivative():
     e = directional_derivative(apply(l, (conjugate(u),)) * u, l, point, point)
     out = apply_derivatives(e)
     assert not derivatives_expanded(out)
-    assert everywhere(out, lambda n: not isinstance(n, Apply))
+    assert all(not isinstance(n, Apply) for n in walk(out))
     assert np.isclose(trace(out, u, h)(2, 3), 12)
 
 

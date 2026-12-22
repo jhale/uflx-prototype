@@ -7,8 +7,8 @@
 import basix
 import pytest
 
-from uflx._src.algorithms.traversal import everywhere
 from uflx._src.nodes import Inverse
+from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import gradient
 from uflx.geometry import pull_back
@@ -19,12 +19,6 @@ from .meshes import square
 
 K = cell(basix.CellType.triangle)
 D, _, _, GEOMETRY = square(K)
-
-
-def nodes(e):
-    found = []
-    everywhere(e, lambda n: found.append(n) or True)
-    return found
 
 
 def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
@@ -68,7 +62,7 @@ def test_gradient_transport_uses_only_the_selected_reference_cell():
         mapping = mesh[slot]
         result = expand_pull_backs(pull_back(gradient(u, mesh), mapping))
         assert result.domain is reference
-        assert Gradient(pull_back(u, mapping), reference) in nodes(result)
+        assert Gradient(pull_back(u, mapping), reference) in walk(result)
 
 
 def test_extension_can_request_transport_only_on_the_matching_mesh_cell():
@@ -145,7 +139,7 @@ def test_reference_constant_with_piola_mapping_is_not_a_physical_constant():
     mapped = push_forward(tensor((num(1), num(2))), D, transformation_law(("covariant",), 0))
     result = expand_pull_backs(pull_back(gradient(mapped, D), cell_map(D, 0)))
     assert not isinstance(result, Zero)
-    assert any(isinstance(n, Inverse) for n in nodes(result))
+    assert any(isinstance(n, Inverse) for n in walk(result))
 
 
 def test_gradient_uses_the_expanded_value_of_a_node_pullback():

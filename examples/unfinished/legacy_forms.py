@@ -8,7 +8,7 @@
 
 import basix
 
-from uflx.algorithms import expression_operands, occurs_in_values
+from uflx.algorithms import occurs_in_values, walk
 from uflx.arithmetic import num
 from uflx.calculus import integral
 from uflx.forms import form, function
@@ -47,14 +47,7 @@ dx = CellMeasure()
 
 def Form(body):
     arguments = {}
-    pending = [body]
-    seen = set()
-    while pending:
-        node = pending.pop()
-        if node in seen:
-            continue
-        seen.add(node)
-        pending.extend(expression_operands(node))
+    for node in walk(body):
         if isinstance(node, Function):
             match node.label:
                 case ("legacy_argument", slot) if occurs_in_values(node, body):

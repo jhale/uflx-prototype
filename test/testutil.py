@@ -25,7 +25,8 @@ from uflx._src.nodes import (
     Sum,
     Tensor,
 )
-from uflx._src.nodes.structure import expression_operands, nodes_in, operands
+from uflx._src.nodes.structure import nodes_in, operands
+from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.forms import apply, form, function
 from uflx.tensors import tensor
@@ -35,12 +36,12 @@ def contains(e, predicate):
     # Memoised, since the expressions share subexpressions.
     seen = {}
 
-    def walk(n):
+    def visit(n):
         if n not in seen:
-            seen[n] = predicate(n) or any(walk(c) for c in operands(n))
+            seen[n] = predicate(n) or any(visit(c) for c in operands(n))
         return seen[n]
 
-    return walk(e)
+    return visit(e)
 
 
 def assert_clean(counts):
@@ -116,14 +117,7 @@ def passed(n):
 def ill_typed(e):
     # The first node that breaks a rule of the argument spaces, which construction would raise.
     # The message names the spaces only, since the repr of a shared graph can be exponential.
-    seen = {}
-
-    def walk(n):
-        if n not in seen:
-            seen[n] = node_error(n) or next(filter(None, map(walk, expression_operands(n))), None)
-        return seen[n]
-
-    return walk(e)
+    return next(filter(None, map(node_error, walk(e))), None)
 
 
 def node_error(n):

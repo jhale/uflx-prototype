@@ -7,8 +7,8 @@
 
 import numpy as np
 
-from uflx._src.algorithms.traversal import everywhere
 from uflx._src.nodes import Curl, Divergence, PullBack
+from uflx.algorithms import walk
 from uflx.calculus import coordinate, curl, divergence
 from uflx.nodes import EuclideanSpace
 from uflx.passes import apply_gradients
@@ -25,6 +25,6 @@ def test_ordinary_divergence_and_curl_expand_without_any_pullback():
     )
     for original, expected in cases:
         out = apply_gradients(original)
-        assert everywhere(out, lambda node: not isinstance(node, Divergence | Curl | PullBack))
+        assert all(not isinstance(node, Divergence | Curl | PullBack) for node in walk(out))
         actual = trace(out, P)(np.array([0.3, 0.7]))
         np.testing.assert_allclose(actual, expected)

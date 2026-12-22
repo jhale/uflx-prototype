@@ -8,11 +8,11 @@
 import pytest
 
 from uflx import types
-from uflx._src.algorithms.traversal import everywhere
 from uflx._src.meshes import cell_map
 from uflx._src.nodes import Curl, Divergence, Gradient, PushForward
 from uflx._src.passes.contracts import _allowed_in_core_normal_form
 from uflx._src.rules.coordinates import piola_law
+from uflx.algorithms import walk
 from uflx.calculus import curl, divergence
 from uflx.forms import function
 from uflx.geometry import create_mesh, pull_back, transformation_law
@@ -43,9 +43,9 @@ def test_divergence_identity_and_noncell_reads_agree_across_passes(k, n):
     assert apply_gradients(e) is e
     assert _allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, cell_map(D, 0)))
-    assert everywhere(out, lambda node: not isinstance(node, Divergence | PushForward))
+    assert all(not isinstance(node, Divergence | PushForward) for node in walk(out))
     # The identity must not differentiate the geometric Jacobian.
-    assert everywhere(out, lambda node: not isinstance(node, Gradient) or node.expression is not f)
+    assert all(not isinstance(node, Gradient) or node.expression is not f for node in walk(out))
 
 
 @pytest.mark.parametrize("k,n", [(2, 2), (3, 3), (2, 3)])
@@ -60,7 +60,7 @@ def test_curl_eligibility_observes_the_dimension_restriction(k, n):
     else:
         assert piola_law(e) is None
         assert not _allowed_in_core_normal_form(e)
-        assert everywhere(apply_gradients(e), lambda node: not isinstance(node, Curl))
+        assert all(not isinstance(node, Curl) for node in walk(apply_gradients(e)))
 
 
 def test_wrong_mapping_laws_do_not_trigger_identities():

@@ -8,10 +8,9 @@
 import numpy as np
 import pytest
 
-from uflx._src.algorithms.traversal import everywhere
 from uflx._src.nodes import Division, Inverse, Product, Sum
 from uflx._src.passes.contracts import in_core_normal_form
-from uflx.algorithms import expand_pseudoinverses
+from uflx.algorithms import expand_pseudoinverses, walk
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
 from uflx.forms import apply, form, function
@@ -36,9 +35,8 @@ def test_arithmetic_preserves_nodes_and_lowers_values(shape):
         assert not in_core_normal_form(expression)
         expanded = expand_arithmetic(expression)
         assert expanded.value_shape == shape
-        assert everywhere(
-            expanded,
-            lambda e: not isinstance(e, Sum | Product | Division) or not e.value_shape,
+        assert all(
+            not e.value_shape for e in walk(expanded) if isinstance(e, Sum | Product | Division)
         )
         np.testing.assert_allclose(
             trace(expanded, *environment)(*environment.values()),
@@ -56,8 +54,8 @@ def test_optional_pseudoinverse_expansion(shape):
     assert lower(expression) is expression
     expanded = expand_pseudoinverses(expression)
     assert (expanded is expression) == (shape[0] == shape[1])
-    assert everywhere(
-        expanded, lambda e: not isinstance(e, Inverse) or e.value_shape[0] == e.value_shape[1]
+    assert all(
+        e.value_shape[0] == e.value_shape[1] for e in walk(expanded) if isinstance(e, Inverse)
     )
     assert expand_pseudoinverses(expanded) is expanded
     values = np.random.default_rng(42).normal(size=shape)
