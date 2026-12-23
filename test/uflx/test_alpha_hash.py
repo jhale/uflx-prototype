@@ -12,7 +12,6 @@ import sys
 import pytest
 
 from uflx._src.binding import locally_nameless
-from uflx._src.binding.alpha_hash import alpha_hash
 from uflx.arithmetic import conjugate, num
 from uflx.binding import alpha_equivalent
 from uflx.calculus import directional_derivative
@@ -25,9 +24,9 @@ from .spaces import space
 
 def assert_same(left, right):
     assert alpha_equivalent(left, right)
-    assert alpha_hash(left) == alpha_hash(right)
+    assert left.canonical_digest == right.canonical_digest
     assert left.canonical is right.canonical
-    assert left.canonical.digest == alpha_hash(left)
+    assert left.canonical.digest == left.canonical_digest
 
 
 @pytest.mark.parametrize("kind", ["form", "tensor", "sum", "derivative"])
@@ -68,18 +67,18 @@ def test_shadowing_grouping_conjugation_and_free_identity():
     ]
     for a, b in pairs:
         assert not alpha_equivalent(a, b)
-        assert alpha_hash(a) != alpha_hash(b)
+        assert a.canonical_digest != b.canonical_digest
 
 
 @pytest.mark.parametrize("labels", [(1, 1.0), (0.0, -0.0)])
 def test_opaque_labels_preserve_numeric_types(labels):
     V = space("hash-labels", None, scalar_type="real")
     a, b = (function(V, ("label", label)) for label in labels)
-    assert alpha_hash(a) != alpha_hash(b)
+    assert a.canonical_digest != b.canonical_digest
     assert_same(form(a, (a,)), form(b, (b,)))
-    assert alpha_hash(function(V, ("label", Form(a, (a,))))) != alpha_hash(
-        function(V, ("label", Form(b, (b,))))
-    )
+    left = function(V, ("label", Form(a, (a,))))
+    right = function(V, ("label", Form(b, (b,))))
+    assert left.canonical_digest != right.canonical_digest
 
 
 def test_deep_dag_and_cache_reuse(monkeypatch):
@@ -92,14 +91,14 @@ def test_deep_dag_and_cache_reuse(monkeypatch):
     limit = sys.getrecursionlimit()
     assert_same(a, b)
     canonical = a.canonical
-    first = alpha_hash(a)
+    first = a.canonical_digest
 
     def unexpected_rewrite(*args):
         pytest.fail("cached fingerprint traversed the graph again")
 
     monkeypatch.setattr(locally_nameless, "_close", unexpected_rewrite)
     assert a.canonical is canonical
-    assert alpha_hash(a) == alpha_hash(canonical) == first
+    assert a.canonical_digest == canonical.canonical_digest == first
     assert sys.getrecursionlimit() == limit
 
 
@@ -122,7 +121,7 @@ def test_dependency_and_irrelevant_scope_scaling(monkeypatch):
         body = num(1) if scoped else u
         for k in range(count):
             body = form(body, (u,)) + form(body, (v,)) if scoped else body + function(V, str(k))
-        alpha_hash(body)
+        _ = body.canonical_digest
         return created - before
 
     for scoped, n in ((True, 12), (False, 512)):
@@ -132,12 +131,10 @@ def test_dependency_and_irrelevant_scope_scaling(monkeypatch):
 
 def test_cross_process_determinism():
     code = """
-from uflx._src.binding.alpha_hash import alpha_hash
 from uflx.forms import form, function
-from uflx.nodes import Form
 from test.uflx.spaces import space
 v = function(space('hash', None, scalar_type='real'), 'v')
-print(alpha_hash(form(v * v, (v,))))
+print(form(v * v, (v,)).canonical_digest)
 """
     outputs = set()
     for seed in ("1", "42", "random"):
@@ -189,4 +186,4 @@ def test_rebinding_preserves_the_hash_with_a_labelled_free_coefficient():
     renamed = form(c, (v,))
     assert_same(original, renamed)
     other = function(V, ("library.coefficient", v))
-    assert alpha_hash(original) != alpha_hash(form(other, (v,)))
+    assert original.canonical_digest != form(other, (v,)).canonical_digest

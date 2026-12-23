@@ -5,7 +5,6 @@
 # SPDX-License-Identifier:    MIT
 """Alpha fingerprints preserve lexical identity and support cache reuse."""
 
-from uflx._src.binding.alpha_hash import alpha_hash
 from uflx.arithmetic import num
 from uflx.binding import alpha_equivalent, replace
 from uflx.calculus import integral
@@ -21,7 +20,7 @@ def test_rebinding_mesh_coordinates_preserves_the_form_fingerprint():
     renamed = form(replace(integral(c, c.domain), {x: y}), (y,))
     assert_same(original, renamed)
     assert original is renamed
-    assert alpha_hash(partial(original, {0: x})) != alpha_hash(partial(renamed, {0: y}))
+    assert partial(original, {0: x}).canonical_digest != partial(renamed, {0: y}).canonical_digest
 
 
 def test_inner_coordinate_binder_shadows_a_slot_on_its_mesh():
@@ -41,4 +40,4 @@ def test_inner_coordinate_binder_shadows_a_slot_on_its_mesh():
 
     different = nested(slot=p, coefficient=p)
     assert not alpha_equivalent(original, different)
-    assert alpha_hash(original) != alpha_hash(different)
+    assert original.canonical_digest != different.canonical_digest

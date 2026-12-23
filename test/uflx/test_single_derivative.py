@@ -8,9 +8,9 @@
 import pytest
 
 from uflx import types
-from uflx._src.binding.substitution import substitute
 from uflx._src.nodes import DirectionalDerivative, Form
 from uflx.arithmetic import conjugate
+from uflx.binding import replace
 from uflx.calculus import directional_derivative
 from uflx.forms import apply, dual_space, form, function
 from uflx.passes import expand_applications, lower
@@ -49,7 +49,7 @@ def test_derivative_at_the_variable_is_the_same_node():
         at_point = DirectionalDerivative(body, variable, point, direction).canonical
         assert directional_derivative(body, variable, point, direction=direction) is at_point
         assert directional_derivative(body, variable, point=point, direction=direction) is at_point
-        assert substitute(expected, {u: a}) is at_point
+        assert replace(expected, {u: a}) is at_point
     with pytest.raises(TypeError):
         directional_derivative(body, u, point=a)
 
@@ -63,7 +63,7 @@ def test_factory_is_interned_and_point_substitution_commutes(complex_):
     F = u * u
     e = form(directional_derivative(F, u, a, w), (w,))
     assert form(directional_derivative(F, u, a, w), (w,)) is e
-    assert substitute(e, {a: b}) is form(directional_derivative(F, u, b, w), (w,))
+    assert replace(e, {a: b}) is form(directional_derivative(F, u, b, w), (w,))
     if not complex_:
         assert e is Form(DirectionalDerivative(F, u, a, w), (w,)).canonical
 

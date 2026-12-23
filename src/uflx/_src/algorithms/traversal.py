@@ -66,21 +66,6 @@ def everywhere(
     return all(map(holds, walk(e)))
 
 
-def postorder(root: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
-    """Yield each value node once, after its operands in declaration order."""
-    seen = {root}
-    pending = [(root, iter(value_operands(root)))]
-    while len(pending) > 0:
-        node, children = pending[-1]
-        child = next(children, None)
-        if child is None:
-            _ = pending.pop()
-            yield node
-        elif child not in seen:
-            seen.add(child)
-            pending.append((child, iter(value_operands(child))))
-
-
 def analyse(
     root: nodes.AbstractExpression,
     combine: Callable[[nodes.AbstractExpression, tuple[_R, ...]], _R],
@@ -115,9 +100,15 @@ def analyse(
     (3, 6, 4)
     """
     done: dict[nodes.AbstractExpression, _R] = {}
-    for node in postorder(root):
-        children = tuple(done[child] for child in value_operands(node))
-        done[node] = combine(node, children)
+    pending = [(root, iter(value_operands(root)))]
+    while len(pending) > 0:
+        node, children = pending[-1]
+        child = next(children, None)
+        if child is None:
+            _ = pending.pop()
+            done[node] = combine(node, tuple(done[c] for c in value_operands(node)))
+        elif child not in done:
+            pending.append((child, iter(value_operands(child))))
     return done
 
 

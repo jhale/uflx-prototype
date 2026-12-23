@@ -8,10 +8,9 @@
 import pytest
 
 from uflx._src.binding.scope import binding_signature
-from uflx._src.binding.substitution import substitute
 from uflx.algorithms import bottom_up, rewrite
 from uflx.arithmetic import num
-from uflx.binding import alpha_equivalent, occurs, substitute_values
+from uflx.binding import alpha_equivalent, occurs, replace, substitute_values
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import apply, form, function
 from uflx.geometry import domain_map, euclidean_space, pull_back
@@ -56,7 +55,7 @@ def test_unchanged_rewrites_do_not_construct_binders(binder, monkeypatch):
     monkeypatch.setattr(type(node), "_validate", unexpected)
     assert bottom_up(node, lambda child: child) is node
     assert rewrite(node, lambda child: child) is node
-    assert substitute(node, {old: v}) is node
+    assert replace(node, {old: v}) is node
     assert substitute_values(node, {w: w}) is node
 
 
@@ -69,25 +68,25 @@ def test_rewrite_visits_grouped_derivative_operands_outside_the_scope():
 def test_substitution_does_not_replace_declarations(binder):
     node, _, old = binder
     (slot,) = node.bound()
-    assert substitute(node, {slot: old}) is node
-    assert substitute(node, {old: slot}) is node
+    assert replace(node, {slot: old}) is node
+    assert replace(node, {old: slot}) is node
 
 
 def test_capture_avoidance_preserves_inserted_free_names(binder):
     node, _, old = binder
     inserted = old if old is u else vector[i]
-    result = substitute(node, {w: inserted})
+    result = replace(node, {w: inserted})
     assert len(result.bound()) == len(node.bound())
     assert result.bound() != node.bound()
     assert occurs(old, result)
-    assert substitute(node, {w: inserted}) is result
+    assert replace(node, {w: inserted}) is result
 
 
 def test_inserting_a_loose_slot_preserves_its_identity(binder):
     node, _, old = binder
     (slot,) = node.bound()
     inserted = slot if old is u else vector[slot]
-    result = substitute(node, {w: inserted})
+    result = replace(node, {w: inserted})
     assert bottom_up(node, lambda child: inserted if child is w else child) is result
     assert substitute_values(node, {w: inserted}) is result
     assert result.bound() != (slot,)
@@ -116,7 +115,7 @@ def test_derivative_point_and_direction_are_outside_the_renamed_scope():
     node = directional_derivative(u * u, u, v, v)
     assert node is directional_derivative(v * v, v, v, v)
     assert occurs(v, node)
-    assert substitute(node, {v: w}) is directional_derivative(v * v, v, w, w)
+    assert replace(node, {v: w}) is directional_derivative(v * v, v, w, w)
 
 
 def test_renaming_tuple_derivative_preserves_variable_order_and_evaluation_operands():
@@ -135,7 +134,7 @@ def test_function_and_index_scopes_nest_without_a_special_rule():
     node = form(index_sum(u * vector[i], (i,)), (u,))
     renamed = form(index_sum(v * vector[j], (j,)), (v,))
     assert alpha_equivalent(node, renamed)
-    inserted = substitute(node, {vector: tensor((u, w))})
+    inserted = replace(node, {vector: tensor((u, w))})
     assert occurs(u, inserted)
     assert inserted.bound() != (u,)
 

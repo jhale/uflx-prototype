@@ -10,9 +10,9 @@ from operator import getitem
 import pytest
 
 from uflx import protocols, types
-from uflx._src.binding.substitution import substitute
 from uflx._src.nodes import CellMap, Integral, SideMap, Sum
 from uflx.arithmetic import num
+from uflx.binding import replace
 from uflx.calculus import coordinate, integral
 from uflx.forms import function
 from uflx.geometry import cell_map, create_mesh, domain_map, pull_back, side_map
@@ -54,7 +54,7 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
     assert C.target is D and C.target.topology is T and C.source is K
     assert C.free_indices == ()
     assert C.parameterisation is pull_back(x, cell_map(T, 1))
-    assert substitute(C, {x: y}) is E[1]
+    assert replace(C, {x: y}) is E[1]
     assert expand_pull_backs(pull_back(coordinate(D), C)) is C.parameterisation
     assert cell_map(T, 0) is not cell_map(T, 1)
     with pytest.raises(TypeError, match="no parameterisation"):

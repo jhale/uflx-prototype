@@ -7,12 +7,10 @@
 
 import pytest
 
-from uflx._src.binding.alpha_hash import alpha_hash
 from uflx._src.binding.occurrence import occurs_in_metadata
-from uflx._src.binding.substitution import substitute
 from uflx._src.nodes import Apply
 from uflx.arithmetic import conjugate, num
-from uflx.binding import alpha_equivalent, occurs, occurs_in_values
+from uflx.binding import alpha_equivalent, occurs, occurs_in_values, replace
 from uflx.calculus import directional_derivative, integral
 from uflx.forms import apply, dual_space, form, function, partial
 from uflx.geometry import domain_map, pull_back
@@ -190,7 +188,7 @@ def test_derivative_declaration_is_bound_but_point_and_direction_are_free():
     assert occurs(v, derivative)
     assert occurs(w, derivative)
     assert alpha_equivalent(derivative, directional_derivative(p * p, p, v, w))
-    assert substitute(derivative, {u: p}) is derivative
+    assert replace(derivative, {u: p}) is derivative
 
 
 def geometry_data():
@@ -218,7 +216,7 @@ def test_geometry_occurrence_and_capture():
 def test_substitution_freshens_against_capture_inside_map():
     x, _, e = geometry_data()
     original = form(u, (x,))
-    result = substitute(original, {u: e})
+    result = replace(original, {u: e})
     assert result.opened.arguments != (x,)
     assert occurs(x, result)
 
@@ -246,10 +244,10 @@ def test_nested_product_is_one_complete_slot():
     renamed = form(expected, (values,))
     assert f is renamed
     assert alpha_equivalent(f, renamed)
-    assert alpha_hash(f) == alpha_hash(renamed)
+    assert f.canonical_digest == renamed.canonical_digest
     regrouped = form(body, ((u, (v, w)),))
     assert not alpha_equivalent(f, regrouped)
-    assert alpha_hash(f) != alpha_hash(regrouped)
+    assert f.canonical_digest != regrouped.canonical_digest
 
     with pytest.raises(ValueError, match="grouping"):
         partial(f, {0: (x, y)})

@@ -367,12 +367,12 @@ def test_remaining_positions_are_dense_after_each_partial_application():
 
 def test_application_needs_no_named_substitution(monkeypatch):
     from uflx import scoped
-    from uflx._src.binding import substitution
+    from uflx.nodes import Base
 
-    def unexpected(*args, **kwargs):
+    def unexpected(self):
         pytest.fail("application fell back to named substitution")
 
-    monkeypatch.setattr(substitution, "substitute", unexpected)
+    monkeypatch.setattr(Base, "fresh_arguments", unexpected)
     f = scoped.form((V, V, V), lambda r, s, t: r * s * t)
     staged = partial(f, {0: y})
     assert staged.argument_spaces == (V, V)

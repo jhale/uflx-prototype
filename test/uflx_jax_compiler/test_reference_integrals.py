@@ -8,9 +8,9 @@
 import numpy as np
 import pytest
 
-from uflx._src.binding.substitution import substitute
 from uflx._src.nodes import IndexSum, Integral
 from uflx.arithmetic import num
+from uflx.binding import replace
 from uflx.calculus import coordinate, integral, reference_integral
 from uflx.passes import expand_integrals, lower
 from uflx.tensors import index, indexed, tensor
@@ -59,7 +59,7 @@ def test_expansion_preserves_array_indices_without_a_cell_binder():
     assert not isinstance(expanded, IndexSum)
     assert dict(expanded.free_indices) == {c: 2}
     for entry in (0, 1):
-        expected = integrate_at(lower(integral(substitute(f, {c: entry}), D)), GEOMETRY, degree=12)
+        expected = integrate_at(lower(integral(replace(f, {c: entry}), D)), GEOMETRY, degree=12)
         assert np.isclose(integrate_at(lower(expanded), GEOMETRY | {c: entry}, degree=12), expected)
 
 

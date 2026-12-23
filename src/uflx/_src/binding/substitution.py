@@ -49,6 +49,9 @@ def _zero_free_indices(mapped: Construction) -> tuple[tuple[nodes.Index, types.E
 
 def _rewrite(root: nodes.Base, mapping: Mapping[_K, Construction], fields: _Fields) -> Construction:
     """Replace original matches once. Inserted values are already complete."""
+    if len(mapping) == 0:
+        return root
+
     done: dict[nodes.Base, Construction] = dict(mapping.items())
     targets = frozenset(mapping)
 
@@ -88,13 +91,6 @@ def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes
     return result
 
 
-def substitute(
-    node: nodes.Base, mapping: Mapping[_K, Construction], *, fields: _Fields = _structural
-) -> Construction:
-    """Simultaneously replace free occurrences."""
-    return _rewrite(node, mapping, fields) if len(mapping) != 0 else node
-
-
 def replace(e: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
     """Replace matching parts of a node, including its spaces and domains.
 
@@ -119,7 +115,7 @@ def replace(e: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
     >>> replace(u + u, {plane: space}).value_shape
     (3,)
     """
-    return substitute(e, mapping)
+    return _rewrite(e, mapping, _structural)
 
 
 @overload
@@ -166,4 +162,4 @@ def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> C
     >>> alpha_equivalent(result, form(y * z, (z,)))
     True
     """
-    return substitute(node, mapping, fields=_operands)
+    return _rewrite(node, mapping, _operands)

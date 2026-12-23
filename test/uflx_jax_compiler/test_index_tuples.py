@@ -7,10 +7,10 @@
 import numpy as np
 import pytest
 
-from uflx._src.binding.substitution import substitute
 from uflx._src.passes import derivatives
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx.arithmetic import multiply, num
+from uflx.binding import replace
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient
 from uflx.forms import apply, form, function
 from uflx.geometry import euclidean_space
@@ -66,7 +66,7 @@ def test_substitution_renames_a_bound_index_tuple():
     # The replacement brings a free r, which the binder of r must not capture.
     y = function(space("V", None), "y")
     e = component_tensor(multiply(y, indexed(array(T), r)), r)
-    out = substitute(e, {y: indexed(array(U), (r[0],))})
+    out = replace(e, {y: indexed(array(U), (r[0],))})
     assert out.value_shape == (2, 3, 2) and out.free_indices == ((r[0], 2),)
     for m in range(2):
         assert np.allclose(value(out, {r[0]: m}), U[m] * T)

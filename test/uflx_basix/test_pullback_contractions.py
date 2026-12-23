@@ -6,8 +6,8 @@
 """Shared transformation laws preserve canonical cell geometry and gradient values."""
 
 from uflx import types
-from uflx._src.binding.substitution import substitute
 from uflx._src.nodes import CellMap
+from uflx.binding import replace
 from uflx.forms import function
 from uflx.geometry import cell_map, create_mesh, jacobian, transformation_law
 from uflx.nodes import EuclideanSpace, MappedSpace, ReferenceValue, Zero
@@ -36,8 +36,8 @@ def test_cell_construction_and_coordinate_replacement_keep_one_representation():
     assert manual.target is D and manual.cell_slot == 0
     assert jacobian(manual) is jacobian(C)
     E = create_mesh(y, EuclideanSpace((2,), "real"))
-    assert substitute(C, {x: y}) is cell_map(E, 0)
-    assert substitute(jacobian(C), {x: y}) is jacobian(cell_map(E, 0))
+    assert replace(C, {x: y}) is cell_map(E, 0)
+    assert replace(jacobian(C), {x: y}) is jacobian(cell_map(E, 0))
 
 
 def test_zero_reference_value_has_reference_shape():

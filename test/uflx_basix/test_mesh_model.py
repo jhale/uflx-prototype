@@ -6,10 +6,10 @@
 """Concrete checks of mesh support versus explicit integration geometry."""
 
 from uflx import types
-from uflx._src.binding.substitution import substitute
 from uflx._src.meshes import cell_map
 from uflx._src.nodes import Mesh
 from uflx.arithmetic import num
+from uflx.binding import replace
 from uflx.forms import function
 from uflx.geometry import create_mesh, jacobian
 from uflx.nodes import EuclideanSpace
@@ -33,8 +33,8 @@ def test_mesh_identity_and_geometry_follow_coordinate_replacement():
     assert isinstance(D, Mesh)
     assert D.construction_arguments == (x, EuclideanSpace((1,), "real"))
     assert create_mesh(x, EuclideanSpace((1,), "real")) is D
-    assert substitute(D, {x: y}) is E
-    assert substitute(jacobian(cell_map(D, 0)), {x: y}) is jacobian(cell_map(E, 0))
+    assert replace(D, {x: y}) is E
+    assert replace(jacobian(cell_map(D, 0)), {x: y}) is jacobian(cell_map(E, 0))
 
 
 def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
@@ -52,8 +52,8 @@ def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
     # A symbolic scalar parameter is fine; only an unbound family index is excluded.
     scale = function(space("scale", None, scalar_type=types.ScalarType.real), "scale")
     symbolic = create_mesh(scale * D.coordinate_function, EuclideanSpace((1,), "real"))
-    assert substitute(symbolic, {scale: num(2)}) is create_mesh(
+    assert replace(symbolic, {scale: num(2)}) is create_mesh(
         num(2) * D.coordinate_function, EuclideanSpace((1,), "real")
     )
     with pytest.raises(ValueError, match="no free indices"):
-        substitute(symbolic, {scale: table([2, 3])[q]})
+        replace(symbolic, {scale: table([2, 3])[q]})

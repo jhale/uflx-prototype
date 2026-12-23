@@ -10,9 +10,9 @@ import numpy as np
 import pytest
 
 from uflx import types
-from uflx._src.binding.substitution import substitute
 from uflx.algorithms import walk
 from uflx.arithmetic import conjugate, num
+from uflx.binding import replace
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import apply, form, function, partial
 from uflx.geometry import euclidean_space, pull_back
@@ -123,7 +123,7 @@ def test_substitution_avoids_capturing_a_form_direction():
     V = space("capture", None, scalar_type=types.ScalarType.real)
     u, z, w = (function(V, label) for label in ("u", "z", "w"))
     e = form(directional_derivative(u * z, u, u, w), (w,))
-    changed = substitute(e, {z: w})
+    changed = replace(e, {z: w})
     assert changed.opened.arguments[0] is not w
     assert np.isclose(trace(lower(changed), u, w)(2, 3, 7), 21)
 

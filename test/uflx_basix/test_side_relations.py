@@ -8,9 +8,9 @@
 import basix
 import pytest
 
-from uflx._src.binding.substitution import substitute
 from uflx._src.nodes import AbstractTopology, SideMap
 from uflx.arithmetic import num
+from uflx.binding import replace
 from uflx.calculus import coordinate
 from uflx.geometry import (
     cell_map,
@@ -85,8 +85,8 @@ def test_reconstruction_and_fixed_relation_data():
         conormal(relation, factors * m)
     n = conormal(relation, m)
     assert relation.free_indices == n.free_indices == ()
-    assert substitute(relation, {A0: A1}) is side_map(S, (D[0], A1))
-    assert substitute(n, {m: -m}).side_map is relation
+    assert replace(relation, {A0: A1}) is side_map(S, (D[0], A1))
+    assert replace(n, {m: -m}).side_map is relation
 
 
 def test_side_factory_uses_cell_handles_and_requires_a_common_parent():

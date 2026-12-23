@@ -8,7 +8,6 @@
 import pytest
 
 from uflx import types
-from uflx._src.binding.substitution import substitute
 from uflx._src.geometry import _metric
 from uflx._src.nodes import Index
 from uflx._src.passes.lowering import lower_spatial
@@ -45,8 +44,8 @@ def test_factory_and_substitution_share_the_same_node(factory):
     original = factory(A)
     expected = factory(B)
     assert factory(A) is original
-    assert substitute(original, {A: B}) is expected
-    assert substitute(substitute(original, {A: B}), {B: C}) is factory(C)
+    assert replace(original, {A: B}) is expected
+    assert replace(replace(original, {A: B}), {B: C}) is factory(C)
 
 
 def test_derived_indices_allow_a_later_whole_expression_match():
@@ -64,7 +63,7 @@ def test_derived_indices_allow_a_later_whole_expression_match():
 def test_geometry_identity_follows_parameterisation(factory):
     original = factory(D)
     assert factory(D) is original
-    assert substitute(original, {x: y}) is factory(E)
+    assert replace(original, {x: y}) is factory(E)
 
 
 @pytest.mark.parametrize(
@@ -87,14 +86,14 @@ def test_lowering_paths_converge_structurally(factory, source, target):
     expected = lower_spatial(factory(target))
     assert lower_spatial(original) is lowered
     assert lower_spatial(lowered) is lowered
-    assert lower_spatial(substitute(original, {source: target})) is expected
-    assert substitute(lowered, {source: target}) is expected
+    assert lower_spatial(replace(original, {source: target})) is expected
+    assert replace(lowered, {source: target}) is expected
 
 
 def test_independent_intermediate_construction_shares_nodes():
     intermediate = transpose(A)
     first = matrix_product(intermediate, A)
-    second = matrix_product(substitute(transpose(B), {B: A}), A)
+    second = matrix_product(replace(transpose(B), {B: A}), A)
     assert first is second
     assert add(first, second).first is first
 
@@ -103,15 +102,15 @@ def test_free_substitution_preserves_the_anonymous_slot():
     V = space("identity-scalar", None)
     u, v, w = (function(V, name) for name in ("u", "v", "w"))
     expression = form(u * v, (v,))
-    renamed = substitute(expression, {u: v})
-    assert substitute(expression, {u: v}) is renamed
+    renamed = replace(expression, {u: v})
+    assert replace(expression, {u: v}) is renamed
     bound = renamed.opened.arguments[0]
     assert bound is not expression.opened.arguments[0]
     assert renamed.opened.body is v * bound
-    changed = substitute(renamed, {v: w})
+    changed = replace(renamed, {v: w})
     assert changed.opened.body is w * changed.opened.arguments[0]
     # A fixed label still permits direct substitution of the named object itself.
-    assert substitute(bound, {bound: w}) is w
+    assert replace(bound, {bound: w}) is w
 
 
 def test_substitution_freshens_only_the_term_with_a_match():
@@ -194,7 +193,7 @@ def test_index_substitution_freshens_for_a_used_zero_family_index(substitution):
 
 def test_derived_index_dependencies_rewrite_without_changing_layout():
     i = index(("uflx.transpose", A, 0))
-    assert substitute(i, {A: B}) is Index(("uflx.transpose", B, 0))
+    assert replace(i, {A: B}) is Index(("uflx.transpose", B, 0))
 
 
 def test_rebuilt_component_indices_keep_distinct_axes():

@@ -7,9 +7,9 @@
 
 import numpy as np
 
-from uflx._src.binding.substitution import substitute
 from uflx._src.passes.lowering import lower_spatial
 from uflx.arithmetic import num
+from uflx.binding import replace
 from uflx.calculus import coordinate, integral
 from uflx.forms import function
 from uflx.geometry import density, domain_map, pull_back
@@ -73,9 +73,9 @@ def test_mesh_integral_retains_integrand_indices_across_substitution():
     r = function(space("load", None), "r")
     load = table([2, 7])[c]
     expression = integral(r, D)
-    inserted = substitute(expression, {r: load})
+    inserted = replace(expression, {r: load})
     first = expand_integrals(inserted)
-    second = substitute(expand_integrals(expression), {r: load})
+    second = replace(expand_integrals(expression), {r: load})
     assert inserted.free_indices == first.free_indices == second.free_indices == ((c, 2),)
     for n, expected in enumerate((4, 14)):
         for form in (inserted, first, second):
