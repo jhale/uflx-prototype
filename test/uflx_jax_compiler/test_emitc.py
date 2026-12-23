@@ -169,7 +169,8 @@ def test_quadrature_weights_scale_the_measure_before_the_samples(tmp_path, geome
     jacobians = np.einsum("ia,rqi->qar", coords, gradients)
     expected = (weights * abs(np.linalg.det(jacobians))) @ p2.tabulate(0, points)[0, :, :, 0]
     np.testing.assert_allclose(kernel(coords * 1e50, large) / large, expected, atol=1e-14)
-    runtime = jax.jit(trace(form(reference, (v,)), x, factor, reference))
+    load_form = form(reference, (v,))
+    runtime = jax.jit(trace(load_form, x, factor, load_form.opened.body))
     dynamic = runtime(coords * 1e50, large, (points, weights * 1e-100))
     np.testing.assert_allclose(dynamic / large, expected, atol=1e-14)
     np.testing.assert_allclose(result / large, expected, atol=1e-14)
@@ -260,7 +261,8 @@ def test_curved_helmholtz(tmp_path):
     pv, pu = (push_forward(f, mesh, V.law) for f in (v, u))
     a = lower(integral(gradient(pv, mesh) @ gradient(pu, mesh) - pv * pu, mesh))
     rule = basix.make_quadrature(cell, 4)
-    runtime = trace(form(a, (v, u)), x, a)
+    helmholtz = form(a, (v, u))
+    runtime = trace(helmholtz, x, helmholtz.opened.body)
     kernel = jax.jit(trace(form(apply_quadrature(a, *rule), (v, u)), x))
     coordinates = p2.points.copy()
     coordinates[4:, 0] += 0.02

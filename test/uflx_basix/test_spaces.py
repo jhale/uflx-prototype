@@ -59,9 +59,10 @@ def test_topology_slots_are_distinct_even_for_repeated_cell_types():
 
 def test_native_elements_follow_topology_slots():
     tri = basix.create_element(basix.ElementFamily.P, basix.CellType.triangle, 1)
-    quad = basix.create_tp_element(
-        basix.ElementFamily.P, basix.CellType.quadrilateral, 2, basix.LagrangeVariant.equispaced
-    )
+    args = basix.ElementFamily.P, basix.CellType.quadrilateral, 2, basix.LagrangeVariant.equispaced
+    ordering = basix.finite_element.tp_dof_ordering(*args)
+    assert ordering is not None
+    quad = basix.create_element(*args, dof_ordering=ordering)
     T = create_topology(tri.cell_type, quad.cell_type)
     V = function_space(T, tri, quad)
     assert V.elements == (tri, quad)

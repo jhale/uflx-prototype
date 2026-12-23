@@ -275,9 +275,10 @@ def test_sum_factorised_rt_dg_samples_with_runtime_factor_tables():
 
 
 def test_repeated_factors_match_basix_tensor_product_hex():
-    element = basix.create_tp_element(
-        basix.ElementFamily.P, basix.CellType.hexahedron, 2, basix.LagrangeVariant.equispaced
-    )
+    args = basix.ElementFamily.P, basix.CellType.hexahedron, 2, basix.LagrangeVariant.equispaced
+    ordering = basix.finite_element.tp_dof_ordering(*args)
+    assert ordering is not None
+    element = basix.create_element(*args, dof_ordering=ordering)
     (factor_elements,) = element.get_tensor_product_representation()
     spaces = [function_space(create_topology(e.cell_type), e) for e in factor_elements]
     z = np.array([[0.13], [0.68]])
