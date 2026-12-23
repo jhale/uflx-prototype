@@ -298,19 +298,19 @@ Out-of-scope:
 
 ## Statistics
 
-Measured on 14 December 2026 at commit `8811fc72cd` using Radon 6.0.1 on the
+Measured on 23 December 2026 at commit `3d4e12bb1b` using Radon 6.0.1 on the
 five Python packages under `src/`.
 
 ### Lines of code
 
 | Package | Source lines |
 |---|---:|
-| uflx | 5,543 |
-| uflx_basix | 925 |
-| uflx_dolfinx | 296 |
-| uflx_extensions | 726 |
-| uflx_jax_compiler | 1,769 |
-| Total | 9,259 |
+| uflx | 5,616 |
+| uflx_basix | 933 |
+| uflx_dolfinx | 297 |
+| uflx_extensions | 766 |
+| uflx_jax_compiler | 1,809 |
+| Total | 9,421 |
 
 ### Complexity
 
@@ -326,13 +326,13 @@ unfairly scores its cyclomatic complexity.
 
 | Radon score | uflx | uflx_basix | uflx_dolfinx | uflx_extensions | uflx_jax_compiler | Total | Distribution |
 |---|---:|---:|---:|---:|---:|---:|:---|
-| 1–5 | 467 | 63 | 20 | 44 | 94 | 688 | <img src="docs/complexity-bar.svg" width="344" height="10" alt=""> |
-| 6–10 | 45 | 6 | 2 | 11 | 24 | 88 | <img src="docs/complexity-bar.svg" width="44" height="10" alt=""> |
-| 11–15 | 19 | 2 | 0 | 4 | 7 | 32 | <img src="docs/complexity-bar.svg" width="16" height="10" alt=""> |
-| 16–20 | 6 | 1 | 1 | 0 | 5 | 13 | <img src="docs/complexity-bar.svg" width="7" height="10" alt=""> |
-| 21–40 | 2 | 1 | 0 | 0 | 0 | 3 | <img src="docs/complexity-bar.svg" width="2" height="10" alt=""> |
+| 1–5 | 460 | 61 | 20 | 45 | 95 | 681 | <img src="docs/complexity-bar.svg" width="341" height="10" alt=""> |
+| 6–10 | 50 | 8 | 2 | 10 | 26 | 96 | <img src="docs/complexity-bar.svg" width="48" height="10" alt=""> |
+| 11–15 | 17 | 2 | 0 | 6 | 5 | 30 | <img src="docs/complexity-bar.svg" width="15" height="10" alt=""> |
+| 16–20 | 5 | 1 | 1 | 0 | 6 | 13 | <img src="docs/complexity-bar.svg" width="7" height="10" alt=""> |
+| 21–40 | 4 | 1 | 0 | 0 | 0 | 5 | <img src="docs/complexity-bar.svg" width="3" height="10" alt=""> |
 | 41+ | 0 | 0 | 0 | 0 | 1 | 1 | <img src="docs/complexity-bar.svg" width="1" height="10" alt=""> |
-| Total | 539 | 73 | 23 | 59 | 131 | 825 |  |
+| Total | 536 | 73 | 23 | 61 | 133 | 826 |  |
 
 ## LLM statement
 
@@ -354,12 +354,3 @@ I used OpenAI Astra 6.1, OpenAI Astra 6.2, and Claude Opus 5.5.
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
-
-The former alpha hashing algorithm was based on Krzysztof Maziarz et
-al. [*Hashing Modulo Alpha-Equivalence* (PLDI
-2021)](https://doi.org/10.1145/3453483.3454088).
-
-That implementation used a direct LLM-generated Python port of the code in
-`AlphaHashOptimizedHash.hs` from the [Haskell
-implementation](https://github.com/microsoft/hash-modulo-alpha). The Copyright
-remains with Microsoft under the MIT license.
