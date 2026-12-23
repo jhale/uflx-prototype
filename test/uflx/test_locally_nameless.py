@@ -101,6 +101,28 @@ def test_derivative_only_binds_its_expression():
     assert alpha_equivalent(out, directional_derivative(z * x, z, y, w))
 
 
+def test_only_structural_replacement_follows_a_name_inside_a_label():
+    from uflx._src.binding.substitution import fill_slots
+
+    coefficient = function(V, ("coefficient", y))
+    f = form(x * coefficient, (x,))
+    # A name inside a label is absent from the cached free names of the form.
+    assert not occurs(y, f)
+    assert fill_slots(f, {y: z}) is f
+    assert substitute_values(f, {y: z}) is f
+    assert replace(f, {y: z}) is form(x * function(V, ("coefficient", z)), (x,))
+
+
+def test_selecting_a_zero_component_removes_only_the_selected_index():
+    from uflx.nodes import Zero
+
+    zero = Zero((), ((i, 2), (j, 3)), (), types.ScalarType.real)
+    expected = Zero((), ((j, 3),), (), types.ScalarType.real)
+    assert instantiate(component_tensor(zero, (i,)), (1,)) is expected
+    assert substitute_values(zero, {i: 1}) is expected
+    assert replace(zero, {i: 1}) is expected
+
+
 def test_labels_are_opaque():
     tag = function(V, ("coefficient", x))
     assert instantiate(abstract(form(tag * x, (x,))), (y,)) is tag * y

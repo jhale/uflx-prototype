@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Generator, Mapping
 from dataclasses import Field
-from typing import TypeAlias, TypeVar, cast, overload
+from typing import TypeVar, cast, overload
 
 from .. import nodes, types
 from ..algorithms.reconstruction import map_construction, rebuild_fields
@@ -24,15 +24,6 @@ from .locally_nameless import Name, nonlabels
 
 _K = TypeVar("_K", bound=nodes.Base)
 _Replacement = TypeVar("_Replacement", bound=Construction)
-_Fields: TypeAlias = Callable[[nodes.Base], tuple[Field[Construction], ...]]
-
-
-def _structural(node: nodes.Base) -> tuple[Field[Construction], ...]:
-    return node.construction_fields
-
-
-def _operands(node: nodes.Base) -> tuple[Field[Construction], ...]:
-    return node.operand_fields
 
 
 def _zero_free_indices(mapped: Construction) -> tuple[tuple[nodes.Index, types.Extent], ...]:
@@ -47,37 +38,45 @@ def _zero_free_indices(mapped: Construction) -> tuple[tuple[nodes.Index, types.E
     return merge_indices(*groups)
 
 
-def _rewrite(root: nodes.Base, mapping: Mapping[_K, Construction], fields: _Fields) -> Construction:
-    """Replace original matches once. Inserted values are already complete."""
+def _rewrite_fields(
+    node: nodes.Base,
+    arguments: tuple[Construction, ...],
+    fields: tuple[Field[Construction], ...],
+    done: Mapping[nodes.Base, Construction],
+) -> Generator[nodes.Base, None, Construction]:
+    """Visit selected arguments and rebuild once if any child changed."""
+    changes = {}
+    for field, value in zip(node.construction_fields, arguments, strict=True):
+        if field not in fields:
+            continue
+        yield from construction_nodes(value)
+        mapped = map_construction(value, done.__getitem__)
+        if mapped is value:
+            continue
+        if isinstance(node, nodes.Zero) and field in node.operand_fields:
+            mapped = _zero_free_indices(mapped)
+        changes[field] = mapped
+    if len(changes) == 0:
+        return node
+    return rebuild_fields(node, changes, arguments=arguments)
+
+
+def _replace_free(
+    root: nodes.Base,
+    mapping: Mapping[_K, Construction],
+    fields: Callable[[nodes.Base], tuple[Field[Construction], ...]],
+) -> Construction:
+    """Open each binder with fresh names and close it again only if it changed."""
     if len(mapping) == 0:
         return root
 
+    # Inserted values are complete, even if they contain another replacement key.
     done: dict[nodes.Base, Construction] = dict(mapping.items())
-    targets = frozenset(mapping)
 
     def visit(node: nodes.Base) -> Generator[nodes.Base, None, Construction]:
-        if fields is nonlabels:
-            known = cast("frozenset[Name] | None", vars(node).get("uflx.free_names"))
-            if known is not None and targets.isdisjoint(known):
-                return node
-            arguments = template(node).construction_arguments
-        else:
-            arguments = node.fresh_arguments()
-        selected = fields(node)
-        changes = {}
-        for field, value in zip(node.construction_fields, arguments, strict=True):
-            if field not in selected:
-                continue
-            yield from construction_nodes(value)
-            mapped = map_construction(value, done.__getitem__)
-            if mapped is not value:
-                if isinstance(node, nodes.Zero) and field in node.operand_fields:
-                    mapped = _zero_free_indices(mapped)
-                changes[field] = mapped
-        if len(changes) == 0:
-            return node
-        result = rebuild_fields(node, changes, arguments=arguments)
-        if isinstance(result, nodes.Base) and node.scope != () and fields is not nonlabels:
+        result = yield from _rewrite_fields(node, node.fresh_arguments(), fields(node), done)
+        if result is not node and node.scope != ():
+            assert isinstance(result, nodes.Base)
             return result.canonical
         return result
 
@@ -85,8 +84,21 @@ def _rewrite(root: nodes.Base, mapping: Mapping[_K, Construction], fields: _Fiel
 
 
 def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes.Base:
-    """Supply private slots or free names in the body and its metadata."""
-    result = _rewrite(body, values, nonlabels)
+    """Fill private slots and metadata directly, preserving labels and enclosing scopes."""
+    if len(values) == 0:
+        return body
+
+    done: dict[nodes.Base, Construction] = dict(values.items())
+    targets = frozenset(values)
+
+    def visit(node: nodes.Base) -> Generator[nodes.Base, None, Construction]:
+        known = cast("frozenset[Name] | None", vars(node).get("uflx.free_names"))
+        if known is not None and targets.isdisjoint(known):
+            return node
+        arguments = template(node).construction_arguments
+        return (yield from _rewrite_fields(node, arguments, nonlabels(node), done))
+
+    result = resolve(body, visit, done)
     assert isinstance(result, nodes.Base)
     return result
 
@@ -115,7 +127,7 @@ def replace(e: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
     >>> replace(u + u, {plane: space}).value_shape
     (3,)
     """
-    return _rewrite(e, mapping, _structural)
+    return _replace_free(e, mapping, lambda n: n.construction_fields)
 
 
 @overload
@@ -162,4 +174,4 @@ def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> C
     >>> alpha_equivalent(result, form(y * z, (z,)))
     True
     """
-    return _rewrite(node, mapping, _operands)
+    return _replace_free(node, mapping, lambda n: n.operand_fields)
