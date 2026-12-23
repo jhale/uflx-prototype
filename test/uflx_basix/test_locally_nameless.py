@@ -9,9 +9,8 @@ import basix
 import pytest
 
 from uflx import scoped
-from uflx._src.binding.locally_nameless import abstract
 from uflx._src.binding.scope import instantiate
-from uflx.binding import alpha_equivalent, replace
+from uflx.binding import replace
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, partial
 from uflx.passes import lower
@@ -34,14 +33,12 @@ def test_stiffness_form(lower_first):
     mesh, u, v, body = poisson()
     f = form(lower(body) if lower_first else body, (v, u))
     p, q = function(v.space, "p"), function(u.space, "q")
-    s = abstract(f)
-    assert alpha_equivalent(s, f)
-    result = instantiate(s, (p, q))
+    result = instantiate(f, (p, q))
     direct = integral(gradient(q, mesh) @ gradient(p, mesh), mesh)
     expected = lower(direct) if lower_first else direct
     assert partial(f, {0: p, 1: q}) is result
-    assert alpha_equivalent(result, expected)
-    assert alpha_equivalent(lower(result), lower(expected))
+    assert result is expected
+    assert lower(result) is lower(expected)
 
 
 def test_binding_coordinates_also_closes_the_dependent_spaces():
@@ -49,15 +46,12 @@ def test_binding_coordinates_also_closes_the_dependent_spaces():
     x = mesh.coordinate_function
     y = function(x.space, "moved")
     f = form(body, (x,))
-    closed = abstract(f)
-    assert alpha_equivalent(closed, f)
-    assert instantiate(closed, (x,)) is abstract(body)
-    moved = instantiate(closed, (y,))
+    assert instantiate(f, (x,)) is body
+    moved = instantiate(f, (y,))
     expected = replace(body, {x: y})
     assert partial(f, {0: y}) is moved
-    assert alpha_equivalent(moved, expected)
-    assert expected.canonical is moved
-    assert alpha_equivalent(lower(moved), lower(expected))
+    assert moved is expected
+    assert lower(moved) is lower(expected)
 
 
 def test_scoped_poisson_builder_and_incremental_application():
@@ -68,10 +62,10 @@ def test_scoped_poisson_builder_and_incremental_application():
     )
     assert f.argument_spaces == (v.space, u.space)
     assert f.free_functions == ()
-    assert f is form(body, (v, u)).canonical
+    assert f is form(body, (v, u))
     p, q = function(v.space, "p"), function(u.space, "q")
     g = partial(f, {0: p})
     assert g.argument_spaces == (u.space,)
     actual = partial(g, {0: q})
     expected = partial(form(body, (v, u)), {0: p, 1: q})
-    assert alpha_equivalent(lower(actual), lower(expected))
+    assert lower(actual) is lower(expected)

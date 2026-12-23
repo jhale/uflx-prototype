@@ -8,7 +8,7 @@ numerical backend is involved. Successful lowering checks representability only.
 import basix
 
 from uflx.arithmetic import logarithm, num
-from uflx.binding import alpha_equivalent, occurs_in_values
+from uflx.binding import occurs_in_values
 from uflx.calculus import coordinate, directional_derivative, gradient, integral, linearize
 from uflx.forms import apply, form, function, tensor_product
 from uflx.geometry import create_mesh, density, domain_map, euclidean_space, pull_back
@@ -42,7 +42,7 @@ def surface_adjoint():
     # Hold the reference coefficients of the mapped adjoint fixed.
     staged = lower(apply(apply_derivatives(variation), (p,)))
     contracted = lower(directional_derivative(apply(residual, (p,)), x, h))
-    assert alpha_equivalent(staged, contracted)
+    assert staged is contracted
     assert all(occurs_in_values(f, staged) for f in (u, p, h))
     return lambda: apply(variation, (p,))
 

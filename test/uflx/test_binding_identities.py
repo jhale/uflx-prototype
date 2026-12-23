@@ -12,7 +12,7 @@ from uflx._src.geometry import _metric
 from uflx._src.nodes import Index
 from uflx._src.passes.lowering import lower_spatial
 from uflx.arithmetic import add, multiply, num
-from uflx.binding import alpha_equivalent, replace, substitute_values
+from uflx.binding import replace, substitute_values
 from uflx.calculus import directional_derivative, gradient
 from uflx.forms import apply, form, function, partial
 from uflx.geometry import domain_map, jacobian
@@ -54,7 +54,7 @@ def test_derived_indices_allow_a_later_whole_expression_match():
 
     # Bound axes no longer carry labels derived from the source matrix.
     values = substitute_values(transpose(A), {A: B})
-    assert alpha_equivalent(values, rebuilt)
+    assert values is rebuilt
     assert values is rebuilt
     assert replace(values, {transpose(B): C}) is C
 
@@ -160,13 +160,13 @@ def test_rebinding_and_supplying_a_slot_preserve_the_free_coefficient():
     original = form(u * w, (u,))
     rebound = form(v * w, (v,))
     assert rebound is original
-    assert alpha_equivalent(original, rebound)
+    assert original is rebound
 
     a = num(2)
     for f in (original, rebound):
         assert lower(apply(f, (a,))) is a * w
     two_slots = form(u * v * w, (u, v))
-    assert alpha_equivalent(partial(two_slots, {0: a}), form(a * v * w, (v,)))
+    assert partial(two_slots, {0: a}) is form(a * v * w, (v,))
     assert replace(w, {u: a}) is function(V, ("coefficient", a))
 
 

@@ -13,39 +13,30 @@ import pytest
 
 from uflx._src.binding import locally_nameless
 from uflx.arithmetic import conjugate, num
-from uflx.binding import alpha_equivalent
 from uflx.calculus import directional_derivative
 from uflx.forms import form, function
-from uflx.nodes import Form
+from uflx.nodes import ComponentTensor, DirectionalDerivative, Form, IndexSum
 from uflx.tensors import component_tensor, index, index_sum, tensor
 
 from .spaces import space
 
 
-def assert_same(left, right):
-    assert alpha_equivalent(left, right)
-    assert left.canonical_digest == right.canonical_digest
-    assert left.canonical is right.canonical
-    assert left.canonical.digest == left.canonical_digest
-
-
 @pytest.mark.parametrize("kind", ["form", "tensor", "sum", "derivative"])
-def test_all_binders(kind):
+def test_class_and_factory_share_identity(kind):
     V = space("hash-real", None, scalar_type="real")
     u, v, w = (function(V, s) for s in ("u", "v", "w"))
     i, j = index("i"), index("j")
     a = tensor((num(2), num(3)))
     match kind:
         case "form":
-            left, right = form(u * w, (u,)), form(v * w, (v,))
+            left, right = Form(u * w, (u,)), form(v * w, (v,))
         case "tensor":
-            left, right = component_tensor(a[i], (i,)), component_tensor(a[j], (j,))
+            left, right = ComponentTensor(a[i], (i,)), component_tensor(a[j], (j,))
         case "sum":
-            left, right = index_sum(a[i], (i,)), index_sum(a[j], (j,))
+            left, right = IndexSum(a[i], (i,)), index_sum(a[j], (j,))
         case "derivative":
-            left = directional_derivative(u * u, u, w, w)
+            left = DirectionalDerivative(u * u, u, w, w)
             right = directional_derivative(v * v, v, w, w)
-    assert_same(left, right)
     assert left is right
 
 
@@ -54,10 +45,8 @@ def test_shadowing_grouping_conjugation_and_free_identity():
     u, v, w, p = (function(V, s) for s in ("u", "v", "w", "p"))
     left = form(form(u, (v,)) + form(u, (u,)), (u,))
     right = form(form(w, (p,)) + form(p, (p,)), (w,))
-    assert_same(left, right)
-    assert_same(
-        form(u * conjugate(v), (u, conjugate(v))), form(w * conjugate(p), (w, conjugate(p)))
-    )
+    assert left is right
+    assert form(u * conjugate(v), (u, conjugate(v))) is form(w * conjugate(p), (w, conjugate(p)))
     pairs = [
         (left, form(form(p, (p,)) + form(p, (p,)), (w,))),
         (form(u * v, (u,)), form(w * p, (w,))),
@@ -66,19 +55,19 @@ def test_shadowing_grouping_conjugation_and_free_identity():
         (form(u * v, (u, v)), form(u * v, (v, u))),
     ]
     for a, b in pairs:
-        assert not alpha_equivalent(a, b)
-        assert a.canonical_digest != b.canonical_digest
+        assert a is not b
+        assert a.digest != b.digest
 
 
 @pytest.mark.parametrize("labels", [(1, 1.0), (0.0, -0.0)])
 def test_opaque_labels_preserve_numeric_types(labels):
     V = space("hash-labels", None, scalar_type="real")
     a, b = (function(V, ("label", label)) for label in labels)
-    assert a.canonical_digest != b.canonical_digest
-    assert_same(form(a, (a,)), form(b, (b,)))
+    assert a.digest != b.digest
+    assert form(a, (a,)) is form(b, (b,))
     left = function(V, ("label", Form(a, (a,))))
     right = function(V, ("label", Form(b, (b,))))
-    assert left.canonical_digest != right.canonical_digest
+    assert left is right
 
 
 def test_deep_dag_and_cache_reuse(monkeypatch):
@@ -89,16 +78,14 @@ def test_deep_dag_and_cache_reuse(monkeypatch):
         a, b = a + a, b + b
     a, b = form(a, (u,)), form(b, (v,))
     limit = sys.getrecursionlimit()
-    assert_same(a, b)
-    canonical = a.canonical
-    first = a.canonical_digest
+    assert a is b
+    first = a.digest
 
     def unexpected_rewrite(*args):
         pytest.fail("cached fingerprint traversed the graph again")
 
-    monkeypatch.setattr(locally_nameless, "_close", unexpected_rewrite)
-    assert a.canonical is canonical
-    assert a.canonical_digest == canonical.canonical_digest == first
+    monkeypatch.setattr(locally_nameless, "close", unexpected_rewrite)
+    assert b.digest == first
     assert sys.getrecursionlimit() == limit
 
 
@@ -121,12 +108,12 @@ def test_dependency_and_irrelevant_scope_scaling(monkeypatch):
         body = num(1) if scoped else u
         for k in range(count):
             body = form(body, (u,)) + form(body, (v,)) if scoped else body + function(V, str(k))
-        _ = body.canonical_digest
+        _ = body.digest
         return created - before
 
-    for scoped, n in ((True, 12), (False, 512)):
-        small, large = work(n, scoped), work(2 * n, scoped)
-        assert 0 < small < large < 3 * small
+    assert work(512, False) == 0
+    small, large = work(12, True), work(24, True)
+    assert 0 < small < large < 3 * small
 
 
 def test_cross_process_determinism():
@@ -134,7 +121,7 @@ def test_cross_process_determinism():
 from uflx.forms import form, function
 from test.uflx.spaces import space
 v = function(space('hash', None, scalar_type='real'), 'v')
-print(form(v * v, (v,)).canonical_digest)
+print(form(v * v, (v,)).digest)
 """
     outputs = set()
     for seed in ("1", "42", "random"):
@@ -167,7 +154,6 @@ def test_form_fingerprints_ignore_parameter_names(kind):
             left = form(form(u, (w,)) + form(u, (u,)), (u,))
             right = form(form(v, (w,)) + form(u, (u,)), (v,))
     assert left is right
-    assert_same(left, right)
 
 
 @pytest.mark.parametrize("constructor", [component_tensor, index_sum])
@@ -175,7 +161,7 @@ def test_rebind_index_fingerprints(constructor):
     i, j = index("i"), index("j")
     a = tensor((num(2), num(3)))
     original = constructor(a[i], (i,))
-    assert_same(original, constructor(a[j], (j,)))
+    assert original is constructor(a[j], (j,))
 
 
 def test_rebinding_preserves_the_hash_with_a_labelled_free_coefficient():
@@ -184,6 +170,6 @@ def test_rebinding_preserves_the_hash_with_a_labelled_free_coefficient():
     c = function(V, ("library.coefficient", u))
     original = form(c, (u,))
     renamed = form(c, (v,))
-    assert_same(original, renamed)
+    assert original is renamed
     other = function(V, ("library.coefficient", v))
-    assert original.canonical_digest != form(other, (v,)).canonical_digest
+    assert original.digest != form(other, (v,)).digest

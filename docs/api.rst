@@ -68,8 +68,8 @@ structure of a symbolic result.
   :func:`~uflx.algorithms.rewrite` to check and visit replacements too.
   Both follow value operands. A form's body is visited and its argument
   declarations are skipped.
-* **Work with bound names.** Compare expressions with
-  :func:`~uflx.binding.alpha_equivalent`. Use :func:`~uflx.binding.occurs`
+* **Work with bound names.** Use ``is`` to compare expressions up to renaming of
+  bound variables. Use :func:`~uflx.binding.occurs`
   and :func:`~uflx.binding.replace` to include spaces and domains, or
   :func:`~uflx.binding.occurs_in_values` and :func:`~uflx.binding.substitute_values`
   to keep them fixed.

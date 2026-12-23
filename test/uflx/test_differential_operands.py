@@ -3,7 +3,7 @@
 from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx._src.nodes.structure import expression_operands, operands
 from uflx.arithmetic import conditional, less_than
-from uflx.binding import alpha_equivalent, occurs, occurs_in_values, substitute_values
+from uflx.binding import occurs, occurs_in_values, substitute_values
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import apply, dual_space, form, function
 from uflx.geometry import domain_map, euclidean_space, pull_back
@@ -85,7 +85,7 @@ def test_coordinate_sample_and_composition_reduce_before_differentiating():
     # Both the inner translation and the outer position vary.
     e = sample(translated, a)
     expected = sample(gradient(u, plane), b + b) @ (h + h)
-    assert alpha_equivalent(lower(directional_derivative(e, a, b, h)), lower(expected))
+    assert lower(directional_derivative(e, a, b, h)) is lower(expected)
 
 
 def test_simultaneous_variation_at_an_explicit_point():
@@ -93,8 +93,8 @@ def test_simultaneous_variation_at_an_explicit_point():
     v = function(V, "v")
     d = directional_derivative(e, (u, a), (v, b), (q, h))
     expected = sample(q, b) + sample(gradient(v, plane), b) @ h
-    assert alpha_equivalent(lower(d), lower(expected))
-    assert alpha_equivalent(lower(directional_derivative(e, u, q)), sample(q, a))
+    assert lower(d) is lower(expected)
+    assert lower(directional_derivative(e, u, q)) is sample(q, a)
 
 
 def test_vary_an_indexed_observation_before_or_after_binding_the_field():
@@ -110,9 +110,9 @@ def test_vary_an_indexed_observation_before_or_after_binding_the_field():
     assert variation.free_indices == ((i, 2),)
     G = sample(gradient(v, plane), b)
     expected = lower(index_sum(G[..., j] * h[j], (j,))[i])
-    assert alpha_equivalent(lower(apply(variation, (v,))), expected)
+    assert lower(apply(variation, (v,))) is expected
     applied = apply(observation, (v,))
-    assert alpha_equivalent(lower(directional_derivative(applied, a, b, h)), expected)
+    assert lower(directional_derivative(applied, a, b, h)) is expected
 
 
 def test_position_substitution_avoids_capture_in_an_enclosing_form():
@@ -142,7 +142,7 @@ def test_factorwise_evaluation_has_zero_velocity_on_the_other_factor():
     assert substitute_values(sample(f, a), {a: b}) is sample(f, b)
     velocity = tensor((h[0], h[1], Zero((), (), (), "real")))
     expected = sample(gradient(f, (plane, line)), b) @ velocity
-    assert alpha_equivalent(lower(directional_derivative(sample(f, a), a, b, h)), lower(expected))
+    assert lower(directional_derivative(sample(f, a), a, b, h)) is lower(expected)
 
 
 def test_moving_predicate_is_evaluated_at_the_point_without_a_tangent():
@@ -151,7 +151,7 @@ def test_moving_predicate_is_evaluated_at_the_point_without_a_tangent():
 
     e = select(a, sample(u, a), sample(q, a))
     expected = select(b, sample(gradient(u, plane), b) @ h, sample(gradient(q, plane), b) @ h)
-    assert alpha_equivalent(lower(directional_derivative(e, a, b, h)), lower(expected))
+    assert lower(directional_derivative(e, a, b, h)) is lower(expected)
 
 
 def test_application_supplies_only_the_branches_and_numerator():

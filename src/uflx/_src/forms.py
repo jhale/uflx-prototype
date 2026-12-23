@@ -82,7 +82,7 @@ def form(
         if not callable(arguments):
             raise TypeError("expected a callable for the supplied spaces")
         body, variables = stage_form(expression, arguments)
-    return nodes.Form(body, variables).canonical
+    return nodes.Form(body, variables)
 
 
 def apply(

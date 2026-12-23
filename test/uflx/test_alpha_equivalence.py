@@ -6,13 +6,10 @@
 """Metadata and DAG-sharing regressions for lexical alpha comparison."""
 
 import sys
-from unittest.mock import patch
 
 import pytest
 
-from uflx._src.binding import alpha_equivalence, locally_nameless
 from uflx.arithmetic import num
-from uflx.binding import alpha_equivalent
 from uflx.forms import form, function
 from uflx.nodes import Form
 from uflx.tensors import index
@@ -27,9 +24,9 @@ def test_rebinding_preserves_a_free_functions_label():
     left = form(c, (u,))
     right = form(c, (v,))
     assert right.opened.body is c
-    assert alpha_equivalent(left, right)
+    assert left is right
     other = function(V, ("library.coefficient", v))
-    assert not alpha_equivalent(left, form(other, (v,)))
+    assert left is not form(other, (v,))
 
 
 @pytest.mark.parametrize("kind", ["function", "index"])
@@ -46,33 +43,28 @@ def test_free_labels_preserve_exact_construction_identity(kind, first, second):
     V = space("alpha-label-identity", None, scalar_type="real")
     make = (lambda label: function(V, label)) if kind == "function" else index
     left, right = make(first), make(second)
-    assert left != right
-    assert not alpha_equivalent(left, right)
-    assert not alpha_equivalent(right, left)
-    assert alpha_equivalent(left, make(first))
+    assert left is not right
+    assert left is make(first)
     if kind == "function":
         # Once bound, the spelling of these labels must still be immaterial.
-        assert alpha_equivalent(form(left, (left,)), form(right, (right,)))
+        assert form(left, (left,)) is form(right, (right,))
 
 
-def test_nodes_embedded_in_labels_remain_opaque():
+def test_labels_receive_already_closed_binders():
     V = space("alpha-opaque-label", None, scalar_type="real")
     u, v = function(V, "u"), function(V, "v")
     f, g = Form(u, (u,)), Form(v, (v,))
-    assert alpha_equivalent(f, g)
-    assert not alpha_equivalent(function(V, ("label", f)), function(V, ("label", g)))
+    assert f is g
+    assert function(V, ("label", f)) is function(V, ("label", g))
+    assert function(V, ("label", f)) is not function(V, ("label", Form(u, (v,))))
 
 
-def test_comparison_skips_shared_subtrees_outside_binders(monkeypatch):
+def test_composite_expressions_share_identity():
+    V = space("alpha-composite", None, scalar_type="real")
+    u, v = function(V, "u"), function(V, "v")
     shared = num(3) * num(4)
-    read = alpha_equivalence.construction_field
-
-    def check(node, field):
-        assert node is not shared
-        return read(node, field)
-
-    monkeypatch.setattr(alpha_equivalence, "construction_field", check)
-    assert not alpha_equivalent(shared + num(1), shared + num(2))
+    assert shared * Form(u, (u,)) is shared * Form(v, (v,))
+    assert shared * Form(u, (u,)) is not shared * Form(u, (v,))
 
 
 def test_deep_shared_graph_without_changing_recursion_limit():
@@ -82,8 +74,8 @@ def test_deep_shared_graph_without_changing_recursion_limit():
     for _ in range(2000):
         left, right, wrong = left + left, right + right, wrong + wrong
     limit = sys.getrecursionlimit()
-    assert alpha_equivalent(form(left, (u,)), form(right, (v,)))
-    assert not alpha_equivalent(form(left, (u,)), form(wrong, (v,)))
+    assert form(left, (u,)) is form(right, (v,))
+    assert form(left, (u,)) is not form(wrong, (v,))
     assert sys.getrecursionlimit() == limit
 
 
@@ -93,24 +85,18 @@ def test_shared_nodes_keep_relevant_outer_bindings():
     left = form(form(u, (v,)) + form(u, (u,)), (u,))
     right = form(form(w, (p,)) + form(p, (p,)), (w,))
     wrong = form(form(p, (p,)) + form(p, (p,)), (w,))
-    assert alpha_equivalent(left, right)
-    assert not alpha_equivalent(left, wrong)
-    assert not alpha_equivalent(right, wrong)
+    assert left is right
+    assert left is not wrong
+    assert right is not wrong
 
 
-def test_irrelevant_scopes_do_not_expand_shared_dag():
-    V = space("alpha-dag", None, scalar_type="real")
-    u, v, w, p = (function(V, name) for name in ("u", "v", "w", "p"))
+def test_renaming_does_not_accumulate_interning_keys():
+    from uflx._src.nodes.base import _table
 
-    def visits(depth):
-        left, right = num(1), num(1)
-        for _ in range(depth):
-            left = form(left, (u,)) + form(left, (v,))
-            right = form(right, (w,)) + form(right, (p,))
-        with patch.object(locally_nameless, "nonlabels", wraps=locally_nameless.nonlabels) as visit:
-            assert alpha_equivalent(left, right)
-            return visit.call_count
-
-    small, large = visits(6), visits(12)
-    # Identical interned forms need no additional traversal during comparison.
-    assert small == large == 0
+    V = space("alpha-cache", None, scalar_type="real")
+    u = function(V, "u")
+    f = Form(u, (u,))
+    for k in range(100):
+        v = function(V, ("fresh", k))
+        assert Form(v, (v,)) is f
+    assert [key for key, node in _table.items() if node is f] == [(Form, f.digest)]

@@ -28,7 +28,7 @@ def _rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         second = nodes.Indexed(second, indices)
 
     scalar = type(node)(first, second)
-    return nodes.ComponentTensor(scalar, indices).canonical
+    return nodes.ComponentTensor(scalar, indices)
 
 
 def expand_arithmetic(f: nodes.AbstractExpression) -> nodes.AbstractExpression:

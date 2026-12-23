@@ -123,11 +123,10 @@ class Form(BindingExpression[Function]):
         from ..binding.occurrence import occurs_in_values
         from .structure import operands
 
-        scope = self.canonical
         return tuple(
             n
-            for n in walk_graph((scope,), operands)
-            if isinstance(n, Function) and occurs_in_values(n, scope)
+            for n in walk_graph((self,), operands)
+            if isinstance(n, Function) and occurs_in_values(n, self)
         )
 
     @property

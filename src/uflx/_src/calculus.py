@@ -63,7 +63,7 @@ def directional_derivative(
         point: types.Argument[nodes.AbstractExpression],
         direction: types.Argument[nodes.AbstractExpression],
     ) -> nodes.DirectionalDerivative:
-        return nodes.DirectionalDerivative(expression, variable, point, direction).canonical
+        return nodes.DirectionalDerivative(expression, variable, point, direction)
 
     if len(values) == 1 and len(keywords) == 0:
         return at(variable, values[0])

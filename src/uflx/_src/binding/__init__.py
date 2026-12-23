@@ -3,4 +3,4 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Track bound names, compare expressions and substitute without capture."""
+"""Close and open scopes, track free names and substitute without capture."""

@@ -9,6 +9,12 @@ extension. For example, :func:`uflx.forms.form` creates a
 argument bindings. Concrete node signatures list the construction fields in
 positional order.
 
+Use the functions in :doc:`the Python API <api>` to build expressions.
+Code that rebuilds a node from its fields can call its class directly.
+Both routes give bound variables positions within their scope, so a
+consistent renaming produces the same live object. This also applies to
+expressions stored in labels. Binding leaves the contents of labels alone.
+
 Use ``node.opened`` for inspection. It shares names with
 :func:`uflx.algorithms.walk` and returns the same immutable record on every
 read. For an independent transformation, :func:`uflx.binding.open_scope`
@@ -49,6 +55,10 @@ because its variable binds only in the body.
 
    x, y = (function(euclidean_space(), name) for name in "xy")
    f = form(x * x, (x,))
+   assert f is form(y * y, (y,))
+   assert form(x * y, (x,)) is not form(x * y, (y,))
+   assert type(f)(*f.construction_arguments) is f
+
    view = open_scope(f)
    (v,) = view.arguments
    assert view.body is v * v

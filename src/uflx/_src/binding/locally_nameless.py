@@ -53,8 +53,10 @@ def is_bound(name: Name) -> bool:
     )
 
 
-def height(root: Base) -> int:
+def height(root: Base | int) -> int:
     """Count nested binders on the longest path, ignoring opaque labels."""
+    if isinstance(root, int):
+        return 0
     done: dict[Base, int] = {}
 
     def visit(node: Base) -> Generator[Base, None, int]:
@@ -70,8 +72,8 @@ def height(root: Base) -> int:
     return resolve(root, visit, done)
 
 
-def _close(root: Base) -> Base:
-    """Give each declaration and its references the same address."""
+def close(root: _T) -> _T:
+    """Assign canonical slots to a new binder or repair heights after slot filling."""
     done: dict[_Request, Base] = {}
     free: set[Name] = set()
 
@@ -131,9 +133,4 @@ def _close(root: Base) -> Base:
     result = resolve((root, ()), visit, done)
     if result.scope != ():
         vars(result)["uflx.free_names"] = frozenset(free)
-    return result
-
-
-def abstract(expression: _T) -> _T:
-    """Give all binders canonical names. Binder-free subgraphs retain their identity."""
-    return cast("_T", _close(expression))
+    return cast("_T", result)

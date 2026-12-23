@@ -9,7 +9,7 @@ import pytest
 
 from uflx import scoped
 from uflx.arithmetic import conjugate
-from uflx.binding import alpha_equivalent, occurs, replace
+from uflx.binding import occurs, replace
 from uflx.calculus import directional_derivative
 from uflx.forms import apply, form, function, partial
 from uflx.geometry import euclidean_space
@@ -24,7 +24,7 @@ x, y, z, w = (function(V, c) for c in "xyzw")
 
 def test_replacement_and_application_do_not_capture_a_free_argument_name():
     f = scoped.form(V, lambda u: u * w)
-    assert f is form(x * w, (x,)).canonical
+    assert f is form(x * w, (x,))
     assert f.argument_spaces == (V,)
     assert f.free_functions == (w,)
     assert replace(f, {y: x}) is f
@@ -77,7 +77,7 @@ def test_name_occurs_both_free_and_bound_in_a_builder():
     assert f.free_functions == (free,)
     assert partial(f, {0: y}) is y * free
     assert f is scoped.form(V, lambda t: t * free)
-    assert f is form(y * free, (y,)).canonical
+    assert f is form(y * free, (y,))
 
 
 def test_nested_builders_are_evaluated_once():
@@ -107,18 +107,18 @@ def test_builder_arity_and_error_recovery():
 
     with pytest.raises(RuntimeError, match="broken builder"):
         scoped.form(V, fails)
-    assert scoped.form((V, V), lambda x, y: x + y) is form(x + y, (x, y)).canonical
+    assert scoped.form((V, V), lambda x, y: x + y) is form(x + y, (x, y))
 
 
 def test_index_builders_and_derivative():
     a, b = tensor((x, y)), tensor((z, w, x))
     i, j = index("i"), index("j")
     matrix = scoped.component_tensor(lambda i, j: a[i] * b[j])
-    assert alpha_equivalent(matrix, component_tensor(a[i] * b[j], (i, j)))
+    assert matrix is component_tensor(a[i] * b[j], (i, j))
     nested = scoped.index_sum(lambda i: scoped.index_sum(lambda j: a[i] * b[j]))
-    assert alpha_equivalent(nested, index_sum(index_sum(a[i] * b[j], (j,)), (i,)))
+    assert nested is index_sum(index_sum(a[i] * b[j], (j,)), (i,))
     d = scoped.directional_derivative(lambda s: s * x, at=x, direction=y)
-    assert alpha_equivalent(d, directional_derivative(z * x, z, x, y))
+    assert d is directional_derivative(z * x, z, x, y)
     assert occurs(x, d)
 
 
@@ -171,7 +171,7 @@ def test_open_argument_cannot_capture_a_reference_in_a_supplied_value():
 def test_both_form_styles_share_one_canonical_graph():
     f = form(x * y + w, (x, y))
     assert f is form((V, V), lambda a, b: a * b + w)
-    assert f is form(y * z + w, (y, z)) is f.canonical
+    assert f is form(y * z + w, (y, z))
     assert partial(f, {0: z}) is form(V, lambda b: z * b + w)
     assert partial(f, {1: z}) is form(V, lambda a: a * z + w)
 

@@ -4,7 +4,7 @@ from uflx._src.optimisation.simplification import factor_measure
 from uflx.arithmetic import num
 from uflx.forms import form, function, symmetric
 from uflx.geometry import euclidean_space
-from uflx.nodes import Zero
+from uflx.nodes import ComponentTensor, Zero
 from uflx.optimisation import optimise, reduce_tensors, simplify
 from uflx.tensors import (
     broadcast_to,
@@ -100,7 +100,10 @@ def test_tensor_reconstruction():
     a = function(space("matrix", None, (2, 3)), "a")
     i = index("i")
     assert reduce_tensors(tensor((a[0], a[1]))) is a
-    assert reduce_tensors(tensor(tuple(component_tensor(a[k, i], (i,)) for k in range(2)))) is a
+    for build in (component_tensor, ComponentTensor):
+        rows = tuple(build(a[k, i], (i,)) for k in range(2))
+        assert rows[0] is a[0]
+        assert reduce_tensors(tensor(rows)) is a
     assert reduce_tensors(tensor(tuple(a[i, j] for j in range(3)))) is a[i]
     rows = tuple(tensor(tuple(a[k, j] for j in range(3))) for k in range(2))
     assert reduce_tensors(tensor(rows)) is a

@@ -17,7 +17,7 @@ from uflx._src.binding import locally_nameless
 from uflx._src.passes import derivatives, lowering, spatial
 from uflx.algorithms import analyse, bottom_up, rewrite, walk
 from uflx.arithmetic import num
-from uflx.binding import alpha_equivalent, replace
+from uflx.binding import replace
 from uflx.calculus import directional_derivative, gradient
 from uflx.forms import apply, form, function, partial
 from uflx.nodes import EuclideanSpace, Tensor, Zero
@@ -97,7 +97,7 @@ def test_partial_reuses_shared_body_across_unrelated_binders():
     ) as rebuild_node:
         result = partial(outer, {0: value, 1: one, 2: one, 3: one, 4: one})
 
-    assert alpha_equivalent(result, expected)
+    assert result is expected
     # Binding has already replaced x*x. All paths share the substituted body.
     assert rebuild_node.call_count == 0
     assert sum(node is value * value for node in walk(result)) == 1

@@ -11,7 +11,7 @@ directly to the private template.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from typing import TypeAlias, TypeVar, cast, final, overload
 from uuid import uuid4
 
@@ -117,8 +117,6 @@ def open_fields(binder: nodes.Base) -> tuple[Construction, ...]:
     if binder.scope == ():
         raise TypeError("expected a binding expression")
     closed = template(binder)
-    if closed is binder:
-        closed = template(binder.canonical)
     # A variable saved by another process must also stay free after unpickling.
     frame = uuid4().int
     names: dict[nodes.Base, nodes.Base] = {}
@@ -154,11 +152,10 @@ def instantiate(
     # Family completion can construct new binders around a partial result.
     # Keep retained arguments as ordinary names until the final form is closed.
     if isinstance(binder, nodes.Form):
-        view = open_scope(binder) if None in values else template(binder.canonical).opened
+        view = open_scope(binder) if None in values else template(binder).opened
         return _apply_form(view, values)
 
-    scope = template(binder.canonical)
-
+    scope = template(binder)
     names = scope.bound()
     if len(values) != len(names):
         raise ValueError("expected one value per bound slot")
@@ -177,7 +174,7 @@ def instantiate(
             replacements[name] = promote(name, value)
     body = fill_slots(scope.opened.body, replacements)
     assert isinstance(body, nodes.AbstractExpression)
-    return _finish(body, replacements.values())
+    return body
 
 
 def _apply_form(scope: types.OpenForm, values: _Inputs) -> nodes.AbstractExpression:
@@ -208,16 +205,5 @@ def _apply_form(scope: types.OpenForm, values: _Inputs) -> nodes.AbstractExpress
     assert isinstance(body, nodes.AbstractExpression)
     body = complete_family(indices, body)
     if len(remaining) != 0:
-        return nodes.Form(body, tuple(remaining)).canonical
-    return _finish(body, replacements.values())
-
-
-def _finish(
-    body: nodes.AbstractExpression, values: Iterable[nodes.Base | int]
-) -> nodes.AbstractExpression:
-    """An inserted binder can change the height of any enclosing declaration."""
-    from .locally_nameless import height
-
-    if any(isinstance(v, nodes.Base) and height(v) > 0 for v in values):
-        return body.canonical
+        return nodes.Form(body, tuple(remaining))
     return body

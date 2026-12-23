@@ -16,7 +16,7 @@ from examples.unfinished.language_probes import (
 from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx.algorithms import walk
 from uflx.arithmetic import num
-from uflx.binding import alpha_equivalent, occurs_in_values, substitute_values
+from uflx.binding import occurs_in_values, substitute_values
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import apply, form, function, tensor_product
 from uflx.geometry import create_mesh, domain_map, euclidean_space, pull_back
@@ -47,7 +47,7 @@ def curved_patch():
 def test_surface_adjoint():
     action = surface_adjoint()()
     staged = apply(apply_derivatives(action.form), action.arguments)
-    assert alpha_equivalent(lower(action), lower(staged))
+    assert lower(action) is lower(staged)
 
 
 def test_argument_scope_under_dilation():

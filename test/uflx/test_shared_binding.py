@@ -10,7 +10,7 @@ import pytest
 from uflx._src.binding.scope import binding_signature
 from uflx.algorithms import bottom_up, rewrite
 from uflx.arithmetic import num
-from uflx.binding import alpha_equivalent, occurs, replace, substitute_values
+from uflx.binding import occurs, replace, substitute_values
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import apply, form, function
 from uflx.geometry import domain_map, euclidean_space, pull_back
@@ -40,7 +40,7 @@ def binder(request):
 
 def test_alpha_renaming_does_not_change_the_node(binder):
     node, renamed, old = binder
-    assert node is renamed is node.canonical
+    assert node is renamed
     assert node.bound() != (old,)
     assert not occurs(old, node)
     assert occurs(w, node)
@@ -133,7 +133,7 @@ def test_derivative_body_keeps_a_free_coefficient():
 def test_function_and_index_scopes_nest_without_a_special_rule():
     node = form(index_sum(u * vector[i], (i,)), (u,))
     renamed = form(index_sum(v * vector[j], (j,)), (v,))
-    assert alpha_equivalent(node, renamed)
+    assert node is renamed
     inserted = replace(node, {vector: tensor((u, w))})
     assert occurs(u, inserted)
     assert inserted.bound() != (u,)
@@ -142,39 +142,37 @@ def test_function_and_index_scopes_nest_without_a_special_rule():
 def test_alpha_comparison_distinguishes_shadowing_of_shared_leaves():
     left = form(form(u, (v,)), (u,))
     right = form(form(u, (u,)), (v,))
-    assert not alpha_equivalent(left, right)
+    assert left is not right
     left = component_tensor(component_tensor(vector[i] * vector[j], (j,))[0], (i,))
     right = component_tensor(component_tensor(vector[i] * vector[j], (i,))[0], (j,))
-    assert not alpha_equivalent(left, right)
+    assert left is not right
 
 
 def test_alpha_comparison_preserves_signatures_and_free_identity():
     other = function(space("other-binding", None, scalar_type="real"), "v")
-    assert not alpha_equivalent(form(u, (u,)), form(other, (other,)))
-    assert not alpha_equivalent(form(u * w, (u,)), form(v * a, (v,)))
-    assert not alpha_equivalent(
-        index_sum(vector[i], (i,)), index_sum(tensor((num(2), num(3), num(4)))[j], (j,))
-    )
+    assert form(u, (u,)) is not form(other, (other,))
+    assert form(u * w, (u,)) is not form(v * a, (v,))
+    assert index_sum(vector[i], (i,)) is not index_sum(tensor((num(2), num(3), num(4)))[j], (j,))
 
 
 def test_alpha_comparison_handles_a_shared_dag():
     left, right = u, v
     for _ in range(24):
         left, right = left + left, right + right
-    assert alpha_equivalent(form(left, (u,)), form(right, (v,)))
+    assert form(left, (u,)) is form(right, (v,))
 
 
 @pytest.mark.parametrize("bind", [component_tensor, index_sum])
 def test_linear_rules_preserve_a_free_index_in_the_argument_or_direction(bind):
     f = bind(form(vector[i] * u, (u,)), (i,))
     applied = expand_applications(apply(f, (vector[i],)))
-    assert alpha_equivalent(applied, bind(vector[j] * vector[i], (j,)))
+    assert applied is bind(vector[j] * vector[i], (j,))
 
     def vary(bound):
         expr = bind(vector[bound] * u, (bound,))
         return apply_derivatives(directional_derivative(expr, u, vector[i]))
 
-    assert alpha_equivalent(vary(i), vary(j))
+    assert vary(i) is vary(j)
     assert applied.free_indices == vary(i).free_indices == ((i, 2),)
 
 

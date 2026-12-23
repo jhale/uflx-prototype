@@ -70,12 +70,12 @@ def _indexed(
 
 def index_sum(builder: Callable[..., nodes.AbstractExpression]) -> nodes.IndexSum:
     """Sum over one index per positional parameter."""
-    return nodes.IndexSum(*_indexed(builder)).canonical
+    return nodes.IndexSum(*_indexed(builder))
 
 
 def component_tensor(builder: Callable[..., nodes.AbstractExpression]) -> nodes.ComponentTensor:
     """Construct one tensor axis per positional parameter."""
-    return nodes.ComponentTensor(*_indexed(builder)).canonical
+    return nodes.ComponentTensor(*_indexed(builder))
 
 
 def directional_derivative(

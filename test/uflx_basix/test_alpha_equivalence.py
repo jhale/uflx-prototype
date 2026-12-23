@@ -8,13 +8,13 @@
 import pytest
 
 from uflx.arithmetic import num
-from uflx.binding import alpha_equivalent, replace
+from uflx.binding import replace
 from uflx.calculus import integral
 from uflx.forms import apply, form, function, partial
 from uflx.geometry import create_mesh
 from uflx.nodes import EuclideanSpace, MappedSpace, ReferenceValue, TransformationLaw
 from uflx.passes import expand_applications
-from uflx.tensors import index, tensor
+from uflx.tensors import component_tensor, index, tensor
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
@@ -156,7 +156,7 @@ def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
         return form(apply(inner_form, values), (x,))
 
     staged = partial(outer(inner), {0: y})
-    assert alpha_equivalent(staged, partial(outer(renamed), {0: y}))
+    assert staged is partial(outer(renamed), {0: y})
     assert expand_applications(staged) is expand_applications(apply(outer(inner), (y,))) is num(0)
 
 
@@ -165,10 +165,10 @@ def test_free_identity_and_space_differences_are_preserved():
     left = form(integral(c, c.domain), (x,))
     other_label = function(c.space, "another-coefficient")
     other_space = function(space("another-space", c.domain, scalar_type="real"), "c")
-    assert not alpha_equivalent(left, form(integral(other_label, c.domain), (x,)))
-    assert not alpha_equivalent(left, form(integral(other_space, c.domain), (x,)))
+    assert left is not form(integral(other_label, c.domain), (x,))
+    assert left is not form(integral(other_space, c.domain), (x,))
     # A bound name does not make arbitrary differences in parameter types equal.
-    assert not alpha_equivalent(form(c, (c,)), form(other_space, (other_space,)))
+    assert form(c, (c,)) is not form(other_space, (other_space,))
 
 
 def test_parameter_metadata_is_relevant_to_cache_context():
@@ -178,4 +178,17 @@ def test_parameter_metadata_is_relevant_to_cache_context():
     left = form(body, (x,)) + form(body, (y,))
     right_first = form(replace(body, {x: y}), (y,))
     right = right_first + form(body, (x,))
-    assert not alpha_equivalent(left, right)
+    assert left is not right
+
+
+def test_evaluating_coordinates_updates_enclosing_slot_heights():
+    from uflx._src.binding.scope import evaluate_metadata
+
+    x, y, c = geometry()
+    i = index("axis")
+    point = component_tensor(y[i], (i,))
+    f = form(integral(c, c.domain), (c,))
+    evaluated = evaluate_metadata(f, {x: point})
+    moved = replace(c, {x: point})
+    assert evaluated is form(integral(moved, moved.domain), (moved,))
+    assert evaluate_metadata(evaluated, {y: x}) is replace(evaluated, {y: x})

@@ -166,9 +166,9 @@ def test_value_operands_follow_expression_construction_arguments():
         # arguments directly, opening tuples but never descending into other nodes.
         expected = tuple(
             child
-            for field in fields(node)
+            for field, argument in zip(fields(node), node.construction_arguments, strict=True)
             if cls not in TERMINALS and field.name not in declarations and field.name != "label"
-            for child in expression_leaves(getattr(node, field.name))
+            for child in expression_leaves(argument)
         )
         assert value_operands(node) == expected, cls.__name__
     assert seen == CORE_EXPRESSIONS

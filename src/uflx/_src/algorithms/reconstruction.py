@@ -110,8 +110,7 @@ def map_value_fields(
                 changes[field] = mapped
     if len(changes) == 0:
         return e
-    result = cast("_Expression", rebuild_fields(e, changes, arguments=arguments))
-    return result.canonical if result.scope != () else result
+    return cast("_Expression", rebuild_fields(e, changes, arguments=arguments))
 
 
 def rebuild_values(

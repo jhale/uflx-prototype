@@ -10,7 +10,7 @@ import pytest
 from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx._src.nodes import Apply
 from uflx.arithmetic import conjugate, num
-from uflx.binding import alpha_equivalent, occurs, occurs_in_values, replace
+from uflx.binding import occurs, occurs_in_values, replace
 from uflx.calculus import directional_derivative, integral
 from uflx.forms import apply, dual_space, form, function, partial
 from uflx.geometry import domain_map, pull_back
@@ -26,7 +26,7 @@ u, v, w, p = (function(V, name) for name in ("u", "v", "w", "p"))
 def test_partial_is_simultaneous_and_keeps_remaining_slots():
     f = form(u * v, (u, v))
     assert partial(f, {0: v, 1: u}) is v * u
-    assert alpha_equivalent(partial(f, {0: w}), form(w * v, (v,)))
+    assert partial(f, {0: w}) is form(w * v, (v,))
     assert partial(f, {0: v, 1: u}) is partial(f, {1: u, 0: v})
     assert partial(f, {}) is f
 
@@ -50,9 +50,9 @@ def test_slot_order_is_independent_of_names_and_rejects_duplicates():
 
 def test_nested_shadowing_and_internal_capture():
     inner = form(u * v, (v,))
-    assert alpha_equivalent(partial(form(inner, (v,)), {0: w}), inner)
+    assert partial(form(inner, (v,)), {0: w}) is inner
     result = partial(form(inner, (u,)), {0: v})
-    assert alpha_equivalent(result, form(v * p, (p,)))
+    assert result is form(v * p, (p,))
     assert occurs(v, result)
 
 
@@ -170,16 +170,15 @@ def test_dual_argument_is_one_slot():
     pairing = form(apply(load, (v,)), (load, v))
     symbolic_load = form(u * w, (w,))
     result = partial(pairing, {0: symbolic_load})
-    assert alpha_equivalent(expand_applications(result), form(u * v, (v,)))
+    assert expand_applications(result) is form(u * v, (v,))
 
 
 def test_alpha_equivalent_forms_share_identity():
     f, g = form(u, (u,)), form(v, (v,))
     assert f is g
-    assert alpha_equivalent(f, g)
-    assert not alpha_equivalent(form(form(u, (v,)), (u,)), form(form(u, (u,)), (v,)))
-    assert not alpha_equivalent(form(u * v, (u, v)), form(u * v, (v, u)))
-    assert not alpha_equivalent(form(u + v, ((u, v),)), form(u + v, (u, v)))
+    assert form(form(u, (v,)), (u,)) is not form(form(u, (u,)), (v,))
+    assert form(u * v, (u, v)) is not form(u * v, (v, u))
+    assert form(u + v, ((u, v),)) is not form(u + v, (u, v))
 
 
 def test_derivative_declaration_is_bound_but_point_and_direction_are_free():
@@ -187,7 +186,7 @@ def test_derivative_declaration_is_bound_but_point_and_direction_are_free():
     assert not occurs(u, derivative)
     assert occurs(v, derivative)
     assert occurs(w, derivative)
-    assert alpha_equivalent(derivative, directional_derivative(p * p, p, v, w))
+    assert derivative is directional_derivative(p * p, p, v, w)
     assert replace(derivative, {u: p}) is derivative
 
 
@@ -210,7 +209,7 @@ def test_geometry_occurrence_and_capture():
     # A higher-order argument can carry the retained name only in its map data.
     staged = partial(form(apply(dual, (y,)), (dual, x)), {0: replacement})
     assert occurs(x, staged)
-    assert alpha_equivalent(partial(staged, {0: y}), apply(replacement, (y,)))
+    assert partial(staged, {0: y}) is apply(replacement, (y,))
 
 
 def test_substitution_freshens_against_capture_inside_map():
@@ -243,11 +242,10 @@ def test_nested_product_is_one_complete_slot():
     assert partial(f, {0: values}) is expand_applications(apply(f, (values,))) is expected
     renamed = form(expected, (values,))
     assert f is renamed
-    assert alpha_equivalent(f, renamed)
-    assert f.canonical_digest == renamed.canonical_digest
+    assert f.digest == renamed.digest
     regrouped = form(body, ((u, (v, w)),))
-    assert not alpha_equivalent(f, regrouped)
-    assert f.canonical_digest != regrouped.canonical_digest
+    assert f is not regrouped
+    assert f.digest != regrouped.digest
 
     with pytest.raises(ValueError, match="grouping"):
         partial(f, {0: (x, y)})

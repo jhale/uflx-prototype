@@ -13,7 +13,7 @@ import weakref
 from abc import ABCMeta
 from collections.abc import Callable
 from dataclasses import Field, dataclass, field, fields
-from typing import TYPE_CHECKING, ClassVar, Self, TypeVar, cast, dataclass_transform
+from typing import TYPE_CHECKING, ClassVar, TypeVar, cast, dataclass_transform
 
 from .caching import cached
 
@@ -49,7 +49,13 @@ class _Interned(ABCMeta):
         if node is None:
             node = cast("Base", super().__call__(*args))
             vars(node).update(construction_arguments=args, digest=digest)
-            if node.scope != ():
+            if node.scope != () and (names := node.bound()) != ():
+                from ..binding.locally_nameless import close, is_bound
+
+                if not all(map(is_bound, names)):
+                    # Closing re-enters this constructor with anonymous slots.
+                    # Only the closed graph belongs in the interning table.
+                    return cast("_Node", close(node))
                 node = _seal(node)
             _table[key] = node
         return cast("_Node", node)
@@ -106,32 +112,6 @@ class Base(metaclass=_Interned):
     @cached
     def digest(self) -> int:
         return _digest_of(self.identifier, self.construction_arguments)
-
-    @property
-    def canonical(self) -> Self:
-        """Share a graph with every consistent renaming of the bound variables.
-
-        Public binder factories already return this graph. Rebuilding an
-        expression may change the nesting depth of its declarations.
-        """
-        from ..binding.locally_nameless import abstract
-
-        # Remember only the digest. The interning table can recover the
-        # canonical graph while another operation still holds it.
-        digest = cast("int | None", vars(self).get("canonical_digest"))
-        if digest is not None:
-            live = _table.get((type(self), digest))
-            if live is not None:
-                return cast("Self", live)
-        graph = abstract(self)
-        vars(self)["canonical_digest"] = vars(graph)["canonical_digest"] = graph.digest
-        return graph
-
-    @property
-    @cached
-    def canonical_digest(self) -> int:
-        """Fingerprint the canonical graph without retaining it."""
-        return self.canonical.digest
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
@@ -196,8 +176,6 @@ class Base(metaclass=_Interned):
 
     def __reduce__(self) -> tuple[Callable[..., Base], tuple[object, ...]]:
         """Unpickle through the interning constructor, omitting derived caches."""
-        if "_template" in vars(self):
-            return _restore, (type(self), self.construction_arguments)
         return type(self), self.construction_arguments
 
     def __repr__(self) -> str:
@@ -212,12 +190,6 @@ class Base(metaclass=_Interned):
 
 def _seal(node: Base) -> Base:
     """Expose the validated output and external operands, keeping the template private."""
-    from ..binding.locally_nameless import is_bound
-
-    names = node.bound()
-    if names == () or not all(map(is_bound, names)):
-        return node
-
     public = object.__new__(type(node))
     data = vars(public)
     data["_template"] = node
@@ -246,10 +218,6 @@ def _seal(node: Base) -> Base:
 def template(node: _Node) -> _Node:
     """Private lexical view. Never pass its operands to a traversal callback."""
     return cast("_Node", vars(node).get("_template", node))
-
-
-def _restore(cls: type[Base], args: tuple[types.Construction, ...]) -> Base:
-    return cls(*args).canonical
 
 
 def construction_field(node: Base, field: Field[types.Construction]) -> types.Construction:

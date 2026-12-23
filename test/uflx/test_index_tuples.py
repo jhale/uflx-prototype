@@ -7,7 +7,7 @@
 import pytest
 
 from uflx.arithmetic import num
-from uflx.binding import alpha_equivalent, replace
+from uflx.binding import replace
 from uflx.tensors import component, component_tensor, index, index_sum, indexed
 
 from .library import runtime_array, runtime_extent
@@ -29,8 +29,8 @@ def test_ellipsis_is_partial_indexing_with_one_gap():
     assert A[i, ...] is A[i]
     assert A[i, ..., j, k] is A[i, j, k]
     assert A[..., k] is component(A, (..., k))
-    assert alpha_equivalent(A[..., k], component_tensor(A[i, j, k], (i, j)))
-    assert alpha_equivalent(A[i, ..., k], component_tensor(A[i, j, k], (j,)))
+    assert A[..., k] is component_tensor(A[i, j, k], (i, j))
+    assert A[i, ..., k] is component_tensor(A[i, j, k], (j,))
     assert A[i, ..., k].value_shape == (n,)
     assert A[i, ..., k].free_indices == ((i, 2), (k, 4))
     B = runtime_array("B", A.value_shape)

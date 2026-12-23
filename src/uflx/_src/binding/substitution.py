@@ -20,7 +20,7 @@ from ..algorithms.scheduler import resolve
 from ..nodes.base import template
 from ..nodes.structure import construction_nodes
 from ..types import Construction
-from .locally_nameless import Name, nonlabels
+from . import locally_nameless
 
 _K = TypeVar("_K", bound=nodes.Base)
 _Replacement = TypeVar("_Replacement", bound=Construction)
@@ -74,11 +74,7 @@ def _replace_free(
     done: dict[nodes.Base, Construction] = dict(mapping.items())
 
     def visit(node: nodes.Base) -> Generator[nodes.Base, None, Construction]:
-        result = yield from _rewrite_fields(node, node.fresh_arguments(), fields(node), done)
-        if result is not node and node.scope != ():
-            assert isinstance(result, nodes.Base)
-            return result.canonical
-        return result
+        return (yield from _rewrite_fields(node, node.fresh_arguments(), fields(node), done))
 
     return resolve(root, visit, done)
 
@@ -92,14 +88,20 @@ def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes
     targets = frozenset(values)
 
     def visit(node: nodes.Base) -> Generator[nodes.Base, None, Construction]:
-        known = cast("frozenset[Name] | None", vars(node).get("uflx.free_names"))
+        known = cast("frozenset[locally_nameless.Name] | None", vars(node).get("uflx.free_names"))
         if known is not None and targets.isdisjoint(known):
             return node
         arguments = template(node).construction_arguments
-        return (yield from _rewrite_fields(node, arguments, nonlabels(node), done))
+        return (yield from _rewrite_fields(node, arguments, locally_nameless.nonlabels(node), done))
 
     result = resolve(body, visit, done)
     assert isinstance(result, nodes.Base)
+    # A deeper or shallower replacement can change enclosing slot addresses.
+    if result is not body and any(
+        locally_nameless.height(name) != locally_nameless.height(value)
+        for name, value in values.items()
+    ):
+        return locally_nameless.close(result)
     return result
 
 
@@ -165,13 +167,13 @@ def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> C
 
     **Advanced** — Insert a free coefficient with the same name as a form argument.
 
-    >>> from uflx.binding import alpha_equivalent, substitute_values
+    >>> from uflx.binding import substitute_values
     >>> from uflx.forms import form, function
     >>> from uflx.geometry import euclidean_space
     >>> x, y, z = (function(euclidean_space(), name) for name in "xyz")
     >>> f = form(x * y, (y,))
     >>> result = substitute_values(f, {x: y})
-    >>> alpha_equivalent(result, form(y * z, (z,)))
+    >>> result is form(y * z, (z,))
     True
     """
     return _replace_free(node, mapping, lambda n: n.operand_fields)

@@ -368,5 +368,5 @@ def evaluate_reference_field(
         components.extend(axes)
 
     for entry, dof in reversed(terms):
-        value = nodes.IndexSum(entry * value, (dof,)).canonical
+        value = nodes.IndexSum(entry * value, (dof,))
     return component_tensor(value, (*qs, *components))

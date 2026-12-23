@@ -3,13 +3,12 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Exact identity checks shared by reconstruction and alpha comparison."""
+"""Exact identity checks for reconstruction."""
 
 import pytest
 
 from uflx._src.algorithms.reconstruction import rebuild_fields
 from uflx._src.nodes.base import construction_encoding, construction_equal
-from uflx.binding import alpha_equivalent
 from uflx.forms import function
 from uflx.nodes import Form
 from uflx.tensors import index
@@ -48,12 +47,13 @@ def test_rebuild_does_not_discard_identity_changes(first, second):
     assert rebuild_fields(original, {label: ("label", first)}) is original
 
 
-def test_embedded_nodes_are_not_alpha_normalised():
+def test_embedded_nodes_use_their_interned_identity():
     V = space("opaque-construction", None, scalar_type="real")
     u, v = function(V, "u"), function(V, "v")
     a, b = Form(u, (u,)), Form(v, (v,))
-    assert alpha_equivalent(a, b)
-    assert not construction_equal(("label", a), ("label", b))
+    assert a is b
+    assert construction_equal(("label", a), ("label", b))
+    assert not construction_equal(("label", a), ("label", Form(u, (v,))))
 
 
 def test_deep_tuples_use_a_work_stack():

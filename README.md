@@ -94,8 +94,8 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
 
 - A strict language ruleset that leads to:
     - nearly zero boiler-plate code,
-    - node identity determined entirely by the node type and its construction
-      arguments,
+    - node identity determined by the node type and its construction arguments
+      up to renaming of bound variables,
     - automatic, robust and deterministic object hashing,
     - native Python pickling of graphs,
     - no simplification on construction - the users full intent is kept in the
@@ -127,7 +127,8 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   with `apply` or `partial`. Bound variables and indices use anonymous slots.
 - `uflx.algorithms` provides four graph operations. Use `walk` and `analyse`
   for inspection, and `bottom_up` and `rewrite` for transformations.
-  `uflx.binding` handles free names, substitution and alpha equivalence.
+  `uflx.binding` handles free names, opening scopes and substitution.
+  Compare expressions up to renaming of bound variables with `is`.
 - `uflx.passes.lower` produces the [core normal
   form](https://fenics.github.io/uflx/language/evaluation/#the-core-normal-form)
   without optional algebraic rewrites. `uflx.optimisation.lower_optimised`
@@ -354,11 +355,11 @@ I used OpenAI Astra 6.1, OpenAI Astra 6.2, and Claude Opus 5.5.
 
 This project is licensed under the [MIT License](LICENSE).
 
-The hashing modulo alpha-equivalence algorithm is based on Krzysztof Maziarz et
+The former alpha hashing algorithm was based on Krzysztof Maziarz et
 al. [*Hashing Modulo Alpha-Equivalence* (PLDI
 2021)](https://doi.org/10.1145/3453483.3454088).
 
-This repository uses a direct LLM-generated Python port of the code in
+That implementation used a direct LLM-generated Python port of the code in
 `AlphaHashOptimizedHash.hs` from the [Haskell
 implementation](https://github.com/microsoft/hash-modulo-alpha). The Copyright
 remains with Microsoft under the MIT license.

@@ -55,7 +55,7 @@ def _entrywise(
     if f.value_shape == ():
         return op(f)
     k = derived_indices(name, (f,), len(f.value_shape))
-    return nodes.ComponentTensor(op(nodes.Indexed(f, k)), k).canonical
+    return nodes.ComponentTensor(op(nodes.Indexed(f, k)), k)
 
 
 def real_part(operand: nodes.AbstractExpression) -> nodes.AbstractExpression:

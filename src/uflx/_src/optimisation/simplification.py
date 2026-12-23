@@ -14,7 +14,6 @@ from operator import add, mul
 from .. import nodes
 from ..algorithms.rewriting import rewrite, zero_like
 from ..algorithms.scheduler import resolve_requests
-from ..binding.alpha_equivalence import alpha_equivalent
 from ..binding.scope import instantiate
 from ..tensors import component, index_sum, indexed, inverse, transpose
 from .contractions import contract_constants, contract_identity, contract_symmetric, extract_scale
@@ -37,7 +36,7 @@ def _reconstruct(tensor: nodes.Tensor) -> nodes.AbstractExpression:
         case _:
             return tensor
     if a.value_shape[len(prefix) :] == tensor.value_shape and all(
-        alpha_equivalent(entry, a[*prefix, k]) for k, entry in enumerate(tensor.entries)
+        entry is a[*prefix, k] for k, entry in enumerate(tensor.entries)
     ):
         return component(a, prefix)
     return tensor

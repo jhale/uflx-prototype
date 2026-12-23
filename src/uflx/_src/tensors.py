@@ -47,7 +47,7 @@ def broadcast_to(
             selectors.append(0)
         else:
             raise ValueError("broadcast axes must match or have source extent one")
-    return nodes.ComponentTensor(indexed(value, tuple(selectors)), tuple(axes)).canonical
+    return nodes.ComponentTensor(indexed(value, tuple(selectors)), tuple(axes))
 
 
 def tensor(entries: tuple[nodes.AbstractExpression, ...]) -> nodes.Tensor:
@@ -88,7 +88,7 @@ def component_tensor(
         if expression.value_shape != ():
             raise ValueError("empty indices require a scalar")
         return expression
-    return nodes.ComponentTensor(expression, indices).canonical
+    return nodes.ComponentTensor(expression, indices)
 
 
 @overload
@@ -107,7 +107,7 @@ def index_sum(
     expression: nodes.AbstractExpression, indices: tuple[nodes.Index, ...]
 ) -> nodes.AbstractExpression:
     """Sum over free indices, preserving the value axes of the summand."""
-    return expression if indices == () else nodes.IndexSum(expression, indices).canonical
+    return expression if indices == () else nodes.IndexSum(expression, indices)
 
 
 def inverse(matrix: nodes.AbstractExpression) -> nodes.Inverse:
@@ -150,7 +150,7 @@ def permutation_tensor(n: int) -> nodes.AbstractExpression:
 def transpose(matrix: nodes.AbstractExpression) -> nodes.ComponentTensor:
     _ = numerical_type(matrix.scalar_type)
     k, l = derived_indices("uflx.transpose", (matrix,), 2)
-    return nodes.ComponentTensor(nodes.Indexed(matrix, (k, l)), (l, k)).canonical
+    return nodes.ComponentTensor(nodes.Indexed(matrix, (k, l)), (l, k))
 
 
 def matrix_product(
@@ -161,7 +161,7 @@ def matrix_product(
     b = (j,) if len(second.value_shape) == 2 else ()
     contracted = nodes.IndexSum(
         multiply(nodes.Indexed(first, (*a, k)), nodes.Indexed(second, (k, *b))), (k,)
-    ).canonical
+    )
     return component_tensor(contracted, a + b)
 
 
@@ -185,7 +185,7 @@ def component(
     before, after = explicit[:split], explicit[split:]
     operands = (expression, before, after) if after != () else (expression, before)
     axes = derived_indices("uflx.component", operands, remaining)
-    return nodes.ComponentTensor(indexed(expression, (*before, *axes, *after)), axes).canonical
+    return nodes.ComponentTensor(indexed(expression, (*before, *axes, *after)), axes)
 
 
 def determinant(matrix: nodes.AbstractExpression) -> nodes.Determinant:
