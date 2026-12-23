@@ -36,6 +36,14 @@ def test_rule_shape_must_match_the_cell():
         apply_quadrature(expr, [[0.5]], [1.0])
 
 
+def test_explicit_weights_select_a_single_rule_for_tuple_points():
+    K = cell(basix.CellType.triangle)
+    a = integral(coordinate(K)[0], K)
+    points = ((0.25, 0.5), (0.5, 0.25))
+    weights = (0.25, 0.25)
+    assert apply_quadrature(a, points, weights) is apply_quadrature(a, table(points), weights)
+
+
 def test_factor_rules_follow_reference_cell_order():
     prism = cell(basix.CellType.prism)
     a = integral(num(1), prism)

@@ -165,7 +165,8 @@ def apply_quadrature(
         mapping = points
     else:
         q = derived_index("uflx_basix.quadrature", integral)
-        mapping = _point_map(cell, points, q)
+        # With explicit weights, even a tuple of pairs is an array of points.
+        mapping = _point_map(cell, cast(_Array, points), q)
     samples = evaluate_at_points(integral.expression, mapping)
     return weighted_sum(samples, weights, q)
 
