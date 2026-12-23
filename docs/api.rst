@@ -145,6 +145,35 @@ Basix integration
    :members:
    :undoc-members:
 
+``uflx_basix.discretisation``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For a mixed form ``a`` with two test fields and one trial field, use the
+arguments of the sampled form to look up its nonzero blocks.
+
+.. code-block:: python
+
+   from uflx_basix.discretisation import discretise, tabulate_blocks
+   from uflx_extensions.quadrature import apply_quadrature
+
+   sampled = apply_quadrature(discretise(a), (points, weights))
+   blocks, tables = tabulate_blocks(sampled)
+   (v, q), u = sampled.opened.arguments
+   velocity_block = blocks[v, u]
+
+Each block is an expression. The ``tables`` dictionary pairs its shared
+basis and weight inputs with NumPy arrays. Use ``tabulate(sampled)`` for a
+single dense block when every argument is a single field.
+
+.. automodule:: uflx_basix.discretisation
+   :members: discretise, dofs, tabulate, tabulate_blocks
+
+``uflx_basix.tabulation``
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: uflx_basix.tabulation
+   :members: basis_table_requests, tabulate_grid
+
 JAX compiler
 ------------
 
@@ -193,7 +222,7 @@ Extensions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. automodule:: uflx_extensions.literals
-   :members: as_real_array, table
+   :members: ArrayLiteral, array, as_real_array, literal_values, table
 
 ``uflx_extensions.precision``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

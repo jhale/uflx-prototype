@@ -14,6 +14,7 @@ from numpy.typing import ArrayLike
 
 from uflx import nodes, types
 from uflx._src.extension import derived_index, derived_indices, is_statically_empty_sum
+from uflx.algorithms import bottom_up
 from uflx.arithmetic import multiply
 from uflx.geometry import domain_map, euclidean_space, pull_back
 from uflx.tensors import index_sum, indexed, tensor
@@ -104,6 +105,10 @@ def weighted_sum(
 
 
 @overload
+def apply_quadrature(integral: nodes.Form, points: _Rule | tuple[_Rule, ...]) -> nodes.Form: ...
+
+
+@overload
 def apply_quadrature(
     integral: nodes.Integral,
     points: nodes.DomainMap | _Array,
@@ -118,16 +123,42 @@ def apply_quadrature(
 
 
 def apply_quadrature(
-    integral: nodes.Integral,
-    points: nodes.DomainMap | _Array | tuple[_Rule, ...],
+    integral: nodes.Integral | nodes.Form,
+    points: nodes.DomainMap | _Array | _Rule | tuple[_Rule, ...],
     weights: _Array | None = None,
 ) -> nodes.AbstractExpression:
-    """Discretise a reference integral with a whole-cell rule or one rule per factor.
+    """Apply a common dense or product rule to a form or sample a single reference integral.
 
+    Use ``apply_quadrature(local, (points, weights))`` to sample each reference
+    integral in a form while preserving its argument slots.
+
+    A product rule can also be supplied as ``(rule_x, rule_y)``.
     Use ``apply_quadrature(a, points, weights)`` for a single rule. For a product
     cell, ``apply_quadrature(a, (rule_x, rule_y))`` takes (points, weights) pairs
     in cell factor order. Each factor contributes one independent index to the sum.
     """
+    if isinstance(integral, nodes.Form) and weights is None:
+        if not isinstance(points, tuple):
+            raise TypeError("expected a (points, weights) pair for a form")
+        # A dense pair can itself contain tuples of two rows and two weights.
+        entries = cast(tuple[object, ...], points)
+        product_rule = bool(entries) and all(
+            isinstance(rule, tuple)
+            and len(cast(tuple[object, ...], rule)) == 2
+            and not isinstance(cast(tuple[object, ...], rule)[1], (int, float))
+            for rule in entries
+        )
+
+        def sample(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
+            if isinstance(e, nodes.Integral) and isinstance(
+                e.integration_domain, nodes.AbstractReferenceCell
+            ):
+                if product_rule:
+                    return apply_quadrature(e, cast(tuple[_Rule, ...], points))
+                return apply_quadrature(e, *cast(_Rule, points))
+            return e
+
+        return bottom_up(integral, sample)
     if not isinstance(integral, nodes.Integral):
         raise TypeError("expected a single Integral")
     cell = integral.integration_domain
@@ -209,6 +240,44 @@ def sampled_points(
             return points, q, cell
         case _:
             return None
+
+
+def sampled_grid(
+    mapping: nodes.DomainMap,
+) -> (
+    tuple[tuple[nodes.Index, ...], tuple[nodes.AbstractExpression, ...], nodes.AbstractExpression]
+    | None
+):
+    """Return the axes, point tables and source identifying a sampling grid.
+
+    A dense rule is identified by its point table. A Cartesian product of
+    interval rules is identified by its indexed coordinate tensor.
+    """
+    if (source := sampled_points(mapping)) is not None:
+        points, q, _ = source
+        return (q,), (points,), points
+    if not (
+        isinstance(mapping.source, nodes.AbstractCoordinateDomain)
+        and mapping.source.dimension == 0
+        and isinstance(mapping.target, nodes.AbstractReferenceCell)
+        and isinstance(mapping.parameterisation, nodes.Tensor)
+        and len(mapping.parameterisation.entries) > 1
+    ):
+        return None
+    factors: dict[nodes.Index, nodes.AbstractExpression] = {}
+    for entry in mapping.parameterisation.entries:
+        match entry:
+            case nodes.Indexed(x, (nodes.Index() as q, 0)) if (
+                q not in factors
+                and x.domain is None
+                and x.argument_spaces == ()
+                and x.free_indices == ()
+                and x.value_shape[1:] == (1,)
+            ):
+                factors[q] = x
+            case _:
+                return None
+    return tuple(factors), tuple(factors.values()), mapping.parameterisation
 
 
 class _QuadratureOperands(NamedTuple):

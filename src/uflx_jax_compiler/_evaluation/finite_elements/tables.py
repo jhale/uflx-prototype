@@ -23,7 +23,11 @@ def basis_table_requests(expression):
     Requests are in traversal order. Each identifies a point source, a native
     Basix element and the highest reference derivative needed there.
     """
-    return discover_table_requests(expression) if basix is not None else ()
+    if basix is None:
+        return ()
+    # Bindings here use whole-cell points. Product evaluation slices the
+    # coordinates itself before tabulating each reference factor.
+    return discover_table_requests(expression, include_product_factors=False)
 
 
 def fixed_basis_tables(expression, inputs):

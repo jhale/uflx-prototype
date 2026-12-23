@@ -27,6 +27,7 @@ from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import BasixCell, cell, create_topology
 from uflx_basix.spaces import function_space
+from uflx_basix.tabulation import basis_table_requests
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
 
@@ -78,6 +79,10 @@ def test_mapped_product_slots_and_gradients():
     value = trace(grad, K, x, u)([0.25, 0.75], vertices, coefficients)
     np.testing.assert_allclose(value, [0.75 / 3, 0.25 / 3], atol=1e-12)
     moment = lower(integral(u, mesh))
+    requests = basis_table_requests(moment)
+    assert {r.point_source for r in requests if r.element == p1} == {moment.first, moment.second}
+    whole = basis_table_requests(moment, include_product_factors=False)
+    assert {r.element for r in whole} == {q1}
     rule = basix.make_quadrature(K.cell_type, 2)
     linear = form(moment, (u,))
     result = trace(linear, x, linear.opened.body.first, linear.opened.body.second)(

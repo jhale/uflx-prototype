@@ -5,6 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Coefficient axes and component numbering shared by reference and point evaluation."""
 
+from collections.abc import Iterator
 from functools import lru_cache
 from math import prod
 
@@ -15,7 +16,7 @@ from uflx.nodes import unconjugated_space
 from uflx.tensors import tensor
 
 
-def factor_leaves(space):
+def factor_leaves(space: nodes.AbstractFunctionSpace) -> Iterator[nodes.AbstractFunctionSpace]:
     space = unconjugated_space(space)
     if isinstance(space, nodes.TensorProductSpace):
         for factor in space.factors:

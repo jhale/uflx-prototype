@@ -89,7 +89,11 @@ def test_package_dependencies(package):
 def test_bundled_extensions_use_only_public_modules_and_the_shared_interface(package):
     for path in files(package):
         modules = PUBLIC_MODULES
-        if package == "uflx_extensions" or path.name in {"evaluation.py", "tabulation.py"}:
+        if package == "uflx_extensions" or path.name in {
+            "discretisation.py",
+            "evaluation.py",
+            "tabulation.py",
+        }:
             modules = modules | {"uflx._src.extension"}
         else:
             modules = modules - {"uflx.algorithms", "uflx.binding", "uflx.optimisation"}

@@ -137,6 +137,21 @@ def test_tensor_beta_avoids_capture_by_inner_sum():
     assert result is index_sum(a[j, k], (k,))
 
 
+def test_project_tensor_valued_index_sum():
+    a = function(space("matrix", None, (2, 3)), "a")
+    i, j = index("i"), index("j")
+    total = index_sum(component_tensor(a[i, j], (j,)), (i,))
+    assert reduce_tensors(total[1]) is index_sum(a[i, 1], (i,))
+    # The selector is free outside the sum, even when it shares the bound name.
+    result = simplify(total[i])
+    (k,) = result.opened.indices
+    assert k != i
+    assert result is index_sum(a[k, i], (k,))
+    # Even a selector taken from the sum's cached view stays free.
+    (selector,) = total.opened.indices
+    assert reduce_tensors(total[selector]) is index_sum(a[i, selector], (i,))
+
+
 def test_tensor_eta_requires_independent_axes_in_order():
     a = function(space("matrix", None, (2, 3)), "a")
     i, j = index("i"), index("j")

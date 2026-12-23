@@ -10,6 +10,7 @@ layout of the core implementation. Keep the imports explicit and limited
 to the operations those packages use.
 """
 
+from .algorithms.reconstruction import map_values
 from .algorithms.rewriting import complete_family, promote
 from .derivative_geometry import prepare_derivative_body
 from .indices import derived_index, derived_indices
@@ -28,6 +29,7 @@ __all__ = [
     "free_indices",
     "is_statically_empty_sum",
     "map_argument",
+    "map_values",
     "prepare_derivative_body",
     "promote",
 ]

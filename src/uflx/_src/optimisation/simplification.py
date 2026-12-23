@@ -14,7 +14,7 @@ from operator import add, mul
 from .. import nodes
 from ..algorithms.rewriting import rewrite, zero_like
 from ..algorithms.scheduler import resolve_requests
-from ..binding.scope import instantiate
+from ..binding.scope import instantiate, open_scope
 from ..tensors import component, index_sum, indexed, inverse, transpose
 from .contractions import contract_constants, contract_identity, contract_symmetric, extract_scale
 
@@ -58,6 +58,10 @@ def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             return indexed(entries[k], tuple(rest))
         case nodes.Tensor() as tensor:
             return _reconstruct(tensor)
+        case nodes.Indexed(nodes.IndexSum() as total, selectors):
+            # A selector may itself be an index from the cached opening.
+            body, indices = open_scope(total)
+            return index_sum(indexed(body, selectors), indices)
         case nodes.Indexed(nodes.ComponentTensor() as tensor, selectors) if (
             tensor.opened.axes == tensor.opened.indices
         ):
@@ -289,8 +293,8 @@ def expand_pseudoinverses(expression: nodes.AbstractExpression) -> nodes.Abstrac
 def reduce_tensors(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Remove redundant tensor construction and indexing.
 
-    Select entries, substitute component indices and recover tensors from
-    their ordered components. Scalar arithmetic stays as written.
+    Select entries, push indexing through sums, substitute component indices
+    and recover tensors from their ordered components. Scalar arithmetic stays as written.
 
     **Simple** — Extract the second entry of an explicit vector.
 
