@@ -11,8 +11,8 @@ from collections.abc import Callable, Generator
 
 from .. import nodes, types
 from ..nodes.static import free_indices
-from ..nodes.structure import value_operands
-from .reconstruction import rebuild_values
+from ..nodes.structure import construction_nodes, value_operands
+from .reconstruction import map_values, rebuild_values
 from .scheduler import resolve
 
 
@@ -20,10 +20,17 @@ def _visit_operands(
     node: nodes.AbstractExpression, done: dict[nodes.AbstractExpression, nodes.AbstractExpression]
 ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
     """Fresh declarations keep names from earlier inspections free during a rewrite."""
-    view = node.fresh_view()
-    yield from value_operands(view)
-    rebuilt = rebuild_values(view, done)
-    return node if rebuilt is view else rebuilt
+    if node.scope == ():
+        yield from value_operands(node)
+        return rebuild_values(node, done)
+
+    arguments = node.fresh_arguments()
+    for field, value in zip(node.construction_fields, arguments, strict=True):
+        if field in node.value_fields:
+            for child in construction_nodes(value):
+                if isinstance(child, nodes.AbstractExpression):
+                    yield child
+    return map_values(node, done.__getitem__, arguments=arguments)
 
 
 def bottom_up(

@@ -17,7 +17,7 @@ from typing import TypeAlias, TypeVar, cast, overload
 from .. import nodes, types
 from ..algorithms.reconstruction import map_construction, rebuild_fields
 from ..algorithms.scheduler import resolve
-from ..nodes.base import construction_field, template
+from ..nodes.base import template
 from ..nodes.structure import construction_nodes
 from ..types import Construction
 from .locally_nameless import Name, nonlabels
@@ -57,21 +57,23 @@ def _rewrite(root: nodes.Base, mapping: Mapping[_K, Construction], fields: _Fiel
             known = cast("frozenset[Name] | None", vars(node).get("uflx.free_names"))
             if known is not None and targets.isdisjoint(known):
                 return node
-            current = template(node)
+            arguments = template(node).construction_arguments
         else:
-            current = node.fresh_view()
+            arguments = node.fresh_arguments()
+        selected = fields(node)
         changes = {}
-        for field in fields(current):
-            value = construction_field(current, field)
+        for field, value in zip(node.construction_fields, arguments, strict=True):
+            if field not in selected:
+                continue
             yield from construction_nodes(value)
             mapped = map_construction(value, done.__getitem__)
             if mapped is not value:
-                if isinstance(current, nodes.Zero) and field in current.operand_fields:
+                if isinstance(node, nodes.Zero) and field in node.operand_fields:
                     mapped = _zero_free_indices(mapped)
                 changes[field] = mapped
         if len(changes) == 0:
             return node
-        result = rebuild_fields(current, changes)
+        result = rebuild_fields(node, changes, arguments=arguments)
         if isinstance(result, nodes.Base) and node.scope != () and fields is not nonlabels:
             return result.canonical
         return result

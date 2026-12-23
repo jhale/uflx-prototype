@@ -11,7 +11,7 @@ import pytest
 
 from uflx import protocols, types
 from uflx._src import nodes
-from uflx._src.algorithms.reconstruction import map_fields, map_values, rebuild_fields
+from uflx._src.algorithms.reconstruction import map_values, rebuild_fields
 from uflx._src.nodes import (
     AbstractExpression,
     Base,
@@ -189,19 +189,18 @@ def test_linear_in_is_available_before_constructing_an_expression():
     assert nodes.Conditional(nodes.Boolean(True), one, one).linear_in is nodes.Conditional.linear_in
 
 
-@pytest.mark.parametrize("rewrite", [map_fields, map_values])
-def test_field_identity_selects_one_occurrence_and_rejects_foreign_fields(rewrite):
+def test_field_identity_selects_one_occurrence_and_rejects_foreign_fields():
     a, b = nodes.Integer(1), nodes.Integer(2)
     product = Product(a, a)
     first, second = fields(Product)
-    assert rewrite(product, lambda _: b, (first,)) is Product(b, a)
-    assert rewrite(product, lambda _: b, (second,)) is Product(a, b)
+    assert map_values(product, lambda _: b, (first,)) is Product(b, a)
+    assert map_values(product, lambda _: b, (second,)) is Product(a, b)
     with pytest.raises(ValueError, match="unknown construction field"):
-        rewrite(product, lambda _: b, ("first",))
+        map_values(product, lambda _: b, ("first",))
     other = fields(nodes.Sum)[0]
     assert other.name == first.name
     with pytest.raises(ValueError, match="unknown construction field"):
-        rewrite(product, lambda x: x, (other,))
+        map_values(product, lambda x: x, (other,))
 
 
 def test_linear_in_can_be_inherited_with_its_fields():

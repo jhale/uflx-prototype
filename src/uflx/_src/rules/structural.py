@@ -57,7 +57,7 @@ def _expand(
 
     # Instantiate all formal parameters simultaneously, after avoiding capture.
     supply = {field: partial(apply, arguments=values) for field, values in bind(f, args).items()}
-    return map_value_fields(f.fresh_view(), supply)
+    return map_value_fields(f, supply, arguments=f.fresh_arguments())
 
 
 def validate_indexed_application(

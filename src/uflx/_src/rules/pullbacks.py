@@ -16,9 +16,10 @@ from .coordinates import piola_law
 def pointwise(
     f: nodes.AbstractExpression, m: nodes.DomainMap | nodes.CellMap | nodes.SideMap
 ) -> nodes.AbstractExpression:
-    fresh = f.fresh_view()
     return map_values(
-        fresh, lambda operand: operand if operand.domain is None else nodes.PullBack(operand, m)
+        f,
+        lambda operand: operand if operand.domain is None else nodes.PullBack(operand, m),
+        arguments=f.fresh_arguments(),
     )
 
 

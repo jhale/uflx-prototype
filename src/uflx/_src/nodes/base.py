@@ -179,18 +179,16 @@ class Base(metaclass=_Interned):
 
         return open_fields(self)
 
-    def fresh_view(self) -> Self:
-        """Supply a named binder to transformations that rebuild by field."""
+    def fresh_arguments(self) -> tuple[types.Construction, ...]:
+        """Open scoped fields together and leave external arguments untouched."""
         if self.scope == ():
-            return self
+            return self.construction_arguments
         from ..binding.scope import open_fields
 
-        args = dict(zip(self.scope, open_fields(self), strict=True))
-        return type(self)(
-            *(
-                args[f] if f in args else construction_field(self, f)
-                for f in self.construction_fields
-            )
+        opened = dict(zip(self.scope, open_fields(self), strict=True))
+        return tuple(
+            opened[f] if f in opened else construction_field(self, f)
+            for f in self.construction_fields
         )
 
     def __hash__(self) -> int:

@@ -16,7 +16,7 @@ from typing import ClassVar
 
 import pytest
 
-from uflx._src.algorithms.reconstruction import map_fields, rebuild_fields
+from uflx._src.algorithms.reconstruction import map_values, rebuild_fields
 from uflx._src.nodes import Base, Complex, Float, Function, Index, Indexed, Integer, Sum, Tensor
 from uflx._src.nodes.base import _digest_of
 from uflx.binding import occurs
@@ -49,7 +49,7 @@ def test_literals_take_exact_types():
 def test_rebuilding_returns_the_same_object():
     e = Sum(Integer(1), Function(V, "u"))
     assert rebuild_fields(e, {}) is e
-    assert map_fields(e, lambda x: x, e.construction_fields) is e
+    assert map_values(e, lambda x: x) is e
 
 
 def test_pickle_preserves_interning_with_cached_occurrences():

@@ -12,7 +12,7 @@ from dataclasses import Field
 from typing import TypeVar, cast
 
 from .. import nodes, types
-from ..nodes.base import construction_equal, construction_field
+from ..nodes.base import construction_equal
 from ..nodes.structure import value_operands
 from ..types import Construction
 
@@ -20,16 +20,18 @@ _Expression = TypeVar("_Expression", bound=nodes.AbstractExpression)
 
 
 def rebuild_fields(
-    e: nodes.Base, changes: Mapping[Field[Construction], Construction]
+    e: nodes.Base,
+    changes: Mapping[Field[Construction], Construction],
+    *,
+    arguments: tuple[Construction, ...] | None = None,
 ) -> Construction:
-    """Replace construction arguments by field identity, preserving their positional order."""
+    """Compare against the arguments we visited, which may contain fresh names."""
+    if arguments is None:
+        arguments = e.construction_arguments
     if not changes.keys() <= set(e.construction_fields):
         raise ValueError(f"unknown construction field for {type(e).__name__}")
-    values = tuple(
-        changes.get(f, v)
-        for f, v in zip(e.construction_fields, e.construction_arguments, strict=True)
-    )
-    if construction_equal(values, e.construction_arguments):
+    values = tuple(changes.get(f, v) for f, v in zip(e.construction_fields, arguments, strict=True))
+    if construction_equal(values, arguments):
         return e
 
     from ..spaces import conjugate_space, dual_space
@@ -72,32 +74,16 @@ def map_construction(value: Construction, fn: Callable[[nodes.Base], Constructio
         i += 1
 
 
-def map_fields(
-    e: nodes.Base,
-    fn: Callable[[nodes.Base], Construction],
-    fields: Sequence[Field[Construction]],
-) -> Construction:
-    """Apply fn to nodes in the selected construction fields."""
-    changes: dict[Field[Construction], Construction] = {}
-    for field in fields:
-        if field not in e.construction_fields:
-            raise ValueError(f"unknown construction field for {type(e).__name__}")
-        value = construction_field(e, field)
-        mapped = map_construction(value, fn)
-        if mapped is not value:
-            changes[field] = mapped
-    return rebuild_fields(e, changes) if len(changes) != 0 else e
-
-
 def map_values(
     e: _Expression,
     fn: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
     fields: Sequence[Field[Construction]] | None = None,
+    *,
+    arguments: tuple[Construction, ...] | None = None,
 ) -> _Expression:
     """Map fn over the immediate value operands, including those in tuple-valued fields."""
     selected = e.value_fields if fields is None else fields
-    mapped = map_fields(e, lambda child: fn(cast("nodes.AbstractExpression", child)), selected)
-    return _finish(e, mapped)
+    return map_value_fields(e, dict.fromkeys(selected, fn), arguments=arguments)
 
 
 def map_value_fields(
@@ -105,25 +91,27 @@ def map_value_fields(
     transforms: Mapping[
         Field[Construction], Callable[[nodes.AbstractExpression], nodes.AbstractExpression]
     ],
+    *,
+    arguments: tuple[Construction, ...] | None = None,
 ) -> _Expression:
     """Transform occurrences by field, rebuilding once even when operands coincide."""
-
-    def mapped(
-        field: Field[Construction],
-        transform: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-    ) -> Construction:
-        return map_construction(
-            construction_field(e, field),
-            lambda v: transform(v) if isinstance(v, nodes.AbstractExpression) else v,
-        )
-
-    return _finish(e, rebuild_fields(e, {f: mapped(f, fn) for f, fn in transforms.items()}))
-
-
-def _finish(original: _Expression, mapped: Construction) -> _Expression:
-    """Changing the body can change the height of a binder."""
-    result = cast("_Expression", mapped)
-    return result.canonical if result is not original and result.scope != () else result
+    if arguments is None:
+        arguments = e.construction_arguments
+    if not transforms.keys() <= set(e.construction_fields):
+        raise ValueError(f"unknown construction field for {type(e).__name__}")
+    changes = {}
+    for field, value in zip(e.construction_fields, arguments, strict=True):
+        if field in transforms:
+            transform = transforms[field]
+            mapped = map_construction(
+                value, lambda v: transform(v) if isinstance(v, nodes.AbstractExpression) else v
+            )
+            if mapped is not value:
+                changes[field] = mapped
+    if len(changes) == 0:
+        return e
+    result = cast("_Expression", rebuild_fields(e, changes, arguments=arguments))
+    return result.canonical if result.scope != () else result
 
 
 def rebuild_values(

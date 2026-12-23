@@ -9,12 +9,13 @@ import pytest
 
 from uflx._src.binding.scope import binding_signature
 from uflx._src.binding.substitution import substitute
+from uflx.algorithms import bottom_up, rewrite
 from uflx.arithmetic import num
-from uflx.binding import alpha_equivalent, occurs
-from uflx.calculus import directional_derivative, gradient
+from uflx.binding import alpha_equivalent, occurs, substitute_values
+from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import apply, form, function
-from uflx.geometry import euclidean_space
-from uflx.passes import apply_derivatives, apply_gradients, expand_applications
+from uflx.geometry import domain_map, euclidean_space, pull_back
+from uflx.passes import apply_derivatives, apply_gradients, expand_applications, expand_pull_backs
 from uflx.tensors import component_tensor, index, index_sum, tensor
 
 from .spaces import space
@@ -46,6 +47,25 @@ def test_alpha_renaming_does_not_change_the_node(binder):
     assert occurs(w, node)
 
 
+def test_unchanged_rewrites_do_not_construct_binders(binder, monkeypatch):
+    node, _, old = binder
+
+    def unexpected(self):
+        pytest.fail("an unchanged rewrite constructed a new binder")
+
+    monkeypatch.setattr(type(node), "_validate", unexpected)
+    assert bottom_up(node, lambda child: child) is node
+    assert rewrite(node, lambda child: child) is node
+    assert substitute(node, {old: v}) is node
+    assert substitute_values(node, {w: w}) is node
+
+
+def test_rewrite_visits_grouped_derivative_operands_outside_the_scope():
+    derivative = directional_derivative(u * v, (u, v), (u, v), (v, w))
+    changed = bottom_up(derivative, lambda child: a if child is v else child)
+    assert changed is directional_derivative(u * v, (u, v), (u, a), (a, w))
+
+
 def test_substitution_does_not_replace_declarations(binder):
     node, _, old = binder
     (slot,) = node.bound()
@@ -68,6 +88,8 @@ def test_inserting_a_loose_slot_preserves_its_identity(binder):
     (slot,) = node.bound()
     inserted = slot if old is u else vector[slot]
     result = substitute(node, {w: inserted})
+    assert bottom_up(node, lambda child: inserted if child is w else child) is result
+    assert substitute_values(node, {w: inserted}) is result
     assert result.bound() != (slot,)
     assert occurs(slot, result)
     assert result.opened.body.second is inserted
@@ -155,6 +177,22 @@ def test_linear_rules_preserve_a_free_index_in_the_argument_or_direction(bind):
 
     assert alpha_equivalent(vary(i), vary(j))
     assert applied.free_indices == vary(i).free_indices == ((i, 2),)
+
+
+@pytest.mark.parametrize("bind", [component_tensor, index_sum])
+def test_application_and_pullback_keep_an_inspected_index_free(bind):
+    f = bind(form(vector[i] * u, (u,)), (i,))
+    (saved,) = f.opened.indices
+    applied = expand_applications(apply(f, (vector[saved],)))
+    assert applied is bind(vector[j] * vector[saved], (j,))
+
+    line = euclidean_space((1,))
+    field = function(space("field", line, scalar_type="real"), "f")
+    g = bind(vector[i] * field, (i,))
+    (saved,) = g.opened.indices
+    mapping = domain_map(line, coordinate(line) * vector[saved], line)
+    pulled = expand_pull_backs(pull_back(g, mapping))
+    assert pulled is bind(vector[j] * pull_back(field, mapping), (j,))
 
 
 def test_spatial_partial_under_a_derivative_requires_fixed_point_and_direction():
