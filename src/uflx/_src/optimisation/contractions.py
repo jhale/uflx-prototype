@@ -11,16 +11,25 @@ from math import prod
 
 from .. import nodes
 from ..algorithms.traversal import walk
+from ..binding.locally_nameless import bind_indices
 from ..binding.substitution import substitute_values
+from ..nodes.base import template
 from ..nodes.static import free_indices
-from ..tensors import identity, index_sum, indexed
+from ..tensors import identity, indexed
+
+
+def _sum(
+    body: nodes.AbstractExpression, indices: tuple[nodes.Index, ...]
+) -> nodes.AbstractExpression:
+    """An eliminated axis may change both the slot numbers and their level."""
+    return bind_indices(nodes.IndexSum(body, indices)) if indices != () else body
 
 
 def _contracted_pair(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> tuple[nodes.AbstractExpression, nodes.AbstractExpression] | None:
     """Find two contracted factors up to index-independent scalar multiples."""
-    bound = set(node.opened.indices)
+    bound = set(template(node).opened.indices)
 
     def independent(x: nodes.AbstractExpression) -> bool:
         # Moving form arguments could permute slots.
@@ -56,7 +65,7 @@ def _symmetric_part(
 
 
 def _nonempty(node: nodes.IndexSum) -> bool:
-    summand, indices = node.opened
+    summand, indices = template(node).opened
     dims = dict(summand.free_indices)
     return all(isinstance(dims[i], int) and dims[i] != 0 for i in indices)
 
@@ -65,7 +74,7 @@ def contract_symmetric(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression:
     """Use (X + Xᵀ) : (Y + Yᵀ) = 2 X : (Y + Yᵀ)."""
-    summand, indices = node.opened
+    summand, indices = template(node).opened
     if len(indices) != 2 or node.scalar_type != "real" or node.value_shape != ():
         return node
     pair = _contracted_pair(node, factors)
@@ -80,7 +89,7 @@ def contract_symmetric(
     if not _nonempty(node):
         return node
     scale = substitute_values(summand, dict.fromkeys(pair, nodes.Integer(1)))
-    return (nodes.Float(2.0) * scale) * index_sum(term * right, indices)
+    return (nodes.Float(2.0) * scale) * _sum(term * right, indices)
 
 
 def _integer_entry(factor: nodes.Indexed, values: dict[nodes.Index, int]) -> int:
@@ -96,7 +105,7 @@ def contract_constants(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression:
     """Contract the integer factors without expanding any field-dependent sums."""
-    summand, indices = node.opened
+    summand, indices = template(node).opened
     candidates = set(indices)
     literals: dict[nodes.Indexed, int] = {}
     for x, count in factors.items():
@@ -137,14 +146,14 @@ def contract_constants(
 
     table = indexed(build(()), axes)
     body = substitute_values(summand, dict.fromkeys(constants, nodes.Integer(1)))
-    return index_sum(table * body, tuple(i for i in indices if i not in bound))
+    return _sum(table * body, tuple(i for i in indices if i not in bound))
 
 
 def contract_identity(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression:
     """Eliminate an identity factor by substituting its contracted index."""
-    summand, indices = node.opened
+    summand, indices = template(node).opened
     one = nodes.Integer(1)
     for factor in factors:
         match factor:
@@ -168,13 +177,13 @@ def contract_identity(
         # If only the delta carried the remaining summed index, its sum is n.
         if j in indices and j not in free:
             body = nodes.Integer(len(entries)) * body
-        return index_sum(body, tuple(k for k in indices if k in free))
+        return _sum(body, tuple(k for k in indices if k in free))
     return node
 
 
 def extract_scale(node: nodes.IndexSum) -> nodes.AbstractExpression:
     """Hoist a scalar independent of the bound indices of a nonempty sum."""
-    body, indices = node.opened
+    body, indices = template(node).opened
     if not isinstance(body, nodes.Product) or not _nonempty(node):
         return node
     for scale, value in ((body.first, body.second), (body.second, body.first)):
@@ -183,5 +192,5 @@ def extract_scale(node: nodes.IndexSum) -> nodes.AbstractExpression:
             and scale.argument_spaces == ()
             and set(indices).isdisjoint(dict(scale.free_indices))
         ):
-            return scale * index_sum(value, indices)
+            return scale * _sum(value, indices)
     return node

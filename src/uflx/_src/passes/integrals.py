@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from .. import nodes
 from ..algorithms.rewriting import rewrite
-from ..algorithms.traversal import everywhere
+from ..algorithms.traversal import contains_operation, everywhere
 from ..arithmetic import total
 from ..binding.occurrence import occurs
 from ..rules.integration import reference_integral, reference_product
@@ -36,6 +36,8 @@ def expand_reference_integrals(
             case _:
                 return node
 
+    if not contains_operation(f, nodes.Integral):
+        return f
     return rewrite(f, rule)
 
 

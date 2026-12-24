@@ -130,6 +130,14 @@ class AbstractExpression(Base, ABC):
         """Exact element type when prescribed by an operand; otherwise backend-resolved."""
         if self.is_terminal:
             return None
+        from .logic import Conditional, LessThan
+        from .structure import dtype_operands
+
+        if isinstance(self, LessThan):
+            return np.dtype("bool")
+        dtypes = {v.dtype for v in dtype_operands(self)}
+        if dtypes == {None}:
+            return None
         from .arithmetic import (
             Absolute,
             Division,
@@ -141,13 +149,8 @@ class AbstractExpression(Base, ABC):
             SquareRoot,
             Sum,
         )
-        from .logic import Conditional, LessThan
-        from .structure import dtype_operands
         from .tensors import Determinant, Inverse
 
-        dtypes = {v.dtype for v in dtype_operands(self)}
-        if isinstance(self, LessThan):
-            return np.dtype("bool")
         if (
             isinstance(self, Conditional)
             and self.true_value.scalar_type != self.false_value.scalar_type

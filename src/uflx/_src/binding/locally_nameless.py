@@ -66,14 +66,51 @@ def height(root: Base | int) -> int:
         children = dependencies_without_labels(template(node))
         yield from children
         height = max((done[child] for child in children), default=0) + bool(template(node).bound())
+        # Include spaces, domains and symbolic extents, unlike mathematical free_indices.
+        if not isinstance(node, nodes.Index):
+            indices: set[nodes.Index] = set()
+            for child in children:
+                if isinstance(child, nodes.Index):
+                    indices.add(child)
+                else:
+                    indices.update(cast("frozenset[nodes.Index]", vars(child)["uflx.indices"]))
+            if isinstance(node, nodes.IndexSum | nodes.ComponentTensor):
+                indices.difference_update(template(node).opened.indices)
+            vars(node)["uflx.indices"] = frozenset(indices)
         vars(node)["uflx.height"] = height
         return height
 
     return resolve(root, visit, done)
 
 
+class SlotConflict(ValueError):
+    """A new binder would overlap a surrounding slot."""
+
+
+def bind_indices(root: _T) -> _T:
+    """Assign the outer slots without revisiting any inner declarations."""
+    from .substitution import fill_slots
+
+    level = height(root) - 1
+    for index in cast("frozenset[nodes.Index]", vars(root)["uflx.indices"]):
+        if is_bound(index) and cast("Bound", index.label[0]).level <= level:
+            raise SlotConflict("outer index needs a fresh name")
+    mapping = {}
+    for i, name in enumerate(template(root).bound()):
+        target = nodes.Index((Bound(level, i),))
+        if target is not name:
+            mapping[name] = target
+    return cast("_T", fill_slots(root, mapping))
+
+
 def close(root: _T) -> _T:
     """Assign canonical slots to a new binder or repair heights after slot filling."""
+    if (
+        isinstance(root, nodes.IndexSum | nodes.ComponentTensor)
+        and template(root) is root
+        and root.bound() != ()
+    ):
+        return bind_indices(root)
     done: dict[_Request, Base] = {}
     free: set[Name] = set()
 
@@ -84,7 +121,7 @@ def close(root: _T) -> _T:
                 if name is node:
                     return target
             if is_bound(node):
-                raise ValueError("bound slot outside its scope")
+                raise SlotConflict("bound slot outside its scope")
 
         # A previously closed binder can be shared unchanged unless we bind
         # one of its free names. Include names from spaces and domains here.

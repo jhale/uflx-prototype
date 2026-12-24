@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from .. import nodes
 from ..algorithms.rewriting import complete_rewrite, promote, rewrite, zero_like
 from ..algorithms.scheduler import resolve_requests
-from ..algorithms.traversal import everywhere, tensor_requests
+from ..algorithms.traversal import contains_operation, everywhere, tensor_requests
 from ..binding.occurrence import occurs_in_values
 from ..binding.scope import evaluate_metadata, open_scope
 from ..binding.substitution import substitute_values
@@ -36,6 +36,8 @@ def apply_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
     # Resolve each binder in its own scope. An application inside D contributes
     # to the variation, while an application of D supplies its arguments afterwards.
+    if not contains_operation(f, nodes.DirectionalDerivative, nodes.Apply):
+        return f
     return rewrite(f, rule)
 
 

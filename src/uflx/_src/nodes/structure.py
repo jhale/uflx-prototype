@@ -46,7 +46,11 @@ def _edges(e: Base) -> tuple[Base, ...]:
 
 def construction_nodes(value: types.Construction) -> Iterator[Base]:
     """Iterate nodes inside construction tuples in field order."""
-    pending = [value]
+    if not isinstance(value, tuple):
+        if isinstance(value, Base):
+            yield value
+        return
+    pending: list[types.Construction] = [value]
     while len(pending) > 0:
         item = pending.pop()
         if isinstance(item, Base):
@@ -110,6 +114,15 @@ def validate_blocks(
 @cached
 def argument_bindings(e: AbstractExpression) -> tuple[ArgumentBlock, ...]:
     """Independent blocks consume successive arguments in composition order."""
+
+    # No default argument group can consume a slot if no operand supplies one.
+    cls = type(e)
+    if (
+        cls.argument_blocks is AbstractExpression.argument_blocks
+        and cls.arguments_from is AbstractExpression.arguments_from
+        and all(child.argument_spaces == () for child in value_operands(e))
+    ):
+        return ()
     blocks = e.argument_blocks()
     validate_blocks(
         "argument_blocks", tuple(b.fields for b in blocks), e.value_fields + e.binding_fields

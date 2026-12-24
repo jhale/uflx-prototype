@@ -13,9 +13,8 @@ import weakref
 from abc import ABCMeta
 from collections.abc import Callable
 from dataclasses import Field, dataclass, field, fields
+from functools import cached_property
 from typing import TYPE_CHECKING, ClassVar, TypeVar, cast, dataclass_transform
-
-from .caching import cached
 
 if TYPE_CHECKING:
     from .. import types
@@ -103,13 +102,11 @@ class Base(metaclass=_Interned):
     __dataclass_fields__: ClassVar[dict[str, Field[types.Construction]]]
     identifier: ClassVar[str]
 
-    @property
-    @cached
+    @cached_property
     def construction_arguments(self) -> tuple[types.Construction, ...]:
         return tuple(construction_field(self, f) for f in self.construction_fields)
 
-    @property
-    @cached
+    @cached_property
     def digest(self) -> int:
         return _digest_of(self.identifier, self.construction_arguments)
 
@@ -172,7 +169,7 @@ class Base(metaclass=_Interned):
         )
 
     def __hash__(self) -> int:
-        return self.digest
+        return hash(self.digest)
 
     def __reduce__(self) -> tuple[Callable[..., Base], tuple[object, ...]]:
         """Unpickle through the interning constructor, omitting derived caches."""

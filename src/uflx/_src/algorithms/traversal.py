@@ -11,6 +11,7 @@ from collections.abc import Callable, Hashable, Iterator, Sequence
 from typing import TypeVar, TypeVarTuple
 
 from .. import nodes
+from ..nodes.base import template
 from ..nodes.structure import value_operands
 
 _Args = TypeVarTuple("_Args")
@@ -29,6 +30,13 @@ def walk_graph(roots: Sequence[_K], children: Callable[[_K], Sequence[_K]]) -> I
             seen.add(node)
             yield node
             pending.extend(reversed(children(node)))
+
+
+def contains_operation(e: nodes.AbstractExpression, *kinds: type[nodes.AbstractExpression]) -> bool:
+    """Check for operations without opening binders or exposing their slots."""
+    return any(
+        isinstance(n, kinds) for n in walk_graph((e,), lambda x: value_operands(template(x)))
+    )
 
 
 def walk(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:

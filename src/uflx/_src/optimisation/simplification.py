@@ -6,25 +6,48 @@
 """Local algebraic simplification of symbolic expressions."""
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from fractions import Fraction
 from functools import reduce
 from operator import add, mul
 
 from .. import nodes
-from ..algorithms.rewriting import value_rewriter, zero_like
+from ..algorithms.reconstruction import map_values, rebuild_values
+from ..algorithms.rewriting import rewrite, value_rewriter, zero_like
 from ..algorithms.scheduler import resolve_requests
+from ..binding.locally_nameless import SlotConflict, bind_indices
 from ..binding.scope import instantiate, open_scope
+from ..nodes.base import template
+from ..nodes.structure import value_operands
 from ..tensors import component, index_sum, indexed, inverse, transpose
 from .contractions import contract_constants, contract_identity, contract_symmetric, extract_scale
+
+
+def _canonical_operands(
+    node: nodes.AbstractExpression, done: dict[nodes.AbstractExpression, nodes.AbstractExpression]
+) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
+    """Only these algebra rules may see a body with loose index slots."""
+    if isinstance(node, nodes.ComponentTensor | nodes.IndexSum):
+        raw = template(node)
+        yield from value_operands(raw)
+        updated = map_values(node, done.__getitem__, arguments=raw.construction_arguments)
+        return updated if updated is node else bind_indices(updated)
+    yield from value_operands(node)
+    return rebuild_values(node, done)
 
 
 def _local(
     expression: nodes.AbstractExpression,
     rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
-    """These rules depend only on the expression, so their fixed points are reusable."""
-    return value_rewriter(rule, normal="uflx.normal." + rule.__qualname__)(expression)
+    try:
+        return value_rewriter(
+            rule, operands=_canonical_operands, normal="uflx.normal." + rule.__name__
+        )(expression)
+    except SlotConflict:
+        # Reconstructing a slice can introduce a new binder at a level
+        # occupied by an outer index. Retry these pure rules with names.
+        return rewrite(expression, rule)
 
 
 def _zero(value: nodes.AbstractExpression) -> bool:
@@ -61,7 +84,7 @@ def _factors(
 
 
 def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    match node:
+    match template(node):
         case nodes.Indexed(nodes.Tensor(entries), (int(k), *rest)):
             return indexed(entries[k], tuple(rest))
         case nodes.Tensor() as tensor:
@@ -71,7 +94,7 @@ def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             body, indices = open_scope(total)
             return index_sum(indexed(body, selectors), indices)
         case nodes.Indexed(nodes.ComponentTensor() as tensor, selectors) if (
-            tensor.opened.axes == tensor.opened.indices
+            template(tensor).opened.axes == template(tensor).opened.indices
         ):
             return instantiate(tensor, selectors)
         case nodes.ComponentTensor(opened=(nodes.Indexed(a, selectors), axes)) as tensor if (
@@ -84,7 +107,7 @@ def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 
 def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    match node:
+    match template(node):
         case nodes.Sum(a, b) if _zero(a):
             return b
         case nodes.Sum(a, b) if _zero(b):
@@ -106,8 +129,9 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             | nodes.ReferenceValue(a)
         ) if _zero(a):
             return zero_like(node, node.argument_spaces)
-        case nodes.IndexSum(opened=(body, _)) as summed:
-            return contract_identity(summed, resolve_requests(_factors)(body))
+        case nodes.IndexSum(opened=(body, _)):
+            assert isinstance(node, nodes.IndexSum)
+            return contract_identity(node, resolve_requests(_factors)(body))
         case _:
             return _reduce_tensors(node)
 
@@ -266,8 +290,8 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         case nodes.Product(x, nodes.Absolute() as m) | nodes.Product(nodes.Absolute() as m, x):
             numerator, scale = factor_measure(x, m)
             return numerator * scale if scale is not None else _simplify(node)
-        case nodes.IndexSum() if not _zero(node.opened.body):
-            factors = resolve_requests(_factors)(node.opened.body)
+        case nodes.IndexSum() if not _zero(template(node).opened.body):
+            factors = resolve_requests(_factors)(template(node).opened.body)
         case _:
             return _simplify(node)
 

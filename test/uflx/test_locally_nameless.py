@@ -647,3 +647,69 @@ def test_selecting_and_renaming_indices_keeps_scopes_closed(monkeypatch, substit
     monkeypatch.setattr(scope, "open_fields", unexpected)
     monkeypatch.setattr(locally_nameless, "close", unexpected)
     assert substitute(outer, {saved: 0, j: saved}) is expected
+
+
+@pytest.mark.parametrize("substitute", [replace, substitute_values])
+@pytest.mark.parametrize("bind", [index_sum, component_tensor])
+def test_selecting_a_saved_index_changes_only_free_uses(substitute, bind):
+    expr = bind(a[i] * b[j], (i,))
+    (saved,) = expr.opened.indices
+    # The same index may be free elsewhere in the graph being transformed.
+    outer = expr * a[saved]
+    expected = bind(a[i] * b[1], (i,)) * a[0]
+    assert substitute(outer, {saved: 0, j: 1}) is expected
+
+
+def test_local_algebra_does_not_open_or_close_index_binders(monkeypatch):
+    from uflx._src.binding import scope
+    from uflx.optimisation import optimise, reduce_tensors, simplify
+
+    v = function(euclidean_space((2,)), "unopened")
+    expr = index_sum((v[i] * num(1)) * b[j], (i,))
+    expected = index_sum(v[i] * b[j], (i,))
+    hoisted = b[j] * index_sum(v[i], (i,))
+    selected = index_sum((v[i] * num(1)) * b[1], (i,))
+
+    def unexpected(*args):
+        pytest.fail("this operation should keep the binder closed")
+
+    monkeypatch.setattr(scope, "open_fields", unexpected)
+    monkeypatch.setattr(locally_nameless, "close", unexpected)
+    assert simplify(expr) is expected
+    assert optimise(expr) is hoisted
+    assert reduce_tensors(expr) is expr
+    assert substitute_values(expr, {j: 1}) is selected
+
+
+def test_reconstructed_slice_does_not_capture_outer_index():
+    from uflx.optimisation import simplify
+
+    # Both axes have extent two, so accidental capture would pass validation.
+    matrix = function(euclidean_space((2, 2)), "matrix")
+    row = tensor((matrix[i, 0], matrix[i, 1]))
+    assert simplify(index_sum(row, (i,))) is index_sum(matrix[i], (i,))
+
+
+def test_contracting_first_axis_renumbers_remaining_slot():
+    from uflx.optimisation import simplify
+    from uflx.tensors import identity
+
+    v = function(euclidean_space((2,)), "vector")
+    total = index_sum(identity(2)[i, j] * v[i], (i, j))
+    assert simplify(total) is index_sum(v[j], (j,))
+
+
+def test_removing_inner_scope_lowers_outer_slot():
+    from uflx.optimisation import simplify
+
+    v = function(euclidean_space((2,)), "vector")
+    inner = component_tensor(v[i] * b[j], (j,))
+    assert simplify(index_sum(inner[0], (i,))) is index_sum(v[i] * num(5), (i,))
+
+
+def test_repetition_without_bound_axes_still_repairs_inner_scopes():
+    v = function(euclidean_space((3,)), "repeated")
+    repeated = component_tensor(index_sum(v[i] * w, (i,)), (3,))
+    value = index_sum(v[i], (i,))
+    actual = instantiate(form(repeated, (w,)), (value,))
+    assert actual is component_tensor(index_sum(v[i] * value, (i,)), (3,))

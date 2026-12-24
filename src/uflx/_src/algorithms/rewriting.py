@@ -17,7 +17,8 @@ from .scheduler import resolve
 
 
 def _visit_operands(
-    node: nodes.AbstractExpression, done: dict[nodes.AbstractExpression, nodes.AbstractExpression]
+    node: nodes.AbstractExpression,
+    done: dict[nodes.AbstractExpression, nodes.AbstractExpression],
 ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
     """Fresh declarations keep names from earlier inspections free during a rewrite."""
     if node.scope == ():
@@ -114,26 +115,28 @@ def rewrite(
 def value_rewriter(
     rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
     *,
+    operands: Callable[
+        [nodes.AbstractExpression, dict[nodes.AbstractExpression, nodes.AbstractExpression]],
+        Generator[nodes.AbstractExpression, None, nodes.AbstractExpression],
+    ] = _visit_operands,
     normal: str | None = None,
 ) -> Callable[[nodes.AbstractExpression], nodes.AbstractExpression]:
-    """Share results and cycle detection when a rule requests nested rewrites.
-
-    A pure internal rule can supply a private key to mark unchanged results.
-    Never retain the replacement graph or memoise a public callback.
-    """
+    """Share results and cycle detection when a rule requests nested rewrites."""
     done: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
     active: set[nodes.AbstractExpression] = set()
 
     def visit(
         node: nodes.AbstractExpression,
     ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
-        if normal is not None and normal in vars(node):
+        # Pure algebra passes can remember a fixed point on the immutable
+        # result. Never retain a replacement or memoise a public callback.
+        if normal is not None and normal in node.__dict__:
             return node
-        rebuilt = yield from _visit_operands(node, done)
+        rebuilt = yield from operands(node, done)
         replacement = rule(rebuilt)
         if replacement == rebuilt:
             if normal is not None:
-                vars(rebuilt)[normal] = True
+                rebuilt.__dict__[normal] = True
             return rebuilt
 
         # SH19-SH21. Restoring the original indices can undo the replacement.

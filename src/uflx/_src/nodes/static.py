@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, TypeGuard
 
 from . import Boolean, Complex, Float, Gradient, IndexSum, Integer, Zero
+from .base import template
 
 if TYPE_CHECKING:
     from .expressions import AbstractExpression
@@ -39,5 +40,7 @@ def is_statically_zero(node: AbstractExpression) -> TypeGuard[Zero | Gradient]:
 def is_statically_empty_sum(node: AbstractExpression) -> bool:
     """Return whether an index sum binds an index of known extent zero."""
     return isinstance(node, IndexSum) and any(
-        extent == 0 for i, extent in node.opened.body.free_indices if i in node.opened.indices
+        extent == 0
+        for i, extent in template(node).opened.body.free_indices
+        if i in template(node).opened.indices
     )

@@ -18,11 +18,13 @@ _R = TypeVar("_R")
 def cached(fn: Callable[[_T], _R]) -> Callable[[_T], _R]:
     """Cache a property on its immutable node, without retaining nodes globally."""
 
+    name = fn.__name__
+
     @wraps(fn)
     def read(node: _T) -> _R:
-        values = vars(node)
-        if fn.__name__ not in values:
-            values[fn.__name__] = fn(node)
-        return cast("_R", values[fn.__name__])
+        values = node.__dict__
+        if name not in values:
+            values[name] = fn(node)
+        return cast("_R", values[name])
 
     return read

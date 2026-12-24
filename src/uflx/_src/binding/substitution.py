@@ -5,12 +5,12 @@
 # SPDX-License-Identifier:    MIT
 """Simultaneous substitution on graphs with anonymous binders.
 
-Index selection and renaming preserve binder heights. General replacements use fresh names.
+A height-preserving value substitution can walk private templates directly.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Generator, Mapping
 from dataclasses import Field
 from typing import TypeVar, cast, overload
 
@@ -64,30 +64,30 @@ def _rewrite_fields(
 def _replace_free(
     root: nodes.Base,
     mapping: Mapping[_K, Construction],
-    fields: Callable[[nodes.Base], tuple[Field[Construction], ...]],
+    *,
+    operands: bool,
+    canonical: bool,
 ) -> Construction:
-    """Replace free occurrences without capturing names from earlier openings."""
+    """Replace matching fields, opening scopes when names could collide."""
     if len(mapping) == 0:
         return root
 
     # Inserted values are complete, even if they contain another replacement key.
     done: dict[nodes.Base, Construction] = dict(mapping.items())
 
-    # Ordinary indices cannot alias private slots. Renaming or fixing them
-    # never adds or removes a scope, so all stored slot addresses stay valid.
-    def free_index(value: Construction) -> bool:
-        return isinstance(value, nodes.Index) and not locally_nameless.is_bound(value)
-
-    indices_only = all(
-        free_index(key) and (type(value) is int or free_index(value))
-        for key, value in mapping.items()
+    indices = (
+        frozenset(mapping)
+        if canonical and operands and all(isinstance(key, nodes.Index) for key in mapping)
+        else None
     )
 
     def visit(node: nodes.Base) -> Generator[nodes.Base, None, Construction]:
-        arguments = (
-            template(node).construction_arguments if indices_only else node.fresh_arguments()
-        )
-        return (yield from _rewrite_fields(node, arguments, fields(node), done))
+        if indices is not None and (used := vars(node).get("uflx.indices")) is not None:
+            if indices.isdisjoint(cast("frozenset[nodes.Index]", used)):
+                return node
+        arguments = template(node).construction_arguments if canonical else node.fresh_arguments()
+        fields = node.operand_fields if operands else node.construction_fields
+        return (yield from _rewrite_fields(node, arguments, fields, done))
 
     return resolve(root, visit, done)
 
@@ -99,12 +99,27 @@ def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes
 
     done: dict[nodes.Base, Construction] = dict(values.items())
     targets = frozenset(values)
+    indices = all(isinstance(k, nodes.Index) for k in targets)
 
     def visit(node: nodes.Base) -> Generator[nodes.Base, None, Construction]:
+        if indices and node is not body and (used := vars(node).get("uflx.indices")) is not None:
+            if targets.isdisjoint(cast("frozenset[nodes.Index]", used)):
+                return node
         known = cast("frozenset[locally_nameless.Name] | None", vars(node).get("uflx.free_names"))
         if known is not None and targets.isdisjoint(known):
             return node
         arguments = template(node).construction_arguments
+        # For ordinary nodes every field is lexical. Map the argument tuple
+        # once, leaving special constructors and opaque labels to the general path.
+        if node.labels == () and not isinstance(
+            node, nodes.Zero | nodes.ConjugateSpace | nodes.DualSpace
+        ):
+            yield from construction_nodes(arguments)
+            mapped = map_construction(arguments, done.__getitem__)
+            if mapped is arguments:
+                return node
+            assert isinstance(mapped, tuple)
+            return type(node)(*mapped)
         return (yield from _rewrite_fields(node, arguments, locally_nameless.nonlabels(node), done))
 
     result = resolve(body, visit, done)
@@ -142,7 +157,13 @@ def replace(e: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
     >>> replace(u + u, {plane: space}).value_shape
     (3,)
     """
-    return _replace_free(e, mapping, lambda n: n.construction_fields)
+
+    # Structural substitution can even change the declaration's space.
+    def free_index(value: Construction) -> bool:
+        return isinstance(value, nodes.Index) and not locally_nameless.is_bound(value)
+
+    fixed = all(free_index(i) and (type(v) is int or free_index(v)) for i, v in mapping.items())
+    return _replace_free(e, mapping, operands=False, canonical=fixed)
 
 
 @overload
@@ -189,4 +210,10 @@ def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> C
     >>> result is form(y * z, (z,))
     True
     """
-    return _replace_free(node, mapping, lambda n: n.operand_fields)
+    # An inserted scope of different height can move enclosing declarations.
+    stable = all(
+        isinstance(value, nodes.Base | int)
+        and locally_nameless.height(key) == locally_nameless.height(value)
+        for key, value in mapping.items()
+    )
+    return _replace_free(node, mapping, operands=True, canonical=stable)
