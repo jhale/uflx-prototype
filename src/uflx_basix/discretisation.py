@@ -26,6 +26,7 @@ from uflx._src.extension import (
     map_argument,
     map_values,
 )
+from uflx._src.passes.contracts import in_core_normal_form
 from uflx.binding import open_scope, substitute_values
 from uflx.forms import form, function
 from uflx.geometry import euclidean_space
@@ -103,6 +104,27 @@ def _product_components(
         yield entry[:rank], tuple(directions.count(k) for k in range(dimension))
 
 
+class _DenseBasis(NamedTuple):
+    """A scalar cell basis shared by all components of a DOF array."""
+
+    data: nodes.AbstractExpression
+    axis: nodes.Index
+    basis: BasixBasis
+
+    def evaluate(self, cell: nodes.CellMap, shape: tuple[int, ...]) -> nodes.AbstractExpression:
+        """Only the basis depends on the reference point, including for the Jacobian."""
+        rank = len(self.data.value_shape) - 1
+        column: nodes.AbstractExpression = geometry.pull_back(self.basis, cell)
+        for _ in shape[rank:]:
+            column = calculus.gradient(column, cell.source)
+        entries = []
+        for entry in product(*map(range, shape)):
+            coefficient = reduce_tensors(self.data[self.axis, *entry[:rank]])
+            weight = column[self.axis, *entry[rank:]]
+            entries.append(index_sum(coefficient * weight, (self.axis,)))
+        return _reference_tensor(shape, tuple(entries))
+
+
 class _ProductBasis(NamedTuple):
     """A DOF array contracted against one scalar basis per interval."""
 
@@ -150,6 +172,7 @@ def discretise(
     Already sampled forms retain their point maps and reduction axes.
     """
     replacements: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
+    dense: dict[nodes.AbstractExpression, _DenseBasis] = {}
     products: dict[nodes.AbstractExpression, _ProductBasis] = {}
 
     def expand(field: nodes.Function, data: nodes.AbstractExpression) -> None:
@@ -163,7 +186,10 @@ def discretise(
         )
         axes = derived_indices("local_dof", (data,), len(factors))
         if len(factors) == 1:
-            phi = BasixBasis(factors[0], 0)[axes]
+            basis = BasixBasis(factors[0], 0)
+            phi = basis[axes]
+            if len(basis.value_shape) == 1 and in_core_normal_form(data):
+                dense[value] = _DenseBasis(data, axes[0], basis)
         else:
             # Topologies acquire coordinates only after selecting the reference cell.
             if isinstance(value.domain, nodes.AbstractTopology):
@@ -246,6 +272,9 @@ def discretise(
             return node
         shape = tuple(map(_fixed, node.value_shape))
         base = _gradient_base(node)
+        if isinstance(base, nodes.PullBack) and isinstance(base.map, nodes.CellMap):
+            if base.expression in dense:
+                return dense[base.expression].evaluate(base.map, shape)
         if base is not node and base in products:
             basis = products[base]
             if shape[-1] == len(basis.axes):
@@ -618,12 +647,6 @@ def tabulate_blocks(
                 if bool(x.free_indices):
                     constants[x] = substitute_values(x, {q: 0 for q, _ in x.free_indices})
 
-    # Inactive mixed fields can leave explicit tensors of scalar zeros.
-    def zero_tensor(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-        if isinstance(node, nodes.Tensor) and all(isinstance(x, nodes.Zero) for x in node.entries):
-            return nodes.Zero(node.value_shape, node.free_indices, (), "real")
-        return node
-
     for block in product(*slots):
         replacements = {
             f: _columns(f, indices) if f in block else nodes.Zero(f.value_shape, (), (), "real")
@@ -631,8 +654,6 @@ def tabulate_blocks(
         }
         selected = substitute_values(sampled, replacements)
         value = optimise(selected)
-        if len(axes) > len(block):
-            value = optimise(algorithms.bottom_up(value, zero_tensor))
         if bool(constants):
             value = substitute_values(value, constants)
         if isinstance(value, nodes.Zero):

@@ -68,6 +68,34 @@ def test_coefficient_from_cached_opening_stays_free(interval):
     assert discrete is partial(discretise(form(integral(v * w, K), (v, w))), {1: data})
 
 
+@pytest.mark.parametrize("degree", [1, 2])
+def test_sampled_triangle_mass(degree):
+    """Check the coordinate gradient against Basix on affine and curved triangles."""
+    triangle = basix.CellType.triangle
+    element = basix.create_element(basix.ElementFamily.P, triangle, degree)
+    plane = euclidean_space((2,))
+    X = function_space(create_topology(triangle), element)
+    x = function(tensor_product(X, plane), "x")
+    mesh = create_mesh(x, plane)
+    V = function_space(mesh, element)
+    v, u = function(V, "v"), function(V, "u")
+    points, weights = basix.make_quadrature(triangle, 6)
+    body = lower_optimised(integral(v * u, mesh))
+    sampled = apply_quadrature(form(body, (v, u)), (points, weights))
+    block, tables = tabulate(discretise(sampled))
+
+    coords = element.points @ np.array([[1.2, 0.3], [0.2, -1.5]])
+    if degree == 2:
+        coords[3, 0] += 0.1
+    phi, dx, dy = element.tabulate(1, points)[..., 0]
+    jacobian = np.stack((dx @ coords, dy @ coords), axis=-1)
+    scale = weights * np.abs(np.linalg.det(jacobian))
+    expected = phi.T @ (scale[:, None] * phi)
+    with jax.enable_x64():
+        kernel = trace(block, dofs(x), *tables)
+        np.testing.assert_allclose(kernel(coords, *tables.values()), expected, atol=1e-13)
+
+
 def test_sampled_divergence_block():
     """Discretise an already sampled RT-DG form with a single quadrature point."""
     triangle = basix.CellType.triangle
