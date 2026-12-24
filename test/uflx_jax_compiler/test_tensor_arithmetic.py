@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from uflx._src.nodes import Division, Inverse, Product, Sum
-from uflx._src.optimisation.simplification import expand_pseudoinverses
+from uflx._src.optimisation.simplification import expand_for_scalarisation
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx.algorithms import walk
 from uflx.arithmetic import num
@@ -53,14 +53,25 @@ def test_optional_pseudoinverse_expansion(shape):
     a = runtime_array("a", shape)
     expression = inverse(a)
     assert lower(expression) is expression
-    expanded = expand_pseudoinverses(expression)
+    expanded = expand_for_scalarisation(expression)
     assert (expanded is expression) == (shape[0] == shape[1])
     assert all(
         e.value_shape[0] == e.value_shape[1] for e in walk(expanded) if isinstance(e, Inverse)
     )
-    assert expand_pseudoinverses(expanded) is expanded
+    assert expand_for_scalarisation(expanded) is expanded
     values = np.random.default_rng(42).normal(size=shape)
     np.testing.assert_allclose(trace(expanded, a)(values), np.linalg.pinv(values), atol=1e-12)
+
+
+def test_scalarisation_combines_arithmetic_and_pseudoinverse():
+    a = runtime_array("a", (3, 2))
+    expression = inverse(a + a) / num(2)
+    expanded = expand_for_scalarisation(expression)
+    assert expand_for_scalarisation(expanded) is expanded
+    assert all(not e.value_shape for e in walk(expanded) if isinstance(e, Sum | Product | Division))
+    assert all(e.value_shape == (2, 2) for e in walk(expanded) if isinstance(e, Inverse))
+    values = np.random.default_rng(42).normal(size=(3, 2))
+    np.testing.assert_allclose(trace(expanded, a)(values), np.linalg.pinv(2 * values) / 2)
 
 
 def test_symbolic_axes_and_free_indices_survive_expansion():

@@ -19,6 +19,7 @@ from ..binding.locally_nameless import SlotConflict, bind_indices
 from ..binding.scope import instantiate, open_scope
 from ..nodes.base import template
 from ..nodes.structure import value_operands
+from ..rules.arithmetic import expand_arithmetic_node
 from ..tensors import component, gram, index_sum, indexed, inverse, transpose
 from .contractions import (
     contract_constants,
@@ -380,6 +381,8 @@ def _collect(node: nodes.Sum) -> nodes.AbstractExpression:
 
 def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match node:
+        case nodes.Tensor(entries) if all(isinstance(x, nodes.Zero) for x in entries):
+            return zero_like(node, node.argument_spaces)
         case nodes.Sum(a, b) if not _zero(a) and not _zero(b):
             return _collect(node)
         case nodes.Product(nodes.Float(a), y) | nodes.Product(y, nodes.Float(a)) if isinstance(
@@ -418,21 +421,21 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     return node
 
 
-def expand_pseudoinverses(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Express full-column-rank pseudoinverses using square Gram matrices.
+def _scalarisation_rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    if isinstance(node, nodes.Inverse):
+        x = node.matrix
+        if x.value_shape[0] != x.value_shape[1]:
+            return inverse(gram(x)) @ transpose(x)
+    return expand_arithmetic_node(node)
 
-    This is optional because forming the Gram matrix squares the condition
-    number. Numerical backends can instead solve the least-squares problem.
+
+def expand_for_scalarisation(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    """Expand tensor arithmetic and full-column-rank pseudoinverses in one traversal.
+
+    Forming the Gram matrix squares the condition number. Backends that solve
+    least-squares problems directly should use expand_arithmetic instead.
     """
-
-    def expand(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-        match node:
-            case nodes.Inverse(x) if x.value_shape[0] != x.value_shape[1]:
-                return inverse(gram(x)) @ transpose(x)
-            case _:
-                return node
-
-    return _local(expression, expand)
+    return _local(expression, _scalarisation_rule)
 
 
 def reduce_tensors(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:

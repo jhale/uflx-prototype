@@ -85,6 +85,14 @@ def test_measure_divisor_must_be_independent_of_the_contraction():
     assert optimise(expr) is expr
 
 
+def test_tensor_of_zeros_preserves_indices_arguments_and_scalar_type():
+    i = index("i")
+    V = space("V", None, scalar_type="complex")
+    z = Zero((), ((i, 3),), (V,), "complex")
+    row = tensor((z, z))
+    assert optimise(tensor((row, row))) is Zero((2, 2), ((i, 3),), (V,), "complex")
+
+
 def test_indexed_zero_keeps_shape_type_and_free_indices():
     i = index("i")
     x = function(space("V", None, scalar_type="real"), "x")
