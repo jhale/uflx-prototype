@@ -362,3 +362,34 @@ def test_extract_independent_scale():
         v = RuntimeArray("v", (n,))
         expr = index_sum((num(1) / y[j]) * v[i], (i,))
         assert optimise(expr) is expr
+
+
+def test_fixed_points_are_specific_to_the_algebra_rule(monkeypatch):
+    from uflx._src.binding import scope
+    from uflx.algorithms import rewrite
+
+    v = function(euclidean_space((2,)), "fixed-point")
+    i = index("axis")
+    total = index_sum(v[i] * num(1), (i,))
+    assert reduce_tensors(total) is total
+
+    def unexpected(*args):
+        raise AssertionError("a normal subtree was reopened")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(scope, "open_fields", unexpected)
+        assert reduce_tensors(total + total) is total + total
+
+    assert simplify(total) is index_sum(v[i], (i,))
+
+    # Public callbacks must still see every operand, even on a repeated call.
+    seen = []
+
+    def visit(node):
+        if node is v:
+            seen.append(node)
+        return node
+
+    assert rewrite(total, visit) is total
+    assert rewrite(total, visit) is total
+    assert seen == [v, v]

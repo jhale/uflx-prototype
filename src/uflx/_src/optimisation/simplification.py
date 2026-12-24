@@ -12,11 +12,19 @@ from functools import reduce
 from operator import add, mul
 
 from .. import nodes
-from ..algorithms.rewriting import rewrite, zero_like
+from ..algorithms.rewriting import value_rewriter, zero_like
 from ..algorithms.scheduler import resolve_requests
 from ..binding.scope import instantiate, open_scope
 from ..tensors import component, index_sum, indexed, inverse, transpose
 from .contractions import contract_constants, contract_identity, contract_symmetric, extract_scale
+
+
+def _local(
+    expression: nodes.AbstractExpression,
+    rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+) -> nodes.AbstractExpression:
+    """These rules depend only on the expression, so their fixed points are reusable."""
+    return value_rewriter(rule, normal="uflx.normal." + rule.__qualname__)(expression)
 
 
 def _zero(value: nodes.AbstractExpression) -> bool:
@@ -287,7 +295,7 @@ def expand_pseudoinverses(expression: nodes.AbstractExpression) -> nodes.Abstrac
             case _:
                 return node
 
-    return rewrite(expression, expand)
+    return _local(expression, expand)
 
 
 def reduce_tensors(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -317,7 +325,7 @@ def reduce_tensors(expression: nodes.AbstractExpression) -> nodes.AbstractExpres
     >>> reduce_tensors(rows[1]) == index_sum(A[1, j], (j,))
     True
     """
-    return rewrite(expression, _reduce_tensors)
+    return _local(expression, _reduce_tensors)
 
 
 def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -346,7 +354,7 @@ def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     >>> simplify(expr) == v[1]
     True
     """
-    return rewrite(expression, _simplify)
+    return _local(expression, _simplify)
 
 
 def optimise(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -376,4 +384,4 @@ def optimise(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     >>> optimise(index_sum(v[i] * v[i], (i,))) == num(13)
     True
     """
-    return rewrite(expression, _optimise)
+    return _local(expression, _optimise)

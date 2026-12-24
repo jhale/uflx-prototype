@@ -5,11 +5,11 @@ Use one DOF axis per spatial factor. Mixed arguments keep their slot tree
 until tabulation, when each nonzero block becomes a tensor expression.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from functools import cache, reduce
 from itertools import product
 from operator import mul
-from typing import cast
+from typing import NamedTuple, cast
 
 import basix
 import numpy as np
@@ -87,6 +87,54 @@ def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
     return function(euclidean_space(_shape(field, factorise)), ("dofs", field))
 
 
+def _gradient_base(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    while isinstance(node, nodes.Gradient) and node.domain == node.expression.domain:
+        node = node.expression
+    return node
+
+
+def _product_components(
+    shape: tuple[int, ...], rank: int, dimension: int
+) -> Iterator[tuple[tuple[int, ...], tuple[int, ...]]]:
+    """Pair each value component with its derivative order on each interval."""
+    for entry in product(*map(range, shape)):
+        # For example, d_x d_y d_x of p(x) q(y) is p''(x) q'(y).
+        directions = entry[rank:]
+        yield entry[:rank], tuple(directions.count(k) for k in range(dimension))
+
+
+class _ProductBasis(NamedTuple):
+    """A DOF array contracted against one scalar basis per interval."""
+
+    data: nodes.AbstractExpression
+    axes: tuple[nodes.Index, ...]
+    columns: tuple[nodes.PullBack, ...]
+
+    def derivative(self, shape: tuple[int, ...], rank: int) -> nodes.AbstractExpression:
+        """Differentiate only the factors selected by the trailing gradient axes."""
+
+        @cache
+        def column(k: int, order: int) -> nodes.AbstractExpression:
+            projected = self.columns[k]
+            assert isinstance(projected.expression, BasixBasis)
+            axis = projected.expression.space.domain
+            assert isinstance(axis, BasixCell)
+            basis: nodes.AbstractExpression = projected.expression
+            for _ in range(order):
+                basis = calculus.gradient(basis, axis)
+            return geometry.pull_back(basis, projected.map)[self.axes[k], *((0,) * order)]
+
+        @cache
+        def coefficient(component: tuple[int, ...]) -> nodes.AbstractExpression:
+            return reduce_tensors(self.data[(*self.axes, *component)])
+
+        entries = []
+        for component, orders in _product_components(shape, rank, len(self.axes)):
+            factors = (column(k, order) for k, order in enumerate(orders))
+            entries.append(index_sum(coefficient(component) * reduce(mul, factors), self.axes))
+        return _reference_tensor(shape, tuple(entries))
+
+
 def discretise(
     a: nodes.Form,
     *,
@@ -102,6 +150,7 @@ def discretise(
     Already sampled forms retain their point maps and reduction axes.
     """
     replacements: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
+    products: dict[nodes.AbstractExpression, _ProductBasis] = {}
 
     def expand(field: nodes.Function, data: nodes.AbstractExpression) -> None:
         factors, _ = _factors(field, factorise)
@@ -128,16 +177,18 @@ def discretise(
             else:
                 raise ValueError("Expected a reference cell or its spatial factors")
             x = calculus.coordinate(domain)
-            columns = []
-            for k, (space, i) in enumerate(zip(factors, axes, strict=True)):
+            projected = []
+            for k, space in enumerate(factors):
                 if (
                     not isinstance(space.domain, BasixCell)
                     or space.domain.cell_type != basix.CellType.interval
                 ):
                     raise ValueError("Expected interval factors")
                 projection = geometry.domain_map(domain, tensors.tensor((x[k],)), space.domain)
-                columns.append(geometry.pull_back(BasixBasis(space, 0), projection)[i])
-            phi = reduce(mul, columns)
+                projected.append(geometry.pull_back(BasixBasis(space, 0), projection))
+            phi = reduce(mul, (c[i] for c, i in zip(projected, axes, strict=True)))
+            if all(len(c.value_shape) == 1 for c in projected):
+                products[value] = _ProductBasis(data, axes, tuple(projected))
         replacements[value] = index_sum(data[axes] * phi, axes)
 
     def argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
@@ -193,8 +244,13 @@ def discretise(
             return map_values(node, lower_operand)
         if node.domain is None:
             return node
-        value = lower_optimised(substitute_values(node, replacements))
         shape = tuple(map(_fixed, node.value_shape))
+        base = _gradient_base(node)
+        if base is not node and base in products:
+            basis = products[base]
+            if shape[-1] == len(basis.axes):
+                return basis.derivative(shape, len(base.value_shape))
+        value = lower_optimised(substitute_values(node, replacements))
         if not bool(shape):
             return value
         return _reference_tensor(
@@ -213,6 +269,118 @@ def _literal(e: nodes.AbstractExpression) -> NDArray[np.float64]:
     if not bool(data.size) or not bool(np.isfinite(data).all()):
         raise ValueError("Expected nonempty quadrature arrays with finite entries")
     return data
+
+
+_Element = FiniteElement[np.float32] | FiniteElement[np.float64]
+
+
+def _tabulate(
+    element: _Element, order: int, points: tuple[nodes.AbstractExpression, ...], axis: int | None
+) -> NDArray[np.float64]:
+    raw = tabulate_grid(element, order, tuple(map(_literal, points)), axis)
+    for exact in (-1.0, 0.0, 1.0):
+        raw[np.abs(raw - exact) <= 16 * np.finfo(raw.dtype).eps] = exact
+    return raw
+
+
+class BasisTables:
+    """Share Basix tables between early field sampling and argument tabulation.
+
+    Construct once per Cartesian quadrature sum, before replacing any fields.
+    The highest requested derivative includes all lower orders.
+    """
+
+    def __init__(self, expression: nodes.IndexSum) -> None:
+        self._orders: dict[_Element, int] = {}
+        for request in basis_table_requests(expression):
+            element = request.element
+            self._orders[element] = max(request.order, self._orders.get(element, 0))
+            if element.has_tensor_product_factorisation:
+                (factors,) = element.get_tensor_product_representation()
+                for factor in factors:
+                    self._orders[factor] = max(request.order, self._orders.get(factor, 0))
+        self._rows = cache(_tabulate)
+        self._factors = cache(_factors)
+        self._matrices: dict[
+            tuple[_Element, nodes.AbstractExpression, int], literals.ArrayLiteral
+        ] = {}
+
+    def order(self, element: _Element, required: int) -> int:
+        """Include all uses of the same element on this grid in one tabulation."""
+        return max(required, self._orders.get(element, 0))
+
+    def interval(
+        self, element: _Element, points: nodes.AbstractExpression, order: int
+    ) -> NDArray[np.float64]:
+        """Return rows up to the requested order, sharing equal point sets across axes."""
+        if element.cell_type != basix.CellType.interval or order < 0:
+            raise ValueError("Expected an interval element and nonnegative derivative order")
+        highest = self.order(element, order)
+        values = self._rows(element, highest, (points,), None)[: order + 1]
+        values.flags.writeable = False
+        return values
+
+    def _matrix(
+        self, element: _Element, point: nodes.AbstractExpression, order: int
+    ) -> literals.ArrayLiteral | None:
+        """Leave constant axes for simplification of the explicit sum."""
+        key = element, point, order
+        if key not in self._matrices:
+            if order >= element.degree:
+                return None
+            values = self.interval(element, point, order)[order, :, :, 0]
+            if bool(np.equal(values, values[:1, :]).all()):
+                return None
+            self._matrices[key] = literals.array(values)
+        return self._matrices[key]
+
+    def product(
+        self,
+        node: nodes.AbstractExpression,
+        inputs: Mapping[nodes.Function, nodes.Function],
+        points: tuple[nodes.AbstractExpression, ...],
+        evaluate: Callable[
+            [nodes.Function, tuple[literals.ArrayLiteral, ...], tuple[int, ...]],
+            nodes.AbstractExpression,
+        ],
+    ) -> nodes.AbstractExpression | None:
+        """Evaluate a field or its reference gradients, one component at a time.
+
+        The callback receives DOFs, one point-by-DOF matrix per axis and the
+        selected component. Unsupported fields and constant axes return None
+        so discretise can simplify the explicit sum.
+        """
+        base = _gradient_base(node)
+        if (
+            not isinstance(base, nodes.PullBack)
+            or not isinstance(base.map, nodes.CellMap)
+            or base.map.cell_slot != 0
+        ):
+            return None
+        value = base.expression
+        field = value.expression if isinstance(value, nodes.ReferenceValue) else value
+        if not isinstance(field, nodes.Function) or field not in inputs:
+            return None
+        if field.mapped_space != (value.space if isinstance(value, nodes.ReferenceValue) else None):
+            return None
+        factors, _ = self._factors(field, True)
+        elements = tuple(f.element_data[0].native for f in factors)
+        if len(elements) != len(points) or any(
+            e.cell_type != basix.CellType.interval or bool(e.value_shape) for e in elements
+        ):
+            return None
+        shape = tuple(map(_fixed, node.value_shape))
+        rank = len(base.value_shape)
+        entries = []
+        for component, orders in _product_components(shape, rank, len(points)):
+            matrices = []
+            for element, point, order in zip(elements, points, orders, strict=True):
+                matrix = self._matrix(element, point, order)
+                if matrix is None:
+                    return None
+                matrices.append(matrix)
+            entries.append(evaluate(inputs[field], tuple(matrices), component))
+        return _reference_tensor(shape, tuple(entries))
 
 
 def _selection(
@@ -271,7 +439,10 @@ def _columns(arg: nodes.Function, axes: tuple[nodes.Index, ...]) -> nodes.Abstra
 
 
 def tabulate_blocks(
-    a: nodes.Form, *, cellwise: tuple[nodes.AbstractExpression, ...] = ()
+    a: nodes.Form,
+    *,
+    cellwise: tuple[nodes.AbstractExpression, ...] = (),
+    basis_tables: BasisTables | None = None,
 ) -> tuple[
     dict[tuple[nodes.Function, ...], nodes.AbstractExpression],
     dict[nodes.Function, NDArray[np.float64]],
@@ -287,7 +458,8 @@ def tabulate_blocks(
     Basix layout, snap basis entries within 16 double-precision epsilons
     of zero or signed unity to those values. Expressions in
     cellwise must be constant across the cell. Evaluate each at the first
-    point when it occurs in the simplified block.
+    point when it occurs in the simplified block. Pass basis_tables to reuse
+    interval rows already sampled for free fields on this grid.
     """
     body, arguments = a.opened
     expression = passes.expand_applications(body)
@@ -295,8 +467,12 @@ def tabulate_blocks(
         raise ValueError("Expected one sampled quadrature sum")
     tables: dict[nodes.Function, NDArray[np.float64]] = {}
     map_points = cache(_map_points)
-    requests = basis_table_requests(expression, map_points=map_points)
-    orders = {(r.point_source, r.element): r.order for r in requests}
+    # A Cartesian grid sampled before discretisation already knows the orders
+    # needed by fields and arguments. Scan the discrete expression otherwise.
+    orders: dict[tuple[nodes.AbstractExpression, _Element], int] = {}
+    if basis_tables is None:
+        requests = basis_table_requests(expression, map_points=map_points)
+        orders = {(r.point_source, r.element): r.order for r in requests}
 
     def bind(data: NDArray[np.float64], name: str) -> nodes.AbstractExpression:
         t = function(euclidean_space(data.shape), name)
@@ -312,9 +488,10 @@ def tabulate_blocks(
         selector_count: int,
     ) -> nodes.AbstractExpression:
         # Share the full tabulation across selectors, sides and quadrature indices.
-        raw = tabulate_grid(element, order, tuple(map(_literal, points)), axis)
-        for exact in (-1.0, 0.0, 1.0):
-            raw[np.abs(raw - exact) <= 16 * np.finfo(raw.dtype).eps] = exact
+        if basis_tables is not None and axis is not None and len(points) > 1:
+            raw = basis_tables.interval(element, points[axis], order)
+        else:
+            raw = _tabulate(element, order, points, axis)
         # Basix puts derivative order first. Move selector axes ahead of it.
         return bind(np.moveaxis(raw, 0, selector_count), f"basis{len(tables)}")
 
@@ -343,7 +520,12 @@ def tabulate_blocks(
                 axes = (qs[axis],)
                 # Equal point sets share storage, but keep distinct free indices.
                 axis = points.index(points[axis])
-            table = rows(element, orders[source, element], points, axis, len(selectors))
+            highest = (
+                orders[source, element]
+                if basis_tables is None
+                else basis_tables.order(element, order)
+            )
+            table = rows(element, highest, points, axis, len(selectors))
             if bool(selectors):
                 table = table[selectors]
             dimension = dim if axis is None else 1

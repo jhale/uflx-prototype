@@ -113,17 +113,27 @@ def rewrite(
 
 def value_rewriter(
     rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+    *,
+    normal: str | None = None,
 ) -> Callable[[nodes.AbstractExpression], nodes.AbstractExpression]:
-    """Share results and cycle detection when a rule requests nested rewrites."""
+    """Share results and cycle detection when a rule requests nested rewrites.
+
+    A pure internal rule can supply a private key to mark unchanged results.
+    Never retain the replacement graph or memoise a public callback.
+    """
     done: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
     active: set[nodes.AbstractExpression] = set()
 
     def visit(
         node: nodes.AbstractExpression,
     ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
+        if normal is not None and normal in vars(node):
+            return node
         rebuilt = yield from _visit_operands(node, done)
         replacement = rule(rebuilt)
         if replacement == rebuilt:
+            if normal is not None:
+                vars(rebuilt)[normal] = True
             return rebuilt
 
         # SH19-SH21. Restoring the original indices can undo the replacement.

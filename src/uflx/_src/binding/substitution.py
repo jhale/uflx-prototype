@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Simultaneous substitution on graphs with anonymous binders.
 
-Public rewrites open binders with fresh names. Only slot filling walks the private template.
+Index selection and renaming preserve binder heights. General replacements use fresh names.
 """
 
 from __future__ import annotations
@@ -66,15 +66,28 @@ def _replace_free(
     mapping: Mapping[_K, Construction],
     fields: Callable[[nodes.Base], tuple[Field[Construction], ...]],
 ) -> Construction:
-    """Open each binder with fresh names and close it again only if it changed."""
+    """Replace free occurrences without capturing names from earlier openings."""
     if len(mapping) == 0:
         return root
 
     # Inserted values are complete, even if they contain another replacement key.
     done: dict[nodes.Base, Construction] = dict(mapping.items())
 
+    # Ordinary indices cannot alias private slots. Renaming or fixing them
+    # never adds or removes a scope, so all stored slot addresses stay valid.
+    def free_index(value: Construction) -> bool:
+        return isinstance(value, nodes.Index) and not locally_nameless.is_bound(value)
+
+    indices_only = all(
+        free_index(key) and (type(value) is int or free_index(value))
+        for key, value in mapping.items()
+    )
+
     def visit(node: nodes.Base) -> Generator[nodes.Base, None, Construction]:
-        return (yield from _rewrite_fields(node, node.fresh_arguments(), fields(node), done))
+        arguments = (
+            template(node).construction_arguments if indices_only else node.fresh_arguments()
+        )
+        return (yield from _rewrite_fields(node, arguments, fields(node), done))
 
     return resolve(root, visit, done)
 

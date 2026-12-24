@@ -8,7 +8,7 @@ import pytest
 
 from uflx.arithmetic import num
 from uflx.binding import occurs_in_values
-from uflx.calculus import divergence, integral
+from uflx.calculus import divergence, gradient, integral
 from uflx.forms import form, function, partial, tensor_product
 from uflx.geometry import create_mesh, euclidean_space
 from uflx.optimisation import lower_optimised
@@ -91,3 +91,35 @@ def test_sampled_divergence_block():
     with jax.enable_x64():
         kernel = trace(block, dofs(x), *tables)
         np.testing.assert_allclose(kernel(2 * p1.points, *tables.values()), expected, atol=1e-13)
+
+
+@pytest.mark.parametrize(
+    ("component", "directions"),
+    [((), (0,)), ((), (1, 0)), ((), (1, 1)), ((), (0, 1, 0)), ((1,), (1, 0))],
+)
+def test_tensor_product_reference_derivatives(component, directions):
+    """Check mixed and repeated derivatives on distinct interval grids."""
+    K = cell(basix.CellType.quadrilateral)
+    args = basix.ElementFamily.P, K.cell_type, 2, basix.LagrangeVariant.equispaced
+    ordering = basix.finite_element.tp_dof_ordering(*args)
+    element = basix.create_element(*args, dof_ordering=ordering)
+    V = function_space(K, element)
+    if component:
+        V = tensor_product(V, euclidean_space((2,)))
+    v = function(V, "v")
+    value = v
+    for _ in directions:
+        value = gradient(value, K)
+    rule = tuple(basix.make_quadrature(basix.CellType.interval, d) for d in (3, 5))
+    sampled = apply_quadrature(form(integral(value[(*component, *directions)], K), (v,)), rule)
+    block, tables = tabulate(discretise(sampled, factorise=True))
+
+    (x, wx), (y, wy) = rule
+    points = np.array([(a, b) for a in x[:, 0] for b in y[:, 0]])
+    row = basix.index(directions.count(0), directions.count(1))
+    expected = np.kron(wx, wy) @ element.tabulate(len(directions), points)[row, :, :, 0]
+    if component:
+        expected = np.outer(expected, np.eye(2)[component]).ravel()
+    with jax.enable_x64():
+        actual = trace(block, *tables)(*tables.values())
+        np.testing.assert_allclose(np.ravel(actual), expected, atol=1e-13)

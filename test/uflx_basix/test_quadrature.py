@@ -17,7 +17,7 @@ from uflx.optimisation import lower_optimised
 from uflx.tensors import index, tensor
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import tabulate
+from uflx_basix.discretisation import BasisTables, tabulate
 from uflx_basix.facets import subentity_inclusion
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import basis_table_requests, tabulate_grid
@@ -109,6 +109,28 @@ def test_product_grid_basis_requests():
     assert request.element == element
     assert request.order == 1
     assert len(request.point_source.free_indices) == 2
+
+
+def test_product_grid_derivative_rows():
+    """A value requested first shares storage with derivatives on the same interval."""
+    K = cell(basix.CellType.quadrilateral)
+    args = basix.ElementFamily.P, K.cell_type, 2, basix.LagrangeVariant.equispaced
+    element = basix.create_element(*args, dof_ordering=basix.finite_element.tp_dof_ordering(*args))
+    u = function(function_space(K, element), "u")
+    rule = basix.make_quadrature(basix.CellType.interval, 4)
+    hessian = gradient(gradient(u, K), K)
+    sampled = apply_quadrature(integral(u + hessian[0, 0], K), (rule, rule))
+    tables = BasisTables(sampled)
+    ((x, y),) = element.get_tensor_product_representation()
+    points = table(rule[0])
+    values = tables.interval(x, points, 0)
+    derivatives = tables.interval(y, points, 2)
+    assert np.shares_memory(values, derivatives)
+    assert not values.flags.writeable
+    np.testing.assert_array_equal(values, derivatives[:1])
+    np.testing.assert_allclose(derivatives, x.tabulate(2, rule[0]), atol=4e-15)
+    reverse = tables.interval(x, table(rule[0][::-1]), 1)
+    np.testing.assert_array_equal(reverse, derivatives[:2, ::-1])
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
