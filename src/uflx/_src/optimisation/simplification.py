@@ -13,7 +13,7 @@ from operator import add, mul
 
 from .. import nodes
 from ..algorithms.reconstruction import map_values, rebuild_values
-from ..algorithms.rewriting import rewrite, value_rewriter, zero_like
+from ..algorithms.rewriting import complete_indices, value_rewriter, visit_operands, zero_like
 from ..algorithms.scheduler import resolve_requests
 from ..binding.locally_nameless import SlotConflict, bind_indices
 from ..binding.scope import instantiate, open_scope
@@ -40,14 +40,30 @@ def _local(
     expression: nodes.AbstractExpression,
     rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
+    visit = _canonical_operands
+
+    def operands(
+        node: nodes.AbstractExpression,
+        done: dict[nodes.AbstractExpression, nodes.AbstractExpression],
+    ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
+        if (
+            rule is _optimise
+            and isinstance(node, nodes.Sum)
+            and node.value_shape == ()
+            and node.argument_spaces == ()
+        ):
+            return _sum_operands(node, done)
+        return visit(node, done)
+
     try:
-        return value_rewriter(
-            rule, operands=_canonical_operands, normal="uflx.normal." + rule.__name__
-        )(expression)
+        return value_rewriter(rule, operands=operands, normal="uflx.normal." + rule.__name__)(
+            expression
+        )
     except SlotConflict:
         # Reconstructing a slice can introduce a new binder at a level
         # occupied by an outer index. Retry these pure rules with names.
-        return rewrite(expression, rule)
+        visit = visit_operands
+        return value_rewriter(rule, operands=operands)(expression)
 
 
 def _zero(value: nodes.AbstractExpression) -> bool:
@@ -226,15 +242,80 @@ def _product(factors: Counter[nodes.AbstractExpression]) -> nodes.AbstractExpres
     return reduce(mul, (_power(x, n) for x, n in factors.items()))
 
 
-def _collect(node: nodes.Sum) -> nodes.AbstractExpression:
-    """Collect scalar products without distributing over sums or permuting argument slots."""
-    if node.value_shape != () or node.argument_spaces != ():
-        return node
+def _cofactor(
+    product: nodes.AbstractExpression, factor: nodes.AbstractExpression
+) -> nodes.AbstractExpression | None:
+    """Recognise a direct factor without unpacking a shared product."""
+    if isinstance(product, nodes.Product) and not isinstance(factor, nodes.Float | nodes.Integer):
+        if product.first is factor:
+            return product.second
+        if product.second is factor:
+            return product.first
+    return None
+
+
+def _fold_pair(node: nodes.Sum) -> nodes.AbstractExpression:
     a, b = node.first, node.second
+    if _zero(a):
+        return b
+    if _zero(b):
+        return a
     if isinstance(a, nodes.Integer | nodes.Float) and isinstance(b, nodes.Integer | nodes.Float):
         return _exact_float(Fraction(a.value) + Fraction(b.value), node)
     if a == b:
         return nodes.Float(2.0) * a
+    x = _cofactor(a, b)
+    if x is not None and x.free_indices == ():
+        return (x + nodes.Integer(1)) * b
+    x = _cofactor(b, a)
+    if x is not None and x.free_indices == ():
+        return (nodes.Integer(1) + x) * a
+    return node
+
+
+def _sum_operands(
+    node: nodes.Sum, done: dict[nodes.AbstractExpression, nodes.AbstractExpression]
+) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
+    """Fold interior additions locally and collect only at the root of a scalar sum."""
+
+    # Interior sums are not fixed points. Keep them out of the rewrite cache
+    # so another consumer can still optimise them independently.
+    local: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
+    pending = [node]
+    while len(pending) > 0:
+        term = pending[-1]
+        a, b = term.first, term.second
+        # A repeated operand can itself be a large sum. Let the scheduler
+        # optimise it once for both the addition and the multiplication.
+        shared = a is b or _cofactor(a, b) is not None or _cofactor(b, a) is not None
+        for child in (a, b):
+            if child in local:
+                continue
+            if isinstance(child, nodes.Sum) and not shared and child not in done:
+                pending.append(child)
+                break
+            yield child
+            local[child] = done[child]
+        else:
+            _ = pending.pop()
+            rebuilt = term if local[a] is a and local[b] is b else local[a] + local[b]
+            assert isinstance(rebuilt, nodes.Sum)
+            folded = rebuilt if term is node else _fold_pair(rebuilt)
+            if folded is not rebuilt:
+                folded = complete_indices(rebuilt, folded)
+                yield folded
+                folded = done[folded]
+            local[term] = folded
+    return local[node]
+
+
+def _collect(node: nodes.Sum) -> nodes.AbstractExpression:
+    """Collect scalar products without distributing over sums or permuting argument slots."""
+    if node.value_shape != () or node.argument_spaces != ():
+        return node
+    folded = _fold_pair(node)
+    if folded is not node:
+        return folded
 
     # Look through additions only. Products containing sums stay factored.
     terms: list[nodes.AbstractExpression] = [node]
@@ -252,22 +333,34 @@ def _collect(node: nodes.Sum) -> nodes.AbstractExpression:
         else:
             products.append((term, factors(term)))
 
-    frequency = Counter(
-        x for _, fs in products for x in fs if not isinstance(x, nodes.Float | nodes.Integer)
-    )
-    x = max(frequency, key=frequency.__getitem__, default=None)
-    if x is None or frequency[x] < 2:
+    # Factor independent groups in one pass. Prefer the most frequent
+    # factors and defer overlaps until the rewritten sum is visited again.
+    groups: dict[nodes.AbstractExpression, list[int]] = {}
+    for k, (_, fs) in enumerate(products):
+        for factor in fs:
+            if not isinstance(factor, nodes.Float | nodes.Integer):
+                groups.setdefault(factor, []).append(k)
+
+    replacements: dict[int, nodes.AbstractExpression | None] = {}
+    for positions in sorted(groups.values(), key=len, reverse=True):
+        if len(positions) < 2:
+            break
+        if not replacements.keys().isdisjoint(positions):
+            continue
+        for k in positions:
+            replacements[k] = None
+        group = [products[k][1] for k in positions]
+        common = reduce(lambda left, right: left & right, group)
+        # Leave numerical coefficients in the sum so they can be added exactly.
+        common = Counter({f: n for f, n in common.items() if f in groups})
+        coefficient = reduce(add, (_product(fs - common) for fs in group))
+        replacements[positions[0]] = coefficient * _product(common)
+
+    if len(replacements) == 0:
         return node
-    group = [fs for _, fs in products if x in fs]
-    common = reduce(lambda left, right: left & right, group)
-    # Leave numerical coefficients in the sum so they can be added exactly.
-    common = Counter({f: n for f, n in common.items() if f in frequency})
-    coefficient = reduce(add, (_product(fs - common) for fs in group))
-    # Keep unrelated terms in place, including the first use of input fields.
-    first = next(k for k, (_, fs) in enumerate(products) if x in fs)
-    result = [term for term, fs in products if x not in fs]
-    result.insert(first, coefficient * _product(common))
-    return reduce(add, result)
+    # Preserve the position of each group's first term and all unrelated terms.
+    result = (replacements.get(k, term) for k, (term, _) in enumerate(products))
+    return reduce(add, (term for term in result if term is not None))
 
 
 def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:

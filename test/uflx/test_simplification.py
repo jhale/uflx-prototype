@@ -393,3 +393,69 @@ def test_fixed_points_are_specific_to_the_algebra_rule(monkeypatch):
     assert rewrite(total, visit) is total
     assert rewrite(total, visit) is total
     assert seen == [v, v]
+
+
+def test_collect_interior_sums():
+    a, b, x, y = (function(euclidean_space(), ("interior", name)) for name in "abxy")
+    assert optimise((a + a) + (num(2) + num(3))) is num(2.0) * a + num(5.0)
+    assert optimise((a + b * num(0)) + x) is a + x
+    # A prefix left uncollected in a larger sum can still be optimised on its own.
+    prefix = a * x + b * x
+    assert optimise(prefix + a * y + a * b) is (x + y + b) * a + b * x
+    assert optimise(prefix) is (a + b) * x
+
+
+def test_collect_direct_factors():
+    a, b, x = (function(euclidean_space(), ("direct", name)) for name in "abx")
+    for e in (a * b, a + b):
+        for product in (x * e, e * x):
+            assert optimise(product + e) is (x + num(1)) * e
+            assert optimise(e + product) is (num(1) + x) * e
+
+
+def test_collect_work_scales_with_terms(monkeypatch):
+    from uflx._src.optimisation import simplification
+
+    factors = simplification._factors
+    visits = 0
+
+    def count(read, node):
+        nonlocal visits
+        visits += 1
+        return factors(read, node)
+
+    monkeypatch.setattr(simplification, "_factors", count)
+    for n in (32, 64, 128):
+        terms = [function(euclidean_space(), ("scaling", n, i)) for i in range(n)]
+        chain = shared = terms[0]
+        for x in terms[1:]:
+            chain = chain + x
+            shared = shared * x + shared
+        balanced = terms
+        while len(balanced) > 1:
+            balanced = [a + b for a, b in zip(balanced[::2], balanced[1::2], strict=True)]
+
+        for expr in (chain, balanced[0], shared):
+            visits = 0
+            optimise(expr)
+            assert visits <= 2 * n
+
+        # Each pair shares a different factor. Rebuilding the whole sum
+        # after each extraction would still cost quadratic work.
+        pairs = [function(euclidean_space(), ("pair", n, i // 2)) * x for i, x in enumerate(terms)]
+        paired = pairs[0]
+        for product in pairs[1:]:
+            paired = paired + product
+        visits = 0
+        optimise(paired)
+        assert visits <= 8 * n
+
+    # The named retry must not start collecting every prefix again.
+    def conflict(node, done):
+        raise simplification.SlotConflict
+
+    monkeypatch.setattr(simplification, "_canonical_operands", conflict)
+    visits = 0
+    expr = function(euclidean_space(), "retry") + chain
+    assert optimise(expr) is expr
+    assert visits <= 2 * n

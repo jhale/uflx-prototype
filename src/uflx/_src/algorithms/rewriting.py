@@ -16,7 +16,7 @@ from .reconstruction import map_values, rebuild_values
 from .scheduler import resolve
 
 
-def _visit_operands(
+def visit_operands(
     node: nodes.AbstractExpression,
     done: dict[nodes.AbstractExpression, nodes.AbstractExpression],
 ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
@@ -69,7 +69,7 @@ def bottom_up(
     def visit(
         node: nodes.AbstractExpression,
     ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
-        rebuilt = yield from _visit_operands(node, done)
+        rebuilt = yield from visit_operands(node, done)
         return rewrite(rebuilt)
 
     return resolve(f, visit, done)
@@ -118,7 +118,7 @@ def value_rewriter(
     operands: Callable[
         [nodes.AbstractExpression, dict[nodes.AbstractExpression, nodes.AbstractExpression]],
         Generator[nodes.AbstractExpression, None, nodes.AbstractExpression],
-    ] = _visit_operands,
+    ] = visit_operands,
     normal: str | None = None,
 ) -> Callable[[nodes.AbstractExpression], nodes.AbstractExpression]:
     """Share results and cycle detection when a rule requests nested rewrites."""
