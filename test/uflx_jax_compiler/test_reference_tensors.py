@@ -11,11 +11,12 @@ import numpy as np
 import pytest
 
 from uflx.arithmetic import logarithm, num
-from uflx.calculus import divergence, gradient, integral
+from uflx.calculus import coordinate, curl, divergence, gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import euclidean_space, push_forward
 from uflx.nodes import EuclideanSpace, Mesh
 from uflx.passes import lower
+from uflx.tensors import tensor
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature
@@ -204,3 +205,34 @@ def test_affine_rt_divergence_reference_matrix():
     for coords in (vertices, vertices[::-1]):
         det = np.linalg.det(coords[1:] - coords[0])
         np.testing.assert_allclose(jax.jit(kernel)(coords), reference / abs(det), atol=1e-13)
+
+
+def test_surface_curl_orientation():
+    triangle = basix.CellType.triangle
+    T = create_topology(triangle)
+    p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
+    ambient = euclidean_space((3,))
+    x = function(tensor_product(function_space(T, p1), ambient), "x")
+    mesh = Mesh(x, ambient)
+    rule = basix.make_quadrature(triangle, 2)
+
+    # A fixed ambient field with curl (0, 0, 1). Its flux through the
+    # triangle changes sign when the local parametrisation is reversed.
+    field = tensor((num(0), coordinate(mesh)[0], num(0)))
+    flux = integral(curl(field, mesh), mesh)
+    evaluate = trace(apply_quadrature(lower(flux), *rule), x)
+    vertices = np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 1.0], [0.0, 3.0, 2.0]])
+    np.testing.assert_allclose(evaluate(vertices), 3.0)
+    np.testing.assert_allclose(evaluate(vertices[::-1]), -3.0)
+
+    # For covariant basis functions the integrated curl is invariant
+    # under the cell map, including a change of local orientation.
+    element = basix.create_element(basix.ElementFamily.N1E, triangle, 2)
+    u = function(function_space(mesh, element), "u")
+    sampled = apply_quadrature(lower(integral(curl(u, mesh), mesh)), *rule)
+    kernel = trace(form(sampled, (u,)), x)
+    points, weights = rule
+    _, dr, ds = element.tabulate(1, points)
+    expected = weights @ (dr[..., 1] - ds[..., 0])
+    for coords in (vertices, vertices[::-1]):
+        np.testing.assert_allclose(kernel(coords), expected, atol=1e-13)

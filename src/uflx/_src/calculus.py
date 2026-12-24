@@ -31,6 +31,12 @@ def divergence(
 
 
 def curl(expression: nodes.AbstractExpression, domain: types.SpatialDomain) -> nodes.Curl:
+    """Return scalar curl in 2D and vector curl in 3D.
+
+    On a surface mesh in 3D, supply a three-component field. The result is
+    the normal component of its curl, oriented by the ordered cell tangents.
+    The assembler is responsible for consistent orientation across cells.
+    """
     return nodes.Curl(expression, domain)
 
 
@@ -110,5 +116,10 @@ def expand_divergence(
 
 def expand_curl(f: nodes.AbstractExpression, P: types.SpatialDomain) -> nodes.AbstractExpression:
     j, k = derived_indices("uflx.curl", (f, P), 2)
-    epsilon = permutation_tensor(coordinate_dimension(P))
+    if isinstance(P, nodes.Mesh) and P.dimension == 2 and coordinate_dimension(P) == 3:
+        # J ε Jᵀ / area contracts the ambient gradient against the oriented tangent plane.
+        law = nodes.TransformationLaw(("contravariant", "contravariant"), 1)
+        epsilon = nodes.PushForward(permutation_tensor(2), P, law)
+    else:
+        epsilon = permutation_tensor(coordinate_dimension(P))
     return index_sum(epsilon[..., j, k] * nodes.Gradient(f, P)[k, j], (j, k))

@@ -19,7 +19,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from uflx.calculus import integral
+from uflx.calculus import curl, integral
 from uflx.forms import form, function
 from uflx.geometry import create_mesh, euclidean_space
 from uflx.passes import lower
@@ -94,3 +94,16 @@ circulations = potential[edges[:, 1]] - potential[edges[:, 0]]
 energy = circulations @ A @ circulations
 np.testing.assert_allclose(energy, 2.5 + np.sqrt(3), rtol=1e-6)
 print("Surface gradient energy", energy)
+
+# %% [markdown]
+# On each triangle, curl is a scalar with the sign set by the local vertex
+# order. The assembler supplies the edge signs as above. Stokes' theorem
+# gives the integrated curl as the circulation around the oriented boundary.
+# For the gradient used here it vanishes on each face.
+
+# %%
+flux = integral(curl(u, mesh), mesh)
+cell_flux = trace(form(apply_quadrature(lower(flux), *rule), (u,)), x)
+local_flux = jax.vmap(cell_flux)(vertices[faces])
+np.testing.assert_allclose(local_flux, [[1, -1, 1], [1, -1, 1]], atol=1e-6)
+np.testing.assert_allclose((local_flux * signs * circulations[dofs]).sum(axis=1), 0, atol=1e-6)

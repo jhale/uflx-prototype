@@ -15,9 +15,9 @@ from . import scalar_types
 from .arguments import argument_leaves, argument_pairs, map_argument
 from .base import Base, binding, template, value
 from .caching import cached
-from .domains import AbstractDomain, coordinate_dimension, replace_factor
+from .domains import AbstractDomain, coordinate_dimension, dimension, replace_factor
 from .expressions import AbstractExpression, BindingExpression, Terminal
-from .meshes import SideMap, TransformationLaw
+from .meshes import Mesh, SideMap, TransformationLaw
 from .scalar_types import ScalarType, numerical_type
 from .structure import ArgumentBlock
 
@@ -221,7 +221,7 @@ class Divergence(_SpatialDerivative):
 @final
 class Curl(_SpatialDerivative):
     identifier = "uflx.Curl"
-    # The curl of a vector field, contracted with the permutation tensor of rank n.
+    # Intrinsic curl of a vector field in ambient coordinates.
 
     def expand_in_gradients(self) -> AbstractExpression:
         from ..calculus import expand_curl
@@ -238,9 +238,7 @@ class Curl(_SpatialDerivative):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        # The axes of the permutation tensor that the curl leaves, n - 2 of them.
-        n = coordinate_dimension(self.domain)
-        return (n,) * (n - 2)
+        return () if dimension(self.domain) == 2 else (3,)
 
 
 @final
@@ -296,5 +294,8 @@ def _validate_calculus(e: Coordinate | _SpatialDerivative | Integral) -> None:
     dim = coordinate_dimension(P)
     if isinstance(e, Divergence) and (f.value_shape == () or f.value_shape[-1] != dim):
         raise ValueError("divergence requires a last axis in the ambient frame")
-    if isinstance(e, Curl) and (dim not in (2, 3) or f.value_shape != (dim,)):
-        raise ValueError("curl requires a vector in dimension two or three")
+    if isinstance(e, Curl):
+        if dimension(P) not in (2, 3) or dim not in (2, 3) or f.value_shape != (dim,):
+            raise ValueError("curl requires an ambient vector on a 2D or 3D domain")
+        if dimension(P) != dim and not isinstance(P, Mesh):
+            raise ValueError("surface curl requires an oriented mesh")

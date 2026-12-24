@@ -49,18 +49,15 @@ def test_divergence_identity_and_noncell_reads_agree_across_passes(k, n):
 
 
 @pytest.mark.parametrize("k,n", [(2, 2), (3, 3), (2, 3)])
-def test_curl_eligibility_observes_the_dimension_restriction(k, n):
+def test_curl_identity_uses_intrinsic_dimension(k, n):
     D, f = mapped(k, n, "covariant", 0)
     e = curl(f, D)
-    if k == n:
-        expected = transformation_law(("contravariant",) if n == 3 else (), 1)
-        assert piola_law(e) is expected
-        assert apply_gradients(e) is e
-        assert _allowed_in_core_normal_form(e)
-    else:
-        assert piola_law(e) is None
-        assert not _allowed_in_core_normal_form(e)
-        assert all(not isinstance(node, Curl) for node in walk(apply_gradients(e)))
+    assert e.value_shape == ((3,) if k == 3 else ())
+    assert piola_law(e) is transformation_law(("contravariant",) if k == 3 else (), 1)
+    assert apply_gradients(e) is e
+    assert _allowed_in_core_normal_form(e)
+    out = expand_pull_backs(pull_back(e, cell_map(D, 0)))
+    assert all(not isinstance(node, Curl | PushForward) for node in walk(out))
 
 
 def test_wrong_mapping_laws_do_not_trigger_identities():

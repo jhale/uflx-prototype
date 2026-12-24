@@ -115,9 +115,7 @@ def _piola_identity(
     match expression, field.law:
         case nodes.Divergence(), nodes.TransformationLaw(("contravariant",), 1):
             return field, nodes.TransformationLaw((), 1)
-        case nodes.Curl(), nodes.TransformationLaw(("covariant",), 0) if (
-            field.mesh.dimension == coordinate_dimension(field.mesh)
-        ):
+        case nodes.Curl(), nodes.TransformationLaw(("covariant",), 0):
             return field, nodes.TransformationLaw(
                 ("contravariant",) * len(expression.value_shape), 1
             )
