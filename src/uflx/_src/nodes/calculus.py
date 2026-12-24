@@ -13,7 +13,7 @@ from typing_extensions import override
 
 from . import scalar_types
 from .arguments import argument_leaves, argument_pairs, map_argument
-from .base import Base, binding, value
+from .base import Base, binding, template, value
 from .caching import cached
 from .domains import AbstractDomain, coordinate_dimension, replace_factor
 from .expressions import AbstractExpression, BindingExpression, Terminal
@@ -50,6 +50,11 @@ class DirectionalDerivative(BindingExpression["Function"]):
         from .. import types
 
         return types.OpenDerivative._make(self._scope_values())
+
+    @property
+    def canonical(self) -> types.OpenDerivative:
+        """Inspect the stored scope. Its slots are meaningful only within this binder."""
+        return template(self).opened
 
     def _at_point(self, metadata: _Metadata) -> _Metadata:
         """Expose the mesh and spaces at the evaluation point of a shape derivative."""

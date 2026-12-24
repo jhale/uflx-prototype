@@ -15,7 +15,7 @@ from typing_extensions import override
 from . import protocols, scalar_types
 from .arguments import argument_leaves, map_argument
 from .arithmetic import Conjugate
-from .base import binding, label, value
+from .base import binding, label, template, value
 from .caching import cached
 from .expressions import AbstractExpression, BindingExpression, Terminal
 from .scalar_types import numerical_type
@@ -116,6 +116,11 @@ class Form(BindingExpression[Function]):
         return types.OpenForm._make(self._scope_values())
 
     @property
+    def canonical(self) -> types.OpenForm:
+        """Inspect the stored scope. Its slots are meaningful only within this binder."""
+        return template(self).opened
+
+    @property
     @cached
     def free_functions(self) -> tuple[Function, ...]:
         """Free function operands in first-occurrence order, excluding labels and types."""
@@ -132,9 +137,7 @@ class Form(BindingExpression[Function]):
     @property
     def arity(self) -> int:
         """Number of explicit argument groups, excluding inherited slots."""
-        from .base import template
-
-        return len(template(self)._arguments)
+        return len(self.canonical.arguments)
 
     def bind_arguments(
         self, arguments: tuple[types.Argument[AbstractExpression], ...]

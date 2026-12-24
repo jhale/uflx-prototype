@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, final
 from typing_extensions import override
 
 from . import scalar_types
-from .base import binding, operand, value
+from .base import binding, operand, template, value
 from .caching import cached
 from .expressions import AbstractExpression, BindingExpression, Pointwise
 from .indices import Index
@@ -100,6 +100,11 @@ class ComponentTensor(BindingExpression[Index], Pointwise):
 
         return types.OpenComponentTensor._make(self._scope_values())
 
+    @property
+    def canonical(self) -> types.OpenComponentTensor:
+        """Inspect the stored scope. Its slots are meaningful only within this binder."""
+        return template(self).opened
+
     @override
     def binding_entries(self) -> tuple[Index, ...]:
         return self.opened.indices
@@ -149,6 +154,11 @@ class IndexSum(BindingExpression[Index], Pointwise):
         from .. import types
 
         return types.OpenIndexSum._make(self._scope_values())
+
+    @property
+    def canonical(self) -> types.OpenIndexSum:
+        """Inspect the stored scope. Its slots are meaningful only within this binder."""
+        return template(self).opened
 
     @property
     @override

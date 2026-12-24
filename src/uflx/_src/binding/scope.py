@@ -29,14 +29,14 @@ def binding_signature(node: nodes.Base) -> tuple[Construction, ...]:
     """Ordered function spaces or index extents, independent of binder labels."""
     if node.scope == ():
         return ()
-    node = template(node)
     if isinstance(node, nodes.ComponentTensor):
         # Explicit repetition extents also contribute construction dependencies.
         return node.value_shape
     if isinstance(node, nodes.IndexSum):
-        extents = dict(node.opened.body.free_indices)
-        return tuple(extents[i] for i in node.opened.indices)
-    return tuple(name.space for name in node.bound() if isinstance(name, nodes.Function))
+        body, indices = node.canonical
+        extents = dict(body.free_indices)
+        return tuple(extents[i] for i in indices)
+    return tuple(name.space for name in template(node).bound() if isinstance(name, nodes.Function))
 
 
 _Inputs: TypeAlias = tuple[types.Argument[nodes.AbstractExpression] | nodes.Index | int | None, ...]
@@ -107,7 +107,7 @@ def open_scope(binder: _Binder) -> _Opening:
     True
     """
     fields = open_fields(binder)
-    return type(template(binder).opened)._make(fields)
+    return type(binder.canonical)._make(fields)
 
 
 def open_fields(binder: nodes.Base) -> tuple[Construction, ...]:

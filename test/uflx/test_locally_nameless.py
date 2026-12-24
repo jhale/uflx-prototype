@@ -470,6 +470,40 @@ def test_openings_are_independent_and_reclosing_restores_identity(binder, record
     assert pickle.loads(pickle.dumps(binder)) is binder
 
 
+def test_canonical_inspection_reads_stored_slots_without_opening(monkeypatch):
+    from uflx._src.binding import scope
+    from uflx._src.nodes import base
+
+    matrix = component_tensor(index_sum(a[i] * b[j], (j,)), (i, 4))
+    f = form(x * y, ((x, y),))
+    d = directional_derivative(x * y, x, w, z)
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("canonical inspection opened a scope or constructed a node")
+
+    monkeypatch.setattr(scope, "open_fields", unexpected)
+    monkeypatch.setattr(base, "_digest_of", unexpected)
+    outer = matrix.canonical
+    assert outer is matrix.canonical
+    (row,) = outer.indices
+    assert outer.axes == (row, 4)
+    product, (column,) = outer.body.canonical
+    assert product.first.indices == (row,)
+    assert product.second.indices == (column,)
+    assert row is not column
+    body, ((u, v),) = f.canonical
+    assert body.first is u and body.second is v
+    assert d.canonical.body.first is d.canonical.variable
+    assert d.point is w and d.direction is z
+
+
+def test_canonical_slots_can_be_shared_but_opened_names_are_distinct():
+    left, right = form(x * w, (x,)), form(x * z, (x,))
+    assert left.canonical.arguments == right.canonical.arguments
+    assert left.opened.arguments != right.opened.arguments
+    assert left.canonical.arguments != left.opened.arguments
+
+
 def test_open_component_tensor_keeps_repetition_axes_in_place():
     repeated = component_tensor(a[i], (3, i, 4))
     view = open_scope(repeated)

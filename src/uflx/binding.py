@@ -8,6 +8,15 @@
 Use ``is`` to compare expressions up to renaming of bound variables.
 Free names, labels and the order of operations still matter.
 
+For read-only analysis, ``binder.canonical`` gives the stored body and
+declarations without constructing fresh names. Keep them together. Two
+unrelated binders can reuse the same slot. Never combine their bodies,
+return a slot as a free variable or pass it to a user callback. Include
+the enclosing scope in cache keys when a result depends on a slot.
+
+Use ``binder.opened`` for a cached view with ordinary names, or
+``open_scope(binder)`` for fresh names on each call.
+
 Use occurs and replace for construction dependencies. Use occurs_in_values
 and substitute_values to operate on mathematical operands while preserving
 labels and types.
