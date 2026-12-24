@@ -11,13 +11,15 @@ from uflx import types
 from uflx._src.meshes import cell_map
 from uflx._src.nodes import Curl, Divergence, Gradient, PushForward
 from uflx._src.passes.contracts import _allowed_in_core_normal_form
-from uflx._src.rules.coordinates import piola_law
+from uflx._src.rules.coordinates import dual_pairing, piola_law
 from uflx.algorithms import walk
-from uflx.calculus import curl, divergence
+from uflx.arithmetic import num
+from uflx.calculus import curl, divergence, gradient
 from uflx.forms import function
 from uflx.geometry import create_mesh, pull_back, transformation_law
 from uflx.nodes import EuclideanSpace
-from uflx.passes import apply_gradients, expand_pull_backs
+from uflx.passes import apply_gradients, expand_pull_backs, lower
+from uflx.tensors import index, index_sum
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
@@ -71,3 +73,76 @@ def test_wrong_mapping_laws_do_not_trigger_identities():
     assert piola_law(rot) is None
     read = pull_back(rot, D[0])
     assert expand_pull_backs(read) is read
+
+
+@pytest.mark.parametrize("k,n", [(2, 2), (3, 3), (2, 3)])
+def test_dual_pairing_preserves_density(k, n):
+    mesh, u = mapped(k, n, "contravariant", 1)
+    v = push_forward(u.expression, mesh, transformation_law(("covariant",), 0))
+    cell = mesh[0]
+
+    def read(f):
+        return expand_pull_backs(pull_back(f, cell))
+
+    reference = u.on_reference_cell(0)
+    expected = read(push_forward(reference @ reference, mesh, transformation_law((), 1)))
+    assert read(u @ v) == read(v @ u) == expected
+    assert read(u @ u) != expected
+    assert read(v @ v) != expected
+
+    # Sums with a common law can be paired. Mixed sums use ordinary gradients.
+    assert read((u + u) @ v) == read(
+        push_forward((reference + reference) @ reference, mesh, transformation_law((), 1))
+    )
+    mixed = pull_back(divergence(u + v, mesh), cell)
+    assert expand_pull_backs(mixed) is mixed
+    assert lower(mixed) == lower(pull_back(apply_gradients(mixed.expression), cell))
+
+
+def test_composite_without_cell_expands_normally():
+    mesh, u = mapped(2, 3, "contravariant", 1)
+    expr = divergence(num(2) * u, mesh)
+    assert lower(expr) == lower(apply_gradients(expr))
+
+
+def test_gradient_of_composite_divergence():
+    mesh, u = mapped(2, 3, "contravariant", 1)
+    cell = mesh[0]
+    div = divergence(num(2) * u, mesh)
+    result = lower(pull_back(gradient(div, mesh), cell))
+    reference = expand_pull_backs(pull_back(div, cell))
+    expected = push_forward(
+        gradient(reference, cell.source), mesh, transformation_law(("covariant",), 0)
+    )
+    assert result == lower(pull_back(expected, cell))
+
+
+def test_gradient_pairing_and_index_dependent_scale():
+    mesh, u = mapped(2, 3, "contravariant", 1)
+    p = function(space("scalar", mesh.topology, value_shape=()), "p")
+    h = push_forward(p, mesh, transformation_law((), 0))
+    cell = mesh[0]
+    dp = gradient(pull_back(p, mesh.topology[0]), cell.source)
+    expected = push_forward(dp @ u.on_reference_cell(0), mesh, transformation_law((), 1))
+    assert lower(pull_back(gradient(h, mesh) @ u, cell)) == lower(pull_back(expected, cell))
+
+    # A component-dependent scale prevents contraction of the two maps.
+    i = index("i")
+    v = push_forward(u.expression, mesh, transformation_law(("covariant",), 0))
+    weighted = index_sum((u[i] * u)[i] * v[i], (i,))
+    assert dual_pairing(weighted, cell) is None
+
+
+@pytest.mark.parametrize(
+    ("operator", "variance", "weight"),
+    [(divergence, "contravariant", 1), (curl, "covariant", 0)],
+)
+def test_composite_field_reaches_cell_before_differentiation(operator, variance, weight):
+    mesh, u = mapped(2, 3, variance, weight)
+    cell = mesh[0]
+    field = u + u * num(2)
+    ref = u.on_reference_cell(0)
+    expected = push_forward(
+        operator(ref + ref * num(2), cell.source), mesh, transformation_law((), 1)
+    )
+    assert lower(pull_back(operator(field, mesh), cell)) == lower(pull_back(expected, cell))

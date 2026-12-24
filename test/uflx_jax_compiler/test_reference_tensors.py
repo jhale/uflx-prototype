@@ -236,3 +236,31 @@ def test_surface_curl_orientation():
     expected = weights @ (dr[..., 1] - ds[..., 0])
     for coords in (vertices, vertices[::-1]):
         np.testing.assert_allclose(kernel(coords), expected, atol=1e-13)
+
+
+@pytest.mark.parametrize("family", [basix.ElementFamily.RT, basix.ElementFamily.N1E])
+def test_piola_product_rule_on_curved_surface(family):
+    cell = basix.CellType.triangle
+    geometry = basix.create_element(basix.ElementFamily.P, cell, 2)
+    ambient = euclidean_space((3,))
+    x = function(tensor_product(function_space(create_topology(cell), geometry), ambient), "x")
+    mesh = Mesh(x, ambient)
+    element = basix.create_element(family, cell, 2)
+    u = function(function_space(mesh, element), "u")
+    op = divergence if family == basix.ElementFamily.RT else curl
+    h = coordinate(mesh)[0]
+    field = h * u + u / num(2)
+    points, weights = basix.make_quadrature(cell, 5)
+    body = lower(integral(op(field, mesh), mesh))
+    sampled = apply_quadrature(body, points, weights)
+    kernel = trace(form(sampled, (u,)), x)
+
+    r, s = geometry.points.T
+    coords = np.column_stack((r + r * s, s, r * r - s * s))
+    H, Hr, Hs = geometry.tabulate(1, points)[..., 0] @ coords[:, 0]
+    B, Dr, Ds = element.tabulate(1, points)
+    # Differentiate both the varying scalar and the reference basis.
+    dr = Hr[:, None, None] * B + (H + 0.5)[:, None, None] * Dr
+    ds = Hs[:, None, None] * B + (H + 0.5)[:, None, None] * Ds
+    expected = dr[..., 0] + ds[..., 1] if op is divergence else dr[..., 1] - ds[..., 0]
+    np.testing.assert_allclose(kernel(coords), weights @ expected, atol=1e-12)

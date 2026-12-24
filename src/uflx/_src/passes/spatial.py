@@ -16,17 +16,19 @@ def lower_spatial(
     f: nodes.AbstractExpression,
     evaluate_derivatives: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
-    # apply_gradients and expand_pull_backs until neither rewrites, the stage of the core after
-    # expand_integrals. A graph that the passes leave unchanged is the same object. Gradients on
-    # the domains of the forms come first, so a gradient of the coordinates is the identity.
+    """Require convergence within eight rounds, including the final unchanged round."""
+    # Extension rules can keep producing distinct expressions without cycling.
+    max_rounds = 8
     seen = {f}
-    while True:
-        gradients = apply_gradients(f)
-        pulled_back = expand_pull_backs(gradients)
-        out = evaluate_derivatives(pulled_back)
-        if gradients == f and pulled_back == gradients and out == pulled_back:
+    for _ in range(max_rounds):
+        # Resolve cell identities before expanding the remaining differential operators.
+        pulled_back = expand_pull_backs(f)
+        gradients = apply_gradients(pulled_back)
+        out = evaluate_derivatives(gradients)
+        if pulled_back == f and gradients == pulled_back and out == gradients:
             return out
         if out in seen:
             raise ValueError("spatial lowering cycle", out)
         seen.add(out)
         f = out
+    raise ValueError(f"spatial lowering did not converge after {max_rounds} rounds", f)

@@ -101,48 +101,89 @@ def check_mapped_value(value: nodes.AbstractExpression, law: nodes.Transformatio
             )
 
 
-def _piola_identity(
-    expression: nodes.AbstractExpression,
-) -> tuple[nodes.PushForward, nodes.TransformationLaw] | None:
-    """Return the reference field and output law of a matching Piola identity."""
-    if not isinstance(expression, nodes.Divergence | nodes.Curl):
-        return None
+_Local = tuple[nodes.AbstractExpression, nodes.TransformationLaw]
 
-    field = mapped_field(expression.expression)
-    if field is None or field.mesh != expression.domain:
-        return None
 
-    match expression, field.law:
-        case nodes.Divergence(), nodes.TransformationLaw(("contravariant",), 1):
-            return field, nodes.TransformationLaw((), 1)
-        case nodes.Curl(), nodes.TransformationLaw(("covariant",), 0):
-            return field, nodes.TransformationLaw(
-                ("contravariant",) * len(expression.value_shape), 1
-            )
+def _local_field(
+    read: Callable[[nodes.AbstractExpression, nodes.CellMap], _Local | None],
+    value: nodes.AbstractExpression,
+    cell: nodes.CellMap,
+) -> _Local | None:
+    """Factor a common transformation out of a linear combination on this cell."""
+    if value.domain != cell.target:
+        return None
+    if (field := mapped_field(value)) is not None:
+        return field.on_reference_cell(cell.cell_slot), field.law
+    match value:
+        case nodes.Gradient() if len(value.value_shape) == 1:
+            local = value.expand_pullback(cell)
+            return local if isinstance(local, tuple) else None
+        case nodes.Sum(a, b):
+            left = read(a, cell)
+            if left is not None and (right := read(b, cell)) is not None and left[1] == right[1]:
+                return left[0] + right[0], left[1]
+        case nodes.Product(a, b) | nodes.Division(a, b):
+            vector, scalar = (a, b) if a.value_shape != () else (b, a)
+            if (local := read(vector, cell)) is not None:
+                ref, law = local
+                scale = scalar if scalar.domain is None else nodes.PullBack(scalar, cell)
+                return (ref / scale if isinstance(value, nodes.Division) else ref * scale), law
         case _:
             return None
+    return None
+
+
+def _operator_law(
+    operator: nodes.Divergence | nodes.Curl, law: nodes.TransformationLaw
+) -> nodes.TransformationLaw | None:
+    match operator, law:
+        case nodes.Divergence(), nodes.TransformationLaw(("contravariant",), 1):
+            return nodes.TransformationLaw((), 1)
+        case nodes.Curl(), nodes.TransformationLaw(("covariant",), 0):
+            return nodes.TransformationLaw(("contravariant",) * len(operator.value_shape), 1)
+    return None
 
 
 def piola_law(expression: nodes.AbstractExpression) -> nodes.TransformationLaw | None:
-    """Return the output transformation law, or None when no identity applies."""
-    identity = _piola_identity(expression)
-    return None if identity is None else identity[1]
+    """Recognise an operator that can be retained without selecting a cell."""
+    if isinstance(expression, nodes.Divergence | nodes.Curl):
+        field = mapped_field(expression.expression)
+        if field is not None and field.mesh == expression.domain:
+            return _operator_law(expression, field.law)
+    return None
 
 
 def piola_pullback(
     operator: nodes.Divergence | nodes.Curl,
     mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap,
-) -> nodes.AbstractExpression | tuple[nodes.AbstractExpression, nodes.TransformationLaw]:
-    if not is_mesh_cell(mapping) or mapping.target != operator.domain:
-        return nodes.PullBack(operator, mapping)
+) -> nodes.AbstractExpression | _Local:
+    if is_mesh_cell(mapping) and mapping.target == operator.domain:
+        local = resolve_requests(_local_field)(operator.expression, mapping)
+        if local is not None and (law := _operator_law(operator, local[1])) is not None:
+            reference = type(operator)(local[0], mapping.source)
+            return reference.expand_in_gradients(), law
+    return nodes.PullBack(operator, mapping)
 
-    identity = _piola_identity(operator)
-    if identity is None:
-        return nodes.PullBack(operator, mapping)
 
-    field, law = identity
-    reference = type(operator)(field.on_reference_cell(mapping.cell_slot), mapping.source)
-    return reference.expand_in_gradients(), law
+def dual_pairing(value: nodes.IndexSum, cell: nodes.CellMap) -> _Local | None:
+    """Use K J = I for a full vector contraction. Keep both density weights."""
+    match value.canonical:
+        case (nodes.Product(nodes.Indexed(a, (i,)), nodes.Indexed(b, (j,))), (k,)) if i == j == k:
+            # The summation must only select the two components.
+            if k in dict(a.free_indices) or k in dict(b.free_indices):
+                return None
+        case _:
+            return None
+
+    read = resolve_requests(_local_field)
+    left = read(a, cell)
+    if left is None or len(left[1].variances) != 1:
+        return None
+    right = read(b, cell)
+    if right is None or left[1].dual().variances != right[1].variances:
+        return None
+    weight = left[1].weight + right[1].weight
+    return left[0] @ right[0], nodes.TransformationLaw((), weight)
 
 
 def chained(f: nodes.AbstractExpression) -> bool:

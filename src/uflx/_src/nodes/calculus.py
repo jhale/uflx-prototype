@@ -182,9 +182,15 @@ class Gradient(_SpatialDerivative):
         self, mapping: DomainMap | CellMap | SideMap
     ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from ..meshes import is_mesh_cell
+        from ..rules.gradients import gradient_remains
         from .maps import PullBack
 
         if not is_mesh_cell(mapping):
+            return PullBack(self, mapping)
+        # Differentiate composite fields in physical coordinates before transport.
+        if self.expression.domain is not None and not gradient_remains(
+            self.expression, self.domain
+        ):
             return PullBack(self, mapping)
         reference = Gradient(PullBack(self.expression, mapping), mapping.source)
         return reference, TransformationLaw(("covariant",), 0)

@@ -8,9 +8,9 @@
 import pytest
 
 from uflx import types
-from uflx._src.geometry import _metric
 from uflx._src.nodes import Index
 from uflx._src.passes.lowering import lower_spatial
+from uflx._src.tensors import gram
 from uflx.arithmetic import add, multiply, num
 from uflx.binding import replace, substitute_values
 from uflx.calculus import directional_derivative, gradient
@@ -59,7 +59,7 @@ def test_derived_indices_allow_a_later_whole_expression_match():
     assert replace(values, {transpose(B): C}) is C
 
 
-@pytest.mark.parametrize("factory", [jacobian, _metric])
+@pytest.mark.parametrize("factory", [jacobian, lambda mapping: gram(jacobian(mapping))])
 def test_geometry_identity_follows_parameterisation(factory):
     original = factory(D)
     assert factory(D) is original
@@ -76,7 +76,7 @@ def test_geometry_identity_follows_parameterisation(factory):
         ),
         (lambda a: gradient(transpose(a), P), A, B),
         (lambda a: jacobian(domain_map(P, a, P)), x, y),
-        (lambda a: _metric(domain_map(P, a, P)), x, y),
+        (lambda a: gram(jacobian(domain_map(P, a, P))), x, y),
     ],
     ids=["scalar-gradient", "tensor-gradient", "jacobian", "metric"],
 )

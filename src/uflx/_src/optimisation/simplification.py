@@ -19,8 +19,14 @@ from ..binding.locally_nameless import SlotConflict, bind_indices
 from ..binding.scope import instantiate, open_scope
 from ..nodes.base import template
 from ..nodes.structure import value_operands
-from ..tensors import component, index_sum, indexed, inverse, transpose
-from .contractions import contract_constants, contract_identity, contract_symmetric, extract_scale
+from ..tensors import component, gram, index_sum, indexed, inverse, transpose
+from .contractions import (
+    contract_constants,
+    contract_identity,
+    contract_inverse,
+    contract_symmetric,
+    extract_scale,
+)
 
 
 def _canonical_operands(
@@ -147,7 +153,8 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             return zero_like(node, node.argument_spaces)
         case nodes.IndexSum(opened=(body, _)):
             assert isinstance(node, nodes.IndexSum)
-            return contract_identity(node, resolve_requests(_factors)(body))
+            result = contract_identity(node, resolve_requests(_factors)(body))
+            return node if result is None else result
         case _:
             return _reduce_tensors(node)
 
@@ -164,22 +171,26 @@ def _exact_float(value: Fraction, original: nodes.AbstractExpression) -> nodes.A
 def factor_measure(
     *factors: nodes.AbstractExpression,
 ) -> tuple[nodes.AbstractExpression, nodes.AbstractExpression | None]:
-    """Split a product containing ``|d|`` into a numerator and a common scale.
+    """Split a product containing a volume or surface measure into numerator and scale.
 
-    Collect divisions by the same real d through products, sums with equal
-    weights and nonempty contractions. With no cancellation
+    Collect divisions by the signed determinant or embedded density through products,
+    sums with equal weights and nonempty contractions. With no cancellation
     return the original product and None.
     """
     for k, measure in enumerate(factors):
-        if not isinstance(measure, nodes.Absolute) or measure.operand.scalar_type != "real":
+        if isinstance(measure, nodes.Absolute) and measure.operand.scalar_type == "real":
+            divisor = measure.operand
+        elif isinstance(measure, nodes.SquareRoot) and measure.scalar_type == "real":
+            divisor = measure
+        else:
             continue
         rest = factors[:k] + factors[k + 1 :]
         if len(rest) == 0:
             break
         value = reduce(mul, rest)
-        numerator, n = resolve_requests(_remove_divisor)(value, measure.operand)
+        numerator, n = resolve_requests(_remove_divisor)(value, divisor)
         if n > 0:
-            return numerator, _measure_scale(measure, n)
+            return numerator, _measure_scale(measure, divisor, n)
     return (reduce(mul, factors) if len(factors) > 0 else nodes.Float(1.0)), None
 
 
@@ -216,6 +227,8 @@ def _remove_divisor(
 
 def _power(x: nodes.AbstractExpression, n: int) -> nodes.AbstractExpression:
     """Rebuild repeated factors without expanding shared powers."""
+    if n == 0:
+        return nodes.Integer(1)
     result = None
     while n > 0:
         if n % 2 == 1:
@@ -227,13 +240,15 @@ def _power(x: nodes.AbstractExpression, n: int) -> nodes.AbstractExpression:
     return result
 
 
-def _measure_scale(measure: nodes.Absolute, n: int) -> nodes.AbstractExpression:
-    """|d| / d^n = sign(d)^n / |d|^(n-1)."""
-    sign = measure / measure.operand
-    if n == 1:
-        return sign
+def _measure_scale(
+    measure: nodes.AbstractExpression, divisor: nodes.AbstractExpression, n: int
+) -> nodes.AbstractExpression:
+    """Only odd powers of a signed determinant retain the orientation sign."""
     magnitude = _power(nodes.Integer(1) / measure, n - 1)
-    return sign * magnitude if n % 2 == 1 else magnitude
+    if measure == divisor or n % 2 == 0:
+        return magnitude
+    sign = measure / divisor
+    return sign if n == 1 else sign * magnitude
 
 
 def _product(factors: Counter[nodes.AbstractExpression]) -> nodes.AbstractExpression:
@@ -380,7 +395,9 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             return _exact_float(Fraction(p, q), node)
         case nodes.Product(nodes.Float(a), nodes.Float(b)) if a != 0 and b != 0:
             return _exact_float(Fraction(a) * Fraction(b), node)
-        case nodes.Product(x, nodes.Absolute() as m) | nodes.Product(nodes.Absolute() as m, x):
+        case nodes.Product(x, (nodes.Absolute() | nodes.SquareRoot()) as m) | nodes.Product(
+            (nodes.Absolute() | nodes.SquareRoot()) as m, x
+        ):
             numerator, scale = factor_measure(x, m)
             return numerator * scale if scale is not None else _simplify(node)
         case nodes.IndexSum() if not _zero(template(node).opened.body):
@@ -388,13 +405,17 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         case _:
             return _simplify(node)
 
-    result = contract_symmetric(node, factors)
-    if result is not node:
-        return result
-    result = contract_identity(node, factors)
-    if result is node:
-        result = contract_constants(node, factors)
-    return extract_scale(node) if result is node else result
+    for rule in (
+        contract_inverse,
+        contract_symmetric,
+        contract_identity,
+        contract_constants,
+        extract_scale,
+    ):
+        result = rule(node, factors)
+        if result is not None:
+            return result
+    return node
 
 
 def expand_pseudoinverses(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -407,8 +428,7 @@ def expand_pseudoinverses(expression: nodes.AbstractExpression) -> nodes.Abstrac
     def expand(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         match node:
             case nodes.Inverse(x) if x.value_shape[0] != x.value_shape[1]:
-                xt = transpose(x)
-                return inverse(xt @ x) @ xt
+                return inverse(gram(x)) @ transpose(x)
             case _:
                 return node
 
@@ -478,8 +498,9 @@ def optimise(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Simplify an expression and reduce repeated arithmetic.
 
     Factor common terms, exploit symmetry and evaluate small constant
-    tensor sums. Like ``simplify``, assume finite, defined operands and
-    nonzero divisors. Reordering operations can change rounding.
+    tensor sums. Cancel inverse products assuming full column rank.
+    Like ``simplify``, assume finite, defined operands and nonzero divisors.
+    Reordering operations can change rounding.
 
     **Simple** — Combine two copies of a scalar.
 

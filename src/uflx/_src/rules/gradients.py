@@ -14,7 +14,7 @@ from .. import nodes, types
 from ..indices import derived_index, derived_indices
 from ..nodes.domains import coordinate_dimension, dimension, factor_coordinate_range
 from ..nodes.static import field_terminal
-from .coordinates import chained, piola_law
+from .coordinates import chained
 
 
 def gradient_from_partials(
@@ -34,13 +34,11 @@ def gradient_from_partials(
 def gradient_remains(f: nodes.AbstractExpression, P: types.SpatialDomain) -> bool:
     """ST12. Retain whole gradients of fields and mapped values."""
     identity = isinstance(f, nodes.Coordinate) and dimension(P) == coordinate_dimension(P)
-    leaf = field_terminal(f) or isinstance(f, nodes.PullBack | nodes.Gradient | nodes.PushForward)
-    return (
-        f.domain is not None
-        and (leaf or piola_law(f) is not None)
-        and not identity
-        and not chained(f)
+    # Inner differential operators have either expanded already or await a cell pullback.
+    leaf = field_terminal(f) or isinstance(
+        f, nodes.PullBack | nodes.Gradient | nodes.PushForward | nodes.Divergence | nodes.Curl
     )
+    return f.domain is not None and leaf and not identity and not chained(f)
 
 
 def gradient_component(

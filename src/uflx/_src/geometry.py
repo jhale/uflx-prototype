@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from . import nodes, types
-from .tensors import determinant, matrix_product, transpose
+from .tensors import determinant, gram
 
 
 def euclidean_space(
@@ -29,14 +29,8 @@ def jacobian(map: nodes.DomainMap | nodes.CellMap) -> nodes.Gradient:
     return nodes.Gradient(map.parameterisation, source)
 
 
-def _metric(D: nodes.DomainMap | nodes.CellMap) -> nodes.AbstractExpression:
-    # JᵀJ, the metric that the parameterisation induces on its parameter domain.
-    J = jacobian(D)
-    return matrix_product(transpose(J), J)
-
-
 def density(map: nodes.DomainMap | nodes.CellMap) -> nodes.AbstractExpression:
     J = jacobian(map)
     if J.value_shape[0] == J.value_shape[1]:
         return abs(determinant(J))
-    return nodes.SquareRoot(determinant(_metric(map)))
+    return nodes.SquareRoot(determinant(gram(J)))

@@ -1,7 +1,7 @@
 """Algebraic simplification and preservation of index bindings."""
 
 from uflx._src.optimisation.simplification import factor_measure
-from uflx.arithmetic import num
+from uflx.arithmetic import num, square_root
 from uflx.forms import form, function, symmetric
 from uflx.geometry import euclidean_space
 from uflx.nodes import ComponentTensor, Zero
@@ -9,15 +9,48 @@ from uflx.optimisation import optimise, reduce_tensors, simplify
 from uflx.tensors import (
     broadcast_to,
     component_tensor,
+    determinant,
     identity,
     index,
     index_sum,
+    inverse,
     tensor,
     transpose,
 )
 
 from .library import RuntimeArray, RuntimeExtent
 from .spaces import space
+
+
+def test_inverse_products_preserve_tangent_projection():
+    J = function(euclidean_space((3, 2)), "J")
+    K = inverse(J)
+    assert optimise(K @ J) is identity(2)
+    assert optimise(J @ K) is J @ K
+    A = function(euclidean_space((2, 2)), "A")
+    assert optimise(A @ inverse(A)) is identity(2)
+    assert optimise(inverse(A) @ A) is identity(2)
+    i = index("i")
+    assert optimise(index_sum(J[i, 1] * K[0, i], (i,))) is num(0)
+    B = function(euclidean_space((3, 2)), "B")
+    assert optimise(K @ B) is K @ B
+
+
+def test_inverse_product_with_varying_matrix():
+    i = index("i")
+    J = function(euclidean_space((3, 3, 2)), "J")[i, ...]
+    varying = index_sum(inverse(J)[0, i] * J[i, 1], (i,))
+    assert optimise(varying) is simplify(varying)
+
+
+def test_embedded_measure_weights():
+    J = function(euclidean_space((3, 2)), "J")
+    density = optimise(square_root(determinant(transpose(J) @ J)))
+    a, b = (function(euclidean_space(), name) for name in "ab")
+    assert optimise((a / density) * density) is a
+    assert optimise(density * ((a / density) * (b / density))) is (a * b) * (num(1) / density)
+    mixed = (a / density + b) * density
+    assert optimise(mixed) is mixed
 
 
 def test_real_measure_weights():

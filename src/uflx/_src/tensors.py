@@ -153,6 +153,11 @@ def transpose(matrix: nodes.AbstractExpression) -> nodes.ComponentTensor:
     return nodes.ComponentTensor(nodes.Indexed(matrix, (k, l)), (l, k))
 
 
+def gram(matrix: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    """Return AᵀA for a real matrix A."""
+    return transpose(matrix) @ matrix
+
+
 def matrix_product(
     first: nodes.AbstractExpression, second: nodes.AbstractExpression
 ) -> nodes.AbstractExpression:
