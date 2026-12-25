@@ -9,7 +9,7 @@ import sys
 
 import numpy as np
 
-from uflx._src.nodes import CellMap, Conormal, Coordinate, Function, Gradient, PullBack
+from uflx._src.nodes import CellMap, Coordinate, Function, Gradient, PullBack
 from uflx._src.passes import integrals
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.lowering import lower_spatial
@@ -17,16 +17,15 @@ from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, multiply, num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function
-from uflx.geometry import pull_back
+from uflx.geometry import conormal, pull_back
 from uflx.passes import expand_arithmetic
 from uflx.tensors import index, indexed
 
 from ..testutil import assert_clean, check_types, contains, keeps_static_type
-from ..uflx.sides import outward_conormal
 from ..uflx.spaces import space
 from ..uflx_basix.cells import reference_simplex
 from ..uflx_basix.integrals import DIAGONAL, GEOMETRY, D
-from ..uflx_basix.meshes import side_domain, side_map
+from ..uflx_basix.meshes import restrictions
 from .quadrature import integrate_at
 from .test_integrals import BOUNDARY
 
@@ -34,11 +33,15 @@ I = reference_simplex(1)
 k, e = index("k"), index("e")
 
 
-# The diagonal and the boundary of the square, as meshes of their topologies.
-E_int = side_domain(D, DIAGONAL)
-sides_int = {s: side_map(D, E_int, s) for s in ("+", "-")}
-E_bnd = side_domain(D, BOUNDARY)
-sides_bnd = {"inside": side_map(D, E_bnd, "inside")}
+def edge_groups(mesh):
+    (plus,) = restrictions(mesh, DIAGONAL, "+")
+    (minus,) = restrictions(mesh, DIAGONAL, "-")
+    interior = ({"+": plus, "-": minus},)
+    boundary = tuple({"inside": f} for f in restrictions(mesh, BOUNDARY, "inside"))
+    return interior, boundary
+
+
+INTERIOR, BOUNDARY_EDGES = edge_groups(D)
 
 V = space("V", D)
 u, w = function(V, "u"), function(V, "w")
@@ -58,7 +61,7 @@ def restricted(rnd, sm):
     return pull_back(f, sm)
 
 
-def integrand(rnd, E, sides):
+def integrand(rnd, sides):
     terms = []
     for _ in range(rnd.randrange(1, 3)):
         sm = sides[rnd.choice(list(sides))]
@@ -69,7 +72,7 @@ def integrand(rnd, E, sides):
             terms.append(
                 multiply(
                     restricted(rnd, sm),
-                    indexed(outward_conormal(sm), rnd.randrange(2)),
+                    indexed(conormal(sm), rnd.randrange(2)),
                 )
             )
         elif pick == 2:
@@ -81,7 +84,7 @@ def integrand(rnd, E, sides):
     for t in terms[1:]:
         f = add(f, t)
     if rnd.random() < 0.2:
-        f = outward_conormal(sides[next(iter(sides))])
+        f = conormal(sides[next(iter(sides))])
     return f
 
 
@@ -95,8 +98,11 @@ def main(trials):
     lazy, rejected = 0, 0
     for seed in range(trials):
         rnd = random.Random(seed)
-        E, sides = rnd.choice([(E_int, sides_int), (E_bnd, sides_bnd)])
-        e_int = integral(integrand(rnd, E, sides), E)
+        group = rnd.choice((INTERIOR, BOUNDARY_EDGES))
+        e_int = sum(
+            integral(integrand(random.Random(seed), sides), next(iter(sides.values())))
+            for sides in group
+        )
         out3 = integrals.expand_integrals(e_int)
         out = lower_spatial(out3)
         out = expand_arithmetic(out)
@@ -105,9 +111,7 @@ def main(trials):
             lambda n: (
                 isinstance(n, PullBack)
                 and isinstance(n.map, CellMap)
-                and not isinstance(
-                    n.expression, (Function, Conormal, Coordinate, PullBack, Gradient)
-                )
+                and not isinstance(n.expression, (Function, Coordinate, PullBack, Gradient))
             ),
         ):
             lazy += 1

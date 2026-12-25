@@ -105,7 +105,7 @@ def subentity(
 
     Pass a reference cell or a single-cell mesh directly. For a multi-cell mesh,
     select the parent cell first. F.parameterisation gives physical coordinates
-    and pull_back(u, F) gives values on F.reference. Use F.entry in a side map.
+    and pull_back(u, F) gives values on F.reference.
     """
     if not isinstance(cell, nodes.CellMap):
         if len(cell.topology.cell_types) != 1:

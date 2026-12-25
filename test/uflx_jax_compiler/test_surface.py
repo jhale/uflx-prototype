@@ -9,7 +9,7 @@ import sys
 
 import numpy as np
 
-from uflx._src.nodes import CellMap, Conormal, Coordinate, Function, Gradient, PullBack
+from uflx._src.nodes import CellMap, Coordinate, Function, Gradient, PullBack
 from uflx._src.passes import integrals
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.lowering import lower_spatial
@@ -17,19 +17,16 @@ from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, multiply, num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function
-from uflx.geometry import create_mesh, pull_back
+from uflx.geometry import conormal, create_mesh, pull_back
 from uflx.passes import expand_arithmetic
 from uflx.tensors import component_tensor, index, index_sum, indexed, tensor
 
 from ..testutil import assert_clean, check_types, contains, keeps_static_type
-from ..uflx.sides import outward_conormal
 from ..uflx.spaces import space
 from ..uflx_basix.cells import reference_simplex
-from ..uflx_basix.integrals import DIAGONAL
-from ..uflx_basix.meshes import side_domain, side_map
 from ..uflx_basix.surface import FOLD, GEOMETRY, R3, M
 from .quadrature import integrate_at
-from .test_integrals import BOUNDARY
+from .test_facets import edge_groups
 
 I = reference_simplex(1)
 k, i = index("k"), index("i")
@@ -56,17 +53,7 @@ def deform(z):
 C = create_mesh(deform(FOLD), R3)
 
 
-def sides(D):
-    # The fold and the boundary of the surface D, from the topologies of the square.
-    E_int, E_bnd = (
-        side_domain(D, DIAGONAL),
-        side_domain(D, BOUNDARY),
-    )
-    interior = {s: side_map(D, E_int, s) for s in ("+", "-")}
-    return [(E_int, interior), (E_bnd, {"inside": side_map(D, E_bnd, "inside")})]
-
-
-EDGES = {M: sides(M), C: sides(C)}
+EDGES = {M: edge_groups(M), C: edge_groups(C)}
 
 u = function(space("V", M), "u")
 x = coordinate(M)
@@ -89,7 +76,7 @@ def field(rnd, dom):
     )
 
 
-def edge_integrand(rnd, D, E, sides):
+def edge_integrand(rnd, D, sides):
     sm = sides[rnd.choice(list(sides))]
     Z = coordinate(D)
     g = add(multiply(indexed(Z, 0), indexed(Z, 1)), indexed(Z, 2))
@@ -100,7 +87,7 @@ def edge_integrand(rnd, D, E, sides):
             indexed(gradient(g, D), rnd.randrange(3)),
         ]
     )
-    n = outward_conormal(sm)
+    n = conormal(sm)
     return rnd.choice(
         [
             pull_back(f, sm),
@@ -123,7 +110,7 @@ def check(name, e, env, bad, rows):
         lambda n: (
             isinstance(n, PullBack)
             and isinstance(n.map, CellMap)
-            and not isinstance(n.expression, (Function, Conormal, Coordinate, PullBack, Gradient))
+            and not isinstance(n.expression, (Function, Coordinate, PullBack, Gradient))
         ),
     ):
         bad["lazy"] += 1
@@ -150,8 +137,11 @@ def main(trials):
             e_int = integral(field(rnd, C), C)
         else:
             D = C if kind == "curved edges" else M
-            E, side_maps = rnd.choice(EDGES[D])
-            e_int = integral(edge_integrand(rnd, D, E, side_maps), E)
+            group = rnd.choice(EDGES[D])
+            e_int = sum(
+                integral(edge_integrand(random.Random(seed), D, sides), next(iter(sides.values())))
+                for sides in group
+            )
         check(f"{kind} {seed}", e_int, ENV, bad, None)
     print(
         f"{trials} integrals on a surface in R^3: {bad['value']} nonfinite values, "

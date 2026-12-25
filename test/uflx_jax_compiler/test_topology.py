@@ -11,7 +11,7 @@ from uflx_jax_compiler.interpreter import trace
 
 from ..uflx_basix.integrals import I as interval
 from ..uflx_basix.integrals import K
-from ..uflx_basix.meshes import grouped_topology, side_data, side_map
+from ..uflx_basix.meshes import grouped_topology, restrictions, side_data
 
 
 def test_the_side_data_of_the_diagonal_of_the_example():
@@ -21,7 +21,7 @@ def test_the_side_data_of_the_diagonal_of_the_example():
     expected = {"+": ((0,), lambda t: (1 - t, t)), "-": ((1,), lambda t: (0, t))}
     for side, (cells, inclusion) in expected.items():
         A, m = side_data(diagonal, 0, side)
-        assert side_map(square, diagonal, side).entries[0][0] is square[cells[0]]
+        assert restrictions(square, diagonal, side)[0].cell is square[cells[0]]
         assert A.source == interval
         for t in (0.0, 0.4, 1.0):
             point = trace(A.parameterisation, interval)(np.array([t]))

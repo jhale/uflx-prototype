@@ -20,13 +20,27 @@ class Subentity:
     reference_conormal: nodes.AbstractExpression | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.cell, nodes.CellMap) or not isinstance(
+            self.inclusion, nodes.DomainMap
+        ):
+            raise TypeError("expected a cell and its reference inclusion")
         if self.inclusion.target != self.cell.source:
             raise ValueError("inclusion must target the parent reference cell")
         codimension = self.cell.source.dimension - self.reference.dimension
         if codimension < 1:
             raise ValueError("expected a proper subentity")
-        if self.reference_conormal is not None and codimension != 1:
-            raise ValueError("only facets have a reference conormal")
+        m = self.reference_conormal
+        if m is not None:
+            if codimension != 1:
+                raise ValueError("only facets have a reference conormal")
+            if m.domain not in (None, self.reference):
+                raise ValueError("reference conormal has the wrong domain")
+            if m.value_shape != (self.cell.source.dimension,):
+                raise ValueError("reference conormal has the wrong shape")
+            if m.scalar_type != types.ScalarType.real or m.argument_spaces != ():
+                raise ValueError("reference conormal must be a real field without arguments")
+            if m.free_indices != ():
+                raise ValueError("reference conormal must have no free indices")
 
     @property
     def reference(self) -> nodes.AbstractReferenceCell:
@@ -47,11 +61,6 @@ class Subentity:
             raise TypeError("subentity geometry requires a physical parent")
         return nodes.DomainMap(self.reference, self.parameterisation, parent.ambient_domain)
 
-    @property
-    def entry(self) -> tuple[nodes.CellMap, nodes.DomainMap]:
-        """The cell and inclusion for one slot of a side map."""
-        return self.cell, self.inclusion
-
 
 def domain_map(
     source: nodes.CoordinateDomain | nodes.AbstractTopology | tuple[types.SpatialDomain, ...],
@@ -63,7 +72,7 @@ def domain_map(
 
 def pull_back(
     expression: nodes.AbstractExpression,
-    map: nodes.DomainMap | nodes.CellMap | nodes.SideMap | Subentity,
+    map: nodes.DomainMap | nodes.CellMap | Subentity,
 ) -> nodes.PullBack:
     """Read a field on the source of a map or on a reference subentity."""
     if isinstance(map, Subentity):

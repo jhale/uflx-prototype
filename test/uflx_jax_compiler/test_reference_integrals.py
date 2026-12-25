@@ -12,17 +12,21 @@ from uflx._src.nodes import IndexSum, Integral
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral, reference_integral
+from uflx.geometry import conormal, create_mesh
 from uflx.passes import expand_integrals, lower
 from uflx.tensors import index, indexed, tensor
 
-from ..uflx.sides import outward_conormal
 from ..uflx_basix.integrals import GEOMETRY, D, K
 from ..uflx_basix.meshes import grouped_topology, vertex_mesh
 from .quadrature import integrate_at
-from .test_facets import E_bnd, E_int, sides_int
+from .test_facets import BOUNDARY_EDGES, INTERIOR
+
+(sides_int,) = INTERIOR
+E_int = create_mesh(sides_int["+"].parameterisation)
+E_bnd = tuple(create_mesh(pair["inside"].parameterisation) for pair in BOUNDARY_EDGES)
 
 
-@pytest.mark.parametrize("domain", [D, E_bnd, E_int])
+@pytest.mark.parametrize("domain", [D, *E_bnd, E_int])
 @pytest.mark.parametrize("support", ["constant", "mesh", "ambient"])
 def test_selected_entities_sum_to_the_mesh_integral(domain, support):
     f = (
@@ -63,8 +67,8 @@ def test_expansion_preserves_array_indices_without_a_cell_binder():
 
 
 def test_interior_facet_keeps_both_cell_traces():
-    jump = outward_conormal(sides_int["+"])[0] - outward_conormal(sides_int["-"])[0]
-    piece = reference_integral(jump * jump, E_int[0])
+    jump = conormal(sides_int["+"])[0] - conormal(sides_int["-"])[0]
+    piece = integral(jump * jump, sides_int["+"])
     assert np.allclose(integrate_at(lower(piece), GEOMETRY, degree=12), 2 * np.sqrt(2))
 
 

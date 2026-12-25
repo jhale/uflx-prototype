@@ -46,12 +46,13 @@ def density(map: nodes.DomainMap | nodes.CellMap | Subentity) -> nodes.AbstractE
     return nodes.SquareRoot(determinant(gram(matrix)))
 
 
-def physical_conormal(
-    cell: nodes.CellMap, inclusion: nodes.DomainMap, reference: nodes.AbstractExpression
-) -> nodes.AbstractExpression:
+def conormal(facet: Subentity) -> nodes.AbstractExpression:
+    """Transport a facet's reference conormal and normalise it in physical space."""
     from .arithmetic import square_root
     from .tensors import inverse, transpose
 
-    inverse_jacobian = nodes.PullBack(inverse(jacobian(cell)), inclusion)
-    normal = transpose(inverse_jacobian) @ reference
+    if facet.reference_conormal is None or not isinstance(facet.cell.target, nodes.Mesh):
+        raise ValueError("conormal requires a physical facet")
+    inverse_jacobian = nodes.PullBack(inverse(jacobian(facet.cell)), facet.inclusion)
+    normal = transpose(inverse_jacobian) @ facet.reference_conormal
     return normal / square_root(normal @ normal)

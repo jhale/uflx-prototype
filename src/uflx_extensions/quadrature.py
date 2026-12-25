@@ -218,7 +218,7 @@ def keeps_quadrature_point(node: nodes.AbstractExpression) -> bool:
 
 
 def sampled_points(
-    mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap,
+    mapping: nodes.DomainMap | nodes.CellMap,
 ) -> tuple[nodes.AbstractExpression, nodes.Index, nodes.AbstractReferenceCell] | None:
     """Identify the reference cell and row selected by evaluate_at_points."""
     if not (

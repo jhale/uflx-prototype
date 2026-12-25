@@ -67,7 +67,7 @@ class Interpolate(nodes.AbstractExpression):
             raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
     def expand_pullback(
-        self, mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap
+        self, mapping: nodes.DomainMap | nodes.CellMap
     ) -> nodes.AbstractExpression | None:
         if not isinstance(mapping, nodes.CellMap):
             return None

@@ -8,7 +8,7 @@
 import numpy as np
 
 from uflx.forms import function
-from uflx.geometry import pull_back, side_map
+from uflx.geometry import Subentity, pull_back
 from uflx.passes import expand_pull_backs
 from uflx_jax_compiler.interpreter import trace
 
@@ -17,18 +17,35 @@ from ..uflx_basix.meshes import side_data
 from ..uflx_basix.test_map_slots import configuration
 
 
-def test_side_map_resolves_both_parent_slots_without_indices():
+def test_restriction_resolves_both_parent_slots_without_indices():
     K, F, T, S = configuration()
     f = function(space("field", T), "f")
     for side, slot, expected in (("+", 0, (0.6, 0.4)), ("-", 1, (0.0, 0.4))):
         A, _ = side_data(S, 0, side)
-        sm = side_map(S, (T[slot], A))
-        assert sm.construction_arguments == (S, ((T[slot], A),))
-        assert sm.free_indices == ()
+        sm = Subentity(T[slot], A)
         assert A.source is F and A.target is K and A.free_indices == ()
         mapped = pull_back(f, sm)
-        assert mapped.domain is S
-        out = expand_pull_backs(pull_back(mapped, S[0]))
+        assert mapped.domain is F
+        out = expand_pull_backs(mapped)
         assert out is pull_back(pull_back(f, T[slot]), A)
         value = trace(A.parameterisation, F)(np.array([0.4]))
+        np.testing.assert_allclose(value, expected)
+
+
+def test_reversing_an_edge_exchanges_its_physical_endpoints():
+    import basix
+
+    from uflx.calculus import coordinate
+    from uflx.geometry import create_mesh
+    from uflx.passes import lower
+    from uflx_basix.cells import cell
+    from uflx_basix.facets import subentity
+
+    K = cell(basix.CellType.triangle)
+    D = create_mesh(coordinate(K))
+    for permutation, expected in enumerate(((1.0, 0.0), (0.0, 1.0))):
+        edge = subentity(D, dimension=1, local_entity=0, permutation=permutation)
+        E = create_mesh(edge.parameterisation)
+        point = subentity(E, dimension=0, local_entity=0)
+        value = trace(lower(point.parameterisation), point.reference)(np.empty(0))
         np.testing.assert_allclose(value, expected)

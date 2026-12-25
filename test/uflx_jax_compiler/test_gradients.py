@@ -9,7 +9,7 @@ import sys
 
 import numpy as np
 
-from uflx._src.nodes import Conormal, Function, Gradient, PullBack
+from uflx._src.nodes import Function, Gradient, PullBack
 from uflx._src.passes import gradients
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx.arithmetic import (
@@ -90,9 +90,7 @@ def target(rnd):
 
 
 def needs_pass(n):
-    return isinstance(n, Gradient) and not isinstance(
-        n.expression, (Function, Conormal, PullBack, Gradient)
-    )
+    return isinstance(n, Gradient) and not isinstance(n.expression, (Function, PullBack, Gradient))
 
 
 def main(trials):

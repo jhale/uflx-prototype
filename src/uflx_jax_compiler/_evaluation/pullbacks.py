@@ -16,21 +16,6 @@ from .tensors import size
 
 
 def pullback_site(mapping, bindings, site, value):
-    if isinstance(mapping, nodes.SideMap):
-        source = mapping.source
-        if isinstance(source, nodes.Mesh):
-            raise ValueError("Physical side-map inversion requires lowering before tracing")
-
-        cell, inclusion = mapping.entries[site.slot(source)]
-        at = site.at({inclusion.source: site.points[source]})
-        point = jnp.real(value(inclusion.parameterisation, at=at))
-
-        parent = cell.target
-        if isinstance(parent, nodes.Mesh):
-            at = site.at({cell.source: point})
-            point = jnp.real(value(cell.parameterisation, at=at))
-        return site.at({parent: point}, cells={parent: cell.cell_slot})
-
     if isinstance(mapping, nodes.CellMap):
         parent = mapping.target
         if isinstance(parent, nodes.AbstractTopology):

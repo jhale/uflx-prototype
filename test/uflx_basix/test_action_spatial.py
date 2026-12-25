@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from uflx import types
-from uflx._src.nodes import Partial, SideMap
+from uflx._src.nodes import Partial
 from uflx._src.passes.contracts import core_normal_form
 from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import num
@@ -37,11 +37,10 @@ def test_side_pullback_transforms_output_before_deferral_and_keeps_tuple_family(
 
     from uflx_basix.cells import cell
 
-    from .meshes import side_map, square
+    from .meshes import restrictions, square
 
     D, E, _, _ = square(cell(basix.CellType.triangle))
-    sm = side_map(D, E)
-    assert isinstance(sm, SideMap)
+    (sm,) = restrictions(D, E, "+")
     V = space("tuple-input", D, scalar_type=types.ScalarType.real)
     A = function(OperatorSpace(D, ((V, V),)), "tuple-operator")
     u, v = function(V, "u"), function(V, "v")

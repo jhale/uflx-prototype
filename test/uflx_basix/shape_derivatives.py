@@ -14,7 +14,7 @@ from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 
-from .meshes import grouped_topology, push_forward, side_domain
+from .meshes import grouped_topology, push_forward, restrictions
 
 P, RT = basix.ElementFamily.P, basix.ElementFamily.RT
 K, I = cell(basix.CellType.triangle), cell(basix.CellType.interval)
@@ -37,6 +37,6 @@ def functionals():
         "area": integral(num(1), D),
         "energy": integral(g[0] * g[0] + g[1] * g[1], D),
         "field in the coordinates": integral(y[0] * y[0] * y[1], D),
-        "perimeter": integral(num(1), side_domain(D, BOUNDARY)),
+        "perimeter": sum(integral(num(1), f) for f in restrictions(D, BOUNDARY)),
         "mass of a Raviart-Thomas function": integral(w[0] * w[0] + w[1] * w[1], D),
     }

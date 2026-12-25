@@ -10,14 +10,11 @@ dimension(mesh) counts intrinsic directions and coordinate_shape(mesh)
 describes one point in mesh.ambient_domain.
 """
 
-from ._src.geometry import density, jacobian
+from ._src.geometry import conormal, density, jacobian
 from ._src.maps import Subentity, domain_map, pull_back
 from ._src.meshes import (
-    conormal,
     create_mesh,
-    induced_side,
     push_forward,
-    side_map,
     transformation_law,
 )
 from ._src.nodes.domains import (
@@ -35,10 +32,8 @@ __all__ = [
     "density",
     "dimension",
     "domain_map",
-    "induced_side",
     "jacobian",
     "pull_back",
     "push_forward",
-    "side_map",
     "transformation_law",
 ]

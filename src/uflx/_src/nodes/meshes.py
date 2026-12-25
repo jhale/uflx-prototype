@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import TYPE_CHECKING, ClassVar, Literal, cast, final
+from typing import TYPE_CHECKING, ClassVar, Literal, final
 
 from typing_extensions import override
 
@@ -23,8 +23,8 @@ from .domains import (
     is_coordinate_domain,
     is_coordinate_expression,
 )
-from .expressions import AbstractExpression, Terminal
-from .scalar_types import ScalarType, numerical_type
+from .expressions import AbstractExpression
+from .scalar_types import numerical_type
 from .spaces import AbstractSpace, unconjugated_space
 
 if TYPE_CHECKING:
@@ -105,49 +105,6 @@ class CellMap(Base):
             raise ValueError("invalid cell slot")
         if not isinstance(cells[self.cell_slot], AbstractReferenceCell):
             raise ValueError("cell must be a reference cell")
-
-
-@final
-class SideMap(Base):
-    identifier = "uflx.SideMap"
-    source: Mesh | AbstractTopology
-    entries: tuple[tuple[CellMap, DomainMap], ...]
-
-    @property
-    def target(self) -> Mesh | AbstractTopology:
-        return self.entries[0][0].target
-
-    free_indices: ClassVar[tuple[()]] = ()
-
-    @override
-    def _validate(self) -> None:
-        from .maps import DomainMap
-
-        if self.entries == ():
-            raise ValueError("at least one cell-map entry is required")
-        if not isinstance(cast("object", self.source), (Mesh, AbstractTopology)):
-            raise ValueError("invalid side source")
-        S = self.source.topology
-        if len(self.entries) != len(S.cell_types):
-            raise ValueError("one side entry is required per source slot")
-        for F, entry in zip(S.cell_types, self.entries, strict=True):
-            if len(entry) != 2:
-                raise ValueError("a side entry is a cell handle and an inclusion")
-            cell, A = entry
-            if not isinstance(cast("object", cell), CellMap):
-                raise TypeError("side-map entries require CellMap handles")
-            if cell.target != self.target:
-                raise ValueError("side-map entries must have a common parent")
-            if not isinstance(F, AbstractReferenceCell):
-                raise ValueError("source cell must be a reference cell")
-            if not isinstance(cast("object", A), DomainMap):
-                raise ValueError("side inclusion must be a DomainMap")
-            if A.source != F:
-                raise ValueError("side inclusion source differs from source reference cell")
-            if A.target != cell.source:
-                raise ValueError("side inclusion target differs from parent reference cell")
-            if A.free_indices != ():
-                raise ValueError("side inclusions must have no free indices")
 
 
 @final
@@ -240,7 +197,7 @@ class ReferenceValue(AbstractExpression):
     space: protocols.MappedFunctionSpace
     linear_in = ((expression,),)
 
-    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression:
+    def expand_pullback(self, mapping: DomainMap | CellMap) -> AbstractExpression:
         from ..rules.coordinates import transformed
         from .forms import Function
         from .maps import PullBack
@@ -302,7 +259,7 @@ class PushForward(AbstractExpression):
         return PullBack(self.expression, cell)
 
     def expand_pullback(
-        self, mapping: DomainMap | CellMap | SideMap
+        self, mapping: DomainMap | CellMap
     ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from .maps import PullBack
 
@@ -335,55 +292,3 @@ class PushForward(AbstractExpression):
             for slot in range(len(topology.cell_types)):
                 _ = self.on_reference_cell(slot)
         _ = self.value_shape
-
-
-@final
-class Conormal(Terminal):
-    identifier = "uflx.Conormal"
-    scalar_type = ScalarType.real
-    side_map: SideMap
-    reference_conormals: tuple[AbstractExpression, ...]
-
-    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
-        from ..geometry import physical_conormal
-
-        if not isinstance(mapping, CellMap) or mapping.target != self.domain:
-            return None
-
-        slot = mapping.cell_slot
-        cell, inclusion = self.side_map.entries[slot]
-        return physical_conormal(cell, inclusion, self.reference_conormals[slot])
-
-    @property
-    @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-
-        domain = self.side_map.target
-        if not isinstance(domain, Mesh):
-            raise TypeError("conormal requires a mesh side")
-        return (coordinate_dimension(domain),)
-
-    @property
-    @cached
-    def domain(self) -> types.FieldDomain | None:
-        return self.side_map.source
-
-    @override
-    def _validate(self) -> None:
-        if (
-            not isinstance(self.side_map.target, Mesh)
-            or self.side_map.source.dimension != self.side_map.target.dimension - 1
-        ):
-            raise ValueError("conormal requires a codimension-one mesh side")
-
-        if len(self.reference_conormals) != len(self.side_map.entries):
-            raise ValueError("one reference conormal is required per source slot")
-        for (_, A), m in zip(self.side_map.entries, self.reference_conormals, strict=True):
-            if m.domain not in (None, A.source):
-                raise ValueError("reference conormal has the wrong domain")
-            if m.value_shape != (coordinate_dimension(A.target),):
-                raise ValueError("reference conormal has the wrong shape")
-            if m.scalar_type != ScalarType.real or m.argument_spaces != ():
-                raise ValueError("reference conormal must be a real field without arguments")
-            if m.free_indices != ():
-                raise ValueError("reference conormals must have no free indices")

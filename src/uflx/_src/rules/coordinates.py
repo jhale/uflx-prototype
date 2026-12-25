@@ -161,7 +161,7 @@ def piola_law(expression: nodes.AbstractExpression) -> nodes.TransformationLaw |
 
 def piola_pullback(
     operator: nodes.Divergence | nodes.Curl,
-    mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap,
+    mapping: nodes.DomainMap | nodes.CellMap,
 ) -> nodes.AbstractExpression | _Local:
     if is_mesh_cell(mapping) and mapping.target == operator.domain:
         local = resolve_requests(_local_field)(operator.expression, mapping)

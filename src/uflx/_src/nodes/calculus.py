@@ -23,7 +23,7 @@ from .domains import (
     replace_factor,
 )
 from .expressions import AbstractExpression, BindingExpression, Terminal
-from .meshes import Mesh, SideMap, TransformationLaw
+from .meshes import Mesh, TransformationLaw
 from .scalar_types import ScalarType, numerical_type
 from .structure import ArgumentBlock
 
@@ -133,14 +133,12 @@ class Coordinate(Terminal):
 
     _domain: types.SpatialDomain
 
-    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
+    def expand_pullback(self, mapping: DomainMap | CellMap) -> AbstractExpression | None:
         from ..rules.coordinates import mapped_coordinates
         from .maps import DomainMap
 
         if isinstance(mapping, DomainMap):
             return mapped_coordinates(self.domain, mapping)
-        if isinstance(mapping, SideMap):
-            return None
         return mapping.parameterisation
 
     @property
@@ -185,7 +183,7 @@ class Gradient(_SpatialDerivative):
     identifier = "uflx.Gradient"
 
     def expand_pullback(
-        self, mapping: DomainMap | CellMap | SideMap
+        self, mapping: DomainMap | CellMap
     ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from ..meshes import is_mesh_cell
         from ..rules.gradients import gradient_remains
@@ -218,7 +216,7 @@ class Divergence(_SpatialDerivative):
         return expand_divergence(self.expression, self.domain)
 
     def expand_pullback(
-        self, mapping: DomainMap | CellMap | SideMap
+        self, mapping: DomainMap | CellMap
     ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 
@@ -241,7 +239,7 @@ class Curl(_SpatialDerivative):
         return expand_curl(self.expression, self.domain)
 
     def expand_pullback(
-        self, mapping: DomainMap | CellMap | SideMap
+        self, mapping: DomainMap | CellMap
     ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 

@@ -7,7 +7,7 @@ import numpy as np
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh, induced_side, pull_back
+from uflx.geometry import create_mesh, pull_back
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import cell, create_topology
@@ -29,11 +29,9 @@ def test_reference_cell_topology_and_restriction():
     D = create_mesh(x)
     assert D.topology is K and D[0].parameterisation is x
     # The whole interval, viewed as a topology, can induce both endpoint slots.
-    points = create_topology(basix.CellType.point, basix.CellType.point)
-    ends = induced_side(points, *(subentity(D, dimension=0, local_entity=i) for i in range(2)))
-    for i in range(2):
-        val = lower(ends.source[i].parameterisation)
-        assert val is lower(pull_back(x, ends.entries[i][1]))
+    ends = tuple(subentity(D, dimension=0, local_entity=i) for i in range(2))
+    for end in ends:
+        assert lower(end.parameterisation) is lower(pull_back(x, end.inclusion))
 
 
 def test_embedded_stiffness_and_shape_derivative():

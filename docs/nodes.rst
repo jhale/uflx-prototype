@@ -155,7 +155,7 @@ specifies where to evaluate it.
 .. code-block:: python
 
    expression: AbstractExpression = value()
-   map: DomainMap | SideMap | CellMap = operand()
+   map: DomainMap | CellMap = operand()
 
 Ordinary value rewrites visit only the expression. Substitution can change
 the map, and movement of the evaluation point contributes to the derivative.

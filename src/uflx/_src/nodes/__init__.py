@@ -32,12 +32,10 @@ from .logic import Conditional, LessThan
 from .maps import DomainMap, PullBack
 from .meshes import (
     CellMap,
-    Conormal,
     MappedSpace,
     Mesh,
     PushForward,
     ReferenceValue,
-    SideMap,
     TransformationLaw,
 )
 from .spaces import (
@@ -64,7 +62,6 @@ __all__ = [
     "Conditional",
     "Conjugate",
     "ConjugateSpace",
-    "Conormal",
     "Coordinate",
     "CoordinateDomain",
     "Curl",
@@ -96,7 +93,6 @@ __all__ = [
     "PushForward",
     "RealPart",
     "ReferenceValue",
-    "SideMap",
     "SquareRoot",
     "Sum",
     "Tensor",

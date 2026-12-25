@@ -34,7 +34,7 @@ from .spaces import space
 EXPRESSIONS = (
     "Integer Float Complex Zero Sum Product Division Power Absolute Conjugate RealPart "
     "ImaginaryPart SquareRoot Logarithm Tensor Indexed ComponentTensor IndexSum Inverse "
-    "Coordinate Gradient DirectionalDerivative Integral PullBack Conormal Function Form Partial "
+    "Coordinate Gradient DirectionalDerivative Integral PullBack Function Form Partial "
 ).split()
 OTHERS = [
     "Index",
@@ -43,7 +43,6 @@ OTHERS = [
     "ValueSpace",
     "Mesh",
     "DomainMap",
-    "SideMap",
 ]
 
 

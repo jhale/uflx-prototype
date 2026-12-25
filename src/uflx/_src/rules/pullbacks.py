@@ -14,7 +14,7 @@ from .coordinates import piola_law
 
 
 def pointwise(
-    f: nodes.AbstractExpression, m: nodes.DomainMap | nodes.CellMap | nodes.SideMap
+    f: nodes.AbstractExpression, m: nodes.DomainMap | nodes.CellMap
 ) -> nodes.AbstractExpression:
     return map_values(
         f,
@@ -28,9 +28,6 @@ def pullback_remains(node: nodes.PullBack) -> bool:
     f, m = node.expression, node.map
     if isinstance(f, nodes.Partial | nodes.Form) or f.domain is None:
         return False
-    if isinstance(m, nodes.SideMap):
-        return True
-
     match f:
         case nodes.PullBack(domain=tuple()):
             return True
@@ -38,9 +35,6 @@ def pullback_remains(node: nodes.PullBack) -> bool:
             return True
         case nodes.Coordinate():
             return False
-        case nodes.Conormal() | nodes.PullBack(_, nodes.SideMap()):
-            # A cell selecting this side resolves the normal or the restriction.
-            return not isinstance(m, nodes.CellMap)
         case nodes.PullBack(_, nodes.CellMap()):
             return True
         case nodes.ReferenceValue(nodes.Function() as u, space) if u.mapped_space == space:

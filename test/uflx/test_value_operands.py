@@ -24,7 +24,6 @@ TERMINALS = {
     nodes.Zero,
     nodes.Function,
     nodes.Coordinate,
-    nodes.Conormal,
 }
 
 # SB02-SB04 give the declarations and the fields where each declaration is in scope.
@@ -143,15 +142,11 @@ def core_examples():
         def num_vertices(self):
             return self.dimension + 1
 
-    triangle, edge = Cell(2), Cell(1)
+    triangle = Cell(2)
     topology = static_topology((triangle,), ((0, 1, 2),))
-    side = static_topology((edge,), ((0, 1),))
     coords = nodes.Function(space("coords", topology, (2,), "real"), "coords")
     mesh = nodes.Mesh(coords, plane)
     law = nodes.TransformationLaw((), 0)
-    normal = nodes.Tensor((one, two))
-    inclusion = nodes.DomainMap(edge, normal, triangle)
-    yield nodes.Conormal(nodes.SideMap(side, ((mesh[0], inclusion),)), (normal,))
     yield nodes.PushForward(one, mesh, law)
     yield nodes.ReferenceValue(one, nodes.MappedSpace(space("ref", topology), mesh, law))
 

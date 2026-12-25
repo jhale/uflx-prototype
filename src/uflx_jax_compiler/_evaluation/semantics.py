@@ -408,7 +408,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             else:
                 at = mapped(site)
             return (yield read(x, arguments, at=at))
-        case nodes.PushForward() | nodes.Conormal():
+        case nodes.PushForward():
             raise ValueError(f"{type(node).__name__} requires lowering before tracing")
 
         case _ if is_basix_basis(node):
