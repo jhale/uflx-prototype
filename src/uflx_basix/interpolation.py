@@ -10,7 +10,6 @@ from typing import final
 import numpy as np
 
 from uflx import nodes, protocols
-from uflx.forms import coefficient_shape, independent_components
 from uflx.geometry import domain_map, pull_back, push_forward
 from uflx.nodes import value
 from uflx.tensors import component_tensor, index, index_sum, tensor
@@ -91,19 +90,19 @@ def interpolate(
 ) -> nodes.AbstractExpression:
     """Interpolate a mesh, ambient, or domain-independent expression into a mapped Basix space.
 
-    A symmetric blocked target takes the lower triangle of the physical input.
+    A shared DOF takes its last value entry in row-major order.
     """
     return push_forward(Interpolate(f, V), V.domain, V.law)
 
 
 def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap):
-    block = V.block_space
-    if coefficient_shape(block) == block.value_shape:
+    if not V.components:
         return _interpolate_components(f, V, cell)
 
-    values = tensor(tuple(f[entry] for entry in independent_components(block)))
-    interpolated = _interpolate_components(values, V, cell)
-    return take_entries(interpolated, V.block_components)
+    # Last occurrence selects the lower triangle for native symmetric elements.
+    entries = {k: entry for entry, k in np.ndenumerate(V.block_components)}
+    packed = tensor(tuple(f[entries[k]] for k in range(V.block_size)))
+    return take_entries(_interpolate_components(packed, V, cell), V.block_components)
 
 
 def _interpolate_components(f, V: BasixSpace, cell: nodes.CellMap):
@@ -114,7 +113,7 @@ def _interpolate_components(f, V: BasixSpace, cell: nodes.CellMap):
     def axes(role, shape):
         return tuple(index(("interpolate", f, basis, role, k)) for k in range(len(shape)))
 
-    blocks = axes("block", coefficient_shape(V.block_space))
+    blocks = axes("block", V.coefficient_shape)
     physical = axes("physical", E.value_shape)
     reference = axes("reference", E.value_shape)
 

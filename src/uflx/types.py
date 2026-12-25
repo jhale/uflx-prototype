@@ -8,7 +8,6 @@
 from ._src.types import (
     Argument,
     ArgumentBlock,
-    CoefficientSpace,
     Construction,
     CoordinateDomain,
     ExpressionScalarType,
@@ -27,7 +26,6 @@ from ._src.types import (
 __all__ = [
     "Argument",
     "ArgumentBlock",
-    "CoefficientSpace",
     "Construction",
     "CoordinateDomain",
     "ExpressionScalarType",

@@ -116,35 +116,6 @@ class ValueSpace(AbstractSpace):
 
 
 @final
-class SymmetricSpace(AbstractSpace):
-    """The symmetric subspace of a square matrix space."""
-
-    identifier = "uflx.SymmetricSpace"
-    space: ValueSpace
-
-    domain, argument_spaces = None, ()
-
-    @property
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return self.space.value_shape
-
-    @property
-    def scalar_type(self) -> scalar_types.NumericalScalarType:
-        return self.space.scalar_type
-
-    def with_scalar_type(self, scalar_type: scalar_types.NumericalScalarType) -> SymmetricSpace:
-        return SymmetricSpace(self.space.with_scalar_type(scalar_type))
-
-    @override
-    def _validate(self) -> None:
-        if not isinstance(self.space, ValueSpace):
-            raise TypeError("expected a value space")
-        shape = self.space.value_shape
-        if len(shape) != 2 or shape[0] != shape[1]:
-            raise ValueError("symmetric requires a square rank-two shape")
-
-
-@final
 class ConjugateSpace(AbstractSpace):
     identifier = "uflx.ConjugateSpace"
     space: AbstractSpace

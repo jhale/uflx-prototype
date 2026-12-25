@@ -65,9 +65,11 @@ def array(values: ArrayLike) -> ArrayLiteral:
 
 
 def table(values: ArrayLike) -> nodes.AbstractExpression:
-    """Convert a real numerical array into a UFLx literal."""
+    """Build a tensor of literals, preserving integers for exact contractions."""
     array = asarray(values)
     if array.ndim == 0:
+        if array.dtype.kind in "iu":
+            return nodes.Integer(int(array))
         return nodes.Float(float(array))
     if 0 in array.shape:
         return nodes.Zero(array.shape, (), (), types.ScalarType.real)

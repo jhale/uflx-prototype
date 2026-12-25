@@ -34,27 +34,19 @@ True
 
 from ._src.forms import apply, form, function, partial
 from ._src.spaces import (
-    coefficient_shape,
-    component_index,
     conjugate_space,
     dual_space,
-    independent_components,
-    symmetric,
     tensor_product,
     value_space,
 )
 
 __all__ = [
     "apply",
-    "coefficient_shape",
-    "component_index",
     "conjugate_space",
     "dual_space",
     "form",
     "function",
-    "independent_components",
     "partial",
-    "symmetric",
     "tensor_product",
     "value_space",
 ]

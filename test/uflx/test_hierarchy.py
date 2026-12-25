@@ -26,12 +26,10 @@ from uflx._src.nodes.expressions import BindingExpression
 from uflx.calculus import coordinate, directional_derivative
 from uflx.forms import (
     apply,
-    coefficient_shape,
     conjugate_space,
     dual_space,
     form,
     function,
-    symmetric,
     value_space,
 )
 from uflx.geometry import is_coordinate_domain
@@ -506,18 +504,6 @@ def test_value_space_as_coordinate_domain():
     assert R.with_scalar_type("complex").with_scalar_type("real") is R
 
 
-@pytest.mark.parametrize("n", [0, 1, 2, 3])
-def test_symmetric_matrix_space(n):
-    matrices = value_space((n, n))
-    S = symmetric(matrices)
-    assert S is symmetric(S) is symmetric(matrices)
-    assert S.space is matrices and S is not matrices
-    assert S.value_shape == (n, n) and coefficient_shape(S) == (n * (n + 1) // 2,)
-    a = function(S, "a")
-    assert a.value_shape == S.value_shape and a.domain is None and a.argument_spaces == ()
-    assert a.scalar_type == types.ScalarType.real
-
-
 @pytest.mark.parametrize(("shape", "dimension"), [((), 1), ((0,), 0), ((2,), 2), ((2, 3), 6)])
 def test_coordinate_shape_and_dimension(shape, dimension):
     from uflx.geometry import coordinate_dimension, coordinate_shape, is_point
@@ -592,7 +578,7 @@ def test_complex_value_space(shape):
     z = function(V, "z")
     assert real is value_space(shape, scalar_type="real")
     assert real is not V
-    assert coefficient_shape(V) == coefficient_shape(real)
+    assert V.value_shape == real.value_shape
     assert (z.value_shape, z.scalar_type, z.domain, z.argument_spaces) == (
         shape,
         "complex",

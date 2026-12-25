@@ -28,7 +28,7 @@ from uflx.arithmetic import num, real_part
 from uflx.binding import occurs, substitute_values
 from uflx.geometry import pull_back
 from uflx.tensors import component_tensor, indexed, tensor, value_basis
-from uflx_extensions.literals import as_real_array
+from uflx_extensions.literals import as_real_array, table
 from uflx_extensions.quadrature import _point_map, evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array
 
@@ -141,7 +141,10 @@ def _basis_value(operand, q, use, width, dim):
         if block is None:
             return value
         # A blocked basis function is the scalar basis times a value-space basis tensor.
-        basis = value_basis(space.block_space)
+        if space.components:
+            basis = table(np.eye(space.block_size, dtype=int)[:, space.block_components])
+        else:
+            basis = value_basis(space.block_space)
         rank = len(value_shape)
         axes = derived_indices("uflx_basix.block_basis", (basis, block, value), rank + use.order)
         return component_tensor(basis[block, *axes[:rank]] * indexed(value, axes[rank:]), axes)
@@ -297,11 +300,11 @@ def evaluate_integrand(form: nodes.Form, points, q: nodes.Index):
 
 
 def _cell_factor(space):
-    if isinstance(space, types.CoefficientSpace):
+    if isinstance(space, nodes.ValueSpace):
         return space
     ref = as_basix_space(space)
     if ref is None:
-        raise TypeError("expected a Basix field space or a tensor or symmetric value space")
+        raise TypeError("expected a Basix field space or a value space")
     if isinstance(ref.domain, nodes.AbstractTopology):
         if len(ref.element_data) != 1:
             raise ValueError("select a reference-cell space for each multi-cell factor")

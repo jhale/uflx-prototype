@@ -21,7 +21,6 @@ Argument: TypeAlias = _Leaf | tuple["Argument[_Leaf]", ...]
 CoordinateDomain: TypeAlias = nodes.CoordinateDomain
 SpatialDomain: TypeAlias = Argument[CoordinateDomain | nodes.Mesh]
 FieldDomain: TypeAlias = Argument[CoordinateDomain | nodes.Mesh | nodes.AbstractTopology]
-CoefficientSpace: TypeAlias = nodes.ValueSpace | nodes.SymmetricSpace
 
 # Values stored on nodes and their index signatures.
 Construction: TypeAlias = nodes.Base | int | float | str | tuple["Construction", ...]

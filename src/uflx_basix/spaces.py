@@ -14,10 +14,10 @@ from math import prod
 from typing import overload
 
 import basix
+import numpy as np
 from basix.finite_element import FiniteElement
 
 from uflx import nodes, protocols, types
-from uflx.forms import coefficient_shape
 from uflx.forms import tensor_product as tensor_product
 from uflx.nodes import unconjugated_space
 
@@ -46,7 +46,10 @@ class BasixSpace(nodes.AbstractSpace):
 
     _domain: nodes.AbstractTopology | BasixCell
     element_data: tuple[BuiltinElement | CustomElement, ...]
-    block_space: types.CoefficientSpace
+    block_space: nodes.ValueSpace
+    # Native elements can share a DOF across several value entries.
+    # An empty tuple denotes ordinary dense row-major numbering.
+    components: tuple[int, ...]
 
     argument_spaces = ()
 
@@ -54,12 +57,17 @@ class BasixSpace(nodes.AbstractSpace):
         cells = (self.domain,) if isinstance(self.domain, BasixCell) else self.domain.cell_types
         if not cells or len(self.element_data) != len(cells):
             raise ValueError("supply one Basix element per cell slot")
-        if not isinstance(self.block_space, types.CoefficientSpace):
-            raise TypeError("expected a tensor or symmetric block space")
+        if not isinstance(self.block_space, nodes.ValueSpace):
+            raise TypeError("expected a value space")
         if any(not isinstance(n, int) for n in self.block_shape):
             raise ValueError("Basix blocks require fixed extents")
         if any(n <= 0 for n in self.block_shape):
             raise ValueError("block shape extents must be positive")
+
+        if self.components:
+            slots = set(self.components)
+            if len(self.components) != prod(self.block_shape) or slots != set(range(len(slots))):
+                raise ValueError("expected contiguous component numbers covering the block")
 
         first = self.element(0)
         for K, E in zip(cells, self.elements, strict=True):
@@ -83,6 +91,7 @@ class BasixSpace(nodes.AbstractSpace):
             self.domain.cell_types[cell_slot],
             (self.element_data[cell_slot],),
             self.block_space,
+            self.components,
         )
 
     def element(self, j):
@@ -98,12 +107,20 @@ class BasixSpace(nodes.AbstractSpace):
 
     @property
     def block_size(self):
-        return prod(coefficient_shape(self.block_space))
+        return max(self.components) + 1 if self.components else prod(self.block_shape)
 
     @property
+    def coefficient_shape(self):
+        return (self.block_size,) if self.components else self.block_shape
+
+    @cached_property
     def block_components(self):
         """Packed DOF component at each entry of the block tensor."""
-        return component_indices(self.block_space)
+        if not self.components:
+            return component_indices(self.block_space)
+        positions = np.asarray(self.components).reshape(self.block_shape)
+        positions.setflags(write=False)
+        return positions
 
     def _split_local_dof(self, local):
         """Return the native basis column and interleaved block component."""
@@ -155,6 +172,26 @@ class BasixSpace(nodes.AbstractSpace):
         return self.block_space.scalar_type
 
 
+def component_block(space, components):
+    """Repeat a scalar element using a native array of interleaved DOF numbers.
+
+    For example, [[0, 1], [1, 2]] gives a matrix with three stored entries
+    per scalar DOF. Interpolation reads the last occurrence of each number
+    in row-major order. Numbers must start at zero and have no gaps.
+    """
+    if isinstance(space, nodes.MappedSpace):
+        return nodes.MappedSpace(
+            component_block(space.reference_space, components), space.mesh, space.law
+        )
+    if not isinstance(space, BasixSpace) or space.value_shape:
+        raise ValueError("expected a scalar Basix space")
+    positions = np.asarray(components)
+    if not positions.ndim or positions.dtype.kind not in "iu":
+        raise ValueError("expected an array of integer component numbers")
+    block = nodes.ValueSpace(positions.shape, space.scalar_type)
+    return BasixSpace(space.domain, space.element_data, block, tuple(map(int, positions.flat)))
+
+
 @tensor_product.register(BasixSpace)
 def _basix_product(
     left: BasixSpace, right: nodes.AbstractSpace, *others: nodes.AbstractSpace
@@ -162,7 +199,7 @@ def _basix_product(
     """Interleave a scalar element's DOFs with the components of a value space."""
     if (
         others
-        or not isinstance(right, types.CoefficientSpace)
+        or not isinstance(right, nodes.ValueSpace)
         or (right.value_shape and left.value_shape)
     ):
         return nodes.TensorProductSpace((left, right, *others))
@@ -172,7 +209,9 @@ def _basix_product(
         if right.scalar_type == types.ScalarType.complex
         else left.scalar_type
     )
-    return BasixSpace(left.domain, left.element_data, block.with_scalar_type(scalar_type))
+    return BasixSpace(
+        left.domain, left.element_data, block.with_scalar_type(scalar_type), left.components
+    )
 
 
 @overload
@@ -208,4 +247,4 @@ def function_space(
         return nodes.MappedSpace(reference, domain, reference.law)
 
     data = tuple(element_data(element) for element in elements)
-    return BasixSpace(domain, data, nodes.ValueSpace((), scalar_type))
+    return BasixSpace(domain, data, nodes.ValueSpace((), scalar_type), ())

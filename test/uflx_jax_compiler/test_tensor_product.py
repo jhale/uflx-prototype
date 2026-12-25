@@ -12,11 +12,16 @@ import pytest
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import coefficient_shape, form, function, symmetric, tensor_product, value_space
+from uflx.forms import (
+    form,
+    function,
+    tensor_product,
+    value_space,
+)
 from uflx.geometry import create_mesh, domain_map, pull_back
 from uflx.nodes import Integral
 from uflx.passes import lower
-from uflx.tensors import component_tensor, index, tensor
+from uflx.tensors import component_tensor, index, index_sum, tensor
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.evaluation import evaluate_reference_field
 from uflx_basix.spaces import function_space
@@ -230,14 +235,15 @@ def test_matrix_component_selection_in_grid_values_and_point_gradients(packed):
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
     v = function_space(create_topology(interval), p1)[0]
     matrix = value_space((2, 2))
-    factor = symmetric(matrix) if packed else matrix
+    factor = value_space((3,)) if packed else matrix
     space = tensor_product(factor, v)
     u = function(space, "u")
     count = 3 if packed else 4
     c = np.arange(count * 2.0).reshape(count, 2) ** 2
-    slots = np.array([[0, 1], [1, 2] if packed else [2, 3]])
+    slots = np.arange(3) if packed else np.arange(4).reshape(2, 2)
     z = np.array([[0.2], [0.8]])
-    expected = (1 - z[:, None]) * c[slots, 0] + z[:, None] * c[slots, 1]
+    weights = z.reshape((-1,) + (1,) * slots.ndim)
+    expected = (1 - weights) * c[slots, 0] + weights * c[slots, 1]
     samples = evaluate_reference_field(space, c, (z,))
     np.testing.assert_allclose(trace(samples)(), expected)
     np.testing.assert_allclose(trace(u, v.domain, u)(z[0], c), expected[0])
@@ -405,12 +411,11 @@ def test_complex_scalar_extension_of_value_factors():
     assert tensor_product(V, value_space(scalar_type="complex")) is Vc
     assert tensor_product(V, C2) is tensor_product(Vc, value_space((2,)))
 
-    C = symmetric(value_space((2, 2), scalar_type="complex"))
-    assert coefficient_shape(C) == (3,)
+    C = value_space((3,), scalar_type="complex")
     # Native blocked storage interleaves components. Reversing the factors
-    # puts the three symmetric components on the leading coefficient axis.
+    # puts the three vector components on the leading coefficient axis.
     coefficients = np.arange(6).reshape(2, 3) + 1j
-    midpoint = coefficients.mean(axis=0)[np.array([[0, 1], [1, 2]])]
+    midpoint = coefficients.mean(axis=0)
     for S, data in (
         (tensor_product(V, C), coefficients),
         (tensor_product(C, V), coefficients.T),
@@ -512,3 +517,20 @@ def test_labelled_point_source_distinguishes_an_existing_point_factor():
     sampled = evaluate_at_points(coordinate((I, other)), mapping)
     assert sampled.domain == other
     np.testing.assert_allclose(trace(lower(sampled), other)([]), [0.75])
+
+
+def test_symmetric_energy_counts_both_off_diagonal_entries():
+    from uflx_extensions.literals import array
+    from uflx_extensions.symmetry import symmetry_basis
+
+    C = value_space((3,))
+    c, h = function(C, "c"), function(C, "h")
+    B = array(symmetry_basis((2, 2), [((1, 0), 1)]))
+    a = index("a")
+    A = index_sum(c[a] * B[a], (a,))
+    i, j = index("i"), index("j")
+    energy = index_sum(A[i, j] * A[i, j], (i, j))
+    derivative = lower(directional_derivative(energy, c, h))
+    evaluate = trace(derivative, c, h)
+    point = np.array([1.0, 3.0, 4.0])
+    np.testing.assert_allclose([evaluate(point, v) for v in np.eye(3)], [2, 12, 8])

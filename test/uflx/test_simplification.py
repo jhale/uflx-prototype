@@ -2,7 +2,7 @@
 
 from uflx._src.optimisation.simplification import factor_measure
 from uflx.arithmetic import num, square_root
-from uflx.forms import form, function, symmetric, value_space
+from uflx.forms import form, function, value_space
 from uflx.nodes import ComponentTensor, Zero
 from uflx.optimisation import optimise, reduce_tensors, simplify
 from uflx.tensors import (
@@ -246,7 +246,10 @@ def test_value_basis_contractions():
         gram = index_sum(E[a, *axes] * E[b, *axes], axes)
         assert optimise(gram) is identity(E.value_shape[0])[a, b]
 
-    E = value_basis(symmetric(value_space((2, 2))))
+    # A constant basis may repeat an independent component.
+    x, y = identity(2)[0], identity(2)[1]
+    z = tensor((num(0), num(0)))
+    E = simplify(tensor((tensor((x, z)), tensor((y, x)), tensor((z, y)))))
     gram = index_sum(E[a, i, j] * E[b, i, j], (i, j))
     metric = tensor(
         tuple(tensor(tuple(map(num, row))) for row in ((1, 0, 0), (0, 2, 0), (0, 0, 1)))

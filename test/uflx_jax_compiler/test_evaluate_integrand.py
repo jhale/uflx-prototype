@@ -13,14 +13,14 @@ from uflx._src.binding.scope import binding_signature
 from uflx.algorithms import walk
 from uflx.arithmetic import conjugate, num, real_part
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import form, function, symmetric, value_space
+from uflx.forms import form, function, value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import IndexSum
 from uflx.optimisation import optimise, simplify
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.cells import create_topology
 from uflx_basix.evaluation import evaluate_integrand, evaluate_reference_field
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import component_block, function_space, tensor_product
 from uflx_basix.tabulation import basis_table_requests
 from uflx_extensions.quadrature import apply_quadrature, weighted_sum
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array, runtime_extent
@@ -117,7 +117,7 @@ def test_symmetric_argument_basis_has_two_off_diagonal_entries():
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = tensor_product(function_space(T, p1), symmetric(value_space((2, 2))))
+    (V,) = component_block(function_space(T, p1), [[0, 1], [1, 2]])
     v = function(V, "v")
     load = integral(v, K)
     points = np.array([[0.2, 0.3]])
@@ -139,7 +139,7 @@ def test_symmetric_basis_contraction_counts_both_shear_entries(order):
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = tensor_product(function_space(T, p1), symmetric(value_space((2, 2))))
+    (V,) = component_block(function_space(T, p1), [[0, 1], [1, 2]])
     v, u = function(V, "v"), function(V, "u")
     axes = tuple(map(index, "ijk" if order else "ij"))
     a, b = (gradient(v, K), gradient(u, K)) if order else (v, u)
@@ -288,3 +288,34 @@ def test_repeated_factors_match_basix_tensor_product_hex():
     grid = np.stack(np.meshgrid(z[:, 0], z[:, 0], z[:, 0], indexing="ij"), axis=-1)
     native = element.tabulate(0, grid.reshape(-1, 3))[0, :, :, 0] @ c.ravel()
     np.testing.assert_allclose(trace(values)(), native.reshape(2, 2, 2), atol=1e-13)
+
+
+@pytest.mark.parametrize("order", [0, 1])
+def test_packed_matrix_matches_native_integrand(order):
+    from uflx.passes import lower
+    from uflx_extensions.literals import table
+    from uflx_extensions.symmetry import symmetry_basis
+
+    T = create_topology(basix.CellType.triangle)
+    (K,) = T.cell_types
+    element = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    P = function_space(T, element)
+    (V,) = tensor_product(P, value_space((3,)))
+    (S,) = component_block(P, [[0, 1], [1, 2]])
+
+    def body(A, B):
+        if order:
+            A, B = gradient(A, K), gradient(B, K)
+        axes = tuple(map(index, "ijk" if order else "ij"))
+        return integral(index_sum(A[axes] * B[axes], axes), K)
+
+    def compiled(f):
+        samples, _ = evaluate_integrand(lower(f), np.array([[0.2, 0.3]]), index("q"))
+        return optimise(samples)
+
+    u, v = function(V, "u"), function(V, "v")
+    a = index("a")
+    B = table(symmetry_basis((2, 2), [((1, 0), 1)]))
+    packed = form(body(index_sum(u[a] * B[a], (a,)), index_sum(v[a] * B[a], (a,))), (u, v))
+    assert packed.argument_spaces == (V, V)
+    assert compiled(packed) is compiled(form((S, S), body))

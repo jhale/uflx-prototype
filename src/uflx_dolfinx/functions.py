@@ -14,10 +14,10 @@ from dolfinx.mesh import Mesh as NativeMesh
 
 from uflx import nodes, types
 from uflx.forms import function as symbolic_function
-from uflx.forms import symmetric, value_space
+from uflx.forms import value_space
 from uflx.geometry import create_mesh
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import BasixSpace, tensor_product
+from uflx_basix.spaces import BasixSpace, component_block, tensor_product
 from uflx_basix.spaces import function_space as basix_space
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array
 
@@ -110,10 +110,14 @@ def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
     if base.interpolation_nderivs:
         raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
     mesh = _physical_mesh(V.mesh)
-    factor = value_space(shape)
-    reference = tensor_product(
-        basix_space(mesh.topology, base), symmetric(factor) if symmetry else factor
-    )
+    scalar = basix_space(mesh.topology, base)
+    if symmetry:
+        i, j = np.tril_indices(shape[0])
+        slots = np.empty(shape, dtype=np.intp)
+        slots[i, j] = slots[j, i] = np.arange(len(i))
+        reference = component_block(scalar, slots)
+    else:
+        reference = tensor_product(scalar, value_space(shape))
     if not isinstance(reference, BasixSpace) or reference.num_dofs != element.space_dimension:
         raise ValueError("the DOLFINx element layout is incompatible with the Basix space")
     identity = _SpaceIdentity(id(V._cpp_object))

@@ -10,14 +10,13 @@ from math import prod
 import jax
 import jax.numpy as jnp
 
-from uflx import nodes, protocols, types
+from uflx import nodes, protocols
 from uflx.forms import function
 from uflx.nodes import unconjugated_space
 from uflx_basix._layout import (
     check_coefficient_shape,
     coefficient_shape,
     factor_leaves,
-    unpack_components,
 )
 
 from . import as_basix_space
@@ -107,7 +106,7 @@ def coefficient_value(space, data, site, bindings, *, gradient=False):
     check_coefficient_shape(coefficients.shape, shape)
     coefficients = coefficients.reshape(shape)
     rows = [
-        None if isinstance(f, types.CoefficientSpace) else _basis_rows(f, at, bindings)
+        None if isinstance(f, nodes.ValueSpace) else _basis_rows(f, at, bindings)
         for f, at in leaves
     ]
 
@@ -117,7 +116,7 @@ def coefficient_value(space, data, site, bindings, *, gradient=False):
             if basis is not None:
                 value = jnp.tensordot(value, basis, axes=(0, 0))
             else:
-                value = unpack_components(factor, jnp.moveaxis(value, 0, -1))
+                value = jnp.moveaxis(value, 0, -1).reshape((*value.shape[1:], *factor.value_shape))
         return value
 
     if not gradient:

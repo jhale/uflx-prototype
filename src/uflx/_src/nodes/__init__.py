@@ -44,7 +44,6 @@ from .spaces import (
     AbstractSpace,
     ConjugateSpace,
     DualSpace,
-    SymmetricSpace,
     TensorProductSpace,
     ValueSpace,
 )
@@ -101,7 +100,6 @@ __all__ = [
     "SideMap",
     "SquareRoot",
     "Sum",
-    "SymmetricSpace",
     "Tensor",
     "TensorProductSpace",
     "TransformationLaw",

@@ -10,7 +10,7 @@ import pytest
 from uflx._src.nodes import ConjugateSpace
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import apply, dual_space, form, function, symmetric, value_space
+from uflx.forms import apply, dual_space, form, function, value_space
 from uflx.nodes import AbstractExtent, Function
 from uflx.passes import apply_derivatives, lower
 from uflx.tensors import broadcast_to, determinant, identity, index, tensor
@@ -82,7 +82,7 @@ def test_point_support_and_no_support():
 def test_pointwise_parameter_domains_and_nested_derivatives():
     line = value_space((1,))
     t = coordinate(line)[0]
-    F = function(symmetric(value_space((2, 2))), "F")
+    F = function(value_space((2, 2)), "F")
     I = identity(2)
     W = determinant(F)
     for point, direction in ((t * I, I), (I, t * I), (t * I, t * I)):

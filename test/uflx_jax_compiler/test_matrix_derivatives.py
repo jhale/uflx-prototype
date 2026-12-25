@@ -12,7 +12,7 @@ import pytest
 from uflx._src.nodes import Inverse
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
-from uflx.forms import function, symmetric, value_space
+from uflx.forms import function, value_space
 from uflx.passes import apply_derivatives
 from uflx.tensors import component_tensor, determinant, index, inverse, tensor, transpose
 from uflx_jax_compiler.interpreter import trace
@@ -24,7 +24,7 @@ from ..uflx.spaces import space
 
 def test_symmetric_matrix_derivative_in_a_shear_direction():
     matrices = value_space((2, 2))
-    S = function(symmetric(matrices), "S")
+    S = function(matrices, "S")
     G = function(matrices, "G")
     H = num(0.5) * (G + transpose(G))
     point = np.array([[2.0, 3.0], [3.0, 7.0]])

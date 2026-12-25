@@ -8,7 +8,7 @@
 import pytest
 
 from uflx.arithmetic import num
-from uflx.forms import symmetric, value_space
+from uflx.forms import value_space
 from uflx.optimisation import simplify
 from uflx.tensors import identity, tensor, value_basis
 
@@ -23,13 +23,6 @@ def test_value_basis():
     assert E.value_shape == (6, 2, 3)
     assert simplify(E[4, 1, 1]) is num(1)
     assert simplify(E[4, 0, 1]) is num(0)
-
-
-def test_symmetric_value_basis_uses_lower_triangle_order():
-    E = value_basis(symmetric(value_space((3, 3))))
-    assert E.value_shape == (6, 3, 3)
-    assert simplify(E[4, 2, 1]) is simplify(E[4, 1, 2]) is num(1)
-    assert simplify(E[4, 2, 2]) is num(0)
 
 
 @pytest.mark.parametrize("operation", [lambda a, b: a + b, lambda a, b: a * b, lambda a, b: a / b])

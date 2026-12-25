@@ -224,6 +224,31 @@ Extensions
 .. automodule:: uflx_extensions.literals
    :members: ArrayLiteral, array, as_real_array, literal_values, table
 
+``uflx_extensions.symmetry``
+----------------------------
+
+.. automodule:: uflx_extensions.symmetry
+   :members: symmetry_basis
+
+Bind the independent vector in a form and use the expanded tensor in its
+body. For a symmetric matrix, swapping the two axes preserves the sign.
+
+.. code-block:: python
+
+   from uflx.forms import form, function, value_space
+   from uflx.tensors import index, index_sum
+   from uflx_extensions.literals import table
+   from uflx_extensions.symmetry import symmetry_basis
+
+   B = table(symmetry_basis((3, 3), [((1, 0), 1)]))
+   c = function(value_space((6,)), "c")
+   a = index("a")
+   A = index_sum(c[a] * B[a], (a,))
+   f = form(A[0, 1], (c,))
+
+Use ``table`` for small integer bases so the optimiser can contract their
+entries exactly. For larger bases, ``array`` stores the data in one node.
+
 ``uflx_extensions.precision``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

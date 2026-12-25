@@ -13,13 +13,11 @@ import numpy as np
 
 from uflx import nodes
 from uflx.binding import substitute_values
-from uflx.forms import coefficient_shape
 
 from ..context import BoundExpression, lookup
 from . import as_basix_space, basix, is_basix_basis
 
 if basix is not None:
-    from uflx_basix._layout import unpack_components
     from uflx_basix.basis import derivative_rows
     from uflx_basix.spaces import _dof_offsets
 
@@ -183,7 +181,11 @@ def field_value(space, coefficients, site, read):
     basis = _basis_rows(space.element_data[slot], space.domain, site, 0)[0]
     if space.block_shape:
         packed = basis[:, 0] @ local.reshape(-1, space.block_size)
-        return unpack_components(space.block_space, packed)
+        return (
+            packed[space.block_components]
+            if space.components
+            else packed.reshape(space.block_shape)
+        )
     return (local @ basis).reshape(space.value_shape)
 
 
@@ -192,7 +194,7 @@ def _cell_coefficients(space, slot, coefficients):
     dofs = space.cell_dofs[slot]
     if space.block_shape:
         flat_shape = (space.num_dofs,)
-        components = coefficient_shape(space.block_space)
+        components = space.coefficient_shape
         nodal_shape = (space.num_dofs // space.block_size, *components)
         if values.shape not in (flat_shape, nodal_shape):
             raise ValueError(

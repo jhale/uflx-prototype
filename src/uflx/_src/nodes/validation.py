@@ -109,6 +109,7 @@ def admissible(
     from ..rules.coordinates import check_mapped_value
     from .domains import coordinate_dimension
     from .meshes import Mesh, mapped_representation
+    from .spaces import ValueSpace
 
     for space, member in argument_pairs(V, value):
         if member.value_shape != space.value_shape:
@@ -118,7 +119,7 @@ def admissible(
         if member.scalar_type not in (types.ScalarType.real, space.scalar_type):
             raise ValueError("argument scalar type does not match")
         if member.domain not in (None, space.domain) and not (
-            pointwise_parameters and isinstance(space, types.CoefficientSpace)
+            pointwise_parameters and isinstance(space, ValueSpace)
         ):
             raise ValueError("argument domain does not match")
         domain = space.domain

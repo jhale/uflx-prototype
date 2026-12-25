@@ -89,8 +89,7 @@ For example, consider the signature of Basix interpolation.
   Both ``nodes.MappedSpace`` and a compatible library space can satisfy
   ``protocols.MappedFunctionSpace`` without inheriting from it.
 * ``uflx.types`` names annotations and supporting values. For example,
-  ``types.CoefficientSpace`` is the union of ``nodes.ValueSpace`` and
-  ``nodes.SymmetricSpace``.
+  ``types.Extent`` is an integer or a symbolic ``nodes.AbstractExtent``.
 
 Every real value space of fixed shape supplies coordinates. A scalar has one
 coordinate and no axes. A matrix retains both axes. Complex values and

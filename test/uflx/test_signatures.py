@@ -224,9 +224,8 @@ def test_extension_signatures_expose_callbacks_and_variance_choices():
     assert law["variances"] == tuple[Literal["covariant", "contravariant"], ...]
 
 
-def test_value_space_alias_and_mapped_space_protocol_support_runtime_checks():
+def test_value_space_does_not_satisfy_mapped_space_protocol():
     space = nodes.ValueSpace((2,), types.ScalarType.real)
-    assert isinstance(space, types.CoefficientSpace)
     assert not isinstance(space, protocols.MappedFunctionSpace)
 
 

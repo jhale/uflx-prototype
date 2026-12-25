@@ -15,7 +15,7 @@ from .arithmetic import multiply
 from .indices import derived_indices
 from .nodes.caching import cached
 from .nodes.scalar_types import numerical_type
-from .spaces import component_index, fixed_coefficient_shape, fixed_shape, value_space
+from .spaces import fixed_shape, value_space
 
 if TYPE_CHECKING:
     from types import EllipsisType
@@ -118,23 +118,20 @@ def inverse(matrix: nodes.AbstractExpression) -> nodes.Inverse:
 
 
 @cached
-def value_basis(space: types.CoefficientSpace) -> nodes.AbstractExpression:
-    """Canonical basis with a leading axis of independent coefficients.
-
-    Each basis tensor has ones at every entry sharing its coefficient.
-    In particular, symmetric off-diagonal basis tensors have two ones.
-    """
+def value_basis(space: nodes.ValueSpace) -> nodes.AbstractExpression:
+    """Canonical basis with a leading axis in row-major component order."""
     values = fixed_shape(space)
-    shape = (prod(fixed_coefficient_shape(space)), *values)
-    if shape[0] == 0:
-        return nodes.Zero(shape, (), (), types.ScalarType.real)
+    size = prod(values)
+    if size == 0:
+        return nodes.Zero((0, *values), (), (), types.ScalarType.real)
 
-    def build(indices: tuple[int, ...]) -> nodes.AbstractExpression:
-        if len(indices) == len(shape):
-            return nodes.Integer(int(indices[0] == component_index(space, indices[1:])))
-        return tensor(tuple(build((*indices, k)) for k in range(shape[len(indices)])))
+    def column(k: int, axis: int, offset: int) -> nodes.AbstractExpression:
+        if axis == len(values):
+            return nodes.Integer(int(k == offset))
+        n = values[axis]
+        return nodes.Tensor(tuple(column(k, axis + 1, offset * n + i) for i in range(n)))
 
-    return build(())
+    return nodes.Tensor(tuple(column(k, 0, 0) for k in range(size)))
 
 
 def identity(n: int) -> nodes.AbstractExpression:
