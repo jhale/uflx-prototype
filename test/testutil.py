@@ -7,7 +7,6 @@
 from uflx import types
 from uflx._src.nodes import (
     AbstractExpression,
-    Apply,
     ComponentTensor,
     Conjugate,
     ConjugateSpace,
@@ -20,6 +19,7 @@ from uflx._src.nodes import (
     Indexed,
     IndexSum,
     Integral,
+    Partial,
     Product,
     PullBack,
     Sum,
@@ -28,7 +28,7 @@ from uflx._src.nodes import (
 from uflx._src.nodes.structure import nodes_in, operands
 from uflx.algorithms import walk
 from uflx.arithmetic import num
-from uflx.forms import apply, form, function
+from uflx.forms import form, function, partial
 from uflx.tensors import tensor
 
 
@@ -67,7 +67,7 @@ def form_with_fixed_argument(operator, position, value):
             entry = function(space, (*label, slot))
         declarations.append(entry)
         arguments.append(entry)
-    body = apply(operator, tuple(arguments))
+    body = partial(operator, *arguments)
     return form(body, tuple(declarations)) if declarations else body
 
 
@@ -102,7 +102,7 @@ def passed(n):
             return ("_body",)
         case Indexed() | Gradient() | Integral() | PullBack():
             return ("expression",)
-        case Apply():
+        case Partial():
             return ("form", "arguments")
     return ()
 
@@ -123,10 +123,12 @@ def node_error(n):
             return f"Sum of {a.argument_spaces} and {b.argument_spaces}"
         case Tensor(entries) if len({x.argument_spaces for x in entries}) > 1:
             return f"Tensor of {[x.argument_spaces for x in entries]}"
-        case Apply(f, arguments):
+        case Partial(f, arguments):
             if len(arguments) != len(f.argument_spaces):
                 return "application arity differs from its form"
             for space, value in zip(f.argument_spaces, arguments, strict=True):
+                if value == ():
+                    continue
                 if spaces_of_value(space) != spaces_of(value) or complex_for_real(space, value):
                     return f"invalid argument for {space}"
     return None

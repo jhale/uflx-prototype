@@ -12,7 +12,7 @@ from uflx._src.passes.contracts import in_core_normal_form
 from uflx.arithmetic import multiply, num
 from uflx.binding import replace
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient
-from uflx.forms import apply, form, function, value_space
+from uflx.forms import form, function, partial, value_space
 from uflx.passes import lower
 from uflx.tensors import component_tensor, index, index_sum, indexed, tensor
 from uflx_jax_compiler.interpreter import trace
@@ -82,7 +82,7 @@ def test_lowering_keeps_a_free_index_distinct_from_a_rebuilt_sum_index(slot_in_f
     a, b = array((2, 3)), array((7, 11))
     f = form(u * index_sum(a[i] * b[j], (i,)), (u,))
 
-    out = lower(apply(f, (one,)))
+    out = lower(partial(f, one))
     assert out.free_indices == ((j, 2),)
     np.testing.assert_array_equal(value(component_tensor(out, (j,))), (35, 55))
 

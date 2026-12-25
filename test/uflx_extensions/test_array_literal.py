@@ -2,12 +2,14 @@
 """Fixed arrays remain single immutable terminals under UFLx transformations."""
 
 import pickle
+from functools import Placeholder
 
 import numpy as np
 import pytest
 
 from uflx.algorithms import walk
 from uflx.forms import form, function, partial, value_space
+from uflx.passes import expand_applications
 from uflx_extensions.literals import ArrayLiteral, array, literal_values
 
 
@@ -44,7 +46,7 @@ def test_partial_is_compact():
     x = function(value_space((128,)), "x")
     kernel = form(A @ x, (x, A))
     literal = array(np.eye(128))
-    fixed = partial(kernel, {1: literal})
+    fixed = expand_applications(partial(kernel, Placeholder, literal))
     assert fixed.argument_spaces == (x.space,)
     assert [n for n in walk(fixed) if isinstance(n, ArrayLiteral)] == [literal]
     assert len(list(walk(fixed))) == len(list(walk(kernel)))

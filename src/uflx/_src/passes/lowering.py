@@ -43,7 +43,7 @@ def checked_core(out: nodes.AbstractExpression) -> nodes.AbstractExpression:
     if violations != ():
         reasons = "; ".join(dict.fromkeys(reason for _, reason in violations))
         reducible = (
-            nodes.Apply,
+            nodes.Partial,
             nodes.Curl,
             nodes.DirectionalDerivative,
             nodes.Divergence,

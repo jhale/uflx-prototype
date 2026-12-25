@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from itertools import product
 
 import numpy as np
+from numpy import zeros
 
 
 def symmetry_basis(
@@ -58,7 +59,7 @@ def symmetry_basis(
         if not forced_zero:
             orbits.append(signs)
 
-    basis = np.zeros((len(orbits), *shape), dtype=int)
+    basis = zeros((len(orbits), *shape), dtype=int)
     for k, orbit in enumerate(sorted(orbits, key=max)):
         orientation = orbit[max(orbit)]
         for entry, sign in orbit.items():

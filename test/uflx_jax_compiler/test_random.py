@@ -9,7 +9,7 @@ import sys
 
 import numpy as np
 
-from uflx._src.nodes import Apply, DirectionalDerivative
+from uflx._src.nodes import DirectionalDerivative, Partial
 from uflx._src.passes import applications
 from uflx._src.passes.applications import applications_expanded
 from uflx.arithmetic import add, conjugate, divide, multiply, num
@@ -100,7 +100,7 @@ def main(trials):
         rnd = random.Random(seed)
         kinds = tuple(rnd.random() < 0.3 for _ in range(rnd.randrange(3)))
         e = random_form(rnd, kinds, 4)
-        n_actions += str(e).count("Apply(")
+        n_actions += str(e).count("Partial(")
         out = applications.expand_applications(e)
         check_types(typed, e, out)
         vals = tuple(complex(*rng.normal(size=2)) for _ in range(len(e.argument_spaces)))
@@ -113,7 +113,7 @@ def main(trials):
                     print("first failure, seed", seed, before, after)
         if contains(
             e,
-            lambda n: isinstance(n, Apply) and not pairing(n),
+            lambda n: isinstance(n, Partial) and not pairing(n),
         ):
             lazy += 1
             rejected += not applications_expanded(e)

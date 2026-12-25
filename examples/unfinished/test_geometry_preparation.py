@@ -18,7 +18,7 @@ from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.binding import occurs_in_values, substitute_values
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import apply, form, function, tensor_product, value_space
+from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.geometry import create_mesh, domain_map, pull_back
 from uflx.nodes import Integral
 from uflx.passes import apply_derivatives, lower
@@ -46,7 +46,7 @@ def curved_patch():
 
 def test_surface_adjoint():
     action = surface_adjoint()()
-    staged = apply(apply_derivatives(action.form), action.arguments)
+    staged = partial(apply_derivatives(action.form), *action.arguments)
     assert lower(action) is lower(staged)
 
 
@@ -58,15 +58,15 @@ def test_argument_scope_under_dilation():
     u, v, p = (function(V, name) for name in "uvp")
     R = form(integral(gradient(u, M) @ gradient(v, M), M), (v,))
     area = integral(num(1), M)
-    outside = apply(directional_derivative(R, x, h), (area * p,))
-    inside = directional_derivative(apply(R, (area * p,)), x, h)
+    outside = partial(directional_derivative(R, x, h), area * p)
+    inside = directional_derivative(partial(R, area * p), x, h)
     data = {x: curved_patch(), h: curved_patch(), u: P2.points[:, 1], p: P2.points[:, 1]}
     rule = np.array([[0.25, 0.25], [0.1, 0.4]]), np.array([0.25, 0.25])
 
     def value(e):
         return evaluate(lower(e), data, rule)
 
-    expected = 2 * value(area) * value(apply(R, (p,)))
+    expected = 2 * value(area) * value(partial(R, p))
     assert expected > 0
     assert value(outside) == pytest.approx(0, abs=1e-12)
     assert value(inside) == pytest.approx(expected)

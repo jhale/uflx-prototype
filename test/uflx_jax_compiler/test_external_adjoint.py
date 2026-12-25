@@ -6,7 +6,7 @@
 
 """Assemble a symbolic external VJP on a P1 interval."""
 
-from functools import partial
+from functools import Placeholder, partial
 
 import basix
 import jax
@@ -17,7 +17,7 @@ import pytest
 from uflx import types
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, integral, linearize
-from uflx.forms import apply, form, function, tensor_product, value_space
+from uflx.forms import form, function, tensor_product, value_space
 from uflx.forms import partial as partial_form
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import AbstractExpression, value
@@ -128,7 +128,7 @@ def test_chain_rule_sums_vjps_for_repeated_inputs_and_holds_seed_fixed():
     evaluate = trace(adjoint, law, law.vjp_operator(), u)
     result = evaluate(multiply, pullback, 2.0, 3.0)
     assert result == 78.0
-    both = apply(adjoint, (h,))
+    both = partial_form(adjoint, h)
     assert trace(both, law, law.vjp_operator(), u, h)(multiply, pullback, 2.0, 3.0) == result
 
 
@@ -196,7 +196,7 @@ def test_public_jvp_vjp_pairing_for_automatically_derived_actions():
 
     def pairing(linear_form, slot_value, *inputs):
         body = apply_quadrature(linear_form.opened.body, *rule)
-        return trace(apply(form(body, linear_form.opened.arguments), (slot_value,)), *inputs)
+        return trace(partial_form(form(body, linear_form.opened.arguments), slot_value), *inputs)
 
     A = jnp.array([[2.0, 3.0], [-1.0, 4.0]])
     values = np.array([1.0, 2.0, 3.0, 4.0])
@@ -227,17 +227,17 @@ def test_partial_linearization_dispatches_only_the_requested_external_rule(monke
         guard.setattr(AbstractOperation, "vjp_operator", unexpected)
         B = linearize(R, u)
         # The seed depends on u but is held fixed during differentiation.
-        seeded = partial_form(B, {1: u})
-        pushed = partial_form(B, {0: u})
+        seeded = partial_form(B, Placeholder, u)
+        pushed = partial_form(B, u)
 
     with monkeypatch.context() as guard:
         guard.setattr(AbstractOperation, "jvp_operator", unexpected)
-        scalar = apply_external_derivatives(apply(seeded, (u,)))
+        scalar = partial_form(apply_external_derivatives(seeded), u)
         assert trace(scalar, pull, u)(lambda x, z: (2 * x * z,), 3.0) == 54.0
 
     with monkeypatch.context() as guard:
         guard.setattr(AbstractOperation, "vjp_operator", unexpected)
-        for pairing in (apply(pushed, (u,)), apply(B, (u, u))):
+        for pairing in (partial_form(pushed, u), partial_form(B, u, u), partial_form(seeded, u)):
             scalar = apply_external_derivatives(pairing)
             assert trace(scalar, law, push, u)(lambda x: x * x, lambda x, h: 2 * x * h, 3.0) == 54.0
 
@@ -293,7 +293,7 @@ def test_external_vjp_includes_variation_of_the_sampling_map(as_residual):
     seed = u
     adjoint = vjp(expression, u, point, seed)
     tangent = jvp(expression, u, point, num(1))
-    seeded = apply(tangent, (seed,)) if as_residual else seed * tangent
+    seeded = partial_form(tangent, seed) if as_residual else seed * tangent
     site = np.array([0.5])
     expected = 2 * 3.0 * site[0] * 2.0
     forward = trace(seeded, identity, identity.jvp_operator(), u, line)
@@ -351,7 +351,7 @@ def test_actions_at_explicit_point_keep_direction_and_seed_fixed():
         forward = jvp(expression, u, point, direction=u)
         reverse = vjp(expression, u, point=point, seed=u)
         if expression is residual:
-            forward = apply(forward, (num(1),))
+            forward = partial_form(forward, num(1))
         evaluate_forward = trace(forward, u, square, square.jvp_operator())
         evaluate_reverse = trace(reverse, u, square, square.vjp_operator())
         assert evaluate_forward(2.0, jnp.square, lambda x, h: 2 * x * h) == 54.0

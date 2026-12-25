@@ -4,6 +4,8 @@
 #
 # SPDX-License-Identifier:    MIT
 
+from functools import Placeholder
+
 import numpy as np
 
 from uflx import types
@@ -11,7 +13,8 @@ from uflx._src.literals import zero
 from uflx._src.passes import applications
 from uflx._src.passes.applications import applications_expanded
 from uflx.arithmetic import add, conjugate, divide, multiply, num
-from uflx.forms import apply, dual_space, form, function, partial
+from uflx.forms import dual_space, form, function, partial
+from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index, index_sum, indexed, tensor
 from uflx_jax_compiler.interpreter import trace
 
@@ -58,27 +61,27 @@ def test_cases():
         check(
             f"zero form, argument with family index i = {kk}",
             form(
-                apply(
-                    zero((), (), (V, V), types.ScalarType.real), (v, multiply(indexed(c, (i,)), w))
+                partial(
+                    zero((), (), (V, V), types.ScalarType.real), v, multiply(indexed(c, (i,)), w)
                 ),
                 (v,),
             ),
             {i: kk},
         )
-    check("form divided by a scalar", form(apply(divide(F, num(3)), (z, u)), (u,)))
-    check("entry of a tensor of forms", apply(indexed(tensor((L1, L2)), (1,)), (z,)))
-    check("index sum of forms", apply(index_sum(multiply(indexed(c, (i,)), L1), (i,)), (z,)))
+    check("form divided by a scalar", form(partial(divide(F, num(3)), z, u), (u,)))
+    check("entry of a tensor of forms", partial(indexed(tensor((L1, L2)), (1,)), z))
+    check("index sum of forms", partial(index_sum(multiply(indexed(c, (i,)), L1), (i,)), z))
     S = form(add(multiply(v, u), multiply(q, w)), ((v, q),))
-    check("tuple argument (v, q) := (w, r)", apply(S, ((w, r),)))
+    check("tuple argument (v, q) := (w, r)", partial(S, (w, r)))
     check(
         "tuple argument swapped (v, q2) := (q2, v)",
-        apply(form(add(multiply(v, u), multiply(q2, w)), ((v, q2),)), ((q2, v),)),
+        partial(form(add(multiply(v, u), multiply(q2, w)), ((v, q2),)), (q2, v)),
     )
     B = form(index_sum(multiply(indexed(c, (i,)), v), (i,)), (v,))
     for kk in range(2):
         check(
             f"capture inside the form body, i = {kk}",
-            apply(B, (multiply(indexed(c2, (i,)), w),)),
+            partial(B, multiply(indexed(c2, (i,)), w)),
             {i: kk},
         )
 
@@ -86,17 +89,19 @@ def test_cases():
     M = form(
         index_sum(multiply(indexed(U, (i,)), conjugate(indexed(T, (i,)))), (i,)), (conjugate(T), U)
     )
-    check("vector mass form, actions at 1 and 0", apply(M, (U2, tensor((w, z)))))
+    check("vector mass form, actions at 1 and 0", partial(M, U2, tensor((w, z))))
     check(
         "vector form, argument a component tensor",
-        partial(M, {1: component_tensor(multiply(indexed(c, (k,)), w), (k,))}),
+        expand_applications(
+            partial(M, Placeholder, component_tensor(multiply(indexed(c, (k,)), w), (k,)))
+        ),
         vals=(cplx(2),),
     )
-    check("vector pairing remains", apply(form(multiply(apply(lW, (Y,)), u), (Y,)), (U2,)))
+    check("vector pairing remains", partial(form(multiply(partial(lW, Y), u), (Y,)), U2))
     G = form(index_sum(multiply(indexed(Y, (j,)), indexed(U, (j,))), (j,)), (Y,))
     for kk in range(2):
         check(
             f"vector argument with family index j, body binds j, j = {kk}",
-            apply(G, (component_tensor(multiply(indexed(c, (j,)), indexed(U2, (k,))), (k,)),)),
+            partial(G, component_tensor(multiply(indexed(c, (j,)), indexed(U2, (k,))), (k,))),
             {j: kk},
         )

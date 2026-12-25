@@ -6,11 +6,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from typing import TypeAlias, cast, overload
+from collections.abc import Callable
+from functools import Placeholder, _PlaceholderType
+from typing import TypeAlias, overload
 
 from . import nodes, types
-from .binding.scope import instantiate
+from .nodes.arguments import argument_leaves
 from .nodes.validation import product_scalar_type
 from .types import Construction
 
@@ -85,34 +86,39 @@ def form(
     return nodes.Form(body, variables)
 
 
-def apply(
-    form: nodes.AbstractExpression,
-    arguments: tuple[types.Argument[nodes.AbstractExpression], ...],
-) -> nodes.AbstractExpression:
-    if arguments == () and form.argument_spaces == ():
-        return form
-    return nodes.Apply(form, arguments)
-
-
 def partial(
-    form: nodes.Form,
-    mapping: Mapping[int, types.Argument[nodes.AbstractExpression]],
+    expression: nodes.AbstractExpression,
+    /,
+    *arguments: types.Argument[nodes.AbstractExpression] | _PlaceholderType,
 ) -> nodes.AbstractExpression:
-    """Supply outer arguments simultaneously by zero-based position.
+    """Supply slots in argument_spaces order, leaving placeholders and trailing slots open.
 
-    A grouped argument occupies one position. Remaining arguments keep their
-    order and are numbered from zero again on the next call.
+    A tuple supplies one mixed slot. Further calls fill the open slots in order.
+    Use expand_applications to substitute into explicit forms.
     """
-    if not isinstance(cast("object", form), nodes.Form):
-        raise TypeError("partial requires an explicit Form")
-    if len(mapping) == 0:
-        return form
-    for position, supplied in mapping.items():
-        if type(position) is not int:
-            raise TypeError("expected an integer argument position")
-        if not 0 <= position < form.arity:
-            raise IndexError("outer argument position out of range")
-        if supplied is None:
-            raise TypeError("expected a function value")
+    size = len(expression.argument_spaces)
+    if len(arguments) > size:
+        raise ValueError("too many arguments for application")
+    if all(arg is Placeholder for arg in arguments):
+        return expression
 
-    return instantiate(form, tuple(mapping.get(i) for i in range(form.arity)))
+    # Empty tuples cannot be mixed slots. They encode holes in the immutable graph.
+    slots: list[types.Argument[nodes.AbstractExpression]] = []
+    for arg in arguments:
+        if isinstance(arg, _PlaceholderType):
+            slots.append(())
+        elif isinstance(arg, nodes.AbstractExpression):
+            slots.append(arg)
+        elif isinstance(arg, tuple) and len(arg) >= 2:
+            if not all(isinstance(v, nodes.AbstractExpression) for v in argument_leaves(arg)):
+                raise TypeError("a placeholder must occupy a whole argument slot")
+            slots.append(arg)
+        else:
+            raise TypeError("expected an expression, mixed argument or Placeholder")
+    slots.extend([()] * (size - len(arguments)))
+    if isinstance(expression, nodes.Partial):
+        supplied = iter(slots)
+        return nodes.Partial(
+            expression.form, tuple(next(supplied) if a == () else a for a in expression.arguments)
+        )
+    return nodes.Partial(expression, tuple(slots))

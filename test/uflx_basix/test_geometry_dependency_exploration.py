@@ -11,7 +11,7 @@ from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx.arithmetic import num
 from uflx.binding import occurs, replace
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import apply, form, function
+from uflx.forms import form, function, partial
 from uflx.passes import apply_derivatives, expand_applications, lower
 from uflx_basix.spaces import function_space
 
@@ -69,9 +69,9 @@ def test_application_preserves_a_shape_derivatives_slot_space():
     u, v, p = (function(V, label) for label in ("u", "v", "p"))
     residual = form(integral(gradient(u, D) @ gradient(v, D), D), (v,))
     variation = directional_derivative(residual, x0, v0)
-    action = apply(variation, (p,))
+    action = partial(variation, p)
     assert expand_applications(action) is action
-    staged = apply(apply_derivatives(variation), (p,))
+    staged = partial(apply_derivatives(variation), p)
     assert lower(action) is lower(staged)
 
 

@@ -18,7 +18,7 @@ import numpy as np
 
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, divergence, integral
-from uflx.forms import apply, form, function, tensor_product, value_space
+from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.geometry import create_mesh
 from uflx.optimisation import lower_optimised
 from uflx.tensors import broadcast_to
@@ -113,7 +113,7 @@ tau, _ = test
 _, delta_u = trial_direction
 zero_flux, zero_scalar = zero_state
 mixed_form = form(hessian, (test, trial_direction))
-selected = apply(mixed_form, ((tau, zero_scalar), (zero_flux, delta_u)))
+selected = partial(mixed_form, (tau, zero_scalar), (zero_flux, delta_u))
 
 # Optimised lowering eliminates products with the zero components of the directions.
 block_ref = lower_optimised(selected)

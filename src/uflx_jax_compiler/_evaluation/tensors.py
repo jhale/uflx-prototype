@@ -43,7 +43,7 @@ def dtype(node):
             return declared
         if isinstance(expr, nodes.Integer):
             return int
-        if isinstance(expr, nodes.Apply):
+        if isinstance(expr, nodes.Partial):
             # Use the operands that contribute to the output, including slot substitutions.
             expanded = expand_application(expr)
             source = expr.form if expanded is expr else expanded

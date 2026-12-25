@@ -12,7 +12,7 @@ import pytest
 
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, directional_derivative, integral
-from uflx.forms import apply, conjugate_space, form, function, tensor_product, value_space
+from uflx.forms import conjugate_space, form, function, partial, tensor_product, value_space
 from uflx.geometry import create_mesh, pull_back, push_forward
 from uflx.nodes import MappedSpace, ReferenceValue
 from uflx.passes import lower
@@ -36,7 +36,7 @@ def test_reference_value_of_a_supplied_nedelec_field():
     point = np.array([0.2, 0.3])
 
     physical = tensor((num(3.0), num(5.0)))
-    applied = apply(reference, (physical,))
+    applied = partial(reference, physical)
     for expr in (applied, lower(applied)):
         evaluate = trace(expr, mesh.coordinate_function, cell.source)
         np.testing.assert_allclose(evaluate(vertices, point), [6.0, 15.0])
@@ -74,7 +74,7 @@ def test_substituting_a_physical_expression_after_cell_lowering():
     RT = basix.create_element(basix.ElementFamily.RT, triangle, 1)
     u = function(function_space(mesh, RT), "u")
     slot = form(lower(pull_back(u, mesh[0])), (u,))
-    action = apply(slot, (coordinate(mesh),))
+    action = partial(slot, coordinate(mesh))
     coords = np.array([[0.5, 1.0], [1.0, 4.0], [2.0, 1.0]])
     r, s = 0.2, 0.3
     for expr in (action, lower(action)):
@@ -108,5 +108,5 @@ def test_field_in_conjugate_mapped_space_uses_physical_mapping(family, conjugate
     expected = ordinary(vertices, dofs, point).conj()
     np.testing.assert_allclose(trace(sample, x, w, K)(vertices, dofs.conj(), point), expected)
     # Substituting a physical field into the lowered representation must also commute.
-    supplied = lower(apply(form(sample, (w,)), (conjugate(u),)))
+    supplied = lower(partial(form(sample, (w,)), conjugate(u)))
     np.testing.assert_allclose(trace(supplied, x, u, K)(vertices, dofs, point), expected)

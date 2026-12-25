@@ -16,7 +16,8 @@ the Python function. Use the ordinary form operations on the result.
 >>> f = scoped.form((V, V), lambda u, v: u * v + x)
 >>> f is scoped.form((V, V), lambda a, b: a * b + x)
 True
->>> partial(f, {1: y, 0: x}) is x * y + x
+>>> from uflx.passes import expand_applications
+>>> expand_applications(partial(f, x, y)) is x * y + x
 True
 """
 

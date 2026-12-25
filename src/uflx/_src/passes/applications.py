@@ -13,10 +13,16 @@ from ..rules.structural import application_retained, expand_application
 
 
 def expand_applications(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    if not contains_operation(f, nodes.Apply):
+    if not contains_operation(f, nodes.Partial):
         return f
     return rewrite(f, expand_application)
 
 
 def applications_expanded(e: nodes.AbstractExpression) -> bool:
-    return everywhere(e, lambda n: not isinstance(n, nodes.Apply) or application_retained(n.form))
+    return everywhere(
+        e,
+        lambda n: (
+            not isinstance(n, nodes.Partial)
+            or (() not in n.arguments and application_retained(n.form))
+        ),
+    )

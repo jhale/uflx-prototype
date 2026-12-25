@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from contextvars import ContextVar
-from functools import partial
 from typing import TypeAlias
 
 from .. import nodes, protocols, types
@@ -17,7 +16,7 @@ from ..algorithms.reconstruction import map_value_fields
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import walk_graph
 from ..binding.occurrence import occurs
-from ..forms import apply
+from ..forms import function, partial
 from ..nodes.arguments import argument_leaves
 from ..nodes.structure import bind, dependencies
 
@@ -40,9 +39,45 @@ def application_retained(f: nodes.AbstractExpression) -> bool:
 
 
 def expand_application(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    if not isinstance(node, nodes.Apply) or application_retained(node.form):
+    if not isinstance(node, nodes.Partial):
+        return node
+    if () in node.arguments:
+        return _open_partial(node)
+    if application_retained(node.form):
         return node
     return _expand(node.form, node.arguments)
+
+
+def _open_partial(node: nodes.Partial) -> nodes.AbstractExpression:
+    """Expose the remaining slots as binders when lowering a partial application."""
+    from ..binding.scope import instantiate
+
+    f = node.form
+    if isinstance(f, nodes.Form):
+        inherited = len(node.arguments) - f.arity
+        if all(arg == () for arg in node.arguments[:inherited]):
+            outer = node.arguments[inherited:]
+            return instantiate(f, tuple(None if x == () else x for x in outer))
+
+    # Composite and abstract operators have no declarations to substitute into.
+    args, names = complete_slots(node)
+    return nodes.Form(partial(f, *args), names)
+
+
+def complete_slots(
+    node: nodes.Partial,
+) -> tuple[
+    tuple[types.Argument[nodes.AbstractExpression], ...],
+    tuple[types.Argument[nodes.Function], ...],
+]:
+    """Fill open positions with distinct temporary parameters of their declared spaces."""
+    names = tuple(
+        function(space, ("partial", node.form, node.arguments, i))
+        for i, space in enumerate(node.argument_spaces)
+    )
+    holes = iter(names)
+    args = tuple(next(holes) if x == () else x for x in node.arguments)
+    return args, names
 
 
 def _expand(
@@ -56,21 +91,27 @@ def _expand(
         raise TypeError(f"no application rule for {type(f).__name__}")
 
     # Instantiate all formal parameters simultaneously, after avoiding capture.
-    supply = {field: partial(apply, arguments=values) for field, values in bind(f, args).items()}
-    return map_value_fields(f, supply, arguments=f.fresh_arguments())
+    def supply(
+        values: tuple[types.Argument[nodes.AbstractExpression], ...],
+    ) -> Callable[[nodes.AbstractExpression], nodes.AbstractExpression]:
+        return lambda expr: partial(expr, *values)
+
+    transforms = {field: supply(values) for field, values in bind(f, args).items()}
+    return map_value_fields(f, transforms, arguments=f.fresh_arguments())
 
 
-def validate_indexed_application(
-    f: nodes.AbstractExpression, args: tuple[types.Argument[nodes.AbstractExpression], ...]
-) -> None:
+def validate_indexed_application(node: nodes.Partial) -> None:
     """Use ordinary application and Mesh validation when a family could change geometry."""
+    f, args = node.form, node.arguments
     if f.is_terminal:
         return
     values = argument_leaves(args)
     symbolic_forms = tuple(v for v in values if v.argument_spaces != () and not v.is_terminal)
     if symbolic_forms == () and all(v.free_indices == () for v in values):
         return
-    # Nested Apply constructors submit their checks to the same traversal stack.
+    if () in args:
+        args, _ = complete_slots(node)
+    # Nested Partial constructors submit their checks to the same traversal stack.
     if (request := _checking.get()) is not None:
         return request(f, args)
 

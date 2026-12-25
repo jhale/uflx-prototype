@@ -4,13 +4,15 @@
 #
 # SPDX-License-Identifier:    MIT
 
+from functools import Placeholder
+
 import numpy as np
 import pytest
 
-from uflx._src.nodes import AbstractSpace, Apply, Conditional
+from uflx._src.nodes import AbstractSpace, Conditional, Partial
 from uflx.arithmetic import conditional, less_than, num, square_root
 from uflx.calculus import coordinate, directional_derivative, gradient
-from uflx.forms import apply, form, function, partial, value_space
+from uflx.forms import form, function, partial, value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Boolean
 from uflx.passes import apply_derivatives, expand_applications, lower
@@ -78,22 +80,22 @@ def test_full_application_and_family_completion():
     V = space("R", None, scalar_type="real")
     x, y = (function(V, n) for n in ("x", "y"))
     f = form(x * y, (x, y))
-    call = apply(f, (y, x))
-    assert isinstance(call, Apply) and call.arguments == (y, x)
+    call = partial(f, y, x)
+    assert isinstance(call, Partial) and call.arguments == (y, x)
     assert expand_applications(call) is y * x
     flag = Boolean(False)
-    result = lower(apply(conditional(flag, f, f + f), (x, y)))
+    result = lower(partial(conditional(flag, f, f + f), x, y))
     assert isinstance(result, Conditional)
-    assert value(result, {x: 3, y: 5}) == value(apply(f + f, (y, x)), {x: 3, y: 5}) == 30
+    assert value(result, {x: 3, y: 5}) == value(partial(f + f, y, x), {x: 3, y: 5}) == 30
     i = index("unused")
     data = tensor((num(2), num(3)))[i]
     for result in (
-        partial(form(x, (x, y)), {1: data}),
-        expand_applications(apply(form(x, (y,)), (data,))),
+        expand_applications(partial(form(x, (x, y)), Placeholder, data)),
+        expand_applications(partial(form(x, (y,)), data)),
     ):
         assert result.free_indices == ((i, 2),)
     with pytest.raises(ValueError):
-        Apply(x, ())
+        Partial(x, ())
 
 
 def test_derivative_of_full_terminal_application():
@@ -111,7 +113,7 @@ def test_derivative_of_full_terminal_application():
         argument_spaces = (V, V)
 
     A = function(BilinearSpace(), "A")
-    expression = apply(A, (x, x))
+    expression = partial(A, x, x)
     env = {A: lambda a, b: 2 * a * b}
     assert value(lower(directional_derivative(expression, x, num(3), num(1))), env) == 12
     assert value(lower(directional_derivative(expression, A, F, F)), {x: 3}) == 9

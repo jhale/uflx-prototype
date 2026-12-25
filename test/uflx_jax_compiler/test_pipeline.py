@@ -27,7 +27,7 @@ from uflx.arithmetic import (
     square_root,
 )
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, dual_space, form, function
+from uflx.forms import dual_space, form, function, partial
 from uflx.tensors import index, index_sum, indexed, tensor
 from uflx_jax_compiler.interpreter import trace
 
@@ -54,7 +54,7 @@ def scalar(rnd, depth, nd):
         if pick < 0.25:
             return index_sum(multiply(indexed(c, (i,)), rnd.choice(POOL)), (i,))
         if pick < 0.32:
-            return apply(l, (rnd.choice(POOL),))
+            return partial(l, rnd.choice(POOL))
         return rnd.choice(POOL)
     a, b = scalar(rnd, depth - 1, nd), scalar(rnd, depth - 1, nd)
     near_one = add(num(3), multiply(num(0.2), a))
@@ -131,7 +131,7 @@ def main(trials):
         kinds = tuple(rnd.random() < 0.3 for _ in range(rnd.randrange(3)))
         e = random_form(rnd, kinds, 3)
         counts["derivatives"] += repr(e).count("DirectionalDerivative(")
-        counts["actions"] += repr(e).count("Apply(")
+        counts["actions"] += repr(e).count("Partial(")
         out1 = applications.expand_applications(e)
         out2 = derivatives.apply_derivatives(out1)
         check_types(counts, e, out1, out2)

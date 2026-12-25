@@ -7,7 +7,7 @@ import pytest
 
 from uflx.arithmetic import conditional, less_than, num
 from uflx.calculus import directional_derivative, integral
-from uflx.forms import apply, form, function, value_space
+from uflx.forms import form, function, partial, value_space
 from uflx.nodes import ValueSpace
 from uflx.optimisation import simplify
 from uflx.passes import apply_derivatives, expand_applications
@@ -21,7 +21,7 @@ def test_conversion_shares_form_arguments_without_assuming_a_derivative():
     V = ValueSpace((), "real")
     u, v = function(V, "u"), function(V, "v")
     cast_form = convert_format(form(u, (u,)), np.float32)
-    result = expand_applications(apply(cast_form, (v,)))
+    result = expand_applications(partial(cast_form, v))
     assert result is convert_format(v, np.float32)
     with pytest.raises(TypeError, match="no derivative rule for Convert"):
         apply_derivatives(directional_derivative(result, v, u))

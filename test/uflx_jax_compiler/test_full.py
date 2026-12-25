@@ -12,7 +12,7 @@ import numpy as np
 
 from uflx import types
 from uflx._src.literals import zero
-from uflx._src.nodes import Apply, DirectionalDerivative
+from uflx._src.nodes import DirectionalDerivative, Partial
 from uflx._src.passes import applications, derivatives
 from uflx._src.passes.applications import applications_expanded
 from uflx._src.passes.derivatives import _derivatives_complete
@@ -30,7 +30,7 @@ from uflx.arithmetic import (
     square_root,
 )
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, conjugate_space, dual_space, form, function
+from uflx.forms import conjugate_space, dual_space, form, function, partial
 from uflx.tensors import component_tensor, index, index_sum, indexed, inverse, tensor
 from uflx_jax_compiler.interpreter import trace
 
@@ -74,9 +74,9 @@ def scalar(rnd, depth, nd=0):
         if pick < 0.2:
             return indexed(rnd.choice([U, U2, U3]), (rnd.randrange(2),))
         if pick < 0.27:
-            return apply(lV, (rnd.choice([u, w, z]),))
+            return partial(lV, rnd.choice([u, w, z]))
         if pick < 0.32:
-            return apply(lW, (rnd.choice([U, U2]),))
+            return partial(lW, rnd.choice([U, U2]))
         return rnd.choice([u, v, w, z, h, q])
     a, b = scalar(rnd, depth - 1, nd), scalar(rnd, depth - 1, nd)
     near = lambda x: add(num(3), multiply(num(0.2), x))
@@ -279,7 +279,7 @@ def main(trials):
             e,
             lambda n: (
                 isinstance(n, DirectionalDerivative)
-                or (lambda n: isinstance(n, Apply) and not pairing(n))(n)
+                or (lambda n: isinstance(n, Partial) and not pairing(n))(n)
             ),
         ):
             lazy += 1

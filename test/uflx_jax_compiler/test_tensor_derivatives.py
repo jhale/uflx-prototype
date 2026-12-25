@@ -10,7 +10,7 @@ import pytest
 
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, form, function
+from uflx.forms import form, function, partial
 from uflx.nodes import AbstractExpression, Zero, value
 from uflx.passes import apply_derivatives
 from uflx.tensors import tensor
@@ -84,7 +84,7 @@ def test_independent_external_operator_derivative(
 
     # The zero remains usable as a form, including for another derivative.
     contracted = apply_derivatives(
-        form(apply(derivative, (v, h)), (v,)) if existing_slot else apply(derivative, (h,))
+        form(partial(derivative, v, h), (v,)) if existing_slot else partial(derivative, h)
     )
     assert contracted.argument_spaces == slots
     second = apply_derivatives(form(directional_derivative(derivative, u, u, k), (k,)))
@@ -115,7 +115,7 @@ def test_vector_action_derivative_with_both_operands_dependent():
     V = space("vector-action", None, scalar_type="real")
     u, v, h = (function(V, name) for name in ("u", "v", "h"))
     operator = form(tensor((u * v, u * u * v)), (v,))
-    expression = apply(operator, (u,))
+    expression = partial(operator, u)
     derivative = apply_derivatives(directional_derivative(expression, u, u, h))
     assert derivative.value_shape == (2,)
     np.testing.assert_allclose(trace(derivative, u, h)(2.0, 0.5), [2.0, 6.0])

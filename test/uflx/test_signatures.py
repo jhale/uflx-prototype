@@ -41,18 +41,20 @@ SPEC = Path(
 
 
 def spec_signatures():
-    # The free functions of the table rows of the specification, with their parameter names.
+    # Parse Python syntax so defaults, / and * survive the comparison.
     source = SPEC.read_text()
     chapters = re.findall(r"\]\((language/[^)]+\.md)\)", source)
     source += "\n" + "\n".join((SPEC.parent / chapter).read_text() for chapter in chapters)
     table = source.split("<!-- generated: free-functions", 1)[1]
     table = table.split("<!-- end generated: free-functions", 1)[0]
-    rows = re.findall(r"\[`([a-z_]+)\(([^`)]*)\)`", table)
+    rows = re.findall(r"\[`([a-z_]+)\(([^`]*)\)`", table)
     # Pass signatures have their own tables rather than the free-function appendix.
-    rows += re.findall(r"^\| `((?:apply_|expand_)[a-z_]+)\(([^`)]*)\)`", source, re.M)
+    rows += re.findall(r"^\| `((?:apply_|expand_)[a-z_]+)\(([^`]*)\)`", source, re.M)
     signatures = {}
     for name, args in rows:
-        parameters = tuple(a.strip() for a in args.split(",") if a.strip())
+        definition = ast.parse(f"def {name}({args}): pass").body[0]
+        assert isinstance(definition, ast.FunctionDef)
+        parameters = ast.unparse(definition.args)
         signatures.setdefault(name, set()).add(parameters)
     return signatures
 
@@ -73,22 +75,18 @@ def test_the_public_free_functions_take_the_parameters_of_the_specification():
     for name in spec:
         function = functions[name]
         signatures = [inspect.signature(f) for f in get_overloads(function) or [function]]
-        parameters = {
-            tuple(
-                "*" + p.name if p.kind == inspect.Parameter.VAR_POSITIONAL else p.name
-                for p in signature.parameters.values()
-            )
-            for signature in signatures
-        }
-        assert parameters == spec[name], name
+        parameters = set()
         for signature in signatures:
+            params = list(signature.parameters.values())
+            bare = inspect.Signature(p.replace(annotation=p.empty) for p in params)
+            parameters.add(str(bare)[1:-1])
+            positional = [None for p in params if p.kind == p.POSITIONAL_ONLY]
             keywords = {
-                p.name: None
-                for p in signature.parameters.values()
-                if p.kind != inspect.Parameter.VAR_POSITIONAL
+                p.name: None for p in params if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
             }
-            signature.bind(**keywords)
-            inspect.signature(function).bind(**keywords)
+            signature.bind(*positional, **keywords)
+            inspect.signature(function).bind(*positional, **keywords)
+        assert parameters == spec[name], name
 
 
 @pytest.mark.skipif(not SPEC.exists(), reason="the uflx repository is not beside this one")

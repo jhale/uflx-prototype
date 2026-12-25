@@ -12,13 +12,13 @@ symbolic calls to the law's tangent and pullback, respectively.
 """
 
 # %%
-from functools import partial
+from functools import partial as bind
 
 import jax
 import jax.numpy as jnp
 from jax import export
 
-from uflx.forms import apply, form, function, value_space
+from uflx.forms import form, function, partial, value_space
 from uflx_extensions.external_operators import (
     external_operator,
     jvp,
@@ -62,13 +62,13 @@ def square_vjp(x, seed):
     return back(seed)  # One cotangent per operand, in order.
 
 
-forward_pairing = apply(Jh, (z,))
-reverse_pairing = apply(JTz, (h,))
+forward_pairing = partial(Jh, z)
+reverse_pairing = partial(JTz, h)
 
 evaluate_forward = trace(forward_pairing, square, pushforward, p, h, z)
 evaluate_reverse = trace(reverse_pairing, pullback, p, h, z)
-bound_forward = partial(evaluate_forward, jnp.square, square_jvp)
-bound_reverse = partial(evaluate_reverse, square_vjp)
+bound_forward = bind(evaluate_forward, jnp.square, square_jvp)
+bound_reverse = bind(evaluate_reverse, square_vjp)
 
 tangent = jax.jit(bound_forward)
 inputs = (3.0, 2.0, 4.0)  # p, h, z

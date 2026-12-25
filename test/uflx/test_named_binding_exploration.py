@@ -5,14 +5,16 @@
 # SPDX-License-Identifier:    MIT
 """Behavioral probes for the proposed binding interface, outside the public API."""
 
+from functools import Placeholder
+
 import pytest
 
 from uflx._src.binding.occurrence import occurs_in_metadata
-from uflx._src.nodes import Apply
+from uflx._src.nodes import Partial
 from uflx.arithmetic import conjugate, num
 from uflx.binding import occurs, occurs_in_values, replace
 from uflx.calculus import directional_derivative, integral
-from uflx.forms import apply, dual_space, form, function, partial, value_space
+from uflx.forms import dual_space, form, function, partial, value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Zero
 from uflx.passes import expand_applications
@@ -25,18 +27,18 @@ u, v, w, p = (function(V, name) for name in ("u", "v", "w", "p"))
 
 def test_partial_is_simultaneous_and_keeps_remaining_slots():
     f = form(u * v, (u, v))
-    assert partial(f, {0: v, 1: u}) is v * u
-    assert partial(f, {0: w}) is form(w * v, (v,))
-    assert partial(f, {0: v, 1: u}) is partial(f, {1: u, 0: v})
-    assert partial(f, {}) is f
+    assert expand_applications(partial(f, v, u)) is v * u
+    assert expand_applications(partial(f, w)) is form(w * v, (v,))
+    assert partial(partial(f, Placeholder, u), v) is partial(f, v, u)
+    assert partial(f) is f
 
 
 def test_free_input_can_share_the_name_of_a_remaining_argument():
     f = form(u * v, (u, v))
-    staged = partial(f, {0: v})
+    staged = expand_applications(partial(f, v))
     assert occurs(v, staged)
-    assert staged is partial(form(u * p, (u, p)), {0: v})
-    assert partial(staged, {0: w}) is v * w
+    assert staged is expand_applications(partial(form(u * p, (u, p)), v))
+    assert expand_applications(partial(staged, w)) is v * w
 
 
 def test_slot_order_is_independent_of_names_and_rejects_duplicates():
@@ -50,32 +52,31 @@ def test_slot_order_is_independent_of_names_and_rejects_duplicates():
 
 def test_nested_shadowing_and_internal_capture():
     inner = form(u * v, (v,))
-    assert partial(form(inner, (v,)), {0: w}) is inner
-    result = partial(form(inner, (u,)), {0: v})
+    assert expand_applications(partial(form(inner, (v,)), Placeholder, w)) is inner
+    result = expand_applications(partial(form(inner, (u,)), Placeholder, v))
     assert result is form(v * p, (p,))
     assert occurs(v, result)
 
 
-def test_partial_requires_a_form_and_an_outer_position():
+def test_partial_of_a_sum_preserves_the_remaining_signature():
     f = form(u * v, (u, v))
-    with pytest.raises(TypeError, match="explicit Form"):
-        partial(f + f, {0: w})
-    with pytest.raises(IndexError, match="outer argument"):
-        partial(form(f, (w,)), {1: p})
+    staged = partial(f + f, w)
+    assert staged.argument_spaces == (V,)
+    assert partial(staged, p) is partial(f + f, w, p)
+    assert expand_applications(staged) is form(w * v + w * v, (v,))
 
 
 def test_full_application_works_on_sums_and_nested_forms():
     f = form(u * v, (u, v))
-    result = apply(f + f, (w, p))
-    assert isinstance(result, Apply)
+    result = partial(f + f, w, p)
+    assert isinstance(result, Partial)
     assert expand_applications(result) is w * p + w * p
     nested = form(form(u * v, (u,)), (v,))
-    assert expand_applications(apply(nested, (w, p))) is w * p
+    assert expand_applications(partial(nested, w, p)) is w * p
     # The supplied v remains free while the second slot receives w.
-    assert expand_applications(apply(f, (v, w))) is v * w
-    with pytest.raises(ValueError, match="every argument"):
-        apply(f, (w,))
-    assert apply(num(1), ()) is num(1)
+    assert expand_applications(partial(f, v, w)) is v * w
+    assert partial(f, w).argument_spaces == (V,)
+    assert partial(num(1)) is num(1)
 
 
 def test_shared_and_independent_occurrences_agree_with_explicit_binders():
@@ -86,8 +87,8 @@ def test_shared_and_independent_occurrences_agree_with_explicit_binders():
     independent = form((a * v) * (b * v), (a, b))
     for expr, explicit, values in ((F + G, shared, (w,)), (F * F, independent, (v, u))):
         assert expr.argument_spaces == explicit.argument_spaces
-        assert expand_applications(apply(expr, values)) is expand_applications(
-            apply(explicit, values)
+        assert expand_applications(partial(expr, *values)) is expand_applications(
+            partial(explicit, *values)
         )
 
 
@@ -99,7 +100,9 @@ def test_curried_shared_product_preserves_grouping_and_capture():
     explicit = form(((a * w + b) + (a * w + b)) * (c * w), ((a, b), c, w))
     assert expr.argument_spaces == explicit.argument_spaces == ((V, V), V, V)
     values = ((w, p), u, v)
-    assert expand_applications(apply(expr, values)) is expand_applications(apply(explicit, values))
+    assert expand_applications(partial(expr, *values)) is expand_applications(
+        partial(explicit, *values)
+    )
 
 
 def test_nested_named_and_inherited_slots_with_the_same_space():
@@ -109,9 +112,24 @@ def test_nested_named_and_inherited_slots_with_the_same_space():
     curried = form(F * G, (w, p))
     assert curried.argument_spaces == (V, V, V, V)
     expected = (a * c) * (b * d)
-    assert expand_applications(apply(curried, (a, b, c, d))) is expected
-    assert expand_applications(apply(partial(curried, {1: d}), (a, b, c))) is expected
-    assert expand_applications(apply(partial(curried, {0: c}), (a, b, d))) is expected
+    assert expand_applications(partial(curried, a, b, c, d)) is expected
+    assert (
+        expand_applications(
+            partial(
+                expand_applications(partial(curried, Placeholder, Placeholder, Placeholder, d)),
+                a,
+                b,
+                c,
+            )
+        )
+        is expected
+    )
+    assert (
+        expand_applications(
+            partial(expand_applications(partial(curried, Placeholder, Placeholder, c)), a, b, d)
+        )
+        is expected
+    )
 
 
 def test_nested_grouped_entry_is_one_slot_after_inherited_arguments():
@@ -119,10 +137,13 @@ def test_nested_grouped_entry_is_one_slot_after_inherited_arguments():
     curried = form(form(u * w + v, (u,)), ((w, v),))
     assert curried.argument_spaces == (V, (V, V))
     expected = a * b + c
-    assert expand_applications(apply(curried, (a, (b, c)))) is expected
-    assert expand_applications(apply(partial(curried, {0: (b, c)}), (a,))) is expected
+    assert expand_applications(partial(curried, a, (b, c))) is expected
+    assert (
+        expand_applications(partial(expand_applications(partial(curried, Placeholder, (b, c))), a))
+        is expected
+    )
     with pytest.raises(ValueError, match="grouping"):
-        partial(curried, {0: b})
+        expand_applications(partial(curried, Placeholder, b))
 
 
 def test_curried_conjugated_entry_preserves_the_inherited_value():
@@ -132,15 +153,18 @@ def test_curried_conjugated_entry_preserves_the_inherited_value():
     curried = form(form(x * y, (x,)), (entry,))
     # The inherited argument is also the outer bound name.
     expected = y * conjugate(z)
-    assert expand_applications(apply(curried, (y, z))) is expected
-    assert expand_applications(apply(partial(curried, {0: z}), (y,))) is expected
+    assert expand_applications(partial(curried, y, z)) is expected
+    assert (
+        expand_applications(partial(expand_applications(partial(curried, Placeholder, z)), y))
+        is expected
+    )
 
 
 def test_shared_form_dag_is_preserved_when_binding():
     expr = form(u, (u,))
     for _ in range(32):
         expr = expr + expr
-    body = expand_applications(apply(expr, (v,)))
+    body = expand_applications(partial(expr, v))
     for _ in range(32):
         assert body.first is body.second
         body = body.first
@@ -149,17 +173,17 @@ def test_shared_form_dag_is_preserved_when_binding():
 
 def test_mixed_entries_preserve_grouping():
     f = form(u + v, ((u, v),))
-    assert partial(f, {0: (w, p)}) is w + p
+    assert expand_applications(partial(f, (w, p))) is w + p
     assert f is form(w + p, ((w, p),))
     with pytest.raises(ValueError, match="grouping"):
-        partial(f, {0: w})
+        expand_applications(partial(f, w))
 
 
 def test_conjugated_entry_and_space_validation():
     C = space("complex-binding", None, scalar_type="complex")
     c, d = function(C, "c"), function(C, "d")
     f = form(conjugate(c), (conjugate(c),))
-    assert partial(f, {0: d}) is conjugate(conjugate(d))
+    assert expand_applications(partial(f, d)) is conjugate(conjugate(d))
     assert f is form(conjugate(d), (conjugate(d),))
     assert f is not form(conjugate(d), (d,))
     assert form(u, (u,)) is not form(c, (c,))
@@ -167,9 +191,9 @@ def test_conjugated_entry_and_space_validation():
 
 def test_dual_argument_is_one_slot():
     load = function(dual_space(V), "load")
-    pairing = form(apply(load, (v,)), (load, v))
+    pairing = form(partial(load, v), (load, v))
     symbolic_load = form(u * w, (w,))
-    result = partial(pairing, {0: symbolic_load})
+    result = expand_applications(partial(pairing, symbolic_load))
     assert expand_applications(result) is form(u * v, (v,))
 
 
@@ -207,9 +231,9 @@ def test_geometry_occurrence_and_capture():
     replacement = form(integral(e, value_space((1,))), (y,))
     dual = function(dual_space(y.space), "dual")
     # A higher-order argument can carry the retained name only in its map data.
-    staged = partial(form(apply(dual, (y,)), (dual, x)), {0: replacement})
+    staged = expand_applications(partial(form(partial(dual, y), (dual, x)), replacement))
     assert occurs(x, staged)
-    assert partial(staged, {0: y}) is apply(replacement, (y,))
+    assert expand_applications(partial(staged, y)) is expand_applications(partial(replacement, y))
 
 
 def test_substitution_freshens_against_capture_inside_map():
@@ -237,9 +261,9 @@ def test_nested_product_is_one_complete_slot():
     assert f.bound() == (a, b, c)
     assert dual_space(f.argument_spaces[0]).argument_spaces == f.argument_spaces
     zero = Zero((), (), f.argument_spaces, "real")
-    assert expand_applications(apply(zero, (values,))).argument_spaces == ()
+    assert expand_applications(partial(zero, values)).argument_spaces == ()
     expected = x + num(2) * y + num(3) * z
-    assert partial(f, {0: values}) is expand_applications(apply(f, (values,))) is expected
+    assert expand_applications(partial(f, values)) is expected
     renamed = form(expected, (values,))
     assert f is renamed
     assert f.digest == renamed.digest
@@ -248,11 +272,11 @@ def test_nested_product_is_one_complete_slot():
     assert f.digest != regrouped.digest
 
     with pytest.raises(ValueError, match="grouping"):
-        partial(f, {0: (x, y)})
+        expand_applications(partial(f, (x, y)))
     with pytest.raises(ValueError, match="grouping"):
-        partial(f, {0: (x, (y, z))})
+        expand_applications(partial(f, (x, (y, z))))
     with pytest.raises(ValueError, match="grouping"):
-        apply(f, ((x, y, z),))
+        partial(f, (x, y, z))
     with pytest.raises(ValueError, match="grouping"):
         directional_derivative(body, slot, values, (x, (y, z)))
     with pytest.raises(ValueError, match="grouping"):
@@ -261,3 +285,47 @@ def test_nested_product_is_one_complete_slot():
         form(body, (((u, v), u),))
     with pytest.raises(ValueError, match="at least two"):
         form(body, (((u,), v),))
+
+
+def test_symbolic_partial_composes_without_expanding_slots():
+    f = form((V, V, V), lambda a, b, c: (a * b) + c)
+    assert partial(f, Placeholder, Placeholder) is f
+    staged = partial(f, Placeholder, u)
+    assert partial(f, Placeholder, u, Placeholder) is staged
+    assert staged.form is f
+    assert staged.argument_spaces == (V, V)
+    last = partial(staged, Placeholder, v)
+    assert last is partial(f, Placeholder, u, v)
+    assert partial(last, w) is partial(f, w, u, v)
+    assert expand_applications(partial(last, w)) is w * u + v
+    with pytest.raises(ValueError, match="too many"):
+        partial(last, w, u)
+
+
+def test_partial_preserves_mixed_slots_and_nested_order():
+    f = form(form(u * w + v, (u,)), ((w, v),))
+    inner = partial(f, p)
+    assert inner.argument_spaces == ((V, V),)
+    assert partial(inner, (u, w)) is partial(partial(f, Placeholder, (u, w)), p)
+    assert expand_applications(inner) is form(p * w + v, ((w, v),))
+    with pytest.raises(TypeError):
+        partial(inner, (Placeholder, w))
+
+
+def test_expansion_between_calls_preserves_all_nested_argument_orders():
+    from itertools import permutations
+
+    f = form(form(u * w + v * p, (w, p)), (u, v))
+    values = (v, u, p, w)
+    expected = partial(f, *values)
+    for order in permutations(range(len(values))):
+        remaining = list(range(len(values)))
+        symbolic = expanded = f
+        for position in order:
+            supplied = (Placeholder,) * remaining.index(position) + (values[position],)
+            remaining.remove(position)
+            symbolic = partial(symbolic, *supplied)
+            expanded = expand_applications(partial(expanded, *supplied))
+            assert symbolic.argument_spaces == expanded.argument_spaces
+        assert symbolic is expected
+        assert expanded is expand_applications(expected)

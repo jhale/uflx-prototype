@@ -10,7 +10,7 @@ import pytest
 from uflx._src.nodes import ConjugateSpace
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import apply, dual_space, form, function, value_space
+from uflx.forms import dual_space, form, function, partial, value_space
 from uflx.nodes import AbstractExtent, Function
 from uflx.passes import apply_derivatives, lower
 from uflx.tensors import broadcast_to, determinant, identity, index, tensor
@@ -105,7 +105,7 @@ def test_pointwise_parameter_domains_and_nested_derivatives():
             with pytest.raises(ValueError, match="pointwise"):
                 expand(d)
     with pytest.raises(ValueError, match="domain"):
-        apply(form(q, (q,)), (t,))
+        partial(form(q, (q,)), t)
 
 
 def test_pointwise_law_rejects_parameter_dependent_dimensions_and_nonlocal_applications():
@@ -119,7 +119,7 @@ def test_pointwise_law_rejects_parameter_dependent_dimensions_and_nonlocal_appli
     t = coordinate(line)[0]
     varying_shape = directional_derivative(broadcast_to(q, (ParameterExtent(q),)), q, t, num(1))
     nonlocal_application = directional_derivative(
-        apply(form(integral(r, line), (r,)), (q,)), q, t, num(1)
+        partial(form(integral(r, line), (r,)), q), q, t, num(1)
     )
     with pytest.raises(ValueError, match="shape or index"):
         apply_derivatives(varying_shape)
@@ -140,7 +140,7 @@ def test_dual_variable_accepts_symbolic_form_point(variables):
     D = dual_space(u.space)
     x, h = function(D, "load"), function(D, "direction")
     point = form(conjugate(v), (conjugate(v),))
-    F = apply(x, (conjugate(u),))
+    F = partial(x, conjugate(u))
     assert form(directional_derivative(F, x, point, h), (h,)).argument_spaces == (D,)
     with pytest.raises(ValueError, match="argument spaces"):
         directional_derivative(F, x, form(v, (v,)), h)

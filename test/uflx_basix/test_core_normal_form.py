@@ -9,7 +9,7 @@ from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, conjugate, multiply, num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import apply, dual_space, form, function
+from uflx.forms import dual_space, form, function, partial
 from uflx.geometry import pull_back
 from uflx.passes import expand_pull_backs
 
@@ -56,7 +56,7 @@ def test_the_core_normal_form_allows_the_classes_of_its_table():
         integral(num(1), K),
         pull_back(u, cells),
         form(multiply(v, w), (v,)),
-        apply(l, (conjugate(w),)),
+        partial(l, conjugate(w)),
         runtime_array("q", (2,)),
     ):
         assert in_core_normal_form(e), e
@@ -72,7 +72,7 @@ def test_the_core_normal_form_rejects_what_its_table_leaves_out():
         pull_back(gradient(u, D), cells),
         directional_derivative(multiply(v, v), v, v, w),
         form(directional_derivative(multiply(v, v), v, v, w), (w,)),
-        apply(form(multiply(v, w), (v,)), (w,)),
+        partial(form(multiply(v, w), (v,)), w),
         add(num(1), integral(u, D)),
     ):
         assert not in_core_normal_form(e), e

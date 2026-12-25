@@ -14,10 +14,10 @@ from uflx._src.tensors import gram
 from uflx.arithmetic import add, multiply, num
 from uflx.binding import replace, substitute_values
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import apply, form, function, partial, value_space
+from uflx.forms import form, function, partial, value_space
 from uflx.geometry import domain_map, jacobian
 from uflx.nodes import Zero
-from uflx.passes import lower
+from uflx.passes import expand_applications, lower
 from uflx.tensors import component_tensor, index, index_sum, matrix_product, tensor, transpose
 
 from .spaces import space
@@ -120,7 +120,7 @@ def test_substitution_freshens_only_the_term_with_a_match():
     assert replace(F, {w: x}) is F
     result = replace(F + H, {w: x, z: x})
     assert result.first is F
-    assert partial(result.first, {0: num(2)}) is num(2)
+    assert expand_applications(partial(result.first, num(2))) is num(2)
     assert result.second is replace(H, {w: x})
     (fresh,) = result.second.opened.arguments
     assert fresh is not x
@@ -164,9 +164,9 @@ def test_rebinding_and_supplying_a_slot_preserve_the_free_coefficient():
 
     a = num(2)
     for f in (original, rebound):
-        assert lower(apply(f, (a,))) is a * w
+        assert lower(partial(f, a)) is a * w
     two_slots = form(u * v * w, (u, v))
-    assert partial(two_slots, {0: a}) is form(a * v * w, (v,))
+    assert expand_applications(partial(two_slots, a)) is form(a * v * w, (v,))
     assert replace(w, {u: a}) is function(V, ("coefficient", a))
 
 

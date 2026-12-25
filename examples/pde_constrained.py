@@ -29,7 +29,7 @@ import numpy as np
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, gradient, integral
-from uflx.forms import apply, form, function
+from uflx.forms import form, function, partial
 from uflx.nodes import Integral
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
@@ -75,7 +75,7 @@ second_tangent = directional_derivative(tangent, (u, m, u_h), (u_k, k, u_hk))
 
 # %%
 p = function(state_space, "p")  # Adjoint solution
-L = J - apply(F, (p,))
+L = J - partial(F, p)
 adjoint = form(directional_derivative(L, u, v), (v,))
 
 # At the state and adjoint solutions, varying m alone gives the reduced gradient.
@@ -180,7 +180,7 @@ tracking_mass = integral(delta_u * v, interval)
 pde_step = directional_derivative(F, (u, m), (delta_u, delta_m))
 pde_test = directional_derivative(F, (u, m), (v, k))
 gauss_newton = form(
-    tracking_mass - apply(pde_step, (q,)) - apply(pde_test, (delta_p,)),
+    tracking_mass - partial(pde_step, q) - partial(pde_test, delta_p),
     (kkt_test, newton_step),
 )
 gauss_newton_kernel = compile_form(gauss_newton, u, m)

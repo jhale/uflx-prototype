@@ -45,8 +45,8 @@ def _spatial_partial(
     """Differentiate with respect to the coordinate component indexed by j."""
     component = gradient_component(f, P, j)
     match f:
-        case nodes.Apply(form, arguments):
-            result = nodes.Apply(partial(form, P, j), arguments)
+        case nodes.Partial(form, arguments):
+            result = nodes.Partial(partial(form, P, j), arguments)
         case _ if f.domain is None:
             if f.scalar_type == "boolean":
                 raise ValueError("Boolean values have no gradient")
@@ -90,8 +90,8 @@ def apply_gradients(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
         match node:
             case protocols.SupportsGradientExpansion() if piola_law(node) is None:
                 return node.expand_in_gradients()
-            case nodes.Gradient(nodes.Apply(form, arguments), p):
-                return nodes.Apply(nodes.Gradient(form, p), arguments)
+            case nodes.Gradient(nodes.Partial(form, arguments), p):
+                return nodes.Partial(nodes.Gradient(form, p), arguments)
             case nodes.Gradient(g, p) if not gradient_remains(g, p):
                 return gradient_from_partials(g, p, partial)
             case _:

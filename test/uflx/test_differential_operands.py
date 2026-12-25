@@ -7,7 +7,7 @@ from uflx._src.nodes.structure import expression_operands, operands
 from uflx.arithmetic import conditional, less_than
 from uflx.binding import occurs, occurs_in_values, substitute_values
 from uflx.calculus import coordinate, directional_derivative, gradient
-from uflx.forms import apply, dual_space, form, function, value_space
+from uflx.forms import dual_space, form, function, partial, value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Integer, Zero
 from uflx.passes import apply_derivatives, expand_applications, lower
@@ -127,8 +127,8 @@ def test_vary_an_indexed_observation_before_or_after_binding_the_field():
     assert variation.free_indices == ((i, 2),)
     G = sample(gradient(v, plane), b)
     expected = lower(index_sum(G[..., j] * h[j], (j,))[i])
-    assert lower(apply(variation, (v,))) is expected
-    applied = apply(observation, (v,))
+    assert lower(partial(variation, v)) is expected
+    applied = partial(observation, v)
     assert lower(directional_derivative(applied, a, b, h)) is expected
 
 
@@ -176,7 +176,7 @@ def test_application_supplies_only_the_branches_and_numerator():
     f = form(sample(u, a), (u,))
     g = conditional(predicate, f, f / Integer(2))
     value = sample(q, a)
-    assert expand_applications(apply(g, (q,))) is conditional(predicate, value, value / Integer(2))
+    assert expand_applications(partial(g, q)) is conditional(predicate, value, value / Integer(2))
 
 
 def test_repeated_functional_on_velocity_pressure_pairs():
@@ -192,18 +192,18 @@ def test_repeated_functional_on_velocity_pressure_pairs():
 
     assert (F + F).argument_spaces == (X,)
     assert (F * F).argument_spaces == (X, X)
-    dl, dr = apply(H, (left,)), apply(H, (right,))
-    assert apply_derivatives(apply(vary(F + F), (left,))) is dl + dl
-    expected = dl * apply(G, (right,)) + apply(G, (left,)) * dr
-    assert apply_derivatives(apply(vary(F * F), (left, right))) is expected
-    assert apply_derivatives(vary(apply(F * F, (left, right)))) is expected
+    dl, dr = partial(H, left), partial(H, right)
+    assert apply_derivatives(partial(vary(F + F), left)) is dl + dl
+    expected = dl * partial(G, right) + partial(G, left) * dr
+    assert apply_derivatives(partial(vary(F * F), left, right)) is expected
+    assert apply_derivatives(vary(partial(F * F, left, right))) is expected
 
 
 def test_vary_coefficient_and_functional_before_or_after_supplying_a_fixed_test_function():
     S = space("scalar", None, scalar_type="real")
     x, y, d, v = (function(S, name) for name in "xydv")
     F, G, H = (function(dual_space(S), name) for name in "FGH")
-    g, k = apply(G, (v,)), apply(H, (v,))
+    g, k = partial(G, v), partial(H, v)
 
     def vary(e):
         return directional_derivative(e, (x, F), (y, G), (d, H))
@@ -211,8 +211,8 @@ def test_vary_coefficient_and_functional_before_or_after_supplying_a_fixed_test_
     # x supplies no form slots, but varies in both the product and the quotient.
     expr = conditional(less_than(x, Integer(0)), x * F, F / x)
     expected = conditional(less_than(y, Integer(0)), d * g + y * k, (k - (g / y) * d) / y)
-    assert apply_derivatives(apply(vary(expr), (v,))) is expected
-    assert apply_derivatives(vary(apply(expr, (v,)))) is expected
+    assert apply_derivatives(partial(vary(expr), v)) is expected
+    assert apply_derivatives(vary(partial(expr, v))) is expected
 
 
 def test_zero_family_exposes_indices_and_preserves_argument_spaces():

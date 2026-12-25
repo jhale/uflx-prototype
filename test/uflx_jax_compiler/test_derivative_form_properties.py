@@ -13,7 +13,8 @@ from uflx import types
 from uflx._src.passes import applications, derivatives
 from uflx.arithmetic import absolute, add, conjugate, multiply, num, real_part
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, dual_space, form, function, partial
+from uflx.forms import dual_space, form, function, partial
+from uflx.passes import expand_applications
 from uflx_extensions.complex_differentiation import complex_derivative_parts
 from uflx_jax_compiler.interpreter import trace
 
@@ -36,13 +37,13 @@ def body(rnd, u, names, holomorphic, depth):
         return rnd.choice([u, num(2), *names])
     a, b = body(rnd, u, names, holomorphic, depth - 1), body(rnd, u, names, holomorphic, depth - 1)
     l = load(u.space)
-    ops = [lambda: add(a, b), lambda: multiply(a, b), lambda: apply(l, (a,))]
+    ops = [lambda: add(a, b), lambda: multiply(a, b), lambda: partial(l, a)]
     if not holomorphic:
         ops += [
             lambda: conjugate(a),
             lambda: absolute(add(num(2), a)),
             lambda: real_part(a),
-            lambda: apply(l, (conjugate(a),)),
+            lambda: partial(l, conjugate(a)),
         ]
     return rnd.choice(ops)()
 
@@ -72,7 +73,7 @@ def main(trials):
         )
         if rnd.random() < 0.4:
             # An action on the new argument, the derivative in a fixed direction.
-            e = partial(e, {0: rnd.choice([z, add(u, z)])})
+            e = expand_applications(partial(e, rnd.choice([z, add(u, z)])))
         rows["real" if space is R else ("holomorphic" if holomorphic else "general")] += 1
         out = derivatives.apply_derivatives(applications.expand_applications(e))
         check_types(typed, e, out)
@@ -105,7 +106,7 @@ def test_pairing_with_the_conjugate():
     # <l, u> u is written with conjugate(u), so it is not holomorphic in u, and J- is not zero.
     u, w = function(C, "u"), function(C, "w")
     l = load(C)
-    F = multiply(apply(l, (conjugate(u),)), u)
+    F = multiply(partial(l, conjugate(u)), u)
     env = {u: 0.3 + 0.2j, w: 0.1 - 0.5j, l: lambda x: LOAD_VALUE * x}
     for entry in (w, conjugate(w)):
         e = form(

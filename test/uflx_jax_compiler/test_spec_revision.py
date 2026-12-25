@@ -16,7 +16,7 @@ from uflx._src.nodes import Determinant
 from uflx._src.nodes.structure import expression_operands
 from uflx.arithmetic import conjugate, logarithm, square_root
 from uflx.calculus import coordinate, directional_derivative, gradient, linearize
-from uflx.forms import apply, form, function, value_space
+from uflx.forms import form, function, partial, value_space
 from uflx.nodes import Complex, Float, Integer, Zero
 from uflx.passes import lower
 from uflx.tensors import determinant
@@ -49,9 +49,9 @@ def test_determinants_require_fixed_dimensions_and_accept_empty_shapes():
 def test_action_conjugation_and_real_to_complex_embedding():
     V = space("V", None)
     u = function(V, "u")
-    e = apply(conjugate(form(u, (u,))), (Complex(Integer(2), Integer(3)),))
+    e = partial(conjugate(form(u, (u,))), Complex(Integer(2), Integer(3)))
     assert trace(lower(e))() == 2 + 3j
-    f = apply(form(u ** Float(0.5), (u,)), (Integer(-1),))
+    f = partial(form(u ** Float(0.5), (u,)), Integer(-1))
     assert lower(f).scalar_type is types.ScalarType.complex
     # Embedding via (1 + 0j) * -1 gives -1 - 0j, on the lower side of the cut.
     assert np.isclose(trace(lower(f))(), -1j)
@@ -117,7 +117,7 @@ def test_real_argument_has_the_same_complex_branch_before_and_after_lowering(con
     identity = form(z, (z,))
     if conjugated:
         identity = conjugate(identity)
-    root = square_root(apply(identity, (r,)))
+    root = square_root(partial(identity, r))
     for expression in (root, lower(root)):
         kernel = trace(expression, r)
         for evaluate in (kernel, jax.jit(kernel)):

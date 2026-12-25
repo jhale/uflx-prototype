@@ -10,7 +10,7 @@ import basix
 from uflx.arithmetic import logarithm, num
 from uflx.binding import occurs_in_values
 from uflx.calculus import coordinate, directional_derivative, gradient, integral, linearize
-from uflx.forms import apply, form, function, tensor_product, value_space
+from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.geometry import create_mesh, density, domain_map, pull_back
 from uflx.passes import apply_derivatives, lower
 from uflx.tensors import determinant, identity, index, index_sum, tensor
@@ -40,11 +40,11 @@ def surface_adjoint():
     variation = directional_derivative(residual, x, h)
 
     # Hold the reference coefficients of the mapped adjoint fixed.
-    staged = lower(apply(apply_derivatives(variation), (p,)))
-    contracted = lower(directional_derivative(apply(residual, (p,)), x, h))
+    staged = lower(partial(apply_derivatives(variation), p))
+    contracted = lower(directional_derivative(partial(residual, p), x, h))
     assert staged is contracted
     assert all(occurs_in_values(f, staged) for f in (u, p, h))
-    return lambda: apply(variation, (p,))
+    return lambda: partial(variation, p)
 
 
 def pair_interaction():
@@ -105,7 +105,7 @@ def mixed_newton():
 
     # The existing derivative has the test slot first. Apply it before binding
     # the two product slots in the order used by linearize.
-    action = apply(directional_derivative(residual, (u, p), (du, dp)), ((v, q),))
+    action = partial(directional_derivative(residual, (u, p), (du, dp)), (v, q))
     tangent = form(action, ((du, dp), (v, q)))
     assert lower(tangent).argument_spaces == ((V, Q), (V, Q))
     return lambda: linearize(residual, (u, p))

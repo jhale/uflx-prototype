@@ -103,7 +103,8 @@ def open_scope(binder: _Binder) -> _Opening:
     >>> x, y = (function(value_space(), c) for c in "xy")
     >>> f = form(x * y, (x,))
     >>> (v,) = open_scope(f).arguments
-    >>> partial(substitute_values(f, {y: v}), {0: x}) is x * v
+    >>> from uflx.passes import expand_applications
+    >>> expand_applications(partial(substitute_values(f, {y: v}), x)) is x * v
     True
     """
     fields = open_fields(binder)

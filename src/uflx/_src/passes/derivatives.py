@@ -36,7 +36,7 @@ def apply_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
     # Resolve each binder in its own scope. An application inside D contributes
     # to the variation, while an application of D supplies its arguments afterwards.
-    if not contains_operation(f, nodes.DirectionalDerivative, nodes.Apply):
+    if not contains_operation(f, nodes.DirectionalDerivative, nodes.Partial):
         return f
     return rewrite(f, rule)
 

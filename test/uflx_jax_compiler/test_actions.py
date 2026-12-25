@@ -10,8 +10,8 @@ from uflx._src.passes import applications
 from uflx._src.passes.applications import applications_expanded
 from uflx.arithmetic import add, conjugate, multiply, num
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, dual_space, form, function, partial
-from uflx.passes import apply_derivatives
+from uflx.forms import dual_space, form, function, partial
+from uflx.passes import apply_derivatives, expand_applications
 from uflx.tensors import component_tensor, index, indexed, tensor
 from uflx_jax_compiler.interpreter import trace
 
@@ -43,24 +43,25 @@ def check(name, e, ienv=None):
 def test_cases():
     a = multiply(u, conjugate(v))
     F = form(a, (conjugate(v), u))
-    check("bilinear form, action at 1 then 0", apply(F, (z, w)))
-    check("action at 0 leaves a linear form", partial(F, {0: z}))
+    check("bilinear form, action at 1 then 0", partial(F, z, w))
+    check("action at 0 leaves a linear form", partial(F, z))
     check(
         "sum and product of forms",
-        form(apply(add(multiply(num(3), F), F), (conjugate(v), w)), (conjugate(v),)),
+        form(partial(add(multiply(num(3), F), F), conjugate(v), w), (conjugate(v),)),
     )
     check(
         "product of two linear forms",
         form(
-            apply(
-                multiply(form(multiply(v, num(2)), (v,)), form(conjugate(u), (conjugate(u),))),
-                (v, w),
+            partial(
+                multiply(form(multiply(v, num(2)), (v,)), form(conjugate(u), (conjugate(u),))), v, w
             ),
             (v,),
         ),
     )
-    check("conjugate of a form", form(apply(conjugate(F), (z, conjugate(u))), (conjugate(u),)))
-    check("pairing remains", partial(form(multiply(apply(l, (v,)), u), (v, u)), {0: w}))
+    check("conjugate of a form", form(partial(conjugate(F), z, conjugate(u)), (conjugate(u),)))
+    check(
+        "pairing remains", expand_applications(partial(form(multiply(partial(l, v), u), (v, u)), w))
+    )
 
     # The family index i of g must not be captured by the ComponentTensor that binds i.
     c = tensor((num(1), num(2)))
@@ -69,10 +70,27 @@ def test_cases():
         multiply(indexed(tensor((num(5), num(7))), (i,)), form(multiply(v, num(1)), (v,))), (i,)
     )
     for k in range(2):
-        check(f"capture, family index i = {k}", apply(G, (g,)), {i: k})
+        check(f"capture, family index i = {k}", partial(G, g), {i: k})
 
     # The argument contains the variable of the derivative: expect h * u, not 2 h u.
     J = form(directional_derivative(multiply(u, v), u, u, h), (v,))
-    out = applications.expand_applications(apply(J, (u,)))
+    out = applications.expand_applications(partial(J, u))
     assert applications_expanded(out)
     assert np.isclose(trace(apply_derivatives(out), *env)(*env.values()), env[h] * env[u])
+
+
+def test_symbolic_partial_of_abstract_bilinear_operator():
+    from functools import Placeholder as _
+
+    from uflx.forms import tensor_product, value_space
+
+    X = value_space()
+    D = dual_space(X)
+    A = function(tensor_product(D, D), "A")
+    x, y = function(X, "x"), function(X, "y")
+    staged = partial(A, _, y)
+    assert staged.argument_spaces == (X,)
+    assert partial(staged, x) is partial(A, x, y)
+    assert expand_applications(partial(staged, x)) is partial(A, x, y)
+    for expr in (staged, expand_applications(staged)):
+        assert trace(expr, A, y)(lambda a, b: a / b, 2.0, 10.0) == 5.0

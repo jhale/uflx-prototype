@@ -30,7 +30,7 @@ import numpy as np
 
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
-from uflx.forms import apply, form, function, tensor_product, value_space
+from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.geometry import conormal, create_mesh, pull_back, side_domain, side_map
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
@@ -312,7 +312,7 @@ def tabulate_cell_blocks(cells, facet_numbers, permutation_codes):
     coords_minus = nodes[geometry_dofmaps[minus_cell]]
 
     def tabulate(test_pair, trial_pair, row_field, column_field):
-        selected = apply(a, (test_pair, trial_pair))
+        selected = partial(a, test_pair, trial_pair)
         selected_ref = lower(selected)
         selected_sum = apply_quadrature(selected_ref, *facet_rule)
         block = form(selected_sum, (row_field, column_field))

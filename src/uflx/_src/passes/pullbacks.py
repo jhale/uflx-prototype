@@ -45,8 +45,8 @@ def expand_selected_pull_backs(
         match operand:
             case nodes.Form():
                 return pointwise(operand, m)
-            case nodes.Apply(form, arguments):
-                return nodes.Apply(pb(form, m), arguments)
+            case nodes.Partial(form, arguments):
+                return nodes.Partial(pb(form, m), arguments)
             case _ if isinstance(m, nodes.SideMap) and operand.domain is not None:
                 return node
             case _ if operand.domain is None:

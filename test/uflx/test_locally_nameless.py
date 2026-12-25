@@ -8,6 +8,7 @@
 import gc
 import pickle
 import weakref
+from functools import Placeholder
 
 import pytest
 
@@ -19,8 +20,9 @@ from uflx.algorithms import bottom_up, walk
 from uflx.arithmetic import conjugate, num
 from uflx.binding import occurs, open_scope, replace, substitute_values
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, form, function, partial, value_space
+from uflx.forms import form, function, partial, value_space
 from uflx.nodes import Product
+from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index, index_sum, tensor, transpose
 
 from .spaces import space
@@ -74,7 +76,7 @@ def test_opening_nested_binders_preserves_the_outer_reference():
 def test_supplied_expressions_remain_open_to_later_substitutions():
     f = form(x / y, (x, y))
     opened = instantiate(f, (y, x))
-    assert opened is partial(f, {0: y, 1: x})
+    assert opened is expand_applications(partial(f, y, x))
     term = instantiate(f, (y * w, z))
     assert substitute_values(term, {y: z, z: x}) is (z * w) / x
 
@@ -186,7 +188,7 @@ def test_slot_positions_are_independent_of_free_names():
     changed = substitute_values(f, {w: x})
     assert instantiate(changed, (y,)) is y * x
     assert changed.argument_spaces == f.argument_spaces
-    assert partial(changed, {0: y}) is y * x
+    assert expand_applications(partial(changed, y)) is y * x
 
 
 def test_merging_free_names_is_canonical():
@@ -238,7 +240,7 @@ def test_ordinary_forms_share_canonical_storage():
     f, g = form(x * w, (x,)), form(y * w, (y,))
     assert f is g
     assert f.bound() == (f.opened.body.first,)
-    assert partial(f, {0: z}) is partial(g, {0: z}) is z * w
+    assert expand_applications(partial(f, z)) is expand_applications(partial(g, z)) is z * w
 
 
 def test_detached_body_preserves_outer_references():
@@ -250,21 +252,24 @@ def test_detached_body_preserves_outer_references():
     assert body is not form(z * z, (z,))
 
 
-def test_curried_forms_use_current_outer_positions():
+def test_curried_forms_use_inherited_slots_first():
     f = form(form(form(x * y * z, (z,)), (y,)), (x,))
-    inner = partial(f, {0: w})
+    inner = expand_applications(partial(f, Placeholder, Placeholder, w))
     assert inner is form(form(w * y * z, (z,)), (y,))
-    last = partial(inner, {0: x})
-    assert partial(last, {0: y}) is w * x * y
-    captured = partial(f, {0: y})
+    last = expand_applications(partial(inner, Placeholder, x))
+    assert expand_applications(partial(last, y)) is w * x * y
+    captured = expand_applications(partial(f, Placeholder, Placeholder, y))
     assert occurs(y, captured)
     assert captured.opened.arguments != (y,)
-    assert partial(partial(captured, {0: w}), {0: x}) is y * w * x
+    assert (
+        expand_applications(partial(expand_applications(partial(captured, Placeholder, w)), x))
+        is y * w * x
+    )
 
 
 def test_partial_keeps_inserted_tensor_construction():
     supplied = index_sum(a[i], (i,))
-    assert partial(form(x * x, (x,)), {0: supplied}) is supplied * supplied
+    assert expand_applications(partial(form(x * x, (x,)), supplied)) is supplied * supplied
 
 
 def test_canonical_cache_releases_form_and_coefficient():
@@ -281,17 +286,17 @@ def test_canonical_cache_releases_form_and_coefficient():
 def test_forwarding_reuses_closed_inner_forms(monkeypatch):
     f = form(x * w, (x,))
     for _ in range(12):
-        f = form(apply(f, (x,)), (x,))
+        f = form(partial(f, x), (x,))
 
     def unexpected_close(*args):
         pytest.fail("re-closed a form whose slots already identify its declarations")
 
     monkeypatch.setattr(locally_nameless, "close", unexpected_close)
     for _ in range(12):
-        call = partial(f, {0: y})
+        call = instantiate(f, (y,))
         assert call.arguments == (y,)
         f = call.form
-    assert partial(f, {0: y}) is y * w
+    assert expand_applications(partial(f, y)) is y * w
 
 
 def test_form_does_not_retain_source_names_or_reclose(monkeypatch):
@@ -306,29 +311,31 @@ def test_form_does_not_retain_source_names_or_reclose(monkeypatch):
         pytest.fail("re-closed a canonical form")
 
     monkeypatch.setattr(locally_nameless, "close", unexpected_close)
-    assert partial(f, {0: z}) is z * w
+    assert expand_applications(partial(f, z)) is z * w
 
 
 def test_siblings_differing_only_in_bound_names_share_the_result():
     left, right = form(x * y, (y,)), form(x * z, (z,))
     f = form(left + right, (x, w))
     assert f.opened.body.first is f.opened.body.second
-    assert partial(f, {0: w * z, 1: z}) is (form(w * z * y, (y,)) + form(w * z * y, (y,)))
-    staged = partial(f, {0: num(2)})
+    assert expand_applications(partial(f, Placeholder, w * z, z)) is (
+        form(w * z * y, (y,)) + form(w * z * y, (y,))
+    )
+    staged = expand_applications(partial(f, Placeholder, num(2)))
     assert staged.opened.body.first is staged.opened.body.second
-    assert partial(staged.opened.body.first, {0: w}) is num(2) * w
+    assert expand_applications(partial(staged.opened.body.first, w)) is num(2) * w
 
 
 def test_derived_axes_cannot_merge_or_capture_an_inserted_index():
     d, e = index(("axis", x)), index(("axis", y))
     body = component_tensor(a[d] * b[e] * x, (d, e))
     f = form(body, (x, z))
-    staged = partial(f, {0: y})
+    staged = expand_applications(partial(f, y))
     components = staged.opened.body.opened
     p, q = components.indices
     assert p is not q
     assert components.body is a[p] * b[q] * y
-    inserted = partial(f, {0: a[e]})
+    inserted = expand_applications(partial(f, a[e]))
     assert inserted.free_indices == ((e, 2),)
     assert e not in inserted.opened.body.opened.indices
 
@@ -337,7 +344,7 @@ def test_a_shadowed_argument_does_not_change_its_derived_axis():
     axis = index(("axis", x))
     inner = form(index_sum(x * a[axis] * w, (axis,)), (x,))
     f = form(inner, (x, w))
-    changed = partial(f, {0: y, 1: z})
+    changed = expand_applications(partial(f, Placeholder, y, z))
     assert changed is form(index_sum(x * a[axis] * z, (axis,)), (x,))
 
 
@@ -345,7 +352,7 @@ def test_compound_axis_labels_disappear_and_free_labels_remain_opaque():
     tag = function(V, ("coefficient", x))
     axis = index(("axis", (x + y, tag)))
     f = form(index_sum(a[axis] * x * tag, (axis,)), (x, y))
-    changed = partial(f, {0: z})
+    changed = expand_applications(partial(f, z))
     assert changed is form(index_sum(a[i] * z * tag, (i,)), (y,))
     assert not occurs(x, changed)
     assert occurs(tag, changed)
@@ -354,17 +361,17 @@ def test_compound_axis_labels_disappear_and_free_labels_remain_opaque():
 def test_an_embedded_form_in_an_axis_label_is_never_rewritten():
     axis = index(("axis", form(x, (x,))))
     f = form(index_sum(x * a[axis], (axis,)), (x, y))
-    staged = partial(f, {0: num(2)})
+    staged = expand_applications(partial(f, num(2)))
     assert staged.opened.body.opened.indices != (axis,)
     assert staged is form(index_sum(num(2) * a[i], (i,)), (y,))
 
 
 def test_remaining_positions_are_dense_after_each_partial_application():
     f = form(x * y * z, (x, y, z))
-    pair = partial(f, {0: w})
-    last = partial(pair, {0: x})
+    pair = expand_applications(partial(f, w))
+    last = expand_applications(partial(pair, x))
     assert len(last.opened.arguments) == 1
-    assert partial(last, {0: y}) is w * x * y
+    assert expand_applications(partial(last, y)) is w * x * y
 
 
 def test_application_needs_no_named_substitution(monkeypatch):
@@ -376,15 +383,15 @@ def test_application_needs_no_named_substitution(monkeypatch):
 
     monkeypatch.setattr(Base, "fresh_arguments", unexpected)
     f = scoped.form((V, V, V), lambda r, s, t: r * s * t)
-    staged = partial(f, {0: y})
+    staged = instantiate(f, (y, None, None))
     assert staged.argument_spaces == (V, V)
     assert staged.free_functions == (y,)
-    assert partial(staged, {0: x, 1: w}) is y * x * w
+    assert instantiate(staged, (x, w)) is y * x * w
     axis = index(("axis", x))
     g = form(form(index_sum(a[axis] * x * y, (axis,)), (y,)), (x,))
-    inner = partial(g, {0: z})
+    inner = instantiate(g, (z,))
     assert inner.argument_spaces == (V,)
-    assert partial(inner, {0: w}) is index_sum(a[i] * z * w, (i,))
+    assert instantiate(inner, (w,)) is index_sum(a[i] * z * w, (i,))
 
 
 def test_free_substitution_preserves_detached_slots_inside_an_expression():
@@ -393,7 +400,7 @@ def test_free_substitution_preserves_detached_slots_inside_an_expression():
     for operation in (substitute_values, replace):
         result = operation(f, {w: detached + y})
         assert occurs(detached, result)
-        assert partial(result, {0: z}) is z * (detached + y)
+        assert expand_applications(partial(result, z)) is z * (detached + y)
 
 
 def test_inserting_a_binder_restores_the_same_form_as_direct_construction():
@@ -525,11 +532,11 @@ def test_open_derivative_leaves_external_arguments_alone():
 def test_partial_does_not_capture_a_detached_remaining_slot():
     f = form(x * y, (x, y))
     detached = f.opened.arguments[1]
-    staged = partial(f, {0: detached})
+    staged = expand_applications(partial(f, detached))
     assert occurs(detached, staged)
-    assert partial(staged, {0: z}) is detached * z
-    with pytest.raises(TypeError, match="function value"):
-        partial(f, {0: None})
+    assert expand_applications(partial(staged, z)) is detached * z
+    with pytest.raises(TypeError, match="Placeholder"):
+        expand_applications(partial(f, None))
 
 
 def test_tensor_selection_avoids_a_colliding_inner_index():
@@ -548,7 +555,7 @@ def test_full_application_and_tensor_selection_do_not_open_unrelated_scopes(monk
         pytest.fail("supplying closed values should fill the stored body directly")
 
     monkeypatch.setattr(scope, "open_fields", unexpected)
-    assert partial(form(x * w, (x,)), {0: y}) is y * w
+    assert instantiate(form(x * w, (x,)), (y,)) is y * w
     assert instantiate(component_tensor(a[i] * w, (i,)), (0,)) is a[0] * w
 
 
@@ -598,13 +605,13 @@ def test_rewrites_do_not_capture_a_name_saved_during_inspection():
     for transform in (bottom_up, rewrite):
         result = transform(f, lambda node: v if node is w else node)
         assert occurs(v, result)
-        assert partial(result, {0: z}) is z * v
+        assert expand_applications(partial(result, z)) is z * v
 
 
 def test_full_application_renumbers_nested_binders_below_an_ordinary_operation():
     supplied = index_sum(a[i], (i,))
     f = form(index_sum(x * b[j], (j,)) + z, (x,))
-    assert partial(f, {0: supplied}) is index_sum(supplied * b[j], (j,)) + z
+    assert expand_applications(partial(f, supplied)) is index_sum(supplied * b[j], (j,)) + z
 
 
 def test_pickled_openings_from_independent_processes_cannot_capture_each_other():
@@ -615,7 +622,9 @@ def test_pickled_openings_from_independent_processes_cannot_capture_each_other()
 import pickle
 import sys
 from uflx.binding import open_scope
+from functools import Placeholder
 from uflx.forms import form, function
+from functools import Placeholder
 from uflx.forms import value_space
 
 x = function(value_space(), "x")
@@ -626,7 +635,7 @@ pickle.dump(view.arguments[0], sys.stdout.buffer)
         pickle.loads(subprocess.check_output([sys.executable, "-c", code])) for _ in range(2)
     )
     assert first is not second
-    assert partial(form(first * second, (first,)), {0: z}) is z * second
+    assert expand_applications(partial(form(first * second, (first,)), z)) is z * second
 
 
 @pytest.mark.parametrize("substitute", [replace, substitute_values])

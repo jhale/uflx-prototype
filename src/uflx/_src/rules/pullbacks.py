@@ -26,7 +26,7 @@ def pointwise(
 def pullback_remains(node: nodes.PullBack) -> bool:
     """Whether the core representation permits this pull-back as a retained read."""
     f, m = node.expression, node.map
-    if isinstance(f, nodes.Apply | nodes.Form) or f.domain is None:
+    if isinstance(f, nodes.Partial | nodes.Form) or f.domain is None:
         return False
     if isinstance(m, nodes.SideMap):
         return True

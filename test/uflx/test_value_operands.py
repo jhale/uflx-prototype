@@ -122,7 +122,7 @@ def core_examples():
         predicate,
         nodes.Conditional(predicate, one, two),
         form,
-        nodes.Apply(form, ((two, one),)),
+        nodes.Partial(form, ((two, one),)),
         nodes.DirectionalDerivative(u + v, (u, v), (two, one), (one, two)),
         nodes.Gradient(one, plane),
         nodes.Curl(x, plane),

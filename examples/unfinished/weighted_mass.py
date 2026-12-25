@@ -13,6 +13,7 @@ from uflx.binding import open_scope
 from uflx.calculus import integral
 from uflx.forms import form, function, partial
 from uflx.nodes import Integral
+from uflx.passes import expand_applications
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_jax_compiler.interpreter import trace
@@ -42,9 +43,9 @@ assert weighted is form(integral(rho * (u * v), cell), (u, v))
 assert weighted.free_functions == (rho,)
 
 # Supply one slot. The remaining test function now occupies position 0.
-load = partial(weighted, {0: g})
+load = expand_applications(partial(weighted, g))
 assert load is form(integral(rho * (g * v), cell), (v,))
-assert partial(load, {0: u}) is integral(rho * (g * u), cell)
+assert expand_applications(partial(load, u)) is integral(rho * (g * u), cell)
 
 # The compiler uses integral identities from its traversal of the closed form.
 # Its stable view is weighted.opened. Each open_scope call gives fresh variables.

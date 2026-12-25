@@ -25,7 +25,7 @@ from .domains import (
     is_point,
 )
 from .expressions import AbstractExpression
-from .forms import Apply, Form, Function
+from .forms import Form, Function, Partial
 from .indices import AbstractExtent, Index
 from .literals import Boolean, Complex, Float, Integer, Zero
 from .logic import Conditional, LessThan
@@ -57,7 +57,6 @@ __all__ = [
     "AbstractReferenceCell",
     "AbstractSpace",
     "AbstractTopology",
-    "Apply",
     "Base",
     "Boolean",
     "CellMap",
@@ -91,6 +90,7 @@ __all__ = [
     "Logarithm",
     "MappedSpace",
     "Mesh",
+    "Partial",
     "Power",
     "Product",
     "PullBack",

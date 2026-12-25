@@ -8,12 +8,12 @@
 from __future__ import annotations
 
 from uflx import types
-from uflx._src.nodes import Apply, SideMap
+from uflx._src.nodes import Partial, SideMap
 from uflx._src.passes.contracts import core_normal_form
 from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
-from uflx.forms import apply, form, function, value_space
+from uflx.forms import form, function, partial, value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.passes import expand_applications, expand_pull_backs
 from uflx.tensors import index, tensor
@@ -47,10 +47,10 @@ def test_side_pullback_transforms_output_before_deferral_and_keeps_tuple_family(
     u, v = function(V, "u"), function(V, "v")
     k = index("argument-family")
     g = (tensor((u, v))[k], v)
-    original = pull_back(apply(A, (g,)), sm)
+    original = pull_back(partial(A, g), sm)
     assert not pull_backs_expanded(original)
     out = expand_pull_backs(original)
-    assert isinstance(out, Apply)
+    assert isinstance(out, Partial)
     assert out.arguments[0] == g
     assert out.form is pull_back(A, sm)
     assert out.free_indices == original.free_indices

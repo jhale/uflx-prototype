@@ -10,7 +10,7 @@ import pytest
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import integral
-from uflx.forms import apply, form, function, partial, value_space
+from uflx.forms import form, function, partial, value_space
 from uflx.geometry import create_mesh
 from uflx.nodes import MappedSpace, ReferenceValue, TransformationLaw
 from uflx.passes import expand_applications
@@ -36,8 +36,8 @@ def test_geometry_dependent_coefficient_uses_the_canonical_slot():
     right = form(integral(replace(c, {x: y}), replace(c.domain, {x: y})), (y,))
     assert left is right
     assert left.opened.body.expression.space.domain.coordinate_function is left.opened.arguments[0]
-    assert partial(left, {0: x}) is integral(c, c.domain)
-    assert partial(left, {0: y}) is replace(integral(c, c.domain), {x: y})
+    assert expand_applications(partial(left, x)) is integral(c, c.domain)
+    assert expand_applications(partial(left, y)) is replace(integral(c, c.domain), {x: y})
 
 
 def test_form_output_domain_is_independent_of_bound_functions():
@@ -59,14 +59,14 @@ def test_only_the_mesh_coordinate_slot_requires_an_unindexed_field():
     for coordinates in (x, y):
         mesh = create_mesh(coordinates, value_space((1,)))
         assert (
-            expand_applications(apply(F, ((coordinates, family),)))
+            expand_applications(partial(F, (coordinates, family)))
             is integral(num(0), mesh) * family[0]
         )
 
     with pytest.raises(ValueError, match="mesh coordinates must have no free indices"):
-        apply(F, ((family, y),))
+        partial(F, (family, y))
     with pytest.raises(ValueError, match="mesh coordinates must have no free indices"):
-        partial(F, {0: (family, y)})
+        partial(form(integral(num(0), c.domain) * y[0], (x, y)), family)
 
 
 def test_indexed_coordinates_forwarded_to_an_inner_form():
@@ -75,15 +75,15 @@ def test_indexed_coordinates_forwarded_to_an_inner_form():
     measure = form(integral(num(0), c.domain), (x,))
     forwarded = measure
     for _ in range(120):
-        forwarded = form(apply(forwarded, (y,)), (y,))
+        forwarded = form(partial(forwarded, y), (y,))
     with pytest.raises(ValueError, match="mesh coordinates must have no free indices"):
-        apply(forwarded, (family,))
+        partial(forwarded, family)
 
     field = form(y[0], (y,))
     product = field * (measure + measure)
-    assert expand_applications(apply(product, (family, x))).free_indices == family.free_indices
+    assert expand_applications(partial(product, family, x)).free_indices == family.free_indices
     with pytest.raises(ValueError, match="mesh coordinates must have no free indices"):
-        apply(product, (x, family))
+        partial(product, x, family)
 
 
 def test_partial_avoids_capture_when_geometry_rebuilds_a_free_coefficient():
@@ -94,13 +94,13 @@ def test_partial_avoids_capture_when_geometry_rebuilds_a_free_coefficient():
     body = integral(c, c.domain) * integral(slot, D)
     original = form(body, (x, slot))
 
-    staged = partial(original, {0: y})
-    assert staged is partial(form(replace(body, {slot: fresh}), (x, fresh)), {0: y})
+    staged = expand_applications(partial(original, y))
+    assert staged is expand_applications(partial(form(replace(body, {slot: fresh}), (x, fresh)), y))
 
     value = num(3)
     expected = integral(slot, D) * integral(value, D)
-    assert expand_applications(apply(original, (y, value))) is expected
-    assert expand_applications(apply(staged, (value,))) is expected
+    assert expand_applications(partial(original, y, value)) is expected
+    assert expand_applications(partial(staged, value)) is expected
 
 
 def test_partial_allows_a_rebuilt_name_bound_by_an_inner_form():
@@ -109,9 +109,9 @@ def test_partial_allows_a_rebuilt_name_bound_by_an_inner_form():
     slot = function(space("alpha-physical", D, scalar_type="real"), "c")
     inner = form(integral(c, c.domain), (c,))
     value = num(3)
-    body = apply(inner, (value,)) * integral(slot, D)
-    staged = partial(form(body, (x, slot)), {0: y})
-    assert expand_applications(apply(staged, (value,))) is integral(value, D) * integral(value, D)
+    body = partial(inner, value) * integral(slot, D)
+    staged = expand_applications(partial(form(body, (x, slot)), y))
+    assert expand_applications(partial(staged, value)) is integral(value, D) * integral(value, D)
 
 
 @pytest.mark.parametrize("bind_on_x", [False, True])
@@ -124,12 +124,12 @@ def test_partial_preserves_alpha_equivalence_when_coefficient_spaces_coincide(bi
     fresh = function(slot.space, "fresh")
     renamed = form(replace(integral(cx, cx.domain) * integral(cy, D), {slot: fresh}), (fresh,))
     two = num(2)
-    outer = form(apply(inner, (two,)) - apply(renamed, (two,)), (x,))
+    outer = form(partial(inner, two) - partial(renamed, two), (x,))
 
     coefficient, supplied = integral(cy, D), integral(two, D)
     term = supplied * coefficient if bind_on_x else coefficient * supplied
-    assert expand_applications(apply(outer, (y,))) is term - term
-    assert expand_applications(partial(outer, {0: y})) is term - term
+    assert expand_applications(partial(outer, y)) is term - term
+    assert expand_applications(expand_applications(partial(outer, y))) is term - term
 
 
 @pytest.mark.parametrize("used", [False, True])
@@ -152,11 +152,11 @@ def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
     values = (tensor((num(2),)), num(3))
 
     def outer(inner_form):
-        return form(apply(inner_form, values), (x,))
+        return form(partial(inner_form, *values), (x,))
 
-    staged = partial(outer(inner), {0: y})
-    assert staged is partial(outer(renamed), {0: y})
-    assert expand_applications(staged) is expand_applications(apply(outer(inner), (y,))) is num(0)
+    staged = expand_applications(partial(outer(inner), y))
+    assert staged is expand_applications(partial(outer(renamed), y))
+    assert expand_applications(staged) is expand_applications(partial(outer(inner), y)) is num(0)
 
 
 def test_free_identity_and_space_differences_are_preserved():

@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 
 from uflx.arithmetic import less_than, num, real_part
-from uflx.forms import apply, form, function, partial
-from uflx.passes import lower
+from uflx.forms import form, function, partial
+from uflx.passes import expand_applications, lower
 from uflx.tensors import broadcast_to, index, index_sum, tensor
 from uflx_extensions.precision import convert_format
 from uflx_extensions.runtime_arrays import runtime_array
@@ -23,7 +23,7 @@ def test_concrete_dtype_for_deeply_nested_application():
     f = form(u, (u,))
     for _ in range(1200):
         f = form(f, ())
-    expr = apply(f, (a,))
+    expr = partial(f, a)
     assert expr.dtype == a.dtype
     assert lower(expr) is a
     assert trace(expr, a)(np.float32(3)) == 3
@@ -43,7 +43,7 @@ def test_deeply_forwarded_form_slot():
     u = function(space("scalar", None, scalar_type="real"), "u")
     f = form(u, (u,))
     for _ in range(1200):
-        f = form(apply(f, (u,)), (u,))
+        f = form(partial(f, u), (u,))
     assert trace(f)(3.0) == 3.0
 
 
@@ -57,18 +57,18 @@ def test_slot_substitution_preserves_runtime_array_identity():
     assert f is form(w * v * summed, (w, v))
 
     two, three = num(2), num(3)
-    staged = partial(f, {0: two})
+    staged = expand_applications(partial(f, two))
     assert staged.opened.body.second is f.opened.body.second
     assert staged.opened.body.second.opened.body.expression is a
-    direct = lower(apply(f, (two, three)))
-    assert lower(apply(staged, (three,))) is direct
+    direct = lower(partial(f, two, three))
+    assert lower(partial(staged, three)) is direct
     assert trace(direct, a)(np.array([4, 5], dtype=np.float32)) == 54
 
 
 def test_real_linear_form_can_return_complex_values():
     r = function(space("real", None, scalar_type="real"), "r")
     a = runtime_array("a", (), dtype=np.float32)
-    applied = apply(form(num(1j) * r, (r,)), (a,))
+    applied = partial(form(num(1j) * r, (r,)), a)
     pair = tensor((applied, applied))
     for expr in (pair, lower(pair)):
         kernel = trace(expr, a)
@@ -83,7 +83,7 @@ def test_unused_product_slot_member_does_not_widen_a_form_result():
     r, s = function(V, "r"), function(V, "s")
     a = runtime_array("a", (), dtype=np.float32)
     b = runtime_array("b", (), dtype=np.float64)
-    projected = apply(form(r, ((r, s),)), ((a, b),))
+    projected = partial(form(r, ((r, s),)), (a, b))
     assert projected.dtype == a.dtype
     for expr in (projected, broadcast_to(projected, (0,))):
         for representation in (expr, lower(expr)):
@@ -95,7 +95,7 @@ def test_unused_product_slot_member_does_not_widen_a_form_result():
 def test_complex_identity_preserves_argument_dtype(dtype):
     a = runtime_array("a", (), dtype=dtype)
     z = function(space("complex", None), "z")
-    pair = tensor((apply(form(z, (z,)), (a,)), a))
+    pair = tensor((partial(form(z, (z,)), a), a))
     for expression in (pair, lower(pair)):
         kernel = trace(expression, a)
         for evaluate in (kernel, jax.jit(kernel)):

@@ -60,8 +60,8 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             return e.domain is not None or not isinstance(p, nodes.Mesh)
         case nodes.PullBack():
             return pullback_remains(e)
-        case nodes.Apply(form, _):
-            return application_retained(form)
+        case nodes.Partial(form, args):
+            return () not in args and application_retained(form)
         case _:
             return False
 

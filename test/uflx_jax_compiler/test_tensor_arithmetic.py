@@ -14,7 +14,7 @@ from uflx._src.passes.contracts import in_core_normal_form
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, form, function
+from uflx.forms import form, function, partial
 from uflx.passes import apply_derivatives, expand_arithmetic, lower
 from uflx.tensors import index, indexed, inverse
 from uflx_jax_compiler.interpreter import trace
@@ -103,5 +103,5 @@ def test_tensor_product_derivative_and_action():
     derivative = apply_derivatives(directional_derivative(expression, x, num(2), num(1)))
     values = {v: np.array([3.0, 5.0])}
     np.testing.assert_allclose(trace(lower(derivative), *values)(*values.values()), values[v])
-    applied = apply(form(expression, (x,)), (num(4),))
+    applied = partial(form(expression, (x,)), num(4))
     np.testing.assert_allclose(trace(lower(applied), *values)(*values.values()), 4 * values[v])

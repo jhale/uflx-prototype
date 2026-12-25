@@ -6,7 +6,7 @@
 """Trace the original UFLx graph through the public evaluation entry point."""
 
 import math
-from functools import partial
+from functools import Placeholder, partial
 
 import jax
 import jax.numpy as jnp
@@ -15,10 +15,10 @@ import pytest
 
 from uflx.arithmetic import conditional, conjugate, less_than, num, square_root
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import apply, conjugate_space, dual_space, form, function, value_space
+from uflx.forms import conjugate_space, dual_space, form, function, value_space
 from uflx.forms import partial as partial_form
 from uflx.geometry import pull_back
-from uflx.passes import lower
+from uflx.passes import expand_applications, lower
 from uflx.tensors import index, index_sum, tensor
 from uflx_extensions.external_operators import external_operator
 from uflx_extensions.quadrature import apply_quadrature
@@ -41,12 +41,12 @@ def test_trace_one_addition_per_doubling():
     V = field_space("scalar", None, scalar_type="real")
     x, u, v = (function(V, name) for name in "xuv")
     identity = form(v, (v,))
-    double = form(u + apply(identity, (u,)), (u,))
+    double = form(u + partial_form(identity, u), (u,))
     arithmetic = applied = x
     depth = 12
     for _ in range(depth):
         arithmetic = arithmetic + arithmetic
-        applied = apply(double, (applied,))
+        applied = partial_form(double, applied)
 
     for expr in (arithmetic, applied):
         assert_one_addition_per_doubling(expr, x, depth)
@@ -61,7 +61,7 @@ def test_index_sum_traces_one_addition_per_doubling():
     expr = x
     depth = 10
     for _ in range(depth):
-        expr = apply(double, (expr,))
+        expr = partial_form(double, expr)
 
     for graph in (expr, lower(expr)):
         assert_one_addition_per_doubling(graph, x, depth)
@@ -79,7 +79,7 @@ def test_shared_expression_in_separate_conditional_traces():
     x, u = (function(V, name) for name in "xu")
     square = x * x
     piece = form(conditional(less_than(x, num(0)), u, u + u) + u, (u,))
-    for expr in (partial_form(piece, {0: square}), apply(piece, (square,))):
+    for expr in (expand_applications(partial_form(piece, square)), partial_form(piece, square)):
         kernel = trace(expr, x)
         with jax.checking_leaks():
             evaluate = jax.jit(jax.vmap(jax.value_and_grad(kernel)))
@@ -95,8 +95,8 @@ def test_conditional_product_slot_gradient():
     select = form(conditional(less_than(num(0), x), u, v), (slot,))
     delta = x - num(1)
     operands = (x, square_root(delta * delta))
-    direct = apply(select, (operands,))
-    for expr in (direct, partial_form(select, {0: operands}), lower(direct)):
+    direct = partial_form(select, operands)
+    for expr in (direct, expand_applications(partial_form(select, operands)), lower(direct)):
         evaluate = jax.jit(jax.value_and_grad(trace(expr, x)))
         np.testing.assert_allclose(evaluate(1.0), (1.0, 1.0))
         np.testing.assert_allclose(evaluate(-1.0), (2.0, -1.0))
@@ -114,11 +114,11 @@ def test_symbolic_coefficient_uses_caller_bindings():
     u, v, w = (function(V, name) for name in "uvw")
     f = form(u * w, (u,))
     two = num(2)
-    applied = apply(f, (two,))
+    applied = partial_form(f, two)
     for expr in (
         applied,
-        apply(form(v * w, (v,)), (two,)),
-        partial_form(f, {0: two}),
+        partial_form(form(v * w, (v,)), two),
+        expand_applications(partial_form(f, two)),
         lower(applied),
     ):
         kernel = trace(expr, w, u)
@@ -177,11 +177,13 @@ def test_local_form_axes_and_applied_coefficients():
     np.testing.assert_allclose(A, [[1 / 6, 0, 1 / 3], [0, 1 / 6, 1 / 3]], atol=1e-13)
 
     u_dofs = jnp.array([-1.0, 3.0, 5.0])
-    np.testing.assert_allclose(trace(apply(L, (u,)), u)(u_dofs), b @ u_dofs)
+    np.testing.assert_allclose(trace(partial_form(L, u), u)(u_dofs), b @ u_dofs)
     w = function(W, "w")
-    np.testing.assert_allclose(trace(partial_form(mass, {1: w}), w)(u_dofs), A @ u_dofs)
+    np.testing.assert_allclose(
+        trace(expand_applications(partial_form(mass, Placeholder, w)), w)(u_dofs), A @ u_dofs
+    )
     v_dofs = jnp.array([2.0, 4.0])
-    action = trace(apply(mass, (v, u)), v, u)
+    action = trace(partial_form(mass, v, u), v, u)
     np.testing.assert_allclose(action(v_dofs, u_dofs), v_dofs @ A @ u_dofs)
     with pytest.raises(TypeError, match="expected 0 positional values"):
         trace(L)(u_dofs)

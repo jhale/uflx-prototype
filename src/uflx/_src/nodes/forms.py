@@ -143,21 +143,22 @@ class Form(BindingExpression[Function]):
         self, arguments: tuple[types.Argument[AbstractExpression], ...]
     ) -> tuple[AbstractExpression, tuple[types.Argument[AbstractExpression], ...]]:
         """Supply this form's explicit slots and return its inherited arguments."""
-        from ..forms import partial
+        from ..binding.scope import instantiate
 
         fields = bind(self, arguments)
         body, declarations = self.scope
         outer = fields.get(declarations, ())
         # Fill the outer slots before applying inherited arguments.
-        result = partial(self, dict(enumerate(outer))) if outer != () else self.opened.body
+        result = instantiate(self, outer) if outer != () else self.opened.body
         return result, fields.get(body, ())
 
     def expand_application(
         self, arguments: tuple[types.Argument[AbstractExpression], ...]
     ) -> AbstractExpression:
-        from ..forms import apply
+        from ..forms import partial
 
-        return apply(*self.bind_arguments(arguments))
+        body, values = self.bind_arguments(arguments)
+        return partial(body, *values)
 
     @property
     @cached
@@ -202,8 +203,10 @@ class Form(BindingExpression[Function]):
 
 
 @final
-class Apply(AbstractExpression):
-    identifier = "uflx.Apply"
+class Partial(AbstractExpression):
+    """Symbolic application. Each empty tuple represents one open argument slot."""
+
+    identifier = "uflx.Partial"
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
@@ -222,14 +225,14 @@ class Apply(AbstractExpression):
         points = tuple(map_argument(at, slot) for slot in self.arguments)
         terms = []
         if depends(self.form):
-            terms.append(Apply(derivative(self.form), points))
+            terms.append(Partial(derivative(self.form), points))
 
         for i, slot in enumerate(self.arguments):
             if not any(map(depends, argument_leaves(slot))):
                 continue
             arguments = list(points)
             arguments[i] = map_argument(derivative, slot)
-            terms.append(Apply(at(self.form), tuple(arguments)))
+            terms.append(Partial(at(self.form), tuple(arguments)))
 
         # The pass has already returned a typed zero for an independent application.
         return total(terms)
@@ -242,6 +245,10 @@ class Apply(AbstractExpression):
         while isinstance(body, Form) and any(
             arg.dtype is not None for arg in argument_leaves(arguments)
         ):
+            if () in arguments:
+                from ..rules.structural import complete_slots
+
+                arguments, _ = complete_slots(self)
             body, arguments = body.bind_arguments(arguments)
         return body.dtype
 
@@ -252,8 +259,13 @@ class Apply(AbstractExpression):
 
     @property
     @override
-    def argument_spaces(self) -> tuple[()]:
-        return ()
+    @cached
+    def argument_spaces(self) -> tuple[types.Argument[AbstractSpace], ...]:
+        return tuple(
+            space
+            for space, arg in zip(self.form.argument_spaces, self.arguments, strict=True)
+            if arg == ()
+        )
 
     @property
     @cached
@@ -270,8 +282,11 @@ class Apply(AbstractExpression):
         from ..rules.structural import validate_indexed_application
         from .validation import admissible
 
-        if self.arguments == () or len(self.arguments) != len(self.form.argument_spaces):
-            raise ValueError("application must supply every argument slot")
+        if len(self.arguments) != len(self.form.argument_spaces) or all(
+            arg == () for arg in self.arguments
+        ):
+            raise ValueError("expected one entry per slot and at least one supplied value")
         for space, argument in zip(self.form.argument_spaces, self.arguments, strict=True):
-            admissible(space, argument)
-        validate_indexed_application(self.form, self.arguments)
+            if argument != ():
+                admissible(space, argument)
+        validate_indexed_application(self)

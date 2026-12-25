@@ -18,21 +18,31 @@ their names. Supply arguments by position, starting at zero.
 True
 >>> form(V, lambda u: u * w) is form(x * w, (x,))
 True
->>> g = partial(f, {0: y})
->>> g.free_functions == (y,)
+
+Use Python's Placeholder to skip a slot. Omitted trailing slots stay open.
+A second call fills the remaining slots from left to right. Expansion
+substitutes the supplied expressions into explicit forms.
+
+>>> from functools import Placeholder as _
+>>> from uflx.passes import expand_applications
+>>> g = partial(f, _, y)
+>>> g.argument_spaces == (V,)
 True
->>> partial(g, {0: w}) is y * w
+>>> partial(g, w) is partial(f, w, y)
+True
+>>> expand_applications(partial(g, w)) is w * y
 True
 
-Each call addresses the current outer arguments. A tuple is one argument.
+Each tuple supplies one mixed argument. Nested forms expose inherited
+slots first, followed by their own declarations.
 
 >>> outer = form(form(x * y + w, (w,)), ((x, y),))
->>> inner = partial(outer, {0: (y, x)})
->>> partial(inner, {0: w}) is y * x + w
+>>> inner = partial(outer, _, (y, x))
+>>> expand_applications(partial(inner, w)) is y * x + w
 True
 """
 
-from ._src.forms import apply, form, function, partial
+from ._src.forms import form, function, partial
 from ._src.spaces import (
     conjugate_space,
     dual_space,
@@ -41,7 +51,6 @@ from ._src.spaces import (
 )
 
 __all__ = [
-    "apply",
     "conjugate_space",
     "dual_space",
     "form",

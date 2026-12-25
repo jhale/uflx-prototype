@@ -8,7 +8,7 @@
 from uflx import scoped
 from uflx.binding import open_scope, replace
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, form, function, partial, value_space
+from uflx.forms import form, function, partial, value_space
 from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index, index_sum, tensor
 
@@ -30,13 +30,12 @@ def example():
     # A free coefficient can use the same name as a source argument.
     G = replace(F, {w: x})
     assert G.free_functions == (x,)
-    assert partial(G, {0: y}) is y * x
-    assert expand_applications(apply(G, (y,))) is y * x
+    assert expand_applications(partial(G, y)) is y * x
 
     # The second slot becomes the first remaining slot.
     H = form((V, V), lambda u, v: u * v + w)
-    R = partial(H, {0: y})
-    assert partial(R, {0: x}) is y * x + w
+    R = expand_applications(partial(H, y))
+    assert expand_applications(partial(R, x)) is y * x + w
 
     # Index and derivative builders produce ordinary symbolic expressions.
     a = tensor((x, y))
@@ -69,7 +68,7 @@ def example():
     assert directional_derivative(body, u, derivative.point, derivative.direction) is derivative
 
     print("Free coefficients", tuple(v.label for v in G.free_functions))
-    print("After supplying y", partial(G, {0: y}))
+    print("After supplying y", expand_applications(partial(G, y)))
     print("Squared norm and outer product shapes", square.value_shape, outer.value_shape)
     print("Derivative point", derivative.point)
 

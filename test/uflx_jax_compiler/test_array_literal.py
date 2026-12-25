@@ -5,6 +5,7 @@ import jax
 import numpy as np
 
 from uflx.forms import form, function, partial, value_space
+from uflx.passes import expand_applications
 from uflx_extensions.literals import array
 from uflx_jax_compiler.interpreter import trace
 
@@ -14,7 +15,7 @@ def test_fixed_matrix():
     x = function(value_space((2,)), "x")
     matrix = np.arange(6.0).reshape(3, 2)
     values = np.array([3.0, -2.0])
-    fixed = partial(form(A @ x, (A, x)), {0: array(matrix)})
+    fixed = expand_applications(partial(form(A @ x, (A, x)), array(matrix)))
     with jax.enable_x64():
         kernel = jax.jit(trace(fixed))
         np.testing.assert_array_equal(kernel(values), matrix @ values)

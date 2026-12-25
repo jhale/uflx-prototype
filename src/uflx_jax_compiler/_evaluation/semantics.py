@@ -332,11 +332,12 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 )
             )
 
-        case nodes.Apply(operator, operands):
+        case nodes.Partial(operator, operands):
             if order:
                 return pointwise()
+            remaining = iter(arguments)
             slots = tuple(
-                forms.supplied(x, s, read)
+                next(remaining) if x == () else forms.supplied(x, s, read)
                 for x, s in zip(operands, operator.argument_spaces, strict=True)
             )
             return (yield read(operator, slots))

@@ -19,8 +19,9 @@ from jax.tree_util import Partial
 
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative
-from uflx.forms import apply, form, function
-from uflx.nodes import Apply, DirectionalDerivative, Function, Integer, Product
+from uflx.forms import form, function, partial
+from uflx.nodes import DirectionalDerivative, Function, Integer, Product
+from uflx.nodes import Partial as Application
 from uflx.passes import expand_applications
 from uflx_extensions.external_operators import (
     AbstractOperation,
@@ -95,7 +96,7 @@ def evaluate(node, env, library):
         return float(node.value)
     if isinstance(node, Product):
         return pointwise(operator.mul, read(node.first), read(node.second))
-    if isinstance(node, Apply):
+    if isinstance(node, Application):
         bindings = dict(zip(node.form.opened.arguments, map(read, node.arguments), strict=True))
         return evaluate(node.form.opened.body, env | bindings, library)
     if isinstance(node, DirectionalDerivative):
@@ -155,7 +156,7 @@ def test_whole_field_against_lowered_kernel():
     u, h, v = (function(V, name) for name in ("u", "h", "v"))
     a = function(space("scale", None, scalar_type="real"), "a")
     energy = external_operator(SampleProduct(0), (v * v, a))
-    value = apply(form(energy, (v,)), (u,))
+    value = partial(form(energy, (v,)), u)
     first = directional_derivative(value, (u, a), (u, a), (h, num(3)))
     second = directional_derivative(first, (u, a), (u, a), (h, num(3)))
 

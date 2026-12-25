@@ -10,7 +10,7 @@ from typing import overload
 
 from . import nodes, types
 from .binding.scope import open_scope
-from .forms import apply, form, function
+from .forms import form, function, partial
 from .indices import derived_index, derived_indices
 from .nodes.domains import coordinate_dimension
 from .tensors import index_sum, permutation_tensor
@@ -86,7 +86,7 @@ def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
     The differentiation variable must be real. For a complex variable use
     complex_derivative_parts to obtain its linear and antilinear contributions.
     B.opened.arguments gives the perturbation and test slots, in order. Use partial
-    to fill either slot or apply to fill both.
+    to fill either or both slots.
     """
     if wrt.scalar_type != types.ScalarType.real:
         raise ValueError("linearize requires a real variable; use complex_derivative_parts")
@@ -99,7 +99,7 @@ def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
     direction = function(wrt.space, ("uflx.linearize", residual, wrt))
     derivative = directional_derivative(residual, wrt, direction)
     # Keep the test value outside the derivative, including when it depends on wrt.
-    return form(apply(derivative, (test,)), (direction, test))
+    return form(partial(derivative, test), (direction, test))
 
 
 def integral(

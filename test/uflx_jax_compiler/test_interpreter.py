@@ -10,7 +10,7 @@ import pytest
 
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, curl, divergence, gradient, integral
-from uflx.forms import apply, form, function, value_space
+from uflx.forms import form, function, partial, value_space
 from uflx.geometry import pull_back
 from uflx.passes import lower
 from uflx.tensors import index, tensor
@@ -28,7 +28,7 @@ def test_evaluation_reads_current_bindings_and_form_arguments():
     assert kernel(lambda: 3) == 6
     assert kernel(4) == 8
     v = function(V, "v")
-    assert trace(u + apply(form(v, (v,)), (u,)), u)(3) == 6
+    assert trace(u + partial(form(v, (v,)), u), u)(3) == 6
     action = trace(form(u + u, (u,)))
     assert action(5) == 10
     with pytest.raises(TypeError, match="expected 1 positional value"):
@@ -183,9 +183,9 @@ def test_basix_form_slot_accepts_an_applied_field():
     identity = form(u, (u,))
     field = coordinate(K)[0]
     point = [0.2, 0.3]
-    assert trace(apply(identity, (field,)), K)(point) == pytest.approx(0.2)
+    assert trace(partial(identity, field), K)(point) == pytest.approx(0.2)
     w = function(V, "w")
-    assert trace(apply(identity, (w,)), w, K)(lambda x: x[1], point) == pytest.approx(0.3)
+    assert trace(partial(identity, w), w, K)(lambda x: x[1], point) == pytest.approx(0.3)
 
 
 def test_applied_field_reads_the_cell_where_the_form_samples_it():
@@ -194,7 +194,7 @@ def test_applied_field_reads_the_cell_where_the_form_samples_it():
     V = field_space("piecewise", D, scalar_type="real")
     u, v = function(V, "u"), function(V, "v")
     mass = integral(v, D)
-    expression = apply(form(mass, (v,)), (u,))
+    expression = partial(form(mass, (v,)), u)
 
     # The unit square consists of two triangles of area 1/2.
     x = coordinate(D)[0]

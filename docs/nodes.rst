@@ -344,8 +344,8 @@ An explicit ``Form`` extends the same bindings with a block for its named
 arguments. In ``form(F * G, (w,))``, where ``F`` and ``G`` each take one
 argument, the body receives the first two positions and the declaration of
 ``w`` receives the third. The same positions select spaces during
-validation and values during application. The resulting name-to-space
-mapping also checks the selectors and values supplied to ``partial``.
+validation and values during application. Use ``partial(f, _, _, c)`` with
+``from functools import Placeholder as _`` to supply only the outer slot.
 
 To apply this form to ``(a, b, c)``, first substitute ``c`` for the bound
 ``w`` in the body. Then supply ``(a, b)`` to that body. A free occurrence

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from functools import cache, cached_property, reduce
+from functools import Placeholder, cache, cached_property, reduce
 from operator import add
 from typing import NamedTuple, TypeAlias, cast, final, overload
 
@@ -18,6 +18,7 @@ from typing_extensions import override
 from uflx import nodes, protocols, types
 from uflx._src.extension import (
     derived_indices,
+    expand_application,
     expression_operands,
     free_indices,
     prepare_derivative_body,
@@ -247,11 +248,14 @@ def external_operator(
 
 
 def _select_pullback(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    if isinstance(node, nodes.Partial) and node.argument_spaces != ():
+        # Expose the residual seed without first expanding the derivative body.
+        node = expand_application(node)
     if not isinstance(node, nodes.Form):
         return node
     match node.opened:
         case (
-            nodes.Apply(
+            nodes.Partial(
                 nodes.DirectionalDerivative() as derivative, (nodes.AbstractExpression() as seed,)
             ),
             (slot,),
@@ -275,9 +279,8 @@ def _select_pullback(node: nodes.AbstractExpression) -> nodes.AbstractExpression
 def apply_external_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Expand seeded reverse actions before expanding the remaining forward derivatives.
 
-    A direct full application or an explicitly expanded full Jacobian uses
-    the forward rule. A test-seeded partial form retains its reverse action
-    when enclosed in a subsequent Apply.
+    Supply the test seed and leave the direction open to request a reverse action.
+    Supplying both slots before this pass selects the forward rule.
     """
     from uflx.passes import apply_derivatives
 
@@ -353,7 +356,7 @@ def _residual_vjp(
 
     body = _pullback(view.body, variable, point, direction, num(1))
     adjoint = form(body, (direction, test))
-    result = partial(adjoint, {1: seed})
+    result = expand_application(partial(adjoint, Placeholder, seed))
     assert isinstance(result, nodes.Form)
     return result
 

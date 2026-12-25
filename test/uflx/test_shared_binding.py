@@ -12,7 +12,7 @@ from uflx.algorithms import bottom_up, rewrite
 from uflx.arithmetic import num
 from uflx.binding import occurs, replace, substitute_values
 from uflx.calculus import coordinate, directional_derivative, gradient
-from uflx.forms import apply, form, function, value_space
+from uflx.forms import form, function, partial, value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.passes import apply_derivatives, apply_gradients, expand_applications, expand_pull_backs
 from uflx.tensors import component_tensor, index, index_sum, tensor
@@ -165,7 +165,7 @@ def test_alpha_comparison_handles_a_shared_dag():
 @pytest.mark.parametrize("bind", [component_tensor, index_sum])
 def test_linear_rules_preserve_a_free_index_in_the_argument_or_direction(bind):
     f = bind(form(vector[i] * u, (u,)), (i,))
-    applied = expand_applications(apply(f, (vector[i],)))
+    applied = expand_applications(partial(f, vector[i]))
     assert applied is bind(vector[j] * vector[i], (j,))
 
     def vary(bound):
@@ -180,7 +180,7 @@ def test_linear_rules_preserve_a_free_index_in_the_argument_or_direction(bind):
 def test_application_and_pullback_keep_an_inspected_index_free(bind):
     f = bind(form(vector[i] * u, (u,)), (i,))
     (saved,) = f.opened.indices
-    applied = expand_applications(apply(f, (vector[saved],)))
+    applied = expand_applications(partial(f, vector[saved]))
     assert applied is bind(vector[j] * vector[saved], (j,))
 
     line = value_space((1,))

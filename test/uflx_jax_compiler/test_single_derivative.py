@@ -14,7 +14,7 @@ from uflx.algorithms import walk
 from uflx.arithmetic import conjugate, num
 from uflx.binding import replace
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import apply, form, function, partial, value_space
+from uflx.forms import form, function, partial, value_space
 from uflx.geometry import pull_back
 from uflx.nodes import Integral
 from uflx.passes import apply_derivatives, expand_applications
@@ -60,12 +60,12 @@ def test_pointwise_derivative_through_explicit_forms_and_shadowed_slots():
     r = function(q.space, "r")
     local = form(q * q * r, (r,))
     # r is bound inside local and free in the argument passed to it.
-    body = apply(local, (r,))
+    body = partial(local, r)
     d = directional_derivative(body, (q, r), (x, x * x), (num(1), num(2)))
     free_slot = directional_derivative(local, (q, r), (x, x * x), (num(1), num(2)))
     for z in (0.25, 0.75):
         assert trace(apply_derivatives(d), line)([z]) == pytest.approx(2 * z**3 + 2 * z**2)
-        filled = apply(apply_derivatives(free_slot), (num(3),))
+        filled = partial(apply_derivatives(free_slot), num(3))
         assert trace(lower_form(filled), line)([z]) == pytest.approx(6 * z)
 
 
@@ -95,7 +95,7 @@ def test_both_complex_parts_reconstruct_the_real_differential(body):
     F = body(u)
     plus = form(complex_derivative_parts(F, u, u, w)[0], (w,))
     minus = form(complex_derivative_parts(F, u, u, w)[1], (conjugate(w),))
-    full = apply(plus, (h,)) + apply(minus, (conjugate(h),))
+    full = partial(plus, h) + partial(minus, conjugate(h))
     env = {u: 0.7 + 0.4j, h: 0.2 - 0.6j}
     expected = np.conj(env[h]) if body is conjugate else 2 * np.real(np.conj(env[u]) * env[h])
     assert np.isclose(trace(lower(full), *env)(*env.values()), expected)
@@ -105,7 +105,7 @@ def test_both_complex_parts_reconstruct_the_real_differential(body):
         trace(lower(direct), *env)(*env.values()),
     )
     if body is conjugate:
-        assert np.isclose(trace(lower(apply(plus, (h,))), *env)(*env.values()), 0)
+        assert np.isclose(trace(lower(partial(plus, h)), *env)(*env.values()), 0)
 
 
 def test_new_argument_follows_existing_form_arguments():
@@ -114,7 +114,7 @@ def test_new_argument_follows_existing_form_arguments():
     F = form(u * u * v, (v,))
     e = form(directional_derivative(F, u, w), (w,))
     assert e.argument_spaces == (V, V)
-    applied = lower(partial(e, {0: h}))
+    applied = lower(expand_applications(partial(e, h)))
     assert applied.argument_spaces == (V,)
     assert np.isclose(trace(applied, u, h)(2, 3, 5), 60)
 

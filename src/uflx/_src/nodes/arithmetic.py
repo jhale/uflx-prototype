@@ -189,7 +189,7 @@ class Conjugate(Pointwise):
         self, arguments: tuple[types.Argument[AbstractExpression], ...]
     ) -> Conjugate:
         from ..algorithms.rewriting import promote
-        from ..forms import apply
+        from ..forms import partial
 
         def conjugate_argument(
             space: types.Argument[AbstractSpace], value: types.Argument[AbstractExpression]
@@ -204,7 +204,7 @@ class Conjugate(Pointwise):
             conjugate_argument(space, value)
             for space, value in zip(self.argument_spaces, arguments, strict=True)
         )
-        return Conjugate(apply(self.operand, arguments))
+        return Conjugate(partial(self.operand, *arguments))
 
     @property
     @cached

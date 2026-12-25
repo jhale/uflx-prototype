@@ -14,12 +14,13 @@ from uflx._src.algorithms.rewriting import value_rewriter
 from uflx._src.algorithms.scheduler import resolve_requests
 from uflx._src.algorithms.traversal import tensor_requests
 from uflx._src.binding import locally_nameless
+from uflx._src.binding.scope import instantiate
 from uflx._src.passes import derivatives, lowering, spatial
 from uflx.algorithms import analyse, bottom_up, rewrite, walk
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import apply, form, function, partial, value_space
+from uflx.forms import form, function, partial, value_space
 from uflx.nodes import Tensor, Zero
 from uflx.passes import apply_gradients, lower
 from uflx.tensors import tensor
@@ -36,7 +37,7 @@ def test_deep_form_preserves_shape_domain_and_inherited_slot():
         f = form(f, ())
     assert f.value_shape == (2,)
     assert f.domain is domain
-    assert lower(apply(f, (y,))) is y
+    assert lower(partial(f, y)) is y
 
 
 def test_mapping_nested_operands_reuses_unchanged_tuples():
@@ -95,7 +96,7 @@ def test_partial_reuses_shared_body_across_unrelated_binders():
     with patch.object(
         locally_nameless, "rebuild_fields", wraps=locally_nameless.rebuild_fields
     ) as rebuild_node:
-        result = partial(outer, {0: value, 1: one, 2: one, 3: one, 4: one})
+        result = instantiate(outer, (value, one, one, one, one))
 
     assert result is expected
     # Binding has already replaced x*x. All paths share the substituted body.

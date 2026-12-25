@@ -13,7 +13,7 @@ from uflx._src.binding.scope import instantiate
 from uflx.binding import replace
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, partial
-from uflx.passes import lower
+from uflx.passes import expand_applications, lower
 from uflx_basix.spaces import function_space
 
 from .meshes import single_cell_mesh
@@ -36,7 +36,7 @@ def test_stiffness_form(lower_first):
     result = instantiate(f, (p, q))
     direct = integral(gradient(q, mesh) @ gradient(p, mesh), mesh)
     expected = lower(direct) if lower_first else direct
-    assert partial(f, {0: p, 1: q}) is result
+    assert expand_applications(partial(f, p, q)) is result
     assert result is expected
     assert lower(result) is lower(expected)
 
@@ -49,7 +49,7 @@ def test_binding_coordinates_also_closes_the_dependent_spaces():
     assert instantiate(f, (x,)) is body
     moved = instantiate(f, (y,))
     expected = replace(body, {x: y})
-    assert partial(f, {0: y}) is moved
+    assert expand_applications(partial(f, y)) is moved
     assert moved is expected
     assert lower(moved) is lower(expected)
 
@@ -64,8 +64,8 @@ def test_scoped_poisson_builder_and_incremental_application():
     assert f.free_functions == ()
     assert f is form(body, (v, u))
     p, q = function(v.space, "p"), function(u.space, "q")
-    g = partial(f, {0: p})
+    g = expand_applications(partial(f, p))
     assert g.argument_spaces == (u.space,)
-    actual = partial(g, {0: q})
-    expected = partial(form(body, (v, u)), {0: p, 1: q})
+    actual = expand_applications(partial(g, q))
+    expected = expand_applications(partial(form(body, (v, u)), p, q))
     assert lower(actual) is lower(expected)

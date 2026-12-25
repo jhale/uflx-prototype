@@ -11,10 +11,10 @@ import pytest
 
 from uflx.arithmetic import conditional, imaginary_part, less_than, num, real_part
 from uflx.calculus import coordinate, directional_derivative, divergence, gradient
-from uflx.forms import apply, form, function, partial, tensor_product, value_space
+from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.geometry import create_mesh, pull_back, push_forward
 from uflx.optimisation import lower_optimised
-from uflx.passes import lower
+from uflx.passes import expand_applications, lower
 from uflx.tensors import component_tensor, index, index_sum, tensor
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
@@ -42,14 +42,14 @@ def test_ambient_input_rejected_at_each_binding(family):
     a = form(pull_back(u, M[0]), (u,))
     for f in (a, lower(a)):
         with pytest.raises(ValueError, match="tangency"):
-            apply(f, (z,))
+            partial(f, z)
         with pytest.raises(ValueError, match="tangency"):
-            partial(f, {0: z})
+            expand_applications(partial(f, z))
     with pytest.raises(ValueError, match="tangency"):
         directional_derivative(u, u, z, u)
     with pytest.raises(ValueError, match="tangency"):
         directional_derivative(u, u, u, z)
-    partial(a, {0: P @ z})
+    expand_applications(partial(a, P @ z))
     directional_derivative(u, u, P @ z, u)
     directional_derivative(u, u, u, P @ z)
 
@@ -59,19 +59,19 @@ def test_tangency_follows_the_free_index():
     a = form(u, (u,))
     i = index("i")
     for value in (u + v, (u @ v) * u, gradient(u @ u, M), gradient(u, M)[0]):
-        apply(a, (value,))
-        apply(a, (lower(value),))
+        partial(a, value)
+        partial(a, lower(value))
     # Scaling by a different factor per component can leave the tangent plane.
     for body in (u[i] * v[i], u[i] * u[i], u[i] / v[i], u[i] + index_sum(v[i], (i,))):
         with pytest.raises(ValueError, match="tangency"):
-            apply(a, (component_tensor(body, (i,)),))
+            partial(a, component_tensor(body, (i,)))
     ref = function(v.space.reference_space, "ref")
-    apply(a, (push_forward(ref, M, v.space.law),))
+    partial(a, push_forward(ref, M, v.space.law))
     # An ambient vector space on the same surface has no tangency constraint.
     w = function(tensor_product(function_space(M, P2), R3), "w")
-    apply(form(w, (w,)), (z,))
+    partial(form(w, (w,)), z)
     with pytest.raises(ValueError, match="tangency"):
-        apply(a, (w,))
+        partial(a, w)
 
 
 def test_tangency_requires_one_predicate_for_all_components():
@@ -79,13 +79,13 @@ def test_tangency_requires_one_predicate_for_all_components():
     a = form(u, (u,))
     i = index("i")
     predicate = less_than(u @ v, num(0))
-    apply(a, (conditional(predicate, u, v),))
-    apply(a, (component_tensor(conditional(predicate, u[i], v[i]), (i,)),))
+    partial(a, conditional(predicate, u, v))
+    partial(a, component_tensor(conditional(predicate, u[i], v[i]), (i,)))
     with pytest.raises(ValueError, match="tangency"):
-        apply(a, (conditional(predicate, u, z),))
+        partial(a, conditional(predicate, u, z))
     mixed = conditional(less_than(u[i], num(0)), u[i], v[i])
     with pytest.raises(ValueError, match="tangency"):
-        apply(a, (component_tensor(mixed, (i,)),))
+        partial(a, component_tensor(mixed, (i,)))
 
 
 def test_complex_components_preserve_tangency():
@@ -93,9 +93,9 @@ def test_complex_components_preserve_tangency():
     a = form(u, (u,))
     scale = num(1 + 1j)
     for part in (real_part, imaginary_part):
-        apply(a, (part(scale * u),))
+        partial(a, part(scale * u))
         with pytest.raises(ValueError, match="tangency"):
-            apply(a, (part(scale * z),))
+            partial(a, part(scale * z))
 
 
 @pytest.mark.parametrize("recipe", [lower, lower_optimised])
@@ -110,7 +110,7 @@ def test_projection_and_divergence_on_a_paraboloid(recipe):
     def check(u, expression, value, expected):
         a = form(pull_back(expression, cell), (u,))
         for f in (a, recipe(a)):
-            result = recipe(apply(f, (value,)))
+            result = recipe(partial(f, value))
             actual = trace(result, x, cell.source)(coordinates, point)
             np.testing.assert_allclose(actual, expected, atol=1e-12)
 
@@ -130,5 +130,5 @@ def test_projection_and_divergence_on_a_paraboloid(recipe):
         sigma = field(family)
         for value in (P @ A, A @ P, gradient(u, M)):
             with pytest.raises(ValueError, match="tangency"):
-                apply(form(sigma, (sigma,)), (value,))
+                partial(form(sigma, (sigma,)), value)
         check(sigma, sigma, P @ A @ P, projector @ matrix @ projector)

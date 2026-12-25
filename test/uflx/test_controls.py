@@ -6,11 +6,10 @@
 """Negative controls deliberately break a pass and check that its tests detect the error."""
 
 from uflx import types
-from uflx._src import forms
-from uflx._src.binding import substitution
+from uflx._src.binding import scope, substitution
 from uflx._src.passes import applications
 from uflx.arithmetic import multiply, num
-from uflx.forms import apply, form, function
+from uflx.forms import form, function, partial
 
 from .spaces import space
 
@@ -23,7 +22,7 @@ def test_sequential_substitution_captures(monkeypatch):
     )
     f = form(multiply(y0, y1), ((y0, y1),))
     detached = f.bound()[1]
-    e = apply(f, ((detached, num(2)),))
+    e = partial(f, (detached, num(2)))
     assert applications.expand_applications(e) == multiply(detached, num(2))
 
     def sequential(form, mapping):
@@ -32,5 +31,5 @@ def test_sequential_substitution_captures(monkeypatch):
             e = substitution.substitute_values(e, {name: value})
         return e
 
-    monkeypatch.setattr(forms, "partial", sequential)
+    monkeypatch.setattr(scope, "instantiate", sequential)
     assert applications.expand_applications(e) == multiply(num(2), num(2))

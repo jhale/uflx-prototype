@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Check the dense and mixed local tensors exposed to form compilers."""
 
+from functools import Placeholder
+
 import basix
 import jax
 import numpy as np
@@ -12,6 +14,7 @@ from uflx.calculus import divergence, gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.geometry import create_mesh
 from uflx.optimisation import lower_optimised
+from uflx.passes import expand_applications
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.discretisation import discretise, dofs, tabulate, tabulate_blocks
 from uflx_basix.spaces import function_space
@@ -47,12 +50,12 @@ def test_partial_mass_action(interval):
     K, V, rule, mass = interval
     v, u, w = (function(V, label) for label in "vuw")
     a = form(integral(v * u, K), (v, u))
-    action = discretise(partial(a, {1: w}))
-    assert action is partial(discretise(a), {1: dofs(w)})
+    action = discretise(expand_applications(partial(a, Placeholder, w)))
+    assert action is expand_applications(partial(discretise(a), Placeholder, dofs(w)))
 
     expr, tables = tabulate(apply_quadrature(action, rule))
     kernel = form(expr, (dofs(w), *tables))
-    fixed = partial(kernel, {i: array(t) for i, t in enumerate(tables.values(), start=1)})
+    fixed = expand_applications(partial(kernel, Placeholder, *map(array, tables.values())))
     values = np.array([2.0, 5.0])
     with jax.enable_x64():
         np.testing.assert_allclose(trace(fixed)(values), mass @ values)
@@ -65,7 +68,9 @@ def test_coefficient_from_cached_opening_stays_free(interval):
     data = dofs(a.opened.arguments[0])
     discrete = discretise(a, coefficients={w: data})
     assert occurs_in_values(data, discrete)
-    assert discrete is partial(discretise(form(integral(v * w, K), (v, w))), {1: data})
+    assert discrete is expand_applications(
+        partial(discretise(form(integral(v * w, K), (v, w))), Placeholder, data)
+    )
 
 
 @pytest.mark.parametrize("degree", [1, 2])
