@@ -64,8 +64,8 @@ lam = function(M, "lambda")
 
 # %%
 mismatches = tuple(value - lam for value in restrict(u, junction))
-fluxes = restrict(tuple(-gradient(w, w.domain) for w in u), junction)
-outflows = tuple(q @ n for q, n in zip(fluxes, conormal(junction), strict=True))
+gradients = restrict(gradient(u), junction)
+outflows = tuple(-g @ n for g, n in zip(gradients, conormal(junction), strict=True))
 
 conditions = tensor((*mismatches, sum(outflows)))
 # Integration over a single point evaluates the four conditions at J.

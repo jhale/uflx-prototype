@@ -9,10 +9,25 @@ from __future__ import annotations
 from itertools import product
 from typing import overload
 
-from . import nodes
+from . import nodes, types
 from .maps import Interface, Subentity, as_domain, physical_components
-from .nodes.domains import coordinate_shape
+from .nodes import domains
 from .tensors import determinant, gram, indexed, tensor
+
+
+def dimension(domain: types.FieldDomain | Subentity | Interface) -> int:
+    """Return the intrinsic dimension of a domain or physical subentity."""
+    return domains.dimension(as_domain(domain))
+
+
+def coordinate_shape(domain: types.FieldDomain | Subentity | Interface) -> tuple[int, ...]:
+    """Return the shape of an ambient coordinate."""
+    return domains.coordinate_shape(as_domain(domain))
+
+
+def coordinate_dimension(domain: types.FieldDomain | Subentity | Interface) -> int:
+    """Return the number of ambient coordinate components."""
+    return domains.coordinate_dimension(as_domain(domain))
 
 
 def jacobian(map: nodes.DomainMap | nodes.CellMap | Subentity) -> nodes.Gradient:
@@ -29,8 +44,8 @@ def density(map: nodes.DomainMap | nodes.CellMap | Subentity) -> nodes.AbstractE
         map = map.chart
     J = jacobian(map)
     matrix: nodes.AbstractExpression
-    source = coordinate_shape(map.source)
-    target = coordinate_shape(map.target)
+    source = domains.coordinate_shape(map.source)
+    target = domains.coordinate_shape(map.target)
     if len(source) != 1 or len(target) != 1:
         # Keep the Jacobian tensorial. Only the volume calculation needs a matrix.
         if 0 in source or 0 in target:

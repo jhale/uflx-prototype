@@ -115,7 +115,7 @@ def sipg_facet_integral(test, trial, interface):
 
     def traces(w):
         wp, wm = restrict(w, interface)
-        gp, gm = restrict(tuple(gradient(f, f.domain) for f in w), interface)
+        gp, gm = restrict(gradient(w), interface)
         return wp * n_p + wm * n_m, (gp + gm) / num(2)
 
     jump_v, avg_grad_v = traces(test)

@@ -87,7 +87,7 @@ def is_coordinate_domain(domain: object) -> TypeGuard[CoordinateDomain]:
     )
 
 
-def is_spatial_domain(domain: types.SpatialDomain) -> bool:
+def is_spatial_domain(domain: types.FieldDomain | None) -> TypeGuard[types.SpatialDomain]:
     """Check a spatial argument, including every factor of a product."""
     from .meshes import Mesh
 

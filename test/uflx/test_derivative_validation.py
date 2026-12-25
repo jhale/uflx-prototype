@@ -9,7 +9,7 @@ import pytest
 
 from uflx._src.nodes import ConjugateSpace
 from uflx.arithmetic import conjugate, num
-from uflx.calculus import coordinate, directional_derivative, gradient, integral
+from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
 from uflx.forms import dual_space, form, function, partial, value_space
 from uflx.nodes import AbstractExtent, Function
 from uflx.passes import apply_derivatives, lower
@@ -194,3 +194,24 @@ def test_different_slots_may_have_different_scalar_types(variables):
     r = function(space("real-slot", None, scalar_type="real"), "r")
     f = form(u * r, u, r)
     assert f.argument_spaces == (u.space, r.space)
+
+
+@pytest.mark.parametrize("op", [gradient, divergence, curl])
+def test_spatial_derivatives_infer_each_field_domain(op):
+    D, E = value_space((2,)), value_space((3,))
+    u, v = coordinate(D), coordinate(E)
+    assert op(u) is op(u, D)
+    assert op((u, (v, u))) == (op(u, D), (op(v, E), op(u, D)))
+
+    constant = tensor((num(1), num(2)))
+    with pytest.raises(ValueError, match="cannot infer a spatial domain"):
+        op((u, constant))
+    assert op((u, constant), D) == (op(u, D), op(constant, D))
+
+
+def test_gradient_uses_one_product_domain_for_all_fields():
+    D, E = value_space((1,)), value_space((2,))
+    x = coordinate((D, E))
+    assert gradient((x, x), (D, E)) == (gradient(x), gradient(x))
+    with pytest.raises(ValueError):
+        gradient((coordinate(D), coordinate(E)), (D, E))

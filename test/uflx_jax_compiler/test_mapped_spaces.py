@@ -13,7 +13,7 @@ import pytest
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
 from uflx.forms import conjugate_space, form, function, partial, tensor_product, value_space
-from uflx.geometry import create_mesh, density, pull_back, push_forward, restrict
+from uflx.geometry import as_domain, create_mesh, density, pull_back, push_forward, restrict
 from uflx.nodes import MappedSpace, ReferenceValue
 from uflx.passes import lower
 from uflx.tensors import tensor
@@ -193,3 +193,27 @@ def test_physical_restriction_lowers_to_the_same_reference_integral(family):
     field = restrict(u, F)
     assert field.domain is create_mesh(F.parameterisation) and field.value_shape == u.value_shape
     assert lower(integral(field, F)) is lower(integral((pull_back(u, F)) * density(F), F.reference))
+
+
+def test_gradient_before_and_after_interface_restriction():
+    X = coordinate(cell(basix.CellType.triangle))
+    a = create_mesh(X)
+    b = create_mesh(tensor((num(1) - X[1], X[0] + X[1])))
+    interface = (
+        subentity(a, dimension=1, local_entity=0),
+        subentity(b, dimension=1, local_entity=1),
+    )
+    w = coordinate(a)[0], coordinate(b)[0]
+    full = restrict(gradient(w), interface)
+    tangential = gradient(restrict(w, interface))
+    assert full == restrict((gradient(w[0], a), gradient(w[1], b)), interface)
+    assert tangential == gradient(restrict(w, interface), interface)
+
+    def at_midpoint(field):
+        expr = lower(pull_back(field, as_domain(interface)[0]))
+        return trace(expr, interface[0].reference)(np.array([0.5]))
+
+    # The shared edge has tangent (-1, 1).
+    for g, t in zip(full, tangential, strict=True):
+        np.testing.assert_allclose(at_midpoint(g), [1, 0])
+        np.testing.assert_allclose(at_midpoint(t), [0.5, -0.5], rtol=1e-6)
