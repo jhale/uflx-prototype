@@ -16,6 +16,7 @@ from . import scalar_types
 from .base import Base, operand, value
 from .caching import cached
 from .domains import (
+    AbstractTopology,
     CoordinateDomain,
     coordinate_dimension,
     is_coordinate_domain,
@@ -25,7 +26,6 @@ from .domains import (
     replace_factor,
 )
 from .expressions import AbstractExpression
-from .topology import AbstractTopology
 
 if TYPE_CHECKING:
     from .. import types

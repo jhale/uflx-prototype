@@ -20,7 +20,7 @@ from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.passes import expand_applications, expand_arithmetic
 from uflx.tensors import index, index_sum
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import cell as reference_cell
 from uflx_basix.interpolation import interpolate
 from uflx_basix.spaces import function_space
 from uflx_jax_compiler.interpreter import trace
@@ -48,7 +48,7 @@ def value(e, P=None, X=()):
 
 def test_reference_gradient_of_a_supplied_field():
     triangle = basix.CellType.triangle
-    topology = create_topology(triangle)
+    topology = reference_cell(triangle)
     cell = topology[0]
     K = cell.source
     V = function_space(topology, basix.create_element(basix.ElementFamily.P, triangle, 1))
@@ -125,7 +125,7 @@ def test_interpolation_uses_the_element_sampling_points():
     ],
 )
 def test_a_basix_simplex_is_the_unit_simplex(n, cell_type):
-    K = cell(cell_type)
+    K = reference_cell(cell_type)
     assert (K.dimension, K.num_vertices) == (n, n + 1)
     simplex = reference_simplex(n)
     assert np.allclose(value(K.vertices), value(simplex.vertices))
@@ -140,7 +140,7 @@ def test_a_basix_simplex_is_the_unit_simplex(n, cell_type):
     ("n", "cell_type"), [(2, basix.CellType.triangle), (3, basix.CellType.tetrahedron)]
 )
 def test_the_tabulated_facet_normals_are_the_cofactor_normals(n, cell_type):
-    K, F = cell(cell_type), reference_simplex(n - 1)
+    K, F = reference_cell(cell_type), reference_simplex(n - 1)
     V = value(K.vertices)
     for f, facet in enumerate(basix.cell.topology(cell_type)[n - 1]):
         points = table([[float(x) for x in V[v]] for v in facet])
@@ -173,12 +173,13 @@ def facet_integrals(K):
 
 def test_a_mesh_of_basix_triangles_integrates_as_one_of_unit_simplices():
     assert np.allclose(
-        facet_integrals(cell(basix.CellType.triangle)), facet_integrals(reference_simplex(2))
+        facet_integrals(reference_cell(basix.CellType.triangle)),
+        facet_integrals(reference_simplex(2)),
     )
 
 
 def test_library_conormals_are_separate_from_the_inclusion():
-    for K in (cell(basix.CellType.triangle), reference_simplex(2)):
+    for K in (reference_cell(basix.CellType.triangle), reference_simplex(2)):
         _, E, _, _ = square(K)
         A, m = side_data(E.topology, 0, "+")
         vector = value(m, A.source, (0.5,))
@@ -268,7 +269,7 @@ def test_each_custom_element_uses_its_own_basis_table():
     point = np.array([[0.22]])
     for first_dof in (0.22, 0.22 + 1e-12):
         element = interval_element(first_dof, 0.7)
-        (V,) = function_space(create_topology(element.cell_type), element)
+        V = function_space(reference_cell(element.cell_type), element)
         u = function(V, "u")
         weights = np.array([0.0, 1.0])
         expected = element.tabulate(0, point)[0, 0, :, 0] @ weights

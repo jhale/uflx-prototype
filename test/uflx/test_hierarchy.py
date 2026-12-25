@@ -9,7 +9,7 @@ from functools import cached_property
 
 import pytest
 
-from uflx import protocols, types
+from uflx import types
 from uflx._src import nodes
 from uflx._src.algorithms.reconstruction import map_values, rebuild_fields
 from uflx._src.extension import is_coordinate_domain
@@ -528,28 +528,22 @@ def test_value_space_rejects_invalid_shapes(shape, error):
         value_space(shape)
 
 
-def test_topology_can_derive_a_cell_descriptor_from_its_symbolic_data():
-    class Polygon:
+def test_a_custom_reference_cell_is_its_own_topology():
+    class Polygon(nodes.AbstractReferenceCell):
+        identifier = "test.Polygon"
+        vertices: int
         dimension = 2
 
-        def __init__(self, vertices):
-            self.num_vertices = vertices
-
-    class PolygonTopology(nodes.AbstractTopology):
-        identifier = "test.PolygonTopology"
-        vertices: int
-
         @property
-        def cell_types(self):
-            return (Polygon(self.vertices),)
+        def num_vertices(self):
+            return self.vertices
 
-    topology = PolygonTopology(5)
-    assert topology.topology is topology
-    (cell,) = topology.cell_types
-    assert isinstance(cell, protocols.CellType)
-    assert topology.dimension == 2 and cell.num_vertices == 5
-    (vertices,) = topology.construction_fields
-    assert rebuild_fields(topology, {vertices: 3}).cell_types[0].num_vertices == 3
+    polygon = Polygon(5)
+    assert polygon.topology is polygon
+    assert polygon.cell_types == (polygon,)
+    assert polygon.dimension == 2 and polygon.num_vertices == 5
+    (vertices,) = polygon.construction_fields
+    assert rebuild_fields(polygon, {vertices: 3}).num_vertices == 3
 
 
 def test_nodes_are_immutable_and_take_their_arguments():

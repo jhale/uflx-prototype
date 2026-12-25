@@ -23,11 +23,11 @@ from ..tensors import tensor
 from .coordinates import coordinate_entries, coordinate_projection
 
 
-def reference_integral(
-    f: nodes.AbstractExpression, D: nodes.Mesh, cell_slot: int
-) -> nodes.Integral:
+def reference_integral(f: nodes.AbstractExpression, cell: nodes.CellMap) -> nodes.Integral:
     """Express one local mesh cell's integral on its reference cell."""
-    cell = D[cell_slot]
+    D = cell.target
+    if not isinstance(D, nodes.Mesh):
+        raise TypeError("reference integration requires a physical cell")
     mapping = (
         nodes.DomainMap(cell.source, cell.parameterisation, D.ambient_domain)
         if f.domain == D.ambient_domain

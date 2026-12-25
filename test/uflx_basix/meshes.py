@@ -12,7 +12,7 @@ import uflx.geometry as geometry
 from uflx.calculus import coordinate
 from uflx.forms import function, tensor_product, value_space
 from uflx.geometry import create_mesh
-from uflx_basix.cells import BasixCell, cell, create_topology
+from uflx_basix.cells import BasixCell, cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
 
@@ -21,7 +21,7 @@ from .cells import reference_simplex
 
 
 def single_cell_mesh(cell_type):
-    T = create_topology(cell_type)
+    T = cell(cell_type)
     P1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
     x = function(tensor_product(function_space(T, P1), value_space((T.dimension,))), "x")
     return create_mesh(x, value_space((T.dimension,)))

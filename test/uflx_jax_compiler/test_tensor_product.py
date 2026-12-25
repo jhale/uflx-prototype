@@ -36,9 +36,9 @@ from ..uflx_basix.meshes import single_cell_mesh
 
 def test_repeated_interval_factor_keeps_two_coordinates_and_four_basis_columns():
     interval = basix.CellType.interval
-    t = create_topology(interval)
+    t = cell(interval)
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
-    v = function_space(t, p1)[0]
+    v = function_space(t, p1)
     space = tensor_product(v, v)
     u = function(space, "u")
     domain = (v.domain, v.domain)
@@ -174,9 +174,9 @@ def test_nested_product_shape_derivatives_preserve_factor_positions():
 
 def test_three_interval_factors():
     interval = basix.CellType.interval
-    t = create_topology(interval)
+    t = cell(interval)
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
-    v = function_space(t, p1)[0]
+    v = function_space(t, p1)
     space = tensor_product(v, v, v)
     u = function(space, "u")
     domain = (v.domain,) * 3
@@ -200,7 +200,7 @@ def test_three_interval_factors():
 def test_domain_independent_middle_factor_keeps_value_axis():
     interval = basix.CellType.interval
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
-    v = function_space(create_topology(interval), p1)[0]
+    v = function_space(cell(interval), p1)
     space = tensor_product(v, value_space((3,)), v)
     assert space.domain == (v.domain, v.domain)
     assert space.value_shape == (3,)
@@ -215,7 +215,7 @@ def test_domain_independent_middle_factor_keeps_value_axis():
 def test_nested_field_uses_the_same_coefficients_for_point_and_grid(flat):
     interval = basix.CellType.interval
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
-    v = function_space(create_topology(interval), p1)[0]
+    v = function_space(cell(interval), p1)
     space = tensor_product(tensor_product(v, v), v)
     u = function(space, "u")
     coeffs = np.arange(8.0).reshape(2, 2, 2)
@@ -233,7 +233,7 @@ def test_nested_field_uses_the_same_coefficients_for_point_and_grid(flat):
 def test_matrix_component_selection_in_grid_values_and_point_gradients(packed):
     interval = basix.CellType.interval
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
-    v = function_space(create_topology(interval), p1)[0]
+    v = function_space(cell(interval), p1)
     matrix = value_space((2, 2))
     factor = value_space((3,)) if packed else matrix
     space = tensor_product(factor, v)
@@ -283,8 +283,8 @@ def test_iterated_mass_uses_the_two_factor_tables(interval_first, monkeypatch):
     triangle, interval = basix.CellType.triangle, basix.CellType.interval
     rt = basix.create_element(basix.ElementFamily.RT, triangle, 1)
     dg = basix.create_element(basix.ElementFamily.P, interval, 1, discontinuous=True)
-    V = function_space(create_topology(triangle), rt)[0]
-    W = function_space(create_topology(interval), dg)[0]
+    V = function_space(cell(triangle), rt)
+    W = function_space(cell(interval), dg)
     S = tensor_product(V, W)
     u, v = function(S, "u"), function(S, "v")
     whole = form(integral(v @ u, S.domain), v, u)

@@ -18,7 +18,7 @@ from uflx.geometry import push_forward
 from uflx.nodes import IndexSum, Integral, Mesh, PullBack
 from uflx.passes import expand_pull_backs, lower
 from uflx.tensors import broadcast_to, index, index_sum, tensor
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
@@ -130,10 +130,9 @@ def test_statically_empty_index_sum_preserves_domain_and_free_indices():
 
 
 def test_empty_quadrature_form_needs_no_basis_tables():
-    T = create_topology(basix.CellType.interval)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.interval)
     element = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = function_space(T, element)
+    V = function_space(K, element)
     v = function(V, "v")
     empty = apply_quadrature(integral(v, K), np.empty((0, K.dimension)), [])
     result = form(empty, v)
@@ -227,14 +226,13 @@ def test_three_factor_rules_with_runtime_points_and_weights():
 
 @pytest.mark.parametrize("degree", [1, 2])
 def test_coefficient_gradient_preserves_point_dependence(degree):
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.triangle)
     P = basix.ElementFamily.P
     element = basix.create_element(P, K.cell_type, degree)
     linear = basix.create_element(P, K.cell_type, 1)
-    (U,) = function_space(T, element)
+    U = function_space(K, element)
     u = function(U, "u")
-    (V,) = function_space(T, linear)
+    V = function_space(K, linear)
     v = function(V, "v")
     points, weights = basix.make_quadrature(K.cell_type, 4)
     moment = integral(v * logarithm(gradient(u, K)[0]), K)
@@ -262,7 +260,7 @@ def test_material_axis_stays_independent_of_quadrature():
 
 def test_poisson_stiffness_on_a_curved_triangle():
     triangle = basix.CellType.triangle
-    T = create_topology(triangle)
+    T = cell(triangle)
     P = basix.ElementFamily.P
     p1 = basix.create_element(P, triangle, 1)
     p2 = basix.create_element(P, triangle, 2)

@@ -12,7 +12,7 @@ from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import create_mesh
 from uflx.optimisation import lower_optimised
 from uflx.tensors import index, index_sum, tensor
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell as reference_cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.literals import array, table
 from uflx_extensions.quadrature import apply_quadrature
@@ -52,7 +52,7 @@ def test_elasticity_c(degree):
         return basix.create_element(basix.ElementFamily.P, cell, d, discontinuous=(d == 0))
 
     E = value_space((3,))
-    X = tensor_product(function_space(create_topology(cell), element(1)), E)
+    X = tensor_product(function_space(reference_cell(cell), element(1)), E)
     mesh = create_mesh(function(X, "x"))
     V = tensor_product(function_space(mesh, element(degree)), E)
     Q = tensor_product(function_space(mesh, element(degree - 1)), value_space((21,)))

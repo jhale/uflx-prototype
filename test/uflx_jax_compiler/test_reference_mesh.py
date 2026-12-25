@@ -21,7 +21,7 @@ edge = basix.CellType.interval
 
 def test_reference_cell_topology_and_restriction():
     K = cell(edge)
-    assert K != create_topology(edge)
+    assert create_topology(edge) is K
     assert K.topology is K and K.cell_types == (K,)
     t = coordinate(K)[0]
     assert lower(pull_back(t * t, K[0])) is lower(t * t)
@@ -30,7 +30,7 @@ def test_reference_cell_topology_and_restriction():
     assert D.topology is K and D[0].parameterisation is x
     # The whole interval, viewed as a topology, can induce both endpoint slots.
     points = create_topology(basix.CellType.point, basix.CellType.point)
-    ends = induced_side(points, *(subentity(D[0], dimension=0, local_entity=i) for i in range(2)))
+    ends = induced_side(points, *(subentity(D, dimension=0, local_entity=i) for i in range(2)))
     for i in range(2):
         val = lower(ends.source[i].parameterisation)
         assert val is lower(pull_back(x, ends.entries[i][1]))

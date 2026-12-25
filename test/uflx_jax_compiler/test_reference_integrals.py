@@ -32,8 +32,7 @@ def test_selected_entities_sum_to_the_mesh_integral(domain, support):
     )
     whole = integrate_at(lower(integral(f, domain)), GEOMETRY, degree=12)
     pieces = [
-        integrate_at(lower(reference_integral(f, domain, entry)), GEOMETRY, degree=12)
-        for entry in range(len(domain.topology.cell_types))
+        integrate_at(lower(reference_integral(f, cell)), GEOMETRY, degree=12) for cell in domain
     ]
     assert np.allclose(sum(pieces), whole)
 
@@ -42,7 +41,7 @@ def test_selected_group_and_tensor_value():
     topology = grouped_topology((K, K), (((0, 1, 2),), ((0, 2, 3),)), ())
     mesh, geometry = vertex_mesh(topology, [(0, 0), (2, 0), (2, 1), (0, 3)])
     f = tensor((num(1), num(2)))
-    pieces = tuple(reference_integral(f, mesh, slot) for slot in (0, 1))
+    pieces = tuple(reference_integral(f, cell) for cell in mesh)
     assert expand_integrals(integral(f, mesh)) == pieces[0] + pieces[1]
     for piece, area in zip(pieces, (1, 3), strict=True):
         assert isinstance(piece, Integral)
@@ -53,7 +52,7 @@ def test_selected_group_and_tensor_value():
 def test_expansion_preserves_array_indices_without_a_cell_binder():
     c = index("load-entry")
     f = indexed(tensor((num(2), num(3))), c)
-    piece = reference_integral(f, D, 0)
+    piece = reference_integral(f, D[0])
     assert dict(piece.free_indices) == {c: 2}
     expanded = expand_integrals(integral(f, D))
     assert not isinstance(expanded, IndexSum)
@@ -65,13 +64,18 @@ def test_expansion_preserves_array_indices_without_a_cell_binder():
 
 def test_interior_facet_keeps_both_cell_traces():
     jump = outward_conormal(sides_int["+"])[0] - outward_conormal(sides_int["-"])[0]
-    piece = reference_integral(jump * jump, E_int, 0)
+    piece = reference_integral(jump * jump, E_int[0])
     assert np.allclose(integrate_at(lower(piece), GEOMETRY, degree=12), 2 * np.sqrt(2))
 
 
 def test_fixed_slot_selects_the_requested_cell():
     mesh, geometry = vertex_mesh(D.topology, [(0, 0), (2, 0), (2, 1), (0, 3)])
     for slot, area in ((1, 3), (0, 1)):
-        piece = reference_integral(num(1), mesh, slot)
+        piece = reference_integral(num(1), mesh[slot])
         assert piece.free_indices == ()
         assert np.allclose(integrate_at(lower(piece), geometry, degree=12), area)
+
+
+def test_reference_integral_requires_a_physical_cell():
+    with pytest.raises(TypeError, match="physical cell"):
+        reference_integral(num(1), K[0])

@@ -214,3 +214,28 @@ def test_subentity_of_one_cell_needs_no_slot():
     A, B = (subentity(M, dimension=1, local_entity=i) for i in (0, 1))
     one = num(1)
     assert sum(integral(one, facet) for facet in (A, B)) is integral(one, A) + integral(one, B)
+
+
+def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
+    """Compare fluxes before and after splitting a packed boundary into facets."""
+    from uflx.calculus import gradient, integral
+    from uflx.forms import function
+    from uflx.geometry import pull_back
+    from uflx.passes import lower
+    from uflx_basix.spaces import function_space
+
+    K, F, _, _, mesh, _, _, _, _ = configuration()
+    p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
+    u = function(function_space(mesh, p2, p2), "u")
+    facets = (
+        subentity(mesh[1], dimension=1, local_entity=2, permutation=1),
+        subentity(mesh[0], dimension=1, local_entity=1),
+        subentity(mesh[1], dimension=1, local_entity=0),
+    )
+    boundary = TabulatedTopology("boundary", (F, F, F))
+    side = induced_side(boundary, *facets)
+    n = conormal(side, *(f.reference_conormal for f in facets))
+    grad_u = gradient(u, mesh)
+    packed = integral(pull_back(grad_u, side) @ n, side.source)
+    local = sum(integral(pull_back(grad_u, f) @ conormal(f), f) for f in facets)
+    assert lower(local) is lower(packed)

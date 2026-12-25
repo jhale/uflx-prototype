@@ -71,8 +71,11 @@ class Interpolate(nodes.AbstractExpression):
     ) -> nodes.AbstractExpression | None:
         if not isinstance(mapping, nodes.CellMap):
             return None
-        physical_cell = self.space.domain[mapping.cell_slot]
-        space = self._basix_reference_space[mapping.cell_slot]
+        return self.on_cell(mapping.cell_slot)
+
+    def on_cell(self, slot: int) -> nodes.AbstractExpression:
+        physical_cell = self.space.domain[slot]
+        space = self._basix_reference_space[slot]
         source = self.expression
         if source.domain == self.space.domain.ambient_domain:
             ambient_map = domain_map(
@@ -91,7 +94,10 @@ def interpolate(
 
     A shared DOF takes its last value entry in row-major order.
     """
-    return push_forward(Interpolate(f, V), V.domain, V.law)
+    local = Interpolate(f, V)
+    # Only a packed field needs to defer sampling until a cell is selected.
+    reference = local.on_cell(0) if isinstance(local.domain, nodes.AbstractReferenceCell) else local
+    return push_forward(reference, V.domain, V.law)
 
 
 def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap):

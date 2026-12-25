@@ -57,11 +57,11 @@ class BasixCell(nodes.AbstractReferenceCell):
         return ()
 
     @property
-    def dimension(self):
+    def dimension(self) -> int:
         return basix.cell.geometry(self.cell_type).shape[1]
 
     @property
-    def num_vertices(self):
+    def num_vertices(self) -> int:
         return basix.cell.geometry(self.cell_type).shape[0]
 
     @property
@@ -71,7 +71,7 @@ class BasixCell(nodes.AbstractReferenceCell):
 
 @final
 class BasixTopology(nodes.AbstractTopology):
-    """An ordered collection of local cells with Basix reference geometry."""
+    """Multiple cells sharing a packed coefficient layout."""
 
     identifier = "uflx_basix.BasixTopology"
 
@@ -82,8 +82,8 @@ class BasixTopology(nodes.AbstractTopology):
         return self._cell_types
 
     def _validate(self):
-        if not self.cell_types:
-            raise ValueError("a topology requires at least one cell")
+        if len(self.cell_types) < 2:
+            raise ValueError("a packed topology requires at least two cells")
 
         if any(K.dimension != self.dimension for K in self.cell_types[1:]):
             raise ValueError("topology cells must have the same dimension")
@@ -101,6 +101,9 @@ def cell(
     return BasixCell(cell_type.value, label)
 
 
-def create_topology(*cell_types: basix.CellType | BasixCell) -> BasixTopology:
-    """Build one local slot per supplied reference cell or cell type, in order."""
-    return BasixTopology(tuple(K if isinstance(K, BasixCell) else cell(K) for K in cell_types))
+def create_topology(*cell_types: basix.CellType | BasixCell) -> BasixTopology | BasixCell:
+    """Use a single cell directly, or group multiple cells in slot order."""
+    if not cell_types:
+        raise ValueError("a topology requires at least one cell")
+    cells = tuple(K if isinstance(K, BasixCell) else cell(K) for K in cell_types)
+    return cells[0] if len(cells) == 1 else BasixTopology(cells)

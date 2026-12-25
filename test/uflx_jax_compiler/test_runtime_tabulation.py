@@ -17,7 +17,8 @@ from uflx.geometry import domain_map, pull_back, push_forward
 from uflx.nodes import Mesh
 from uflx.passes import lower
 from uflx_basix.basis import BasixBasis
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import cell as reference_cell
+from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import basis_table_requests as discover_table_requests
 from uflx_extensions.external_operators import external_operator
@@ -30,10 +31,9 @@ from ..uflx_extensions.operations import Energy
 
 
 def test_runtime_interpolation_reuses_host_table(monkeypatch):
-    T = create_topology(basix.CellType.triangle)
-    (triangle,) = T.cell_types
+    triangle = reference_cell(basix.CellType.triangle)
     element = basix.create_element(basix.ElementFamily.P, triangle.cell_type, 2)
-    (space,) = function_space(T, element)
+    space = function_space(triangle, element)
     u, v = (function(space, label) for label in ("u", "v"))
     tabulate = type(element).tabulate
     calls = []
@@ -55,10 +55,9 @@ def test_runtime_interpolation_reuses_host_table(monkeypatch):
 
 
 def test_mass_matrix_and_action_use_native_arrays(monkeypatch):
-    T = create_topology(basix.CellType.interval)
-    (interval,) = T.cell_types
+    interval = reference_cell(basix.CellType.interval)
     p2 = basix.create_element(basix.ElementFamily.P, interval.cell_type, 2)
-    (space,) = function_space(T, p2)
+    space = function_space(interval, p2)
     trial, test = (function(space, name) for name in ("u", "v"))
     mass = integral(trial * test, interval)
     matrix, action = form(mass, test, trial), form(mass, test)
@@ -89,10 +88,9 @@ def test_mass_matrix_and_action_use_native_arrays(monkeypatch):
 
 
 def test_form_inside_integral_uses_the_quadrature_derivative_table():
-    topology = create_topology(basix.CellType.pyramid)
-    (pyramid,) = topology.cell_types
+    pyramid = reference_cell(basix.CellType.pyramid)
     element = basix.create_element(basix.ElementFamily.P, pyramid.cell_type, 1)
-    (space,) = function_space(topology, element)
+    space = function_space(pyramid, element)
     u = function(space, "u")
     derivative = gradient(u, pyramid)[0]
     points, weights = basix.make_quadrature(pyramid.cell_type, 2)
@@ -114,7 +112,7 @@ def test_form_inside_integral_uses_the_quadrature_derivative_table():
 
 def test_curved_poisson_uses_one_table_for_fields_and_geometry():
     triangle = basix.CellType.triangle
-    topology_ = create_topology(triangle)
+    topology_ = reference_cell(triangle)
     p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
     coords = function(tensor_product(function_space(topology_, p2), value_space((2,))), "x")
     mesh = Mesh(coords, value_space((2,)))
@@ -145,10 +143,9 @@ def test_curved_poisson_uses_one_table_for_fields_and_geometry():
 
 
 def test_independent_integrals_can_start_with_identical_rules():
-    T = create_topology(basix.CellType.triangle)
-    (triangle,) = T.cell_types
+    triangle = reference_cell(basix.CellType.triangle)
     element = basix.create_element(basix.ElementFamily.P, triangle.cell_type, 2)
-    (V,) = function_space(T, element)
+    V = function_space(triangle, element)
     v = function(V, "v")
     load = integral(v, triangle)
     mixed = integral(v + gradient(gradient(v, triangle), triangle)[0, 1], triangle)
@@ -182,10 +179,9 @@ def test_independent_integrals_can_start_with_identical_rules():
 
 
 def test_whole_field_operator_and_callable_keep_their_sampling_semantics():
-    T = create_topology(basix.CellType.interval)
-    (interval,) = T.cell_types
+    interval = reference_cell(basix.CellType.interval)
     p1 = basix.create_element(basix.ElementFamily.P, interval.cell_type, 1)
-    (U,) = function_space(T, p1)
+    U = function_space(interval, p1)
     u = function(U, "u")
     energy = external_operator(Energy(), u, num(1))
     assert basis_table_requests(integral(energy, interval)) == ()
@@ -203,7 +199,7 @@ def test_whole_field_operator_and_callable_keep_their_sampling_semantics():
 
 
 def test_tabulations_are_local_to_slot_and_sampling_coordinate():
-    triangle = cell(basix.CellType.triangle)
+    triangle = reference_cell(basix.CellType.triangle)
     topology_ = create_topology(triangle.cell_type, triangle.cell_type)
     first, second = (
         basix.create_element(basix.ElementFamily.P, triangle.cell_type, 1, discontinuous=flag)
@@ -237,10 +233,9 @@ def test_tabulations_are_local_to_slot_and_sampling_coordinate():
 
 
 def test_explicit_basis_and_fixed_tables(monkeypatch):
-    T = create_topology(basix.CellType.interval)
-    (interval,) = T.cell_types
+    interval = reference_cell(basix.CellType.interval)
     element = basix.create_element(basix.ElementFamily.Hermite, interval.cell_type, 3)
-    (V,) = function_space(T, element)
+    V = function_space(interval, element)
     ref = integral(gradient(BasixBasis(V, 0), interval), interval)
     (operand,) = basis_table_requests(ref)
     points, weights = basix.make_quadrature(interval.cell_type, 4)
@@ -263,10 +258,9 @@ def test_explicit_basis_and_fixed_tables(monkeypatch):
 
 
 def test_table_for_a_point_integral_uses_its_declared_rule():
-    T = create_topology(basix.CellType.point)
-    (point,) = T.cell_types
+    point = reference_cell(basix.CellType.point)
     element = basix.create_element(basix.ElementFamily.P, point.cell_type, 0)
-    (V,) = function_space(T, element)
+    V = function_space(point, element)
     expr = integral(BasixBasis(V, 0), point)
     (table,) = basis_table_requests(expr)
     with pytest.raises(ValueError, match="explicit quadrature rule"):
@@ -277,10 +271,9 @@ def test_table_for_a_point_integral_uses_its_declared_rule():
 
 
 def test_symbolic_rule_uses_caller_arrays_and_infers_point_count():
-    T = create_topology(basix.CellType.triangle)
-    (triangle,) = T.cell_types
+    triangle = reference_cell(basix.CellType.triangle)
     element = basix.create_element(basix.ElementFamily.P, triangle.cell_type, 2)
-    (space,) = function_space(T, element)
+    space = function_space(triangle, element)
     u, v = (function(space, label) for label in ("u", "v"))
     reference = integral(gradient(u, triangle) @ gradient(v, triangle), triangle)
     count = runtime_extent("n")
@@ -309,10 +302,9 @@ def test_symbolic_rule_uses_caller_arrays_and_infers_point_count():
 
 
 def test_symbolic_quadrature_mixed_fixed_operands_and_vector_integrands():
-    T = create_topology(basix.CellType.interval)
-    (interval,) = T.cell_types
+    interval = reference_cell(basix.CellType.interval)
     element = basix.create_element(basix.ElementFamily.P, interval.cell_type, 1)
-    (V,) = function_space(T, element)
+    V = function_space(interval, element)
     vec = BasixBasis(V, 0)
     expr = integral(vec, interval)
     points, weights = basix.make_quadrature(interval.cell_type, 2)
@@ -337,10 +329,9 @@ def test_symbolic_quadrature_mixed_fixed_operands_and_vector_integrands():
 
 
 def test_supplied_linear_derivatives_can_vary_at_fixed_points():
-    topology = create_topology(basix.CellType.triangle)
-    (cell,) = topology.cell_types
+    cell = reference_cell(basix.CellType.triangle)
     element = basix.create_element(basix.ElementFamily.P, cell.cell_type, 1)
-    (space,) = function_space(topology, element)
+    space = function_space(cell, element)
     v = function(space, "v")
     points, weights = basix.make_quadrature(cell.cell_type, 4)
     expr = form(apply_quadrature(integral(gradient(v, cell)[0], cell), points, weights), v)

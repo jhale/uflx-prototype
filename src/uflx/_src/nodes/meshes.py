@@ -17,6 +17,7 @@ from .base import Base, value
 from .caching import cached
 from .domains import (
     AbstractReferenceCell,
+    AbstractTopology,
     CoordinateDomain,
     coordinate_dimension,
     is_coordinate_domain,
@@ -25,7 +26,6 @@ from .domains import (
 from .expressions import AbstractExpression, Terminal
 from .scalar_types import ScalarType, numerical_type
 from .spaces import AbstractSpace, unconjugated_space
-from .topology import AbstractTopology
 
 if TYPE_CHECKING:
     from .. import types
@@ -41,9 +41,7 @@ class Mesh(Base):
     ambient_domain: CoordinateDomain
 
     def __getitem__(self, cell_slot: int) -> CellMap:
-        from ..meshes import cell_map
-
-        return cell_map(self, cell_slot)
+        return CellMap(self, cell_slot)
 
     def __iter__(self) -> Iterator[CellMap]:
         for slot in range(len(self.topology.cell_types)):
@@ -85,7 +83,7 @@ class CellMap(Base):
 
     @property
     def source(self) -> AbstractReferenceCell:
-        return cast("AbstractReferenceCell", self.target.topology.cell_types[self.cell_slot])
+        return self.target.topology.cell_types[self.cell_slot]
 
     @property
     @cached

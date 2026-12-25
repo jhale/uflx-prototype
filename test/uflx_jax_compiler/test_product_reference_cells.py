@@ -125,7 +125,7 @@ def test_piola_on_factorised_quad(hdiv):
     I = basix.CellType.interval
     Ix, Iy = cell(I, label="x"), cell(I, label="y")
     quad = cell((Ix, Iy))
-    T = create_topology(quad)
+    T = quad
     Q1 = basix.create_element(basix.ElementFamily.P, quad.cell_type, 1)
     plane = value_space((2,))
     x = function(tensor_product(function_space(T, Q1), plane), "x")

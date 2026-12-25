@@ -17,7 +17,7 @@ from uflx.geometry import create_mesh, pull_back, push_forward
 from uflx.nodes import MappedSpace, ReferenceValue
 from uflx.passes import lower
 from uflx.tensors import tensor
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
@@ -45,7 +45,7 @@ def test_reference_value_of_a_supplied_nedelec_field():
 
 def test_embedded_piola_field_holds_dofs_fixed_under_shape_differentiation():
     triangle = basix.CellType.triangle
-    T = create_topology(triangle)
+    T = cell(triangle)
     P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     N1E = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
     X = tensor_product(function_space(T, P1), value_space((3,)))
@@ -86,10 +86,9 @@ def test_substituting_a_physical_expression_after_cell_lowering():
 @pytest.mark.parametrize("family", [basix.ElementFamily.P, basix.ElementFamily.RT])
 @pytest.mark.parametrize("conjugate_reference", [False, True], ids=["map-first", "conjugate-first"])
 def test_field_in_conjugate_mapped_space_uses_physical_mapping(family, conjugate_reference):
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.triangle)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    x = function(tensor_product(function_space(T, P1), value_space((2,))), "x")
+    x = function(tensor_product(function_space(K, P1), value_space((2,))), "x")
     mesh = create_mesh(x, value_space((2,)))
     element = basix.create_element(family, K.cell_type, 1)
     V = function_space(mesh, element, scalar_type="complex")

@@ -14,7 +14,7 @@ from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.geometry import create_mesh, density, domain_map, pull_back
 from uflx.passes import apply_derivatives, lower
 from uflx.tensors import determinant, identity, index, index_sum, tensor
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 
 triangle = basix.CellType.triangle
@@ -24,9 +24,9 @@ P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 
 
 def surface():
-    topology = create_topology(triangle)
+    K = cell(triangle)
     ambient = value_space((3,))
-    X = tensor_product(function_space(topology, P2), ambient)
+    X = tensor_product(function_space(K, P2), ambient)
     x, h = function(X, "x"), function(X, "h")
     return create_mesh(x), x, h
 

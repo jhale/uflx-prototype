@@ -20,7 +20,7 @@ from uflx.calculus import integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import create_mesh, pull_back
 from uflx.passes import lower
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell
 from uflx_basix.facets import subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
@@ -29,15 +29,14 @@ from uflx_jax_compiler.interpreter import trace
 
 triangle = basix.CellType.triangle
 interval = basix.CellType.interval
-cell_topology = create_topology(triangle)
+K = cell(triangle)
 
 P = basix.ElementFamily.P
 p1 = basix.create_element(P, triangle, 1)
 plane = value_space((2,))
-X = tensor_product(function_space(cell_topology, p1), plane)
+X = tensor_product(function_space(K, p1), plane)
 x = function(X, "x")
 cell_mesh = create_mesh(x)
-cell = cell_mesh[0]
 
 # %% [markdown]
 # The assembler supplies the local facet number and the permutation taking
@@ -47,7 +46,7 @@ cell = cell_mesh[0]
 local_facet = runtime_array("entity_local_index", shape=(1,), dtype=np.int32)
 permutation = runtime_array("quadrature_permutation", shape=(1,), dtype=np.uint8)
 facet = subentity(
-    cell,
+    cell_mesh,
     dimension=cell_mesh.dimension - 1,
     local_entity=local_facet[0],
     permutation=permutation[0],

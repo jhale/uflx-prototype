@@ -17,7 +17,7 @@ from uflx.forms import function, value_space
 from uflx.geometry import domain_map
 from uflx.passes import lower
 from uflx.tensors import index
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import evaluate_at_points, weighted_sum
@@ -26,10 +26,9 @@ from uflx_jax_compiler.interpreter import trace
 
 jax.config.update("jax_enable_x64", True)
 
-topology = create_topology(basix.CellType.interval)
-(K,) = topology.cell_types
+K = cell(basix.CellType.interval)
 p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-(U,) = function_space(topology, p1)
+U = function_space(K, p1)
 u = function(U, "u")
 q = index("q")
 dofs = np.array([2.0, 4.0])  # u(x) = 2 + 2x

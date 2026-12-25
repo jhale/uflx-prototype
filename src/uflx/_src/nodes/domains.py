@@ -7,19 +7,44 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from math import prod
-from typing import TYPE_CHECKING, TypeGuard, TypeVar, cast
+from typing import TYPE_CHECKING, Self, TypeGuard, TypeVar, cast
 
 from typing_extensions import override
 
 from .base import Base
 from .scalar_types import ScalarType
 from .spaces import ValueSpace
-from .topology import AbstractTopology
 
 if TYPE_CHECKING:
     from .. import types
     from .expressions import AbstractExpression
+    from .meshes import CellMap
+
+
+class AbstractTopology(Base, ABC):
+    # A fixed local cell configuration, without physical coordinates.
+    @property
+    def topology(self) -> Self:
+        return self
+
+    @property
+    @abstractmethod
+    def cell_types(self) -> tuple[AbstractReferenceCell, ...]: ...
+
+    @property
+    def dimension(self) -> int:
+        return self.cell_types[0].dimension
+
+    def __getitem__(self, cell_slot: int) -> CellMap:
+        from .meshes import CellMap
+
+        return CellMap(self, cell_slot)
+
+    def __iter__(self) -> Iterator[CellMap]:
+        for slot in range(len(self.cell_types)):
+            yield self[slot]
 
 
 class AbstractReferenceCell(AbstractTopology, ABC):

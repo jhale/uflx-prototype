@@ -32,7 +32,7 @@ class BasixSpace(nodes.AbstractSpace):
 
     identifier = "uflx_basix.BasixSpace"
 
-    _domain: nodes.AbstractTopology | BasixCell
+    _domain: nodes.AbstractTopology
     element_data: tuple[BuiltinElement | CustomElement, ...]
     _scalar_type: types.NumericalScalarType
 
@@ -41,7 +41,7 @@ class BasixSpace(nodes.AbstractSpace):
     def _validate(self):
         if self.scalar_type not in ("real", "complex"):
             raise ValueError("numerical operand required")
-        cells = (self.domain,) if isinstance(self.domain, BasixCell) else self.domain.cell_types
+        cells = self.domain.cell_types
         if not cells or len(self.element_data) != len(cells):
             raise ValueError("supply one Basix element per cell slot")
         first = self.elements[0]
@@ -53,8 +53,6 @@ class BasixSpace(nodes.AbstractSpace):
 
     def __getitem__(self, cell_slot: int) -> BasixSpace:
         """Return the reference-cell space and local DOF layout for a topology slot."""
-        if isinstance(self.domain, BasixCell):
-            raise TypeError("cell indexing requires a space on a topology")
         if type(cell_slot) is not int:
             raise TypeError("cell slot must be an integer")
         if not 0 <= cell_slot < len(self.element_data):
@@ -108,7 +106,7 @@ class BasixSpace(nodes.AbstractSpace):
         return self.cell_dofs[-1].stop
 
     @property
-    def domain(self) -> nodes.AbstractTopology | BasixCell:
+    def domain(self) -> nodes.AbstractTopology:
         return self._domain
 
     @property
@@ -131,7 +129,7 @@ def element_and_value(
 
 @overload
 def function_space(
-    domain: BasixCell | nodes.AbstractTopology,
+    domain: nodes.AbstractTopology,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = types.ScalarType.real,
 ) -> BasixSpace: ...
@@ -146,7 +144,7 @@ def function_space(
 
 
 def function_space(
-    domain: BasixCell | nodes.AbstractTopology | nodes.Mesh,
+    domain: nodes.AbstractTopology | nodes.Mesh,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = types.ScalarType.real,
 ) -> BasixSpace | nodes.MappedSpace:

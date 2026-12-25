@@ -17,7 +17,7 @@ from uflx.geometry import create_mesh, push_forward
 from uflx.nodes import Mesh
 from uflx.passes import lower
 from uflx.tensors import tensor
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell as reference_cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler._evaluation.finite_elements import fields
@@ -29,10 +29,9 @@ def _constant_shapes(kernel, *data):
 
 
 def test_shared_reference_form_is_computed_once():
-    T = create_topology(basix.CellType.interval)
-    (K,) = T.cell_types
+    K = reference_cell(basix.CellType.interval)
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (U,) = function_space(T, p1)
+    U = function_space(K, p1)
     u = function(U, "u")
     sampled = apply_quadrature(integral(u, K), *basix.make_quadrature(K.cell_type, 2))
     load = form(sampled, u)
@@ -50,7 +49,7 @@ def test_shared_reference_form_is_computed_once():
 @pytest.mark.parametrize("symmetric", [True, False], ids=["poisson", "mixed-partial"])
 @pytest.mark.parametrize("degree", [1, 2])
 def test_affine_reference_matrices(cell_type, symmetric, degree):
-    T = create_topology(cell_type)
+    T = reference_cell(cell_type)
     dim = T.dimension
     p1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
     element = basix.create_element(basix.ElementFamily.P, cell_type, degree)
@@ -84,14 +83,13 @@ def test_affine_reference_matrices(cell_type, symmetric, degree):
 
 @pytest.mark.parametrize("degree", [0, 1])
 def test_nonlinear_coefficient_with_two_rules(degree):
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = reference_cell(basix.CellType.triangle)
     P = basix.ElementFamily.P
     E = basix.create_element(P, K.cell_type, degree, discontinuous=degree == 0)
     p2 = basix.create_element(P, K.cell_type, 2)
-    (C,) = function_space(T, E)
+    C = function_space(K, E)
     c = function(C, "c")
-    (V,) = function_space(T, p2)
+    V = function_space(K, p2)
     v, u = [function(V, name) for name in ("v", "u")]
     mass = integral(v * u * logarithm(num(1) + c * c), K)
     weight = integral(v * u, K)
@@ -121,13 +119,12 @@ def test_nonlinear_coefficient_with_two_rules(degree):
 
 
 def test_repeated_common_coefficient_in_different_monomials():
-    T = create_topology(basix.CellType.interval)
-    (K,) = T.cell_types
+    K = reference_cell(basix.CellType.interval)
     element = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = function_space(T, element)
+    V = function_space(K, element)
     v, u = function(V, "v"), function(V, "u")
     p0 = basix.create_element(basix.ElementFamily.P, K.cell_type, 0, discontinuous=True)
-    (C,) = function_space(T, p0)
+    C = function_space(K, p0)
     c = function(C, "c")
     body = integral(c * c * v * u + c * c * c * gradient(v, K)[0] * u, K)
     rule = basix.make_quadrature(K.cell_type, 2)
@@ -141,10 +138,9 @@ def test_repeated_common_coefficient_in_different_monomials():
 
 
 def test_fixed_basis_table_precision(monkeypatch):
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = reference_cell(basix.CellType.triangle)
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    (V,) = function_space(T, p2)
+    V = function_space(K, p2)
     v = function(V, "v")
     rule = basix.make_quadrature(K.cell_type, 2)
     integral_v = integral(v, K)
@@ -167,10 +163,9 @@ def test_fixed_basis_table_precision(monkeypatch):
 
 
 def test_explicit_point_measure_in_a_sampled_form():
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = reference_cell(basix.CellType.triangle)
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    (V,) = function_space(T, p2)
+    V = function_space(K, p2)
     v = function(V, "v")
     rule = basix.make_quadrature(K.cell_type, 2)
     sampled = apply_quadrature(integral(v, K), *rule)
@@ -186,7 +181,7 @@ def test_explicit_point_measure_in_a_sampled_form():
 
 def test_affine_rt_divergence_reference_matrix():
     triangle = basix.CellType.triangle
-    T = create_topology(triangle)
+    T = reference_cell(triangle)
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     x = function(tensor_product(function_space(T, p1), value_space((2,))), "x")
     mesh = Mesh(x, value_space((2,)))
@@ -209,7 +204,7 @@ def test_affine_rt_divergence_reference_matrix():
 
 def test_surface_curl_orientation():
     triangle = basix.CellType.triangle
-    T = create_topology(triangle)
+    T = reference_cell(triangle)
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     ambient = value_space((3,))
     x = function(tensor_product(function_space(T, p1), ambient), "x")
@@ -243,7 +238,7 @@ def test_piola_product_rule_on_curved_surface(family):
     cell = basix.CellType.triangle
     geometry = basix.create_element(basix.ElementFamily.P, cell, 2)
     ambient = value_space((3,))
-    x = function(tensor_product(function_space(create_topology(cell), geometry), ambient), "x")
+    x = function(tensor_product(function_space(reference_cell(cell), geometry), ambient), "x")
     mesh = create_mesh(x)
     element = basix.create_element(family, cell, 2)
     u = function(function_space(mesh, element), "u")

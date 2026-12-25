@@ -12,10 +12,6 @@ from . import nodes, types
 from .maps import Subentity
 
 
-def cell_map(target: nodes.AbstractTopology | nodes.Mesh, cell_slot: int) -> nodes.CellMap:
-    return nodes.CellMap(target, cell_slot)
-
-
 def create_mesh(
     coordinate_function: nodes.AbstractExpression,
     ambient_domain: nodes.CoordinateDomain | None = None,

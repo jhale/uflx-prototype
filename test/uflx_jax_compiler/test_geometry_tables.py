@@ -23,7 +23,8 @@ from uflx.geometry import (
 )
 from uflx.passes import lower
 from uflx.tensors import index, inverse
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import cell as reference_cell
+from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
@@ -33,7 +34,7 @@ from uflx_jax_compiler.passes import extract_geometry
 
 
 def test_sample_once_and_reduce_with_independent_weights():
-    triangle = cell(basix.CellType.triangle)
+    triangle = reference_cell(basix.CellType.triangle)
     q = index("q")
     n = runtime_extent("n")
     points = runtime_array("points", (n, triangle.dimension), dtype=np.float64)
@@ -85,7 +86,7 @@ def test_affine_jacobian_from_vertices_and_explicit_derivative_rows():
 
 def test_mass_and_stiffness_extract_and_share_curved_geometry():
     triangle = basix.CellType.triangle
-    T = create_topology(triangle)
+    T = reference_cell(triangle)
     p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
     V = function_space(T, p2)
     u, v, k = (function(V, name) for name in ("u", "v", "conductivity"))
@@ -148,12 +149,12 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
 
 def test_mixed_gradient_keeps_its_geometry_and_other_fields():
     interval = basix.CellType.interval
-    T = create_topology(interval)
+    T = reference_cell(interval)
     p2 = basix.create_element(basix.ElementFamily.P, interval, 2)
     x = function(tensor_product(function_space(T, p2), value_space((1,))), "x")
     cell_map = create_mesh(x, value_space((1,)))[0]
     cell = cell_map.source
-    (U,) = function_space(T, p2)
+    U = function_space(T, p2)
     u = function(U, "u")
     stretch = jacobian(cell_map)[0, 0]
     points, weights = basix.make_quadrature(interval, 4)
@@ -178,7 +179,7 @@ def test_mixed_gradient_keeps_its_geometry_and_other_fields():
 
 
 def test_pointwise_table_binding_preserves_conditional_evaluation():
-    cell = create_topology(basix.CellType.interval).cell_types[0]
+    cell = reference_cell(basix.CellType.interval)
     value = runtime_array("value", (), dtype=np.float64)
     missing = runtime_array("missing", (), dtype=np.float64)
     expr = conditional(less_than(value, num(10)), value, missing)

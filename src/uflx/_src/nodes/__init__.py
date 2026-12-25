@@ -20,6 +20,7 @@ from .base import Base
 from .calculus import Coordinate, Curl, DirectionalDerivative, Divergence, Gradient, Integral
 from .domains import (
     AbstractReferenceCell,
+    AbstractTopology,
     CoordinateDomain,
     is_coordinate_domain,
 )
@@ -47,7 +48,6 @@ from .spaces import (
     ValueSpace,
 )
 from .tensors import ComponentTensor, Determinant, Indexed, IndexSum, Inverse, Tensor
-from .topology import AbstractTopology
 
 __all__ = [
     "Absolute",

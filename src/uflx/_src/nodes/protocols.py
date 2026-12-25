@@ -13,17 +13,6 @@ from .. import nodes
 
 
 @runtime_checkable
-class CellType(Protocol):
-    """Topological dimension and vertex count of a cell descriptor."""
-
-    @property
-    def dimension(self) -> int: ...
-
-    @property
-    def num_vertices(self) -> int: ...
-
-
-@runtime_checkable
 class MappedFunctionSpace(Protocol):
     """A function space whose physical values are push-forwards of reference values."""
 

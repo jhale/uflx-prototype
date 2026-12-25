@@ -9,7 +9,7 @@ from operator import getitem
 
 import pytest
 
-from uflx import protocols, types
+from uflx import types
 from uflx._src.nodes import CellMap, Integral, SideMap, Sum
 from uflx.arithmetic import num
 from uflx.binding import replace
@@ -84,7 +84,6 @@ def test_cell_selection_rejects_array_indices_and_nonreference_cells():
     with pytest.raises(TypeError):
         CellMap(T, 0, 0)
     cell = PlainCell()
-    assert isinstance(cell, protocols.CellType)
     plain = static_topology((cell,), ((0, 1, 2),), ())
     assert plain.dimension == 2 and plain.cell_types[0] is cell
     assert type(plain)(*plain.construction_arguments) is plain

@@ -10,7 +10,7 @@ from uflx.forms import function, tensor_product, value_space
 from uflx.geometry import create_mesh, push_forward
 from uflx.passes import lower
 from uflx_basix.basis import BasixBasis
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell as reference_cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
@@ -21,7 +21,7 @@ from uflx_jax_compiler.ufcx import with_ufcx_cell_inputs
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_ufcx_cell_coefficients_and_constants(dtype):
     cell = basix.CellType.triangle
-    T = create_topology(cell)
+    T = reference_cell(cell)
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1, dtype=dtype)
     V = function_space(T, p1)
     vector_space = tensor_product(function_space(T, p1), value_space((2,)))
@@ -62,7 +62,7 @@ def test_ufcx_cell_coefficients_and_constants(dtype):
 def test_ufcx_basis_is_neither_a_coefficient_nor_a_coordinate_field():
     cell = basix.CellType.triangle
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
-    V = tensor_product(function_space(create_topology(cell), p1), value_space((2,)))
+    V = tensor_product(function_space(reference_cell(cell), p1), value_space((2,)))
     coordinates = function(V, "x")
     basis = BasixBasis(V.factors[0], 0)
     with pytest.raises(ValueError, match="coordinate field as the first input"):
