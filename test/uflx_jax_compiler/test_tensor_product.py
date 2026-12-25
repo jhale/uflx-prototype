@@ -412,7 +412,7 @@ def test_complex_scalar_extension_of_value_factors():
     assert tensor_product(V, C2).factors == (V, C2)
 
     C = value_space((3,), scalar_type="complex")
-    # Native blocked storage interleaves components. Reversing the factors
+    # The trailing value factor interleaves components. Reversing the factors
     # puts the three vector components on the leading coefficient axis.
     coefficients = np.arange(6).reshape(2, 3) + 1j
     midpoint = coefficients.mean(axis=0)

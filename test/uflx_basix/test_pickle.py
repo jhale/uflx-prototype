@@ -10,11 +10,11 @@ from concurrent.futures import ProcessPoolExecutor
 import basix
 
 from uflx.calculus import gradient, integral
-from uflx.forms import form, function, value_space
+from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import create_mesh, push_forward
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 
 

@@ -30,12 +30,12 @@ import numpy as np
 
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
-from uflx.forms import apply, form, function, value_space
+from uflx.forms import apply, form, function, tensor_product, value_space
 from uflx.geometry import conormal, create_mesh, pull_back, side_domain, side_map
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import reference_facet_normal, subentity
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace

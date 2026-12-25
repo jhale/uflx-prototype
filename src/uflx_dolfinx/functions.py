@@ -14,12 +14,12 @@ from dolfinx.mesh import Mesh as NativeMesh
 
 from uflx import nodes, types
 from uflx.forms import function as symbolic_function
-from uflx.forms import value_space
+from uflx.forms import tensor_product, value_space
 from uflx.geometry import create_mesh
-from uflx_basix._elements import component_element
+from uflx.tensors import tensor
+from uflx_basix._layout import take_entries
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space as basix_space
-from uflx_basix.spaces import tensor_product
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array
 
 
@@ -74,6 +74,7 @@ class _FunctionSpace(nodes.AbstractSpace):
     law: nodes.TransformationLaw
     mesh: nodes.Mesh
     identity: _SpaceIdentity
+    symmetric_dimension: int
     argument_spaces = ()
 
     @property
@@ -88,6 +89,32 @@ class _FunctionSpace(nodes.AbstractSpace):
     def scalar_type(self) -> types.NumericalScalarType:
         return self.reference_space.scalar_type
 
+    @property
+    def native_shape(self) -> tuple[types.Extent, ...]:
+        n = self.symmetric_dimension
+        return self.value_shape if n == 0 else (n, n)
+
+    def unpack(self, field: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        """View the independent components of a field in the native tensor shape."""
+        if field.value_shape != self.value_shape:
+            raise ValueError("expected independent field components")
+        n = self.symmetric_dimension
+        if n == 0:
+            return field
+        i, j = np.tril_indices(n)
+        slots = np.empty((n, n), dtype=np.intp)
+        slots[i, j] = slots[j, i] = np.arange(len(i))
+        return take_entries(field, slots)
+
+    def pack(self, value: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        """Select the native lower triangle for interpolation into this space."""
+        if value.value_shape != self.native_shape:
+            raise ValueError("expected the native value shape")
+        n = self.symmetric_dimension
+        if n == 0:
+            return value
+        return tensor(tuple(value[i, j] for i in range(n) for j in range(i + 1)))
+
     def _validate(self) -> None:
         if self.reference_space.domain != self.domain.topology:
             raise ValueError("the reference space must belong to the mesh topology")
@@ -95,32 +122,33 @@ class _FunctionSpace(nodes.AbstractSpace):
 
 
 def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
-    """Describe a function space on its native DOLFINx mesh."""
+    """Describe the independent components of a native DOLFINx field.
+
+    For symmetric tensors V.unpack(u) reconstructs the matrix from the
+    lower triangle stored at each scalar DOF. V.pack(A) selects that triangle.
+    """
     element = V.element
     base = basix.finite_element.FiniteElement(element.basix_element)
     # A scalar Basix element can be repeated in a vector or tensor block.
     shape = tuple(map(int, element.value_shape)) if not base.value_shape else ()
-    symmetry = (
+    n = 0
+    if (
         len(shape) == 2
         and shape[0] == shape[1]
         and prod(shape) * base.dim != element.space_dimension
-    )
+    ):
+        n = shape[0]
+        shape = (n * (n + 1) // 2,)
     if base.interpolation_nderivs:
         raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
     mesh = _physical_mesh(V.mesh)
-    if symmetry:
-        i, j = np.tril_indices(shape[0])
-        slots = np.empty(shape, dtype=np.intp)
-        slots[i, j] = slots[j, i] = np.arange(len(i))
-        base = component_element(base, slots)
-        shape = ()
     native = basix_space(mesh.topology, base)
     reference = tensor_product(native, value_space(shape)) if shape else native
     if base.dim * prod(shape) != element.space_dimension:
         raise ValueError("the DOLFINx element layout is incompatible with the Basix space")
     identity = _SpaceIdentity(id(V._cpp_object))
     vars(identity).setdefault("function_space", V)
-    return _FunctionSpace(reference, native.law, mesh, identity)
+    return _FunctionSpace(reference, native.law, mesh, identity, n)
 
 
 _T = TypeVar("_T", bound="_Terminal")

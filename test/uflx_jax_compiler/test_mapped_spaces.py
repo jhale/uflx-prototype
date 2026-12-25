@@ -12,13 +12,13 @@ import pytest
 
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, directional_derivative, integral
-from uflx.forms import apply, conjugate_space, form, function, value_space
+from uflx.forms import apply, conjugate_space, form, function, tensor_product, value_space
 from uflx.geometry import create_mesh, pull_back, push_forward
 from uflx.nodes import MappedSpace, ReferenceValue
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
 

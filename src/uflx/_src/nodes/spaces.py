@@ -98,9 +98,6 @@ class ValueSpace(AbstractSpace):
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         return self._scalar_type
 
-    def with_scalar_type(self, scalar_type: scalar_types.NumericalScalarType) -> ValueSpace:
-        return ValueSpace(self.value_shape, scalar_type)
-
     @override
     def _validate(self) -> None:
         _ = numerical_type(self.scalar_type)

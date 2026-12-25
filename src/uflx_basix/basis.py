@@ -47,7 +47,7 @@ class BasixBasis(nodes.AbstractExpression):
 
     @property
     def element(self) -> FiniteElement[np.float32] | FiniteElement[np.float64]:
-        return self.space.element_data[self.cell_slot].native
+        return self.space.elements[self.cell_slot]
 
     @property
     def value_shape(self) -> tuple[int, ...]:

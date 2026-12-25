@@ -10,10 +10,10 @@ import numpy as np
 
 import uflx.geometry as geometry
 from uflx.calculus import coordinate
-from uflx.forms import function, value_space
+from uflx.forms import function, tensor_product, value_space
 from uflx.geometry import create_mesh
 from uflx_basix.cells import BasixCell, cell, create_topology
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
 
 from ..uflx.spaces import space as field_space
@@ -39,7 +39,7 @@ def vertex_mesh(T, vertices, *, label="x"):
         x = function(tensor_product(X, value_space(shape)), label)
         values = np.empty((X.num_dofs, *shape))
         for j, row in enumerate(T.cells):
-            for vertex, (dof,) in zip(row, X.element(j).entity_dofs[0], strict=True):
+            for vertex, (dof,) in zip(row, X.elements[j].entity_dofs[0], strict=True):
                 values[X.cell_dofs[j][dof]] = vertices[vertex]
         values = values.ravel()
         bindings = {f"coefficients:{label}": values}

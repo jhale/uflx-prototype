@@ -40,7 +40,7 @@ class FunctionSpace:
         self.space = function_space(topology, *elements)
 
     def function(self, label):
-        # The toy has no blocked spaces, so a vector function is a tensor of its components.
+        # The toy represents vector functions as tensors of scalar fields.
         D = self.mesh.domain
         if self.shape == ():
             return push_forward(function(self.space, label), D)

@@ -12,10 +12,10 @@ from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.binding import occurs_in_values
 from uflx.calculus import integral
-from uflx.forms import form, function, value_space
+from uflx.forms import form, function, tensor_product, value_space
 from uflx.nodes import Function
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 
 
 def TestFunction(space):

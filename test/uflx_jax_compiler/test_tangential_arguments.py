@@ -11,13 +11,13 @@ import pytest
 
 from uflx.arithmetic import conditional, imaginary_part, less_than, num, real_part
 from uflx.calculus import coordinate, directional_derivative, divergence, gradient
-from uflx.forms import apply, form, function, partial, value_space
+from uflx.forms import apply, form, function, partial, tensor_product, value_space
 from uflx.geometry import create_mesh, pull_back, push_forward
 from uflx.optimisation import lower_optimised
 from uflx.passes import lower
 from uflx.tensors import component_tensor, index, index_sum, tensor
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
 from uflx_jax_compiler.interpreter import trace
 

@@ -14,10 +14,10 @@ from uflx._src.nodes.forms import entry_function
 from uflx._src.passes import applications, derivatives
 from uflx.arithmetic import absolute, conjugate, multiply, num
 from uflx.calculus import directional_derivative, integral
-from uflx.forms import form, function, value_space
+from uflx.forms import form, function, tensor_product, value_space
 from uflx.passes import apply_derivatives
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 from uflx_extensions.complex_differentiation import complex_derivative_parts
 from uflx_jax_compiler.interpreter import trace
 

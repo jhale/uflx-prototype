@@ -14,12 +14,12 @@ import pytest
 
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, gradient, integral
-from uflx.forms import function, value_space
+from uflx.forms import function, tensor_product, value_space
 from uflx.geometry import create_mesh
 from uflx.passes import lower
 from uflx.tensors import index
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 from uflx_jax_compiler._evaluation.finite_elements import fields

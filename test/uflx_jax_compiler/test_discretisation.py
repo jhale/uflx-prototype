@@ -154,19 +154,20 @@ def test_tensor_product_reference_derivatives(component, directions):
 
 
 def test_shared_component_dofs():
-    from uflx_basix._elements import component_element
+    from .components import symmetric
 
     triangle = basix.CellType.triangle
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     X = function_space(create_topology(triangle), p1)
     x = function(tensor_product(X, value_space((2,))), "x")
     mesh = create_mesh(x)
-    V = function_space(mesh, component_element(p1, [[0, 1], [1, 2]]))
+    V = tensor_product(function_space(mesh, p1), value_space((3,)))
     v = function(V, "v")
-    body = lower_optimised(integral(v[1, 0] + v[0, 1], mesh))
+    A = symmetric(v)
+    body = lower_optimised(integral(A[1, 0] + A[0, 1], mesh))
     sampled = apply_quadrature(form(body, (v,)), basix.make_quadrature(triangle, 1))
     block, tables = tabulate(discretise(sampled))
     with jax.enable_x64():
         kernel = trace(block, dofs(x), *tables)
-        expected = np.tile([0, 1 / 3, 0], 3)
+        expected = np.tile([0, 1 / 3, 0], (3, 1))
         np.testing.assert_allclose(kernel(p1.points, *tables.values()), expected, atol=1e-13)

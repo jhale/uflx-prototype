@@ -12,15 +12,15 @@ from uflx._src.passes import integrals
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.lowering import lower_spatial
 from uflx.calculus import gradient, integral
-from uflx.forms import function, value_space
+from uflx.forms import function, tensor_product, value_space
 from uflx.geometry import pull_back
 from uflx.passes import expand_arithmetic
-from uflx_basix._elements import component_element
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx_basix.meshes import mixed, push_forward, side_map, square
+from .components import symmetric
 from .quadrature import integrate_at
 
 P = basix.ElementFamily.P
@@ -34,7 +34,7 @@ def interpolate(V, f, coordinates):
     U = np.zeros(V.num_dofs)
     T = V.domain
     for j, vertices in enumerate(T.cells):
-        E, cell_type = V.element(j), T.cell_types[j].cell_type
+        E, cell_type = V.elements[j], T.cell_types[j].cell_type
         shapes = basix.create_element(P, cell_type, 1).tabulate(0, E.points)[0, :, :, 0]
         x = shapes @ np.array([coordinates[v] for v in vertices], dtype=float)
         U[list(V.cell_dofs[j])] = [f(p) for p in x]
@@ -103,7 +103,7 @@ def test_a_continuous_space_on_triangles_and_a_quadrilateral():
 
 
 @pytest.mark.parametrize("shape", [(2,), (2, 2)])
-def test_blocked_coefficients_accept_one_value_per_scalar_dof(shape):
+def test_product_coefficients_accept_one_value_per_scalar_dof(shape):
     triangle = basix.CellType.triangle
     T = create_topology(triangle, triangle)
     p1 = basix.create_element(P, triangle, 1)
@@ -124,20 +124,19 @@ def test_symmetric_coefficients_and_gradient_on_second_cell():
     triangle = basix.CellType.triangle
     T = create_topology(triangle, triangle)
     p1 = basix.create_element(P, triangle, 1)
-    element = component_element(p1, [[0, 1], [1, 2]])
-    V = function_space(T, element, element)
+    V = tensor_product(function_space(T, p1, p1), value_space((3,)))
     u = function(V, "stress")
     K = T.cell_types[1]
     field = pull_back(u, T[1])
     point = np.array([0.3, 0.4])
-    packed = np.arange(V.num_dofs, dtype=float).reshape(-1, 3) ** 2
+    packed = np.arange(2 * p1.dim * 3, dtype=float).reshape(-1, 3) ** 2
     full = packed[p1.dim :, [[0, 1], [1, 2]]]
     rows = p1.tabulate(1, point[None, :])[:, 0, :, 0]
 
-    sample = trace(field, u, K)
+    sample = trace(symmetric(field), u, K)
     for coefficients in (packed, packed.ravel()):
         np.testing.assert_allclose(
             sample(coefficients, point), np.einsum("a,aij->ij", rows[0], full)
         )
-    deriv = trace(gradient(field, K), u, K)
+    deriv = trace(lower_spatial(gradient(symmetric(field), K)), u, K)
     np.testing.assert_allclose(deriv(packed, point), np.einsum("ka,aij->ijk", rows[1:], full))

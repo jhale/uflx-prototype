@@ -13,19 +13,21 @@ from uflx._src.binding.scope import binding_signature
 from uflx.algorithms import walk
 from uflx.arithmetic import conjugate, num, real_part
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import form, function, value_space
+from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import IndexSum
 from uflx.optimisation import optimise, simplify
+from uflx.passes import lower
 from uflx.tensors import index, index_sum, tensor
-from uflx_basix._elements import component_element
 from uflx_basix.cells import create_topology
 from uflx_basix.evaluation import evaluate_integrand, evaluate_reference_field
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import basis_table_requests
 from uflx_extensions.quadrature import apply_quadrature, weighted_sum
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array, runtime_extent
 from uflx_jax_compiler.interpreter import trace
+
+from .components import symmetric
 
 
 def test_local_samples_share_native_values_and_mixed_partials():
@@ -64,7 +66,7 @@ def test_local_samples_share_native_values_and_mixed_partials():
 
 
 @pytest.mark.parametrize("order", [0, 1])
-def test_blocked_contraction_keeps_native_dofs_and_components_separate(order):
+def test_product_contraction_keeps_native_dofs_and_components_separate(order):
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
@@ -89,7 +91,7 @@ def test_blocked_contraction_keeps_native_dofs_and_components_separate(order):
         np.testing.assert_allclose(values, expected, atol=1e-13)
 
 
-def test_product_slot_packs_block_and_vector_elements_and_preserves_value_axes():
+def test_product_slot_packs_product_and_vector_elements_and_preserves_value_axes():
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
@@ -118,21 +120,20 @@ def test_symmetric_argument_basis_has_two_off_diagonal_entries():
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = function_space(T, component_element(p1, [[0, 1], [1, 2]]))
+    V = tensor_product(function_space(K, p1), value_space((3,)))
     v = function(V, "v")
-    load = integral(v, K)
+    load = integral(symmetric(v), K)
     points = np.array([[0.2, 0.3]])
     rows = p1.tabulate(0, points)
     blocks = np.array([[[1, 0], [0, 0]], [[0, 1], [1, 0]], [[0, 0], [0, 1]]])
-    expected = np.einsum("a,bij->abij", rows[0, 0, :, 0], blocks).reshape(V.num_dofs, 2, 2)
+    expected = np.einsum("a,bij->abij", rows[0, 0, :, 0], blocks).reshape(p1.dim * 3, 2, 2)
 
     discrete = form(apply_quadrature(load, points, [1.0]), (v,))
     np.testing.assert_allclose(trace(discrete)(), expected)
 
     samples, tables = evaluate_integrand(form(load, (v,)), points, index("q"))
-    assert samples.value_shape == (V.num_dofs, 2, 2)
-    e = V.element(0)
-    values = trace(samples, tables[e, 0])(e.tabulate(0, points))[0]
+    assert samples.value_shape == (p1.dim, 3, 2, 2)
+    values = trace(samples, tables[p1, 0])(rows)[0]
     np.testing.assert_allclose(values.reshape(expected.shape), expected)
 
 
@@ -141,10 +142,12 @@ def test_symmetric_basis_contraction_counts_both_shear_entries(order):
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = function_space(T, component_element(p1, [[0, 1], [1, 2]]))
+    V = tensor_product(function_space(K, p1), value_space((3,)))
     v, u = function(V, "v"), function(V, "u")
     axes = tuple(map(index, "ijk" if order else "ij"))
-    a, b = (gradient(v, K), gradient(u, K)) if order else (v, u)
+    a, b = symmetric(v), symmetric(u)
+    if order:
+        a, b = lower(gradient(a, K)), lower(gradient(b, K))
     body = index_sum(a[axes] * b[axes], axes)
     points = np.array([[0.2, 0.3]])
     bilinear = form(integral(body, K), (v, u))
@@ -153,9 +156,8 @@ def test_symmetric_basis_contraction_counts_both_shear_entries(order):
     D = rows[order:, ..., 0]
     expected = np.einsum("kqi,kqj,ab->qiajb", D, D, np.diag([1, 2, 1]))
     reduced = optimise(samples)
-    e = V.element(0)
     for expr in (samples, reduced):
-        values = trace(expr, tables[e, order])(e.tabulate(order, points))
+        values = trace(expr, tables[p1, order])(rows)
         np.testing.assert_allclose(values.reshape(expected.shape), expected, atol=1e-13)
 
 
@@ -293,7 +295,6 @@ def test_repeated_factors_match_basix_tensor_product_hex():
 
 @pytest.mark.parametrize("order", [0, 1])
 def test_packed_matrix_matches_native_integrand(order):
-    from uflx.passes import lower
     from uflx_extensions.literals import table
     from uflx_extensions.symmetry import symmetry_basis
 
@@ -302,7 +303,25 @@ def test_packed_matrix_matches_native_integrand(order):
     element = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     P = function_space(T, element)
     V = tensor_product(P[0], value_space((3,)))
-    (S,) = function_space(T, component_element(element, [[0, 1], [1, 2]]))
+    # Independent P1 oracle: three matrix basis functions at each vertex.
+    basis = np.eye(3)[:, [0, 1, 1, 2]]
+    dual = np.eye(4)[[0, 2, 3]]
+    weights = [[np.kron(m, dual[:, :, None, None]) for m in row] for row in element.M]
+    native = basix.create_custom_element(
+        K.cell_type,
+        (2, 2),
+        np.einsum("ab,ij->aijb", element.wcoeffs, basis, order="C").reshape(9, 12),
+        element.x,
+        weights,
+        0,
+        element.map_type,
+        element.sobolev_space,
+        False,
+        -1,
+        1,
+        element.polyset_type,
+    )
+    S = function_space(K, native)
 
     def body(A, B):
         if order:
@@ -322,3 +341,18 @@ def test_packed_matrix_matches_native_integrand(order):
     packed = form(body(index_sum(u[a] * B[a], (a,)), index_sum(v[a] * B[a], (a,))), (u, v))
     assert packed.argument_spaces == (V, V)
     np.testing.assert_allclose(compiled(packed), compiled(form((S, S), body)), atol=1e-13)
+
+
+def test_product_argument_gradient_uses_selected_basis_row():
+    triangle = basix.CellType.triangle
+    T = create_topology(triangle)
+    (K,) = T.cell_types
+    p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
+    V = tensor_product(function_space(T, p2)[0], value_space((3,)))
+    u = function(V, "u")
+    points = np.array([[0.2, 0.3]])
+    load = integral(gradient(u, K), K)
+    sampled = form(apply_quadrature(load, points, [1.0]), (u,))
+    rows = p2.tabulate(1, points)[1:, 0, :, 0]
+    expected = np.einsum("di,ab->iabd", rows, np.eye(3)).reshape(-1, 3, 2)
+    np.testing.assert_allclose(trace(sampled)(), expected, atol=1e-13)

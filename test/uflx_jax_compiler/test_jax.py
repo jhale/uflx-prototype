@@ -191,11 +191,12 @@ def test_local_form_axes_and_applied_coefficients():
     np.testing.assert_allclose(trace(ell, ell)(lambda f: f(jnp.array([0.25]))), [0.75, 0.25])
 
 
-def test_product_basis_with_blocked_and_conjugate_fields():
+def test_product_basis_with_vector_and_conjugate_fields():
     import basix
 
+    from uflx.forms import tensor_product
     from uflx_basix.cells import create_topology
-    from uflx_basix.spaces import function_space, tensor_product
+    from uflx_basix.spaces import function_space
 
     T = create_topology(basix.CellType.interval)
     (K,) = T.cell_types
@@ -239,7 +240,7 @@ def test_basix_tabulation_at_traced_points_and_coefficients():
     (K,) = T.cell_types
     (V,) = function_space(T, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
     u = function(V, "u")
-    dofs = V.element(0).points[:, 0] ** 2
+    dofs = V.elements[0].points[:, 0] ** 2
     slope = gradient(u, K)[0]
 
     sample = trace(slope, u, K)
@@ -286,7 +287,7 @@ def test_batched_basix_mixed_derivatives_on_a_tetrahedron():
         ),
     )
     u = function(V, "u")
-    r, s, t = V.element(0).points.T
+    r, s, t = V.elements[0].points.T
     dr_ds = gradient(gradient(u, K), K)[0, 1]
 
     sample = partial(trace(dr_ds, u, K), r * s * t + r * r * s)

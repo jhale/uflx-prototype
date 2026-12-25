@@ -234,7 +234,7 @@ def test_basix_second_derivatives_come_from_basis_tabulation():
     (K,) = T.cell_types
     (V,) = function_space(T, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
     u = function(V, "u")
-    x, y = V.element(0).points.T
+    x, y = V.elements[0].points.T
     dofs = x * x + 3 * x * y + 2 * y * y
     np.testing.assert_allclose(
         trace(gradient(gradient(u, K), K), u, K)(dofs, [0.23, 0.17]),
@@ -246,8 +246,9 @@ def test_basix_second_derivatives_come_from_basis_tabulation():
 def test_second_spatial_derivative_on_a_curved_mesh():
     import basix
 
+    from uflx.forms import tensor_product
     from uflx_basix.cells import create_topology
-    from uflx_basix.spaces import function_space, tensor_product
+    from uflx_basix.spaces import function_space
 
     T = create_topology(basix.CellType.interval)
     (K,) = T.cell_types

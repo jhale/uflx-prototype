@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Finite-element tabulation for the JAX backend."""
 
-from math import comb
+from math import comb, prod
 
 import jax
 import jax.numpy as jnp
@@ -19,7 +19,7 @@ from . import as_basix_space, basix, is_basix_basis
 
 if basix is not None:
     from uflx_basix.basis import derivative_rows
-    from uflx_basix.spaces import _dof_offsets, element_and_value
+    from uflx_basix.spaces import element_and_value
 
     from .tabulation import tabulate_rows
 
@@ -42,41 +42,46 @@ def _basis_field(space, dof, whole_axis):
     return BoundExpression(space, read, is_basis_field=True)
 
 
+def _member_basis(space, size, dof, single):
+    native, value = element_and_value(space) if basix is not None else (None, None)
+    if native is None:
+        return (jnp.arange(size) == dof).astype(float)
+
+    whole = single and len(native.cell_dofs) == 1
+    if value is None:
+        return _basis_field(native, dof, whole)
+
+    # Select one basis vector from each factor instead of contracting a
+    # square identity matrix with the scalar basis at every sample.
+    width = prod(value.value_shape)
+    row, component = divmod(dof, width)
+    scalar = _basis_field(native, row, whole)
+    vector = (jnp.arange(width) == component).reshape(value.value_shape)
+
+    def read(site, slots, _transform=None):
+        return scalar.request(site, slots) * vector
+
+    return BoundExpression(space, read, is_basis_field=True)
+
+
 def local_basis(slot):
     """Return the iteration axes and indexed basis of a Basix form slot."""
+    from .products import basis_size
+
     members, structure = jax.tree.flatten(slot)
-    from .products import as_product_space, basis_size
-
-    if any(as_product_space(s) is not None for s in members):
-        sizes = tuple(basis_size(s) for s in members)
-        if None in sizes:
-            return None
-
-        def product_basis(dof):
-            start = 0
-            values = []
-            for size in sizes:
-                values.append((jnp.arange(size) + start == dof).astype(float))
-                start += size
-            return jax.tree.unflatten(structure, values)
-
-        return sum(sizes), product_basis
-    spaces = tuple(as_basix_space(s) for s in members)
-    if None in spaces:
+    sizes = tuple(basis_size(s) for s in members)
+    if None in sizes:
         return None
 
-    offsets = _dof_offsets(spaces)
-
-    whole_axis = len(spaces) == 1 and len(spaces[0].cell_dofs) == 1
-
     def basis(dof):
-        fields = tuple(
-            _basis_field(space, dof - start, whole_axis)
-            for space, start in zip(spaces, offsets[:-1], strict=True)
-        )
+        start = 0
+        fields = []
+        for space, size in zip(members, sizes, strict=True):
+            fields.append(_member_basis(space, size, dof - start, len(members) == 1))
+            start += size
         return jax.tree.unflatten(structure, fields)
 
-    return offsets[-1], basis
+    return sum(sizes), basis
 
 
 def tabulated_gradient(gradient, bindings, site, read):
@@ -112,9 +117,8 @@ def tabulated_gradient(gradient, bindings, site, read):
         if basix is not None and isinstance(leaf, nodes.Function)
         else (None, None)
     )
-    product = (
-        isinstance(field, nodes.ReferenceValue)
-        and products.as_product_space(field.space) is not None
+    product = isinstance(field, nodes.ReferenceValue) and isinstance(
+        products.reference_space(field.space), nodes.TensorProductSpace
     )
     if isinstance(leaf, nodes.Function) and (product or space is not None):
         binding = lookup(bindings, leaf, f"coefficients:{leaf.label}")
@@ -174,15 +178,10 @@ def field_value(space, coefficients, site, read):
         return jnp.asarray(coefficients(site.points[space.domain]))
 
     slot = site.slot(space.domain)
-    local = _cell_coefficients(space, slot, coefficients)
+    dofs = space.cell_dofs[slot]
+    local = jnp.asarray(coefficients).reshape(space.num_dofs)[dofs.start : dofs.stop]
     basis = _basis_rows(space.element_data[slot], space.domain, site, 0)[0]
     return (local @ basis).reshape(space.value_shape)
-
-
-def _cell_coefficients(space, slot, coefficients):
-    values = jnp.asarray(coefficients)
-    dofs = space.cell_dofs[slot]
-    return values.reshape(space.num_dofs)[dofs.start : dofs.stop]
 
 
 def basis_value(node, site):

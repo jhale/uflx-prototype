@@ -8,12 +8,12 @@ import basix
 import numpy as np
 import pytest
 
-from uflx.forms import value_space
+from uflx.forms import tensor_product, value_space
 from uflx.nodes import IndexSum
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.evaluation import evaluate_reference_field
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 
 
 def test_native_variant_precision_and_dof_order_are_part_of_the_space():
@@ -33,7 +33,7 @@ def test_native_variant_precision_and_dof_order_are_part_of_the_space():
     (K,) = T.cell_types
     (V,) = function_space(T, element)
     assert V.domain is K
-    assert V.element(0) is element
+    assert V.elements[0] is element
     (same_space,) = function_space(T, create(order))
     assert same_space is V
     for different_element in (
@@ -66,7 +66,7 @@ def test_native_elements_follow_topology_slots():
     T = create_topology(tri.cell_type, quad.cell_type)
     V = function_space(T, tri, quad)
     assert V.elements == (tri, quad)
-    assert V.element(1).dof_ordering == quad.dof_ordering
+    assert V.elements[1].dof_ordering == quad.dof_ordering
     assert V.cell_dofs == (range(tri.dim), range(tri.dim, tri.dim + quad.dim))
     with pytest.raises(ValueError, match="cell type"):
         function_space(T, quad, tri)

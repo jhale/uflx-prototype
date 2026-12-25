@@ -36,7 +36,7 @@ from uflx_basix.basis import BasixBasis
 from uflx_basix.spaces import BasixSpace, function_space
 from uflx_extensions import literals, quadrature
 
-from ._layout import factor_leaves
+from ._layout import split_value
 from .cells import BasixCell
 from .evaluation import _native_value, _reference_tensor
 from .tabulation import _projection_axis, basis_table_requests, tabulate_grid
@@ -52,15 +52,10 @@ def _factors(
     field: nodes.Function, factorise: bool
 ) -> tuple[tuple[BasixSpace, ...], tuple[int, ...]]:
     """Reference basis in the field's own DOF order."""
-    mapped = field.mapped_space
-    space = field.space if mapped is None else mapped.reference_space
     if field.scalar_type != "real":
         raise ValueError("Expected a real field")
-    leaves = tuple(factor_leaves(space))
-    shape = ()
-    if isinstance(leaves[-1], nodes.ValueSpace):
-        shape = tuple(map(_fixed, leaves[-1].value_shape))
-        leaves = leaves[:-1]
+    leaves, value = split_value(field.space)
+    shape = () if value is None else tuple(map(_fixed, value.value_shape))
     if not leaves or not all(isinstance(s, BasixSpace) for s in leaves):
         raise ValueError("Expected Basix factors")
     factors = cast(tuple[BasixSpace, ...], leaves)
@@ -71,7 +66,7 @@ def _factors(
     (space,) = factors
     if len(space.element_data) != 1:
         raise ValueError("Expected a real Basix field on one cell type")
-    element = space.element_data[0].native
+    element = space.elements[0]
     if factorise and element.has_tensor_product_factorisation:
         (elements,) = element.get_tensor_product_representation()
         domain = space.domain
@@ -85,7 +80,7 @@ def _factors(
 
 def _shape(field: nodes.Function, factorise: bool) -> tuple[int, ...]:
     factors, shape = _factors(field, factorise)
-    return (*(f.element_data[0].native.dim for f in factors), *shape)
+    return (*(f.elements[0].dim for f in factors), *shape)
 
 
 def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
@@ -398,7 +393,7 @@ class BasisTables:
         if field.mapped_space != (value.space if isinstance(value, nodes.ReferenceValue) else None):
             return None
         factors, _ = self._factors(field, True)
-        elements = tuple(f.element_data[0].native for f in factors)
+        elements = tuple(f.elements[0] for f in factors)
         if len(elements) != len(points) or any(
             e.cell_type != basix.CellType.interval or bool(e.value_shape) for e in elements
         ):

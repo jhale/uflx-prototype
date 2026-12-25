@@ -501,7 +501,6 @@ def test_value_space_as_coordinate_domain():
     assert u.domain is None and (x + u).domain is R
     assert ambient_domain(R) is R
     assert dimension(R) == coordinate_dimension(R) == 3
-    assert R.with_scalar_type("complex").with_scalar_type("real") is R
 
 
 @pytest.mark.parametrize(("shape", "dimension"), [((), 1), ((0,), 0), ((2,), 2), ((2, 3), 6)])

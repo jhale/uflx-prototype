@@ -18,12 +18,12 @@ import numpy as np
 
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, divergence, integral
-from uflx.forms import apply, form, function, value_space
+from uflx.forms import apply, form, function, tensor_product, value_space
 from uflx.geometry import create_mesh
 from uflx.optimisation import lower_optimised
 from uflx.tensors import broadcast_to
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
 

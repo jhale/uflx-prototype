@@ -10,10 +10,10 @@ import pytest
 
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
-from uflx.forms import value_space
+from uflx.forms import tensor_product, value_space
 from uflx.tensors import tensor
 from uflx_basix.interpolation import interpolate
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 
 from .meshes import single_cell_mesh
 

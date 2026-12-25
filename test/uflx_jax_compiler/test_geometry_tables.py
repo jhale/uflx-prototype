@@ -12,7 +12,7 @@ import pytest
 from uflx.arithmetic import conditional, less_than, num
 from uflx.binding import substitute_values
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import form, function, value_space
+from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import (
     create_mesh,
     density,
@@ -24,7 +24,7 @@ from uflx.geometry import (
 from uflx.passes import lower
 from uflx.tensors import index, inverse
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent

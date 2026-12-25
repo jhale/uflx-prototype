@@ -17,12 +17,12 @@ import pytest
 from uflx import types
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, integral, linearize
-from uflx.forms import apply, form, function, value_space
+from uflx.forms import apply, form, function, tensor_product, value_space
 from uflx.forms import partial as partial_form
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import AbstractExpression, value
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 from uflx_extensions.external_operators import (
     AbstractOperation,
     apply_external_derivatives,

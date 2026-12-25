@@ -14,7 +14,7 @@ from mpi4py import MPI
 
 import uflx_dolfinx
 from uflx.calculus import gradient, integral
-from uflx.forms import form, function
+from uflx.forms import form, function, value_space
 from uflx.passes import lower
 from uflx_extensions.quadrature import apply_quadrature
 
@@ -105,9 +105,46 @@ def test_space_from_native_elements(monkeypatch):
     scalar_basis, components = vector.reference_space.factors
     assert scalar_basis.num_dofs == 3 and components.value_shape == (2,)
     assert edge.reference_space.num_dofs == 3
-    assert symmetric.value_shape == (2, 2)
-    assert symmetric.reference_space.element(0).value_shape == [2, 2]
-    assert symmetric.reference_space.num_dofs == 9
+    assert symmetric.native_shape == (2, 2)
+    assert symmetric.value_shape == (3,)
+    assert symmetric.reference_space.factors[0] is scalar.reference_space
+    assert vector.unpack(vector.pack(function(vector, "u"))) is function(vector, "u")
+
+
+def test_symmetric_p2_tetrahedron():
+    from uflx.geometry import pull_back
+    from uflx.tensors import index, index_sum
+    from uflx_basix.interpolation import interpolate
+    from uflx_jax_compiler.interpreter import trace
+
+    cube = mesh.create_unit_cube(MPI.COMM_SELF, 1, 1, 1)
+    V = fem.functionspace(cube, ("Lagrange", 2, (3, 3), True))
+    S = uflx_dolfinx.functionspace(V)
+    scalar, components = S.reference_space.factors
+    assert components.value_shape == (6,)
+    assert scalar.elements[0].value_size == 1
+    # Deliberately unequal off-diagonal entries distinguish selection from averaging.
+    data = np.arange(9.0).reshape(3, 3)
+    with jax.enable_x64(True):
+        A = function(value_space((3, 3)), "A")
+        interpolant = S.unpack(interpolate(S.pack(A), S))
+        cell = S.domain[0]
+        local = lower(pull_back(interpolant, cell))
+        actual = trace(local, A, cell.source)(data, np.array([0.1, 0.2, 0.3]))
+        np.testing.assert_allclose(actual, np.tril(data) + np.tril(data, -1).T, atol=1e-12)
+
+        stress = uflx_dolfinx.Function(V, name="stress")
+        stress.x.array[:] = np.arange(stress.x.array.size) + 1
+        test = function(S, "test")
+        sigma, tau = S.unpack(stress), S.unpack(test)
+        i, j = index("i"), index("j")
+        load = integral(index_sum(sigma[i, j] * tau[i, j], (i, j)), S.domain)
+        rule = basix.make_quadrature(cube.basix_cell(), degree=4)
+        discrete = uflx_dolfinx.form(form(apply_quadrature(lower(load), *rule), (test,)))
+    native = fem.form(ufl.inner(stress.data, ufl.TestFunction(V)) * ufl.dx)
+    np.testing.assert_allclose(
+        fem.assemble_vector(discrete).array, fem.assemble_vector(native).array, atol=1e-12
+    )
 
 
 def test_symmetric_tensor_load_matches_native_assembly():
@@ -115,8 +152,10 @@ def test_symmetric_tensor_load_matches_native_assembly():
     V = fem.functionspace(square, ("Lagrange", 1, (2, 2), True))
     stress = uflx_dolfinx.Function(V, name="stress")
     stress.x.array[:] = np.arange(stress.x.array.size) + 1
-    test = function(uflx_dolfinx.functionspace(V), "test")
-    load = integral(stress[1, 0] * test[0, 1] + stress[1, 1] * test[0, 0], test.domain)
+    S = uflx_dolfinx.functionspace(V)
+    test = function(S, "test")
+    sigma, tau = S.unpack(stress), S.unpack(test)
+    load = integral(sigma[1, 0] * tau[0, 1] + sigma[1, 1] * tau[0, 0], test.domain)
     rule = basix.make_quadrature(square.basix_cell(), degree=2)
     with jax.enable_x64(True):
         discrete = uflx_dolfinx.form(form(apply_quadrature(lower(load), *rule), (test,)))

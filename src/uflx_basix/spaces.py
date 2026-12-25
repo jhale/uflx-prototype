@@ -9,30 +9,21 @@
 from __future__ import annotations
 
 from functools import cached_property
-from itertools import accumulate
 from typing import overload
 
 import basix
 from basix.finite_element import FiniteElement
 
-from uflx import nodes, protocols, types
-from uflx.forms import tensor_product as tensor_product
-from uflx.nodes import unconjugated_space
+from uflx import nodes, types
 
 from ._elements import BuiltinElement, CustomElement, element_data
+from ._layout import reference_space, split_value
 from .cells import BasixCell
-
-
-def _dof_offsets(spaces):
-    """Return each member's starting DOF offset followed by the total width."""
-    return tuple(accumulate((space.num_dofs for space in spaces), initial=0))
 
 
 def as_basix_space(space: nodes.AbstractSpace) -> BasixSpace | None:
     """Return the Basix reference space underlying a field's space, if any."""
-    space = unconjugated_space(space)
-    if isinstance(space, protocols.MappedFunctionSpace):
-        return as_basix_space(space.reference_space)
+    space = reference_space(space)
     return space if isinstance(space, BasixSpace) else None
 
 
@@ -53,7 +44,7 @@ class BasixSpace(nodes.AbstractSpace):
         cells = (self.domain,) if isinstance(self.domain, BasixCell) else self.domain.cell_types
         if not cells or len(self.element_data) != len(cells):
             raise ValueError("supply one Basix element per cell slot")
-        first = self.element(0)
+        first = self.elements[0]
         for K, E in zip(cells, self.elements, strict=True):
             if not isinstance(K, BasixCell) or K.cell_type != E.cell_type:
                 raise ValueError("element cell type must match its domain cell")
@@ -75,21 +66,18 @@ class BasixSpace(nodes.AbstractSpace):
             self.scalar_type,
         )
 
-    def element(self, j):
-        return self.elements[j]
-
     @cached_property
     def elements(self):
         return tuple(data.native for data in self.element_data)
 
     @property
     def value_shape(self):
-        return tuple(self.element(0).value_shape)
+        return tuple(self.elements[0].value_shape)
 
     @property
     def law(self):
         # The transformation law of the map type of the element, as Basix names the six maps.
-        match self.element(0).map_type:
+        match self.elements[0].map_type:
             case basix.MapType.identity:
                 return nodes.TransformationLaw((), 0)
             case basix.MapType.covariantPiola:
@@ -102,7 +90,7 @@ class BasixSpace(nodes.AbstractSpace):
                 return nodes.TransformationLaw(("contravariant", "contravariant"), 2)
             case basix.MapType.L2Piola:
                 return nodes.TransformationLaw((), 1)
-        raise ValueError(f"no transformation law for {self.element(0).map_type}")
+        raise ValueError(f"no transformation law for {self.elements[0].map_type}")
 
     @cached_property
     def cell_dofs(self) -> tuple[range, ...]:
@@ -128,17 +116,17 @@ class BasixSpace(nodes.AbstractSpace):
         return self._scalar_type
 
 
-def element_and_value(space):
+def element_and_value(
+    space: nodes.AbstractSpace,
+) -> tuple[BasixSpace | None, nodes.ValueSpace | None]:
     """Separate a native basis and an optional independent value factor."""
-    space = unconjugated_space(space)
-    if isinstance(space, protocols.MappedFunctionSpace):
-        space = unconjugated_space(space.reference_space)
-    match space:
-        case nodes.TensorProductSpace(
-            factors=(BasixSpace() as base, nodes.ValueSpace() as value)
-        ) if not base.value_shape:
-            return base, value
-    return as_basix_space(space), None
+    factors, value = split_value(space)
+    if len(factors) != 1 or not isinstance(factors[0], BasixSpace):
+        return None, None
+    base = factors[0]
+    if value is not None and base.value_shape:
+        return None, None
+    return base, value
 
 
 @overload

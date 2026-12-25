@@ -17,23 +17,16 @@ from uflx_basix._layout import (
     check_coefficient_shape,
     coefficient_shape,
     factor_leaves,
+    reference_space,
 )
 
 from . import as_basix_space
 
 
-def as_product_space(space):
-    """Find the product basis before any physical transformation."""
-    space = unconjugated_space(space)
-    if isinstance(space, protocols.MappedFunctionSpace):
-        space = unconjugated_space(space.reference_space)
-    return space if isinstance(space, nodes.TensorProductSpace) else None
-
-
 def basis_size(space):
-    product = as_product_space(space)
-    if product is None:
-        ref = as_basix_space(space)
+    product = reference_space(space)
+    if not isinstance(product, nodes.TensorProductSpace):
+        ref = as_basix_space(product)
         return None if ref is None else ref.num_dofs
     shape = coefficient_shape(factor_leaves(product), as_basix_space)
     if shape is None:
@@ -50,7 +43,7 @@ def cell_value(field, data, site, bindings, read, *, gradient=False):
     """Restrict the topology's coefficients and coordinates to one product cell."""
     from ..product_domains import sample_product
 
-    space = as_product_space(field.space)
+    space = reference_space(field.space)
     topology = field.domain
     if isinstance(space.domain, tuple):
         count = len(topology.cell_types)

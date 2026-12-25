@@ -186,7 +186,7 @@ def _argument_dof_layout(arguments, axes):
             size = prod(value.value_shape) if value else 1
             if value and len(members) == len(space.element_data) == 1:
                 block = derived_index("uflx_basix.form_block", axis)
-                widths[axis] = space.element(0).dim
+                widths[axis] = space.elements[0].dim
                 widths[block] = size
             else:
                 widths[axis] += space.num_dofs * size

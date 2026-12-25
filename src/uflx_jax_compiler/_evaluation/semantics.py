@@ -297,7 +297,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                         site, arguments, lambda operand: nodes.ReferenceValue(operand, V)
                     )
                 )
-            if products.as_product_space(V) is not None:
+            if isinstance(products.reference_space(V), nodes.TensorProductSpace):
                 value = products.cell_value(node, data, site, bindings, sample_value)
                 return operand_value(node, value)
             reference = as_basix_space(V.reference_space) or V.reference_space
@@ -354,6 +354,8 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             nodes.Function(space=nodes.TensorProductSpace() as space) as field, _
         ) if space.domain is not None and products.basis_size(space) is not None:
             data = lookup(bindings, field, f"coefficients:{field.label}")
+            if isinstance(data, BoundExpression) and data.is_basis_field:
+                return (yield from fields.tabulated_gradient(node, bindings, site, sample_value))
             if isinstance(data, BoundExpression):
                 return (
                     yield data.request(

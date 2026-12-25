@@ -13,13 +13,13 @@ from uflx.algorithms import bottom_up
 from uflx.arithmetic import conditional, less_than, logarithm, num
 from uflx.binding import substitute_values
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import form, function, value_space
+from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import push_forward
 from uflx.nodes import IndexSum, Integral, Mesh, PullBack
 from uflx.passes import expand_pull_backs, lower
 from uflx.tensors import broadcast_to, index, index_sum, tensor
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 from uflx_jax_compiler.interpreter import basis_table_requests, trace

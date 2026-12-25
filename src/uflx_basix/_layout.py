@@ -11,15 +11,21 @@ from math import prod
 
 import numpy as np
 
-from uflx import nodes
+from uflx import nodes, protocols
 from uflx.nodes import unconjugated_space
 from uflx.tensors import tensor
 
 
-def factor_leaves(space: nodes.AbstractSpace) -> Iterator[nodes.AbstractSpace]:
+def reference_space(space: nodes.AbstractSpace) -> nodes.AbstractSpace:
+    """Strip conjugation and physical mapping before inspecting the reference basis."""
     space = unconjugated_space(space)
-    if isinstance(space, nodes.MappedSpace):
-        space = space.reference_space
+    if isinstance(space, protocols.MappedFunctionSpace):
+        return unconjugated_space(space.reference_space)
+    return space
+
+
+def factor_leaves(space: nodes.AbstractSpace) -> Iterator[nodes.AbstractSpace]:
+    space = reference_space(space)
     if isinstance(space, nodes.TensorProductSpace):
         for factor in space.factors:
             yield from factor_leaves(factor)
@@ -27,7 +33,17 @@ def factor_leaves(space: nodes.AbstractSpace) -> Iterator[nodes.AbstractSpace]:
         yield space
 
 
-def coefficient_shape(factors, reference_space):
+def split_value(
+    space: nodes.AbstractSpace,
+) -> tuple[tuple[nodes.AbstractSpace, ...], nodes.ValueSpace | None]:
+    """Separate an optional trailing value factor from the spatial factors."""
+    factors = tuple(factor_leaves(space))
+    if isinstance(factors[-1], nodes.ValueSpace):
+        return factors[:-1], factors[-1]
+    return factors, None
+
+
+def coefficient_shape(factors, as_basix_space):
     """One local DOF axis per leaf, or None when a factor has no known basis."""
     sizes = []
     for factor in factors:
@@ -37,7 +53,7 @@ def coefficient_shape(factors, reference_space):
                 raise ValueError("finite element coefficients require fixed extents")
             sizes.append(prod(shape))
         else:
-            ref = reference_space(factor)
+            ref = as_basix_space(factor)
             if ref is None:
                 return None
             sizes.append(ref.num_dofs)
