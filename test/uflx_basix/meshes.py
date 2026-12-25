@@ -84,7 +84,7 @@ def side_map(domain, source, selection=None):
 
 def side_domain(domain, topology, selection=None):
     relation = side_map(domain, topology, selection)
-    result = geometry.side_domain(topology, *relation.entries)
+    result = geometry.induced_side(topology, *relation.entries).source
     _fixture_sides[result] = dict(_fixture_sides[topology])
     return result
 

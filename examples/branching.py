@@ -26,7 +26,7 @@ import numpy as np
 
 from uflx.calculus import gradient, integral
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import conormal, create_mesh, pull_back, side_domain, side_map
+from uflx.geometry import conormal, create_mesh, induced_side, pull_back, side_map
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import create_topology
@@ -54,7 +54,9 @@ ends = tuple(
     subentity(branch, dimension=0, local_entity=local_endpoints[i])
     for i, branch in enumerate(branches)
 )
-junction = side_domain(junction_topology, ends[0])
+first = induced_side(junction_topology, ends[0])
+junction = first.source
+sides = (first, *(side_map(junction, end) for end in ends[1:]))
 
 V = function_space(branches, *branch_elements)
 M = function_space(junction, p0)
@@ -69,8 +71,7 @@ lam = function(M, "lambda")
 diffusive_flux = -gradient(u, branches)
 mismatches = []
 outflows = []
-for i, end in enumerate(ends):
-    side = side_map(junction, end)
+for i, side in enumerate(sides):
     normal = conormal(side, reference_facet_normal(branches[i].source, local_endpoints[i]))
 
     mismatches.append(pull_back(u, side) - lam)

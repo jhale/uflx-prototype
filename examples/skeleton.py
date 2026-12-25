@@ -18,7 +18,7 @@ import numpy as np
 
 from uflx.calculus import integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh, pull_back, side_domain, side_map
+from uflx.geometry import create_mesh, induced_side, pull_back
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import subentity
@@ -55,7 +55,8 @@ facet = subentity(
 )
 
 # The facet mesh inherits its coordinates from the selected parent cell.
-facet_mesh = side_domain(facet_topology, facet)
+facet_to_parent = induced_side(facet_topology, facet)
+facet_mesh = facet_to_parent.source
 
 V = function_space(cell_mesh, basix.create_element(P, triangle, 1, discontinuous=True))
 M = function_space(facet_mesh, basix.create_element(P, interval, 1, discontinuous=True))
@@ -70,7 +71,6 @@ lam, mu = function(M, "lambda"), function(M, "mu")
 a_K = integral(u * v, cell_mesh)
 L_K = integral(v, cell_mesh)
 
-facet_to_parent = side_map(facet_mesh, facet)
 u_facet = pull_back(u, facet_to_parent)
 v_facet = pull_back(v, facet_to_parent)
 a_F = integral((u_facet - lam) * (v_facet - mu), facet_mesh)

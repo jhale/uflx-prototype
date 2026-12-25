@@ -31,7 +31,7 @@ import numpy as np
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import conormal, create_mesh, pull_back, side_domain, side_map
+from uflx.geometry import conormal, create_mesh, induced_side, pull_back, side_map
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import reference_facet_normal, subentity
@@ -109,8 +109,8 @@ facet_rule = basix.make_quadrature(interval, degree=8)
 
 
 def sipg_facet_integral(test, trial, plus_entry, minus_entry, facet_numbers):
-    facet = side_domain(facet_topology, plus_entry)
-    plus = side_map(facet, plus_entry)
+    plus = induced_side(facet_topology, plus_entry)
+    facet = plus.source
     minus = side_map(facet, minus_entry)
     n_p = conormal(plus, reference_facet_normal(plus_entry[0].source, facet_numbers[0]))
     n_m = conormal(minus, reference_facet_normal(minus_entry[0].source, facet_numbers[1]))

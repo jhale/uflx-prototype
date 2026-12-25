@@ -22,7 +22,7 @@ import uflx_dolfinx
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
-from uflx.geometry import pull_back, side_domain, side_map
+from uflx.geometry import induced_side, pull_back, side_map
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import subentity
 from uflx_extensions.quadrature import apply_quadrature
@@ -88,8 +88,9 @@ facets = runtime_array("entity_local_index", shape=(2,), dtype=np.int32)
 perms = runtime_array("quadrature_permutation", shape=(2,), dtype=np.uint8)
 ec = subentity(uc.domain[0], dimension=fdim, local_entity=facets[0], permutation=perms[0])
 ek = subentity(uk.domain[0], dimension=fdim, local_entity=facets[1], permutation=perms[1])
-G = side_domain(create_topology(basix.CellType.interval), ec)
-mc, mk = side_map(G, ec), side_map(G, ek)
+mc = induced_side(create_topology(basix.CellType.interval), ec)
+G = mc.source
+mk = side_map(G, ek)
 
 
 def jump(c, k):

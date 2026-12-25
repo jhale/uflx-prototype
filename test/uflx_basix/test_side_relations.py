@@ -16,7 +16,7 @@ from uflx.geometry import (
     conormal,
     create_mesh,
     domain_map,
-    side_domain,
+    induced_side,
     side_map,
 )
 from uflx.tensors import index, tensor
@@ -36,7 +36,7 @@ def configuration():
     A0 = subentity_inclusion(K, dimension=1, local_entity=0)  # vertices (1, 2)
     A1 = subentity_inclusion(K, dimension=1, local_entity=1)  # vertices (0, 2)
     assert subentity(T[1], dimension=1, local_entity=1) == (T[1], A1)
-    E = side_domain(S, subentity(D[0], dimension=1, local_entity=0))
+    E = induced_side(S, subentity(D[0], dimension=1, local_entity=0)).source
     return K, F, T, S, D, E, A0, A1, geometry
 
 
@@ -107,29 +107,34 @@ def test_side_factory_uses_cell_handles_and_requires_a_common_parent():
         side_map(E)
 
 
-def test_side_domain_infers_geometry_from_the_common_physical_parent():
+def test_induced_side_infers_geometry_from_the_common_physical_parent():
     _, F, T, S, D, _, A0, A1, _ = configuration()
     source = TabulatedTopology("two-source-slots", (F, F))
     other = create_mesh(num(2) * D.coordinate_function, D.ambient_domain)
     for parent in (D, other):
-        side = side_domain(source, (parent[1], A1), (parent[0], A0))
+        entries = ((parent[1], A1), (parent[0], A0))
+        relation = induced_side(source, *entries)
+        side = relation.source
+        assert relation is side_map(side, *entries)
+        assert relation.target is parent
+        assert side.topology is source
         assert side.coordinate_function.expression is parent.coordinate_function
         assert side.coordinate_function.map is side_map(source, (T[1], A1), (T[0], A0))
         assert side.ambient_domain is parent.ambient_domain
     with pytest.raises(ValueError, match="at least one"):
-        side_domain(S)
+        induced_side(S)
     with pytest.raises(ValueError, match="common parent"):
-        side_domain(source, (D[0], A0), (other[1], A1))
+        induced_side(source, (D[0], A0), (other[1], A1))
     with pytest.raises(ValueError, match="physical mesh"):
-        side_domain(S, (T[0], A0))
+        induced_side(S, (T[0], A0))
     with pytest.raises(TypeError, match="CellMap handles"):
-        side_domain(S, (0, A0))
+        induced_side(S, (0, A0))
 
 
 def test_whole_cells_and_reference_positions_use_the_source_slots():
     K, F, T, S, D, _, _, _, _ = configuration()
     identity = domain_map(K, coordinate(K), K)
-    whole_cells = side_domain(T, (D[1], identity), (D[0], identity))
+    whole_cells = induced_side(T, (D[1], identity), (D[0], identity)).source
     assert whole_cells.coordinate_function.map.entries == ((T[1], identity), (T[0], identity))
     with pytest.raises(ValueError, match="source"):
         side_map(S, (D[1], identity))
@@ -139,8 +144,8 @@ def test_whole_cells_and_reference_positions_use_the_source_slots():
     xi = tensor((num(0.25), num(0.5)))
     A = domain_map(P, xi, K)
     same_position = tuple((cell, A) for cell in D)
-    point_mesh = side_domain(points, *same_position)
-    relation = side_map(point_mesh, *same_position)
+    relation = induced_side(points, *same_position)
+    point_mesh = relation.source
     assert relation.entries == ((D[0], A), (D[1], A))
     assert point_mesh.coordinate_function.map.entries == ((T[0], A), (T[1], A))
 
@@ -164,8 +169,7 @@ def test_conormal_uses_reference_normals_in_source_slot_order():
         mesh[1],
         subentity_inclusion(K, dimension=1, local_entity=1, permutation=1),
     )
-    E = side_domain(boundary, *entries)
-    side = side_map(E, *entries)
+    side = induced_side(boundary, *entries)
     normals = (reference_facet_normal(K, 1), reference_facet_normal(K, 2))
     n = conormal(side, *normals)
     assert n.side_map is side

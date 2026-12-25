@@ -51,23 +51,25 @@ def is_mesh_cell(m: nodes.DomainMap | nodes.CellMap | nodes.SideMap) -> TypeGuar
 def side_map(
     source: nodes.Mesh | nodes.AbstractTopology, *entries: tuple[nodes.CellMap, nodes.DomainMap]
 ) -> nodes.SideMap:
+    """Map an existing mesh or topology to the parent selected by the entries."""
     return nodes.SideMap(source, entries)
 
 
-def side_domain(
+def induced_side(
     source: nodes.AbstractTopology, *entries: tuple[nodes.CellMap, nodes.DomainMap]
-) -> nodes.Mesh:
-    """Build the side mesh from inclusions into cells of their common physical parent."""
+) -> nodes.SideMap:
+    """Return a map whose source mesh inherits its geometry from the selected parent cells."""
     side = side_map(source, *entries)
     parent = side.target
     if not isinstance(parent, nodes.Mesh):
-        raise ValueError("side-domain cell handles must belong to a physical mesh")
+        raise ValueError("induced side cell handles must belong to a physical mesh")
     coordinate_entries = tuple((parent.topology[cell.cell_slot], A) for cell, A in side.entries)
     coordinate_map = nodes.SideMap(source, coordinate_entries)
-    return create_mesh(
+    mesh = create_mesh(
         nodes.PullBack(parent.coordinate_function, coordinate_map),
         parent.ambient_domain,
     )
+    return side_map(mesh, *entries)
 
 
 def conormal(

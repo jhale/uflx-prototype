@@ -15,8 +15,8 @@ from ._src.maps import domain_map, pull_back
 from ._src.meshes import (
     conormal,
     create_mesh,
+    induced_side,
     push_forward,
-    side_domain,
     side_map,
     transformation_law,
 )
@@ -34,10 +34,10 @@ __all__ = [
     "density",
     "dimension",
     "domain_map",
+    "induced_side",
     "jacobian",
     "pull_back",
     "push_forward",
-    "side_domain",
     "side_map",
     "transformation_law",
 ]
