@@ -12,11 +12,11 @@ their names. Supply arguments by position, starting at zero.
 >>> from uflx.forms import form, function, partial
 >>> from uflx.forms import value_space
 >>> x, y, w = (function(value_space(), name) for name in "xyw")
->>> f = form(x * y, (x, y))
+>>> f = form(x * y, x, y)
 >>> V = value_space()
->>> f is form((V, V), lambda u, v: u * v)
+>>> f is form(lambda u, v: u * v, V, V)
 True
->>> form(V, lambda u: u * w) is form(x * w, (x,))
+>>> form(lambda u: u * w, V) is form(x * w, x)
 True
 
 Use Python's Placeholder to skip a slot. Omitted trailing slots stay open.
@@ -36,7 +36,7 @@ True
 Each tuple supplies one mixed argument. Nested forms expose inherited
 slots first, followed by their own declarations.
 
->>> outer = form(form(x * y + w, (w,)), ((x, y),))
+>>> outer = form(form(x * y + w, w), (x, y))
 >>> inner = partial(outer, _, (y, x))
 >>> expand_applications(partial(inner, w)) is y * x + w
 True

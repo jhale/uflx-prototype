@@ -53,15 +53,15 @@ because its variable binds only in the body.
    from uflx.tensors import component_tensor, index, index_sum, tensor
 
    x, y = (function(value_space(), name) for name in "xy")
-   f = form(x * x, (x,))
-   assert f is form(y * y, (y,))
-   assert form(x * y, (x,)) is not form(x * y, (y,))
+   f = form(x * x, x)
+   assert f is form(y * y, y)
+   assert form(x * y, x) is not form(x * y, y)
    assert type(f)(*f.construction_arguments) is f
 
    view = open_scope(f)
    (v,) = view.arguments
    assert view.body is v * v
-   assert form(*view) is f
+   assert form(view.body, *view.arguments) is f
 
    a, i = tensor((x, y)), index("i")
    s = index_sum(a[i], (i,))
@@ -228,8 +228,8 @@ contain ``a``.
 
 The declaration describes the operation on its immediate fields.
 Linearity in a bound argument also depends on how that argument occurs
-in the body. For example, ``form(u * v, (u, v))`` is linear in each of
-its two arguments. In ``form(u * v, ((u, v),))`` the pair is a single
+in the body. For example, ``form(u * v, u, v)`` is linear in each of
+its two arguments. In ``form(u * v, (u, v))`` the pair is a single
 argument. Doubling the pair multiplies the product by four.
 
 Each block contributes one copy of its operands' argument spaces. Within
@@ -341,7 +341,7 @@ Structural application freshens bound names and supplies all selected fields
 in one rebuild.
 
 An explicit ``Form`` extends the same bindings with a block for its named
-arguments. In ``form(F * G, (w,))``, where ``F`` and ``G`` each take one
+arguments. In ``form(F * G, w)``, where ``F`` and ``G`` each take one
 argument, the body receives the first two positions and the declaration of
 ``w`` receives the third. The same positions select spaces during
 validation and values during application. Use ``partial(f, _, _, c)`` with

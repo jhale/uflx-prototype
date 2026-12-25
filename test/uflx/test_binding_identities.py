@@ -101,7 +101,7 @@ def test_independent_intermediate_construction_shares_nodes():
 def test_free_substitution_preserves_the_anonymous_slot():
     V = space("identity-scalar", None)
     u, v, w = (function(V, name) for name in ("u", "v", "w"))
-    expression = form(u * v, (v,))
+    expression = form(u * v, v)
     renamed = replace(expression, {u: v})
     assert replace(expression, {u: v}) is renamed
     bound = renamed.opened.arguments[0]
@@ -116,7 +116,7 @@ def test_free_substitution_preserves_the_anonymous_slot():
 def test_substitution_freshens_only_the_term_with_a_match():
     V = space("R", None, scalar_type=types.ScalarType.real)
     x, w, z = (function(V, name) for name in "xwz")
-    F, H = form(x, (x,)), form(w * x, (x,))
+    F, H = form(x, x), form(w * x, x)
     assert replace(F, {w: x}) is F
     result = replace(F + H, {w: x, z: x})
     assert result.first is F
@@ -131,8 +131,8 @@ def test_substitution_uses_only_eligible_outermost_matches_in_scope():
     V = space("R", None, scalar_type=types.ScalarType.real)
     x, w, z = (function(V, name) for name in "xwz")
     body = w + z
-    assert replace(form(x * body, (x,)), {body: num(3), w: x}) is form(x * num(3), (x,))
-    nested = form(form(w, (w,)), (x,))
+    assert replace(form(x * body, x), {body: num(3), w: x}) is form(x * num(3), x)
+    nested = form(form(w, w), x)
     assert replace(nested, {w: x}) is nested
     derivative = directional_derivative(x * x, x, w, num(1))
     assert replace(derivative, {w: x}) is directional_derivative(x * x, x, x, num(1))
@@ -143,11 +143,11 @@ def test_label_reconstruction_and_original_matches_under_a_binder():
     x, w = (function(V, name) for name in "xw")
     tagged_w = function(V, ("tag", w))
     tagged_x = function(V, ("tag", x))
-    original = form(tagged_w, (x,))
-    assert replace(original, {w: x}) is form(tagged_x, (x,))
+    original = form(tagged_w, x)
+    assert replace(original, {w: x}) is form(tagged_x, x)
     assert substitute_values(original, {w: x}) is original
     # Renaming x first would also rename x inside the key's label and lose the match.
-    result = replace(form(x * tagged_x, (x,)), {tagged_x: x})
+    result = replace(form(x * tagged_x, x), {tagged_x: x})
     (fresh,) = result.opened.arguments
     assert fresh is not x
     assert result.opened.body is fresh * x
@@ -157,16 +157,16 @@ def test_rebinding_and_supplying_a_slot_preserve_the_free_coefficient():
     V = space("R", None, scalar_type=types.ScalarType.real)
     u, v = (function(V, name) for name in "uv")
     w = function(V, ("coefficient", u))
-    original = form(u * w, (u,))
-    rebound = form(v * w, (v,))
+    original = form(u * w, u)
+    rebound = form(v * w, v)
     assert rebound is original
     assert original is rebound
 
     a = num(2)
     for f in (original, rebound):
         assert lower(partial(f, a)) is a * w
-    two_slots = form(u * v * w, (u, v))
-    assert expand_applications(partial(two_slots, a)) is form(a * v * w, (v,))
+    two_slots = form(u * v * w, u, v)
+    assert expand_applications(partial(two_slots, a)) is form(a * v * w, v)
     assert replace(w, {u: a}) is function(V, ("coefficient", a))
 
 
@@ -174,7 +174,7 @@ def test_capture_avoidance_and_explicit_replacement_in_the_same_label():
     V = space("R", None, scalar_type=types.ScalarType.real)
     u, v = (function(V, name) for name in "uv")
     coefficient = function(V, ("coefficient", u, v))
-    f = form(u * v * coefficient, (v,))
+    f = form(u * v * coefficient, v)
     result = replace(f, {u: v})
     (fresh,) = result.opened.arguments
     assert fresh is not v

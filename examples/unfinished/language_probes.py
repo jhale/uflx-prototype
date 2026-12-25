@@ -36,7 +36,7 @@ def surface_adjoint():
     M, x, h = surface()
     V = function_space(M, P2)
     u, v, p = (function(V, label) for label in ("u", "v", "p"))
-    residual = form(integral(gradient(u, M) @ gradient(v, M), M), (v,))
+    residual = form(integral(gradient(u, M) @ gradient(v, M), M), v)
     variation = directional_derivative(residual, x, h)
 
     # Hold the reference coefficients of the mapped adjoint fixed.
@@ -101,12 +101,12 @@ def mixed_newton():
     i, j = index("i"), index("j")
     shear = index_sum(F[i, j] * F[i, j], (i, j)) / num(2) - logarithm(J)
     energy = integral(shear - p * (J - num(1)), K)
-    residual = form(directional_derivative(energy, (u, p), (v, q)), ((v, q),))
+    residual = form(directional_derivative(energy, (u, p), (v, q)), (v, q))
 
     # The existing derivative has the test slot first. Apply it before binding
     # the two product slots in the order used by linearize.
     action = partial(directional_derivative(residual, (u, p), (du, dp)), (v, q))
-    tangent = form(action, ((du, dp), (v, q)))
+    tangent = form(action, (du, dp), (v, q))
     assert lower(tangent).argument_spaces == ((V, Q), (V, Q))
     return lambda: linearize(residual, (u, p))
 

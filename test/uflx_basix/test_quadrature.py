@@ -29,7 +29,7 @@ def test_form_rule_samples_each_reference_integral():
     x = coordinate(K)[0]
     a, b = integral(x, K), integral(x * x, K)
     rule = basix.make_quadrature(K.cell_type, 2)
-    sampled = apply_quadrature(form(a + b, ()), rule)
+    sampled = apply_quadrature(form(a + b), rule)
     assert sampled.opened.body == apply_quadrature(a, *rule) + apply_quadrature(b, *rule)
 
 
@@ -40,7 +40,7 @@ def test_separate_points_and_weights_require_one_reference_integral():
     with pytest.raises(TypeError, match="single Integral"):
         apply_quadrature(a + a, points, weights)
     with pytest.raises(TypeError, match="single Integral"):
-        apply_quadrature(form(a, ()), points, weights)
+        apply_quadrature(form(a), points, weights)
     with pytest.raises(ValueError, match="reference cell"):
         apply_quadrature(integral(num(1), value_space((1,))), points, weights)
 
@@ -164,7 +164,7 @@ def test_tabulate_grid_preserves_point_and_derivative_order(dtype):
 
 def test_form_rule_distinguishes_two_dense_rows_from_interval_rules():
     K = cell(basix.CellType.quadrilateral)
-    a = form(integral(coordinate(K)[0], K), ())
+    a = form(integral(coordinate(K)[0], K))
     points = ((0.2, 0.4), (0.8, 0.6))
     weights = (0.5, 0.5)
     dense = apply_quadrature(a, (points, weights))
@@ -182,7 +182,7 @@ def test_projected_basis_uses_only_its_coordinate(dense):
     phi = BasixBasis(function_space(interval, element), 0)
     projection = domain_map(K, tensor((coordinate(K)[1],)), interval)
     dy = lower_optimised(gradient(pull_back(phi, projection), K)[0, 1])
-    a = form(integral(dy, K), ())
+    a = form(integral(dy, K))
     if dense:
         points = np.array([[0.2, 0.9], [0.7, 0.1]])
         rule = (points, np.array([0.3, 0.7]))
@@ -207,7 +207,7 @@ def test_edge_values_and_parent_derivatives_share_a_table(permutation):
     edge = subentity_inclusion(K, dimension=1, local_entity=0, permutation=permutation)
     value = pull_back(phi, edge)[0]
     derivative = pull_back(gradient(phi, K), edge)[0, 1]
-    a = form(integral(value + derivative, edge.source), ())
+    a = form(integral(value + derivative, edge.source))
     points = np.array([[0.2], [0.65]])
     _, tables = tabulate(apply_quadrature(a, (points, np.array([0.3, 0.7]))))
     (values,) = [data for data in tables.values() if data.ndim == 4]
@@ -236,7 +236,7 @@ def test_runtime_face_tables(parent, face, count):
         K, dimension=2, local_entity=facets[0], permutation=permutations[0]
     )
     trace = pull_back(gradient(phi, K), inclusion)
-    a = form(integral(trace[0, 0], inclusion.source), ())
+    a = form(integral(trace[0, 0], inclusion.source))
     points = np.array([[0.1, 0.6], [0.25, 0.3]])
     _, tables = tabulate(apply_quadrature(a, (points, np.array([0.3, 0.7]))))
     (values,) = [data for data in tables.values() if data.ndim == 6]

@@ -53,7 +53,7 @@ a_ref = lower(a)
 # %%
 rule = basix.make_quadrature(Ix.cell_type, degree=9)
 a_q = apply_quadrature(a_ref, (rule, rule))
-mass = form(a_q, (v, u))
+mass = form(a_q, v, u)
 assemble = trace(mass, x)
 
 # The trapezoid has area 7.5. The entries sum to its area by partition of unity.

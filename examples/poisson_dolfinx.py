@@ -35,11 +35,11 @@ kappa.x.scatter_forward()
 
 rule = basix.make_quadrature(square.basix_cell(), degree=1)
 a = integral(kappa * (gradient(v, domain) @ gradient(u, domain)), domain)
-a = form(apply_quadrature(lower(a), *rule), (v, u))
+a = form(apply_quadrature(lower(a), *rule), v, u)
 stiffness = uflx_dolfinx.form(a)
 
 f = uflx_dolfinx.Constant(square, np.float64(2), name="f")
-L = form(apply_quadrature(lower(integral(f * v, domain)), *rule), (v,))
+L = form(apply_quadrature(lower(integral(f * v, domain)), *rule), v)
 load = uflx_dolfinx.form(L)
 
 boundary = fem.locate_dofs_geometrical(V, lambda X: np.isclose(X[0], 0) | np.isclose(X[0], 1))

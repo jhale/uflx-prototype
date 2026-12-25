@@ -136,7 +136,7 @@ def test_empty_quadrature_form_needs_no_basis_tables():
     (V,) = function_space(T, element)
     v = function(V, "v")
     empty = apply_quadrature(integral(v, K), np.empty((0, K.dimension)), [])
-    result = form(empty, (v,))
+    result = form(empty, v)
     assert basis_table_requests(result) == ()
     np.testing.assert_array_equal(jax.jit(trace(result))(), np.zeros(element.dim))
 
@@ -238,7 +238,7 @@ def test_coefficient_gradient_preserves_point_dependence(degree):
     v = function(V, "v")
     points, weights = basix.make_quadrature(K.cell_type, 4)
     moment = integral(v * logarithm(gradient(u, K)[0]), K)
-    kernel = trace(form(apply_quadrature(moment, points, weights), (v,)), u)
+    kernel = trace(form(apply_quadrature(moment, points, weights), v), u)
 
     x = element.points[:, 0]
     dofs = 2 * x + (degree - 1) * x**2
@@ -273,7 +273,7 @@ def test_poisson_stiffness_on_a_curved_triangle():
     gu, gv = (gradient(push_forward(f, mesh, V.law), mesh) for f in (u, v))
     points, weights = basix.make_quadrature(triangle, 4)
     sampled = apply_quadrature(lower(integral(gu @ gv, mesh)), points, weights)
-    stiffness = jax.jit(trace(form(sampled, (v, u)), x))
+    stiffness = jax.jit(trace(form(sampled, v, u), x))
 
     # x(s, t) = (s + s², t), so J is diagonal with entries (1 + 2s, 1).
     coordinates = p2.points.copy()

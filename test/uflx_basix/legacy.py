@@ -169,4 +169,4 @@ class Measure:
         args = arguments(expression)
         if not args:
             return expression
-        return form(expression, (conjugate(args[0]), *args[1:]))
+        return form(expression, conjugate(args[0]), *args[1:])

@@ -24,7 +24,7 @@ from ..uflx_basix.test_action_spatial import setup
 
 def test_spatial_passes_revisit_work_exposed_by_application():
     P, K, x, v, _, psi = setup()
-    identity = form(v, (v,))
+    identity = form(v, v)
     g = x * x
     pulled = expand_pull_backs(partial(pull_back(identity, psi), g))
     assert pulled is expand_pull_backs(pull_back(g, psi))

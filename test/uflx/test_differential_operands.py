@@ -52,7 +52,7 @@ def test_one_substitution_updates_field_and_position_simultaneously():
 
 def test_bound_position_is_protected_but_the_derivative_point_is_free():
     e = sample(u, a)
-    bound = form(e, (a,))
+    bound = form(e, a)
     assert not occurs_in_values(a, bound)
     assert substitute_values(bound, {a: b}) is bound
     d = directional_derivative(e, a, a, h)
@@ -118,7 +118,7 @@ def test_vary_an_indexed_observation_before_or_after_binding_the_field():
     W = space("vector", plane, (2,), "real")
     w, v = (function(W, name) for name in "wv")
     i, j = index("i"), index("j")
-    observation = form(sample(w[i], a), (w,))
+    observation = form(sample(w[i], a), w)
     variation = directional_derivative(observation, a, b, h)
 
     assert operands(w[i]) == [w, i]
@@ -134,7 +134,7 @@ def test_vary_an_indexed_observation_before_or_after_binding_the_field():
 
 def test_position_substitution_avoids_capture_in_an_enclosing_form():
     # b is a vector argument. The supplied point b must remain free.
-    original = form(sample(u, a) * b[0], (b,))
+    original = form(sample(u, a) * b[0], b)
     result = substitute_values(original, {a: b})
     (fresh,) = result.opened.arguments
     assert fresh != b
@@ -173,7 +173,7 @@ def test_moving_predicate_is_evaluated_at_the_point_without_a_tangent():
 
 def test_application_supplies_only_the_branches_and_numerator():
     predicate = less_than(sample(u, a), Integer(0))
-    f = form(sample(u, a), (u,))
+    f = form(sample(u, a), u)
     g = conditional(predicate, f, f / Integer(2))
     value = sample(q, a)
     assert expand_applications(partial(g, q)) is conditional(predicate, value, value / Integer(2))

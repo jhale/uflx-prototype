@@ -63,7 +63,7 @@ shear = reduced_shear(v, eta) @ reduced_shear(w, theta)
 shear_form = integral(shear, mesh)
 # Both reduced shears are affine on this triangle, so degree 2 integrates their product exactly.
 rule = basix.make_quadrature(triangle, degree=2)
-a = form(apply_quadrature(lower(shear_form), *rule), ((v, eta), (w, theta)))
+a = form(apply_quadrature(lower(shear_form), *rule), (v, eta), (w, theta))
 cell_matrix = jax.jit(trace(a, x_ref))
 
 

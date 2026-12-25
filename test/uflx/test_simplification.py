@@ -106,7 +106,7 @@ def test_indexed_zero_keeps_shape_type_and_free_indices():
 def test_zero_product_preserves_form_axis():
     V = space("V", None, scalar_type="real")
     v = function(V, "v")
-    linear = form(v, (v,))
+    linear = form(v, v)
     assert simplify(num(0) * linear) is Zero((), (), (V,), "real")
     assert simplify(linear * num(1.0)) is linear
 
@@ -266,7 +266,7 @@ def test_constant_contraction_keeps_runtime_indices_and_argument_order():
     A = tensor((tensor((num(2), num(3))), tensor((num(-1), num(4)))))
     V, W = space("V", None, (2,)), space("W", None, (2,))
     v, w = function(V, "v"), function(W, "w")
-    x, y = form(v, (v,))[j], form(w, (w,))[j]
+    x, y = form(v, v)[j], form(w, w)[j]
     expression = index_sum((x * A[i, j]) * (A[i, j] * y), (i, j))
     result = optimise(expression)
     assert result is index_sum(tensor((num(5), num(25)))[j] * (x * y), (j,))
@@ -336,7 +336,7 @@ def test_symmetric_contraction_with_scalar_factors():
     # A nested sum can bind the same names independently.
     weight = contract(left)
     assert optimise(contract(weight * left * right)) is num(2.0) * weight * reduced
-    for body in (q[i] * left * right, left * (right / q[j]), left * form(p, (p,)) * right):
+    for body in (q[i] * left * right, left * (right / q[j]), left * form(p, p) * right):
         expr = contract(body)
         assert optimise(expr) is expr
 
@@ -384,7 +384,7 @@ def test_collect_preserves_indices_and_argument_order():
     assert optimise(x - x) is Zero((), ((i, 3),), (), "real")
     V = value_space()
     v, w = function(V, "v"), function(V, "w")
-    a, b = form(v, (v,)), form(w, (w,))
+    a, b = form(v, v), form(w, w)
     # These have identical slot spaces, but opposite slot order.
     expr = a * b + b * a
     assert optimise(expr) is expr

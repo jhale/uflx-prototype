@@ -31,7 +31,7 @@ def test_reference_value_of_a_supplied_nedelec_field():
     cell = mesh.topology[0]
     V = function_space(mesh, basix.create_element(basix.ElementFamily.N1E, triangle, 1))
     u = function(V, "u")
-    reference = form(pull_back(ReferenceValue(u, V), cell), (u,))
+    reference = form(pull_back(ReferenceValue(u, V), cell), u)
     vertices = np.array([[0.0, 0.0], [2.0, 0.0], [0.0, 3.0]])
     point = np.array([0.2, 0.3])
 
@@ -73,7 +73,7 @@ def test_substituting_a_physical_expression_after_cell_lowering():
     mesh = single_cell_mesh(triangle)
     RT = basix.create_element(basix.ElementFamily.RT, triangle, 1)
     u = function(function_space(mesh, RT), "u")
-    slot = form(lower(pull_back(u, mesh[0])), (u,))
+    slot = form(lower(pull_back(u, mesh[0])), u)
     action = partial(slot, coordinate(mesh))
     coords = np.array([[0.5, 1.0], [1.0, 4.0], [2.0, 1.0]])
     r, s = 0.2, 0.3
@@ -108,5 +108,5 @@ def test_field_in_conjugate_mapped_space_uses_physical_mapping(family, conjugate
     expected = ordinary(vertices, dofs, point).conj()
     np.testing.assert_allclose(trace(sample, x, w, K)(vertices, dofs.conj(), point), expected)
     # Substituting a physical field into the lowered representation must also commute.
-    supplied = lower(partial(form(sample, (w,)), conjugate(u)))
+    supplied = lower(partial(form(sample, w), conjugate(u)))
     np.testing.assert_allclose(trace(supplied, x, u, K)(vertices, dofs, point), expected)

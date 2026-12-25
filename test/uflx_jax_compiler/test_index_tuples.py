@@ -80,7 +80,7 @@ def test_lowering_keeps_a_free_index_distinct_from_a_rebuilt_sum_index(slot_in_f
     if slot_in_free_label:
         i, j = j, i
     a, b = array((2, 3)), array((7, 11))
-    f = form(u * index_sum(a[i] * b[j], (i,)), (u,))
+    f = form(u * index_sum(a[i] * b[j], (i,)), u)
 
     out = lower(partial(f, one))
     assert out.free_indices == ((j, 2),)

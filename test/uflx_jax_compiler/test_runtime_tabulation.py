@@ -61,7 +61,7 @@ def test_mass_matrix_and_action_use_native_arrays(monkeypatch):
     (space,) = function_space(T, p2)
     trial, test = (function(space, name) for name in ("u", "v"))
     mass = integral(trial * test, interval)
-    matrix, action = form(mass, (test, trial)), form(mass, (test,))
+    matrix, action = form(mass, test, trial), form(mass, test)
     (table,) = basis_table_requests(matrix)
     assert table.element == p2 and table.order == 0 and table.point_source is matrix.opened.body
     points, weights = basix.make_quadrature(interval.cell_type, 4)
@@ -100,8 +100,8 @@ def test_form_inside_integral_uses_the_quadrature_derivative_table():
     expected = weights @ values[basix.index(1, 0, 0), :, :, 0]
 
     load = integral(derivative, pyramid)
-    integrated_form = integral(form(derivative, (u,)), pyramid)
-    linear = form(load, (u,))
+    integrated_form = integral(form(derivative, u), pyramid)
+    linear = form(load, u)
     for expression, rule in (
         (linear, linear.opened.body),
         (integrated_form, integrated_form),
@@ -122,7 +122,7 @@ def test_curved_poisson_uses_one_table_for_fields_and_geometry():
     trial, test = (function(space, name) for name in ("u", "v"))
     gu, gv = (gradient(push_forward(f, mesh, space.law), mesh) for f in (trial, test))
     stiffness = lower(integral(gu @ gv, mesh))
-    matrix = form(stiffness, (test, trial))
+    matrix = form(stiffness, test, trial)
     (table,) = basis_table_requests(matrix)
     assert table.element == p2 and table.order == 1
     s, t = p2.points.T
@@ -152,7 +152,7 @@ def test_independent_integrals_can_start_with_identical_rules():
     v = function(V, "v")
     load = integral(v, triangle)
     mixed = integral(v + gradient(gradient(v, triangle), triangle)[0, 1], triangle)
-    linear = form(load + mixed, (v,))
+    linear = form(load + mixed, v)
     first, second = discover_table_requests(linear)
     assert basis_table_requests(linear) == (first, second)
     assert (first.point_source, first.order, second.point_source, second.order) == (
@@ -175,7 +175,7 @@ def test_independent_integrals_can_start_with_identical_rules():
         left
     )
     np.testing.assert_allclose(derivative[0, :, :, 0], np.tile(weights[:, None], (1, element.dim)))
-    single = form(load, (v,))
+    single = form(load, v)
     (table,) = discover_table_requests(single)
     empty = trace(single, table.point_source, table)
     np.testing.assert_allclose(empty((points[:0], weights[:0]), left[:, :0]), np.zeros(element.dim))
@@ -212,7 +212,7 @@ def test_tabulations_are_local_to_slot_and_sampling_coordinate():
     space = function_space(topology_, first, second)
     v = function(space, "v")
     load = integral(pull_back(v, topology_[0]) + pull_back(v, topology_[1]), triangle)
-    linear = form(load, (v,))
+    linear = form(load, v)
     ltab, rtab = basis_table_requests(linear)
     assert (ltab.element, rtab.element) == (first, second)
     points, weights = basix.make_quadrature(triangle.cell_type, 2)
@@ -286,7 +286,7 @@ def test_symbolic_rule_uses_caller_arrays_and_infers_point_count():
     count = runtime_extent("n")
     points = runtime_array("points", (count, 2), dtype=np.float64)
     weights = runtime_array("weights", (count,), dtype=np.float64)
-    a = form(apply_quadrature(reference, points, weights), (v, u))
+    a = form(apply_quadrature(reference, points, weights), v, u)
     (table,) = basis_table_requests(a)
     assert table.point_source == points and table.order == 1
     kernel = jax.jit(trace(a, points, weights, table))
@@ -343,7 +343,7 @@ def test_supplied_linear_derivatives_can_vary_at_fixed_points():
     (space,) = function_space(topology, element)
     v = function(space, "v")
     points, weights = basix.make_quadrature(cell.cell_type, 4)
-    expr = form(apply_quadrature(integral(gradient(v, cell)[0], cell), points, weights), (v,))
+    expr = form(apply_quadrature(integral(gradient(v, cell)[0], cell), points, weights), v)
     (table,) = basis_table_requests(expr)
     rows = element.tabulate(1, points)
     dx = basix.index(1, 0)

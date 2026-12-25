@@ -31,7 +31,7 @@ def poisson():
 @pytest.mark.parametrize("lower_first", [False, True])
 def test_stiffness_form(lower_first):
     mesh, u, v, body = poisson()
-    f = form(lower(body) if lower_first else body, (v, u))
+    f = form(lower(body) if lower_first else body, v, u)
     p, q = function(v.space, "p"), function(u.space, "q")
     result = instantiate(f, (p, q))
     direct = integral(gradient(q, mesh) @ gradient(p, mesh), mesh)
@@ -45,7 +45,7 @@ def test_binding_coordinates_also_closes_the_dependent_spaces():
     mesh, _, _, body = poisson()
     x = mesh.coordinate_function
     y = function(x.space, "moved")
-    f = form(body, (x,))
+    f = form(body, x)
     assert instantiate(f, (x,)) is body
     moved = instantiate(f, (y,))
     expected = replace(body, {x: y})
@@ -57,15 +57,14 @@ def test_binding_coordinates_also_closes_the_dependent_spaces():
 def test_scoped_poisson_builder_and_incremental_application():
     mesh, u, v, body = poisson()
     f = scoped.form(
-        (v.space, u.space),
-        lambda v, u: integral(gradient(u, mesh) @ gradient(v, mesh), mesh),
+        lambda v, u: integral(gradient(u, mesh) @ gradient(v, mesh), mesh), v.space, u.space
     )
     assert f.argument_spaces == (v.space, u.space)
     assert f.free_functions == ()
-    assert f is form(body, (v, u))
+    assert f is form(body, v, u)
     p, q = function(v.space, "p"), function(u.space, "q")
     g = expand_applications(partial(f, p))
     assert g.argument_spaces == (u.space,)
     actual = expand_applications(partial(g, q))
-    expected = expand_applications(partial(form(body, (v, u)), p, q))
+    expected = expand_applications(partial(form(body, v, u), p, q))
     assert lower(actual) is lower(expected)

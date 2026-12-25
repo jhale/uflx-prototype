@@ -49,9 +49,9 @@ def test_determinants_require_fixed_dimensions_and_accept_empty_shapes():
 def test_action_conjugation_and_real_to_complex_embedding():
     V = space("V", None)
     u = function(V, "u")
-    e = partial(conjugate(form(u, (u,))), Complex(Integer(2), Integer(3)))
+    e = partial(conjugate(form(u, u)), Complex(Integer(2), Integer(3)))
     assert trace(lower(e))() == 2 + 3j
-    f = partial(form(u ** Float(0.5), (u,)), Integer(-1))
+    f = partial(form(u ** Float(0.5), u), Integer(-1))
     assert lower(f).scalar_type is types.ScalarType.complex
     # Embedding via (1 + 0j) * -1 gives -1 - 0j, on the lower side of the cut.
     assert np.isclose(trace(lower(f))(), -1j)
@@ -114,7 +114,7 @@ def test_zero_dimensional_coordinate_gradient_has_empty_shape():
 def test_real_argument_has_the_same_complex_branch_before_and_after_lowering(conjugated):
     z = function(space("complex", None), "z")
     r = function(space("real", None, scalar_type="real"), "r")
-    identity = form(z, (z,))
+    identity = form(z, z)
     if conjugated:
         identity = conjugate(identity)
     root = square_root(partial(identity, r))
@@ -166,6 +166,6 @@ def test_complex_power_of_one_preserves_the_base_components():
 def test_linearize_rejects_a_complex_variable_before_declaring_direction_linearity():
     V = space("complex", None)
     u, v = function(V, "u"), function(V, "v")
-    for residual in (form(conjugate(u) * v, (v,)), form(u * conjugate(v), (conjugate(v),))):
+    for residual in (form(conjugate(u) * v, v), form(u * conjugate(v), conjugate(v))):
         with pytest.raises(ValueError, match="complex_derivative_parts"):
             linearize(residual, u)

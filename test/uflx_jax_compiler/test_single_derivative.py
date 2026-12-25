@@ -58,7 +58,7 @@ def test_pointwise_derivative_through_explicit_forms_and_shadowed_slots():
     x = coordinate(line)[0]
     q = function(value_space(), "q")
     r = function(q.space, "r")
-    local = form(q * q * r, (r,))
+    local = form(q * q * r, r)
     # r is bound inside local and free in the argument passed to it.
     body = partial(local, r)
     d = directional_derivative(body, (q, r), (x, x * x), (num(1), num(2)))
@@ -93,8 +93,8 @@ def test_both_complex_parts_reconstruct_the_real_differential(body):
     V = space("complex", None)
     u, w, h = (function(V, label) for label in ("u", "w", "h"))
     F = body(u)
-    plus = form(complex_derivative_parts(F, u, u, w)[0], (w,))
-    minus = form(complex_derivative_parts(F, u, u, w)[1], (conjugate(w),))
+    plus = form(complex_derivative_parts(F, u, u, w)[0], w)
+    minus = form(complex_derivative_parts(F, u, u, w)[1], conjugate(w))
     full = partial(plus, h) + partial(minus, conjugate(h))
     env = {u: 0.7 + 0.4j, h: 0.2 - 0.6j}
     expected = np.conj(env[h]) if body is conjugate else 2 * np.real(np.conj(env[u]) * env[h])
@@ -111,8 +111,8 @@ def test_both_complex_parts_reconstruct_the_real_differential(body):
 def test_new_argument_follows_existing_form_arguments():
     V = space("real", None, scalar_type=types.ScalarType.real)
     u, v, w, h = (function(V, label) for label in ("u", "v", "w", "h"))
-    F = form(u * u * v, (v,))
-    e = form(directional_derivative(F, u, w), (w,))
+    F = form(u * u * v, v)
+    e = form(directional_derivative(F, u, w), w)
     assert e.argument_spaces == (V, V)
     applied = lower(expand_applications(partial(e, h)))
     assert applied.argument_spaces == (V,)
@@ -122,7 +122,7 @@ def test_new_argument_follows_existing_form_arguments():
 def test_substitution_avoids_capturing_a_form_direction():
     V = space("capture", None, scalar_type=types.ScalarType.real)
     u, z, w = (function(V, label) for label in ("u", "z", "w"))
-    e = form(directional_derivative(u * z, u, u, w), (w,))
+    e = form(directional_derivative(u * z, u, u, w), w)
     changed = replace(e, {z: w})
     assert changed.opened.arguments[0] is not w
     assert np.isclose(trace(lower(changed), u, w)(2, 3, 7), 21)
@@ -133,7 +133,7 @@ def test_third_complex_derivative_has_the_expected_multilinear_value():
     u = function(V, "u")
     e = u * u * u * u
     for n in range(3):
-        e = form(directional_derivative(e, u, u, function(V, f"w{n}")), (function(V, f"w{n}"),))
+        e = form(directional_derivative(e, u, u, function(V, f"w{n}")), function(V, f"w{n}"))
     args = (0.2 + 0.1j, -0.3j, 0.7 - 0.1j)
     assert e.argument_spaces == (V, V, V)
     x = 0.7 + 0.2j
@@ -143,5 +143,5 @@ def test_third_complex_derivative_has_the_expected_multilinear_value():
 def test_point_dependencies_remain_free_when_binding_a_fresh_direction():
     V = space("point", None, scalar_type=types.ScalarType.real)
     u, w, h = (function(V, name) for name in ("u", "w", "h"))
-    e = form(directional_derivative(u * u, u, w + num(1), h), (h,))
+    e = form(directional_derivative(u * u, u, w + num(1), h), h)
     assert np.isclose(trace(lower(e), w)(2, 3), 18)

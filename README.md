@@ -111,12 +111,13 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   well-understood algebraic settings.
 - Explicit argument binding for form construction. In `e = conjugate(v) * u`,
   the complex scalar functions `v` and `u` are both free.
-  `a = form(e, (conjugate(v), u))` binds them as arguments, declaring
+  `a = form(e, conjugate(v), u)` binds them as arguments, declaring
   antilinearity in `v` and linearity in `u`. For a function `w` in the same
   space as `u`, `partial(a, _, w)` leaves the slot for `v` open. Import
   `Placeholder as _` from `functools`.
-- Mixed forms can bind a nested tuple such as `((velocity, pressure), control)`
-  as one argument. There is no separate mixed space to construct.
+- In both `form` and `partial`, each positional argument after the first
+  represents one slot. `form(e, v, q)` declares two slots. `form(e, (v, q))`
+  declares one mixed slot and `partial(a, (w, r))` supplies it.
 - A single directional derivative system, covering variational calculus on
   forms, coupled problems, scalar parameter derivatives, vector/tensor
   derivatives, symmetry, complex derivatives, and shape calculus.
@@ -124,8 +125,9 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   differentiating with respect to them.
 - An implementation of more advanced functional analysis concepts such as
   duality, multi-linear maps (operators), and conjugates.
-- Build forms from expressions or callables. Supply arguments by position
-  with `partial`. Omitted trailing slots stay open. Use `expand_applications`
+- Build forms from expressions or callables. For `v` in `V` and `u` in `U`,
+  `form(v * u, v, u)` and `form(lambda x, y: x * y, V, U)` build the same
+  form. Omitted trailing slots in `partial` stay open. Use `expand_applications`
   to substitute into explicit forms. Bound variables and indices use anonymous slots.
 - `uflx.algorithms` provides four graph operations. Use `walk` and `analyse`
   for inspection, and `bottom_up` and `rewrite` for transformations.
@@ -236,10 +238,10 @@ rule = basix.make_quadrature(triangle, degree=2)
 points, weights = rule
 
 # Fix the load rule on the reference integral.
-L = form(apply_quadrature(load_integral, points, weights), (v,))
+L = form(apply_quadrature(load_integral, points, weights), v)
 load = jax.jit(trace(L, x))
 
-a = form(apply_quadrature(stiffness_integral, points, weights), (v, u))
+a = form(apply_quadrature(stiffness_integral, points, weights), v, u)
 stiffness = jax.jit(trace(a, x))
 
 vertices = np.array([(1.0, 1.0), (4.0, 2.0), (2.0, 5.0)])

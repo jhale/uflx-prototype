@@ -56,7 +56,7 @@ u = function(state_space, "u")  # Forward solution (state)
 # %%
 diffusion = gradient(u, interval) @ gradient(v, interval)
 state_integral = integral(diffusion + m * u * v - v, interval)
-F = form(state_integral, (v,))
+F = form(state_integral, v)
 J = integral((u - num(1)) ** num(2) / num(2), interval)
 
 h, k = function(control_space, "h"), function(control_space, "k")  # Fixed control directions
@@ -76,10 +76,10 @@ second_tangent = directional_derivative(tangent, (u, m, u_h), (u_k, k, u_hk))
 # %%
 p = function(state_space, "p")  # Adjoint solution
 L = J - partial(F, p)
-adjoint = form(directional_derivative(L, u, v), (v,))
+adjoint = form(directional_derivative(L, u, v), v)
 
 # At the state and adjoint solutions, varying m alone gives the reduced gradient.
-reduced_gradient = form(directional_derivative(L, m, k), (k,))
+reduced_gradient = form(directional_derivative(L, m, k), k)
 
 # Both derivatives follow a control perturbation along h, including its effect on u and p.
 p_h = function(state_space, "p_h")  # Incremental adjoint solution for h
@@ -149,14 +149,14 @@ print("JAX AD verified the reduced gradient and Hessian action for h = 1.")
 # One product test argument collects the adjoint, control and state equations in that order.
 q = function(state_space, "q")  # Adjoint test function
 kkt_test = (v, k, q)
-kkt_residual = form(directional_derivative(L, fields, kkt_test), (kkt_test,))
+kkt_residual = form(directional_derivative(L, fields, kkt_test), kkt_test)
 
 newton_step = (
     function(state_space, "delta_u"),
     function(control_space, "delta_m"),
     function(state_space, "delta_p"),
 )
-kkt_jacobian = form(directional_derivative(kkt_residual, fields, newton_step), (newton_step,))
+kkt_jacobian = form(directional_derivative(kkt_residual, fields, newton_step), newton_step)
 
 kkt_residual_kernel = compile_form(kkt_residual, *fields)
 kkt_jacobian_kernel = compile_form(kkt_jacobian, *fields)
@@ -181,7 +181,8 @@ pde_step = directional_derivative(F, (u, m), (delta_u, delta_m))
 pde_test = directional_derivative(F, (u, m), (v, k))
 gauss_newton = form(
     tracking_mass - partial(pde_step, q) - partial(pde_test, delta_p),
-    (kkt_test, newton_step),
+    kkt_test,
+    newton_step,
 )
 gauss_newton_kernel = compile_form(gauss_newton, u, m)
 gauss_newton_matrix = gauss_newton_kernel(u_values, m_values)

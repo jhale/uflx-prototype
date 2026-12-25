@@ -27,7 +27,7 @@ def setup():
     P, K = value_space((1,)), reference_simplex(1)
     x, t = coordinate(P)[0], coordinate(K)[0]
     v = function(space("spatial-argument", P, scalar_type=types.ScalarType.real), "v")
-    A = form(x * v, (v,))
+    A = form(x * v, v)
     psi = domain_map(K, tensor((num(1) + num(2) * t,)), P)
     return P, K, x, v, A, psi
 

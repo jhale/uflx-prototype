@@ -29,7 +29,7 @@ def test_unknown_geometry_dependent_space_is_rejected():
     with pytest.raises(ValueError, match="unresolved geometry or space dependence"):
         apply_derivatives(directional_derivative(u, x0, x0, v0))
     # An unused declaration still carries its parameter-space dependency.
-    assert occurs(x0, form(num(1), (u,)))
+    assert occurs(x0, form(num(1), u))
 
 
 def test_ordinary_coefficient_derivative_preserves_geometry():
@@ -42,7 +42,7 @@ def test_ordinary_coefficient_derivative_preserves_geometry():
 def test_dependent_binder_spaces_are_explicitly_unsupported():
     u = function(space("dependent-parameter", D, scalar_type="real"), "u")
     with pytest.raises(ValueError, match="argument space depends"):
-        form(u, (x0, u))
+        form(u, x0, u)
     with pytest.raises(ValueError, match="variable spaces must be independent"):
         directional_derivative(u, (x0, u), (x0, u), (v0, u))
 
@@ -61,13 +61,13 @@ def test_nested_hidden_geometry_derivative_is_resolved_inside_out():
 def test_dependent_inherited_slots_are_also_rejected():
     u = function(space("dependent-inner-parameter", D, scalar_type="real"), "u")
     with pytest.raises(ValueError, match="argument space depends"):
-        form(form(u, (u,)), (x0,))
+        form(form(u, u), x0)
 
 
 def test_application_preserves_a_shape_derivatives_slot_space():
     V = function_space(D, p1, p1)
     u, v, p = (function(V, label) for label in ("u", "v", "p"))
-    residual = form(integral(gradient(u, D) @ gradient(v, D), D), (v,))
+    residual = form(integral(gradient(u, D) @ gradient(v, D), D), v)
     variation = directional_derivative(residual, x0, v0)
     action = partial(variation, p)
     assert expand_applications(action) is action

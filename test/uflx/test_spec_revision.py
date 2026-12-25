@@ -121,7 +121,7 @@ def test_replacement_is_simultaneous_and_dictionary_order_independent():
     u, v, w = (function(V, name) for name in ("u", "v", "w"))
     assert replace(u, {u: v, v: w}) is v
     assert replace(u + v, {u + v: w, u: Integer(1)}) is w
-    e = form(u + w, (v,))
+    e = form(u + w, v)
     a = replace(e, {u: v, w: Integer(1)})
     b = replace(e, {w: Integer(1), u: v})
     assert a is b

@@ -46,13 +46,12 @@ def _call(builder: Callable[..., _T], symbols: tuple[types.Argument[nodes.Base],
 
 
 def stage_form(
-    space: types.Argument[nodes.AbstractSpace],
     builder: Callable[..., nodes.AbstractExpression],
+    spaces: tuple[types.Argument[nodes.AbstractSpace], ...],
 ) -> tuple[nodes.AbstractExpression, tuple[types.Argument[nodes.Function], ...]]:
     """Evaluate once with temporary parameters distinct from any captured slots."""
     from .forms import function
 
-    spaces = space if isinstance(space, tuple) else (space,)
     if _arity(builder) != len(spaces):
         raise ValueError("expected one space for each builder parameter")
     variables = tuple(

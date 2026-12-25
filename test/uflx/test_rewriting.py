@@ -32,9 +32,9 @@ def test_deep_form_preserves_shape_domain_and_inherited_slot():
     domain = value_space((2,))
     V = space("deep-form", domain, value_shape=(2,), scalar_type="real")
     x, y = function(V, "x"), function(V, "y")
-    f = form(x, (x,))
+    f = form(x, x)
     for _ in range(1200):
-        f = form(f, ())
+        f = form(f)
     assert f.value_shape == (2,)
     assert f.domain is domain
     assert lower(partial(f, y)) is y
@@ -69,7 +69,7 @@ def test_deep_shared_graph_lowering_and_scoped_replacement():
     assert bottom_up(original, lambda e: y if e is x else e) is expected
     assert replace(original, {x: y}) is expected
 
-    replaced = replace(form(original + y, (y,)), {x: y})
+    replaced = replace(form(original + y, y), {x: y})
     (fresh,) = replaced.opened.arguments
     assert fresh is not y
     assert replaced.opened.body is expected + fresh
@@ -83,11 +83,11 @@ def test_partial_reuses_shared_body_across_unrelated_binders():
 
     def nest(body, slots):
         for u in slots:
-            body = form(body * u, (u,)) + form(body * v, (v,))
+            body = form(body * u, u) + form(body * v, v)
         return body
 
     shared = x * x
-    outer = form(nest(shared, slots), (x, *slots))
+    outer = form(nest(shared, slots), x, *slots)
     # Substituting x = a+b+c+d must leave all four names free.
     a, b, c, d = slots
     value = a + b + c + d
@@ -362,7 +362,7 @@ def test_rewrite_checks_replacement_shape_while_bottom_up_accepts_it():
 def test_walk_and_analyse_follow_values_and_skip_unused_declarations():
     V = space("unused", None, scalar_type="real")
     x, y = function(V, "x"), function(V, "y")
-    root = form(x, (y,))
+    root = form(x, y)
     assert list(walk(root)) == [root, x]
     assert analyse(root, lambda _, children: len(children)) == {x: 0, root: 1}
 

@@ -62,14 +62,14 @@ def main(trials):
             multiply(
                 multiply(v if test == v else conjugate(v), u), body(rnd, u, [], holomorphic, 3)
             ),
-            (test,),
+            test,
         )
         entry = conjugate(w) if rnd.random() < 0.5 else w
         e = form(
             directional_derivative(F, u, u, w)
             if u.space.scalar_type == "real"
             else complex_derivative_parts(F, u, u, w)[int(entry != w)],
-            (entry,),
+            entry,
         )
         if rnd.random() < 0.4:
             # An action on the new argument, the derivative in a fixed direction.
@@ -113,7 +113,7 @@ def test_pairing_with_the_conjugate():
             directional_derivative(F, u, u, w)
             if u.space.scalar_type == "real"
             else complex_derivative_parts(F, u, u, w)[int(entry != w)],
-            (entry,),
+            entry,
         )
         out = derivatives.apply_derivatives(applications.expand_applications(e))
         assert not (ill_typed(e) or ill_typed(out))

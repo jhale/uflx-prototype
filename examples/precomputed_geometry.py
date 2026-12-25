@@ -70,7 +70,7 @@ integrand = substitute_values(
 )
 
 samples = evaluate_at_points(integrand, points, q)
-a = form(weighted_sum(samples, weights, q), (v, u))
+a = form(weighted_sum(samples, weights, q), v, u)
 
 assemble_stiffness = trace(a, *tables.values())
 

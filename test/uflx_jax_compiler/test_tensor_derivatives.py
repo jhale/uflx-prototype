@@ -61,7 +61,7 @@ def test_independent_external_operator_derivative(
     S = space("pr355-scalar", None, scalar_type=scalar_type)
     u, coefficient, h, k = (function(V, name) for name in ("u", "coefficient", "h", "k"))
     v = function(S, "v")
-    operand = form(coefficient * v, (v,)) if existing_slot else coefficient
+    operand = form(coefficient * v, v) if existing_slot else coefficient
     operator = ExternalValue(operand)
     slots = (S,) if existing_slot else ()
 
@@ -74,7 +74,7 @@ def test_independent_external_operator_derivative(
     if derivative_kind == "directional":
         return
 
-    derivative = apply_derivatives(form(directional_derivative(operator, u, u, h), (h,)))
+    derivative = apply_derivatives(form(directional_derivative(operator, u, u, h), h))
     assert derivative.value_shape == shape
     assert derivative.argument_spaces == (*slots, V)
     assert derivative.scalar_type == scalar_type
@@ -84,10 +84,10 @@ def test_independent_external_operator_derivative(
 
     # The zero remains usable as a form, including for another derivative.
     contracted = apply_derivatives(
-        form(partial(derivative, v, h), (v,)) if existing_slot else partial(derivative, h)
+        form(partial(derivative, v, h), v) if existing_slot else partial(derivative, h)
     )
     assert contracted.argument_spaces == slots
-    second = apply_derivatives(form(directional_derivative(derivative, u, u, k), (k,)))
+    second = apply_derivatives(form(directional_derivative(derivative, u, u, k), k))
     assert second.argument_spaces == (*slots, V, V)
     np.testing.assert_array_equal(trace(second)(*arguments, direction), np.zeros(shape))
 
@@ -100,7 +100,7 @@ def test_nonzero_tensor_wirtinger_parts(shape, antilinear):
     expression = num(2) * u + num(3) * conjugate(u)
     entry = conjugate(h) if antilinear else h
     derivative = apply_derivatives(
-        form(complex_derivative_parts(expression, u, u, h)[int(antilinear)], (entry,))
+        form(complex_derivative_parts(expression, u, u, h)[int(antilinear)], entry)
     )
     assert derivative.value_shape == shape
     direction = np.arange(np.prod(shape)).reshape(shape) + (0.7 + 0.4j)
@@ -114,7 +114,7 @@ def test_nonzero_tensor_wirtinger_parts(shape, antilinear):
 def test_vector_action_derivative_with_both_operands_dependent():
     V = space("vector-action", None, scalar_type="real")
     u, v, h = (function(V, name) for name in ("u", "v", "h"))
-    operator = form(tensor((u * v, u * u * v)), (v,))
+    operator = form(tensor((u * v, u * u * v)), v)
     expression = partial(operator, u)
     derivative = apply_derivatives(directional_derivative(expression, u, u, h))
     assert derivative.value_shape == (2,)

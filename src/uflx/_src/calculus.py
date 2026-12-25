@@ -99,7 +99,7 @@ def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
     direction = function(wrt.space, ("uflx.linearize", residual, wrt))
     derivative = directional_derivative(residual, wrt, direction)
     # Keep the test value outside the derivative, including when it depends on wrt.
-    return form(partial(derivative, test), (direction, test))
+    return form(partial(derivative, test), direction, test)
 
 
 def integral(

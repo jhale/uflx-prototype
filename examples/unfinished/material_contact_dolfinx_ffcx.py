@@ -65,7 +65,7 @@ def diffusion(V, conductivity):
     k = uflx_dolfinx.Constant(V.mesh, np.float64(conductivity), name="k")
     a = integral(k * (gradient(v, domain) @ gradient(u, domain)), domain)
     rule = basix.make_quadrature(V.mesh.basix_cell(), degree=2)
-    stiffness = uflx_dolfinx.form(form(apply_quadrature(lower(a), *rule), (v, u)))
+    stiffness = uflx_dolfinx.form(form(apply_quadrature(lower(a), *rule), v, u))
     return fem.assemble_matrix(stiffness).to_scipy()
 
 
@@ -73,7 +73,7 @@ Ac, Ak = diffusion(Vc, k_copper), diffusion(Vk, k_ceramic)
 v = function(uflx_dolfinx.functionspace(Vk), "v")
 q = uflx_dolfinx.Constant(ceramic, np.float64(source), name="q")
 rule = basix.make_quadrature(ceramic.basix_cell(), degree=2)
-L = form(apply_quadrature(lower(integral(q * v, v.domain)), *rule), (v,))
+L = form(apply_quadrature(lower(integral(q * v, v.domain)), *rule), v)
 bk = fem.assemble_vector(uflx_dolfinx.form(L)).array.copy()
 
 # Expand h (uc - uk) (vc - vk) into four blocks. Each call to fem.form

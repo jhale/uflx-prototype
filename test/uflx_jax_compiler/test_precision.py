@@ -20,7 +20,7 @@ from uflx_jax_compiler.interpreter import trace
 def test_conversion_shares_form_arguments_without_assuming_a_derivative():
     V = ValueSpace((), "real")
     u, v = function(V, "u"), function(V, "v")
-    cast_form = convert_format(form(u, (u,)), np.float32)
+    cast_form = convert_format(form(u, u), np.float32)
     result = expand_applications(partial(cast_form, v))
     assert result is convert_format(v, np.float32)
     with pytest.raises(TypeError, match="no derivative rule for Convert"):

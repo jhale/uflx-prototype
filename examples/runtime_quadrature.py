@@ -49,7 +49,7 @@ points_input = runtime_array("points", (n, cell.dimension), dtype=np.float64)
 weights_input = runtime_array("weights", (n,), dtype=np.float64)
 q = index("q")
 
-samples, tables = evaluate_integrand(form(a_ref, (v, u)), points_input, q)
+samples, tables = evaluate_integrand(form(a_ref, v, u), points_input, q)
 p2_basis = tables[p2, 1]
 cell_matrix = weighted_sum(samples, weights_input, q)
 stiffness = jax.jit(trace(cell_matrix, x, points_input, weights_input, p2_basis))
@@ -60,7 +60,7 @@ stiffness = jax.jit(trace(cell_matrix, x, points_input, weights_input, p2_basis)
 
 # %%
 fixed_sum = apply_quadrature(a_ref, *basix.make_quadrature(triangle, degree=2))
-expected = trace(form(fixed_sum, (v, u)), x)(vertices)
+expected = trace(form(fixed_sum, v, u), x)(vertices)
 
 for degree in (2, 4):
     points, weights = basix.make_quadrature(triangle, degree)

@@ -36,7 +36,7 @@ def test_poisson_assembly_precision(dtype, x64_enabled):
     domain = v.domain
     a = integral(c * k * (gradient(v, domain) @ gradient(u, domain)), domain)
     rule = basix.make_quadrature(square.basix_cell(), degree=1)
-    a = form(apply_quadrature(lower(a), *rule), (v, u))
+    a = form(apply_quadrature(lower(a), *rule), v, u)
     with jax.enable_x64(x64_enabled):
         if (dtype == np.float64) != x64_enabled:
             with pytest.raises(ValueError, match="JAX_ENABLE_X64"):
@@ -140,7 +140,7 @@ def test_symmetric_p2_tetrahedron():
         i, j = index("i"), index("j")
         load = integral(index_sum(sigma[i, j] * tau[i, j], (i, j)), S.domain)
         rule = basix.make_quadrature(cube.basix_cell(), degree=4)
-        discrete = uflx_dolfinx.form(form(apply_quadrature(lower(load), *rule), (test,)))
+        discrete = uflx_dolfinx.form(form(apply_quadrature(lower(load), *rule), test))
     native = fem.form(ufl.inner(stress.data, ufl.TestFunction(V)) * ufl.dx)
     np.testing.assert_allclose(
         fem.assemble_vector(discrete).array, fem.assemble_vector(native).array, atol=1e-12
@@ -158,7 +158,7 @@ def test_symmetric_tensor_load_matches_native_assembly():
     load = integral(sigma[1, 0] * tau[0, 1] + sigma[1, 1] * tau[0, 0], test.domain)
     rule = basix.make_quadrature(square.basix_cell(), degree=2)
     with jax.enable_x64(True):
-        discrete = uflx_dolfinx.form(form(apply_quadrature(lower(load), *rule), (test,)))
+        discrete = uflx_dolfinx.form(form(apply_quadrature(lower(load), *rule), test))
 
     v = ufl.TestFunction(V)
     native = fem.form((stress.data[1, 0] * v[0, 1] + stress.data[1, 1] * v[0, 0]) * ufl.dx)
@@ -176,7 +176,7 @@ def test_poisson_action_with_live_coefficient_gradient(dtype):
     L = integral(gradient(kappa, v.domain) @ gradient(v, v.domain), v.domain)
     rule = basix.make_quadrature(square.basix_cell(), degree=1)
     with jax.enable_x64(dtype == np.float64):
-        load = uflx_dolfinx.form(form(apply_quadrature(lower(L), *rule), (v,)))
+        load = uflx_dolfinx.form(form(apply_quadrature(lower(L), *rule), v))
     native = fem.form(
         ufl.inner(ufl.grad(kappa.data), ufl.grad(ufl.TestFunction(V))) * ufl.dx, dtype=dtype
     )

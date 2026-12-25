@@ -83,7 +83,7 @@ def test_mapped_product_slots_and_gradients():
     whole = basis_table_requests(moment, include_product_factors=False)
     assert {r.element for r in whole} == {q1}
     rule = basix.make_quadrature(K.cell_type, 2)
-    linear = form(moment, (u,))
+    linear = form(moment, u)
     result = trace(linear, x, linear.opened.body.first, linear.opened.body.second)(
         vertices, rule, rule
     )
@@ -167,7 +167,7 @@ def test_piola_on_factorised_quad(hdiv):
         np.testing.assert_allclose(sample(derivative), (3.0 if hdiv else 1.0) / det)
     points, weights = basix.make_quadrature(quad.cell_type, 2)
     a = apply_quadrature(lower(integral(v @ u, mesh)), points, weights)
-    mass = trace(form(a, ((vx, vy), (ux, uy))), x)(vertices)
+    mass = trace(form(a, (vx, vy), (ux, uy)), x)(vertices)
     expected = sum(w * det * (basis(p).T @ basis(p)) for p, w in zip(points, weights, strict=True))
     np.testing.assert_allclose(mass, expected, atol=1e-12)
 

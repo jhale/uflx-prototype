@@ -20,9 +20,9 @@ from ..uflx.spaces import space
 def test_concrete_dtype_for_deeply_nested_application():
     u = function(space("deep-identity", None, scalar_type="real"), "u")
     a = runtime_array("a", (), dtype=np.float32)
-    f = form(u, (u,))
+    f = form(u, u)
     for _ in range(1200):
-        f = form(f, ())
+        f = form(f)
     expr = partial(f, a)
     assert expr.dtype == a.dtype
     assert lower(expr) is a
@@ -41,9 +41,9 @@ def test_trace_and_evaluate_deep_sum():
 
 def test_deeply_forwarded_form_slot():
     u = function(space("scalar", None, scalar_type="real"), "u")
-    f = form(u, (u,))
+    f = form(u, u)
     for _ in range(1200):
-        f = form(partial(f, u), (u,))
+        f = form(partial(f, u), u)
     assert trace(f)(3.0) == 3.0
 
 
@@ -53,8 +53,8 @@ def test_slot_substitution_preserves_runtime_array_identity():
     a = runtime_array(("coefficient", u), (2,), dtype=np.float32)
     i = index(("test.axis", u, 0))
     summed = index_sum(a[i], (i,))
-    f = form(u * v * summed, (u, v))
-    assert f is form(w * v * summed, (w, v))
+    f = form(u * v * summed, u, v)
+    assert f is form(w * v * summed, w, v)
 
     two, three = num(2), num(3)
     staged = expand_applications(partial(f, two))
@@ -68,7 +68,7 @@ def test_slot_substitution_preserves_runtime_array_identity():
 def test_real_linear_form_can_return_complex_values():
     r = function(space("real", None, scalar_type="real"), "r")
     a = runtime_array("a", (), dtype=np.float32)
-    applied = partial(form(num(1j) * r, (r,)), a)
+    applied = partial(form(num(1j) * r, r), a)
     pair = tensor((applied, applied))
     for expr in (pair, lower(pair)):
         kernel = trace(expr, a)
@@ -83,7 +83,7 @@ def test_unused_product_slot_member_does_not_widen_a_form_result():
     r, s = function(V, "r"), function(V, "s")
     a = runtime_array("a", (), dtype=np.float32)
     b = runtime_array("b", (), dtype=np.float64)
-    projected = partial(form(r, ((r, s),)), (a, b))
+    projected = partial(form(r, (r, s)), (a, b))
     assert projected.dtype == a.dtype
     for expr in (projected, broadcast_to(projected, (0,))):
         for representation in (expr, lower(expr)):
@@ -95,7 +95,7 @@ def test_unused_product_slot_member_does_not_widen_a_form_result():
 def test_complex_identity_preserves_argument_dtype(dtype):
     a = runtime_array("a", (), dtype=dtype)
     z = function(space("complex", None), "z")
-    pair = tensor((partial(form(z, (z,)), a), a))
+    pair = tensor((partial(form(z, z), a), a))
     for expression in (pair, lower(pair)):
         kernel = trace(expression, a)
         for evaluate in (kernel, jax.jit(kernel)):

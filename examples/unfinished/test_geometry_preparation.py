@@ -56,7 +56,7 @@ def test_argument_scope_under_dilation():
     M, x, h = surface()
     V = function_space(M, P2)
     u, v, p = (function(V, name) for name in "uvp")
-    R = form(integral(gradient(u, M) @ gradient(v, M), M), (v,))
+    R = form(integral(gradient(u, M) @ gradient(v, M), M), v)
     area = integral(num(1), M)
     outside = partial(directional_derivative(R, x, h), area * p)
     inside = directional_derivative(partial(R, area * p), x, h)

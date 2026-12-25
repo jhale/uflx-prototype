@@ -53,8 +53,8 @@ def check(name, e, ienv=None, vals=None):
 
 
 def test_cases():
-    F = form(multiply(u, conjugate(v)), (conjugate(v), u))
-    L1, L2 = form(multiply(v, w), (v,)), form(multiply(num(2), multiply(v, z)), (v,))
+    F = form(multiply(u, conjugate(v)), conjugate(v), u)
+    L1, L2 = form(multiply(v, w), v), form(multiply(num(2), multiply(v, z)), v)
 
     print("-- rows not tested before")
     for kk in range(2):
@@ -64,20 +64,20 @@ def test_cases():
                 partial(
                     zero((), (), (V, V), types.ScalarType.real), v, multiply(indexed(c, (i,)), w)
                 ),
-                (v,),
+                v,
             ),
             {i: kk},
         )
-    check("form divided by a scalar", form(partial(divide(F, num(3)), z, u), (u,)))
+    check("form divided by a scalar", form(partial(divide(F, num(3)), z, u), u))
     check("entry of a tensor of forms", partial(indexed(tensor((L1, L2)), (1,)), z))
     check("index sum of forms", partial(index_sum(multiply(indexed(c, (i,)), L1), (i,)), z))
-    S = form(add(multiply(v, u), multiply(q, w)), ((v, q),))
+    S = form(add(multiply(v, u), multiply(q, w)), (v, q))
     check("tuple argument (v, q) := (w, r)", partial(S, (w, r)))
     check(
         "tuple argument swapped (v, q2) := (q2, v)",
-        partial(form(add(multiply(v, u), multiply(q2, w)), ((v, q2),)), (q2, v)),
+        partial(form(add(multiply(v, u), multiply(q2, w)), (v, q2)), (q2, v)),
     )
-    B = form(index_sum(multiply(indexed(c, (i,)), v), (i,)), (v,))
+    B = form(index_sum(multiply(indexed(c, (i,)), v), (i,)), v)
     for kk in range(2):
         check(
             f"capture inside the form body, i = {kk}",
@@ -87,7 +87,7 @@ def test_cases():
 
     print("-- vector-valued spaces")
     M = form(
-        index_sum(multiply(indexed(U, (i,)), conjugate(indexed(T, (i,)))), (i,)), (conjugate(T), U)
+        index_sum(multiply(indexed(U, (i,)), conjugate(indexed(T, (i,)))), (i,)), conjugate(T), U
     )
     check("vector mass form, actions at 1 and 0", partial(M, U2, tensor((w, z))))
     check(
@@ -97,8 +97,8 @@ def test_cases():
         ),
         vals=(cplx(2),),
     )
-    check("vector pairing remains", partial(form(multiply(partial(lW, Y), u), (Y,)), U2))
-    G = form(index_sum(multiply(indexed(Y, (j,)), indexed(U, (j,))), (j,)), (Y,))
+    check("vector pairing remains", partial(form(multiply(partial(lW, Y), u), Y), U2))
+    G = form(index_sum(multiply(indexed(Y, (j,)), indexed(U, (j,))), (j,)), Y)
     for kk in range(2):
         check(
             f"vector argument with family index j, body binds j, j = {kk}",

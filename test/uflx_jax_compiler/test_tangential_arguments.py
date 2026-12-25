@@ -39,7 +39,7 @@ def field(family):
 @pytest.mark.parametrize("family", [basix.ElementFamily.RT, basix.ElementFamily.N1E])
 def test_ambient_input_rejected_at_each_binding(family):
     u = field(family)
-    a = form(pull_back(u, M[0]), (u,))
+    a = form(pull_back(u, M[0]), u)
     for f in (a, lower(a)):
         with pytest.raises(ValueError, match="tangency"):
             partial(f, z)
@@ -56,7 +56,7 @@ def test_ambient_input_rejected_at_each_binding(family):
 
 def test_tangency_follows_the_free_index():
     u, v = field(basix.ElementFamily.RT), field(basix.ElementFamily.N1E)
-    a = form(u, (u,))
+    a = form(u, u)
     i = index("i")
     for value in (u + v, (u @ v) * u, gradient(u @ u, M), gradient(u, M)[0]):
         partial(a, value)
@@ -69,14 +69,14 @@ def test_tangency_follows_the_free_index():
     partial(a, push_forward(ref, M, v.space.law))
     # An ambient vector space on the same surface has no tangency constraint.
     w = function(tensor_product(function_space(M, P2), R3), "w")
-    partial(form(w, (w,)), z)
+    partial(form(w, w), z)
     with pytest.raises(ValueError, match="tangency"):
         partial(a, w)
 
 
 def test_tangency_requires_one_predicate_for_all_components():
     u, v = field(basix.ElementFamily.RT), field(basix.ElementFamily.N1E)
-    a = form(u, (u,))
+    a = form(u, u)
     i = index("i")
     predicate = less_than(u @ v, num(0))
     partial(a, conditional(predicate, u, v))
@@ -90,7 +90,7 @@ def test_tangency_requires_one_predicate_for_all_components():
 
 def test_complex_components_preserve_tangency():
     u = field(basix.ElementFamily.RT)
-    a = form(u, (u,))
+    a = form(u, u)
     scale = num(1 + 1j)
     for part in (real_part, imaginary_part):
         partial(a, part(scale * u))
@@ -108,7 +108,7 @@ def test_projection_and_divergence_on_a_paraboloid(recipe):
     cell = M[0]
 
     def check(u, expression, value, expected):
-        a = form(pull_back(expression, cell), (u,))
+        a = form(pull_back(expression, cell), u)
         for f in (a, recipe(a)):
             result = recipe(partial(f, value))
             actual = trace(result, x, cell.source)(coordinates, point)
@@ -130,5 +130,5 @@ def test_projection_and_divergence_on_a_paraboloid(recipe):
         sigma = field(family)
         for value in (P @ A, A @ P, gradient(u, M)):
             with pytest.raises(ValueError, match="tangency"):
-                partial(form(sigma, (sigma,)), value)
+                partial(form(sigma, sigma), value)
         check(sigma, sigma, P @ A @ P, projector @ matrix @ projector)

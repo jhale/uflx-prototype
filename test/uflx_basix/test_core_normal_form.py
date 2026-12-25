@@ -55,7 +55,7 @@ def test_the_core_normal_form_allows_the_classes_of_its_table():
         gradient(gradient(u, D), D),
         integral(num(1), K),
         pull_back(u, cells),
-        form(multiply(v, w), (v,)),
+        form(multiply(v, w), v),
         partial(l, conjugate(w)),
         runtime_array("q", (2,)),
     ):
@@ -71,8 +71,8 @@ def test_the_core_normal_form_rejects_what_its_table_leaves_out():
         # A cell of the dimension of the domain of the gradient, so the pass rewrites it.
         pull_back(gradient(u, D), cells),
         directional_derivative(multiply(v, v), v, v, w),
-        form(directional_derivative(multiply(v, v), v, v, w), (w,)),
-        partial(form(multiply(v, w), (v,)), w),
+        form(directional_derivative(multiply(v, v), v, v, w), w),
+        partial(form(multiply(v, w), v), w),
         add(num(1), integral(u, D)),
     ):
         assert not in_core_normal_form(e), e

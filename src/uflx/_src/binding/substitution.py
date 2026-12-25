@@ -205,9 +205,9 @@ def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> C
     >>> from uflx.forms import form, function
     >>> from uflx.forms import value_space
     >>> x, y, z = (function(value_space(), name) for name in "xyz")
-    >>> f = form(x * y, (y,))
+    >>> f = form(x * y, y)
     >>> result = substitute_values(f, {x: y})
-    >>> result is form(y * z, (z,))
+    >>> result is form(y * z, z)
     True
     """
     # An inserted scope of different height can move enclosing declarations.

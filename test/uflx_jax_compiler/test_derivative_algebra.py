@@ -39,7 +39,7 @@ def test_rotated_direction_uses_the_general_differential(expanded_derivatives, a
     V = space("reuse", None)
     u, h = function(V, "u"), function(V, "h")
     body = conjugate(u * u) if antilinear else u * u
-    out = derivatives.apply_derivatives(form(complex_derivative_parts(body, u, u, h)[0], (h,)))
+    out = derivatives.apply_derivatives(form(complex_derivative_parts(body, u, u, h)[0], h))
     assert len(expanded_derivatives) == 2
     point, direction = 0.7 + 0.2j, 0.3 - 0.1j
     expected = 0 if antilinear else 2 * point * direction
@@ -62,7 +62,7 @@ def test_mixed_differential_retains_general_projection(expanded_derivatives):
     V = space("mixed-fallback", None)
     u, h = function(V, "u"), function(V, "h")
     out = derivatives.apply_derivatives(
-        form(complex_derivative_parts(u * conjugate(u), u, u, h)[0], (h,))
+        form(complex_derivative_parts(u * conjugate(u), u, u, h)[0], h)
     )
     assert len(expanded_derivatives) == 2
     point, direction = 0.7 + 0.2j, 0.3 - 0.1j

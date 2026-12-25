@@ -57,7 +57,7 @@ a_ref = lower(a)
 triangle_rule = basix.make_quadrature(triangle.cell_type, degree=2)
 interval_rule = basix.make_quadrature(interval.cell_type, degree=2)
 a_q = apply_quadrature(a_ref, (triangle_rule, interval_rule))
-mass = form(a_q, (v, u))
+mass = form(a_q, v, u)
 assemble = trace(mass, x)
 
 vertices = basix.geometry(prism.cell_type) * np.array([2.0, 3.0, 4.0])

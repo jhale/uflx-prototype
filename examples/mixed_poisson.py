@@ -82,8 +82,8 @@ load_rule = basix.make_quadrature(triangle, degree=3)
 hessian_quadrature = apply_quadrature(hessian_ref, *matrix_rule)
 residual_quadrature = apply_quadrature(residual_ref, *load_rule)
 
-a = form(hessian_quadrature, (test, trial_direction))
-L = form(-residual_quadrature, (test,))
+a = form(hessian_quadrature, test, trial_direction)
+L = form(-residual_quadrature, test)
 
 cell_matrix = jax.jit(trace(a, x, kappa))
 cell_load = jax.jit(trace(L, x))
@@ -112,13 +112,13 @@ print("Cell load vector", b)
 tau, _ = test
 _, delta_u = trial_direction
 zero_flux, zero_scalar = zero_state
-mixed_form = form(hessian, (test, trial_direction))
+mixed_form = form(hessian, test, trial_direction)
 selected = partial(mixed_form, (tau, zero_scalar), (zero_flux, delta_u))
 
 # Optimised lowering eliminates products with the zero components of the directions.
 block_ref = lower_optimised(selected)
 block_sum = apply_quadrature(block_ref, *matrix_rule)
-block_form = form(block_sum, (tau, delta_u))
+block_form = form(block_sum, tau, delta_u)
 evaluate_block = trace(block_form, x)
 block = evaluate_block(coordinates)
 np.testing.assert_allclose(block, A[: RT.dim, RT.dim :], atol=1e-6, rtol=1e-6)

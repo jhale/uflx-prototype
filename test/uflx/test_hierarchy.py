@@ -307,15 +307,15 @@ def test_joint_linearity_shares_arguments_and_varies_both_operands():
 
     V = space("V", None, scalar_type=types.ScalarType.real)
     u, v = function(V, "u"), function(V, "v")
-    F = form(u, (u,))
+    F = form(u, u)
     assert PairSum(F, F).argument_spaces == (V,)
     assert expand_applications(partial(PairSum(F, F), v)) is PairSum(v, v)
     assert apply_derivatives(directional_derivative(PairSum(u, u), u, v)) is PairSum(v, v)
-    grouped = form(u * v, ((u, v),))
+    grouped = form(u * v, (u, v))
     pair = PairSum(grouped, grouped)
     assert expand_applications(partial(pair, (v, u))) is PairSum(v * u, v * u)
     with pytest.raises(ValueError, match="argument spaces"):
-        PairSum(form(u * v, (u, v)), grouped)
+        PairSum(form(u * v, u, v), grouped)
     with pytest.raises(ValueError, match="argument spaces"):
         PairSum(F, v)
 
@@ -333,7 +333,7 @@ def test_sharing_arguments_alone_does_not_supply_a_derivative():
 
     V = space("V", None, scalar_type="real")
     u, v = function(V, "u"), function(V, "v")
-    assert expand_applications(partial(Read(form(u, (u,))), v)) is Read(v)
+    assert expand_applications(partial(Read(form(u, u)), v)) is Read(v)
     with pytest.raises(TypeError, match="no derivative rule for Read"):
         apply_derivatives(directional_derivative(Read(u), u, v))
 
@@ -380,7 +380,7 @@ def test_application_rejects_an_extension_with_unexplained_slots():
         argument_spaces = (W,)
 
     u, w = function(V, "u"), function(W, "w")
-    for expression in (u, form(u, (u,)), form(w, (w,))):
+    for expression in (u, form(u, u), form(w, w)):
         with pytest.raises(TypeError, match="no application rule for ChangeSpace"):
             expand_applications(partial(ChangeSpace(expression), w))
 
@@ -388,7 +388,7 @@ def test_application_rejects_an_extension_with_unexplained_slots():
 def test_same_result_signature_can_share_or_split_arguments():
     V = space("V", None, scalar_type=types.ScalarType.real)
     u, v, w = (function(V, name) for name in "uvw")
-    F, G = form(u, (u,)), form(u * v, (u, v))
+    F, G = form(u, u), form(u * v, u, v)
     assert (G + G).argument_spaces == (F * F).argument_spaces == (V, V)
     assert expand_applications(partial(G + G, v, w)) is v * w + v * w
     assert expand_applications(partial(F * F, v, w)) is v * w
@@ -417,7 +417,7 @@ def test_binding_composition_orders_occurrences_even_when_all_operands_coincide(
 
     V = space("V", None, scalar_type=types.ScalarType.real)
     u, v, w = (function(V, name) for name in "uvw")
-    F = form(u, (u,))
+    F = form(u, u)
     expr = Pair(F, F, F, "split")
     assert expr.argument_spaces == (V, V)
     assert expand_applications(partial(expr, v, w)) is Pair(w, v, w, "split")

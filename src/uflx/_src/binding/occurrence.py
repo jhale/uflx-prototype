@@ -43,7 +43,7 @@ def occurs(target: nodes.Base, node: Construction) -> bool:
     >>> from uflx.forms import value_space
     >>> V = value_space()
     >>> u, v = function(V, "u"), function(V, "v")
-    >>> f = form(u * v, (v,))
+    >>> f = form(u * v, v)
     >>> occurs(v, f), occurs(V, f), occurs(u, f)
     (False, True, True)
     """

@@ -55,7 +55,7 @@ def Form(body):
                         raise ValueError(f"multiple arguments in slot {slot}")
                     arguments[slot] = node
 
-    return form(body, tuple(arguments[slot] for slot in sorted(arguments)))
+    return form(body, *(arguments[slot] for slot in sorted(arguments)))
 
 
 if __name__ == "__main__":
@@ -68,6 +68,6 @@ if __name__ == "__main__":
     v = TestFunction(V)
     f = function(V, "f")
 
-    assert Form(f * u[0] * v * dx) == form(integral(f * u[0] * v, domain), (v, u))
-    assert Form(f * v * dx) == form(integral(f * v, domain), (v,))
+    assert Form(f * u[0] * v * dx) == form(integral(f * u[0] * v, domain), v, u)
+    assert Form(f * v * dx) == form(integral(f * v, domain), v)
     assert 1 * dx(domain) == integral(num(1), domain)

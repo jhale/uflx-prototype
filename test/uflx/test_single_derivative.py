@@ -61,9 +61,9 @@ def test_factory_is_interned_and_point_substitution_commutes(complex_):
     )
     u, a, b, w = (function(V, label) for label in ("u", "a", "b", "w"))
     F = u * u
-    e = form(directional_derivative(F, u, a, w), (w,))
-    assert form(directional_derivative(F, u, a, w), (w,)) is e
-    assert replace(e, {a: b}) is form(directional_derivative(F, u, b, w), (w,))
+    e = form(directional_derivative(F, u, a, w), w)
+    assert form(directional_derivative(F, u, a, w), w) is e
+    assert replace(e, {a: b}) is form(directional_derivative(F, u, b, w), w)
     if not complex_:
         assert e is Form(DirectionalDerivative(F, u, a, w), (w,))
 
@@ -74,4 +74,4 @@ def test_duplicate_tuple_direction_binders_are_rejected(conjugated):
     u, v, w = (function(V, label) for label in ("u", "v", "w"))
     entry = conjugate(w) if conjugated else w
     with pytest.raises(ValueError, match="form binders must be distinct"):
-        form(directional_derivative(u * v, (u, v), (u, v), (entry, entry)), ((entry, entry),))
+        form(directional_derivative(u * v, (u, v), (u, v), (entry, entry)), (entry, entry))

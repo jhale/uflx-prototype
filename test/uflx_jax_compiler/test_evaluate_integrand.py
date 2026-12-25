@@ -37,7 +37,7 @@ def test_local_samples_share_native_values_and_mixed_partials():
     (V,) = function_space(T, p2)
     u, v = (function(V, name) for name in ("u", "v"))
     hessian = gradient(gradient(u, K), K)
-    a = form(integral(v * (u + hessian[0, 1]) * coordinate(K)[0], K), (v, u))
+    a = form(integral(v * (u + hessian[0, 1]) * coordinate(K)[0], K), v, u)
     n, q = runtime_extent("n"), index("q")
     points, weights = (
         runtime_array("points", (n, 2), dtype=np.float64),
@@ -75,7 +75,7 @@ def test_product_contraction_keeps_native_dofs_and_components_separate(order):
     i, j = index("i"), index("j")
     body = index_sum(gradient(v, K)[i, j] * gradient(u, K)[i, j], (i, j)) if order else v @ u
     points, _ = basix.make_quadrature(K.cell_type, 2)
-    bilinear = form(integral(body, K), (v, u))
+    bilinear = form(integral(body, K), v, u)
     samples, tables = evaluate_integrand(bilinear, points, index("q"))
     assert samples.value_shape == (p2.dim, 3, p2.dim, 3)
     assert set(tables) == {(p2, order)}
@@ -100,7 +100,7 @@ def test_product_slot_packs_product_and_vector_elements_and_preserves_value_axes
     v = function(V, "v")
     (W,) = function_space(T, rt, scalar_type="complex")
     w = function(W, "w")
-    a = form(integral(num(1j) * (v + w), K), ((conjugate(v), w),))
+    a = form(integral(num(1j) * (v + w), K), (conjugate(v), w))
     q = index("q")
     points, _ = basix.make_quadrature(K.cell_type, 2)
     samples, tables = evaluate_integrand(a, points, q)
@@ -128,10 +128,10 @@ def test_symmetric_argument_basis_has_two_off_diagonal_entries():
     blocks = np.array([[[1, 0], [0, 0]], [[0, 1], [1, 0]], [[0, 0], [0, 1]]])
     expected = np.einsum("a,bij->abij", rows[0, 0, :, 0], blocks).reshape(p1.dim * 3, 2, 2)
 
-    discrete = form(apply_quadrature(load, points, [1.0]), (v,))
+    discrete = form(apply_quadrature(load, points, [1.0]), v)
     np.testing.assert_allclose(trace(discrete)(), expected)
 
-    samples, tables = evaluate_integrand(form(load, (v,)), points, index("q"))
+    samples, tables = evaluate_integrand(form(load, v), points, index("q"))
     assert samples.value_shape == (p1.dim, 3, 2, 2)
     values = trace(samples, tables[p1, 0])(rows)[0]
     np.testing.assert_allclose(values.reshape(expected.shape), expected)
@@ -150,7 +150,7 @@ def test_symmetric_basis_contraction_counts_both_shear_entries(order):
         a, b = lower(gradient(a, K)), lower(gradient(b, K))
     body = index_sum(a[axes] * b[axes], axes)
     points = np.array([[0.2, 0.3]])
-    bilinear = form(integral(body, K), (v, u))
+    bilinear = form(integral(body, K), v, u)
     samples, tables = evaluate_integrand(bilinear, points, index("q"))
     rows = p1.tabulate(order, points)
     D = rows[order:, ..., 0]
@@ -169,7 +169,7 @@ def test_single_precision_real_and_complex_arguments_share_a_basis_table():
     v = function(V, "v")
     (W,) = function_space(T, p1)
     w = function(W, "w")
-    a = form(integral(real_part(v[0, 0]) * w, K), (v, w))
+    a = form(integral(real_part(v[0, 0]) * w, K), v, w)
     points = np.array([[0.25], [0.75]], dtype=np.float32)
     samples, tables = evaluate_integrand(a, points, index("q"))
     assert set(tables) == {(p1, 0)}
@@ -190,7 +190,7 @@ def test_sample_topology_slot_and_unused_argument():
     p1, p2 = (basix.create_element(basix.ElementFamily.P, K.cell_type, d) for d in (1, 2))
     v = function(function_space(T, p1, p2), "v")
     unused = function(function_space(T, p1, p1)[0], "unused")
-    a = form(integral(pull_back(v, T[1]), K), (unused, v))
+    a = form(integral(pull_back(v, T[1]), K), unused, v)
     pts = np.array([[0.2], [0.6]])
     samples, tables = evaluate_integrand(a, pts, index("q"))
     assert set(tables) == {(p2, 0)}
@@ -214,8 +214,8 @@ def test_sampling_boundary_and_distinct_point_operands():
         evaluate_integrand(load, pts, q)
     shifted = pull_back(u, domain_map(K, coordinate(K) * num(0.5), K))
     with pytest.raises(ValueError, match="sampling point"):
-        evaluate_integrand(form(integral(u + shifted, K), (u,)), pts, q)
-    a = form(load, (u,))
+        evaluate_integrand(form(integral(u + shifted, K), u), pts, q)
+    a = form(load, u)
     tables = evaluate_integrand(a, pts, q)[1]
     assert tables == evaluate_integrand(a, pts, index("s"))[1]
     assert (
@@ -231,7 +231,7 @@ def test_sampling_index_is_free_across_an_integrand_binder():
     (V,) = function_space(T, p1)
     v = function(V, "v")
     q = index("q")
-    a = form(integral(index_sum(tensor((v, v))[q], (q,)), K), (v,))
+    a = form(integral(index_sum(tensor((v, v))[q], (q,)), K), v)
     points = np.array([[0.1], [0.4], [0.7]])
     samples, tables = evaluate_integrand(a, points, q)
     rows = p1.tabulate(0, points)
@@ -246,7 +246,7 @@ def test_empty_reference_gradient_uses_no_table():
     (V,) = function_space(T, p0)
     v = function(V, "v")
     samples, tables = evaluate_integrand(
-        form(integral(gradient(v, K), K), (v,)), np.empty((3, 0)), index("q")
+        form(integral(gradient(v, K), K), v), np.empty((3, 0)), index("q")
     )
     assert tables == {}
     assert trace(samples)().shape == (3, 1, 0)
@@ -338,9 +338,9 @@ def test_packed_matrix_matches_native_integrand(order):
     u, v = function(V, "u"), function(V, "v")
     a = index("a")
     B = table(symmetry_basis((2, 2), [((1, 0), 1)]))
-    packed = form(body(index_sum(u[a] * B[a], (a,)), index_sum(v[a] * B[a], (a,))), (u, v))
+    packed = form(body(index_sum(u[a] * B[a], (a,)), index_sum(v[a] * B[a], (a,))), u, v)
     assert packed.argument_spaces == (V, V)
-    np.testing.assert_allclose(compiled(packed), compiled(form((S, S), body)), atol=1e-13)
+    np.testing.assert_allclose(compiled(packed), compiled(form(body, S, S)), atol=1e-13)
 
 
 def test_product_argument_gradient_uses_selected_basis_row():
@@ -352,7 +352,7 @@ def test_product_argument_gradient_uses_selected_basis_row():
     u = function(V, "u")
     points = np.array([[0.2, 0.3]])
     load = integral(gradient(u, K), K)
-    sampled = form(apply_quadrature(load, points, [1.0]), (u,))
+    sampled = form(apply_quadrature(load, points, [1.0]), u)
     rows = p2.tabulate(1, points)[1:, 0, :, 0]
     expected = np.einsum("di,ab->iabd", rows, np.eye(3)).reshape(-1, 3, 2)
     np.testing.assert_allclose(trace(sampled)(), expected, atol=1e-13)

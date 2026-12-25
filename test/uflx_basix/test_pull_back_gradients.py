@@ -126,7 +126,7 @@ def test_constant_form_gradient_preserves_free_indices_and_argument_spaces():
 
     V = ValueSpace((4,), "complex")
     u, i = function(V, "u"), index("i")
-    slope = gradient(form(u[i], (u,)), D)
+    slope = gradient(form(u[i], u), D)
     assert expand_pull_backs(pull_back(slope, D[0])) is Zero(
         (coordinate_dimension(D),), ((i, 4),), (V,), "complex"
     )

@@ -21,12 +21,12 @@ def test_rebinding_preserves_a_free_functions_label():
     V = space("alpha-labels", None, scalar_type="real")
     u, v = function(V, "u"), function(V, "v")
     c = function(V, ("library.coefficient", u))
-    left = form(c, (u,))
-    right = form(c, (v,))
+    left = form(c, u)
+    right = form(c, v)
     assert right.opened.body is c
     assert left is right
     other = function(V, ("library.coefficient", v))
-    assert left is not form(other, (v,))
+    assert left is not form(other, v)
 
 
 @pytest.mark.parametrize("kind", ["function", "index"])
@@ -47,7 +47,7 @@ def test_free_labels_preserve_exact_construction_identity(kind, first, second):
     assert left is make(first)
     if kind == "function":
         # Once bound, the spelling of these labels must still be immaterial.
-        assert form(left, (left,)) is form(right, (right,))
+        assert form(left, left) is form(right, right)
 
 
 def test_labels_receive_already_closed_binders():
@@ -74,17 +74,17 @@ def test_deep_shared_graph_without_changing_recursion_limit():
     for _ in range(2000):
         left, right, wrong = left + left, right + right, wrong + wrong
     limit = sys.getrecursionlimit()
-    assert form(left, (u,)) is form(right, (v,))
-    assert form(left, (u,)) is not form(wrong, (v,))
+    assert form(left, u) is form(right, v)
+    assert form(left, u) is not form(wrong, v)
     assert sys.getrecursionlimit() == limit
 
 
 def test_shared_nodes_keep_relevant_outer_bindings():
     V = space("alpha-shadowing", None, scalar_type="real")
     u, v, w, p = (function(V, name) for name in ("u", "v", "w", "p"))
-    left = form(form(u, (v,)) + form(u, (u,)), (u,))
-    right = form(form(w, (p,)) + form(p, (p,)), (w,))
-    wrong = form(form(p, (p,)) + form(p, (p,)), (w,))
+    left = form(form(u, v) + form(u, u), u)
+    right = form(form(w, p) + form(p, p), w)
+    wrong = form(form(p, p) + form(p, p), w)
     assert left is right
     assert left is not wrong
     assert right is not wrong

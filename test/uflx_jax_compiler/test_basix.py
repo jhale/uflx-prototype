@@ -53,7 +53,7 @@ def test_reference_gradient_of_a_supplied_field():
     K = cell.source
     V = function_space(topology, basix.create_element(basix.ElementFamily.P, triangle, 1))
     u, v = function(V, "u"), function(V, "v")
-    derivative = form(gradient(pull_back(u, cell), K), (u,))
+    derivative = form(gradient(pull_back(u, cell), K), u)
     # v(r, s) = 1 + 2r + 4s, so v(1/4, 1/4) = 5/2.
     for operand, expected in ((v, [2, 4]), (v * v, [10, 20])):
         direct = partial(derivative, operand)
@@ -70,7 +70,7 @@ def test_product_slot_maps_scalar_gradients_before_expanding_components():
     cell_map = mesh[0]
     cell = cell_map.source
     expr = lower_spatial(pull_back(gradient(u, mesh), cell_map))
-    kernel = jax.jit(trace(form(expr, (u,)), mesh.coordinate_function, cell))
+    kernel = jax.jit(trace(form(expr, u), mesh.coordinate_function, cell))
     coordinates = np.array([[0.0, 0.0, 0.0], [1.0, 0.2, 0.0], [0.0, 2.0, 0.1], [0.3, 0.0, 1.0]])
     point = np.full(3, 0.25)
 
@@ -92,7 +92,7 @@ def test_product_gradient_contractions():
     trace_product = index_sum(g[i, i], (i,)) * index_sum(h[j, j], (j,))
     cell_map = mesh[0]
     expr = lower_spatial(pull_back(shear + trace_product, cell_map))
-    kernel = jax.jit(trace(form(expr, (u, v)), mesh.coordinate_function, cell_map.source))
+    kernel = jax.jit(trace(form(expr, u, v), mesh.coordinate_function, cell_map.source))
 
     x = np.array([[0.0, 0.0, 0.0], [1.0, 0.2, 0.0], [0.0, 2.0, 0.1], [0.3, 0.0, 1.0]])
     point = np.full(3, 0.25)

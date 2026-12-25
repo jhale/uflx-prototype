@@ -35,7 +35,7 @@ def test_shared_reference_form_is_computed_once():
     (U,) = function_space(T, p1)
     u = function(U, "u")
     sampled = apply_quadrature(integral(u, K), *basix.make_quadrature(K.cell_type, 2))
-    load = form(sampled, (u,))
+    load = form(sampled, u)
     expr = load
     for _ in range(6):
         expr = expr + expr
@@ -61,8 +61,8 @@ def test_affine_reference_matrices(cell_type, symmetric, degree):
     gv, gu = (gradient(push_forward(f, mesh, V.law), mesh) for f in (v, u))
     a = lower(integral(gv @ gu if symmetric else gv[0] * gu[1], mesh))
     rule = basix.make_quadrature(cell_type, 2)
-    kernel = trace(form(apply_quadrature(a, *rule), (v, u)), x)
-    reference_form = form(a, (v, u))
+    kernel = trace(form(apply_quadrature(a, *rule), v, u), x)
+    reference_form = form(a, v, u)
     inputs = (x, reference_form.opened.body)
     ordinary = trace(reference_form, *inputs)
 
@@ -98,8 +98,8 @@ def test_nonlinear_coefficient_with_two_rules(degree):
     rule = (np.array([[0.12, 0.23], [0.41, 0.17]]), np.array([0.31, 0.29]))
     user_rule = basix.make_quadrature(K.cell_type, 4)
     a = apply_quadrature(mass, *rule)
-    sampled = form(a + weight, (v, u))
-    reference = form(mass + weight, (v, u))
+    sampled = form(a + weight, v, u)
+    reference = form(mass + weight, v, u)
     combined = trace(sampled, c, sampled.opened.body.second)
     ordinary = trace(reference, c, reference.opened.body.first, reference.opened.body.second)
     dofs = np.linspace(0.5, 1.3, E.dim)
@@ -131,7 +131,7 @@ def test_repeated_common_coefficient_in_different_monomials():
     c = function(C, "c")
     body = integral(c * c * v * u + c * c * c * gradient(v, K)[0] * u, K)
     rule = basix.make_quadrature(K.cell_type, 2)
-    evaluate = jax.jit(trace(form(apply_quadrature(body, *rule), (v, u)), c))
+    evaluate = jax.jit(trace(form(apply_quadrature(body, *rule), v, u), c))
     mass = np.array([[2, 1], [1, 2]]) / 6
     derivative = np.array([[-1, -1], [1, 1]]) / 2
     for value in (-2.0, 0.0, 3.0):
@@ -148,9 +148,9 @@ def test_fixed_basis_table_precision(monkeypatch):
     v = function(V, "v")
     rule = basix.make_quadrature(K.cell_type, 2)
     integral_v = integral(v, K)
-    L = form(apply_quadrature(integral_v, *rule), (v,))
+    L = form(apply_quadrature(integral_v, *rule), v)
     kernel = trace(L)
-    reference = form(integral_v, (v,))
+    reference = form(integral_v, v)
     ordinary = trace(reference, reference.opened.body)
 
     def traced_basis(*args):
@@ -174,7 +174,7 @@ def test_explicit_point_measure_in_a_sampled_form():
     v = function(V, "v")
     rule = basix.make_quadrature(K.cell_type, 2)
     sampled = apply_quadrature(integral(v, K), *rule)
-    L = form(sampled, (v,))
+    L = form(sampled, v)
     original = sampled.opened.body.second
     with pytest.raises(ValueError, match="bound expression"):
         trace(L, (original, original.integration_domain))
@@ -196,7 +196,7 @@ def test_affine_rt_divergence_reference_matrix():
     du, dv = (divergence(push_forward(f, mesh, V.law), mesh) for f in (u, v))
     points, weights = basix.make_quadrature(triangle, 2)
     sampled = apply_quadrature(lower(integral(du * dv, mesh)), points, weights)
-    kernel = trace(form(sampled, (v, u)), x)
+    kernel = trace(form(sampled, v, u), x)
 
     derivatives = rt.tabulate(1, points)
     div = derivatives[1, :, :, 0] + derivatives[2, :, :, 1]
@@ -230,7 +230,7 @@ def test_surface_curl_orientation():
     element = basix.create_element(basix.ElementFamily.N1E, triangle, 2)
     u = function(function_space(mesh, element), "u")
     sampled = apply_quadrature(lower(integral(curl(u, mesh), mesh)), *rule)
-    kernel = trace(form(sampled, (u,)), x)
+    kernel = trace(form(sampled, u), x)
     points, weights = rule
     _, dr, ds = element.tabulate(1, points)
     expected = weights @ (dr[..., 1] - ds[..., 0])
@@ -253,7 +253,7 @@ def test_piola_product_rule_on_curved_surface(family):
     points, weights = basix.make_quadrature(cell, 5)
     body = lower(integral(op(field, mesh), mesh))
     sampled = apply_quadrature(body, points, weights)
-    kernel = trace(form(sampled, (u,)), x)
+    kernel = trace(form(sampled, u), x)
 
     r, s = geometry.points.T
     coords = np.column_stack((r + r * s, s, r * r - s * s))

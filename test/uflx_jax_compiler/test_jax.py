@@ -40,8 +40,8 @@ def assert_one_addition_per_doubling(expr, x, depth):
 def test_trace_one_addition_per_doubling():
     V = field_space("scalar", None, scalar_type="real")
     x, u, v = (function(V, name) for name in "xuv")
-    identity = form(v, (v,))
-    double = form(u + partial_form(identity, u), (u,))
+    identity = form(v, v)
+    double = form(u + partial_form(identity, u), u)
     arithmetic = applied = x
     depth = 12
     for _ in range(depth):
@@ -57,7 +57,7 @@ def test_index_sum_traces_one_addition_per_doubling():
     x, u = (function(V, name) for name in "xu")
     i = index("i")
     weights = tensor((num(0.25), num(0.75)))
-    double = form(u + index_sum(weights[i] * u, (i,)), (u,))
+    double = form(u + index_sum(weights[i] * u, (i,)), u)
     expr = x
     depth = 10
     for _ in range(depth):
@@ -78,7 +78,7 @@ def test_shared_expression_in_separate_conditional_traces():
     V = field_space("scalar", None, scalar_type="real")
     x, u = (function(V, name) for name in "xu")
     square = x * x
-    piece = form(conditional(less_than(x, num(0)), u, u + u) + u, (u,))
+    piece = form(conditional(less_than(x, num(0)), u, u + u) + u, u)
     for expr in (expand_applications(partial_form(piece, square)), partial_form(piece, square)):
         kernel = trace(expr, x)
         with jax.checking_leaks():
@@ -92,7 +92,7 @@ def test_conditional_product_slot_gradient():
     V = field_space("scalar", None, scalar_type="real")
     x, u, v = (function(V, name) for name in ("x", "u", "v"))
     slot = (u, v)
-    select = form(conditional(less_than(num(0), x), u, v), (slot,))
+    select = form(conditional(less_than(num(0), x), u, v), slot)
     delta = x - num(1)
     operands = (x, square_root(delta * delta))
     direct = partial_form(select, operands)
@@ -104,7 +104,7 @@ def test_conditional_product_slot_gradient():
 
 def test_shared_form_uses_distinct_factor_arguments():
     u = function(field_space("vector", None, (2,), scalar_type="real"), "u")
-    linear = form(u[0] + u[1], (u,))
+    linear = form(u[0] + u[1], u)
     kernel = trace(linear * linear)
     assert jax.jit(kernel)(jnp.array([1.0, 2.0]), jnp.array([3.0, 4.0])) == 21.0
 
@@ -112,12 +112,12 @@ def test_shared_form_uses_distinct_factor_arguments():
 def test_symbolic_coefficient_uses_caller_bindings():
     V = field_space("scalar", None, scalar_type="real")
     u, v, w = (function(V, name) for name in "uvw")
-    f = form(u * w, (u,))
+    f = form(u * w, u)
     two = num(2)
     applied = partial_form(f, two)
     for expr in (
         applied,
-        partial_form(form(v * w, (v,)), two),
+        partial_form(form(v * w, v), two),
         expand_applications(partial_form(f, two)),
         lower(applied),
     ):
@@ -145,7 +145,7 @@ def test_callable_takes_declared_inputs_then_ordered_form_slots():
     c = function(V, "c")
     W = field_space("W", None, (2,), scalar_type="real")
     u, v = function(W, "u"), function(W, "v")
-    operator = form(c * u[0] * v[1], (u, v))
+    operator = form(c * u[0] * v[1], u, v)
     kernel = trace(operator, c)
     first, second = jnp.array([1.0, 2.0]), jnp.array([3.0, 4.0])
     result = kernel(2.0, first, second)
@@ -168,8 +168,8 @@ def test_local_form_axes_and_applied_coefficients():
     (W,) = function_space(T, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
     v, u = function(V, "v"), function(W, "u")
     rule = basix.make_quadrature(K.cell_type, degree=3)
-    L = form(apply_quadrature(integral(u, K), *rule), (u,))
-    mass = form(apply_quadrature(integral(v * u, K), *rule), (v, u))
+    L = form(apply_quadrature(integral(u, K), *rule), u)
+    mass = form(apply_quadrature(integral(v * u, K), *rule), v, u)
 
     b = jax.jit(trace(L))()
     A = jax.jit(trace(mass))()
@@ -209,7 +209,7 @@ def test_product_basis_with_vector_and_conjugate_fields():
     c = function(field_space("scalar", None, scalar_type="real"), "c")
     field = conjugate(v[0]) + num(2) * conjugate(v[1]) + num(3) * q
     rule = basix.make_quadrature(K.cell_type, degree=1)
-    mixed = form(apply_quadrature(integral(c * field, K), *rule), (c, (conjugate(v), q)))
+    mixed = form(apply_quadrature(integral(c * field, K), *rule), c, (conjugate(v), q))
 
     b = jax.jit(trace(mixed))(4.0)
     assert jnp.iscomplexobj(b)
@@ -270,7 +270,7 @@ def test_pullback_selects_the_cell_of_a_discontinuous_field():
         restriction = pull_back(u, piece)
         sample = trace(restriction, u, piece.source)
         assert jax.jit(sample)(dofs, point) == pytest.approx(dofs[slot])
-        basis = trace(form(restriction, (u,)), piece.source)
+        basis = trace(form(restriction, u), piece.source)
         np.testing.assert_allclose(basis(point), np.eye(2)[slot])
 
 

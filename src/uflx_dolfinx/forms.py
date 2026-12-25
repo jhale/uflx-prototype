@@ -130,7 +130,7 @@ def form(
     integrand = bottom_up(view.body, bind)
     # Binding a live field exposes its mapped symbol in existing cell pull-backs.
     discrete = symbolic_form(
-        expand_pull_backs(integrand) if coefficients else integrand, view.arguments
+        expand_pull_backs(integrand) if coefficients else integrand, *view.arguments
     )
     space = symbolic_spaces[0]
     if not isinstance(space, _FunctionSpace):

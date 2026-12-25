@@ -22,7 +22,7 @@ def test_packed_matrix_and_mixed_form():
     np.testing.assert_array_equal(trace(A, c)(data), data[[[0, 1, 3], [1, 2, 4], [3, 4, 5]]])
     Q = value_space(scalar_type="complex")
     p = function(Q, "p")
-    f = form(A[1, 2] * p, (c, p))
+    f = form(A[1, 2] * p, c, p)
     assert f.argument_spaces == (V, Q)
 
 

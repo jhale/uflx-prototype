@@ -90,7 +90,7 @@ for cell_key in cell_keys:
     volume_ref = lower(volume)
     cell_rule = basix.make_quadrature(cell_type, degree=8)
     volume_sum = apply_quadrature(volume_ref, *cell_rule)
-    volume_form = form(volume_sum, (v, u))
+    volume_form = form(volume_sum, v, u)
     evaluate_cell = trace(volume_form, x)
     cell_kernels[cell_key] = jax.jit(evaluate_cell)
 
@@ -175,7 +175,7 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     )
     facet_ref = lower(facet_integral)
     facet_sum = apply_quadrature(facet_ref, *facet_rule)
-    interior_facet_form = form(facet_sum, (v, u))
+    interior_facet_form = form(facet_sum, v, u)
     # The selected facet and permutation determine the parent reference points at runtime.
     evaluate_facet = trace(interior_facet_form, x, local_facets, permutations)
     facet_kernels[plus_key, minus_key] = jax.jit(evaluate_facet)
@@ -304,7 +304,7 @@ def tabulate_cell_blocks(cells, facet_numbers, permutation_codes):
     trial = (u_plus, u_minus)
 
     facet_integral = sipg_facet_integral(test, trial, plus_entry, minus_entry, facet_numbers)
-    a = form(facet_integral, (test, trial))
+    a = form(facet_integral, test, trial)
 
     x_plus = V_plus.domain.coordinate_function
     x_minus = V_minus.domain.coordinate_function
@@ -315,7 +315,7 @@ def tabulate_cell_blocks(cells, facet_numbers, permutation_codes):
         selected = partial(a, test_pair, trial_pair)
         selected_ref = lower(selected)
         selected_sum = apply_quadrature(selected_ref, *facet_rule)
-        block = form(selected_sum, (row_field, column_field))
+        block = form(selected_sum, row_field, column_field)
         evaluate = trace(block, x_plus, x_minus)
         return evaluate(coords_plus, coords_minus)
 

@@ -68,7 +68,7 @@ def form_with_fixed_argument(operator, position, value):
         declarations.append(entry)
         arguments.append(entry)
     body = partial(operator, *arguments)
-    return form(body, tuple(declarations)) if declarations else body
+    return form(body, *declarations) if declarations else body
 
 
 def pairing(action):

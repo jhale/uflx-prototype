@@ -90,7 +90,7 @@ def open_scope(binder: _Binder) -> _Opening:
     >>> from uflx.forms import form, function
     >>> from uflx.forms import value_space
     >>> x = function(value_space(), "x")
-    >>> view = open_scope(form(x * x, (x,)))
+    >>> view = open_scope(form(x * x, x))
     >>> (v,) = view.arguments
     >>> view.body is v * v
     True
@@ -101,7 +101,7 @@ def open_scope(binder: _Binder) -> _Opening:
     >>> from uflx.forms import form, function, partial
     >>> from uflx.forms import value_space
     >>> x, y = (function(value_space(), c) for c in "xy")
-    >>> f = form(x * y, (x,))
+    >>> f = form(x * y, x)
     >>> (v,) = open_scope(f).arguments
     >>> from uflx.passes import expand_applications
     >>> expand_applications(partial(substitute_values(f, {y: v}), x)) is x * v

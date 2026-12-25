@@ -103,5 +103,5 @@ def test_tensor_product_derivative_and_action():
     derivative = apply_derivatives(directional_derivative(expression, x, num(2), num(1)))
     values = {v: np.array([3.0, 5.0])}
     np.testing.assert_allclose(trace(lower(derivative), *values)(*values.values()), values[v])
-    applied = partial(form(expression, (x,)), num(4))
+    applied = partial(form(expression, x), num(4))
     np.testing.assert_allclose(trace(lower(applied), *values)(*values.values()), 4 * values[v])

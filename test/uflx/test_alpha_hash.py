@@ -29,7 +29,7 @@ def test_class_and_factory_share_identity(kind):
     a = tensor((num(2), num(3)))
     match kind:
         case "form":
-            left, right = Form(u * w, (u,)), form(v * w, (v,))
+            left, right = Form(u * w, (u,)), form(v * w, v)
         case "tensor":
             left, right = ComponentTensor(a[i], (i,)), component_tensor(a[j], (j,))
         case "sum":
@@ -43,16 +43,16 @@ def test_class_and_factory_share_identity(kind):
 def test_shadowing_grouping_conjugation_and_free_identity():
     V = space("hash-complex", None, scalar_type="complex")
     u, v, w, p = (function(V, s) for s in ("u", "v", "w", "p"))
-    left = form(form(u, (v,)) + form(u, (u,)), (u,))
-    right = form(form(w, (p,)) + form(p, (p,)), (w,))
+    left = form(form(u, v) + form(u, u), u)
+    right = form(form(w, p) + form(p, p), w)
     assert left is right
-    assert form(u * conjugate(v), (u, conjugate(v))) is form(w * conjugate(p), (w, conjugate(p)))
+    assert form(u * conjugate(v), u, conjugate(v)) is form(w * conjugate(p), w, conjugate(p))
     pairs = [
-        (left, form(form(p, (p,)) + form(p, (p,)), (w,))),
-        (form(u * v, (u,)), form(w * p, (w,))),
-        (form(u * v, ((u, v),)), form(u * v, (u, v))),
-        (form(u * v, (u, conjugate(v))), form(u * v, (u, v))),
-        (form(u * v, (u, v)), form(u * v, (v, u))),
+        (left, form(form(p, p) + form(p, p), w)),
+        (form(u * v, u), form(w * p, w)),
+        (form(u * v, (u, v)), form(u * v, u, v)),
+        (form(u * v, u, conjugate(v)), form(u * v, u, v)),
+        (form(u * v, u, v), form(u * v, v, u)),
     ]
     for a, b in pairs:
         assert a is not b
@@ -64,7 +64,7 @@ def test_opaque_labels_preserve_numeric_types(labels):
     V = space("hash-labels", None, scalar_type="real")
     a, b = (function(V, ("label", label)) for label in labels)
     assert a.digest != b.digest
-    assert form(a, (a,)) is form(b, (b,))
+    assert form(a, a) is form(b, b)
     left = function(V, ("label", Form(a, (a,))))
     right = function(V, ("label", Form(b, (b,))))
     assert left is right
@@ -76,7 +76,7 @@ def test_deep_dag_and_cache_reuse(monkeypatch):
     a, b = u, v
     for _ in range(2000):
         a, b = a + a, b + b
-    a, b = form(a, (u,)), form(b, (v,))
+    a, b = form(a, u), form(b, v)
     limit = sys.getrecursionlimit()
     assert a is b
     first = a.digest
@@ -107,7 +107,7 @@ def test_dependency_and_irrelevant_scope_scaling(monkeypatch):
         before = created
         body = num(1) if scoped else u
         for k in range(count):
-            body = form(body, (u,)) + form(body, (v,)) if scoped else body + function(V, str(k))
+            body = form(body, u) + form(body, v) if scoped else body + function(V, str(k))
         _ = body.digest
         return created - before
 
@@ -121,7 +121,7 @@ def test_cross_process_determinism():
 from uflx.forms import form, function
 from test.uflx.spaces import space
 v = function(space('hash', None, scalar_type='real'), 'v')
-print(form(v * v, (v,)).digest)
+print(form(v * v, v).digest)
 """
     outputs = set()
     for seed in ("1", "42", "random"):
@@ -142,17 +142,17 @@ def test_form_fingerprints_ignore_parameter_names(kind):
     u, v, w, p = (function(V, name) for name in ("u", "v", "w", "p"))
     match kind:
         case "simple":
-            left, right = form(u * u + w, (u,)), form(v * v + w, (v,))
+            left, right = form(u * u + w, u), form(v * v + w, v)
         case "swap":
-            left, right = form(u + num(2) * v, (u, v)), form(v + num(2) * u, (v, u))
+            left, right = form(u + num(2) * v, u, v), form(v + num(2) * u, v, u)
         case "group":
-            left, right = form(u + num(2) * v, ((u, v),)), form(w + num(2) * p, ((w, p),))
+            left, right = form(u + num(2) * v, (u, v)), form(w + num(2) * p, (w, p))
         case "conjugate":
-            left = form(u * conjugate(v), (u, conjugate(v)))
-            right = form(w * conjugate(p), (w, conjugate(p)))
+            left = form(u * conjugate(v), u, conjugate(v))
+            right = form(w * conjugate(p), w, conjugate(p))
         case "shadow":
-            left = form(form(u, (w,)) + form(u, (u,)), (u,))
-            right = form(form(v, (w,)) + form(u, (u,)), (v,))
+            left = form(form(u, w) + form(u, u), u)
+            right = form(form(v, w) + form(u, u), v)
     assert left is right
 
 
@@ -168,8 +168,8 @@ def test_rebinding_preserves_the_hash_with_a_labelled_free_coefficient():
     V = space("hash-rebind-label", None, scalar_type="real")
     u, v = function(V, "u"), function(V, "v")
     c = function(V, ("library.coefficient", u))
-    original = form(c, (u,))
-    renamed = form(c, (v,))
+    original = form(c, u)
+    renamed = form(c, v)
     assert original is renamed
     other = function(V, ("library.coefficient", v))
-    assert original.digest != form(other, (v,)).digest
+    assert original.digest != form(other, v).digest

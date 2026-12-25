@@ -61,7 +61,7 @@ def walk(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
     >>> from uflx.forms import value_space
     >>> from uflx.nodes import Function
     >>> x, y = (function(value_space(), name) for name in ("x", "y"))
-    >>> f = form(x * x + y, (x,))
+    >>> f = form(x * x + y, x)
     >>> [n for n in walk(f) if isinstance(n, Function)] == [f.opened.arguments[0], y]
     True
     """

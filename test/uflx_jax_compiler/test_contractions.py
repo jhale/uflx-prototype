@@ -134,10 +134,10 @@ def test_contracted_forms_receive_their_own_slots():
     V = space("scalar", None, scalar_type="real")
     u, v = function(V, "u"), function(V, "v")
     a = runtime_array("weights", (3,), dtype=np.float64)
-    left, right = form(a[i] * u, (u,)), form(v, (v,))
+    left, right = form(a[i] * u, u), form(v, v)
     total = index_sum(left * right, (i,))
     assert trace(total, a)(np.array([1.0, 2.0, 3.0]), 2.0, 5.0) == 60.0
-    weighted = index_sum(left * form(v * a[i], (v,)), (i,))
+    weighted = index_sum(left * form(v * a[i], v), (i,))
     assert trace(weighted, a)(np.array([1.0, 2.0, 3.0]), 2.0, 5.0) == 140.0
 
 

@@ -30,7 +30,7 @@ def test_pickled_poisson_form_in_spawned_process():
     gu, gv = (gradient(push_forward(f, mesh, V.law), mesh) for f in (u, v))
     a_ref = lower(integral(gv @ gu, mesh))
     rule = basix.make_quadrature(triangle, 0)
-    a = form(apply_quadrature(a_ref, *rule), (v, u))
+    a = form(apply_quadrature(a_ref, *rule), v, u)
 
     with ProcessPoolExecutor(
         max_workers=1, mp_context=multiprocessing.get_context("spawn")

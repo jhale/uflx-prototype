@@ -18,8 +18,8 @@ from .test_alpha_equivalence import geometry
 
 def test_rebinding_mesh_coordinates_preserves_the_form_fingerprint():
     x, y, c = geometry()
-    original = form(integral(c, c.domain), (x,))
-    renamed = form(replace(integral(c, c.domain), {x: y}), (y,))
+    original = form(integral(c, c.domain), x)
+    renamed = form(replace(integral(c, c.domain), {x: y}), y)
     assert original is renamed
     assert (
         expand_applications(partial(original, x)).digest
@@ -34,7 +34,7 @@ def test_inner_coordinate_binder_shadows_a_slot_on_its_mesh():
     def nested(slot, coefficient):
         term = integral(coefficient, coefficient.domain)
         # The zero form is linear in both slots and still contains the coefficient.
-        return form(form(term - term, (x,)), (slot,))
+        return form(form(term - term, x), slot)
 
     original = nested(slot=c, coefficient=c)
     renamed = nested(slot=p, coefficient=c)

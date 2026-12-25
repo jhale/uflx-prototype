@@ -66,7 +66,7 @@ def test_elasticity_c(degree):
     def source(C):
         work = index_sum(G[i, j] * C[axes] * H[k, l], axes)
         expr = lower_optimised(integral(work, mesh))
-        return ffcx.compile_c(form(apply_quadrature(expr, *rule), (v, u)))
+        return ffcx.compile_c(form(apply_quadrature(expr, *rule), v, u))
 
     def gather(positions):
         if positions.ndim == 0:

@@ -79,7 +79,7 @@ def test_p1_tetrahedron(tmp_path):
     u, v = function(V, "u"), function(V, "v")
     gu, gv = (gradient(push_forward(f, mesh, V.law), mesh) for f in (u, v))
     a = lower(integral(gv @ gu, mesh))
-    form_a = form(apply_quadrature(a, *basix.make_quadrature(cell, 0)), (v, u))
+    form_a = form(apply_quadrature(a, *basix.make_quadrature(cell, 0)), v, u)
     kernel = jax.jit(trace(form_a, x))
 
     vertices = np.array([[0.2, 0, 0.3], [1.3, 0.1, 0], [0, 1.2, 0.1], [0.1, 0.2, 1.1]])
@@ -109,7 +109,7 @@ def test_p1_triangle_matrix_lowering(tmp_path):
     v, u = function(V, "v"), function(V, "u")
     rule = basix.make_quadrature(cell, 0)
     a = apply_quadrature(lower(integral(gradient(v, mesh) @ gradient(u, mesh), mesh)), *rule)
-    kernel = jax.jit(trace(form(a, (v, u)), x))
+    kernel = jax.jit(trace(form(a, v, u), x))
     vertices = np.array([[0.2, 0.1], [1.3, 0.4], [-0.3, 1.2]])
     stages = dict(lowering_stages(jax.export.export(kernel)(vertices), "stiffness"))
     assert tuple(stages) == (
@@ -151,7 +151,7 @@ def test_quadrature_weights_scale_the_measure_before_the_samples(tmp_path, geome
     factor = runtime_array("factor", (), dtype=np.float64)
     points, weights = basix.make_quadrature(cell, 5)
     reference = lower(integral(factor * v, mesh))
-    a = form(apply_quadrature(reference, points, weights * 1e-100), (v,))
+    a = form(apply_quadrature(reference, points, weights * 1e-100), v)
     kernel = jax.jit(trace(a, x, factor))
     coords = geometry.points.copy()
     if geometry_degree == 2:
@@ -169,7 +169,7 @@ def test_quadrature_weights_scale_the_measure_before_the_samples(tmp_path, geome
     jacobians = np.einsum("ia,rqi->qar", coords, gradients)
     expected = (weights * abs(np.linalg.det(jacobians))) @ p2.tabulate(0, points)[0, :, :, 0]
     np.testing.assert_allclose(kernel(coords * 1e50, large) / large, expected, atol=1e-14)
-    load_form = form(reference, (v,))
+    load_form = form(reference, v)
     runtime = jax.jit(trace(load_form, x, factor, load_form.opened.body))
     dynamic = runtime(coords * 1e50, large, (points, weights * 1e-100))
     np.testing.assert_allclose(dynamic / large, expected, atol=1e-14)
@@ -222,7 +222,7 @@ def test_p1_mass(tmp_path):
     V = function_space(mesh, p1)
     v, u = function(V, "v"), function(V, "u")
     rule = basix.make_quadrature(cell, 2)
-    a = form(apply_quadrature(lower(integral(v * u, mesh)), *rule), (v, u))
+    a = form(apply_quadrature(lower(integral(v * u, mesh)), *rule), v, u)
     vertices = np.array([[0.2, 0.1], [1.3, 0.4], [-0.3, 1.2]])
     exported = jax.export.export(jax.jit(trace(a, x)))(vertices)
     source = generate_c(exported, "mass")
@@ -261,9 +261,9 @@ def test_curved_helmholtz(tmp_path):
     pv, pu = (push_forward(f, mesh, V.law) for f in (v, u))
     a = lower(integral(gradient(pv, mesh) @ gradient(pu, mesh) - pv * pu, mesh))
     rule = basix.make_quadrature(cell, 4)
-    helmholtz = form(a, (v, u))
+    helmholtz = form(a, v, u)
     runtime = trace(helmholtz, x, helmholtz.opened.body)
-    kernel = jax.jit(trace(form(apply_quadrature(a, *rule), (v, u)), x))
+    kernel = jax.jit(trace(form(apply_quadrature(a, *rule), v, u), x))
     coordinates = p2.points.copy()
     coordinates[4:, 0] += 0.02
 
@@ -373,7 +373,7 @@ def test_packed_symmetric_gradient_accumulation(tmp_path):
         return num(0.5) * (g[i, j] + g[j, i])
 
     expr = lower(integral(num(4) * index_sum(strain(v) * strain(u), (i, j)), mesh))
-    a = form(apply_quadrature(expr, *basix.make_quadrature(cell, 0)), (v, u))
+    a = form(apply_quadrature(expr, *basix.make_quadrature(cell, 0)), v, u)
     source = compile_ufcx_cell(a, x, dtype=np.float64, name="elastic")
     kernel = compile_kernel(source, "elastic", tmp_path)
     kernel.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 4 + [ctypes.c_void_p] * 3
@@ -405,7 +405,7 @@ def test_ufcx_curved_p2_accumulates_into_existing_matrix(tmp_path):
     v, u = function(V, "v"), function(V, "u")
     rule = basix.make_quadrature(cell, 4)
     integrand = gradient(v, mesh) @ gradient(u, mesh)
-    a = form(apply_quadrature(lower(integral(integrand, mesh)), *rule), (v, u))
+    a = form(apply_quadrature(lower(integral(integrand, mesh)), *rule), v, u)
     source = compile_ufcx_cell(a, x, dtype=np.float64, name="stiffness")
     callback = compile_kernel(source, "stiffness", tmp_path)
     callback.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 4 + [ctypes.c_void_p] * 3
@@ -438,7 +438,7 @@ def test_rectangular_form(geometry_degree, tmp_path):
     test_space, trial_space = (function_space(mesh, element(p)) for p in (2, 3))
     v, u = function(test_space, "v"), function(trial_space, "u")
     expr = lower(integral((gradient(v, mesh) @ gradient(u, mesh)) + num(2.5) * (v * u), mesh))
-    a = form(apply_quadrature(expr, *basix.make_quadrature(cell, 5)), (v, u))
+    a = form(apply_quadrature(expr, *basix.make_quadrature(cell, 5)), v, u)
     kernel = jax.jit(trace(a, x))
     s, t = geometry.points.T
     coords = np.column_stack((s + 0.1 * t, t + 0.3 * s * t))

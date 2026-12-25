@@ -68,7 +68,7 @@ def test_external_operator_can_sample_its_field_after_the_call():
         return scale
 
     energy = external_operator(Energy(), (v, num(1)))
-    expression = partial(form(energy, (v,)), u)
+    expression = partial(form(energy, v), u)
     kernel = trace(expression, Energy(), u)
     for coefficient in (lambda p: p[0], lambda p: 2 + p[0]):
         assert kernel(remember, coefficient) == 1

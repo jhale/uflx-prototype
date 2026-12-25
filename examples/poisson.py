@@ -60,8 +60,8 @@ a_quadrature = apply_quadrature(a_ref, *rule)
 L_quadrature = apply_quadrature(L_ref, *rule)
 
 # Bind the physical test and trial fields to the local tensor axes.
-a = form(a_quadrature, (v, u))
-L = form(L_quadrature, (v,))
+a = form(a_quadrature, v, u)
+L = form(L_quadrature, v)
 
 # The resulting kernels support JAX transforms such as jit, grad and vmap.
 # Performance is one-order of magnitude slower than FFCx.

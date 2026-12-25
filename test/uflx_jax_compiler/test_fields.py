@@ -75,7 +75,7 @@ def random_form(rnd, n, depth):
     body = field(rnd, [], 2)
     for b in names:
         body = multiply(b, body)
-    e = form(integral_of(rnd, body), tuple(names)) if names else integral_of(rnd, body)
+    e = form(integral_of(rnd, body), *names) if names else integral_of(rnd, body)
     if depth > 0 and rnd.random() < 0.5:
         e = directional_derivative(e, u, u, rnd.choice([h, w]))
     if depth > 0 and rnd.random() < 0.6:

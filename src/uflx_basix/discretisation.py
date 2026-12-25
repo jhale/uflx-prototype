@@ -201,7 +201,7 @@ def discretise(
             expand(node, dofs(node, factorise=factorise))
 
     if isinstance(reference, nodes.Integral):
-        return form(lower_optimised(substitute_values(reference, replacements)), slots)
+        return form(lower_optimised(substitute_values(reference, replacements)), *slots)
 
     # Keep the original point maps and reduction axes. Lower only the
     # reference operands inserted at those points.
@@ -235,7 +235,7 @@ def discretise(
             ),
         )
 
-    return form(lower_operand(reference), slots)
+    return form(lower_operand(reference), *slots)
 
 
 def _columns(arg: nodes.Function, axes: tuple[nodes.Index, ...]) -> nodes.AbstractExpression:

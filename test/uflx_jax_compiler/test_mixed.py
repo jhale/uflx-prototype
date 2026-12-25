@@ -50,7 +50,7 @@ def check(F, x, entry, values):
     body = directional_derivative(F, x, x, directions)
     if x[0].space.scalar_type == "complex":
         body = complex_derivative_parts(F, x, x, directions)[int(isinstance(entry[0], Conjugate))]
-    e = form(body, (entry,))
+    e = form(body, entry)
     out = passes(e)
     assert keeps_static_type(e, out)
     return trace(out, *ENV)(*ENV.values(), values)
@@ -95,7 +95,7 @@ def test_mixed_scalar_variables_are_valid_but_a_mixed_product_slot_is_not():
     expected = data[v] * data[lam] + data[u] * data[mu]
     assert np.isclose(trace(passes(d), *data)(*data.values()), expected)
     with pytest.raises(ValueError, match="one scalar type"):
-        form(d, ((v, mu),))
+        form(d, (v, mu))
 
 
 def test_nested_velocity_pressure_control_residual_and_jacobian():
@@ -120,8 +120,8 @@ def test_nested_velocity_pressure_control_residual_and_jacobian():
     )
 
     def assemble(x, v, dx):
-        residual = form(directional_derivative(energy, x, v), (v,))
-        jacobian = form(directional_derivative(residual, x, dx), (dx,))
+        residual = form(directional_derivative(energy, x, v), v)
+        jacobian = form(directional_derivative(residual, x, dx), dx)
         bindings = dict(zip(state, dofs, strict=True))
         return tuple(integrate_at(passes(f), bindings, degree=3) for f in (residual, jacobian))
 
@@ -163,7 +163,7 @@ def test_nested_tuple_derivative_at_explicit_point():
     (a, b), c = x
     derivative = directional_derivative(a * b + num(2) * b * c, x, point, direction)
     # Bind the point and direction as separate slots, each with its own nesting.
-    differential = form(passes(derivative), (point, direction))
+    differential = form(passes(derivative), point, direction)
     evaluate = trace(differential)
     value = evaluate(((2.0, 3.0), 5.0), ((7.0, 11.0), 13.0))
     assert np.isclose(value, 7 * 3 + 2 * 11 + 2 * (11 * 5 + 3 * 13))

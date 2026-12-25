@@ -34,7 +34,7 @@ u, v = function(V, "u"), function(V, "v")
 gu, gv = (gradient(f, mesh) for f in (u, v))
 a_ref = lower(integral(gv @ gu, mesh))
 rule = basix.make_quadrature(triangle, 0)
-a = form(apply_quadrature(a_ref, *rule), (v, u))
+a = form(apply_quadrature(a_ref, *rule), v, u)
 
 stiffness = jax.jit(trace(a, x))
 vertices = jax.ShapeDtypeStruct((topology.dimension + 1, topology.dimension), np.float64)

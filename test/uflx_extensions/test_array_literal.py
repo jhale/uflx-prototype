@@ -44,7 +44,7 @@ def test_invalid(values):
 def test_partial_is_compact():
     A = function(value_space((128, 128)), "A")
     x = function(value_space((128,)), "x")
-    kernel = form(A @ x, (x, A))
+    kernel = form(A @ x, x, A)
     literal = array(np.eye(128))
     fixed = expand_applications(partial(kernel, Placeholder, literal))
     assert fixed.argument_spaces == (x.space,)

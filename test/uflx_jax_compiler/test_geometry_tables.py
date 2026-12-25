@@ -126,13 +126,13 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
         original = apply_quadrature(reference, points, weights)
         with pytest.raises(TypeError, match="Integral"):
             extract_geometry(original, mesh[0])
-        direct = jax.jit(trace(form(original, (v, u)), x, k, points, weights))
+        direct = jax.jit(trace(form(original, v, u), x, k, points, weights))
         inputs = {
             f: runtime_array(f.label, (n, *f.value_shape), dtype=np.float64) for f in geometry
         }
         body = substitute_values(residual.expression, {f: data[q] for f, data in inputs.items()})
         samples = evaluate_at_points(body, points, q)
-        a = form(weighted_sum(samples, weights, q), (v, u))
+        a = form(weighted_sum(samples, weights, q), v, u)
         (basis,) = basis_table_requests(a)
         assemble = jax.jit(trace(a, k, points, weights, *inputs.values(), basis))
         for degree in (2, 4):

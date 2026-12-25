@@ -47,9 +47,9 @@ def test_repeated_interval_factor_keeps_two_coordinates_and_four_basis_columns()
     point = ([0.25], [0.75])
     np.testing.assert_allclose(trace(coordinate(domain), domain)(point), [0.25, 0.75])
     weights = np.outer([0.75, 0.25], [0.25, 0.75]).ravel()
-    assert trace(form(u, (u,)), domain)(point) == pytest.approx(weights)
+    assert trace(form(u, u), domain)(point) == pytest.approx(weights)
     assert trace(u, domain, u)(point, np.arange(4)) == pytest.approx(weights @ np.arange(4))
-    mass = form(integral(u, domain), (u,))
+    mass = form(integral(u, domain), u)
     assert trace(mass, mass.opened.body)(([[0.5, 0.5]], [1.0])) == pytest.approx([0.25] * 4)
 
 
@@ -69,7 +69,7 @@ def test_labelled_intervals_in_a_tensor_product_mass_form(x_first):
 
     gauss = basix.make_quadrature(interval, 2)
     mass = np.array([[2, 1], [1, 2]]) / 6
-    bilinear = form(a, (v, u))
+    bilinear = form(a, v, u)
     assemble = trace(bilinear, bilinear.opened.body.expression, bilinear.opened.body)
     np.testing.assert_allclose(assemble(gauss, gauss), np.kron(mass, mass))
 
@@ -79,7 +79,7 @@ def test_labelled_intervals_in_a_tensor_product_mass_form(x_first):
     np.testing.assert_allclose(assemble(rules[first], rules[second]), expected, atol=1e-14)
     sampled = apply_quadrature(g, *rules[first])
     fixed = apply_quadrature(integral(sampled, second), *rules[second])
-    np.testing.assert_allclose(trace(form(fixed, (v, u)))(), expected, atol=1e-14)
+    np.testing.assert_allclose(trace(form(fixed, v, u))(), expected, atol=1e-14)
 
 
 def test_factor_quadrature_with_runtime_weight_and_table():
@@ -94,7 +94,7 @@ def test_factor_quadrature_with_runtime_weight_and_table():
     py, wy = basix.make_quadrature(interval, degree=6)
     weight = runtime_array("wx", wx.shape, dtype=wx.dtype)
     inner = apply_quadrature(integral(u * v, x), px, weight)
-    mass = form(apply_quadrature(integral(inner, y), py, wy), (v, u))
+    mass = form(apply_quadrature(integral(inner, y), py, wy), v, u)
     (table,) = [t for t in basis_table_requests(mass) if t.element == p1]
     kernel = trace(mass, weight, table)
 
@@ -120,8 +120,8 @@ def test_product_mesh_uses_each_geometry_and_cell_density():
         trace(coordinate(domain), locations, coordinates)(point, vertices), [1.5, 2.5]
     )
     weights = np.outer([0.75, 0.25], [0.25, 0.75]).ravel()
-    assert trace(form(u, (u,)), locations, coordinates)(point, vertices) == pytest.approx(weights)
-    area = form(integral(u, domain), (u,))
+    assert trace(form(u, u), locations, coordinates)(point, vertices) == pytest.approx(weights)
+    area = form(integral(u, domain), u)
     assert trace(area, area.opened.body, coordinates)(
         ([[0.5, 0.5]], [1.0]), vertices
     ) == pytest.approx(np.ones(4))
@@ -142,7 +142,7 @@ def test_repeated_two_cell_mesh_visits_all_ordered_cell_pairs():
     v = function_space(mesh, p1, p1)
     u = function(tensor_product(v, v), "u")
     measure = integral(u, (mesh, mesh))
-    test = form(measure, (u,))
+    test = form(measure, u)
     values = trace(test, test.opened.body, x)(([[0.5, 0.5]], [1.0]), [0.0, 1.0, 1.0, 3.0])
     # Each P1 basis integrates to half the length of its own interval.
     expected = np.outer([0.5, 0.5, 1.0, 1.0], [0.5, 0.5, 1.0, 1.0])
@@ -186,7 +186,7 @@ def test_three_interval_factors():
 
     point = (0.25, 0.5, 0.75)
     weights = np.einsum("i,j,k->ijk", *([1 - p, p] for p in point))
-    basis = trace(form(u, (u,)), domain)(point)
+    basis = trace(form(u, u), domain)(point)
     assert basis == pytest.approx(weights.ravel())
 
     coefficients = np.zeros((2, 2, 2))
@@ -287,14 +287,14 @@ def test_iterated_mass_uses_the_two_factor_tables(interval_first, monkeypatch):
     W = function_space(create_topology(interval), dg)[0]
     S = tensor_product(V, W)
     u, v = function(S, "u"), function(S, "v")
-    whole = form(integral(v @ u, S.domain), (v, u))
+    whole = form(integral(v @ u, S.domain), v, u)
     expected = trace(whole, whole.opened.body)(basix.make_quadrature(basix.CellType.prism, 2))
 
     first, second = reversed(S.domain) if interval_first else S.domain
     inner = integral(v @ u, first)
     outer = integral(inner, second)
     assert inner.domain == second and outer.domain is None
-    bilinear = form(outer, (v, u))
+    bilinear = form(outer, v, u)
     rules = {
         i: basix.make_quadrature(i.integration_domain.cell_type, 2)
         for i in (bilinear.opened.body.expression, bilinear.opened.body)
@@ -311,7 +311,7 @@ def test_iterated_mass_uses_the_two_factor_tables(interval_first, monkeypatch):
     np.testing.assert_allclose(actual, expected, atol=1e-12)
     sampled = apply_quadrature(inner, *rules[bilinear.opened.body.expression])
     assert sampled.domain == second
-    fixed = form(apply_quadrature(integral(sampled, second), *rules[bilinear.opened.body]), (v, u))
+    fixed = form(apply_quadrature(integral(sampled, second), *rules[bilinear.opened.body]), v, u)
     for expression in (fixed, lower(fixed)):
         requests = basis_table_requests(expression)
         assert {r.element for r in requests} == {rt, dg}

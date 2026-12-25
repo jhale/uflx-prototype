@@ -46,7 +46,7 @@ u, v = function(V, "u"), function(V, "v")
 # %%
 mass = integral(v @ u, mesh)
 rule = basix.make_quadrature(triangle, degree=2)
-cell_matrix = trace(form(apply_quadrature(lower(mass), *rule), (v, u)), x)
+cell_matrix = trace(form(apply_quadrature(lower(mass), *rule), v, u), x)
 
 # %% [markdown]
 # Orient each global edge from the smaller vertex index to the larger.
@@ -103,7 +103,7 @@ print("Surface gradient energy", energy)
 
 # %%
 flux = integral(curl(u, mesh), mesh)
-cell_flux = trace(form(apply_quadrature(lower(flux), *rule), (u,)), x)
+cell_flux = trace(form(apply_quadrature(lower(flux), *rule), u), x)
 local_flux = jax.vmap(cell_flux)(vertices[faces])
 np.testing.assert_allclose(local_flux, [[1, -1, 1], [1, -1, 1]], atol=1e-6)
 np.testing.assert_allclose((local_flux * signs * circulations[dofs]).sum(axis=1), 0, atol=1e-6)

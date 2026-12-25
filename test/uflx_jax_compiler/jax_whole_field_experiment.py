@@ -156,7 +156,7 @@ def test_whole_field_against_lowered_kernel():
     u, h, v = (function(V, name) for name in ("u", "h", "v"))
     a = function(space("scale", None, scalar_type="real"), "a")
     energy = external_operator(SampleProduct(0), (v * v, a))
-    value = partial(form(energy, (v,)), u)
+    value = partial(form(energy, v), u)
     first = directional_derivative(value, (u, a), (u, a), (h, num(3)))
     second = directional_derivative(first, (u, a), (u, a), (h, num(3)))
 

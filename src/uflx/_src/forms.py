@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import Placeholder, _PlaceholderType
-from typing import TypeAlias, overload
+from typing import TypeAlias, cast, overload
 
 from . import nodes, types
 from .nodes.arguments import argument_leaves
@@ -57,33 +57,30 @@ def function(space: _Space, label: str | tuple[Construction, ...]) -> _Function:
 
 
 _Parameter: TypeAlias = nodes.Function | nodes.Conjugate | tuple["_Parameter", ...]
-_Arguments: TypeAlias = tuple[_Parameter, ...]
 _Builder: TypeAlias = Callable[..., nodes.AbstractExpression]
 
 
 @overload
-def form(expression: nodes.AbstractExpression, arguments: _Arguments) -> nodes.Form: ...
+def form(expression: nodes.AbstractExpression, /, *arguments: _Parameter) -> nodes.Form: ...
 
 
 @overload
-def form(expression: _Space, arguments: _Builder) -> nodes.Form: ...
+def form(builder: _Builder, /, *spaces: _Space) -> nodes.Form: ...
 
 
 def form(
-    expression: nodes.AbstractExpression | _Space, arguments: _Arguments | _Builder
+    expression: nodes.AbstractExpression | _Builder, /, *arguments: _Parameter | _Space
 ) -> nodes.Form:
-    """Bind functions in an expression or call a builder once with one function per space."""
+    """Bind one slot per argument or call a builder once with one parameter per space.
+
+    A tuple declares a single mixed slot, just as in partial.
+    """
+    if isinstance(expression, nodes.AbstractExpression):
+        return nodes.Form(expression, cast(tuple[_Parameter, ...], arguments))
+
     from .scoped_builders import stage_form
 
-    if isinstance(expression, nodes.AbstractExpression):
-        if not isinstance(arguments, tuple):
-            raise TypeError("expected a tuple of arguments for an expression")
-        body, variables = expression, arguments
-    else:
-        if not callable(arguments):
-            raise TypeError("expected a callable for the supplied spaces")
-        body, variables = stage_form(expression, arguments)
-    return nodes.Form(body, variables)
+    return nodes.Form(*stage_form(expression, cast(tuple[_Space, ...], arguments)))
 
 
 def partial(

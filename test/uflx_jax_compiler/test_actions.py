@@ -42,38 +42,36 @@ def check(name, e, ienv=None):
 
 def test_cases():
     a = multiply(u, conjugate(v))
-    F = form(a, (conjugate(v), u))
+    F = form(a, conjugate(v), u)
     check("bilinear form, action at 1 then 0", partial(F, z, w))
     check("action at 0 leaves a linear form", partial(F, z))
     check(
         "sum and product of forms",
-        form(partial(add(multiply(num(3), F), F), conjugate(v), w), (conjugate(v),)),
+        form(partial(add(multiply(num(3), F), F), conjugate(v), w), conjugate(v)),
     )
     check(
         "product of two linear forms",
         form(
-            partial(
-                multiply(form(multiply(v, num(2)), (v,)), form(conjugate(u), (conjugate(u),))), v, w
-            ),
-            (v,),
+            partial(multiply(form(multiply(v, num(2)), v), form(conjugate(u), conjugate(u))), v, w),
+            v,
         ),
     )
-    check("conjugate of a form", form(partial(conjugate(F), z, conjugate(u)), (conjugate(u),)))
+    check("conjugate of a form", form(partial(conjugate(F), z, conjugate(u)), conjugate(u)))
     check(
-        "pairing remains", expand_applications(partial(form(multiply(partial(l, v), u), (v, u)), w))
+        "pairing remains", expand_applications(partial(form(multiply(partial(l, v), u), v, u), w))
     )
 
     # The family index i of g must not be captured by the ComponentTensor that binds i.
     c = tensor((num(1), num(2)))
     g = multiply(indexed(c, (i,)), w)
     G = component_tensor(
-        multiply(indexed(tensor((num(5), num(7))), (i,)), form(multiply(v, num(1)), (v,))), (i,)
+        multiply(indexed(tensor((num(5), num(7))), (i,)), form(multiply(v, num(1)), v)), (i,)
     )
     for k in range(2):
         check(f"capture, family index i = {k}", partial(G, g), {i: k})
 
     # The argument contains the variable of the derivative: expect h * u, not 2 h u.
-    J = form(directional_derivative(multiply(u, v), u, u, h), (v,))
+    J = form(directional_derivative(multiply(u, v), u, u, h), v)
     out = applications.expand_applications(partial(J, u))
     assert applications_expanded(out)
     assert np.isclose(trace(apply_derivatives(out), *env)(*env.values()), env[h] * env[u])

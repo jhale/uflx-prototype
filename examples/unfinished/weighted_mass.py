@@ -27,24 +27,24 @@ p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 u, v, rho, g = (function(V, name) for name in ("u", "v", "rho", "g"))
 
 # Both constructors give the same interned form. Slot 0 is the trial function.
-mass = form(integral(u * v, cell), (u, v))
-assert mass is form((V, V), lambda a, b: integral(a * b, cell))
+mass = form(integral(u * v, cell), u, v)
+assert mass is form(lambda a, b: integral(a * b, cell), V, V)
 
 # Open once to get the integral and the variables that actually occur in it.
 body, (trial, test) = open_scope(mass)
 assert isinstance(body, Integral)
 assert body.expression is trial * test
-assert form(body, (trial, test)) is mass
+assert form(body, trial, test) is mass
 
 # Keep the integration domain. Binding trial and test leaves rho free.
 weighted_body = integral(rho * body.expression, body.integration_domain)
-weighted = form(weighted_body, (trial, test))
-assert weighted is form(integral(rho * (u * v), cell), (u, v))
+weighted = form(weighted_body, trial, test)
+assert weighted is form(integral(rho * (u * v), cell), u, v)
 assert weighted.free_functions == (rho,)
 
 # Supply one slot. The remaining test function now occupies position 0.
 load = expand_applications(partial(weighted, g))
-assert load is form(integral(rho * (g * v), cell), (v,))
+assert load is form(integral(rho * (g * v), cell), v)
 assert expand_applications(partial(load, u)) is integral(rho * (g * u), cell)
 
 # The compiler uses integral identities from its traversal of the closed form.

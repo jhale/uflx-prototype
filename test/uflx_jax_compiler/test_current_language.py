@@ -38,7 +38,7 @@ def test_boolean_values_and_lazy_selection():
         Boolean(1)
     for make in (
         lambda: x + x,
-        lambda: form(x, ()),
+        lambda: form(x),
         lambda: tensor((x, num(1))),
         lambda: conditional(num(0), x, x),
         lambda: less_than(x, x),
@@ -79,7 +79,7 @@ def test_conditional_derivatives_and_pullback():
 def test_full_application_and_family_completion():
     V = space("R", None, scalar_type="real")
     x, y = (function(V, n) for n in ("x", "y"))
-    f = form(x * y, (x, y))
+    f = form(x * y, x, y)
     call = partial(f, y, x)
     assert isinstance(call, Partial) and call.arguments == (y, x)
     assert expand_applications(call) is y * x
@@ -90,8 +90,8 @@ def test_full_application_and_family_completion():
     i = index("unused")
     data = tensor((num(2), num(3)))[i]
     for result in (
-        expand_applications(partial(form(x, (x, y)), Placeholder, data)),
-        expand_applications(partial(form(x, (y,)), data)),
+        expand_applications(partial(form(x, x, y), Placeholder, data)),
+        expand_applications(partial(form(x, y), data)),
     ):
         assert result.free_indices == ((i, 2),)
     with pytest.raises(ValueError):
@@ -103,7 +103,7 @@ def test_derivative_of_full_terminal_application():
     x = function(V, "x")
     # Distinct input names declare an ordered bilinear map.
     y = function(V, "y")
-    F = form(x * y, (x, y))
+    F = form(x * y, x, y)
 
     class BilinearSpace(AbstractSpace):
         identifier = "test.BilinearSpace"

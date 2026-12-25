@@ -35,7 +35,7 @@ def interval():
 def test_mixed_mass_blocks(interval):
     K, V, rule, mass = interval
     v, q, u, p = (function(V, label) for label in "vqup")
-    a = form(integral(v * u + num(2) * q * p, K), ((v, q), (u, p)))
+    a = form(integral(v * u + num(2) * q * p, K), (v, q), (u, p))
     sampled = apply_quadrature(discretise(a), rule)
     blocks, tables = tabulate_blocks(sampled)
     (v0, q0), (u0, p0) = sampled.opened.arguments
@@ -49,12 +49,12 @@ def test_mixed_mass_blocks(interval):
 def test_partial_mass_action(interval):
     K, V, rule, mass = interval
     v, u, w = (function(V, label) for label in "vuw")
-    a = form(integral(v * u, K), (v, u))
+    a = form(integral(v * u, K), v, u)
     action = discretise(expand_applications(partial(a, Placeholder, w)))
     assert action is expand_applications(partial(discretise(a), Placeholder, dofs(w)))
 
     expr, tables = tabulate(apply_quadrature(action, rule))
-    kernel = form(expr, (dofs(w), *tables))
+    kernel = form(expr, dofs(w), *tables)
     fixed = expand_applications(partial(kernel, Placeholder, *map(array, tables.values())))
     values = np.array([2.0, 5.0])
     with jax.enable_x64():
@@ -64,12 +64,12 @@ def test_partial_mass_action(interval):
 def test_coefficient_from_cached_opening_stays_free(interval):
     K, V, _, _ = interval
     v, w = (function(V, label) for label in "vw")
-    a = form(integral(v * w, K), (v,))
+    a = form(integral(v * w, K), v)
     data = dofs(a.opened.arguments[0])
     discrete = discretise(a, coefficients={w: data})
     assert occurs_in_values(data, discrete)
     assert discrete is expand_applications(
-        partial(discretise(form(integral(v * w, K), (v, w))), Placeholder, data)
+        partial(discretise(form(integral(v * w, K), v, w)), Placeholder, data)
     )
 
 
@@ -86,7 +86,7 @@ def test_sampled_triangle_mass(degree):
     v, u = function(V, "v"), function(V, "u")
     points, weights = basix.make_quadrature(triangle, 6)
     body = lower_optimised(integral(v * u, mesh))
-    sampled = apply_quadrature(form(body, (v, u)), (points, weights))
+    sampled = apply_quadrature(form(body, v, u), (points, weights))
     block, tables = tabulate(discretise(sampled))
 
     coords = element.points @ np.array([[1.2, 0.3], [0.2, -1.5]])
@@ -115,7 +115,7 @@ def test_sampled_divergence_block():
     u = function(function_space(mesh, rt), "u")
     body = lower_optimised(integral(v * divergence(u, mesh), mesh))
     points, weights = basix.make_quadrature(triangle, 0)
-    sampled = apply_quadrature(form(body, (v, u)), (points, weights))
+    sampled = apply_quadrature(form(body, v, u), (points, weights))
     block, tables = tabulate(discretise(sampled))
 
     # On a positively oriented cell the Piola determinant cancels the measure.
@@ -144,7 +144,7 @@ def test_tensor_product_reference_derivatives(component, directions):
     for _ in directions:
         value = gradient(value, K)
     rule = tuple(basix.make_quadrature(basix.CellType.interval, d) for d in (3, 5))
-    sampled = apply_quadrature(form(integral(value[(*component, *directions)], K), (v,)), rule)
+    sampled = apply_quadrature(form(integral(value[(*component, *directions)], K), v), rule)
     block, tables = tabulate(discretise(sampled, factorise=True))
 
     (x, wx), (y, wy) = rule
@@ -170,7 +170,7 @@ def test_shared_component_dofs():
     v = function(V, "v")
     A = symmetric(v)
     body = lower_optimised(integral(A[1, 0] + A[0, 1], mesh))
-    sampled = apply_quadrature(form(body, (v,)), basix.make_quadrature(triangle, 1))
+    sampled = apply_quadrature(form(body, v), basix.make_quadrature(triangle, 1))
     block, tables = tabulate(discretise(sampled))
     with jax.enable_x64():
         kernel = trace(block, dofs(x), *tables)

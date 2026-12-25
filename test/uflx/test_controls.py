@@ -20,7 +20,7 @@ def test_sequential_substitution_captures(monkeypatch):
         function(space("V", None, scalar_type=types.ScalarType.real), "y0"),
         function(space("V", None, scalar_type=types.ScalarType.real), "y1"),
     )
-    f = form(multiply(y0, y1), ((y0, y1),))
+    f = form(multiply(y0, y1), (y0, y1))
     detached = f.bound()[1]
     e = partial(f, (detached, num(2)))
     assert applications.expand_applications(e) == multiply(detached, num(2))

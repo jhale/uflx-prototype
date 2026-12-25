@@ -13,8 +13,8 @@ the Python function. Use the ordinary form operations on the result.
 >>> from uflx.forms import value_space
 >>> V = value_space()
 >>> x, y = (function(V, name) for name in "xy")
->>> f = scoped.form((V, V), lambda u, v: u * v + x)
->>> f is scoped.form((V, V), lambda a, b: a * b + x)
+>>> f = scoped.form(lambda u, v: u * v + x, V, V)
+>>> f is scoped.form(lambda a, b: a * b + x, V, V)
 True
 >>> from uflx.passes import expand_applications
 >>> expand_applications(partial(f, x, y)) is x * y + x

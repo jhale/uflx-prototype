@@ -64,7 +64,7 @@ def random_form(rnd, kinds, depth):
         for b in names:
             body = multiply(conjugate(b) if rnd.random() < 0.3 else b, body)
         entries = tuple(conjugate(b) if k else b for b, k in zip(names, kinds, strict=True))
-        return form(body, entries)
+        return form(body, *entries)
     op = rnd.randrange(8)
     if op == 0:
         return add(random_form(rnd, kinds, depth - 1), random_form(rnd, kinds, depth - 1))

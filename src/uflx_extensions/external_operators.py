@@ -314,7 +314,7 @@ def jvp(
     """Push direction through expression at point, preserving its open form slots."""
     if isinstance(expression, nodes.Form):
         residual = open_scope(expression)
-        return form(jvp(residual.body, wrt, point, direction), residual.arguments)
+        return form(jvp(residual.body, wrt, point, direction), *residual.arguments)
     return apply_external_derivatives(directional_derivative(expression, wrt, point, direction))
 
 
@@ -355,7 +355,7 @@ def _residual_vjp(
         raise ValueError("direction already occurs in the residual")
 
     body = _pullback(view.body, variable, point, direction, num(1))
-    adjoint = form(body, (direction, test))
+    adjoint = form(body, direction, test)
     result = expand_application(partial(adjoint, Placeholder, seed))
     assert isinstance(result, nodes.Form)
     return result
@@ -458,4 +458,4 @@ def vjp(
     if any(x.scalar_type != "real" for x in (objective, wrt, seed)):
         raise ValueError("external adjoint action requires real values")
     direction = function(wrt.space, ("uflx.extensions.vjp", objective, wrt, point, seed))
-    return form(_pullback(objective, wrt, point, direction, seed), (direction,))
+    return form(_pullback(objective, wrt, point, direction, seed), direction)

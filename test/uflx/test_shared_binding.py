@@ -29,7 +29,7 @@ vector = tensor((num(2), num(3)))
 def binder(request):
     match request.param:
         case "form":
-            return form(u * w, (u,)), form(v * w, (v,)), u
+            return form(u * w, u), form(v * w, v), u
         case "tensor":
             return component_tensor(vector[i] * w, (i,)), component_tensor(vector[j] * w, (j,)), i
         case "sum":
@@ -131,8 +131,8 @@ def test_derivative_body_keeps_a_free_coefficient():
 
 
 def test_function_and_index_scopes_nest_without_a_special_rule():
-    node = form(index_sum(u * vector[i], (i,)), (u,))
-    renamed = form(index_sum(v * vector[j], (j,)), (v,))
+    node = form(index_sum(u * vector[i], (i,)), u)
+    renamed = form(index_sum(v * vector[j], (j,)), v)
     assert node is renamed
     inserted = replace(node, {vector: tensor((u, w))})
     assert occurs(u, inserted)
@@ -140,8 +140,8 @@ def test_function_and_index_scopes_nest_without_a_special_rule():
 
 
 def test_alpha_comparison_distinguishes_shadowing_of_shared_leaves():
-    left = form(form(u, (v,)), (u,))
-    right = form(form(u, (u,)), (v,))
+    left = form(form(u, v), u)
+    right = form(form(u, u), v)
     assert left is not right
     left = component_tensor(component_tensor(vector[i] * vector[j], (j,))[0], (i,))
     right = component_tensor(component_tensor(vector[i] * vector[j], (i,))[0], (j,))
@@ -150,8 +150,8 @@ def test_alpha_comparison_distinguishes_shadowing_of_shared_leaves():
 
 def test_alpha_comparison_preserves_signatures_and_free_identity():
     other = function(space("other-binding", None, scalar_type="real"), "v")
-    assert form(u, (u,)) is not form(other, (other,))
-    assert form(u * w, (u,)) is not form(v * a, (v,))
+    assert form(u, u) is not form(other, other)
+    assert form(u * w, u) is not form(v * a, v)
     assert index_sum(vector[i], (i,)) is not index_sum(tensor((num(2), num(3), num(4)))[j], (j,))
 
 
@@ -159,12 +159,12 @@ def test_alpha_comparison_handles_a_shared_dag():
     left, right = u, v
     for _ in range(24):
         left, right = left + left, right + right
-    assert form(left, (u,)) is form(right, (v,))
+    assert form(left, u) is form(right, v)
 
 
 @pytest.mark.parametrize("bind", [component_tensor, index_sum])
 def test_linear_rules_preserve_a_free_index_in_the_argument_or_direction(bind):
-    f = bind(form(vector[i] * u, (u,)), (i,))
+    f = bind(form(vector[i] * u, u), (i,))
     applied = expand_applications(partial(f, vector[i]))
     assert applied is bind(vector[j] * vector[i], (j,))
 
@@ -178,7 +178,7 @@ def test_linear_rules_preserve_a_free_index_in_the_argument_or_direction(bind):
 
 @pytest.mark.parametrize("bind", [component_tensor, index_sum])
 def test_application_and_pullback_keep_an_inspected_index_free(bind):
-    f = bind(form(vector[i] * u, (u,)), (i,))
+    f = bind(form(vector[i] * u, u), (i,))
     (saved,) = f.opened.indices
     applied = expand_applications(partial(f, vector[saved]))
     assert applied is bind(vector[j] * vector[saved], (j,))

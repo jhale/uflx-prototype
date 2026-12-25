@@ -244,7 +244,7 @@ body. For a symmetric matrix, swapping the two axes preserves the sign.
    c = function(value_space((6,)), "c")
    a = index("a")
    A = index_sum(c[a] * B[a], (a,))
-   f = form(A[0, 1], (c,))
+   f = form(A[0, 1], c)
 
 Use ``table`` for small integer bases so the optimiser can contract their
 entries exactly. For larger bases, ``array`` stores the data in one node.

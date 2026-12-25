@@ -77,10 +77,10 @@ a_F = integral((u_facet - lam) * (v_facet - mu), facet_mesh)
 
 cell_rule = basix.make_quadrature(triangle, 2)
 facet_rule = basix.make_quadrature(interval, 2)
-cell_matrix = trace(form(apply_quadrature(lower(a_K), *cell_rule), (v, u)), x)
-cell_load = trace(form(apply_quadrature(lower(L_K), *cell_rule), (v,)), x)
+cell_matrix = trace(form(apply_quadrature(lower(a_K), *cell_rule), v, u), x)
+cell_load = trace(form(apply_quadrature(lower(L_K), *cell_rule), v), x)
 facet_matrix = trace(
-    form(apply_quadrature(lower(a_F), *facet_rule), ((v, mu), (u, lam))),
+    form(apply_quadrature(lower(a_F), *facet_rule), (v, mu), (u, lam)),
     x,
     local_facet,
     permutation,

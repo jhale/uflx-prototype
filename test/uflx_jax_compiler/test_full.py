@@ -207,7 +207,7 @@ def leaf_form(rnd, specs):
             body = multiply(entry if base(s) == "V" else dot(entry, U), body)
             members.append(entry)
         entries.append(tuple(members) if isinstance(spec, tuple) else members[0])
-    return form(body, tuple(entries))
+    return form(body, *entries)
 
 
 def spaces(spec):
