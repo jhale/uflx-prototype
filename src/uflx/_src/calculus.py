@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import overload
 
 from . import nodes, types
@@ -47,37 +48,48 @@ def directional_derivative(
     expression: nodes.AbstractExpression,
     variable: types.Argument[nodes.Function],
     direction: types.Argument[nodes.AbstractExpression],
+    *,
+    at: types.Argument[nodes.AbstractExpression] | None = None,
 ) -> nodes.DirectionalDerivative: ...
 
 
 @overload
 def directional_derivative(
-    expression: nodes.AbstractExpression,
-    variable: types.Argument[nodes.Function],
-    point: types.Argument[nodes.AbstractExpression],
-    direction: types.Argument[nodes.AbstractExpression],
+    builder: Callable[[nodes.Function], nodes.AbstractExpression],
+    /,
+    *,
+    at: nodes.Function,
+    direction: nodes.AbstractExpression,
 ) -> nodes.DirectionalDerivative: ...
 
 
 def directional_derivative(
-    expression: nodes.AbstractExpression,
-    variable: types.Argument[nodes.Function],
-    *values: types.Argument[nodes.AbstractExpression],
-    **keywords: types.Argument[nodes.AbstractExpression],
+    expression: nodes.AbstractExpression | Callable[[nodes.Function], nodes.AbstractExpression],
+    variable: types.Argument[nodes.Function] | None = None,
+    direction: types.Argument[nodes.AbstractExpression] | None = None,
+    *,
+    at: types.Argument[nodes.AbstractExpression] | None = None,
 ) -> nodes.DirectionalDerivative:
-    """Take the directional derivative at the variable itself or at an explicit point."""
+    """Differentiate along direction, evaluating at the variable unless at is supplied.
 
-    def at(
-        point: types.Argument[nodes.AbstractExpression],
-        direction: types.Argument[nodes.AbstractExpression],
-    ) -> nodes.DirectionalDerivative:
-        return nodes.DirectionalDerivative(expression, variable, point, direction)
+    A callable binds one fresh function in the space of the evaluation point.
+    """
+    if isinstance(expression, nodes.AbstractExpression):
+        if variable is None or direction is None:
+            raise TypeError("expected a variable and a direction")
+        return nodes.DirectionalDerivative(
+            expression, variable, variable if at is None else at, direction
+        )
 
-    if len(values) == 1 and len(keywords) == 0:
-        return at(variable, values[0])
-    if values == () and keywords.keys() == {"direction"}:
-        return at(variable, keywords["direction"])
-    return at(*values, **keywords)
+    from .scoped_builders import stage_derivative
+
+    if (
+        variable is not None
+        or not isinstance(at, nodes.Function)
+        or not isinstance(direction, nodes.AbstractExpression)
+    ):
+        raise TypeError("a builder requires at=<function> and direction=<expression>")
+    return stage_derivative(expression, at=at, direction=direction)
 
 
 def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
@@ -113,7 +125,7 @@ def expand_divergence(
 ) -> nodes.AbstractExpression:
     # The value of Divergence(f, P), the last axis of f contracted with the axis of the gradient.
     k = derived_index("uflx.divergence", f, P)
-    return index_sum(nodes.Gradient(f, P)[..., k, k], (k,))
+    return index_sum(nodes.Gradient(f, P)[..., k, k], k)
 
 
 def expand_curl(f: nodes.AbstractExpression, P: types.SpatialDomain) -> nodes.AbstractExpression:
@@ -124,4 +136,4 @@ def expand_curl(f: nodes.AbstractExpression, P: types.SpatialDomain) -> nodes.Ab
         epsilon = nodes.PushForward(permutation_tensor(2), P, law)
     else:
         epsilon = permutation_tensor(coordinate_dimension(P))
-    return index_sum(epsilon[..., j, k] * nodes.Gradient(f, P)[k, j], (j, k))
+    return index_sum(epsilon[..., j, k] * nodes.Gradient(f, P)[k, j], j, k)

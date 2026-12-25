@@ -90,8 +90,8 @@ def indexed_cell_maps():
 def test_selected_map_keeps_its_own_index(indexed_cell_maps, inner_name):
     J, field_at, evaluate = indexed_cell_maps
     a, i, inner = map(index, ("a", "i", inner_name))
-    column = component_tensor(J[i, 1] * field_at(inner), (inner,))[0]
-    expr = index_sum(inverse(J)[a, i] * column, (i, a))
+    column = component_tensor(J[i, 1] * field_at(inner), inner)[0]
+    expr = index_sum(inverse(J)[a, i] * column, i, a)
     np.testing.assert_allclose(evaluate(reference_lower(expr)), 0.4)
     np.testing.assert_allclose(evaluate(lower(expr)), 0.4)
 
@@ -100,18 +100,18 @@ def test_contraction_preserves_summed_map_indices(indexed_cell_maps):
     J, field_at, evaluate = indexed_cell_maps
     a, b, i = map(index, "abi")
     entry = inverse(J)[a, i]
-    column_sum = index_sum(J[i, 1] * field_at(a), (a,))
-    summed = index_sum(entry * column_sum, (i, a))
+    column_sum = index_sum(J[i, 1] * field_at(a), a)
+    summed = index_sum(entry * column_sum, i, a)
     np.testing.assert_allclose(evaluate(lower(summed)), 0.6)
 
     # Merging a into b would leave the denominator sampling at the old index.
-    weighted = index_sum(entry * J[i, b] / field_at(a), (i, a, b))
+    weighted = index_sum(entry * J[i, b] / field_at(a), i, a, b)
     np.testing.assert_allclose(evaluate(lower(weighted)), 1 / 0.4 + 1 / 0.2)
 
 
 def test_contraction_with_an_independent_map_index(indexed_cell_maps):
     J, field_at, evaluate = indexed_cell_maps
     a, i, q = map(index, "aiq")
-    entry = index_sum(inverse(J)[a, i] * J[i, 1] * field_at(q), (i, a))
-    reduced = lower(component_tensor(entry, (q,)))
+    entry = index_sum(inverse(J)[a, i] * J[i, 1] * field_at(q), i, a)
+    reduced = lower(component_tensor(entry, q))
     np.testing.assert_allclose(evaluate(reduced), [0.4, 0.2])

@@ -210,7 +210,7 @@ def coordinate_partial(
     result: nodes.AbstractExpression = nodes.Integer(1)
     for n, i, k in zip(shape, axes, j, strict=True):
         result = result * identity(n)[i, k]
-    return component_tensor(result, axes)
+    return component_tensor(result, *axes)
 
 
 def coordinate_entries(
@@ -218,7 +218,7 @@ def coordinate_entries(
 ) -> tuple[nodes.AbstractExpression, ...]:
     """Pack a factor into a product coordinate in row-major order."""
     shape = coordinate_shape(domain)
-    return tuple(indexed(value, entry) for entry in product(*(range(n) for n in shape)))
+    return tuple(indexed(value, *entry) for entry in product(*(range(n) for n in shape)))
 
 
 def group_entries(
@@ -291,7 +291,7 @@ def pullback_motion(
     component = partial(field, target, axes)
     if component.domain is not None:
         component = nodes.PullBack(component, point)
-    return index_sum(component * indexed(velocity, axes), axes)
+    return index_sum(component * indexed(velocity, *axes), *axes)
 
 
 def transformed(
@@ -328,14 +328,14 @@ def transformed(
     K = inverse(J)
     covariant, contravariant = (J, K) if inverse_map else (K, J)
 
-    value = indexed(ghat, (*lead, *summed))
+    value = indexed(ghat, *lead, *summed)
     for variance, output_axis, summed_axis in zip(law.variances, out, summed, strict=True):
         if variance == "covariant":
-            entry = indexed(covariant, (summed_axis, output_axis))
+            entry = indexed(covariant, summed_axis, output_axis)
         else:
-            entry = indexed(contravariant, (output_axis, summed_axis))
+            entry = indexed(contravariant, output_axis, summed_axis)
         value = multiply(value, entry)
-    value = index_sum(value, summed)
+    value = index_sum(value, *summed)
 
     if law.weight != 0:
         scale = determinant(J) if J.value_shape[0] == J.value_shape[1] else density(C)
@@ -344,4 +344,4 @@ def transformed(
         for _ in range(abs(weight)):
             value = rescale(value, scale)
 
-    return component_tensor(value, (*lead, *out))
+    return component_tensor(value, *lead, *out)

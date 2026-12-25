@@ -35,10 +35,10 @@ def test_the_affine_map_is_the_composition_of_the_example():
     terms = (
         points[0, l] + (points[1, l] - points[0, l]) * Y[0] + (points[2, l] - points[0, l]) * Y[1]
     )
-    assert affine_map(F, points) == component_tensor(terms, (l,))
+    assert affine_map(F, points) == component_tensor(terms, l)
     P = reference_simplex(0)
     m = index(("toy.affine_map", P, points, 0))
-    assert affine_map(P, points) == component_tensor(points[0, m], (m,))
+    assert affine_map(P, points) == component_tensor(points[0, m], m)
 
 
 def test_subentity_validates_the_facet_domain_and_orientation():

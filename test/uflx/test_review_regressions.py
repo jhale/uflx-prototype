@@ -115,8 +115,8 @@ def test_library_rule_checks_dependence_before_substituting_a_shared_point():
     scalar = ValueSpace((), "real")
     u, a, h = (function(scalar, label) for label in "uah")
     # Both factors have value a at the point, but only u varies.
-    fixed = directional_derivative(Scaled(u, a), u, a, h)
-    varying = directional_derivative(Scaled(u, u), u, a, h)
+    fixed = directional_derivative(Scaled(u, a), u, h, at=a)
+    varying = directional_derivative(Scaled(u, u), u, h, at=a)
     assert apply_derivatives(fixed) is a * h
     assert apply_derivatives(varying) is a * h + h * a
 

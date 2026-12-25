@@ -35,14 +35,14 @@ def test_quotient_derivative_uses_the_denominator_dependence():
     V = field_space("scalar", None, scalar_type="real")
     u, c = (function(V, name) for name in ("u", "c"))
     one = num(1)
-    derivative = apply_derivatives(directional_derivative(u / c, u, one, one))
+    derivative = apply_derivatives(directional_derivative(u / c, u, one, at=one))
     assert derivative is one / c
     assert trace(derivative, c)(1e-200) == pytest.approx(1e200)
 
     P = value_space((1,))
     x = coordinate(P)[0]
     np.testing.assert_allclose(trace(lower(gradient(x / c, P)), P, c)([1.0], 1e-200), [1e200])
-    varying = directional_derivative(one / u, u, num(2), num(3))
+    varying = directional_derivative(one / u, u, num(3), at=num(2))
     assert trace(lower(varying))() == -0.75
 
 
@@ -51,10 +51,10 @@ def test_derivatives_at_scales_where_perturbations_round_away():
     x = coordinate(P)[0]
     assert trace(lower(gradient(x, P)), P)([1e24])[0] == 1
     u = function(field_space("scalar", None, scalar_type="real"), "u")
-    d = directional_derivative(u * u, u, num(1e24), num(2))
+    d = directional_derivative(u * u, u, num(2), at=num(1e24))
     assert trace(lower(d))() == 4e24
     for exponent in (num(0), num(0.0), num(1)):
-        derivative = directional_derivative(u**exponent, u, num(0), num(1))
+        derivative = directional_derivative(u**exponent, u, num(1), at=num(0))
         assert trace(lower(derivative))() == exponent.value
 
 
@@ -81,10 +81,10 @@ def test_power_distinguishes_a_fixed_exponent_from_one_evaluated_at_zero():
     base, exponent = (function(V, name) for name in ("base", "exponent"))
     power = base**exponent
 
-    vary_base = directional_derivative(power, base, num(-2), num(1))
+    vary_base = directional_derivative(power, base, num(1), at=num(-2))
     assert trace(apply_derivatives(vary_base), exponent)(3.0) == 12.0
 
-    vary_exponent = directional_derivative(power, exponent, num(0), num(1))
+    vary_exponent = directional_derivative(power, exponent, num(1), at=num(0))
     assert trace(apply_derivatives(vary_exponent), base)(2.0) == pytest.approx(math.log(2))
 
 
@@ -93,8 +93,8 @@ def test_nested_spatial_and_directional_seeds():
     u = function(field_space("field", P, scalar_type="real"), "u")
     x = coordinate(P)[0]
     cubic = x ** num(3)
-    d = directional_derivative(u * u, u, u, x)
-    for expr in (gradient(d, P), directional_derivative(gradient(u * u, P), u, u, x)):
+    d = directional_derivative(u * u, u, x, at=u)
+    for expr in (gradient(d, P), directional_derivative(gradient(u * u, P), u, x, at=u)):
         substituted = substitute_values(apply_derivatives(expr), {u: cubic})
         np.testing.assert_allclose(trace(lower(substituted), P)([2]), [64])
     hessian = gradient(gradient(cubic, P), P)
@@ -103,10 +103,10 @@ def test_nested_spatial_and_directional_seeds():
 
 def test_real_linear_complex_variation_and_determinant_at_singular_matrix():
     u = function(field_space("complex", None), "u")
-    d = directional_derivative(conjugate(u) * u, u, num(1 + 2j), num(3 + 4j))
+    d = directional_derivative(conjugate(u) * u, u, num(3 + 4j), at=num(1 + 2j))
     assert trace(lower(d))() == 22
     A = tensor((tensor((u, num(0))), tensor((num(0), num(3)))))
-    assert trace(lower(directional_derivative(determinant(A), u, num(0), num(2))))() == 6
+    assert trace(lower(directional_derivative(determinant(A), u, num(2), at=num(0))))() == 6
 
 
 class Sine(AbstractOperation):
@@ -165,12 +165,12 @@ def test_directional_derivative_of_whole_field_external():
             direction(point) * scale + field(point) * step
         ),
     }
-    d = directional_derivative(expr, (u, a), (u, a), (coordinate(P)[0], num(3)))
+    d = directional_derivative(expr, (u, a), (coordinate(P)[0], num(3)), at=(u, a))
     assert trace(apply_external_derivatives(d), *env)(*env.values()) == pytest.approx(
         0.25 * 2 + 0.25**2 * 3
     )
     v = function(a.space, "independent")
-    zero = apply_external_derivatives(directional_derivative(expr, v, num(0), num(1)))
+    zero = apply_external_derivatives(directional_derivative(expr, v, num(1), at=num(0)))
     assert trace(zero, *env)(*env.values()) == 0
 
 
@@ -184,7 +184,7 @@ def test_traceable_field_supports_spatial_and_directional_derivatives():
     assert trace(u, u, P)(square, [3]) == 9
     evaluate = trace(u, u, P)
     np.testing.assert_allclose(jax.grad(lambda p: evaluate(square, p))(jnp.array([3.0])), [6])
-    derivative = directional_derivative(u * u, u, u, num(2))
+    derivative = directional_derivative(u * u, u, num(2), at=u)
     assert trace(lower(derivative), u, P)(square, [3]) == 36
 
 
@@ -197,7 +197,7 @@ def test_predicate_can_read_an_opaque_value_while_differentiating_a_branch():
 
     response = external_operator(Sine(), (u,))
     field = conditional(less_than(response, num(0)), u * u, u)
-    derivative = directional_derivative(field, u, x, num(3))
+    derivative = directional_derivative(field, u, num(3), at=x)
     # JAX cannot apply forward AD to a custom_vjp function. The comparison
     # only uses its value, even when its operand depends on the variable.
     sine = jax.custom_vjp(jnp.sin)

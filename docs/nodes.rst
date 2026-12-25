@@ -64,13 +64,15 @@ because its variable binds only in the body.
    assert form(view.body, *view.arguments) is f
 
    a, i = tensor((x, y)), index("i")
-   s = index_sum(a[i], (i,))
-   assert index_sum(*open_scope(s)) is s
-   t = component_tensor(a[i], (i, 3))
-   assert component_tensor(*open_scope(t)) is t
+   s = index_sum(a[i], i)
+   view = open_scope(s)
+   assert index_sum(view.body, *view.indices) is s
+   t = component_tensor(a[i], i, 3)
+   view = open_scope(t)
+   assert component_tensor(view.body, *view.axes) is t
 
-   d = directional_derivative(x * x, x, x, y)
-   assert directional_derivative(*open_scope(d), d.point, d.direction) is d
+   d = directional_derivative(x * x, x, y, at=x)
+   assert directional_derivative(*open_scope(d), d.direction, at=d.point) is d
 
 When reading a signature, the namespace tells you how a name is used.
 For example, consider the signature of Basix interpolation.

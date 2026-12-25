@@ -66,7 +66,7 @@ def main(trials):
         )
         entry = conjugate(w) if rnd.random() < 0.5 else w
         e = form(
-            directional_derivative(F, u, u, w)
+            directional_derivative(F, u, w, at=u)
             if u.space.scalar_type == "real"
             else complex_derivative_parts(F, u, u, w)[int(entry != w)],
             entry,
@@ -110,7 +110,7 @@ def test_pairing_with_the_conjugate():
     env = {u: 0.3 + 0.2j, w: 0.1 - 0.5j, l: lambda x: LOAD_VALUE * x}
     for entry in (w, conjugate(w)):
         e = form(
-            directional_derivative(F, u, u, w)
+            directional_derivative(F, u, w, at=u)
             if u.space.scalar_type == "real"
             else complex_derivative_parts(F, u, u, w)[int(entry != w)],
             entry,

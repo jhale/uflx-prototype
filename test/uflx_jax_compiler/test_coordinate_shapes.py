@@ -30,7 +30,7 @@ def test_matrix_energy():
     M = value_space((2, 2))
     F = coordinate(M)
     i, j = index("i"), index("j")
-    energy = index_sum(F[i, j] * F[i, j], (i, j)) / num(2)
+    energy = index_sum(F[i, j] * F[i, j], i, j) / num(2)
     stress = gradient(energy, M)
     tangent = gradient(stress, M)
     A = np.arange(4, dtype=float).reshape((2, 2))

@@ -88,8 +88,8 @@ def test_product_gradient_contractions():
     i, j = index("i"), index("j")
     g, h = gradient(u, mesh), gradient(v, mesh)
     # Unequal coefficients distinguish the direct and transposed terms.
-    shear = index_sum((g[i, j] + num(2) * g[j, i]) * h[j, i], (i, j))
-    trace_product = index_sum(g[i, i], (i,)) * index_sum(h[j, j], (j,))
+    shear = index_sum((g[i, j] + num(2) * g[j, i]) * h[j, i], i, j)
+    trace_product = index_sum(g[i, i], i) * index_sum(h[j, j], j)
     cell_map = mesh[0]
     expr = lower_spatial(pull_back(shear + trace_product, cell_map))
     kernel = jax.jit(trace(form(expr, u, v), mesh.coordinate_function, cell_map.source))

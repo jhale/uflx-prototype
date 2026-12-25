@@ -36,7 +36,7 @@ def test_elasticity_basis():
     with jax.enable_x64(True):
         for representation in (table, array):
             a = index("a")
-            C = index_sum(c[a] * representation(B)[a], (a,))
+            C = index_sum(c[a] * representation(B)[a], a)
             np.testing.assert_array_equal(trace(C, c)(np.arange(21.0)), expected)
 
 
@@ -64,7 +64,7 @@ def test_elasticity_c(degree):
     rule = basix.make_quadrature(cell, 2 * degree - 1)
 
     def source(C):
-        work = index_sum(G[i, j] * C[axes] * H[k, l], axes)
+        work = index_sum(G[i, j] * C[axes] * H[k, l], *axes)
         expr = lower_optimised(integral(work, mesh))
         return ffcx.compile_c(form(apply_quadrature(expr, *rule), v, u))
 
@@ -77,5 +77,5 @@ def test_elasticity_c(degree):
     direct = source(gather(B.argmax(axis=0)))
     for representation in (array, table):
         a = index("a")
-        C = index_sum(c[a] * representation(B)[a], (a,))
+        C = index_sum(c[a] * representation(B)[a], a)
         assert source(C) == direct

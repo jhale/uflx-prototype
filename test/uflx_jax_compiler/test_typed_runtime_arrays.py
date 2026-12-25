@@ -52,7 +52,7 @@ def test_slot_substitution_preserves_runtime_array_identity():
     u, v, w = (function(V, name) for name in "uvw")
     a = runtime_array(("coefficient", u), (2,), dtype=np.float32)
     i = index(("test.axis", u, 0))
-    summed = index_sum(a[i], (i,))
+    summed = index_sum(a[i], i)
     f = form(u * v * summed, u, v)
     assert f is form(w * v * summed, w, v)
 
@@ -201,14 +201,14 @@ def test_integer_reductions_and_untyped_operands():
     a = runtime_array("a", (3,), dtype=np.int8)
     data = np.full(3, 8, dtype=np.int8)
     for body, expected in ((a[i], 24), (a[i] * a[i], -64)):
-        result = jax.jit(trace(index_sum(body, (i,)), a))(data)
+        result = jax.jit(trace(index_sum(body, i), a))(data)
         assert result.dtype == np.int8
         assert result == expected
 
     for expr, expected in (
         (a[0] + num(1), np.int8(9)),
         (less_than(a[0], num(1)), np.bool_(False)),
-        (index_sum(a[i] * num(1), (i,)), np.int8(24)),
+        (index_sum(a[i] * num(1), i), np.int8(24)),
     ):
         result = trace(expr, a)(data)
         assert result.dtype == expected.dtype
@@ -223,13 +223,13 @@ def test_mixed_arithmetic_uses_jax_promotion(size):
     i = index("i")
     product = a[i] * (b[i] + num(0.5))
     expected = jnp.sum(x * (y + 0.5))
-    kernel = trace(index_sum(product, (i,)), a, b)
+    kernel = trace(index_sum(product, i), a, b)
     for run in (kernel, jax.jit(kernel)):
         result = run(x, y)
         assert result.dtype == expected.dtype == np.float32
         assert result == expected
 
-    quotient = trace(index_sum(a[i] / num(2), (i,)), a)(x)
+    quotient = trace(index_sum(a[i] / num(2), i), a)(x)
     assert quotient.dtype == (x / 2).dtype
     assert quotient == jnp.sum(x / 2)
 
@@ -238,7 +238,7 @@ def test_contraction_preserves_product_before_promotion():
     a = runtime_array("a", (2,), dtype=np.int8)
     b = runtime_array("b", (2,), dtype=np.float32)
     i = index("i")
-    total = index_sum((a[i] * a[i]) * b[i], (i,))
+    total = index_sum((a[i] * a[i]) * b[i], i)
     x = jnp.array([16, 2], dtype=jnp.int8)
     y = jnp.ones(2, dtype=jnp.float32)
     # 16 squared already wrapped to zero in int8 before the float32 multiply.

@@ -63,15 +63,15 @@ def test_cases():
 
     # The family index i of g must not be captured by the ComponentTensor that binds i.
     c = tensor((num(1), num(2)))
-    g = multiply(indexed(c, (i,)), w)
+    g = multiply(indexed(c, i), w)
     G = component_tensor(
-        multiply(indexed(tensor((num(5), num(7))), (i,)), form(multiply(v, num(1)), v)), (i,)
+        multiply(indexed(tensor((num(5), num(7))), i), form(multiply(v, num(1)), v)), i
     )
     for k in range(2):
         check(f"capture, family index i = {k}", partial(G, g), {i: k})
 
     # The argument contains the variable of the derivative: expect h * u, not 2 h u.
-    J = form(directional_derivative(multiply(u, v), u, u, h), v)
+    J = form(directional_derivative(multiply(u, v), u, h, at=u), v)
     out = applications.expand_applications(partial(J, u))
     assert applications_expanded(out)
     assert np.isclose(trace(apply_derivatives(out), *env)(*env.values()), env[h] * env[u])

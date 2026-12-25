@@ -372,7 +372,7 @@ def test_packed_symmetric_gradient_accumulation(tmp_path):
         g = gradient(w, mesh)
         return num(0.5) * (g[i, j] + g[j, i])
 
-    expr = lower(integral(num(4) * index_sum(strain(v) * strain(u), (i, j)), mesh))
+    expr = lower(integral(num(4) * index_sum(strain(v) * strain(u), i, j), mesh))
     a = form(apply_quadrature(expr, *basix.make_quadrature(cell, 0)), v, u)
     source = compile_ufcx_cell(a, x, dtype=np.float64, name="elastic")
     kernel = compile_kernel(source, "elastic", tmp_path)

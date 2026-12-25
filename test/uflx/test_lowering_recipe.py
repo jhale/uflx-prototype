@@ -16,7 +16,7 @@ from .spaces import space
 
 def test_lowering_is_idempotent():
     x = function(space("lower-idempotent", None), "x")
-    out = lower(directional_derivative(x * x, x, x, num(1)))
+    out = lower(directional_derivative(x * x, x, num(1), at=x))
     assert lower(out) is out
 
 
@@ -43,7 +43,7 @@ def test_optimised_energy_derivatives():
     V = value_space((2,))
     u, v, h = (function(V, name) for name in "uvh")
     i = index("i")
-    dot = lambda a, b: index_sum(a[i] * b[i], (i,))
+    dot = lambda a, b: index_sum(a[i] * b[i], i)
     energy = num(0.5) * dot(u, u) - u[0] + num(1.5) * u[0] * u[0]
     residual = directional_derivative(energy, u, v)
     tangent = directional_derivative(residual, u, h)

@@ -36,9 +36,9 @@ def scalar(rnd, depth):
         if pick < 0.15:
             return num(rnd.choice([1, 2, -3, 0.5]))
         if pick < 0.25:
-            return indexed(U, (rnd.randrange(2),))
+            return indexed(U, rnd.randrange(2))
         if pick < 0.35:
-            return index_sum(multiply(indexed(c, (i,)), rnd.choice(POOL)), (i,))
+            return index_sum(multiply(indexed(c, i), rnd.choice(POOL)), i)
         return rnd.choice(POOL)
     op = rnd.randrange(5)
     a, b = scalar(rnd, depth - 1), scalar(rnd, depth - 1)
@@ -50,7 +50,7 @@ def scalar(rnd, depth):
         return conjugate(a)
     if op == 3:
         return divide(a, num(rnd.choice([2, -4])))
-    return directional_derivative(multiply(u, a), u, u, h)
+    return directional_derivative(multiply(u, a), u, h, at=u)
 
 
 def random_form(rnd, kinds, depth):
@@ -77,14 +77,14 @@ def random_form(rnd, kinds, depth):
     if op == 3:
         return conjugate(random_form(rnd, tuple(not k for k in kinds), depth - 1))
     if op == 4:
-        return directional_derivative(random_form(rnd, kinds, depth - 1), u, u, h)
+        return directional_derivative(random_form(rnd, kinds, depth - 1), u, h, at=u)
     if op == 5:
         return indexed(
             tensor((random_form(rnd, kinds, depth - 1), random_form(rnd, kinds, depth - 1))),
-            (rnd.randrange(2),),
+            rnd.randrange(2),
         )
     if op == 6:
-        return index_sum(multiply(indexed(c, (i,)), random_form(rnd, kinds, depth - 1)), (i,))
+        return index_sum(multiply(indexed(c, i), random_form(rnd, kinds, depth - 1)), i)
     p = rnd.randrange(n + 1)
     inner = (*kinds[:p], rnd.random() < 0.3, *kinds[p:])
     return form_with_fixed_argument(random_form(rnd, inner, depth - 1), p, scalar(rnd, 2))

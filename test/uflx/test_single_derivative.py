@@ -23,7 +23,7 @@ def test_apply_derivative_of_a_functional_keeps_its_argument_fixed():
     A, H = (function(dual_space(V), name) for name in ("A", "H"))
     v = function(V, "v")
     g = partial(A, v)
-    derivative = directional_derivative(A, A, A, H)
+    derivative = directional_derivative(A, A, H, at=A)
     action = partial(derivative, g)
 
     expanded = expand_applications(action)
@@ -45,13 +45,13 @@ def test_derivative_at_the_variable_is_the_same_node():
             directional_derivative(expression=body, variable=variable, direction=direction)
             is expected
         )
-        assert directional_derivative(body, variable, variable, direction) is expected
+        assert directional_derivative(body, variable, direction, at=variable) is expected
         at_point = DirectionalDerivative(body, variable, point, direction)
-        assert directional_derivative(body, variable, point, direction=direction) is at_point
-        assert directional_derivative(body, variable, point=point, direction=direction) is at_point
+        assert directional_derivative(body, variable, direction, at=point) is at_point
+        assert directional_derivative(body, variable, at=point, direction=direction) is at_point
         assert replace(expected, {u: a}) is at_point
     with pytest.raises(TypeError):
-        directional_derivative(body, u, point=a)
+        directional_derivative(body, u, at=a)
 
 
 @pytest.mark.parametrize("complex_", [False, True])
@@ -61,9 +61,9 @@ def test_factory_is_interned_and_point_substitution_commutes(complex_):
     )
     u, a, b, w = (function(V, label) for label in ("u", "a", "b", "w"))
     F = u * u
-    e = form(directional_derivative(F, u, a, w), w)
-    assert form(directional_derivative(F, u, a, w), w) is e
-    assert replace(e, {a: b}) is form(directional_derivative(F, u, b, w), w)
+    e = form(directional_derivative(F, u, w, at=a), w)
+    assert form(directional_derivative(F, u, w, at=a), w) is e
+    assert replace(e, {a: b}) is form(directional_derivative(F, u, w, at=b), w)
     if not complex_:
         assert e is Form(DirectionalDerivative(F, u, a, w), (w,))
 
@@ -74,4 +74,4 @@ def test_duplicate_tuple_direction_binders_are_rejected(conjugated):
     u, v, w = (function(V, label) for label in ("u", "v", "w"))
     entry = conjugate(w) if conjugated else w
     with pytest.raises(ValueError, match="form binders must be distinct"):
-        form(directional_derivative(u * v, (u, v), (u, v), (entry, entry)), (entry, entry))
+        form(directional_derivative(u * v, (u, v), (entry, entry), at=(u, v)), (entry, entry))

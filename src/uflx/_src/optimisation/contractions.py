@@ -144,7 +144,7 @@ def contract_constants(
             total += prod(_integer_entry(x, values) ** n for x, n in constants.items())
         return nodes.Integer(total)
 
-    table = indexed(build(()), axes)
+    table = indexed(build(()), *axes)
     body = substitute_values(summand, dict.fromkeys(constants, nodes.Integer(1)))
     return _sum(table * body, tuple(i for i in indices if i not in bound))
 
@@ -165,9 +165,9 @@ def contract_inverse(
                 m, n = x.value_shape
                 assert isinstance(n, int)
                 if p == q == k and i != k and j != k:
-                    return indexed(identity(n), (i, j))
+                    return indexed(identity(n), i, j)
                 if m == n and i == j == k and p != k and q != k:
-                    return indexed(identity(n), (q, p))
+                    return indexed(identity(n), q, p)
     return None
 
 

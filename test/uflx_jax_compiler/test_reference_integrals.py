@@ -52,7 +52,7 @@ def test_selected_group_and_tensor_value():
 
 def test_expansion_preserves_array_indices_without_a_cell_binder():
     c = index("load-entry")
-    f = indexed(tensor((num(2), num(3))), (c,))
+    f = indexed(tensor((num(2), num(3))), c)
     piece = reference_integral(f, D, 0)
     assert dict(piece.free_indices) == {c: 2}
     expanded = expand_integrals(integral(f, D))

@@ -343,7 +343,7 @@ def test_gradient_of_partial_integral_selects_only_unbound_coordinates():
     g = integral(X[k] * X[0], A)
     assert g.free_indices == ((k, 3),)
     # Integrate t * (t, x, y) on [0, 1], then take the gradient on the triangle.
-    derivative = lower(gradient(component_tensor(g, (k,)), B))
+    derivative = lower(gradient(component_tensor(g, k), B))
 
     rules = {
         node: basix.make_quadrature(basix.CellType.interval, 2)
@@ -527,9 +527,9 @@ def test_symmetric_energy_counts_both_off_diagonal_entries():
     c, h = function(C, "c"), function(C, "h")
     B = array(symmetry_basis((2, 2), [((1, 0), 1)]))
     a = index("a")
-    A = index_sum(c[a] * B[a], (a,))
+    A = index_sum(c[a] * B[a], a)
     i, j = index("i"), index("j")
-    energy = index_sum(A[i, j] * A[i, j], (i, j))
+    energy = index_sum(A[i, j] * A[i, j], i, j)
     derivative = lower(directional_derivative(energy, c, h))
     evaluate = trace(derivative, c, h)
     point = np.array([1.0, 3.0, 4.0])

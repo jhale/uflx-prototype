@@ -22,7 +22,7 @@ from .spaces import space
 
 def test_reports_shared_nodes_once_and_does_not_lower():
     u, h = (function(space("contract", None), name) for name in ("u", "h"))
-    d = directional_derivative(u * u, u, u, h)
+    d = directional_derivative(u * u, u, h, at=u)
     e = tensor((d, d))
     assert derivatives_expanded(e) == ((d, "directional derivative remains"),)
     assert isinstance(e.entries[0], DirectionalDerivative)
@@ -31,8 +31,8 @@ def test_reports_shared_nodes_once_and_does_not_lower():
 
 def test_reports_multiple_failures_in_stable_order():
     u, h = (function(space("contract-order", None), name) for name in ("u", "h"))
-    first = directional_derivative(u, u, u, h)
-    second = directional_derivative(u * u, u, u, h)
+    first = directional_derivative(u, u, h, at=u)
+    second = directional_derivative(u * u, u, h, at=u)
     e = tensor((first, second, first))
     assert tuple(n for n, _ in derivatives_expanded(e)) == (first, second)
     assert derivatives_expanded(e) == derivatives_expanded(e)

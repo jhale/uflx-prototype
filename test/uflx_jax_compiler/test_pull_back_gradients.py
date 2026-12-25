@@ -32,7 +32,7 @@ def test_a_gradient_pulled_back_by_a_map_that_is_not_a_cell_needs_no_inverse():
     # A coordinate-domain map uses the chain rule without inverting its Jacobian.
     P = value_space((2,))
     x = coordinate(P)
-    phi = domain_map(P, component_tensor(x[k] + num(0.1) * x[0] * x[1], (k,)), P)
+    phi = domain_map(P, component_tensor(x[k] + num(0.1) * x[0] * x[1], k), P)
     f = pull_back(gradient(x[0] * x[0] * x[1], P), phi)[0]
     out = core(f)
     assert in_core_normal_form(out) and not any(isinstance(n, Inverse) for n in walk(out))

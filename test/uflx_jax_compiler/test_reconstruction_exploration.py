@@ -37,7 +37,7 @@ def scalar(e, data):
 
 
 def test_reconstruction_preserves_physical_endpoint_dofs():
-    physical_slope = apply_derivatives(directional_derivative(p, s, s, num(1))) / length
+    physical_slope = apply_derivatives(directional_derivative(p, s, num(1), at=s)) / length
     for endpoint, value, slope in ((0, q0, m0), (1, q1, m1)):
         data = DATA | {s: endpoint}
         assert np.isclose(scalar(p, data), DATA[value])
@@ -46,11 +46,14 @@ def test_reconstruction_preserves_physical_endpoint_dofs():
 
 def test_geometry_and_mixed_derivatives_include_reconstruction():
     f = p * p
-    dL = apply_derivatives(directional_derivative(f, length, length, num(1)))
-    mixed = apply_derivatives(directional_derivative(dL, m0, m0, num(1)))
+    dL = apply_derivatives(directional_derivative(f, length, num(1), at=length))
+    mixed = apply_derivatives(directional_derivative(dL, m0, num(1), at=m0))
     reverse = apply_derivatives(
         directional_derivative(
-            apply_derivatives(directional_derivative(f, m0, m0, num(1))), length, length, num(1)
+            apply_derivatives(directional_derivative(f, m0, num(1), at=m0)),
+            length,
+            num(1),
+            at=length,
         )
     )
     assert np.isclose(scalar(mixed, DATA), scalar(reverse, DATA))
@@ -64,5 +67,6 @@ def test_geometry_and_mixed_derivatives_include_reconstruction():
     # Freezing the reconstruction matrix loses a real geometry derivative.
     frozen = replace(f, {length: num(DATA[length])})
     assert (
-        scalar(apply_derivatives(directional_derivative(frozen, length, length, num(1))), DATA) == 0
+        scalar(apply_derivatives(directional_derivative(frozen, length, num(1), at=length)), DATA)
+        == 0
     )

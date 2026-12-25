@@ -51,13 +51,13 @@ def test_constructor_arguments_are_positional_and_typed():
 
 def test_empty_index_factories_and_nonempty_nodes():
     f = Integer(2)
-    assert indexed(f, ()) is component_tensor(f, ()) is index_sum(f, ()) is f
+    assert indexed(f) is component_tensor(f) is index_sum(f) is f
     A = tensor((f, f))
-    assert component(A, ()) is A
+    assert component(A) is A
     with pytest.raises(IndexError):
-        indexed(A, ())
+        indexed(A)
     with pytest.raises(ValueError):
-        component_tensor(A, ())
+        component_tensor(A)
     with pytest.raises(ValueError):
         Indexed(f, ())
     with pytest.raises(TypeError):

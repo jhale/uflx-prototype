@@ -12,7 +12,7 @@ ordinary constant fourth-order tensors.
 >>> B = array(symmetry_basis((3, 3, 3, 3), elasticity))
 >>> c = function(value_space((21,)), "c")
 >>> a = index("a")
->>> C = index_sum(c[a] * B[a], (a,))
+>>> C = index_sum(c[a] * B[a], a)
 >>> C.value_shape
 (3, 3, 3, 3)
 """

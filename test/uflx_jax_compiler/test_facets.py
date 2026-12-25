@@ -49,10 +49,10 @@ def restricted(rnd, sm):
         [
             u,
             w,
-            indexed(gradient(u, D), (rnd.randrange(2),)),
-            indexed(coordinate(D), (rnd.randrange(2),)),
+            indexed(gradient(u, D), rnd.randrange(2)),
+            indexed(coordinate(D), rnd.randrange(2)),
             multiply(u, w),
-            indexed(gradient(multiply(u, w), D), (rnd.randrange(2),)),
+            indexed(gradient(multiply(u, w), D), rnd.randrange(2)),
         ]
     )
     return pull_back(f, sm)
@@ -69,7 +69,7 @@ def integrand(rnd, E, sides):
             terms.append(
                 multiply(
                     restricted(rnd, sm),
-                    indexed(outward_conormal(sm), (rnd.randrange(2),)),
+                    indexed(outward_conormal(sm), rnd.randrange(2)),
                 )
             )
         elif pick == 2:

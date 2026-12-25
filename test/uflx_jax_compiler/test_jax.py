@@ -57,7 +57,7 @@ def test_index_sum_traces_one_addition_per_doubling():
     x, u = (function(V, name) for name in "xu")
     i = index("i")
     weights = tensor((num(0.25), num(0.75)))
-    double = form(u + index_sum(weights[i] * u, (i,)), u)
+    double = form(u + index_sum(weights[i] * u, i), u)
     expr = x
     depth = 10
     for _ in range(depth):
@@ -70,7 +70,7 @@ def test_index_sum_traces_one_addition_per_doubling():
 def test_index_sum_shadows_selected_index_in_shared_expression():
     i = index("i")
     entry = tensor((num(2), num(3), num(7)))[i]
-    kernel = trace(entry + index_sum(entry, (i,)), i)
+    kernel = trace(entry + index_sum(entry, i), i)
     assert jax.jit(kernel)(1) == 3 + (2 + 3 + 7)
 
 

@@ -121,7 +121,7 @@ def test_statically_empty_index_sum_preserves_domain_and_free_indices():
     x = coordinate(K)[0]
     i, j, k = (index(name) for name in ("i", "j", "k"))
     samples = broadcast_to(num(1j) * x * integral(x, K), (2, 3, 0))
-    result = index_sum(samples[i, j, k], (j, k))
+    result = index_sum(samples[i, j, k], j, k)
     assert result.domain is K
     assert result.free_indices == ((i, 2),)
     values = jax.jit(trace(result))()

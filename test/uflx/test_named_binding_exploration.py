@@ -206,11 +206,11 @@ def test_alpha_equivalent_forms_share_identity():
 
 
 def test_derivative_declaration_is_bound_but_point_and_direction_are_free():
-    derivative = directional_derivative(u * u, u, v, w)
+    derivative = directional_derivative(u * u, u, w, at=v)
     assert not occurs(u, derivative)
     assert occurs(v, derivative)
     assert occurs(w, derivative)
-    assert derivative is directional_derivative(p * p, p, v, w)
+    assert derivative is directional_derivative(p * p, p, w, at=v)
     assert replace(derivative, {u: p}) is derivative
 
 
@@ -278,9 +278,9 @@ def test_nested_product_is_one_complete_slot():
     with pytest.raises(ValueError, match="grouping"):
         partial(f, (x, y, z))
     with pytest.raises(ValueError, match="grouping"):
-        directional_derivative(body, slot, values, (x, (y, z)))
+        directional_derivative(body, slot, (x, (y, z)), at=values)
     with pytest.raises(ValueError, match="grouping"):
-        directional_derivative(body, slot, (x, (y, z)), values)
+        directional_derivative(body, slot, values, at=(x, (y, z)))
     with pytest.raises(ValueError, match="distinct"):
         form(body, ((u, v), u))
     with pytest.raises(ValueError, match="at least two"):

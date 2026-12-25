@@ -59,7 +59,7 @@ energy = integral(flux_energy + u * (divergence(sigma, mesh) + num(1)), mesh)
 
 
 def residual(at):
-    return directional_derivative(energy, state, at, test)
+    return directional_derivative(energy, state, test, at=at)
 
 
 # %% [markdown]
@@ -68,7 +68,7 @@ def residual(at):
 
 # %%
 zero_state = (broadcast_to(num(0), V.value_shape), num(0))
-hessian = directional_derivative(residual(state), state, zero_state, trial_direction)
+hessian = directional_derivative(residual(state), state, trial_direction, at=zero_state)
 
 residual_at_zero = residual(zero_state)
 hessian_ref = lower_optimised(hessian)

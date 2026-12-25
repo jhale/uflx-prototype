@@ -31,7 +31,7 @@ f = X[0] * X[0] * X[1] + num(3) * X[0]
 def runtime_quadrature():
     # The cut cell example, with q points known only at assembly.
     xs = domain_map(POINT, points[i], T)
-    return index_sum(weights[i] * integral(pull_back(f, xs), POINT), (i,))
+    return index_sum(weights[i] * integral(pull_back(f, xs), POINT), i)
 
 
 def test_integer_indices_check_known_bounds_only():
@@ -48,7 +48,7 @@ def test_integer_indices_check_known_bounds_only():
 def test_explicit_extent_agrees_with_runtime_array_shape():
     extent, axis = runtime_extent("count"), index("row")
     values = runtime_array("values", (extent,), dtype=np.float32)
-    evaluate = trace(index_sum(values[axis], (axis,)), extent, values)
+    evaluate = trace(index_sum(values[axis], axis), extent, values)
     data = np.ones(2, dtype=np.float32)
     for kernel in (evaluate, jax.jit(evaluate, static_argnums=0)):
         assert kernel(2, data) == kernel(np.int64(2), data) == 2
@@ -86,7 +86,7 @@ def test_runtime_quadrature_passes_through_every_pass_unchanged_in_extent():
 def test_tensor_sum_with_runtime_extent_including_zero():
     n, j = runtime_extent("n"), index("j")
     values = runtime_array("values", (2, 3, n), dtype=np.float32)
-    total = index_sum(values[..., j], (j,))
+    total = index_sum(values[..., j], j)
     evaluate = trace(total, values)
     for count in (0, 1, 5):
         data = np.arange(6 * count, dtype=np.float32).reshape(2, 3, count)

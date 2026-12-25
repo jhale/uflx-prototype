@@ -118,9 +118,14 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
 - In both `form` and `partial`, each positional argument after the first
   represents one slot. `form(e, v, q)` declares two slots. `form(e, (v, q))`
   declares one mixed slot and `partial(a, (w, r))` supplies it.
+- Index binders follow the same positional convention. Write
+  `index_sum(A[i, i], i)` or `index_sum(lambda i: A[i, i])` for a trace.
+  Use `component_tensor(A[i, j], j, i)` to transpose a matrix.
 - A single directional derivative system, covering variational calculus on
   forms, coupled problems, scalar parameter derivatives, vector/tensor
   derivatives, symmetry, complex derivatives, and shape calculus.
+  `directional_derivative(e, u, h)` differentiates along `h` at `u`.
+  To evaluate elsewhere, write `directional_derivative(e, u, h, at=a)`.
 - Support for scalar and tensor-valued global or restricted constants, and
   differentiating with respect to them.
 - An implementation of more advanced functional analysis concepts such as

@@ -73,7 +73,7 @@ def test_product_contraction_keeps_native_dofs_and_components_separate(order):
     V = tensor_product(function_space(T, p2)[0], value_space((3,)))
     v, u = function(V, "v"), function(V, "u")
     i, j = index("i"), index("j")
-    body = index_sum(gradient(v, K)[i, j] * gradient(u, K)[i, j], (i, j)) if order else v @ u
+    body = index_sum(gradient(v, K)[i, j] * gradient(u, K)[i, j], i, j) if order else v @ u
     points, _ = basix.make_quadrature(K.cell_type, 2)
     bilinear = form(integral(body, K), v, u)
     samples, tables = evaluate_integrand(bilinear, points, index("q"))
@@ -148,7 +148,7 @@ def test_symmetric_basis_contraction_counts_both_shear_entries(order):
     a, b = symmetric(v), symmetric(u)
     if order:
         a, b = lower(gradient(a, K)), lower(gradient(b, K))
-    body = index_sum(a[axes] * b[axes], axes)
+    body = index_sum(a[axes] * b[axes], *axes)
     points = np.array([[0.2, 0.3]])
     bilinear = form(integral(body, K), v, u)
     samples, tables = evaluate_integrand(bilinear, points, index("q"))
@@ -231,7 +231,7 @@ def test_sampling_index_is_free_across_an_integrand_binder():
     (V,) = function_space(T, p1)
     v = function(V, "v")
     q = index("q")
-    a = form(integral(index_sum(tensor((v, v))[q], (q,)), K), v)
+    a = form(integral(index_sum(tensor((v, v))[q], q), K), v)
     points = np.array([[0.1], [0.4], [0.7]])
     samples, tables = evaluate_integrand(a, points, q)
     rows = p1.tabulate(0, points)
@@ -327,7 +327,7 @@ def test_packed_matrix_matches_native_integrand(order):
         if order:
             A, B = gradient(A, K), gradient(B, K)
         axes = tuple(map(index, "ijk" if order else "ij"))
-        return integral(index_sum(A[axes] * B[axes], axes), K)
+        return integral(index_sum(A[axes] * B[axes], *axes), K)
 
     def compiled(f):
         points = np.array([[0.2, 0.3]])
@@ -338,7 +338,7 @@ def test_packed_matrix_matches_native_integrand(order):
     u, v = function(V, "u"), function(V, "v")
     a = index("a")
     B = table(symmetry_basis((2, 2), [((1, 0), 1)]))
-    packed = form(body(index_sum(u[a] * B[a], (a,)), index_sum(v[a] * B[a], (a,))), u, v)
+    packed = form(body(index_sum(u[a] * B[a], a), index_sum(v[a] * B[a], a)), u, v)
     assert packed.argument_spaces == (V, V)
     np.testing.assert_allclose(compiled(packed), compiled(form(body, S, S)), atol=1e-13)
 

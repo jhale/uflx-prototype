@@ -39,7 +39,7 @@ def test_integrate_members_then_sum_only_the_selected_index():
     lengths = table([[2, 4], [3, 6], [5, 10]])
     M = domain_map(P, tensor((lengths[i, configuration] * coordinate(P)[0],)), value_space((1,)))
     members = integral(pull_back(num(1), M) * density(M), P)
-    total = index_sum(members, (i,))
+    total = index_sum(members, i)
     assert dict(members.free_indices) == {i: 3, configuration: 2}
     assert dict(total.free_indices) == {configuration: 2}
     for c, expected in enumerate((10, 20)):

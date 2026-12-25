@@ -46,7 +46,7 @@ def near(a):
 
 def scalar(rnd, depth):
     if depth == 0 or rnd.random() < 0.3:
-        return rnd.choice([indexed(X, (0,)), indexed(X, (1,)), u, num(2)])
+        return rnd.choice([indexed(X, 0), indexed(X, 1), u, num(2)])
     a, b = scalar(rnd, depth - 1), scalar(rnd, depth - 1)
     return rnd.choice(
         [
@@ -59,15 +59,14 @@ def scalar(rnd, depth):
             lambda: square_root(near(a)),
             lambda: logarithm(near(a)),
             lambda: power(near(a), rnd.choice([num(2), multiply(num(0.3), b)])),
-            lambda: indexed(gradient(a, K), (rnd.randrange(2),)),
-            lambda: index_sum(
-                multiply(indexed(gradient(a, K), (i,)), indexed(gradient(b, K), (i,))), (i,)
-            ),
+            lambda: indexed(gradient(a, K), rnd.randrange(2)),
+            lambda: index_sum(multiply(indexed(gradient(a, K), i), indexed(gradient(b, K), i)), i),
             lambda: indexed(
                 inverse(
                     tensor((tensor((near(a), multiply(num(0.1), b))), tensor((num(0.1), near(b)))))
                 ),
-                (rnd.randrange(2), rnd.randrange(2)),
+                rnd.randrange(2),
+                rnd.randrange(2),
             ),
         ]
     )()
@@ -78,14 +77,14 @@ def target(rnd):
     a = scalar(rnd, 3)
     return rnd.choice(
         [
-            lambda: indexed(gradient(a, K), (rnd.randrange(2),)),
-            lambda: indexed(gradient(gradient(a, K), K), (rnd.randrange(2), rnd.randrange(2))),
-            lambda: indexed(gradient(tensor((a, multiply(a, a))), K), (rnd.randrange(2), 0)),
+            lambda: indexed(gradient(a, K), rnd.randrange(2)),
+            lambda: indexed(gradient(gradient(a, K), K), rnd.randrange(2), rnd.randrange(2)),
+            lambda: indexed(gradient(tensor((a, multiply(a, a))), K), rnd.randrange(2), 0),
             lambda: index_sum(
-                indexed(gradient(component_tensor(multiply(a, indexed(X, (j,))), (j,)), K), (i, i)),
-                (i,),
+                indexed(gradient(component_tensor(multiply(a, indexed(X, j)), j), K), i, i),
+                i,
             ),
-            lambda: multiply(a, indexed(gradient(X, K), (rnd.randrange(2), rnd.randrange(2)))),
+            lambda: multiply(a, indexed(gradient(X, K), rnd.randrange(2), rnd.randrange(2))),
         ]
     )()
 

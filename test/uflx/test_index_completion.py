@@ -23,8 +23,8 @@ def test_derivative_restores_unused_point_indices_before_rebuilding_parent():
     u = function(space("family-point", None), "u")
     k = index("k")
     a = tensor((num(2), num(3)))[k]
-    derivative = directional_derivative(u, u, a, num(1))
-    out = apply_derivatives(component_tensor(derivative, (k,)))
+    derivative = directional_derivative(u, u, num(1), at=a)
+    out = apply_derivatives(component_tensor(derivative, k))
     assert out.value_shape == (2,)
     assert out.free_indices == ()
     assert out.opened.body.free_indices == ((out.opened.indices[0], 2),)

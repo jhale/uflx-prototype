@@ -37,15 +37,15 @@ BOUNDARY = grouped_topology((I,), (((0, 1), (1, 2), (2, 3), (3, 0)),), ((("insid
 def affine(vertices, at):
     # The affine map of the unit triangle onto a triangle, as an expression of the coordinate at.
     v0, v1, v2 = (tensor(tuple(num(x) for x in v)) for v in vertices)
-    term = lambda v: indexed(v, (k,))
+    term = lambda v: indexed(v, k)
     body = add(
         term(v0),
         add(
-            multiply(add(term(v1), multiply(num(-1), term(v0))), indexed(at, (0,))),
-            multiply(add(term(v2), multiply(num(-1), term(v0))), indexed(at, (1,))),
+            multiply(add(term(v1), multiply(num(-1), term(v0))), indexed(at, 0)),
+            multiply(add(term(v2), multiply(num(-1), term(v0))), indexed(at, 1)),
         ),
     )
-    return component_tensor(body, (k,))
+    return component_tensor(body, k)
 
 
 T0, T1 = [(0, 0), (1, 0), (1, 1)], [(0, 0), (1, 1), (0, 1)]
@@ -64,12 +64,12 @@ d = tensor((num(3), num(5)))
 def leaves(rnd, dom, kind):
     match kind:
         case "domain":
-            return [indexed(coordinate(dom), (0,)), indexed(coordinate(dom), (1,))] + (
-                [u, indexed(gradient(u, D), (rnd.randrange(2),))] if dom == D else []
+            return [indexed(coordinate(dom), 0), indexed(coordinate(dom), 1)] + (
+                [u, indexed(gradient(u, D), rnd.randrange(2))] if dom == D else []
             )
         case "ambient":
-            return [indexed(coordinate(R2), (0,)), indexed(coordinate(R2), (1,))] + (
-                [indexed(d, (c,))] if dom == D else []
+            return [indexed(coordinate(R2), 0), indexed(coordinate(R2), 1)] + (
+                [indexed(d, c)] if dom == D else []
             )
     return [num(rnd.choice([1, 2, -0.5])), r]
 

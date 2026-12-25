@@ -23,7 +23,7 @@ u, h = function(V, "u"), function(V, "h")
 
 
 def test_a_zero_preserves_complex_type_but_may_lose_support():
-    e = directional_derivative(multiply(Complex(Integer(0), Integer(1)), on_D), u, u, h)
+    e = directional_derivative(multiply(Complex(Integer(0), Integer(1)), on_D), u, h, at=u)
     out = apply_derivatives(e)
     assert (e.scalar_type, e.domain, out.scalar_type, out.domain) == (
         types.ScalarType.complex,

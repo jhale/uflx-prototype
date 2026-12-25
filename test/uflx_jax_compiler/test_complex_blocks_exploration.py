@@ -31,12 +31,12 @@ def value(f, data):
 def test_mixed_differential_and_explicit_parts_match_finite_difference(real_output):
     f = real_part(z * conjugate(z)) + r * r if real_output else z * conjugate(z) * z + r * z
     data = {a: 0.7 + 0.4j, h: 0.2 - 0.6j, b: 0.8, k: -0.3}
-    full = directional_derivative(f, (z, r), (a, b), (h, k))
+    full = directional_derivative(f, (z, r), (h, k), at=(a, b))
     # Differentiate each independent block, then evaluate the other block at its point.
     from uflx.binding import replace
 
     plus, minus = complex_derivative_parts(replace(f, {r: b}), z, a, h)
-    real_block = directional_derivative(replace(f, {z: a}), r, b, k)
+    real_block = directional_derivative(replace(f, {z: a}), r, k, at=b)
     assert np.isclose(value(full, data), value(plus + minus + real_block, data))
     step = 1e-6
     plus_data = {z: data[a] + step * data[h], r: data[b] + step * data[k]}
@@ -53,8 +53,8 @@ def test_mixed_differential_and_explicit_parts_match_finite_difference(real_outp
 def test_full_differential_is_real_linear_but_not_complex_linear():
     f = z * conjugate(z)
     data = {z: 0.7 + 0.4j, h: 0.2 - 0.6j}
-    d = directional_derivative(f, z, z, h)
-    di = directional_derivative(f, z, z, num(1j) * h)
+    d = directional_derivative(f, z, h, at=z)
+    di = directional_derivative(f, z, num(1j) * h, at=z)
     assert not np.isclose(value(di, data), 1j * value(d, data))
     assert np.isclose(value(d, data | {h: 2 * data[h]}), 2 * value(d, data))
 

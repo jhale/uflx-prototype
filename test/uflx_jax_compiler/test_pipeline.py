@@ -52,7 +52,7 @@ def scalar(rnd, depth, nd):
         if pick < 0.15:
             return num(rnd.choice([1, 2, -3, 0.5]))
         if pick < 0.25:
-            return index_sum(multiply(indexed(c, (i,)), rnd.choice(POOL)), (i,))
+            return index_sum(multiply(indexed(c, i), rnd.choice(POOL)), i)
         if pick < 0.32:
             return partial(l, rnd.choice(POOL))
         return rnd.choice(POOL)
@@ -79,7 +79,7 @@ def derivative(rnd, f, nd):
     x = rnd.choice(VARIABLES)
     f = multiply(x, scalar(rnd, 2, nd))
     point = x if rnd.random() < 0.7 else rnd.choice([z, add(x, num(0.1))])
-    return directional_derivative(f, x, point, rnd.choice([h, z, num(1)]))
+    return directional_derivative(f, x, rnd.choice([h, z, num(1)]), at=point)
 
 
 def random_form(rnd, kinds, depth):
@@ -106,14 +106,14 @@ def random_form(rnd, kinds, depth):
     if op == 3:
         x = rnd.choice(VARIABLES)
         return directional_derivative(
-            multiply(x, random_form(rnd, kinds, depth - 1)), x, x, rnd.choice([h, z])
+            multiply(x, random_form(rnd, kinds, depth - 1)), x, rnd.choice([h, z]), at=x
         )
     if op == 4:
-        return index_sum(multiply(indexed(c, (i,)), random_form(rnd, kinds, depth - 1)), (i,))
+        return index_sum(multiply(indexed(c, i), random_form(rnd, kinds, depth - 1)), i)
     if op == 5:
         return indexed(
             tensor((random_form(rnd, kinds, depth - 1), random_form(rnd, kinds, depth - 1))),
-            (rnd.randrange(2),),
+            rnd.randrange(2),
         )
     p = rnd.randrange(n + 1)
     inner = (*kinds[:p], rnd.random() < 0.3, *kinds[p:])

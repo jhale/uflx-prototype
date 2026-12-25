@@ -46,12 +46,12 @@ def test_ambient_input_rejected_at_each_binding(family):
         with pytest.raises(ValueError, match="tangency"):
             expand_applications(partial(f, z))
     with pytest.raises(ValueError, match="tangency"):
-        directional_derivative(u, u, z, u)
+        directional_derivative(u, u, u, at=z)
     with pytest.raises(ValueError, match="tangency"):
-        directional_derivative(u, u, u, z)
+        directional_derivative(u, u, z, at=u)
     expand_applications(partial(a, P @ z))
-    directional_derivative(u, u, P @ z, u)
-    directional_derivative(u, u, u, P @ z)
+    directional_derivative(u, u, u, at=P @ z)
+    directional_derivative(u, u, P @ z, at=u)
 
 
 def test_tangency_follows_the_free_index():
@@ -62,9 +62,9 @@ def test_tangency_follows_the_free_index():
         partial(a, value)
         partial(a, lower(value))
     # Scaling by a different factor per component can leave the tangent plane.
-    for body in (u[i] * v[i], u[i] * u[i], u[i] / v[i], u[i] + index_sum(v[i], (i,))):
+    for body in (u[i] * v[i], u[i] * u[i], u[i] / v[i], u[i] + index_sum(v[i], i)):
         with pytest.raises(ValueError, match="tangency"):
-            partial(a, component_tensor(body, (i,)))
+            partial(a, component_tensor(body, i))
     ref = function(v.space.reference_space, "ref")
     partial(a, push_forward(ref, M, v.space.law))
     # An ambient vector space on the same surface has no tangency constraint.
@@ -80,12 +80,12 @@ def test_tangency_requires_one_predicate_for_all_components():
     i = index("i")
     predicate = less_than(u @ v, num(0))
     partial(a, conditional(predicate, u, v))
-    partial(a, component_tensor(conditional(predicate, u[i], v[i]), (i,)))
+    partial(a, component_tensor(conditional(predicate, u[i], v[i]), i))
     with pytest.raises(ValueError, match="tangency"):
         partial(a, conditional(predicate, u, z))
     mixed = conditional(less_than(u[i], num(0)), u[i], v[i])
     with pytest.raises(ValueError, match="tangency"):
-        partial(a, component_tensor(mixed, (i,)))
+        partial(a, component_tensor(mixed, i))
 
 
 def test_complex_components_preserve_tangency():

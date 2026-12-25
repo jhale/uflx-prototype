@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from itertools import combinations
 from math import prod
 from typing import TYPE_CHECKING, TypeAlias, overload
@@ -50,7 +51,7 @@ def broadcast_to(
             selectors.append(0)
         else:
             raise ValueError("broadcast axes must match or have source extent one")
-    return nodes.ComponentTensor(indexed(value, tuple(selectors)), tuple(axes))
+    return nodes.ComponentTensor(indexed(value, *selectors), tuple(axes))
 
 
 def tensor(entries: tuple[nodes.AbstractExpression, ...]) -> nodes.Tensor:
@@ -59,11 +60,10 @@ def tensor(entries: tuple[nodes.AbstractExpression, ...]) -> nodes.Tensor:
 
 def indexed(
     expression: nodes.AbstractExpression,
-    indices: tuple[types.IndexEntry, ...],
+    /,
+    *indices: types.IndexEntry,
 ) -> nodes.AbstractExpression:
     """Select a scalar using one entry per axis. Empty indices select the scalar itself."""
-    if type(indices) is not tuple:
-        raise TypeError("indices must be a tuple")
     if indices == ():
         if expression.value_shape != ():
             raise IndexError("full indexing must cover every axis")
@@ -71,46 +71,75 @@ def indexed(
     return nodes.Indexed(expression, indices)
 
 
+_IndexBuilder: TypeAlias = Callable[..., nodes.AbstractExpression]
+
+
+@overload
+def component_tensor(builder: _IndexBuilder, /) -> nodes.ComponentTensor: ...
+
+
 @overload
 def component_tensor(
-    expression: nodes.AbstractExpression, indices: tuple[_Axis, *tuple[_Axis, ...]]
+    expression: nodes.AbstractExpression, /, *axes: *tuple[_Axis, *tuple[_Axis, ...]]
 ) -> nodes.ComponentTensor: ...
 
 
 @overload
 def component_tensor(
-    expression: nodes.AbstractExpression, indices: tuple[_Axis, ...]
+    expression: nodes.AbstractExpression, /, *axes: _Axis
 ) -> nodes.AbstractExpression: ...
 
 
 def component_tensor(
-    expression: nodes.AbstractExpression, indices: tuple[_Axis, ...]
+    expression: nodes.AbstractExpression | _IndexBuilder, /, *axes: _Axis
 ) -> nodes.AbstractExpression:
-    """Build axes from free indices or repeat the component along explicit extents."""
-    if indices == ():
+    """Build one axis per index or repetition extent.
+
+    A callable binds one fresh index per positional parameter.
+    """
+    if not isinstance(expression, nodes.AbstractExpression):
+        from .scoped_builders import stage_indices
+
+        if axes != ():
+            raise TypeError("a builder declares its own indices")
+        return nodes.ComponentTensor(*stage_indices(expression))
+    if axes == ():
         if expression.value_shape != ():
-            raise ValueError("empty indices require a scalar")
+            raise ValueError("empty axes require a scalar")
         return expression
-    return nodes.ComponentTensor(expression, indices)
+    return nodes.ComponentTensor(expression, axes)
+
+
+@overload
+def index_sum(builder: _IndexBuilder, /) -> nodes.IndexSum: ...
 
 
 @overload
 def index_sum(
-    expression: nodes.AbstractExpression, indices: tuple[nodes.Index, *tuple[nodes.Index, ...]]
+    expression: nodes.AbstractExpression, /, *indices: *tuple[nodes.Index, *tuple[nodes.Index, ...]]
 ) -> nodes.IndexSum: ...
 
 
 @overload
 def index_sum(
-    expression: nodes.AbstractExpression, indices: tuple[nodes.Index, ...]
+    expression: nodes.AbstractExpression, /, *indices: nodes.Index
 ) -> nodes.AbstractExpression: ...
 
 
 def index_sum(
-    expression: nodes.AbstractExpression, indices: tuple[nodes.Index, ...]
+    expression: nodes.AbstractExpression | _IndexBuilder, /, *indices: nodes.Index
 ) -> nodes.AbstractExpression:
-    """Sum over free indices, preserving the value axes of the summand."""
-    return expression if indices == () else nodes.IndexSum(expression, indices)
+    """Sum over the supplied indices, preserving the value axes of the summand.
+
+    A callable binds one fresh index per positional parameter.
+    """
+    if not isinstance(expression, nodes.AbstractExpression):
+        from .scoped_builders import stage_indices
+
+        if indices != ():
+            raise TypeError("a builder declares its own indices")
+        return nodes.IndexSum(*stage_indices(expression))
+    return nodes.IndexSum(expression, indices) if indices != () else expression
 
 
 def inverse(matrix: nodes.AbstractExpression) -> nodes.Inverse:
@@ -169,16 +198,15 @@ def matrix_product(
     contracted = nodes.IndexSum(
         multiply(nodes.Indexed(first, (*a, k)), nodes.Indexed(second, (k, *b))), (k,)
     )
-    return component_tensor(contracted, a + b)
+    return component_tensor(contracted, *a, *b)
 
 
 def component(
     expression: nodes.AbstractExpression,
-    entries: tuple[types.IndexEntry | EllipsisType, ...],
+    /,
+    *entries: types.IndexEntry | EllipsisType,
 ) -> nodes.AbstractExpression:
     """Keep the axes covered by a single ellipsis, implicit at the end."""
-    if type(entries) is not tuple:
-        raise TypeError("entries must be a tuple")
     explicit = tuple(entry for entry in entries if entry is not Ellipsis)
     if len(entries) > len(explicit) + 1:
         raise IndexError("only one ellipsis is allowed")
@@ -186,13 +214,13 @@ def component(
         return expression
     remaining = len(expression.value_shape) - len(explicit)
     if remaining <= 0:
-        return indexed(expression, explicit)
+        return indexed(expression, *explicit)
 
     split = entries.index(Ellipsis) if len(entries) != len(explicit) else len(explicit)
     before, after = explicit[:split], explicit[split:]
     operands = (expression, before, after) if after != () else (expression, before)
     axes = derived_indices("uflx.component", operands, remaining)
-    return nodes.ComponentTensor(indexed(expression, (*before, *axes, *after)), axes)
+    return nodes.ComponentTensor(indexed(expression, *before, *axes, *after), axes)
 
 
 def determinant(matrix: nodes.AbstractExpression) -> nodes.Determinant:

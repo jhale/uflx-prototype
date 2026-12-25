@@ -31,7 +31,7 @@ def test_inverse_products_preserve_tangent_projection():
     assert optimise(A @ inverse(A)) is identity(2)
     assert optimise(inverse(A) @ A) is identity(2)
     i = index("i")
-    assert optimise(index_sum(J[i, 1] * K[0, i], (i,))) is num(0)
+    assert optimise(index_sum(J[i, 1] * K[0, i], i)) is num(0)
     B = function(value_space((3, 2)), "B")
     assert optimise(K @ B) is K @ B
 
@@ -39,7 +39,7 @@ def test_inverse_products_preserve_tangent_projection():
 def test_inverse_product_with_varying_matrix():
     i = index("i")
     J = function(value_space((3, 3, 2)), "J")[i, ...]
-    varying = index_sum(inverse(J)[0, i] * J[i, 1], (i,))
+    varying = index_sum(inverse(J)[0, i] * J[i, 1], i)
     assert optimise(varying) is simplify(varying)
 
 
@@ -76,12 +76,12 @@ def test_real_measure_weights():
 def test_measure_divisor_must_be_independent_of_the_contraction():
     i, j = index("i"), index("j")
     a, d = (function(value_space((3,)), name) for name in "ad")
-    total = index_sum(a[i] / d[j], (i,))
-    assert optimise(total * abs(d[j])) is index_sum(a[i], (i,)) * (abs(d[j]) / d[j])
-    bound = index_sum(a[i] / d[i], (i,)) * abs(d[i])
+    total = index_sum(a[i] / d[j], i)
+    assert optimise(total * abs(d[j])) is index_sum(a[i], i) * (abs(d[j]) / d[j])
+    bound = index_sum(a[i] / d[i], i) * abs(d[i])
     assert optimise(bound) is bound
     empty = function(value_space((0,)), "empty")
-    expr = index_sum(empty[i] / d[j], (i,)) * abs(d[j])
+    expr = index_sum(empty[i] / d[j], i) * abs(d[j])
     assert optimise(expr) is expr
 
 
@@ -100,7 +100,7 @@ def test_indexed_zero_keeps_shape_type_and_free_indices():
     product = component * (num(1j) * x)
     result = simplify(product)
     assert result is Zero((), ((i, 3),), (), "complex")
-    assert simplify(index_sum(product, (i,))) is Zero((), (), (), "complex")
+    assert simplify(index_sum(product, i)) is Zero((), (), (), "complex")
 
 
 def test_zero_product_preserves_form_axis():
@@ -114,7 +114,7 @@ def test_zero_product_preserves_form_axis():
 def test_tensor_reduction_preserves_scalar_arithmetic():
     x = function(value_space((3,)), "x")
     i = index("i")
-    ratios = component_tensor(num(0) / x[i], (i,))
+    ratios = component_tensor(num(0) / x[i], i)
     assert reduce_tensors(ratios[1]) is num(0) / x[1]
     assert simplify(ratios[1]) is Zero((), (), (), "real")
 
@@ -141,8 +141,8 @@ def test_tensor_reconstruction():
     a = function(space("matrix", None, (2, 3)), "a")
     i = index("i")
     assert reduce_tensors(tensor((a[0], a[1]))) is a
-    for build in (component_tensor, ComponentTensor):
-        rows = tuple(build(a[k, i], (i,)) for k in range(2))
+    for build in (component_tensor, lambda e, i: ComponentTensor(e, (i,))):
+        rows = tuple(build(a[k, i], i) for k in range(2))
         assert rows[0] is a[0]
         assert reduce_tensors(tensor(rows)) is a
     assert reduce_tensors(tensor(tuple(a[i, j] for j in range(3)))) is a[i]
@@ -162,7 +162,7 @@ def test_tensor_reconstruction_requires_one_complete_ordered_source():
 def test_tensor_beta_substitutes_simultaneously():
     a = function(space("matrix", None, (3, 3)), "a")
     i, j = index("i"), index("j")
-    t = component_tensor(-a[i, j], (i, j))
+    t = component_tensor(-a[i, j], i, j)
     assert reduce_tensors(t[j, i]) is -a[j, i]
     assert reduce_tensors(t[i, i]) is -a[i, i]
     assert reduce_tensors(t[1][j]) is -a[1, j]
@@ -171,38 +171,38 @@ def test_tensor_beta_substitutes_simultaneously():
 def test_tensor_beta_avoids_capture_by_inner_sum():
     a = function(space("matrix", None, (3, 3)), "a")
     i, j = index("i"), index("j")
-    rows = component_tensor(index_sum(a[i, j], (j,)), (i,))
+    rows = component_tensor(index_sum(a[i, j], j), i)
     result = reduce_tensors(rows[j])
     (k,) = result.opened.indices
     assert k != j
-    assert result is index_sum(a[j, k], (k,))
+    assert result is index_sum(a[j, k], k)
 
 
 def test_project_tensor_valued_index_sum():
     a = function(space("matrix", None, (2, 3)), "a")
     i, j = index("i"), index("j")
-    total = index_sum(component_tensor(a[i, j], (j,)), (i,))
-    assert reduce_tensors(total[1]) is index_sum(a[i, 1], (i,))
+    total = index_sum(component_tensor(a[i, j], j), i)
+    assert reduce_tensors(total[1]) is index_sum(a[i, 1], i)
     # The selector is free outside the sum, even when it shares the bound name.
     result = simplify(total[i])
     (k,) = result.opened.indices
     assert k != i
-    assert result is index_sum(a[k, i], (k,))
+    assert result is index_sum(a[k, i], k)
     # Even a selector taken from the sum's cached view stays free.
     (selector,) = total.opened.indices
-    assert reduce_tensors(total[selector]) is index_sum(a[i, selector], (i,))
+    assert reduce_tensors(total[selector]) is index_sum(a[i, selector], i)
 
 
 def test_tensor_eta_requires_independent_axes_in_order():
     a = function(space("matrix", None, (2, 3)), "a")
     i, j = index("i"), index("j")
-    assert reduce_tensors(component_tensor(a[i, j], (i, j))) is a
+    assert reduce_tensors(component_tensor(a[i, j], i, j)) is a
     assert reduce_tensors(transpose(a)) is transpose(a)
     assert reduce_tensors(transpose(transpose(a))) is a
 
     # Here i also chooses a row, so removing the binder would leave i free.
     family = broadcast_to(a[i, 0], (2,))
-    diagonal = component_tensor(family[i], (i,))
+    diagonal = component_tensor(family[i], i)
     assert reduce_tensors(diagonal) is diagonal
 
 
@@ -216,24 +216,24 @@ def test_identity_contractions():
     assert simplify(v @ I) is v
     assert simplify(I @ a @ identity(2)) is a
     assert simplify(I @ I) is I
-    assert simplify(index_sum(I[1, i] * v[i], (i,))) is v[1]
-    assert simplify(index_sum(v[i] * I[i, 1], (i,))) is v[1]
-    assert simplify(index_sum(I[i, i], (i,))) is num(3)
-    assert simplify(index_sum(I[i, j] * I[i, j], (i, j))) is num(3)
+    assert simplify(index_sum(I[1, i] * v[i], i)) is v[1]
+    assert simplify(index_sum(v[i] * I[i, 1], i)) is v[1]
+    assert simplify(index_sum(I[i, i], i)) is num(3)
+    assert simplify(index_sum(I[i, j] * I[i, j], i, j)) is num(3)
 
 
 def test_identity_contraction_respects_scope_and_other_sums():
     a = function(space("matrix", None, (3, 3)), "a")
     i, j, k = index("i"), index("j"), index("k")
     I = identity(3)
-    assert simplify(index_sum(I[i, j] * a[i, j], (i, j))) is index_sum(a[j, j], (j,))
-    rows = index_sum(a[i, j], (j,))
-    result = simplify(index_sum(I[i, j] * rows, (i,)))
+    assert simplify(index_sum(I[i, j] * a[i, j], i, j)) is index_sum(a[j, j], j)
+    rows = index_sum(a[i, j], j)
+    result = simplify(index_sum(I[i, j] * rows, i))
     (l,) = result.opened.indices
     assert l != j
-    assert result is index_sum(a[j, l], (l,))
+    assert result is index_sum(a[j, l], l)
     for expr in (I[i, j] + a[i, j], a[i, j] * a[j, i], I[j, k] * a[i, k]):
-        total = index_sum(expr, (i,))
+        total = index_sum(expr, i)
         assert simplify(total) is total
 
 
@@ -243,21 +243,20 @@ def test_value_basis_contractions():
         V = value_space(shape)
         E = value_basis(V)
         axes = (i, j, k)[: len(shape)]
-        gram = index_sum(E[a, *axes] * E[b, *axes], axes)
+        gram = index_sum(E[a, *axes] * E[b, *axes], *axes)
         assert optimise(gram) is identity(E.value_shape[0])[a, b]
 
     # A constant basis may repeat an independent component.
     x, y = identity(2)[0], identity(2)[1]
     z = tensor((num(0), num(0)))
     E = simplify(tensor((tensor((x, z)), tensor((y, x)), tensor((z, y)))))
-    gram = index_sum(E[a, i, j] * E[b, i, j], (i, j))
+    gram = index_sum(E[a, i, j] * E[b, i, j], i, j)
     metric = tensor(
         tuple(tensor(tuple(map(num, row))) for row in ((1, 0, 0), (0, 2, 0), (0, 0, 1)))
     )
     assert optimise(gram) is metric[a, b]
     assert (
-        optimise(index_sum(E[a, i, j] * E[a, i, j], (i, j)))
-        is tensor(tuple(map(num, (1, 2, 1))))[a]
+        optimise(index_sum(E[a, i, j] * E[a, i, j], i, j)) is tensor(tuple(map(num, (1, 2, 1))))[a]
     )
 
 
@@ -267,9 +266,9 @@ def test_constant_contraction_keeps_runtime_indices_and_argument_order():
     V, W = space("V", None, (2,)), space("W", None, (2,))
     v, w = function(V, "v"), function(W, "w")
     x, y = form(v, v)[j], form(w, w)[j]
-    expression = index_sum((x * A[i, j]) * (A[i, j] * y), (i, j))
+    expression = index_sum((x * A[i, j]) * (A[i, j] * y), i, j)
     result = optimise(expression)
-    assert result is index_sum(tensor((num(5), num(25)))[j] * (x * y), (j,))
+    assert result is index_sum(tensor((num(5), num(25)))[j] * (x * y), j)
     assert result.argument_spaces == (V, W)
     assert optimise(result) is result
 
@@ -277,19 +276,19 @@ def test_constant_contraction_keeps_runtime_indices_and_argument_order():
 def test_constant_contraction_does_not_expand_a_large_outer_product():
     a, b, c, d, i = map(index, "abcdi")
     E = value_basis(value_space((2, 2)))
-    expr = index_sum(E[a, b, i] * E[c, d, i], (i,))
+    expr = index_sum(E[a, b, i] * E[c, d, i], i)
     assert optimise(expr) is expr
 
 
 def test_constant_contraction_respects_shared_products():
     i = index("i")
     x = tensor((num(2), num(-3)))[i]
-    square = index_sum(x * x, (i,))
+    square = index_sum(x * x, i)
     assert simplify(square) is square
     assert optimise(square) is num(13)
     for _ in range(50):
         x = x * x
-    expr = index_sum(x, (i,))
+    expr = index_sum(x, i)
     assert optimise(expr) is expr
 
 
@@ -300,20 +299,20 @@ def test_full_contraction_of_symmetric_parts():
     half = num(0.5)
     left = half * (a[i, j] + a[j, i])
     right = (b[j, i] + b[i, j]) * half
-    full = index_sum(left * right, (i, j))
+    full = index_sum(left * right, i, j)
     assert simplify(full) is full
-    assert optimise(full) is half * index_sum(a[i, j] * (b[j, i] + b[i, j]), (i, j))
+    assert optimise(full) is half * index_sum(a[i, j] * (b[j, i] + b[i, j]), i, j)
     k, l = index("k"), index("l")
-    strain_a = component_tensor(left, (i, j))
-    strain_b = component_tensor(right, (i, j))
-    assert optimise(index_sum(strain_a[k, l] * strain_b[k, l], (k, l))) is half * index_sum(
-        a[k, l] * (b[l, k] + b[k, l]), (k, l)
+    strain_a = component_tensor(left, i, j)
+    strain_b = component_tensor(right, i, j)
+    assert optimise(index_sum(strain_a[k, l] * strain_b[k, l], k, l)) is half * index_sum(
+        a[k, l] * (b[l, k] + b[k, l]), k, l
     )
-    partial = index_sum(left * right, (i,))
+    partial = index_sum(left * right, i)
     assert optimise(partial) is partial
     indexed_matrix = broadcast_to(a[i, j], (3, 3))
     dependent = indexed_matrix[i, j] + indexed_matrix[j, i]
-    full = index_sum(dependent * right, (i, j))
+    full = index_sum(dependent * right, i, j)
     assert optimise(full) is full
 
 
@@ -324,7 +323,7 @@ def test_symmetric_contraction_with_scalar_factors():
     i, j, k = map(index, "ijk")
     left = a[i, j] + a[j, i]
     right = b[i, j] + b[j, i]
-    contract = lambda x: index_sum(x, (i, j))
+    contract = lambda x: index_sum(x, i, j)
     reduced = contract(a[i, j] * right)
 
     half = num(1) / num(2)
@@ -347,7 +346,7 @@ def test_symmetric_contraction_keeps_division_inside_a_possibly_empty_sum():
     for n in (0, RuntimeExtent("n")):
         x = RuntimeArray("x", (n, n))
         symmetric = x[i, j] + x[j, i]
-        expr = index_sum((symmetric / p) * symmetric, (i, j))
+        expr = index_sum((symmetric / p) * symmetric, i, j)
         assert optimise(expr) is expr
 
 
@@ -400,11 +399,11 @@ def test_collect_shared_powers():
 def test_extract_independent_scale():
     i, j = index("i"), index("j")
     x, y = (function(value_space((3,)), name) for name in "xy")
-    assert optimise(index_sum(x[i] * y[j], (i,))) is y[j] * index_sum(x[i], (i,))
-    assert optimise(index_sum(y[j] * x[i], (i,))) is y[j] * index_sum(x[i], (i,))
+    assert optimise(index_sum(x[i] * y[j], i)) is y[j] * index_sum(x[i], i)
+    assert optimise(index_sum(y[j] * x[i], i)) is y[j] * index_sum(x[i], i)
     for n in (0, RuntimeExtent("n")):
         v = RuntimeArray("v", (n,))
-        expr = index_sum((num(1) / y[j]) * v[i], (i,))
+        expr = index_sum((num(1) / y[j]) * v[i], i)
         assert optimise(expr) is expr
 
 
@@ -414,7 +413,7 @@ def test_fixed_points_are_specific_to_the_algebra_rule(monkeypatch):
 
     v = function(value_space((2,)), "fixed-point")
     i = index("axis")
-    total = index_sum(v[i] * num(1), (i,))
+    total = index_sum(v[i] * num(1), i)
     assert reduce_tensors(total) is total
 
     def unexpected(*args):
@@ -424,7 +423,7 @@ def test_fixed_points_are_specific_to_the_algebra_rule(monkeypatch):
         patch.setattr(scope, "open_fields", unexpected)
         assert reduce_tensors(total + total) is total + total
 
-    assert simplify(total) is index_sum(v[i], (i,))
+    assert simplify(total) is index_sum(v[i], i)
 
     # Public callbacks must still see every operand, even on a repeated call.
     seen = []

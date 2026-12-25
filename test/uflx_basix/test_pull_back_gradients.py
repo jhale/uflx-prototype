@@ -36,8 +36,8 @@ def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
     A, B = (gradient(function(V, name), D) for name in ("u", "v"))
     i, j = index("i"), index("j")
     symmetric = B[i, j] + B[j, i]
-    full = index_sum((A[i, j] + A[j, i]) * symmetric, (i, j))
-    reduced = num(2.0) * index_sum(A[i, j] * symmetric, (i, j))
+    full = index_sum((A[i, j] + A[j, i]) * symmetric, i, j)
+    reduced = num(2.0) * index_sum(A[i, j] * symmetric, i, j)
     original, expected = integral(full, D), integral(reduced, D)
     assert lower(original) is not lower(expected)
     result = lower_optimised(original)

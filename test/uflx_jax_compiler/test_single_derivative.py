@@ -42,7 +42,7 @@ def test_material_derivative_at_a_deformation_gradient_on_a_mesh():
     A = identity(2) + gradient(u, mesh)
     H = tensor((tensor((y, num(2))), tensor((num(3), x))))
 
-    dW = directional_derivative(determinant(F), F, A, H)
+    dW = directional_derivative(determinant(F), F, H, at=A)
     assert dW.domain is apply_derivatives(dW).domain is mesh
     cell = mesh[0]
     evaluate = trace(lower_form(pull_back(dW, cell)), cell.source, mesh.coordinate_function)
@@ -61,8 +61,8 @@ def test_pointwise_derivative_through_explicit_forms_and_shadowed_slots():
     local = form(q * q * r, r)
     # r is bound inside local and free in the argument passed to it.
     body = partial(local, r)
-    d = directional_derivative(body, (q, r), (x, x * x), (num(1), num(2)))
-    free_slot = directional_derivative(local, (q, r), (x, x * x), (num(1), num(2)))
+    d = directional_derivative(body, (q, r), (num(1), num(2)), at=(x, x * x))
+    free_slot = directional_derivative(local, (q, r), (num(1), num(2)), at=(x, x * x))
     for z in (0.25, 0.75):
         assert trace(apply_derivatives(d), line)([z]) == pytest.approx(2 * z**3 + 2 * z**2)
         filled = partial(apply_derivatives(free_slot), num(3))
@@ -78,7 +78,7 @@ def test_mixed_derivative_of_a_local_parameter_times_a_functional():
     q = function(value_space(), "q")
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
     b = function(function_space(Q, p1), "b")
-    d = directional_derivative(q * integral(b * b, Q), (q, b), (x, y), (num(1), y * y))
+    d = directional_derivative(q * integral(b * b, Q), (q, b), (num(1), y * y), at=(x, y))
     out = lower_form(d)
     assert d.domain is out.domain is P
     rules = {n: basix.make_quadrature(interval, 4) for n in walk(out) if isinstance(n, Integral)}
@@ -99,7 +99,7 @@ def test_both_complex_parts_reconstruct_the_real_differential(body):
     env = {u: 0.7 + 0.4j, h: 0.2 - 0.6j}
     expected = np.conj(env[h]) if body is conjugate else 2 * np.real(np.conj(env[u]) * env[h])
     assert np.isclose(trace(lower(full), *env)(*env.values()), expected)
-    direct = directional_derivative(F, u, u, h)
+    direct = directional_derivative(F, u, h, at=u)
     assert np.isclose(
         trace(lower(full), *env)(*env.values()),
         trace(lower(direct), *env)(*env.values()),
@@ -122,7 +122,7 @@ def test_new_argument_follows_existing_form_arguments():
 def test_substitution_avoids_capturing_a_form_direction():
     V = space("capture", None, scalar_type=types.ScalarType.real)
     u, z, w = (function(V, label) for label in ("u", "z", "w"))
-    e = form(directional_derivative(u * z, u, u, w), w)
+    e = form(directional_derivative(u * z, u, w, at=u), w)
     changed = replace(e, {z: w})
     assert changed.opened.arguments[0] is not w
     assert np.isclose(trace(lower(changed), u, w)(2, 3, 7), 21)
@@ -133,7 +133,7 @@ def test_third_complex_derivative_has_the_expected_multilinear_value():
     u = function(V, "u")
     e = u * u * u * u
     for n in range(3):
-        e = form(directional_derivative(e, u, u, function(V, f"w{n}")), function(V, f"w{n}"))
+        e = form(directional_derivative(e, u, function(V, f"w{n}"), at=u), function(V, f"w{n}"))
     args = (0.2 + 0.1j, -0.3j, 0.7 - 0.1j)
     assert e.argument_spaces == (V, V, V)
     x = 0.7 + 0.2j
@@ -143,5 +143,5 @@ def test_third_complex_derivative_has_the_expected_multilinear_value():
 def test_point_dependencies_remain_free_when_binding_a_fresh_direction():
     V = space("point", None, scalar_type=types.ScalarType.real)
     u, w, h = (function(V, name) for name in ("u", "w", "h"))
-    e = form(directional_derivative(u * u, u, w + num(1), h), h)
+    e = form(directional_derivative(u * u, u, h, at=w + num(1)), h)
     assert np.isclose(trace(lower(e), w)(2, 3), 18)

@@ -38,10 +38,10 @@ def lower_optimised(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     >>> V = value_space((3,))
     >>> u, v, h = (function(V, name) for name in "uvh")
     >>> i = index("i")
-    >>> energy = num(0.5) * index_sum(u[i] * u[i], (i,))
+    >>> energy = num(0.5) * index_sum(u[i] * u[i], i)
     >>> residual = directional_derivative(energy, u, v)
     >>> tangent = directional_derivative(residual, u, h)
-    >>> lower_optimised(tangent) == index_sum(v[i] * h[i], (i,))
+    >>> lower_optimised(tangent) == index_sum(v[i] * h[i], i)
     True
     """
     from ..passes.derivatives import apply_derivatives

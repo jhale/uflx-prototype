@@ -233,7 +233,7 @@ class AbstractExpression(Base, ABC):
     ) -> AbstractExpression:
         from ..tensors import component
 
-        return component(self, argument_members(entries))
+        return component(self, *argument_members(entries))
 
     def __iter__(self) -> Never:
         raise TypeError(f"{type(self).__name__} is not iterable")

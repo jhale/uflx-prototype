@@ -126,7 +126,7 @@ def test_sensor_variations():
 
     # Move the observation and vary the field simultaneously at an explicit point.
     view = d.opened
-    joint = directional_derivative(view.body, (view.variable, u), (b, u), (h, q))
+    joint = directional_derivative(view.body, (view.variable, u), (h, q), at=(b, u))
     data[b] = data.pop(a)
     data[q] = np.ones(6)
     assert evaluate(lower(joint), data) == pytest.approx(0.21 * (1 + 0.17))
@@ -147,5 +147,5 @@ def test_one_parameter_moves_both_a_mesh_and_an_observation():
     assert substitute_values(energy, {a: num(3)}) is length * substitute_values(sensor, {a: num(3)})
 
     # With endpoints 0 and 2, E(a) = 2 a² for positive a. Each contribution is 6.
-    d = directional_derivative(energy, a, num(3), num(1))
+    d = directional_derivative(energy, a, num(1), at=num(3))
     assert evaluate(lower(d), {x: [0.0, 2.0]}, ([[0.5]], [1.0])) == pytest.approx(12)

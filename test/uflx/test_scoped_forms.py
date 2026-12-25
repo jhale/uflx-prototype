@@ -9,7 +9,6 @@ from functools import Placeholder
 
 import pytest
 
-from uflx import scoped
 from uflx.arithmetic import conjugate
 from uflx.binding import occurs, replace
 from uflx.calculus import directional_derivative
@@ -24,7 +23,7 @@ x, y, z, w = (function(V, c) for c in "xyzw")
 
 
 def test_replacement_and_application_do_not_capture_a_free_argument_name():
-    f = scoped.form(lambda u: u * w, V)
+    f = form(lambda u: u * w, V)
     assert f is form(x * w, x)
     assert f.argument_spaces == (V,)
     assert f.free_functions == (w,)
@@ -67,17 +66,15 @@ def test_conjugation_and_unused_family():
     assert expand_applications(partial(f, b)) is conjugate(b)
     i = index("i")
     value = tensor((x, y))[i]
-    assert expand_applications(partial(scoped.form(lambda u: w, V), value)).free_indices == (
-        (i, 2),
-    )
+    assert expand_applications(partial(form(lambda u: w, V), value)).free_indices == ((i, 2),)
 
 
 def test_name_occurs_both_free_and_bound_in_a_builder():
     free = x
-    f = scoped.form(lambda x: x * free, V)
+    f = form(lambda x: x * free, V)
     assert f.free_functions == (free,)
     assert expand_applications(partial(f, y)) is y * free
-    assert f is scoped.form(lambda t: t * free, V)
+    assert f is form(lambda t: t * free, V)
     assert f is form(y * free, y)
 
 
@@ -86,9 +83,9 @@ def test_nested_builders_are_evaluated_once():
 
     def outer(a):
         calls.append(a)
-        return scoped.form(lambda b: a / b, V)
+        return form(lambda b: a / b, V)
 
-    f = scoped.form(outer, V)
+    f = form(outer, V)
     assert len(calls) == 1
     assert f.argument_spaces == (V, V)
     assert f.free_functions == ()
@@ -99,69 +96,81 @@ def test_nested_builders_are_evaluated_once():
 
 def test_builder_arity_and_error_recovery():
     with pytest.raises(ValueError, match="one space"):
-        scoped.form(lambda x, y: x * y, V)
+        form(lambda x, y: x * y, V)
     with pytest.raises(TypeError, match="positional"):
-        scoped.form(lambda *args: args[0], V)
+        form(lambda *args: args[0], V)
 
     def fails(u):
         raise RuntimeError("broken builder")
 
     with pytest.raises(RuntimeError, match="broken builder"):
-        scoped.form(fails, V)
-    assert scoped.form(lambda x, y: x + y, V, V) is form(x + y, x, y)
+        form(fails, V)
+    assert form(lambda x, y: x + y, V, V) is form(x + y, x, y)
+
+
+def test_builders_reject_conflicting_declarations():
+    for bind in (index_sum, component_tensor):
+        with pytest.raises(TypeError, match="declares its own indices"):
+            bind(lambda i: x, index("i"))
+    with pytest.raises(TypeError):
+        directional_derivative(lambda s: s * s, x, y, at=z)
+    with pytest.raises(TypeError):
+        directional_derivative(lambda s: s * s, direction=y)
+    with pytest.raises(TypeError):
+        directional_derivative(x * x, x, z, y)
 
 
 def test_index_builders_and_derivative():
     a, b = tensor((x, y)), tensor((z, w, x))
     i, j = index("i"), index("j")
-    matrix = scoped.component_tensor(lambda i, j: a[i] * b[j])
-    assert matrix is component_tensor(a[i] * b[j], (i, j))
-    nested = scoped.index_sum(lambda i: scoped.index_sum(lambda j: a[i] * b[j]))
-    assert nested is index_sum(index_sum(a[i] * b[j], (j,)), (i,))
-    d = scoped.directional_derivative(lambda s: s * x, at=x, direction=y)
-    assert d is directional_derivative(z * x, z, x, y)
+    matrix = component_tensor(lambda i, j: a[i] * b[j])
+    assert matrix is component_tensor(a[i] * b[j], i, j)
+    nested = index_sum(lambda i: index_sum(lambda j: a[i] * b[j]))
+    assert nested is index_sum(index_sum(a[i] * b[j], j), i)
+    d = directional_derivative(lambda s: s * x, at=x, direction=y)
+    assert d is directional_derivative(z * x, z, y, at=x)
     assert occurs(x, d)
 
 
 def test_structural_replacements_still_see_composite_keys_and_spaces():
-    f = scoped.form(lambda u: u * (w + y), V)
+    f = form(lambda u: u * (w + y), V)
     g = replace(f, {w + y: z, w: x})
     assert expand_applications(partial(g, x)) is x * z
     plane = value_space((2,))
-    g = replace(scoped.form(lambda u: u, V), {V: plane})
+    g = replace(form(lambda u: u, V), {V: plane})
     assert g.argument_spaces == (plane,)
     assert expand_applications(partial(g, tensor((y, z)))) is tensor((y, z))
 
 
 def test_a_previous_builders_declaration_is_free_in_the_next_builder():
     v = tensor((x, y))
-    (old,) = scoped.index_sum(lambda i: v[i]).opened.indices
-    summed = scoped.index_sum(lambda i: v[i] * v[old])
+    (old,) = index_sum(lambda i: v[i]).opened.indices
+    summed = index_sum(lambda i: v[i] * v[old])
     assert summed.free_indices == ((old, 2),)
     assert summed.opened.indices != (old,)
 
-    original = scoped.directional_derivative(lambda u: u * u, at=x, direction=y)
+    original = directional_derivative(lambda u: u * u, at=x, direction=y)
     saved = original.opened.variable
-    second = scoped.directional_derivative(lambda u: u * saved, at=x, direction=y)
+    second = directional_derivative(lambda u: u * saved, at=x, direction=y)
     assert occurs(saved, second)
     assert second.opened.variable is not saved
 
 
 def test_builder_symbols_cannot_capture_user_labels():
     coefficient = function(V, ("uflx.builder", 0, 0))
-    f = scoped.form(lambda u: u * coefficient, V)
+    f = form(lambda u: u * coefficient, V)
     assert f.free_functions == (coefficient,)
     assert expand_applications(partial(f, x)) is x * coefficient
 
     old = index(("uflx.builder", 0, 0))
     v = tensor((x, y))
-    summed = scoped.index_sum(lambda i: v[i] * v[old])
+    summed = index_sum(lambda i: v[i] * v[old])
     assert summed.free_indices == ((old, 2),)
 
 
 def test_open_argument_cannot_capture_a_reference_in_a_supplied_value():
-    f = scoped.form(lambda u, v: u * v, V, V)
-    other = scoped.form(lambda a, b: b - a, V, V)
+    f = form(lambda u, v: u * v, V, V)
+    other = form(lambda a, b: b - a, V, V)
     detached = other.opened.arguments[1]
     staged = expand_applications(partial(f, detached + w))
     assert occurs(detached, staged)

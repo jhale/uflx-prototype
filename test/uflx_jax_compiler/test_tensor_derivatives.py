@@ -65,7 +65,7 @@ def test_independent_external_operator_derivative(
     operator = ExternalValue(operand)
     slots = (S,) if existing_slot else ()
 
-    zero = apply_derivatives(directional_derivative(operator, u, u, h))
+    zero = apply_derivatives(directional_derivative(operator, u, h, at=u))
     assert isinstance(zero, Zero)
     assert zero.value_shape == shape
     assert zero.argument_spaces == slots
@@ -74,7 +74,7 @@ def test_independent_external_operator_derivative(
     if derivative_kind == "directional":
         return
 
-    derivative = apply_derivatives(form(directional_derivative(operator, u, u, h), h))
+    derivative = apply_derivatives(form(directional_derivative(operator, u, h, at=u), h))
     assert derivative.value_shape == shape
     assert derivative.argument_spaces == (*slots, V)
     assert derivative.scalar_type == scalar_type
@@ -87,7 +87,7 @@ def test_independent_external_operator_derivative(
         form(partial(derivative, v, h), v) if existing_slot else partial(derivative, h)
     )
     assert contracted.argument_spaces == slots
-    second = apply_derivatives(form(directional_derivative(derivative, u, u, k), k))
+    second = apply_derivatives(form(directional_derivative(derivative, u, k, at=u), k))
     assert second.argument_spaces == (*slots, V, V)
     np.testing.assert_array_equal(trace(second)(*arguments, direction), np.zeros(shape))
 
@@ -116,6 +116,6 @@ def test_vector_action_derivative_with_both_operands_dependent():
     u, v, h = (function(V, name) for name in ("u", "v", "h"))
     operator = form(tensor((u * v, u * u * v)), v)
     expression = partial(operator, u)
-    derivative = apply_derivatives(directional_derivative(expression, u, u, h))
+    derivative = apply_derivatives(directional_derivative(expression, u, h, at=u))
     assert derivative.value_shape == (2,)
     np.testing.assert_allclose(trace(derivative, u, h)(2.0, 0.5), [2.0, 6.0])

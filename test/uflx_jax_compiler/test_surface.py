@@ -42,13 +42,13 @@ def deform(z):
     # A smooth map of R^3 applied to the point z.
     return component_tensor(
         add(
-            indexed(z, (kk,)),
+            indexed(z, kk),
             multiply(
-                multiply(num(0.2), multiply(indexed(z, (0,)), indexed(z, (1,)))),
-                indexed(bump, (kk,)),
+                multiply(num(0.2), multiply(indexed(z, 0), indexed(z, 1))),
+                indexed(bump, kk),
             ),
         ),
-        (kk,),
+        kk,
     )
 
 
@@ -75,15 +75,15 @@ ENV = GEOMETRY | {u: {0: num(1) + x[0] + num(2) * x[1] - x[2], 1: num(3) - x[0] 
 
 def field(rnd, dom):
     Z = coordinate(dom)
-    g = add(multiply(indexed(Z, (0,)), indexed(Z, (1,))), indexed(Z, (2,)))
-    h = multiply(indexed(Z, (2,)), indexed(Z, (2,)))
+    g = add(multiply(indexed(Z, 0), indexed(Z, 1)), indexed(Z, 2))
+    h = multiply(indexed(Z, 2), indexed(Z, 2))
     grad = lambda q: gradient(q, dom)
     return rnd.choice(
         [
             g,
-            indexed(grad(g), (rnd.randrange(3),)),
-            index_sum(multiply(indexed(grad(g), (i,)), indexed(grad(h), (i,))), (i,)),
-            multiply(h, indexed(grad(h), (rnd.randrange(3),))),
+            indexed(grad(g), rnd.randrange(3)),
+            index_sum(multiply(indexed(grad(g), i), indexed(grad(h), i)), i),
+            multiply(h, indexed(grad(h), rnd.randrange(3))),
             num(2),
         ]
     )
@@ -92,19 +92,19 @@ def field(rnd, dom):
 def edge_integrand(rnd, D, E, sides):
     sm = sides[rnd.choice(list(sides))]
     Z = coordinate(D)
-    g = add(multiply(indexed(Z, (0,)), indexed(Z, (1,))), indexed(Z, (2,)))
+    g = add(multiply(indexed(Z, 0), indexed(Z, 1)), indexed(Z, 2))
     f = rnd.choice(
-        ([u, indexed(gradient(u, M), (rnd.randrange(3),))] if D == M else [])
+        ([u, indexed(gradient(u, M), rnd.randrange(3))] if D == M else [])
         + [
-            indexed(Z, (rnd.randrange(3),)),
-            indexed(gradient(g, D), (rnd.randrange(3),)),
+            indexed(Z, rnd.randrange(3)),
+            indexed(gradient(g, D), rnd.randrange(3)),
         ]
     )
     n = outward_conormal(sm)
     return rnd.choice(
         [
             pull_back(f, sm),
-            multiply(pull_back(f, sm), indexed(n, (rnd.randrange(3),))),
+            multiply(pull_back(f, sm), indexed(n, rnd.randrange(3))),
             n,
             add(
                 pull_back(f, sides[next(iter(sides))]),

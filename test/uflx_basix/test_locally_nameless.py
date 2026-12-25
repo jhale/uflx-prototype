@@ -8,7 +8,6 @@
 import basix
 import pytest
 
-from uflx import scoped
 from uflx._src.binding.scope import instantiate
 from uflx.binding import replace
 from uflx.calculus import gradient, integral
@@ -56,9 +55,7 @@ def test_binding_coordinates_also_closes_the_dependent_spaces():
 
 def test_scoped_poisson_builder_and_incremental_application():
     mesh, u, v, body = poisson()
-    f = scoped.form(
-        lambda v, u: integral(gradient(u, mesh) @ gradient(v, mesh), mesh), v.space, u.space
-    )
+    f = form(lambda v, u: integral(gradient(u, mesh) @ gradient(v, mesh), mesh), v.space, u.space)
     assert f.argument_spaces == (v.space, u.space)
     assert f.free_functions == ()
     assert f is form(body, v, u)

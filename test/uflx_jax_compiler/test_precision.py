@@ -43,7 +43,7 @@ def test_product_and_accumulation_round_independently():
         (wide, np.float64, 1 + 2**-25),
         (wide_product, np.float64, 1 + 2**-26),
     ):
-        s = index_sum(summand, (i,))
+        s = index_sum(summand, i)
         assert s.dtype == dtype
         kernel = trace(s, a, b)
         for evaluate in (kernel, jax.jit(kernel)):
@@ -81,7 +81,7 @@ def test_bfloat16_storage_with_float32_product():
 def test_empty_sum_has_summand_dtype(extent):
     a = runtime_array("a", (extent,), dtype=np.float32)
     i = index("i")
-    s = index_sum(convert_format(a[i], np.float64), (i,))
+    s = index_sum(convert_format(a[i], np.float64), i)
     result = jax.jit(trace(s, a))(np.empty(0, dtype=np.float32))
     assert result.dtype == np.float64
     assert result == 0

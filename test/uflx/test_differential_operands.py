@@ -55,8 +55,8 @@ def test_bound_position_is_protected_but_the_derivative_point_is_free():
     bound = form(e, a)
     assert not occurs_in_values(a, bound)
     assert substitute_values(bound, {a: b}) is bound
-    d = directional_derivative(e, a, a, h)
-    assert substitute_values(d, {a: b}) is directional_derivative(e, a, b, h)
+    d = directional_derivative(e, a, h, at=a)
+    assert substitute_values(d, {a: b}) is directional_derivative(e, a, h, at=b)
 
 
 def test_index_selection_reaches_a_position_and_preserves_its_binder():
@@ -67,7 +67,7 @@ def test_index_selection_reaches_a_position_and_preserves_its_binder():
     assert occurs_in_values(i, e)
     assert substitute_values(e, {i: 0}) is sample(u, substitute_values(location, {i: 0}))
 
-    bound = index_sum(e, (i,))
+    bound = index_sum(e, i)
     assert not occurs_in_values(i, bound)
     assert substitute_values(bound, {i: 0}) is bound
 
@@ -76,18 +76,18 @@ def test_position_is_an_operand_even_when_the_field_is_spatially_constant():
     e = sample(Integer(1), a)
     assert occurs_in_values(a, e)
     assert substitute_values(e, {a: b}) is sample(Integer(1), b)
-    assert lower(directional_derivative(e, a, b, h)) is Zero((), (), (), "real")
-    assert lower(directional_derivative(sample(a[0], a), a, b, h)) is h[0]
+    assert lower(directional_derivative(e, a, h, at=b)) is Zero((), (), (), "real")
+    assert lower(directional_derivative(sample(a[0], a), a, h, at=b)) is h[0]
 
 
 def test_coordinate_sample_and_composition_reduce_before_differentiating():
     x = coordinate(plane)
-    assert apply_derivatives(directional_derivative(sample(x[0], a), a, b, h)) is h[0]
+    assert apply_derivatives(directional_derivative(sample(x[0], a), a, h, at=b)) is h[0]
     translated = pull_back(u, domain_map(plane, x + a, plane))
     # Both the inner translation and the outer position vary.
     e = sample(translated, a)
     expected = sample(gradient(u, plane), b + b) @ (h + h)
-    assert lower(directional_derivative(e, a, b, h)) is lower(expected)
+    assert lower(directional_derivative(e, a, h, at=b)) is lower(expected)
 
 
 @pytest.mark.parametrize("shape", [(), (2,), (2, 3), (2, 1, 2)])
@@ -96,11 +96,11 @@ def test_moving_point_contracts_only_coordinate_axes(shape):
     x, y, direction = (function(domain, name) for name in ("x", "y", "direction"))
     field = function(space("vector", domain, (4,), "real"), "field")
     sample = pull_back(field, domain_map(point, x, domain))
-    result = lower(directional_derivative(sample, x, y, direction))
+    result = lower(directional_derivative(sample, x, direction, at=y))
 
     G = pull_back(gradient(field, domain), domain_map(point, y, domain))
     axes = tuple(index(name) for name in "ijk"[: len(shape)])
-    expected = index_sum(G[(..., *axes)] * direction[axes], axes)
+    expected = index_sum(G[(..., *axes)] * direction[axes], *axes)
     assert result.value_shape == (4,)
     assert result is lower(expected)
 
@@ -108,7 +108,7 @@ def test_moving_point_contracts_only_coordinate_axes(shape):
 def test_simultaneous_variation_at_an_explicit_point():
     e = sample(u, a)
     v = function(V, "v")
-    d = directional_derivative(e, (u, a), (v, b), (q, h))
+    d = directional_derivative(e, (u, a), (q, h), at=(v, b))
     expected = sample(q, b) + sample(gradient(v, plane), b) @ h
     assert lower(d) is lower(expected)
     assert lower(directional_derivative(e, u, q)) is sample(q, a)
@@ -119,17 +119,17 @@ def test_vary_an_indexed_observation_before_or_after_binding_the_field():
     w, v = (function(W, name) for name in "wv")
     i, j = index("i"), index("j")
     observation = form(sample(w[i], a), w)
-    variation = directional_derivative(observation, a, b, h)
+    variation = directional_derivative(observation, a, h, at=b)
 
     assert operands(w[i]) == [w, i]
     assert expression_operands(w[i]) == [w]
     assert variation.argument_spaces == (W,)
     assert variation.free_indices == ((i, 2),)
     G = sample(gradient(v, plane), b)
-    expected = lower(index_sum(G[..., j] * h[j], (j,))[i])
+    expected = lower(index_sum(G[..., j] * h[j], j)[i])
     assert lower(partial(variation, v)) is expected
     applied = partial(observation, v)
-    assert lower(directional_derivative(applied, a, b, h)) is expected
+    assert lower(directional_derivative(applied, a, h, at=b)) is expected
 
 
 def test_position_substitution_avoids_capture_in_an_enclosing_form():
@@ -159,7 +159,7 @@ def test_factorwise_evaluation_has_zero_velocity_on_the_other_factor():
     assert substitute_values(sample(f, a), {a: b}) is sample(f, b)
     velocity = tensor((h[0], h[1], Zero((), (), (), "real")))
     expected = sample(gradient(f, (plane, line)), b) @ velocity
-    assert lower(directional_derivative(sample(f, a), a, b, h)) is lower(expected)
+    assert lower(directional_derivative(sample(f, a), a, h, at=b)) is lower(expected)
 
 
 def test_moving_predicate_is_evaluated_at_the_point_without_a_tangent():
@@ -168,7 +168,7 @@ def test_moving_predicate_is_evaluated_at_the_point_without_a_tangent():
 
     e = select(a, sample(u, a), sample(q, a))
     expected = select(b, sample(gradient(u, plane), b) @ h, sample(gradient(q, plane), b) @ h)
-    assert lower(directional_derivative(e, a, b, h)) is lower(expected)
+    assert lower(directional_derivative(e, a, h, at=b)) is lower(expected)
 
 
 def test_application_supplies_only_the_branches_and_numerator():
@@ -188,7 +188,7 @@ def test_repeated_functional_on_velocity_pressure_pairs():
     right = (function(velocity, "w"), function(pressure, "r"))
 
     def vary(e):
-        return directional_derivative(e, F, G, H)
+        return directional_derivative(e, F, H, at=G)
 
     assert (F + F).argument_spaces == (X,)
     assert (F * F).argument_spaces == (X, X)
@@ -206,7 +206,7 @@ def test_vary_coefficient_and_functional_before_or_after_supplying_a_fixed_test_
     g, k = partial(G, v), partial(H, v)
 
     def vary(e):
-        return directional_derivative(e, (x, F), (y, G), (d, H))
+        return directional_derivative(e, (x, F), (d, H), at=(y, G))
 
     # x supplies no form slots, but varies in both the product and the quotient.
     expr = conditional(less_than(x, Integer(0)), x * F, F / x)

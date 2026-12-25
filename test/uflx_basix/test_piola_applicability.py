@@ -128,7 +128,7 @@ def test_gradient_pairing_and_index_dependent_scale():
     # A component-dependent scale prevents contraction of the two maps.
     i = index("i")
     v = push_forward(u.expression, mesh, transformation_law(("covariant",), 0))
-    weighted = index_sum((u[i] * u)[i] * v[i], (i,))
+    weighted = index_sum((u[i] * u)[i] * v[i], i)
     assert dual_pairing(weighted, cell) is None
 
 

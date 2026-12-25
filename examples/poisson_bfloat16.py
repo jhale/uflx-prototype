@@ -82,7 +82,7 @@ def stiffness_kernel(storage_dtype):
     B_compute = convert_format(B, compute_dtype)
     H = convert_format(C * B_compute[t, q, j], storage_dtype)
     product = B_compute[s, q, i] * H
-    A = component_tensor(index_sum(index_sum(product, (q,)), (s, t)), (i, j))
+    A = component_tensor(index_sum(index_sum(product, q), s, t), i, j)
 
     assemble = trace(A, J, w, B)
     rule_weights = weights.astype(compute_dtype, copy=False)

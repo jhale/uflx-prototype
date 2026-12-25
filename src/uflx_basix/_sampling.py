@@ -246,7 +246,7 @@ def _basis_sampler(
         dimension = dim if axis is None else 1
         value = _native_value(table, axes, i, element.value_shape, dimension, order)
         axes = derived_indices("basis_value", (value,), len(value.value_shape))
-        return tensors.component_tensor(tensors.indexed(value, axes), (i, *axes))
+        return tensors.component_tensor(tensors.indexed(value, *axes), i, *axes)
 
     return sample
 

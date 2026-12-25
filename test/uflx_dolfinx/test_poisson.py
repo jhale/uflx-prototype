@@ -138,7 +138,7 @@ def test_symmetric_p2_tetrahedron():
         test = function(S, "test")
         sigma, tau = S.unpack(stress), S.unpack(test)
         i, j = index("i"), index("j")
-        load = integral(index_sum(sigma[i, j] * tau[i, j], (i, j)), S.domain)
+        load = integral(index_sum(sigma[i, j] * tau[i, j], i, j), S.domain)
         rule = basix.make_quadrature(cube.basix_cell(), degree=4)
         discrete = uflx_dolfinx.form(form(apply_quadrature(lower(load), *rule), test))
     native = fem.form(ufl.inner(stress.data, ufl.TestFunction(V)) * ufl.dx)

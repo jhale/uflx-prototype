@@ -66,7 +66,7 @@ class _DenseBasis(NamedTuple):
         for entry in product(*map(range, shape)):
             coefficient = reduce_tensors(self.data[self.axis, *entry[:rank]])
             weight = column[self.axis, *entry[rank:]]
-            entries.append(index_sum(coefficient * weight, (self.axis,)))
+            entries.append(index_sum(coefficient * weight, self.axis))
         return _reference_tensor(shape, tuple(entries))
 
 
@@ -98,7 +98,7 @@ class _ProductBasis(NamedTuple):
         entries = []
         for component, orders in _product_components(shape, rank, len(self.axes)):
             factors = (column(k, order) for k, order in enumerate(orders))
-            entries.append(index_sum(coefficient(component) * reduce(mul, factors), self.axes))
+            entries.append(index_sum(coefficient(component) * reduce(mul, factors), *self.axes))
         return _reference_tensor(shape, tuple(entries))
 
 
@@ -161,7 +161,7 @@ def discretise(
             if all(len(c.value_shape) == 1 for c in projected):
                 products[value] = _ProductBasis(data, axes, tuple(projected))
         component = data[axes]
-        replacements[value] = index_sum(component * phi, axes)
+        replacements[value] = index_sum(component * phi, *axes)
 
     def argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
         if not isinstance(field, nodes.Function):
@@ -230,7 +230,7 @@ def discretise(
         return _reference_tensor(
             shape,
             tuple(
-                reduce_tensors(tensors.indexed(value, indices))
+                reduce_tensors(tensors.indexed(value, *indices))
                 for indices in product(*map(range, shape))
             ),
         )
@@ -249,7 +249,7 @@ def _columns(arg: nodes.Function, axes: tuple[nodes.Index, ...]) -> nodes.Abstra
                 for n, i, j in zip(arg.value_shape, axes, inner, strict=True)
             ),
         ),
-        inner,
+        *inner,
     )
 
 
@@ -302,8 +302,8 @@ def tabulate_blocks(
                 value = literals.array(ones(_fixed(size)))[q] * value
         outputs = tuple(i for f in block for i in axes[f])
         extra = derived_indices("result", (expression,), len(value.value_shape))
-        integrand = tensors.component_tensor(tensors.indexed(value, extra), (*outputs, *extra))
-        results[block] = index_sum(integrand, indices)
+        integrand = tensors.component_tensor(tensors.indexed(value, *extra), *outputs, *extra)
+        results[block] = index_sum(integrand, *indices)
     return results, tables
 
 

@@ -113,9 +113,9 @@ def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap):
 
     weights_at_q = pull_back(push_forward(weights_at_q, cell.target, V.law.dual()), cell)
 
-    pairing = index_sum(weights_at_q[(a, *physical)] * f[(*blocks, *physical)], physical)
+    pairing = index_sum(weights_at_q[(a, *physical)] * f[(*blocks, *physical)], *physical)
 
     samples = evaluate_at_points(pairing, E.points, q)
-    dofs = index_sum(samples, (q,))
+    dofs = index_sum(samples, q)
 
-    return component_tensor(index_sum(dofs * basis[(a, *reference)], (a,)), (*blocks, *reference))
+    return component_tensor(index_sum(dofs * basis[(a, *reference)], a), *blocks, *reference)

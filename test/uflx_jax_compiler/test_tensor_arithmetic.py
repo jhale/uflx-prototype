@@ -79,7 +79,7 @@ def test_symbolic_axes_and_free_indices_survive_expansion():
     a = runtime_array("a", (n,))
     coefficients = runtime_array("coefficients", (2,))
     i = index("i")
-    expression = indexed(coefficients, (i,)) * a
+    expression = indexed(coefficients, i) * a
     expanded = expand_arithmetic(expression)
     assert expanded.value_shape == (n,)
     assert expanded.free_indices == ((i, 2),)
@@ -100,7 +100,7 @@ def test_tensor_product_derivative_and_action():
     x = function(space("scalar", None, scalar_type="real"), "x")
     v = function(space("vector", None, (2,), scalar_type="real"), "v")
     expression = x * v
-    derivative = apply_derivatives(directional_derivative(expression, x, num(2), num(1)))
+    derivative = apply_derivatives(directional_derivative(expression, x, num(1), at=num(2)))
     values = {v: np.array([3.0, 5.0])}
     np.testing.assert_allclose(trace(lower(derivative), *values)(*values.values()), values[v])
     applied = partial(form(expression, x), num(4))

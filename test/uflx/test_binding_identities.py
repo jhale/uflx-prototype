@@ -134,8 +134,8 @@ def test_substitution_uses_only_eligible_outermost_matches_in_scope():
     assert replace(form(x * body, x), {body: num(3), w: x}) is form(x * num(3), x)
     nested = form(form(w, w), x)
     assert replace(nested, {w: x}) is nested
-    derivative = directional_derivative(x * x, x, w, num(1))
-    assert replace(derivative, {w: x}) is directional_derivative(x * x, x, x, num(1))
+    derivative = directional_derivative(x * x, x, num(1), at=w)
+    assert replace(derivative, {w: x}) is directional_derivative(x * x, x, num(1), at=x)
 
 
 def test_label_reconstruction_and_original_matches_under_a_binder():
@@ -184,7 +184,7 @@ def test_capture_avoidance_and_explicit_replacement_in_the_same_label():
 @pytest.mark.parametrize("substitution", [replace, substitute_values])
 def test_index_substitution_freshens_for_a_used_zero_family_index(substitution):
     i, j, k = (index(name) for name in "ijk")
-    summed = index_sum(Zero((), ((i, 2), (j, 2)), (), types.ScalarType.real), (i,))
+    summed = index_sum(Zero((), ((i, 2), (j, 2)), (), types.ScalarType.real), i)
     assert substitution(summed, {k: i}) is summed
     result = substitution(summed, {j: i})
     assert result.opened.indices != (i,)
@@ -200,7 +200,7 @@ def test_rebuilt_component_indices_keep_distinct_axes():
     i, j = (index(("test.axis", field, 0)) for field in (A, B))
     a = tensor((num(2), num(3)))
     b = tensor((num(5), num(7), num(11)))
-    out = replace(component_tensor(a[i] * b[j], (i, j)), {A: B})
+    out = replace(component_tensor(a[i] * b[j], i, j), {A: B})
 
     p, q = out.opened.indices
     assert p is not q
@@ -213,7 +213,7 @@ def test_rebuilt_sum_index_is_fresh_for_inserted_values():
     a = tensor((num(2), num(3)))
     b = tensor((num(5), num(7), num(11)))
     w = function(space("scalar", None, scalar_type="real"), "w")
-    out = replace(index_sum(a[i] * w, (i,)), {A: B, w: b[j]})
+    out = replace(index_sum(a[i] * w, i), {A: B, w: b[j]})
 
     (p,) = out.opened.indices
     assert out.free_indices == ((j, 3),)
@@ -223,5 +223,5 @@ def test_rebuilt_sum_index_is_fresh_for_inserted_values():
 def test_rebuilt_sum_index_can_reuse_a_name_removed_by_a_whole_node_match():
     i, j = (index(("test.axis", field, 0)) for field in (A, B))
     a = tensor((num(2), num(3)))
-    body = index_sum(a[i] * a[j], (i,))
-    assert replace(body, {A: B, a[j]: num(7)}) is index_sum(a[j] * num(7), (j,))
+    body = index_sum(a[i] * a[j], i)
+    assert replace(body, {A: B, a[j]: num(7)}) is index_sum(a[j] * num(7), j)

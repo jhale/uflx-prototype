@@ -31,7 +31,7 @@ def complex_derivative_parts(
     if any(variable.space.scalar_type != types.ScalarType.complex for variable in variables):
         raise ValueError("complex derivative parts require a complex variable")
     i = nodes.Complex(nodes.Integer(0), nodes.Integer(1))
-    delta = directional_derivative(f, x, a, h)
+    delta = directional_derivative(f, x, h, at=a)
     rotated_direction = map_argument(lambda value: i * value, h)
-    rotated = directional_derivative(f, x, a, rotated_direction)
+    rotated = directional_derivative(f, x, rotated_direction, at=a)
     return (delta - i * rotated) / nodes.Integer(2), (delta + i * rotated) / nodes.Integer(2)

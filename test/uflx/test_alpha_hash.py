@@ -31,12 +31,12 @@ def test_class_and_factory_share_identity(kind):
         case "form":
             left, right = Form(u * w, (u,)), form(v * w, v)
         case "tensor":
-            left, right = ComponentTensor(a[i], (i,)), component_tensor(a[j], (j,))
+            left, right = ComponentTensor(a[i], (i,)), component_tensor(a[j], j)
         case "sum":
-            left, right = IndexSum(a[i], (i,)), index_sum(a[j], (j,))
+            left, right = IndexSum(a[i], (i,)), index_sum(a[j], j)
         case "derivative":
             left = DirectionalDerivative(u * u, u, w, w)
-            right = directional_derivative(v * v, v, w, w)
+            right = directional_derivative(v * v, v, w, at=w)
     assert left is right
 
 
@@ -160,8 +160,8 @@ def test_form_fingerprints_ignore_parameter_names(kind):
 def test_rebind_index_fingerprints(constructor):
     i, j = index("i"), index("j")
     a = tensor((num(2), num(3)))
-    original = constructor(a[i], (i,))
-    assert original is constructor(a[j], (j,))
+    original = constructor(a[i], i)
+    assert original is constructor(a[j], j)
 
 
 def test_rebinding_preserves_the_hash_with_a_labelled_free_coefficient():

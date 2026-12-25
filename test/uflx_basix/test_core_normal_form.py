@@ -70,8 +70,8 @@ def test_the_core_normal_form_rejects_what_its_table_leaves_out():
         pull_back(multiply(u, u), cells),
         # A cell of the dimension of the domain of the gradient, so the pass rewrites it.
         pull_back(gradient(u, D), cells),
-        directional_derivative(multiply(v, v), v, v, w),
-        form(directional_derivative(multiply(v, v), v, v, w), w),
+        directional_derivative(multiply(v, v), v, w, at=v),
+        form(directional_derivative(multiply(v, v), v, w, at=v), w),
         partial(form(multiply(v, w), v), w),
         add(num(1), integral(u, D)),
     ):

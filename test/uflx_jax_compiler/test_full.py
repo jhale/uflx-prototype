@@ -63,7 +63,7 @@ c = tensor((num(1), num(2)))
 
 
 def dot(X, Y):
-    return index_sum(multiply(indexed(X, (m,)), indexed(Y, (m,))), (m,))
+    return index_sum(multiply(indexed(X, m), indexed(Y, m)), m)
 
 
 def scalar(rnd, depth, nd=0):
@@ -72,7 +72,7 @@ def scalar(rnd, depth, nd=0):
         if pick < 0.1:
             return num(rnd.choice([1, 2, -3, 0.5]))
         if pick < 0.2:
-            return indexed(rnd.choice([U, U2, U3]), (rnd.randrange(2),))
+            return indexed(rnd.choice([U, U2, U3]), rnd.randrange(2))
         if pick < 0.27:
             return partial(lV, rnd.choice([u, w, z]))
         if pick < 0.32:
@@ -92,7 +92,7 @@ def scalar(rnd, depth, nd=0):
         lambda: logarithm(near(a)),
         lambda: power(near(a), rnd.choice([num(2), num(0.5), multiply(num(0.3), b)])),
         # A binder of kf, the index that the families of arguments and directions use.
-        lambda: index_sum(multiply(indexed(c, (kf,)), a), (kf,)),
+        lambda: index_sum(multiply(indexed(c, kf), a), kf),
         lambda: indexed(
             inverse(
                 tensor(
@@ -102,7 +102,8 @@ def scalar(rnd, depth, nd=0):
                     )
                 )
             ),
-            (rnd.randrange(2), rnd.randrange(2)),
+            rnd.randrange(2),
+            rnd.randrange(2),
         ),
     ]
     if nd < 2:
@@ -117,8 +118,8 @@ def vector(rnd, depth):
     if pick == 1:
         return rnd.choice([U, U2, U3])
     if pick == 2:
-        return component_tensor(multiply(indexed(c, (kf,)), indexed(U3, (m,))), (m,))
-    return component_tensor(multiply(scalar(rnd, depth), indexed(U, (m,))), (m,))
+        return component_tensor(multiply(indexed(c, kf), indexed(U3, m)), m)
+    return component_tensor(multiply(scalar(rnd, depth), indexed(U, m)), m)
 
 
 def wrap(rnd, xs, body):
@@ -144,7 +145,8 @@ def wrap(rnd, xs, body):
                         )
                     )
                 ),
-                (rnd.randrange(2), rnd.randrange(2)),
+                rnd.randrange(2),
+                rnd.randrange(2),
             ),
         ]
     )
@@ -155,7 +157,7 @@ def derivative(rnd, body, nd):
         x = rnd.choice([u, v, w])
         f = wrap(rnd, x, body) if len(body.argument_spaces) == 0 else multiply(x, body)
         point = rnd.choice([x, x, z, add(x, num(0.1))])
-        direction = rnd.choice([h, z, num(1), multiply(indexed(c, (kf,)), h)])
+        direction = rnd.choice([h, z, num(1), multiply(indexed(c, kf), h)])
     else:
         x = U2
         f = (
@@ -165,9 +167,9 @@ def derivative(rnd, body, nd):
         )
         point = rnd.choice([U2, U2, U3, tensor((z, h))])
         direction = rnd.choice(
-            [tensor((h, z)), component_tensor(multiply(indexed(c, (kf,)), indexed(U3, (m,))), (m,))]
+            [tensor((h, z)), component_tensor(multiply(indexed(c, kf), indexed(U3, m)), m)]
         )
-    return directional_derivative(f, x, point, direction)
+    return directional_derivative(f, x, direction, at=point)
 
 
 # A spec names the space of an argument, "V" or "W", with a star for an entry conjugate(v).
@@ -237,11 +239,11 @@ def random_form(rnd, specs, depth):
     if op == 4:
         return derivative(rnd, random_form(rnd, specs, depth - 1), 1)
     if op == 5:
-        return index_sum(multiply(indexed(c, (kf,)), random_form(rnd, specs, depth - 1)), (kf,))
+        return index_sum(multiply(indexed(c, kf), random_form(rnd, specs, depth - 1)), kf)
     if op == 6:
         return indexed(
             tensor((random_form(rnd, specs, depth - 1), random_form(rnd, specs, depth - 1))),
-            (rnd.randrange(2),),
+            rnd.randrange(2),
         )
     spec = rnd.choice(["V", "W", "V*", ("V", "W"), ("V", "V"), ("V*", "W")])
     p = rnd.randrange(len(specs) + 1)

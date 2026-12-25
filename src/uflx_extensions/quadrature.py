@@ -98,7 +98,7 @@ def weighted_sum(
 ) -> nodes.AbstractExpression:
     """Sum weights[q] times samples over q, preserving all other axes."""
     w = _weight(weights, q, dict(samples.free_indices).get(q))
-    return index_sum(w * samples, (q,))
+    return index_sum(w * samples, q)
 
 
 @overload
@@ -180,7 +180,7 @@ def apply_quadrature(
 
         mapping = domain_map(value_space((0,)), tensor(tuple(coordinates)), cell)
         samples = evaluate_at_points(integral.expression, mapping)
-        return index_sum(reduce(multiply, weights_at_point) * samples, axes)
+        return index_sum(reduce(multiply, weights_at_point) * samples, *axes)
 
     if isinstance(points, nodes.DomainMap):
         if points.target != cell:
@@ -342,7 +342,7 @@ def sampled_quadrature(
         return None
     expr = operands.pullback.expression
     if operands.components != ():
-        expr = indexed(expr, operands.components)
+        expr = indexed(expr, *operands.components)
     return expr, operands.cell, operands.points, operands.weights
 
 
@@ -366,4 +366,4 @@ def weighted_quadrature_sample(
     at_point = nodes.Integral(
         nodes.PullBack(weighted, pullback.map), operands.sample.integration_domain
     )
-    return indexed(at_point, operands.components) if operands.components != () else at_point
+    return indexed(at_point, *operands.components) if operands.components != () else at_point

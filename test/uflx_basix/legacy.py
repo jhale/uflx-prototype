@@ -93,7 +93,7 @@ def inner(a, b):
     if a.value_shape == ():
         return a * conjugate(b)
     i = index("inner")
-    return index_sum(a[i] * conjugate(b[i]), (i,))
+    return index_sum(a[i] * conjugate(b[i]), i)
 
 
 def contains(obj, predicate):

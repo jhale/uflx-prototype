@@ -185,7 +185,7 @@ def test_evaluating_coordinates_updates_enclosing_slot_heights():
 
     x, y, c = geometry()
     i = index("axis")
-    point = component_tensor(y[i], (i,))
+    point = component_tensor(y[i], i)
     f = form(integral(c, c.domain), c)
     evaluated = evaluate_metadata(f, {x: point})
     moved = replace(c, {x: point})

@@ -222,8 +222,8 @@ def complete_family(
             "uflx.complete_indices", (indices, replacement, i), len(replacement.value_shape)
         )
         repeated = broadcast_to(replacement, (n, *replacement.value_shape))
-        selected = indexed(repeated, (i, *axes))
-        replacement = component_tensor(selected, axes)
+        selected = indexed(repeated, i, *axes)
+        replacement = component_tensor(selected, *axes)
 
     return replacement
 

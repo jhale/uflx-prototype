@@ -36,7 +36,7 @@ def test_derivative_finishes_actions_created_by_dual_direction():
     u, v = function(V, "u"), function(V, "v")
     l = function(dual_space(V), "l")
     direction = form(num(2) * conjugate(v), conjugate(v))
-    e = directional_derivative(partial(l, conjugate(u)), l, l, direction)
+    e = directional_derivative(partial(l, conjugate(u)), l, direction, at=l)
     out = apply_derivatives(e)
     assert all(not isinstance(n, Partial | DirectionalDerivative) for n in walk(out))
     assert np.isclose(trace(out, u)(3 + 1j), 2 * (3 - 1j))
@@ -47,8 +47,8 @@ def test_point_substitution_exposes_action_and_another_derivative():
     V = space("point-actions", None)
     u, v, h = (function(V, name) for name in ("u", "v", "h"))
     l = function(dual_space(V), "l")
-    point = form(directional_derivative(conjugate(v) * u, u, u, h), conjugate(v))
-    e = directional_derivative(partial(l, conjugate(u)) * u, l, point, point)
+    point = form(directional_derivative(conjugate(v) * u, u, h, at=u), conjugate(v))
+    e = directional_derivative(partial(l, conjugate(u)) * u, l, point, at=point)
     out = apply_derivatives(e)
     assert not derivatives_expanded(out)
     assert all(not isinstance(n, Partial) for n in walk(out))
@@ -57,7 +57,7 @@ def test_point_substitution_exposes_action_and_another_derivative():
 
 def test_lowering_a_derivative_in_a_geometry_direction():
     x, h = (function(space("shape-recipe", None), name) for name in ("x", "h"))
-    e = directional_derivative(x * x, x, x, h)
+    e = directional_derivative(x * x, x, h, at=x)
     out = lower(e)
     assert not core_normal_form(out)
     assert np.isclose(trace(out, x, h)(2, 3), 12)

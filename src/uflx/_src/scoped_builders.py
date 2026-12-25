@@ -60,34 +60,22 @@ def stage_form(
     return _call(builder, variables), variables
 
 
-def _indexed(
+def stage_indices(
     builder: Callable[..., nodes.AbstractExpression],
 ) -> tuple[nodes.AbstractExpression, tuple[nodes.Index, ...]]:
     axes = tuple(nodes.Index((BuilderParameter(_depth.get(), i),)) for i in range(_arity(builder)))
     return _call(builder, axes), axes
 
 
-def index_sum(builder: Callable[..., nodes.AbstractExpression]) -> nodes.IndexSum:
-    """Sum over one index per positional parameter."""
-    return nodes.IndexSum(*_indexed(builder))
-
-
-def component_tensor(builder: Callable[..., nodes.AbstractExpression]) -> nodes.ComponentTensor:
-    """Construct one tensor axis per positional parameter."""
-    return nodes.ComponentTensor(*_indexed(builder))
-
-
-def directional_derivative(
+def stage_derivative(
     builder: Callable[[nodes.Function], nodes.AbstractExpression],
     *,
     at: nodes.Function,
     direction: nodes.AbstractExpression,
 ) -> nodes.DirectionalDerivative:
     """Bind the builder parameter in the expression only."""
-    from .calculus import directional_derivative as differentiate
-
     if _arity(builder) != 1:
         raise ValueError("expected one derivative parameter")
     variable = nodes.Function(at.space, (BuilderParameter(_depth.get(), 0),))
     body = _call(builder, (variable,))
-    return differentiate(body, variable, at, direction)
+    return nodes.DirectionalDerivative(body, variable, at, direction)

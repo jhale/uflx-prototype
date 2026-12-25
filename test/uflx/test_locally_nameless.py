@@ -82,21 +82,21 @@ def test_supplied_expressions_remain_open_to_later_substitutions():
 
 
 def test_index_capture_with_different_extents():
-    s = index_sum(a[i] * w, (i,))
-    assert s is index_sum(a[j] * w, (j,))
+    s = index_sum(a[i] * w, i)
+    assert s is index_sum(a[j] * w, j)
     result = substitute_values(s, {w: b[i]})
     assert result.opened.body.first is a[result.opened.indices[0]]
     assert result.free_indices == ((i, 3),)
-    assert result is index_sum(a[j] * b[i], (j,))
+    assert result is index_sum(a[j] * b[i], j)
     assert instantiate(result, (j,)) is a[j] * b[i]
 
 
 def test_derivative_only_binds_its_expression():
-    s = directional_derivative(x * w, x, x, z)
+    s = directional_derivative(x * w, x, z, at=x)
     assert (s.point, s.direction) == (x, z)
     out = substitute_values(s, {x: y, z: w, w: x})
     assert out.point is y and out.direction is w
-    assert out is directional_derivative(z * x, z, y, w)
+    assert out is directional_derivative(z * x, z, w, at=y)
 
 
 def test_only_structural_replacement_follows_a_name_inside_a_label():
@@ -116,7 +116,7 @@ def test_selecting_a_zero_component_removes_only_the_selected_index():
 
     zero = Zero((), ((i, 2), (j, 3)), (), types.ScalarType.real)
     expected = Zero((), ((j, 3),), (), types.ScalarType.real)
-    assert instantiate(component_tensor(zero, (i,)), (1,)) is expected
+    assert instantiate(component_tensor(zero, i), (1,)) is expected
     assert substitute_values(zero, {i: 1}) is expected
     assert replace(zero, {i: 1}) is expected
 
@@ -131,9 +131,9 @@ def test_labels_are_opaque():
     [
         form(x * y, (x, y)),
         form(form(x * y + w, y), x),
-        form(index_sum(a[i] * x, (i,)), x),
-        component_tensor(a[i], (i, 3)),
-        directional_derivative(x * x, x, x, w),
+        form(index_sum(a[i] * x, i), x),
+        component_tensor(a[i], i, 3),
+        directional_derivative(x * x, x, w, at=x),
         transpose(function(value_space((2, 3)), "A")),
     ],
 )
@@ -178,7 +178,7 @@ def test_slot_validation():
     with pytest.raises(ValueError, match="shape"):
         instantiate(s, (a,))
     with pytest.raises(TypeError, match="integer array"):
-        instantiate(index_sum(a[i], (i,)), (x,))
+        instantiate(index_sum(a[i], i), (x,))
     with pytest.raises(AttributeError):
         _ = s.expression
 
@@ -212,7 +212,7 @@ def test_ordinary_subtrees_are_shared_inside_and_outside_a_binder():
 
 def test_a_shared_product_can_be_bound_in_one_operand_and_free_in_another():
     shared = x * w
-    derivative = directional_derivative(shared, x, shared, z)
+    derivative = directional_derivative(shared, x, z, at=shared)
     assert derivative.point is shared
     assert derivative.opened.body is derivative.opened.variable * w
     assert derivative.opened.body is not shared
@@ -220,7 +220,7 @@ def test_a_shared_product_can_be_bound_in_one_operand_and_free_in_another():
 
 
 def test_same_slot_number_in_nested_index_sums_keeps_both_extents():
-    closed = index_sum(index_sum(a[i] * b[j], (j,)), (i,))
+    closed = index_sum(index_sum(a[i] * b[j], j), i)
     (outer,) = closed.opened.indices
     (inner,) = closed.opened.body.opened.indices
     assert outer is not inner
@@ -229,7 +229,7 @@ def test_same_slot_number_in_nested_index_sums_keeps_both_extents():
 
 
 def test_inserted_binders_preserve_inner_addresses():
-    summed = index_sum(a[i], (i,))
+    summed = index_sum(a[i], i)
     closed = form(x * w, x)
     inserted = substitute_values(closed, {w: summed})
     assert inserted is form(x * summed, x)
@@ -268,7 +268,7 @@ def test_curried_forms_use_inherited_slots_first():
 
 
 def test_partial_keeps_inserted_tensor_construction():
-    supplied = index_sum(a[i], (i,))
+    supplied = index_sum(a[i], i)
     assert expand_applications(partial(form(x * x, x), supplied)) is supplied * supplied
 
 
@@ -328,7 +328,7 @@ def test_siblings_differing_only_in_bound_names_share_the_result():
 
 def test_derived_axes_cannot_merge_or_capture_an_inserted_index():
     d, e = index(("axis", x)), index(("axis", y))
-    body = component_tensor(a[d] * b[e] * x, (d, e))
+    body = component_tensor(a[d] * b[e] * x, d, e)
     f = form(body, x, z)
     staged = expand_applications(partial(f, y))
     components = staged.opened.body.opened
@@ -342,28 +342,28 @@ def test_derived_axes_cannot_merge_or_capture_an_inserted_index():
 
 def test_a_shadowed_argument_does_not_change_its_derived_axis():
     axis = index(("axis", x))
-    inner = form(index_sum(x * a[axis] * w, (axis,)), x)
+    inner = form(index_sum(x * a[axis] * w, axis), x)
     f = form(inner, x, w)
     changed = expand_applications(partial(f, Placeholder, y, z))
-    assert changed is form(index_sum(x * a[axis] * z, (axis,)), x)
+    assert changed is form(index_sum(x * a[axis] * z, axis), x)
 
 
 def test_compound_axis_labels_disappear_and_free_labels_remain_opaque():
     tag = function(V, ("coefficient", x))
     axis = index(("axis", (x + y, tag)))
-    f = form(index_sum(a[axis] * x * tag, (axis,)), x, y)
+    f = form(index_sum(a[axis] * x * tag, axis), x, y)
     changed = expand_applications(partial(f, z))
-    assert changed is form(index_sum(a[i] * z * tag, (i,)), y)
+    assert changed is form(index_sum(a[i] * z * tag, i), y)
     assert not occurs(x, changed)
     assert occurs(tag, changed)
 
 
 def test_an_embedded_form_in_an_axis_label_is_never_rewritten():
     axis = index(("axis", form(x, x)))
-    f = form(index_sum(x * a[axis], (axis,)), x, y)
+    f = form(index_sum(x * a[axis], axis), x, y)
     staged = expand_applications(partial(f, num(2)))
     assert staged.opened.body.opened.indices != (axis,)
-    assert staged is form(index_sum(num(2) * a[i], (i,)), y)
+    assert staged is form(index_sum(num(2) * a[i], i), y)
 
 
 def test_remaining_positions_are_dense_after_each_partial_application():
@@ -375,23 +375,22 @@ def test_remaining_positions_are_dense_after_each_partial_application():
 
 
 def test_application_needs_no_named_substitution(monkeypatch):
-    from uflx import scoped
     from uflx.nodes import Base
 
     def unexpected(self):
         pytest.fail("application fell back to named substitution")
 
     monkeypatch.setattr(Base, "fresh_arguments", unexpected)
-    f = scoped.form(lambda r, s, t: r * s * t, V, V, V)
+    f = form(lambda r, s, t: r * s * t, V, V, V)
     staged = instantiate(f, (y, None, None))
     assert staged.argument_spaces == (V, V)
     assert staged.free_functions == (y,)
     assert instantiate(staged, (x, w)) is y * x * w
     axis = index(("axis", x))
-    g = form(form(index_sum(a[axis] * x * y, (axis,)), y), x)
+    g = form(form(index_sum(a[axis] * x * y, axis), y), x)
     inner = instantiate(g, (z,))
     assert inner.argument_spaces == (V,)
-    assert instantiate(inner, (w,)) is index_sum(a[i] * z * w, (i,))
+    assert instantiate(inner, (w,)) is index_sum(a[i] * z * w, i)
 
 
 def test_free_substitution_preserves_detached_slots_inside_an_expression():
@@ -404,7 +403,7 @@ def test_free_substitution_preserves_detached_slots_inside_an_expression():
 
 
 def test_inserting_a_binder_restores_the_same_form_as_direct_construction():
-    summed = index_sum(a[i], (i,))
+    summed = index_sum(a[i], i)
     f = form(x * w, x)
     for operation in (substitute_values, replace):
         assert operation(f, {w: summed}) is form(x * summed, x)
@@ -412,36 +411,36 @@ def test_inserting_a_binder_restores_the_same_form_as_direct_construction():
 
 def test_rebuilt_coefficient_label_cannot_capture_a_derivative_variable():
     u, v = (function(V, ("coefficient", k)) for k in (x, y))
-    d = directional_derivative(u * v, u, z, w)
+    d = directional_derivative(u * v, u, w, at=z)
     changed = replace(d, {y: x})
     assert occurs(u, changed)
-    assert changed is directional_derivative(y * u, y, z, w)
+    assert changed is directional_derivative(y * u, y, w, at=z)
     assert changed.opened.variable is not u
 
 
 def test_derivative_and_index_factories_intern_alpha_equivalent_binders():
-    d = directional_derivative(x * w, x, x, y)
-    assert d is directional_derivative(z * w, z, x, y)
+    d = directional_derivative(x * w, x, y, at=x)
+    assert d is directional_derivative(z * w, z, y, at=x)
     assert (d.point, d.direction) == (x, y)
     assert d.opened.body is d.opened.variable * w
     for bind in (index_sum, component_tensor):
-        assert bind(a[i], (i,)) is bind(a[j], (j,))
+        assert bind(a[i], i) is bind(a[j], j)
 
 
 def test_rebuilding_a_sum_after_adding_an_inner_sum_restores_canonical_slots():
-    outer = index_sum(a[i] * w, (i,))
-    inner = index_sum(b[j], (j,))
+    outer = index_sum(a[i] * w, i)
+    inner = index_sum(b[j], j)
     rebuilt = bottom_up(outer, lambda node: inner if node is w else node)
-    assert rebuilt is index_sum(a[i] * inner, (i,))
+    assert rebuilt is index_sum(a[i] * inner, i)
     assert rebuilt.opened.indices != inner.opened.indices
 
 
 def test_a_detached_key_only_matches_outside_its_binder():
-    derivative = directional_derivative(x * w, x, y, z)
+    derivative = directional_derivative(x * w, x, z, at=y)
     slot = derivative.opened.variable
-    exposed = directional_derivative(x * w, x, slot, slot)
+    exposed = directional_derivative(x * w, x, slot, at=slot)
     for operation in (replace, substitute_values):
-        assert operation(exposed, {slot: y}) is directional_derivative(x * w, x, y, y)
+        assert operation(exposed, {slot: y}) is directional_derivative(x * w, x, y, at=y)
         assert operation(derivative, {slot * w: z}) is derivative
 
 
@@ -449,12 +448,16 @@ def test_a_detached_key_only_matches_outside_its_binder():
     "binder, record, close",
     [
         (form(form(x * y, y), x), types.OpenForm, lambda body, args: form(body, *args)),
-        (index_sum(a[i], (i,)), types.OpenIndexSum, index_sum),
-        (component_tensor(a[i], (i, 3)), types.OpenComponentTensor, component_tensor),
+        (index_sum(a[i], i), types.OpenIndexSum, lambda body, axes: index_sum(body, *axes)),
         (
-            directional_derivative(x * w, x, x, y),
+            component_tensor(a[i], i, 3),
+            types.OpenComponentTensor,
+            lambda body, axes: component_tensor(body, *axes),
+        ),
+        (
+            directional_derivative(x * w, x, y, at=x),
             types.OpenDerivative,
-            lambda body, variable: directional_derivative(body, variable, x, y),
+            lambda body, variable: directional_derivative(body, variable, y, at=x),
         ),
     ],
 )
@@ -480,9 +483,9 @@ def test_canonical_inspection_reads_stored_slots_without_opening(monkeypatch):
     from uflx._src.binding import scope
     from uflx._src.nodes import base
 
-    matrix = component_tensor(index_sum(a[i] * b[j], (j,)), (i, 4))
+    matrix = component_tensor(index_sum(a[i] * b[j], j), i, 4)
     f = form(x * y, (x, y))
-    d = directional_derivative(x * y, x, w, z)
+    d = directional_derivative(x * y, x, z, at=w)
 
     def unexpected(*args, **kwargs):
         pytest.fail("canonical inspection opened a scope or constructed a node")
@@ -511,22 +514,22 @@ def test_canonical_slots_can_be_shared_but_opened_names_are_distinct():
 
 
 def test_open_component_tensor_keeps_repetition_axes_in_place():
-    repeated = component_tensor(a[i], (3, i, 4))
+    repeated = component_tensor(a[i], 3, i, 4)
     view = open_scope(repeated)
     (k,) = view.indices
     assert view.body is a[k]
     assert view.axes == (3, k, 4)
-    assert component_tensor(*view) is repeated
+    assert component_tensor(view.body, *view.axes) is repeated
     assert repeated.value_shape == (3, 2, 4)
 
 
 def test_open_derivative_leaves_external_arguments_alone():
-    variation = directional_derivative(x * y, (x, y), (x, y), (y, x))
+    variation = directional_derivative(x * y, (x, y), (y, x), at=(x, y))
     opened = open_scope(variation)
     assert opened.body is opened.variable[0] * opened.variable[1]
     assert variation.point == (x, y)
     assert variation.direction == (y, x)
-    assert directional_derivative(*opened, variation.point, variation.direction) is variation
+    assert directional_derivative(*opened, variation.direction, at=variation.point) is variation
 
 
 def test_partial_does_not_capture_a_detached_remaining_slot():
@@ -540,10 +543,10 @@ def test_partial_does_not_capture_a_detached_remaining_slot():
 
 
 def test_tensor_selection_avoids_a_colliding_inner_index():
-    loose = index_sum(a[i], (i,)).opened.indices[0]
-    rows = component_tensor(index_sum(a[i] * b[j], (j,)), (i,))
-    assert instantiate(rows, (loose,)) is index_sum(a[loose] * b[j], (j,))
-    assert instantiate(rows, (1,)) is index_sum(a[1] * b[j], (j,))
+    loose = index_sum(a[i], i).opened.indices[0]
+    rows = component_tensor(index_sum(a[i] * b[j], j), i)
+    assert instantiate(rows, (loose,)) is index_sum(a[loose] * b[j], j)
+    assert instantiate(rows, (1,)) is index_sum(a[1] * b[j], j)
     with pytest.raises(IndexError):
         instantiate(rows, (2,))
 
@@ -556,7 +559,7 @@ def test_full_application_and_tensor_selection_do_not_open_unrelated_scopes(monk
 
     monkeypatch.setattr(scope, "open_fields", unexpected)
     assert instantiate(form(x * w, x), (y,)) is y * w
-    assert instantiate(component_tensor(a[i] * w, (i,)), (0,)) is a[0] * w
+    assert instantiate(component_tensor(a[i] * w, i), (0,)) is a[0] * w
 
 
 def test_derivative_replay_reuses_a_fresh_inner_binder(monkeypatch):
@@ -564,8 +567,8 @@ def test_derivative_replay_reuses_a_fresh_inner_binder(monkeypatch):
     from uflx.passes import apply_derivatives
 
     # The direction has a free index of a different extent from the sum.
-    loose = index_sum(b[j], (j,)).opened.indices[0]
-    variation = directional_derivative(index_sum(a[i] * x, (i,)), x, z, b[loose])
+    loose = index_sum(b[j], j).opened.indices[0]
+    variation = directional_derivative(index_sum(a[i] * x, i), x, b[loose], at=z)
     openings = []
 
     original = scope.open_fields
@@ -588,9 +591,9 @@ def test_positional_patterns_cannot_expose_slots():
 
     for binder in (
         form(x * y, x),
-        index_sum(a[i], (i,)),
-        component_tensor(a[i], (i,)),
-        directional_derivative(x * w, x, x, y),
+        index_sum(a[i], i),
+        component_tensor(a[i], i),
+        directional_derivative(x * w, x, y, at=x),
     ):
         match binder:
             case Form(_, _) | IndexSum(_, _) | ComponentTensor(_, _) | DirectionalDerivative(_, _):
@@ -609,9 +612,9 @@ def test_rewrites_do_not_capture_a_name_saved_during_inspection():
 
 
 def test_full_application_renumbers_nested_binders_below_an_ordinary_operation():
-    supplied = index_sum(a[i], (i,))
-    f = form(index_sum(x * b[j], (j,)) + z, x)
-    assert expand_applications(partial(f, supplied)) is index_sum(supplied * b[j], (j,)) + z
+    supplied = index_sum(a[i], i)
+    f = form(index_sum(x * b[j], j) + z, x)
+    assert expand_applications(partial(f, supplied)) is index_sum(supplied * b[j], j) + z
 
 
 def test_pickled_openings_from_independent_processes_cannot_capture_each_other():
@@ -643,11 +646,11 @@ pickle.dump(view.arguments[0], sys.stdout.buffer)
 def test_selecting_and_renaming_indices_keeps_scopes_closed(monkeypatch, substitute, bind):
     from uflx._src.binding import scope
 
-    expr = bind(a[i] * b[j], (i,))
+    expr = bind(a[i] * b[j], i)
     (saved,) = expr.opened.indices
     # The saved name is both a free source and a replacement under its own binder.
     outer = expr * a[saved]
-    expected = bind(a[i] * b[saved], (i,)) * a[0]
+    expected = bind(a[i] * b[saved], i) * a[0]
 
     def unexpected(*args):
         pytest.fail("index selection and renaming should preserve the bound slots")
@@ -660,11 +663,11 @@ def test_selecting_and_renaming_indices_keeps_scopes_closed(monkeypatch, substit
 @pytest.mark.parametrize("substitute", [replace, substitute_values])
 @pytest.mark.parametrize("bind", [index_sum, component_tensor])
 def test_selecting_a_saved_index_changes_only_free_uses(substitute, bind):
-    expr = bind(a[i] * b[j], (i,))
+    expr = bind(a[i] * b[j], i)
     (saved,) = expr.opened.indices
     # The same index may be free elsewhere in the graph being transformed.
     outer = expr * a[saved]
-    expected = bind(a[i] * b[1], (i,)) * a[0]
+    expected = bind(a[i] * b[1], i) * a[0]
     assert substitute(outer, {saved: 0, j: 1}) is expected
 
 
@@ -673,10 +676,10 @@ def test_local_algebra_does_not_open_or_close_index_binders(monkeypatch):
     from uflx.optimisation import optimise, reduce_tensors, simplify
 
     v = function(value_space((2,)), "unopened")
-    expr = index_sum((v[i] * num(1)) * b[j], (i,))
-    expected = index_sum(v[i] * b[j], (i,))
-    hoisted = b[j] * index_sum(v[i], (i,))
-    selected = index_sum((v[i] * num(1)) * b[1], (i,))
+    expr = index_sum((v[i] * num(1)) * b[j], i)
+    expected = index_sum(v[i] * b[j], i)
+    hoisted = b[j] * index_sum(v[i], i)
+    selected = index_sum((v[i] * num(1)) * b[1], i)
 
     def unexpected(*args):
         pytest.fail("this operation should keep the binder closed")
@@ -695,7 +698,7 @@ def test_reconstructed_slice_does_not_capture_outer_index():
     # Both axes have extent two, so accidental capture would pass validation.
     matrix = function(value_space((2, 2)), "matrix")
     row = tensor((matrix[i, 0], matrix[i, 1]))
-    assert simplify(index_sum(row, (i,))) is index_sum(matrix[i], (i,))
+    assert simplify(index_sum(row, i)) is index_sum(matrix[i], i)
 
 
 def test_contracting_first_axis_renumbers_remaining_slot():
@@ -703,21 +706,21 @@ def test_contracting_first_axis_renumbers_remaining_slot():
     from uflx.tensors import identity
 
     v = function(value_space((2,)), "vector")
-    total = index_sum(identity(2)[i, j] * v[i], (i, j))
-    assert simplify(total) is index_sum(v[j], (j,))
+    total = index_sum(identity(2)[i, j] * v[i], i, j)
+    assert simplify(total) is index_sum(v[j], j)
 
 
 def test_removing_inner_scope_lowers_outer_slot():
     from uflx.optimisation import simplify
 
     v = function(value_space((2,)), "vector")
-    inner = component_tensor(v[i] * b[j], (j,))
-    assert simplify(index_sum(inner[0], (i,))) is index_sum(v[i] * num(5), (i,))
+    inner = component_tensor(v[i] * b[j], j)
+    assert simplify(index_sum(inner[0], i)) is index_sum(v[i] * num(5), i)
 
 
 def test_repetition_without_bound_axes_still_repairs_inner_scopes():
     v = function(value_space((3,)), "repeated")
-    repeated = component_tensor(index_sum(v[i] * w, (i,)), (3,))
-    value = index_sum(v[i], (i,))
+    repeated = component_tensor(index_sum(v[i] * w, i), 3)
+    value = index_sum(v[i], i)
     actual = instantiate(form(repeated, w), (value,))
-    assert actual is component_tensor(index_sum(v[i] * value, (i,)), (3,))
+    assert actual is component_tensor(index_sum(v[i] * value, i), 3)

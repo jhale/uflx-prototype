@@ -99,7 +99,7 @@ def mixed_newton():
     F = identity(2) + gradient(u, K)
     J = determinant(F)
     i, j = index("i"), index("j")
-    shear = index_sum(F[i, j] * F[i, j], (i, j)) / num(2) - logarithm(J)
+    shear = index_sum(F[i, j] * F[i, j], i, j) / num(2) - logarithm(J)
     energy = integral(shear - p * (J - num(1)), K)
     residual = form(directional_derivative(energy, (u, p), (v, q)), (v, q))
 

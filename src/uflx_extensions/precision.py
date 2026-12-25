@@ -60,13 +60,13 @@ def convert_format(
     on backend support. For example, with binary32 arrays ``a`` and ``b``,
     the following expression accumulates their binary32 products in binary64::
 
-        index_sum(convert_format(a[i] * b[i], np.float64), (i,))
+        index_sum(convert_format(a[i] * b[i], np.float64), i)
 
     To multiply in binary64 as well, cast both operands before multiplication::
 
         x = convert_format(a[i], np.float64)
         y = convert_format(b[i], np.float64)
-        index_sum(x * y, (i,))
+        index_sum(x * y, i)
     """
     if dtype is None:
         raise TypeError("conversion requires a real floating-point format")

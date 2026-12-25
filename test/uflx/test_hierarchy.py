@@ -428,9 +428,11 @@ def test_binding_composition_orders_occurrences_even_when_all_operands_coincide(
     # The same occurrence grouping determines which operands vary together.
     split = Pair(u, u, u, "split")
     expected = Pair(v, w, v, "split") + Pair(w, v, w, "split")
-    assert apply_derivatives(directional_derivative(split, u, v, w)) is expected
+    assert apply_derivatives(directional_derivative(split, u, w, at=v)) is expected
     shared = Pair(u, u, u, "diagonal")
-    assert apply_derivatives(directional_derivative(shared, u, v, w)) is Pair(w, w, w, "diagonal")
+    assert apply_derivatives(directional_derivative(shared, u, w, at=v)) is Pair(
+        w, w, w, "diagonal"
+    )
 
 
 @pytest.mark.parametrize("field", ["label", "missing", "operand", "raw"])

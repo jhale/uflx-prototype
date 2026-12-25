@@ -92,7 +92,7 @@ def _reconstruct(tensor: nodes.Tensor) -> nodes.AbstractExpression:
     if a.value_shape[len(prefix) :] == tensor.value_shape and all(
         entry is a[*prefix, k] for k, entry in enumerate(tensor.entries)
     ):
-        return component(a, prefix)
+        return component(a, *prefix)
     return tensor
 
 
@@ -109,13 +109,13 @@ def _factors(
 def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match template(node):
         case nodes.Indexed(nodes.Tensor(entries), (int(k), *rest)):
-            return indexed(entries[k], tuple(rest))
+            return indexed(entries[k], *rest)
         case nodes.Tensor() as tensor:
             return _reconstruct(tensor)
         case nodes.Indexed(nodes.IndexSum() as total, selectors):
             # A selector may itself be an index from the cached opening.
             body, indices = open_scope(total)
-            return index_sum(indexed(body, selectors), indices)
+            return index_sum(indexed(body, *selectors), *indices)
         case nodes.Indexed(nodes.ComponentTensor() as tensor, selectors) if (
             template(tensor).opened.axes == template(tensor).opened.indices
         ):
@@ -220,7 +220,7 @@ def _remove_divisor(
             dims = dict(a.free_indices)
             if all(isinstance(dims[i], int) and dims[i] != 0 for i in indices):
                 x, n = read(a, d)
-                return index_sum(x, indices), n
+                return index_sum(x, *indices), n
         case _:
             pass
     return e, 0
@@ -461,8 +461,8 @@ def reduce_tensors(expression: nodes.AbstractExpression) -> nodes.AbstractExpres
     >>> from uflx.tensors import component_tensor, index, index_sum
     >>> A = function(value_space((2, 3)), "A")
     >>> i, j = index("i"), index("j")
-    >>> rows = component_tensor(index_sum(A[i, j], (j,)), (i,))
-    >>> reduce_tensors(rows[1]) == index_sum(A[1, j], (j,))
+    >>> rows = component_tensor(index_sum(A[i, j], j), i)
+    >>> reduce_tensors(rows[1]) == index_sum(A[1, j], j)
     True
     """
     return _local(expression, _reduce_tensors)
@@ -490,7 +490,7 @@ def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     >>> from uflx.tensors import identity, index, index_sum
     >>> v = function(value_space((3,)), "v")
     >>> i = index("i")
-    >>> expr = index_sum(identity(3)[1, i] * v[i], (i,))
+    >>> expr = index_sum(identity(3)[1, i] * v[i], i)
     >>> simplify(expr) == v[1]
     True
     """
@@ -522,7 +522,7 @@ def optimise(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     >>> from uflx.tensors import index, index_sum, tensor
     >>> i = index("i")
     >>> v = tensor((num(2), num(-3)))
-    >>> optimise(index_sum(v[i] * v[i], (i,))) == num(13)
+    >>> optimise(index_sum(v[i] * v[i], i)) == num(13)
     True
     """
     return _local(expression, _optimise)

@@ -35,7 +35,7 @@ def gradient_from_partials(
     j = derived_indices("uflx.apply_gradients", (f, P, "j"), len(coordinate_shape(P)))
     axes = derived_indices("uflx.apply_gradients", (f, P), len(f.value_shape))
     df = partial(f, P, j)
-    return component_tensor(indexed(df, axes), (*axes, *j))
+    return component_tensor(indexed(df, *axes), *axes, *j)
 
 
 def gradient_remains(f: nodes.AbstractExpression, P: types.SpatialDomain) -> bool:

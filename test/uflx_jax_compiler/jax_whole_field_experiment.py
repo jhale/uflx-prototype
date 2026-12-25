@@ -157,8 +157,8 @@ def test_whole_field_against_lowered_kernel():
     a = function(space("scale", None, scalar_type="real"), "a")
     energy = external_operator(SampleProduct(0), (v * v, a))
     value = partial(form(energy, v), u)
-    first = directional_derivative(value, (u, a), (u, a), (h, num(3)))
-    second = directional_derivative(first, (u, a), (u, a), (h, num(3)))
+    first = directional_derivative(value, (u, a), (h, num(3)), at=(u, a))
+    second = directional_derivative(first, (u, a), (h, num(3)), at=(u, a))
 
     def cell_field(offset):
         def field(p):
@@ -213,13 +213,13 @@ def test_independent_operand_needs_no_action():
 def test_stationary_scalar_operand_without_a_derivative_binding():
     a = function(space("scalar", None, scalar_type="real"), "a")
     expr = external_operator(Energy(), (a * a, num(2)))
-    derivative = directional_derivative(expr, a, num(0), num(1))
+    derivative = directional_derivative(expr, a, num(1), at=num(0))
     library = {Energy(): operator.mul}
     # Symbolic lowering emits the external JVP even at a stationary point.
     lowered = apply_external_derivatives(derivative)
     value = trace(lowered, Energy().jvp_operator())(lambda x, y, dx, dy: dx * y + x * dy)
     assert value == evaluate(derivative, {}, library) == 0
-    active = directional_derivative(expr, a, num(1), num(1))
+    active = directional_derivative(expr, a, num(1), at=num(1))
     with pytest.raises(TypeError, match="missing evaluation for derivative action"):
         evaluate(active, {}, library)
 

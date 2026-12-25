@@ -99,7 +99,7 @@ def test_complex_square_root_annex_g(dtype):
 def test_derivative_substitutes_the_point_but_leaves_the_direction_alone():
     V = space("R", None, scalar_type=types.ScalarType.real)
     u = function(V, "u")
-    e = directional_derivative(u * u, u, Integer(3), u)
+    e = directional_derivative(u * u, u, u, at=Integer(3))
     assert np.isclose(trace(lower(e), u)(2), 12)
 
 
@@ -127,7 +127,7 @@ def test_real_argument_has_the_same_complex_branch_before_and_after_lowering(con
 def test_complex_power_derivative_of_a_negative_real_base():
     z = function(space("complex", None), "z")
     power = Integer(-1) ** z
-    differential = directional_derivative(power, z, Complex(Integer(1), Integer(0)), Integer(1))
+    differential = directional_derivative(power, z, Integer(1), at=Complex(Integer(1), Integer(0)))
     np.testing.assert_allclose(trace(lower(differential))(), -1j * np.pi)
     kernel = trace(power, z)
     value, tangent = jax.jvp(kernel, (1 + 0j,), (1 + 0j,))
@@ -141,7 +141,7 @@ def test_complex_power_derivative_of_a_negative_real_base():
 def test_complex_power_of_zero_has_zero_tangent_at_zero(exponent):
     z = function(space("complex", None), "z")
     power = z**exponent
-    expected = trace(lower(directional_derivative(power, z, z, Integer(1))), z)(0j)
+    expected = trace(lower(directional_derivative(power, z, Integer(1), at=z)), z)(0j)
     kernel = trace(power, z)
     for evaluate in (kernel, jax.jit(kernel)):
         value, tangent = jax.jvp(evaluate, (0j,), (1 + 0j,))

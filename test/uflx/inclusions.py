@@ -18,11 +18,11 @@ def affine_map(F, points):
     l = index(("toy.affine_map", F, points, 0))
     k, V = F.dimension, F.vertices
     if k == 0:
-        return component_tensor(points[0, l], (l,))
+        return component_tensor(points[0, l], l)
     E = tensor(tuple(tensor(tuple(V[d + 1, r] - V[0, r] for d in range(k))) for r in range(k)))
     Y = inverse(E) @ (coordinate(F) - V[0])
     terms = [(points[d + 1, l] - points[0, l]) * Y[d] for d in range(k)]
-    return component_tensor(reduce(add, terms, points[0, l]), (l,))
+    return component_tensor(reduce(add, terms, points[0, l]), l)
 
 
 def reference_normal(A, points, K):

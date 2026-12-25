@@ -27,12 +27,12 @@ def test_gathered_indices_follow_direct_indices_in_static_order():
     i, j = index("i"), index("j")
     g = runtime_array("p", (2,), dtype=np.int32)[i]
     A = runtime_array("A", (2, 3), dtype=np.float64)
-    assert indexed(A, (g, j)).free_indices == ((j, 3), (i, 2))
-    assert indexed(A, (j, g)).free_indices == ((j, 2), (i, 2))
+    assert indexed(A, g, j).free_indices == ((j, 3), (i, 2))
+    assert indexed(A, j, g).free_indices == ((j, 2), (i, 2))
     with pytest.raises(ValueError):
-        indexed(A, (j, j))
+        indexed(A, j, j)
     with pytest.raises(IndexError):
-        indexed(A, (2, 0))
+        indexed(A, 2, 0)
 
 
 def test_mesh_cells_retain_selection_after_geometry_substitution():

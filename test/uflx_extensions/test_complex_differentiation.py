@@ -21,8 +21,10 @@ def test_projection_expands_into_core_derivatives(grouped):
     i = Complex(Integer(0), Integer(1))
     variables, points, direction = ((x, y), (a, b), (h, k)) if grouped else (x, a, h)
     body = x * y
-    delta = directional_derivative(body, variables, points, direction)
-    rotated = directional_derivative(body, variables, points, (i * h, i * k) if grouped else i * h)
+    delta = directional_derivative(body, variables, direction, at=points)
+    rotated = directional_derivative(
+        body, variables, (i * h, i * k) if grouped else i * h, at=points
+    )
     plus, minus = complex_derivative_parts(body, variables, points, direction)
     assert plus is (delta - i * rotated) / Integer(2)
     assert minus is (delta + i * rotated) / Integer(2)

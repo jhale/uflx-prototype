@@ -35,7 +35,7 @@ def test_contract_stops_at_stored_geometry_and_reports_mesh_integrals():
     q = function(
         space("coordinates", D.topology, value_shape=(2,), scalar_type=types.ScalarType.real), "q"
     )
-    coordinates = directional_derivative(q, q, D.coordinate_function, q)
+    coordinates = directional_derivative(q, q, q, at=D.coordinate_function)
     geometry = create_mesh(coordinates, D.ambient_domain)
     u = function(space("geometry-contract", geometry), "u")
     assert not derivatives_expanded(u)

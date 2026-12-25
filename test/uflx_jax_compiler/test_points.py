@@ -37,7 +37,7 @@ POINT = value_space((0,))
 
 def points(coordinates, Q, P=POINT):
     # A family of points in Q, with the free index i, each a domain map from P.
-    return domain_map(P, component_tensor(indexed(table(coordinates), (i, k)), (k,)), Q)
+    return domain_map(P, component_tensor(indexed(table(coordinates), i, k), k), Q)
 
 
 def on_surface(cell, X):
@@ -103,15 +103,15 @@ def integrand(rnd, Q, f):
     grad = lambda g: gradient(g, Q)
     choices = [
         f,
-        indexed(X, (r,)),
-        indexed(grad(f), (r,)),
-        indexed(grad(multiply(f, f)), (r,)),
-        indexed(grad(multiply(f, indexed(X, (0,)))), (r,)),
-        indexed(grad(X), (r, s)),
+        indexed(X, r),
+        indexed(grad(f), r),
+        indexed(grad(multiply(f, f)), r),
+        indexed(grad(multiply(f, indexed(X, 0))), r),
+        indexed(grad(X), r, s),
     ]
     if Q == D:
         # Hessians of a terminal and of a product, both evaluated on the mesh.
-        choices += [indexed(grad(grad(f)), (r, s)), indexed(grad(grad(multiply(f, f))), (r, s))]
+        choices += [indexed(grad(grad(f)), r, s), indexed(grad(grad(multiply(f, f))), r, s)]
     a, b = rnd.choice(choices), rnd.choice(choices)
     return rnd.choice([a, add(a, b), multiply(a, b), multiply(num(2), a)])
 

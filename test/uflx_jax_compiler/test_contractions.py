@@ -28,15 +28,13 @@ def test_contraction_retains_free_axes_in_order_and_differentiates():
         runtime_array("B", (4, 3), dtype=np.float64),
     )
     b = runtime_array("b", (3,), dtype=np.float64)
-    expr = index_sum(A[i, j] * B[k, j] * b[j], (j,))
+    expr = index_sum(A[i, j] * B[k, j] * b[j], j)
     a, m, v = jnp.arange(6.0).reshape(2, 3), jnp.arange(12.0).reshape(4, 3), jnp.arange(3.0)
     expected = jnp.einsum("ij,kj,j->ik", a, m, v)
     np.testing.assert_allclose(trace(expr, A, B, b)(a, m, v), expected)
     np.testing.assert_allclose(trace(expr, A, B, b, k)(a, m, v, 2), expected[:, 2])
     # Rebinding i as a tensor axis shadows the caller's selection.
-    np.testing.assert_allclose(
-        trace(component_tensor(expr, (i,)), A, B, b, i)(a, m, v, 1), expected.T
-    )
+    np.testing.assert_allclose(trace(component_tensor(expr, i), A, B, b, i)(a, m, v, 1), expected.T)
 
     def evaluate(v):
         return trace(expr, A, B, b)(a, m, v)
@@ -68,8 +66,8 @@ def test_empty_runtime_contraction_does_not_read_the_body():
     n = RuntimeExtent("n")
     a = runtime_array("a", (3, n), dtype=np.float64)
     expr = a[i, j] * a[i, j]
-    np.testing.assert_array_equal(trace(index_sum(expr, (j,)), n)(0), np.zeros(3))
-    assert trace(component_tensor(expr, (j, i)), n)(0).shape == (0, 3)
+    np.testing.assert_array_equal(trace(index_sum(expr, j), n)(0), np.zeros(3))
+    assert trace(component_tensor(expr, j, i), n)(0).shape == (0, 3)
 
 
 def test_family_of_pullbacks_and_lazy_conditionals():
@@ -121,7 +119,7 @@ def test_indexed_pullback_preserves_shared_axes_under_jit_and_ad():
 def test_real_contraction_of_integer_storage():
     i = index("i")
     a = runtime_array("a", (3,), dtype=np.float64)
-    contraction = trace(index_sum(a[i] * a[i], (i,)), a)
+    contraction = trace(index_sum(a[i] * a[i], i), a)
     kernel = jax.jit(lambda values: contraction(values.astype(np.float64)))
     for entry in (8, 16):
         result = kernel(np.full(3, entry, dtype=np.int8))
@@ -135,9 +133,9 @@ def test_contracted_forms_receive_their_own_slots():
     u, v = function(V, "u"), function(V, "v")
     a = runtime_array("weights", (3,), dtype=np.float64)
     left, right = form(a[i] * u, u), form(v, v)
-    total = index_sum(left * right, (i,))
+    total = index_sum(left * right, i)
     assert trace(total, a)(np.array([1.0, 2.0, 3.0]), 2.0, 5.0) == 60.0
-    weighted = index_sum(left * form(v * a[i], v), (i,))
+    weighted = index_sum(left * form(v * a[i], v), i)
     assert trace(weighted, a)(np.array([1.0, 2.0, 3.0]), 2.0, 5.0) == 140.0
 
 

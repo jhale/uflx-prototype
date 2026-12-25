@@ -37,9 +37,9 @@ X = coordinate(MESH)
 def field(rnd, names, depth):
     # A scalar field on the mesh, built from the names, u, w and the coordinates.
     if depth == 0 or rnd.random() < 0.35:
-        base = rnd.choice([*names, u, w, indexed(X, (rnd.randrange(2),)), num(2)])
+        base = rnd.choice([*names, u, w, indexed(X, rnd.randrange(2)), num(2)])
         if rnd.random() < 0.3 and isinstance(base, Function):
-            return indexed(gradient(base, MESH), (rnd.randrange(2),))
+            return indexed(gradient(base, MESH), rnd.randrange(2))
         return base
     a, b = field(rnd, names, depth - 1), field(rnd, names, depth - 1)
     return rnd.choice(
@@ -48,9 +48,7 @@ def field(rnd, names, depth):
             multiply(a, b),
             conjugate(a),
             divide(a, add(num(3), multiply(num(0.2), b))),
-            index_sum(
-                multiply(indexed(gradient(a, MESH), (i,)), indexed(gradient(b, MESH), (i,))), (i,)
-            ),
+            index_sum(multiply(indexed(gradient(a, MESH), i), indexed(gradient(b, MESH), i)), i),
         ]
     )
 
@@ -77,7 +75,7 @@ def random_form(rnd, n, depth):
         body = multiply(b, body)
     e = form(integral_of(rnd, body), *names) if names else integral_of(rnd, body)
     if depth > 0 and rnd.random() < 0.5:
-        e = directional_derivative(e, u, u, rnd.choice([h, w]))
+        e = directional_derivative(e, u, rnd.choice([h, w]), at=u)
     if depth > 0 and rnd.random() < 0.6:
         bigger = random_form(rnd, n + 1, depth - 1)
         e = add(e, form_with_fixed_argument(bigger, rnd.randrange(n + 1), field(rnd, [], 1)))

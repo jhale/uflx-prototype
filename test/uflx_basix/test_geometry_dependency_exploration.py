@@ -27,7 +27,7 @@ def test_geometry_dependence_is_detected_even_with_value_dependence():
 def test_unknown_geometry_dependent_space_is_rejected():
     u = function(space("unknown-physical", D, scalar_type="real"), "u")
     with pytest.raises(ValueError, match="unresolved geometry or space dependence"):
-        apply_derivatives(directional_derivative(u, x0, x0, v0))
+        apply_derivatives(directional_derivative(u, x0, v0, at=x0))
     # An unused declaration still carries its parameter-space dependency.
     assert occurs(x0, form(num(1), u))
 
@@ -36,7 +36,7 @@ def test_ordinary_coefficient_derivative_preserves_geometry():
     V = space("physical-coefficient", D, scalar_type="real")
     u, w = function(V, "u"), function(V, "w")
     assert not occurs_in_metadata(u, u * u)
-    assert apply_derivatives(directional_derivative(u * u, u, u, w)) is w * u + u * w
+    assert apply_derivatives(directional_derivative(u * u, u, w, at=u)) is w * u + u * w
 
 
 def test_dependent_binder_spaces_are_explicitly_unsupported():
@@ -44,15 +44,18 @@ def test_dependent_binder_spaces_are_explicitly_unsupported():
     with pytest.raises(ValueError, match="argument space depends"):
         form(u, x0, u)
     with pytest.raises(ValueError, match="variable spaces must be independent"):
-        directional_derivative(u, (x0, u), (x0, u), (v0, u))
+        directional_derivative(u, (x0, u), (v0, u), at=(x0, u))
 
 
 def test_nested_hidden_geometry_derivative_is_resolved_inside_out():
-    inner = directional_derivative(functionals()["area"], x0, x0, v0)
-    nested = apply_derivatives(directional_derivative(inner, x1, x1, v1))
+    inner = directional_derivative(functionals()["area"], x0, v0, at=x0)
+    nested = apply_derivatives(directional_derivative(inner, x1, v1, at=x1))
     staged = apply_derivatives(
         directional_derivative(
-            apply_derivatives(directional_derivative(functionals()["area"], x0, x0, v0)), x1, x1, v1
+            apply_derivatives(directional_derivative(functionals()["area"], x0, v0, at=x0)),
+            x1,
+            v1,
+            at=x1,
         )
     )
     assert nested is staged
@@ -80,4 +83,4 @@ def test_shape_derivative_exposes_the_mesh_at_its_point():
     variation = directional_derivative(position, x0, v0)
     assert (variation + position).domain is D
     moved = replace(D, {x0: v1})
-    assert directional_derivative(position, x0, v1, v0).domain is moved
+    assert directional_derivative(position, x0, v0, at=v1).domain is moved

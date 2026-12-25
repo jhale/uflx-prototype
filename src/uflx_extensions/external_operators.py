@@ -315,7 +315,7 @@ def jvp(
     if isinstance(expression, nodes.Form):
         residual = open_scope(expression)
         return form(jvp(residual.body, wrt, point, direction), *residual.arguments)
-    return apply_external_derivatives(directional_derivative(expression, wrt, point, direction))
+    return apply_external_derivatives(directional_derivative(expression, wrt, direction, at=point))
 
 
 def _pair(
@@ -326,7 +326,7 @@ def _pair(
     if left.value_shape == ():
         return left * right
     axes = derived_indices("uflx.external_pair", (left, right), len(left.value_shape))
-    return index_sum(indexed(left, axes) * indexed(right, axes), axes)
+    return index_sum(indexed(left, *axes) * indexed(right, *axes), *axes)
 
 
 def _residual_vjp(
@@ -387,7 +387,7 @@ def _pullback(
         if not needs_reverse_traversal(node):
             return _pair(
                 cotangent,
-                apply_derivatives(directional_derivative(node, variable, point, direction)),
+                apply_derivatives(directional_derivative(node, variable, direction, at=point)),
             )
         match node:
             case protocols.SupportsReverseDerivative():
@@ -424,7 +424,7 @@ def _pullback(
                 terms.append(reverse(value, weight))
         return reduce(add, terms)
 
-    derivative = directional_derivative(expression, variable, point, direction)
+    derivative = directional_derivative(expression, variable, direction, at=point)
     if seed.domain not in (None, derivative.domain):
         raise ValueError("expected a seed compatible with the derivative domain")
     # Reverse traversal uses the original expression and its free variable.

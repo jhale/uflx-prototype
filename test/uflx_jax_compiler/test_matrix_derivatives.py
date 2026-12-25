@@ -39,7 +39,7 @@ def test_symmetric_matrix_derivative_in_a_shear_direction():
 def test_determinant_derivative_at_singular_matrix(n, scalar_type):
     V = space("determinant-matrix", None, (n, n), scalar_type=scalar_type)
     A, H = function(V, "A"), function(V, "H")
-    derivative = apply_derivatives(directional_derivative(determinant(A), A, A, H))
+    derivative = apply_derivatives(directional_derivative(determinant(A), A, H, at=A))
     assert not contains(derivative, lambda node: isinstance(node, Inverse))
     assert derivative.scalar_type == scalar_type
     point = np.eye(n)
@@ -60,7 +60,7 @@ def test_determinant_derivative_uses_point_and_preserves_its_family():
     i = index("point")
     points = tensor((num(0), num(3)))[i]
     derivative = apply_derivatives(
-        component_tensor(directional_derivative(determinant(A), t, points, num(1)), (i,))
+        component_tensor(directional_derivative(determinant(A), t, num(1), at=points), i)
     )
     np.testing.assert_allclose(trace(derivative)(), [0, 6])
 
@@ -68,8 +68,8 @@ def test_determinant_derivative_uses_point_and_preserves_its_family():
 def test_second_determinant_derivative_at_zero():
     t = function(space("determinant-second", None, scalar_type="real"), "t")
     A = tensor((tensor((t, num(0))), tensor((num(0), t))))
-    first = directional_derivative(determinant(A), t, t, num(1))
-    second = apply_derivatives(directional_derivative(first, t, num(0), num(1)))
+    first = directional_derivative(determinant(A), t, num(1), at=t)
+    second = apply_derivatives(directional_derivative(first, t, num(1), at=num(0)))
     assert not contains(second, lambda node: isinstance(node, Inverse))
     np.testing.assert_allclose(trace(second)(), 2)
 
@@ -77,7 +77,7 @@ def test_second_determinant_derivative_at_zero():
 def test_determinant_derivative_matches_finite_difference():
     V = space("determinant-dense", None, (3, 3), scalar_type="complex")
     A, H = function(V, "A"), function(V, "H")
-    derivative = apply_derivatives(directional_derivative(determinant(A), A, A, H))
+    derivative = apply_derivatives(directional_derivative(determinant(A), A, H, at=A))
     rng = np.random.default_rng(17)
     point = rng.normal(size=(3, 3)) + 1j * rng.normal(size=(3, 3))
     direction = rng.normal(size=(3, 3)) + 1j * rng.normal(size=(3, 3))

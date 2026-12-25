@@ -32,7 +32,7 @@ def density(map: nodes.DomainMap | nodes.CellMap) -> nodes.AbstractExpression:
         rows = product(*(range(n) for n in target))
         columns = tuple(product(*(range(n) for n in source)))
         matrix = tensor(
-            tuple(tensor(tuple(indexed(J, row + col) for col in columns)) for row in rows)
+            tuple(tensor(tuple(indexed(J, *row, *col) for col in columns)) for row in rows)
         )
     else:
         matrix = J

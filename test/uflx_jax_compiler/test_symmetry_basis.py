@@ -17,7 +17,7 @@ def test_packed_matrix_and_mixed_form():
     c = function(V, "c")
     B = array(symmetry_basis((3, 3), [((1, 0), 1)]))
     a = index("a")
-    A = index_sum(c[a] * B[a], (a,))
+    A = index_sum(c[a] * B[a], a)
     data = np.arange(6) + 1j
     np.testing.assert_array_equal(trace(A, c)(data), data[[[0, 1, 3], [1, 2, 4], [3, 4, 5]]])
     Q = value_space(scalar_type="complex")
@@ -31,5 +31,5 @@ def test_packed_shear_derivative():
     c, h = function(V, "c"), function(V, "h")
     B = array(symmetry_basis((2, 2), [((1, 0), 1)]))
     a = index("a")
-    d = directional_derivative(determinant(index_sum(c[a] * B[a], (a,))), c, h)
+    d = directional_derivative(determinant(index_sum(c[a] * B[a], a)), c, h)
     assert trace(lower(d), c, h)(np.array([2.0, 3.0, 5.0]), np.array([0.0, 1.0, 0.0])) == -6

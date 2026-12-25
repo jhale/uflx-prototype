@@ -39,7 +39,7 @@ def passes(e):
 
 def test_a_tuple_variable_moves_every_member_to_the_point():
     # At a point other than x, the differential of u p is h0 a1 + a0 h1, not h0 p + u h1.
-    e = directional_derivative(multiply(u, p), (u, p), (a0, a1), (h0, h1))
+    e = directional_derivative(multiply(u, p), (u, p), (h0, h1), at=(a0, a1))
     expected = ENV[h0] * ENV[a1] + ENV[a0] * ENV[h1]
     assert np.isclose(trace(passes(e), *ENV)(*ENV.values()), expected)
     assert not np.isclose(expected, ENV[h0] * ENV[p] + ENV[u] * ENV[h1])
@@ -47,7 +47,7 @@ def test_a_tuple_variable_moves_every_member_to_the_point():
 
 def check(F, x, entry, values):
     directions = tuple(entry_function(member) for member in entry)
-    body = directional_derivative(F, x, x, directions)
+    body = directional_derivative(F, x, directions, at=x)
     if x[0].space.scalar_type == "complex":
         body = complex_derivative_parts(F, x, x, directions)[int(isinstance(entry[0], Conjugate))]
     e = form(body, entry)
@@ -84,13 +84,13 @@ def test_a_mixed_derivative_that_is_not_holomorphic():
 
 
 def test_a_constant_point_and_direction():
-    e = directional_derivative(multiply(u, p), (u, p), (num(2), num(3)), (num(1), num(0)))
+    e = directional_derivative(multiply(u, p), (u, p), (num(1), num(0)), at=(num(2), num(3)))
     assert np.isclose(trace(passes(e), *ENV)(*ENV.values()), 3)
 
 
 def test_mixed_scalar_variables_are_valid_but_a_mixed_product_slot_is_not():
     lam, v, mu = function(R, "lam"), function(C, "v"), function(R, "mu")
-    d = directional_derivative(u * lam, (u, lam), (u, lam), (v, mu))
+    d = directional_derivative(u * lam, (u, lam), (v, mu), at=(u, lam))
     data = {u: 0.3 + 0.2j, lam: 0.4, v: 0.5 - 0.1j, mu: -0.2}
     expected = data[v] * data[lam] + data[u] * data[mu]
     assert np.isclose(trace(passes(d), *data)(*data.values()), expected)
@@ -161,7 +161,7 @@ def test_nested_tuple_derivative_at_explicit_point():
     X = ((R, R), R)
     x, point, direction = (function(X, name) for name in ("x", "point", "h"))
     (a, b), c = x
-    derivative = directional_derivative(a * b + num(2) * b * c, x, point, direction)
+    derivative = directional_derivative(a * b + num(2) * b * c, x, direction, at=point)
     # Bind the point and direction as separate slots, each with its own nesting.
     differential = form(passes(derivative), point, direction)
     evaluate = trace(differential)

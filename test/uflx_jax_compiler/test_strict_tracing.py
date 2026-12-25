@@ -101,7 +101,7 @@ def test_trace_requires_lowering():
         trace(volume, x, volume)(p1.points, rule)
     lowered_volume = lower(volume)
     np.testing.assert_allclose(trace(lowered_volume, x, lowered_volume)(p1.points, rule), 1.0)
-    derivative = directional_derivative(x, x, x, x)
+    derivative = directional_derivative(x, x, x, at=x)
     with pytest.raises(TypeError, match="allow_ad"):
         trace(derivative, x, T, allow_ad=True)
     with pytest.raises(ValueError, match=r"DirectionalDerivative.*requires lowering"):

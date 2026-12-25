@@ -71,13 +71,13 @@ def test_jvp_operator_receives_points_then_directions():
     V = space("R", None, scalar_type="real")
     x, y, a, b, h, k = (function(V, name) for name in "xyabhk")
     energy = external_operator(Energy(), (x, y))
-    derivative = directional_derivative(energy, (x, y), (a, b), (h, k))
+    derivative = directional_derivative(energy, (x, y), (h, k), at=(a, b))
     action = apply_derivatives(derivative)
     assert action is external_operator(EnergyTangent(), (a, b, h, k))
     assert apply_external_derivatives(derivative) is action
-    combined = directional_derivative(energy + x, (x, y), (a, b), (h, k))
+    combined = directional_derivative(energy + x, (x, y), (h, k), at=(a, b))
     assert apply_derivatives(combined) is action + h
-    second = apply_derivatives(directional_derivative(action, a, a, h))
+    second = apply_derivatives(directional_derivative(action, a, h, at=a))
     assert second.operation is EnergyTangent().jvp_operator()
 
 

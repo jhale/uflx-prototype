@@ -48,11 +48,11 @@ def test_boolean_values_and_lazy_selection():
     i = index("i")
     p = tensor((x, Boolean(False)))[i]
     with pytest.raises(ValueError):
-        index_sum(p, (i,))
+        index_sum(p, i)
     singular = num(1) / num(0)
     selected = conditional(p, num(7), singular)
     assert value(lower(selected), indices={i: 0}) == 7
-    flags = component_tensor(conditional(p, p, x), (i,))
+    flags = component_tensor(conditional(p, p, x), i)
     assert np.array_equal(value(flags), [True, True])
     assert value(flags).dtype == bool
     with np.errstate(invalid="ignore"):
@@ -73,7 +73,7 @@ def test_conditional_derivatives_and_pullback():
     V = space("R", None, scalar_type="real")
     v = function(V, "v")
     f = conditional(less_than(v, num(0)), v * v, v)
-    assert value(lower(directional_derivative(f, v, num(-2), num(3)))) == -12
+    assert value(lower(directional_derivative(f, v, num(3), at=num(-2)))) == -12
 
 
 def test_full_application_and_family_completion():
@@ -115,13 +115,13 @@ def test_derivative_of_full_terminal_application():
     A = function(BilinearSpace(), "A")
     expression = partial(A, x, x)
     env = {A: lambda a, b: 2 * a * b}
-    assert value(lower(directional_derivative(expression, x, num(3), num(1))), env) == 12
-    assert value(lower(directional_derivative(expression, A, F, F)), {x: 3}) == 9
+    assert value(lower(directional_derivative(expression, x, num(1), at=num(3))), env) == 12
+    assert value(lower(directional_derivative(expression, A, F, at=F)), {x: 3}) == 9
 
 
 def test_compiled_external_derivative_uses_the_supplied_tangent():
     x = function(space("R", None, scalar_type="real"), "x")
     f = external_operator(Energy(), (x, x))
-    derivative = directional_derivative(f, x, x, num(3))
+    derivative = directional_derivative(f, x, num(3), at=x)
     d = apply_derivatives(derivative)
     assert value(d, {x: 2, EnergyTangent(): lambda a, b, h, k: h * b + a * k}) == 12
