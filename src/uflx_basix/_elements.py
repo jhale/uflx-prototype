@@ -14,6 +14,16 @@ import numpy as np
 from uflx import nodes
 
 
+def _tensor_factors(
+    data: "BuiltinElement | CustomElement",
+) -> tuple["BuiltinElement | CustomElement", ...]:
+    """Keep the native DOF ordering and share factors across fields and table requests."""
+    if not data.native.has_tensor_product_factorisation:
+        return ()
+    (factors,) = data.native.get_tensor_product_representation()
+    return tuple(element_data(factor) for factor in factors)
+
+
 @final
 class BuiltinElement(nodes.Base):
     identifier = "uflx_basix.BuiltinElement"
@@ -26,6 +36,8 @@ class BuiltinElement(nodes.Base):
     discontinuous: bool
     dof_ordering: tuple
     dtype: str
+
+    tensor_factors = cached_property(_tensor_factors)
 
     @cached_property
     def native(
@@ -63,6 +75,8 @@ class CustomElement(nodes.Base):
     embedded_superdegree: int
     polyset_type: int
     dtype: str
+
+    tensor_factors = cached_property(_tensor_factors)
 
     @cached_property
     def native(

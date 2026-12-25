@@ -16,7 +16,7 @@ from uflx.optimisation import lower_optimised
 from uflx.tensors import index, tensor
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import BasisTables, tabulate
+from uflx_basix.discretisation import BasisTables, dofs, tabulate
 from uflx_basix.facets import subentity_inclusion
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import basis_table_requests, tabulate_grid
@@ -110,7 +110,7 @@ def test_product_grid_basis_requests():
     assert len(request.point_source.free_indices) == 2
 
 
-def test_product_grid_derivative_rows():
+def test_product_grid_derivative_rows(monkeypatch):
     """A value requested first shares storage with derivatives on the same interval."""
     K = cell(basix.CellType.quadrilateral)
     args = basix.ElementFamily.P, K.cell_type, 2, basix.LagrangeVariant.equispaced
@@ -119,8 +119,18 @@ def test_product_grid_derivative_rows():
     rule = basix.make_quadrature(basix.CellType.interval, 4)
     hessian = gradient(gradient(u, K), K)
     sampled = apply_quadrature(integral(u + hessian[0, 0], K), (rule, rule))
-    tables = BasisTables(sampled)
     ((x, y),) = element.get_tensor_product_representation()
+    assert dofs(u, factorise=True).value_shape == (3, 3)
+
+    def repeated_factorisation(self):
+        pytest.fail("The DOF layout already determined the tensor factors")
+
+    monkeypatch.setattr(
+        basix.finite_element.FiniteElement,
+        "get_tensor_product_representation",
+        repeated_factorisation,
+    )
+    tables = BasisTables(sampled)
     points = table(rule[0])
     values = tables.interval(x, points, 0)
     derivatives = tables.interval(y, points, 2)

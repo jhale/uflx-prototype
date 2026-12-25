@@ -90,6 +90,7 @@ def test_bundled_extensions_use_only_public_modules_and_the_shared_interface(pac
     for path in files(package):
         modules = PUBLIC_MODULES
         if package == "uflx_extensions" or path.name in {
+            "_sampling.py",
             "discretisation.py",
             "evaluation.py",
             "tabulation.py",
