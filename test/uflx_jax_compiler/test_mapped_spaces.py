@@ -11,13 +11,14 @@ import numpy as np
 import pytest
 
 from uflx.arithmetic import conjugate, num
-from uflx.calculus import coordinate, curl, directional_derivative, divergence, integral
+from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
 from uflx.forms import conjugate_space, form, function, partial, tensor_product, value_space
-from uflx.geometry import create_mesh, pull_back, push_forward
+from uflx.geometry import create_mesh, pull_back, push_forward, restrict
 from uflx.nodes import MappedSpace, ReferenceValue
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
+from uflx_basix.facets import subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
@@ -43,7 +44,8 @@ def test_reference_value_of_a_supplied_nedelec_field():
         np.testing.assert_allclose(evaluate(vertices, point), [6.0, 15.0])
 
 
-def test_embedded_piola_field_holds_dofs_fixed_under_shape_differentiation():
+@pytest.mark.parametrize("on_edge", [False, True])
+def test_embedded_piola_field_holds_dofs_fixed_under_shape_differentiation(on_edge):
     triangle = basix.CellType.triangle
     T = cell(triangle)
     P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
@@ -57,9 +59,17 @@ def test_embedded_piola_field_holds_dofs_fixed_under_shape_differentiation():
     assert u.domain == mesh and u.value_shape == (3,)
     u_ref = function(U, "u")
     physical = push_forward(u_ref, mesh, U.law)
-    rule = basix.make_quadrature(triangle, 2)
-    energy = integral(u @ u, mesh)
-    oracle = trace(apply_quadrature(lower(integral(physical @ physical, mesh)), *rule), x, u_ref)
+    if on_edge:
+        edge = subentity(mesh, dimension=1, local_entity=0)
+        rule = basix.make_quadrature(basix.CellType.interval, 2)
+        field = restrict(u, edge)
+        energy = integral(field @ field, edge.mesh)
+        expected_energy = integral(pull_back(physical @ physical, edge), edge)
+    else:
+        rule = basix.make_quadrature(triangle, 2)
+        energy = integral(u @ u, mesh)
+        expected_energy = integral(physical @ physical, mesh)
+    oracle = trace(apply_quadrature(lower(expected_energy), *rule), x, u_ref)
     derivative = directional_derivative(energy, x, h)
     actual = trace(apply_quadrature(lower(derivative), *rule), x, h, u)
     vertices = np.array([[1.0, 0.0, 2.0], [2.0, 0.0, 3.0], [0.0, 3.0, 4.0]])
@@ -153,3 +163,31 @@ def test_piola_energy_on_two_independent_triangles(family, op, dimension):
             derivative = (dx[:, 1] - dy[:, 0]) / scale
         expected += scale * (weights @ ((physical**2).sum(axis=1) + derivative**2))
     np.testing.assert_allclose(actual, expected, rtol=1e-6)
+
+
+def test_gradient_of_trace_projects_the_parent_gradient():
+    K = cell(basix.CellType.triangle)
+    X = coordinate(K)
+    D = create_mesh(tensor((num(2) * X[0], X[1])))
+    F = subentity(D, dimension=1, local_entity=0)
+    E = F.mesh
+    u = coordinate(D)[0]
+
+    def at_midpoint(field):
+        return trace(lower(pull_back(field, E[0])), F.reference)(np.array([0.5]))
+
+    # The edge tangent is (-2, 1). Project (1, 0) onto its span.
+    np.testing.assert_allclose(at_midpoint(gradient(restrict(u, F), E)), [0.8, -0.4], rtol=1e-6)
+    np.testing.assert_allclose(at_midpoint(restrict(gradient(u, D), F)), [1, 0])
+
+
+@pytest.mark.parametrize(
+    "family", [basix.ElementFamily.P, basix.ElementFamily.RT, basix.ElementFamily.N1E]
+)
+def test_physical_restriction_lowers_to_the_same_reference_integral(family):
+    D = single_cell_mesh(basix.CellType.triangle)
+    F = subentity(D, dimension=1, local_entity=0, permutation=1)
+    u = function(function_space(D, basix.create_element(family, basix.CellType.triangle, 1)), "u")
+    field = restrict(u, F)
+    assert field.domain is F.mesh and field.value_shape == u.value_shape
+    assert lower(integral(field, F.mesh)) is lower(integral(pull_back(u, F), F))

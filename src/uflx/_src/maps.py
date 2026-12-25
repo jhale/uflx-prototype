@@ -55,11 +55,20 @@ class Subentity:
         return nodes.PullBack(self.cell.parameterisation, self.inclusion)
 
     @property
-    def chart(self) -> nodes.DomainMap:
+    def _ambient_domain(self) -> nodes.CoordinateDomain:
         parent = self.cell.target
         if not isinstance(parent, nodes.Mesh):
             raise TypeError("subentity geometry requires a physical parent")
-        return nodes.DomainMap(self.reference, self.parameterisation, parent.ambient_domain)
+        return parent.ambient_domain
+
+    @property
+    def mesh(self) -> nodes.Mesh:
+        """The physical mesh induced by this subentity's parameterisation."""
+        return nodes.Mesh(self.parameterisation, self._ambient_domain)
+
+    @property
+    def chart(self) -> nodes.DomainMap:
+        return nodes.DomainMap(self.reference, self.parameterisation, self._ambient_domain)
 
 
 def domain_map(
@@ -78,3 +87,14 @@ def pull_back(
     if isinstance(map, Subentity):
         return nodes.PullBack(nodes.PullBack(expression, map.cell), map.inclusion)
     return nodes.PullBack(expression, map)
+
+
+def restrict(expression: nodes.AbstractExpression, entity: Subentity) -> nodes.PushForward:
+    """Read a parent field on entity.mesh, preserving its physical components.
+
+    Use pull_back(u, entity) for values on the reference cell. Differentiate
+    restrict(u, entity) on entity.mesh for the intrinsic gradient of the trace.
+    """
+    return nodes.PushForward(
+        pull_back(expression, entity), entity.mesh, nodes.TransformationLaw((), 0)
+    )

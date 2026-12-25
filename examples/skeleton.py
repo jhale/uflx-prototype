@@ -18,7 +18,7 @@ import numpy as np
 
 from uflx.calculus import integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh, pull_back
+from uflx.geometry import create_mesh, restrict
 from uflx.passes import lower
 from uflx_basix.cells import cell
 from uflx_basix.facets import subentity
@@ -53,7 +53,7 @@ facet = subentity(
 )
 
 # The facet mesh inherits its coordinates from the selected parent cell.
-facet_mesh = create_mesh(facet.parameterisation)
+facet_mesh = facet.mesh
 
 V = function_space(cell_mesh, basix.create_element(P, triangle, 1, discontinuous=True))
 M = function_space(facet_mesh, basix.create_element(P, interval, 1, discontinuous=True))
@@ -61,19 +61,13 @@ u, v = function(V, "u"), function(V, "v")
 lam, mu = function(M, "lambda"), function(M, "mu")
 
 # %% [markdown]
-# The cell field and the skeleton field have independent coefficients. Both
-# fields are read at the same reference edge point.
+# The cell field and the skeleton field have independent coefficients. Restrict
+# the cell field to the physical edge where the skeleton field lives.
 
 # %%
 a_K = integral(u * v, cell_mesh)
 L_K = integral(v, cell_mesh)
-
-
-def mismatch(field, skeleton):
-    return pull_back(field, facet) - pull_back(skeleton, facet_mesh[0])
-
-
-a_F = integral(mismatch(u, lam) * mismatch(v, mu), facet)
+a_F = integral((restrict(u, facet) - lam) * (restrict(v, facet) - mu), facet_mesh)
 
 cell_rule = basix.make_quadrature(triangle, 2)
 facet_rule = basix.make_quadrature(interval, 2)
