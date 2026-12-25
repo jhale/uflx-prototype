@@ -8,18 +8,23 @@
 import basix
 import pytest
 
+from uflx._src.extension import as_domain
 from uflx._src.nodes import AbstractTopology
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate
 from uflx.geometry import (
     Subentity,
+    ambient_dimension,
     conormal,
+    coordinate_shape,
     create_mesh,
     density,
     domain_map,
+    intrinsic_dimension,
     jacobian,
     pull_back,
+    restrict,
 )
 from uflx.tensors import index, tensor
 from uflx_basix.cells import cell
@@ -126,7 +131,6 @@ def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
     """Compare physical fluxes with explicit reference integrals."""
     from uflx.calculus import gradient, integral
     from uflx.forms import function
-    from uflx.geometry import as_domain, restrict
     from uflx.passes import lower
     from uflx_basix.spaces import function_space
 
@@ -157,7 +161,6 @@ def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
 def test_facet_as_physical_domain():
     from uflx.calculus import gradient, integral
     from uflx.forms import function
-    from uflx.geometry import as_domain, coordinate_dimension, coordinate_shape, dimension, restrict
     from uflx_basix.spaces import function_space
 
     K, _, _, D, _, _ = configuration()
@@ -167,7 +170,7 @@ def test_facet_as_physical_domain():
     element = basix.create_element(P, basix.CellType.interval, 1)
     p = function(function_space(F, element), "p")
     assert as_domain(F) is E and as_domain(E) is E
-    assert dimension(F) == 1 and coordinate_dimension(F) == 2
+    assert intrinsic_dimension(F) == 1 and ambient_dimension(F) == 2
     assert coordinate_shape(F) == (2,)
     assert p.domain is E and coordinate(F) is coordinate(E)
     assert gradient(p, F) is gradient(p, E)
@@ -182,7 +185,6 @@ def test_facet_as_physical_domain():
 
 def test_interface_shares_geometry_but_preserves_each_parent_trace():
     from uflx.calculus import integral
-    from uflx.geometry import as_domain, restrict
     from uflx.passes import lower
     from uflx_basix.spaces import function_space
 
@@ -191,6 +193,7 @@ def test_interface_shares_geometry_but_preserves_each_parent_trace():
     minus = subentity(D[1], dimension=1, local_entity=1)
     interface = plus, minus
     E = as_domain(interface)
+    assert intrinsic_dimension(interface) == 1 and ambient_dimension(interface) == 2
     assert E is as_domain(plus) and E is not as_domain(minus)
     element = basix.create_element(basix.ElementFamily.P, basix.CellType.interval, 1)
     assert function_space(interface, element).domain is E
@@ -204,10 +207,10 @@ def test_interface_shares_geometry_but_preserves_each_parent_trace():
     assert integral(num(1), interface) is integral(num(1), plus)
     product = D, E
     assert as_domain(product) is product
+    assert intrinsic_dimension(product) == 3 and ambient_dimension(product) == 4
 
 
 def test_interface_rejects_incompatible_selections():
-    from uflx.geometry import as_domain, restrict
 
     K, _, _, D, _, _ = configuration()
     edge = subentity(D[0], dimension=1, local_entity=0)

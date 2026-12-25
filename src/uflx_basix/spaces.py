@@ -15,7 +15,8 @@ import basix
 from basix.finite_element import FiniteElement
 
 from uflx import nodes, types
-from uflx.geometry import Interface, Subentity, as_domain
+from uflx._src.extension import as_domain
+from uflx.geometry import Interface, Subentity
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import reference_space, split_value

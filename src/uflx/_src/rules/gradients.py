@@ -13,10 +13,10 @@ from typing import cast
 from .. import nodes, types
 from ..indices import derived_indices
 from ..nodes.domains import (
-    coordinate_dimension,
+    ambient_dimension,
     coordinate_shape,
-    dimension,
     factor_coordinate_range,
+    intrinsic_dimension,
 )
 from ..nodes.static import field_terminal
 from ..tensors import component_tensor, indexed
@@ -40,7 +40,7 @@ def gradient_from_partials(
 
 def gradient_remains(f: nodes.AbstractExpression, P: types.SpatialDomain) -> bool:
     """ST12. Retain whole gradients of fields and mapped values."""
-    identity = isinstance(f, nodes.Coordinate) and dimension(P) == coordinate_dimension(P)
+    identity = isinstance(f, nodes.Coordinate) and intrinsic_dimension(P) == ambient_dimension(P)
     # Inner differential operators have either expanded already or await a cell pullback.
     leaf = field_terminal(f) or isinstance(
         f, nodes.PullBack | nodes.Gradient | nodes.PushForward | nodes.Divergence | nodes.Curl
@@ -63,7 +63,7 @@ def integral_partial(f: nodes.Integral, j: tuple[nodes.Index, ...]) -> nodes.Abs
     assert f.domain is not None
     shape = coordinate_shape(f.domain)
     bound = factor_coordinate_range(source, f.integration_domain)
-    entries = tuple(grad[..., k] for k in range(coordinate_dimension(source)) if k not in bound)
+    entries = tuple(grad[..., k] for k in range(ambient_dimension(source)) if k not in bound)
     if len(entries) == 0:
         return nodes.Zero(
             f.value_shape,

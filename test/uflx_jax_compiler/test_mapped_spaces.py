@@ -10,10 +10,11 @@ import jax
 import numpy as np
 import pytest
 
+from uflx._src.extension import as_domain
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
 from uflx.forms import conjugate_space, form, function, partial, tensor_product, value_space
-from uflx.geometry import as_domain, create_mesh, density, pull_back, push_forward, restrict
+from uflx.geometry import create_mesh, density, pull_back, push_forward, restrict
 from uflx.nodes import MappedSpace, ReferenceValue
 from uflx.passes import lower
 from uflx.tensors import tensor

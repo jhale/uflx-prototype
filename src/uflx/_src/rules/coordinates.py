@@ -18,7 +18,7 @@ from ..geometry import density, jacobian
 from ..indices import derived_index, derived_indices
 from ..meshes import is_mesh_cell
 from ..nodes.domains import (
-    coordinate_dimension,
+    ambient_dimension,
     coordinate_shape,
     factor_coordinate_range,
     replace_factor,
@@ -240,7 +240,7 @@ def coordinate_projection(
 ) -> nodes.DomainMap:
     """Project onto a factor by position, even when the same domain occurs twice."""
     x = nodes.Coordinate(domain)
-    local = tuple(x[i] for i in range(start, start + coordinate_dimension(factor)))
+    local = tuple(x[i] for i in range(start, start + ambient_dimension(factor)))
     shape = coordinate_shape(factor)
     point = group_entries(local, shape) if local != () else nodes.Zero(shape, (), (), "real")
     return nodes.DomainMap(domain, point, factor)
@@ -262,8 +262,8 @@ def mapped_coordinates(
     assert isinstance(domain, tuple)
     x = nodes.Coordinate(domain)
     target_axes = factor_coordinate_range(target, phi.target)
-    source_axes = slice(target_axes.start, target_axes.start + coordinate_dimension(phi.source))
-    entries = [x[i] for i in range(coordinate_dimension(domain))]
+    source_axes = slice(target_axes.start, target_axes.start + ambient_dimension(phi.source))
+    entries = [x[i] for i in range(ambient_dimension(domain))]
     value = phi.parameterisation
     if value.domain is not None:
         value = nodes.PullBack(value, coordinate_projection(domain, phi.source, target_axes.start))

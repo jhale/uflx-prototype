@@ -16,9 +16,9 @@ from .arguments import argument_leaves, argument_pairs, map_argument
 from .base import Base, binding, template, value
 from .caching import cached
 from .domains import (
-    coordinate_dimension,
+    ambient_dimension,
     coordinate_shape,
-    dimension,
+    intrinsic_dimension,
     is_spatial_domain,
     replace_factor,
 )
@@ -248,7 +248,7 @@ class Curl(_SpatialDerivative):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return () if dimension(self.domain) == 2 else (3,)
+        return () if intrinsic_dimension(self.domain) == 2 else (3,)
 
 
 @final
@@ -305,11 +305,11 @@ def _validate_calculus(e: Coordinate | _SpatialDerivative | Integral) -> None:
         return
     if len(coordinate_shape(P)) != 1:
         raise ValueError("divergence and curl require vector coordinates")
-    dim = coordinate_dimension(P)
+    dim = ambient_dimension(P)
     if isinstance(e, Divergence) and (f.value_shape == () or f.value_shape[-1] != dim):
         raise ValueError("divergence requires a last axis in the ambient frame")
     if isinstance(e, Curl):
-        if dimension(P) not in (2, 3) or dim not in (2, 3) or f.value_shape != (dim,):
+        if intrinsic_dimension(P) not in (2, 3) or dim not in (2, 3) or f.value_shape != (dim,):
             raise ValueError("curl requires an ambient vector on a 2D or 3D domain")
-        if dimension(P) != dim and not isinstance(P, Mesh):
+        if intrinsic_dimension(P) != dim and not isinstance(P, Mesh):
             raise ValueError("surface curl requires an oriented mesh")

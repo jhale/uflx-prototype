@@ -131,19 +131,19 @@ def replace_factor(
     return result
 
 
-def dimension(domain: types.FieldDomain) -> int:
+def intrinsic_dimension(domain: types.FieldDomain) -> int:
     """Return intrinsic dimension, adding dimensions for product factors."""
     from .meshes import Mesh
 
     if isinstance(domain, tuple):
         if len(domain) < 2:
             raise ValueError("a product domain needs at least two factors")
-        return sum(dimension(d) for d in domain)
+        return sum(intrinsic_dimension(d) for d in domain)
     if isinstance(domain, ValueSpace):
         return prod(coordinate_shape(domain))
     if not isinstance(domain, (AbstractTopology, Mesh)):
         raise TypeError("expected a spatial domain")
-    return domain.dimension
+    return domain.topology.dimension
 
 
 def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDomain]:
@@ -173,7 +173,7 @@ def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
     if isinstance(domain, tuple):
         if len(domain) < 2:
             raise ValueError("a product domain needs at least two factors")
-        return (sum(coordinate_dimension(d) for d in domain),)
+        return (sum(ambient_dimension(d) for d in domain),)
     if isinstance(domain, Mesh):
         return coordinate_shape(domain.ambient_domain)
     if isinstance(domain, AbstractTopology):
@@ -181,7 +181,7 @@ def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
     raise TypeError("expected a spatial domain")
 
 
-def coordinate_dimension(domain: types.FieldDomain) -> int:
+def ambient_dimension(domain: types.FieldDomain) -> int:
     """Number of ambient scalar coordinates, including one for a scalar point."""
     return prod(coordinate_shape(domain))
 
@@ -193,11 +193,11 @@ def factor_coordinate_range(domain: types.FieldDomain, factor: types.FieldDomain
     while len(pending) > 0:
         part = pending.pop()
         if part == factor:
-            return range(start, start + coordinate_dimension(part))
+            return range(start, start + ambient_dimension(part))
         if isinstance(part, tuple):
             pending.extend(reversed(part))
         else:
-            start += coordinate_dimension(part)
+            start += ambient_dimension(part)
     raise ValueError("expression and domain are not a valid pair")
 
 

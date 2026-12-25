@@ -6,8 +6,9 @@
 """Meshes, geometric maps and transformations between domains.
 
 Select a cell map with mesh[i] or topology[i]. On an embedded mesh,
-dimension(mesh) counts intrinsic directions and coordinate_shape(mesh)
-describes one point in mesh.ambient_domain.
+intrinsic_dimension(mesh) counts independent directions on the mesh.
+ambient_dimension(mesh) counts scalar coordinates in the surrounding space.
+coordinate_shape(mesh) gives the shape of one point in that space.
 
 A physical subentity F denotes its induced mesh in calculus and function spaces.
 Use restrict(u, F) there. For reference expressions use pull_back(u, F) and
@@ -20,14 +21,14 @@ Tuples of ordinary domains retain their Cartesian product meaning.
 """
 
 from ._src.geometry import (
+    ambient_dimension,
     conormal,
-    coordinate_dimension,
     coordinate_shape,
     density,
-    dimension,
+    intrinsic_dimension,
     jacobian,
 )
-from ._src.maps import Interface, Subentity, as_domain, domain_map, pull_back, restrict
+from ._src.maps import Interface, Subentity, domain_map, pull_back, restrict
 from ._src.meshes import (
     create_mesh,
     push_forward,
@@ -37,14 +38,13 @@ from ._src.meshes import (
 __all__ = [
     "Interface",
     "Subentity",
-    "as_domain",
+    "ambient_dimension",
     "conormal",
-    "coordinate_dimension",
     "coordinate_shape",
     "create_mesh",
     "density",
-    "dimension",
     "domain_map",
+    "intrinsic_dimension",
     "jacobian",
     "pull_back",
     "push_forward",

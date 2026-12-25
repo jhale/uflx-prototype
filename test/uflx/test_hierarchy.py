@@ -487,7 +487,7 @@ def test_every_concrete_class_is_final():
 
 def test_value_space_as_coordinate_domain():
     from uflx._src.nodes.domains import ambient_domain
-    from uflx.geometry import coordinate_dimension, dimension
+    from uflx.geometry import ambient_dimension, intrinsic_dimension
 
     R = value_space((3,))
     u = function(R, "u")
@@ -495,13 +495,13 @@ def test_value_space_as_coordinate_domain():
     assert x.domain is u.space is R
     assert u.domain is None and (x + u).domain is R
     assert ambient_domain(R) is R
-    assert dimension(R) == coordinate_dimension(R) == 3
+    assert intrinsic_dimension(R) == ambient_dimension(R) == 3
 
 
 @pytest.mark.parametrize(("shape", "dimension"), [((), 1), ((0,), 0), ((2,), 2), ((2, 3), 6)])
 def test_coordinate_shape_and_dimension(shape, dimension):
     from uflx._src.extension import is_point_domain
-    from uflx.geometry import coordinate_dimension, coordinate_shape
+    from uflx.geometry import ambient_dimension, coordinate_shape
 
     V = value_space(shape)
     D = value_space((dimension,))
@@ -509,7 +509,7 @@ def test_coordinate_shape_and_dimension(shape, dimension):
     assert a.space is V and x.domain is D
     assert is_coordinate_domain(V)
     assert coordinate(V).value_shape == coordinate_shape(V) == shape
-    assert coordinate_dimension(V) == dimension
+    assert ambient_dimension(V) == dimension
     assert is_point_domain(V) == (dimension == 0)
     assert (V is D) == (len(shape) == 1)
     assert a.value_shape == shape and a.domain is None

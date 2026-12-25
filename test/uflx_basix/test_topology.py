@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 
 from uflx.forms import function
-from uflx.geometry import create_mesh, pull_back
+from uflx.geometry import create_mesh, intrinsic_dimension, pull_back
 
 from ..uflx.spaces import space
 from .integrals import DIAGONAL, SQUARE, D, K
@@ -17,7 +17,11 @@ def test_a_mesh_and_its_sides_have_topologies():
     assert D.topology == SQUARE
     (facet,) = restrictions(D, DIAGONAL, "+")
     E = create_mesh(facet.parameterisation)
-    assert E.topology == interval and E.dimension == 1 and E.ambient_domain == D.ambient_domain
+    assert (
+        E.topology == interval
+        and intrinsic_dimension(E) == 1
+        and E.ambient_domain == D.ambient_domain
+    )
 
 
 def test_a_restriction_is_a_pull_back_by_an_inclusion():

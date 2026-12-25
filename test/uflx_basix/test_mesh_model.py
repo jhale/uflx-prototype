@@ -59,7 +59,7 @@ def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
 
 def test_embedded_mesh_and_grouped_ambient_domains():
     from uflx._src.nodes.domains import ambient_domain
-    from uflx.geometry import coordinate_dimension, dimension
+    from uflx.geometry import ambient_dimension, intrinsic_dimension
 
     K = reference_simplex(1)
     T = grouped_topology((K,), (((0, 1),),), ())
@@ -67,21 +67,21 @@ def test_embedded_mesh_and_grouped_ambient_domains():
     plane = value_space((2,))
     point = value_space((0,))
     domain = (curve, (K, point))
-    assert dimension(curve) == 1 and coordinate_dimension(curve) == 2
-    assert dimension(domain) == 2 and coordinate_dimension(domain) == 3
+    assert intrinsic_dimension(curve) == 1 and ambient_dimension(curve) == 2
+    assert intrinsic_dimension(domain) == 2 and ambient_dimension(domain) == 3
     assert ambient_domain(domain) == (plane, (K, point))
     assert curve.ambient_domain is plane
 
 
 def test_vertex_mesh_is_not_a_point_domain():
     from uflx._src.extension import is_point_domain
-    from uflx.geometry import coordinate_shape, dimension
+    from uflx.geometry import coordinate_shape, intrinsic_dimension
 
     point = reference_simplex(0)
     topology = grouped_topology((point, point), (((0,),), ((1,),)), ())
     coordinates = space("vertices", topology, value_shape=(3,), scalar_type=types.ScalarType.real)
     mesh = create_mesh(function(coordinates, "x"))
-    assert dimension(mesh) == dimension(point) == 0
+    assert intrinsic_dimension(mesh) == intrinsic_dimension(point) == 0
     assert coordinate_shape(mesh) == (3,)
     assert is_point_domain(point)
     assert not is_point_domain(mesh)

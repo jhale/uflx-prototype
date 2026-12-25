@@ -15,9 +15,9 @@ from .nodes import domains
 from .tensors import determinant, gram, indexed, tensor
 
 
-def dimension(domain: types.FieldDomain | Subentity | Interface) -> int:
+def intrinsic_dimension(domain: types.FieldDomain | Subentity | Interface) -> int:
     """Return the intrinsic dimension of a domain or physical subentity."""
-    return domains.dimension(as_domain(domain))
+    return domains.intrinsic_dimension(as_domain(domain))
 
 
 def coordinate_shape(domain: types.FieldDomain | Subentity | Interface) -> tuple[int, ...]:
@@ -25,9 +25,9 @@ def coordinate_shape(domain: types.FieldDomain | Subentity | Interface) -> tuple
     return domains.coordinate_shape(as_domain(domain))
 
 
-def coordinate_dimension(domain: types.FieldDomain | Subentity | Interface) -> int:
+def ambient_dimension(domain: types.FieldDomain | Subentity | Interface) -> int:
     """Return the number of ambient coordinate components."""
-    return domains.coordinate_dimension(as_domain(domain))
+    return domains.ambient_dimension(as_domain(domain))
 
 
 def jacobian(map: nodes.DomainMap | nodes.CellMap | Subentity) -> nodes.Gradient:

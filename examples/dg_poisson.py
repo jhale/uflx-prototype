@@ -31,7 +31,7 @@ import numpy as np
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import conormal, create_mesh, restrict
+from uflx.geometry import conormal, create_mesh, intrinsic_dimension, restrict
 from uflx.passes import lower
 from uflx_basix.cells import cell
 from uflx_basix.facets import subentity
@@ -140,7 +140,10 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     # Each side supplies its own facet number and orientation.
     facets = tuple(
         subentity(
-            m, dimension=m.dimension - 1, local_entity=local_facets[i], permutation=permutations[i]
+            m,
+            dimension=intrinsic_dimension(m) - 1,
+            local_entity=local_facets[i],
+            permutation=permutations[i],
         )
         for i, m in enumerate(meshes)
     )

@@ -15,7 +15,7 @@ from uflx import nodes
 from uflx._src.algorithms.traversal import walk_graph
 from uflx._src.extension import is_coordinate_domain, is_statically_empty_sum
 from uflx._src.nodes.structure import dependencies_without_labels
-from uflx.geometry import dimension
+from uflx.geometry import intrinsic_dimension
 from uflx_extensions.runtime_arrays import RuntimeArray
 
 from . import product_domains
@@ -74,7 +74,7 @@ def check_inputs(expression, inputs):
         if (
             isinstance(node, nodes.Integral)
             and node not in keys
-            and (dimension(node.integration_domain) or node in tabulated)
+            and (intrinsic_dimension(node.integration_domain) or node in tabulated)
         ):
             domain = node.integration_domain
             cells = domain.topology.cell_types if isinstance(domain, nodes.Mesh) else (domain,)

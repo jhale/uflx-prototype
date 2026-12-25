@@ -12,8 +12,9 @@ import basix
 import numpy as np
 
 from uflx import nodes
+from uflx._src.extension import as_domain
 from uflx.calculus import coordinate
-from uflx.geometry import Interface, Subentity, as_domain, domain_map
+from uflx.geometry import Interface, Subentity, domain_map
 from uflx_extensions.literals import table
 
 from .cells import BasixCell

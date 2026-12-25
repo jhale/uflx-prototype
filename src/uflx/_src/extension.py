@@ -14,6 +14,7 @@ from .algorithms.reconstruction import map_values
 from .algorithms.rewriting import complete_family, promote
 from .derivative_geometry import prepare_derivative_body
 from .indices import derived_index, derived_indices
+from .maps import as_domain
 from .nodes.arguments import argument_leaves, map_argument
 from .nodes.domains import is_coordinate_domain, is_point_domain
 from .nodes.forms import entry_function
@@ -24,6 +25,7 @@ from .rules.structural import expand_application
 
 __all__ = [
     "argument_leaves",
+    "as_domain",
     "complete_family",
     "derived_index",
     "derived_indices",

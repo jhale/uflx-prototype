@@ -19,7 +19,8 @@ from .domains import (
     AbstractReferenceCell,
     AbstractTopology,
     CoordinateDomain,
-    coordinate_dimension,
+    ambient_dimension,
+    intrinsic_dimension,
     is_coordinate_domain,
     is_coordinate_expression,
 )
@@ -54,10 +55,6 @@ class Mesh(Base):
             raise TypeError("mesh coordinates require a topology")
         return domain
 
-    @property
-    def dimension(self) -> int:
-        return self.topology.dimension
-
     @override
     def _validate(self) -> None:
         if not is_coordinate_domain(self.ambient_domain):
@@ -70,7 +67,7 @@ class Mesh(Base):
             raise ValueError("mesh coordinates must have no free indices")
         if len(f.value_shape) != 1 or not is_coordinate_expression(f, self.ambient_domain):
             raise ValueError("invalid mesh coordinates")
-        if topology.dimension > coordinate_dimension(self):
+        if topology.dimension > ambient_dimension(self):
             raise ValueError("mesh dimension exceeds ambient dimension")
 
 
@@ -127,9 +124,9 @@ class TransformationLaw(Base):
     ) -> tuple[int | AbstractExtent, ...]:
         """Shape of a reference value after transport onto the mesh."""
         p = len(self.variances)
-        if p > 0 and shape[-p:] != (mesh.dimension,) * p:
+        if p > 0 and shape[-p:] != (intrinsic_dimension(mesh),) * p:
             raise ValueError("transformed axes have the wrong extent")
-        return (*shape[: len(shape) - p], *(coordinate_dimension(mesh),) * p)
+        return (*shape[: len(shape) - p], *(ambient_dimension(mesh),) * p)
 
     @override
     def _validate(self) -> None:

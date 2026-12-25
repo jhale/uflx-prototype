@@ -18,7 +18,7 @@ from ..algorithms.traversal import tensor_requests
 from ..arithmetic import multiply, total
 from ..geometry import density
 from ..nodes.arguments import argument_pairs, map_argument
-from ..nodes.domains import coordinate_dimension
+from ..nodes.domains import ambient_dimension
 from ..tensors import tensor
 from .coordinates import coordinate_entries, coordinate_projection
 
@@ -70,7 +70,7 @@ def _product_piece(
     for chart, target in argument_pairs(charts, coordinate.domain):
         source = _source(chart)
         projection = coordinate_projection(reference, source, start)
-        start += coordinate_dimension(source)
+        start += ambient_dimension(source)
         if isinstance(chart, nodes.CellMap):
             value = nodes.PullBack(chart.parameterisation, projection)
             weights.append(nodes.PullBack(density(chart), projection))

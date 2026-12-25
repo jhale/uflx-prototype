@@ -18,7 +18,7 @@ import numpy as np
 
 from uflx.calculus import integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh, restrict
+from uflx.geometry import create_mesh, intrinsic_dimension, restrict
 from uflx.passes import lower
 from uflx_basix.cells import cell
 from uflx_basix.facets import subentity
@@ -47,7 +47,7 @@ local_facet = runtime_array("entity_local_index", shape=(1,), dtype=np.int32)
 permutation = runtime_array("quadrature_permutation", shape=(1,), dtype=np.uint8)
 facet = subentity(
     cell_mesh,
-    dimension=cell_mesh.dimension - 1,
+    dimension=intrinsic_dimension(cell_mesh) - 1,
     local_entity=local_facet[0],
     permutation=permutation[0],
 )
