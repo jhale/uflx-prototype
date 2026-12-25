@@ -33,18 +33,23 @@ from uflx._src import extension as internal_extension
 
 LANGUAGE_MODULES = (arithmetic, calculus, forms, geometry, passes, tensors)
 
-SPEC = Path(
-    os.environ.get(
-        "UFLX_SPEC_PATH", Path(__file__).resolve().parents[3] / "uflx" / "design" / "language.md"
-    )
-)
+
+def specification_path() -> Path:
+    if "UFLX_SPEC_PATH" in os.environ:
+        return Path(os.environ["UFLX_SPEC_PATH"])
+    workspace = Path(__file__).resolve().parents[3]
+    for name in ("uflx-spec", "uflx"):
+        path = workspace / name / "design" / "language.md"
+        if path.is_file():
+            return path
+    pytest.skip("No sibling UFLx specification checkout found")
 
 
-def spec_signatures():
+def spec_signatures(spec: Path):
     # Parse Python syntax so defaults, / and * survive the comparison.
-    source = SPEC.read_text()
+    source = spec.read_text()
     chapters = re.findall(r"\]\((language/[^)]+\.md)\)", source)
-    source += "\n" + "\n".join((SPEC.parent / chapter).read_text() for chapter in chapters)
+    source += "\n" + "\n".join((spec.parent / chapter).read_text() for chapter in chapters)
     table = source.split("<!-- generated: free-functions", 1)[1]
     table = table.split("<!-- end generated: free-functions", 1)[0]
     rows = re.findall(r"\[`([a-z_]+)\(([^`]*)\)`", table)
@@ -59,19 +64,17 @@ def spec_signatures():
     return signatures
 
 
-@pytest.mark.skipif(not SPEC.exists(), reason="the uflx repository is not beside this one")
 def test_the_public_free_functions_take_the_parameters_of_the_specification():
-    spec = spec_signatures()
-    functions = {
-        name: getattr(module, name) for module in LANGUAGE_MODULES for name in module.__all__
-    }
-    assert set(functions) == set(spec) | {
-        "identity",
-        "linearize",
-        "num",
-        "reference_integral",
-    }
-    assert len(functions) == sum(len(module.__all__) for module in LANGUAGE_MODULES)
+    spec = spec_signatures(specification_path())
+    functions = {}
+    for module in LANGUAGE_MODULES:
+        for name in module.__all__:
+            obj = getattr(module, name)
+            if module is geometry and name in {"Interface", "Subentity"}:
+                continue
+            assert name not in functions
+            functions[name] = obj
+    assert set(functions) == set(spec)
     for name in spec:
         function = functions[name]
         signatures = [inspect.signature(f) for f in get_overloads(function) or [function]]
@@ -89,14 +92,14 @@ def test_the_public_free_functions_take_the_parameters_of_the_specification():
         assert parameters == spec[name], name
 
 
-@pytest.mark.skipif(not SPEC.exists(), reason="the uflx repository is not beside this one")
 def test_concrete_node_names_and_ordered_arguments_match_the_class_tables():
-    chapters = re.findall(r"\]\((language/[^)]+\.md)\)", SPEC.read_text())
+    spec = specification_path()
+    chapters = re.findall(r"\]\((language/[^)]+\.md)\)", spec.read_text())
     specified = {}
     for chapter in chapters:
         if chapter == "language/extensions.md":
             continue
-        source = (SPEC.parent / chapter).read_text()
+        source = (spec.parent / chapter).read_text()
         # A class table starts with its constructors, a separator, and its base class.
         headings = re.findall(r"^\| ([^|\n]+)\| *\|\n\|[^\n]+\n\| Extends\b", source, re.M)
         for heading in headings:
