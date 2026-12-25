@@ -18,6 +18,7 @@ from uflx.geometry import pull_back, push_forward
 from uflx.nodes import Integral, Mesh
 from uflx.passes import lower
 from uflx.tensors import tensor
+from uflx_basix.cells import cell as reference_cell
 from uflx_basix.cells import create_topology
 from uflx_basix.interpolation import Interpolate, _interpolate_cell, interpolate
 from uflx_basix.spaces import function_space
@@ -30,10 +31,9 @@ from .components import lower_triangle, symmetric
 
 @pytest.fixture
 def curved_triangle():
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = reference_cell(basix.CellType.triangle)
     P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    x = function(tensor_product(function_space(T, P2), value_space((2,))), "x")
+    x = function(tensor_product(function_space(K, P2), value_space((2,))), "x")
     mesh = Mesh(x, value_space((2,)))
     r, s = P2.points.T
     coords = np.column_stack((0.25 * r + s, 2 * r + s + 0.3 * r * s))
@@ -42,7 +42,7 @@ def curved_triangle():
         jacobians = np.array([[[0.25, 1], [2 + 0.3 * s, 1 + 0.3 * r]] for r, s in points])
         return jacobians, np.linalg.det(jacobians), np.linalg.inv(jacobians)
 
-    return T, mesh, P2, x, coords, geometry
+    return K, mesh, P2, x, coords, geometry
 
 
 @pytest.mark.parametrize(
@@ -56,11 +56,10 @@ def curved_triangle():
     ],
 )
 def test_curved_reversed_triangle_matches_basix(curved_triangle, target_family, source_symmetry):
-    T, mesh, P2, x, coords, geometry = curved_triangle
-    (K,) = T.cell_types
+    K, mesh, P2, x, coords, geometry = curved_triangle
     E = basix.create_element(target_family, K.cell_type, 1)
-    V = function_space(T, E)
-    scalar = function_space(T, P2)
+    V = function_space(K, E)
+    scalar = function_space(K, P2)
     factor = value_space((3,) if source_symmetry else V.value_shape)
     u = function(tensor_product(scalar, factor), "u")
     physical_source = push_forward(symmetric(u) if source_symmetry else u, mesh, scalar.law)
@@ -74,7 +73,7 @@ def test_curved_reversed_triangle_matches_basix(curved_triangle, target_family, 
     dofs = E.interpolation_matrix @ samples.T.ravel()
     reference = dofs @ E.tabulate(0, point)[0, 0]
     physical_interpolant = interpolate(physical_source, function_space(mesh, E))
-    local = lower(pull_back(physical_interpolant.expression, T[0]))
+    local = lower(physical_interpolant.expression)
     actual_ref = trace(local, x, u, K)(coords, coeffs.ravel(), point[0])
     np.testing.assert_allclose(actual_ref, reference.reshape(V.value_shape), atol=1e-11)
     expected = E.push_forward(reference[None, None, :], *geometry(point)).reshape(V.value_shape)
@@ -85,8 +84,7 @@ def test_curved_reversed_triangle_matches_basix(curved_triangle, target_family, 
 
 
 def test_regge_to_symmetric_lagrange(curved_triangle):
-    T, mesh, P2, x, coords, geometry = curved_triangle
-    (K,) = T.cell_types
+    K, mesh, P2, x, coords, geometry = curved_triangle
     regge = basix.create_element(basix.ElementFamily.Regge, K.cell_type, 1)
     u = function(function_space(mesh, regge), "u")
     V = tensor_product(function_space(mesh, P2), value_space((3,)))
@@ -104,11 +102,10 @@ def test_regge_to_symmetric_lagrange(curved_triangle):
 
 
 def test_symmetric_regge_transfer_on_embedded_triangle():
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = reference_cell(basix.CellType.triangle)
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     regge = basix.create_element(basix.ElementFamily.Regge, K.cell_type, 1)
-    x = function(tensor_product(function_space(T, p1), value_space((3,))), "x")
+    x = function(tensor_product(function_space(K, p1), value_space((3,))), "x")
     mesh = Mesh(x, value_space((3,)))
     V = tensor_product(function_space(mesh, p1), value_space((6,)))
     W = function_space(mesh, regge)
@@ -128,13 +125,12 @@ def test_symmetric_regge_transfer_on_embedded_triangle():
 
 
 def test_reference_nedelec_function_uses_its_source_law():
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = reference_cell(basix.CellType.triangle)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     N1E = basix.create_element(basix.ElementFamily.N1E, K.cell_type, 1)
-    x = function(tensor_product(function_space(T, P1), value_space((3,))), "x")
+    x = function(tensor_product(function_space(K, P1), value_space((3,))), "x")
     mesh = Mesh(x, value_space((3,)))
-    U = function_space(T, N1E)
+    U = function_space(K, N1E)
     u = function(U, "u")
     physical_u = push_forward(u, mesh, U.law)
     mapped = tensor_product(function_space(mesh, P1), value_space((3,)))
@@ -232,7 +228,7 @@ def test_interpolation_only_samples_the_selected_cell():
 
 def test_mapped_interpolation_field_and_shape_derivatives():
     kind = basix.CellType.triangle
-    T = create_topology(kind)
+    T = reference_cell(kind)
     P1 = basix.create_element(basix.ElementFamily.P, kind, 1)
     P2 = basix.create_element(basix.ElementFamily.P, kind, 2)
     N1E = basix.create_element(basix.ElementFamily.N1E, kind, 1)
@@ -246,7 +242,7 @@ def test_mapped_interpolation_field_and_shape_derivatives():
     rule = basix.make_quadrature(kind, 2)
 
     def quadrature(node):
-        if isinstance(node, Integral) and node.integration_domain == T.cell_types[0]:
+        if isinstance(node, Integral) and node.integration_domain == T:
             return apply_quadrature(node, *rule)
         return node
 
@@ -267,11 +263,10 @@ def test_mapped_interpolation_field_and_shape_derivatives():
 
 
 def test_constant_ambient_vector_interpolated_into_surface_nedelec():
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = reference_cell(basix.CellType.triangle)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     N1E = basix.create_element(basix.ElementFamily.N1E, K.cell_type, 1)
-    x = function(tensor_product(function_space(T, P1), value_space((3,))), "x")
+    x = function(tensor_product(function_space(K, P1), value_space((3,))), "x")
     mesh = Mesh(x, value_space((3,)))
     f = tensor((num(1), num(2), num(4)))
     result = interpolate(f, function_space(mesh, N1E))
@@ -284,8 +279,7 @@ def test_constant_ambient_vector_interpolated_into_surface_nedelec():
 
 
 def test_product_density_dofs_on_a_curved_interval():
-    T = create_topology(basix.CellType.interval)
-    (K,) = T.cell_types
+    K = reference_cell(basix.CellType.interval)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1, discontinuous=True)
     E = basix.create_custom_element(
         K.cell_type,
@@ -302,7 +296,7 @@ def test_product_density_dofs_on_a_curved_interval():
         P1.polyset_type,
     )
     P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    x = function(tensor_product(function_space(T, P2), value_space((1,))), "x")
+    x = function(tensor_product(function_space(K, P2), value_space((1,))), "x")
     mesh = Mesh(x, value_space((1,)))
     X = coordinate(mesh)[0]
     field = tensor((X, X * X))
@@ -318,10 +312,9 @@ def test_product_density_dofs_on_a_curved_interval():
 
 
 def test_symmetric_interpolation_uses_lower_triangle():
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = reference_cell(basix.CellType.triangle)
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    x = function(tensor_product(function_space(T, p1), value_space((2,))), "x")
+    x = function(tensor_product(function_space(K, p1), value_space((2,))), "x")
     mesh = Mesh(x, value_space((2,)))
     V = tensor_product(function_space(mesh, p1), value_space((3,)))
     r, s = coordinate(mesh.ambient_domain)[0], coordinate(mesh.ambient_domain)[1]

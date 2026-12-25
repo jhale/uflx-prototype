@@ -13,7 +13,7 @@ from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import gradient
 from uflx.forms import value_space
-from uflx.geometry import coordinate_dimension, pull_back
+from uflx.geometry import ambient_dimension, pull_back
 from uflx.nodes import ValueSpace
 from uflx_basix.cells import cell
 
@@ -128,7 +128,7 @@ def test_constant_form_gradient_preserves_free_indices_and_argument_spaces():
     u, i = function(V, "u"), index("i")
     slope = gradient(form(u[i], u), D)
     assert expand_pull_backs(pull_back(slope, D[0])) is Zero(
-        (coordinate_dimension(D),), ((i, 4),), (V,), "complex"
+        (ambient_dimension(D),), ((i, 4),), (V,), "complex"
     )
 
 
@@ -168,7 +168,7 @@ def test_gradient_uses_the_expanded_value_of_a_node_pullback():
     for field in (ConstantField(0), ConstantField(1)):
         value = pull_back(field, cell)
         slope = pull_back(gradient(field, D), cell)
-        zero = Zero((coordinate_dimension(D),), (), (), "real")
+        zero = Zero((ambient_dimension(D),), (), (), "real")
         assert expand_pull_backs(value) is num(3)
         assert expand_pull_backs(slope) is zero
         # Both requests share the same completed field pullback in either order.

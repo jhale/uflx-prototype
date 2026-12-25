@@ -23,7 +23,7 @@ from uflx.geometry import create_mesh, domain_map, pull_back
 from uflx.nodes import Integral
 from uflx.passes import apply_derivatives, lower
 from uflx.tensors import tensor
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell, create_topology
 from uflx_basix.spaces import function_space
 from uflx_jax_compiler.interpreter import trace
 
@@ -136,7 +136,7 @@ def test_one_parameter_moves_both_a_mesh_and_an_observation():
     line, point = value_space((1,)), value_space((0,))
     interval = basix.CellType.interval
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
-    X = tensor_product(function_space(create_topology(interval), p1), value_space((1,)))
+    X = tensor_product(function_space(cell(interval), p1), value_space((1,)))
     x = function(X, "x")
     a = function(value_space(), "scale")
     length = integral(num(1), create_mesh(a * x))

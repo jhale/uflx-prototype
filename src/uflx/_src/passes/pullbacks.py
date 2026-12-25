@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .. import nodes, protocols
+from .. import nodes, protocols, types
 from ..algorithms.rewriting import value_rewriter
 from ..algorithms.traversal import walk
 from ..meshes import is_mesh_cell
@@ -27,13 +27,11 @@ def expand_pull_backs(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 def expand_selected_pull_backs(
     f: nodes.AbstractExpression,
-    select: Callable[[nodes.DomainMap | nodes.CellMap | nodes.SideMap], bool],
+    select: Callable[[types.Map], bool],
 ) -> nodes.AbstractExpression:
     """Expand reads along the selected maps, including those exposed by composition."""
 
-    def pb(
-        operand: nodes.AbstractExpression, mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap
-    ) -> nodes.AbstractExpression:
+    def pb(operand: nodes.AbstractExpression, mapping: types.Map) -> nodes.AbstractExpression:
         return expand(nodes.PullBack(operand, mapping))
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -47,20 +45,20 @@ def expand_selected_pull_backs(
                 return pointwise(operand, m)
             case nodes.Partial(form, arguments):
                 return nodes.Partial(pb(form, m), arguments)
-            case _ if isinstance(m, nodes.SideMap) and operand.domain is not None:
-                return node
             case _ if operand.domain is None:
                 return operand
             case nodes.PullBack(domain=tuple()):
                 return node
-            case nodes.PullBack(g, nodes.SideMap() as sm) if isinstance(m, nodes.CellMap):
-                outer, inner = sm.entries[m.cell_slot]
-                return pb(pb(g, outer), inner)
-            case nodes.PullBack(_, nodes.SideMap() | nodes.CellMap()):
-                return node
-            case nodes.PullBack(g, nodes.DomainMap() as phi) if isinstance(
-                m, (nodes.DomainMap, nodes.CellMap)
+            # K[0] is the identity except when a field needs a slot to expand.
+            case _ if (
+                isinstance(m, nodes.CellMap)
+                and isinstance(m.target, nodes.AbstractReferenceCell)
+                and not isinstance(operand, nodes.ReferenceValue)
             ):
+                return operand
+            case nodes.PullBack(_, nodes.CellMap()):
+                return node
+            case nodes.PullBack(g, nodes.DomainMap() as phi):
                 # The value traversal does not enter a map's parameterisation.
                 parameters = pb(phi.parameterisation, m)
                 return pb(g, nodes.DomainMap(m.source, parameters, phi.target))

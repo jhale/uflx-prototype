@@ -18,9 +18,9 @@ import numpy as np
 
 from uflx.calculus import integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh, pull_back, side_domain, side_map
+from uflx.geometry import create_mesh, intrinsic_dimension, restrict
 from uflx.passes import lower
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell
 from uflx_basix.facets import subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
@@ -29,16 +29,14 @@ from uflx_jax_compiler.interpreter import trace
 
 triangle = basix.CellType.triangle
 interval = basix.CellType.interval
-cell_topology = create_topology(triangle)
-facet_topology = create_topology(interval)
+K = cell(triangle)
 
 P = basix.ElementFamily.P
 p1 = basix.create_element(P, triangle, 1)
 plane = value_space((2,))
-X = tensor_product(function_space(cell_topology, p1), plane)
+X = tensor_product(function_space(K, p1), plane)
 x = function(X, "x")
 cell_mesh = create_mesh(x)
-cell = cell_mesh[0]
 
 # %% [markdown]
 # The assembler supplies the local facet number and the permutation taking
@@ -48,32 +46,25 @@ cell = cell_mesh[0]
 local_facet = runtime_array("entity_local_index", shape=(1,), dtype=np.int32)
 permutation = runtime_array("quadrature_permutation", shape=(1,), dtype=np.uint8)
 facet = subentity(
-    cell,
-    dimension=facet_topology.dimension,
+    cell_mesh,
+    dimension=intrinsic_dimension(cell_mesh) - 1,
     local_entity=local_facet[0],
     permutation=permutation[0],
 )
 
-# The facet mesh inherits its coordinates from the selected parent cell.
-facet_mesh = side_domain(facet_topology, facet)
-
 V = function_space(cell_mesh, basix.create_element(P, triangle, 1, discontinuous=True))
-M = function_space(facet_mesh, basix.create_element(P, interval, 1, discontinuous=True))
+M = function_space(facet, basix.create_element(P, interval, 1, discontinuous=True))
 u, v = function(V, "u"), function(V, "v")
 lam, mu = function(M, "lambda"), function(M, "mu")
 
 # %% [markdown]
-# The cell field and the skeleton field have independent coefficients. Only
-# the cell trial and test functions need pulling back to the facet.
+# The cell field and the skeleton field have independent coefficients. Restrict
+# the cell field to the physical edge where the skeleton field lives.
 
 # %%
 a_K = integral(u * v, cell_mesh)
 L_K = integral(v, cell_mesh)
-
-facet_to_parent = side_map(facet_mesh, facet)
-u_facet = pull_back(u, facet_to_parent)
-v_facet = pull_back(v, facet_to_parent)
-a_F = integral((u_facet - lam) * (v_facet - mu), facet_mesh)
+a_F = integral((restrict(u, facet) - lam) * (restrict(v, facet) - mu), facet)
 
 cell_rule = basix.make_quadrature(triangle, 2)
 facet_rule = basix.make_quadrature(interval, 2)

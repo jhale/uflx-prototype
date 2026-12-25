@@ -16,7 +16,7 @@ from uflx.geometry import create_mesh, pull_back, push_forward
 from uflx.optimisation import lower_optimised
 from uflx.passes import expand_applications, lower
 from uflx.tensors import component_tensor, index, index_sum, tensor
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell as reference_cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
 from uflx_jax_compiler.interpreter import trace
@@ -24,7 +24,7 @@ from uflx_jax_compiler.interpreter import trace
 triangle = basix.CellType.triangle
 P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 R3 = value_space((3,))
-X = tensor_product(function_space(create_topology(triangle), P2), R3)
+X = tensor_product(function_space(reference_cell(triangle), P2), R3)
 x = function(X, "x")
 M = create_mesh(x)
 P = gradient(coordinate(M), M)

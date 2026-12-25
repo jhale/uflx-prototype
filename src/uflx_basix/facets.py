@@ -12,8 +12,9 @@ import basix
 import numpy as np
 
 from uflx import nodes
+from uflx._src.extension import as_domain
 from uflx.calculus import coordinate
-from uflx.geometry import domain_map
+from uflx.geometry import Interface, Subentity, domain_map
 from uflx_extensions.literals import table
 
 from .cells import BasixCell
@@ -95,19 +96,31 @@ def subentity_inclusion(
 
 
 def subentity(
-    cell: nodes.CellMap,
+    cell: BasixCell | nodes.Mesh | nodes.CellMap | Subentity | Interface,
     *,
     dimension: int,
     local_entity: int | nodes.AbstractExpression,
     permutation: int | nodes.AbstractExpression = 0,
-) -> tuple[nodes.CellMap, nodes.DomainMap]:
-    """Pair a topology or mesh cell with its oriented reference inclusion."""
+) -> Subentity:
+    """Select a vertex, edge or face. Permutation orders the reference points.
+
+    Pass a reference cell, a single-cell mesh or a physical subentity directly.
+    For a multi-cell mesh, select the parent cell first. F.parameterisation gives
+    physical coordinates and pull_back(u, F) gives values on F.reference.
+    """
+    if not isinstance(cell, nodes.CellMap):
+        cell = as_domain(cell)
+        if len(cell.topology.cell_types) != 1:
+            raise ValueError("select a parent cell before taking a subentity")
+        cell = cell[0]
     K = cell.source
     if not isinstance(K, BasixCell):
         raise TypeError("subentity requires a Basix reference cell")
-    return cell, subentity_inclusion(
+    inclusion = subentity_inclusion(
         K, dimension=dimension, local_entity=local_entity, permutation=permutation
     )
+    normal = reference_facet_normal(K, local_entity) if dimension == K.dimension - 1 else None
+    return Subentity(cell, inclusion, normal)
 
 
 def reference_facet_normal(

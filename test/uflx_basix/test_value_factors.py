@@ -9,7 +9,7 @@ import basix
 import pytest
 
 from uflx.forms import tensor_product, value_space
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_extent
 
@@ -18,7 +18,7 @@ from .meshes import single_cell_mesh
 
 def test_value_factors_are_independent_of_element():
     triangle = basix.CellType.triangle
-    T = create_topology(triangle)
+    T = cell(triangle)
     scalar = function_space(T, basix.create_element(basix.ElementFamily.P, triangle, 1))
     with pytest.raises(ValueError, match="numerical"):
         function_space(T, scalar.elements[0], scalar_type="boolean")

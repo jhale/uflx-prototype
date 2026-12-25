@@ -6,38 +6,48 @@
 """Meshes, geometric maps and transformations between domains.
 
 Select a cell map with mesh[i] or topology[i]. On an embedded mesh,
-dimension(mesh) counts intrinsic directions and coordinate_shape(mesh)
-describes one point in mesh.ambient_domain.
+intrinsic_dimension(mesh) counts independent directions on the mesh.
+ambient_dimension(mesh) counts scalar coordinates in the surrounding space.
+coordinate_shape(mesh) gives the shape of one point in that space.
+
+A physical subentity F denotes its induced mesh in calculus and function spaces.
+Use restrict(u, F) there. For reference expressions use pull_back(u, F) and
+integrate over F.reference with density(F) for physical measure.
+
+A tuple of aligned subentities denotes one physical interface. For example,
+up, um = restrict(u, sides) and np, nm = conormal(sides) give ordered traces
+and outward conormals. The first side supplies the integration measure.
+Tuples of ordinary domains retain their Cartesian product meaning.
 """
 
-from ._src.geometry import density, jacobian
-from ._src.maps import domain_map, pull_back
-from ._src.meshes import (
+from ._src.geometry import (
+    ambient_dimension,
     conormal,
+    coordinate_shape,
+    density,
+    intrinsic_dimension,
+    jacobian,
+)
+from ._src.maps import Interface, Subentity, domain_map, pull_back, restrict
+from ._src.meshes import (
     create_mesh,
     push_forward,
-    side_domain,
-    side_map,
     transformation_law,
-)
-from ._src.nodes.domains import (
-    coordinate_dimension,
-    coordinate_shape,
-    dimension,
 )
 
 __all__ = [
+    "Interface",
+    "Subentity",
+    "ambient_dimension",
     "conormal",
-    "coordinate_dimension",
     "coordinate_shape",
     "create_mesh",
     "density",
-    "dimension",
     "domain_map",
+    "intrinsic_dimension",
     "jacobian",
     "pull_back",
     "push_forward",
-    "side_domain",
-    "side_map",
+    "restrict",
     "transformation_law",
 ]

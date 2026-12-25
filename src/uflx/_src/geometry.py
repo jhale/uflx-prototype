@@ -7,24 +7,44 @@
 from __future__ import annotations
 
 from itertools import product
+from typing import cast, overload
 
-from . import nodes
-from .nodes.domains import coordinate_shape
+from . import nodes, types
+from .maps import Interface, Subentity, as_domain, physical_components
+from .nodes import domains
 from .tensors import determinant, gram, indexed, tensor
 
 
-def jacobian(map: nodes.DomainMap | nodes.CellMap) -> nodes.Gradient:
-    source = map.source
+def intrinsic_dimension(domain: types.FieldDomain | Subentity | Interface) -> int:
+    """Return the intrinsic dimension of a domain or physical subentity."""
+    return domains.intrinsic_dimension(as_domain(domain))
+
+
+def coordinate_shape(domain: types.FieldDomain | Subentity | Interface) -> tuple[int, ...]:
+    """Return the shape of an ambient coordinate."""
+    return domains.coordinate_shape(as_domain(domain))
+
+
+def ambient_dimension(domain: types.FieldDomain | Subentity | Interface) -> int:
+    """Return the number of ambient coordinate components."""
+    return domains.ambient_dimension(as_domain(domain))
+
+
+def jacobian(map: types.Map | Subentity) -> nodes.Gradient:
+    """Differentiate the parameterisation with respect to its source coordinates."""
+    source = map.reference if isinstance(map, Subentity) else map.source
     if not (isinstance(source, tuple) or nodes.is_coordinate_domain(source)):
         raise TypeError("geometry requires a coordinate parameter domain")
     return nodes.Gradient(map.parameterisation, source)
 
 
-def density(map: nodes.DomainMap | nodes.CellMap) -> nodes.AbstractExpression:
+def density(map: types.Map | Subentity) -> nodes.AbstractExpression:
+    """Return the local measure scaling, including for embedded domains."""
     J = jacobian(map)
     matrix: nodes.AbstractExpression
-    source = coordinate_shape(map.source)
-    target = coordinate_shape(map.target)
+    source = domains.coordinate_shape(J.domain)
+    # Coordinate validation guarantees fixed extents for the parameterisation.
+    target = cast(tuple[int, ...], J.expression.value_shape)
     if len(source) != 1 or len(target) != 1:
         # Keep the Jacobian tensorial. Only the volume calculation needs a matrix.
         if 0 in source or 0 in target:
@@ -39,3 +59,31 @@ def density(map: nodes.DomainMap | nodes.CellMap) -> nodes.AbstractExpression:
     if matrix.value_shape[0] == matrix.value_shape[1]:
         return abs(determinant(matrix))
     return nodes.SquareRoot(determinant(gram(matrix)))
+
+
+@overload
+def conormal(facet: Subentity) -> nodes.PushForward: ...
+
+
+@overload
+def conormal(facet: Interface) -> tuple[nodes.PushForward, ...]: ...
+
+
+def conormal(facet: Subentity | Interface) -> nodes.PushForward | tuple[nodes.PushForward, ...]:
+    """Outward unit conormal on a physical facet, or one per interface side."""
+    if isinstance(facet, tuple):
+        mesh = as_domain(facet)
+        return tuple(physical_components(_conormal(side), mesh) for side in facet)
+    return physical_components(_conormal(facet), as_domain(facet))
+
+
+def _conormal(facet: Subentity) -> nodes.AbstractExpression:
+    """Transport a facet's reference conormal and normalise it in physical space."""
+    from .arithmetic import square_root
+    from .tensors import inverse, transpose
+
+    if facet.reference_conormal is None or not isinstance(facet.cell.target, nodes.Mesh):
+        raise ValueError("conormal requires a physical facet")
+    inverse_jacobian = nodes.PullBack(inverse(jacobian(facet.cell)), facet.inclusion)
+    normal = transpose(inverse_jacobian) @ facet.reference_conormal
+    return normal / square_root(normal @ normal)

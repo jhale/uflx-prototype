@@ -18,7 +18,7 @@ from uflx.forms import tensor_product, value_space
 from uflx.geometry import create_mesh
 from uflx.tensors import tensor
 from uflx_basix._layout import take_entries
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell as reference_cell
 from uflx_basix.spaces import function_space as basix_space
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array
 
@@ -50,7 +50,7 @@ def _physical_mesh(mesh: NativeMesh) -> nodes.Mesh:
     if element.hash() != cmap.hash():
         raise ValueError("cannot reconstruct the mesh coordinate element from its DOLFINx map")
     ambient = value_space((mesh.geometry.dim,))
-    X = tensor_product(basix_space(create_topology(cell), element), ambient)
+    X = tensor_product(basix_space(reference_cell(cell), element), ambient)
     x = symbolic_function(X, ("dolfinx.mesh", _mesh_identity(mesh)))
     return create_mesh(x)
 

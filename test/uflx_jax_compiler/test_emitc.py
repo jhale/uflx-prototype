@@ -17,7 +17,7 @@ from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import create_mesh, push_forward
 from uflx.passes import lower
 from uflx.tensors import index, index_sum
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell as reference_cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler._mlir_tools import require_mlir_tools
@@ -71,7 +71,7 @@ def test_tensor_product_mass_example(tmp_path):
 
 def test_p1_tetrahedron(tmp_path):
     cell = basix.CellType.tetrahedron
-    T = create_topology(cell)
+    T = reference_cell(cell)
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
     V = function_space(T, p1)
     x = function(tensor_product(function_space(T, p1), value_space((3,))), "x")
@@ -101,7 +101,7 @@ def test_p1_tetrahedron(tmp_path):
 
 def test_p1_triangle_matrix_lowering(tmp_path):
     cell = basix.CellType.triangle
-    topology = create_topology(cell)
+    topology = reference_cell(cell)
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
     x = function(tensor_product(function_space(topology, p1), value_space((2,))), "x")
     mesh = create_mesh(x, value_space((2,)))
@@ -142,7 +142,7 @@ def test_quadrature_weights_scale_the_measure_before_the_samples(tmp_path, geome
     from uflx_extensions.runtime_arrays import runtime_array
 
     cell = basix.CellType.triangle
-    topology = create_topology(cell)
+    topology = reference_cell(cell)
     p2 = basix.create_element(basix.ElementFamily.P, cell, 2)
     geometry = basix.create_element(basix.ElementFamily.P, cell, geometry_degree)
     x = function(tensor_product(function_space(topology, geometry), value_space((2,))), "x")
@@ -215,7 +215,7 @@ def test_standalone_inverse_retains_pivoted_lowering(tmp_path):
 
 def test_p1_mass(tmp_path):
     cell = basix.CellType.triangle
-    topology = create_topology(cell)
+    topology = reference_cell(cell)
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
     x = function(tensor_product(function_space(topology, p1), value_space((2,))), "x")
     mesh = create_mesh(x, value_space((2,)))
@@ -252,7 +252,7 @@ def test_constant_table_with_runtime_indices(tmp_path):
 
 def test_curved_helmholtz(tmp_path):
     cell = basix.CellType.tetrahedron
-    T = create_topology(cell)
+    T = reference_cell(cell)
     p2 = basix.create_element(basix.ElementFamily.P, cell, 2)
     V = function_space(T, p2)
     x = function(tensor_product(function_space(T, p2), value_space((3,))), "x")
@@ -360,7 +360,7 @@ def test_ufcx_accumulates_after_reduction(tmp_path):
 
 def test_packed_symmetric_gradient_accumulation(tmp_path):
     cell = basix.CellType.tetrahedron
-    topology = create_topology(cell)
+    topology = reference_cell(cell)
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
     x = function(tensor_product(function_space(topology, p1), value_space((3,))), "x")
     mesh = create_mesh(x, value_space((3,)))
@@ -397,7 +397,7 @@ def test_packed_symmetric_gradient_accumulation(tmp_path):
 
 def test_ufcx_curved_p2_accumulates_into_existing_matrix(tmp_path):
     cell = basix.CellType.triangle
-    topology = create_topology(cell)
+    topology = reference_cell(cell)
     p2 = basix.create_element(basix.ElementFamily.P, cell, 2)
     x = function(tensor_product(function_space(topology, p2), value_space((2,))), "x")
     mesh = create_mesh(x, value_space((2,)))
@@ -425,7 +425,7 @@ def test_ufcx_curved_p2_accumulates_into_existing_matrix(tmp_path):
 @pytest.mark.parametrize("geometry_degree", [1, 2])
 def test_rectangular_form(geometry_degree, tmp_path):
     cell = basix.CellType.triangle
-    topology = create_topology(cell)
+    topology = reference_cell(cell)
 
     def element(degree):
         return basix.create_element(

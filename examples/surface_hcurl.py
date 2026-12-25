@@ -23,16 +23,16 @@ from uflx.calculus import curl, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import create_mesh
 from uflx.passes import lower
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
 
 triangle = basix.CellType.triangle
-topology = create_topology(triangle)
+K = cell(triangle)
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 ambient = value_space((3,))
-x = function(tensor_product(function_space(topology, p1), ambient), "x")
+x = function(tensor_product(function_space(K, p1), ambient), "x")
 mesh = create_mesh(x)
 nedelec = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 V = function_space(mesh, nedelec)

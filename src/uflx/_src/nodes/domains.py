@@ -7,24 +7,57 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from math import prod
-from typing import TYPE_CHECKING, TypeGuard, TypeVar, cast
+from typing import TYPE_CHECKING, Self, TypeGuard, TypeVar, cast
+
+from typing_extensions import override
 
 from .base import Base
 from .scalar_types import ScalarType
 from .spaces import ValueSpace
-from .topology import AbstractTopology
 
 if TYPE_CHECKING:
     from .. import types
     from .expressions import AbstractExpression
+    from .meshes import CellMap
 
 
-class AbstractReferenceCell(Base, ABC):
-    """A reference cell with intrinsic coordinates."""
+class AbstractTopology(Base, ABC):
+    # A fixed local cell configuration, without physical coordinates.
+    @property
+    def topology(self) -> Self:
+        return self
 
     @property
     @abstractmethod
+    def cell_types(self) -> tuple[AbstractReferenceCell, ...]: ...
+
+    @property
+    def dimension(self) -> int:
+        return self.cell_types[0].dimension
+
+    def __getitem__(self, cell_slot: int) -> CellMap:
+        from .meshes import CellMap
+
+        return CellMap(self, cell_slot)
+
+    def __iter__(self) -> Iterator[CellMap]:
+        for slot in range(len(self.cell_types)):
+            yield self[slot]
+
+
+class AbstractReferenceCell(AbstractTopology, ABC):
+    """A reference cell with intrinsic coordinates."""
+
+    @property
+    @override
+    def cell_types(self) -> tuple[AbstractReferenceCell]:
+        return (self,)
+
+    @property
+    @abstractmethod
+    @override
     def dimension(self) -> int: ...
 
     @property
@@ -54,7 +87,7 @@ def is_coordinate_domain(domain: object) -> TypeGuard[CoordinateDomain]:
     )
 
 
-def is_spatial_domain(domain: types.SpatialDomain) -> bool:
+def is_spatial_domain(domain: types.FieldDomain | None) -> TypeGuard[types.SpatialDomain]:
     """Check a spatial argument, including every factor of a product."""
     from .meshes import Mesh
 
@@ -98,19 +131,19 @@ def replace_factor(
     return result
 
 
-def dimension(domain: types.FieldDomain) -> int:
+def intrinsic_dimension(domain: types.FieldDomain) -> int:
     """Return intrinsic dimension, adding dimensions for product factors."""
     from .meshes import Mesh
 
     if isinstance(domain, tuple):
         if len(domain) < 2:
             raise ValueError("a product domain needs at least two factors")
-        return sum(dimension(d) for d in domain)
+        return sum(intrinsic_dimension(d) for d in domain)
     if isinstance(domain, ValueSpace):
         return prod(coordinate_shape(domain))
-    if not isinstance(domain, (AbstractReferenceCell, AbstractTopology, Mesh)):
+    if not isinstance(domain, (AbstractTopology, Mesh)):
         raise TypeError("expected a spatial domain")
-    return domain.dimension
+    return domain.topology.dimension
 
 
 def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDomain]:
@@ -140,15 +173,15 @@ def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
     if isinstance(domain, tuple):
         if len(domain) < 2:
             raise ValueError("a product domain needs at least two factors")
-        return (sum(coordinate_dimension(d) for d in domain),)
+        return (sum(ambient_dimension(d) for d in domain),)
     if isinstance(domain, Mesh):
         return coordinate_shape(domain.ambient_domain)
-    if isinstance(domain, (AbstractReferenceCell, AbstractTopology)):
+    if isinstance(domain, AbstractTopology):
         return (domain.dimension,)
     raise TypeError("expected a spatial domain")
 
 
-def coordinate_dimension(domain: types.FieldDomain) -> int:
+def ambient_dimension(domain: types.FieldDomain) -> int:
     """Number of ambient scalar coordinates, including one for a scalar point."""
     return prod(coordinate_shape(domain))
 
@@ -160,11 +193,11 @@ def factor_coordinate_range(domain: types.FieldDomain, factor: types.FieldDomain
     while len(pending) > 0:
         part = pending.pop()
         if part == factor:
-            return range(start, start + coordinate_dimension(part))
+            return range(start, start + ambient_dimension(part))
         if isinstance(part, tuple):
             pending.extend(reversed(part))
         else:
-            start += coordinate_dimension(part)
+            start += ambient_dimension(part)
     raise ValueError("expression and domain are not a valid pair")
 
 

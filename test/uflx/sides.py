@@ -5,52 +5,31 @@
 # SPDX-License-Identifier:    MIT
 """Library constructors for explicit relations and separately chosen orientation."""
 
-from uflx.forms import value_space
-from uflx.geometry import conormal, domain_map, pull_back, side_map
-from uflx.passes import expand_pull_backs
-from uflx.tensors import tensor
+from uflx.geometry import Subentity, domain_map
 
 from .inclusions import affine_map, reference_normal, vertex_rows
 
 
-def static_side_map(parent, source, *parent_slots):
+def restriction(parent, F, positions):
+    """Orient an affine facet away from its convex parent's centroid."""
+    K = parent.source
+    inclusion = domain_map(F, affine_map(F, positions), K)
+    normal = reference_normal(inclusion, positions, K) if F.dimension == K.dimension - 1 else None
+    return Subentity(parent, inclusion, normal)
+
+
+def static_restrictions(parent, source, *parent_slots):
     """Match source vertices to the explicitly selected parent cells."""
-    T, S = parent.topology, source.topology
-    entries = []
-    for i, j in enumerate(parent_slots):
-        K, F = T.cell_types[j], S.cell_types[i]
-        local = tuple(T.cells[j].index(v) for v in S.cells[i])
-        entries.append((parent[j], domain_map(F, affine_map(F, vertex_rows(K, local)), K)))
-    return side_map(source, *entries)
-
-
-def tabulated_side_map(parent, source, *entries):
-    """Build inclusions from (parent_slot, reference_vertex_positions) entries."""
-    T, S = parent.topology, source.topology
-    return side_map(
-        source,
-        *(
-            (parent[j], domain_map(F, affine_map(F, positions), T.cell_types[j]))
-            for F, (j, positions) in zip(S.cell_types, entries, strict=True)
-        ),
-    )
-
-
-def outward_conormals(relation):
-    """Choose reference conormals away from convex reference-cell centroids.
-
-    This policy is for planar affine facets. It is independent of map identity.
-    """
-    # This library constructor uses only public passes; evaluate the inclusion at
-    # the first reference vertex to choose its outward direction.
     result = []
-    for _, A in relation.entries:
-        F, K = A.source, A.target
-        point = domain_map(value_space((0,)), F.vertices[0], F)
-        position = expand_pull_backs(pull_back(A.parameterisation, point))
-        result.append(reference_normal(A, tensor((position,)), K))
+    for vertices, F, j in zip(source.cells, source.cell_types, parent_slots, strict=True):
+        local = tuple(parent.cells[j].index(v) for v in vertices)
+        result.append(restriction(parent[j], F, vertex_rows(parent.cell_types[j], local)))
     return tuple(result)
 
 
-def outward_conormal(relation):
-    return conormal(relation, *outward_conormals(relation))
+def tabulated_restrictions(parent, source, *entries):
+    """Build inclusions from (parent_slot, reference_vertex_positions) entries."""
+    return tuple(
+        restriction(parent[j], F, positions)
+        for F, (j, positions) in zip(source.cell_types, entries, strict=True)
+    )

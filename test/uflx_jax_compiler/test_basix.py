@@ -17,24 +17,23 @@ from uflx._src.passes.lowering import lower_spatial
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import domain_map, pull_back
+from uflx.geometry import conormal, domain_map, pull_back, restrict
 from uflx.passes import expand_applications, expand_arithmetic
 from uflx.tensors import index, index_sum
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import cell as reference_cell
 from uflx_basix.interpolation import interpolate
 from uflx_basix.spaces import function_space
 from uflx_jax_compiler.interpreter import trace
 
 from ..testutil import table
 from ..uflx.inclusions import affine_map, reference_normal
-from ..uflx.sides import outward_conormal
 from ..uflx.spaces import space as field_space
 from ..uflx_basix.cells import reference_simplex
 from ..uflx_basix.meshes import (
     mixed,
     quadrilaterals,
+    restrictions,
     side_data,
-    side_map,
     single_cell_mesh,
     square,
 )
@@ -48,7 +47,7 @@ def value(e, P=None, X=()):
 
 def test_reference_gradient_of_a_supplied_field():
     triangle = basix.CellType.triangle
-    topology = create_topology(triangle)
+    topology = reference_cell(triangle)
     cell = topology[0]
     K = cell.source
     V = function_space(topology, basix.create_element(basix.ElementFamily.P, triangle, 1))
@@ -125,7 +124,7 @@ def test_interpolation_uses_the_element_sampling_points():
     ],
 )
 def test_a_basix_simplex_is_the_unit_simplex(n, cell_type):
-    K = cell(cell_type)
+    K = reference_cell(cell_type)
     assert (K.dimension, K.num_vertices) == (n, n + 1)
     simplex = reference_simplex(n)
     assert np.allclose(value(K.vertices), value(simplex.vertices))
@@ -140,7 +139,7 @@ def test_a_basix_simplex_is_the_unit_simplex(n, cell_type):
     ("n", "cell_type"), [(2, basix.CellType.triangle), (3, basix.CellType.tetrahedron)]
 )
 def test_the_tabulated_facet_normals_are_the_cofactor_normals(n, cell_type):
-    K, F = cell(cell_type), reference_simplex(n - 1)
+    K, F = reference_cell(cell_type), reference_simplex(n - 1)
     V = value(K.vertices)
     for f, facet in enumerate(basix.cell.topology(cell_type)[n - 1]):
         points = table([[float(x) for x in V[v]] for v in facet])
@@ -150,17 +149,26 @@ def test_the_tabulated_facet_normals_are_the_cofactor_normals(n, cell_type):
         assert np.allclose(m / np.linalg.norm(m), tabulated)
 
 
+def jump_integral(u, interface):
+    up, um = restrict(u, interface)
+    return integral(up - um, interface)
+
+
 def facet_integrals(K):
     D, E, B, geometry = square(K)
     u = function(field_space("V", D), "u")
-    plus, minus, inside = side_map(D, E, "+"), side_map(D, E, "-"), side_map(D, B, "inside")
+    plus, minus, inside = (
+        restrictions(D, E, "+"),
+        restrictions(D, E, "-"),
+        restrictions(D, B, "inside"),
+    )
     x = coordinate(D)
     env = geometry | {u: {0: num(1) + x[0] + num(2) * x[1], 1: num(3) - x[0] * x[1]}}
     forms = [
-        integral(pull_back(u, plus) * outward_conormal(plus)[0], E),
-        integral(pull_back(u, plus) - pull_back(u, minus), E),
-        integral(outward_conormal(inside)[1] * pull_back(coordinate(D)[0], inside), B),
-        integral(pull_back(gradient(u, D)[0], inside) * outward_conormal(inside)[0], B),
+        sum(integral(restrict(u, f) * conormal(f)[0], f) for f in plus),
+        sum(jump_integral(u, (p, m)) for p, m in zip(plus, minus, strict=True)),
+        sum(integral(conormal(f)[1] * restrict(coordinate(D)[0], f), f) for f in inside),
+        sum(integral(restrict(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside),
     ]
     values = []
     for e in forms:
@@ -173,14 +181,15 @@ def facet_integrals(K):
 
 def test_a_mesh_of_basix_triangles_integrates_as_one_of_unit_simplices():
     assert np.allclose(
-        facet_integrals(cell(basix.CellType.triangle)), facet_integrals(reference_simplex(2))
+        facet_integrals(reference_cell(basix.CellType.triangle)),
+        facet_integrals(reference_simplex(2)),
     )
 
 
 def test_library_conormals_are_separate_from_the_inclusion():
-    for K in (cell(basix.CellType.triangle), reference_simplex(2)):
+    for K in (reference_cell(basix.CellType.triangle), reference_simplex(2)):
         _, E, _, _ = square(K)
-        A, m = side_data(E.topology, 0, "+")
+        A, m = side_data(E, 0, "+")
         vector = value(m, A.source, (0.5,))
         assert m.value_shape == (2,) and A.target == K
         assert np.all(np.isfinite(vector)) and np.linalg.norm(vector) > 0
@@ -189,17 +198,27 @@ def test_library_conormals_are_separate_from_the_inclusion():
 def test_a_mesh_of_quadrilaterals_integrates_through_the_passes():
     D, E, B, geometry = quadrilaterals()
     u = function(field_space("V", D), "u")
-    plus, minus, inside = side_map(D, E, "+"), side_map(D, E, "-"), side_map(D, B, "inside")
+    plus, minus, inside = (
+        restrictions(D, E, "+"),
+        restrictions(D, E, "-"),
+        restrictions(D, B, "inside"),
+    )
     x = coordinate(D)
     env = geometry | {u: {0: num(1) + x[0] + num(2) * x[1], 1: num(3) - x[0] * x[1]}}
     exact = [
         (integral(num(1), D), 1),
-        (integral(outward_conormal(plus)[0], E), 1),
-        (integral(outward_conormal(minus)[0], E), -1),
-        (integral(outward_conormal(inside)[0] * pull_back(x[0], inside), B), 1),
-        (integral(outward_conormal(inside)[1] * pull_back(x[1], inside), B), 1),
-        (integral(pull_back(u, plus) - pull_back(u, minus), E), -0.25),
-        (integral(pull_back(gradient(u, D)[0], inside) * outward_conormal(inside)[0], B), None),
+        (sum(integral(conormal(f)[0], f) for f in plus), 1),
+        (sum(integral(conormal(f)[0], f) for f in minus), -1),
+        (sum(integral(conormal(f)[0] * restrict(x[0], f), f) for f in inside), 1),
+        (sum(integral(conormal(f)[1] * restrict(x[1], f), f) for f in inside), 1),
+        (
+            sum(jump_integral(u, (p, m)) for p, m in zip(plus, minus, strict=True)),
+            -0.25,
+        ),
+        (
+            sum(integral(restrict(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside),
+            None,
+        ),
     ]
     for e, expected in exact:
         out = lower_spatial(integrals.expand_integrals(e))
@@ -212,13 +231,13 @@ def test_a_mesh_of_quadrilaterals_integrates_through_the_passes():
 
 def test_a_mesh_of_triangles_and_a_quadrilateral():
     D, E, B, geometry = mixed()
-    assert (
-        D.topology is not None
-        and len(D.topology.cell_types) == 3
-        and len(E.topology.cell_types) == 2
-    )
+    assert D.topology is not None and len(D.topology.cell_types) == 3 and len(E.cell_types) == 2
     u = function(field_space("V", D), "u")
-    plus, minus, inside = side_map(D, E, "+"), side_map(D, E, "-"), side_map(D, B, "inside")
+    plus, minus, inside = (
+        restrictions(D, E, "+"),
+        restrictions(D, E, "-"),
+        restrictions(D, B, "inside"),
+    )
     # A function that differs between the cells, keyed by the local cell slot.
     x = coordinate(D)
     env = geometry | {
@@ -230,13 +249,19 @@ def test_a_mesh_of_triangles_and_a_quadrilateral():
     }
     exact = [
         (integral(num(1), D), 1),
-        (integral(outward_conormal(plus)[0], E), 0),
-        (integral(outward_conormal(plus)[1], E), 0.5),
-        (integral(outward_conormal(inside)[0] * pull_back(x[0], inside), B), 1),
-        (integral(outward_conormal(inside)[1] * pull_back(x[1], inside), B), 1),
+        (sum(integral(conormal(f)[0], f) for f in plus), 0),
+        (sum(integral(conormal(f)[1], f) for f in plus), 0.5),
+        (sum(integral(conormal(f)[0] * restrict(x[0], f), f) for f in inside), 1),
+        (sum(integral(conormal(f)[1] * restrict(x[1], f), f) for f in inside), 1),
         (integral(u * u, D), None),
-        (integral(pull_back(u, plus) - pull_back(u, minus), E), None),
-        (integral(pull_back(gradient(u, D)[0], inside) * outward_conormal(inside)[0], B), None),
+        (
+            sum(jump_integral(u, (p, m)) for p, m in zip(plus, minus, strict=True)),
+            None,
+        ),
+        (
+            sum(integral(restrict(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside),
+            None,
+        ),
     ]
     for e, expected in exact:
         out = lower_spatial(integrals.expand_integrals(e))
@@ -268,7 +293,7 @@ def test_each_custom_element_uses_its_own_basis_table():
     point = np.array([[0.22]])
     for first_dof in (0.22, 0.22 + 1e-12):
         element = interval_element(first_dof, 0.7)
-        (V,) = function_space(create_topology(element.cell_type), element)
+        V = function_space(reference_cell(element.cell_type), element)
         u = function(V, "u")
         weights = np.array([0.0, 1.0])
         expected = element.tabulate(0, point)[0, 0, :, 0] @ weights

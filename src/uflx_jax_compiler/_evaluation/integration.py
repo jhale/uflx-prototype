@@ -11,7 +11,7 @@ import jax.numpy as jnp
 from uflx import nodes
 from uflx._src.extension import is_coordinate_domain, is_statically_empty_sum
 from uflx._src.nodes.structure import dependencies_without_labels
-from uflx.geometry import coordinate_shape, dimension
+from uflx.geometry import coordinate_shape, intrinsic_dimension
 from uflx_extensions.quadrature import measure_factors
 
 from . import product_domains, tensors
@@ -76,7 +76,7 @@ def _integrate_cell(integral, cell, bindings, read, arguments, site):
 
     tables = {}
     if rule is None:
-        if dimension(domain):
+        if intrinsic_dimension(domain):
             raise ValueError("supply an explicit quadrature rule for each integral", integral)
         at, volume = sample_site(jnp.empty(coordinate_shape(domain)), ())
         return read(expr, arguments, at=at) * volume

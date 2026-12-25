@@ -11,6 +11,7 @@ import pytest
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
 from uflx.forms import tensor_product, value_space
+from uflx.geometry import intrinsic_dimension
 from uflx.tensors import tensor
 from uflx_basix.interpolation import interpolate
 from uflx_basix.spaces import function_space
@@ -54,7 +55,7 @@ def interpolation_case(cell_type, family, degree, shape):
 
     def expression(shape, offset=1):
         if not shape:
-            return num(offset) * (num(1) + x[0] ** num(2) + x[mesh.dimension - 1])
+            return num(offset) * (num(1) + x[0] ** num(2) + x[intrinsic_dimension(mesh) - 1])
         return tensor(tuple(expression(shape[1:], offset * (i + 1)) for i in range(shape[0])))
 
     f = expression(V.value_shape)

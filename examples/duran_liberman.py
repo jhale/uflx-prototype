@@ -26,20 +26,20 @@ from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import create_mesh
 from uflx.passes import lower
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell
 from uflx_basix.interpolation import interpolate
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
 
 triangle = basix.CellType.triangle
-topology = create_topology(triangle)
+K = cell(triangle)
 P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 N1E = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 
 plane = value_space((2,))
-x_ref = function(tensor_product(function_space(topology, P1), plane), "x")
+x_ref = function(tensor_product(function_space(K, P1), plane), "x")
 mesh = create_mesh(x_ref)
 W = function_space(mesh, P1)
 R = tensor_product(function_space(mesh, P2), plane)

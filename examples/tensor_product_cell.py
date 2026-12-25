@@ -22,7 +22,7 @@ from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import create_mesh, transformation_law
 from uflx.nodes import MappedSpace
 from uflx.passes import lower
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
@@ -31,7 +31,7 @@ prism = cell(basix.CellType.prism)
 triangle, interval = prism.factors
 p1 = basix.create_element(basix.ElementFamily.P, prism.cell_type, 1)
 space = value_space((3,))
-X = tensor_product(function_space(create_topology(prism), p1), space)
+X = tensor_product(function_space(prism, p1), space)
 x = function(X, "x")
 mesh = create_mesh(x)
 

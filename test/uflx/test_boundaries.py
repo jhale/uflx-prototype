@@ -98,6 +98,9 @@ def test_bundled_extensions_use_only_public_modules_and_the_shared_interface(pac
             modules = modules | {"uflx._src.extension"}
         else:
             modules = modules - {"uflx.algorithms", "uflx.binding", "uflx.optimisation"}
+            if path.name in {"facets.py", "spaces.py"}:
+                # Resolve physical subentities and interfaces through as_domain.
+                modules = modules | {"uflx._src.extension"}
         for m in imported(path):
             if m.partition(".")[0] == "uflx":
                 assert m in modules, (path, m)

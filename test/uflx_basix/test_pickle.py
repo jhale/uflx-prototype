@@ -13,14 +13,14 @@ from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import create_mesh, push_forward
 from uflx.passes import lower
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 
 
 def test_pickled_poisson_form_in_spawned_process():
     triangle = basix.CellType.triangle
-    T = create_topology(triangle)
+    T = cell(triangle)
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     V = function_space(T, p1)
     x = function(tensor_product(function_space(T, p1), value_space((T.dimension,))), "x")

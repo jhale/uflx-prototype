@@ -19,7 +19,7 @@ from uflx.nodes import IndexSum
 from uflx.optimisation import optimise, simplify
 from uflx.passes import lower
 from uflx.tensors import index, index_sum, tensor
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell, create_topology
 from uflx_basix.evaluation import evaluate_integrand, evaluate_reference_field
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import basis_table_requests
@@ -31,10 +31,9 @@ from .components import symmetric
 
 
 def test_local_samples_share_native_values_and_mixed_partials():
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.triangle)
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    (V,) = function_space(T, p2)
+    V = function_space(K, p2)
     u, v = (function(V, name) for name in ("u", "v"))
     hessian = gradient(gradient(u, K), K)
     a = form(integral(v * (u + hessian[0, 1]) * coordinate(K)[0], K), v, u)
@@ -67,10 +66,9 @@ def test_local_samples_share_native_values_and_mixed_partials():
 
 @pytest.mark.parametrize("order", [0, 1])
 def test_product_contraction_keeps_native_dofs_and_components_separate(order):
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.triangle)
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    V = tensor_product(function_space(T, p2)[0], value_space((3,)))
+    V = tensor_product(function_space(K, p2), value_space((3,)))
     v, u = function(V, "v"), function(V, "u")
     i, j = index("i"), index("j")
     body = index_sum(gradient(v, K)[i, j] * gradient(u, K)[i, j], i, j) if order else v @ u
@@ -92,13 +90,12 @@ def test_product_contraction_keeps_native_dofs_and_components_separate(order):
 
 
 def test_product_slot_packs_product_and_vector_elements_and_preserves_value_axes():
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.triangle)
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     rt = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
-    V = tensor_product(function_space(T, p1, scalar_type="complex")[0], value_space((2,)))
+    V = tensor_product(function_space(K, p1, scalar_type="complex"), value_space((2,)))
     v = function(V, "v")
-    (W,) = function_space(T, rt, scalar_type="complex")
+    W = function_space(K, rt, scalar_type="complex")
     w = function(W, "w")
     a = form(integral(num(1j) * (v + w), K), (conjugate(v), w))
     q = index("q")
@@ -117,8 +114,7 @@ def test_product_slot_packs_product_and_vector_elements_and_preserves_value_axes
 
 
 def test_symmetric_argument_basis_has_two_off_diagonal_entries():
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.triangle)
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     V = tensor_product(function_space(K, p1), value_space((3,)))
     v = function(V, "v")
@@ -139,8 +135,7 @@ def test_symmetric_argument_basis_has_two_off_diagonal_entries():
 
 @pytest.mark.parametrize("order", [0, 1])
 def test_symmetric_basis_contraction_counts_both_shear_entries(order):
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.triangle)
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     V = tensor_product(function_space(K, p1), value_space((3,)))
     v, u = function(V, "v"), function(V, "u")
@@ -162,12 +157,11 @@ def test_symmetric_basis_contraction_counts_both_shear_entries(order):
 
 
 def test_single_precision_real_and_complex_arguments_share_a_basis_table():
-    T = create_topology(basix.CellType.interval)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.interval)
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1, dtype=np.float32)
-    V = tensor_product(function_space(T, p1, scalar_type="complex")[0], value_space((2, 2)))
+    V = tensor_product(function_space(K, p1, scalar_type="complex"), value_space((2, 2)))
     v = function(V, "v")
-    (W,) = function_space(T, p1)
+    W = function_space(K, p1)
     w = function(W, "w")
     a = form(integral(real_part(v[0, 0]) * w, K), v, w)
     points = np.array([[0.25], [0.75]], dtype=np.float32)
@@ -202,10 +196,9 @@ def test_sample_topology_slot_and_unused_argument():
 
 
 def test_sampling_boundary_and_distinct_point_operands():
-    T = create_topology(basix.CellType.interval)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.interval)
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (U,) = function_space(T, p1)
+    U = function_space(K, p1)
     u = function(U, "u")
     q, n = index("q"), runtime_extent("n")
     pts = runtime_array("points", (n, 1), dtype=np.float64)
@@ -225,10 +218,9 @@ def test_sampling_boundary_and_distinct_point_operands():
 
 
 def test_sampling_index_is_free_across_an_integrand_binder():
-    T = create_topology(basix.CellType.interval)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.interval)
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = function_space(T, p1)
+    V = function_space(K, p1)
     v = function(V, "v")
     q = index("q")
     a = form(integral(index_sum(tensor((v, v))[q], q), K), v)
@@ -240,10 +232,9 @@ def test_sampling_index_is_free_across_an_integrand_binder():
 
 
 def test_empty_reference_gradient_uses_no_table():
-    T = create_topology(basix.CellType.point)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.point)
     p0 = basix.create_element(basix.ElementFamily.P, K.cell_type, 0)
-    (V,) = function_space(T, p0)
+    V = function_space(K, p0)
     v = function(V, "v")
     samples, tables = evaluate_integrand(
         form(integral(gradient(v, K), K), v), np.empty((3, 0)), index("q")
@@ -256,8 +247,8 @@ def test_sum_factorised_rt_dg_samples_with_runtime_factor_tables():
     triangle, interval = basix.CellType.triangle, basix.CellType.interval
     rt = basix.create_element(basix.ElementFamily.RT, triangle, 1)
     dg = basix.create_element(basix.ElementFamily.P, interval, 1, discontinuous=True)
-    V = function_space(create_topology(triangle), rt)
-    W = function_space(create_topology(interval), dg)
+    V = function_space(cell(triangle), rt)
+    W = function_space(cell(interval), dg)
     S = tensor_product(V, W)
     C = runtime_array("C", (rt.dim, dg.dim), dtype=np.float64)
     X = runtime_array("X", (runtime_extent("nx"), 2), dtype=np.float64)
@@ -283,7 +274,7 @@ def test_repeated_factors_match_basix_tensor_product_hex():
     assert ordering is not None
     element = basix.create_element(*args, dof_ordering=ordering)
     (factor_elements,) = element.get_tensor_product_representation()
-    spaces = [function_space(create_topology(e.cell_type), e) for e in factor_elements]
+    spaces = [function_space(cell(e.cell_type), e) for e in factor_elements]
     z = np.array([[0.13], [0.68]])
     c = np.arange(element.dim, dtype=float).reshape(3, 3, 3)
     values = evaluate_reference_field(tensor_product(*spaces), c, (z, z, z))
@@ -298,10 +289,9 @@ def test_packed_matrix_matches_native_integrand(order):
     from uflx_extensions.literals import table
     from uflx_extensions.symmetry import symmetry_basis
 
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.triangle)
     element = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    P = function_space(T, element)
+    P = function_space(K, element)
     V = tensor_product(P[0], value_space((3,)))
     # Independent P1 oracle: three matrix basis functions at each vertex.
     basis = np.eye(3)[:, [0, 1, 1, 2]]
@@ -345,10 +335,9 @@ def test_packed_matrix_matches_native_integrand(order):
 
 def test_product_argument_gradient_uses_selected_basis_row():
     triangle = basix.CellType.triangle
-    T = create_topology(triangle)
-    (K,) = T.cell_types
+    K = cell(triangle)
     p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
-    V = tensor_product(function_space(T, p2)[0], value_space((3,)))
+    V = tensor_product(function_space(K, p2), value_space((3,)))
     u = function(V, "u")
     points = np.array([[0.2, 0.3]])
     load = integral(gradient(u, K), K)

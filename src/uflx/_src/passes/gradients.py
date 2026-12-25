@@ -14,7 +14,7 @@ from ..algorithms.rewriting import complete_indices, rewrite
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import tensor_requests
 from ..nodes.arguments import argument_leaves
-from ..nodes.domains import coordinate_dimension, coordinate_shape, dimension
+from ..nodes.domains import ambient_dimension, coordinate_shape, intrinsic_dimension
 from ..nodes.static import free_indices
 from ..rules.coordinates import (
     coordinate_partial,
@@ -56,7 +56,7 @@ def _spatial_partial(
                 f.argument_spaces,
                 f.scalar_type,
             )
-        case nodes.Coordinate() if dimension(P) == coordinate_dimension(P):
+        case nodes.Coordinate() if intrinsic_dimension(P) == ambient_dimension(P):
             result = coordinate_partial(P, j)
         case nodes.Integral():
             result = integral_partial(f, j)

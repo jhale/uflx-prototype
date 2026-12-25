@@ -227,12 +227,11 @@ def test_comparison_evaluates_the_spatial_derivative_in_its_operand():
 def test_basix_second_derivatives_come_from_basis_tabulation():
     import basix
 
-    from uflx_basix.cells import create_topology
+    from uflx_basix.cells import cell
     from uflx_basix.spaces import function_space
 
-    T = create_topology(basix.CellType.triangle)
-    (K,) = T.cell_types
-    (V,) = function_space(T, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
+    K = cell(basix.CellType.triangle)
+    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
     u = function(V, "u")
     x, y = V.elements[0].points.T
     dofs = x * x + 3 * x * y + 2 * y * y
@@ -247,14 +246,13 @@ def test_second_spatial_derivative_on_a_curved_mesh():
     import basix
 
     from uflx.forms import tensor_product
-    from uflx_basix.cells import create_topology
+    from uflx_basix.cells import cell
     from uflx_basix.spaces import function_space
 
-    T = create_topology(basix.CellType.interval)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.interval)
     element = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     t = element.points[:, 0]
-    coordinates = function(tensor_product(function_space(T, element), value_space((2,))), "x")
+    coordinates = function(tensor_product(function_space(K, element), value_space((2,))), "x")
     curve = create_mesh(coordinates, value_space((2,)))
     x = coordinate(curve)[0]
     # grad(x) = (1, 2t) / (1 + 4t**2). Differentiate along the curve at t = 1/2.

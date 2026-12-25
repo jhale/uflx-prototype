@@ -8,7 +8,14 @@ from uflx import algorithms, nodes
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import value_space
-from uflx.geometry import coordinate_shape, density, dimension, domain_map, jacobian, pull_back
+from uflx.geometry import (
+    coordinate_shape,
+    density,
+    domain_map,
+    intrinsic_dimension,
+    jacobian,
+    pull_back,
+)
 from uflx.passes import lower
 from uflx.tensors import index, index_sum, tensor
 from uflx_jax_compiler.interpreter import trace
@@ -19,7 +26,7 @@ def test_coordinate_identity(shape):
     D = value_space(shape)
     x = coordinate(D)
     assert coordinate_shape(D) == x.value_shape == shape
-    n = dimension(D)
+    n = intrinsic_dimension(D)
     point = np.arange(n, dtype=float).reshape(shape)
     J = gradient(x, D)
     assert J.value_shape == shape + shape

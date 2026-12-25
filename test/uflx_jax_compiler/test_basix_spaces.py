@@ -11,15 +11,16 @@ import pytest
 from uflx._src.passes import integrals
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.lowering import lower_spatial
+from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import pull_back
+from uflx.geometry import pull_back, restrict
 from uflx.passes import expand_arithmetic
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.spaces import function_space
 from uflx_jax_compiler.interpreter import trace
 
-from ..uflx_basix.meshes import mixed, push_forward, side_map, square
+from ..uflx_basix.meshes import mixed, push_forward, restrictions, square
 from .components import symmetric
 from .quadrature import integrate_at
 
@@ -51,9 +52,13 @@ def value(e, env):
 
 
 def jump_squared(u, D, E):
-    plus, minus = side_map(D, E, "+"), side_map(D, E, "-")
-    jump = pull_back(u, plus) - pull_back(u, minus)
-    return integral(jump * jump, E)
+    plus, minus = restrictions(D, E, "+"), restrictions(D, E, "-")
+
+    def energy(interface):
+        up, um = restrict(u, interface)
+        return integral((up - um) ** num(2), interface)
+
+    return sum(energy(pair) for pair in zip(plus, minus, strict=True))
 
 
 @pytest.mark.parametrize("degree", [1, 2])

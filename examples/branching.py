@@ -26,37 +26,34 @@ import numpy as np
 
 from uflx.calculus import gradient, integral
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import conormal, create_mesh, pull_back, side_domain, side_map
+from uflx.geometry import conormal, create_mesh, restrict
 from uflx.passes import lower
 from uflx.tensors import tensor
-from uflx_basix.cells import create_topology
-from uflx_basix.facets import reference_facet_normal, subentity
+from uflx_basix.cells import cell
+from uflx_basix.facets import subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
 
 interval = basix.CellType.interval
 point = basix.CellType.point
-branch_topology = create_topology(interval, interval, interval)
-junction_topology = create_topology(point)
+K = cell(interval)
 
 p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
 p0 = basix.create_element(basix.ElementFamily.P, point, 0)
-branch_elements = (p1,) * len(branch_topology.cell_types)
 plane = value_space((2,))
-X = tensor_product(function_space(branch_topology, *branch_elements), plane)
-x = function(X, "x")
-branches = create_mesh(x)
+X = tensor_product(function_space(K, p1), plane)
+x = function((X, X, X), "x")
+branches = tuple(map(create_mesh, x))
 
 # Each branch supplies a local endpoint. The first fixes the junction's position.
 local_endpoints = runtime_array("local_endpoints", (3,), dtype=np.int32)
-ends = tuple(
+junction = tuple(
     subentity(branch, dimension=0, local_entity=local_endpoints[i])
     for i, branch in enumerate(branches)
 )
-junction = side_domain(junction_topology, ends[0])
 
-V = function_space(branches, *branch_elements)
+V = tuple(function_space(branch, p1) for branch in branches)
 M = function_space(junction, p0)
 u = function(V, "u")
 lam = function(M, "lambda")
@@ -66,20 +63,18 @@ lam = function(M, "lambda")
 # one flux equation, with each branch using its own outward conormal.
 
 # %%
-diffusive_flux = -gradient(u, branches)
-mismatches = []
-outflows = []
-for i, end in enumerate(ends):
-    side = side_map(junction, end)
-    normal = conormal(side, reference_facet_normal(branches[i].source, local_endpoints[i]))
+mismatches = tuple(value - lam for value in restrict(u, junction))
+gradients = restrict(gradient(u), junction)
+outflows = tuple(-g @ n for g, n in zip(gradients, conormal(junction), strict=True))
 
-    mismatches.append(pull_back(u, side) - lam)
-    outflows.append(pull_back(diffusive_flux, side) @ normal)
-
-q0, q1, q2 = outflows
-conditions = tensor((*mismatches, q0 + q1 + q2))
+conditions = tensor((*mismatches, sum(outflows)))
 # Integration over a single point evaluates the four conditions at J.
-junction_residual = trace(lower(integral(conditions, junction)), x, u, lam, local_endpoints)
+evaluate = trace(lower(integral(conditions, junction)), *x, *u, lam, local_endpoints)
+
+
+def junction_residual(vertices, values, junction_value, endpoints):
+    return evaluate(*vertices.reshape(3, 2, 2), *values.reshape(3, 2), junction_value, endpoints)
+
 
 # %% [markdown]
 # The branches have lengths 2, 1.25 and 2.5. For a linear profile the

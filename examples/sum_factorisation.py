@@ -20,7 +20,7 @@ from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import create_mesh, transformation_law
 from uflx.nodes import MappedSpace
 from uflx.passes import lower
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
@@ -29,7 +29,7 @@ quad = cell(basix.CellType.quadrilateral)
 Ix, Iy = quad.factors
 q1 = basix.create_element(basix.ElementFamily.P, quad.cell_type, 1)
 plane = value_space((2,))
-X = tensor_product(function_space(create_topology(quad), q1), plane)
+X = tensor_product(function_space(quad, q1), plane)
 x = function(X, "x")
 mesh = create_mesh(x)
 

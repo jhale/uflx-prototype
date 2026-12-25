@@ -13,7 +13,7 @@ import jax.numpy as jnp
 
 from uflx import nodes
 from uflx._src.extension import is_coordinate_domain
-from uflx.geometry import coordinate_dimension, coordinate_shape, density
+from uflx.geometry import ambient_dimension, coordinate_shape, density
 
 
 def cell_choices(domain):
@@ -51,7 +51,7 @@ def flat_point(value, domain):
     if point.shape == coordinate_shape(domain):
         return point.reshape(-1)
     point = jnp.atleast_1d(point)
-    if point.shape != (coordinate_dimension(domain),):
+    if point.shape != (ambient_dimension(domain),):
         raise ValueError("point shape differs from its coordinate domain")
     return point
 
@@ -105,7 +105,7 @@ def sample_product(cells, point, site, read, *, measure=False):
         sites, weights = [], []
         start = 0
         for cell in cells:
-            stop = start + coordinate_dimension(sources(cell))
+            stop = start + ambient_dimension(sources(cell))
             local, weight = sample_product(cell, point[start:stop], site, read, measure=measure)
             sites.append(local)
             weights.append(weight)

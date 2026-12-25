@@ -9,10 +9,7 @@ from __future__ import annotations
 from typing import Literal, TypeGuard
 
 from . import nodes, types
-
-
-def cell_map(target: nodes.AbstractTopology | nodes.Mesh, cell_slot: int) -> nodes.CellMap:
-    return nodes.CellMap(target, cell_slot)
+from .maps import Interface, Subentity, as_domain
 
 
 def create_mesh(
@@ -35,42 +32,16 @@ def transformation_law(
 
 
 def push_forward(
-    expression: nodes.AbstractExpression, mesh: nodes.Mesh, law: nodes.TransformationLaw
+    expression: nodes.AbstractExpression,
+    mesh: nodes.Mesh | Subentity | Interface,
+    law: nodes.TransformationLaw,
 ) -> nodes.PushForward:
     """Transport a reference field to the physical mesh using the supplied law."""
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("push_forward requires an expression")
-    return nodes.PushForward(expression, mesh, law)
+    return nodes.PushForward(expression, as_domain(mesh), law)
 
 
-def is_mesh_cell(m: nodes.DomainMap | nodes.CellMap | nodes.SideMap) -> TypeGuard[nodes.CellMap]:
+def is_mesh_cell(m: types.Map) -> TypeGuard[nodes.CellMap]:
     """Whether a map selects a cell of a physical mesh."""
     return isinstance(m, nodes.CellMap) and isinstance(m.target, nodes.Mesh)
-
-
-def side_map(
-    source: nodes.Mesh | nodes.AbstractTopology, *entries: tuple[nodes.CellMap, nodes.DomainMap]
-) -> nodes.SideMap:
-    return nodes.SideMap(source, entries)
-
-
-def side_domain(
-    source: nodes.AbstractTopology, *entries: tuple[nodes.CellMap, nodes.DomainMap]
-) -> nodes.Mesh:
-    """Build the side mesh from inclusions into cells of their common physical parent."""
-    side = side_map(source, *entries)
-    parent = side.target
-    if not isinstance(parent, nodes.Mesh):
-        raise ValueError("side-domain cell handles must belong to a physical mesh")
-    coordinate_entries = tuple((parent.topology[cell.cell_slot], A) for cell, A in side.entries)
-    coordinate_map = nodes.SideMap(source, coordinate_entries)
-    return create_mesh(
-        nodes.PullBack(parent.coordinate_function, coordinate_map),
-        parent.ambient_domain,
-    )
-
-
-def conormal(
-    side_map: nodes.SideMap, *reference_conormals: nodes.AbstractExpression
-) -> nodes.Conormal:
-    return nodes.Conormal(side_map, reference_conormals)

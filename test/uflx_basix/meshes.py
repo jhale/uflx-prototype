@@ -12,7 +12,7 @@ import uflx.geometry as geometry
 from uflx.calculus import coordinate
 from uflx.forms import function, tensor_product, value_space
 from uflx.geometry import create_mesh
-from uflx_basix.cells import BasixCell, cell, create_topology
+from uflx_basix.cells import BasixCell, cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
 
@@ -21,7 +21,7 @@ from .cells import reference_simplex
 
 
 def single_cell_mesh(cell_type):
-    T = create_topology(cell_type)
+    T = cell(cell_type)
     P1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
     x = function(tensor_product(function_space(T, P1), value_space((T.dimension,))), "x")
     return create_mesh(x, value_space((T.dimension,)))
@@ -67,43 +67,34 @@ def push_forward(f, domain, law=None):
 
 
 # Named selections belong to these legacy test fixtures, not to topology nodes.
-# The public constructor for an explicit relation is uflx.geometry.side_map.
 _fixture_sides = {}
 
 
-def side_map(domain, source, selection=None):
-    T = domain.topology
-    S = source.topology
-    named = _fixture_sides.get(source, _fixture_sides[S])
-    selected = selection if selection is not None else next(iter(named))
-    relation = named[selected]
-    if relation.target != T:
+def restrictions(domain, topology, selection=None):
+    """Bind the chosen parent cells to their physical or reference geometry."""
+    named = _fixture_sides[topology]
+    entries = named[selection] if selection is not None else next(iter(named.values()))
+    if any(f.cell.target != domain.topology for f in entries):
         raise ValueError("fixture side has a different parent")
-    return geometry.side_map(source, *((domain[cell.cell_slot], A) for cell, A in relation.entries))
-
-
-def side_domain(domain, topology, selection=None):
-    relation = side_map(domain, topology, selection)
-    result = geometry.side_domain(topology, *relation.entries)
-    _fixture_sides[result] = dict(_fixture_sides[topology])
-    return result
+    return tuple(
+        geometry.Subentity(domain[f.cell.cell_slot], f.inclusion, f.reference_conormal)
+        for f in entries
+    )
 
 
 def side_data(source, slot, name):
-    from ..uflx.sides import outward_conormals
-
-    relation = _fixture_sides[source][name]
-    return relation.entries[slot][1], outward_conormals(relation)[slot]
+    f = _fixture_sides[source][name][slot]
+    return f.inclusion, f.reference_conormal
 
 
 def static_topology(cell_types, cells, sides=()):
     from ..uflx.library import static_topology as construct
-    from ..uflx.sides import static_side_map
+    from ..uflx.sides import static_restrictions
 
     source = construct(cell_types, cells)
     if sides:
         _fixture_sides[source] = {
-            name: static_side_map(
+            name: static_restrictions(
                 parent,
                 source,
                 *(next(j for n, T, j in entries if n == name and T == parent) for entries in sides),
@@ -115,11 +106,11 @@ def static_topology(cell_types, cells, sides=()):
 
 def tabulated_topology(label, cell_types, sides, positions):
     from ..uflx.library import tabulated_topology as construct
-    from ..uflx.sides import tabulated_side_map
+    from ..uflx.sides import tabulated_restrictions
 
     source = construct(label, cell_types)
     _fixture_sides[source] = {
-        name: tabulated_side_map(
+        name: tabulated_restrictions(
             parent,
             source,
             *(
@@ -165,8 +156,8 @@ def square(K):
     boundary = grouped_topology((I,), (((0, 1), (1, 2), (2, 3), (3, 0)),), ((("inside", T, 0),),))
     return (
         D,
-        side_domain(D, diagonal),
-        side_domain(D, boundary),
+        diagonal,
+        boundary,
         bindings,
     )
 
@@ -182,8 +173,8 @@ def quadrilaterals():
     )
     return (
         D,
-        side_domain(D, interior),
-        side_domain(D, boundary),
+        interior,
+        boundary,
         bindings,
     )
 
@@ -209,7 +200,7 @@ def mixed():
     )
     return (
         D,
-        side_domain(D, interior),
-        side_domain(D, boundary),
+        interior,
+        boundary,
         bindings,
     )

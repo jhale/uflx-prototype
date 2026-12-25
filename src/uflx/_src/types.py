@@ -18,6 +18,7 @@ from .nodes.structure import ArgumentBlock as ArgumentBlock
 _Leaf = TypeVar("_Leaf", bound=nodes.Base | int)
 Argument: TypeAlias = _Leaf | tuple["Argument[_Leaf]", ...]
 
+Map: TypeAlias = nodes.DomainMap | nodes.CellMap
 CoordinateDomain: TypeAlias = nodes.CoordinateDomain
 SpatialDomain: TypeAlias = Argument[CoordinateDomain | nodes.Mesh]
 FieldDomain: TypeAlias = Argument[CoordinateDomain | nodes.Mesh | nodes.AbstractTopology]

@@ -107,7 +107,7 @@ def admissible(
 ) -> None:
     from .. import types
     from ..rules.coordinates import check_mapped_value
-    from .domains import coordinate_dimension
+    from .domains import ambient_dimension, intrinsic_dimension
     from .meshes import Mesh, mapped_representation
     from .spaces import ValueSpace
 
@@ -123,7 +123,7 @@ def admissible(
         ):
             raise ValueError("argument domain does not match")
         domain = space.domain
-        if isinstance(domain, Mesh) and domain.dimension < coordinate_dimension(domain):
+        if isinstance(domain, Mesh) and intrinsic_dimension(domain) < ambient_dimension(domain):
             mapped = mapped_representation(space)
             if mapped is not None and mapped.law.variances != ():
                 check_mapped_value(member, mapped.law)

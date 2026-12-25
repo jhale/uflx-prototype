@@ -57,3 +57,16 @@ def test_dual_of_a_real_operator_accepts_the_original_operator_signature():
         ell = function(dual_space(slot), "ell")
         assert ell.argument_spaces == (slot,)
         assert partial(ell, value).argument_spaces == ()
+
+
+def test_sum_of_integrals_and_cartesian_product():
+    from uflx.arithmetic import num
+    from uflx.calculus import integral
+    from uflx.tensors import tensor
+
+    K, L = value_space((2,)), value_space((1,))
+    f, g = num(1), num(2)
+    assert integral(f, (K, L)).integration_domain == (K, L)
+    for w in (f, tensor((f, g))):
+        assert sum([integral(w, K)]) is integral(w, K)
+        assert sum(integral(w, m) for m in (K, L)) is integral(w, K) + integral(w, L)

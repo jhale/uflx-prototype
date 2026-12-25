@@ -15,7 +15,7 @@ from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 
-from .meshes import grouped_topology, side_domain, side_map
+from .meshes import grouped_topology, restrictions
 
 P = basix.ElementFamily.P
 K = cell(basix.CellType.triangle)
@@ -52,9 +52,9 @@ def test_a_side_domain_is_the_mesh_of_the_trace_of_the_coordinate_function():
     D, _ = p1_mesh()
     I = cell(basix.CellType.interval)
     S = grouped_topology((I,), (((0, 2),),), ((("+", T, 0), ("-", T, 0)),))
-    E = side_domain(D, S)
-    assert E.topology == S
+    E = create_mesh(restrictions(D, S)[0].parameterisation)
+    assert E.topology == I
     assert E.coordinate_function == pull_back(
         D.coordinate_function,
-        side_map(T, S),
+        restrictions(T, S)[0],
     )

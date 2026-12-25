@@ -15,7 +15,7 @@ from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.geometry import create_mesh
 from uflx.optimisation import lower_optimised
 from uflx.passes import expand_applications
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs, tabulate, tabulate_blocks
 from uflx_basix.spaces import function_space
 from uflx_extensions.literals import array
@@ -79,7 +79,7 @@ def test_sampled_triangle_mass(degree):
     triangle = basix.CellType.triangle
     element = basix.create_element(basix.ElementFamily.P, triangle, degree)
     plane = value_space((2,))
-    X = function_space(create_topology(triangle), element)
+    X = function_space(cell(triangle), element)
     x = function(tensor_product(X, plane), "x")
     mesh = create_mesh(x)
     V = function_space(mesh, element)
@@ -108,7 +108,7 @@ def test_sampled_divergence_block():
     rt = basix.create_element(basix.ElementFamily.RT, triangle, 1)
     dg = basix.create_element(basix.ElementFamily.P, triangle, 0, discontinuous=True)
     plane = value_space((2,))
-    X = function_space(create_topology(triangle), p1)
+    X = function_space(cell(triangle), p1)
     x = function(tensor_product(X, plane), "x")
     mesh = create_mesh(x)
     v = function(function_space(mesh, dg), "v")
@@ -163,7 +163,7 @@ def test_shared_component_dofs():
 
     triangle = basix.CellType.triangle
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-    X = function_space(create_topology(triangle), p1)
+    X = function_space(cell(triangle), p1)
     x = function(tensor_product(X, value_space((2,))), "x")
     mesh = create_mesh(x)
     V = tensor_product(function_space(mesh, p1), value_space((3,)))

@@ -17,7 +17,7 @@ from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, multiply, num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function, value_space
-from uflx.geometry import domain_map, pull_back
+from uflx.geometry import domain_map, pull_back, restrict
 from uflx.passes import expand_arithmetic
 from uflx.tensors import component_tensor, index, indexed
 from uflx_jax_compiler.interpreter import trace
@@ -26,7 +26,7 @@ from ..testutil import assert_clean, check_types, contains, keeps_static_type, t
 from ..uflx.spaces import space
 from ..uflx_basix.cells import reference_simplex
 from ..uflx_basix.integrals import GEOMETRY, D, u
-from ..uflx_basix.meshes import side_domain, side_map, tabulated_topology
+from ..uflx_basix.meshes import restrictions, tabulated_topology
 from ..uflx_basix.surface import GEOMETRY as SURFACE_GEOMETRY
 from ..uflx_basix.surface import M
 from .quadrature import lower_with_bindings
@@ -80,8 +80,7 @@ def topology_of_points(Q, label, located):
         tuple((("inside", Q.topology, slot),) for slot, _ in located),
         tuple((table([X]),) for _, X in located),
     )
-    E = side_domain(Q, S)
-    return E, side_map(Q, E, "inside")
+    return restrictions(Q, S, "inside")
 
 
 SQUARE_SIDE = topology_of_points(D, "square points", [in_square(x) for x in SQUARE])
@@ -149,8 +148,8 @@ def main(trials):
         )
         restricted = rnd.random() < 0.5
         if restricted:
-            E, sm = side
-            e = integral(pull_back(integrand(rnd, Q, f), sm), E)
+            value = integrand(rnd, Q, f)
+            e = sum(integral(restrict(value, point), point) for point in side)
         else:
             value = integrand(rnd, Q, f)
             e = sum(

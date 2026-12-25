@@ -9,7 +9,7 @@ from typing import final
 
 import numpy as np
 
-from uflx import nodes, protocols
+from uflx import nodes, protocols, types
 from uflx.geometry import domain_map, pull_back, push_forward
 from uflx.nodes import value
 from uflx.tensors import component_tensor, index, index_sum
@@ -66,13 +66,14 @@ class Interpolate(nodes.AbstractExpression):
         if any(element.interpolation_nderivs for element in reference.elements):
             raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
-    def expand_pullback(
-        self, mapping: nodes.DomainMap | nodes.CellMap | nodes.SideMap
-    ) -> nodes.AbstractExpression | None:
+    def expand_pullback(self, mapping: types.Map) -> nodes.AbstractExpression | None:
         if not isinstance(mapping, nodes.CellMap):
             return None
-        physical_cell = self.space.domain[mapping.cell_slot]
-        space = self._basix_reference_space[mapping.cell_slot]
+        return self.on_cell(mapping.cell_slot)
+
+    def on_cell(self, slot: int) -> nodes.AbstractExpression:
+        physical_cell = self.space.domain[slot]
+        space = self._basix_reference_space[slot]
         source = self.expression
         if source.domain == self.space.domain.ambient_domain:
             ambient_map = domain_map(
@@ -91,7 +92,10 @@ def interpolate(
 
     A shared DOF takes its last value entry in row-major order.
     """
-    return push_forward(Interpolate(f, V), V.domain, V.law)
+    local = Interpolate(f, V)
+    # Only a packed field needs to defer sampling until a cell is selected.
+    reference = local.on_cell(0) if isinstance(local.domain, nodes.AbstractReferenceCell) else local
+    return push_forward(reference, V.domain, V.law)
 
 
 def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap):

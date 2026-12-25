@@ -16,8 +16,9 @@ from . import scalar_types
 from .base import Base, operand, value
 from .caching import cached
 from .domains import (
+    AbstractTopology,
     CoordinateDomain,
-    coordinate_dimension,
+    ambient_dimension,
     is_coordinate_domain,
     is_coordinate_expression,
     is_coordinate_product,
@@ -25,12 +26,10 @@ from .domains import (
     replace_factor,
 )
 from .expressions import AbstractExpression
-from .topology import AbstractTopology
 
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent, Index
-    from .meshes import CellMap, SideMap
 
 
 @final
@@ -58,7 +57,7 @@ class DomainMap(Base):
             raise ValueError("parameterisation domain differs")
         if not is_coordinate_expression(f, self.target):
             raise ValueError("invalid coordinate expression")
-        _ = coordinate_dimension(self.source)
+        _ = ambient_dimension(self.source)
 
 
 @final
@@ -68,7 +67,7 @@ class PullBack(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     expression: AbstractExpression = value()
-    map: DomainMap | SideMap | CellMap = operand()
+    map: types.Map = operand()
 
     def forward_derivative(
         self,

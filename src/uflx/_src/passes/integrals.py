@@ -27,8 +27,7 @@ def expand_reference_integrals(
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         match node:
             case nodes.Integral(integrand, nodes.Mesh() as mesh) if node.domain is None:
-                slots = range(len(mesh.topology.cell_types))
-                return total(reference_integral(integrand, mesh, slot) for slot in slots)
+                return total(reference_integral(integrand, cell) for cell in mesh)
             case nodes.Integral(integrand, tuple() as domains) if node.domain is None and any(
                 occurs(v, domains) for v in varying
             ):

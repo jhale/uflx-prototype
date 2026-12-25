@@ -16,14 +16,14 @@ from .arguments import argument_leaves, argument_pairs, map_argument
 from .base import Base, binding, template, value
 from .caching import cached
 from .domains import (
-    coordinate_dimension,
+    ambient_dimension,
     coordinate_shape,
-    dimension,
+    intrinsic_dimension,
     is_spatial_domain,
     replace_factor,
 )
 from .expressions import AbstractExpression, BindingExpression, Terminal
-from .meshes import Mesh, SideMap, TransformationLaw
+from .meshes import Mesh, TransformationLaw
 from .scalar_types import ScalarType, numerical_type
 from .structure import ArgumentBlock
 
@@ -31,8 +31,6 @@ if TYPE_CHECKING:
     from .. import types
     from .forms import Function
     from .indices import AbstractExtent
-    from .maps import DomainMap
-    from .meshes import CellMap
 
 
 _Metadata = TypeVar("_Metadata", bound=Base)
@@ -133,14 +131,12 @@ class Coordinate(Terminal):
 
     _domain: types.SpatialDomain
 
-    def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
+    def expand_pullback(self, mapping: types.Map) -> AbstractExpression | None:
         from ..rules.coordinates import mapped_coordinates
         from .maps import DomainMap
 
         if isinstance(mapping, DomainMap):
             return mapped_coordinates(self.domain, mapping)
-        if isinstance(mapping, SideMap):
-            return None
         return mapping.parameterisation
 
     @property
@@ -185,7 +181,7 @@ class Gradient(_SpatialDerivative):
     identifier = "uflx.Gradient"
 
     def expand_pullback(
-        self, mapping: DomainMap | CellMap | SideMap
+        self, mapping: types.Map
     ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from ..meshes import is_mesh_cell
         from ..rules.gradients import gradient_remains
@@ -218,7 +214,7 @@ class Divergence(_SpatialDerivative):
         return expand_divergence(self.expression, self.domain)
 
     def expand_pullback(
-        self, mapping: DomainMap | CellMap | SideMap
+        self, mapping: types.Map
     ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 
@@ -241,7 +237,7 @@ class Curl(_SpatialDerivative):
         return expand_curl(self.expression, self.domain)
 
     def expand_pullback(
-        self, mapping: DomainMap | CellMap | SideMap
+        self, mapping: types.Map
     ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 
@@ -250,7 +246,7 @@ class Curl(_SpatialDerivative):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return () if dimension(self.domain) == 2 else (3,)
+        return () if intrinsic_dimension(self.domain) == 2 else (3,)
 
 
 @final
@@ -307,11 +303,11 @@ def _validate_calculus(e: Coordinate | _SpatialDerivative | Integral) -> None:
         return
     if len(coordinate_shape(P)) != 1:
         raise ValueError("divergence and curl require vector coordinates")
-    dim = coordinate_dimension(P)
+    dim = ambient_dimension(P)
     if isinstance(e, Divergence) and (f.value_shape == () or f.value_shape[-1] != dim):
         raise ValueError("divergence requires a last axis in the ambient frame")
     if isinstance(e, Curl):
-        if dimension(P) not in (2, 3) or dim not in (2, 3) or f.value_shape != (dim,):
+        if intrinsic_dimension(P) not in (2, 3) or dim not in (2, 3) or f.value_shape != (dim,):
             raise ValueError("curl requires an ambient vector on a 2D or 3D domain")
-        if dimension(P) != dim and not isinstance(P, Mesh):
+        if intrinsic_dimension(P) != dim and not isinstance(P, Mesh):
             raise ValueError("surface curl requires an oriented mesh")

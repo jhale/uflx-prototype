@@ -9,7 +9,7 @@ from functools import cached_property
 
 import pytest
 
-from uflx import protocols, types
+from uflx import types
 from uflx._src import nodes
 from uflx._src.algorithms.reconstruction import map_values, rebuild_fields
 from uflx._src.extension import is_coordinate_domain
@@ -34,7 +34,7 @@ from .spaces import space
 EXPRESSIONS = (
     "Integer Float Complex Zero Sum Product Division Power Absolute Conjugate RealPart "
     "ImaginaryPart SquareRoot Logarithm Tensor Indexed ComponentTensor IndexSum Inverse "
-    "Coordinate Gradient DirectionalDerivative Integral PullBack Conormal Function Form Partial "
+    "Coordinate Gradient DirectionalDerivative Integral PullBack Function Form Partial "
 ).split()
 OTHERS = [
     "Index",
@@ -43,7 +43,6 @@ OTHERS = [
     "ValueSpace",
     "Mesh",
     "DomainMap",
-    "SideMap",
 ]
 
 
@@ -488,7 +487,7 @@ def test_every_concrete_class_is_final():
 
 def test_value_space_as_coordinate_domain():
     from uflx._src.nodes.domains import ambient_domain
-    from uflx.geometry import coordinate_dimension, dimension
+    from uflx.geometry import ambient_dimension, intrinsic_dimension
 
     R = value_space((3,))
     u = function(R, "u")
@@ -496,13 +495,13 @@ def test_value_space_as_coordinate_domain():
     assert x.domain is u.space is R
     assert u.domain is None and (x + u).domain is R
     assert ambient_domain(R) is R
-    assert dimension(R) == coordinate_dimension(R) == 3
+    assert intrinsic_dimension(R) == ambient_dimension(R) == 3
 
 
 @pytest.mark.parametrize(("shape", "dimension"), [((), 1), ((0,), 0), ((2,), 2), ((2, 3), 6)])
 def test_coordinate_shape_and_dimension(shape, dimension):
     from uflx._src.extension import is_point_domain
-    from uflx.geometry import coordinate_dimension, coordinate_shape
+    from uflx.geometry import ambient_dimension, coordinate_shape
 
     V = value_space(shape)
     D = value_space((dimension,))
@@ -510,7 +509,7 @@ def test_coordinate_shape_and_dimension(shape, dimension):
     assert a.space is V and x.domain is D
     assert is_coordinate_domain(V)
     assert coordinate(V).value_shape == coordinate_shape(V) == shape
-    assert coordinate_dimension(V) == dimension
+    assert ambient_dimension(V) == dimension
     assert is_point_domain(V) == (dimension == 0)
     assert (V is D) == (len(shape) == 1)
     assert a.value_shape == shape and a.domain is None
@@ -528,28 +527,22 @@ def test_value_space_rejects_invalid_shapes(shape, error):
         value_space(shape)
 
 
-def test_topology_can_derive_a_cell_descriptor_from_its_symbolic_data():
-    class Polygon:
+def test_a_custom_reference_cell_is_its_own_topology():
+    class Polygon(nodes.AbstractReferenceCell):
+        identifier = "test.Polygon"
+        vertices: int
         dimension = 2
 
-        def __init__(self, vertices):
-            self.num_vertices = vertices
-
-    class PolygonTopology(nodes.AbstractTopology):
-        identifier = "test.PolygonTopology"
-        vertices: int
-
         @property
-        def cell_types(self):
-            return (Polygon(self.vertices),)
+        def num_vertices(self):
+            return self.vertices
 
-    topology = PolygonTopology(5)
-    assert topology.topology is topology
-    (cell,) = topology.cell_types
-    assert isinstance(cell, protocols.CellType)
-    assert topology.dimension == 2 and cell.num_vertices == 5
-    (vertices,) = topology.construction_fields
-    assert rebuild_fields(topology, {vertices: 3}).cell_types[0].num_vertices == 3
+    polygon = Polygon(5)
+    assert polygon.topology is polygon
+    assert polygon.cell_types == (polygon,)
+    assert polygon.dimension == 2 and polygon.num_vertices == 5
+    (vertices,) = polygon.construction_fields
+    assert rebuild_fields(polygon, {vertices: 3}).num_vertices == 3
 
 
 def test_nodes_are_immutable_and_take_their_arguments():

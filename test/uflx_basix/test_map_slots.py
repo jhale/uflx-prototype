@@ -9,13 +9,13 @@ from operator import getitem
 
 import pytest
 
-from uflx import protocols, types
-from uflx._src.nodes import CellMap, Integral, SideMap, Sum
+from uflx import types
+from uflx._src.nodes import CellMap, Integral, Sum
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
 from uflx.forms import function, value_space
-from uflx.geometry import create_mesh, domain_map, pull_back, side_map
+from uflx.geometry import Subentity, create_mesh, domain_map, pull_back
 from uflx.nodes import Base
 from uflx.passes import expand_integrals, expand_pull_backs
 from uflx.tensors import index, tensor
@@ -84,7 +84,6 @@ def test_cell_selection_rejects_array_indices_and_nonreference_cells():
     with pytest.raises(TypeError):
         CellMap(T, 0, 0)
     cell = PlainCell()
-    assert isinstance(cell, protocols.CellType)
     plain = static_topology((cell,), ((0, 1, 2),), ())
     assert plain.dimension == 2 and plain.cell_types[0] is cell
     assert type(plain)(*plain.construction_arguments) is plain
@@ -92,31 +91,18 @@ def test_cell_selection_rejects_array_indices_and_nonreference_cells():
         plain[0]
 
 
-def test_side_map_accepts_mixed_endpoints_and_validates_entries():
-    K, _F, T, S = configuration()
+def test_local_restrictions_on_topological_and_physical_cells():
+    _K, F, T, S = configuration()
     x = function(space("coordinates", T, (2,), types.ScalarType.real), "x")
-    y = function(space("side-coordinates", S, (2,), types.ScalarType.real), "y")
-    D, E = (
-        create_mesh(x, value_space((2,))),
-        create_mesh(y, value_space((2,))),
-    )
+    D = create_mesh(x)
     A, _ = side_data(S, 0, "+")
-    for parent, source in ((D, S), (T, E), (D, E), (T, S)):
-        relation = side_map(source, (parent[0], A))
-        assert relation.target is parent and relation.source is source
-    with pytest.raises(TypeError, match="CellMap handles"):
-        SideMap(S, ((0, A),))
-    with pytest.raises(ValueError, match="at least one"):
-        side_map(S)
-    with pytest.raises(ValueError, match="inclusion source"):
-        side_map(S, (T[0], domain_map(K, coordinate(K), K)))
-    sm = side_map(E, (D[0], A))
-    other = create_mesh(num(2) * y, value_space((2,)))
-    u = function(space("field", D), "u")
-    restricted = pull_back(u, sm)
-    assert expand_pull_backs(pull_back(restricted, E[0])) is pull_back(pull_back(u, D[0]), A)
+    for parent in (T, D):
+        f = Subentity(parent[0], A)
+        assert f.reference is F
+        u = function(space("field", parent), "u")
+        assert expand_pull_backs(pull_back(u, f)) is pull_back(pull_back(u, parent[0]), A)
     with pytest.raises(ValueError, match="pull-back target differs"):
-        pull_back(restricted, other[0])
+        pull_back(x, Subentity(D[0], A))
 
 
 def test_coordinate_map_families_keep_array_indices_but_mesh_expansion_has_no_cell_sum():

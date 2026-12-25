@@ -14,7 +14,7 @@ from uflx.binding import occurs_in_values
 from uflx.calculus import integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.nodes import Function
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 
 
@@ -60,7 +60,7 @@ def Form(body):
 
 if __name__ == "__main__":
     triangle = basix.CellType.triangle
-    domain = create_topology(triangle)
+    domain = cell(triangle)
     element = basix.create_element(basix.ElementFamily.P, triangle, 1)
     V = function_space(domain, element)
     W = tensor_product(V, value_space((2,)))

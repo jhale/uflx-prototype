@@ -4,27 +4,31 @@
 #
 # SPDX-License-Identifier:    MIT
 
-from uflx._src.nodes import SideMap
 from uflx.forms import function
-from uflx.geometry import pull_back
+from uflx.geometry import create_mesh, intrinsic_dimension, pull_back
 
 from ..uflx.spaces import space
 from .integrals import DIAGONAL, SQUARE, D, K
 from .integrals import I as interval
-from .meshes import grouped_topology, side_domain, side_map
+from .meshes import grouped_topology, restrictions
 
 
 def test_a_mesh_and_its_sides_have_topologies():
     assert D.topology == SQUARE
-    E = side_domain(D, DIAGONAL)
-    assert E.topology == DIAGONAL and E.dimension == 1 and E.ambient_domain == D.ambient_domain
+    (facet,) = restrictions(D, DIAGONAL, "+")
+    E = create_mesh(facet.parameterisation)
+    assert (
+        E.topology == interval
+        and intrinsic_dimension(E) == 1
+        and E.ambient_domain == D.ambient_domain
+    )
 
 
-def test_a_restriction_is_a_pull_back_by_a_side_map():
-    E = side_domain(D, DIAGONAL)
+def test_a_restriction_is_a_pull_back_by_an_inclusion():
+    (facet,) = restrictions(D, DIAGONAL, "+")
     u = function(space("V", D), "u")
-    f = pull_back(u, side_map(D, E, "+"))
-    assert isinstance(f.map, SideMap) and f.domain == E and f.free_indices == ()
+    f = pull_back(u, facet)
+    assert f.map is facet.inclusion and f.domain is interval and f.free_indices == ()
 
 
 def test_a_side_domain_takes_the_side_on_the_topology_of_the_domain():
@@ -33,5 +37,6 @@ def test_a_side_domain_takes_the_side_on_the_topology_of_the_domain():
     S = grouped_topology(
         (interval,), (((0, 1), (1, 2)),), ((("submesh", other, 0), ("mesh", SQUARE, 0)),)
     )
-    E = side_domain(D, S, "mesh")
-    assert E.topology == S and E.ambient_domain == D.ambient_domain
+    for facet in restrictions(D, S, "mesh"):
+        E = create_mesh(facet.parameterisation)
+        assert E.topology == interval and E.ambient_domain == D.ambient_domain

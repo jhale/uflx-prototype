@@ -90,8 +90,7 @@ def _factors(
     if len(space.element_data) != 1:
         raise ValueError("Expected a real Basix field on one cell type")
     if factorise and (elements := space.element_data[0].tensor_factors):
-        domain = space.domain
-        cell = domain.cell_types[0] if isinstance(domain, nodes.AbstractTopology) else domain
+        cell = space.domain.cell_types[0]
         if not isinstance(cell, BasixCell):
             raise ValueError("Expected a Basix cell")
         factors = tuple(

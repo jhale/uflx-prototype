@@ -305,7 +305,7 @@ def _cell_factor(space):
     ref = as_basix_space(space)
     if ref is None:
         raise TypeError("expected a Basix field space or a value space")
-    if isinstance(ref.domain, nodes.AbstractTopology):
+    if not isinstance(ref.domain, nodes.AbstractReferenceCell):
         if len(ref.element_data) != 1:
             raise ValueError("select a reference-cell space for each multi-cell factor")
         return ref[0]

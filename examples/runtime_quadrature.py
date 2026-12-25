@@ -21,7 +21,7 @@ from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import create_mesh
 from uflx.passes import lower
 from uflx.tensors import index
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell
 from uflx_basix.evaluation import evaluate_integrand
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature, weighted_sum
@@ -31,21 +31,20 @@ from uflx_jax_compiler.interpreter import trace
 jax.config.update("jax_enable_x64", True)
 
 triangle = basix.CellType.triangle
-topology = create_topology(triangle)
+K = cell(triangle)
 vertices = np.array([(1.0, 1.0), (4.0, 2.0), (2.0, 5.0)])
 ambient = value_space((vertices.shape[1],))
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
-x = function(tensor_product(function_space(topology, p1), ambient), "x")
+x = function(tensor_product(function_space(K, p1), ambient), "x")
 mesh = create_mesh(x)
 V = function_space(mesh, p2)
 u, v = function(V, "u"), function(V, "v")
 a_ref = lower(integral(gradient(u, mesh) @ gradient(v, mesh), mesh))
-cell = a_ref.integration_domain
 
 # %%
 n = runtime_extent("n")
-points_input = runtime_array("points", (n, cell.dimension), dtype=np.float64)
+points_input = runtime_array("points", (n, K.dimension), dtype=np.float64)
 weights_input = runtime_array("weights", (n,), dtype=np.float64)
 q = index("q")
 

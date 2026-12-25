@@ -15,6 +15,8 @@ import basix
 from basix.finite_element import FiniteElement
 
 from uflx import nodes, types
+from uflx._src.extension import as_domain
+from uflx.geometry import Interface, Subentity
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import reference_space, split_value
@@ -32,7 +34,7 @@ class BasixSpace(nodes.AbstractSpace):
 
     identifier = "uflx_basix.BasixSpace"
 
-    _domain: nodes.AbstractTopology | BasixCell
+    _domain: nodes.AbstractTopology
     element_data: tuple[BuiltinElement | CustomElement, ...]
     _scalar_type: types.NumericalScalarType
 
@@ -41,7 +43,7 @@ class BasixSpace(nodes.AbstractSpace):
     def _validate(self):
         if self.scalar_type not in ("real", "complex"):
             raise ValueError("numerical operand required")
-        cells = (self.domain,) if isinstance(self.domain, BasixCell) else self.domain.cell_types
+        cells = self.domain.cell_types
         if not cells or len(self.element_data) != len(cells):
             raise ValueError("supply one Basix element per cell slot")
         first = self.elements[0]
@@ -53,8 +55,6 @@ class BasixSpace(nodes.AbstractSpace):
 
     def __getitem__(self, cell_slot: int) -> BasixSpace:
         """Return the reference-cell space and local DOF layout for a topology slot."""
-        if not isinstance(self.domain, nodes.AbstractTopology):
-            raise TypeError("cell indexing requires a space on a topology")
         if type(cell_slot) is not int:
             raise TypeError("cell slot must be an integer")
         if not 0 <= cell_slot < len(self.element_data):
@@ -108,7 +108,7 @@ class BasixSpace(nodes.AbstractSpace):
         return self.cell_dofs[-1].stop
 
     @property
-    def domain(self) -> nodes.AbstractTopology | BasixCell:
+    def domain(self) -> nodes.AbstractTopology:
         return self._domain
 
     @property
@@ -131,7 +131,7 @@ def element_and_value(
 
 @overload
 def function_space(
-    domain: BasixCell | nodes.AbstractTopology,
+    domain: nodes.AbstractTopology,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = types.ScalarType.real,
 ) -> BasixSpace: ...
@@ -139,22 +139,23 @@ def function_space(
 
 @overload
 def function_space(
-    domain: nodes.Mesh,
+    domain: nodes.Mesh | Subentity | Interface,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = types.ScalarType.real,
 ) -> nodes.MappedSpace: ...
 
 
 def function_space(
-    domain: BasixCell | nodes.AbstractTopology | nodes.Mesh,
+    domain: nodes.AbstractTopology | nodes.Mesh | Subentity | Interface,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = types.ScalarType.real,
 ) -> BasixSpace | nodes.MappedSpace:
-    """Declare a space on a reference cell, topology or physical mesh.
+    """Declare a space on a reference cell, topology, physical mesh or subentity.
 
     Supply one element for a reference cell, or one per topology slot in slot order.
     Each element supplies its native value shape.
     """
+    domain = as_domain(domain)
     if isinstance(domain, nodes.Mesh):
         reference = function_space(domain.topology, *elements, scalar_type=scalar_type)
         if any(e.interpolation_nderivs for e in reference.elements):

@@ -20,6 +20,7 @@ from .base import Base
 from .calculus import Coordinate, Curl, DirectionalDerivative, Divergence, Gradient, Integral
 from .domains import (
     AbstractReferenceCell,
+    AbstractTopology,
     CoordinateDomain,
     is_coordinate_domain,
 )
@@ -31,12 +32,10 @@ from .logic import Conditional, LessThan
 from .maps import DomainMap, PullBack
 from .meshes import (
     CellMap,
-    Conormal,
     MappedSpace,
     Mesh,
     PushForward,
     ReferenceValue,
-    SideMap,
     TransformationLaw,
 )
 from .spaces import (
@@ -47,7 +46,6 @@ from .spaces import (
     ValueSpace,
 )
 from .tensors import ComponentTensor, Determinant, Indexed, IndexSum, Inverse, Tensor
-from .topology import AbstractTopology
 
 __all__ = [
     "Absolute",
@@ -64,7 +62,6 @@ __all__ = [
     "Conditional",
     "Conjugate",
     "ConjugateSpace",
-    "Conormal",
     "Coordinate",
     "CoordinateDomain",
     "Curl",
@@ -96,7 +93,6 @@ __all__ = [
     "PushForward",
     "RealPart",
     "ReferenceValue",
-    "SideMap",
     "SquareRoot",
     "Sum",
     "Tensor",

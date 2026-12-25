@@ -29,24 +29,24 @@ def test_native_variant_precision_and_dof_order_are_part_of_the_space():
 
     order = [1, 0, 3, 2]
     element = create(order)
-    T = create_topology(element.cell_type)
-    (K,) = T.cell_types
-    (V,) = function_space(T, element)
+    K = cell(element.cell_type)
+    V = function_space(K, element)
     assert V.domain is K
     assert V.elements[0] is element
-    (same_space,) = function_space(T, create(order))
+    same_space = function_space(K, create(order))
     assert same_space is V
     for different_element in (
         create([]),
         create(order, dtype=np.float64),
         create(order, basix.LagrangeVariant.equispaced),
     ):
-        (different_space,) = function_space(T, different_element)
+        different_space = function_space(K, different_element)
         assert different_space is not V
 
 
 def test_topology_slots_are_distinct_even_for_repeated_cell_types():
     triangle = basix.CellType.triangle
+    assert create_topology(triangle) is cell(triangle)
     T = create_topology(triangle, triangle)
     assert create_topology(triangle, triangle) is T
     assert T.cell_types == (cell(triangle), cell(triangle))
@@ -102,8 +102,7 @@ def test_indexing_a_topology_space_selects_a_reference_space_with_local_dofs():
         V[2]
     with pytest.raises(IndexError, match="slot"):
         V[-1]
-    with pytest.raises(TypeError, match="space on a topology"):
-        V[0][0]
+    assert V[0][0] is V[0]
 
 
 @pytest.mark.parametrize(
@@ -117,7 +116,7 @@ def test_indexing_a_topology_space_selects_a_reference_space_with_local_dofs():
 def test_basis_rejects_invalid_slots_at_construction(slot, error, message):
     interval = basix.CellType.interval
     element = basix.create_element(basix.ElementFamily.P, interval, 1)
-    V = function_space(create_topology(interval), element)
+    V = function_space(cell(interval), element)
     with pytest.raises(error, match=message):
         BasixBasis(V, slot)
 
@@ -155,7 +154,7 @@ def test_element_can_be_rebuilt_from_graph_data(custom):
         )
 
     def construction():
-        (V,) = function_space(create_topology(element.cell_type), element)
+        V = function_space(cell(element.cell_type), element)
         data = V.element_data[0]
         return type(data), data.construction_arguments
 
@@ -173,7 +172,7 @@ def test_element_can_be_rebuilt_from_graph_data(custom):
 def test_reference_field_contracts_one_spatial_factor_per_stage():
     interval = basix.CellType.interval
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
-    v = function_space(create_topology(interval), p1)
+    v = function_space(cell(interval), p1)
     space = tensor_product(v, v)
     points = (np.array([[0.2], [0.8]]), np.array([[0.1], [0.4], [0.9]]))
     values = evaluate_reference_field(space, np.ones((2, 2)), points)

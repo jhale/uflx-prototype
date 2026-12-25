@@ -21,7 +21,7 @@ from uflx.forms import form, function, tensor_product, value_space
 from uflx.forms import partial as partial_form
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import AbstractExpression, value
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.external_operators import (
     AbstractOperation,
@@ -69,10 +69,9 @@ def test_reverse_seed_uses_the_domain_of_the_evaluated_derivative():
 
 
 def test_external_adjoint_assembles_transpose_without_a_tangent_rule():
-    T = create_topology(basix.CellType.interval)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.interval)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    V = tensor_product(function_space(T, P1)[0], value_space((2,)))
+    V = tensor_product(function_space(K, P1), value_space((2,)))
     u, v, z, h = (function(V, label) for label in ("u", "v", "z", "h"))
     law = Response()
     residual = form(integral(external_operator(law, u) @ v, K), v)
@@ -169,10 +168,9 @@ def test_jvp_direction_remains_free_when_it_is_also_the_test_function():
 
 
 def test_unsupported_external_component_selection_is_explicit():
-    T = create_topology(basix.CellType.interval)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.interval)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    V = tensor_product(function_space(T, P1)[0], value_space((2,)))
+    V = tensor_product(function_space(K, P1), value_space((2,)))
     u, v, h = (function(V, n) for n in ("u", "v", "h"))
     residual = form(integral(external_operator(Response(), u)[0] * v[0], K), v)
     with pytest.raises(TypeError, match="unsupported external adjoint through Indexed"):
@@ -180,10 +178,9 @@ def test_unsupported_external_component_selection_is_explicit():
 
 
 def test_public_jvp_vjp_pairing_for_automatically_derived_actions():
-    T = create_topology(basix.CellType.interval)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.interval)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    V = tensor_product(function_space(T, P1)[0], value_space((2,)))
+    V = tensor_product(function_space(K, P1), value_space((2,)))
     u, v, h, z = (function(V, name) for name in ("u", "v", "h", "z"))
     law = operation("test.linear_map", 1, vector_type)
     residual = form(integral(external_operator(law, u) @ v, K), v)
@@ -243,10 +240,9 @@ def test_partial_linearization_dispatches_only_the_requested_external_rule(monke
 
 
 def test_scalar_objective_vjp_matches_seeded_residual_and_analytic_gradient():
-    T = create_topology(basix.CellType.interval)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.interval)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (U,) = function_space(T, P1)
+    U = function_space(K, P1)
     u = function(U, "u")
     test = function(value_space(), "test")
     law = operation("test.energy_density", 1, vector_type)
@@ -376,10 +372,9 @@ def test_residual_vjp_keeps_point_free_when_it_is_also_the_test_function():
 
 
 def test_field_jvp_at_constant_point():
-    T = create_topology(basix.CellType.interval)
-    (K,) = T.cell_types
+    K = cell(basix.CellType.interval)
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = function_space(T, p1)
+    V = function_space(K, p1)
     u, h = (function(V, label) for label in ("u", "h"))
     square = operation("test.square_constant_point", 1, vector_type)
     tangent = jvp(external_operator(square, u), u, h, at=num(2))
