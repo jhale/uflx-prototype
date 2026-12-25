@@ -19,15 +19,17 @@ def _coefficient_space(operand):
     return element_and_value(operand.space)[0] if isinstance(operand, nodes.Function) else None
 
 
-def with_ufcx_cell_inputs(kernel, inputs, *, dtype):
+def with_ufcx_cell_inputs(kernel, /, *inputs, dtype):
     """Return a packed cell callable and its input specs in coordinate_dofs, w, c order.
 
-    The symbolic inputs follow the order declared when tracing the cell kernel.
+    Supply the coordinate field first, then the remaining inputs in trace order.
     """
     dtype = np.dtype(dtype)
     if dtype not in (np.float32, np.float64):
         raise ValueError("UFCx cell dtype must be float32 or float64")
 
+    if inputs == ():
+        raise ValueError("expected a single-cell coordinate field as the first input")
     coordinates, *operands = inputs
     space = _coefficient_space(coordinates)
     if space is None or len(space.cell_dofs) != 1:
@@ -85,7 +87,7 @@ def with_ufcx_cell_inputs(kernel, inputs, *, dtype):
 def compile_ufcx_cell(expression, *inputs, dtype, name="tabulate_tensor"):
     """Trace a quadrature-discretised form in JAX and lower its StableHLO export to UFCx C99."""
     kernel = trace(expression, *inputs)
-    packed, input_specs = with_ufcx_cell_inputs(kernel, inputs, dtype=dtype)
+    packed, input_specs = with_ufcx_cell_inputs(kernel, *inputs, dtype=dtype)
     exported = export.export(jax.jit(packed))(*input_specs)
     return emit_ufcx_tabulate_tensor(exported, name)
 

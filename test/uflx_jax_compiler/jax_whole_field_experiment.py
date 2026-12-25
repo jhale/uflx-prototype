@@ -155,7 +155,7 @@ def test_whole_field_against_lowered_kernel():
     V = space("cell field", D, scalar_type="real")
     u, h, v = (function(V, name) for name in ("u", "h", "v"))
     a = function(space("scale", None, scalar_type="real"), "a")
-    energy = external_operator(SampleProduct(0), (v * v, a))
+    energy = external_operator(SampleProduct(0), v * v, a)
     value = partial(form(energy, v), u)
     first = directional_derivative(value, (u, a), (h, num(3)), at=(u, a))
     second = directional_derivative(first, (u, a), (h, num(3)), at=(u, a))
@@ -212,7 +212,7 @@ def test_independent_operand_needs_no_action():
 
 def test_stationary_scalar_operand_without_a_derivative_binding():
     a = function(space("scalar", None, scalar_type="real"), "a")
-    expr = external_operator(Energy(), (a * a, num(2)))
+    expr = external_operator(Energy(), a * a, num(2))
     derivative = directional_derivative(expr, a, num(1), at=num(0))
     library = {Energy(): operator.mul}
     # Symbolic lowering emits the external JVP even at a stationary point.

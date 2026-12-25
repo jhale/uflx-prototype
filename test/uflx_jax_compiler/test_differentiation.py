@@ -118,7 +118,7 @@ class Sine(AbstractOperation):
 
 def test_spatial_pass_requires_a_pointwise_node_to_use_its_forward_rule():
     P = value_space((1,))
-    field = external_operator(Sine(), (coordinate(P)[0],))
+    field = external_operator(Sine(), coordinate(P)[0])
     with pytest.raises(TypeError, match="no derivative rule for ExternalOperator"):
         apply_gradients(gradient(field, P))
 
@@ -127,7 +127,7 @@ def test_spatial_and_field_derivatives_of_pointwise_external():
     P = value_space((1,))
     x = coordinate(P)[0]
     u = function(field_space("field", P, scalar_type="real"), "u")
-    response = external_operator(Sine(), (u * u,))
+    response = external_operator(Sine(), u * u)
     sine = lambda field: lambda point: jnp.sin(field(point))
     point = jnp.array([2.0])
     evaluate = trace(response, u, Sine(), P)
@@ -142,7 +142,7 @@ def test_spatial_and_field_derivatives_of_pointwise_external():
 def test_second_derivative_of_pointwise_external():
     P = value_space((1,))
     x = coordinate(P)[0]
-    response = external_operator(Sine(), (x * x,))
+    response = external_operator(Sine(), x * x)
     sine = lambda field: lambda point: jnp.sin(field(point))
     evaluate = trace(response, Sine(), P)
     hessian = jax.hessian(lambda point: evaluate(sine, point))
@@ -155,7 +155,7 @@ def test_directional_derivative_of_whole_field_external():
     P = value_space((1,))
     u = function(field_space("field", P, scalar_type="real"), "u")
     a = function(field_space("parameter", None, scalar_type="real"), "a")
-    expr = external_operator(Energy(), (u, a))
+    expr = external_operator(Energy(), u, a)
     point = np.array([0.25])
     env = {
         u: lambda x: x[0] ** 2,
@@ -195,7 +195,7 @@ def test_predicate_can_read_an_opaque_value_while_differentiating_a_branch():
     field = conditional(less_than(u, num(0)), x * x, x)
     assert trace(lower(gradient(field, P)), u, P)(lambda point: float(point[0]), [-2])[0] == -4
 
-    response = external_operator(Sine(), (u,))
+    response = external_operator(Sine(), u)
     field = conditional(less_than(response, num(0)), u * u, u)
     derivative = directional_derivative(field, u, num(3), at=x)
     # JAX cannot apply forward AD to a custom_vjp function. The comparison

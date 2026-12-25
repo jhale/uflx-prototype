@@ -93,8 +93,8 @@ def test_both_complex_parts_reconstruct_the_real_differential(body):
     V = space("complex", None)
     u, w, h = (function(V, label) for label in ("u", "w", "h"))
     F = body(u)
-    plus = form(complex_derivative_parts(F, u, u, w)[0], w)
-    minus = form(complex_derivative_parts(F, u, u, w)[1], conjugate(w))
+    plus = form(complex_derivative_parts(F, u, w)[0], w)
+    minus = form(complex_derivative_parts(F, u, w)[1], conjugate(w))
     full = partial(plus, h) + partial(minus, conjugate(h))
     env = {u: 0.7 + 0.4j, h: 0.2 - 0.6j}
     expected = np.conj(env[h]) if body is conjugate else 2 * np.real(np.conj(env[u]) * env[h])

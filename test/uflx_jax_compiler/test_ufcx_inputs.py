@@ -40,7 +40,7 @@ def test_ufcx_cell_coefficients_and_constants(dtype):
     constants = np.concatenate((np.array([2, 5, -1], dtype=dtype), weights.astype(dtype)))
     operands = (coordinates, u, scale, v, shift, weight_input)
     evaluate = trace(expression, *operands)
-    packed, specs = with_ufcx_cell_inputs(evaluate, operands, dtype=dtype)
+    packed, specs = with_ufcx_cell_inputs(evaluate, *operands, dtype=dtype)
     weighted_load = jax.jit(packed)
     inputs = (xyz.ravel(), dofs, constants)
     assert specs == tuple(jax.ShapeDtypeStruct(array.shape, dtype) for array in inputs)
@@ -65,9 +65,11 @@ def test_ufcx_basis_is_neither_a_coefficient_nor_a_coordinate_field():
     V = tensor_product(function_space(create_topology(cell), p1), value_space((2,)))
     coordinates = function(V, "x")
     basis = BasixBasis(V.factors[0], 0)
+    with pytest.raises(ValueError, match="coordinate field as the first input"):
+        with_ufcx_cell_inputs(trace(basis, basis), dtype=np.float64)
     with pytest.raises(ValueError, match="expected a Basix coefficient field"):
         with_ufcx_cell_inputs(
-            trace(basis, coordinates, basis), (coordinates, basis), dtype=np.float64
+            trace(basis, coordinates, basis), coordinates, basis, dtype=np.float64
         )
     with pytest.raises(ValueError, match="expected a single-cell coordinate field"):
-        with_ufcx_cell_inputs(trace(basis, basis), (basis,), dtype=np.float64)
+        with_ufcx_cell_inputs(trace(basis, basis), basis, dtype=np.float64)

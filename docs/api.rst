@@ -266,7 +266,7 @@ entries exactly. For larger bases, ``array`` stores the data in one node.
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. automodule:: uflx_extensions.external_operators
-   :members: external_operator, apply_external_derivatives
+   :members: external_operator, apply_external_derivatives, jvp, vjp
    :undoc-members:
 
 ``uflx_extensions.runtime_arrays``

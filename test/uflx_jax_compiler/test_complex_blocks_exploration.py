@@ -35,7 +35,7 @@ def test_mixed_differential_and_explicit_parts_match_finite_difference(real_outp
     # Differentiate each independent block, then evaluate the other block at its point.
     from uflx.binding import replace
 
-    plus, minus = complex_derivative_parts(replace(f, {r: b}), z, a, h)
+    plus, minus = complex_derivative_parts(replace(f, {r: b}), z, h, at=a)
     real_block = directional_derivative(replace(f, {z: a}), r, k, at=b)
     assert np.isclose(value(full, data), value(plus + minus + real_block, data))
     step = 1e-6
@@ -61,7 +61,7 @@ def test_full_differential_is_real_linear_but_not_complex_linear():
 
 @pytest.mark.parametrize("body", [lambda z: z * z, conjugate])
 def test_projection_keeps_complex_linearity_explicit(body):
-    plus, minus = complex_derivative_parts(body(z), z, z, h)
+    plus, minus = complex_derivative_parts(body(z), z, h)
     data = {z: 0.7 + 0.4j, h: 0.2 - 0.6j}
     rotated = data | {h: 1j * data[h]}
     assert np.isclose(value(plus, rotated), 1j * value(plus, data))

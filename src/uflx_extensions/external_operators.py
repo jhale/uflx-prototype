@@ -222,7 +222,7 @@ class ExternalOperator(nodes.AbstractExpression):
     ) -> ExternalOperator:
         points = tuple(map(at, self.operands))
         directions = tuple(map(derivative, self.operands))
-        return external_operator(self.operation.jvp_operator(), points + directions)
+        return external_operator(self.operation.jvp_operator(), *points, *directions)
 
     def reverse_derivative(
         self,
@@ -233,7 +233,7 @@ class ExternalOperator(nodes.AbstractExpression):
         if self.operands[slot].scalar_type != "real" or self.scalar_type != "real":
             raise ValueError("external VJP requires real operands and results")
         component = self.operation.vjp_operator()[slot]
-        return external_operator(component, (*points, cotangent))
+        return external_operator(component, *points, cotangent)
 
     @override
     def _validate(self) -> None:
@@ -242,8 +242,9 @@ class ExternalOperator(nodes.AbstractExpression):
 
 
 def external_operator(
-    operation: AbstractOperation, operands: tuple[nodes.AbstractExpression, ...]
+    operation: AbstractOperation, /, *operands: nodes.AbstractExpression
 ) -> ExternalOperator:
+    """Build a symbolic operation with one positional argument per operand."""
     return ExternalOperator(operation, operands)
 
 
@@ -291,8 +292,9 @@ def apply_external_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExp
 def jvp(
     expression: nodes.Form,
     wrt: nodes.Function,
-    point: nodes.AbstractExpression,
     direction: nodes.AbstractExpression,
+    *,
+    at: nodes.AbstractExpression | None = None,
 ) -> nodes.Form: ...
 
 
@@ -300,22 +302,24 @@ def jvp(
 def jvp(
     expression: nodes.AbstractExpression,
     wrt: nodes.Function,
-    point: nodes.AbstractExpression,
     direction: nodes.AbstractExpression,
+    *,
+    at: nodes.AbstractExpression | None = None,
 ) -> nodes.AbstractExpression: ...
 
 
 def jvp(
     expression: nodes.AbstractExpression,
     wrt: nodes.Function,
-    point: nodes.AbstractExpression,
     direction: nodes.AbstractExpression,
+    *,
+    at: nodes.AbstractExpression | None = None,
 ) -> nodes.AbstractExpression:
-    """Push direction through expression at point, preserving its open form slots."""
+    """Push direction through expression at wrt or the supplied point, preserving open slots."""
     if isinstance(expression, nodes.Form):
         residual = open_scope(expression)
-        return form(jvp(residual.body, wrt, point, direction), *residual.arguments)
-    return apply_external_derivatives(directional_derivative(expression, wrt, direction, at=point))
+        return form(jvp(residual.body, wrt, direction, at=at), *residual.arguments)
+    return apply_external_derivatives(directional_derivative(expression, wrt, direction, at=at))
 
 
 def _pair(
@@ -435,14 +439,17 @@ def _pullback(
 def vjp(
     residual: nodes.AbstractExpression,
     wrt: nodes.Function,
-    point: nodes.AbstractExpression,
     seed: nodes.AbstractExpression,
+    *,
+    at: nodes.AbstractExpression | None = None,
 ) -> nodes.Form:
-    """Pull a fixed seed through a real expression or one-slot residual at point.
+    """Pull a fixed seed through a real expression or one-slot residual at the given point.
 
-    For an expression F, the resulting form pairs seed with DF(point)[h] over
-    all output components. For a residual, seed supplies the test-slot value.
+    The evaluation point defaults to wrt. For an expression F, the resulting
+    form pairs seed with DF(point)[h] over all output components. For a
+    residual, seed supplies the test-slot value.
     """
+    point = wrt if at is None else at
     if isinstance(residual, nodes.Form) and residual.argument_spaces != ():
         direction = function(wrt.space, ("uflx.extensions.vjp", residual, wrt, point, seed))
         adjoint = _residual_vjp(residual, wrt, point, direction, seed)

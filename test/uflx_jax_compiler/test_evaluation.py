@@ -48,7 +48,7 @@ def test_scalar_and_rectangular_runtime_index_tables():
 def test_external_operator_can_read_a_whole_field():
     P = value_space((1,))
     x = coordinate(P)[0]
-    f = external_operator(Energy(), (x, power(num(2), num(-1))))
+    f = external_operator(Energy(), x, power(num(2), num(-1)))
     env = {Energy(): lambda field, scale: field(np.array([0.25])) * scale}
     assert trace(f, *env)(*env.values()) == 0.125
 
@@ -67,7 +67,7 @@ def test_external_operator_can_sample_its_field_after_the_call():
         fields.append(field)
         return scale
 
-    energy = external_operator(Energy(), (v, num(1)))
+    energy = external_operator(Energy(), v, num(1))
     expression = partial(form(energy, v), u)
     kernel = trace(expression, Energy(), u)
     for coefficient in (lambda p: p[0], lambda p: 2 + p[0]):

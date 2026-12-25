@@ -53,8 +53,8 @@ def test_reverse_action_checks_pointwise_dependence_before_propagating_a_seed():
     line = value_space((1,))
     x = coordinate(line)[0]
     with pytest.raises(ValueError, match="pointwise"):
-        vjp(integral(external_operator(Response(), (q,)), line), q, x, num(1))
-    local = vjp(q * q, q, x, num(1))
+        vjp(integral(external_operator(Response(), q), line), q, num(1), at=x)
+    local = vjp(q * q, q, num(1), at=x)
     assert trace(local, line)([0.3], 2.0) == pytest.approx(1.2)
 
 
@@ -62,10 +62,10 @@ def test_reverse_seed_uses_the_domain_of_the_evaluated_derivative():
     q = function(value_space(), "q")
     line = value_space((1,))
     x = coordinate(line)[0]
-    adjoint = vjp(q * q, q, point=x, seed=x)
+    adjoint = vjp(q * q, q, seed=x, at=x)
     assert trace(adjoint, line)([0.5], 3.0) == 1.5
     with pytest.raises(ValueError, match="derivative domain"):
-        vjp(q * q, q, point=x, seed=coordinate(value_space((2,)))[0])
+        vjp(q * q, q, seed=coordinate(value_space((2,)))[0], at=x)
 
 
 def test_external_adjoint_assembles_transpose_without_a_tangent_rule():
@@ -75,8 +75,8 @@ def test_external_adjoint_assembles_transpose_without_a_tangent_rule():
     V = tensor_product(function_space(T, P1)[0], value_space((2,)))
     u, v, z, h = (function(V, label) for label in ("u", "v", "z", "h"))
     law = Response()
-    residual = form(integral(external_operator(law, (u,)) @ v, K), v)
-    adjoint = vjp(residual, u, u, z)
+    residual = form(integral(external_operator(law, u) @ v, K), v)
+    adjoint = vjp(residual, u, z)
     (direction,) = adjoint.opened.arguments
     assert direction.space == h.space
     transpose = form(adjoint.opened.body, direction, z)
@@ -120,11 +120,11 @@ def test_chain_rule_sums_vjps_for_repeated_inputs_and_holds_seed_fixed():
     def pullback(x, y, seed):
         return y * seed, x * seed
 
-    square = external_operator(law, (u, u))
-    cubic = external_operator(law, (square, u))
+    square = external_operator(law, u, u)
+    cubic = external_operator(law, square, u)
     residual = form((cubic + u) * v, v)
     # z = u is substituted after differentiation: z * (3*u**2 + 1) * h.
-    adjoint = vjp(residual, u, u, u)
+    adjoint = vjp(residual, u, u)
     evaluate = trace(adjoint, law, law.vjp_operator(), u)
     result = evaluate(multiply, pullback, 2.0, 3.0)
     assert result == 78.0
@@ -149,7 +149,7 @@ def test_reverse_only_library_node_receives_propagated_cotangent():
 
     u, a, p = (function(value_space(), name) for name in ("u", "a", "p"))
     objective = ScalarProduct(ScalarProduct(u, u), a)
-    adjoint = vjp(objective, u, point=p, seed=u)
+    adjoint = vjp(objective, u, seed=u, at=p)
     evaluate = trace(adjoint, u, a, p)
     # The inner product receives a * seed and contributes p * a * seed for each u slot.
     assert evaluate(2.0, 7.0, 5.0, 3.0) == 2 * 7 * (2 * 5) * 3
@@ -159,9 +159,9 @@ def test_jvp_direction_remains_free_when_it_is_also_the_test_function():
     V = value_space()
     u, v = (function(V, name) for name in ("u", "v"))
     square = operation("test.square_bound_direction", 1, vector_type)
-    residual = form(external_operator(square, (u,)) * v, v)
+    residual = form(external_operator(square, u) * v, v)
 
-    tangent = jvp(residual, u, u, v)
+    tangent = jvp(residual, u, v)
     (test,) = tangent.opened.arguments
     assert test != v
     kernel = trace(tangent, square, square.jvp_operator(), u, v)
@@ -174,9 +174,9 @@ def test_unsupported_external_component_selection_is_explicit():
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     V = tensor_product(function_space(T, P1)[0], value_space((2,)))
     u, v, h = (function(V, n) for n in ("u", "v", "h"))
-    residual = form(integral(external_operator(Response(), (u,))[0] * v[0], K), v)
+    residual = form(integral(external_operator(Response(), u)[0] * v[0], K), v)
     with pytest.raises(TypeError, match="unsupported external adjoint through Indexed"):
-        vjp(residual, u, u, h)
+        vjp(residual, u, h)
 
 
 def test_public_jvp_vjp_pairing_for_automatically_derived_actions():
@@ -186,8 +186,8 @@ def test_public_jvp_vjp_pairing_for_automatically_derived_actions():
     V = tensor_product(function_space(T, P1)[0], value_space((2,)))
     u, v, h, z = (function(V, name) for name in ("u", "v", "h", "z"))
     law = operation("test.linear_map", 1, vector_type)
-    residual = form(integral(external_operator(law, (u,)) @ v, K), v)
-    forward, reverse = jvp(residual, u, u, h), vjp(residual, u, u, z)
+    residual = form(integral(external_operator(law, u) @ v, K), v)
+    forward, reverse = jvp(residual, u, h), vjp(residual, u, z)
     assert forward.argument_spaces == (v.space,)
     assert reverse.opened.arguments[0].space == V
     assert reverse.opened.arguments[0] not in (u, v, h, z)
@@ -217,7 +217,7 @@ def test_partial_linearization_dispatches_only_the_requested_external_rule(monke
     u, v = (function(V, name) for name in ("u", "v"))
     law = operation("test.mode_selection", 1, vector_type)
     push, pull = law.jvp_operator(), law.vjp_operator()
-    R = form(external_operator(law, (u,)) * v, v)
+    R = form(external_operator(law, u) * v, v)
 
     def unexpected(*args):
         pytest.fail("requested the unused derivative rule")
@@ -250,12 +250,12 @@ def test_scalar_objective_vjp_matches_seeded_residual_and_analytic_gradient():
     u = function(U, "u")
     test = function(value_space(), "test")
     law = operation("test.energy_density", 1, vector_type)
-    density = external_operator(law, (u,))
+    density = external_operator(law, u)
     J = integral(density, K)
     seed = num(2)
-    direct = vjp(J, u, u, seed)
-    assert vjp(form(J), u, u, seed) is direct
-    lifted = vjp(form(integral(density * test, K), test), u, u, seed)
+    direct = vjp(J, u, seed)
+    assert vjp(form(J), u, seed) is direct
+    lifted = vjp(form(integral(density * test, K), test), u, seed)
     rule = basix.make_quadrature(K.cell_type, 2)
     for derivative in (direct, lifted):
         sampled = apply_quadrature(derivative.opened.body, *rule)
@@ -270,8 +270,8 @@ def test_scalar_objective_vjp_matches_seeded_residual_and_analytic_gradient():
 def test_scalar_objective_seed_is_held_fixed():
     u = function(value_space(), "u")
     square = operation("test.square_objective", 1, vector_type)
-    J = external_operator(square, (u,))
-    gradient = vjp(J, u, u, u)
+    J = external_operator(square, u)
+    gradient = vjp(J, u, u)
     evaluate = trace(gradient, square.vjp_operator(), u)
     # At u=3 in direction 2: seed * (2*u) * 2.
     assert evaluate(lambda x, bar: (2 * x * bar,), 3.0, 2.0) == 36.0
@@ -285,14 +285,14 @@ def test_external_vjp_includes_variation_of_the_sampling_map(as_residual):
     X = coordinate(line)
     mapped = pull_back(X[0], domain_map(line, u * X, line))
     identity = operation("test.moving_sample_identity", 1, vector_type)
-    objective = external_operator(identity, (u,)) * mapped
+    objective = external_operator(identity, u) * mapped
     expression = form(objective * v, v) if as_residual else objective
 
     # F(u, t) = u² t. Evaluate at p = u + 1 and hold the seed u fixed.
     point = u + num(1)
     seed = u
-    adjoint = vjp(expression, u, point, seed)
-    tangent = jvp(expression, u, point, num(1))
+    adjoint = vjp(expression, u, seed, at=point)
+    tangent = jvp(expression, u, num(1), at=point)
     seeded = partial_form(tangent, seed) if as_residual else seed * tangent
     site = np.array([0.5])
     expected = 2 * 3.0 * site[0] * 2.0
@@ -308,8 +308,8 @@ def test_external_operand_varying_only_through_its_map_uses_reverse_rule():
     u = function(value_space(), "u")
     mapping = domain_map(line, u * X, line)
     square = operation("test.square_of_moving_sample", 1, vector_type)
-    objective = external_operator(square, (pull_back(X[0], mapping),))
-    adjoint = vjp(objective, u, num(3), num(1))
+    objective = external_operator(square, pull_back(X[0], mapping))
+    adjoint = vjp(objective, u, num(1), at=num(3))
 
     def square_vjp(field, seed):
         return (lambda t: 2 * field(t) * seed,)
@@ -323,9 +323,9 @@ def test_one_pullback_serves_scalar_and_vector_operands():
     a = function(value_space(), "a")
     x = function(space("vector", None, (2,), scalar_type="real"), "x")
     law = operation("test.scaled_norm", 2, lambda operands: output_type((), "real", None))
-    objective = external_operator(law, (a, x))
-    da = trace(vjp(objective, a, a, num(1)), law.vjp_operator(), a, x)
-    dx = trace(vjp(objective, x, x, num(1)), law.vjp_operator(), a, x)
+    objective = external_operator(law, a, x)
+    da = trace(vjp(objective, a, num(1)), law.vjp_operator(), a, x)
+    dx = trace(vjp(objective, x, num(1)), law.vjp_operator(), a, x)
 
     def pullback(scale, vector, seed):
         _, back = jax.vjp(lambda s, v: s * (v @ v), scale, vector)
@@ -342,14 +342,14 @@ def test_actions_at_explicit_point_keep_direction_and_seed_fixed():
     V = value_space()
     u, v = (function(V, name) for name in ("u", "v"))
     square = operation("test.square_at_point", 1, vector_type)
-    objective = u * external_operator(square, (u,))
+    objective = u * external_operator(square, u)
     residual = form(objective * v, v)
     point = u + num(1)
 
     # At u=2, D(u³) at point=3 is 27. Both the direction and seed are u=2.
     for expression in (objective, residual):
-        forward = jvp(expression, u, point, direction=u)
-        reverse = vjp(expression, u, point=point, seed=u)
+        forward = jvp(expression, u, direction=u, at=point)
+        reverse = vjp(expression, u, seed=u, at=point)
         if expression is residual:
             forward = partial_form(forward, num(1))
         evaluate_forward = trace(forward, u, square, square.jvp_operator())
@@ -362,17 +362,17 @@ def test_residual_vjp_keeps_point_free_when_it_is_also_the_test_function():
     V = value_space()
     u, v = (function(V, name) for name in ("u", "v"))
     square = operation("test.square_bound_point", 1, vector_type)
-    residual = form(external_operator(square, (u,)) * v, v)
+    residual = form(external_operator(square, u) * v, v)
 
-    adjoint = vjp(residual, u, point=v, seed=u)
+    adjoint = vjp(residual, u, seed=u, at=v)
     kernel = trace(adjoint, square.vjp_operator(), v, u)
     assert kernel(lambda x, z: (2 * x * z,), 3.0, 5.0, 1.0) == 30.0
 
     vector = function(space("vector", None, (2,), scalar_type="real"), "x")
     with pytest.raises(ValueError, match="shape"):
-        vjp(residual, u, point=vector, seed=u)
+        vjp(residual, u, seed=u, at=vector)
     with pytest.raises(ValueError, match="shape"):
-        vjp(residual, u, point=v, seed=vector)
+        vjp(residual, u, seed=vector, at=v)
 
 
 def test_field_jvp_at_constant_point():
@@ -382,7 +382,7 @@ def test_field_jvp_at_constant_point():
     (V,) = function_space(T, p1)
     u, h = (function(V, label) for label in ("u", "h"))
     square = operation("test.square_constant_point", 1, vector_type)
-    tangent = jvp(external_operator(square, (u,)), u, num(2), h)
+    tangent = jvp(external_operator(square, u), u, h, at=num(2))
     assert tangent.domain == K
     evaluate = trace(tangent, square.jvp_operator(), h, K)
     tangent_impl = lambda x, direction: lambda point: 2 * x * direction(point)
@@ -390,7 +390,7 @@ def test_field_jvp_at_constant_point():
 
     # A whole-field reduction still returns a domain-independent scalar.
     reduction = operation("test.field_reduction", 1, lambda xs: output_type((), "real", None))
-    assert jvp(external_operator(reduction, (u,)), u, num(2), h).domain is None
+    assert jvp(external_operator(reduction, u), u, h, at=num(2)).domain is None
 
 
 @pytest.mark.parametrize("shape", [(2,), (2, 3)])
@@ -398,8 +398,8 @@ def test_tensor_expression_vjp_pairs_all_components(shape):
     V = space("array", None, shape, scalar_type="real")
     u, p = (function(V, name) for name in ("u", "p"))
     square = operation("test.tensor_square", 1, vector_type)
-    expr = external_operator(square, (u,))
-    adjoint = vjp(expr, u, p, u)
+    expr = external_operator(square, u)
+    adjoint = vjp(expr, u, u, at=p)
     evaluate = trace(adjoint, square.vjp_operator(), u, p)
     point = np.arange(np.prod(shape)).reshape(shape) + 1.0
     seed = point + 2.0
@@ -407,4 +407,4 @@ def test_tensor_expression_vjp_pairs_all_components(shape):
     result = evaluate(lambda x, z: (2 * x * z,), seed, point, direction)
     np.testing.assert_allclose(result, np.sum(seed * 2 * point * direction))
     with pytest.raises(ValueError, match="shape"):
-        vjp(expr, u, p, num(1))
+        vjp(expr, u, num(1), at=p)

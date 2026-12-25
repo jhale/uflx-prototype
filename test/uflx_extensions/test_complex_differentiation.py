@@ -25,7 +25,12 @@ def test_projection_expands_into_core_derivatives(grouped):
     rotated = directional_derivative(
         body, variables, (i * h, i * k) if grouped else i * h, at=points
     )
-    plus, minus = complex_derivative_parts(body, variables, points, direction)
+    assert complex_derivative_parts(body, variables, direction) == complex_derivative_parts(
+        body, variables, direction, at=variables
+    )
+    with pytest.raises(TypeError):
+        complex_derivative_parts(body, variables, points, direction)
+    plus, minus = complex_derivative_parts(body, variables, direction, at=points)
     assert plus is (delta - i * rotated) / Integer(2)
     assert minus is (delta + i * rotated) / Integer(2)
 
@@ -33,4 +38,4 @@ def test_projection_expands_into_core_derivatives(grouped):
 def test_projection_requires_complex_variables():
     r = function(space("R", None, scalar_type="real"), "r")
     with pytest.raises(ValueError, match="complex variable"):
-        complex_derivative_parts(r * r, r, r, r)
+        complex_derivative_parts(r * r, r, r)

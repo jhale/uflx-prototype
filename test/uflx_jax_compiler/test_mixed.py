@@ -49,7 +49,7 @@ def check(F, x, entry, values):
     directions = tuple(entry_function(member) for member in entry)
     body = directional_derivative(F, x, directions, at=x)
     if x[0].space.scalar_type == "complex":
-        body = complex_derivative_parts(F, x, x, directions)[int(isinstance(entry[0], Conjugate))]
+        body = complex_derivative_parts(F, x, directions)[int(isinstance(entry[0], Conjugate))]
     e = form(body, entry)
     out = passes(e)
     assert keeps_static_type(e, out)
@@ -145,7 +145,7 @@ def test_nested_complex_derivative_and_symbolic_lowering():
     expression = u * p + conjugate(z * u)
     point = ((num(1 + 2j), num(2 - 1j)), num(-1j))
     step = ((0.3j, 0.7), -0.2j)
-    linear, antilinear = complex_derivative_parts(expression, variables, point, directions)
+    linear, antilinear = complex_derivative_parts(expression, variables, directions, at=point)
     expected = (
         step[0][0] * (2 - 1j) + (1 + 2j) * step[0][1],
         np.conj(step[1] * (1 + 2j) - 1j * step[0][0]),

@@ -68,7 +68,7 @@ def main(trials):
         e = form(
             directional_derivative(F, u, w, at=u)
             if u.space.scalar_type == "real"
-            else complex_derivative_parts(F, u, u, w)[int(entry != w)],
+            else complex_derivative_parts(F, u, w)[int(entry != w)],
             entry,
         )
         if rnd.random() < 0.4:
@@ -112,7 +112,7 @@ def test_pairing_with_the_conjugate():
         e = form(
             directional_derivative(F, u, w, at=u)
             if u.space.scalar_type == "real"
-            else complex_derivative_parts(F, u, u, w)[int(entry != w)],
+            else complex_derivative_parts(F, u, w)[int(entry != w)],
             entry,
         )
         out = derivatives.apply_derivatives(applications.expand_applications(e))

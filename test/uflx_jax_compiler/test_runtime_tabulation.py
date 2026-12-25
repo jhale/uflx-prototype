@@ -187,7 +187,7 @@ def test_whole_field_operator_and_callable_keep_their_sampling_semantics():
     p1 = basix.create_element(basix.ElementFamily.P, interval.cell_type, 1)
     (U,) = function_space(T, p1)
     u = function(U, "u")
-    energy = external_operator(Energy(), (u, num(1)))
+    energy = external_operator(Energy(), u, num(1))
     assert basis_table_requests(integral(energy, interval)) == ()
     total = integral(u + energy, interval)
     (table,) = basis_table_requests(total)

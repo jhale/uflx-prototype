@@ -221,7 +221,7 @@ def test_jit_differentiates_whole_field_samples():
     a = function(field_space("scale", None, scalar_type="real"), "a")
     x = coordinate(cell)[0]
     law = Energy()
-    expression = external_operator(law, (a * x, a))
+    expression = external_operator(law, a * x, a)
 
     def read(field, scale):
         return scale * (field(jnp.array([0.25])) + field(jnp.array([0.75])))
@@ -304,7 +304,7 @@ def test_batched_basix_mixed_derivatives_on_a_tetrahedron():
 def test_external_jax_custom_jvp_transposes_under_jit(reference_precision):
     a = function(field_space("scale", None, scalar_type="real"), "a")
     law = Energy()
-    expr = external_operator(law, (a, -a))
+    expr = external_operator(law, a, -a)
 
     @jax.custom_jvp
     def maximum(x, y):
@@ -327,7 +327,7 @@ def test_spatial_derivative_of_a_field_returned_by_a_library():
     a = function(field_space("scale", None, scalar_type="real"), "a")
     x = coordinate(cell)[0]
     law = Sine()
-    expr = external_operator(law, (a * x,))
+    expr = external_operator(law, a * x)
 
     def operation(field):
         return lambda p: p[0] * jnp.sin(field(p))
@@ -343,7 +343,7 @@ def test_spatial_derivative_of_a_field_returned_by_a_library():
 def test_domain_independent_jax_binding_is_traced_directly():
     a = function(field_space("scale", None, scalar_type="real"), "a")
     law = Sine()
-    expr = external_operator(law, (a,))
+    expr = external_operator(law, a)
 
     read = partial(trace(expr, law, a), jnp.sin)
 

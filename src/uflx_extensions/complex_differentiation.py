@@ -17,12 +17,13 @@ __all__ = ["complex_derivative_parts"]
 def complex_derivative_parts(
     f: nodes.AbstractExpression,
     x: types.Argument[nodes.Function],
-    a: types.Argument[nodes.AbstractExpression],
-    h: types.Argument[nodes.AbstractExpression],
+    direction: types.Argument[nodes.AbstractExpression],
+    *,
+    at: types.Argument[nodes.AbstractExpression] | None = None,
 ) -> tuple[nodes.AbstractExpression, nodes.AbstractExpression]:
     """Return the complex-linear and antilinear directional contributions.
 
-    This composition neither binds h nor evaluates derivatives. For a fresh
+    The evaluation point defaults to x. The direction stays free. For a fresh
     complex direction function h, the returned expressions can be bound with
     entries h and conjugate(h), respectively. Their sum is the full real
     differential; each contribution can be complex even when f is real.
@@ -31,7 +32,7 @@ def complex_derivative_parts(
     if any(variable.space.scalar_type != types.ScalarType.complex for variable in variables):
         raise ValueError("complex derivative parts require a complex variable")
     i = nodes.Complex(nodes.Integer(0), nodes.Integer(1))
-    delta = directional_derivative(f, x, h, at=a)
-    rotated_direction = map_argument(lambda value: i * value, h)
-    rotated = directional_derivative(f, x, rotated_direction, at=a)
+    delta = directional_derivative(f, x, direction, at=at)
+    rotated_direction = map_argument(lambda value: i * value, direction)
+    rotated = directional_derivative(f, x, rotated_direction, at=at)
     return (delta - i * rotated) / nodes.Integer(2), (delta + i * rotated) / nodes.Integer(2)

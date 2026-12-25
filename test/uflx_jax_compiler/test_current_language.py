@@ -121,7 +121,7 @@ def test_derivative_of_full_terminal_application():
 
 def test_compiled_external_derivative_uses_the_supplied_tangent():
     x = function(space("R", None, scalar_type="real"), "x")
-    f = external_operator(Energy(), (x, x))
+    f = external_operator(Energy(), x, x)
     derivative = directional_derivative(f, x, num(3), at=x)
     d = apply_derivatives(derivative)
     assert value(d, {x: 2, EnergyTangent(): lambda a, b, h, k: h * b + a * k}) == 12

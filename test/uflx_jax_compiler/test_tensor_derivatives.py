@@ -100,7 +100,7 @@ def test_nonzero_tensor_wirtinger_parts(shape, antilinear):
     expression = num(2) * u + num(3) * conjugate(u)
     entry = conjugate(h) if antilinear else h
     derivative = apply_derivatives(
-        form(complex_derivative_parts(expression, u, u, h)[int(antilinear)], entry)
+        form(complex_derivative_parts(expression, u, h)[int(antilinear)], entry)
     )
     assert derivative.value_shape == shape
     direction = np.arange(np.prod(shape)).reshape(shape) + (0.7 + 0.4j)

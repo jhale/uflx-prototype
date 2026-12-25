@@ -38,11 +38,11 @@ def square_type(operands):
 square = operation("example.square", 1, square_type)
 V = value_space()
 u, v, p, h, z = (function(V, name) for name in ("u", "v", "p", "h", "z"))
-square_u = external_operator(square, (u,))
+square_u = external_operator(square, u)
 R = form(square_u * v, v)
 
-Jh = jvp(R, u, p, h)  # Supply a perturbation; the test slot stays open.
-JTz = vjp(R, u, p, z)  # Supply a test value; the perturbation slot stays open.
+Jh = jvp(R, u, h, at=p)  # Supply a perturbation; the test slot stays open.
+JTz = vjp(R, u, z, at=p)  # Supply a test value; the perturbation slot stays open.
 
 pushforward = square.jvp_operator()
 pullback = square.vjp_operator()
