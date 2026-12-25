@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       # Pyrefly reads src directly. Keep the image's Python and matching native bindings.
-      - run: python3 -m pip install pyrefly ml_dtypes typing-extensions
+      - run: python3 -m pip install pyrefly jax ml_dtypes typing-extensions
       - name: Check the adapter against the installed DOLFINx package
         run: |
           dolfinx_path=$(python3 -c 'from pathlib import Path; import dolfinx; print(Path(dolfinx.__file__).resolve().parent.parent)')
