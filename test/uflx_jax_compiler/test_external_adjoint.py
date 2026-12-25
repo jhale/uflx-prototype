@@ -72,7 +72,7 @@ def test_external_adjoint_assembles_transpose_without_a_tangent_rule():
     T = create_topology(basix.CellType.interval)
     (K,) = T.cell_types
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = tensor_product(function_space(T, P1), value_space((2,)))
+    V = tensor_product(function_space(T, P1)[0], value_space((2,)))
     u, v, z, h = (function(V, label) for label in ("u", "v", "z", "h"))
     law = Response()
     residual = form(integral(external_operator(law, (u,)) @ v, K), (v,))
@@ -172,7 +172,7 @@ def test_unsupported_external_component_selection_is_explicit():
     T = create_topology(basix.CellType.interval)
     (K,) = T.cell_types
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = tensor_product(function_space(T, P1), value_space((2,)))
+    V = tensor_product(function_space(T, P1)[0], value_space((2,)))
     u, v, h = (function(V, n) for n in ("u", "v", "h"))
     residual = form(integral(external_operator(Response(), (u,))[0] * v[0], K), (v,))
     with pytest.raises(TypeError, match="unsupported external adjoint through Indexed"):
@@ -183,7 +183,7 @@ def test_public_jvp_vjp_pairing_for_automatically_derived_actions():
     T = create_topology(basix.CellType.interval)
     (K,) = T.cell_types
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = tensor_product(function_space(T, P1), value_space((2,)))
+    V = tensor_product(function_space(T, P1)[0], value_space((2,)))
     u, v, h, z = (function(V, name) for name in ("u", "v", "h", "z"))
     law = operation("test.linear_map", 1, vector_type)
     residual = form(integral(external_operator(law, (u,)) @ v, K), (v,))

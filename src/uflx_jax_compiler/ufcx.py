@@ -8,14 +8,15 @@ import numpy as np
 from jax import ShapeDtypeStruct, export
 
 from uflx import nodes
+from uflx_basix.spaces import element_and_value
 
-from ._evaluation.finite_elements import as_basix_space
+from ._evaluation.finite_elements.products import basis_size
 from .emitc import generate_c
 from .interpreter import trace
 
 
 def _coefficient_space(operand):
-    return as_basix_space(operand.space) if isinstance(operand, nodes.Function) else None
+    return element_and_value(operand.space)[0] if isinstance(operand, nodes.Function) else None
 
 
 def with_ufcx_cell_inputs(kernel, inputs, *, dtype):
@@ -35,7 +36,7 @@ def with_ufcx_cell_inputs(kernel, inputs, *, dtype):
     (gdim,) = coordinates.value_shape
     if not 1 <= gdim <= 3:
         raise ValueError("UFCx coordinate_dofs have three components per coordinate DOF")
-    num_coordinate_dofs = space.num_dofs // gdim
+    num_coordinate_dofs = basis_size(coordinates.space) // gdim
 
     if any(op.scalar_type != "real" for op in inputs):
         raise ValueError("expected real operands for the UFCx cell integral")
@@ -55,7 +56,7 @@ def with_ufcx_cell_inputs(kernel, inputs, *, dtype):
             if len(space.cell_dofs) != 1:
                 raise ValueError("expected a single-cell coefficient field")
 
-            buffer, shape = "w", (space.num_dofs,)
+            buffer, shape = "w", (basis_size(op.space),)
 
         start = sizes[buffer]
         sizes[buffer] += prod(shape)

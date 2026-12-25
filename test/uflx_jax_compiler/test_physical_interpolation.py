@@ -18,9 +18,10 @@ from uflx.geometry import pull_back, push_forward
 from uflx.nodes import Integral, Mesh
 from uflx.passes import lower
 from uflx.tensors import tensor
+from uflx_basix._elements import component_element
 from uflx_basix.cells import create_topology
 from uflx_basix.interpolation import Interpolate, _interpolate_cell, interpolate
-from uflx_basix.spaces import component_block, function_space, tensor_product
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
 from uflx_jax_compiler.interpreter import trace as jax_trace
@@ -61,13 +62,13 @@ def test_curved_reversed_triangle_matches_basix(curved_triangle, target_family, 
     factor = value_space(V.value_shape)
     scalar = function_space(T, P2)
     U = (
-        component_block(scalar, [[0, 1], [1, 2]])
+        function_space(T, component_element(P2, [[0, 1], [1, 2]]))
         if source_symmetry
         else tensor_product(scalar, factor)
     )
     u = function(U, "u")
-    physical_source = push_forward(u, mesh, U.law)
-    coeffs = np.random.default_rng(52).normal(size=(P2.dim, U.block_size))
+    physical_source = push_forward(u, mesh, scalar.law)
+    coeffs = np.random.default_rng(52).normal(size=(P2.dim, 3 if source_symmetry else E.value_size))
     point = np.array([[0.23, 0.37]])
 
     physical = P2.tabulate(0, E.points)[0, :, :, 0] @ coeffs
@@ -92,7 +93,7 @@ def test_regge_to_symmetric_lagrange(curved_triangle):
     (K,) = T.cell_types
     regge = basix.create_element(basix.ElementFamily.Regge, K.cell_type, 1)
     u = function(function_space(mesh, regge), "u")
-    interpolant = interpolate(u, component_block(function_space(mesh, P2), [[0, 1], [1, 2]]))
+    interpolant = interpolate(u, function_space(mesh, component_element(P2, [[0, 1], [1, 2]])))
     local = lower(pull_back(interpolant, mesh[0]))
 
     coeffs = np.random.default_rng(17).normal(size=regge.dim)
@@ -112,7 +113,7 @@ def test_symmetric_regge_transfer_on_embedded_triangle():
     regge = basix.create_element(basix.ElementFamily.Regge, K.cell_type, 1)
     x = function(tensor_product(function_space(T, p1), value_space((3,))), "x")
     mesh = Mesh(x, value_space((3,)))
-    V = component_block(function_space(mesh, p1), [[0, 1, 3], [1, 2, 4], [3, 4, 5]])
+    V = function_space(mesh, component_element(p1, [[0, 1, 3], [1, 2, 4], [3, 4, 5]]))
     W = function_space(mesh, regge)
     stress = function(V, "stress")
 
@@ -200,7 +201,7 @@ def test_reference_rotation_on_the_second_triangle():
     x = function(tensor_product(function_space(T, P1, P1), value_space((2,))), "x")
     mesh = Mesh(x, value_space((2,)))
     cell = mesh[1]
-    theta = function(tensor_product(function_space(T, P2, P2), value_space((2,)))[1], "theta")
+    theta = function(tensor_product(function_space(T, P2, P2)[1], value_space((2,))), "theta")
     V = function_space(T, N1E, N1E)
     result = _interpolate_cell(theta, V[1], cell)
     assert result.domain is cell.source
@@ -325,7 +326,7 @@ def test_symmetric_interpolation_uses_lower_triangle():
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     x = function(tensor_product(function_space(T, p1), value_space((2,))), "x")
     mesh = Mesh(x, value_space((2,)))
-    V = component_block(function_space(mesh, p1), [[0, 1], [1, 2]])
+    V = function_space(mesh, component_element(p1, [[0, 1], [1, 2]]))
     r, s = coordinate(mesh.ambient_domain)[0], coordinate(mesh.ambient_domain)[1]
     field = tensor((tensor((r, num(99))), tensor((r + s, s))))
     interpolant = lower(pull_back(interpolate(field, V), mesh[0]))

@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-from functools import singledispatch
 from typing import TypeGuard, overload
 
 from . import nodes, types
@@ -36,7 +35,6 @@ def fixed_shape(space: nodes.ValueSpace) -> tuple[int, ...]:
     return shape
 
 
-@singledispatch
 def tensor_product(
     left: nodes.AbstractSpace,
     /,
@@ -44,17 +42,21 @@ def tensor_product(
     *others: nodes.AbstractSpace,
 ) -> nodes.AbstractSpace:
     """Take the ordered tensor product of two or more spaces."""
-    return nodes.TensorProductSpace((left, right, *others))
-
-
-@tensor_product.register(nodes.MappedSpace)
-def _mapped_product(
-    left: nodes.MappedSpace, right: nodes.AbstractSpace, *others: nodes.AbstractSpace
-) -> nodes.AbstractSpace:
-    if len(others) == 0 and isinstance(right, nodes.ValueSpace):
-        reference = tensor_product(left.reference_space, right)
-        if not isinstance(reference, nodes.TensorProductSpace):
-            return nodes.MappedSpace(reference, left.mesh, left.law)
+    if (
+        isinstance(right, nodes.ValueSpace)
+        and right.value_shape == ()
+        and right.scalar_type == left.scalar_type
+        and len(others) == 0
+    ):
+        return left
+    if (
+        isinstance(left, nodes.MappedSpace)
+        and isinstance(right, nodes.ValueSpace)
+        and len(others) == 0
+        and (left.value_shape == () or right.value_shape == ())
+    ):
+        reference = nodes.TensorProductSpace((left.reference_space, right))
+        return nodes.MappedSpace(reference, left.mesh, left.law)
     return nodes.TensorProductSpace((left, right, *others))
 
 

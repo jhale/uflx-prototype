@@ -85,7 +85,7 @@ def basis_table_requests(
     """
     from ._layout import factor_leaves
     from .basis import BasixBasis
-    from .spaces import as_basix_space
+    from .spaces import element_and_value
 
     orders: dict[tuple[nodes.AbstractExpression, BuiltinElement | CustomElement], int] = {}
 
@@ -110,7 +110,7 @@ def basis_table_requests(
                 field_space = field_space.reference_space
             spaces = (field_space,)
         for factor in spaces:
-            if (space := as_basix_space(factor)) is not None:
+            if (space := element_and_value(factor)[0]) is not None:
                 # Only topology spaces follow the parent cell slot. Each
                 # reference factor carries its own single cell element.
                 slot = context.slot if isinstance(space.domain, nodes.AbstractTopology) else 0

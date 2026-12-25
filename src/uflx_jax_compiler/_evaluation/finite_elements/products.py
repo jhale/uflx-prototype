@@ -78,7 +78,8 @@ def _basis_rows(space, site, bindings, *, gradient=False):
     from .fields import _basis_field
 
     ref = as_basix_space(space)
-    slot_axis = jnp.arange(ref.num_dofs)
+    dofs = ref.cell_dofs[site.slot(space.domain)]
+    slot_axis = jnp.arange(dofs.start, dofs.stop)
     if not gradient and not isinstance(space, protocols.MappedFunctionSpace):
         return jax.vmap(lambda i: _basis_field(ref, i, False).request(site, ()))(slot_axis)
 
@@ -103,8 +104,24 @@ def coefficient_value(space, data, site, bindings, *, gradient=False):
     factors = tuple(f for f, _ in leaves)
     shape = coefficient_shape(factors, as_basix_space)
     coefficients = jnp.asarray(data)
-    check_coefficient_shape(coefficients.shape, shape)
-    coefficients = coefficients.reshape(shape)
+    expanded = tuple(
+        n
+        for f, size in zip(factors, shape, strict=True)
+        for n in (f.value_shape if isinstance(f, nodes.ValueSpace) else (size,))
+    )
+    if coefficients.shape != expanded:
+        check_coefficient_shape(coefficients.shape, shape)
+
+    # Restrict before contraction so inactive cells with missing data cannot
+    # contaminate the selected cell through zero times NaN.
+    def local(f, at):
+        ref = as_basix_space(f)
+        if ref is None:
+            return slice(None)
+        dofs = ref.cell_dofs[at.slot(f.domain)]
+        return slice(dofs.start, dofs.stop)
+
+    coefficients = coefficients.reshape(shape)[tuple(local(f, at) for f, at in leaves)]
     rows = [
         None if isinstance(f, nodes.ValueSpace) else _basis_rows(f, at, bindings)
         for f, at in leaves

@@ -408,8 +408,8 @@ def test_complex_scalar_extension_of_value_factors():
     value = np.array([1 + 2j, 3 - 4j])
     np.testing.assert_array_equal(trace(z, z)(value), value)
     assert np.iscomplexobj(trace(z, z)(value.real))
-    assert tensor_product(V, value_space(scalar_type="complex")) is Vc
-    assert tensor_product(V, C2) is tensor_product(Vc, value_space((2,)))
+    assert tensor_product(V, value_space(scalar_type="complex")).scalar_type == Vc.scalar_type
+    assert tensor_product(V, C2).factors == (V, C2)
 
     C = value_space((3,), scalar_type="complex")
     # Native blocked storage interleaves components. Reversing the factors

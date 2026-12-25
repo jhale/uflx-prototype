@@ -35,13 +35,13 @@ def vertex_mesh(T, vertices, *, label="x"):
         elements = tuple(
             basix.create_element(basix.ElementFamily.P, K.cell_type, 1) for K in T.cell_types
         )
-        X = tensor_product(function_space(T, *elements), value_space(shape))
-        x = function(X, label)
-        values = np.empty(X.num_dofs)
+        X = function_space(T, *elements)
+        x = function(tensor_product(X, value_space(shape)), label)
+        values = np.empty((X.num_dofs, *shape))
         for j, row in enumerate(T.cells):
-            dofs = np.asarray(X.cell_dofs[j]).reshape(-1, shape[0])
             for vertex, (dof,) in zip(row, X.element(j).entity_dofs[0], strict=True):
-                values[dofs[dof]] = vertices[vertex]
+                values[X.cell_dofs[j][dof]] = vertices[vertex]
+        values = values.ravel()
         bindings = {f"coefficients:{label}": values}
     else:
         # ReferenceSimplex fixtures supply an affine field on each reference cell.

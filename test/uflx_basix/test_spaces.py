@@ -84,15 +84,13 @@ def test_indexing_a_topology_space_selects_a_reference_space_with_local_dofs():
     interval = basix.CellType.interval
     T = create_topology(interval, interval)
     p1, p2 = (basix.create_element(basix.ElementFamily.P, interval, degree) for degree in (1, 2))
-    V = tensor_product(function_space(T, p1, p2, scalar_type="complex"), value_space((2,)))
+    V = function_space(T, p1, p2, scalar_type="complex")
     V_0, V_1 = V
 
     for slot, (local, element) in enumerate(zip((V_0, V_1), (p1, p2), strict=True)):
-        expected = tensor_product(
-            function_space(cell(interval), element, scalar_type="complex"), value_space((2,))
-        )
+        expected = function_space(cell(interval), element, scalar_type="complex")
         assert local is V[slot] is expected
-        assert local.cell_dofs == (range(2 * element.dim),)
+        assert local.cell_dofs == (range(element.dim),)
 
     with pytest.raises(ValueError, match="too many values to unpack"):
         (_,) = V
@@ -198,7 +196,7 @@ def test_reference_field_contracts_one_spatial_factor_per_stage():
         evaluate_reference_field(space, np.ones((2, 2)), points[:1])
 
 
-def test_reference_field_coefficient_axes_for_explicit_and_blocked_value_factors():
+def test_reference_field_coefficient_axes_for_flat_and_nested_value_factors():
     interval = basix.CellType.interval
     U, V = (
         function_space(
@@ -214,7 +212,7 @@ def test_reference_field_coefficient_axes_for_explicit_and_blocked_value_factors
     flat = np.arange(24, dtype=float)
     for space, shape in (
         (tensor_product(U, V, E), (3, 4, 2)),
-        (tensor_product(U, tensor_product(V, E)), (3, 8)),
+        (tensor_product(U, tensor_product(V, E)), (3, 4, 2)),
     ):
         shaped = evaluate_reference_field(space, flat.reshape(shape), points)
         assert shaped.value_shape == (1, 2, 2)

@@ -200,7 +200,7 @@ def test_product_basis_with_blocked_and_conjugate_fields():
     T = create_topology(basix.CellType.interval)
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (W,) = tensor_product(function_space(T, p1, scalar_type="complex"), value_space((2,)))
+    W = tensor_product(function_space(T, p1, scalar_type="complex")[0], value_space((2,)))
     (V,) = function_space(T, p1, scalar_type="complex")
     v, q = function(W, "v"), function(conjugate_space(V), "q")
     c = function(field_space("scalar", None, scalar_type="real"), "c")

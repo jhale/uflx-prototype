@@ -102,7 +102,7 @@ def test_nested_velocity_pressure_control_residual_and_jacobian():
     T = create_topology(basix.CellType.triangle)
     (triangle,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, triangle.cell_type, 1)
-    (velocity,) = tensor_product(function_space(T, p1), value_space((2,)))
+    velocity = tensor_product(function_space(T, p1)[0], value_space((2,)))
     (scalar,) = function_space(T, p1)
 
     def fields(labels):
@@ -115,7 +115,8 @@ def test_nested_velocity_pressure_control_residual_and_jacobian():
     trial = fields(("du", "dp", "dm"))
     energy = integral((u @ u) * m + p * m + p * p, triangle)
     dofs = tuple(
-        np.arange(V.num_dofs, dtype=float) + i for i, V in enumerate((velocity, scalar, scalar))
+        np.arange(n, dtype=float) + i
+        for i, n in enumerate((2 * p1.dim, scalar.num_dofs, scalar.num_dofs))
     )
 
     def assemble(x, v, dx):
@@ -129,7 +130,7 @@ def test_nested_velocity_pressure_control_residual_and_jacobian():
 
     flat = assemble(state, test, trial)
     nested = assemble(group(state), group(test), group(trial))
-    n = velocity.num_dofs + 2 * scalar.num_dofs
+    n = 2 * p1.dim + 2 * scalar.num_dofs
     assert nested[0].shape == (n,) and nested[1].shape == (n, n)
     for actual, expected in zip(nested, flat, strict=True):
         np.testing.assert_allclose(actual, expected)

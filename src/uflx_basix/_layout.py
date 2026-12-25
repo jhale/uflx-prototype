@@ -18,6 +18,8 @@ from uflx.tensors import tensor
 
 def factor_leaves(space: nodes.AbstractSpace) -> Iterator[nodes.AbstractSpace]:
     space = unconjugated_space(space)
+    if isinstance(space, nodes.MappedSpace):
+        space = space.reference_space
     if isinstance(space, nodes.TensorProductSpace):
         for factor in space.factors:
             yield from factor_leaves(factor)

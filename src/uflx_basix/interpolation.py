@@ -12,13 +12,12 @@ import numpy as np
 from uflx import nodes, protocols
 from uflx.geometry import domain_map, pull_back, push_forward
 from uflx.nodes import value
-from uflx.tensors import component_tensor, index, index_sum, tensor
+from uflx.tensors import component_tensor, index, index_sum
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import evaluate_at_points
 
-from ._layout import take_entries
 from .basis import BasixBasis
-from .spaces import BasixSpace, as_basix_space
+from .spaces import BasixSpace, element_and_value
 
 
 @final
@@ -48,7 +47,7 @@ class Interpolate(nodes.AbstractExpression):
 
     @property
     def _basix_reference_space(self) -> BasixSpace:
-        reference = as_basix_space(self.space.reference_space)
+        reference, _ = element_and_value(self.space.reference_space)
         if reference is None or self.space.law != reference.law:
             raise ValueError("physical interpolation requires the Basix element mapping law")
         return reference
@@ -96,16 +95,6 @@ def interpolate(
 
 
 def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap):
-    if not V.components:
-        return _interpolate_components(f, V, cell)
-
-    # Last occurrence selects the lower triangle for native symmetric elements.
-    entries = {k: entry for entry, k in np.ndenumerate(V.block_components)}
-    packed = tensor(tuple(f[entries[k]] for k in range(V.block_size)))
-    return take_entries(_interpolate_components(packed, V, cell), V.block_components)
-
-
-def _interpolate_components(f, V: BasixSpace, cell: nodes.CellMap):
     basis = BasixBasis(V, 0)
     E = basis.element
     a = index(("interpolate", f, basis, "dof"))
@@ -113,7 +102,7 @@ def _interpolate_components(f, V: BasixSpace, cell: nodes.CellMap):
     def axes(role, shape):
         return tuple(index(("interpolate", f, basis, role, k)) for k in range(len(shape)))
 
-    blocks = axes("block", V.coefficient_shape)
+    blocks = axes("block", () if E.value_shape else f.value_shape)
     physical = axes("physical", E.value_shape)
     reference = axes("reference", E.value_shape)
 

@@ -28,7 +28,7 @@ from uflx.arithmetic import num, real_part
 from uflx.binding import occurs, substitute_values
 from uflx.geometry import pull_back
 from uflx.tensors import component_tensor, indexed, tensor, value_basis
-from uflx_extensions.literals import as_real_array, table
+from uflx_extensions.literals import as_real_array
 from uflx_extensions.quadrature import _point_map, evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array
 
@@ -41,7 +41,7 @@ from ._layout import (
 )
 from .basis import BasixBasis, derivative_rows
 from .cells import BasixCell
-from .spaces import BasixSpace, as_basix_space
+from .spaces import BasixSpace, as_basix_space, element_and_value
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +50,7 @@ class _ArgumentLayout:
     axis: nodes.Index
     offset: int
     block: nodes.Index | None
+    value: nodes.ValueSpace | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,7 +132,7 @@ def _native_value(
 def _basis_value(operand, q, use, width, dim):
     layout = use.layout
     space = layout.space
-    value_shape = space.value_shape
+    value_shape = layout.value.value_shape if layout.value else space.value_shape
     scalar_type = operand.scalar_type
 
     def column(dof, block=None):
@@ -140,26 +141,24 @@ def _basis_value(operand, q, use, width, dim):
         )
         if block is None:
             return value
-        # A blocked basis function is the scalar basis times a value-space basis tensor.
-        if space.components:
-            basis = table(np.eye(space.block_size, dtype=int)[:, space.block_components])
-        else:
-            basis = value_basis(space.block_space)
+        # A product basis function is the scalar basis times a value-space basis tensor.
+        basis = value_basis(layout.value)
         rank = len(value_shape)
         axes = derived_indices("uflx_basix.block_basis", (basis, block, value), rank + use.order)
         return component_tensor(basis[block, *axes[:rank]] * indexed(value, axes[rank:]), axes)
 
     if layout.block is not None:
         return column(layout.axis, layout.block)
-    if width == operand.value_shape[2] and not space.block_shape:
+    if width == operand.value_shape[2] and layout.value is None:
         return column(layout.axis)
 
     # Product members and cell slots occupy contiguous ranges.
     zero = nodes.Zero(use.expression.value_shape, (), (), scalar_type)
     values = [zero] * width
-    for local, packed in enumerate(space.cell_dofs[use.slot]):
-        dof, block = space._split_local_dof(local)
-        values[layout.offset + packed] = column(dof, block if space.block_shape else None)
+    size = prod(value_shape) if layout.value else 1
+    for dof, packed in enumerate(space.cell_dofs[use.slot]):
+        for k in range(size):
+            values[layout.offset + packed * size + k] = column(dof, k if layout.value else None)
 
     return tensor(tuple(values))[layout.axis]
 
@@ -174,23 +173,24 @@ def _argument_dof_layout(arguments, axes):
         members = tuple(argument_leaves(entry))
         for member in members:
             f = entry_function(member)
-            space = as_basix_space(f.space)
+            space, value = element_and_value(f.space)
             if space is None:
                 raise TypeError("evaluate_integrand requires Basix form arguments")
             if f.mapped_space is not None:
                 f = nodes.ReferenceValue(f, f.mapped_space)
 
-            # A single blocked element has a Cartesian DOF layout. A sum of
+            # A scalar element times a value space has a Cartesian DOF layout. A sum of
             # fields or cell slots instead occupies contiguous packed ranges.
             offset = widths[axis]
             block = None
-            if space.block_shape and len(members) == len(space.element_data) == 1:
+            size = prod(value.value_shape) if value else 1
+            if value and len(members) == len(space.element_data) == 1:
                 block = derived_index("uflx_basix.form_block", axis)
                 widths[axis] = space.element(0).dim
-                widths[block] = space.block_size
+                widths[block] = size
             else:
-                widths[axis] += space.num_dofs
-            fields[f] = _ArgumentLayout(space, axis, offset, block)
+                widths[axis] += space.num_dofs * size
+            fields[f] = _ArgumentLayout(space, axis, offset, block, value)
 
     return fields, widths
 
@@ -274,7 +274,7 @@ def evaluate_integrand(form: nodes.Form, points, q: nodes.Index):
     """Evaluate the integrand of one lowered reference-cell form, leaving q free.
 
     The leading axes hold the local DOFs of each argument in declaration order.
-    A single blocked element contributes two axes, native DOF followed by
+    A scalar element times a value space contributes two axes, native DOF followed by
     independent component. Flatten these together for interleaved numbering.
     All other arguments, including mixed fields and multiple cell slots,
     contribute one packed DOF axis each.
@@ -326,11 +326,9 @@ def evaluate_reference_field(
     Select a cell explicitly for a topology with multiple cell slots.
 
     Coefficients have one axis per leaf factor, with the last factor varying
-    fastest. A blocked Basix element is one leaf with interleaved components.
-    For scalar interval spaces ``U = P2``, ``V = P3`` and ``E = value_space((2,))``,
-    ``tensor_product(U, V, E)`` takes coefficients shaped ``(3, 4, 2)``.
-    In ``tensor_product(U, tensor_product(V, E))`` the inner space is a blocked
-    element, so the shape is ``(3, 8)``. Both accept a flat array of length 24,
+    fastest. For scalar interval spaces U = P2, V = P3 and E = value_space((2,)),
+    both tensor_product(U, V, E) and tensor_product(U, tensor_product(V, E))
+    accept coefficients shaped (3, 4, 2) or a flat array of length 24,
     with entry ``(i * 4 + j) * 2 + k`` giving component ``k`` for DOFs ``i, j``.
 
     Each spatial factor contributes a separate sum. Value factors select components.
@@ -373,16 +371,7 @@ def evaluate_reference_field(
         if isinstance(factor, BasixSpace):
             grid, q = next(samples)
             basis = evaluate_at_points(BasixBasis(factor, 0), grid, q)
-            if factor.block_shape:
-                # A blocked scalar DOF stores its independent components consecutively.
-                offsets = np.arange(factor.element(0).dim) * factor.block_size
-                offsets = offsets.reshape((-1,) + (1,) * len(axes))
-                positions = offsets + factor.block_components
-                packed = component_tensor(value, (dof,))
-                value = indexed(take_entries(packed, positions), (dof, *axes))
-                terms.append((basis[dof], dof))
-            else:
-                terms.append((indexed(basis, (dof, *axes)), dof))
+            terms.append((indexed(basis, (dof, *axes)), dof))
         elif len(axes) == 1:
             axes = (dof,)
         else:

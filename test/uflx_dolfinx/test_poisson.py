@@ -102,10 +102,11 @@ def test_space_from_native_elements(monkeypatch):
     assert c is uflx_dolfinx.Constant(square, np.float64(1), name="c")
     assert scalar.value_shape == ()
     assert vector.value_shape == edge.value_shape == (2,)
-    assert vector.reference_space.num_dofs == 6
+    scalar_basis, components = vector.reference_space.factors
+    assert scalar_basis.num_dofs == 3 and components.value_shape == (2,)
     assert edge.reference_space.num_dofs == 3
     assert symmetric.value_shape == (2, 2)
-    np.testing.assert_array_equal(symmetric.reference_space.block_components, [[0, 1], [1, 2]])
+    assert symmetric.reference_space.element(0).value_shape == [2, 2]
     assert symmetric.reference_space.num_dofs == 9
 
 

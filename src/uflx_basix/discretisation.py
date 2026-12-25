@@ -36,7 +36,7 @@ from uflx_basix.basis import BasixBasis
 from uflx_basix.spaces import BasixSpace, function_space
 from uflx_extensions import literals, quadrature
 
-from ._layout import take_entries
+from ._layout import factor_leaves
 from .cells import BasixCell
 from .evaluation import _native_value, _reference_tensor
 from .tabulation import _projection_axis, basis_table_requests, tabulate_grid
@@ -48,20 +48,28 @@ def _fixed(n: types.Extent) -> int:
     return n
 
 
-def _factors(field: nodes.Function, factorise: bool) -> tuple[tuple[BasixSpace, ...], BasixSpace]:
+def _factors(
+    field: nodes.Function, factorise: bool
+) -> tuple[tuple[BasixSpace, ...], tuple[int, ...]]:
     """Reference basis in the field's own DOF order."""
     mapped = field.mapped_space
     space = field.space if mapped is None else mapped.reference_space
     if field.scalar_type != "real":
         raise ValueError("Expected a real field")
-    if isinstance(space, nodes.TensorProductSpace):
-        if not all(isinstance(s, BasixSpace) for s in space.factors):
-            raise ValueError("Expected Basix factors")
-        factors = cast(tuple[BasixSpace, ...], space.factors)
-        if any(s.value_shape for s in factors[:-1]):
-            raise ValueError("Expected scalar leading factors")
-        return factors, factors[-1]
-    if not isinstance(space, BasixSpace) or len(space.element_data) != 1:
+    leaves = tuple(factor_leaves(space))
+    shape = ()
+    if isinstance(leaves[-1], nodes.ValueSpace):
+        shape = tuple(map(_fixed, leaves[-1].value_shape))
+        leaves = leaves[:-1]
+    if not leaves or not all(isinstance(s, BasixSpace) for s in leaves):
+        raise ValueError("Expected Basix factors")
+    factors = cast(tuple[BasixSpace, ...], leaves)
+    if any(s.value_shape for s in (factors if shape else factors[:-1])):
+        raise ValueError("Expected scalar leading factors")
+    if len(factors) > 1:
+        return factors, shape
+    (space,) = factors
+    if len(space.element_data) != 1:
         raise ValueError("Expected a real Basix field on one cell type")
     element = space.element_data[0].native
     if factorise and element.has_tensor_product_factorisation:
@@ -71,13 +79,13 @@ def _factors(field: nodes.Function, factorise: bool) -> tuple[tuple[BasixSpace, 
         if not isinstance(cell, BasixCell):
             raise ValueError("Expected a Basix cell")
         factors = tuple(function_space(c, e) for c, e in zip(cell.factors, elements, strict=True))
-        return factors, space
-    return (space,), space
+        return factors, shape
+    return (space,), shape
 
 
 def _shape(field: nodes.Function, factorise: bool) -> tuple[int, ...]:
-    factors, space = _factors(field, factorise)
-    return (*(f.element_data[0].native.dim for f in factors), *space.coefficient_shape)
+    factors, shape = _factors(field, factorise)
+    return (*(f.element_data[0].native.dim for f in factors), *shape)
 
 
 def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
@@ -173,7 +181,7 @@ def discretise(
     products: dict[nodes.AbstractExpression, _ProductBasis] = {}
 
     def expand(field: nodes.Function, data: nodes.AbstractExpression) -> None:
-        factors, layout = _factors(field, factorise)
+        factors, _ = _factors(field, factorise)
         # Reference lowering exposes the pre-Piola value of a mapped field.
         mapped = field.mapped_space
         value = (
@@ -185,7 +193,7 @@ def discretise(
         if len(factors) == 1:
             basis = BasixBasis(factors[0], 0)
             phi = basis[axes]
-            if not layout.components and len(basis.value_shape) == 1 and in_core_normal_form(data):
+            if len(basis.value_shape) == 1 and in_core_normal_form(data):
                 dense[value] = _DenseBasis(data, axes[0], basis)
         else:
             # Topologies acquire coordinates only after selecting the reference cell.
@@ -210,11 +218,9 @@ def discretise(
                 projection = geometry.domain_map(domain, tensors.tensor((x[k],)), space.domain)
                 projected.append(geometry.pull_back(BasixBasis(space, 0), projection))
             phi = reduce(mul, (c[i] for c, i in zip(projected, axes, strict=True)))
-            if not layout.components and all(len(c.value_shape) == 1 for c in projected):
+            if all(len(c.value_shape) == 1 for c in projected):
                 products[value] = _ProductBasis(data, axes, tuple(projected))
         component = data[axes]
-        if layout.components:
-            component = take_entries(component, layout.block_components)
         replacements[value] = index_sum(component * phi, axes)
 
     def argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
@@ -391,7 +397,7 @@ class BasisTables:
             return None
         if field.mapped_space != (value.space if isinstance(value, nodes.ReferenceValue) else None):
             return None
-        factors, layout = self._factors(field, True)
+        factors, _ = self._factors(field, True)
         elements = tuple(f.element_data[0].native for f in factors)
         if len(elements) != len(points) or any(
             e.cell_type != basix.CellType.interval or bool(e.value_shape) for e in elements
@@ -407,8 +413,6 @@ class BasisTables:
                 if matrix is None:
                     return None
                 matrices.append(matrix)
-            if layout.components:
-                component = (int(layout.block_components[component]),)
             entries.append(evaluate(inputs[field], tuple(matrices), component))
         return _reference_tensor(shape, tuple(entries))
 

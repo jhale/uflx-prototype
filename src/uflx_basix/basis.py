@@ -21,7 +21,7 @@ from .spaces import BasixSpace
 
 @final
 class BasixBasis(nodes.AbstractExpression):
-    """The unblocked basis of one cell, extended by zero on other cell slots."""
+    """The native basis of one cell, extended by zero on other cell slots."""
 
     identifier = "uflx_basix.BasixBasis"
     is_terminal = True

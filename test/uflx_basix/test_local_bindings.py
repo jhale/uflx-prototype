@@ -21,6 +21,11 @@ def test_blocked_fields_keep_cell_and_component_order(shape):
     D = square(cell(basix.CellType.triangle))[0]
     p1 = basix.create_element(basix.ElementFamily.P, basix.CellType.triangle, 1)
     V = tensor_product(function_space(D.topology, p1, p1), value_space(shape))
-    per_cell = 3 * int(np.prod(shape))
+    from uflx_basix._layout import coefficient_shape
+    from uflx_basix.spaces import as_basix_space
+
+    assert coefficient_shape(V.factors, as_basix_space) == (6, int(np.prod(shape)))
+    V, _ = V.factors
+    per_cell = 3
     assert V.cell_dofs == (range(per_cell), range(per_cell, 2 * per_cell))
     assert V.num_dofs == 2 * per_cell

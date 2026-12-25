@@ -19,13 +19,9 @@ from . import as_basix_space, basix, is_basix_basis
 
 if basix is not None:
     from uflx_basix.basis import derivative_rows
-    from uflx_basix.spaces import _dof_offsets
+    from uflx_basix.spaces import _dof_offsets, element_and_value
 
     from .tabulation import tabulate_rows
-
-
-def _block_selector(space, component):
-    return jnp.asarray(space.block_components) == component
 
 
 def _basis_field(space, dof, whole_axis):
@@ -37,12 +33,7 @@ def _basis_field(space, dof, whole_axis):
         local = dof if whole_axis else dof - cell_dofs.start
         basis = _basis_rows(space.element_data[slot], space.domain, site, 0)[0]
 
-        if space.block_shape:
-            column, component = space._split_local_dof(local)
-            value = basis[column, 0] * _block_selector(space, component)
-        else:
-            value = basis[local]
-
+        value = basis[local]
         if not whole_axis:
             active = (local >= 0) & (local < len(cell_dofs))
             value = jnp.where(active, value, 0)
@@ -116,11 +107,16 @@ def tabulated_gradient(gradient, bindings, site, read):
     slot = field_site.slot(field_domain)
     leaf = field.expression if isinstance(field, nodes.ReferenceValue) else field
 
+    space, _ = (
+        element_and_value(leaf.space)
+        if basix is not None and isinstance(leaf, nodes.Function)
+        else (None, None)
+    )
     product = (
         isinstance(field, nodes.ReferenceValue)
         and products.as_product_space(field.space) is not None
     )
-    if isinstance(leaf, nodes.Function) and (product or as_basix_space(leaf.space) is not None):
+    if isinstance(leaf, nodes.Function) and (product or space is not None):
         binding = lookup(bindings, leaf, f"coefficients:{leaf.label}")
         if isinstance(binding, BoundExpression) and not binding.is_basis_field:
             from uflx._src.passes.lowering import lower_spatial
@@ -133,7 +129,7 @@ def tabulated_gradient(gradient, bindings, site, read):
             raise ValueError(
                 "Spatial derivative of a supplied field requires an explicit derivative"
             )
-        if product:
+        if product and space is None:
             if order != 1:
                 raise ValueError("product bases support first derivatives only")
             return products.cell_value(field, binding, field_site, bindings, read, gradient=True)
@@ -145,7 +141,8 @@ def tabulated_gradient(gradient, bindings, site, read):
             f"Spatial derivative of {type(field).__name__} requires lowering before tracing"
         )
 
-    space = as_basix_space(leaf.space)
+    if space is None:
+        space = as_basix_space(leaf.space)
     data = space.element_data[slot]
     point = field_site.points[field_domain]
     dim = point.shape[0]
@@ -179,29 +176,13 @@ def field_value(space, coefficients, site, read):
     slot = site.slot(space.domain)
     local = _cell_coefficients(space, slot, coefficients)
     basis = _basis_rows(space.element_data[slot], space.domain, site, 0)[0]
-    if space.block_shape:
-        packed = basis[:, 0] @ local.reshape(-1, space.block_size)
-        return (
-            packed[space.block_components]
-            if space.components
-            else packed.reshape(space.block_shape)
-        )
     return (local @ basis).reshape(space.value_shape)
 
 
 def _cell_coefficients(space, slot, coefficients):
     values = jnp.asarray(coefficients)
     dofs = space.cell_dofs[slot]
-    if space.block_shape:
-        flat_shape = (space.num_dofs,)
-        components = space.coefficient_shape
-        nodal_shape = (space.num_dofs // space.block_size, *components)
-        if values.shape not in (flat_shape, nodal_shape):
-            raise ValueError(
-                f"expected coefficient shape {flat_shape} or {nodal_shape} (got {values.shape})"
-            )
-        values = values.reshape(-1)
-    return values[dofs.start : dofs.stop]
+    return values.reshape(space.num_dofs)[dofs.start : dofs.stop]
 
 
 def basis_value(node, site):

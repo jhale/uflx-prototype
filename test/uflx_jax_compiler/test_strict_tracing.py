@@ -63,7 +63,7 @@ def test_standalone_samples_read_supplied_basix_partials():
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    (U,) = tensor_product(function_space(T, p2), value_space((2,)))
+    U = tensor_product(function_space(T, p2)[0], value_space((2,)))
     u = function(U, "u")
     points = runtime_array("points", (runtime_extent("n"), 2), dtype=np.float64)
     samples = evaluate_at_points(gradient(gradient(u, K), K), points, index("q"))

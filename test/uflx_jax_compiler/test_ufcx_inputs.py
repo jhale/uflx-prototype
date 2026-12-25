@@ -31,9 +31,7 @@ def test_ufcx_cell_coefficients_and_constants(dtype):
     scale = runtime_array("scale", (), dtype=dtype)
     shift = runtime_array("shift", (2,), dtype=dtype)
     mesh = create_mesh(coordinates, value_space((2,)))
-    integrand = (
-        push_forward(u, mesh, V.law) * scale + push_forward(v, mesh, vector_space.law) @ shift
-    )
+    integrand = push_forward(u, mesh, V.law) * scale + push_forward(v, mesh, V.law) @ shift
     points, weights = basix.make_quadrature(cell, 1)
     weight_input = runtime_array("weights", weights.shape, dtype=dtype)
     expression = apply_quadrature(lower(integral(integrand, mesh)), points, weight_input)
@@ -66,7 +64,7 @@ def test_ufcx_basis_is_neither_a_coefficient_nor_a_coordinate_field():
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
     V = tensor_product(function_space(create_topology(cell), p1), value_space((2,)))
     coordinates = function(V, "x")
-    basis = BasixBasis(V, 0)
+    basis = BasixBasis(V.factors[0], 0)
     with pytest.raises(ValueError, match="expected a Basix coefficient field"):
         with_ufcx_cell_inputs(
             trace(basis, coordinates, basis), (coordinates, basis), dtype=np.float64

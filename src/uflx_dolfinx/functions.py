@@ -16,9 +16,10 @@ from uflx import nodes, types
 from uflx.forms import function as symbolic_function
 from uflx.forms import value_space
 from uflx.geometry import create_mesh
+from uflx_basix._elements import component_element
 from uflx_basix.cells import create_topology
-from uflx_basix.spaces import BasixSpace, component_block, tensor_product
 from uflx_basix.spaces import function_space as basix_space
+from uflx_basix.spaces import tensor_product
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array
 
 
@@ -69,7 +70,8 @@ class _FunctionSpace(nodes.AbstractSpace):
     """Physical DOLFINx space with a Basix reference basis."""
 
     identifier = "uflx_dolfinx.FunctionSpace"
-    reference_space: BasixSpace
+    reference_space: nodes.AbstractSpace
+    law: nodes.TransformationLaw
     mesh: nodes.Mesh
     identity: _SpaceIdentity
     argument_spaces = ()
@@ -77,10 +79,6 @@ class _FunctionSpace(nodes.AbstractSpace):
     @property
     def domain(self) -> nodes.Mesh:
         return self.mesh
-
-    @property
-    def law(self) -> nodes.TransformationLaw:
-        return self.reference_space.law
 
     @property
     def value_shape(self) -> tuple[types.Extent, ...]:
@@ -110,19 +108,19 @@ def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
     if base.interpolation_nderivs:
         raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
     mesh = _physical_mesh(V.mesh)
-    scalar = basix_space(mesh.topology, base)
     if symmetry:
         i, j = np.tril_indices(shape[0])
         slots = np.empty(shape, dtype=np.intp)
         slots[i, j] = slots[j, i] = np.arange(len(i))
-        reference = component_block(scalar, slots)
-    else:
-        reference = tensor_product(scalar, value_space(shape))
-    if not isinstance(reference, BasixSpace) or reference.num_dofs != element.space_dimension:
+        base = component_element(base, slots)
+        shape = ()
+    native = basix_space(mesh.topology, base)
+    reference = tensor_product(native, value_space(shape)) if shape else native
+    if base.dim * prod(shape) != element.space_dimension:
         raise ValueError("the DOLFINx element layout is incompatible with the Basix space")
     identity = _SpaceIdentity(id(V._cpp_object))
     vars(identity).setdefault("function_space", V)
-    return _FunctionSpace(reference, mesh, identity)
+    return _FunctionSpace(reference, native.law, mesh, identity)
 
 
 _T = TypeVar("_T", bound="_Terminal")

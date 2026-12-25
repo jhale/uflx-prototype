@@ -15,8 +15,9 @@ from uflx.calculus import gradient, integral
 from uflx.forms import function, value_space
 from uflx.geometry import pull_back
 from uflx.passes import expand_arithmetic
+from uflx_basix._elements import component_element
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.spaces import component_block, function_space, tensor_product
+from uflx_basix.spaces import function_space, tensor_product
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx_basix.meshes import mixed, push_forward, side_map, square
@@ -108,7 +109,7 @@ def test_blocked_coefficients_accept_one_value_per_scalar_dof(shape):
     p1 = basix.create_element(P, triangle, 1)
     V = tensor_product(function_space(T, p1, p1), value_space(shape))
     u = function(V, "u")
-    values = np.arange(V.num_dofs, dtype=float).reshape(-1, *shape)
+    values = np.arange(2 * p1.dim * np.prod(shape), dtype=float).reshape(-1, *shape)
     sample = trace(pull_back(u, T[1]), u, T[1].source)
 
     for coefficients in (values, values.ravel()):
@@ -123,7 +124,8 @@ def test_symmetric_coefficients_and_gradient_on_second_cell():
     triangle = basix.CellType.triangle
     T = create_topology(triangle, triangle)
     p1 = basix.create_element(P, triangle, 1)
-    V = component_block(function_space(T, p1, p1), [[0, 1], [1, 2]])
+    element = component_element(p1, [[0, 1], [1, 2]])
+    V = function_space(T, element, element)
     u = function(V, "stress")
     K = T.cell_types[1]
     field = pull_back(u, T[1])
