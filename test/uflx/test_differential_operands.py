@@ -1,5 +1,7 @@
 """Occurrence, substitution and differentiation agree on evaluation operands."""
 
+import pytest
+
 from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx._src.nodes.structure import expression_operands, operands
 from uflx.arithmetic import conditional, less_than
@@ -86,6 +88,21 @@ def test_coordinate_sample_and_composition_reduce_before_differentiating():
     e = sample(translated, a)
     expected = sample(gradient(u, plane), b + b) @ (h + h)
     assert lower(directional_derivative(e, a, b, h)) is lower(expected)
+
+
+@pytest.mark.parametrize("shape", [(), (2,), (2, 3), (2, 1, 2)])
+def test_moving_point_contracts_only_coordinate_axes(shape):
+    domain = value_space(shape)
+    x, y, direction = (function(domain, name) for name in ("x", "y", "direction"))
+    field = function(space("vector", domain, (4,), "real"), "field")
+    sample = pull_back(field, domain_map(point, x, domain))
+    result = lower(directional_derivative(sample, x, y, direction))
+
+    G = pull_back(gradient(field, domain), domain_map(point, y, domain))
+    axes = tuple(index(name) for name in "ijk"[: len(shape)])
+    expected = index_sum(G[(..., *axes)] * direction[axes], axes)
+    assert result.value_shape == (4,)
+    assert result is lower(expected)
 
 
 def test_simultaneous_variation_at_an_explicit_point():

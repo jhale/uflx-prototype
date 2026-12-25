@@ -16,7 +16,13 @@ from ..algorithms.traversal import tensor_requests
 from ..nodes.arguments import argument_leaves
 from ..nodes.domains import coordinate_dimension, coordinate_shape, dimension
 from ..nodes.static import free_indices
-from ..rules.coordinates import chain_partial, coordinate_partial, piola_law
+from ..rules.coordinates import (
+    coordinate_partial,
+    mapped_coordinates,
+    piola_law,
+    pullback_motion,
+    pullback_target,
+)
 from ..rules.differentiation import derivative_of_node
 from ..rules.gradients import (
     gradient_component,
@@ -55,7 +61,9 @@ def _spatial_partial(
         case nodes.Integral():
             result = integral_partial(f, j)
         case nodes.PullBack(g, nodes.DomainMap() as phi):
-            result = chain_partial(f, g, phi, P, j, partial)
+            target = pullback_target(g, phi)
+            velocity = partial(mapped_coordinates(target, phi), P, j)
+            result = pullback_motion(g, phi, target, velocity, partial)
         case _ if gradient_remains(f, P):
             return component
         case nodes.DirectionalDerivative() if any(

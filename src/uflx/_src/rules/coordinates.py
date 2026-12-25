@@ -276,25 +276,22 @@ def mapped_coordinates(
     )
 
 
-def chain_partial(
-    f: nodes.AbstractExpression,
-    g: nodes.AbstractExpression,
-    phi: nodes.DomainMap,
-    P: types.SpatialDomain,
-    j: tuple[nodes.Index, ...],
+def pullback_motion(
+    field: nodes.AbstractExpression,
+    point: nodes.DomainMap,
+    target: types.SpatialDomain,
+    velocity: nodes.AbstractExpression,
     partial: Callable[
         [nodes.AbstractExpression, types.SpatialDomain, tuple[nodes.Index, ...]],
         nodes.AbstractExpression,
     ],
 ) -> nodes.AbstractExpression:
-    """CC01. Transport a component derivative through a domain map."""
-    target = pullback_target(g, phi)
-    r = derived_indices("uflx.apply_gradients", (f, P, "r"), len(coordinate_shape(target)))
-    parameters = mapped_coordinates(target, phi)
-    dg = partial(g, target, r)
-    outer = dg if dg.domain is None else nodes.PullBack(dg, phi)
-    inner = indexed(partial(parameters, P, j), r)
-    return index_sum(outer * inner, r)
+    """D14, CC01. Contract the field derivative with the motion of the evaluation point."""
+    axes = derived_indices("uflx.evaluation", (field, point, velocity), len(velocity.value_shape))
+    component = partial(field, target, axes)
+    if component.domain is not None:
+        component = nodes.PullBack(component, point)
+    return index_sum(component * indexed(velocity, axes), axes)
 
 
 def transformed(

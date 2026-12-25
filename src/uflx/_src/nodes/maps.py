@@ -77,10 +77,8 @@ class PullBack(AbstractExpression):
         depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         """Vary the field and the evaluation point independently."""
-        from ..calculus import gradient
-        from ..indices import derived_index
-        from ..rules.coordinates import mapped_coordinates, pullback_target
-        from ..tensors import index_sum
+        from ..rules.coordinates import mapped_coordinates, pullback_motion, pullback_target
+        from ..rules.gradients import gradient_component
 
         f, phi = self.expression, self.map
         if not isinstance(phi, DomainMap) or not depends(phi.parameterisation):
@@ -88,10 +86,8 @@ class PullBack(AbstractExpression):
 
         point = DomainMap(phi.source, at(phi.parameterisation), phi.target)
         target = pullback_target(f, phi)
-        G = PullBack(gradient(at(f), target), point)
         velocity = derivative(mapped_coordinates(target, phi))
-        j = derived_index("uflx.evaluation", G, velocity)
-        motion = index_sum(G[..., j] * velocity[j], (j,))
+        motion = pullback_motion(at(f), point, target, velocity, gradient_component)
         return PullBack(derivative(f), point) + motion if depends(f) else motion
 
     @property
