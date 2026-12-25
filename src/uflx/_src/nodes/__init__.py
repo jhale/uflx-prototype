@@ -46,6 +46,7 @@ from .spaces import (
     DualSpace,
     SymmetricSpace,
     TensorProductSpace,
+    TensorSpace,
 )
 from .tensors import ComponentTensor, Determinant, Indexed, IndexSum, Inverse, Tensor
 from .topology import AbstractTopology
@@ -105,6 +106,7 @@ __all__ = [
     "SymmetricSpace",
     "Tensor",
     "TensorProductSpace",
+    "TensorSpace",
     "TransformationLaw",
     "Zero",
 ]

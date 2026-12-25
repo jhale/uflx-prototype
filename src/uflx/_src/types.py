@@ -20,7 +20,7 @@ Argument: TypeAlias = _Leaf | tuple["Argument[_Leaf]", ...]
 
 FieldDomain: TypeAlias = Argument[nodes.AbstractDomain | nodes.AbstractTopology]
 SpatialDomain: TypeAlias = Argument[nodes.AbstractDomain]
-ValueSpace: TypeAlias = nodes.EuclideanSpace | nodes.SymmetricSpace
+ValueSpace: TypeAlias = nodes.TensorSpace | nodes.SymmetricSpace
 
 # Values stored on nodes and their index signatures.
 Construction: TypeAlias = nodes.Base | int | float | str | tuple["Construction", ...]

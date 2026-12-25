@@ -86,7 +86,7 @@ def core_examples():
     matrix = nodes.Tensor((vector, vector, vector))
     i = nodes.Index("i")
     entry = nodes.Indexed(vector, (i,))
-    plane = nodes.EuclideanSpace((2,), "real")
+    plane = nodes.EuclideanSpace(2)
     x = nodes.Coordinate(plane)
     V = space("V", None, scalar_type="real")
     u = nodes.Function(V, ("u", two))

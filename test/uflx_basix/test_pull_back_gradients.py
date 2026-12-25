@@ -12,7 +12,7 @@ from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import gradient
 from uflx.geometry import pull_back
-from uflx.nodes import EuclideanSpace
+from uflx.nodes import EuclideanSpace, TensorSpace
 from uflx_basix.cells import cell
 
 from .meshes import square
@@ -55,7 +55,7 @@ def test_gradient_transport_uses_only_the_selected_reference_cell():
     cells = (K, cell(basix.CellType.quadrilateral))
     topology = static_topology(cells, ((0, 1, 2), (1, 3, 4, 2)))
     X = function(space("chart", topology, (2,), "real"), "X")
-    mesh = create_mesh(X, EuclideanSpace((2,), "real"))
+    mesh = create_mesh(X, EuclideanSpace(2))
     u = function(space("scalar", mesh, (), "real"), "u")
 
     for slot, reference in enumerate(cells):
@@ -106,7 +106,7 @@ def test_constant_gradient_preserves_embedding_shape():
 
     embedded = create_mesh(
         tensor((D.coordinate_function[0], D.coordinate_function[1], num(0))),
-        EuclideanSpace((3,), "real"),
+        EuclideanSpace(3),
     )
     original = pull_back(gradient(num(2j), embedded), cell_map(embedded, 0))
     result = expand_pull_backs(original)
@@ -122,7 +122,7 @@ def test_constant_form_gradient_preserves_free_indices_and_argument_spaces():
     from uflx.passes import expand_pull_backs
     from uflx.tensors import index
 
-    V = EuclideanSpace((4,), "complex")
+    V = TensorSpace((4,), "complex")
     u, i = function(V, "u"), index("i")
     slope = gradient(form(u[i], (u,)), D)
     assert expand_pull_backs(pull_back(slope, D[0])) is Zero(

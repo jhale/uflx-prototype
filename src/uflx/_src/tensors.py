@@ -7,12 +7,15 @@
 from __future__ import annotations
 
 from itertools import combinations
+from math import prod
 from typing import TYPE_CHECKING, TypeAlias, overload
 
 from . import nodes, types
 from .arithmetic import multiply
 from .indices import derived_indices
+from .nodes.caching import cached
 from .nodes.scalar_types import numerical_type
+from .spaces import component_index, fixed_coefficient_shape, fixed_shape, tensor_space
 
 if TYPE_CHECKING:
     from types import EllipsisType
@@ -114,19 +117,21 @@ def inverse(matrix: nodes.AbstractExpression) -> nodes.Inverse:
     return nodes.Inverse(matrix)
 
 
+@cached
 def value_basis(space: types.ValueSpace) -> nodes.AbstractExpression:
-    """Canonical basis with shape (space.dimension, *space.value_shape).
+    """Canonical basis with a leading axis of independent coefficients.
 
     Each basis tensor has ones at every entry sharing its coefficient.
     In particular, symmetric off-diagonal basis tensors have two ones.
     """
-    shape = (space.dimension, *space.value_shape)
-    if space.dimension == 0:
+    values = fixed_shape(space)
+    shape = (prod(fixed_coefficient_shape(space)), *values)
+    if shape[0] == 0:
         return nodes.Zero(shape, (), (), types.ScalarType.real)
 
     def build(indices: tuple[int, ...]) -> nodes.AbstractExpression:
         if len(indices) == len(shape):
-            return nodes.Integer(int(indices[0] == space.component_index(indices[1:])))
+            return nodes.Integer(int(indices[0] == component_index(space, indices[1:])))
         return tensor(tuple(build((*indices, k)) for k in range(shape[len(indices)])))
 
     return build(())
@@ -134,7 +139,7 @@ def value_basis(space: types.ValueSpace) -> nodes.AbstractExpression:
 
 def identity(n: int) -> nodes.AbstractExpression:
     """Construct the n-by-n identity tensor, including the empty (0, 0) tensor."""
-    return nodes.EuclideanSpace((n,), types.ScalarType.real).basis
+    return value_basis(tensor_space((n,)))
 
 
 def permutation_tensor(n: int) -> nodes.AbstractExpression:

@@ -37,7 +37,7 @@ def _point_map(cell: types.FieldDomain | None, points: _Array, q: nodes.Index) -
         raise ValueError("point evaluation needs a reference cell")
     if not isinstance(q, nodes.Index):
         raise TypeError("expected an index for the point rows")
-    return domain_map(euclidean_space((0,)), _point_rows(points, cell.dimension)[q], cell)
+    return domain_map(euclidean_space(0), _point_rows(points, cell.dimension)[q], cell)
 
 
 def evaluate_at_points(
@@ -181,7 +181,7 @@ def apply_quadrature(
             coordinates.extend(rows[q, i] for i in range(factor.dimension))
             weights_at_point.append(_weight(rule[1], q, rows.value_shape[0]))
 
-        mapping = domain_map(euclidean_space((0,)), tensor(tuple(coordinates)), cell)
+        mapping = domain_map(euclidean_space(0), tensor(tuple(coordinates)), cell)
         samples = evaluate_at_points(integral.expression, mapping)
         return index_sum(reduce(multiply, weights_at_point) * samples, axes)
 

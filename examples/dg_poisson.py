@@ -30,8 +30,8 @@ import numpy as np
 
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
-from uflx.forms import apply, form, function
-from uflx.geometry import conormal, create_mesh, euclidean_space, pull_back, side_domain, side_map
+from uflx.forms import apply, form, function, tensor_space
+from uflx.geometry import conormal, create_mesh, pull_back, side_domain, side_map
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import reference_facet_normal, subentity
@@ -53,7 +53,7 @@ facet_topology = create_topology(interval)
 coordinate_degrees = (1, 2, 2)
 
 family = basix.ElementFamily.P
-plane = euclidean_space((2,))
+plane = tensor_space((2,))
 elements_by_cell = []
 for cell, degree in zip(patch_topology.cell_types, coordinate_degrees, strict=True):
     coordinate_element = basix.create_element(family, cell.cell_type, degree)
@@ -76,7 +76,7 @@ for cell_key in cell_keys:
     topology = create_topology(cell_type)
     X = tensor_product(function_space(topology, coordinate_element), plane)
     x = function(X, "x")
-    mesh = create_mesh(x, plane)
+    mesh = create_mesh(x)
 
     V = function_space(mesh, field_element)
     cell_spaces[cell_key] = V
@@ -148,7 +148,7 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     X = tensor_product(function_space(topology, plus_geometry, minus_geometry), plane)
 
     x = function(X, "x")
-    mesh = create_mesh(x, plane)
+    mesh = create_mesh(x)
 
     V = function_space(mesh, plus_field, minus_field)
 

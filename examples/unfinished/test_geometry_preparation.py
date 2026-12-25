@@ -18,7 +18,7 @@ from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.binding import occurs_in_values, substitute_values
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import apply, form, function, tensor_product
+from uflx.forms import apply, form, function, tensor_product, tensor_space
 from uflx.geometry import create_mesh, domain_map, euclidean_space, pull_back
 from uflx.nodes import Integral
 from uflx.passes import apply_derivatives, lower
@@ -93,10 +93,10 @@ def test_all_ordered_cell_pairs():
     interval = basix.CellType.interval
     topology = create_topology(interval, interval)
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
-    line = euclidean_space((1,))
+    line = tensor_space((1,))
     X = tensor_product(function_space(topology, p1, p1), line)
     x, h = function(X, "x"), function(X, "h")
-    M = create_mesh(x, line)
+    M = create_mesh(x)
     area = integral(num(1), (M, M))
     variation = lower(directional_derivative(area, x, h))
     # Lengths 1 and 2, only the second length varies. D[(1 + 2)^2] = 6.
@@ -133,13 +133,13 @@ def test_sensor_variations():
 
 
 def test_one_parameter_moves_both_a_mesh_and_an_observation():
-    line, point = euclidean_space((1,)), euclidean_space((0,))
+    line, point = euclidean_space(1), euclidean_space(0)
     interval = basix.CellType.interval
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
-    X = tensor_product(function_space(create_topology(interval), p1), line)
+    X = tensor_product(function_space(create_topology(interval), p1), tensor_space((1,)))
     x = function(X, "x")
-    a = function(euclidean_space(), "scale")
-    length = integral(num(1), create_mesh(a * x, line))
+    a = function(tensor_space(), "scale")
+    length = integral(num(1), create_mesh(a * x))
     sensor = pull_back(coordinate(line)[0], domain_map(point, tensor((a,)), line))
     energy = length * sensor
 

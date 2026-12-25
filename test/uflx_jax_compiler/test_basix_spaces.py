@@ -12,8 +12,8 @@ from uflx._src.passes import integrals
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.lowering import lower_spatial
 from uflx.calculus import gradient, integral
-from uflx.forms import function, symmetric
-from uflx.geometry import euclidean_space, pull_back
+from uflx.forms import function, symmetric, tensor_space
+from uflx.geometry import pull_back
 from uflx.passes import expand_arithmetic
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.spaces import function_space, tensor_product
@@ -106,7 +106,7 @@ def test_blocked_coefficients_accept_one_value_per_scalar_dof(shape):
     triangle = basix.CellType.triangle
     T = create_topology(triangle, triangle)
     p1 = basix.create_element(P, triangle, 1)
-    V = tensor_product(function_space(T, p1, p1), euclidean_space(shape))
+    V = tensor_product(function_space(T, p1, p1), tensor_space(shape))
     u = function(V, "u")
     values = np.arange(V.num_dofs, dtype=float).reshape(-1, *shape)
     sample = trace(pull_back(u, T[1]), u, T[1].source)
@@ -123,7 +123,7 @@ def test_symmetric_coefficients_and_gradient_on_second_cell():
     triangle = basix.CellType.triangle
     T = create_topology(triangle, triangle)
     p1 = basix.create_element(P, triangle, 1)
-    V = tensor_product(function_space(T, p1, p1), symmetric(euclidean_space((2, 2))))
+    V = tensor_product(function_space(T, p1, p1), symmetric(tensor_space((2, 2))))
     u = function(V, "stress")
     K = T.cell_types[1]
     field = pull_back(u, T[1])

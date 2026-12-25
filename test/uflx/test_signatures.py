@@ -225,7 +225,7 @@ def test_extension_signatures_expose_callbacks_and_variance_choices():
 
 
 def test_value_space_alias_and_mapped_space_protocol_support_runtime_checks():
-    space = nodes.EuclideanSpace((2,), types.ScalarType.real)
+    space = nodes.TensorSpace((2,), types.ScalarType.real)
     assert isinstance(space, types.ValueSpace)
     assert not isinstance(space, protocols.MappedFunctionSpace)
 

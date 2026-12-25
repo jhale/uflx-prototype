@@ -26,7 +26,7 @@ def geometry():
     topology = grouped_topology((K,), (((0, 1),),), ())
     X = space("alpha-coordinates", topology, value_shape=(1,), scalar_type="real")
     x, y = function(X, "x"), function(X, "y")
-    V = space("alpha-physical", create_mesh(x, EuclideanSpace((1,), "real")), scalar_type="real")
+    V = space("alpha-physical", create_mesh(x, EuclideanSpace(1)), scalar_type="real")
     return x, y, function(V, "c")
 
 
@@ -57,7 +57,7 @@ def test_only_the_mesh_coordinate_slot_requires_an_unindexed_field():
     F = form(integral(num(0), c.domain) * y[0], (slot,))
 
     for coordinates in (x, y):
-        mesh = create_mesh(coordinates, EuclideanSpace((1,), "real"))
+        mesh = create_mesh(coordinates, EuclideanSpace(1))
         assert (
             expand_applications(apply(F, ((coordinates, family),)))
             is integral(num(0), mesh) * family[0]
@@ -88,7 +88,7 @@ def test_indexed_coordinates_forwarded_to_an_inner_form():
 
 def test_partial_avoids_capture_when_geometry_rebuilds_a_free_coefficient():
     x, y, c = geometry()
-    D = create_mesh(y, EuclideanSpace((1,), "real"))
+    D = create_mesh(y, EuclideanSpace(1))
     slot = function(space("alpha-physical", D, scalar_type="real"), "c")
     fresh = function(slot.space, "fresh")
     body = integral(c, c.domain) * integral(slot, D)
@@ -105,7 +105,7 @@ def test_partial_avoids_capture_when_geometry_rebuilds_a_free_coefficient():
 
 def test_partial_allows_a_rebuilt_name_bound_by_an_inner_form():
     x, y, c = geometry()
-    D = create_mesh(y, EuclideanSpace((1,), "real"))
+    D = create_mesh(y, EuclideanSpace(1))
     slot = function(space("alpha-physical", D, scalar_type="real"), "c")
     inner = form(integral(c, c.domain), (c,))
     value = num(3)
@@ -117,7 +117,7 @@ def test_partial_allows_a_rebuilt_name_bound_by_an_inner_form():
 @pytest.mark.parametrize("bind_on_x", [False, True])
 def test_partial_preserves_alpha_equivalence_when_coefficient_spaces_coincide(bind_on_x):
     x, y, cx = geometry()
-    D = create_mesh(y, EuclideanSpace((1,), "real"))
+    D = create_mesh(y, EuclideanSpace(1))
     cy = function(space("alpha-physical", D, scalar_type="real"), "c")
     slot = cx if bind_on_x else cy
     inner = form(integral(cx, cx.domain) * integral(cy, D), (slot,))
@@ -142,11 +142,10 @@ def test_inner_parameter_space_must_be_independent_of_outer_binding(used):
 @pytest.mark.parametrize("rebuild_slot", [False, True])
 def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
     x, y, _ = geometry()
-    ambient = EuclideanSpace((1,), "real")
     law = TransformationLaw((), 0)
-    cx, cy = (function(MappedSpace(x.space, create_mesh(z, ambient), law), "c") for z in (x, y))
+    cx, cy = (function(MappedSpace(x.space, create_mesh(z), law), "c") for z in (x, y))
     slot, coordinates = (cx, cy) if rebuild_slot else (cy, cx)
-    mesh = create_mesh(ReferenceValue(coordinates, coordinates.space), ambient)
+    mesh = create_mesh(ReferenceValue(coordinates, coordinates.space))
     p = function(space("pressure", mesh, scalar_type="real"), "p")
     inner = form(num(0), (slot, p))
     renamed = form(num(0), (function(slot.space, "fresh"), p))

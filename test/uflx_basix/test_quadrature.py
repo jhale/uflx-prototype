@@ -43,7 +43,7 @@ def test_separate_points_and_weights_require_one_reference_integral():
     with pytest.raises(TypeError, match="single Integral"):
         apply_quadrature(form(a, ()), points, weights)
     with pytest.raises(ValueError, match="reference cell"):
-        apply_quadrature(integral(num(1), EuclideanSpace((1,), "real")), points, weights)
+        apply_quadrature(integral(num(1), EuclideanSpace(1)), points, weights)
 
 
 def test_rule_shape_must_match_the_cell():
@@ -90,7 +90,7 @@ def test_point_map_selects_the_cell_and_carries_its_row_index():
     K = cell(basix.CellType.interval)
     q = index("q")
     rows = table([[0.2], [0.8]])
-    mapping = domain_map(euclidean_space((0,)), rows[q], K)
+    mapping = domain_map(euclidean_space(0), rows[q], K)
     x = coordinate(K)
     assert evaluate_at_points(x, mapping) is evaluate_at_points(x, rows, q)
     with pytest.raises(ValueError, match="point map"):

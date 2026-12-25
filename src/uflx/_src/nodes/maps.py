@@ -17,9 +17,9 @@ from .arguments import argument_leaves
 from .base import Base, operand, value
 from .caching import cached
 from .domains import (
+    AbstractCoordinateDomain,
     AbstractDomain,
     coordinate_dimension,
-    is_coordinate_domain,
     is_coordinate_expression,
     is_coordinate_product,
     replace_factor,
@@ -50,7 +50,7 @@ class DomainMap(Base):
     def _validate(self) -> None:
         if not is_coordinate_product(self.target) or not (
             isinstance(self.source, AbstractTopology)
-            or is_coordinate_domain(self.source)
+            or isinstance(self.source, AbstractCoordinateDomain)
             or (
                 isinstance(self.source, tuple)
                 and all(isinstance(d, AbstractDomain) for d in argument_leaves(self.source))
@@ -123,7 +123,7 @@ class PullBack(AbstractExpression):
             and isinstance(target, tuple)
             and target != self.map.target
         ):
-            if not is_coordinate_domain(self.map.source):
+            if not isinstance(self.map.source, AbstractCoordinateDomain):
                 raise ValueError("a factorwise map requires a coordinate parameter domain")
             return replace_factor(target, self.map.target, self.map.source)
         return self.map.source

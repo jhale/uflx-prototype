@@ -15,7 +15,7 @@ import pytest
 
 from uflx.arithmetic import conditional, conjugate, less_than, num, square_root
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import apply, conjugate_space, dual_space, form, function
+from uflx.forms import apply, conjugate_space, dual_space, form, function, tensor_space
 from uflx.forms import partial as partial_form
 from uflx.geometry import pull_back
 from uflx.passes import lower
@@ -194,14 +194,13 @@ def test_local_form_axes_and_applied_coefficients():
 def test_product_basis_with_blocked_and_conjugate_fields():
     import basix
 
-    from uflx.geometry import euclidean_space
     from uflx_basix.cells import create_topology
     from uflx_basix.spaces import function_space, tensor_product
 
     T = create_topology(basix.CellType.interval)
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (W,) = tensor_product(function_space(T, p1, scalar_type="complex"), euclidean_space((2,)))
+    (W,) = tensor_product(function_space(T, p1, scalar_type="complex"), tensor_space((2,)))
     (V,) = function_space(T, p1, scalar_type="complex")
     v, q = function(W, "v"), function(conjugate_space(V), "q")
     c = function(field_space("scalar", None, scalar_type="real"), "c")

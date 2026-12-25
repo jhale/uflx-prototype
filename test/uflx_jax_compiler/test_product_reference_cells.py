@@ -13,11 +13,10 @@ import pytest
 
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, curl, divergence, gradient, integral
-from uflx.forms import form, function, tensor_product
+from uflx.forms import form, function, tensor_product, tensor_space
 from uflx.geometry import (
     create_mesh,
     domain_map,
-    euclidean_space,
     pull_back,
     push_forward,
     transformation_law,
@@ -61,9 +60,9 @@ def test_mapped_product_slots_and_gradients():
     K = cell((Ix, Iy))
     topology = create_topology(K, K)
     q1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    plane = euclidean_space((2,))
+    plane = tensor_space((2,))
     x = function(tensor_product(function_space(topology, q1, q1), plane), "x")
-    mesh = create_mesh(x, plane)
+    mesh = create_mesh(x)
     p1 = basix.create_element(basix.ElementFamily.P, I, 1)
     A, B = function_space(Ix, p1), function_space(Iy, p1)
     law = transformation_law((), 0)
@@ -128,9 +127,9 @@ def test_piola_on_factorised_quad(hdiv):
     quad = cell((Ix, Iy))
     T = create_topology(quad)
     Q1 = basix.create_element(basix.ElementFamily.P, quad.cell_type, 1)
-    plane = euclidean_space((2,))
+    plane = tensor_space((2,))
     x = function(tensor_product(function_space(T, Q1), plane), "x")
-    mesh = create_mesh(x, plane)
+    mesh = create_mesh(x)
 
     C = basix.create_element(basix.ElementFamily.P, I, 1)
     D = basix.create_element(basix.ElementFamily.P, I, 0, discontinuous=True)
@@ -180,13 +179,13 @@ def test_piola_on_factorised_quad(hdiv):
 def test_reference_field_must_fit_every_cell():
     quad = cell(basix.CellType.quadrilateral)
     tri = cell(basix.CellType.triangle)
-    plane = euclidean_space((2,))
+    plane = tensor_space((2,))
     law = transformation_law((), 0)
     for cells in ((quad, quad), (quad, tri)):
         T = create_topology(*cells)
         elements = tuple(basix.create_element(basix.ElementFamily.P, K.cell_type, 1) for K in cells)
         x = function(tensor_product(function_space(T, *elements), plane), "x")
-        mesh = create_mesh(x, plane)
+        mesh = create_mesh(x)
         if cells == (quad, quad):
             field = push_forward(coordinate(quad), mesh, law)
             for mapping in mesh:

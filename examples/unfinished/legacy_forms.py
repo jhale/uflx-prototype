@@ -12,8 +12,7 @@ from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.binding import occurs_in_values
 from uflx.calculus import integral
-from uflx.forms import form, function
-from uflx.geometry import euclidean_space
+from uflx.forms import form, function, tensor_space
 from uflx.nodes import Function
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space, tensor_product
@@ -64,7 +63,7 @@ if __name__ == "__main__":
     domain = create_topology(triangle)
     element = basix.create_element(basix.ElementFamily.P, triangle, 1)
     V = function_space(domain, element)
-    W = tensor_product(V, euclidean_space((2,)))
+    W = tensor_product(V, tensor_space((2,)))
     u = TrialFunction(W)
     v = TestFunction(V)
     f = function(V, "f")

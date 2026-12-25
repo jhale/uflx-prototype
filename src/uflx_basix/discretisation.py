@@ -23,13 +23,12 @@ from uflx._src.extension import (
     derived_index,
     derived_indices,
     entry_function,
+    in_core_normal_form,
     map_argument,
     map_values,
 )
-from uflx._src.passes.contracts import in_core_normal_form
 from uflx.binding import open_scope, substitute_values
-from uflx.forms import form, function
-from uflx.geometry import euclidean_space
+from uflx.forms import form, function, tensor_space
 from uflx.optimisation import lower_optimised, optimise, reduce_tensors
 from uflx.tensors import index_sum
 from uflx_basix.basis import BasixBasis
@@ -78,14 +77,14 @@ def _factors(
 
 def _shape(field: nodes.Function, factorise: bool) -> tuple[int, ...]:
     factors, block = _factors(field, factorise)
-    if not isinstance(block, nodes.EuclideanSpace):
+    if not isinstance(block, nodes.TensorSpace):
         raise ValueError("Expected an ordinary coefficient block")
     return (*(f.element_data[0].native.dim for f in factors), *block.value_shape)
 
 
 def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
     """Return the array associated with a free finite element field."""
-    return function(euclidean_space(_shape(field, factorise)), ("dofs", field))
+    return function(tensor_space(_shape(field, factorise)), ("dofs", field))
 
 
 def _gradient_base(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -166,7 +165,7 @@ def discretise(
     """Replace each argument leaf by its DOF array, preserving the slot tree.
 
     Keep reference integrals exact. Free Basix fields, including geometry,
-    become Euclidean functions identified by dofs(field). Supply coefficients
+    become tensor-valued functions identified by dofs(field). Supply coefficients
     to override individual arrays. Domain-independent parameters stay free.
     With factorise=True, expose the DOF axes of native tensor products.
     Already sampled forms retain their point maps and reduction axes.
@@ -504,7 +503,7 @@ def tabulate_blocks(
         orders = {(r.point_source, r.element): r.order for r in requests}
 
     def bind(data: NDArray[np.float64], name: str) -> nodes.AbstractExpression:
-        t = function(euclidean_space(data.shape), name)
+        t = function(tensor_space(data.shape), name)
         tables[t] = data
         return t
 

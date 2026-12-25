@@ -7,7 +7,7 @@ import pytest
 
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import function
+from uflx.forms import function, tensor_space
 from uflx.geometry import create_mesh, domain_map, euclidean_space, pull_back
 from uflx.passes import lower as reference_lower
 from uflx.tensors import component_tensor, index, index_sum, inverse, tensor
@@ -25,9 +25,9 @@ from uflx_jax_compiler.passes import lower
 def test_contraction_from_piola_pullbacks(cell, gdim):
     topology = create_topology(cell)
     element = basix.create_element(basix.ElementFamily.P, cell, 2)
-    X = tensor_product(function_space(topology, element), euclidean_space((gdim,)))
+    X = tensor_product(function_space(topology, element), tensor_space((gdim,)))
     x, h = (function(X, name) for name in ("x", "h"))
-    mesh = create_mesh(x, euclidean_space((gdim,)))
+    mesh = create_mesh(x, euclidean_space(gdim))
     U, V = (
         function_space(mesh, basix.create_element(family, cell, 1))
         for family in (basix.ElementFamily.RT, basix.ElementFamily.N1E)
@@ -69,8 +69,8 @@ def indexed_cell_maps():
     topology = create_topology(triangle)
     (cell,) = topology.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-    x = function(tensor_product(function_space(topology, p1), euclidean_space((2,))), "x")
-    mesh = create_mesh(x, euclidean_space((2,)))
+    x = function(tensor_product(function_space(topology, p1), tensor_space((2,))), "x")
+    mesh = create_mesh(x, euclidean_space(2))
     J = gradient(pull_back(coordinate(mesh), mesh[0]), cell)
     (V,) = function_space(topology, p1)
     w = function(V, "w")

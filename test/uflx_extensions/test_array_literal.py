@@ -7,8 +7,7 @@ import numpy as np
 import pytest
 
 from uflx.algorithms import walk
-from uflx.forms import form, function, partial
-from uflx.geometry import euclidean_space
+from uflx.forms import form, function, partial, tensor_space
 from uflx_extensions.literals import ArrayLiteral, array, literal_values
 
 
@@ -41,8 +40,8 @@ def test_invalid(values):
 
 
 def test_partial_is_compact():
-    A = function(euclidean_space((128, 128)), "A")
-    x = function(euclidean_space((128,)), "x")
+    A = function(tensor_space((128, 128)), "A")
+    x = function(tensor_space((128,)), "x")
     kernel = form(A @ x, (x, A))
     literal = array(np.eye(128))
     fixed = partial(kernel, {1: literal})

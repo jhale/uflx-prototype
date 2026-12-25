@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from uflx.calculus import integral
-from uflx.forms import function
+from uflx.forms import function, tensor_space
 from uflx.geometry import create_mesh, euclidean_space, push_forward
 from uflx.passes import lower
 from uflx_basix.basis import BasixBasis
@@ -24,13 +24,13 @@ def test_ufcx_cell_coefficients_and_constants(dtype):
     T = create_topology(cell)
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1, dtype=dtype)
     V = function_space(T, p1)
-    vector_space = tensor_product(function_space(T, p1), euclidean_space((2,)))
+    vector_space = tensor_product(function_space(T, p1), tensor_space((2,)))
     coordinates = function(vector_space, "x")
     u = function(V, "u")
     v = function(vector_space, "v")
     scale = runtime_array("scale", (), dtype=dtype)
     shift = runtime_array("shift", (2,), dtype=dtype)
-    mesh = create_mesh(coordinates, euclidean_space((2,)))
+    mesh = create_mesh(coordinates, euclidean_space(2))
     integrand = (
         push_forward(u, mesh, V.law) * scale + push_forward(v, mesh, vector_space.law) @ shift
     )
@@ -64,7 +64,7 @@ def test_ufcx_cell_coefficients_and_constants(dtype):
 def test_ufcx_basis_is_neither_a_coefficient_nor_a_coordinate_field():
     cell = basix.CellType.triangle
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
-    V = tensor_product(function_space(create_topology(cell), p1), euclidean_space((2,)))
+    V = tensor_product(function_space(create_topology(cell), p1), tensor_space((2,)))
     coordinates = function(V, "x")
     basis = BasixBasis(V, 0)
     with pytest.raises(ValueError, match="expected a Basix coefficient field"):

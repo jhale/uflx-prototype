@@ -18,8 +18,8 @@ import basix
 import numpy as np
 
 from uflx.calculus import integral
-from uflx.forms import form, function, tensor_product
-from uflx.geometry import create_mesh, euclidean_space, transformation_law
+from uflx.forms import form, function, tensor_product, tensor_space
+from uflx.geometry import create_mesh, transformation_law
 from uflx.nodes import MappedSpace
 from uflx.passes import lower
 from uflx_basix.cells import cell, create_topology
@@ -30,10 +30,10 @@ from uflx_jax_compiler.interpreter import trace
 prism = cell(basix.CellType.prism)
 triangle, interval = prism.factors
 p1 = basix.create_element(basix.ElementFamily.P, prism.cell_type, 1)
-space = euclidean_space((3,))
+space = tensor_space((3,))
 X = tensor_product(function_space(create_topology(prism), p1), space)
 x = function(X, "x")
-mesh = create_mesh(x, space)
+mesh = create_mesh(x)
 
 rt = basix.create_element(basix.ElementFamily.RT, triangle.cell_type, 1)
 dg = basix.create_element(basix.ElementFamily.P, interval.cell_type, 1, discontinuous=True)

@@ -8,7 +8,7 @@ import basix
 import numpy as np
 import pytest
 
-from uflx.geometry import euclidean_space
+from uflx.forms import tensor_space
 from uflx.nodes import IndexSum
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell, create_topology
@@ -84,12 +84,12 @@ def test_indexing_a_topology_space_selects_a_reference_space_with_local_dofs():
     interval = basix.CellType.interval
     T = create_topology(interval, interval)
     p1, p2 = (basix.create_element(basix.ElementFamily.P, interval, degree) for degree in (1, 2))
-    V = tensor_product(function_space(T, p1, p2, scalar_type="complex"), euclidean_space((2,)))
+    V = tensor_product(function_space(T, p1, p2, scalar_type="complex"), tensor_space((2,)))
     V_0, V_1 = V
 
     for slot, (local, element) in enumerate(zip((V_0, V_1), (p1, p2), strict=True)):
         expected = tensor_product(
-            function_space(cell(interval), element, scalar_type="complex"), euclidean_space((2,))
+            function_space(cell(interval), element, scalar_type="complex"), tensor_space((2,))
         )
         assert local is V[slot] is expected
         assert local.cell_dofs == (range(2 * element.dim),)
@@ -209,7 +209,7 @@ def test_reference_field_coefficient_axes_for_explicit_and_blocked_value_factors
         )
         for label, degree in (("x", 2), ("y", 3))
     )
-    E = euclidean_space((2,))
+    E = tensor_space((2,))
     points = (np.array([[0.3]]), np.array([[0.2], [0.7]]))
     flat = np.arange(24, dtype=float)
     for space, shape in (

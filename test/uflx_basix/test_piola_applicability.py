@@ -32,7 +32,7 @@ def mapped(k, n, variance, weight):
     x = function(
         space("piola-coordinates", T, value_shape=(n,), scalar_type=types.ScalarType.real), "x"
     )
-    D = create_mesh(x, EuclideanSpace((n,), "real"))
+    D = create_mesh(x, EuclideanSpace(n))
     f = function(space("piola-field", T, value_shape=(k,)), "f")
     return D, push_forward(f, D, transformation_law((variance,), weight))
 

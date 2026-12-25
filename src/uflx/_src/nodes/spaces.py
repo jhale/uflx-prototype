@@ -14,15 +14,11 @@ from typing_extensions import override
 from . import scalar_types
 from .base import Base
 from .caching import cached
-from .scalar_types import ScalarType
+from .indices import AbstractExtent
+from .scalar_types import ScalarType, numerical_type
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
     from .. import types
-    from .domains import EuclideanSpace
-    from .expressions import AbstractExpression
-    from .indices import AbstractExtent
 
 
 class AbstractFunctionSpace(Base, ABC):
@@ -87,68 +83,64 @@ class TensorProductSpace(AbstractFunctionSpace):
 
 
 @final
+class TensorSpace(AbstractFunctionSpace):
+    """Domain-independent scalar, vector or tensor values."""
+
+    identifier = "uflx.TensorSpace"
+    domain, argument_spaces = None, ()
+
+    _value_shape: tuple[int | AbstractExtent, ...]
+    _scalar_type: scalar_types.NumericalScalarType
+
+    @property
+    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+        return self._value_shape
+
+    @property
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
+        return self._scalar_type
+
+    def with_scalar_type(self, scalar_type: scalar_types.NumericalScalarType) -> TensorSpace:
+        return TensorSpace(self.value_shape, scalar_type)
+
+    @override
+    def _validate(self) -> None:
+        _ = numerical_type(self.scalar_type)
+        if type(self.value_shape) is not tuple:
+            raise TypeError("expected a tuple of extents")
+        for axis in self.value_shape:
+            if isinstance(axis, AbstractExtent):
+                continue
+            if type(axis) is not int:
+                raise TypeError("expected an integer or an abstract extent")
+            if axis < 0:
+                raise ValueError("space extents must be nonnegative")
+
+
+@final
 class SymmetricSpace(AbstractFunctionSpace):
     """The symmetric subspace of a square matrix space."""
 
     identifier = "uflx.SymmetricSpace"
-    space: EuclideanSpace
+    space: TensorSpace
+
+    domain, argument_spaces = None, ()
 
     @property
-    def domain(self) -> None:
-        return self.space.domain
-
-    @property
-    def value_shape(self) -> tuple[int, ...]:
+    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         return self.space.value_shape
 
     @property
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         return self.space.scalar_type
 
-    @property
-    def argument_spaces(self) -> tuple[()]:
-        return self.space.argument_spaces
-
-    @property
-    def dimension(self) -> int:
-        n = self.value_shape[0]
-        return n * (n + 1) // 2
-
-    @property
-    def coefficient_shape(self) -> tuple[int]:
-        return (self.dimension,)
-
-    @property
-    @cached
-    def basis(self) -> AbstractExpression:
-        """Symmetric basis tensors in lower-triangle coefficient order."""
-        from ..tensors import value_basis
-
-        return value_basis(self)
-
-    def independent_components(self) -> Iterator[tuple[int, int]]:
-        """Value entries in lower-triangle coefficient order."""
-        for i in range(self.value_shape[0]):
-            for j in range(i + 1):
-                yield i, j
-
-    def component_index(self, component: tuple[int, ...]) -> int:
-        i, j = component
-        if not (0 <= i < self.value_shape[0] and 0 <= j < self.value_shape[1]):
-            raise IndexError("component outside the value shape")
-        if i < j:
-            i, j = j, i
-        return i * (i + 1) // 2 + j
-
     def with_scalar_type(self, scalar_type: scalar_types.NumericalScalarType) -> SymmetricSpace:
         return SymmetricSpace(self.space.with_scalar_type(scalar_type))
 
     @override
     def _validate(self) -> None:
-        from .domains import EuclideanSpace
-
-        if not isinstance(self.space, EuclideanSpace):
-            raise TypeError("expected a Euclidean matrix space")
+        if not isinstance(self.space, TensorSpace):
+            raise TypeError("expected a tensor space")
         shape = self.space.value_shape
         if len(shape) != 2 or shape[0] != shape[1]:
             raise ValueError("symmetric requires a square rank-two shape")

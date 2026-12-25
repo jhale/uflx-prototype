@@ -18,7 +18,7 @@ from uflx.binding import occurs_in_values, substitute_values
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import function
 from uflx.geometry import domain_map, pull_back
-from uflx.nodes import Complex, EuclideanSpace, Integer, label, value
+from uflx.nodes import Complex, EuclideanSpace, Integer, TensorSpace, label, value
 from uflx.passes import apply_derivatives, apply_gradients, expand_pull_backs, lower
 from uflx.tensors import index, tensor
 
@@ -80,7 +80,7 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
         is_pointwise = True
         requires_matching_domains = False
 
-    line = EuclideanSpace((1,), "real")
+    line = EuclideanSpace(1)
     u = function(space("scalar field", line, scalar_type="real"), "u")
     mapping = domain_map(line, coordinate(line) * Integer(2), line)
     assert expand_pull_backs(pull_back(PointwiseOperation(u), mapping)) == PointwiseOperation(
@@ -112,7 +112,7 @@ def test_library_rule_checks_dependence_before_substituting_a_shared_point():
                 term += derivative(self.scale) * at(self.operand)
             return term
 
-    scalar = EuclideanSpace((), "real")
+    scalar = TensorSpace((), "real")
     u, a, h = (function(scalar, label) for label in "uah")
     # Both factors have value a at the point, but only u varies.
     fixed = directional_derivative(Scaled(u, a), u, a, h)
@@ -135,7 +135,7 @@ def test_library_operator_expands_in_gradients():
         def expand_in_gradients(self):
             return gradient(self.operand, self.domain)[0]
 
-    line = EuclideanSpace((1,), "real")
+    line = EuclideanSpace(1)
     u = function(space("scalar field", line, scalar_type="real"), "u")
     assert apply_gradients(FirstPartial(u)) is gradient(u, line)[0]
 
@@ -153,7 +153,7 @@ def test_substitution_visits_free_index_inside_gather():
 
 
 def test_pullback_of_logarithm_on_a_coordinate_domain():
-    line = EuclideanSpace((1,), "real")
+    line = EuclideanSpace(1)
     u = function(space("scalar field", line, scalar_type="real"), "u")
     mapping = domain_map(line, coordinate(line) * Integer(2), line)
 

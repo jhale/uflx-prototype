@@ -8,14 +8,13 @@
 from uflx import scoped
 from uflx.binding import open_scope, replace
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, form, function, partial
-from uflx.geometry import euclidean_space
+from uflx.forms import apply, form, function, partial, tensor_space
 from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index, index_sum, tensor
 
 
 def example():
-    V = euclidean_space()
+    V = tensor_space()
     x, y, w = (function(V, name) for name in "xyw")
 
     # Python parameter names are local. Both styles produce ordinary forms.

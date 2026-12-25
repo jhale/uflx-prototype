@@ -11,8 +11,8 @@ import jax
 import numpy as np
 
 from uflx.calculus import gradient, integral
-from uflx.forms import form, function
-from uflx.geometry import create_mesh, euclidean_space
+from uflx.forms import form, function, tensor_space
+from uflx.geometry import create_mesh
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space, tensor_product
 from uflx_extensions.quadrature import apply_quadrature
@@ -25,9 +25,9 @@ jax.config.update("jax_enable_x64", True)
 triangle = basix.CellType.triangle
 topology = create_topology(triangle)
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-plane = euclidean_space((2,))
+plane = tensor_space((2,))
 x = function(tensor_product(function_space(topology, p1), plane), "x")
-mesh = create_mesh(x, plane)
+mesh = create_mesh(x)
 
 V = function_space(mesh, p1)
 u, v = function(V, "u"), function(V, "v")

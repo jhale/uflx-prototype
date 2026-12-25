@@ -13,6 +13,7 @@ import numpy as np
 
 from uflx import nodes
 from uflx.binding import substitute_values
+from uflx.forms import coefficient_shape
 
 from ..context import BoundExpression, lookup
 from . import as_basix_space, basix, is_basix_basis
@@ -191,7 +192,7 @@ def _cell_coefficients(space, slot, coefficients):
     dofs = space.cell_dofs[slot]
     if space.block_shape:
         flat_shape = (space.num_dofs,)
-        components = space.block_space.coefficient_shape
+        components = coefficient_shape(space.block_space)
         nodal_shape = (space.num_dofs // space.block_size, *components)
         if values.shape not in (flat_shape, nodal_shape):
             raise ValueError(

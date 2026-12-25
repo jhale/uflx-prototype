@@ -12,6 +12,8 @@ from math import prod
 import numpy as np
 
 from uflx import nodes, types
+from uflx.forms import coefficient_shape as block_coefficient_shape
+from uflx.forms import component_index
 from uflx.nodes import unconjugated_space
 from uflx.tensors import tensor
 
@@ -30,7 +32,10 @@ def coefficient_shape(factors, reference_space):
     sizes = []
     for factor in factors:
         if isinstance(factor, types.ValueSpace):
-            sizes.append(factor.dimension)
+            shape = block_coefficient_shape(factor)
+            if any(not isinstance(n, int) for n in shape):
+                raise ValueError("finite element coefficients require fixed extents")
+            sizes.append(prod(shape))
         else:
             ref = reference_space(factor)
             if ref is None:
@@ -48,7 +53,7 @@ def check_coefficient_shape(actual, shape):
 @lru_cache
 def component_indices(space: types.ValueSpace) -> np.ndarray:
     """Coefficient indices arranged in the shape of the value."""
-    indices = (space.component_index(entry) for entry in np.ndindex(space.value_shape))
+    indices = (component_index(space, entry) for entry in np.ndindex(space.value_shape))
     positions = np.fromiter(indices, dtype=np.intp).reshape(space.value_shape)
     positions.setflags(write=False)
     return positions
@@ -67,6 +72,6 @@ def take_entries(vector, positions):
 
 def unpack_components(space: types.ValueSpace, values):
     """Expand the final independent-component axis of a numerical array."""
-    if space.coefficient_shape == space.value_shape:
+    if block_coefficient_shape(space) == space.value_shape:
         return values.reshape((*values.shape[:-1], *space.value_shape))
     return values.take(component_indices(space), axis=-1)

@@ -20,8 +20,8 @@ import jax.numpy as jnp
 import numpy as np
 
 from uflx.calculus import curl, integral
-from uflx.forms import form, function
-from uflx.geometry import create_mesh, euclidean_space
+from uflx.forms import form, function, tensor_space
+from uflx.geometry import create_mesh
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space, tensor_product
@@ -31,9 +31,9 @@ from uflx_jax_compiler.interpreter import trace
 triangle = basix.CellType.triangle
 topology = create_topology(triangle)
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-ambient = euclidean_space((3,))
+ambient = tensor_space((3,))
 x = function(tensor_product(function_space(topology, p1), ambient), "x")
-mesh = create_mesh(x, ambient)
+mesh = create_mesh(x)
 nedelec = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 V = function_space(mesh, nedelec)
 u, v = function(V, "u"), function(V, "v")

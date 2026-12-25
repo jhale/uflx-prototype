@@ -16,8 +16,8 @@ from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.lowering import lower_spatial
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import apply, form, function, partial
-from uflx.geometry import domain_map, euclidean_space, pull_back
+from uflx.forms import apply, form, function, partial, tensor_space
+from uflx.geometry import domain_map, pull_back
 from uflx.passes import expand_arithmetic
 from uflx.tensors import index, index_sum
 from uflx_basix.cells import cell, create_topology
@@ -66,7 +66,7 @@ def test_blocked_slot_maps_scalar_gradients_before_expanding_components():
     tetrahedron = basix.CellType.tetrahedron
     mesh = single_cell_mesh(tetrahedron)
     element = basix.create_element(basix.ElementFamily.P, tetrahedron, 1)
-    u = function(tensor_product(function_space(mesh, element), euclidean_space((3,))), "u")
+    u = function(tensor_product(function_space(mesh, element), tensor_space((3,))), "u")
     cell_map = mesh[0]
     cell = cell_map.source
     expr = lower_spatial(pull_back(gradient(u, mesh), cell_map))
@@ -83,7 +83,7 @@ def test_blocked_slot_maps_scalar_gradients_before_expanding_components():
 def test_blocked_gradient_contractions():
     mesh = single_cell_mesh(basix.CellType.tetrahedron)
     element = basix.create_element(basix.ElementFamily.P, basix.CellType.tetrahedron, 1)
-    space = tensor_product(function_space(mesh, element), euclidean_space((3,)))
+    space = tensor_product(function_space(mesh, element), tensor_space((3,)))
     u, v = (function(space, name) for name in ("u", "v"))
     i, j = index("i"), index("j")
     g, h = gradient(u, mesh), gradient(v, mesh)

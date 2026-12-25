@@ -5,7 +5,7 @@ from uflx._src.nodes.structure import expression_operands, operands
 from uflx.arithmetic import conditional, less_than
 from uflx.binding import occurs, occurs_in_values, substitute_values
 from uflx.calculus import coordinate, directional_derivative, gradient
-from uflx.forms import apply, dual_space, form, function
+from uflx.forms import apply, dual_space, form, function, tensor_space
 from uflx.geometry import domain_map, euclidean_space, pull_back
 from uflx.nodes import Integer, Zero
 from uflx.passes import apply_derivatives, expand_applications, lower
@@ -13,9 +13,9 @@ from uflx.tensors import index, index_sum, tensor
 
 from .spaces import space
 
-point = euclidean_space((0,))
-plane = euclidean_space((2,))
-a, b, h = (function(plane, name) for name in "abh")
+point = euclidean_space(0)
+plane = euclidean_space(2)
+a, b, h = (function(tensor_space((2,)), name) for name in "abh")
 V = space("field", plane, scalar_type="real")
 u, q = (function(V, name) for name in "uq")
 
@@ -136,7 +136,7 @@ def test_tensor_field_preserves_value_axes_and_direction_family():
 
 
 def test_factorwise_evaluation_has_zero_velocity_on_the_other_factor():
-    line = euclidean_space((1,))
+    line = euclidean_space(1)
     f = function(space("product", (plane, line), scalar_type="real"), "f")
     assert occurs_in_values(a, sample(f, a))
     assert substitute_values(sample(f, a), {a: b}) is sample(f, b)
@@ -200,8 +200,9 @@ def test_vary_coefficient_and_functional_before_or_after_supplying_a_fixed_test_
 
 def test_zero_family_exposes_indices_and_preserves_argument_spaces():
     i = index("i")
-    z = Zero((), ((i, 2),), (plane,), "real")
+    vectors = tensor_space((2,))
+    z = Zero((), ((i, 2),), (vectors,), "real")
     assert occurs_in_values(i, z)
-    assert substitute_values(z, {i: 0}) is Zero((), (), (plane,), "real")
-    assert not occurs_in_values(plane, z)
-    assert substitute_values(z, {plane: point}) is z
+    assert substitute_values(z, {i: 0}) is Zero((), (), (vectors,), "real")
+    assert not occurs_in_values(vectors, z)
+    assert substitute_values(z, {vectors: tensor_space((0,))}) is z

@@ -7,18 +7,12 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
-from itertools import product
-from math import prod
 from typing import TYPE_CHECKING, TypeVar, final
 
 from typing_extensions import override
 
-from . import scalar_types
 from .base import Base
-from .caching import cached
-from .scalar_types import ScalarType, numerical_type
-from .spaces import AbstractFunctionSpace
+from .scalar_types import ScalarType
 from .topology import AbstractTopology
 
 if TYPE_CHECKING:
@@ -85,10 +79,7 @@ def coordinate_dimension(domain: types.FieldDomain) -> int:
         return domain.dimension
     if not isinstance(domain, AbstractDomain):
         raise TypeError("expected a spatial domain")
-    ambient = domain.ambient_coordinate_domain
-    if not is_coordinate_domain(ambient):
-        raise TypeError("expected a real coordinate domain")
-    return ambient.dimension
+    return domain.ambient_coordinate_domain.dimension
 
 
 def factor_coordinate_range(domain: types.FieldDomain, factor: types.FieldDomain) -> range:
@@ -118,77 +109,28 @@ class AbstractCoordinateDomain(AbstractDomain, ABC):
 
 
 @final
-class EuclideanSpace(AbstractCoordinateDomain, AbstractFunctionSpace):
-    """A fixed-shape value space, usable as a coordinate domain over real scalars."""
+class EuclideanSpace(AbstractCoordinateDomain):
+    """The real coordinate domain of a fixed nonnegative dimension."""
 
     identifier = "uflx.EuclideanSpace"
-    domain, argument_spaces = None, ()
-
-    _value_shape: tuple[int, ...]
-    _scalar_type: scalar_types.NumericalScalarType
-
-    @property
-    def value_shape(self) -> tuple[int, ...]:
-        return self._value_shape
-
-    @property
-    def scalar_type(self) -> scalar_types.NumericalScalarType:
-        return self._scalar_type
+    _dimension: int
 
     @property
     def dimension(self) -> int:
-        return prod(self.value_shape)
-
-    @property
-    def coefficient_shape(self) -> tuple[int, ...]:
-        return self.value_shape
-
-    @property
-    @cached
-    def basis(self) -> AbstractExpression:
-        """Unit tensors in row-major coefficient order."""
-        from ..tensors import value_basis
-
-        return value_basis(self)
-
-    def independent_components(self) -> Iterator[tuple[int, ...]]:
-        """Value entries in coefficient order."""
-        return product(*(range(n) for n in self.value_shape))
-
-    def component_index(self, component: tuple[int, ...]) -> int:
-        """Return the row-major coefficient index of a tensor entry."""
-        index = 0
-        for i, size in zip(component, self.value_shape, strict=True):
-            if not 0 <= i < size:
-                raise IndexError("component outside the value shape")
-            index = index * size + i
-        return index
-
-    def with_scalar_type(self, scalar_type: scalar_types.NumericalScalarType) -> EuclideanSpace:
-        return EuclideanSpace(self.value_shape, scalar_type)
+        return self._dimension
 
     @override
     def _validate(self) -> None:
-        _ = numerical_type(self.scalar_type)
-        if type(self.value_shape) is not tuple:
-            raise TypeError("expected a tuple of extents")
-        for axis in self.value_shape:
-            if type(axis) is not int:
-                raise TypeError("Euclidean space extents must be integers")
-            if axis < 0:
-                raise ValueError("space extents must be nonnegative")
-
-
-def is_coordinate_domain(domain: object) -> bool:
-    return isinstance(domain, AbstractCoordinateDomain) and (
-        not isinstance(domain, EuclideanSpace) or domain.scalar_type == ScalarType.real
-    )
+        if type(self.dimension) is not int:
+            raise TypeError("expected an integer coordinate dimension")
+        if self.dimension < 0:
+            raise ValueError("coordinate dimension must be nonnegative")
 
 
 def is_coordinate_product(domain: types.Argument[AbstractCoordinateDomain]) -> bool:
     if isinstance(domain, tuple):
         return len(domain) >= 2 and all(is_coordinate_product(d) for d in domain)
-    return is_coordinate_domain(domain)
+    return isinstance(domain, AbstractCoordinateDomain)
 
 
 def is_coordinate_expression(

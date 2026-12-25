@@ -18,8 +18,7 @@ import jax
 import jax.numpy as jnp
 from jax import export
 
-from uflx.forms import apply, form, function
-from uflx.geometry import euclidean_space
+from uflx.forms import apply, form, function, tensor_space
 from uflx_extensions.external_operators import (
     external_operator,
     jvp,
@@ -37,7 +36,7 @@ def square_type(operands):
 
 
 square = operation("example.square", 1, square_type)
-V = euclidean_space()
+V = tensor_space()
 u, v, p, h, z = (function(V, name) for name in ("u", "v", "p", "h", "z"))
 square_u = external_operator(square, (u,))
 R = form(square_u * v, (v,))

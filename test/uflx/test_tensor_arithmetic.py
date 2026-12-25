@@ -8,26 +8,25 @@
 import pytest
 
 from uflx.arithmetic import num
-from uflx.forms import symmetric
-from uflx.geometry import euclidean_space
+from uflx.forms import symmetric, tensor_space
 from uflx.optimisation import simplify
-from uflx.tensors import identity, tensor
+from uflx.tensors import identity, tensor, value_basis
 
 from .library import runtime_array
 
 
 def test_value_basis():
-    assert euclidean_space().basis is tensor((num(1),))
-    assert euclidean_space((3,)).basis is identity(3)
-    assert euclidean_space((2, 0)).basis.value_shape == (0, 2, 0)
-    E = euclidean_space((2, 3)).basis
+    assert value_basis(tensor_space()) is tensor((num(1),))
+    assert value_basis(tensor_space((3,))) is identity(3)
+    assert value_basis(tensor_space((2, 0))).value_shape == (0, 2, 0)
+    E = value_basis(tensor_space((2, 3)))
     assert E.value_shape == (6, 2, 3)
     assert simplify(E[4, 1, 1]) is num(1)
     assert simplify(E[4, 0, 1]) is num(0)
 
 
 def test_symmetric_value_basis_uses_lower_triangle_order():
-    E = symmetric(euclidean_space((3, 3))).basis
+    E = value_basis(symmetric(tensor_space((3, 3))))
     assert E.value_shape == (6, 3, 3)
     assert simplify(E[4, 2, 1]) is simplify(E[4, 1, 2]) is num(1)
     assert simplify(E[4, 2, 2]) is num(0)

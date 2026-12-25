@@ -10,12 +10,14 @@ from __future__ import annotations
 
 from functools import cached_property
 from itertools import accumulate
+from math import prod
 from typing import overload
 
 import basix
 from basix.finite_element import FiniteElement
 
 from uflx import nodes, protocols, types
+from uflx.forms import coefficient_shape
 from uflx.forms import tensor_product as tensor_product
 from uflx.nodes import unconjugated_space
 
@@ -53,7 +55,9 @@ class BasixSpace(nodes.AbstractFunctionSpace):
         if not cells or len(self.element_data) != len(cells):
             raise ValueError("supply one Basix element per cell slot")
         if not isinstance(self.block_space, types.ValueSpace):
-            raise TypeError("expected a Euclidean or symmetric block space")
+            raise TypeError("expected a tensor or symmetric block space")
+        if any(not isinstance(n, int) for n in self.block_shape):
+            raise ValueError("Basix blocks require fixed extents")
         if any(n <= 0 for n in self.block_shape):
             raise ValueError("block shape extents must be positive")
 
@@ -108,7 +112,7 @@ class BasixSpace(nodes.AbstractFunctionSpace):
 
     @property
     def block_size(self):
-        return self.block_space.dimension
+        return prod(coefficient_shape(self.block_space))
 
     @property
     def block_components(self):
@@ -198,4 +202,4 @@ def function_space(
         return nodes.MappedSpace(reference, domain, reference.law)
 
     data = tuple(element_data(element) for element in elements)
-    return BasixSpace(domain, data, nodes.EuclideanSpace((), scalar_type))
+    return BasixSpace(domain, data, nodes.TensorSpace((), scalar_type))

@@ -10,6 +10,7 @@ from typing import final
 import numpy as np
 
 from uflx import nodes, protocols
+from uflx.forms import coefficient_shape, independent_components
 from uflx.geometry import domain_map, pull_back, push_forward
 from uflx.nodes import value
 from uflx.tensors import component_tensor, index, index_sum, tensor
@@ -97,10 +98,10 @@ def interpolate(
 
 def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap):
     block = V.block_space
-    if block.coefficient_shape == block.value_shape:
+    if coefficient_shape(block) == block.value_shape:
         return _interpolate_components(f, V, cell)
 
-    values = tensor(tuple(f[entry] for entry in block.independent_components()))
+    values = tensor(tuple(f[entry] for entry in independent_components(block)))
     interpolated = _interpolate_components(values, V, cell)
     return take_entries(interpolated, V.block_components)
 
@@ -113,7 +114,7 @@ def _interpolate_components(f, V: BasixSpace, cell: nodes.CellMap):
     def axes(role, shape):
         return tuple(index(("interpolate", f, basis, role, k)) for k in range(len(shape)))
 
-    blocks = axes("block", V.block_space.coefficient_shape)
+    blocks = axes("block", coefficient_shape(V.block_space))
     physical = axes("physical", E.value_shape)
     reference = axes("reference", E.value_shape)
 

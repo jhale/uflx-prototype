@@ -10,7 +10,7 @@ import pytest
 from uflx._src.nodes import ConjugateSpace
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import apply, dual_space, form, function, symmetric
+from uflx.forms import apply, dual_space, form, function, symmetric, tensor_space
 from uflx.geometry import euclidean_space
 from uflx.nodes import AbstractExtent, EuclideanSpace, Function
 from uflx.passes import apply_derivatives, lower
@@ -71,9 +71,9 @@ def test_directions_are_expressions_not_declarations(variables):
 
 
 def test_point_support_and_no_support():
-    V = space("supported", EuclideanSpace((2,), "real"))
+    V = space("supported", EuclideanSpace(2))
     u, w = function(V, "u"), function(V, "w")
-    other = function(space("other-domain", EuclideanSpace((3,), "real")), "a")
+    other = function(space("other-domain", EuclideanSpace(3)), "a")
     with pytest.raises(ValueError, match="domain"):
         directional_derivative(u, u, other, w)
     for point in (num(2), function(V, "a")):
@@ -81,9 +81,9 @@ def test_point_support_and_no_support():
 
 
 def test_pointwise_parameter_domains_and_nested_derivatives():
-    line = euclidean_space((1,))
+    line = euclidean_space(1)
     t = coordinate(line)[0]
-    F = function(symmetric(euclidean_space((2, 2))), "F")
+    F = function(symmetric(tensor_space((2, 2))), "F")
     I = identity(2)
     W = determinant(F)
     for point, direction in ((t * I, I), (I, t * I), (t * I, t * I)):
@@ -91,12 +91,12 @@ def test_pointwise_parameter_domains_and_nested_derivatives():
         assert d.domain is line
         assert apply_derivatives(d).domain is line
 
-    q = function(euclidean_space(), "q")
+    q = function(tensor_space(), "q")
     first = directional_derivative(q * q * q, q, num(1))
     second = directional_derivative(first, q, t, num(1))
     assert second.domain is apply_derivatives(second).domain is line
     with pytest.raises(ValueError, match="domains differ"):
-        directional_derivative(W, F, t * I, coordinate(euclidean_space((2,)))[0] * I)
+        directional_derivative(W, F, t * I, coordinate(euclidean_space(2))[0] * I)
     r = function(q.space, "r")
     nonlocal_law = directional_derivative(integral(r * r, line), r, q, num(1))
     for law in (integral(q * q, line), gradient(q, line), nonlocal_law):
@@ -114,9 +114,9 @@ def test_pointwise_law_rejects_parameter_dependent_dimensions_and_nonlocal_appli
         identifier = "test.ParameterExtent"
         size: Function
 
-    q = function(euclidean_space(), "q")
+    q = function(tensor_space(), "q")
     r = function(q.space, "r")
-    line = euclidean_space((1,))
+    line = euclidean_space(1)
     t = coordinate(line)[0]
     varying_shape = directional_derivative(broadcast_to(q, (ParameterExtent(q),)), q, t, num(1))
     nonlocal_application = directional_derivative(

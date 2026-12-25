@@ -59,7 +59,7 @@ Ix = cell(basix.CellType.interval, label="x")
 Iy = cell(basix.CellType.interval, label="y")
 xy = coordinate((Ix, Iy))
 rows = table([[0.25], [0.75]])
-xq = domain_map(euclidean_space((0,)), rows[q], Ix)
+xq = domain_map(euclidean_space(0), rows[q], Ix)
 samples = evaluate_at_points(xy[0] * xy[1], xq)
 moment = weighted_sum(samples, [0.5, 0.5], q)  # y / 2
 dy = lower(gradient(moment, Iy))

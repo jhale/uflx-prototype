@@ -115,7 +115,7 @@ def test_ellipsis_contraction_matches_explicit_components():
 
 
 def test_ellipsis_in_tensor_divergence_and_three_dimensional_curl():
-    P = euclidean_space((3,))
+    P = euclidean_space(3)
     x = coordinate(P)
     field = tensor((x[1] * x[2], x[0] * x[0], x[1]))
     stress = tensor((field, x))

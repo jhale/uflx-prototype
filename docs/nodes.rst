@@ -49,11 +49,10 @@ because its variable binds only in the body.
 
    from uflx.binding import open_scope
    from uflx.calculus import directional_derivative
-   from uflx.forms import form, function
-   from uflx.geometry import euclidean_space
+   from uflx.forms import form, function, tensor_space
    from uflx.tensors import component_tensor, index, index_sum, tensor
 
-   x, y = (function(euclidean_space(), name) for name in "xy")
+   x, y = (function(tensor_space(), name) for name in "xy")
    f = form(x * x, (x,))
    assert f is form(y * y, (y,))
    assert form(x * y, (x,)) is not form(x * y, (y,))
@@ -90,8 +89,8 @@ For example, consider the signature of Basix interpolation.
   Both ``nodes.MappedSpace`` and a compatible library space can satisfy
   ``protocols.MappedFunctionSpace`` without inheriting from it.
 * ``uflx.types`` names annotations and supporting values. For example,
-  ``types.ValueSpace`` is the union of ``nodes.EuclideanSpace`` and
-  ``nodes.SymmetricSpace``. Use either class to construct a space.
+  ``types.ValueSpace`` is the union of ``nodes.TensorSpace`` and
+  ``nodes.SymmetricSpace``. Use ``euclidean_space(d)`` for a coordinate domain.
 
 A concrete node declares its own ``identifier``. Its ``construction_fields``
 are the objects returned by ``dataclasses.fields``, in constructor order.

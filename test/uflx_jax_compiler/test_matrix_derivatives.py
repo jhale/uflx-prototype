@@ -12,8 +12,7 @@ import pytest
 from uflx._src.nodes import Inverse
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
-from uflx.forms import function, symmetric
-from uflx.geometry import euclidean_space
+from uflx.forms import function, symmetric, tensor_space
 from uflx.passes import apply_derivatives
 from uflx.tensors import component_tensor, determinant, index, inverse, tensor, transpose
 from uflx_jax_compiler.interpreter import trace
@@ -24,7 +23,7 @@ from ..uflx.spaces import space
 
 
 def test_symmetric_matrix_derivative_in_a_shear_direction():
-    matrices = euclidean_space((2, 2))
+    matrices = tensor_space((2, 2))
     S = function(symmetric(matrices), "S")
     G = function(matrices, "G")
     H = num(0.5) * (G + transpose(G))
@@ -171,7 +170,7 @@ def test_small_inverse_at_extreme_scales(n):
 def test_lower_differentiates_small_determinant_at_singular_point(n):
     from uflx.nodes import Determinant
 
-    V = euclidean_space(shape=(n, n))
+    V = tensor_space(shape=(n, n))
     A, H, K = (function(V, name) for name in ("A", "H", "K"))
     det = determinant(A)
     first = directional_derivative(det, A, H)

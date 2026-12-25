@@ -16,8 +16,15 @@ def cell_map(target: nodes.AbstractTopology | nodes.Mesh, cell_slot: int) -> nod
 
 
 def create_mesh(
-    coordinate_function: nodes.AbstractExpression, ambient_domain: nodes.AbstractCoordinateDomain
+    coordinate_function: nodes.AbstractExpression,
+    ambient_domain: nodes.AbstractCoordinateDomain | None = None,
 ) -> nodes.Mesh:
+    """Infer a Euclidean ambient domain from a fixed-length coordinate vector."""
+    if ambient_domain is None:
+        shape = coordinate_function.value_shape
+        if len(shape) != 1 or not isinstance(shape[0], int):
+            raise ValueError("mesh coordinates require a vector of fixed length")
+        ambient_domain = nodes.EuclideanSpace(shape[0])
     return nodes.Mesh(coordinate_function, ambient_domain)
 
 

@@ -10,7 +10,7 @@ import basix
 from uflx.arithmetic import logarithm, num
 from uflx.binding import occurs_in_values
 from uflx.calculus import coordinate, directional_derivative, gradient, integral, linearize
-from uflx.forms import apply, form, function, tensor_product
+from uflx.forms import apply, form, function, tensor_product, tensor_space
 from uflx.geometry import create_mesh, density, domain_map, euclidean_space, pull_back
 from uflx.passes import apply_derivatives, lower
 from uflx.tensors import determinant, identity, index, index_sum, tensor
@@ -25,10 +25,10 @@ P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 
 def surface():
     topology = create_topology(triangle)
-    ambient = euclidean_space((3,))
+    ambient = tensor_space((3,))
     X = tensor_product(function_space(topology, P2), ambient)
     x, h = function(X, "x"), function(X, "h")
-    return create_mesh(x, ambient), x, h
+    return create_mesh(x), x, h
 
 
 def surface_adjoint():
@@ -77,8 +77,8 @@ def pair_interaction():
 def moving_observation():
     """Differentiate a squared point observation as the sensor moves inside K."""
     u = function(function_space(K, P2), "u")
-    point = euclidean_space((0,))
-    plane = euclidean_space((2,))
+    point = euclidean_space(0)
+    plane = tensor_space((2,))
     a, h = function(plane, "a"), function(plane, "h")
     location = domain_map(point, a, K)
     value = pull_back(u, location)
@@ -92,7 +92,7 @@ def moving_observation():
 
 def mixed_newton():
     """Linearise incompressible neo-Hookean elasticity with a P2/P1 pair."""
-    V = tensor_product(function_space(K, P2), euclidean_space((2,)))
+    V = tensor_product(function_space(K, P2), tensor_space((2,)))
     Q = function_space(K, P1)
     u, v, du = (function(V, name) for name in ("u", "v", "du"))
     p, q, dp = (function(Q, name) for name in ("p", "q", "dp"))

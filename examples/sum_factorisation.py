@@ -16,8 +16,8 @@ import basix
 import numpy as np
 
 from uflx.calculus import integral
-from uflx.forms import form, function, tensor_product
-from uflx.geometry import create_mesh, euclidean_space, transformation_law
+from uflx.forms import form, function, tensor_product, tensor_space
+from uflx.geometry import create_mesh, transformation_law
 from uflx.nodes import MappedSpace
 from uflx.passes import lower
 from uflx_basix.cells import cell, create_topology
@@ -28,10 +28,10 @@ from uflx_jax_compiler.interpreter import trace
 quad = cell(basix.CellType.quadrilateral)
 Ix, Iy = quad.factors
 q1 = basix.create_element(basix.ElementFamily.P, quad.cell_type, 1)
-plane = euclidean_space((2,))
+plane = tensor_space((2,))
 X = tensor_product(function_space(create_topology(quad), q1), plane)
 x = function(X, "x")
-mesh = create_mesh(x, plane)
+mesh = create_mesh(x)
 
 p4 = basix.create_element(basix.ElementFamily.P, Ix.cell_type, 4, basix.LagrangeVariant.gll_warped)
 V_ref = tensor_product(function_space(Ix, p4), function_space(Iy, p4))

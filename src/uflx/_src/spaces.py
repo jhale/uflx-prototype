@@ -6,10 +6,72 @@
 
 from __future__ import annotations
 
-from typing import overload
+from collections.abc import Iterator
+from itertools import product
+from typing import TypeGuard, overload
 
 from . import nodes, types
 from .nodes.arguments import argument_leaves, map_argument
+from .nodes.caching import cached
+
+
+def tensor_space(
+    shape: tuple[types.Extent, ...] = (),
+    *,
+    scalar_type: types.NumericalScalarType = types.ScalarType.real,
+) -> nodes.TensorSpace:
+    """Declare domain-independent values with fixed or runtime axes."""
+    return nodes.TensorSpace(shape, scalar_type)
+
+
+def _fixed(shape: tuple[types.Extent, ...]) -> TypeGuard[tuple[int, ...]]:
+    return all(isinstance(n, int) for n in shape)
+
+
+@cached
+def fixed_shape(space: types.ValueSpace) -> tuple[int, ...]:
+    """Require concrete sizes only for operations that enumerate entries."""
+    shape = space.value_shape
+    if not _fixed(shape):
+        raise ValueError("enumerating components requires fixed extents")
+    return shape
+
+
+def fixed_coefficient_shape(space: types.ValueSpace) -> tuple[int, ...]:
+    shape = fixed_shape(space)
+    if isinstance(space, nodes.SymmetricSpace):
+        n = shape[0]
+        return (n * (n + 1) // 2,)
+    return shape
+
+
+def coefficient_shape(space: types.ValueSpace) -> tuple[types.Extent, ...]:
+    """Dense coefficients follow the value axes. Symmetric matrices store one triangle."""
+    if isinstance(space, nodes.SymmetricSpace):
+        return fixed_coefficient_shape(space)
+    return space.value_shape
+
+
+def independent_components(space: types.ValueSpace) -> Iterator[tuple[int, ...]]:
+    """Enumerate independent entries in coefficient order."""
+    shape = fixed_shape(space)
+    if isinstance(space, nodes.SymmetricSpace):
+        return ((i, j) for i in range(shape[0]) for j in range(i + 1))
+    return product(*(range(n) for n in shape))
+
+
+def component_index(space: types.ValueSpace, component: tuple[int, ...]) -> int:
+    """Return the flat coefficient index for an entry, identifying symmetric pairs."""
+    index = 0
+    for i, size in zip(component, fixed_shape(space), strict=True):
+        if not 0 <= i < size:
+            raise IndexError("component outside the value shape")
+        index = index * size + i
+    if isinstance(space, nodes.SymmetricSpace):
+        i, j = component
+        i, j = max(i, j), min(i, j)
+        return i * (i + 1) // 2 + j
+    return index
 
 
 def tensor_product(
@@ -25,7 +87,7 @@ def tensor_product(
     return nodes.TensorProductSpace((left, right, *others))
 
 
-def symmetric(space: nodes.EuclideanSpace | nodes.SymmetricSpace) -> nodes.SymmetricSpace:
+def symmetric(space: nodes.TensorSpace | nodes.SymmetricSpace) -> nodes.SymmetricSpace:
     """Declare the symmetric subspace of a square matrix space."""
     return space if isinstance(space, nodes.SymmetricSpace) else nodes.SymmetricSpace(space)
 

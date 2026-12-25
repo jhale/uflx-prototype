@@ -14,8 +14,8 @@ from dolfinx.mesh import Mesh as NativeMesh
 
 from uflx import nodes, types
 from uflx.forms import function as symbolic_function
-from uflx.forms import symmetric
-from uflx.geometry import create_mesh, euclidean_space
+from uflx.forms import symmetric, tensor_space
+from uflx.geometry import create_mesh
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import BasixSpace, tensor_product
 from uflx_basix.spaces import function_space as basix_space
@@ -48,10 +48,10 @@ def _physical_mesh(mesh: NativeMesh) -> nodes.Mesh:
     )
     if element.hash() != cmap.hash():
         raise ValueError("cannot reconstruct the mesh coordinate element from its DOLFINx map")
-    ambient = euclidean_space((mesh.geometry.dim,))
+    ambient = tensor_space((mesh.geometry.dim,))
     X = tensor_product(basix_space(create_topology(cell), element), ambient)
     x = symbolic_function(X, ("dolfinx.mesh", _mesh_identity(mesh)))
-    return create_mesh(x, ambient)
+    return create_mesh(x)
 
 
 class _SpaceIdentity(nodes.Base):
@@ -110,7 +110,7 @@ def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
     if base.interpolation_nderivs:
         raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
     mesh = _physical_mesh(V.mesh)
-    factor = euclidean_space(shape)
+    factor = tensor_space(shape)
     reference = tensor_product(
         basix_space(mesh.topology, base), symmetric(factor) if symmetry else factor
     )

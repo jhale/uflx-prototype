@@ -27,7 +27,7 @@ from uflx._src.extension import (
 from uflx.arithmetic import num, real_part
 from uflx.binding import occurs, substitute_values
 from uflx.geometry import pull_back
-from uflx.tensors import component_tensor, indexed, tensor
+from uflx.tensors import component_tensor, indexed, tensor, value_basis
 from uflx_extensions.literals import as_real_array
 from uflx_extensions.quadrature import _point_map, evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array
@@ -141,7 +141,7 @@ def _basis_value(operand, q, use, width, dim):
         if block is None:
             return value
         # A blocked basis function is the scalar basis times a value-space basis tensor.
-        basis = space.block_space.basis
+        basis = value_basis(space.block_space)
         rank = len(value_shape)
         axes = derived_indices("uflx_basix.block_basis", (basis, block, value), rank + use.order)
         return component_tensor(basis[block, *axes[:rank]] * indexed(value, axes[rank:]), axes)
@@ -301,7 +301,7 @@ def _cell_factor(space):
         return space
     ref = as_basix_space(space)
     if ref is None:
-        raise TypeError("expected a Basix field space or a Euclidean or symmetric value space")
+        raise TypeError("expected a Basix field space or a tensor or symmetric value space")
     if isinstance(ref.domain, nodes.AbstractTopology):
         if len(ref.element_data) != 1:
             raise ValueError("select a reference-cell space for each multi-cell factor")
@@ -324,7 +324,7 @@ def evaluate_reference_field(
 
     Coefficients have one axis per leaf factor, with the last factor varying
     fastest. A blocked Basix element is one leaf with interleaved components.
-    For scalar interval spaces ``U = P2``, ``V = P3`` and ``E = euclidean_space((2,))``,
+    For scalar interval spaces ``U = P2``, ``V = P3`` and ``E = tensor_space((2,))``,
     ``tensor_product(U, V, E)`` takes coefficients shaped ``(3, 4, 2)``.
     In ``tensor_product(U, tensor_product(V, E))`` the inner space is a blocked
     element, so the shape is ``(3, 8)``. Both accept a flat array of length 24,

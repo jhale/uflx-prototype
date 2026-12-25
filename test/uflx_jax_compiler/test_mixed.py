@@ -14,8 +14,7 @@ from uflx._src.nodes.forms import entry_function
 from uflx._src.passes import applications, derivatives
 from uflx.arithmetic import absolute, conjugate, multiply, num
 from uflx.calculus import directional_derivative, integral
-from uflx.forms import form, function
-from uflx.geometry import euclidean_space
+from uflx.forms import form, function, tensor_space
 from uflx.passes import apply_derivatives
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space, tensor_product
@@ -103,7 +102,7 @@ def test_nested_velocity_pressure_control_residual_and_jacobian():
     T = create_topology(basix.CellType.triangle)
     (triangle,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, triangle.cell_type, 1)
-    (velocity,) = tensor_product(function_space(T, p1), euclidean_space((2,)))
+    (velocity,) = tensor_product(function_space(T, p1), tensor_space((2,)))
     (scalar,) = function_space(T, p1)
 
     def fields(labels):

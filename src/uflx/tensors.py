@@ -18,6 +18,7 @@ from ._src.tensors import (
     matrix_product,
     tensor,
     transpose,
+    value_basis,
 )
 
 __all__ = [
@@ -33,4 +34,5 @@ __all__ = [
     "matrix_product",
     "tensor",
     "transpose",
+    "value_basis",
 ]

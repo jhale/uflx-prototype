@@ -183,7 +183,7 @@ def test_application_and_pullback_keep_an_inspected_index_free(bind):
     applied = expand_applications(apply(f, (vector[saved],)))
     assert applied is bind(vector[j] * vector[saved], (j,))
 
-    line = euclidean_space((1,))
+    line = euclidean_space(1)
     field = function(space("field", line, scalar_type="real"), "f")
     g = bind(vector[i] * field, (i,))
     (saved,) = g.opened.indices
@@ -193,7 +193,7 @@ def test_application_and_pullback_keep_an_inspected_index_free(bind):
 
 
 def test_spatial_partial_under_a_derivative_requires_fixed_point_and_direction():
-    P = euclidean_space((1,))
+    P = euclidean_space(1)
     f = function(space("field", P, scalar_type="real"), "f")
     fixed = directional_derivative(f * f, f, v, w)
     assert apply_gradients(gradient(fixed, P)).value_shape == (1,)

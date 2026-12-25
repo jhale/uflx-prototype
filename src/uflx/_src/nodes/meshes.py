@@ -20,7 +20,6 @@ from .domains import (
     AbstractDomain,
     AbstractReferenceCell,
     coordinate_dimension,
-    is_coordinate_domain,
     is_coordinate_expression,
 )
 from .expressions import AbstractExpression, Terminal
@@ -67,7 +66,7 @@ class Mesh(AbstractDomain):
 
     @override
     def _validate(self) -> None:
-        if not is_coordinate_domain(self.ambient_domain):
+        if not isinstance(self.ambient_domain, AbstractCoordinateDomain):
             raise TypeError("expected a coordinate domain for the mesh")
         f = self.coordinate_function
         topology = self.topology
