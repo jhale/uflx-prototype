@@ -21,7 +21,7 @@ def num(value: int | float | complex) -> nodes.Integer | nodes.Float | nodes.Com
 def zero(
     value_shape: tuple[int | nodes.AbstractExtent, ...],
     free_indices: tuple[tuple[nodes.Index, int | nodes.AbstractExtent], ...],
-    argument_spaces: tuple[types.Argument[nodes.AbstractFunctionSpace], ...],
+    argument_spaces: tuple[types.Argument[nodes.AbstractSpace], ...],
     scalar_type: Literal["real", "complex"],
 ) -> nodes.Zero:
     return nodes.Zero(value_shape, free_indices, argument_spaces, scalar_type)

@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from .. import types
     from .expressions import AbstractExpression
     from .indices import AbstractExtent, Index
-    from .spaces import AbstractFunctionSpace
+    from .spaces import AbstractSpace
 
 
 def extent(n: int | AbstractExtent) -> None:
@@ -86,7 +86,7 @@ def index_entry_free_indices(
 
 
 def product_scalar_type(
-    space: types.Argument[AbstractFunctionSpace],
+    space: types.Argument[AbstractSpace],
 ) -> scalar_types.NumericalScalarType:
     """Return the common scalar type of a space or a nested product of spaces."""
     if not isinstance(space, tuple):
@@ -100,7 +100,7 @@ def product_scalar_type(
 
 
 def admissible(
-    V: types.Argument[AbstractFunctionSpace],
+    V: types.Argument[AbstractSpace],
     value: types.Argument[AbstractExpression],
     *,
     pointwise_parameters: bool = False,

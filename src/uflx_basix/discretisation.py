@@ -181,7 +181,7 @@ def discretise(
         mapped = field.mapped_space
         value = (
             nodes.ReferenceValue(field, mapped)
-            if isinstance(mapped, nodes.AbstractFunctionSpace)
+            if isinstance(mapped, nodes.AbstractSpace)
             else field
         )
         axes = derived_indices("local_dof", (data,), len(factors))

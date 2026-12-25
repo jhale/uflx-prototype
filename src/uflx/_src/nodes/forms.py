@@ -19,7 +19,7 @@ from .base import binding, label, template, value
 from .caching import cached
 from .expressions import AbstractExpression, BindingExpression, Terminal
 from .scalar_types import numerical_type
-from .spaces import AbstractFunctionSpace
+from .spaces import AbstractSpace
 from .structure import ArgumentBlock, bind
 
 if TYPE_CHECKING:
@@ -39,11 +39,11 @@ def entry_function(m: Function | Conjugate) -> Function:
 
 def entry_space(
     entry: types.Argument[Function | Conjugate],
-) -> types.Argument[AbstractFunctionSpace]:
+) -> types.Argument[AbstractSpace]:
     # The space of v, the conjugate of the space for conjugate(v), and a tuple for a tuple entry.
     from ..spaces import conjugated
 
-    def space(m: Function | Conjugate) -> AbstractFunctionSpace:
+    def space(m: Function | Conjugate) -> AbstractSpace:
         V = entry_function(m).space
         return conjugated(V) if isinstance(m, Conjugate) else V
 
@@ -53,7 +53,7 @@ def entry_space(
 @final
 class Function(Terminal):
     identifier = "uflx.Function"
-    space: AbstractFunctionSpace
+    space: AbstractSpace
     label: str | tuple[types.Construction, ...] = label()
 
     @property
@@ -82,7 +82,7 @@ class Function(Terminal):
     @property
     @override
     @cached
-    def argument_spaces(self) -> tuple[types.Argument[AbstractFunctionSpace], ...]:
+    def argument_spaces(self) -> tuple[types.Argument[AbstractSpace], ...]:
         return self.space.argument_spaces
 
     @property

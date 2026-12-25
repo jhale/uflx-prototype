@@ -24,7 +24,7 @@ from .domains import (
 )
 from .expressions import AbstractExpression, Terminal
 from .scalar_types import ScalarType, numerical_type
-from .spaces import AbstractFunctionSpace, unconjugated_space
+from .spaces import AbstractSpace, unconjugated_space
 from .topology import AbstractTopology
 
 if TYPE_CHECKING:
@@ -190,20 +190,13 @@ def mapped_representation(space: object) -> protocols.MappedFunctionSpace | None
 
 
 @final
-class MappedSpace(AbstractFunctionSpace):
+class MappedSpace(AbstractSpace):
     """Map a topology space or the same product basis on each mesh cell."""
 
     identifier = "uflx.MappedSpace"
-    reference_space: AbstractFunctionSpace
+    reference_space: AbstractSpace
     mesh: Mesh
     law: TransformationLaw
-
-    @override
-    def tensor_product_with(self, right: AbstractFunctionSpace) -> MappedSpace | None:
-        reference = self.reference_space.tensor_product_with(right)
-        if reference is None:
-            return None
-        return MappedSpace(reference, self.mesh, self.law)
 
     @property
     def domain(self) -> Mesh:
@@ -214,7 +207,7 @@ class MappedSpace(AbstractFunctionSpace):
         return self.reference_space.scalar_type
 
     @property
-    def argument_spaces(self) -> tuple[types.Argument[AbstractFunctionSpace], ...]:
+    def argument_spaces(self) -> tuple[types.Argument[AbstractSpace], ...]:
         return self.reference_space.argument_spaces
 
     @property

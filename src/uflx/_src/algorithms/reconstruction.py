@@ -37,9 +37,9 @@ def rebuild_fields(
     from ..spaces import conjugate_space, dual_space
 
     if isinstance(e, nodes.ConjugateSpace):
-        return conjugate_space(cast("nodes.AbstractFunctionSpace", values[0]))
+        return conjugate_space(cast("nodes.AbstractSpace", values[0]))
     if isinstance(e, nodes.DualSpace):
-        return dual_space(cast("types.Argument[nodes.AbstractFunctionSpace]", values[0]))
+        return dual_space(cast("types.Argument[nodes.AbstractSpace]", values[0]))
     return type(e)(*values)
 
 

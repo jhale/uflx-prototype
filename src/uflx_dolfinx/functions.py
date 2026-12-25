@@ -65,7 +65,7 @@ class _SpaceIdentity(nodes.Base):
         return vars(self)["function_space"]
 
 
-class _FunctionSpace(nodes.AbstractFunctionSpace):
+class _FunctionSpace(nodes.AbstractSpace):
     """Physical DOLFINx space with a Basix reference basis."""
 
     identifier = "uflx_dolfinx.FunctionSpace"
@@ -169,7 +169,7 @@ class Function(_Terminal):
         def __init__(self, V: fem.FunctionSpace, name: str) -> None: ...
 
     @property
-    def space(self) -> nodes.AbstractFunctionSpace:
+    def space(self) -> nodes.AbstractSpace:
         return self.symbol.space
 
     @property

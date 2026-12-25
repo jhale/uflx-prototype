@@ -41,7 +41,7 @@ from .meshes import (
     TransformationLaw,
 )
 from .spaces import (
-    AbstractFunctionSpace,
+    AbstractSpace,
     ConjugateSpace,
     DualSpace,
     SymmetricSpace,
@@ -55,8 +55,8 @@ __all__ = [
     "Absolute",
     "AbstractExpression",
     "AbstractExtent",
-    "AbstractFunctionSpace",
     "AbstractReferenceCell",
+    "AbstractSpace",
     "AbstractTopology",
     "Apply",
     "Base",

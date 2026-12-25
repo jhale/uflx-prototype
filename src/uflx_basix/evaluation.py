@@ -310,7 +310,7 @@ def _cell_factor(space):
 
 
 def evaluate_reference_field(
-    space: nodes.AbstractFunctionSpace,
+    space: nodes.AbstractSpace,
     coefficients: nodes.AbstractExpression | ArrayLike,
     points: Sequence[nodes.AbstractExpression | ArrayLike],
 ) -> nodes.AbstractExpression:

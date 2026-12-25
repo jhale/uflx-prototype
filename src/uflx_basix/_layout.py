@@ -18,7 +18,7 @@ from uflx.nodes import unconjugated_space
 from uflx.tensors import tensor
 
 
-def factor_leaves(space: nodes.AbstractFunctionSpace) -> Iterator[nodes.AbstractFunctionSpace]:
+def factor_leaves(space: nodes.AbstractSpace) -> Iterator[nodes.AbstractSpace]:
     space = unconjugated_space(space)
     if isinstance(space, nodes.TensorProductSpace):
         for factor in space.factors:

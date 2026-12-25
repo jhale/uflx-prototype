@@ -106,7 +106,7 @@ class OperandRequest(Protocol):
 class BoundExpression:
     """An operand with its lexical bindings captured in request(site, slots)."""
 
-    signature: nodes.AbstractExpression | nodes.AbstractFunctionSpace
+    signature: nodes.AbstractExpression | nodes.AbstractSpace
     request: OperandRequest
     is_basis_field: bool = False
 

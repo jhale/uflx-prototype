@@ -32,7 +32,7 @@ def mapped_field(expression: nodes.AbstractExpression) -> nodes.PushForward | No
     match expression:
         case nodes.PushForward():
             return expression
-        case nodes.Function(mapped_space=nodes.AbstractFunctionSpace() as space):
+        case nodes.Function(mapped_space=nodes.AbstractSpace() as space):
             return nodes.PushForward(
                 nodes.ReferenceValue(expression, space), space.domain, space.law
             )

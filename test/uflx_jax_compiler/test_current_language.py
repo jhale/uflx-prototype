@@ -7,7 +7,7 @@
 import numpy as np
 import pytest
 
-from uflx._src.nodes import AbstractFunctionSpace, Apply, Conditional
+from uflx._src.nodes import AbstractSpace, Apply, Conditional
 from uflx.arithmetic import conditional, less_than, num, square_root
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import apply, form, function, partial, value_space
@@ -103,7 +103,7 @@ def test_derivative_of_full_terminal_application():
     y = function(V, "y")
     F = form(x * y, (x, y))
 
-    class BilinearSpace(AbstractFunctionSpace):
+    class BilinearSpace(AbstractSpace):
         identifier = "test.BilinearSpace"
         value_shape = ()
         domain = None

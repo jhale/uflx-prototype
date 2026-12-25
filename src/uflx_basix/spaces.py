@@ -31,7 +31,7 @@ def _dof_offsets(spaces):
     return tuple(accumulate((space.num_dofs for space in spaces), initial=0))
 
 
-def as_basix_space(space: nodes.AbstractFunctionSpace) -> BasixSpace | None:
+def as_basix_space(space: nodes.AbstractSpace) -> BasixSpace | None:
     """Return the Basix reference space underlying a field's space, if any."""
     space = unconjugated_space(space)
     if isinstance(space, protocols.MappedFunctionSpace):
@@ -39,7 +39,7 @@ def as_basix_space(space: nodes.AbstractFunctionSpace) -> BasixSpace | None:
     return space if isinstance(space, BasixSpace) else None
 
 
-class BasixSpace(nodes.AbstractFunctionSpace):
+class BasixSpace(nodes.AbstractSpace):
     """A Basix finite element on a reference cell or a topology."""
 
     identifier = "uflx_basix.BasixSpace"
@@ -84,20 +84,6 @@ class BasixSpace(nodes.AbstractFunctionSpace):
             (self.element_data[cell_slot],),
             self.block_space,
         )
-
-    def tensor_product_with(self, right):
-        """Use interleaved DOFs for a scalar element with a fixed value factor."""
-        if not isinstance(right, types.CoefficientSpace):
-            return None
-        if right.value_shape and self.value_shape:
-            return None
-        block = right if right.value_shape else self.block_space
-        scalar_type = (
-            types.ScalarType.complex
-            if right.scalar_type == types.ScalarType.complex
-            else self.scalar_type
-        )
-        return BasixSpace(self.domain, self.element_data, block.with_scalar_type(scalar_type))
 
     def element(self, j):
         return self.elements[j]
@@ -167,6 +153,26 @@ class BasixSpace(nodes.AbstractFunctionSpace):
     @property
     def scalar_type(self) -> types.NumericalScalarType:
         return self.block_space.scalar_type
+
+
+@tensor_product.register(BasixSpace)
+def _basix_product(
+    left: BasixSpace, right: nodes.AbstractSpace, *others: nodes.AbstractSpace
+) -> nodes.AbstractSpace:
+    """Interleave a scalar element's DOFs with the components of a value space."""
+    if (
+        others
+        or not isinstance(right, types.CoefficientSpace)
+        or (right.value_shape and left.value_shape)
+    ):
+        return nodes.TensorProductSpace((left, right, *others))
+    block = right if right.value_shape else left.block_space
+    scalar_type = (
+        types.ScalarType.complex
+        if right.scalar_type == types.ScalarType.complex
+        else left.scalar_type
+    )
+    return BasixSpace(left.domain, left.element_data, block.with_scalar_type(scalar_type))
 
 
 @overload

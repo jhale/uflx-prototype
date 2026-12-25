@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from functools import singledispatch
 from itertools import product
 from typing import TypeGuard, overload
 
@@ -74,16 +75,25 @@ def component_index(space: types.CoefficientSpace, component: tuple[int, ...]) -
     return index
 
 
+@singledispatch
 def tensor_product(
-    left: nodes.AbstractFunctionSpace,
-    right: nodes.AbstractFunctionSpace,
-    *others: nodes.AbstractFunctionSpace,
-) -> nodes.AbstractFunctionSpace:
+    left: nodes.AbstractSpace,
+    /,
+    right: nodes.AbstractSpace,
+    *others: nodes.AbstractSpace,
+) -> nodes.AbstractSpace:
     """Take the ordered tensor product of two or more spaces."""
-    if len(others) == 0 and isinstance(left, nodes.AbstractFunctionSpace):
-        result = left.tensor_product_with(right)
-        if result is not None:
-            return result
+    return nodes.TensorProductSpace((left, right, *others))
+
+
+@tensor_product.register(nodes.MappedSpace)
+def _mapped_product(
+    left: nodes.MappedSpace, right: nodes.AbstractSpace, *others: nodes.AbstractSpace
+) -> nodes.AbstractSpace:
+    if len(others) == 0 and isinstance(right, types.CoefficientSpace):
+        reference = tensor_product(left.reference_space, right)
+        if not isinstance(reference, nodes.TensorProductSpace):
+            return nodes.MappedSpace(reference, left.mesh, left.law)
     return nodes.TensorProductSpace((left, right, *others))
 
 
@@ -92,7 +102,7 @@ def symmetric(space: nodes.ValueSpace | nodes.SymmetricSpace) -> nodes.Symmetric
     return space if isinstance(space, nodes.SymmetricSpace) else nodes.SymmetricSpace(space)
 
 
-def trivial_conjugation(space: nodes.AbstractFunctionSpace) -> bool:
+def trivial_conjugation(space: nodes.AbstractSpace) -> bool:
     return space.scalar_type == types.ScalarType.real and all(
         trivial_conjugation(member)
         for slot in space.argument_spaces
@@ -100,7 +110,7 @@ def trivial_conjugation(space: nodes.AbstractFunctionSpace) -> bool:
     )
 
 
-def conjugate_space(space: nodes.AbstractFunctionSpace) -> nodes.AbstractFunctionSpace:
+def conjugate_space(space: nodes.AbstractSpace) -> nodes.AbstractSpace:
     if isinstance(space, nodes.ConjugateSpace):
         return space.space
     if trivial_conjugation(space):
@@ -109,19 +119,19 @@ def conjugate_space(space: nodes.AbstractFunctionSpace) -> nodes.AbstractFunctio
 
 
 def dual_space(
-    space: types.Argument[nodes.AbstractFunctionSpace],
-) -> types.Argument[nodes.AbstractFunctionSpace]:
+    space: types.Argument[nodes.AbstractSpace],
+) -> types.Argument[nodes.AbstractSpace]:
     return space.space if isinstance(space, nodes.DualSpace) else nodes.DualSpace(space)
 
 
 @overload
-def conjugated(S: nodes.AbstractFunctionSpace) -> nodes.AbstractFunctionSpace: ...
+def conjugated(S: nodes.AbstractSpace) -> nodes.AbstractSpace: ...
 @overload
 def conjugated(
-    S: tuple[types.Argument[nodes.AbstractFunctionSpace], ...],
-) -> tuple[types.Argument[nodes.AbstractFunctionSpace], ...]: ...
+    S: tuple[types.Argument[nodes.AbstractSpace], ...],
+) -> tuple[types.Argument[nodes.AbstractSpace], ...]: ...
 def conjugated(
-    S: types.Argument[nodes.AbstractFunctionSpace],
-) -> types.Argument[nodes.AbstractFunctionSpace]:
+    S: types.Argument[nodes.AbstractSpace],
+) -> types.Argument[nodes.AbstractSpace]:
     # The conjugate of an argument space, so that conjugating twice gives the space back.
     return map_argument(conjugate_space, S)

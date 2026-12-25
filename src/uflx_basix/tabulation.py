@@ -106,7 +106,7 @@ def basis_table_requests(
             spaces = factor_leaves(node.space.reference_space)
         else:
             field_space = node.space
-            if not isinstance(field_space, nodes.AbstractFunctionSpace):
+            if not isinstance(field_space, nodes.AbstractSpace):
                 field_space = field_space.reference_space
             spaces = (field_space,)
         for factor in spaces:

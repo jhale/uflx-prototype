@@ -14,19 +14,19 @@ from .binding.scope import instantiate
 from .nodes.validation import product_scalar_type
 from .types import Construction
 
-_Space: TypeAlias = nodes.AbstractFunctionSpace | tuple["_Space", ...]
+_Space: TypeAlias = nodes.AbstractSpace | tuple["_Space", ...]
 _Function: TypeAlias = nodes.Function | tuple["_Function", ...]
 
 
 @overload
 def function(
-    space: nodes.AbstractFunctionSpace, label: str | tuple[Construction, ...]
+    space: nodes.AbstractSpace, label: str | tuple[Construction, ...]
 ) -> nodes.Function: ...
 
 
 @overload
 def function(
-    space: tuple[nodes.AbstractFunctionSpace, ...], label: str | tuple[Construction, ...]
+    space: tuple[nodes.AbstractSpace, ...], label: str | tuple[Construction, ...]
 ) -> tuple[nodes.Function, ...]: ...
 
 

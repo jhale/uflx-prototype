@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from .arithmetic import Absolute, Conjugate, Division, Power, Product, Sum
     from .forms import Function
     from .indices import AbstractExtent, Index
-    from .spaces import AbstractFunctionSpace
+    from .spaces import AbstractSpace
     from .structure import ArgumentBlock
 
     BindingEntry: TypeAlias = types.Argument[Function | Conjugate] | Index
@@ -111,7 +111,7 @@ class AbstractExpression(Base, ABC):
 
     @property
     @cached
-    def argument_spaces(self) -> tuple[types.Argument[AbstractFunctionSpace], ...]:
+    def argument_spaces(self) -> tuple[types.Argument[AbstractSpace], ...]:
         from .structure import argument_bindings
 
         return tuple(space for block in argument_bindings(self) for space in block.spaces)

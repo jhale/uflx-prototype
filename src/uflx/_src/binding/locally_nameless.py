@@ -146,7 +146,7 @@ def close(root: _T) -> _T:
                     # A slot's space can refer to an outer coordinate field.
                     yield name.space, outer
                     space = done[name.space, outer]
-                    assert isinstance(space, nodes.AbstractFunctionSpace)
+                    assert isinstance(space, nodes.AbstractSpace)
                     local.append((name, nodes.Function(space, label)))
             inner = inherited + tuple(local)
 

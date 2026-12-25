@@ -18,7 +18,7 @@ from .expressions import AbstractExpression
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent, Index
-    from .spaces import AbstractFunctionSpace
+    from .spaces import AbstractSpace
 
 
 def dependencies(e: Base) -> list[Base]:
@@ -91,7 +91,7 @@ class ArgumentBlock(NamedTuple):
     """Fields sharing one ordered sequence of argument spaces."""
 
     fields: tuple[Field[types.Construction], ...]
-    spaces: tuple[types.Argument[AbstractFunctionSpace], ...]
+    spaces: tuple[types.Argument[AbstractSpace], ...]
 
 
 def validate_blocks(

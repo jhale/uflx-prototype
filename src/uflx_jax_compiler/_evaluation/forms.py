@@ -84,7 +84,7 @@ def function_value(node, bindings, site, arguments, read):
 
 def supplied(
     operand: types.Argument[nodes.AbstractExpression],
-    signature: types.Argument[nodes.AbstractExpression | nodes.AbstractFunctionSpace],
+    signature: types.Argument[nodes.AbstractExpression | nodes.AbstractSpace],
     request: RequestValue,
 ) -> _Supplied:
     """Defer each slot member so a conditional reads it inside the selected branch."""

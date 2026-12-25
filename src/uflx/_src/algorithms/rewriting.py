@@ -151,7 +151,7 @@ def value_rewriter(
 
 def zero_like(
     f: nodes.AbstractExpression,
-    argument_spaces: tuple[types.Argument[nodes.AbstractFunctionSpace], ...],
+    argument_spaces: tuple[types.Argument[nodes.AbstractSpace], ...],
     *others: nodes.AbstractExpression,
 ) -> nodes.Zero:
     if f.scalar_type == "boolean":
@@ -229,7 +229,7 @@ def complete_family(
 
 
 def promote(
-    original: nodes.AbstractExpression | nodes.AbstractFunctionSpace,
+    original: nodes.AbstractExpression | nodes.AbstractSpace,
     replacement: nodes.AbstractExpression,
 ) -> nodes.AbstractExpression:
     """Match the original scalar type, allowing only real-to-complex promotion."""

@@ -22,7 +22,7 @@ from .scalar_types import ScalarType, common_scalar_type, numerical_type
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent
-    from .spaces import AbstractFunctionSpace
+    from .spaces import AbstractSpace
 
 
 @final
@@ -192,7 +192,7 @@ class Conjugate(Pointwise):
         from ..forms import apply
 
         def conjugate_argument(
-            space: types.Argument[AbstractFunctionSpace], value: types.Argument[AbstractExpression]
+            space: types.Argument[AbstractSpace], value: types.Argument[AbstractExpression]
         ) -> types.Argument[AbstractExpression]:
             if isinstance(space, tuple) and isinstance(value, tuple):
                 return tuple(conjugate_argument(s, v) for s, v in zip(space, value, strict=True))
@@ -214,7 +214,7 @@ class Conjugate(Pointwise):
     @property
     @override
     @cached
-    def argument_spaces(self) -> tuple[types.Argument[AbstractFunctionSpace], ...]:
+    def argument_spaces(self) -> tuple[types.Argument[AbstractSpace], ...]:
         # The free functions import the nodes, so the import is local.
         from ..spaces import conjugated
 

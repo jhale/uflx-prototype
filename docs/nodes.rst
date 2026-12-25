@@ -84,7 +84,7 @@ For example, consider the signature of Basix interpolation.
    ) -> nodes.AbstractExpression: ...
 
 * ``uflx.nodes`` contains the symbolic class hierarchy. A concrete
-  ``nodes.MappedSpace`` inherits from ``nodes.AbstractFunctionSpace``.
+  ``nodes.MappedSpace`` inherits from ``nodes.AbstractSpace``.
 * ``uflx.protocols`` describes the members an implementation supplies.
   Both ``nodes.MappedSpace`` and a compatible library space can satisfy
   ``protocols.MappedFunctionSpace`` without inheriting from it.

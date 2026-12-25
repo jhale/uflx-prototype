@@ -46,7 +46,7 @@ def _call(builder: Callable[..., _T], symbols: tuple[types.Argument[nodes.Base],
 
 
 def stage_form(
-    space: types.Argument[nodes.AbstractFunctionSpace],
+    space: types.Argument[nodes.AbstractSpace],
     builder: Callable[..., nodes.AbstractExpression],
 ) -> tuple[nodes.AbstractExpression, tuple[types.Argument[nodes.Function], ...]]:
     """Evaluate once with temporary parameters distinct from any captured slots."""

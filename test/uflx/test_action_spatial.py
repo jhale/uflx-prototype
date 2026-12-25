@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from uflx import types
-from uflx._src.nodes import AbstractFunctionSpace
+from uflx._src.nodes import AbstractSpace
 from uflx._src.passes.applications import applications_expanded
 from uflx._src.passes.contracts import core_normal_form
 from uflx.calculus import gradient
@@ -18,7 +18,7 @@ from uflx.passes import expand_applications, lower
 from .spaces import space
 
 
-class OperatorSpace(AbstractFunctionSpace):
+class OperatorSpace(AbstractSpace):
     """A library-supplied operator with field-valued output and specified slots."""
 
     identifier = "test.OperatorSpace"
