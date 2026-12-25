@@ -15,7 +15,14 @@ from uflx import nodes, types
 from uflx.nodes import label
 from uflx.types import Construction
 
-__all__ = ["RuntimeArray", "RuntimeExtent", "runtime_array", "runtime_extent"]
+__all__ = [
+    "ArraySpace",
+    "RuntimeArray",
+    "RuntimeExtent",
+    "array_space",
+    "runtime_array",
+    "runtime_extent",
+]
 
 
 def _dtype(spec: np.dtype | type[np.generic]) -> np.dtype:
@@ -38,11 +45,56 @@ def _scalar_type(dt: np.dtype) -> types.ExpressionScalarType:
 
 
 @final
-class RuntimeExtent(nodes.AbstractExtent):
+class RuntimeExtent(nodes.AbstractExtent, nodes.AbstractExpression):
     """A named axis length that can be shared by several array inputs."""
 
     identifier = "uflx_extensions.RuntimeExtent"
+    is_terminal = True
+    is_pointwise = False
+    requires_matching_domains = False
+    scalar_type = types.ScalarType.real
     label: str
+
+    @property
+    def domain(self) -> None:
+        return None
+
+    @property
+    def value_shape(self) -> tuple[()]:
+        return ()
+
+
+def _check_shape(shape: tuple[types.Extent, ...]) -> None:
+    for n in shape:
+        if isinstance(n, nodes.AbstractExtent):
+            continue
+        if type(n) is not int:
+            raise TypeError("expected an integer or an abstract extent")
+        if n < 0:
+            raise ValueError("array extents must be nonnegative")
+
+
+@final
+class ArraySpace(nodes.AbstractFunctionSpace):
+    """Real array arguments whose dimensions may be supplied at runtime."""
+
+    identifier = "uflx_extensions.ArraySpace"
+    domain, argument_spaces = None, ()
+    scalar_type = types.ScalarType.real
+    shape: tuple[types.Extent, ...]
+
+    @property
+    def value_shape(self) -> tuple[types.Extent, ...]:
+        return self.shape
+
+    @override
+    def _validate(self) -> None:
+        _check_shape(self.shape)
+
+
+def array_space(shape: Sequence[types.Extent]) -> ArraySpace:
+    """Declare the shape of an array-valued form argument."""
+    return ArraySpace(tuple(shape))
 
 
 class RuntimeArray(nodes.AbstractExpression):
@@ -78,13 +130,7 @@ class RuntimeArray(nodes.AbstractExpression):
     def _validate(self) -> None:
         if _dtype(np.dtype(self.dtype_name)).name != self.dtype_name:
             raise TypeError("runtime array nodes require a canonical dtype name")
-        for n in self.value_shape:
-            if isinstance(n, nodes.AbstractExtent):
-                continue
-            if type(n) is not int:
-                raise TypeError("expected an integer or an abstract extent")
-            if n < 0:
-                raise ValueError("array extents must be nonnegative")
+        _check_shape(self.value_shape)
 
 
 def runtime_extent(label: str) -> RuntimeExtent:
