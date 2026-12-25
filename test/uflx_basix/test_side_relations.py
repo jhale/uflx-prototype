@@ -105,8 +105,9 @@ def test_nested_restriction_of_an_oriented_facet():
     assert facet.reference_conormal is reference_facet_normal(K, 0)
     E = create_mesh(facet.parameterisation)
     assert E.topology is facet.reference
-    assert jacobian(facet) is jacobian(E[0])
-    assert density(facet) is density(E[0])
+    chart = domain_map(facet.reference, facet.parameterisation, facet.ambient_domain)
+    assert jacobian(facet) is jacobian(E[0]) is jacobian(chart)
+    assert density(facet) is density(E[0]) is density(chart)
     end = subentity(facet, dimension=0, local_entity=0)
     assert lower(end.parameterisation) is lower(pull_back(facet.parameterisation, end.inclusion))
 

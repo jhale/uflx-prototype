@@ -31,7 +31,6 @@ from .spaces import AbstractSpace, unconjugated_space
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent
-    from .maps import DomainMap
 
 
 @final
@@ -194,7 +193,7 @@ class ReferenceValue(AbstractExpression):
     space: protocols.MappedFunctionSpace
     linear_in = ((expression,),)
 
-    def expand_pullback(self, mapping: DomainMap | CellMap) -> AbstractExpression:
+    def expand_pullback(self, mapping: types.Map) -> AbstractExpression:
         from ..rules.coordinates import transformed
         from .forms import Function
         from .maps import PullBack
@@ -256,7 +255,7 @@ class PushForward(AbstractExpression):
         return PullBack(self.expression, cell)
 
     def expand_pullback(
-        self, mapping: DomainMap | CellMap
+        self, mapping: types.Map
     ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from .maps import PullBack
 

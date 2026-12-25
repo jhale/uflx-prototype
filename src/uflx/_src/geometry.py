@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from itertools import product
-from typing import overload
+from typing import cast, overload
 
 from . import nodes, types
 from .maps import Interface, Subentity, as_domain, physical_components
@@ -30,22 +30,21 @@ def ambient_dimension(domain: types.FieldDomain | Subentity | Interface) -> int:
     return domains.ambient_dimension(as_domain(domain))
 
 
-def jacobian(map: nodes.DomainMap | nodes.CellMap | Subentity) -> nodes.Gradient:
-    if isinstance(map, Subentity):
-        map = map.chart
-    source = map.source
+def jacobian(map: types.Map | Subentity) -> nodes.Gradient:
+    """Differentiate the parameterisation with respect to its source coordinates."""
+    source = map.reference if isinstance(map, Subentity) else map.source
     if not (isinstance(source, tuple) or nodes.is_coordinate_domain(source)):
         raise TypeError("geometry requires a coordinate parameter domain")
     return nodes.Gradient(map.parameterisation, source)
 
 
-def density(map: nodes.DomainMap | nodes.CellMap | Subentity) -> nodes.AbstractExpression:
-    if isinstance(map, Subentity):
-        map = map.chart
+def density(map: types.Map | Subentity) -> nodes.AbstractExpression:
+    """Return the local measure scaling, including for embedded domains."""
     J = jacobian(map)
     matrix: nodes.AbstractExpression
-    source = domains.coordinate_shape(map.source)
-    target = domains.coordinate_shape(map.target)
+    source = domains.coordinate_shape(J.domain)
+    # Coordinate validation guarantees fixed extents for the parameterisation.
+    target = cast(tuple[int, ...], J.expression.value_shape)
     if len(source) != 1 or len(target) != 1:
         # Keep the Jacobian tensorial. Only the volume calculation needs a matrix.
         if 0 in source or 0 in target:

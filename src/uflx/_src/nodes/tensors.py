@@ -21,8 +21,7 @@ from .scalar_types import common_scalar_type, numerical_type
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent
-    from .maps import DomainMap
-    from .meshes import CellMap, TransformationLaw
+    from .meshes import TransformationLaw
 
 
 @final
@@ -150,7 +149,7 @@ class IndexSum(BindingExpression[Index], Pointwise):
     linear_in = ((_body,),)
 
     def expand_pullback(
-        self, mapping: DomainMap | CellMap
+        self, mapping: types.Map
     ) -> tuple[AbstractExpression, TransformationLaw] | None:
         from ..meshes import is_mesh_cell
         from ..rules.coordinates import dual_pairing

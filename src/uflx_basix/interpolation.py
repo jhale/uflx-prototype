@@ -9,7 +9,7 @@ from typing import final
 
 import numpy as np
 
-from uflx import nodes, protocols
+from uflx import nodes, protocols, types
 from uflx.geometry import domain_map, pull_back, push_forward
 from uflx.nodes import value
 from uflx.tensors import component_tensor, index, index_sum
@@ -66,9 +66,7 @@ class Interpolate(nodes.AbstractExpression):
         if any(element.interpolation_nderivs for element in reference.elements):
             raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
-    def expand_pullback(
-        self, mapping: nodes.DomainMap | nodes.CellMap
-    ) -> nodes.AbstractExpression | None:
+    def expand_pullback(self, mapping: types.Map) -> nodes.AbstractExpression | None:
         if not isinstance(mapping, nodes.CellMap):
             return None
         return self.on_cell(mapping.cell_slot)

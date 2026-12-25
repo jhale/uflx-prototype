@@ -25,8 +25,6 @@ from .structure import ArgumentBlock, bind
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent
-    from .maps import DomainMap
-    from .meshes import CellMap
 
 
 def entry_function(m: Function | Conjugate) -> Function:
@@ -63,7 +61,7 @@ class Function(Terminal):
 
         return mapped_representation(self.space)
 
-    def expand_pullback(self, mapping: DomainMap | CellMap) -> AbstractExpression | None:
+    def expand_pullback(self, mapping: types.Map) -> AbstractExpression | None:
         from ..rules.coordinates import mapped_field
         from .maps import PullBack
         from .meshes import CellMap

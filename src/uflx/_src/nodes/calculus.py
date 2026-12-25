@@ -31,8 +31,6 @@ if TYPE_CHECKING:
     from .. import types
     from .forms import Function
     from .indices import AbstractExtent
-    from .maps import DomainMap
-    from .meshes import CellMap
 
 
 _Metadata = TypeVar("_Metadata", bound=Base)
@@ -133,7 +131,7 @@ class Coordinate(Terminal):
 
     _domain: types.SpatialDomain
 
-    def expand_pullback(self, mapping: DomainMap | CellMap) -> AbstractExpression | None:
+    def expand_pullback(self, mapping: types.Map) -> AbstractExpression | None:
         from ..rules.coordinates import mapped_coordinates
         from .maps import DomainMap
 
@@ -183,7 +181,7 @@ class Gradient(_SpatialDerivative):
     identifier = "uflx.Gradient"
 
     def expand_pullback(
-        self, mapping: DomainMap | CellMap
+        self, mapping: types.Map
     ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from ..meshes import is_mesh_cell
         from ..rules.gradients import gradient_remains
@@ -216,7 +214,7 @@ class Divergence(_SpatialDerivative):
         return expand_divergence(self.expression, self.domain)
 
     def expand_pullback(
-        self, mapping: DomainMap | CellMap
+        self, mapping: types.Map
     ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 
@@ -239,7 +237,7 @@ class Curl(_SpatialDerivative):
         return expand_curl(self.expression, self.domain)
 
     def expand_pullback(
-        self, mapping: DomainMap | CellMap
+        self, mapping: types.Map
     ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 

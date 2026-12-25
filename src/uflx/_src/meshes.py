@@ -42,6 +42,6 @@ def push_forward(
     return nodes.PushForward(expression, as_domain(mesh), law)
 
 
-def is_mesh_cell(m: nodes.DomainMap | nodes.CellMap) -> TypeGuard[nodes.CellMap]:
+def is_mesh_cell(m: types.Map) -> TypeGuard[nodes.CellMap]:
     """Whether a map selects a cell of a physical mesh."""
     return isinstance(m, nodes.CellMap) and isinstance(m.target, nodes.Mesh)

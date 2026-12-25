@@ -62,10 +62,6 @@ class Subentity:
             raise TypeError("subentity geometry requires a physical parent")
         return parent.ambient_domain
 
-    @property
-    def chart(self) -> nodes.DomainMap:
-        return nodes.DomainMap(self.reference, self.parameterisation, self.ambient_domain)
-
 
 Interface: TypeAlias = tuple[Subentity, ...]
 _D = TypeVar("_D", bound=types.FieldDomain)
@@ -110,7 +106,7 @@ def domain_map(
 
 def pull_back(
     expression: nodes.AbstractExpression,
-    map: nodes.DomainMap | nodes.CellMap | Subentity,
+    map: types.Map | Subentity,
 ) -> nodes.PullBack:
     """Read a field on the source of a map or on a reference subentity."""
     if isinstance(map, Subentity):

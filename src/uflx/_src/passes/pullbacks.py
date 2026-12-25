@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .. import nodes, protocols
+from .. import nodes, protocols, types
 from ..algorithms.rewriting import value_rewriter
 from ..algorithms.traversal import walk
 from ..meshes import is_mesh_cell
@@ -27,13 +27,11 @@ def expand_pull_backs(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 def expand_selected_pull_backs(
     f: nodes.AbstractExpression,
-    select: Callable[[nodes.DomainMap | nodes.CellMap], bool],
+    select: Callable[[types.Map], bool],
 ) -> nodes.AbstractExpression:
     """Expand reads along the selected maps, including those exposed by composition."""
 
-    def pb(
-        operand: nodes.AbstractExpression, mapping: nodes.DomainMap | nodes.CellMap
-    ) -> nodes.AbstractExpression:
+    def pb(operand: nodes.AbstractExpression, mapping: types.Map) -> nodes.AbstractExpression:
         return expand(nodes.PullBack(operand, mapping))
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:

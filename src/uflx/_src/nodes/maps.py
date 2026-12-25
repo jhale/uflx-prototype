@@ -30,7 +30,6 @@ from .expressions import AbstractExpression
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent, Index
-    from .meshes import CellMap
 
 
 @final
@@ -68,7 +67,7 @@ class PullBack(AbstractExpression):
     is_pointwise = False
     requires_matching_domains = False
     expression: AbstractExpression = value()
-    map: DomainMap | CellMap = operand()
+    map: types.Map = operand()
 
     def forward_derivative(
         self,
