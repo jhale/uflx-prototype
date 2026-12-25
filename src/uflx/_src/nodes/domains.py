@@ -10,6 +10,8 @@ from abc import ABC, abstractmethod
 from math import prod
 from typing import TYPE_CHECKING, TypeGuard, TypeVar, cast
 
+from typing_extensions import override
+
 from .base import Base
 from .scalar_types import ScalarType
 from .spaces import ValueSpace
@@ -20,11 +22,17 @@ if TYPE_CHECKING:
     from .expressions import AbstractExpression
 
 
-class AbstractReferenceCell(Base, ABC):
+class AbstractReferenceCell(AbstractTopology, ABC):
     """A reference cell with intrinsic coordinates."""
 
     @property
+    @override
+    def cell_types(self) -> tuple[AbstractReferenceCell]:
+        return (self,)
+
+    @property
     @abstractmethod
+    @override
     def dimension(self) -> int: ...
 
     @property
@@ -108,7 +116,7 @@ def dimension(domain: types.FieldDomain) -> int:
         return sum(dimension(d) for d in domain)
     if isinstance(domain, ValueSpace):
         return prod(coordinate_shape(domain))
-    if not isinstance(domain, (AbstractReferenceCell, AbstractTopology, Mesh)):
+    if not isinstance(domain, (AbstractTopology, Mesh)):
         raise TypeError("expected a spatial domain")
     return domain.dimension
 
@@ -143,7 +151,7 @@ def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
         return (sum(coordinate_dimension(d) for d in domain),)
     if isinstance(domain, Mesh):
         return coordinate_shape(domain.ambient_domain)
-    if isinstance(domain, (AbstractReferenceCell, AbstractTopology)):
+    if isinstance(domain, AbstractTopology):
         return (domain.dimension,)
     raise TypeError("expected a spatial domain")
 

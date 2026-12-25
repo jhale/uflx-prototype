@@ -18,7 +18,7 @@ import numpy as np
 
 from uflx.calculus import integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh, induced_side, pull_back
+from uflx.geometry import create_mesh, pull_back
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.facets import subentity
@@ -30,7 +30,6 @@ from uflx_jax_compiler.interpreter import trace
 triangle = basix.CellType.triangle
 interval = basix.CellType.interval
 cell_topology = create_topology(triangle)
-facet_topology = create_topology(interval)
 
 P = basix.ElementFamily.P
 p1 = basix.create_element(P, triangle, 1)
@@ -49,14 +48,13 @@ local_facet = runtime_array("entity_local_index", shape=(1,), dtype=np.int32)
 permutation = runtime_array("quadrature_permutation", shape=(1,), dtype=np.uint8)
 facet = subentity(
     cell,
-    dimension=facet_topology.dimension,
+    dimension=cell_mesh.dimension - 1,
     local_entity=local_facet[0],
     permutation=permutation[0],
 )
 
 # The facet mesh inherits its coordinates from the selected parent cell.
-facet_to_parent = induced_side(facet_topology, facet)
-facet_mesh = facet_to_parent.source
+facet_mesh = create_mesh(facet.parameterisation)
 
 V = function_space(cell_mesh, basix.create_element(P, triangle, 1, discontinuous=True))
 M = function_space(facet_mesh, basix.create_element(P, interval, 1, discontinuous=True))
@@ -64,16 +62,19 @@ u, v = function(V, "u"), function(V, "v")
 lam, mu = function(M, "lambda"), function(M, "mu")
 
 # %% [markdown]
-# The cell field and the skeleton field have independent coefficients. Only
-# the cell trial and test functions need pulling back to the facet.
+# The cell field and the skeleton field have independent coefficients. Both
+# fields are read at the same reference edge point.
 
 # %%
 a_K = integral(u * v, cell_mesh)
 L_K = integral(v, cell_mesh)
 
-u_facet = pull_back(u, facet_to_parent)
-v_facet = pull_back(v, facet_to_parent)
-a_F = integral((u_facet - lam) * (v_facet - mu), facet_mesh)
+
+def mismatch(field, skeleton):
+    return pull_back(field, facet) - pull_back(skeleton, facet_mesh[0])
+
+
+a_F = integral(mismatch(u, lam) * mismatch(v, mu), facet)
 
 cell_rule = basix.make_quadrature(triangle, 2)
 facet_rule = basix.make_quadrature(interval, 2)

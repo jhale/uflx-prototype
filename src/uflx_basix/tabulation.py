@@ -130,7 +130,7 @@ def basis_table_requests(
             if (space := element_and_value(factor)[0]) is not None:
                 # Only topology spaces follow the parent cell slot. Each
                 # reference factor carries its own single cell element.
-                slot = context.slot if isinstance(space.domain, nodes.AbstractTopology) else 0
+                slot = 0 if isinstance(space.domain, nodes.AbstractReferenceCell) else context.slot
                 key = (context.point_source, space.element_data[slot])
                 orders[key] = max(context.order, orders.get(key, 0))
 

@@ -53,7 +53,7 @@ class BasixSpace(nodes.AbstractSpace):
 
     def __getitem__(self, cell_slot: int) -> BasixSpace:
         """Return the reference-cell space and local DOF layout for a topology slot."""
-        if not isinstance(self.domain, nodes.AbstractTopology):
+        if isinstance(self.domain, BasixCell):
             raise TypeError("cell indexing requires a space on a topology")
         if type(cell_slot) is not int:
             raise TypeError("cell slot must be an integer")

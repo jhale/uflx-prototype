@@ -13,7 +13,7 @@ import numpy as np
 
 from uflx import nodes
 from uflx.calculus import coordinate
-from uflx.geometry import domain_map
+from uflx.geometry import Subentity, domain_map
 from uflx_extensions.literals import table
 
 from .cells import BasixCell
@@ -100,14 +100,20 @@ def subentity(
     dimension: int,
     local_entity: int | nodes.AbstractExpression,
     permutation: int | nodes.AbstractExpression = 0,
-) -> tuple[nodes.CellMap, nodes.DomainMap]:
-    """Pair a topology or mesh cell with its oriented reference inclusion."""
+) -> Subentity:
+    """Select a vertex, edge or face. Permutation orders the reference points.
+
+    On a mesh cell, F.parameterisation gives its coordinates and pull_back(u, F)
+    gives values on F.reference. Use F.entry in a multi-slot side map.
+    """
     K = cell.source
     if not isinstance(K, BasixCell):
         raise TypeError("subentity requires a Basix reference cell")
-    return cell, subentity_inclusion(
+    inclusion = subentity_inclusion(
         K, dimension=dimension, local_entity=local_entity, permutation=permutation
     )
+    normal = reference_facet_normal(K, local_entity) if dimension == K.dimension - 1 else None
+    return Subentity(cell, inclusion, normal)
 
 
 def reference_facet_normal(

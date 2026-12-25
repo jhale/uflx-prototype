@@ -137,7 +137,9 @@ def discretise(
                 dense[value] = _DenseBasis(data, axes[0], basis)
         else:
             # Topologies acquire coordinates only after selecting the reference cell.
-            if isinstance(value.domain, nodes.AbstractTopology):
+            if isinstance(value.domain, nodes.AbstractTopology) and not isinstance(
+                value.domain, nodes.AbstractReferenceCell
+            ):
                 value = geometry.pull_back(value, value.domain[0])
             if isinstance(value.domain, nodes.AbstractReferenceCell):
                 domain = value.domain

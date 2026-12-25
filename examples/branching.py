@@ -26,11 +26,11 @@ import numpy as np
 
 from uflx.calculus import gradient, integral
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import conormal, create_mesh, induced_side, pull_back, side_map
+from uflx.geometry import conormal, create_mesh, pull_back
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import create_topology
-from uflx_basix.facets import reference_facet_normal, subentity
+from uflx_basix.facets import subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
@@ -38,7 +38,6 @@ from uflx_jax_compiler.interpreter import trace
 interval = basix.CellType.interval
 point = basix.CellType.point
 branch_topology = create_topology(interval, interval, interval)
-junction_topology = create_topology(point)
 
 p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
 p0 = basix.create_element(basix.ElementFamily.P, point, 0)
@@ -54,9 +53,7 @@ ends = tuple(
     subentity(branch, dimension=0, local_entity=local_endpoints[i])
     for i, branch in enumerate(branches)
 )
-first = induced_side(junction_topology, ends[0])
-junction = first.source
-sides = (first, *(side_map(junction, end) for end in ends[1:]))
+junction = create_mesh(ends[0].parameterisation)
 
 V = function_space(branches, *branch_elements)
 M = function_space(junction, p0)
@@ -71,16 +68,14 @@ lam = function(M, "lambda")
 diffusive_flux = -gradient(u, branches)
 mismatches = []
 outflows = []
-for i, side in enumerate(sides):
-    normal = conormal(side, reference_facet_normal(branches[i].source, local_endpoints[i]))
-
-    mismatches.append(pull_back(u, side) - lam)
-    outflows.append(pull_back(diffusive_flux, side) @ normal)
+for end in ends:
+    mismatches.append(pull_back(u, end) - pull_back(lam, junction[0]))
+    outflows.append(pull_back(diffusive_flux, end) @ conormal(end))
 
 q0, q1, q2 = outflows
 conditions = tensor((*mismatches, q0 + q1 + q2))
 # Integration over a single point evaluates the four conditions at J.
-junction_residual = trace(lower(integral(conditions, junction)), x, u, lam, local_endpoints)
+junction_residual = trace(lower(integral(conditions, ends[0])), x, u, lam, local_endpoints)
 
 # %% [markdown]
 # The branches have lengths 2, 1.25 and 2.5. For a linear profile the

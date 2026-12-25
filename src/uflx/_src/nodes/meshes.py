@@ -30,7 +30,7 @@ from .topology import AbstractTopology
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent
-    from .maps import DomainMap, PullBack
+    from .maps import DomainMap
 
 
 @final
@@ -89,11 +89,13 @@ class CellMap(Base):
 
     @property
     @cached
-    def parameterisation(self) -> PullBack:
+    def parameterisation(self) -> AbstractExpression:
         from .maps import PullBack
 
         if not isinstance(self.target, Mesh):
             raise TypeError("a topology cell has no parameterisation")
+        if isinstance(self.target.topology, AbstractReferenceCell):
+            return self.target.coordinate_function
         return PullBack(self.target.coordinate_function, self.target.topology[self.cell_slot])
 
     @override
@@ -295,7 +297,7 @@ class PushForward(AbstractExpression):
         cell = self.mesh.topology[slot]
         K = cell.source
         source = self.expression.domain
-        if source is K:
+        if source is K and not isinstance(self.expression, ReferenceValue):
             return self.expression
         if K.factors != () and source == K.factors:
             return PullBack(self.expression, DomainMap(K, Coordinate(K), K.factors))
@@ -345,19 +347,14 @@ class Conormal(Terminal):
     reference_conormals: tuple[AbstractExpression, ...]
 
     def expand_pullback(self, mapping: DomainMap | CellMap | SideMap) -> AbstractExpression | None:
-        from ..arithmetic import square_root
-        from ..geometry import jacobian
-        from ..tensors import inverse, transpose
-        from .maps import PullBack
+        from ..geometry import physical_conormal
 
         if not isinstance(mapping, CellMap) or mapping.target != self.domain:
             return None
 
         slot = mapping.cell_slot
         cell, inclusion = self.side_map.entries[slot]
-        inverse_jacobian = PullBack(inverse(jacobian(cell)), inclusion)
-        normal = transpose(inverse_jacobian) @ self.reference_conormals[slot]
-        return normal / square_root(normal @ normal)
+        return physical_conormal(cell, inclusion, self.reference_conormals[slot])
 
     @property
     @cached

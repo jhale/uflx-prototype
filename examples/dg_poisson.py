@@ -31,10 +31,10 @@ import numpy as np
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import conormal, create_mesh, induced_side, pull_back, side_map
+from uflx.geometry import conormal, create_mesh, pull_back
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
-from uflx_basix.facets import reference_facet_normal, subentity
+from uflx_basix.facets import subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
@@ -46,7 +46,6 @@ triangle = basix.CellType.triangle
 quadrilateral = basix.CellType.quadrilateral
 interval = basix.CellType.interval
 patch_topology = create_topology(triangle, triangle, quadrilateral)
-facet_topology = create_topology(interval)
 
 # Coordinate and field elements assigned to each cell
 
@@ -108,12 +107,8 @@ length_rule = basix.make_quadrature(interval, degree=8)
 facet_rule = basix.make_quadrature(interval, degree=8)
 
 
-def sipg_facet_integral(test, trial, plus_entry, minus_entry, facet_numbers):
-    plus = induced_side(facet_topology, plus_entry)
-    facet = plus.source
-    minus = side_map(facet, minus_entry)
-    n_p = conormal(plus, reference_facet_normal(plus_entry[0].source, facet_numbers[0]))
-    n_m = conormal(minus, reference_facet_normal(minus_entry[0].source, facet_numbers[1]))
+def sipg_facet_integral(test, trial, plus, minus):
+    n_p, n_m = conormal(plus), conormal(minus)
 
     def jump(w_p, w_m):
         return pull_back(w_p, plus) * n_p + pull_back(w_m, minus) * n_m
@@ -130,11 +125,11 @@ def sipg_facet_integral(test, trial, plus_entry, minus_entry, facet_numbers):
     avg_grad_v = avg_grad(v_plus, v_minus)
     avg_grad_u = avg_grad(u_plus, u_minus)
 
-    length_ref = lower(integral(num(1), facet))
+    length_ref = lower(integral(num(1), plus))
     length = apply_quadrature(length_ref, *length_rule)
     consistency = -(avg_grad_u @ jump_v) - (avg_grad_v @ jump_u)
     penalty = (num(10) / length) * (jump_u @ jump_v)
-    return integral(consistency + penalty, facet)
+    return integral(consistency + penalty, plus)
 
 
 facet_kernels = {}
@@ -170,9 +165,7 @@ for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
         permutation=permutations[1],
     )
 
-    facet_integral = sipg_facet_integral(
-        (v, v), (u, u), facet_on_plus, facet_on_minus, local_facets
-    )
+    facet_integral = sipg_facet_integral((v, v), (u, u), facet_on_plus, facet_on_minus)
     facet_ref = lower(facet_integral)
     facet_sum = apply_quadrature(facet_ref, *facet_rule)
     interior_facet_form = form(facet_sum, v, u)
@@ -303,7 +296,7 @@ def tabulate_cell_blocks(cells, facet_numbers, permutation_codes):
     u_minus = function(V_minus, "u_minus")
     trial = (u_plus, u_minus)
 
-    facet_integral = sipg_facet_integral(test, trial, plus_entry, minus_entry, facet_numbers)
+    facet_integral = sipg_facet_integral(test, trial, plus_entry, minus_entry)
     a = form(facet_integral, test, trial)
 
     x_plus = V_plus.domain.coordinate_function

@@ -11,7 +11,7 @@ describes one point in mesh.ambient_domain.
 """
 
 from ._src.geometry import density, jacobian
-from ._src.maps import domain_map, pull_back
+from ._src.maps import Subentity, domain_map, pull_back
 from ._src.meshes import (
     conormal,
     create_mesh,
@@ -27,6 +27,7 @@ from ._src.nodes.domains import (
 )
 
 __all__ = [
+    "Subentity",
     "conormal",
     "coordinate_dimension",
     "coordinate_shape",

@@ -22,8 +22,7 @@ import uflx_dolfinx
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function
-from uflx.geometry import induced_side, pull_back, side_map
-from uflx_basix.cells import create_topology
+from uflx.geometry import pull_back
 from uflx_basix.facets import subentity
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
@@ -88,19 +87,16 @@ facets = runtime_array("entity_local_index", shape=(2,), dtype=np.int32)
 perms = runtime_array("quadrature_permutation", shape=(2,), dtype=np.uint8)
 ec = subentity(uc.domain[0], dimension=fdim, local_entity=facets[0], permutation=perms[0])
 ek = subentity(uk.domain[0], dimension=fdim, local_entity=facets[1], permutation=perms[1])
-mc = induced_side(create_topology(basix.CellType.interval), ec)
-G = mc.source
-mk = side_map(G, ek)
 
 
 def jump(c, k):
-    return pull_back(c, mc) - pull_back(k, mk)
+    return pull_back(c, ec) - pull_back(k, ek)
 
 
-# TODO: Use h = uflx_dolfinx.Constant(G, np.float64(conductance), name="h")
-# once the adapter accepts a symbolic domain, including a side domain.
+# TODO: Use h = uflx_dolfinx.Constant(ec.reference, np.float64(conductance), name="h")
+# once the adapter accepts a symbolic domain, including a reference facet.
 h = num(conductance)
-ag = integral(h * jump(vc, vk) * jump(uc, uk), G)
+ag = integral(h * jump(vc, vk) * jump(uc, uk), ec)
 
 cell_rule = basix.make_quadrature(square.basix_cell(), degree=2)
 facet_rule = basix.make_quadrature(basix.CellType.interval, degree=2)

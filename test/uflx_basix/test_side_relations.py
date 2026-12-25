@@ -35,7 +35,7 @@ def configuration():
     D, geometry = vertex_mesh(T, ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)))
     A0 = subentity_inclusion(K, dimension=1, local_entity=0)  # vertices (1, 2)
     A1 = subentity_inclusion(K, dimension=1, local_entity=1)  # vertices (0, 2)
-    assert subentity(T[1], dimension=1, local_entity=1) == (T[1], A1)
+    assert subentity(T[1], dimension=1, local_entity=1).entry == (T[1], A1)
     E = induced_side(S, subentity(D[0], dimension=1, local_entity=0)).source
     return K, F, T, S, D, E, A0, A1, geometry
 
@@ -165,7 +165,7 @@ def test_conormal_uses_reference_normals_in_source_slot_order():
         subentity(mesh[1], dimension=1, local_entity=1, permutation=1),
         subentity(mesh[0], dimension=1, local_entity=2),
     )
-    assert entries[0] == (
+    assert entries[0].entry == (
         mesh[1],
         subentity_inclusion(K, dimension=1, local_entity=1, permutation=1),
     )
@@ -174,3 +174,27 @@ def test_conormal_uses_reference_normals_in_source_slot_order():
     n = conormal(side, *normals)
     assert n.side_map is side
     assert n.reference_conormals == normals
+
+
+def test_local_facet_and_physical_side_have_the_same_integrals():
+    from uflx.calculus import gradient, integral
+    from uflx.geometry import density, jacobian, pull_back
+    from uflx.passes import lower
+
+    K, _, _, S, D, _, _, _, _ = configuration()
+    facet = subentity(D[0], dimension=1, local_entity=0, permutation=1)
+    side = induced_side(S, facet)
+    E = create_mesh(facet.parameterisation)
+    assert E.topology is facet.reference
+    assert jacobian(facet) is jacobian(E[0])
+    assert density(facet) is density(E[0])
+    assert lower(E[0].parameterisation) is lower(side.source[0].parameterisation)
+    g = gradient(coordinate(D)[0], D)
+    direct = integral(pull_back(g, facet) @ conormal(facet), facet)
+    local_side = side_map(facet.reference, facet)
+    assert lower(pull_back(g, local_side)) is lower(pull_back(g, facet))
+    n = conormal(side, reference_facet_normal(K, 0))
+    physical = integral(pull_back(g, side) @ n, side.source)
+    assert lower(direct) is lower(physical)
+    with pytest.raises(ValueError, match="physical facet"):
+        conormal(subentity(D[0], dimension=0, local_entity=0))

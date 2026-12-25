@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Literal, TypeGuard
 
 from . import nodes, types
+from .maps import Subentity
 
 
 def cell_map(target: nodes.AbstractTopology | nodes.Mesh, cell_slot: int) -> nodes.CellMap:
@@ -49,14 +50,15 @@ def is_mesh_cell(m: nodes.DomainMap | nodes.CellMap | nodes.SideMap) -> TypeGuar
 
 
 def side_map(
-    source: nodes.Mesh | nodes.AbstractTopology, *entries: tuple[nodes.CellMap, nodes.DomainMap]
+    source: nodes.Mesh | nodes.AbstractTopology,
+    *entries: tuple[nodes.CellMap, nodes.DomainMap] | Subentity,
 ) -> nodes.SideMap:
     """Map an existing mesh or topology to the parent selected by the entries."""
-    return nodes.SideMap(source, entries)
+    return nodes.SideMap(source, tuple(e.entry if isinstance(e, Subentity) else e for e in entries))
 
 
 def induced_side(
-    source: nodes.AbstractTopology, *entries: tuple[nodes.CellMap, nodes.DomainMap]
+    source: nodes.AbstractTopology, *entries: tuple[nodes.CellMap, nodes.DomainMap] | Subentity
 ) -> nodes.SideMap:
     """Return a map whose source mesh inherits its geometry from the selected parent cells."""
     side = side_map(source, *entries)
@@ -69,10 +71,19 @@ def induced_side(
         nodes.PullBack(parent.coordinate_function, coordinate_map),
         parent.ambient_domain,
     )
-    return side_map(mesh, *entries)
+    return nodes.SideMap(mesh, side.entries)
 
 
 def conormal(
-    side_map: nodes.SideMap, *reference_conormals: nodes.AbstractExpression
-) -> nodes.Conormal:
+    side_map: nodes.SideMap | Subentity, *reference_conormals: nodes.AbstractExpression
+) -> nodes.AbstractExpression:
+    """Outward unit conormal of a facet, or oriented conormals on a side mesh."""
+    if isinstance(side_map, Subentity):
+        from .geometry import physical_conormal
+
+        if reference_conormals != ():
+            raise TypeError("a subentity already supplies its reference conormal")
+        if side_map.reference_conormal is None or not is_mesh_cell(side_map.cell):
+            raise ValueError("conormal requires a physical facet")
+        return physical_conormal(side_map.cell, side_map.inclusion, side_map.reference_conormal)
     return nodes.Conormal(side_map, reference_conormals)

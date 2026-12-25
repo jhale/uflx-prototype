@@ -13,6 +13,7 @@ from . import nodes, types
 from .binding.scope import open_scope
 from .forms import form, function, partial
 from .indices import derived_index, derived_indices
+from .maps import Subentity
 from .nodes.domains import coordinate_dimension
 from .tensors import index_sum, permutation_tensor
 
@@ -115,8 +116,15 @@ def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
 
 
 def integral(
-    expression: nodes.AbstractExpression, integration_domain: types.SpatialDomain
+    expression: nodes.AbstractExpression, integration_domain: types.SpatialDomain | Subentity
 ) -> nodes.Integral:
+    """Integrate over a domain or weight a reference trace by its subentity density."""
+    if isinstance(integration_domain, Subentity):
+        from .geometry import density
+
+        return nodes.Integral(
+            expression * density(integration_domain), integration_domain.reference
+        )
     return nodes.Integral(expression, integration_domain)
 
 

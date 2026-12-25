@@ -48,6 +48,9 @@ def expand_selected_pull_backs(
             case nodes.Partial(form, arguments):
                 return nodes.Partial(pb(form, m), arguments)
             case _ if isinstance(m, nodes.SideMap) and operand.domain is not None:
+                if isinstance(m.source, nodes.AbstractReferenceCell):
+                    outer, inner = m.entries[0]
+                    return pb(pb(operand, outer), inner)
                 return node
             case _ if operand.domain is None:
                 return operand
@@ -56,6 +59,13 @@ def expand_selected_pull_backs(
             case nodes.PullBack(g, nodes.SideMap() as sm) if isinstance(m, nodes.CellMap):
                 outer, inner = sm.entries[m.cell_slot]
                 return pb(pb(g, outer), inner)
+            # K[0] is the identity except when a field needs a slot to expand.
+            case _ if (
+                isinstance(m, nodes.CellMap)
+                and isinstance(m.target, nodes.AbstractReferenceCell)
+                and not isinstance(operand, nodes.ReferenceValue | nodes.Conormal)
+            ):
+                return operand
             case nodes.PullBack(_, nodes.SideMap() | nodes.CellMap()):
                 return node
             case nodes.PullBack(g, nodes.DomainMap() as phi) if isinstance(
