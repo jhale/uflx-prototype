@@ -13,7 +13,7 @@ import pytest
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
 from uflx.forms import conjugate_space, form, function, partial, tensor_product, value_space
-from uflx.geometry import create_mesh, pull_back, push_forward, restrict
+from uflx.geometry import create_mesh, density, pull_back, push_forward, restrict
 from uflx.nodes import MappedSpace, ReferenceValue
 from uflx.passes import lower
 from uflx.tensors import tensor
@@ -63,8 +63,10 @@ def test_embedded_piola_field_holds_dofs_fixed_under_shape_differentiation(on_ed
         edge = subentity(mesh, dimension=1, local_entity=0)
         rule = basix.make_quadrature(basix.CellType.interval, 2)
         field = restrict(u, edge)
-        energy = integral(field @ field, edge.mesh)
-        expected_energy = integral(pull_back(physical @ physical, edge), edge)
+        energy = integral(field @ field, edge)
+        expected_energy = integral(
+            (pull_back(physical @ physical, edge)) * density(edge), edge.reference
+        )
     else:
         rule = basix.make_quadrature(triangle, 2)
         energy = integral(u @ u, mesh)
@@ -170,14 +172,14 @@ def test_gradient_of_trace_projects_the_parent_gradient():
     X = coordinate(K)
     D = create_mesh(tensor((num(2) * X[0], X[1])))
     F = subentity(D, dimension=1, local_entity=0)
-    E = F.mesh
+    E = create_mesh(F.parameterisation)
     u = coordinate(D)[0]
 
     def at_midpoint(field):
         return trace(lower(pull_back(field, E[0])), F.reference)(np.array([0.5]))
 
     # The edge tangent is (-2, 1). Project (1, 0) onto its span.
-    np.testing.assert_allclose(at_midpoint(gradient(restrict(u, F), E)), [0.8, -0.4], rtol=1e-6)
+    np.testing.assert_allclose(at_midpoint(gradient(restrict(u, F), F)), [0.8, -0.4], rtol=1e-6)
     np.testing.assert_allclose(at_midpoint(restrict(gradient(u, D), F)), [1, 0])
 
 
@@ -189,5 +191,5 @@ def test_physical_restriction_lowers_to_the_same_reference_integral(family):
     F = subentity(D, dimension=1, local_entity=0, permutation=1)
     u = function(function_space(D, basix.create_element(family, basix.CellType.triangle, 1)), "u")
     field = restrict(u, F)
-    assert field.domain is F.mesh and field.value_shape == u.value_shape
-    assert lower(integral(field, F.mesh)) is lower(integral(pull_back(u, F), F))
+    assert field.domain is create_mesh(F.parameterisation) and field.value_shape == u.value_shape
+    assert lower(integral(field, F)) is lower(integral((pull_back(u, F)) * density(F), F.reference))

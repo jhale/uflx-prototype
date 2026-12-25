@@ -27,6 +27,7 @@ from uflx_jax_compiler.interpreter import trace
 
 from ..testutil import table
 from ..uflx.inclusions import affine_map, reference_normal
+from ..uflx.sides import facet_integral
 from ..uflx.spaces import space as field_space
 from ..uflx_basix.cells import reference_simplex
 from ..uflx_basix.meshes import (
@@ -160,12 +161,13 @@ def facet_integrals(K):
     x = coordinate(D)
     env = geometry | {u: {0: num(1) + x[0] + num(2) * x[1], 1: num(3) - x[0] * x[1]}}
     forms = [
-        sum(integral(pull_back(u, f) * conormal(f)[0], f) for f in plus),
+        sum(facet_integral(pull_back(u, f) * conormal(f)[0], f) for f in plus),
         sum(
-            integral(pull_back(u, p) - pull_back(u, m), p) for p, m in zip(plus, minus, strict=True)
+            facet_integral(pull_back(u, p) - pull_back(u, m), p)
+            for p, m in zip(plus, minus, strict=True)
         ),
-        sum(integral(conormal(f)[1] * pull_back(coordinate(D)[0], f), f) for f in inside),
-        sum(integral(pull_back(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside),
+        sum(facet_integral(conormal(f)[1] * pull_back(coordinate(D)[0], f), f) for f in inside),
+        sum(facet_integral(pull_back(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside),
     ]
     values = []
     for e in forms:
@@ -204,18 +206,23 @@ def test_a_mesh_of_quadrilaterals_integrates_through_the_passes():
     env = geometry | {u: {0: num(1) + x[0] + num(2) * x[1], 1: num(3) - x[0] * x[1]}}
     exact = [
         (integral(num(1), D), 1),
-        (sum(integral(conormal(f)[0], f) for f in plus), 1),
-        (sum(integral(conormal(f)[0], f) for f in minus), -1),
-        (sum(integral(conormal(f)[0] * pull_back(x[0], f), f) for f in inside), 1),
-        (sum(integral(conormal(f)[1] * pull_back(x[1], f), f) for f in inside), 1),
+        (sum(facet_integral(conormal(f)[0], f) for f in plus), 1),
+        (sum(facet_integral(conormal(f)[0], f) for f in minus), -1),
+        (sum(facet_integral(conormal(f)[0] * pull_back(x[0], f), f) for f in inside), 1),
+        (sum(facet_integral(conormal(f)[1] * pull_back(x[1], f), f) for f in inside), 1),
         (
             sum(
-                integral(pull_back(u, p) - pull_back(u, m), p)
+                facet_integral(pull_back(u, p) - pull_back(u, m), p)
                 for p, m in zip(plus, minus, strict=True)
             ),
             -0.25,
         ),
-        (sum(integral(pull_back(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside), None),
+        (
+            sum(
+                facet_integral(pull_back(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside
+            ),
+            None,
+        ),
     ]
     for e, expected in exact:
         out = lower_spatial(integrals.expand_integrals(e))
@@ -246,19 +253,24 @@ def test_a_mesh_of_triangles_and_a_quadrilateral():
     }
     exact = [
         (integral(num(1), D), 1),
-        (sum(integral(conormal(f)[0], f) for f in plus), 0),
-        (sum(integral(conormal(f)[1], f) for f in plus), 0.5),
-        (sum(integral(conormal(f)[0] * pull_back(x[0], f), f) for f in inside), 1),
-        (sum(integral(conormal(f)[1] * pull_back(x[1], f), f) for f in inside), 1),
+        (sum(facet_integral(conormal(f)[0], f) for f in plus), 0),
+        (sum(facet_integral(conormal(f)[1], f) for f in plus), 0.5),
+        (sum(facet_integral(conormal(f)[0] * pull_back(x[0], f), f) for f in inside), 1),
+        (sum(facet_integral(conormal(f)[1] * pull_back(x[1], f), f) for f in inside), 1),
         (integral(u * u, D), None),
         (
             sum(
-                integral(pull_back(u, p) - pull_back(u, m), p)
+                facet_integral(pull_back(u, p) - pull_back(u, m), p)
                 for p, m in zip(plus, minus, strict=True)
             ),
             None,
         ),
-        (sum(integral(pull_back(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside), None),
+        (
+            sum(
+                facet_integral(pull_back(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside
+            ),
+            None,
+        ),
     ]
     for e, expected in exact:
         out = lower_spatial(integrals.expand_integrals(e))

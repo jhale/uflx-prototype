@@ -15,13 +15,14 @@ from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.lowering import lower_spatial
 from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, multiply, num
-from uflx.calculus import coordinate, gradient, integral
+from uflx.calculus import coordinate, gradient
 from uflx.forms import function
 from uflx.geometry import conormal, pull_back
 from uflx.passes import expand_arithmetic
 from uflx.tensors import index, indexed
 
 from ..testutil import assert_clean, check_types, contains, keeps_static_type
+from ..uflx.sides import facet_integral
 from ..uflx.spaces import space
 from ..uflx_basix.cells import reference_simplex
 from ..uflx_basix.integrals import DIAGONAL, GEOMETRY, D
@@ -100,7 +101,7 @@ def main(trials):
         rnd = random.Random(seed)
         group = rnd.choice((INTERIOR, BOUNDARY_EDGES))
         e_int = sum(
-            integral(integrand(random.Random(seed), sides), next(iter(sides.values())))
+            facet_integral(integrand(random.Random(seed), sides), next(iter(sides.values())))
             for sides in group
         )
         out3 = integrals.expand_integrals(e_int)

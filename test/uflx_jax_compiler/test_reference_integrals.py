@@ -12,7 +12,7 @@ from uflx._src.nodes import IndexSum, Integral
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral, reference_integral
-from uflx.geometry import conormal, create_mesh
+from uflx.geometry import conormal, create_mesh, density
 from uflx.passes import expand_integrals, lower
 from uflx.tensors import index, indexed, tensor
 
@@ -68,7 +68,7 @@ def test_expansion_preserves_array_indices_without_a_cell_binder():
 
 def test_interior_facet_keeps_both_cell_traces():
     jump = conormal(sides_int["+"])[0] - conormal(sides_int["-"])[0]
-    piece = integral(jump * jump, sides_int["+"])
+    piece = integral((jump * jump) * density(sides_int["+"]), sides_int["+"].reference)
     assert np.allclose(integrate_at(lower(piece), GEOMETRY, degree=12), 2 * np.sqrt(2))
 
 

@@ -13,7 +13,7 @@ import numpy as np
 
 from uflx import nodes
 from uflx.calculus import coordinate
-from uflx.geometry import Subentity, domain_map
+from uflx.geometry import Subentity, as_domain, domain_map
 from uflx_extensions.literals import table
 
 from .cells import BasixCell
@@ -95,7 +95,7 @@ def subentity_inclusion(
 
 
 def subentity(
-    cell: BasixCell | nodes.Mesh | nodes.CellMap,
+    cell: BasixCell | nodes.Mesh | nodes.CellMap | Subentity,
     *,
     dimension: int,
     local_entity: int | nodes.AbstractExpression,
@@ -103,11 +103,12 @@ def subentity(
 ) -> Subentity:
     """Select a vertex, edge or face. Permutation orders the reference points.
 
-    Pass a reference cell or a single-cell mesh directly. For a multi-cell mesh,
-    select the parent cell first. F.parameterisation gives physical coordinates
-    and pull_back(u, F) gives values on F.reference.
+    Pass a reference cell, a single-cell mesh or a physical subentity directly.
+    For a multi-cell mesh, select the parent cell first. F.parameterisation gives
+    physical coordinates and pull_back(u, F) gives values on F.reference.
     """
     if not isinstance(cell, nodes.CellMap):
+        cell = as_domain(cell)
         if len(cell.topology.cell_types) != 1:
             raise ValueError("select a parent cell before taking a subentity")
         cell = cell[0]

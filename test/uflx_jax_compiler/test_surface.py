@@ -22,6 +22,7 @@ from uflx.passes import expand_arithmetic
 from uflx.tensors import component_tensor, index, index_sum, indexed, tensor
 
 from ..testutil import assert_clean, check_types, contains, keeps_static_type
+from ..uflx.sides import facet_integral
 from ..uflx.spaces import space
 from ..uflx_basix.cells import reference_simplex
 from ..uflx_basix.surface import FOLD, GEOMETRY, R3, M
@@ -139,7 +140,9 @@ def main(trials):
             D = C if kind == "curved edges" else M
             group = rnd.choice(EDGES[D])
             e_int = sum(
-                integral(edge_integrand(random.Random(seed), D, sides), next(iter(sides.values())))
+                facet_integral(
+                    edge_integrand(random.Random(seed), D, sides), next(iter(sides.values()))
+                )
                 for sides in group
             )
         check(f"{kind} {seed}", e_int, ENV, bad, None)

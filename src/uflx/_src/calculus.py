@@ -13,35 +13,39 @@ from . import nodes, types
 from .binding.scope import open_scope
 from .forms import form, function, partial
 from .indices import derived_index, derived_indices
-from .maps import Subentity
+from .maps import Subentity, as_domain
 from .nodes.domains import coordinate_dimension
 from .tensors import index_sum, permutation_tensor
 
 
-def coordinate(domain: types.SpatialDomain) -> nodes.Coordinate:
+def coordinate(domain: types.SpatialDomain | Subentity) -> nodes.Coordinate:
     """Return a point with the domain's coordinate shape."""
-    return nodes.Coordinate(domain)
+    return nodes.Coordinate(as_domain(domain))
 
 
-def gradient(expression: nodes.AbstractExpression, domain: types.SpatialDomain) -> nodes.Gradient:
+def gradient(
+    expression: nodes.AbstractExpression, domain: types.SpatialDomain | Subentity
+) -> nodes.Gradient:
     """Differentiate with respect to the point, appending its axes to the value axes."""
-    return nodes.Gradient(expression, domain)
+    return nodes.Gradient(expression, as_domain(domain))
 
 
 def divergence(
-    expression: nodes.AbstractExpression, domain: types.SpatialDomain
+    expression: nodes.AbstractExpression, domain: types.SpatialDomain | Subentity
 ) -> nodes.Divergence:
-    return nodes.Divergence(expression, domain)
+    return nodes.Divergence(expression, as_domain(domain))
 
 
-def curl(expression: nodes.AbstractExpression, domain: types.SpatialDomain) -> nodes.Curl:
+def curl(
+    expression: nodes.AbstractExpression, domain: types.SpatialDomain | Subentity
+) -> nodes.Curl:
     """Return scalar curl in 2D and vector curl in 3D.
 
     On a surface mesh in 3D, supply a three-component field. The result is
     the normal component of its curl, oriented by the ordered cell tangents.
     The assembler is responsible for consistent orientation across cells.
     """
-    return nodes.Curl(expression, domain)
+    return nodes.Curl(expression, as_domain(domain))
 
 
 @overload
@@ -118,14 +122,8 @@ def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
 def integral(
     expression: nodes.AbstractExpression, integration_domain: types.SpatialDomain | Subentity
 ) -> nodes.Integral:
-    """Integrate over a domain or weight a reference trace by its subentity density."""
-    if isinstance(integration_domain, Subentity):
-        from .geometry import density
-
-        return nodes.Integral(
-            expression * density(integration_domain), integration_domain.reference
-        )
-    return nodes.Integral(expression, integration_domain)
+    """Integrate over a domain. A subentity denotes its physical mesh."""
+    return nodes.Integral(expression, as_domain(integration_domain))
 
 
 def expand_divergence(

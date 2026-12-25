@@ -102,7 +102,7 @@ def test_nested_restriction_of_an_oriented_facet():
     assert E.topology is facet.reference
     assert jacobian(facet) is jacobian(E[0])
     assert density(facet) is density(E[0])
-    end = subentity(E, dimension=0, local_entity=0)
+    end = subentity(facet, dimension=0, local_entity=0)
     assert lower(end.parameterisation) is lower(pull_back(facet.parameterisation, end.inclusion))
 
 
@@ -139,7 +139,9 @@ def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
         subentity(mesh[1], dimension=1, local_entity=0),
     )
     grad_u = gradient(u, mesh)
-    local = sum(integral(pull_back(grad_u, f) @ conormal(f), f) for f in facets)
+    local = sum(
+        integral((pull_back(grad_u, f) @ conormal(f)) * density(f), f.reference) for f in facets
+    )
     explicit = sum(
         integral(
             (pull_back(pull_back(grad_u, mesh[slot]), f.inclusion) @ conormal(f)) * density(f),
@@ -148,3 +150,29 @@ def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
         for slot, f in zip((1, 0, 1), facets, strict=True)
     )
     assert lower(local) is lower(explicit)
+
+
+def test_facet_as_physical_domain():
+    from uflx.calculus import gradient, integral
+    from uflx.forms import function
+    from uflx.geometry import as_domain, coordinate_dimension, coordinate_shape, dimension, restrict
+    from uflx_basix.spaces import function_space
+
+    K, _, _, D, _, _ = configuration()
+    F = subentity(D[0], dimension=1, local_entity=0)
+    E = create_mesh(F.parameterisation)
+    P = basix.ElementFamily.P
+    element = basix.create_element(P, basix.CellType.interval, 1)
+    p = function(function_space(F, element), "p")
+    assert as_domain(F) is E and as_domain(E) is E
+    assert dimension(F) == 1 and coordinate_dimension(F) == 2
+    assert coordinate_shape(F) == (2,)
+    assert p.domain is E and coordinate(F) is coordinate(E)
+    assert gradient(p, F) is gradient(p, E)
+    u = coordinate(D)[0]
+    mismatch = restrict(u, F) - p
+    assert integral(mismatch, F) is integral(mismatch, E)
+    with pytest.raises(ValueError):
+        integral(pull_back(u, F), F)
+    with pytest.raises(TypeError):
+        integral(num(1), subentity(K, dimension=1, local_entity=0))

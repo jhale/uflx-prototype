@@ -5,7 +5,8 @@
 # SPDX-License-Identifier:    MIT
 """Library constructors for explicit relations and separately chosen orientation."""
 
-from uflx.geometry import Subentity, domain_map
+from uflx.calculus import integral
+from uflx.geometry import Subentity, density, domain_map
 
 from .inclusions import affine_map, reference_normal, vertex_rows
 
@@ -33,3 +34,8 @@ def tabulated_restrictions(parent, source, *entries):
         restriction(parent[j], F, positions)
         for F, (j, positions) in zip(source.cell_types, entries, strict=True)
     )
+
+
+def facet_integral(g, facet):
+    """Integrate test data expressed on the reference facet with physical measure."""
+    return integral(g * density(facet), facet.reference)

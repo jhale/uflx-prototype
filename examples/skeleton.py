@@ -52,11 +52,8 @@ facet = subentity(
     permutation=permutation[0],
 )
 
-# The facet mesh inherits its coordinates from the selected parent cell.
-facet_mesh = facet.mesh
-
 V = function_space(cell_mesh, basix.create_element(P, triangle, 1, discontinuous=True))
-M = function_space(facet_mesh, basix.create_element(P, interval, 1, discontinuous=True))
+M = function_space(facet, basix.create_element(P, interval, 1, discontinuous=True))
 u, v = function(V, "u"), function(V, "v")
 lam, mu = function(M, "lambda"), function(M, "mu")
 
@@ -67,7 +64,7 @@ lam, mu = function(M, "lambda"), function(M, "mu")
 # %%
 a_K = integral(u * v, cell_mesh)
 L_K = integral(v, cell_mesh)
-a_F = integral((restrict(u, facet) - lam) * (restrict(v, facet) - mu), facet_mesh)
+a_F = integral((restrict(u, facet) - lam) * (restrict(v, facet) - mu), facet)
 
 cell_rule = basix.make_quadrature(triangle, 2)
 facet_rule = basix.make_quadrature(interval, 2)

@@ -72,7 +72,7 @@ for w, end in zip(u, ends, strict=True):
 
 conditions = tensor((*mismatches, sum(outflows)))
 # Integration over a single point evaluates the four conditions at J.
-evaluate = trace(lower(integral(conditions, ends[0])), *x, *u, lam, local_endpoints)
+evaluate = trace(lower(integral(conditions, ends[0].reference)), *x, *u, lam, local_endpoints)
 
 
 def junction_residual(vertices, values, junction_value, endpoints):

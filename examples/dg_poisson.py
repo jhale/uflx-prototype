@@ -31,7 +31,7 @@ import numpy as np
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import conormal, create_mesh, pull_back
+from uflx.geometry import conormal, create_mesh, density, pull_back
 from uflx.passes import lower
 from uflx_basix.cells import cell
 from uflx_basix.facets import subentity
@@ -133,7 +133,7 @@ def sipg_facet_integral(test, trial, plus, minus):
     length = apply_quadrature(length_ref, *length_rule)
     consistency = -(avg_grad_u @ jump_v) - (avg_grad_v @ jump_u)
     penalty = (num(10) / length) * (jump_u @ jump_v)
-    return integral(consistency + penalty, plus)
+    return integral((consistency + penalty) * density(plus), plus.reference)
 
 
 facet_kernels = {}

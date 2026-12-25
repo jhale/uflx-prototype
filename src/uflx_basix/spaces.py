@@ -15,6 +15,7 @@ import basix
 from basix.finite_element import FiniteElement
 
 from uflx import nodes, types
+from uflx.geometry import Subentity, as_domain
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import reference_space, split_value
@@ -137,22 +138,23 @@ def function_space(
 
 @overload
 def function_space(
-    domain: nodes.Mesh,
+    domain: nodes.Mesh | Subentity,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = types.ScalarType.real,
 ) -> nodes.MappedSpace: ...
 
 
 def function_space(
-    domain: nodes.AbstractTopology | nodes.Mesh,
+    domain: nodes.AbstractTopology | nodes.Mesh | Subentity,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = types.ScalarType.real,
 ) -> BasixSpace | nodes.MappedSpace:
-    """Declare a space on a reference cell, topology or physical mesh.
+    """Declare a space on a reference cell, topology, physical mesh or subentity.
 
     Supply one element for a reference cell, or one per topology slot in slot order.
     Each element supplies its native value shape.
     """
+    domain = as_domain(domain)
     if isinstance(domain, nodes.Mesh):
         reference = function_space(domain.topology, *elements, scalar_type=scalar_type)
         if any(e.interpolation_nderivs for e in reference.elements):

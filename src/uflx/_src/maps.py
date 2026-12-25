@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TypeVar
 
 from . import nodes, types
 
@@ -55,20 +56,25 @@ class Subentity:
         return nodes.PullBack(self.cell.parameterisation, self.inclusion)
 
     @property
-    def _ambient_domain(self) -> nodes.CoordinateDomain:
+    def ambient_domain(self) -> nodes.CoordinateDomain:
         parent = self.cell.target
         if not isinstance(parent, nodes.Mesh):
             raise TypeError("subentity geometry requires a physical parent")
         return parent.ambient_domain
 
     @property
-    def mesh(self) -> nodes.Mesh:
-        """The physical mesh induced by this subentity's parameterisation."""
-        return nodes.Mesh(self.parameterisation, self._ambient_domain)
-
-    @property
     def chart(self) -> nodes.DomainMap:
-        return nodes.DomainMap(self.reference, self.parameterisation, self._ambient_domain)
+        return nodes.DomainMap(self.reference, self.parameterisation, self.ambient_domain)
+
+
+_D = TypeVar("_D", bound=types.FieldDomain)
+
+
+def as_domain(domain: _D | Subentity) -> _D | nodes.Mesh:
+    """Return the physical mesh of a subentity, leaving ordinary domains unchanged."""
+    if isinstance(domain, Subentity):
+        return nodes.Mesh(domain.parameterisation, domain.ambient_domain)
+    return domain
 
 
 def domain_map(
@@ -90,11 +96,11 @@ def pull_back(
 
 
 def restrict(expression: nodes.AbstractExpression, entity: Subentity) -> nodes.PushForward:
-    """Read a parent field on entity.mesh, preserving its physical components.
+    """Read a parent field on a physical subentity, preserving its physical components.
 
     Use pull_back(u, entity) for values on the reference cell. Differentiate
-    restrict(u, entity) on entity.mesh for the intrinsic gradient of the trace.
+    restrict(u, entity) on entity for the intrinsic gradient of the trace.
     """
     return nodes.PushForward(
-        pull_back(expression, entity), entity.mesh, nodes.TransformationLaw((), 0)
+        pull_back(expression, entity), as_domain(entity), nodes.TransformationLaw((), 0)
     )
