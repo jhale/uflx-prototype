@@ -10,9 +10,8 @@ import pytest
 
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, curl, divergence, gradient, integral
-from uflx.forms import apply, form, function
+from uflx.forms import apply, form, function, value_space
 from uflx.geometry import pull_back
-from uflx.nodes import EuclideanSpace
 from uflx.passes import lower
 from uflx.tensors import index, tensor
 from uflx_jax_compiler.interpreter import trace
@@ -57,7 +56,7 @@ def test_cell_point_and_free_index_are_explicit_inputs():
 
 
 def test_callback_reentry_uses_its_explicit_point():
-    P = EuclideanSpace(1)
+    P = value_space((1,))
     x = coordinate(P)[0]
     u = function(field_space("field", P, scalar_type="real"), "u")
 
@@ -71,7 +70,7 @@ def test_callback_reentry_uses_its_explicit_point():
 
 @pytest.mark.parametrize("dimension", [2, 3])
 def test_vector_calculus_against_an_affine_field(dimension):
-    P = EuclideanSpace(dimension)
+    P = value_space((dimension,))
     x = coordinate(P)
     components = (x[0] + num(2) * x[1], num(3) * x[0] - x[1])
     vector = tensor(components if dimension == 2 else (*components, x[2]))
@@ -83,7 +82,7 @@ def test_vector_calculus_against_an_affine_field(dimension):
 
 
 def test_point_gradient_and_tetrahedron_quadrature():
-    P = EuclideanSpace(0)
+    P = value_space((0,))
     assert trace(gradient(num(1), P), P)([]).shape == (0,)
     K = reference_simplex(3)
     volume = integral(num(1), K)
@@ -93,9 +92,9 @@ def test_point_gradient_and_tetrahedron_quadrature():
     assert trace(moment, moment)(rule) == pytest.approx(1 / 24)
 
 
-def test_unbounded_euclidean_space_has_no_unit_simplex_quadrature():
+def test_unbounded_coordinate_domain_has_no_unit_simplex_quadrature():
     with pytest.raises(ValueError, match="explicit quadrature"):
-        trace(integral(num(1), EuclideanSpace(2)))
+        trace(integral(num(1), value_space((2,))))
 
 
 @pytest.mark.parametrize("ambient_dimension", [2, 3])
@@ -217,3 +216,14 @@ def test_surface_gradient_uses_the_supplied_slot_on_a_shared_edge():
         local = lower_with_bindings(pull_back(expr, piece), GEOMETRY)
         actual = trace(local, piece.source)(reference_point)
         np.testing.assert_allclose(actual, expected, atol=1e-14)
+
+
+def test_same_value_space_for_point_and_parameter():
+    R3 = value_space((3,))
+    u = function(R3, "u")
+    x = coordinate(R3)
+    point = [1.0, 2.0, 3.0]
+    offset = [4.0, 5.0, 6.0]
+    np.testing.assert_array_equal(trace(x + u, R3, u)(point, offset), [5.0, 7.0, 9.0])
+    slope = lower(gradient(x + u, R3))
+    np.testing.assert_array_equal(trace(slope, R3, u)(point, offset), np.eye(3))

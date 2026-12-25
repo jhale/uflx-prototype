@@ -10,7 +10,7 @@ import numpy as np
 from uflx import nodes
 from uflx.arithmetic import num, power
 from uflx.calculus import coordinate
-from uflx.nodes import EuclideanSpace
+from uflx.forms import value_space
 from uflx_extensions.external_operators import external_operator
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
@@ -46,7 +46,7 @@ def test_scalar_and_rectangular_runtime_index_tables():
 
 
 def test_external_operator_can_read_a_whole_field():
-    P = EuclideanSpace(1)
+    P = value_space((1,))
     x = coordinate(P)[0]
     f = external_operator(Energy(), (x, power(num(2), num(-1))))
     env = {Energy(): lambda field, scale: field(np.array([0.25])) * scale}

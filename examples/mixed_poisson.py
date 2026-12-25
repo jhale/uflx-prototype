@@ -18,7 +18,7 @@ import numpy as np
 
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, divergence, integral
-from uflx.forms import apply, form, function, tensor_space
+from uflx.forms import apply, form, function, value_space
 from uflx.geometry import create_mesh
 from uflx.optimisation import lower_optimised
 from uflx.tensors import broadcast_to
@@ -30,7 +30,7 @@ from uflx_jax_compiler.interpreter import trace
 triangle = basix.CellType.triangle
 topology = create_topology(triangle)
 P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
-plane = tensor_space((2,))
+plane = value_space((2,))
 x = function(tensor_product(function_space(topology, P2), plane), "x")
 mesh = create_mesh(x)
 
@@ -51,7 +51,7 @@ trial_direction = (function(V, "delta_sigma"), function(Q, "delta_u"))
 
 # For -div(kappa grad u) = 1 with homogeneous Dirichlet data, sigma = kappa grad u.
 # The positive diffusivity kappa is supplied at runtime.
-kappa = function(tensor_space(), "kappa")
+kappa = function(value_space(), "kappa")
 half = num(1) / num(2)
 flux_energy = (half / kappa) * (sigma @ sigma)
 # The multiplier u enforces div(sigma) + 1 = 0.

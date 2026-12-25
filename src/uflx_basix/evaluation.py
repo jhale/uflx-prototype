@@ -297,7 +297,7 @@ def evaluate_integrand(form: nodes.Form, points, q: nodes.Index):
 
 
 def _cell_factor(space):
-    if isinstance(space, types.ValueSpace):
+    if isinstance(space, types.CoefficientSpace):
         return space
     ref = as_basix_space(space)
     if ref is None:
@@ -324,7 +324,7 @@ def evaluate_reference_field(
 
     Coefficients have one axis per leaf factor, with the last factor varying
     fastest. A blocked Basix element is one leaf with interleaved components.
-    For scalar interval spaces ``U = P2``, ``V = P3`` and ``E = tensor_space((2,))``,
+    For scalar interval spaces ``U = P2``, ``V = P3`` and ``E = value_space((2,))``,
     ``tensor_product(U, V, E)`` takes coefficients shaped ``(3, 4, 2)``.
     In ``tensor_product(U, tensor_product(V, E))`` the inner space is a blocked
     element, so the shape is ``(3, 8)``. Both accept a flat array of length 24,

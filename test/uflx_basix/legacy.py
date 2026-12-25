@@ -13,7 +13,7 @@ from uflx._src.nodes import AbstractExpression, Base, Function
 from uflx.arithmetic import conjugate
 from uflx.calculus import divergence, gradient, integral
 from uflx.forms import form, function
-from uflx.geometry import pull_back
+from uflx.geometry import coordinate_dimension, pull_back
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.spaces import function_space
 
@@ -50,7 +50,7 @@ class FunctionSpace:
 
 
 def VectorFunctionSpace(mesh, family, degree):
-    return FunctionSpace(mesh, family, degree, (mesh.domain.ambient_domain.dimension,))
+    return FunctionSpace(mesh, family, degree, (coordinate_dimension(mesh.domain),))
 
 
 def TestFunction(V):
@@ -71,7 +71,7 @@ def Constant(name, shape=()):
 
 def FacetNormal(mesh):
     # A placeholder on the mesh, which restrict replaces by the normal of the facets.
-    n = mesh.domain.ambient_domain.dimension
+    n = coordinate_dimension(mesh.domain)
     return function(
         field_space("facet normal", mesh.domain, (n,), types.ScalarType.real), "facet normal"
     )

@@ -49,10 +49,10 @@ because its variable binds only in the body.
 
    from uflx.binding import open_scope
    from uflx.calculus import directional_derivative
-   from uflx.forms import form, function, tensor_space
+   from uflx.forms import form, function, value_space
    from uflx.tensors import component_tensor, index, index_sum, tensor
 
-   x, y = (function(tensor_space(), name) for name in "xy")
+   x, y = (function(value_space(), name) for name in "xy")
    f = form(x * x, (x,))
    assert f is form(y * y, (y,))
    assert form(x * y, (x,)) is not form(x * y, (y,))
@@ -89,8 +89,29 @@ For example, consider the signature of Basix interpolation.
   Both ``nodes.MappedSpace`` and a compatible library space can satisfy
   ``protocols.MappedFunctionSpace`` without inheriting from it.
 * ``uflx.types`` names annotations and supporting values. For example,
-  ``types.ValueSpace`` is the union of ``nodes.TensorSpace`` and
-  ``nodes.SymmetricSpace``. Use ``euclidean_space(d)`` for a coordinate domain.
+  ``types.CoefficientSpace`` is the union of ``nodes.ValueSpace`` and
+  ``nodes.SymmetricSpace``.
+
+Every real value space of fixed shape supplies coordinates. A scalar has one
+coordinate and no axes. A matrix retains both axes. Complex values and
+runtime extents are valid parameters but cannot supply coordinates.
+
+.. code-block:: python
+
+   from uflx.calculus import coordinate, gradient
+   from uflx.forms import function, value_space
+   from uflx.geometry import is_coordinate_domain
+
+   R3 = value_space((3,))
+   x = coordinate(R3)
+   u = function(R3, "u")
+   assert x.domain is u.space
+   assert u.domain is None
+   assert is_coordinate_domain(R3)
+   M = value_space((3, 3))
+   F = coordinate(M)
+   assert gradient(F, M).value_shape == (3, 3, 3, 3)
+   assert not is_coordinate_domain(value_space((3,), scalar_type="complex"))
 
 A concrete node declares its own ``identifier``. Its ``construction_fields``
 are the objects returned by ``dataclasses.fields``, in constructor order.

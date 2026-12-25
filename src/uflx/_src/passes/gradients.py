@@ -14,7 +14,7 @@ from ..algorithms.rewriting import complete_indices, rewrite
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import tensor_requests
 from ..nodes.arguments import argument_leaves
-from ..nodes.domains import coordinate_dimension, dimension
+from ..nodes.domains import coordinate_dimension, coordinate_shape, dimension
 from ..nodes.static import free_indices
 from ..rules.coordinates import chain_partial, coordinate_partial, piola_law
 from ..rules.differentiation import derivative_of_node
@@ -29,13 +29,14 @@ from ..rules.structural import expand_application
 
 def _spatial_partial(
     partial: Callable[
-        [nodes.AbstractExpression, types.SpatialDomain, nodes.Index], nodes.AbstractExpression
+        [nodes.AbstractExpression, types.SpatialDomain, tuple[nodes.Index, ...]],
+        nodes.AbstractExpression,
     ],
     f: nodes.AbstractExpression,
     P: types.SpatialDomain,
-    j: nodes.Index,
+    j: tuple[nodes.Index, ...],
 ) -> nodes.AbstractExpression:
-    """Compute component j on the last axis of Gradient(f, P)."""
+    """Differentiate with respect to the coordinate component indexed by j."""
     component = gradient_component(f, P, j)
     match f:
         case nodes.Apply(form, arguments):
@@ -45,7 +46,7 @@ def _spatial_partial(
                 raise ValueError("Boolean values have no gradient")
             result = nodes.Zero(
                 f.value_shape,
-                (*free_indices(f), (j, coordinate_dimension(P))),
+                (*free_indices(f), *zip(j, coordinate_shape(P), strict=True)),
                 f.argument_spaces,
                 f.scalar_type,
             )

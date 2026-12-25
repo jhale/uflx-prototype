@@ -10,11 +10,9 @@ from . import nodes, types
 
 
 def domain_map(
-    source: nodes.AbstractCoordinateDomain
-    | nodes.AbstractTopology
-    | tuple[types.SpatialDomain, ...],
+    source: nodes.CoordinateDomain | nodes.AbstractTopology | tuple[types.SpatialDomain, ...],
     parameterisation: nodes.AbstractExpression,
-    target: types.Argument[nodes.AbstractCoordinateDomain],
+    target: types.Argument[nodes.CoordinateDomain],
 ) -> nodes.DomainMap:
     return nodes.DomainMap(source, parameterisation, target)
 

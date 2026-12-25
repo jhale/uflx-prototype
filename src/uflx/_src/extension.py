@@ -14,11 +14,11 @@ from .algorithms.reconstruction import map_values
 from .algorithms.rewriting import complete_family, promote
 from .derivative_geometry import prepare_derivative_body
 from .indices import derived_index, derived_indices
-from .nodes import AbstractExpression
 from .nodes.arguments import argument_leaves, map_argument
 from .nodes.forms import entry_function
 from .nodes.static import free_indices, is_statically_empty_sum
 from .nodes.structure import expression_operands
+from .rules.normal_form import in_core_normal_form
 
 __all__ = [
     "argument_leaves",
@@ -35,10 +35,3 @@ __all__ = [
     "prepare_derivative_body",
     "promote",
 ]
-
-
-def in_core_normal_form(expression: AbstractExpression) -> bool:
-    """Load lowering checks only when discretisation requests them."""
-    from .passes import contracts
-
-    return contracts.in_core_normal_form(expression)

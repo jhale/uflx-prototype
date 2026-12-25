@@ -10,8 +10,8 @@ from concurrent.futures import ProcessPoolExecutor
 import basix
 
 from uflx.calculus import gradient, integral
-from uflx.forms import form, function, tensor_space
-from uflx.geometry import create_mesh, euclidean_space, push_forward
+from uflx.forms import form, function, value_space
+from uflx.geometry import create_mesh, push_forward
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
 from uflx_basix.spaces import function_space, tensor_product
@@ -23,8 +23,8 @@ def test_pickled_poisson_form_in_spawned_process():
     T = create_topology(triangle)
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     V = function_space(T, p1)
-    x = function(tensor_product(function_space(T, p1), tensor_space((T.dimension,))), "x")
-    mesh = create_mesh(x, euclidean_space(T.dimension))
+    x = function(tensor_product(function_space(T, p1), value_space((T.dimension,))), "x")
+    mesh = create_mesh(x, value_space((T.dimension,)))
 
     u, v = function(V, "u"), function(V, "v")
     gu, gv = (gradient(push_forward(f, mesh, V.law), mesh) for f in (u, v))

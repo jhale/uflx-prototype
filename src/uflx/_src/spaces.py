@@ -15,13 +15,13 @@ from .nodes.arguments import argument_leaves, map_argument
 from .nodes.caching import cached
 
 
-def tensor_space(
+def value_space(
     shape: tuple[types.Extent, ...] = (),
     *,
     scalar_type: types.NumericalScalarType = types.ScalarType.real,
-) -> nodes.TensorSpace:
+) -> nodes.ValueSpace:
     """Declare domain-independent values with fixed or runtime axes."""
-    return nodes.TensorSpace(shape, scalar_type)
+    return nodes.ValueSpace(shape, scalar_type)
 
 
 def _fixed(shape: tuple[types.Extent, ...]) -> TypeGuard[tuple[int, ...]]:
@@ -29,7 +29,7 @@ def _fixed(shape: tuple[types.Extent, ...]) -> TypeGuard[tuple[int, ...]]:
 
 
 @cached
-def fixed_shape(space: types.ValueSpace) -> tuple[int, ...]:
+def fixed_shape(space: types.CoefficientSpace) -> tuple[int, ...]:
     """Require concrete sizes only for operations that enumerate entries."""
     shape = space.value_shape
     if not _fixed(shape):
@@ -37,7 +37,7 @@ def fixed_shape(space: types.ValueSpace) -> tuple[int, ...]:
     return shape
 
 
-def fixed_coefficient_shape(space: types.ValueSpace) -> tuple[int, ...]:
+def fixed_coefficient_shape(space: types.CoefficientSpace) -> tuple[int, ...]:
     shape = fixed_shape(space)
     if isinstance(space, nodes.SymmetricSpace):
         n = shape[0]
@@ -45,14 +45,14 @@ def fixed_coefficient_shape(space: types.ValueSpace) -> tuple[int, ...]:
     return shape
 
 
-def coefficient_shape(space: types.ValueSpace) -> tuple[types.Extent, ...]:
+def coefficient_shape(space: types.CoefficientSpace) -> tuple[types.Extent, ...]:
     """Dense coefficients follow the value axes. Symmetric matrices store one triangle."""
     if isinstance(space, nodes.SymmetricSpace):
         return fixed_coefficient_shape(space)
     return space.value_shape
 
 
-def independent_components(space: types.ValueSpace) -> Iterator[tuple[int, ...]]:
+def independent_components(space: types.CoefficientSpace) -> Iterator[tuple[int, ...]]:
     """Enumerate independent entries in coefficient order."""
     shape = fixed_shape(space)
     if isinstance(space, nodes.SymmetricSpace):
@@ -60,7 +60,7 @@ def independent_components(space: types.ValueSpace) -> Iterator[tuple[int, ...]]
     return product(*(range(n) for n in shape))
 
 
-def component_index(space: types.ValueSpace, component: tuple[int, ...]) -> int:
+def component_index(space: types.CoefficientSpace, component: tuple[int, ...]) -> int:
     """Return the flat coefficient index for an entry, identifying symmetric pairs."""
     index = 0
     for i, size in zip(component, fixed_shape(space), strict=True):
@@ -87,7 +87,7 @@ def tensor_product(
     return nodes.TensorProductSpace((left, right, *others))
 
 
-def symmetric(space: nodes.TensorSpace | nodes.SymmetricSpace) -> nodes.SymmetricSpace:
+def symmetric(space: nodes.ValueSpace | nodes.SymmetricSpace) -> nodes.SymmetricSpace:
     """Declare the symmetric subspace of a square matrix space."""
     return space if isinstance(space, nodes.SymmetricSpace) else nodes.SymmetricSpace(space)
 

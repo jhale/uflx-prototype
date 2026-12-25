@@ -151,8 +151,8 @@ def replace(e: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
 
     >>> from uflx.binding import replace
     >>> from uflx.forms import function
-    >>> from uflx.forms import tensor_space
-    >>> plane, space = tensor_space((2,)), tensor_space((3,))
+    >>> from uflx.forms import value_space
+    >>> plane, space = value_space((2,)), value_space((3,))
     >>> u = function(plane, "u")
     >>> replace(u + u, {plane: space}).value_shape
     (3,)
@@ -192,9 +192,9 @@ def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> C
 
     >>> from uflx.binding import substitute_values
     >>> from uflx.forms import function
-    >>> from uflx.forms import tensor_space
+    >>> from uflx.forms import value_space
     >>> from uflx.tensors import index
-    >>> v = function(tensor_space((3,)), "v")
+    >>> v = function(value_space((3,)), "v")
     >>> i = index("i")
     >>> substitute_values(v[i], {i: 1}) == v[1]
     True
@@ -203,8 +203,8 @@ def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> C
 
     >>> from uflx.binding import substitute_values
     >>> from uflx.forms import form, function
-    >>> from uflx.forms import tensor_space
-    >>> x, y, z = (function(tensor_space(), name) for name in "xyz")
+    >>> from uflx.forms import value_space
+    >>> x, y, z = (function(value_space(), name) for name in "xyz")
     >>> f = form(x * y, (y,))
     >>> result = substitute_values(f, {x: y})
     >>> result is form(y * z, (z,))

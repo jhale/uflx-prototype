@@ -12,8 +12,8 @@ from uflx._src.passes.lowering import lower_spatial
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
+from uflx.forms import value_space
 from uflx.geometry import domain_map, pull_back
-from uflx.nodes import EuclideanSpace
 from uflx.passes import expand_integrals
 from uflx.tensors import component_tensor, index
 from uflx_jax_compiler.interpreter import trace
@@ -30,7 +30,7 @@ def core(e):
 
 def test_a_gradient_pulled_back_by_a_map_that_is_not_a_cell_needs_no_inverse():
     # A coordinate-domain map uses the chain rule without inverting its Jacobian.
-    P = EuclideanSpace(2)
+    P = value_space((2,))
     x = coordinate(P)
     phi = domain_map(P, component_tensor(x[k] + num(0.1) * x[0] * x[1], (k,)), P)
     f = pull_back(gradient(x[0] * x[0] * x[1], P), phi)[0]

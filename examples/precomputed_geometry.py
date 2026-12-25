@@ -19,7 +19,7 @@ import numpy as np
 
 from uflx.binding import substitute_values
 from uflx.calculus import gradient, integral
-from uflx.forms import form, function, tensor_space
+from uflx.forms import form, function, value_space
 from uflx.geometry import create_mesh
 from uflx.passes import lower
 from uflx.tensors import index
@@ -36,7 +36,7 @@ triangle = basix.CellType.triangle
 cell_topology = create_topology(triangle)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 
-ambient = tensor_space((cell_topology.dimension,))
+ambient = value_space((cell_topology.dimension,))
 x = function(tensor_product(function_space(cell_topology, p2), ambient), "x")
 mesh = create_mesh(x)
 

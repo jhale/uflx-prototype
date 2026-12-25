@@ -12,9 +12,9 @@ import pytest
 
 from uflx.arithmetic import logarithm, num
 from uflx.calculus import coordinate, curl, divergence, gradient, integral
-from uflx.forms import form, function, tensor_space
+from uflx.forms import form, function, value_space
 from uflx.geometry import create_mesh, push_forward
-from uflx.nodes import EuclideanSpace, Mesh
+from uflx.nodes import Mesh
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import create_topology
@@ -54,8 +54,8 @@ def test_affine_reference_matrices(cell_type, symmetric, degree):
     dim = T.dimension
     p1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
     element = basix.create_element(basix.ElementFamily.P, cell_type, degree)
-    x = function(tensor_product(function_space(T, p1), tensor_space((dim,))), "x")
-    mesh = Mesh(x, EuclideanSpace(dim))
+    x = function(tensor_product(function_space(T, p1), value_space((dim,))), "x")
+    mesh = Mesh(x, value_space((dim,)))
     V = function_space(T, element)
     v, u = function(V, "v"), function(V, "u")
     gv, gu = (gradient(push_forward(f, mesh, V.law), mesh) for f in (v, u))
@@ -188,8 +188,8 @@ def test_affine_rt_divergence_reference_matrix():
     triangle = basix.CellType.triangle
     T = create_topology(triangle)
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-    x = function(tensor_product(function_space(T, p1), tensor_space((2,))), "x")
-    mesh = Mesh(x, EuclideanSpace(2))
+    x = function(tensor_product(function_space(T, p1), value_space((2,))), "x")
+    mesh = Mesh(x, value_space((2,)))
     rt = basix.create_element(basix.ElementFamily.RT, triangle, 2)
     V = function_space(T, rt)
     u, v = (function(V, label) for label in ("u", "v"))
@@ -211,7 +211,7 @@ def test_surface_curl_orientation():
     triangle = basix.CellType.triangle
     T = create_topology(triangle)
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-    ambient = tensor_space((3,))
+    ambient = value_space((3,))
     x = function(tensor_product(function_space(T, p1), ambient), "x")
     mesh = create_mesh(x)
     rule = basix.make_quadrature(triangle, 2)
@@ -242,7 +242,7 @@ def test_surface_curl_orientation():
 def test_piola_product_rule_on_curved_surface(family):
     cell = basix.CellType.triangle
     geometry = basix.create_element(basix.ElementFamily.P, cell, 2)
-    ambient = tensor_space((3,))
+    ambient = value_space((3,))
     x = function(tensor_product(function_space(create_topology(cell), geometry), ambient), "x")
     mesh = create_mesh(x)
     element = basix.create_element(family, cell, 2)

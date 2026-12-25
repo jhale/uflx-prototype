@@ -12,9 +12,9 @@ from uflx._src.nodes import Apply
 from uflx.arithmetic import conjugate, num
 from uflx.binding import occurs, occurs_in_values, replace
 from uflx.calculus import directional_derivative, integral
-from uflx.forms import apply, dual_space, form, function, partial
+from uflx.forms import apply, dual_space, form, function, partial, value_space
 from uflx.geometry import domain_map, pull_back
-from uflx.nodes import EuclideanSpace, Zero
+from uflx.nodes import Zero
 from uflx.passes import expand_applications
 
 from .spaces import space
@@ -191,7 +191,7 @@ def test_derivative_declaration_is_bound_but_point_and_direction_are_free():
 
 
 def geometry_data():
-    P = EuclideanSpace(1)
+    P = value_space((1,))
     W = space("geometry-binding", P, value_shape=(1,), scalar_type="real")
     x, y = function(W, "x"), function(W, "y")
     return x, y, pull_back(num(1), domain_map(P, x, P))
@@ -204,7 +204,7 @@ def test_geometry_occurrence_and_capture():
     assert occurs_in_values(x, e)
     assert occurs(x, form(e, (y,)))
     assert not occurs(x, form(e, (x,)))
-    replacement = form(integral(e, EuclideanSpace(1)), (y,))
+    replacement = form(integral(e, value_space((1,))), (y,))
     dual = function(dual_space(y.space), "dual")
     # A higher-order argument can carry the retained name only in its map data.
     staged = partial(form(apply(dual, (y,)), (dual, x)), {0: replacement})

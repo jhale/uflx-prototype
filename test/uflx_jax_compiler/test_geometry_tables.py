@@ -12,12 +12,11 @@ import pytest
 from uflx.arithmetic import conditional, less_than, num
 from uflx.binding import substitute_values
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import form, function, tensor_space
+from uflx.forms import form, function, value_space
 from uflx.geometry import (
     create_mesh,
     density,
     domain_map,
-    euclidean_space,
     jacobian,
     pull_back,
     push_forward,
@@ -60,11 +59,11 @@ def test_affine_jacobian_from_vertices_and_explicit_derivative_rows():
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     x = function(
         tensor_product(
-            function_space(create_topology(triangle, triangle), p1, p1), tensor_space((3,))
+            function_space(create_topology(triangle, triangle), p1, p1), value_space((3,))
         ),
         "x",
     )
-    mesh = create_mesh(x, euclidean_space(3))
+    mesh = create_mesh(x, value_space((3,)))
     points, _ = basix.make_quadrature(triangle, 2)
     sample = evaluate_at_points(jacobian(mesh[1]), table(points), index("q"))
     kernel = jax.jit(trace(sample, x))
@@ -90,8 +89,8 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
     p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
     V = function_space(T, p2)
     u, v, k = (function(V, name) for name in ("u", "v", "conductivity"))
-    x = function(tensor_product(function_space(T, p2), tensor_space((2,))), "x")
-    mesh = create_mesh(x, euclidean_space(2))
+    x = function(tensor_product(function_space(T, p2), value_space((2,))), "x")
+    mesh = create_mesh(x, value_space((2,)))
     trial, test, conductivity = (push_forward(f, mesh, V.law) for f in (u, v, k))
     stiffness = conductivity * (gradient(test, mesh) @ gradient(trial, mesh))
     mass = conductivity * test * trial
@@ -151,8 +150,8 @@ def test_mixed_gradient_keeps_its_geometry_and_other_fields():
     interval = basix.CellType.interval
     T = create_topology(interval)
     p2 = basix.create_element(basix.ElementFamily.P, interval, 2)
-    x = function(tensor_product(function_space(T, p2), tensor_space((1,))), "x")
-    cell_map = create_mesh(x, euclidean_space(1))[0]
+    x = function(tensor_product(function_space(T, p2), value_space((1,))), "x")
+    cell_map = create_mesh(x, value_space((1,)))[0]
     cell = cell_map.source
     (U,) = function_space(T, p2)
     u = function(U, "u")

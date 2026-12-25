@@ -10,14 +10,14 @@ import numpy as np
 from uflx._src.nodes import Curl, Divergence, PullBack
 from uflx.algorithms import walk
 from uflx.calculus import coordinate, curl, divergence
-from uflx.nodes import EuclideanSpace
+from uflx.forms import value_space
 from uflx.passes import apply_gradients
 from uflx.tensors import tensor
 from uflx_jax_compiler.interpreter import trace
 
 
 def test_ordinary_divergence_and_curl_expand_without_any_pullback():
-    P = EuclideanSpace(2)
+    P = value_space((2,))
     x, y = coordinate(P)[0], coordinate(P)[1]
     cases = (
         (divergence(tensor((x * x, y * y)), P), 2 * 0.3 + 2 * 0.7),

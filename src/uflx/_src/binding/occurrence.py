@@ -31,8 +31,8 @@ def occurs(target: nodes.Base, node: Construction) -> bool:
 
     >>> from uflx.binding import occurs
     >>> from uflx.forms import function
-    >>> from uflx.forms import tensor_space
-    >>> u = function(tensor_space(), "u")
+    >>> from uflx.forms import value_space
+    >>> u = function(value_space(), "u")
     >>> occurs(u, u * u)
     True
 
@@ -40,8 +40,8 @@ def occurs(target: nodes.Base, node: Construction) -> bool:
 
     >>> from uflx.binding import occurs
     >>> from uflx.forms import form, function
-    >>> from uflx.forms import tensor_space
-    >>> V = tensor_space()
+    >>> from uflx.forms import value_space
+    >>> V = value_space()
     >>> u, v = function(V, "u"), function(V, "v")
     >>> f = form(u * v, (v,))
     >>> occurs(v, f), occurs(V, f), occurs(u, f)
@@ -60,8 +60,8 @@ def occurs_in_values(target: nodes.Base, node: Construction) -> bool:
 
     >>> from uflx.binding import occurs_in_values
     >>> from uflx.forms import function
-    >>> from uflx.forms import tensor_space
-    >>> V = tensor_space()
+    >>> from uflx.forms import value_space
+    >>> V = value_space()
     >>> u = function(V, "u")
     >>> occurs_in_values(u, u * u), occurs_in_values(V, u * u)
     (True, False)
@@ -71,10 +71,10 @@ def occurs_in_values(target: nodes.Base, node: Construction) -> bool:
     >>> from uflx.binding import occurs_in_values
     >>> from uflx.calculus import coordinate
     >>> from uflx.forms import function
-    >>> from uflx.geometry import domain_map, euclidean_space, pull_back
-    >>> point, plane = euclidean_space(0), euclidean_space(2)
-    >>> from uflx.forms import tensor_space
-    >>> position = function(tensor_space((2,)), "position")
+    >>> from uflx.geometry import domain_map, pull_back
+    >>> from uflx.forms import value_space
+    >>> point, plane = value_space((0,)), value_space((2,))
+    >>> position = function(value_space((2,)), "position")
     >>> sample = pull_back(coordinate(plane), domain_map(point, position, plane))
     >>> occurs_in_values(position, sample)
     True

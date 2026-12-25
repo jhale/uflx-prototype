@@ -107,7 +107,7 @@ def coefficient_value(space, data, site, bindings, *, gradient=False):
     check_coefficient_shape(coefficients.shape, shape)
     coefficients = coefficients.reshape(shape)
     rows = [
-        None if isinstance(f, types.ValueSpace) else _basis_rows(f, at, bindings)
+        None if isinstance(f, types.CoefficientSpace) else _basis_rows(f, at, bindings)
         for f, at in leaves
     ]
 

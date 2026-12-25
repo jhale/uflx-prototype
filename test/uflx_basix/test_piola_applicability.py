@@ -10,14 +10,13 @@ import pytest
 from uflx import types
 from uflx._src.meshes import cell_map
 from uflx._src.nodes import Curl, Divergence, Gradient, PushForward
-from uflx._src.passes.contracts import _allowed_in_core_normal_form
 from uflx._src.rules.coordinates import dual_pairing, piola_law
+from uflx._src.rules.normal_form import allowed_in_core_normal_form
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import curl, divergence, gradient
-from uflx.forms import function
+from uflx.forms import function, value_space
 from uflx.geometry import create_mesh, pull_back, transformation_law
-from uflx.nodes import EuclideanSpace
 from uflx.passes import apply_gradients, expand_pull_backs, lower
 from uflx.tensors import index, index_sum
 
@@ -32,7 +31,7 @@ def mapped(k, n, variance, weight):
     x = function(
         space("piola-coordinates", T, value_shape=(n,), scalar_type=types.ScalarType.real), "x"
     )
-    D = create_mesh(x, EuclideanSpace(n))
+    D = create_mesh(x, value_space((n,)))
     f = function(space("piola-field", T, value_shape=(k,)), "f")
     return D, push_forward(f, D, transformation_law((variance,), weight))
 
@@ -43,7 +42,7 @@ def test_divergence_identity_and_noncell_reads_agree_across_passes(k, n):
     e = divergence(f, D)
     assert piola_law(e) is transformation_law((), 1)
     assert apply_gradients(e) is e
-    assert _allowed_in_core_normal_form(e)
+    assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, cell_map(D, 0)))
     assert all(not isinstance(node, Divergence | PushForward) for node in walk(out))
     # The identity must not differentiate the geometric Jacobian.
@@ -57,7 +56,7 @@ def test_curl_identity_uses_intrinsic_dimension(k, n):
     assert e.value_shape == ((3,) if k == 3 else ())
     assert piola_law(e) is transformation_law(("contravariant",) if k == 3 else (), 1)
     assert apply_gradients(e) is e
-    assert _allowed_in_core_normal_form(e)
+    assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, cell_map(D, 0)))
     assert all(not isinstance(node, Curl | PushForward) for node in walk(out))
 

@@ -8,9 +8,9 @@
 from uflx import types
 from uflx._src.nodes import CellMap
 from uflx.binding import replace
-from uflx.forms import function
+from uflx.forms import function, value_space
 from uflx.geometry import cell_map, create_mesh, jacobian, transformation_law
-from uflx.nodes import EuclideanSpace, MappedSpace, ReferenceValue, Zero
+from uflx.nodes import MappedSpace, ReferenceValue, Zero
 from uflx.optimisation import simplify
 from uflx.tensors import index
 
@@ -24,7 +24,7 @@ def geometry():
     T = grouped_topology((K,), (((0, 1),),), ())
     V = space("canonical-coordinates", T, value_shape=(2,), scalar_type=types.ScalarType.real)
     x, y = function(V, "x"), function(V, "y")
-    return T, x, y, create_mesh(x, EuclideanSpace(2))
+    return T, x, y, create_mesh(x, value_space((2,)))
 
 
 def test_cell_construction_and_coordinate_replacement_keep_one_representation():
@@ -35,7 +35,7 @@ def test_cell_construction_and_coordinate_replacement_keep_one_representation():
     assert manual is C
     assert manual.target is D and manual.cell_slot == 0
     assert jacobian(manual) is jacobian(C)
-    E = create_mesh(y, EuclideanSpace(2))
+    E = create_mesh(y, value_space((2,)))
     assert replace(C, {x: y}) is cell_map(E, 0)
     assert replace(jacobian(C), {x: y}) is jacobian(cell_map(E, 0))
 

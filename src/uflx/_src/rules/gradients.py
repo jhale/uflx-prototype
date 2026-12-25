@@ -11,24 +11,31 @@ from collections.abc import Callable
 from typing import cast
 
 from .. import nodes, types
-from ..indices import derived_index, derived_indices
-from ..nodes.domains import coordinate_dimension, dimension, factor_coordinate_range
+from ..indices import derived_indices
+from ..nodes.domains import (
+    coordinate_dimension,
+    coordinate_shape,
+    dimension,
+    factor_coordinate_range,
+)
 from ..nodes.static import field_terminal
-from .coordinates import chained
+from ..tensors import component_tensor, indexed
+from .coordinates import chained, group_entries
 
 
 def gradient_from_partials(
     f: nodes.AbstractExpression,
     P: types.SpatialDomain,
     partial: Callable[
-        [nodes.AbstractExpression, types.SpatialDomain, nodes.Index], nodes.AbstractExpression
+        [nodes.AbstractExpression, types.SpatialDomain, tuple[nodes.Index, ...]],
+        nodes.AbstractExpression,
     ],
-) -> nodes.ComponentTensor:
+) -> nodes.AbstractExpression:
     """ST08. Reconstruct the gradient from component derivatives."""
-    j = derived_index("uflx.apply_gradients", f, P, "j")
+    j = derived_indices("uflx.apply_gradients", (f, P, "j"), len(coordinate_shape(P)))
     axes = derived_indices("uflx.apply_gradients", (f, P), len(f.value_shape))
     df = partial(f, P, j)
-    return nodes.ComponentTensor(nodes.Indexed(df, axes) if axes != () else df, (*axes, j))
+    return component_tensor(indexed(df, axes), (*axes, *j))
 
 
 def gradient_remains(f: nodes.AbstractExpression, P: types.SpatialDomain) -> bool:
@@ -42,21 +49,26 @@ def gradient_remains(f: nodes.AbstractExpression, P: types.SpatialDomain) -> boo
 
 
 def gradient_component(
-    f: nodes.AbstractExpression, P: types.SpatialDomain, j: nodes.Index
+    f: nodes.AbstractExpression, P: types.SpatialDomain, j: tuple[nodes.Index, ...]
 ) -> nodes.AbstractExpression:
     """ST09. Select a component of a retained gradient; also its partial type."""
-    return nodes.Gradient(f, P)[..., j]
+    return nodes.Gradient(f, P)[(..., *j)]
 
 
-def integral_partial(f: nodes.Integral, j: nodes.Index) -> nodes.AbstractExpression:
+def integral_partial(f: nodes.Integral, j: tuple[nodes.Index, ...]) -> nodes.AbstractExpression:
     """Differentiate the integrand in the coordinates left free by integration."""
     source = cast("types.SpatialDomain", f.expression.domain)
     grad = nodes.Gradient(f.expression, source)
 
+    assert f.domain is not None
+    shape = coordinate_shape(f.domain)
     bound = factor_coordinate_range(source, f.integration_domain)
     entries = tuple(grad[..., k] for k in range(coordinate_dimension(source)) if k not in bound)
     if len(entries) == 0:
         return nodes.Zero(
-            f.value_shape, (*f.free_indices, (j, 0)), f.argument_spaces, f.scalar_type
+            f.value_shape,
+            (*f.free_indices, *zip(j, shape, strict=True)),
+            f.argument_spaces,
+            f.scalar_type,
         )
-    return nodes.Integral(nodes.Tensor(entries)[j], f.integration_domain)
+    return nodes.Integral(group_entries(entries, shape)[j], f.integration_domain)

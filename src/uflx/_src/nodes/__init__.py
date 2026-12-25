@@ -19,10 +19,10 @@ from .arithmetic import (
 from .base import Base
 from .calculus import Coordinate, Curl, DirectionalDerivative, Divergence, Gradient, Integral
 from .domains import (
-    AbstractCoordinateDomain,
-    AbstractDomain,
     AbstractReferenceCell,
-    EuclideanSpace,
+    CoordinateDomain,
+    is_coordinate_domain,
+    is_point,
 )
 from .expressions import AbstractExpression
 from .forms import Apply, Form, Function
@@ -46,15 +46,13 @@ from .spaces import (
     DualSpace,
     SymmetricSpace,
     TensorProductSpace,
-    TensorSpace,
+    ValueSpace,
 )
 from .tensors import ComponentTensor, Determinant, Indexed, IndexSum, Inverse, Tensor
 from .topology import AbstractTopology
 
 __all__ = [
     "Absolute",
-    "AbstractCoordinateDomain",
-    "AbstractDomain",
     "AbstractExpression",
     "AbstractExtent",
     "AbstractFunctionSpace",
@@ -71,6 +69,7 @@ __all__ = [
     "ConjugateSpace",
     "Conormal",
     "Coordinate",
+    "CoordinateDomain",
     "Curl",
     "Determinant",
     "DirectionalDerivative",
@@ -78,7 +77,6 @@ __all__ = [
     "Division",
     "DomainMap",
     "DualSpace",
-    "EuclideanSpace",
     "Float",
     "Form",
     "Function",
@@ -106,7 +104,9 @@ __all__ = [
     "SymmetricSpace",
     "Tensor",
     "TensorProductSpace",
-    "TensorSpace",
     "TransformationLaw",
+    "ValueSpace",
     "Zero",
+    "is_coordinate_domain",
+    "is_point",
 ]

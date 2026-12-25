@@ -15,7 +15,7 @@ from .arithmetic import multiply
 from .indices import derived_indices
 from .nodes.caching import cached
 from .nodes.scalar_types import numerical_type
-from .spaces import component_index, fixed_coefficient_shape, fixed_shape, tensor_space
+from .spaces import component_index, fixed_coefficient_shape, fixed_shape, value_space
 
 if TYPE_CHECKING:
     from types import EllipsisType
@@ -118,7 +118,7 @@ def inverse(matrix: nodes.AbstractExpression) -> nodes.Inverse:
 
 
 @cached
-def value_basis(space: types.ValueSpace) -> nodes.AbstractExpression:
+def value_basis(space: types.CoefficientSpace) -> nodes.AbstractExpression:
     """Canonical basis with a leading axis of independent coefficients.
 
     Each basis tensor has ones at every entry sharing its coefficient.
@@ -139,7 +139,7 @@ def value_basis(space: types.ValueSpace) -> nodes.AbstractExpression:
 
 def identity(n: int) -> nodes.AbstractExpression:
     """Construct the n-by-n identity tensor, including the empty (0, 0) tensor."""
-    return value_basis(tensor_space((n,)))
+    return value_basis(value_space((n,)))
 
 
 def permutation_tensor(n: int) -> nodes.AbstractExpression:

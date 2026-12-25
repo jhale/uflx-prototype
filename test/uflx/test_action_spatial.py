@@ -8,12 +8,11 @@
 from __future__ import annotations
 
 from uflx import types
-from uflx._src.nodes import AbstractDomain, AbstractFunctionSpace
+from uflx._src.nodes import AbstractFunctionSpace
 from uflx._src.passes.applications import applications_expanded
 from uflx._src.passes.contracts import core_normal_form
 from uflx.calculus import gradient
-from uflx.forms import apply, dual_space, function
-from uflx.nodes import EuclideanSpace
+from uflx.forms import apply, dual_space, function, value_space
 from uflx.passes import expand_applications, lower
 
 from .spaces import space
@@ -23,7 +22,7 @@ class OperatorSpace(AbstractFunctionSpace):
     """A library-supplied operator with field-valued output and specified slots."""
 
     identifier = "test.OperatorSpace"
-    _domain: AbstractDomain
+    _domain: types.SpatialDomain
     _argument_spaces: tuple
     value_shape = ()
     scalar_type = types.ScalarType.real
@@ -38,7 +37,7 @@ class OperatorSpace(AbstractFunctionSpace):
 
 
 def test_partial_applications_of_transformed_operators_remain_and_are_accepted():
-    P = EuclideanSpace(1)
+    P = value_space((1,))
     V = space("operator-input", P, scalar_type=types.ScalarType.real)
     A = function(OperatorSpace(P, (V, V)), "operator")
     u, v = function(V, "u"), function(V, "v")
@@ -50,7 +49,7 @@ def test_partial_applications_of_transformed_operators_remain_and_are_accepted()
 
 
 def test_dual_of_a_real_operator_accepts_the_original_operator_signature():
-    P = EuclideanSpace(1)
+    P = value_space((1,))
     V = space("complex-input", P, scalar_type=types.ScalarType.complex)
     S = OperatorSpace(P, (V,))
     A = function(S, "A")

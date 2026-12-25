@@ -12,9 +12,9 @@ import pytest
 
 from uflx import types
 from uflx.binding import replace
-from uflx.forms import function
+from uflx.forms import function, value_space
 from uflx.geometry import cell_map, create_mesh
-from uflx.nodes import EuclideanSpace, Zero
+from uflx.nodes import Zero
 from uflx.tensors import index, indexed
 from uflx_extensions.runtime_arrays import runtime_array
 
@@ -40,8 +40,8 @@ def test_mesh_cells_retain_selection_after_geometry_substitution():
     V = space("coordinates", T, (1,), types.ScalarType.real)
     x, y = function(V, "x"), function(V, "y")
     D, E = (
-        create_mesh(x, EuclideanSpace(1)),
-        create_mesh(y, EuclideanSpace(1)),
+        create_mesh(x, value_space((1,))),
+        create_mesh(y, value_space((1,))),
     )
     C = cell_map(D, 1)
     assert C.cell_slot == 1 and C.free_indices == ()

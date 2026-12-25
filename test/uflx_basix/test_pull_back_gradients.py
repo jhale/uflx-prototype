@@ -7,12 +7,14 @@
 import basix
 import pytest
 
+from uflx import types
 from uflx._src.nodes import Inverse
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import gradient
-from uflx.geometry import pull_back
-from uflx.nodes import EuclideanSpace, TensorSpace
+from uflx.forms import value_space
+from uflx.geometry import coordinate_dimension, pull_back
+from uflx.nodes import ValueSpace
 from uflx_basix.cells import cell
 
 from .meshes import square
@@ -55,7 +57,7 @@ def test_gradient_transport_uses_only_the_selected_reference_cell():
     cells = (K, cell(basix.CellType.quadrilateral))
     topology = static_topology(cells, ((0, 1, 2), (1, 3, 4, 2)))
     X = function(space("chart", topology, (2,), "real"), "X")
-    mesh = create_mesh(X, EuclideanSpace(2))
+    mesh = create_mesh(X, value_space((2,)))
     u = function(space("scalar", mesh, (), "real"), "u")
 
     for slot, reference in enumerate(cells):
@@ -68,7 +70,7 @@ def test_gradient_transport_uses_only_the_selected_reference_cell():
 def test_extension_can_request_transport_only_on_the_matching_mesh_cell():
     from uflx.calculus import coordinate
     from uflx.geometry import domain_map, transformation_law
-    from uflx.nodes import AbstractDomain, AbstractExpression, AbstractReferenceCell
+    from uflx.nodes import AbstractExpression, AbstractReferenceCell
     from uflx.passes import expand_pull_backs
 
     class LocalField(AbstractExpression):
@@ -79,7 +81,7 @@ def test_extension_can_request_transport_only_on_the_matching_mesh_cell():
         value_shape = (2,)
         free_indices = argument_spaces = ()
         scalar_type = "real"
-        support: AbstractDomain
+        support: types.SpatialDomain
         reference: AbstractReferenceCell
 
         @property
@@ -106,7 +108,7 @@ def test_constant_gradient_preserves_embedding_shape():
 
     embedded = create_mesh(
         tensor((D.coordinate_function[0], D.coordinate_function[1], num(0))),
-        EuclideanSpace(3),
+        value_space((3,)),
     )
     original = pull_back(gradient(num(2j), embedded), cell_map(embedded, 0))
     result = expand_pull_backs(original)
@@ -122,11 +124,11 @@ def test_constant_form_gradient_preserves_free_indices_and_argument_spaces():
     from uflx.passes import expand_pull_backs
     from uflx.tensors import index
 
-    V = TensorSpace((4,), "complex")
+    V = ValueSpace((4,), "complex")
     u, i = function(V, "u"), index("i")
     slope = gradient(form(u[i], (u,)), D)
     assert expand_pull_backs(pull_back(slope, D[0])) is Zero(
-        (D.ambient_domain.dimension,), ((i, 4),), (V,), "complex"
+        (coordinate_dimension(D),), ((i, 4),), (V,), "complex"
     )
 
 
@@ -166,7 +168,7 @@ def test_gradient_uses_the_expanded_value_of_a_node_pullback():
     for field in (ConstantField(0), ConstantField(1)):
         value = pull_back(field, cell)
         slope = pull_back(gradient(field, D), cell)
-        zero = Zero((D.ambient_domain.dimension,), (), (), "real")
+        zero = Zero((coordinate_dimension(D),), (), (), "real")
         assert expand_pull_backs(value) is num(3)
         assert expand_pull_backs(slope) is zero
         # Both requests share the same completed field pullback in either order.

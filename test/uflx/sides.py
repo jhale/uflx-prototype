@@ -5,8 +5,8 @@
 # SPDX-License-Identifier:    MIT
 """Library constructors for explicit relations and separately chosen orientation."""
 
+from uflx.forms import value_space
 from uflx.geometry import conormal, domain_map, pull_back, side_map
-from uflx.nodes import EuclideanSpace
 from uflx.passes import expand_pull_backs
 from uflx.tensors import tensor
 
@@ -46,7 +46,7 @@ def outward_conormals(relation):
     result = []
     for _, A in relation.entries:
         F, K = A.source, A.target
-        point = domain_map(EuclideanSpace(0), F.vertices[0], F)
+        point = domain_map(value_space((0,)), F.vertices[0], F)
         position = expand_pull_backs(pull_back(A.parameterisation, point))
         result.append(reference_normal(A, tensor((position,)), K))
     return tuple(result)

@@ -19,13 +19,13 @@ from uflx.algorithms import bottom_up, walk
 from uflx.arithmetic import conjugate, num
 from uflx.binding import occurs, open_scope, replace, substitute_values
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, form, function, partial, tensor_space
+from uflx.forms import apply, form, function, partial, value_space
 from uflx.nodes import Product
 from uflx.tensors import component_tensor, index, index_sum, tensor, transpose
 
 from .spaces import space
 
-V = tensor_space()
+V = value_space()
 x, y, z, w = (function(V, c) for c in "xyzw")
 i, j = index("i"), index("j")
 a = tensor((num(2), num(3)))
@@ -132,7 +132,7 @@ def test_labels_are_opaque():
         form(index_sum(a[i] * x, (i,)), (x,)),
         component_tensor(a[i], (i, 3)),
         directional_derivative(x * x, x, x, w),
-        transpose(function(tensor_space((2, 3)), "A")),
+        transpose(function(value_space((2, 3)), "A")),
     ],
 )
 def test_reconstruction_preserves_identity(expression):
@@ -616,9 +616,9 @@ import pickle
 import sys
 from uflx.binding import open_scope
 from uflx.forms import form, function
-from uflx.forms import tensor_space
+from uflx.forms import value_space
 
-x = function(tensor_space(), "x")
+x = function(value_space(), "x")
 view = open_scope(form(x, (x,)))
 pickle.dump(view.arguments[0], sys.stdout.buffer)
 """
@@ -663,7 +663,7 @@ def test_local_algebra_does_not_open_or_close_index_binders(monkeypatch):
     from uflx._src.binding import scope
     from uflx.optimisation import optimise, reduce_tensors, simplify
 
-    v = function(tensor_space((2,)), "unopened")
+    v = function(value_space((2,)), "unopened")
     expr = index_sum((v[i] * num(1)) * b[j], (i,))
     expected = index_sum(v[i] * b[j], (i,))
     hoisted = b[j] * index_sum(v[i], (i,))
@@ -684,7 +684,7 @@ def test_reconstructed_slice_does_not_capture_outer_index():
     from uflx.optimisation import simplify
 
     # Both axes have extent two, so accidental capture would pass validation.
-    matrix = function(tensor_space((2, 2)), "matrix")
+    matrix = function(value_space((2, 2)), "matrix")
     row = tensor((matrix[i, 0], matrix[i, 1]))
     assert simplify(index_sum(row, (i,))) is index_sum(matrix[i], (i,))
 
@@ -693,7 +693,7 @@ def test_contracting_first_axis_renumbers_remaining_slot():
     from uflx.optimisation import simplify
     from uflx.tensors import identity
 
-    v = function(tensor_space((2,)), "vector")
+    v = function(value_space((2,)), "vector")
     total = index_sum(identity(2)[i, j] * v[i], (i, j))
     assert simplify(total) is index_sum(v[j], (j,))
 
@@ -701,13 +701,13 @@ def test_contracting_first_axis_renumbers_remaining_slot():
 def test_removing_inner_scope_lowers_outer_slot():
     from uflx.optimisation import simplify
 
-    v = function(tensor_space((2,)), "vector")
+    v = function(value_space((2,)), "vector")
     inner = component_tensor(v[i] * b[j], (j,))
     assert simplify(index_sum(inner[0], (i,))) is index_sum(v[i] * num(5), (i,))
 
 
 def test_repetition_without_bound_axes_still_repairs_inner_scopes():
-    v = function(tensor_space((3,)), "repeated")
+    v = function(value_space((3,)), "repeated")
     repeated = component_tensor(index_sum(v[i] * w, (i,)), (3,))
     value = index_sum(v[i], (i,))
     actual = instantiate(form(repeated, (w,)), (value,))

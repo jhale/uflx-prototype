@@ -12,8 +12,8 @@ import pytest
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import coefficient_shape, form, function, symmetric, tensor_product, tensor_space
-from uflx.geometry import create_mesh, domain_map, euclidean_space, pull_back
+from uflx.forms import coefficient_shape, form, function, symmetric, tensor_product, value_space
+from uflx.geometry import create_mesh, domain_map, pull_back
 from uflx.nodes import Integral
 from uflx.passes import lower
 from uflx.tensors import component_tensor, index, tensor
@@ -131,7 +131,7 @@ def test_repeated_two_cell_mesh_visits_all_ordered_cell_pairs():
     t = create_topology(interval, interval)
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
     reference = function_space(t, p1, p1)
-    line = tensor_space((1,))
+    line = value_space((1,))
     x = function(tensor_product(reference, line), "x")
     mesh = create_mesh(x)
     v = function_space(mesh, p1, p1)
@@ -196,7 +196,7 @@ def test_domain_independent_middle_factor_keeps_value_axis():
     interval = basix.CellType.interval
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
     v = function_space(create_topology(interval), p1)[0]
-    space = tensor_product(v, tensor_space((3,)), v)
+    space = tensor_product(v, value_space((3,)), v)
     assert space.domain == (v.domain, v.domain)
     assert space.value_shape == (3,)
     u = function(space, "u")
@@ -229,7 +229,7 @@ def test_matrix_component_selection_in_grid_values_and_point_gradients(packed):
     interval = basix.CellType.interval
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
     v = function_space(create_topology(interval), p1)[0]
-    matrix = tensor_space((2, 2))
+    matrix = value_space((2, 2))
     factor = symmetric(matrix) if packed else matrix
     space = tensor_product(factor, v)
     u = function(space, "u")
@@ -356,7 +356,7 @@ def test_sample_one_factor_at_runtime_points_leaves_other_coordinates_free():
     coordinates = np.array([[0.1], [0.8]])
     x = np.array([0.3, 0.6])
     values = np.array([[*x, p] for (p,) in coordinates])
-    sampled = evaluate_at_points(X, domain_map(euclidean_space(0), z[q], I))
+    sampled = evaluate_at_points(X, domain_map(value_space((0,)), z[q], I))
     assert sampled.domain == T
     assert sampled.free_indices == ((q, 2),)
     np.testing.assert_allclose(trace(sampled, T, z)(x, coordinates), values)
@@ -376,7 +376,7 @@ def test_gradient_after_sampling_a_labelled_factor(sample_x):
     dofs = [0.0, 3.0, 1.0, 6.0]
     rows = runtime_array("rows", (2, 1), dtype=np.float64)
     q = index("q")
-    xq = domain_map(euclidean_space(0), rows[q], sampled)
+    xq = domain_map(value_space((0,)), rows[q], sampled)
     coordinates = np.array([[0.25], [0.5]])
     values = evaluate_at_points(u, xq)
     slope = lower(gradient(values, remaining))
@@ -397,15 +397,15 @@ def test_complex_scalar_extension_of_value_factors():
     p1 = basix.create_element(basix.ElementFamily.P, line.cell_type, 1)
     V = function_space(line, p1)
     Vc = function_space(line, p1, scalar_type="complex")
-    C2 = tensor_space((2,), scalar_type="complex")
+    C2 = value_space((2,), scalar_type="complex")
     z = function(C2, "z")
     value = np.array([1 + 2j, 3 - 4j])
     np.testing.assert_array_equal(trace(z, z)(value), value)
     assert np.iscomplexobj(trace(z, z)(value.real))
-    assert tensor_product(V, tensor_space(scalar_type="complex")) is Vc
-    assert tensor_product(V, C2) is tensor_product(Vc, tensor_space((2,)))
+    assert tensor_product(V, value_space(scalar_type="complex")) is Vc
+    assert tensor_product(V, C2) is tensor_product(Vc, value_space((2,)))
 
-    C = symmetric(tensor_space((2, 2), scalar_type="complex"))
+    C = symmetric(value_space((2, 2), scalar_type="complex"))
     assert coefficient_shape(C) == (3,)
     # Native blocked storage interleaves components. Reversing the factors
     # puts the three symmetric components on the leading coefficient axis.
@@ -424,8 +424,8 @@ def test_complex_scalar_extension_of_value_factors():
 
 @pytest.mark.parametrize("product_source", [False, True])
 def test_projection_to_fewer_coordinates(product_source):
-    R = euclidean_space(1)
-    source = (R, R) if product_source else euclidean_space(2)
+    R = value_space((1,))
+    source = (R, R) if product_source else value_space((2,))
     x = coordinate(source)
     projection = domain_map(source, tensor((x[0],)), R)
     t = coordinate(R)[0]
@@ -437,8 +437,8 @@ def test_projection_to_fewer_coordinates(product_source):
 
 
 def test_factor_projection_keeps_the_other_copy_of_its_source():
-    line = euclidean_space(1)
-    plane = euclidean_space(2)
+    line = value_space((1,))
+    plane = value_space((2,))
     projection = domain_map(plane, tensor((coordinate(plane)[0],)), line)
     value = pull_back(coordinate((line, plane)), projection)
     assert value.domain == (plane, plane)
@@ -507,7 +507,7 @@ def test_moving_factor_evaluates_velocity_on_its_own_source(nested):
 def test_labelled_point_source_distinguishes_an_existing_point_factor():
     I = cell(basix.CellType.interval)
     P = cell(basix.CellType.point, label="sample")
-    other = euclidean_space(0)
+    other = value_space((0,))
     mapping = domain_map(P, table([0.75]), I)
     sampled = evaluate_at_points(coordinate((I, other)), mapping)
     assert sampled.domain == other

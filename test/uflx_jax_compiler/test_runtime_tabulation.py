@@ -12,9 +12,9 @@ import pytest
 
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import form, function, tensor_space
+from uflx.forms import form, function, value_space
 from uflx.geometry import domain_map, pull_back, push_forward
-from uflx.nodes import EuclideanSpace, Mesh
+from uflx.nodes import Mesh
 from uflx.passes import lower
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell, create_topology
@@ -116,8 +116,8 @@ def test_curved_poisson_uses_one_table_for_fields_and_geometry():
     triangle = basix.CellType.triangle
     topology_ = create_topology(triangle)
     p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
-    coords = function(tensor_product(function_space(topology_, p2), tensor_space((2,))), "x")
-    mesh = Mesh(coords, EuclideanSpace(2))
+    coords = function(tensor_product(function_space(topology_, p2), value_space((2,))), "x")
+    mesh = Mesh(coords, value_space((2,)))
     space = function_space(topology_, p2)
     trial, test = (function(space, name) for name in ("u", "v"))
     gu, gv = (gradient(push_forward(f, mesh, space.law), mesh) for f in (trial, test))

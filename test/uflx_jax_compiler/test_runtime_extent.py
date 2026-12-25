@@ -13,8 +13,8 @@ from uflx._src.passes import applications, derivatives, gradients, integrals, pu
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, integral
+from uflx.forms import value_space
 from uflx.geometry import domain_map, pull_back
-from uflx.nodes import EuclideanSpace
 from uflx.tensors import index, index_sum
 from uflx_extensions.runtime_arrays import runtime_array, runtime_extent
 from uflx_jax_compiler.interpreter import trace
@@ -23,7 +23,7 @@ from ..testutil import contains
 from ..uflx.test_runtime_extent import i, points, q, weights
 from ..uflx_basix.cells import reference_simplex
 
-T, POINT = reference_simplex(2), EuclideanSpace(0)
+T, POINT = reference_simplex(2), value_space((0,))
 X = coordinate(T)
 f = X[0] * X[0] * X[1] + num(3) * X[0]
 

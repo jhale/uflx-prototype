@@ -88,8 +88,8 @@ def open_scope(binder: _Binder) -> _Opening:
 
     >>> from uflx.binding import open_scope
     >>> from uflx.forms import form, function
-    >>> from uflx.forms import tensor_space
-    >>> x = function(tensor_space(), "x")
+    >>> from uflx.forms import value_space
+    >>> x = function(value_space(), "x")
     >>> view = open_scope(form(x * x, (x,)))
     >>> (v,) = view.arguments
     >>> view.body is v * v
@@ -99,8 +99,8 @@ def open_scope(binder: _Binder) -> _Opening:
 
     >>> from uflx.binding import open_scope, substitute_values
     >>> from uflx.forms import form, function, partial
-    >>> from uflx.forms import tensor_space
-    >>> x, y = (function(tensor_space(), c) for c in "xy")
+    >>> from uflx.forms import value_space
+    >>> x, y = (function(value_space(), c) for c in "xy")
     >>> f = form(x * y, (x,))
     >>> (v,) = open_scope(f).arguments
     >>> partial(substitute_values(f, {y: v}), {0: x}) is x * v

@@ -13,15 +13,15 @@ from typing import TYPE_CHECKING, final
 from typing_extensions import override
 
 from . import scalar_types
-from .arguments import argument_leaves
 from .base import Base, operand, value
 from .caching import cached
 from .domains import (
-    AbstractCoordinateDomain,
-    AbstractDomain,
+    CoordinateDomain,
     coordinate_dimension,
+    is_coordinate_domain,
     is_coordinate_expression,
     is_coordinate_product,
+    is_spatial_domain,
     replace_factor,
 )
 from .expressions import AbstractExpression
@@ -29,7 +29,6 @@ from .topology import AbstractTopology
 
 if TYPE_CHECKING:
     from .. import types
-    from .domains import AbstractCoordinateDomain
     from .indices import AbstractExtent, Index
     from .meshes import CellMap, SideMap
 
@@ -37,9 +36,9 @@ if TYPE_CHECKING:
 @final
 class DomainMap(Base):
     identifier = "uflx.DomainMap"
-    source: AbstractCoordinateDomain | AbstractTopology | tuple[types.SpatialDomain, ...]
+    source: CoordinateDomain | AbstractTopology | tuple[types.SpatialDomain, ...]
     parameterisation: AbstractExpression = operand()
-    target: types.Argument[AbstractCoordinateDomain]
+    target: types.Argument[CoordinateDomain]
 
     @property
     @cached
@@ -50,11 +49,8 @@ class DomainMap(Base):
     def _validate(self) -> None:
         if not is_coordinate_product(self.target) or not (
             isinstance(self.source, AbstractTopology)
-            or isinstance(self.source, AbstractCoordinateDomain)
-            or (
-                isinstance(self.source, tuple)
-                and all(isinstance(d, AbstractDomain) for d in argument_leaves(self.source))
-            )
+            or is_coordinate_domain(self.source)
+            or (isinstance(self.source, tuple) and is_spatial_domain(self.source))
         ):
             raise TypeError("expected coordinate domains for the map")
         f = self.parameterisation
@@ -123,7 +119,7 @@ class PullBack(AbstractExpression):
             and isinstance(target, tuple)
             and target != self.map.target
         ):
-            if not isinstance(self.map.source, AbstractCoordinateDomain):
+            if not is_coordinate_domain(self.map.source):
                 raise ValueError("a factorwise map requires a coordinate parameter domain")
             return replace_factor(target, self.map.target, self.map.source)
         return self.map.source

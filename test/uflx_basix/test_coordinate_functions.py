@@ -9,9 +9,8 @@ import numpy as np
 
 from uflx._src.meshes import is_mesh_cell
 from uflx._src.nodes import CellMap
-from uflx.forms import function
+from uflx.forms import function, value_space
 from uflx.geometry import cell_map, create_mesh, pull_back
-from uflx.nodes import EuclideanSpace
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
@@ -37,7 +36,7 @@ def p1_mesh():
     X, x0, x1, x = coordinates(1)
     assert X.cell_dofs == (range(3), range(3, 6))
     packed = VERTICES[np.asarray(T.cells).ravel()]
-    return create_mesh(x, EuclideanSpace(2)), {x0: packed[:, 0], x1: packed[:, 1]}
+    return create_mesh(x, value_space((2,))), {x0: packed[:, 0], x1: packed[:, 1]}
 
 
 def test_a_mesh_from_a_coordinate_function_has_the_topology_and_the_cells_of_the_draft():

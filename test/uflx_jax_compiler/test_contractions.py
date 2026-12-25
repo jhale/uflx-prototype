@@ -11,9 +11,8 @@ import numpy as np
 
 from uflx.arithmetic import conditional, less_than, num
 from uflx.calculus import coordinate, gradient
-from uflx.forms import form, function
+from uflx.forms import form, function, value_space
 from uflx.geometry import domain_map, pull_back
-from uflx.nodes import EuclideanSpace
 from uflx.passes import lower
 from uflx.tensors import broadcast_to, component_tensor, index, index_sum, tensor
 from uflx_extensions.runtime_arrays import RuntimeExtent, runtime_array
@@ -75,9 +74,9 @@ def test_empty_runtime_contraction_does_not_read_the_body():
 
 def test_family_of_pullbacks_and_lazy_conditionals():
     i = index("i")
-    line = EuclideanSpace(1)
+    line = value_space((1,))
     a = runtime_array("a", (3,), dtype=np.float64)
-    points = domain_map(EuclideanSpace(0), tensor((a[i],)), line)
+    points = domain_map(value_space((0,)), tensor((a[i],)), line)
     x = coordinate(line)[0]
     expr = pull_back(gradient(x * x, line), points)
     values = np.array([-1.0, 2.0, 3.0])
@@ -95,12 +94,12 @@ def test_family_of_pullbacks_and_lazy_conditionals():
 
 def test_indexed_pullback_preserves_shared_axes_under_jit_and_ad():
     i, j, k = map(index, "ijk")
-    line = EuclideanSpace(1)
+    line = value_space((1,))
     a, b = (
         runtime_array("a", (2, 3), dtype=np.float64),
         runtime_array("b", (4, 3), dtype=np.float64),
     )
-    points = domain_map(EuclideanSpace(0), tensor((a[i, j],)), line)
+    points = domain_map(value_space((0,)), tensor((a[i, j],)), line)
     x = coordinate(line)[0]
     field = tensor((b[k, j] * x, b[k, j] + x))
     expr = pull_back(field, points)

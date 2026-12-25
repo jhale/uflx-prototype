@@ -17,10 +17,12 @@ from .tensors import index_sum, permutation_tensor
 
 
 def coordinate(domain: types.SpatialDomain) -> nodes.Coordinate:
+    """Return a point with the domain's coordinate shape."""
     return nodes.Coordinate(domain)
 
 
 def gradient(expression: nodes.AbstractExpression, domain: types.SpatialDomain) -> nodes.Gradient:
+    """Differentiate with respect to the point, appending its axes to the value axes."""
     return nodes.Gradient(expression, domain)
 
 

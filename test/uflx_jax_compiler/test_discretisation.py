@@ -9,7 +9,7 @@ import pytest
 from uflx.arithmetic import num
 from uflx.binding import occurs_in_values
 from uflx.calculus import divergence, gradient, integral
-from uflx.forms import form, function, partial, tensor_product, tensor_space
+from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.geometry import create_mesh
 from uflx.optimisation import lower_optimised
 from uflx_basix.cells import cell, create_topology
@@ -73,7 +73,7 @@ def test_sampled_triangle_mass(degree):
     """Check the coordinate gradient against Basix on affine and curved triangles."""
     triangle = basix.CellType.triangle
     element = basix.create_element(basix.ElementFamily.P, triangle, degree)
-    plane = tensor_space((2,))
+    plane = value_space((2,))
     X = function_space(create_topology(triangle), element)
     x = function(tensor_product(X, plane), "x")
     mesh = create_mesh(x)
@@ -102,7 +102,7 @@ def test_sampled_divergence_block():
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     rt = basix.create_element(basix.ElementFamily.RT, triangle, 1)
     dg = basix.create_element(basix.ElementFamily.P, triangle, 0, discontinuous=True)
-    plane = tensor_space((2,))
+    plane = value_space((2,))
     X = function_space(create_topology(triangle), p1)
     x = function(tensor_product(X, plane), "x")
     mesh = create_mesh(x)
@@ -133,7 +133,7 @@ def test_tensor_product_reference_derivatives(component, directions):
     element = basix.create_element(*args, dof_ordering=ordering)
     V = function_space(K, element)
     if component:
-        V = tensor_product(V, tensor_space((2,)))
+        V = tensor_product(V, value_space((2,)))
     v = function(V, "v")
     value = v
     for _ in directions:

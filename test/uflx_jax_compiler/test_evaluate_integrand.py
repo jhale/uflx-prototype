@@ -13,7 +13,7 @@ from uflx._src.binding.scope import binding_signature
 from uflx.algorithms import walk
 from uflx.arithmetic import conjugate, num, real_part
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import form, function, symmetric, tensor_space
+from uflx.forms import form, function, symmetric, value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import IndexSum
 from uflx.optimisation import optimise, simplify
@@ -67,7 +67,7 @@ def test_blocked_contraction_keeps_native_dofs_and_components_separate(order):
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    (V,) = tensor_product(function_space(T, p2), tensor_space((3,)))
+    (V,) = tensor_product(function_space(T, p2), value_space((3,)))
     v, u = function(V, "v"), function(V, "u")
     i, j = index("i"), index("j")
     body = index_sum(gradient(v, K)[i, j] * gradient(u, K)[i, j], (i, j)) if order else v @ u
@@ -93,7 +93,7 @@ def test_product_slot_packs_block_and_vector_elements_and_preserves_value_axes()
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     rt = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
-    (V,) = tensor_product(function_space(T, p1, scalar_type="complex"), tensor_space((2,)))
+    (V,) = tensor_product(function_space(T, p1, scalar_type="complex"), value_space((2,)))
     v = function(V, "v")
     (W,) = function_space(T, rt, scalar_type="complex")
     w = function(W, "w")
@@ -117,7 +117,7 @@ def test_symmetric_argument_basis_has_two_off_diagonal_entries():
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = tensor_product(function_space(T, p1), symmetric(tensor_space((2, 2))))
+    (V,) = tensor_product(function_space(T, p1), symmetric(value_space((2, 2))))
     v = function(V, "v")
     load = integral(v, K)
     points = np.array([[0.2, 0.3]])
@@ -139,7 +139,7 @@ def test_symmetric_basis_contraction_counts_both_shear_entries(order):
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    (V,) = tensor_product(function_space(T, p1), symmetric(tensor_space((2, 2))))
+    (V,) = tensor_product(function_space(T, p1), symmetric(value_space((2, 2))))
     v, u = function(V, "v"), function(V, "u")
     axes = tuple(map(index, "ijk" if order else "ij"))
     a, b = (gradient(v, K), gradient(u, K)) if order else (v, u)
@@ -162,7 +162,7 @@ def test_single_precision_real_and_complex_arguments_share_a_basis_table():
     T = create_topology(basix.CellType.interval)
     (K,) = T.cell_types
     p1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1, dtype=np.float32)
-    (V,) = tensor_product(function_space(T, p1, scalar_type="complex"), tensor_space((2, 2)))
+    (V,) = tensor_product(function_space(T, p1, scalar_type="complex"), value_space((2, 2)))
     v = function(V, "v")
     (W,) = function_space(T, p1)
     w = function(W, "w")

@@ -16,9 +16,8 @@ from uflx._src.passes.lowering import lower_spatial
 from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, multiply, num
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import function
+from uflx.forms import function, value_space
 from uflx.geometry import cell_map, domain_map, pull_back
-from uflx.nodes import EuclideanSpace
 from uflx.passes import expand_arithmetic
 from uflx.tensors import component_tensor, index, indexed
 from uflx_jax_compiler.interpreter import trace
@@ -33,7 +32,7 @@ from ..uflx_basix.surface import M
 from .quadrature import lower_with_bindings
 
 i, k = index("i"), index("k")
-POINT = EuclideanSpace(0)
+POINT = value_space((0,))
 
 
 def points(coordinates, Q, P=POINT):

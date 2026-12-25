@@ -8,7 +8,9 @@
 from ._src.types import (
     Argument,
     ArgumentBlock,
+    CoefficientSpace,
     Construction,
+    CoordinateDomain,
     ExpressionScalarType,
     Extent,
     FieldDomain,
@@ -20,13 +22,14 @@ from ._src.types import (
     OpenIndexSum,
     ScalarType,
     SpatialDomain,
-    ValueSpace,
 )
 
 __all__ = [
     "Argument",
     "ArgumentBlock",
+    "CoefficientSpace",
     "Construction",
+    "CoordinateDomain",
     "ExpressionScalarType",
     "Extent",
     "FieldDomain",
@@ -38,5 +41,4 @@ __all__ = [
     "OpenIndexSum",
     "ScalarType",
     "SpatialDomain",
-    "ValueSpace",
 ]

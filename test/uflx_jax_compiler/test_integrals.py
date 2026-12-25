@@ -17,8 +17,7 @@ from uflx._src.passes.lowering import lower_spatial
 from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, multiply, num
 from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import function
-from uflx.nodes import EuclideanSpace
+from uflx.forms import function, value_space
 from uflx.passes import expand_arithmetic
 from uflx.tensors import component_tensor, index, indexed, tensor
 
@@ -29,7 +28,7 @@ from ..uflx_basix.integrals import GEOMETRY, SQUARE, D, I, K, c, u
 from ..uflx_basix.meshes import grouped_topology, vertex_mesh
 from .quadrature import integrate_at
 
-R2 = EuclideanSpace(2)
+R2 = value_space((2,))
 X = coordinate(K)
 k = index("k")
 BOUNDARY = grouped_topology((I,), (((0, 1), (1, 2), (2, 3), (3, 0)),), ((("inside", SQUARE, 0),),))

@@ -4,14 +4,14 @@
 import jax
 import numpy as np
 
-from uflx.forms import form, function, partial, tensor_space
+from uflx.forms import form, function, partial, value_space
 from uflx_extensions.literals import array
 from uflx_jax_compiler.interpreter import trace
 
 
 def test_fixed_matrix():
-    A = function(tensor_space((3, 2)), "A")
-    x = function(tensor_space((2,)), "x")
+    A = function(value_space((3, 2)), "A")
+    x = function(value_space((2,)), "x")
     matrix = np.arange(6.0).reshape(3, 2)
     values = np.array([3.0, -2.0])
     fixed = partial(form(A @ x, (A, x)), {0: array(matrix)})

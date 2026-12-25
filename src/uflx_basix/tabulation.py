@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, cast
 import numpy as np
 from numpy import asarray, ascontiguousarray, stack
 
-from uflx import calculus, nodes
+from uflx import calculus, nodes, types
 from uflx._src.extension import argument_leaves, expression_operands, is_statically_empty_sum
 from uflx_extensions.quadrature import (
     keeps_quadrature_point,
@@ -45,7 +45,7 @@ class BasisTable:
 @dataclass(frozen=True, slots=True)
 class _SamplingContext:
     point_source: nodes.AbstractExpression
-    domain: nodes.AbstractDomain | nodes.AbstractTopology
+    domain: nodes.Mesh | types.CoordinateDomain | nodes.AbstractTopology
     slot: int = 0
     order: int = 0
 

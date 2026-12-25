@@ -13,8 +13,7 @@ from uflx._src.passes.contracts import (
     reference_integration,
 )
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import function
-from uflx.nodes import EuclideanSpace
+from uflx.forms import function, value_space
 from uflx.passes import apply_derivatives
 from uflx.tensors import tensor
 
@@ -40,7 +39,7 @@ def test_reports_multiple_failures_in_stable_order():
 
 
 def test_nonexpanded_gradient_is_allowed_at_earlier_boundaries():
-    P = EuclideanSpace(2)
+    P = value_space((2,))
     u = function(space("gradient-contract", P), "u")
     e = gradient(u * u, P)
     assert not derivatives_expanded(e)

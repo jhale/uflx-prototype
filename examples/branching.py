@@ -25,7 +25,7 @@ import basix
 import numpy as np
 
 from uflx.calculus import gradient, integral
-from uflx.forms import function, tensor_space
+from uflx.forms import function, value_space
 from uflx.geometry import conormal, create_mesh, pull_back, side_domain, side_map
 from uflx.passes import lower
 from uflx.tensors import tensor
@@ -43,7 +43,7 @@ junction_topology = create_topology(point)
 p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
 p0 = basix.create_element(basix.ElementFamily.P, point, 0)
 branch_elements = (p1,) * len(branch_topology.cell_types)
-plane = tensor_space((2,))
+plane = value_space((2,))
 X = tensor_product(function_space(branch_topology, *branch_elements), plane)
 x = function(X, "x")
 branches = create_mesh(x)

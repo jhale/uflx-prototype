@@ -16,10 +16,10 @@ from . import protocols, scalar_types
 from .base import Base, value
 from .caching import cached
 from .domains import (
-    AbstractCoordinateDomain,
-    AbstractDomain,
     AbstractReferenceCell,
+    CoordinateDomain,
     coordinate_dimension,
+    is_coordinate_domain,
     is_coordinate_expression,
 )
 from .expressions import AbstractExpression, Terminal
@@ -34,11 +34,11 @@ if TYPE_CHECKING:
 
 
 @final
-class Mesh(AbstractDomain):
+class Mesh(Base):
     identifier = "uflx.Mesh"
 
     coordinate_function: AbstractExpression
-    _ambient_domain: AbstractCoordinateDomain
+    ambient_domain: CoordinateDomain
 
     def __getitem__(self, cell_slot: int) -> CellMap:
         from ..meshes import cell_map
@@ -48,10 +48,6 @@ class Mesh(AbstractDomain):
     def __iter__(self) -> Iterator[CellMap]:
         for slot in range(len(self.topology.cell_types)):
             yield self[slot]
-
-    @property
-    def ambient_domain(self) -> AbstractCoordinateDomain:
-        return self._ambient_domain
 
     @property
     def topology(self) -> AbstractTopology:
@@ -66,7 +62,7 @@ class Mesh(AbstractDomain):
 
     @override
     def _validate(self) -> None:
-        if not isinstance(self.ambient_domain, AbstractCoordinateDomain):
+        if not is_coordinate_domain(self.ambient_domain):
             raise TypeError("expected a coordinate domain for the mesh")
         f = self.coordinate_function
         topology = self.topology
@@ -74,7 +70,7 @@ class Mesh(AbstractDomain):
             raise ValueError("mesh cells must be reference cells")
         if f.free_indices != ():
             raise ValueError("mesh coordinates must have no free indices")
-        if not is_coordinate_expression(f, self.ambient_domain):
+        if len(f.value_shape) != 1 or not is_coordinate_expression(f, self.ambient_domain):
             raise ValueError("invalid mesh coordinates")
         if topology.dimension > coordinate_dimension(self):
             raise ValueError("mesh dimension exceeds ambient dimension")

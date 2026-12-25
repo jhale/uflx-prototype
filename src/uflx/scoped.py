@@ -10,8 +10,8 @@ the Python function. Use the ordinary form operations on the result.
 
 >>> from uflx import scoped
 >>> from uflx.forms import function, partial
->>> from uflx.forms import tensor_space
->>> V = tensor_space()
+>>> from uflx.forms import value_space
+>>> V = value_space()
 >>> x, y = (function(V, name) for name in "xy")
 >>> f = scoped.form((V, V), lambda u, v: u * v + x)
 >>> f is scoped.form((V, V), lambda a, b: a * b + x)

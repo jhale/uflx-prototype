@@ -18,7 +18,7 @@ import jax
 import numpy as np
 
 from uflx.calculus import gradient, integral
-from uflx.forms import form, function, tensor_space
+from uflx.forms import form, function, value_space
 from uflx.geometry import create_mesh
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
@@ -30,7 +30,7 @@ triangle = basix.CellType.triangle
 topology = create_topology(triangle)
 
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-plane = tensor_space((2,))
+plane = value_space((2,))
 V1 = function_space(topology, p1)
 X = tensor_product(V1, plane)
 x = function(X, "x")

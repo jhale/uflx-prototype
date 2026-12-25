@@ -30,7 +30,7 @@ import numpy as np
 
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
-from uflx.forms import apply, form, function, tensor_space
+from uflx.forms import apply, form, function, value_space
 from uflx.geometry import conormal, create_mesh, pull_back, side_domain, side_map
 from uflx.passes import lower
 from uflx_basix.cells import create_topology
@@ -53,7 +53,7 @@ facet_topology = create_topology(interval)
 coordinate_degrees = (1, 2, 2)
 
 family = basix.ElementFamily.P
-plane = tensor_space((2,))
+plane = value_space((2,))
 elements_by_cell = []
 for cell, degree in zip(patch_topology.cell_types, coordinate_degrees, strict=True):
     coordinate_element = basix.create_element(family, cell.cell_type, degree)

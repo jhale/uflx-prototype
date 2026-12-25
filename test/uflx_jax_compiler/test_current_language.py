@@ -10,9 +10,9 @@ import pytest
 from uflx._src.nodes import AbstractFunctionSpace, Apply, Conditional
 from uflx.arithmetic import conditional, less_than, num, square_root
 from uflx.calculus import coordinate, directional_derivative, gradient
-from uflx.forms import apply, form, function, partial
+from uflx.forms import apply, form, function, partial, value_space
 from uflx.geometry import domain_map, pull_back
-from uflx.nodes import Boolean, EuclideanSpace
+from uflx.nodes import Boolean
 from uflx.passes import apply_derivatives, expand_applications, lower
 from uflx.tensors import component_tensor, index, index_sum, tensor
 from uflx_extensions.external_operators import external_operator
@@ -60,7 +60,7 @@ def test_boolean_values_and_lazy_selection():
 
 
 def test_conditional_derivatives_and_pullback():
-    P = EuclideanSpace(1)
+    P = value_space((1,))
     x = coordinate(P)[0]
     f = conditional(less_than(x, num(0)), x * x, x)
     g = lower(gradient(f, P))

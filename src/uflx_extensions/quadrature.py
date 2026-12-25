@@ -16,7 +16,8 @@ from uflx import nodes, types
 from uflx._src.extension import derived_index, derived_indices, is_statically_empty_sum
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import multiply
-from uflx.geometry import domain_map, euclidean_space, pull_back
+from uflx.forms import value_space
+from uflx.geometry import domain_map, is_point, pull_back
 from uflx.tensors import index_sum, indexed, tensor
 
 from .literals import as_real_array
@@ -37,7 +38,7 @@ def _point_map(cell: types.FieldDomain | None, points: _Array, q: nodes.Index) -
         raise ValueError("point evaluation needs a reference cell")
     if not isinstance(q, nodes.Index):
         raise TypeError("expected an index for the point rows")
-    return domain_map(euclidean_space(0), _point_rows(points, cell.dimension)[q], cell)
+    return domain_map(value_space((0,)), _point_rows(points, cell.dimension)[q], cell)
 
 
 def evaluate_at_points(
@@ -60,11 +61,7 @@ def evaluate_at_points(
         mapping = _point_map(expression.domain, points, q)
 
     source = mapping.source
-    if not (
-        isinstance(source, nodes.AbstractCoordinateDomain)
-        and source.dimension == 0
-        and isinstance(mapping.target, nodes.AbstractReferenceCell)
-    ):
+    if not (is_point(source) and isinstance(mapping.target, nodes.AbstractReferenceCell)):
         raise ValueError("expected a point map into a reference cell")
     return nodes.Integral(pull_back(expression, mapping), source)
 
@@ -181,7 +178,7 @@ def apply_quadrature(
             coordinates.extend(rows[q, i] for i in range(factor.dimension))
             weights_at_point.append(_weight(rule[1], q, rows.value_shape[0]))
 
-        mapping = domain_map(euclidean_space(0), tensor(tuple(coordinates)), cell)
+        mapping = domain_map(value_space((0,)), tensor(tuple(coordinates)), cell)
         samples = evaluate_at_points(integral.expression, mapping)
         return index_sum(reduce(multiply, weights_at_point) * samples, axes)
 
@@ -221,8 +218,7 @@ def sampled_points(
     """Identify the reference cell and row selected by evaluate_at_points."""
     if not (
         isinstance(mapping, nodes.DomainMap)
-        and isinstance(mapping.source, nodes.AbstractCoordinateDomain)
-        and mapping.source.dimension == 0
+        and is_point(mapping.source)
         and isinstance(mapping.target, nodes.AbstractReferenceCell)
     ):
         return None
@@ -257,8 +253,7 @@ def sampled_grid(
         points, q, _ = source
         return (q,), (points,), points
     if not (
-        isinstance(mapping.source, nodes.AbstractCoordinateDomain)
-        and mapping.source.dimension == 0
+        is_point(mapping.source)
         and isinstance(mapping.target, nodes.AbstractReferenceCell)
         and isinstance(mapping.parameterisation, nodes.Tensor)
         and len(mapping.parameterisation.entries) > 1
@@ -305,8 +300,8 @@ def _quadrature_operands(
             match sample:
                 case nodes.Integral(
                     nodes.PullBack(_, nodes.DomainMap() as mapping) as pullback,
-                    nodes.AbstractCoordinateDomain(dimension=0) as domain,
-                ):
+                    domain,
+                ) if is_point(domain):
                     source = sampled_points(mapping)
                     if (
                         source is not None

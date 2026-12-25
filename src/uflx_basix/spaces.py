@@ -46,7 +46,7 @@ class BasixSpace(nodes.AbstractFunctionSpace):
 
     _domain: nodes.AbstractTopology | BasixCell
     element_data: tuple[BuiltinElement | CustomElement, ...]
-    block_space: types.ValueSpace
+    block_space: types.CoefficientSpace
 
     argument_spaces = ()
 
@@ -54,7 +54,7 @@ class BasixSpace(nodes.AbstractFunctionSpace):
         cells = (self.domain,) if isinstance(self.domain, BasixCell) else self.domain.cell_types
         if not cells or len(self.element_data) != len(cells):
             raise ValueError("supply one Basix element per cell slot")
-        if not isinstance(self.block_space, types.ValueSpace):
+        if not isinstance(self.block_space, types.CoefficientSpace):
             raise TypeError("expected a tensor or symmetric block space")
         if any(not isinstance(n, int) for n in self.block_shape):
             raise ValueError("Basix blocks require fixed extents")
@@ -87,7 +87,7 @@ class BasixSpace(nodes.AbstractFunctionSpace):
 
     def tensor_product_with(self, right):
         """Use interleaved DOFs for a scalar element with a fixed value factor."""
-        if not isinstance(right, types.ValueSpace):
+        if not isinstance(right, types.CoefficientSpace):
             return None
         if right.value_shape and self.value_shape:
             return None
@@ -202,4 +202,4 @@ def function_space(
         return nodes.MappedSpace(reference, domain, reference.law)
 
     data = tuple(element_data(element) for element in elements)
-    return BasixSpace(domain, data, nodes.TensorSpace((), scalar_type))
+    return BasixSpace(domain, data, nodes.ValueSpace((), scalar_type))

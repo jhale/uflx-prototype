@@ -32,9 +32,9 @@ from uflx.forms import (
     form,
     function,
     symmetric,
-    tensor_space,
+    value_space,
 )
-from uflx.geometry import euclidean_space
+from uflx.geometry import is_coordinate_domain
 from uflx.nodes import binding, label, operand, value
 from uflx.passes import apply_derivatives, expand_applications
 
@@ -49,7 +49,7 @@ OTHERS = [
     "Index",
     "ConjugateSpace",
     "DualSpace",
-    "EuclideanSpace",
+    "ValueSpace",
     "Mesh",
     "DomainMap",
     "SideMap",
@@ -493,19 +493,22 @@ def test_every_concrete_class_is_final():
             pass
 
 
-def test_a_domain_is_a_contract():
-    with pytest.raises(TypeError):
-        nodes.AbstractDomain()
-    with pytest.raises(TypeError):
-        nodes.AbstractCoordinateDomain()
-    R = nodes.EuclideanSpace(2)
-    assert R.dimension == 2 and R.ambient_domain is R and R.ambient_coordinate_domain is R
-    assert isinstance(R, nodes.AbstractCoordinateDomain) and R != nodes.EuclideanSpace(3)
+def test_value_space_as_coordinate_domain():
+    from uflx.geometry import ambient_domain, coordinate_dimension, dimension
+
+    R = value_space((3,))
+    u = function(R, "u")
+    x = coordinate(R)
+    assert x.domain is u.space is R
+    assert u.domain is None and (x + u).domain is R
+    assert ambient_domain(R) is R
+    assert dimension(R) == coordinate_dimension(R) == 3
+    assert R.with_scalar_type("complex").with_scalar_type("real") is R
 
 
 @pytest.mark.parametrize("n", [0, 1, 2, 3])
 def test_symmetric_matrix_space(n):
-    matrices = tensor_space((n, n))
+    matrices = value_space((n, n))
     S = symmetric(matrices)
     assert S is symmetric(S) is symmetric(matrices)
     assert S.space is matrices and S is not matrices
@@ -516,26 +519,31 @@ def test_symmetric_matrix_space(n):
 
 
 @pytest.mark.parametrize(("shape", "dimension"), [((), 1), ((0,), 0), ((2,), 2), ((2, 3), 6)])
-def test_separate_domains_and_value_spaces(shape, dimension):
-    V = tensor_space(shape)
-    D = euclidean_space(dimension)
+def test_coordinate_shape_and_dimension(shape, dimension):
+    from uflx.geometry import coordinate_dimension, coordinate_shape, is_point
+
+    V = value_space(shape)
+    D = value_space((dimension,))
     a, x = function(V, "a"), coordinate(D)
     assert a.space is V and x.domain is D
-    assert not isinstance(V, nodes.AbstractCoordinateDomain)
-    assert not isinstance(D, nodes.AbstractFunctionSpace)
+    assert is_coordinate_domain(V)
+    assert coordinate(V).value_shape == coordinate_shape(V) == shape
+    assert coordinate_dimension(V) == dimension
+    assert is_point(V) == (dimension == 0)
+    assert (V is D) == (len(shape) == 1)
     assert a.value_shape == shape and a.domain is None
-    assert x.value_shape == (dimension,) and D.dimension == dimension
+    assert x.value_shape == (dimension,)
     assert a.scalar_type == x.scalar_type == types.ScalarType.real
-    assert tensor_space() is tensor_space(())
-    assert tensor_space() is not tensor_space((1,))
+    assert value_space() is value_space(())
+    assert value_space() is not value_space((1,))
 
 
 @pytest.mark.parametrize(
     ("shape", "error"), [(2, TypeError), ((True,), TypeError), ((-1,), ValueError)]
 )
-def test_tensor_space_rejects_invalid_shapes(shape, error):
+def test_value_space_rejects_invalid_shapes(shape, error):
     with pytest.raises(error):
-        tensor_space(shape)
+        value_space(shape)
 
 
 def test_topology_can_derive_a_cell_descriptor_from_its_symbolic_data():
@@ -579,10 +587,10 @@ def test_nodes_are_immutable_and_take_their_arguments():
 
 @pytest.mark.parametrize("shape", [(), (0,), (2,), (2, 3)])
 def test_complex_value_space(shape):
-    real = tensor_space(shape)
-    V = tensor_space(shape, scalar_type="complex")
+    real = value_space(shape)
+    V = value_space(shape, scalar_type="complex")
     z = function(V, "z")
-    assert real is tensor_space(shape, scalar_type="real")
+    assert real is value_space(shape, scalar_type="real")
     assert real is not V
     assert coefficient_shape(V) == coefficient_shape(real)
     assert (z.value_shape, z.scalar_type, z.domain, z.argument_spaces) == (
@@ -597,11 +605,11 @@ def test_complex_value_space(shape):
 
 
 def test_tensor_scalar_type_and_real_coordinate_domains():
-    line = euclidean_space(1)
-    C = tensor_space((1,), scalar_type="complex")
+    line = value_space((1,))
+    C = value_space((1,), scalar_type="complex")
     x = coordinate(line)
     with pytest.raises(ValueError, match="numerical"):
-        tensor_space(scalar_type="boolean")
+        value_space(scalar_type="boolean")
     with pytest.raises(TypeError, match="domain"):
         coordinate((line, C))
     for source, target in ((line, C), (C, line)):
@@ -614,7 +622,7 @@ def test_tensor_scalar_type_and_real_coordinate_domains():
 def test_coordinate_dimensions_are_fixed_nonnegative_integers():
     for invalid in (True, (2,), 1.5):
         with pytest.raises(TypeError):
-            euclidean_space(invalid)
+            value_space((invalid,))
     with pytest.raises(ValueError):
-        euclidean_space(-1)
-    assert coordinate(euclidean_space(0)).value_shape == (0,)
+        value_space((-1,))
+    assert coordinate(value_space((0,))).value_shape == (0,)

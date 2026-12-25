@@ -13,8 +13,8 @@ import jax
 import numpy as np
 
 from uflx.calculus import coordinate, gradient
-from uflx.forms import function
-from uflx.geometry import domain_map, euclidean_space
+from uflx.forms import function, value_space
+from uflx.geometry import domain_map
 from uflx.passes import lower
 from uflx.tensors import index
 from uflx_basix.cells import cell, create_topology
@@ -59,7 +59,7 @@ Ix = cell(basix.CellType.interval, label="x")
 Iy = cell(basix.CellType.interval, label="y")
 xy = coordinate((Ix, Iy))
 rows = table([[0.25], [0.75]])
-xq = domain_map(euclidean_space(0), rows[q], Ix)
+xq = domain_map(value_space((0,)), rows[q], Ix)
 samples = evaluate_at_points(xy[0] * xy[1], xq)
 moment = weighted_sum(samples, [0.5, 0.5], q)  # y / 2
 dy = lower(gradient(moment, Iy))

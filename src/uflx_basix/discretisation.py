@@ -28,7 +28,8 @@ from uflx._src.extension import (
     map_values,
 )
 from uflx.binding import open_scope, substitute_values
-from uflx.forms import form, function, tensor_space
+from uflx.forms import form, function, value_space
+from uflx.geometry import is_point
 from uflx.optimisation import lower_optimised, optimise, reduce_tensors
 from uflx.tensors import index_sum
 from uflx_basix.basis import BasixBasis
@@ -48,7 +49,7 @@ def _fixed(n: types.Extent) -> int:
 
 def _factors(
     field: nodes.Function, factorise: bool
-) -> tuple[tuple[BasixSpace, ...], types.ValueSpace]:
+) -> tuple[tuple[BasixSpace, ...], types.CoefficientSpace]:
     """Reference basis in the field's own DOF order."""
     mapped = field.mapped_space
     space = field.space if mapped is None else mapped.reference_space
@@ -77,14 +78,14 @@ def _factors(
 
 def _shape(field: nodes.Function, factorise: bool) -> tuple[int, ...]:
     factors, block = _factors(field, factorise)
-    if not isinstance(block, nodes.TensorSpace):
+    if not isinstance(block, nodes.ValueSpace):
         raise ValueError("Expected an ordinary coefficient block")
     return (*(f.element_data[0].native.dim for f in factors), *block.value_shape)
 
 
 def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
     """Return the array associated with a free finite element field."""
-    return function(tensor_space(_shape(field, factorise)), ("dofs", field))
+    return function(value_space(_shape(field, factorise)), ("dofs", field))
 
 
 def _gradient_base(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -240,8 +241,7 @@ def discretise(
     sampled = isinstance(body, nodes.IndexSum) and any(
         isinstance(n, nodes.PullBack)
         and isinstance(n.map, nodes.DomainMap)
-        and isinstance(n.map.source, nodes.AbstractCoordinateDomain)
-        and n.map.source.dimension == 0
+        and is_point(n.map.source)
         for n in algorithms.walk(body)
     )
     reference = body if sampled else lower_optimised(body)
@@ -503,7 +503,7 @@ def tabulate_blocks(
         orders = {(r.point_source, r.element): r.order for r in requests}
 
     def bind(data: NDArray[np.float64], name: str) -> nodes.AbstractExpression:
-        t = function(tensor_space(data.shape), name)
+        t = function(value_space(data.shape), name)
         tables[t] = data
         return t
 
@@ -580,11 +580,9 @@ def tabulate_blocks(
                 and x == calculus.coordinate(source)
             ):
                 return read(body, mapping)
-            case nodes.Integral(body, nodes.AbstractCoordinateDomain(dimension=0)):
+            case nodes.Integral(body, domain) if is_point(domain):
                 return read(body, mapping)
-            case nodes.PullBack(
-                body, nodes.DomainMap(nodes.AbstractCoordinateDomain(dimension=0)) as point
-            ):
+            case nodes.PullBack(body, nodes.DomainMap(source) as point) if is_point(source):
                 # Nested interpolation can use a separate set of points.
                 if mapping is None:
                     if set(dict(point.free_indices)) != point_axes:

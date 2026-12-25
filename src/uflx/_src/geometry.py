@@ -6,24 +6,36 @@
 
 from __future__ import annotations
 
+from itertools import product
+
 from . import nodes
-from .tensors import determinant, gram
-
-
-def euclidean_space(dimension: int) -> nodes.EuclideanSpace:
-    """Return real coordinate space of the given dimension, including zero for a point."""
-    return nodes.EuclideanSpace(dimension)
+from .nodes.domains import coordinate_shape
+from .tensors import determinant, gram, indexed, tensor
 
 
 def jacobian(map: nodes.DomainMap | nodes.CellMap) -> nodes.Gradient:
     source = map.source
-    if not isinstance(source, (nodes.AbstractCoordinateDomain, tuple)):
+    if not (isinstance(source, tuple) or nodes.is_coordinate_domain(source)):
         raise TypeError("geometry requires a coordinate parameter domain")
     return nodes.Gradient(map.parameterisation, source)
 
 
 def density(map: nodes.DomainMap | nodes.CellMap) -> nodes.AbstractExpression:
     J = jacobian(map)
-    if J.value_shape[0] == J.value_shape[1]:
-        return abs(determinant(J))
-    return nodes.SquareRoot(determinant(gram(J)))
+    matrix: nodes.AbstractExpression
+    source = coordinate_shape(map.source)
+    target = coordinate_shape(map.target)
+    if len(source) != 1 or len(target) != 1:
+        # Keep the Jacobian tensorial. Only the volume calculation needs a matrix.
+        if 0 in source or 0 in target:
+            return nodes.Integer(int(0 in source))
+        rows = product(*(range(n) for n in target))
+        columns = tuple(product(*(range(n) for n in source)))
+        matrix = tensor(
+            tuple(tensor(tuple(indexed(J, row + col) for col in columns)) for row in rows)
+        )
+    else:
+        matrix = J
+    if matrix.value_shape[0] == matrix.value_shape[1]:
+        return abs(determinant(matrix))
+    return nodes.SquareRoot(determinant(gram(matrix)))

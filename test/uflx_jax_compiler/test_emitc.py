@@ -13,8 +13,8 @@ import pytest
 
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
-from uflx.forms import form, function, tensor_space
-from uflx.geometry import create_mesh, euclidean_space, push_forward
+from uflx.forms import form, function, value_space
+from uflx.geometry import create_mesh, push_forward
 from uflx.passes import lower
 from uflx.tensors import index, index_sum
 from uflx_basix.cells import create_topology
@@ -74,8 +74,8 @@ def test_p1_tetrahedron(tmp_path):
     T = create_topology(cell)
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
     V = function_space(T, p1)
-    x = function(tensor_product(function_space(T, p1), tensor_space((3,))), "x")
-    mesh = create_mesh(x, euclidean_space(3))
+    x = function(tensor_product(function_space(T, p1), value_space((3,))), "x")
+    mesh = create_mesh(x, value_space((3,)))
     u, v = function(V, "u"), function(V, "v")
     gu, gv = (gradient(push_forward(f, mesh, V.law), mesh) for f in (u, v))
     a = lower(integral(gv @ gu, mesh))
@@ -103,8 +103,8 @@ def test_p1_triangle_matrix_lowering(tmp_path):
     cell = basix.CellType.triangle
     topology = create_topology(cell)
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
-    x = function(tensor_product(function_space(topology, p1), tensor_space((2,))), "x")
-    mesh = create_mesh(x, euclidean_space(2))
+    x = function(tensor_product(function_space(topology, p1), value_space((2,))), "x")
+    mesh = create_mesh(x, value_space((2,)))
     V = function_space(mesh, p1)
     v, u = function(V, "v"), function(V, "u")
     rule = basix.make_quadrature(cell, 0)
@@ -145,8 +145,8 @@ def test_quadrature_weights_scale_the_measure_before_the_samples(tmp_path, geome
     topology = create_topology(cell)
     p2 = basix.create_element(basix.ElementFamily.P, cell, 2)
     geometry = basix.create_element(basix.ElementFamily.P, cell, geometry_degree)
-    x = function(tensor_product(function_space(topology, geometry), tensor_space((2,))), "x")
-    mesh = create_mesh(x, euclidean_space(2))
+    x = function(tensor_product(function_space(topology, geometry), value_space((2,))), "x")
+    mesh = create_mesh(x, value_space((2,)))
     v = function(function_space(mesh, p2), "v")
     factor = runtime_array("factor", (), dtype=np.float64)
     points, weights = basix.make_quadrature(cell, 5)
@@ -217,8 +217,8 @@ def test_p1_mass(tmp_path):
     cell = basix.CellType.triangle
     topology = create_topology(cell)
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
-    x = function(tensor_product(function_space(topology, p1), tensor_space((2,))), "x")
-    mesh = create_mesh(x, euclidean_space(2))
+    x = function(tensor_product(function_space(topology, p1), value_space((2,))), "x")
+    mesh = create_mesh(x, value_space((2,)))
     V = function_space(mesh, p1)
     v, u = function(V, "v"), function(V, "u")
     rule = basix.make_quadrature(cell, 2)
@@ -255,8 +255,8 @@ def test_curved_helmholtz(tmp_path):
     T = create_topology(cell)
     p2 = basix.create_element(basix.ElementFamily.P, cell, 2)
     V = function_space(T, p2)
-    x = function(tensor_product(function_space(T, p2), tensor_space((3,))), "x")
-    mesh = create_mesh(x, euclidean_space(3))
+    x = function(tensor_product(function_space(T, p2), value_space((3,))), "x")
+    mesh = create_mesh(x, value_space((3,)))
     v, u = (function(V, name) for name in ("v", "u"))
     pv, pu = (push_forward(f, mesh, V.law) for f in (v, u))
     a = lower(integral(gradient(pv, mesh) @ gradient(pu, mesh) - pv * pu, mesh))
@@ -362,9 +362,9 @@ def test_packed_symmetric_gradient_accumulation(tmp_path):
     cell = basix.CellType.tetrahedron
     topology = create_topology(cell)
     p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
-    x = function(tensor_product(function_space(topology, p1), tensor_space((3,))), "x")
-    mesh = create_mesh(x, euclidean_space(3))
-    V = tensor_product(function_space(mesh, p1), tensor_space((3,)))
+    x = function(tensor_product(function_space(topology, p1), value_space((3,))), "x")
+    mesh = create_mesh(x, value_space((3,)))
+    V = tensor_product(function_space(mesh, p1), value_space((3,)))
     u, v = (function(V, name) for name in ("u", "v"))
     i, j = index("i"), index("j")
 
@@ -399,8 +399,8 @@ def test_ufcx_curved_p2_accumulates_into_existing_matrix(tmp_path):
     cell = basix.CellType.triangle
     topology = create_topology(cell)
     p2 = basix.create_element(basix.ElementFamily.P, cell, 2)
-    x = function(tensor_product(function_space(topology, p2), tensor_space((2,))), "x")
-    mesh = create_mesh(x, euclidean_space(2))
+    x = function(tensor_product(function_space(topology, p2), value_space((2,))), "x")
+    mesh = create_mesh(x, value_space((2,)))
     V = function_space(mesh, p2)
     v, u = function(V, "v"), function(V, "u")
     rule = basix.make_quadrature(cell, 4)
@@ -433,8 +433,8 @@ def test_rectangular_form(geometry_degree, tmp_path):
         )
 
     geometry = element(geometry_degree)
-    x = function(tensor_product(function_space(topology, geometry), tensor_space((2,))), "x")
-    mesh = create_mesh(x, euclidean_space(2))
+    x = function(tensor_product(function_space(topology, geometry), value_space((2,))), "x")
+    mesh = create_mesh(x, value_space((2,)))
     test_space, trial_space = (function_space(mesh, element(p)) for p in (2, 3))
     v, u = function(test_space, "v"), function(trial_space, "u")
     expr = lower(integral((gradient(v, mesh) @ gradient(u, mesh)) + num(2.5) * (v * u), mesh))

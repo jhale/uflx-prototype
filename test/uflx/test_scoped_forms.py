@@ -11,13 +11,13 @@ from uflx import scoped
 from uflx.arithmetic import conjugate
 from uflx.binding import occurs, replace
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, form, function, partial, tensor_space
+from uflx.forms import apply, form, function, partial, value_space
 from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index, index_sum, tensor
 
 from .spaces import space
 
-V = tensor_space()
+V = value_space()
 x, y, z, w = (function(V, c) for c in "xyzw")
 
 
@@ -125,7 +125,7 @@ def test_structural_replacements_still_see_composite_keys_and_spaces():
     f = scoped.form(V, lambda u: u * (w + y))
     g = replace(f, {w + y: z, w: x})
     assert partial(g, {0: x}) is x * z
-    plane = tensor_space((2,))
+    plane = value_space((2,))
     g = replace(scoped.form(V, lambda u: u), {V: plane})
     assert g.argument_spaces == (plane,)
     assert partial(g, {0: tensor((y, z))}) is tensor((y, z))

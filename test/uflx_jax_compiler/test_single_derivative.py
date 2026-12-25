@@ -14,8 +14,8 @@ from uflx.algorithms import walk
 from uflx.arithmetic import conjugate, num
 from uflx.binding import replace
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import apply, form, function, partial, tensor_space
-from uflx.geometry import euclidean_space, pull_back
+from uflx.forms import apply, form, function, partial, value_space
+from uflx.geometry import pull_back
 from uflx.nodes import Integral
 from uflx.passes import apply_derivatives, expand_applications
 from uflx.passes import lower as lower_form
@@ -38,7 +38,7 @@ def test_material_derivative_at_a_deformation_gradient_on_a_mesh():
     X = coordinate(mesh)
     x, y = X[0], X[1]
     u = tensor((x * x, x * y))
-    F = function(tensor_space((2, 2)), "F")
+    F = function(value_space((2, 2)), "F")
     A = identity(2) + gradient(u, mesh)
     H = tensor((tensor((y, num(2))), tensor((num(3), x))))
 
@@ -54,9 +54,9 @@ def test_material_derivative_at_a_deformation_gradient_on_a_mesh():
 
 
 def test_pointwise_derivative_through_explicit_forms_and_shadowed_slots():
-    line = euclidean_space(1)
+    line = value_space((1,))
     x = coordinate(line)[0]
-    q = function(tensor_space(), "q")
+    q = function(value_space(), "q")
     r = function(q.space, "r")
     local = form(q * q * r, (r,))
     # r is bound inside local and free in the argument passed to it.
@@ -75,7 +75,7 @@ def test_mixed_derivative_of_a_local_parameter_times_a_functional():
     Q = cell(interval, label="integration")
     x = coordinate(P)[0]
     y = coordinate(Q)[0]
-    q = function(tensor_space(), "q")
+    q = function(value_space(), "q")
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
     b = function(function_space(Q, p1), "b")
     d = directional_derivative(q * integral(b * b, Q), (q, b), (x, y), (num(1), y * y))

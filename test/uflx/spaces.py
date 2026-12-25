@@ -6,14 +6,14 @@
 """An abstract field space for testing the UFLx language."""
 
 from uflx import types
-from uflx.nodes import AbstractDomain, AbstractFunctionSpace, AbstractTopology
+from uflx.nodes import AbstractFunctionSpace
 
 
 class FieldSpace(AbstractFunctionSpace):
     identifier = "test.FieldSpace"
     name: str
     _value_shape: tuple
-    support: AbstractDomain | AbstractTopology | tuple
+    support: types.FieldDomain
     _scalar_type: str
     argument_spaces = ()
 

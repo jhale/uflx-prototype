@@ -14,15 +14,15 @@ from uflx._src.tensors import gram
 from uflx.arithmetic import add, multiply, num
 from uflx.binding import replace, substitute_values
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import apply, form, function, partial
+from uflx.forms import apply, form, function, partial, value_space
 from uflx.geometry import domain_map, jacobian
-from uflx.nodes import EuclideanSpace, Zero
+from uflx.nodes import Zero
 from uflx.passes import lower
 from uflx.tensors import component_tensor, index, index_sum, matrix_product, tensor, transpose
 
 from .spaces import space
 
-P = EuclideanSpace(2)
+P = value_space((2,))
 V = space("identity-matrix", P, value_shape=(2, 2))
 A, B, C = (function(V, label) for label in ("A", "B", "C"))
 W = space("identity-coordinate", P, value_shape=(2,), scalar_type=types.ScalarType.real)

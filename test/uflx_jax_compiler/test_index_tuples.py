@@ -12,8 +12,7 @@ from uflx._src.passes.contracts import in_core_normal_form
 from uflx.arithmetic import multiply, num
 from uflx.binding import replace
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient
-from uflx.forms import apply, form, function
-from uflx.geometry import euclidean_space
+from uflx.forms import apply, form, function, value_space
 from uflx.passes import lower
 from uflx.tensors import component_tensor, index, index_sum, indexed, tensor
 from uflx_jax_compiler.interpreter import trace
@@ -115,7 +114,7 @@ def test_ellipsis_contraction_matches_explicit_components():
 
 
 def test_ellipsis_in_tensor_divergence_and_three_dimensional_curl():
-    P = euclidean_space(3)
+    P = value_space((3,))
     x = coordinate(P)
     field = tensor((x[1] * x[2], x[0] * x[0], x[1]))
     stress = tensor((field, x))

@@ -20,7 +20,7 @@ from ..geometry import density
 from ..nodes.arguments import argument_pairs, map_argument
 from ..nodes.domains import coordinate_dimension
 from ..tensors import tensor
-from .coordinates import coordinate_projection
+from .coordinates import coordinate_entries, coordinate_projection
 
 
 def reference_integral(
@@ -39,29 +39,29 @@ def reference_integral(
 
 def _charts(
     domain: types.SpatialDomain,
-) -> Iterator[types.Argument[nodes.CellMap | nodes.AbstractCoordinateDomain]]:
+) -> Iterator[types.Argument[nodes.CellMap | nodes.CoordinateDomain]]:
     """One chart per ordered choice of cells, preserving the product grouping."""
     match domain:
         case tuple():
             yield from product(*(_charts(d) for d in domain))
         case nodes.Mesh():
             yield from domain
-        case nodes.AbstractCoordinateDomain():
+        case nodes.ValueSpace() | nodes.AbstractReferenceCell():
             yield domain
         case _:
             raise ValueError("product factor requires a reference representation", domain)
 
 
 def _source(
-    chart: nodes.CellMap | nodes.AbstractCoordinateDomain,
-) -> nodes.AbstractCoordinateDomain:
+    chart: nodes.CellMap | nodes.CoordinateDomain,
+) -> nodes.CoordinateDomain:
     return chart.source if isinstance(chart, nodes.CellMap) else chart
 
 
 def _product_piece(
     f: nodes.AbstractExpression,
     coordinate: nodes.Coordinate,
-    charts: tuple[types.Argument[nodes.CellMap | nodes.AbstractCoordinateDomain], ...],
+    charts: tuple[types.Argument[nodes.CellMap | nodes.CoordinateDomain], ...],
 ) -> nodes.Integral:
     reference = tuple(map_argument(_source, chart) for chart in charts)
     position: list[nodes.AbstractExpression] = []
@@ -70,13 +70,13 @@ def _product_piece(
     for chart, target in argument_pairs(charts, coordinate.domain):
         source = _source(chart)
         projection = coordinate_projection(reference, source, start)
-        start += source.dimension
+        start += coordinate_dimension(source)
         if isinstance(chart, nodes.CellMap):
             value = nodes.PullBack(chart.parameterisation, projection)
             weights.append(nodes.PullBack(density(chart), projection))
         else:
             value = projection.parameterisation
-        position.extend(value[j] for j in range(coordinate_dimension(target)))
+        position.extend(coordinate_entries(value, target))
     point = tensor(tuple(position)) if len(position) > 0 else nodes.Zero((0,), (), (), "real")
 
     def sample(

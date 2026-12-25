@@ -15,7 +15,13 @@ from . import scalar_types
 from .arguments import argument_leaves, argument_pairs, map_argument
 from .base import Base, binding, template, value
 from .caching import cached
-from .domains import AbstractDomain, coordinate_dimension, dimension, replace_factor
+from .domains import (
+    coordinate_dimension,
+    coordinate_shape,
+    dimension,
+    is_spatial_domain,
+    replace_factor,
+)
 from .expressions import AbstractExpression, BindingExpression, Terminal
 from .meshes import Mesh, SideMap, TransformationLaw
 from .scalar_types import ScalarType, numerical_type
@@ -144,7 +150,7 @@ class Coordinate(Terminal):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return (coordinate_dimension(self.domain),)
+        return coordinate_shape(self.domain)
 
     @override
     def _validate(self) -> None:
@@ -198,7 +204,7 @@ class Gradient(_SpatialDerivative):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return (*self.expression.value_shape, coordinate_dimension(self.domain))
+        return self.expression.value_shape + coordinate_shape(self.domain)
 
 
 @final
@@ -287,16 +293,20 @@ class Integral(AbstractExpression):
 
 def _validate_calculus(e: Coordinate | _SpatialDerivative | Integral) -> None:
     P = e.integration_domain if isinstance(e, Integral) else e.domain
-    if isinstance(P, tuple) and any(not isinstance(d, AbstractDomain) for d in argument_leaves(P)):
-        raise TypeError("spatial calculus requires domains for all product factors")
+    if not is_spatial_domain(P):
+        raise TypeError("spatial calculus requires a spatial domain")
     if isinstance(e, Coordinate):
-        _ = coordinate_dimension(P)
         return
     f = e.expression
     if isinstance(e, Integral):
         _ = e.domain
-    elif f.domain not in (None, P):
+        return
+    if f.domain not in (None, P):
         raise ValueError("expression and domain are not a valid pair")
+    if isinstance(e, Gradient):
+        return
+    if len(coordinate_shape(P)) != 1:
+        raise ValueError("divergence and curl require vector coordinates")
     dim = coordinate_dimension(P)
     if isinstance(e, Divergence) and (f.value_shape == () or f.value_shape[-1] != dim):
         raise ValueError("divergence requires a last axis in the ambient frame")

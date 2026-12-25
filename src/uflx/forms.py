@@ -10,10 +10,10 @@ of a callable. Both styles produce the same form. Only free coefficients keep
 their names. Supply arguments by position, starting at zero.
 
 >>> from uflx.forms import form, function, partial
->>> from uflx.forms import tensor_space
->>> x, y, w = (function(tensor_space(), name) for name in "xyw")
+>>> from uflx.forms import value_space
+>>> x, y, w = (function(value_space(), name) for name in "xyw")
 >>> f = form(x * y, (x, y))
->>> V = tensor_space()
+>>> V = value_space()
 >>> f is form((V, V), lambda u, v: u * v)
 True
 >>> form(V, lambda u: u * w) is form(x * w, (x,))
@@ -41,7 +41,7 @@ from ._src.spaces import (
     independent_components,
     symmetric,
     tensor_product,
-    tensor_space,
+    value_space,
 )
 
 __all__ = [
@@ -56,5 +56,5 @@ __all__ = [
     "partial",
     "symmetric",
     "tensor_product",
-    "tensor_space",
+    "value_space",
 ]

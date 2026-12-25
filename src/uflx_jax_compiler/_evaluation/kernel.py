@@ -14,8 +14,8 @@ import numpy as np
 from uflx import nodes
 from uflx._src.algorithms.traversal import walk_graph
 from uflx._src.extension import is_statically_empty_sum
-from uflx._src.nodes.domains import dimension
 from uflx._src.nodes.structure import dependencies_without_labels
+from uflx.geometry import dimension, is_coordinate_domain
 from uflx_extensions.runtime_arrays import RuntimeArray
 
 from . import product_domains
@@ -117,7 +117,7 @@ def trace(expression: nodes.AbstractExpression, *inputs):
         points = {}
         product_points = {}
         for key, value in zip(inputs, values[: len(inputs)], strict=True):
-            if isinstance(key, (nodes.AbstractDomain, nodes.AbstractTopology)):
+            if isinstance(key, (nodes.Mesh, nodes.AbstractTopology)) or is_coordinate_domain(key):
                 points[key] = jnp.asarray(value, dtype=float)
             elif isinstance(key, tuple) and product_domains.is_product_location(key):
                 product_points[key] = product_domains.flat_point(

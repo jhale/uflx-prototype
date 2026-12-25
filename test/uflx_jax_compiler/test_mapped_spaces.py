@@ -12,8 +12,8 @@ import pytest
 
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, directional_derivative, integral
-from uflx.forms import apply, conjugate_space, form, function, tensor_space
-from uflx.geometry import create_mesh, euclidean_space, pull_back, push_forward
+from uflx.forms import apply, conjugate_space, form, function, value_space
+from uflx.geometry import create_mesh, pull_back, push_forward
 from uflx.nodes import MappedSpace, ReferenceValue
 from uflx.passes import lower
 from uflx.tensors import tensor
@@ -47,9 +47,9 @@ def test_embedded_piola_field_holds_dofs_fixed_under_shape_differentiation():
     T = create_topology(triangle)
     P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     N1E = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
-    X = tensor_product(function_space(T, P1), tensor_space((3,)))
+    X = tensor_product(function_space(T, P1), value_space((3,)))
     x, h = function(X, "x"), function(X, "h")
-    mesh = create_mesh(x, euclidean_space(3))
+    mesh = create_mesh(x, value_space((3,)))
     U = function_space(T, N1E)
     V = function_space(mesh, N1E)
     u = function(V, "u")
@@ -88,8 +88,8 @@ def test_field_in_conjugate_mapped_space_uses_physical_mapping(family, conjugate
     T = create_topology(basix.CellType.triangle)
     (K,) = T.cell_types
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    x = function(tensor_product(function_space(T, P1), tensor_space((2,))), "x")
-    mesh = create_mesh(x, euclidean_space(2))
+    x = function(tensor_product(function_space(T, P1), value_space((2,))), "x")
+    mesh = create_mesh(x, value_space((2,)))
     element = basix.create_element(family, K.cell_type, 1)
     V = function_space(mesh, element, scalar_type="complex")
     u = function(V, "u")

@@ -10,8 +10,8 @@ import jax.numpy as jnp
 
 from uflx import nodes
 from uflx._src.extension import is_statically_empty_sum
-from uflx._src.nodes.domains import dimension
 from uflx._src.nodes.structure import dependencies_without_labels
+from uflx.geometry import coordinate_shape, dimension, is_coordinate_domain
 from uflx_extensions.quadrature import measure_factors
 
 from . import product_domains, tensors
@@ -55,7 +55,7 @@ def integrate(integral, bindings, read, arguments, site):
             _integrate_cell(integral, cells, bindings, read, arguments, site)
             for cells in product_domains.cell_choices(domain)
         )
-    if not isinstance(domain, nodes.AbstractCoordinateDomain):
+    if not is_coordinate_domain(domain):
         raise ValueError("Physical mesh integration requires lowering before tracing")
     return _integrate_cell(integral, domain, bindings, read, arguments, site)
 
@@ -78,7 +78,7 @@ def _integrate_cell(integral, cell, bindings, read, arguments, site):
     if rule is None:
         if dimension(domain):
             raise ValueError("supply an explicit quadrature rule for each integral", integral)
-        at, volume = sample_site(jnp.empty((0,)), ())
+        at, volume = sample_site(jnp.empty(coordinate_shape(domain)), ())
         return read(expr, arguments, at=at) * volume
 
     points, weights = rule
@@ -88,7 +88,7 @@ def _integrate_cell(integral, cell, bindings, read, arguments, site):
     if weight_dtype is not None and weight_dtype.kind == "c" and not jnp.iscomplexobj(weights):
         weight_dtype = jnp.finfo(weight_dtype).dtype
     tensors.check_dtype(weights, weight_dtype, integral)
-    if weights.ndim != 1 or points.shape != (weights.size, dimension(domain)):
+    if weights.ndim != 1 or points.shape != (weights.size, *coordinate_shape(domain)):
         raise ValueError("quadrature needs one reference point per weight", integral)
 
     tables = (

@@ -12,8 +12,7 @@ import jax
 import jax.numpy as jnp
 
 from uflx import nodes
-from uflx._src.nodes.domains import coordinate_dimension
-from uflx.geometry import density
+from uflx.geometry import coordinate_dimension, coordinate_shape, density, is_coordinate_domain
 
 
 def cell_choices(domain):
@@ -38,21 +37,26 @@ def targets(cells):
 def is_product_location(key):
     if isinstance(key, tuple):
         return len(key) >= 2 and all(is_product_location(k) for k in key)
-    return isinstance(key, nodes.AbstractDomain | nodes.AbstractTopology | nodes.CellMap)
+    return isinstance(
+        key, nodes.Mesh | nodes.AbstractTopology | nodes.CellMap
+    ) or is_coordinate_domain(key)
 
 
 def flat_point(value, domain):
     """Accept an ordered tuple of factor points or a packed coordinate vector."""
     if isinstance(domain, tuple) and isinstance(value, tuple):
         return jnp.concatenate(tuple(flat_point(v, d) for v, d in zip(value, domain, strict=True)))
-    point = jnp.atleast_1d(jnp.asarray(value, dtype=float))
+    point = jnp.asarray(value, dtype=float)
+    if point.shape == coordinate_shape(domain):
+        return point.reshape(-1)
+    point = jnp.atleast_1d(point)
     if point.shape != (coordinate_dimension(domain),):
         raise ValueError("point shape differs from its coordinate domain")
     return point
 
 
 def _product_site(domain, sites, site):
-    coords = [local.points[factor] for factor, local in zip(domain, sites, strict=True)]
+    coords = [jnp.ravel(local.points[factor]) for factor, local in zip(domain, sites, strict=True)]
     return site.at({domain: jnp.concatenate(coords)}, factors={domain: sites})
 
 
@@ -108,7 +112,7 @@ def sample_product(cells, point, site, read, *, measure=False):
         return _product_site(domain, sites, site), prod(weights)
 
     if not isinstance(cells, nodes.CellMap):
-        return site.at({cells: point}), 1
+        return site.at({cells: point.reshape(coordinate_shape(cells))}), 1
     parent = cells.target
     at = site.at({cells.source: point}, cells={parent: cells.cell_slot})
     if isinstance(parent, nodes.Mesh):

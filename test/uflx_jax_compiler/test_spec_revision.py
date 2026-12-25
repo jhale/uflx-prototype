@@ -16,8 +16,8 @@ from uflx._src.nodes import Determinant
 from uflx._src.nodes.structure import expression_operands
 from uflx.arithmetic import conjugate, logarithm, square_root
 from uflx.calculus import coordinate, directional_derivative, gradient, linearize
-from uflx.forms import apply, form, function
-from uflx.nodes import Complex, EuclideanSpace, Float, Integer, Zero
+from uflx.forms import apply, form, function, value_space
+from uflx.nodes import Complex, Float, Integer, Zero
 from uflx.passes import lower
 from uflx.tensors import determinant
 from uflx_jax_compiler.interpreter import trace
@@ -104,7 +104,7 @@ def test_derivative_substitutes_the_point_but_leaves_the_direction_alone():
 
 
 def test_zero_dimensional_coordinate_gradient_has_empty_shape():
-    e = gradient(coordinate(EuclideanSpace(0)), EuclideanSpace(0))
+    e = gradient(coordinate(value_space((0,))), value_space((0,)))
     out = lower(e)
     assert out.value_shape == (0, 0)
     assert trace(out)().shape == (0, 0)

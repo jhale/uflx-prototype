@@ -7,8 +7,6 @@
 
 from ._src.nodes import (
     Absolute,
-    AbstractCoordinateDomain,
-    AbstractDomain,
     AbstractExpression,
     AbstractExtent,
     AbstractFunctionSpace,
@@ -32,7 +30,6 @@ from ._src.nodes import (
     Division,
     DomainMap,
     DualSpace,
-    EuclideanSpace,
     Float,
     Form,
     Function,
@@ -60,8 +57,8 @@ from ._src.nodes import (
     SymmetricSpace,
     Tensor,
     TensorProductSpace,
-    TensorSpace,
     TransformationLaw,
+    ValueSpace,
     Zero,
 )
 from ._src.nodes.base import binding, label, operand, value
@@ -70,8 +67,6 @@ from ._src.nodes.spaces import unconjugated_space
 
 __all__ = [
     "Absolute",
-    "AbstractCoordinateDomain",
-    "AbstractDomain",
     "AbstractExpression",
     "AbstractExtent",
     "AbstractFunctionSpace",
@@ -95,7 +90,6 @@ __all__ = [
     "Division",
     "DomainMap",
     "DualSpace",
-    "EuclideanSpace",
     "Float",
     "Form",
     "Function",
@@ -123,8 +117,8 @@ __all__ = [
     "SymmetricSpace",
     "Tensor",
     "TensorProductSpace",
-    "TensorSpace",
     "TransformationLaw",
+    "ValueSpace",
     "Zero",
     "binding",
     "dtype_kind",

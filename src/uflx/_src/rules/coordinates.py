@@ -8,15 +8,21 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from itertools import product
 from typing import cast
 
 from .. import nodes, types
 from ..algorithms.scheduler import resolve_requests
 from ..arithmetic import divide, multiply
 from ..geometry import density, jacobian
-from ..indices import derived_index
+from ..indices import derived_index, derived_indices
 from ..meshes import is_mesh_cell
-from ..nodes.domains import coordinate_dimension, factor_coordinate_range, replace_factor
+from ..nodes.domains import (
+    coordinate_dimension,
+    coordinate_shape,
+    factor_coordinate_range,
+    replace_factor,
+)
 from ..nodes.static import is_statically_zero
 from ..nodes.structure import value_operands
 from ..tensors import component_tensor, determinant, identity, index_sum, indexed, inverse, tensor
@@ -191,20 +197,53 @@ def chained(f: nodes.AbstractExpression) -> bool:
     return isinstance(f, nodes.PullBack) and isinstance(f.map, nodes.DomainMap)
 
 
-def coordinate_partial(P: types.SpatialDomain, j: nodes.Index) -> nodes.AbstractExpression:
+def coordinate_partial(
+    P: types.SpatialDomain, j: tuple[nodes.Index, ...]
+) -> nodes.AbstractExpression:
     """D17. The coordinate derivative on a full-dimensional domain."""
-    return identity(coordinate_dimension(P))[..., j]
+    shape = coordinate_shape(P)
+    if shape == ():
+        return nodes.Integer(1)
+    if len(shape) == 1:
+        return identity(shape[0])[..., j[0]]
+    axes = derived_indices("uflx.coordinate_partial", (P, j), len(shape))
+    result: nodes.AbstractExpression = nodes.Integer(1)
+    for n, i, k in zip(shape, axes, j, strict=True):
+        result = result * identity(n)[i, k]
+    return component_tensor(result, axes)
+
+
+def coordinate_entries(
+    value: nodes.AbstractExpression, domain: types.SpatialDomain
+) -> tuple[nodes.AbstractExpression, ...]:
+    """Pack a factor into a product coordinate in row-major order."""
+    shape = coordinate_shape(domain)
+    return tuple(indexed(value, entry) for entry in product(*(range(n) for n in shape)))
+
+
+def group_entries(
+    entries: tuple[nodes.AbstractExpression, ...], shape: tuple[int, ...]
+) -> nodes.AbstractExpression:
+    """Restore nonempty coordinate axes in front of each entry's own axes."""
+    values = iter(entries)
+
+    def build(axes: tuple[int, ...]) -> nodes.AbstractExpression:
+        if axes == ():
+            return next(values)
+        return tensor(tuple(build(axes[1:]) for _ in range(axes[0])))
+
+    return build(shape)
 
 
 def coordinate_projection(
-    domain: tuple[types.SpatialDomain, ...], factor: nodes.AbstractCoordinateDomain, start: int
+    domain: tuple[types.SpatialDomain, ...], factor: nodes.CoordinateDomain, start: int
 ) -> nodes.DomainMap:
     """Project onto a factor by position, even when the same domain occurs twice."""
     x = nodes.Coordinate(domain)
-    local = tuple(x[i] for i in range(start, start + factor.dimension))
-    return nodes.DomainMap(
-        domain, tensor(local) if local != () else nodes.Zero((0,), (), (), "real"), factor
-    )
+    local = tuple(x[i] for i in range(start, start + coordinate_dimension(factor)))
+    shape = coordinate_shape(factor)
+    point = group_entries(local, shape) if local != () else nodes.Zero(shape, (), (), "real")
+    return nodes.DomainMap(domain, point, factor)
 
 
 def pullback_target(g: nodes.AbstractExpression, phi: nodes.DomainMap) -> types.SpatialDomain:
@@ -218,7 +257,7 @@ def mapped_coordinates(
     """Coordinates of the product map, with identity on every untouched factor."""
     if target == phi.target or not isinstance(target, tuple):
         return phi.parameterisation
-    assert isinstance(phi.source, nodes.AbstractCoordinateDomain)
+    assert nodes.is_coordinate_domain(phi.source)
     domain = replace_factor(target, phi.target, phi.source)
     assert isinstance(domain, tuple)
     x = nodes.Coordinate(domain)
@@ -229,7 +268,7 @@ def mapped_coordinates(
     if value.domain is not None:
         value = nodes.PullBack(value, coordinate_projection(domain, phi.source, target_axes.start))
 
-    entries[source_axes] = [value[i] for i in range(len(target_axes))]
+    entries[source_axes] = coordinate_entries(value, phi.target)
     return (
         tensor(tuple(entries))
         if len(entries) != 0
@@ -242,20 +281,20 @@ def chain_partial(
     g: nodes.AbstractExpression,
     phi: nodes.DomainMap,
     P: types.SpatialDomain,
-    j: nodes.Index,
+    j: tuple[nodes.Index, ...],
     partial: Callable[
-        [nodes.AbstractExpression, types.SpatialDomain, nodes.Index], nodes.AbstractExpression
+        [nodes.AbstractExpression, types.SpatialDomain, tuple[nodes.Index, ...]],
+        nodes.AbstractExpression,
     ],
 ) -> nodes.AbstractExpression:
     """CC01. Transport a component derivative through a domain map."""
-    r = derived_index("uflx.apply_gradients", f, P, "r")
-
     target = pullback_target(g, phi)
+    r = derived_indices("uflx.apply_gradients", (f, P, "r"), len(coordinate_shape(target)))
     parameters = mapped_coordinates(target, phi)
     dg = partial(g, target, r)
     outer = dg if dg.domain is None else nodes.PullBack(dg, phi)
-    inner = indexed(partial(parameters, P, j), (r,))
-    return index_sum(outer * inner, (r,))
+    inner = indexed(partial(parameters, P, j), r)
+    return index_sum(outer * inner, r)
 
 
 def transformed(

@@ -14,9 +14,9 @@ from uflx._src.nodes import CellMap, Integral, SideMap, Sum
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
-from uflx.forms import function
+from uflx.forms import function, value_space
 from uflx.geometry import cell_map, create_mesh, domain_map, pull_back, side_map
-from uflx.nodes import Base, EuclideanSpace
+from uflx.nodes import Base
 from uflx.passes import expand_integrals, expand_pull_backs
 from uflx.tensors import index, tensor
 
@@ -43,8 +43,8 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
     V = space("coordinates", T, (2,), types.ScalarType.real)
     x, y = function(V, "x"), function(V, "y")
     D, E = (
-        create_mesh(x, EuclideanSpace(2)),
-        create_mesh(y, EuclideanSpace(2)),
+        create_mesh(x, value_space((2,))),
+        create_mesh(y, value_space((2,))),
     )
     C = D[1]
     assert C is cell_map(target=D, cell_slot=1)
@@ -66,7 +66,7 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
 def test_cell_slot_bounds(select, slot):
     _, _, T, _ = configuration()
     x = function(space("coordinates", T, (2,), types.ScalarType.real), "x")
-    for parent in (T, create_mesh(x, EuclideanSpace(2))):
+    for parent in (T, create_mesh(x, value_space((2,)))):
         with pytest.raises(ValueError, match="invalid cell slot"):
             select(parent, slot)
 
@@ -74,7 +74,7 @@ def test_cell_slot_bounds(select, slot):
 def test_cell_selection_rejects_array_indices_and_nonreference_cells():
     _, _, T, _ = configuration()
     x = function(space("coordinates", T, (2,), types.ScalarType.real), "x")
-    for parent in (T, create_mesh(x, EuclideanSpace(2))):
+    for parent in (T, create_mesh(x, value_space((2,)))):
         for slot in (index("cell"), slice(None), (0,), True):
             with pytest.raises(TypeError):
                 parent[slot]
@@ -97,8 +97,8 @@ def test_side_map_accepts_mixed_endpoints_and_validates_entries():
     x = function(space("coordinates", T, (2,), types.ScalarType.real), "x")
     y = function(space("side-coordinates", S, (2,), types.ScalarType.real), "y")
     D, E = (
-        create_mesh(x, EuclideanSpace(2)),
-        create_mesh(y, EuclideanSpace(2)),
+        create_mesh(x, value_space((2,))),
+        create_mesh(y, value_space((2,))),
     )
     A, _ = side_data(S, 0, "+")
     for parent, source in ((D, S), (T, E), (D, E), (T, S)):
@@ -111,7 +111,7 @@ def test_side_map_accepts_mixed_endpoints_and_validates_entries():
     with pytest.raises(ValueError, match="inclusion source"):
         side_map(S, (T[0], domain_map(K, coordinate(K), K)))
     sm = side_map(E, (D[0], A))
-    other = create_mesh(num(2) * y, EuclideanSpace(2))
+    other = create_mesh(num(2) * y, value_space((2,)))
     u = function(space("field", D), "u")
     restricted = pull_back(u, sm)
     assert expand_pull_backs(pull_back(restricted, E[0])) is pull_back(pull_back(u, D[0]), A)
@@ -123,10 +123,10 @@ def test_coordinate_map_families_keep_array_indices_but_mesh_expansion_has_no_ce
     K, _, T, _ = configuration()
     i = index("parameter")
     psi = tensor((num(1), num(2)))[i] * coordinate(K)
-    A = domain_map(K, psi, EuclideanSpace(2))
+    A = domain_map(K, psi, value_space((2,)))
     assert A.free_indices == ((i, 2),)
     x = function(space("coordinates", T, (2,), types.ScalarType.real), "x")
-    D = create_mesh(x, EuclideanSpace(2))
+    D = create_mesh(x, value_space((2,)))
     f = tensor((num(2), num(7)))[i]
     out = expand_integrals(integral(f, D))
     assert out.free_indices == ((i, 2),)

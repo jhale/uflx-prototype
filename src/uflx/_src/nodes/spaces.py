@@ -83,10 +83,10 @@ class TensorProductSpace(AbstractFunctionSpace):
 
 
 @final
-class TensorSpace(AbstractFunctionSpace):
+class ValueSpace(AbstractFunctionSpace):
     """Domain-independent scalar, vector or tensor values."""
 
-    identifier = "uflx.TensorSpace"
+    identifier = "uflx.ValueSpace"
     domain, argument_spaces = None, ()
 
     _value_shape: tuple[int | AbstractExtent, ...]
@@ -100,8 +100,8 @@ class TensorSpace(AbstractFunctionSpace):
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         return self._scalar_type
 
-    def with_scalar_type(self, scalar_type: scalar_types.NumericalScalarType) -> TensorSpace:
-        return TensorSpace(self.value_shape, scalar_type)
+    def with_scalar_type(self, scalar_type: scalar_types.NumericalScalarType) -> ValueSpace:
+        return ValueSpace(self.value_shape, scalar_type)
 
     @override
     def _validate(self) -> None:
@@ -122,7 +122,7 @@ class SymmetricSpace(AbstractFunctionSpace):
     """The symmetric subspace of a square matrix space."""
 
     identifier = "uflx.SymmetricSpace"
-    space: TensorSpace
+    space: ValueSpace
 
     domain, argument_spaces = None, ()
 
@@ -139,8 +139,8 @@ class SymmetricSpace(AbstractFunctionSpace):
 
     @override
     def _validate(self) -> None:
-        if not isinstance(self.space, TensorSpace):
-            raise TypeError("expected a tensor space")
+        if not isinstance(self.space, ValueSpace):
+            raise TypeError("expected a value space")
         shape = self.space.value_shape
         if len(shape) != 2 or shape[0] != shape[1]:
             raise ValueError("symmetric requires a square rank-two shape")
