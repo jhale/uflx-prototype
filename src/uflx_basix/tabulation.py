@@ -41,6 +41,12 @@ class BasisTable:
     def element(self) -> FiniteElement[np.float32] | FiniteElement[np.float64]:
         return self._element_data.native
 
+    def elements_with_factors(
+        self,
+    ) -> tuple[FiniteElement[np.float32] | FiniteElement[np.float64], ...]:
+        """Include interval factors when planning tables for a split basis."""
+        return (self.element, *(f.native for f in self._element_data.tensor_factors))
+
 
 @dataclass(frozen=True, slots=True)
 class _SamplingContext:
@@ -48,6 +54,17 @@ class _SamplingContext:
     domain: nodes.Mesh | types.CoordinateDomain | nodes.AbstractTopology
     slot: int = 0
     order: int = 0
+
+
+def _product_chart(mapping: nodes.DomainMap) -> nodes.AbstractReferenceCell | None:
+    """A product chart groups the same coordinates into factor domains."""
+    if (
+        isinstance(mapping.source, nodes.AbstractReferenceCell)
+        and mapping.target == mapping.source.factors
+        and mapping.parameterisation == calculus.coordinate(mapping.source)
+    ):
+        return mapping.source
+    return None
 
 
 def _projection_axis(mapping: nodes.DomainMap) -> int | None:
@@ -134,14 +151,8 @@ def basis_table_requests(
             pending.append((expr, replace(context, domain=mapping.target)))
             return
         if context is not None and context.domain == mapping.source:
-            if (
-                include_product_factors
-                and isinstance(mapping.source, nodes.AbstractReferenceCell)
-                and mapping.target == mapping.source.factors
-                and mapping.parameterisation == calculus.coordinate(mapping.source)
-            ):
-                # A product chart groups the same coordinates into factor domains.
-                for factor in mapping.source.factors:
+            if include_product_factors and (cell := _product_chart(mapping)) is not None:
+                for factor in cell.factors:
                     pending.append((expr, replace(context, domain=factor)))
                 return
             if (

@@ -10,7 +10,7 @@ from basix.finite_element import FiniteElement
 from numpy import asarray
 from numpy.typing import NDArray
 
-from uflx import algorithms, calculus, geometry, nodes, tensors, types
+from uflx import algorithms, geometry, nodes, tensors, types
 from uflx._src.extension import (
     derived_index,
     derived_indices,
@@ -24,7 +24,7 @@ from uflx_extensions import literals, quadrature
 
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
 from .evaluation import _native_value, _reference_tensor
-from .tabulation import _projection_axis, basis_table_requests, tabulate_grid
+from .tabulation import _product_chart, _projection_axis, basis_table_requests, tabulate_grid
 
 
 def _literal(e: nodes.AbstractExpression) -> NDArray[np.float64]:
@@ -56,9 +56,7 @@ class BasisTables:
     def __init__(self, expression: nodes.IndexSum) -> None:
         self._orders: dict[_Element, int] = {}
         for request in basis_table_requests(expression):
-            data = request._element_data
-            for element in (data, *data.tensor_factors):
-                native = element.native
+            for native in request.elements_with_factors():
                 self._orders[native] = max(request.order, self._orders.get(native, 0))
         self._rows = cache(_tabulate)
         self._factors = cache(_factors)
@@ -125,7 +123,7 @@ class BasisTables:
         if field.mapped_space != (value.space if isinstance(value, nodes.ReferenceValue) else None):
             return None
         factors, _ = self._factors(field, True)
-        elements = tuple(f.elements[0] for f in factors)
+        elements = tuple(f.element_data[0].native for f in factors)
         if len(elements) != len(points) or any(
             e.cell_type != basix.CellType.interval or bool(e.value_shape) for e in elements
         ):
@@ -184,29 +182,19 @@ def _map_points(
     return bank[selectors] if bool(selectors) else bank
 
 
-def sample_sum(
+def _basis_sampler(
     expression: nodes.IndexSum,
-    cellwise: tuple[nodes.AbstractExpression, ...],
     basis_tables: BasisTables | None,
-) -> tuple[
-    nodes.AbstractExpression,
-    dict[nodes.AbstractExpression, nodes.AbstractExpression],
-    dict[nodes.Function, NDArray[np.float64]],
-]:
-    """Return the sampled summand, cellwise substitutions and bound arrays."""
-    tables: dict[nodes.Function, NDArray[np.float64]] = {}
-    map_points = cache(_map_points)
+    map_points: Callable[[nodes.DomainMap, nodes.AbstractExpression], nodes.AbstractExpression],
+    bind: Callable[[NDArray[np.float64], str], nodes.AbstractExpression],
+) -> Callable[[nodes.DomainMap, BasixBasis, int, int | None], nodes.AbstractExpression]:
+    """Plan derivative orders once and share table rows across all uses in the sum."""
     # A Cartesian grid sampled before discretisation already knows the orders
     # needed by fields and arguments. Scan the discrete expression otherwise.
     orders: dict[tuple[nodes.AbstractExpression, _Element], int] = {}
     if basis_tables is None:
         requests = basis_table_requests(expression, map_points=map_points)
         orders = {(r.point_source, r.element): r.order for r in requests}
-
-    def bind(data: NDArray[np.float64], name: str) -> nodes.AbstractExpression:
-        t = function(value_space(data.shape), name)
-        tables[t] = data
-        return t
 
     @cache
     def rows(
@@ -222,13 +210,15 @@ def sample_sum(
         else:
             raw = _tabulate(element, order, points, axis)
         # Basix puts derivative order first. Move selector axes ahead of it.
-        return bind(np.moveaxis(raw, 0, selector_count), f"basis{len(tables)}")
+        return bind(np.moveaxis(raw, 0, selector_count), "basis")
+
+    sampled_grid = cache(quadrature.sampled_grid)
 
     @cache
-    def sampler(
-        mapping: nodes.DomainMap,
-    ) -> Callable[[BasixBasis, int, int | None], nodes.AbstractExpression]:
-        grid = quadrature.sampled_grid(mapping)
+    def sample(
+        mapping: nodes.DomainMap, phi: BasixBasis, order: int, axis: int | None
+    ) -> nodes.AbstractExpression:
+        grid = sampled_grid(mapping)
         if grid is None:
             raise NotImplementedError("Expected a fixed point table or Cartesian grid")
         if not isinstance(mapping.target, nodes.AbstractReferenceCell):
@@ -240,29 +230,69 @@ def sample_sum(
             dense, selectors = _selection(points[0])
             points = (dense,)
 
-        @cache
-        def sample(phi: BasixBasis, order: int, axis: int | None) -> nodes.AbstractExpression:
-            i = derived_index("basis_dof", phi)
-            element = phi.element
-            axes = qs
-            if axis is not None and len(qs) > 1:
-                axes = (qs[axis],)
-                # Equal point sets share storage, but keep distinct free indices.
-                axis = points.index(points[axis])
-            highest = (
-                orders[source, element]
-                if basis_tables is None
-                else basis_tables.order(element, order)
-            )
-            table = rows(element, highest, points, axis, len(selectors))
-            if bool(selectors):
-                table = table[selectors]
-            dimension = dim if axis is None else 1
-            value = _native_value(table, axes, i, element.value_shape, dimension, order)
-            axes = derived_indices("basis_value", (value,), len(value.value_shape))
-            return tensors.component_tensor(tensors.indexed(value, axes), (i, *axes))
+        i = derived_index("basis_dof", phi)
+        element = phi.element
+        axes = qs
+        if axis is not None and len(qs) > 1:
+            axes = (qs[axis],)
+            # Equal point sets share storage, but keep distinct free indices.
+            axis = points.index(points[axis])
+        highest = (
+            orders[source, element] if basis_tables is None else basis_tables.order(element, order)
+        )
+        table = rows(element, highest, points, axis, len(selectors))
+        if bool(selectors):
+            table = table[selectors]
+        dimension = dim if axis is None else 1
+        value = _native_value(table, axes, i, element.value_shape, dimension, order)
+        axes = derived_indices("basis_value", (value,), len(value.value_shape))
+        return tensors.component_tensor(tensors.indexed(value, axes), (i, *axes))
 
-        return sample
+    return sample
+
+
+def _is_weight(e: nodes.AbstractExpression) -> bool:
+    """Recognise a constant array outside a point map."""
+    return (
+        isinstance(e, (nodes.Tensor, nodes.Zero))
+        and bool(e.value_shape)
+        and not bool(e.free_indices)
+        and e.domain is None
+        and not any(isinstance(n, nodes.Function) for n in algorithms.walk(e))
+    )
+
+
+def sample_sum(
+    expression: nodes.IndexSum,
+    cellwise: tuple[nodes.AbstractExpression, ...],
+    basis_tables: BasisTables | None,
+) -> tuple[
+    nodes.AbstractExpression,
+    dict[nodes.AbstractExpression, nodes.AbstractExpression],
+    dict[nodes.Function, NDArray[np.float64]],
+]:
+    """Return the sampled summand, cellwise substitutions and bound arrays."""
+    tables: dict[nodes.Function, NDArray[np.float64]] = {}
+    map_points = cache(_map_points)
+
+    def bind(data: NDArray[np.float64], name: str) -> nodes.AbstractExpression:
+        if bool(tables) or name == "basis":
+            name = f"{name}{len(tables)}"
+        t = function(value_space(data.shape), name)
+        tables[t] = data
+        return t
+
+    sample = _basis_sampler(expression, basis_tables, map_points, bind)
+
+    @cache
+    def parent_grid(mapping: nodes.DomainMap | None, chart: nodes.DomainMap) -> nodes.DomainMap:
+        if mapping is None or mapping.target != chart.source:
+            raise ValueError("Expected a sampled reference inclusion")
+        grid = quadrature.sampled_points(mapping)
+        if grid is None:
+            raise NotImplementedError("Expected a dense grid on the reference inclusion")
+        points, q, _ = grid
+        return geometry.domain_map(mapping.source, map_points(chart, points)[q], chart.target)
 
     grids: set[nodes.DomainMap] = set()
     summand, indices = expression.opened
@@ -275,10 +305,8 @@ def sample_sum(
         match e:
             case nodes.Conjugate(x) | nodes.RealPart(x) if x.scalar_type == "real":
                 return read(x, mapping)
-            case nodes.PullBack(body, nodes.DomainMap(source, x, target)) if (
-                isinstance(source, nodes.AbstractReferenceCell)
-                and target == source.factors
-                and x == calculus.coordinate(source)
+            case nodes.PullBack(body, nodes.DomainMap() as chart) if (
+                _product_chart(chart) is not None
             ):
                 return read(body, mapping)
             case nodes.Integral(body, domain) if is_point(domain):
@@ -292,17 +320,10 @@ def sample_sum(
                 return read(body, point)
             case nodes.Function() | literals.ArrayLiteral():
                 return e
+            case _ if mapping is None and _is_weight(e):
+                return bind(_literal(e), "weights")
             case _:
                 pass
-        if (
-            mapping is None
-            and isinstance(e, (nodes.Tensor, nodes.Zero))
-            and bool(e.value_shape)
-            and not bool(e.free_indices)
-            and e.domain is None
-            and not any(isinstance(n, nodes.Function) for n in algorithms.walk(e))
-        ):
-            return bind(_literal(e), "weights" if not bool(tables) else f"weights{len(tables)}")
         if e.is_pointwise:
             return map_values(e, lambda child: read(child, mapping))
         if isinstance(e, (nodes.Boolean, nodes.Integer, nodes.Float, nodes.Zero)):
@@ -311,15 +332,7 @@ def sample_sum(
         if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.DomainMap):
             axis = _projection_axis(e.map)
             if axis is None:
-                if mapping is None or mapping.target != e.map.source:
-                    raise ValueError("Expected a sampled reference inclusion")
-                grid = quadrature.sampled_points(mapping)
-                if grid is None:
-                    raise NotImplementedError("Expected a dense grid on the reference inclusion")
-                points, q, _ = grid
-                parent = geometry.domain_map(
-                    mapping.source, map_points(e.map, points)[q], e.map.target
-                )
+                parent = parent_grid(mapping, e.map)
                 grids.add(parent)
                 return read(e.expression, parent)
             e = e.expression
@@ -331,7 +344,7 @@ def sample_sum(
             e = e.expression
         if not isinstance(e, BasixBasis) or mapping is None:
             raise ValueError(f"Expected a sampled reference basis, got {type(e).__name__}")
-        return sampler(mapping)(e, order, axis)
+        return sample(mapping, e, order, axis)
 
     sampled = read(summand)
     constants = {}
