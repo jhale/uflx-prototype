@@ -13,7 +13,7 @@ import pytest
 from uflx import types
 from uflx.binding import replace
 from uflx.forms import function, value_space
-from uflx.geometry import cell_map, create_mesh
+from uflx.geometry import create_mesh
 from uflx.nodes import Zero
 from uflx.tensors import index, indexed
 from uflx_extensions.runtime_arrays import runtime_array
@@ -43,14 +43,14 @@ def test_mesh_cells_retain_selection_after_geometry_substitution():
         create_mesh(x, value_space((1,))),
         create_mesh(y, value_space((1,))),
     )
-    C = cell_map(D, 1)
+    C = D[1]
     assert C.cell_slot == 1 and C.free_indices == ()
-    assert C.parameterisation.map is cell_map(T, 1)
-    assert replace(C, {x: y}) is cell_map(E, 1)
+    assert C.parameterisation.map is T[1]
+    assert replace(C, {x: y}) is E[1]
     with pytest.raises(ValueError):
-        cell_map(D, -1)
+        D[-1]
     with pytest.raises(ValueError):
-        cell_map(D, 2)
+        D[2]
 
 
 def test_substituting_into_a_zero_selects_its_family_indices():

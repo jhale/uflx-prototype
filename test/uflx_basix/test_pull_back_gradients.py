@@ -102,7 +102,7 @@ def test_extension_can_request_transport_only_on_the_matching_mesh_cell():
 
 def test_constant_gradient_preserves_embedding_shape():
     from uflx._src.nodes import Zero
-    from uflx.geometry import cell_map, create_mesh
+    from uflx.geometry import create_mesh
     from uflx.passes import expand_pull_backs
     from uflx.tensors import tensor
 
@@ -110,7 +110,7 @@ def test_constant_gradient_preserves_embedding_shape():
         tensor((D.coordinate_function[0], D.coordinate_function[1], num(0))),
         value_space((3,)),
     )
-    original = pull_back(gradient(num(2j), embedded), cell_map(embedded, 0))
+    original = pull_back(gradient(num(2j), embedded), embedded[0])
     result = expand_pull_backs(original)
     assert isinstance(result, Zero)
     assert result.value_shape == (3,)
@@ -134,12 +134,12 @@ def test_constant_form_gradient_preserves_free_indices_and_argument_spaces():
 
 def test_reference_constant_with_piola_mapping_is_not_a_physical_constant():
     from uflx._src.nodes import Zero
-    from uflx.geometry import cell_map, push_forward, transformation_law
+    from uflx.geometry import push_forward, transformation_law
     from uflx.passes import expand_pull_backs
     from uflx.tensors import tensor
 
     mapped = push_forward(tensor((num(1), num(2))), D, transformation_law(("covariant",), 0))
-    result = expand_pull_backs(pull_back(gradient(mapped, D), cell_map(D, 0)))
+    result = expand_pull_backs(pull_back(gradient(mapped, D), D[0]))
     assert not isinstance(result, Zero)
     assert any(isinstance(n, Inverse) for n in walk(result))
 

@@ -10,7 +10,7 @@ import numpy as np
 from uflx._src.meshes import is_mesh_cell
 from uflx._src.nodes import CellMap
 from uflx.forms import function, value_space
-from uflx.geometry import cell_map, create_mesh, pull_back
+from uflx.geometry import create_mesh, pull_back
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
@@ -43,9 +43,9 @@ def test_a_mesh_from_a_coordinate_function_has_the_topology_and_the_cells_of_the
     D, _ = p1_mesh()
     x = D.coordinate_function
     assert D.topology == T and x.domain == T
-    C = cell_map(D, 1)
+    C = D[1]
     assert C.parameterisation == pull_back(x, CellMap(T, 1)) and is_mesh_cell(C)
-    assert cell_map(T, 0) == CellMap(T, 0)
+    assert T[0] == CellMap(T, 0)
 
 
 def test_a_side_domain_is_the_mesh_of_the_trace_of_the_coordinate_function():

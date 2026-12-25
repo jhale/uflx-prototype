@@ -8,7 +8,6 @@
 import pytest
 
 from uflx import types
-from uflx._src.meshes import cell_map
 from uflx._src.nodes import Curl, Divergence, Gradient, PushForward
 from uflx._src.rules.coordinates import dual_pairing, piola_law
 from uflx._src.rules.normal_form import allowed_in_core_normal_form
@@ -43,7 +42,7 @@ def test_divergence_identity_and_noncell_reads_agree_across_passes(k, n):
     assert piola_law(e) is transformation_law((), 1)
     assert apply_gradients(e) is e
     assert allowed_in_core_normal_form(e)
-    out = expand_pull_backs(pull_back(e, cell_map(D, 0)))
+    out = expand_pull_backs(pull_back(e, D[0]))
     assert all(not isinstance(node, Divergence | PushForward) for node in walk(out))
     # The identity must not differentiate the geometric Jacobian.
     assert all(not isinstance(node, Gradient) or node.expression is not f for node in walk(out))
@@ -57,7 +56,7 @@ def test_curl_identity_uses_intrinsic_dimension(k, n):
     assert piola_law(e) is transformation_law(("contravariant",) if k == 3 else (), 1)
     assert apply_gradients(e) is e
     assert allowed_in_core_normal_form(e)
-    out = expand_pull_backs(pull_back(e, cell_map(D, 0)))
+    out = expand_pull_backs(pull_back(e, D[0]))
     assert all(not isinstance(node, Curl | PushForward) for node in walk(out))
 
 

@@ -17,7 +17,7 @@ from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, multiply, num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function, value_space
-from uflx.geometry import cell_map, domain_map, pull_back
+from uflx.geometry import domain_map, pull_back
 from uflx.passes import expand_arithmetic
 from uflx.tensors import component_tensor, index, indexed
 from uflx_jax_compiler.interpreter import trace
@@ -63,8 +63,7 @@ def in_square(x):
 
 def selected_points(Q, located):
     return tuple(
-        (cell_map(Q, slot), domain_map(POINT, table(X), Q.topology.cell_types[slot]))
-        for slot, X in located
+        (Q[slot], domain_map(POINT, table(X), Q.topology.cell_types[slot])) for slot, X in located
     )
 
 

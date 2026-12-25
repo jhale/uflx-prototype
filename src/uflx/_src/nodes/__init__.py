@@ -22,7 +22,6 @@ from .domains import (
     AbstractReferenceCell,
     CoordinateDomain,
     is_coordinate_domain,
-    is_point,
 )
 from .expressions import AbstractExpression
 from .forms import Form, Function, Partial
@@ -106,5 +105,4 @@ __all__ = [
     "ValueSpace",
     "Zero",
     "is_coordinate_domain",
-    "is_point",
 ]

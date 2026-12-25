@@ -36,8 +36,9 @@ def test_symbolic_values_require_fixed_extents_for_geometry_and_basis() -> None:
 
 @pytest.mark.parametrize("shape", [(runtime_extent("n"),), (2, runtime_extent("n"))])
 def test_invalid_coordinate_spaces(shape):
+    from uflx._src.nodes.domains import ambient_domain
     from uflx.calculus import gradient, integral
-    from uflx.geometry import ambient_domain, coordinate_dimension, dimension, domain_map
+    from uflx.geometry import coordinate_dimension, dimension, domain_map
 
     V = value_space(shape)
     R = value_space((2,))

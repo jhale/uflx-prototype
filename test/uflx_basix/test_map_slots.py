@@ -15,7 +15,7 @@ from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
 from uflx.forms import function, value_space
-from uflx.geometry import cell_map, create_mesh, domain_map, pull_back, side_map
+from uflx.geometry import create_mesh, domain_map, pull_back, side_map
 from uflx.nodes import Base
 from uflx.passes import expand_integrals, expand_pull_backs
 from uflx.tensors import index, tensor
@@ -47,21 +47,21 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
         create_mesh(y, value_space((2,))),
     )
     C = D[1]
-    assert C is cell_map(target=D, cell_slot=1)
-    assert T[1] is cell_map(T, 1)
+    assert C is CellMap(D, 1)
+    assert T[1] is CellMap(T, 1)
     assert T[1] is not D[1]
     assert C.construction_arguments == (D, 1)
     assert C.target is D and C.target.topology is T and C.source is K
     assert C.free_indices == ()
-    assert C.parameterisation is pull_back(x, cell_map(T, 1))
+    assert C.parameterisation is pull_back(x, T[1])
     assert replace(C, {x: y}) is E[1]
     assert expand_pull_backs(pull_back(coordinate(D), C)) is C.parameterisation
-    assert cell_map(T, 0) is not cell_map(T, 1)
+    assert T[0] is not T[1]
     with pytest.raises(TypeError, match="no parameterisation"):
-        cell_map(T, 0).parameterisation
+        T[0].parameterisation
 
 
-@pytest.mark.parametrize("select", [cell_map, getitem])
+@pytest.mark.parametrize("select", [CellMap, getitem])
 @pytest.mark.parametrize("slot", [-1, 2])
 def test_cell_slot_bounds(select, slot):
     _, _, T, _ = configuration()
@@ -80,7 +80,7 @@ def test_cell_selection_rejects_array_indices_and_nonreference_cells():
                 parent[slot]
         assert tuple(parent) == (parent[0], parent[1])
     with pytest.raises(TypeError, match="integer"):
-        cell_map(T, index("cell"))
+        T[index("cell")]
     with pytest.raises(TypeError):
         CellMap(T, 0, 0)
     cell = PlainCell()

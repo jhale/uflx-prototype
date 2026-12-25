@@ -6,7 +6,6 @@
 """Concrete checks of mesh support versus explicit integration geometry."""
 
 from uflx import types
-from uflx._src.meshes import cell_map
 from uflx._src.nodes import Mesh
 from uflx.arithmetic import num
 from uflx.binding import replace
@@ -33,7 +32,7 @@ def test_mesh_identity_and_geometry_follow_coordinate_replacement():
     assert D.construction_arguments == (x, value_space((1,)))
     assert create_mesh(x) is create_mesh(x, value_space((1,))) is D
     assert replace(D, {x: y}) is E
-    assert replace(jacobian(cell_map(D, 0)), {x: y}) is jacobian(cell_map(E, 0))
+    assert replace(jacobian(D[0]), {x: y}) is jacobian(E[0])
 
 
 def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
@@ -59,7 +58,8 @@ def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
 
 
 def test_embedded_mesh_and_grouped_ambient_domains():
-    from uflx.geometry import ambient_domain, coordinate_dimension, dimension
+    from uflx._src.nodes.domains import ambient_domain
+    from uflx.geometry import coordinate_dimension, dimension
 
     K = reference_simplex(1)
     T = grouped_topology((K,), (((0, 1),),), ())
@@ -70,4 +70,18 @@ def test_embedded_mesh_and_grouped_ambient_domains():
     assert dimension(curve) == 1 and coordinate_dimension(curve) == 2
     assert dimension(domain) == 2 and coordinate_dimension(domain) == 3
     assert ambient_domain(domain) == (plane, (K, point))
-    assert ambient_domain(curve) is plane
+    assert curve.ambient_domain is plane
+
+
+def test_vertex_mesh_is_not_a_point_domain():
+    from uflx._src.extension import is_point_domain
+    from uflx.geometry import coordinate_shape, dimension
+
+    point = reference_simplex(0)
+    topology = grouped_topology((point, point), (((0,),), ((1,),)), ())
+    coordinates = space("vertices", topology, value_shape=(3,), scalar_type=types.ScalarType.real)
+    mesh = create_mesh(function(coordinates, "x"))
+    assert dimension(mesh) == dimension(point) == 0
+    assert coordinate_shape(mesh) == (3,)
+    assert is_point_domain(point)
+    assert not is_point_domain(mesh)

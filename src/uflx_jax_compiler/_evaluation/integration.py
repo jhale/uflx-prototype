@@ -9,9 +9,9 @@ import jax
 import jax.numpy as jnp
 
 from uflx import nodes
-from uflx._src.extension import is_statically_empty_sum
+from uflx._src.extension import is_coordinate_domain, is_statically_empty_sum
 from uflx._src.nodes.structure import dependencies_without_labels
-from uflx.geometry import coordinate_shape, dimension, is_coordinate_domain
+from uflx.geometry import coordinate_shape, dimension
 from uflx_extensions.quadrature import measure_factors
 
 from . import product_domains, tensors

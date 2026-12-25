@@ -12,7 +12,8 @@ import jax
 import jax.numpy as jnp
 
 from uflx import nodes
-from uflx.geometry import coordinate_dimension, coordinate_shape, density, is_coordinate_domain
+from uflx._src.extension import is_coordinate_domain
+from uflx.geometry import coordinate_dimension, coordinate_shape, density
 
 
 def cell_choices(domain):

@@ -101,18 +101,17 @@ runtime extents are valid parameters but cannot supply coordinates.
 
    from uflx.calculus import coordinate, gradient
    from uflx.forms import function, value_space
-   from uflx.geometry import is_coordinate_domain
+   from uflx.geometry import coordinate_shape
 
    R3 = value_space((3,))
    x = coordinate(R3)
    u = function(R3, "u")
    assert x.domain is u.space
    assert u.domain is None
-   assert is_coordinate_domain(R3)
+   assert coordinate_shape(R3) == (3,)
    M = value_space((3, 3))
    F = coordinate(M)
    assert gradient(F, M).value_shape == (3, 3, 3, 3)
-   assert not is_coordinate_domain(value_space((3,), scalar_type="complex"))
 
 A concrete node declares its own ``identifier``. Its ``construction_fields``
 are the objects returned by ``dataclasses.fields``, in constructor order.

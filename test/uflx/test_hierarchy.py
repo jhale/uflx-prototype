@@ -12,6 +12,7 @@ import pytest
 from uflx import protocols, types
 from uflx._src import nodes
 from uflx._src.algorithms.reconstruction import map_values, rebuild_fields
+from uflx._src.extension import is_coordinate_domain
 from uflx._src.nodes import (
     AbstractExpression,
     Base,
@@ -25,7 +26,6 @@ from uflx._src.nodes import (
 from uflx._src.nodes.expressions import BindingExpression
 from uflx.calculus import coordinate, directional_derivative
 from uflx.forms import conjugate_space, dual_space, form, function, partial, value_space
-from uflx.geometry import is_coordinate_domain
 from uflx.nodes import binding, label, operand, value
 from uflx.passes import apply_derivatives, expand_applications
 
@@ -487,7 +487,8 @@ def test_every_concrete_class_is_final():
 
 
 def test_value_space_as_coordinate_domain():
-    from uflx.geometry import ambient_domain, coordinate_dimension, dimension
+    from uflx._src.nodes.domains import ambient_domain
+    from uflx.geometry import coordinate_dimension, dimension
 
     R = value_space((3,))
     u = function(R, "u")
@@ -500,7 +501,8 @@ def test_value_space_as_coordinate_domain():
 
 @pytest.mark.parametrize(("shape", "dimension"), [((), 1), ((0,), 0), ((2,), 2), ((2, 3), 6)])
 def test_coordinate_shape_and_dimension(shape, dimension):
-    from uflx.geometry import coordinate_dimension, coordinate_shape, is_point
+    from uflx._src.extension import is_point_domain
+    from uflx.geometry import coordinate_dimension, coordinate_shape
 
     V = value_space(shape)
     D = value_space((dimension,))
@@ -509,7 +511,7 @@ def test_coordinate_shape_and_dimension(shape, dimension):
     assert is_coordinate_domain(V)
     assert coordinate(V).value_shape == coordinate_shape(V) == shape
     assert coordinate_dimension(V) == dimension
-    assert is_point(V) == (dimension == 0)
+    assert is_point_domain(V) == (dimension == 0)
     assert (V is D) == (len(shape) == 1)
     assert a.value_shape == shape and a.domain is None
     assert x.value_shape == (dimension,)

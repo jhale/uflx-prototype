@@ -9,7 +9,7 @@ from uflx import types
 from uflx._src.nodes import CellMap
 from uflx.binding import replace
 from uflx.forms import function, value_space
-from uflx.geometry import cell_map, create_mesh, jacobian, transformation_law
+from uflx.geometry import create_mesh, jacobian, transformation_law
 from uflx.nodes import MappedSpace, ReferenceValue, Zero
 from uflx.optimisation import simplify
 from uflx.tensors import index
@@ -29,15 +29,15 @@ def geometry():
 
 def test_cell_construction_and_coordinate_replacement_keep_one_representation():
     _T, x, y, D = geometry()
-    C = cell_map(D, 0)
-    manual = cell_map(D, 0)
+    C = D[0]
+    manual = CellMap(D, 0)
     assert isinstance(C, CellMap)
     assert manual is C
     assert manual.target is D and manual.cell_slot == 0
     assert jacobian(manual) is jacobian(C)
     E = create_mesh(y, value_space((2,)))
-    assert replace(C, {x: y}) is cell_map(E, 0)
-    assert replace(jacobian(C), {x: y}) is jacobian(cell_map(E, 0))
+    assert replace(C, {x: y}) is E[0]
+    assert replace(jacobian(C), {x: y}) is jacobian(E[0])
 
 
 def test_zero_reference_value_has_reference_shape():

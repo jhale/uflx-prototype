@@ -15,6 +15,7 @@ from .algorithms.rewriting import complete_family, promote
 from .derivative_geometry import prepare_derivative_body
 from .indices import derived_index, derived_indices
 from .nodes.arguments import argument_leaves, map_argument
+from .nodes.domains import is_coordinate_domain, is_point_domain
 from .nodes.forms import entry_function
 from .nodes.static import free_indices, is_statically_empty_sum
 from .nodes.structure import expression_operands
@@ -31,6 +32,8 @@ __all__ = [
     "expression_operands",
     "free_indices",
     "in_core_normal_form",
+    "is_coordinate_domain",
+    "is_point_domain",
     "is_statically_empty_sum",
     "map_argument",
     "map_values",

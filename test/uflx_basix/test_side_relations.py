@@ -13,7 +13,6 @@ from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate
 from uflx.geometry import (
-    cell_map,
     conormal,
     create_mesh,
     domain_map,
@@ -49,7 +48,7 @@ def test_topology_requires_only_reference_cells():
     T = Cells()
     assert T.dimension == 2
     assert not hasattr(T, "sides") and not hasattr(T, "side_data")
-    assert cell_map(T, 0).source == T.cell_types[0]
+    assert T[0].source == T.cell_types[0]
 
 
 def test_entries_and_conormals_validate_their_reference_domains():

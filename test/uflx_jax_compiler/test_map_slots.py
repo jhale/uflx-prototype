@@ -8,7 +8,7 @@
 import numpy as np
 
 from uflx.forms import function
-from uflx.geometry import cell_map, pull_back, side_map
+from uflx.geometry import pull_back, side_map
 from uflx.passes import expand_pull_backs
 from uflx_jax_compiler.interpreter import trace
 
@@ -28,7 +28,7 @@ def test_side_map_resolves_both_parent_slots_without_indices():
         assert A.source is F and A.target is K and A.free_indices == ()
         mapped = pull_back(f, sm)
         assert mapped.domain is S
-        out = expand_pull_backs(pull_back(mapped, cell_map(S, 0)))
-        assert out is pull_back(pull_back(f, cell_map(T, slot)), A)
+        out = expand_pull_backs(pull_back(mapped, S[0]))
+        assert out is pull_back(pull_back(f, T[slot]), A)
         value = trace(A.parameterisation, F)(np.array([0.4]))
         np.testing.assert_allclose(value, expected)

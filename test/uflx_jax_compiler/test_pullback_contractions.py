@@ -14,7 +14,6 @@ from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient
 from uflx.forms import function, value_space
 from uflx.geometry import (
-    cell_map,
     create_mesh,
     domain_map,
     pull_back,
@@ -69,7 +68,7 @@ def test_gradient_sampled_on_a_line_and_gradient_intrinsic_to_the_line():
 def test_gradient_pullback_uses_covariant_law_for_scalar_and_vector_fields(vector):
     _, x, _, D = geometry()
     u = function(space("physical-field", D, value_shape=(2,) if vector else ()), "u")
-    C = cell_map(D, 0)
+    C = D[0]
     original = pull_back(gradient(u, D), C)
     actual = expand_pull_backs(original)
     expected = transformed(

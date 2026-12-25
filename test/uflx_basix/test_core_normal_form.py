@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier:    MIT
 
-from uflx._src.meshes import cell_map
+
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, conjugate, multiply, num
@@ -22,7 +22,7 @@ from .meshes import side_domain, side_map
 V = space("V", None)
 v, w = function(V, "v"), function(V, "w")
 l = function(dual_space(V), "l")
-cells = cell_map(D, 0)
+cells = D[0]
 
 
 def test_pullback_checks_distinguish_side_reads_from_cell_expansions():

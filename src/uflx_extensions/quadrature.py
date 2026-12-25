@@ -13,11 +13,16 @@ from typing import NamedTuple, TypeAlias, cast, overload
 from numpy.typing import ArrayLike
 
 from uflx import nodes, types
-from uflx._src.extension import derived_index, derived_indices, is_statically_empty_sum
+from uflx._src.extension import (
+    derived_index,
+    derived_indices,
+    is_point_domain,
+    is_statically_empty_sum,
+)
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import multiply
 from uflx.forms import value_space
-from uflx.geometry import domain_map, is_point, pull_back
+from uflx.geometry import domain_map, pull_back
 from uflx.tensors import index_sum, indexed, tensor
 
 from .literals import as_real_array
@@ -61,7 +66,7 @@ def evaluate_at_points(
         mapping = _point_map(expression.domain, points, q)
 
     source = mapping.source
-    if not (is_point(source) and isinstance(mapping.target, nodes.AbstractReferenceCell)):
+    if not (is_point_domain(source) and isinstance(mapping.target, nodes.AbstractReferenceCell)):
         raise ValueError("expected a point map into a reference cell")
     return nodes.Integral(pull_back(expression, mapping), source)
 
@@ -218,7 +223,7 @@ def sampled_points(
     """Identify the reference cell and row selected by evaluate_at_points."""
     if not (
         isinstance(mapping, nodes.DomainMap)
-        and is_point(mapping.source)
+        and is_point_domain(mapping.source)
         and isinstance(mapping.target, nodes.AbstractReferenceCell)
     ):
         return None
@@ -253,7 +258,7 @@ def sampled_grid(
         points, q, _ = source
         return (q,), (points,), points
     if not (
-        is_point(mapping.source)
+        is_point_domain(mapping.source)
         and isinstance(mapping.target, nodes.AbstractReferenceCell)
         and isinstance(mapping.parameterisation, nodes.Tensor)
         and len(mapping.parameterisation.entries) > 1
@@ -301,7 +306,7 @@ def _quadrature_operands(
                 case nodes.Integral(
                     nodes.PullBack(_, nodes.DomainMap() as mapping) as pullback,
                     domain,
-                ) if is_point(domain):
+                ) if is_point_domain(domain):
                     source = sampled_points(mapping)
                     if (
                         source is not None

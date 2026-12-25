@@ -22,12 +22,12 @@ from uflx._src.extension import (
     derived_indices,
     entry_function,
     in_core_normal_form,
+    is_point_domain,
     map_argument,
     map_values,
 )
 from uflx.binding import open_scope, substitute_values
 from uflx.forms import form, function, value_space
-from uflx.geometry import is_point
 from uflx.optimisation import lower_optimised, optimise, reduce_tensors
 from uflx.tensors import index_sum
 from uflx_extensions import literals
@@ -187,7 +187,7 @@ def discretise(
     sampled = isinstance(body, nodes.IndexSum) and any(
         isinstance(n, nodes.PullBack)
         and isinstance(n.map, nodes.DomainMap)
-        and is_point(n.map.source)
+        and is_point_domain(n.map.source)
         for n in algorithms.walk(body)
     )
     reference = body if sampled else lower_optimised(body)

@@ -53,13 +53,13 @@ def test_a_gradient_of_the_coordinates_of_a_mesh_needs_no_inverse():
 
 def test_cell_pullback_of_constant_gradient_introduces_no_geometry_inverse():
     from uflx._src.nodes import Zero
-    from uflx.geometry import cell_map, push_forward, transformation_law
+    from uflx.geometry import push_forward, transformation_law
     from uflx.passes import expand_pull_backs
     from uflx.tensors import tensor
 
     for constant in (num(0), num(3), num(2j), tensor((num(1), num(2)))):
         mapped = push_forward(constant, D, transformation_law((), 0))
-        original = pull_back(gradient(mapped, D), cell_map(D, 0))
+        original = pull_back(gradient(mapped, D), D[0])
         result = expand_pull_backs(original)
         assert isinstance(result, Zero)
         assert result.value_shape == original.value_shape

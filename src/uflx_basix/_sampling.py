@@ -14,11 +14,11 @@ from uflx import algorithms, geometry, nodes, tensors, types
 from uflx._src.extension import (
     derived_index,
     derived_indices,
+    is_point_domain,
     map_values,
 )
 from uflx.binding import substitute_values
 from uflx.forms import function, value_space
-from uflx.geometry import is_point
 from uflx.optimisation import optimise, reduce_tensors
 from uflx_extensions import literals, quadrature
 
@@ -309,9 +309,9 @@ def sample_sum(
                 _product_chart(chart) is not None
             ):
                 return read(body, mapping)
-            case nodes.Integral(body, domain) if is_point(domain):
+            case nodes.Integral(body, domain) if is_point_domain(domain):
                 return read(body, mapping)
-            case nodes.PullBack(body, nodes.DomainMap(source) as point) if is_point(source):
+            case nodes.PullBack(body, nodes.DomainMap(source) as point) if is_point_domain(source):
                 # Nested interpolation can use a separate set of points.
                 if mapping is None:
                     if set(dict(point.free_indices)) != point_axes:

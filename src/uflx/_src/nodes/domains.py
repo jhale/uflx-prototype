@@ -63,8 +63,8 @@ def is_spatial_domain(domain: types.SpatialDomain) -> bool:
     return isinstance(domain, Mesh) or is_coordinate_domain(domain)
 
 
-def is_point(domain: object) -> TypeGuard[CoordinateDomain]:
-    """Return whether a coordinate domain has dimension zero."""
+def is_point_domain(domain: object) -> TypeGuard[CoordinateDomain]:
+    """Identify a zero-dimensional coordinate domain, excluding meshes of vertices."""
     if isinstance(domain, ValueSpace):
         shape = _fixed_real_shape(domain)
         return shape is not None and 0 in shape

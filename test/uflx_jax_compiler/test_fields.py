@@ -9,7 +9,6 @@ import sys
 
 import numpy as np
 
-from uflx._src.meshes import cell_map
 from uflx._src.nodes import Function
 from uflx._src.passes import applications, derivatives, integrals
 from uflx._src.passes.applications import applications_expanded
@@ -59,9 +58,7 @@ def integral_of(rnd, body):
         return integral(body, MESH)
     return sum(
         (
-            integral(
-                multiply(pull_back(body, cell_map(MESH, slot)), density(cell_map(MESH, slot))), K
-            )
+            integral(multiply(pull_back(body, MESH[slot]), density(MESH[slot])), K)
             for slot in range(len(MESH.topology.cell_types))
         ),
         num(0),

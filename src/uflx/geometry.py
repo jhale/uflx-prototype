@@ -3,12 +3,16 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Meshes, geometric maps and transformations between domains."""
+"""Meshes, geometric maps and transformations between domains.
+
+Select a cell map with mesh[i] or topology[i]. On an embedded mesh,
+dimension(mesh) counts intrinsic directions and coordinate_shape(mesh)
+describes one point in mesh.ambient_domain.
+"""
 
 from ._src.geometry import density, jacobian
 from ._src.maps import domain_map, pull_back
 from ._src.meshes import (
-    cell_map,
     conormal,
     create_mesh,
     push_forward,
@@ -17,17 +21,12 @@ from ._src.meshes import (
     transformation_law,
 )
 from ._src.nodes.domains import (
-    ambient_domain,
     coordinate_dimension,
     coordinate_shape,
     dimension,
-    is_coordinate_domain,
-    is_point,
 )
 
 __all__ = [
-    "ambient_domain",
-    "cell_map",
     "conormal",
     "coordinate_dimension",
     "coordinate_shape",
@@ -35,8 +34,6 @@ __all__ = [
     "density",
     "dimension",
     "domain_map",
-    "is_coordinate_domain",
-    "is_point",
     "jacobian",
     "pull_back",
     "push_forward",
