@@ -17,12 +17,11 @@ from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, multiply, num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function
-from uflx.geometry import conormal, create_mesh, pull_back
+from uflx.geometry import conormal, create_mesh, restrict
 from uflx.passes import expand_arithmetic
 from uflx.tensors import component_tensor, index, index_sum, indexed, tensor
 
 from ..testutil import assert_clean, check_types, contains, keeps_static_type
-from ..uflx.sides import facet_integral
 from ..uflx.spaces import space
 from ..uflx_basix.cells import reference_simplex
 from ..uflx_basix.surface import FOLD, GEOMETRY, R3, M
@@ -78,7 +77,7 @@ def field(rnd, dom):
 
 
 def edge_integrand(rnd, D, sides):
-    sm = sides[rnd.choice(list(sides))]
+    i = rnd.randrange(len(sides))
     Z = coordinate(D)
     g = add(multiply(indexed(Z, 0), indexed(Z, 1)), indexed(Z, 2))
     f = rnd.choice(
@@ -88,16 +87,14 @@ def edge_integrand(rnd, D, sides):
             indexed(gradient(g, D), rnd.randrange(3)),
         ]
     )
-    n = conormal(sm)
+    n = conormal(sides)[i]
+    values = restrict(f, sides)
     return rnd.choice(
         [
-            pull_back(f, sm),
-            multiply(pull_back(f, sm), indexed(n, rnd.randrange(3))),
+            values[i],
+            multiply(values[i], indexed(n, rnd.randrange(3))),
             n,
-            add(
-                pull_back(f, sides[next(iter(sides))]),
-                multiply(num(-1), pull_back(f, sides[list(sides)[-1]])),
-            ),
+            values[0] - values[-1],
         ]
     )
 
@@ -140,10 +137,7 @@ def main(trials):
             D = C if kind == "curved edges" else M
             group = rnd.choice(EDGES[D])
             e_int = sum(
-                facet_integral(
-                    edge_integrand(random.Random(seed), D, sides), next(iter(sides.values()))
-                )
-                for sides in group
+                integral(edge_integrand(random.Random(seed), D, faces), faces) for faces in group
             )
         check(f"{kind} {seed}", e_int, ENV, bad, None)
     print(

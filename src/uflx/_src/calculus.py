@@ -13,31 +13,31 @@ from . import nodes, types
 from .binding.scope import open_scope
 from .forms import form, function, partial
 from .indices import derived_index, derived_indices
-from .maps import Subentity, as_domain
+from .maps import Interface, Subentity, as_domain
 from .nodes.domains import coordinate_dimension
 from .tensors import index_sum, permutation_tensor
 
 
-def coordinate(domain: types.SpatialDomain | Subentity) -> nodes.Coordinate:
+def coordinate(domain: types.SpatialDomain | Subentity | Interface) -> nodes.Coordinate:
     """Return a point with the domain's coordinate shape."""
     return nodes.Coordinate(as_domain(domain))
 
 
 def gradient(
-    expression: nodes.AbstractExpression, domain: types.SpatialDomain | Subentity
+    expression: nodes.AbstractExpression, domain: types.SpatialDomain | Subentity | Interface
 ) -> nodes.Gradient:
     """Differentiate with respect to the point, appending its axes to the value axes."""
     return nodes.Gradient(expression, as_domain(domain))
 
 
 def divergence(
-    expression: nodes.AbstractExpression, domain: types.SpatialDomain | Subentity
+    expression: nodes.AbstractExpression, domain: types.SpatialDomain | Subentity | Interface
 ) -> nodes.Divergence:
     return nodes.Divergence(expression, as_domain(domain))
 
 
 def curl(
-    expression: nodes.AbstractExpression, domain: types.SpatialDomain | Subentity
+    expression: nodes.AbstractExpression, domain: types.SpatialDomain | Subentity | Interface
 ) -> nodes.Curl:
     """Return scalar curl in 2D and vector curl in 3D.
 
@@ -120,7 +120,8 @@ def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
 
 
 def integral(
-    expression: nodes.AbstractExpression, integration_domain: types.SpatialDomain | Subentity
+    expression: nodes.AbstractExpression,
+    integration_domain: types.SpatialDomain | Subentity | Interface,
 ) -> nodes.Integral:
     """Integrate over a domain. A subentity denotes its physical mesh."""
     return nodes.Integral(expression, as_domain(integration_domain))

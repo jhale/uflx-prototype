@@ -17,7 +17,7 @@ from uflx._src.passes.lowering import lower_spatial
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import conormal, domain_map, pull_back
+from uflx.geometry import conormal, domain_map, pull_back, restrict
 from uflx.passes import expand_applications, expand_arithmetic
 from uflx.tensors import index, index_sum
 from uflx_basix.cells import cell as reference_cell
@@ -27,7 +27,6 @@ from uflx_jax_compiler.interpreter import trace
 
 from ..testutil import table
 from ..uflx.inclusions import affine_map, reference_normal
-from ..uflx.sides import facet_integral
 from ..uflx.spaces import space as field_space
 from ..uflx_basix.cells import reference_simplex
 from ..uflx_basix.meshes import (
@@ -150,6 +149,11 @@ def test_the_tabulated_facet_normals_are_the_cofactor_normals(n, cell_type):
         assert np.allclose(m / np.linalg.norm(m), tabulated)
 
 
+def jump_integral(u, interface):
+    up, um = restrict(u, interface)
+    return integral(up - um, interface)
+
+
 def facet_integrals(K):
     D, E, B, geometry = square(K)
     u = function(field_space("V", D), "u")
@@ -161,13 +165,10 @@ def facet_integrals(K):
     x = coordinate(D)
     env = geometry | {u: {0: num(1) + x[0] + num(2) * x[1], 1: num(3) - x[0] * x[1]}}
     forms = [
-        sum(facet_integral(pull_back(u, f) * conormal(f)[0], f) for f in plus),
-        sum(
-            facet_integral(pull_back(u, p) - pull_back(u, m), p)
-            for p, m in zip(plus, minus, strict=True)
-        ),
-        sum(facet_integral(conormal(f)[1] * pull_back(coordinate(D)[0], f), f) for f in inside),
-        sum(facet_integral(pull_back(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside),
+        sum(integral(restrict(u, f) * conormal(f)[0], f) for f in plus),
+        sum(jump_integral(u, (p, m)) for p, m in zip(plus, minus, strict=True)),
+        sum(integral(conormal(f)[1] * restrict(coordinate(D)[0], f), f) for f in inside),
+        sum(integral(restrict(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside),
     ]
     values = []
     for e in forms:
@@ -206,21 +207,16 @@ def test_a_mesh_of_quadrilaterals_integrates_through_the_passes():
     env = geometry | {u: {0: num(1) + x[0] + num(2) * x[1], 1: num(3) - x[0] * x[1]}}
     exact = [
         (integral(num(1), D), 1),
-        (sum(facet_integral(conormal(f)[0], f) for f in plus), 1),
-        (sum(facet_integral(conormal(f)[0], f) for f in minus), -1),
-        (sum(facet_integral(conormal(f)[0] * pull_back(x[0], f), f) for f in inside), 1),
-        (sum(facet_integral(conormal(f)[1] * pull_back(x[1], f), f) for f in inside), 1),
+        (sum(integral(conormal(f)[0], f) for f in plus), 1),
+        (sum(integral(conormal(f)[0], f) for f in minus), -1),
+        (sum(integral(conormal(f)[0] * restrict(x[0], f), f) for f in inside), 1),
+        (sum(integral(conormal(f)[1] * restrict(x[1], f), f) for f in inside), 1),
         (
-            sum(
-                facet_integral(pull_back(u, p) - pull_back(u, m), p)
-                for p, m in zip(plus, minus, strict=True)
-            ),
+            sum(jump_integral(u, (p, m)) for p, m in zip(plus, minus, strict=True)),
             -0.25,
         ),
         (
-            sum(
-                facet_integral(pull_back(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside
-            ),
+            sum(integral(restrict(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside),
             None,
         ),
     ]
@@ -253,22 +249,17 @@ def test_a_mesh_of_triangles_and_a_quadrilateral():
     }
     exact = [
         (integral(num(1), D), 1),
-        (sum(facet_integral(conormal(f)[0], f) for f in plus), 0),
-        (sum(facet_integral(conormal(f)[1], f) for f in plus), 0.5),
-        (sum(facet_integral(conormal(f)[0] * pull_back(x[0], f), f) for f in inside), 1),
-        (sum(facet_integral(conormal(f)[1] * pull_back(x[1], f), f) for f in inside), 1),
+        (sum(integral(conormal(f)[0], f) for f in plus), 0),
+        (sum(integral(conormal(f)[1], f) for f in plus), 0.5),
+        (sum(integral(conormal(f)[0] * restrict(x[0], f), f) for f in inside), 1),
+        (sum(integral(conormal(f)[1] * restrict(x[1], f), f) for f in inside), 1),
         (integral(u * u, D), None),
         (
-            sum(
-                facet_integral(pull_back(u, p) - pull_back(u, m), p)
-                for p, m in zip(plus, minus, strict=True)
-            ),
+            sum(jump_integral(u, (p, m)) for p, m in zip(plus, minus, strict=True)),
             None,
         ),
         (
-            sum(
-                facet_integral(pull_back(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside
-            ),
+            sum(integral(restrict(gradient(u, D)[0], f) * conormal(f)[0], f) for f in inside),
             None,
         ),
     ]

@@ -7,9 +7,10 @@
 from __future__ import annotations
 
 from itertools import product
+from typing import overload
 
 from . import nodes
-from .maps import Subentity
+from .maps import Interface, Subentity, as_domain, physical_components
 from .nodes.domains import coordinate_shape
 from .tensors import determinant, gram, indexed, tensor
 
@@ -46,7 +47,23 @@ def density(map: nodes.DomainMap | nodes.CellMap | Subentity) -> nodes.AbstractE
     return nodes.SquareRoot(determinant(gram(matrix)))
 
 
-def conormal(facet: Subentity) -> nodes.AbstractExpression:
+@overload
+def conormal(facet: Subentity) -> nodes.PushForward: ...
+
+
+@overload
+def conormal(facet: Interface) -> tuple[nodes.PushForward, ...]: ...
+
+
+def conormal(facet: Subentity | Interface) -> nodes.PushForward | tuple[nodes.PushForward, ...]:
+    """Outward unit conormal on a physical facet, or one per interface side."""
+    if isinstance(facet, tuple):
+        mesh = as_domain(facet)
+        return tuple(physical_components(_conormal(side), mesh) for side in facet)
+    return physical_components(_conormal(facet), as_domain(facet))
+
+
+def _conormal(facet: Subentity) -> nodes.AbstractExpression:
     """Transport a facet's reference conormal and normalise it in physical space."""
     from .arithmetic import square_root
     from .tensors import inverse, transpose

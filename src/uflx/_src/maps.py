@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TypeVar
+from typing import TypeAlias, TypeIs, TypeVar, overload
 
 from . import nodes, types
 
@@ -67,11 +67,34 @@ class Subentity:
         return nodes.DomainMap(self.reference, self.parameterisation, self.ambient_domain)
 
 
+Interface: TypeAlias = tuple[Subentity, ...]
 _D = TypeVar("_D", bound=types.FieldDomain)
 
 
-def as_domain(domain: _D | Subentity) -> _D | nodes.Mesh:
-    """Return the physical mesh of a subentity, leaving ordinary domains unchanged."""
+def _is_interface(value: types.FieldDomain | Subentity | Interface) -> TypeIs[Interface]:
+    if not isinstance(value, tuple):
+        return False
+    if len(value) == 0:
+        raise ValueError("expected a nonempty interface or product domain")
+    if all(isinstance(s, Subentity) for s in value):
+        return True
+    if any(isinstance(s, Subentity) for s in value):
+        raise TypeError("expected only subentities in an interface")
+    return False
+
+
+def as_domain(domain: _D | Subentity | Interface) -> _D | nodes.Mesh:
+    """Resolve physical selections, leaving ordinary domains and products unchanged.
+
+    A tuple of subentities describes one interface. The first side supplies its
+    coordinates and measure. The caller aligns the sides' reference points.
+    """
+    if _is_interface(domain):
+        first = domain[0]
+        for side in domain[1:]:
+            if side.reference != first.reference or side.ambient_domain != first.ambient_domain:
+                raise ValueError("interface sides must share reference and ambient domains")
+        domain = first
     if isinstance(domain, Subentity):
         return nodes.Mesh(domain.parameterisation, domain.ambient_domain)
     return domain
@@ -95,12 +118,37 @@ def pull_back(
     return nodes.PullBack(expression, map)
 
 
-def restrict(expression: nodes.AbstractExpression, entity: Subentity) -> nodes.PushForward:
-    """Read a parent field on a physical subentity, preserving its physical components.
+def physical_components(value: nodes.AbstractExpression, mesh: nodes.Mesh) -> nodes.PushForward:
+    """Place existing physical components on a common parameterised mesh."""
+    return nodes.PushForward(value, mesh, nodes.TransformationLaw((), 0))
 
-    Use pull_back(u, entity) for values on the reference cell. Differentiate
-    restrict(u, entity) on entity for the intrinsic gradient of the trace.
+
+@overload
+def restrict(expression: nodes.AbstractExpression, entity: Subentity) -> nodes.PushForward: ...
+
+
+@overload
+def restrict(
+    expression: nodes.AbstractExpression | tuple[nodes.AbstractExpression, ...], entity: Interface
+) -> tuple[nodes.PushForward, ...]: ...
+
+
+def restrict(
+    expression: nodes.AbstractExpression | tuple[nodes.AbstractExpression, ...],
+    entity: Subentity | Interface,
+) -> nodes.PushForward | tuple[nodes.PushForward, ...]:
+    """Read parent fields on the physical interface in side order.
+
+    Pair a tuple of fields with the sides, or read one field on all sides of
+    a shared parent. Each trace retains the field's physical components.
     """
-    return nodes.PushForward(
-        pull_back(expression, entity), as_domain(entity), nodes.TransformationLaw((), 0)
-    )
+    if isinstance(entity, tuple):
+        mesh = as_domain(entity)
+        fields = expression if isinstance(expression, tuple) else (expression,) * len(entity)
+        return tuple(
+            physical_components(pull_back(u, side), mesh)
+            for u, side in zip(fields, entity, strict=True)
+        )
+    if isinstance(expression, tuple):
+        raise TypeError("a single subentity requires one field")
+    return physical_components(pull_back(expression, entity), as_domain(entity))

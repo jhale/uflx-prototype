@@ -15,7 +15,7 @@ import basix
 from basix.finite_element import FiniteElement
 
 from uflx import nodes, types
-from uflx.geometry import Subentity, as_domain
+from uflx.geometry import Interface, Subentity, as_domain
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import reference_space, split_value
@@ -138,14 +138,14 @@ def function_space(
 
 @overload
 def function_space(
-    domain: nodes.Mesh | Subentity,
+    domain: nodes.Mesh | Subentity | Interface,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = types.ScalarType.real,
 ) -> nodes.MappedSpace: ...
 
 
 def function_space(
-    domain: nodes.AbstractTopology | nodes.Mesh | Subentity,
+    domain: nodes.AbstractTopology | nodes.Mesh | Subentity | Interface,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = types.ScalarType.real,
 ) -> BasixSpace | nodes.MappedSpace:

@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Literal, TypeGuard
 
 from . import nodes, types
-from .maps import Subentity, as_domain
+from .maps import Interface, Subentity, as_domain
 
 
 def create_mesh(
@@ -32,7 +32,9 @@ def transformation_law(
 
 
 def push_forward(
-    expression: nodes.AbstractExpression, mesh: nodes.Mesh | Subentity, law: nodes.TransformationLaw
+    expression: nodes.AbstractExpression,
+    mesh: nodes.Mesh | Subentity | Interface,
+    law: nodes.TransformationLaw,
 ) -> nodes.PushForward:
     """Transport a reference field to the physical mesh using the supplied law."""
     if not isinstance(expression, nodes.AbstractExpression):

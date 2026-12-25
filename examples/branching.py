@@ -26,7 +26,7 @@ import numpy as np
 
 from uflx.calculus import gradient, integral
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import conormal, create_mesh, pull_back
+from uflx.geometry import conormal, create_mesh, restrict
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
@@ -48,11 +48,10 @@ branches = tuple(map(create_mesh, x))
 
 # Each branch supplies a local endpoint. The first fixes the junction's position.
 local_endpoints = runtime_array("local_endpoints", (3,), dtype=np.int32)
-ends = tuple(
+junction = tuple(
     subentity(branch, dimension=0, local_entity=local_endpoints[i])
     for i, branch in enumerate(branches)
 )
-junction = create_mesh(ends[0].parameterisation)
 
 V = tuple(function_space(branch, p1) for branch in branches)
 M = function_space(junction, p0)
@@ -64,15 +63,13 @@ lam = function(M, "lambda")
 # one flux equation, with each branch using its own outward conormal.
 
 # %%
-mismatches = []
-outflows = []
-for w, end in zip(u, ends, strict=True):
-    mismatches.append(pull_back(w, end) - pull_back(lam, junction[0]))
-    outflows.append(pull_back(-gradient(w, w.domain), end) @ conormal(end))
+mismatches = tuple(value - lam for value in restrict(u, junction))
+fluxes = restrict(tuple(-gradient(w, w.domain) for w in u), junction)
+outflows = tuple(q @ n for q, n in zip(fluxes, conormal(junction), strict=True))
 
 conditions = tensor((*mismatches, sum(outflows)))
 # Integration over a single point evaluates the four conditions at J.
-evaluate = trace(lower(integral(conditions, ends[0].reference)), *x, *u, lam, local_endpoints)
+evaluate = trace(lower(integral(conditions, junction)), *x, *u, lam, local_endpoints)
 
 
 def junction_residual(vertices, values, junction_value, endpoints):

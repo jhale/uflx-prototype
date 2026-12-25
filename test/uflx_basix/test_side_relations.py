@@ -126,7 +126,7 @@ def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
     """Compare physical fluxes with explicit reference integrals."""
     from uflx.calculus import gradient, integral
     from uflx.forms import function
-    from uflx.geometry import pull_back
+    from uflx.geometry import as_domain, restrict
     from uflx.passes import lower
     from uflx_basix.spaces import function_space
 
@@ -139,12 +139,14 @@ def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
         subentity(mesh[1], dimension=1, local_entity=0),
     )
     grad_u = gradient(u, mesh)
-    local = sum(
-        integral((pull_back(grad_u, f) @ conormal(f)) * density(f), f.reference) for f in facets
-    )
+    local = sum(integral(restrict(grad_u, f) @ conormal(f), f) for f in facets)
     explicit = sum(
         integral(
-            (pull_back(pull_back(grad_u, mesh[slot]), f.inclusion) @ conormal(f)) * density(f),
+            (
+                pull_back(pull_back(grad_u, mesh[slot]), f.inclusion)
+                @ pull_back(conormal(f), as_domain(f)[0])
+            )
+            * density(f),
             f.reference,
         )
         for slot, f in zip((1, 0, 1), facets, strict=True)
@@ -176,3 +178,47 @@ def test_facet_as_physical_domain():
         integral(pull_back(u, F), F)
     with pytest.raises(TypeError):
         integral(num(1), subentity(K, dimension=1, local_entity=0))
+
+
+def test_interface_shares_geometry_but_preserves_each_parent_trace():
+    from uflx.calculus import integral
+    from uflx.geometry import as_domain, restrict
+    from uflx.passes import lower
+    from uflx_basix.spaces import function_space
+
+    _, _, _, D, _, _ = configuration()
+    plus = subentity(D[0], dimension=1, local_entity=0)
+    minus = subentity(D[1], dimension=1, local_entity=1)
+    interface = plus, minus
+    E = as_domain(interface)
+    assert E is as_domain(plus) and E is not as_domain(minus)
+    element = basix.create_element(basix.ElementFamily.P, basix.CellType.interval, 1)
+    assert function_space(interface, element).domain is E
+    u = coordinate(D)
+    traces = restrict(u, interface)
+    assert traces == restrict((u, u), interface)
+    for f, value, normal in zip(interface, traces, conormal(interface), strict=True):
+        assert value.domain is normal.domain is E
+        assert lower(pull_back(value, E[0])) is lower(pull_back(u, f))
+        assert lower(pull_back(normal, E[0])) is lower(pull_back(conormal(f), as_domain(f)[0]))
+    assert integral(num(1), interface) is integral(num(1), plus)
+    product = D, E
+    assert as_domain(product) is product
+
+
+def test_interface_rejects_incompatible_selections():
+    from uflx.geometry import as_domain, restrict
+
+    K, _, _, D, _, _ = configuration()
+    edge = subentity(D[0], dimension=1, local_entity=0)
+    point = subentity(D[0], dimension=0, local_entity=0)
+    X = coordinate(K)
+    surface = create_mesh(tensor((X[0], X[1], num(0))))
+    other = subentity(surface, dimension=1, local_entity=0)
+    for invalid in ((edge, point), (edge, other), ()):
+        with pytest.raises(ValueError):
+            as_domain(invalid)
+    with pytest.raises(TypeError):
+        as_domain((edge, D))
+    with pytest.raises(ValueError):
+        restrict((coordinate(D),), (edge, edge))

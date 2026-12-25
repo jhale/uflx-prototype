@@ -13,7 +13,7 @@ import numpy as np
 
 from uflx import nodes
 from uflx.calculus import coordinate
-from uflx.geometry import Subentity, as_domain, domain_map
+from uflx.geometry import Interface, Subentity, as_domain, domain_map
 from uflx_extensions.literals import table
 
 from .cells import BasixCell
@@ -95,7 +95,7 @@ def subentity_inclusion(
 
 
 def subentity(
-    cell: BasixCell | nodes.Mesh | nodes.CellMap | Subentity,
+    cell: BasixCell | nodes.Mesh | nodes.CellMap | Subentity | Interface,
     *,
     dimension: int,
     local_entity: int | nodes.AbstractExpression,

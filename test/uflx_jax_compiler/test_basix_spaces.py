@@ -14,7 +14,7 @@ from uflx._src.passes.lowering import lower_spatial
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import density, pull_back
+from uflx.geometry import pull_back, restrict
 from uflx.passes import expand_arithmetic
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.spaces import function_space
@@ -53,10 +53,12 @@ def value(e, env):
 
 def jump_squared(u, D, E):
     plus, minus = restrictions(D, E, "+"), restrictions(D, E, "-")
-    return sum(
-        integral(((pull_back(u, a) - pull_back(u, b)) ** num(2)) * density(a), a.reference)
-        for a, b in zip(plus, minus, strict=True)
-    )
+
+    def energy(interface):
+        up, um = restrict(u, interface)
+        return integral((up - um) ** num(2), interface)
+
+    return sum(energy(pair) for pair in zip(plus, minus, strict=True))
 
 
 @pytest.mark.parametrize("degree", [1, 2])

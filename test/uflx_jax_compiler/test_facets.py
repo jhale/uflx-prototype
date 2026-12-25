@@ -15,14 +15,13 @@ from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.lowering import lower_spatial
 from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, multiply, num
-from uflx.calculus import coordinate, gradient
+from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function
-from uflx.geometry import conormal, pull_back
+from uflx.geometry import conormal, restrict
 from uflx.passes import expand_arithmetic
 from uflx.tensors import index, indexed
 
 from ..testutil import assert_clean, check_types, contains, keeps_static_type
-from ..uflx.sides import facet_integral
 from ..uflx.spaces import space
 from ..uflx_basix.cells import reference_simplex
 from ..uflx_basix.integrals import DIAGONAL, GEOMETRY, D
@@ -37,8 +36,8 @@ k, e = index("k"), index("e")
 def edge_groups(mesh):
     (plus,) = restrictions(mesh, DIAGONAL, "+")
     (minus,) = restrictions(mesh, DIAGONAL, "-")
-    interior = ({"+": plus, "-": minus},)
-    boundary = tuple({"inside": f} for f in restrictions(mesh, BOUNDARY, "inside"))
+    interior = ((plus, minus),)
+    boundary = tuple((f,) for f in restrictions(mesh, BOUNDARY, "inside"))
     return interior, boundary
 
 
@@ -48,7 +47,7 @@ V = space("V", D)
 u, w = function(V, "u"), function(V, "w")
 
 
-def restricted(rnd, sm):
+def restricted(rnd, sides, i):
     f = rnd.choice(
         [
             u,
@@ -59,33 +58,34 @@ def restricted(rnd, sm):
             indexed(gradient(multiply(u, w), D), rnd.randrange(2)),
         ]
     )
-    return pull_back(f, sm)
+    return restrict(f, sides)[i]
 
 
 def integrand(rnd, sides):
     terms = []
     for _ in range(rnd.randrange(1, 3)):
-        sm = sides[rnd.choice(list(sides))]
+        i = rnd.randrange(len(sides))
         pick = rnd.randrange(4)
         if pick == 0:
-            terms.append(restricted(rnd, sm))
+            terms.append(restricted(rnd, sides, i))
         elif pick == 1:
             terms.append(
                 multiply(
-                    restricted(rnd, sm),
-                    indexed(conormal(sm), rnd.randrange(2)),
+                    restricted(rnd, sides, i),
+                    indexed(conormal(sides)[i], rnd.randrange(2)),
                 )
             )
         elif pick == 2:
-            a, b = sides[next(iter(sides))], sides[list(sides)[-1]]
-            terms.append(add(restricted(rnd, a), multiply(num(-1), restricted(rnd, b))))
+            terms.append(
+                add(restricted(rnd, sides, 0), multiply(num(-1), restricted(rnd, sides, -1)))
+            )
         else:
             terms.append(num(rnd.choice([1, 2])))
     f = terms[0]
     for t in terms[1:]:
         f = add(f, t)
     if rnd.random() < 0.2:
-        f = conormal(sides[next(iter(sides))])
+        f = conormal(sides)[0]
     return f
 
 
@@ -100,10 +100,7 @@ def main(trials):
     for seed in range(trials):
         rnd = random.Random(seed)
         group = rnd.choice((INTERIOR, BOUNDARY_EDGES))
-        e_int = sum(
-            facet_integral(integrand(random.Random(seed), sides), next(iter(sides.values())))
-            for sides in group
-        )
+        e_int = sum(integral(integrand(random.Random(seed), faces), faces) for faces in group)
         out3 = integrals.expand_integrals(e_int)
         out = lower_spatial(out3)
         out = expand_arithmetic(out)
