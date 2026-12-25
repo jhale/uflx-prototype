@@ -198,3 +198,19 @@ def test_local_facet_and_physical_side_have_the_same_integrals():
     assert lower(direct) is lower(physical)
     with pytest.raises(ValueError, match="physical facet"):
         conormal(subentity(D[0], dimension=0, local_entity=0))
+
+
+def test_subentity_of_one_cell_needs_no_slot():
+    from uflx.calculus import integral
+
+    K, _, _, _, D, _, _, _, _ = configuration()
+    M = create_mesh(coordinate(K))
+    for parent in (K, M):
+        assert subentity(parent, dimension=1, local_entity=0) == subentity(
+            parent[0], dimension=1, local_entity=0
+        )
+    with pytest.raises(ValueError, match="select a parent cell"):
+        subentity(D, dimension=1, local_entity=0)
+    A, B = (subentity(M, dimension=1, local_entity=i) for i in (0, 1))
+    one = num(1)
+    assert integral((one, one), (A, B)) is integral(one, A) + integral(one, B)

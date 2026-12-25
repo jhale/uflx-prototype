@@ -22,16 +22,16 @@ from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.geometry import create_mesh
 from uflx.optimisation import lower_optimised
 from uflx.tensors import broadcast_to
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
 
 triangle = basix.CellType.triangle
-topology = create_topology(triangle)
+K = cell(triangle)
 P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 plane = value_space((2,))
-x = function(tensor_product(function_space(topology, P2), plane), "x")
+x = function(tensor_product(function_space(K, P2), plane), "x")
 mesh = create_mesh(x)
 
 # %% [markdown]

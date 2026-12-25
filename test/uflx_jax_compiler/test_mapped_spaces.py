@@ -11,18 +11,19 @@ import numpy as np
 import pytest
 
 from uflx.arithmetic import conjugate, num
-from uflx.calculus import coordinate, directional_derivative, integral
+from uflx.calculus import coordinate, curl, directional_derivative, divergence, integral
 from uflx.forms import conjugate_space, form, function, partial, tensor_product, value_space
 from uflx.geometry import create_mesh, pull_back, push_forward
 from uflx.nodes import MappedSpace, ReferenceValue
 from uflx.passes import lower
 from uflx.tensors import tensor
-from uflx_basix.cells import create_topology
+from uflx_basix.cells import cell, create_topology
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx_basix.meshes import single_cell_mesh
+from .quadrature import integrate_at
 
 
 def test_reference_value_of_a_supplied_nedelec_field():
@@ -110,3 +111,46 @@ def test_field_in_conjugate_mapped_space_uses_physical_mapping(family, conjugate
     # Substituting a physical field into the lowered representation must also commute.
     supplied = lower(partial(form(sample, w), conjugate(u)))
     np.testing.assert_allclose(trace(supplied, x, u, K)(vertices, dofs, point), expected)
+
+
+@pytest.mark.parametrize("dimension", [2, 3])
+@pytest.mark.parametrize(
+    "family, op", [(basix.ElementFamily.RT, divergence), (basix.ElementFamily.N1E, curl)]
+)
+def test_piola_energy_on_two_independent_triangles(family, op, dimension):
+    """Check mass and the commuting derivative against direct reference tabulation."""
+    triangle = basix.CellType.triangle
+    P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
+    E = basix.create_element(family, triangle, 1)
+    X = tensor_product(function_space(cell(triangle), P1), value_space((dimension,)))
+    x = function((X, X), "x")
+    meshes = tuple(map(create_mesh, x))
+    u = function(tuple(function_space(m, E) for m in meshes), "u")
+
+    def energy(w, m):
+        a = op(w, m)
+        return w @ w + a * a
+
+    a = integral(tuple(map(energy, u, meshes)), meshes)
+    coordinates = (
+        np.array([[0.0, 0.0, 1.0], [2.0, 0.0, 2.0], [1.0, 3.0, 1.0]])[:, :dimension],
+        np.array([[1.0, 0.0, 0.0], [2.0, 1.0, 1.0], [0.0, 1.0, 2.0]])[:, :dimension],
+    )
+    dofs = (np.array([0.3, 0.1, -0.8]), np.array([0.4, 0.7, -0.3]))
+    bindings = dict(zip((*x, *u), (*coordinates, *dofs), strict=True))
+    actual = integrate_at(a, bindings, degree=2)
+    points, weights = basix.make_quadrature(triangle, 2)
+    basis = E.tabulate(1, points)
+    expected = 0.0
+    for vertices, c in zip(coordinates, dofs, strict=True):
+        J = (vertices[1:] - vertices[0]).T
+        scale = np.sqrt(np.linalg.det(J.T @ J))
+        w, dx, dy = np.einsum("dqiv,i->dqv", basis, c)
+        if family == basix.ElementFamily.RT:
+            physical = w @ J.T / scale
+            derivative = (dx[:, 0] + dy[:, 1]) / scale
+        else:
+            physical = w @ np.linalg.pinv(J)
+            derivative = (dx[:, 1] - dy[:, 0]) / scale
+        expected += scale * (weights @ ((physical**2).sum(axis=1) + derivative**2))
+    np.testing.assert_allclose(actual, expected, rtol=1e-6)

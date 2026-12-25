@@ -7,7 +7,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import overload
+from functools import reduce
+from operator import add
+from typing import cast, overload
 
 from . import nodes, types
 from .binding.scope import open_scope
@@ -115,17 +117,49 @@ def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
     return form(partial(derivative, test), direction, test)
 
 
+_Region = types.SpatialDomain | Subentity
+
+
+@overload
 def integral(
-    expression: nodes.AbstractExpression, integration_domain: types.SpatialDomain | Subentity
-) -> nodes.Integral:
-    """Integrate over a domain or weight a reference trace by its subentity density."""
+    expression: nodes.AbstractExpression, integration_domain: _Region
+) -> nodes.Integral: ...
+
+
+@overload
+def integral(
+    expression: tuple[nodes.AbstractExpression, ...],
+    integration_domain: tuple[_Region, ...],
+) -> nodes.AbstractExpression: ...
+
+
+def integral(
+    expression: nodes.AbstractExpression | tuple[nodes.AbstractExpression, ...],
+    integration_domain: _Region | tuple[_Region, ...],
+) -> nodes.AbstractExpression:
+    """Integrate one expression or sum corresponding integrals.
+
+    ``integral(f, (K, L))`` integrates over the Cartesian product.
+    ``integral((f, g), (K, L))`` means ``integral(f, K) + integral(g, L)``.
+    A subentity supplies the density for its reference trace.
+    """
+    if isinstance(expression, tuple):
+        if not isinstance(integration_domain, tuple):
+            raise TypeError("a tuple of integrands requires a tuple of regions")
+        if len(expression) == 0 or len(expression) != len(integration_domain):
+            raise ValueError("supply one integrand per region and at least one region")
+        pairs = zip(expression, integration_domain, strict=True)
+        terms: tuple[nodes.AbstractExpression, ...] = tuple(
+            integral(f, region) for f, region in pairs
+        )
+        return reduce(add, terms)
     if isinstance(integration_domain, Subentity):
         from .geometry import density
 
         return nodes.Integral(
             expression * density(integration_domain), integration_domain.reference
         )
-    return nodes.Integral(expression, integration_domain)
+    return nodes.Integral(expression, cast(types.SpatialDomain, integration_domain))
 
 
 def expand_divergence(

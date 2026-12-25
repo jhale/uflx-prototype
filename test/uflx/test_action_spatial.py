@@ -57,3 +57,23 @@ def test_dual_of_a_real_operator_accepts_the_original_operator_signature():
         ell = function(dual_space(slot), "ell")
         assert ell.argument_spaces == (slot,)
         assert partial(ell, value).argument_spaces == ()
+
+
+def test_tuple_integrands_pair_regions_without_changing_cartesian_products():
+    import pytest
+
+    from uflx.arithmetic import num
+    from uflx.calculus import integral
+
+    K, L = value_space((2,)), value_space((1,))
+    f, g = num(1), num(2)
+    assert integral(f, (K, L)).integration_domain == (K, L)
+    assert integral((f, g), (K, L)) is integral(f, K) + integral(g, L)
+    assert integral((f, f), (K, K)) is integral(f, K) + integral(f, K)
+    assert integral((f,), (K,)) is integral(f, K)
+    with pytest.raises(TypeError, match="tuple of regions"):
+        integral((f, g), K)
+    with pytest.raises(ValueError, match="one integrand"):
+        integral((f, g), (K,))
+    with pytest.raises(ValueError, match="at least one"):
+        integral((), ())
