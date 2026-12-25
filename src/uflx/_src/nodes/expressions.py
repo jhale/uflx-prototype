@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import Field
-from typing import TYPE_CHECKING, ClassVar, Generic, Never, cast
+from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Never, Self, cast
 
 import numpy as np
 from ml_dtypes import finfo
@@ -182,6 +182,12 @@ class AbstractExpression(Base, ABC):
         if not isinstance(other, AbstractExpression):
             return NotImplemented
         return add(self, other)
+
+    def __radd__(self, other: Literal[0]) -> Self:
+        """Accept Python sum's initial integer zero without adding a symbolic node."""
+        if type(other) is int and other == 0:
+            return self
+        return NotImplemented
 
     def __sub__(self, other: AbstractExpression) -> Sum:
         from ..arithmetic import subtract

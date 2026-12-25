@@ -213,4 +213,4 @@ def test_subentity_of_one_cell_needs_no_slot():
         subentity(D, dimension=1, local_entity=0)
     A, B = (subentity(M, dimension=1, local_entity=i) for i in (0, 1))
     one = num(1)
-    assert integral((one, one), (A, B)) is integral(one, A) + integral(one, B)
+    assert sum(integral(one, facet) for facet in (A, B)) is integral(one, A) + integral(one, B)

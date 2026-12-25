@@ -131,7 +131,7 @@ def test_piola_energy_on_two_independent_triangles(family, op, dimension):
         a = op(w, m)
         return w @ w + a * a
 
-    a = integral(tuple(map(energy, u, meshes)), meshes)
+    a = sum(integral(energy(w, m), m) for w, m in zip(u, meshes, strict=True))
     coordinates = (
         np.array([[0.0, 0.0, 1.0], [2.0, 0.0, 2.0], [1.0, 3.0, 1.0]])[:, :dimension],
         np.array([[1.0, 0.0, 0.0], [2.0, 1.0, 1.0], [0.0, 1.0, 2.0]])[:, :dimension],

@@ -53,6 +53,12 @@ def test_python_numbers_are_rejected():
             build()
 
 
+@pytest.mark.parametrize("start", [1, 0.0, False])
+def test_sum_only_accepts_integer_zero_as_a_numeric_start(start):
+    with pytest.raises(TypeError):
+        sum([a], start)
+
+
 def test_expressions_are_not_iterable():
     with pytest.raises(TypeError):
         list(array(x))
