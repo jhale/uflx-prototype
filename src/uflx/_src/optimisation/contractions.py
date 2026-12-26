@@ -13,16 +13,17 @@ from .. import nodes
 from ..algorithms.traversal import walk
 from ..binding.locally_nameless import bind_indices
 from ..binding.substitution import substitute_values
+from ..literals import num
 from ..nodes.base import template
 from ..nodes.static import free_indices
-from ..tensors import identity, indexed
+from ..tensors import identity, index_sum, indexed, tensor
 
 
 def _sum(
     body: nodes.AbstractExpression, indices: tuple[nodes.Index, ...]
 ) -> nodes.AbstractExpression:
     """An eliminated axis may change both the slot numbers and their level."""
-    return bind_indices(nodes.IndexSum(body, indices)) if indices != () else body
+    return bind_indices(index_sum(body, *indices)) if indices != () else body
 
 
 def _contracted_pair(
@@ -88,8 +89,8 @@ def contract_symmetric(
     # An empty sum must not evaluate a coefficient outside the sum.
     if not _nonempty(node):
         return None
-    scale = substitute_values(summand, dict.fromkeys(pair, nodes.Integer(1)))
-    return (nodes.Float(2.0) * scale) * _sum(term * right, indices)
+    scale = substitute_values(summand, dict.fromkeys(pair, num(1)))
+    return (num(2.0) * scale) * _sum(term * right, indices)
 
 
 def _integer_entry(factor: nodes.Indexed, values: dict[nodes.Index, int]) -> int:
@@ -137,15 +138,15 @@ def contract_constants(
     def build(prefix: tuple[int, ...]) -> nodes.AbstractExpression:
         if len(prefix) < len(axes):
             extent = dims[axes[len(prefix)]]
-            return nodes.Tensor(tuple(build((*prefix, k)) for k in range(extent)))
-        total = 0
+            return tensor(tuple(build((*prefix, k)) for k in range(extent)))
+        total: int = 0
         for key in product(*(range(dims[i]) for i in bound)):
             values = dict(zip(axes + bound, prefix + key, strict=True))
             total += prod(_integer_entry(x, values) ** n for x, n in constants.items())
-        return nodes.Integer(total)
+        return num(int(total))
 
     table = indexed(build(()), *axes)
-    body = substitute_values(summand, dict.fromkeys(constants, nodes.Integer(1)))
+    body = substitute_values(summand, dict.fromkeys(constants, num(1)))
     return _sum(table * body, tuple(i for i in indices if i not in bound))
 
 
@@ -176,7 +177,7 @@ def contract_identity(
 ) -> nodes.AbstractExpression | None:
     """Eliminate an identity factor by substituting its contracted index."""
     summand, indices = template(node).opened
-    one = nodes.Integer(1)
+    one = num(1)
     for factor in factors:
         match factor:
             case nodes.Indexed(nodes.Tensor(entries) as a, (i, j)):
@@ -186,7 +187,7 @@ def contract_identity(
                     i, j = j, i
             case nodes.Indexed(nodes.Tensor(entries), (i,)):
                 # Projection of a fixed row of the identity leaves a unit vector.
-                if entries.count(one) != 1 or entries.count(nodes.Integer(0)) != len(entries) - 1:
+                if entries.count(one) != 1 or entries.count(num(0)) != len(entries) - 1:
                     continue
                 j = entries.index(one)
             case _:
@@ -198,7 +199,7 @@ def contract_identity(
         free = dict(body.free_indices)
         # If only the delta carried the remaining summed index, its sum is n.
         if j in indices and j not in free:
-            body = nodes.Integer(len(entries)) * body
+            body = num(len(entries)) * body
         return _sum(body, tuple(k for k in indices if k in free))
     return None
 

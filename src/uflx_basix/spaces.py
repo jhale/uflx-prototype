@@ -14,9 +14,10 @@ from typing import overload
 import basix
 from basix.finite_element import FiniteElement
 
-from uflx import nodes, types
+from uflx import extension, nodes, types
 from uflx._src.extension import as_domain
-from uflx.geometry import Interface, Subentity
+from uflx.forms import mapped_space
+from uflx.geometry import Interface, Subentity, transformation_law
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import reference_space, split_value
@@ -29,7 +30,7 @@ def as_basix_space(space: nodes.AbstractSpace) -> BasixSpace | None:
     return space if isinstance(space, BasixSpace) else None
 
 
-class BasixSpace(nodes.AbstractSpace):
+class BasixSpace(extension.AbstractSpace):
     """A Basix finite element on a reference cell or a topology."""
 
     identifier = "uflx_basix.BasixSpace"
@@ -79,17 +80,17 @@ class BasixSpace(nodes.AbstractSpace):
         # The transformation law of the map type of the element, as Basix names the six maps.
         match self.elements[0].map_type:
             case basix.MapType.identity:
-                return nodes.TransformationLaw((), 0)
+                return transformation_law((), 0)
             case basix.MapType.covariantPiola:
-                return nodes.TransformationLaw(("covariant",), 0)
+                return transformation_law(("covariant",), 0)
             case basix.MapType.contravariantPiola:
-                return nodes.TransformationLaw(("contravariant",), 1)
+                return transformation_law(("contravariant",), 1)
             case basix.MapType.doubleCovariantPiola:
-                return nodes.TransformationLaw(("covariant", "covariant"), 0)
+                return transformation_law(("covariant", "covariant"), 0)
             case basix.MapType.doubleContravariantPiola:
-                return nodes.TransformationLaw(("contravariant", "contravariant"), 2)
+                return transformation_law(("contravariant", "contravariant"), 2)
             case basix.MapType.L2Piola:
-                return nodes.TransformationLaw((), 1)
+                return transformation_law((), 1)
         raise ValueError(f"no transformation law for {self.elements[0].map_type}")
 
     @cached_property
@@ -160,7 +161,7 @@ def function_space(
         reference = function_space(domain.topology, *elements, scalar_type=scalar_type)
         if any(e.interpolation_nderivs for e in reference.elements):
             raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
-        return nodes.MappedSpace(reference, domain, reference.law)
+        return mapped_space(reference, domain, reference.law)
 
     data = tuple(element_data(element) for element in elements)
     return BasixSpace(domain, data, scalar_type)

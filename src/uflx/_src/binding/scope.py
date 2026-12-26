@@ -18,6 +18,9 @@ from uuid import uuid4
 from .. import nodes, types
 from ..algorithms.reconstruction import map_construction
 from ..algorithms.rewriting import complete_family, promote
+from ..arithmetic import conjugate
+from ..forms import form, function
+from ..indices import index
 from ..nodes.arguments import argument_pairs
 from ..nodes.base import construction_field, template
 from ..nodes.forms import entry_function, entry_space
@@ -123,11 +126,7 @@ def open_fields(binder: nodes.Base) -> tuple[Construction, ...]:
     names: dict[nodes.Base, nodes.Base] = {}
     for i, name in enumerate(closed.bound()):
         label = (Local(frame, i),)
-        names[name] = (
-            nodes.Index(label)
-            if isinstance(name, nodes.Index)
-            else nodes.Function(name.space, label)
-        )
+        names[name] = index(label) if isinstance(name, nodes.Index) else function(name.space, label)
     return tuple(
         map_construction(construction_field(closed, field), lambda n: fill_slots(n, names))
         for field in closed.scope
@@ -200,11 +199,11 @@ def _apply_form(scope: types.OpenForm, values: _Inputs) -> nodes.AbstractExpress
             supplied = promote(name, supplied)
             indices = merge_indices(indices, supplied.free_indices)
             replacements[name] = (
-                nodes.Conjugate(supplied) if isinstance(member, nodes.Conjugate) else supplied
+                conjugate(supplied) if isinstance(member, nodes.Conjugate) else supplied
             )
     body = fill_slots(scope.body, replacements)
     assert isinstance(body, nodes.AbstractExpression)
     body = complete_family(indices, body)
     if len(remaining) != 0:
-        return nodes.Form(body, tuple(remaining))
+        return form(body, *remaining)
     return body

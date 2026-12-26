@@ -26,8 +26,10 @@ from uflx._src.extension import (
     map_argument,
     map_values,
 )
+from uflx.arithmetic import zero
 from uflx.binding import open_scope, substitute_values
 from uflx.forms import form, function, value_space
+from uflx.geometry import reference_value
 from uflx.optimisation import lower_optimised, optimise, reduce_tensors
 from uflx.tensors import index_sum
 from uflx_extensions import literals
@@ -124,11 +126,7 @@ def discretise(
         factors, _ = _factors(field, factorise)
         # Reference lowering exposes the pre-Piola value of a mapped field.
         mapped = field.mapped_space
-        value = (
-            nodes.ReferenceValue(field, mapped)
-            if isinstance(mapped, nodes.AbstractSpace)
-            else field
-        )
+        value = reference_value(field, mapped) if isinstance(mapped, nodes.AbstractSpace) else field
         axes = derived_indices("local_dof", (data,), len(factors))
         if len(factors) == 1:
             basis = BasixBasis(factors[0], 0)
@@ -289,7 +287,7 @@ def tabulate_blocks(
     results = {}
     for block in product(*slots):
         replacements = {
-            f: _columns(f, indices) if f in block else nodes.Zero(f.value_shape, (), (), "real")
+            f: _columns(f, indices) if f in block else zero(f.value_shape, (), (), "real")
             for f, indices in axes.items()
         }
         selected = substitute_values(sampled, replacements)
@@ -318,6 +316,6 @@ def tabulate(
     results, tables = tabulate_blocks(a)
     if not bool(results):
         shape = tuple(n for f in a.bound() for n in f.value_shape) + a.value_shape
-        return nodes.Zero(shape, (), (), "real"), tables
+        return zero(shape, (), (), "real"), tables
     (expr,) = results.values()
     return expr, tables

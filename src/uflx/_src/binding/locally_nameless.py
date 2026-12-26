@@ -20,6 +20,8 @@ from typing import TypeAlias, TypeVar, cast, final
 from .. import nodes
 from ..algorithms.reconstruction import map_construction, rebuild_fields
 from ..algorithms.scheduler import resolve
+from ..forms import function
+from ..indices import index
 from ..nodes.base import Base, construction_field, template
 from ..nodes.structure import construction_nodes, dependencies_without_labels
 from ..types import Construction
@@ -92,12 +94,12 @@ def bind_indices(root: _T) -> _T:
     from .substitution import fill_slots
 
     level = height(root) - 1
-    for index in cast("frozenset[nodes.Index]", vars(root)["uflx.indices"]):
-        if is_bound(index) and cast("Bound", index.label[0]).level <= level:
+    for axis in cast("frozenset[nodes.Index]", vars(root)["uflx.indices"]):
+        if is_bound(axis) and cast("Bound", axis.label[0]).level <= level:
             raise SlotConflict("outer index needs a fresh name")
     mapping = {}
     for i, name in enumerate(template(root).bound()):
-        target = nodes.Index((Bound(level, i),))
+        target = index((Bound(level, i),))
         if target is not name:
             mapping[name] = target
     return cast("_T", fill_slots(root, mapping))
@@ -141,13 +143,13 @@ def close(root: _T) -> _T:
             for i, name in enumerate(names):
                 label = (Bound(level, i),)
                 if isinstance(name, nodes.Index):
-                    local.append((name, nodes.Index(label)))
+                    local.append((name, index(label)))
                 else:
                     # A slot's space can refer to an outer coordinate field.
                     yield name.space, outer
                     space = done[name.space, outer]
                     assert isinstance(space, nodes.AbstractSpace)
-                    local.append((name, nodes.Function(space, label)))
+                    local.append((name, function(space, label)))
             inner = inherited + tuple(local)
 
         changes = {}

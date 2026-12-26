@@ -16,9 +16,8 @@ import basix
 import numpy as np
 
 from uflx.calculus import integral
-from uflx.forms import form, function, tensor_product, value_space
+from uflx.forms import form, function, mapped_space, tensor_product, value_space
 from uflx.geometry import create_mesh, transformation_law
-from uflx.nodes import MappedSpace
 from uflx.passes import lower
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
@@ -35,7 +34,7 @@ mesh = create_mesh(x)
 
 p4 = basix.create_element(basix.ElementFamily.P, Ix.cell_type, 4, basix.LagrangeVariant.gll_warped)
 V_ref = tensor_product(function_space(Ix, p4), function_space(Iy, p4))
-V = MappedSpace(V_ref, mesh, transformation_law((), 0))
+V = mapped_space(V_ref, mesh, transformation_law((), 0))
 
 # %% [markdown]
 # Write the mass integral on the physical mesh. Lowering pulls it back to

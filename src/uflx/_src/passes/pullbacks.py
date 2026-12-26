@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 from .. import nodes, protocols, types
 from ..algorithms.rewriting import value_rewriter
 from ..algorithms.traversal import walk
+from ..forms import apply_slots
+from ..maps import domain_map, pull_back
 from ..meshes import is_mesh_cell
 from ..nodes.static import field_terminal
 from ..rules.coordinates import transformed
@@ -32,7 +34,7 @@ def expand_selected_pull_backs(
     """Expand reads along the selected maps, including those exposed by composition."""
 
     def pb(operand: nodes.AbstractExpression, mapping: types.Map) -> nodes.AbstractExpression:
-        return expand(nodes.PullBack(operand, mapping))
+        return expand(pull_back(operand, mapping))
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         if not isinstance(node, nodes.PullBack):
@@ -44,7 +46,7 @@ def expand_selected_pull_backs(
             case nodes.Form():
                 return pointwise(operand, m)
             case nodes.Partial(form, arguments):
-                return nodes.Partial(pb(form, m), arguments)
+                return apply_slots(pb(form, m), arguments)
             case _ if operand.domain is None:
                 return operand
             case nodes.PullBack(domain=tuple()):
@@ -61,7 +63,7 @@ def expand_selected_pull_backs(
             case nodes.PullBack(g, nodes.DomainMap() as phi):
                 # The value traversal does not enter a map's parameterisation.
                 parameters = pb(phi.parameterisation, m)
-                return pb(g, nodes.DomainMap(m.source, parameters, phi.target))
+                return pb(g, domain_map(m.source, parameters, phi.target))
             case protocols.SupportsPullback() if (local := operand.expand_pullback(m)) is not None:
                 if not isinstance(local, tuple):
                     return local

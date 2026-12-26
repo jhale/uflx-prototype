@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Generator
 
 from .. import nodes, types
+from ..literals import complex_literal, num, zero
 from ..nodes.static import free_indices
 from ..nodes.structure import construction_nodes, value_operands
 from .reconstruction import map_values, rebuild_values
@@ -157,7 +158,7 @@ def zero_like(
     if f.scalar_type == "boolean":
         raise ValueError("Boolean zero is undefined")
 
-    return nodes.Zero(
+    return zero(
         f.value_shape,
         free_indices(f, *others),
         argument_spaces,
@@ -206,7 +207,7 @@ def complete_family(
         return replacement
 
     if isinstance(replacement, nodes.Zero):
-        return nodes.Zero(
+        return zero(
             replacement.value_shape, indices, replacement.argument_spaces, replacement.scalar_type
         )
 
@@ -244,10 +245,10 @@ def promote(
         raise ValueError("a rewrite changes scalar type")
 
     if isinstance(replacement, nodes.Zero):
-        return nodes.Zero(
+        return zero(
             replacement.value_shape,
             replacement.free_indices,
             replacement.argument_spaces,
             types.ScalarType.complex,
         )
-    return multiply(nodes.Complex(nodes.Integer(1), nodes.Integer(0)), replacement)
+    return multiply(complex_literal(num(1), num(0)), replacement)

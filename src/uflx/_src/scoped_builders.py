@@ -13,6 +13,8 @@ from inspect import Parameter, signature
 from typing import TypeVar, final
 
 from . import nodes, types
+from .forms import function
+from .indices import index
 
 _depth = ContextVar("uflx.scoped.depth", default=0)
 _T = TypeVar("_T")
@@ -63,7 +65,7 @@ def stage_form(
 def stage_indices(
     builder: Callable[..., nodes.AbstractExpression],
 ) -> tuple[nodes.AbstractExpression, tuple[nodes.Index, ...]]:
-    axes = tuple(nodes.Index((BuilderParameter(_depth.get(), i),)) for i in range(_arity(builder)))
+    axes = tuple(index((BuilderParameter(_depth.get(), i),)) for i in range(_arity(builder)))
     return _call(builder, axes), axes
 
 
@@ -76,6 +78,8 @@ def stage_derivative(
     """Bind the builder parameter in the expression only."""
     if _arity(builder) != 1:
         raise ValueError("expected one derivative parameter")
-    variable = nodes.Function(at.space, (BuilderParameter(_depth.get(), 0),))
+    variable = function(at.space, (BuilderParameter(_depth.get(), 0),))
     body = _call(builder, (variable,))
-    return nodes.DirectionalDerivative(body, variable, at, direction)
+    from .calculus import directional_derivative
+
+    return directional_derivative(body, variable, direction, at=at)

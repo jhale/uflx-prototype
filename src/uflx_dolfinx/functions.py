@@ -12,7 +12,7 @@ import numpy.typing as npt
 from dolfinx import fem, la
 from dolfinx.mesh import Mesh as NativeMesh
 
-from uflx import nodes, types
+from uflx import extension, nodes, types
 from uflx.forms import function as symbolic_function
 from uflx.forms import tensor_product, value_space
 from uflx.geometry import create_mesh
@@ -23,7 +23,7 @@ from uflx_basix.spaces import function_space as basix_space
 from uflx_extensions.runtime_arrays import RuntimeArray, runtime_array
 
 
-class _MeshIdentity(nodes.Base):
+class _MeshIdentity(extension.Base):
     identifier = "uflx_dolfinx.MeshIdentity"
     native_id: int
 
@@ -55,7 +55,7 @@ def _physical_mesh(mesh: NativeMesh) -> nodes.Mesh:
     return create_mesh(x)
 
 
-class _SpaceIdentity(nodes.Base):
+class _SpaceIdentity(extension.Base):
     """Keep the live native space available when a symbolic space is reconstructed."""
 
     identifier = "uflx_dolfinx.SpaceIdentity"
@@ -66,7 +66,7 @@ class _SpaceIdentity(nodes.Base):
         return vars(self)["function_space"]
 
 
-class _FunctionSpace(nodes.AbstractSpace):
+class _FunctionSpace(extension.AbstractSpace):
     """Physical DOLFINx space with a Basix reference basis."""
 
     identifier = "uflx_dolfinx.FunctionSpace"
@@ -154,7 +154,7 @@ def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
 _T = TypeVar("_T", bound="_Terminal")
 
 
-class _TerminalMeta(type(nodes.AbstractExpression)):
+class _TerminalMeta(type(extension.AbstractExpression)):
     def __call__(cls: type[_T], *args: Any, **kwargs: Any) -> _T:
         # UFLx rebuilds an interned terminal from its symbolic operand.
         if len(args) == 1 and isinstance(args[0], nodes.AbstractExpression) and not kwargs:
@@ -162,7 +162,7 @@ class _TerminalMeta(type(nodes.AbstractExpression)):
         return cls._from_dolfinx(*args, **kwargs)
 
 
-class _Terminal(nodes.AbstractExpression, metaclass=_TerminalMeta):
+class _Terminal(extension.AbstractExpression, metaclass=_TerminalMeta):
     symbol: nodes.AbstractExpression
 
     if TYPE_CHECKING:

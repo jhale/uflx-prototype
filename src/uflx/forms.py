@@ -46,6 +46,7 @@ from ._src.forms import form, function, partial
 from ._src.spaces import (
     conjugate_space,
     dual_space,
+    mapped_space,
     tensor_product,
     value_space,
 )
@@ -55,6 +56,7 @@ __all__ = [
     "dual_space",
     "form",
     "function",
+    "mapped_space",
     "partial",
     "tensor_product",
     "value_space",

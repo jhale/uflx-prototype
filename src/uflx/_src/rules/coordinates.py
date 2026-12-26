@@ -14,9 +14,12 @@ from typing import cast
 from .. import nodes, types
 from ..algorithms.scheduler import resolve_requests
 from ..arithmetic import divide, multiply
+from ..calculus import coordinate
 from ..geometry import density, jacobian
 from ..indices import derived_index, derived_indices
-from ..meshes import is_mesh_cell
+from ..literals import num, zero
+from ..maps import domain_map, pull_back
+from ..meshes import is_mesh_cell, push_forward, reference_value, transformation_law
 from ..nodes.domains import (
     ambient_dimension,
     coordinate_shape,
@@ -33,9 +36,7 @@ def mapped_field(expression: nodes.AbstractExpression) -> nodes.PushForward | No
         case nodes.PushForward():
             return expression
         case nodes.Function(mapped_space=nodes.AbstractSpace() as space):
-            return nodes.PushForward(
-                nodes.ReferenceValue(expression, space), space.domain, space.law
-            )
+            return push_forward(reference_value(expression, space), space.domain, space.law)
         case _:
             return None
 
@@ -132,7 +133,7 @@ def _local_field(
             vector, scalar = (a, b) if a.value_shape != () else (b, a)
             if (local := read(vector, cell)) is not None:
                 ref, law = local
-                scale = scalar if scalar.domain is None else nodes.PullBack(scalar, cell)
+                scale = scalar if scalar.domain is None else pull_back(scalar, cell)
                 return (ref / scale if isinstance(value, nodes.Division) else ref * scale), law
         case _:
             return None
@@ -144,9 +145,9 @@ def _operator_law(
 ) -> nodes.TransformationLaw | None:
     match operator, law:
         case nodes.Divergence(), nodes.TransformationLaw(("contravariant",), 1):
-            return nodes.TransformationLaw((), 1)
+            return transformation_law((), 1)
         case nodes.Curl(), nodes.TransformationLaw(("covariant",), 0):
-            return nodes.TransformationLaw(("contravariant",) * len(operator.value_shape), 1)
+            return transformation_law(("contravariant",) * len(operator.value_shape), 1)
     return None
 
 
@@ -166,9 +167,12 @@ def piola_pullback(
     if is_mesh_cell(mapping) and mapping.target == operator.domain:
         local = resolve_requests(_local_field)(operator.expression, mapping)
         if local is not None and (law := _operator_law(operator, local[1])) is not None:
-            reference = type(operator)(local[0], mapping.source)
+            from ..calculus import curl, divergence
+
+            differentiate = divergence if isinstance(operator, nodes.Divergence) else curl
+            reference = differentiate(local[0], mapping.source)
             return reference.expand_in_gradients(), law
-    return nodes.PullBack(operator, mapping)
+    return pull_back(operator, mapping)
 
 
 def dual_pairing(value: nodes.IndexSum, cell: nodes.CellMap) -> _Local | None:
@@ -189,7 +193,7 @@ def dual_pairing(value: nodes.IndexSum, cell: nodes.CellMap) -> _Local | None:
     if right is None or left[1].dual().variances != right[1].variances:
         return None
     weight = left[1].weight + right[1].weight
-    return left[0] @ right[0], nodes.TransformationLaw((), weight)
+    return left[0] @ right[0], transformation_law((), weight)
 
 
 def chained(f: nodes.AbstractExpression) -> bool:
@@ -203,11 +207,11 @@ def coordinate_partial(
     """D17. The coordinate derivative on a full-dimensional domain."""
     shape = coordinate_shape(P)
     if shape == ():
-        return nodes.Integer(1)
+        return num(1)
     if len(shape) == 1:
         return identity(shape[0])[..., j[0]]
     axes = derived_indices("uflx.coordinate_partial", (P, j), len(shape))
-    result: nodes.AbstractExpression = nodes.Integer(1)
+    result: nodes.AbstractExpression = num(1)
     for n, i, k in zip(shape, axes, j, strict=True):
         result = result * identity(n)[i, k]
     return component_tensor(result, *axes)
@@ -239,11 +243,11 @@ def coordinate_projection(
     domain: tuple[types.SpatialDomain, ...], factor: nodes.CoordinateDomain, start: int
 ) -> nodes.DomainMap:
     """Project onto a factor by position, even when the same domain occurs twice."""
-    x = nodes.Coordinate(domain)
+    x = coordinate(domain)
     local = tuple(x[i] for i in range(start, start + ambient_dimension(factor)))
     shape = coordinate_shape(factor)
-    point = group_entries(local, shape) if local != () else nodes.Zero(shape, (), (), "real")
-    return nodes.DomainMap(domain, point, factor)
+    point = group_entries(local, shape) if local != () else zero(shape, (), (), "real")
+    return domain_map(domain, point, factor)
 
 
 def pullback_target(g: nodes.AbstractExpression, phi: nodes.DomainMap) -> types.SpatialDomain:
@@ -260,20 +264,16 @@ def mapped_coordinates(
     assert nodes.is_coordinate_domain(phi.source)
     domain = replace_factor(target, phi.target, phi.source)
     assert isinstance(domain, tuple)
-    x = nodes.Coordinate(domain)
+    x = coordinate(domain)
     target_axes = factor_coordinate_range(target, phi.target)
     source_axes = slice(target_axes.start, target_axes.start + ambient_dimension(phi.source))
     entries = [x[i] for i in range(ambient_dimension(domain))]
     value = phi.parameterisation
     if value.domain is not None:
-        value = nodes.PullBack(value, coordinate_projection(domain, phi.source, target_axes.start))
+        value = pull_back(value, coordinate_projection(domain, phi.source, target_axes.start))
 
     entries[source_axes] = coordinate_entries(value, phi.target)
-    return (
-        tensor(tuple(entries))
-        if len(entries) != 0
-        else nodes.Zero((0,), phi.free_indices, (), "real")
-    )
+    return tensor(tuple(entries)) if len(entries) != 0 else zero((0,), phi.free_indices, (), "real")
 
 
 def pullback_motion(
@@ -290,7 +290,7 @@ def pullback_motion(
     axes = derived_indices("uflx.evaluation", (field, point, velocity), len(velocity.value_shape))
     component = partial(field, target, axes)
     if component.domain is not None:
-        component = nodes.PullBack(component, point)
+        component = pull_back(component, point)
     return index_sum(component * indexed(velocity, *axes), *axes)
 
 
@@ -310,7 +310,7 @@ def transformed(
     if not inverse_map and is_statically_zero(ghat):
         assert isinstance(C.target, nodes.Mesh)
         shape = law.mapped_shape(ghat.value_shape, C.target)
-        return nodes.Zero(shape, ghat.free_indices, ghat.argument_spaces, ghat.scalar_type)
+        return zero(shape, ghat.free_indices, ghat.argument_spaces, ghat.scalar_type)
     if law.variances == () and law.weight == 0:
         return ghat
 

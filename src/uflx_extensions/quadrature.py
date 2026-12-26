@@ -21,6 +21,7 @@ from uflx._src.extension import (
 )
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import multiply
+from uflx.calculus import integral
 from uflx.forms import value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.tensors import index_sum, indexed, tensor
@@ -68,7 +69,7 @@ def evaluate_at_points(
     source = mapping.source
     if not (is_point_domain(source) and isinstance(mapping.target, nodes.AbstractReferenceCell)):
         raise ValueError("expected a point map into a reference cell")
-    return nodes.Integral(pull_back(expression, mapping), source)
+    return integral(pull_back(expression, mapping), source)
 
 
 def measure_factors(
@@ -368,7 +369,5 @@ def weighted_quadrature_sample(
     value, density = factors
     # Keep one sampling site so the density and the integrand share the Jacobian.
     weighted = value * (product.first * density)
-    at_point = nodes.Integral(
-        nodes.PullBack(weighted, pullback.map), operands.sample.integration_domain
-    )
+    at_point = integral(pull_back(weighted, pullback.map), operands.sample.integration_domain)
     return indexed(at_point, *operands.components) if operands.components != () else at_point

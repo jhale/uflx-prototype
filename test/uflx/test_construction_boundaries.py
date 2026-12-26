@@ -3,7 +3,7 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Keep tensor-aware arithmetic construction behind its free functions.
+"""Keep core node construction behind its free functions.
 
 This is a source convention check, not shape inference. It recognises imported
 constructor names and module aliases, including relative imports. Dynamic
@@ -16,29 +16,63 @@ from pathlib import Path
 
 import pytest
 
-FACTORIES = {
-    "Sum": "add",
-    "Product": "multiply",
-    "Division": "divide",
-    "RealPart": "real_part",
-    "ImaginaryPart": "imaginary_part",
+from uflx import nodes
+
+CONCRETE = {name for name in nodes.__all__ if getattr(getattr(nodes, name), "__final__", False)}
+# Each primitive constructor owns the corresponding class call. Some builders
+# (e.g. gradient) instead pass a class to a shared lifting function.
+BUILDERS = {
+    "arithmetic": dict(
+        add="Sum",
+        multiply="Product",
+        divide="Division",
+        power="Power",
+        absolute="Absolute",
+        conjugate="Conjugate",
+        square_root="SquareRoot",
+        logarithm="Logarithm",
+        less_than="LessThan",
+        conditional="Conditional",
+    ),
+    "calculus": dict(
+        coordinate="Coordinate", directional_derivative="DirectionalDerivative", integral="Integral"
+    ),
+    "forms": dict(function="Function", form="Form", apply_slots="Partial"),
+    "indices": dict(index="Index"),
+    "literals": dict(boolean="Boolean", complex_literal="Complex", zero="Zero"),
+    "maps": dict(cell_map="CellMap", domain_map="DomainMap", pull_back="PullBack"),
+    "meshes": dict(
+        create_mesh="Mesh",
+        transformation_law="TransformationLaw",
+        reference_value="ReferenceValue",
+        push_forward="PushForward",
+    ),
+    "spaces": dict(
+        value_space="ValueSpace",
+        mapped_space="MappedSpace",
+        tensor_product="TensorProductSpace",
+        conjugate_space="ConjugateSpace",
+        dual_space="DualSpace",
+    ),
+    "tensors": dict(
+        tensor="Tensor",
+        indexed="Indexed",
+        component_tensor="ComponentTensor",
+        index_sum="IndexSum",
+        inverse="Inverse",
+        determinant="Determinant",
+    ),
 }
-# These functions implement the scalar-to-tensor lifting itself. Calling their
-# own free function instead of the scalar constructor would recurse forever.
-SCALAR_CONSTRUCTION = {
-    ("_src/arithmetic.py", "add", "Sum"),
-    ("_src/arithmetic.py", "multiply", "Product"),
-    ("_src/arithmetic.py", "divide", "Division"),
+ALLOWED = {
+    (f"uflx._src.{module}", function, node)
+    for module, builders in BUILDERS.items()
+    for function, node in builders.items()
 }
-EXPORT_MODULES = {
-    "uflx.nodes",
-    "uflx._src.nodes",
-    "uflx._src.nodes.arithmetic",
-}
+ALLOWED.update(("uflx._src.literals", "num", name) for name in ("Integer", "Float"))
 
 
 def construction_calls(source, module):
-    """Find direct arithmetic constructor calls, resolving import aliases."""
+    """Find direct node constructor calls, resolving import aliases."""
     calls = []
 
     class Visitor(ast.NodeVisitor):
@@ -72,7 +106,8 @@ def construction_calls(source, module):
         def visit_FunctionDef(self, node):
             imports, function = self.imports, self.function
             self.imports = imports.copy()
-            self.function = node.name
+            if function == "<module>":
+                self.function = node.name
             self.generic_visit(node)
             self.imports, self.function = imports, function
 
@@ -80,7 +115,11 @@ def construction_calls(source, module):
 
         def visit_Call(self, node):
             origin, _, name = self.resolve(node.func).rpartition(".")
-            if origin in EXPORT_MODULES and name in FACTORIES:
+            if name in CONCRETE and (
+                origin in {"uflx.nodes", "uflx._src.nodes"}
+                or origin.startswith("uflx._src.nodes.")
+                or (not origin and module.startswith("uflx._src.nodes."))
+            ):
                 calls.append((self.function, name, node.lineno))
             self.generic_visit(node)
 
@@ -88,21 +127,21 @@ def construction_calls(source, module):
     return calls
 
 
-def test_arithmetic_construction_boundaries():
-    root = Path(__file__).resolve().parents[2] / "src" / "uflx"
+def test_construction_boundaries():
+    root = Path(__file__).resolve().parents[2]
     violations = []
-    exceptions_used = set()
-    for path in sorted(root.rglob("*.py")):
-        relative = path.relative_to(root).as_posix()
-        module = "uflx." + ".".join(path.relative_to(root).with_suffix("").parts)
-        for function, node, line in construction_calls(path.read_text(), module):
-            key = (relative, function, node)
-            if key in SCALAR_CONSTRUCTION:
-                exceptions_used.add(key)
-            else:
-                violations.append(f"{relative}:{line}: use {FACTORIES[node]}(), not {node}()")
+    used = set()
+    for folder in (root / "src", root / "examples"):
+        for path in sorted(folder.rglob("*.py")):
+            module = ".".join(path.relative_to(folder).with_suffix("").parts)
+            for function, node, line in construction_calls(path.read_text(), module):
+                key = (module, function, node)
+                if key in ALLOWED:
+                    used.add(key)
+                else:
+                    violations.append(f"{path.relative_to(root)}:{line}: direct {node}() call")
     assert not violations, "\n".join(violations)
-    assert exceptions_used == SCALAR_CONSTRUCTION, "Remove unused scalar-construction exceptions"
+    assert used == ALLOWED, "Remove unused construction exceptions"
 
 
 @pytest.mark.parametrize(
@@ -151,7 +190,7 @@ def g():
     assert [(function, node) for function, node, _ in calls] == [("f", "Product")]
 
 
-@pytest.mark.parametrize("node", FACTORIES)
-def test_each_tensor_aware_operation_is_checked(node):
-    source = f"from uflx.nodes import {node}; {node}(operand)"
-    assert construction_calls(source, "uflx._src.example") == [("<module>", node, 1)]
+def test_each_concrete_node_is_checked():
+    for node in CONCRETE:
+        source = f"from uflx.nodes import {node}; {node}(operand)"
+        assert construction_calls(source, "uflx._src.example") == [("<module>", node, 1)]

@@ -62,13 +62,13 @@ class Function(Terminal):
         return mapped_representation(self.space)
 
     def expand_pullback(self, mapping: types.Map) -> AbstractExpression | None:
+        from ..maps import pull_back
         from ..rules.coordinates import mapped_field
-        from .maps import PullBack
         from .meshes import CellMap
 
         match mapping:
             case CellMap(target=self.domain) if (field := mapped_field(self)) is not None:
-                return PullBack(field, mapping)
+                return pull_back(field, mapping)
             case _:
                 return None
 
@@ -219,18 +219,19 @@ class Partial(AbstractExpression):
     ) -> AbstractExpression:
         """Vary the form and each dependent argument slot in turn."""
         from ..arithmetic import total
+        from ..forms import apply_slots
 
         points = tuple(map_argument(at, slot) for slot in self.arguments)
         terms = []
         if depends(self.form):
-            terms.append(Partial(derivative(self.form), points))
+            terms.append(apply_slots(derivative(self.form), points))
 
         for i, slot in enumerate(self.arguments):
             if not any(map(depends, argument_leaves(slot))):
                 continue
             arguments = list(points)
             arguments[i] = map_argument(derivative, slot)
-            terms.append(Partial(at(self.form), tuple(arguments)))
+            terms.append(apply_slots(at(self.form), tuple(arguments)))
 
         # The pass has already returned a typed zero for an independent application.
         return total(terms)

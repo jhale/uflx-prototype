@@ -20,7 +20,7 @@ def derived_index(purpose: str, *dependencies: Construction) -> nodes.Index:
     Dependency order and tuple nesting matter. Structural replacement visits
     this label while the index is free. Binding replaces it with a slot.
     """
-    return nodes.Index((purpose, *dependencies))
+    return index((purpose, *dependencies))
 
 
 def derived_indices(

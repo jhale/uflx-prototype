@@ -13,6 +13,9 @@ from ..algorithms.reconstruction import map_values
 from ..algorithms.rewriting import complete_indices, rewrite
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import tensor_requests
+from ..calculus import gradient
+from ..forms import apply_slots
+from ..literals import zero
 from ..nodes.arguments import argument_leaves
 from ..nodes.domains import ambient_dimension, coordinate_shape, intrinsic_dimension
 from ..nodes.static import free_indices
@@ -46,11 +49,11 @@ def _spatial_partial(
     component = gradient_component(f, P, j)
     match f:
         case nodes.Partial(form, arguments):
-            result = nodes.Partial(partial(form, P, j), arguments)
+            result = apply_slots(partial(form, P, j), arguments)
         case _ if f.domain is None:
             if f.scalar_type == "boolean":
                 raise ValueError("Boolean values have no gradient")
-            result = nodes.Zero(
+            result = zero(
                 f.value_shape,
                 (*free_indices(f), *zip(j, coordinate_shape(P), strict=True)),
                 f.argument_spaces,
@@ -91,7 +94,7 @@ def apply_gradients(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
             case protocols.SupportsGradientExpansion() if piola_law(node) is None:
                 return node.expand_in_gradients()
             case nodes.Gradient(nodes.Partial(form, arguments), p):
-                return nodes.Partial(nodes.Gradient(form, p), arguments)
+                return apply_slots(gradient(form, p), arguments)
             case nodes.Gradient(g, p) if not gradient_remains(g, p):
                 return gradient_from_partials(g, p, partial)
             case _:

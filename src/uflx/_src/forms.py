@@ -83,6 +83,19 @@ def form(
     return nodes.Form(*stage_form(expression, cast(tuple[_Space, ...], arguments)))
 
 
+def apply_slots(
+    expression: nodes.AbstractExpression,
+    slots: tuple[types.Argument[nodes.AbstractExpression], ...],
+) -> nodes.Partial:
+    """Apply a complete slot vector, with () marking an unfilled slot."""
+    if isinstance(expression, nodes.Partial):
+        supplied = iter(slots)
+        return nodes.Partial(
+            expression.form, tuple(next(supplied) if a == () else a for a in expression.arguments)
+        )
+    return nodes.Partial(expression, slots)
+
+
 def partial(
     expression: nodes.AbstractExpression,
     /,
@@ -113,9 +126,4 @@ def partial(
         else:
             raise TypeError("expected an expression, mixed argument or Placeholder")
     slots.extend([()] * (size - len(arguments)))
-    if isinstance(expression, nodes.Partial):
-        supplied = iter(slots)
-        return nodes.Partial(
-            expression.form, tuple(next(supplied) if a == () else a for a in expression.arguments)
-        )
-    return nodes.Partial(expression, tuple(slots))
+    return apply_slots(expression, tuple(slots))

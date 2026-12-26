@@ -40,6 +40,11 @@ def rebuild_fields(
         return conjugate_space(cast("nodes.AbstractSpace", values[0]))
     if isinstance(e, nodes.DualSpace):
         return dual_space(cast("types.Argument[nodes.AbstractSpace]", values[0]))
+    return reconstruct(e, values)
+
+
+def reconstruct(e: nodes.Base, values: tuple[Construction, ...]) -> nodes.Base:
+    """Replay exact stored fields, including those of third-party classes."""
     return type(e)(*values)
 
 

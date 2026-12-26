@@ -21,11 +21,13 @@ from ._src.arithmetic import (
     square_root,
     subtract,
 )
-from ._src.literals import num
+from ._src.literals import boolean, complex_literal, num, zero
 
 __all__ = [
     "absolute",
     "add",
+    "boolean",
+    "complex_literal",
     "conditional",
     "conjugate",
     "divide",
@@ -39,4 +41,5 @@ __all__ = [
     "real_part",
     "square_root",
     "subtract",
+    "zero",
 ]

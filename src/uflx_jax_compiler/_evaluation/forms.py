@@ -13,7 +13,8 @@ import jax.numpy as jnp
 
 from uflx import nodes, types
 from uflx._src.extension import promote
-from uflx.nodes import unconjugated_space
+from uflx.arithmetic import conjugate
+from uflx.extension import unconjugated_space
 
 from .context import (
     BoundExpression,
@@ -34,7 +35,7 @@ def conjugated(value):
     if isinstance(value, tuple):
         return tuple(conjugated(v) for v in value)
     if isinstance(value, nodes.AbstractExpression):
-        return nodes.Conjugate(value)
+        return conjugate(value)
     if isinstance(value, BoundExpression):
 
         def request(site, slots, transform=None):

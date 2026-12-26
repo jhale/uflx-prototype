@@ -41,7 +41,9 @@ class Mesh(Base):
     ambient_domain: CoordinateDomain
 
     def __getitem__(self, cell_slot: int) -> CellMap:
-        return CellMap(self, cell_slot)
+        from ..maps import cell_map
+
+        return cell_map(self, cell_slot)
 
     def __iter__(self) -> Iterator[CellMap]:
         for slot in range(len(self.topology.cell_types)):
@@ -84,13 +86,13 @@ class CellMap(Base):
     @property
     @cached
     def parameterisation(self) -> AbstractExpression:
-        from .maps import PullBack
+        from ..maps import pull_back
 
         if not isinstance(self.target, Mesh):
             raise TypeError("a topology cell has no parameterisation")
         if isinstance(self.target.topology, AbstractReferenceCell):
             return self.target.coordinate_function
-        return PullBack(self.target.coordinate_function, self.target.topology[self.cell_slot])
+        return pull_back(self.target.coordinate_function, self.target.topology[self.cell_slot])
 
     @override
     def _validate(self) -> None:
@@ -113,7 +115,9 @@ class TransformationLaw(Base):
 
     def dual(self) -> TransformationLaw:
         """Return the law for a dual tensor that pairs with this tensor to give a scalar."""
-        return TransformationLaw(
+        from ..meshes import transformation_law
+
+        return transformation_law(
             tuple("contravariant" if v == "covariant" else "covariant" for v in self.variances),
             -self.weight,
         )
@@ -194,20 +198,20 @@ class ReferenceValue(AbstractExpression):
     linear_in = ((expression,),)
 
     def expand_pullback(self, mapping: types.Map) -> AbstractExpression:
+        from ..maps import pull_back
         from ..rules.coordinates import transformed
         from .forms import Function
-        from .maps import PullBack
 
         match self.expression, mapping:
             case Function(mapped_space=self.space), _:
-                return PullBack(self, mapping)
+                return pull_back(self, mapping)
             case expression, CellMap(self.domain, slot):
                 cell = self.space.domain[slot]
                 return transformed(
-                    PullBack(expression, cell), self.space.law, cell, inverse_map=True
+                    pull_back(expression, cell), self.space.law, cell, inverse_map=True
                 )
             case _:
-                return PullBack(self, mapping)
+                return pull_back(self, mapping)
 
     @property
     def domain(self) -> AbstractTopology:
@@ -242,8 +246,8 @@ class PushForward(AbstractExpression):
     linear_in = ((expression,),)
 
     def on_reference_cell(self, slot: int) -> AbstractExpression:
-        from .calculus import Coordinate
-        from .maps import DomainMap, PullBack
+        from ..calculus import coordinate
+        from ..maps import domain_map, pull_back
 
         cell = self.mesh.topology[slot]
         K = cell.source
@@ -251,19 +255,19 @@ class PushForward(AbstractExpression):
         if source is K and not isinstance(self.expression, ReferenceValue):
             return self.expression
         if K.factors != () and source == K.factors:
-            return PullBack(self.expression, DomainMap(K, Coordinate(K), K.factors))
-        return PullBack(self.expression, cell)
+            return pull_back(self.expression, domain_map(K, coordinate(K), K.factors))
+        return pull_back(self.expression, cell)
 
     def expand_pullback(
         self, mapping: types.Map
     ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
-        from .maps import PullBack
+        from ..maps import pull_back
 
         match mapping:
             case CellMap(self.mesh, slot):
                 return self.on_reference_cell(slot), self.law
             case _:
-                return PullBack(self, mapping)
+                return pull_back(self, mapping)
 
     @property
     @cached

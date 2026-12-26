@@ -18,9 +18,8 @@ import basix
 import numpy as np
 
 from uflx.calculus import integral
-from uflx.forms import form, function, tensor_product, value_space
+from uflx.forms import form, function, mapped_space, tensor_product, value_space
 from uflx.geometry import create_mesh, transformation_law
-from uflx.nodes import MappedSpace
 from uflx.passes import lower
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
@@ -38,7 +37,7 @@ mesh = create_mesh(x)
 rt = basix.create_element(basix.ElementFamily.RT, triangle.cell_type, 1)
 dg = basix.create_element(basix.ElementFamily.P, interval.cell_type, 1, discontinuous=True)
 V_ref = tensor_product(function_space(triangle, rt), function_space(interval, dg))
-V = MappedSpace(V_ref, mesh, transformation_law((), 0))
+V = mapped_space(V_ref, mesh, transformation_law((), 0))
 
 # %% [markdown]
 # Write the dot product on the physical mesh. Lowering pulls the integral

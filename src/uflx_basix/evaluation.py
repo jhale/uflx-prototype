@@ -24,10 +24,11 @@ from uflx._src.extension import (
     expression_operands,
     promote,
 )
-from uflx.arithmetic import num, real_part
+from uflx.arithmetic import num, real_part, zero
 from uflx.binding import occurs, substitute_values
-from uflx.geometry import pull_back
-from uflx.tensors import component_tensor, indexed, tensor, value_basis
+from uflx.calculus import integral as make_integral
+from uflx.geometry import pull_back, reference_value
+from uflx.tensors import component_tensor, index_sum, indexed, tensor, value_basis
 from uflx_extensions.literals import as_real_array
 from uflx_extensions.quadrature import _point_map, evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array
@@ -153,8 +154,8 @@ def _basis_value(operand, q, use, width, dim):
         return column(layout.axis)
 
     # Product members and cell slots occupy contiguous ranges.
-    zero = nodes.Zero(use.expression.value_shape, (), (), scalar_type)
-    values = [zero] * width
+    empty = zero(use.expression.value_shape, (), (), scalar_type)
+    values = [empty] * width
     size = prod(value_shape) if layout.value else 1
     for dof, packed in enumerate(space.cell_dofs[use.slot]):
         for k in range(size):
@@ -177,7 +178,7 @@ def _argument_dof_layout(arguments, axes):
             if space is None:
                 raise TypeError("evaluate_integrand requires Basix form arguments")
             if f.mapped_space is not None:
-                f = nodes.ReferenceValue(f, f.mapped_space)
+                f = reference_value(f, f.mapped_space)
 
             # A scalar element times a value space has a Cartesian DOF layout. A sum of
             # fields or cell slots instead occupies contiguous packed ranges.
@@ -222,9 +223,7 @@ def _group_argument_uses(uses):
     for use in uses:
         expression = use.expression
         if 0 in expression.value_shape:
-            empty_values[expression] = nodes.Zero(
-                expression.value_shape, (), (), expression.scalar_type
-            )
+            empty_values[expression] = zero(expression.value_shape, (), (), expression.scalar_type)
             continue
 
         element = use.layout.space.element_data[use.slot]
@@ -296,7 +295,7 @@ def evaluate_integrand(form: nodes.Form, points, q: nodes.Index):
     points = as_real_array(points)
     mapping = _point_map(cell, points, q)
     integrand, tables = _tabulate_arguments(integral, arguments, points, q)
-    return nodes.Integral(pull_back(integrand, mapping), mapping.source), tables
+    return make_integral(pull_back(integrand, mapping), mapping.source), tables
 
 
 def _cell_factor(space):
@@ -381,5 +380,5 @@ def evaluate_reference_field(
         components.extend(axes)
 
     for entry, dof in reversed(terms):
-        value = nodes.IndexSum(entry * value, (dof,))
+        value = index_sum(entry * value, dof)
     return component_tensor(value, *qs, *components)

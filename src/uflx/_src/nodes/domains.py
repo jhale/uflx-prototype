@@ -38,9 +38,9 @@ class AbstractTopology(Base, ABC):
         return self.cell_types[0].dimension
 
     def __getitem__(self, cell_slot: int) -> CellMap:
-        from .meshes import CellMap
+        from ..maps import cell_map
 
-        return CellMap(self, cell_slot)
+        return cell_map(self, cell_slot)
 
     def __iter__(self) -> Iterator[CellMap]:
         for slot in range(len(self.cell_types)):

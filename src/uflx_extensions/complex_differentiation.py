@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from uflx import nodes, types
 from uflx._src.extension import argument_leaves, map_argument
+from uflx.arithmetic import complex_literal, num
 from uflx.calculus import directional_derivative
 
 __all__ = ["complex_derivative_parts"]
@@ -31,8 +32,8 @@ def complex_derivative_parts(
     variables = argument_leaves(x)
     if any(variable.space.scalar_type != types.ScalarType.complex for variable in variables):
         raise ValueError("complex derivative parts require a complex variable")
-    i = nodes.Complex(nodes.Integer(0), nodes.Integer(1))
+    i = complex_literal(num(0), num(1))
     delta = directional_derivative(f, x, direction, at=at)
     rotated_direction = map_argument(lambda value: i * value, direction)
     rotated = directional_derivative(f, x, rotated_direction, at=at)
-    return (delta - i * rotated) / nodes.Integer(2), (delta + i * rotated) / nodes.Integer(2)
+    return (delta - i * rotated) / num(2), (delta + i * rotated) / num(2)

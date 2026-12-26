@@ -32,6 +32,7 @@ from ._src.maps import Interface, Subentity, domain_map, pull_back, restrict
 from ._src.meshes import (
     create_mesh,
     push_forward,
+    reference_value,
     transformation_law,
 )
 
@@ -48,6 +49,7 @@ __all__ = [
     "jacobian",
     "pull_back",
     "push_forward",
+    "reference_value",
     "restrict",
     "transformation_law",
 ]

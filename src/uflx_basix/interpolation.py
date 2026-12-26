@@ -9,9 +9,9 @@ from typing import final
 
 import numpy as np
 
-from uflx import nodes, protocols, types
+from uflx import extension, nodes, protocols, types
+from uflx.extension import value
 from uflx.geometry import domain_map, pull_back, push_forward
-from uflx.nodes import value
 from uflx.tensors import component_tensor, index, index_sum
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import evaluate_at_points
@@ -21,7 +21,7 @@ from .spaces import BasixSpace, element_and_value
 
 
 @final
-class Interpolate(nodes.AbstractExpression):
+class Interpolate(extension.AbstractExpression):
     """Reference components of a mapped interpolant, expanded on a selected cell."""
 
     identifier = "uflx_basix.Interpolate"

@@ -12,7 +12,8 @@ from math import prod
 import numpy as np
 
 from uflx import nodes, protocols
-from uflx.nodes import unconjugated_space
+from uflx.arithmetic import zero
+from uflx.extension import unconjugated_space
 from uflx.tensors import tensor
 
 
@@ -79,7 +80,7 @@ def take_entries(vector, positions):
     if positions.ndim == 0:
         return vector[int(positions)]
     if not positions.size:
-        return nodes.Zero(
+        return zero(
             positions.shape, vector.free_indices, vector.argument_spaces, vector.scalar_type
         )
     return tensor(tuple(take_entries(vector, part) for part in positions))

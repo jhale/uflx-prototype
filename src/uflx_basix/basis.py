@@ -15,7 +15,7 @@ import numpy as np
 from basix.finite_element import FiniteElement
 from typing_extensions import override
 
-from uflx import nodes, types
+from uflx import extension, nodes, types
 
 from ._layout import split_value
 from .cells import BasixCell
@@ -23,7 +23,7 @@ from .spaces import BasixSpace
 
 
 @final
-class BasixBasis(nodes.AbstractExpression):
+class BasixBasis(extension.AbstractExpression):
     """The native basis of one cell, extended by zero on other cell slots."""
 
     identifier = "uflx_basix.BasixBasis"

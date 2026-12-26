@@ -1,5 +1,5 @@
-Internal node reference
-=======================
+Node reference
+==============
 
 The interpreter represents expressions as graphs of immutable nodes. The
 public :doc:`Python API <api>` builds those graphs. Use this reference when
@@ -10,8 +10,12 @@ argument bindings. Concrete node signatures list the construction fields in
 positional order.
 
 Use the functions in :doc:`the Python API <api>` to build expressions.
-Code that rebuilds a node from its fields can call its class directly.
-Both routes give bound variables positions within their scope, so a
+Use :mod:`uflx.nodes` for annotations, ``isinstance`` checks and pattern
+matching. Calling concrete classes directly bypasses the construction API.
+Generic rewrites can rebuild unchanged kinds of nodes from their fields,
+including classes supplied by extensions.
+
+Binders give bound variables positions within their scope, so a
 consistent renaming produces the same live object. This also applies to
 expressions stored in labels. Binding leaves the contents of labels alone.
 
@@ -125,10 +129,12 @@ the graph. Use :func:`uflx.algorithms.analyse` when you need the results
 of the immediate value operands in declaration order. Repeated operands
 contribute a result at each position.
 
-The field helpers in ``uflx.nodes`` mark required constructor arguments.
+The field helpers in ``uflx.extension`` mark required constructor arguments.
 For example, ``Form`` declares its body and its bound names together.
 
 .. code-block:: python
+
+   from uflx.extension import AbstractExpression, binding, value
 
    _body: AbstractExpression = value()
    _arguments: tuple[types.Argument[Function | Conjugate], ...] = binding()
@@ -356,6 +362,13 @@ Conjugation also defines its own ``expand_application`` to transform
 the supplied values. Structural application requires a signature derived
 from the blocks. An extension that overrides ``argument_spaces`` must
 provide its own rule to expand applications.
+
+Defining extensions
+-------------------
+
+.. automodule:: uflx.extension
+   :members: binding, label, operand, value, dtype_kind, unconjugated_space
+   :undoc-members:
 
 Core nodes
 ----------

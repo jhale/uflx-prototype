@@ -183,19 +183,20 @@ class Gradient(_SpatialDerivative):
     def expand_pullback(
         self, mapping: types.Map
     ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
-        from ..meshes import is_mesh_cell
+        from ..calculus import gradient
+        from ..maps import pull_back
+        from ..meshes import is_mesh_cell, transformation_law
         from ..rules.gradients import gradient_remains
-        from .maps import PullBack
 
         if not is_mesh_cell(mapping):
-            return PullBack(self, mapping)
+            return pull_back(self, mapping)
         # Differentiate composite fields in physical coordinates before transport.
         if self.expression.domain is not None and not gradient_remains(
             self.expression, self.domain
         ):
-            return PullBack(self, mapping)
-        reference = Gradient(PullBack(self.expression, mapping), mapping.source)
-        return reference, TransformationLaw(("covariant",), 0)
+            return pull_back(self, mapping)
+        reference = gradient(pull_back(self.expression, mapping), mapping.source)
+        return reference, transformation_law(("covariant",), 0)
 
     @property
     @cached

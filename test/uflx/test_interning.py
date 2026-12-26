@@ -19,6 +19,7 @@ import pytest
 from uflx._src.algorithms.reconstruction import map_values, rebuild_fields
 from uflx._src.nodes import Base, Complex, Float, Function, Index, Indexed, Integer, Sum, Tensor
 from uflx._src.nodes.base import _digest_of
+from uflx.arithmetic import boolean, complex_literal, num
 from uflx.binding import occurs
 from uflx.forms import value_space
 
@@ -33,6 +34,13 @@ def test_equal_constructions_are_one_object():
     X = Tensor((Integer(1), Integer(2)))
     assert Index(("matmul", X, u, 0)) is Index(("matmul", Tensor((Integer(1), Integer(2))), u, 0))
     assert space("V", None) is space("V", None)
+
+
+def test_public_literal_construction_preserves_components():
+    assert boolean(True).value is True
+    assert complex_literal(num(0), num(1)) is Complex(Integer(0), Integer(1))
+    assert num(1j) is complex_literal(num(0.0), num(1.0))
+    assert complex_literal(num(1), num(-0.0)).imag is num(-0.0)
 
 
 def test_literals_take_exact_types():

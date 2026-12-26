@@ -16,7 +16,10 @@ from ..algorithms.reconstruction import map_values
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import tensor_requests
 from ..arithmetic import multiply, total
+from ..calculus import coordinate, integral
 from ..geometry import density
+from ..literals import zero
+from ..maps import domain_map, pull_back
 from ..nodes.arguments import argument_pairs, map_argument
 from ..nodes.domains import ambient_dimension
 from ..tensors import tensor
@@ -29,12 +32,12 @@ def reference_integral(f: nodes.AbstractExpression, cell: nodes.CellMap) -> node
     if not isinstance(D, nodes.Mesh):
         raise TypeError("reference integration requires a physical cell")
     mapping = (
-        nodes.DomainMap(cell.source, cell.parameterisation, D.ambient_domain)
+        domain_map(cell.source, cell.parameterisation, D.ambient_domain)
         if f.domain == D.ambient_domain
         else cell
     )
-    integrand = nodes.PullBack(f, mapping) * density(cell)
-    return nodes.Integral(integrand, cell.source)
+    integrand = pull_back(f, mapping) * density(cell)
+    return integral(integrand, cell.source)
 
 
 def _charts(
@@ -72,12 +75,12 @@ def _product_piece(
         projection = coordinate_projection(reference, source, start)
         start += ambient_dimension(source)
         if isinstance(chart, nodes.CellMap):
-            value = nodes.PullBack(chart.parameterisation, projection)
-            weights.append(nodes.PullBack(density(chart), projection))
+            value = pull_back(chart.parameterisation, projection)
+            weights.append(pull_back(density(chart), projection))
         else:
             value = projection.parameterisation
         position.extend(coordinate_entries(value, target))
-    point = tensor(tuple(position)) if len(position) > 0 else nodes.Zero((0,), (), (), "real")
+    point = tensor(tuple(position)) if len(position) > 0 else zero((0,), (), (), "real")
 
     def sample(
         read: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
@@ -92,7 +95,7 @@ def _product_piece(
             return map_values(node, read)
         raise ValueError("product integrand requires a reference representation", node)
 
-    return nodes.Integral(
+    return integral(
         reduce(multiply, weights, resolve_requests(sample, batch=tensor_requests)(f)), reference
     )
 
@@ -101,7 +104,7 @@ def reference_product(
     f: nodes.AbstractExpression, domain: tuple[types.SpatialDomain, ...]
 ) -> nodes.AbstractExpression:
     """Pull a coordinate kernel and its measure back to a fixed product of cells."""
-    coordinate = nodes.Coordinate(domain)
+    point = coordinate(domain)
     return total(
-        _product_piece(f, coordinate, charts) for charts in product(*(_charts(d) for d in domain))
+        _product_piece(f, point, charts) for charts in product(*(_charts(d) for d in domain))
     )

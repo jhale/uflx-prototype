@@ -11,7 +11,9 @@ from collections.abc import Callable
 from typing import cast
 
 from .. import nodes, types
+from ..calculus import gradient, integral
 from ..indices import derived_indices
+from ..literals import zero
 from ..nodes.domains import (
     ambient_dimension,
     coordinate_shape,
@@ -52,23 +54,23 @@ def gradient_component(
     f: nodes.AbstractExpression, P: types.SpatialDomain, j: tuple[nodes.Index, ...]
 ) -> nodes.AbstractExpression:
     """ST09. Select a component of a retained gradient; also its partial type."""
-    return nodes.Gradient(f, P)[(..., *j)]
+    return gradient(f, P)[(..., *j)]
 
 
 def integral_partial(f: nodes.Integral, j: tuple[nodes.Index, ...]) -> nodes.AbstractExpression:
     """Differentiate the integrand in the coordinates left free by integration."""
     source = cast("types.SpatialDomain", f.expression.domain)
-    grad = nodes.Gradient(f.expression, source)
+    grad = gradient(f.expression, source)
 
     assert f.domain is not None
     shape = coordinate_shape(f.domain)
     bound = factor_coordinate_range(source, f.integration_domain)
     entries = tuple(grad[..., k] for k in range(ambient_dimension(source)) if k not in bound)
     if len(entries) == 0:
-        return nodes.Zero(
+        return zero(
             f.value_shape,
             (*f.free_indices, *zip(j, shape, strict=True)),
             f.argument_spaces,
             f.scalar_type,
         )
-    return nodes.Integral(group_entries(entries, shape)[j], f.integration_domain)
+    return integral(group_entries(entries, shape)[j], f.integration_domain)

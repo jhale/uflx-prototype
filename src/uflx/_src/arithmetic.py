@@ -11,6 +11,7 @@ from functools import reduce
 
 from . import nodes
 from .indices import derived_indices
+from .literals import num
 
 
 def add(first: nodes.AbstractExpression, second: nodes.AbstractExpression) -> nodes.Sum:
@@ -28,7 +29,7 @@ def divide(
 
 
 def negate(operand: nodes.AbstractExpression) -> nodes.Product:
-    return multiply(nodes.Integer(-1), operand)
+    return multiply(num(-1), operand)
 
 
 def subtract(first: nodes.AbstractExpression, second: nodes.AbstractExpression) -> nodes.Sum:
@@ -52,10 +53,12 @@ def _entrywise(
     op: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
     f: nodes.AbstractExpression,
 ) -> nodes.AbstractExpression:
+    from .tensors import component_tensor, indexed
+
     if f.value_shape == ():
         return op(f)
     k = derived_indices(name, (f,), len(f.value_shape))
-    return nodes.ComponentTensor(op(nodes.Indexed(f, k)), k)
+    return component_tensor(op(indexed(f, *k)), *k)
 
 
 def real_part(operand: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -75,7 +78,7 @@ def logarithm(operand: nodes.AbstractExpression) -> nodes.Logarithm:
 
 
 def total(es: Iterable[nodes.AbstractExpression]) -> nodes.AbstractExpression:
-    return reduce(nodes.Sum, es)
+    return reduce(add, es)
 
 
 def less_than(first: nodes.AbstractExpression, second: nodes.AbstractExpression) -> nodes.LessThan:

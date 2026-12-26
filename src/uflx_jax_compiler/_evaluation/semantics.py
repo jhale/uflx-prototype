@@ -12,6 +12,8 @@ import jax.numpy as jnp
 
 from uflx import nodes
 from uflx._src.extension import is_statically_empty_sum
+from uflx.calculus import gradient
+from uflx.geometry import pull_back, push_forward, reference_value
 from uflx_extensions.external_operators import ExternalOperator
 from uflx_extensions.literals import ArrayLiteral
 from uflx_extensions.precision import Convert
@@ -293,9 +295,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             data = lookup(bindings, f, f"coefficients:{f.label}")
             if isinstance(data, BoundExpression):
                 return (
-                    yield data.request(
-                        site, arguments, lambda operand: nodes.ReferenceValue(operand, V)
-                    )
+                    yield data.request(site, arguments, lambda operand: reference_value(operand, V))
                 )
             if isinstance(products.reference_space(V), nodes.TensorProductSpace):
                 value = products.cell_value(node, data, site, bindings, sample_value)
@@ -308,16 +308,14 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             from uflx._src.passes.lowering import lower_spatial
 
             cell = topology[site.slot(topology)]
-            local = lower_spatial(nodes.PullBack(node, cell))
+            local = lower_spatial(pull_back(node, cell))
             if local.domain is None:
                 return (yield read(local))
             at = site.same_point(topology, cell.source)
             return (yield read(local, arguments, at=at))
 
         case nodes.Function(mapped_space=V) if V is not None:
-            return (
-                yield read(nodes.PushForward(nodes.ReferenceValue(node, V), V.domain, V.law), ())
-            )
+            return (yield read(push_forward(reference_value(node, V), V.domain, V.law), ()))
         case nodes.Function():
             return operand_value(
                 node, forms.function_value(node, bindings, site, arguments, read_input)
@@ -359,9 +357,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 return (yield from fields.tabulated_gradient(node, bindings, site, sample_value))
             if isinstance(data, BoundExpression):
                 return (
-                    yield data.request(
-                        site, (), lambda operand: nodes.Gradient(operand, node.domain)
-                    )
+                    yield data.request(site, (), lambda operand: gradient(operand, node.domain))
                 )
             if callable(data) or isinstance(data, nodes.AbstractExpression):
                 raise ValueError(
@@ -377,10 +373,10 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             return (yield from fields.tabulated_gradient(node, bindings, site, sample_value))
 
         case nodes.Divergence(x, domain):
-            grad = yield read(nodes.Gradient(x, domain))
+            grad = yield read(gradient(x, domain))
             return jnp.trace(grad, axis1=-2, axis2=-1)
         case nodes.Curl(x, domain):
-            g = yield read(nodes.Gradient(x, domain))
+            g = yield read(gradient(x, domain))
             if g.shape[-1] == 2:
                 return g[..., 1, 0] - g[..., 0, 1]
             return jnp.stack(

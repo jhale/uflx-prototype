@@ -202,18 +202,18 @@ class Inverse(Pointwise):
         derivative: Callable[[AbstractExpression], AbstractExpression],
         _depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
-        from ..tensors import transpose
+        from ..tensors import inverse, transpose
 
         matrix = at(self.matrix)
         matrix_derivative = derivative(self.matrix)
-        inverse = Inverse(matrix)
-        inverse_derivative = -(inverse @ matrix_derivative @ inverse)
+        inv = inverse(matrix)
+        inverse_derivative = -(inv @ matrix_derivative @ inv)
         if matrix.value_shape[0] == matrix.value_shape[1]:
             return inverse_derivative
         # Full-column-rank pseudoinverse.
         transposed_derivative = transpose(matrix_derivative)
-        correction = transposed_derivative - transposed_derivative @ matrix @ inverse
-        return inverse_derivative + inverse @ transpose(inverse) @ correction
+        correction = transposed_derivative - transposed_derivative @ matrix @ inv
+        return inverse_derivative + inv @ transpose(inv) @ correction
 
     @property
     @cached
@@ -247,6 +247,7 @@ class Determinant(Pointwise):
     ) -> AbstractExpression:
         from ..algorithms.rewriting import zero_like
         from ..arithmetic import total
+        from ..tensors import determinant, tensor
 
         n = self.matrix.value_shape[0]
         assert isinstance(n, int)
@@ -259,7 +260,7 @@ class Determinant(Pointwise):
         rows = tuple(matrix[r] for r in range(n))
         # Row multilinearity holds even at singular matrices.
         return total(
-            Determinant(Tensor((*rows[:r], matrix_derivative[r], *rows[r + 1 :]))) for r in range(n)
+            determinant(tensor((*rows[:r], matrix_derivative[r], *rows[r + 1 :]))) for r in range(n)
         )
 
     @property

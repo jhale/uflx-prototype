@@ -127,19 +127,18 @@ class Power(Pointwise):
         depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         from ..algorithms.rewriting import zero_like
+        from ..arithmetic import logarithm, power
+        from ..literals import complex_literal, num
 
         # Match the original exponent before substituting the differentiation point.
         literal = self.exponent
         if isinstance(literal, Complex) and literal.imag.value == 0:
             literal = literal.real
-        if (
-            isinstance(literal, Zero)
-            or literal is Integer(0)
-            or literal is Float(0.0)
-            or literal is Float(-0.0)
+        if isinstance(literal, Zero) or (
+            isinstance(literal, (Integer, Float)) and literal.value == 0
         ):
             return zero_like(self, self.argument_spaces)
-        if literal is Integer(1) or literal is Float(1.0):
+        if isinstance(literal, (Integer, Float)) and literal.value == 1:
             return derivative(self.base)
 
         base, exponent = at(self.base), at(self.exponent)
@@ -147,21 +146,19 @@ class Power(Pointwise):
         if not depends(self.exponent):
             # Keep literal exponents literal so repeated derivatives reach the unit rule.
             if isinstance(literal, (Integer, Float)):
-                real = (
-                    Integer(literal.value - 1)
-                    if isinstance(literal, Integer)
-                    else Float(literal.value - 1)
+                real = num(literal.value - 1)
+                reduced = (
+                    complex_literal(real, exponent.imag) if isinstance(exponent, Complex) else real
                 )
-                reduced = Complex(real, exponent.imag) if isinstance(exponent, Complex) else real
             else:
-                reduced = exponent + Integer(-1)
-            return exponent * Power(base, reduced) * db
+                reduced = exponent + num(-1)
+            return exponent * power(base, reduced) * db
         # Power casts a real base to complex with imaginary part +0 on the cut.
         log_base = base
         if base.scalar_type == ScalarType.real and exponent.scalar_type == ScalarType.complex:
-            log_base = base + Complex(Integer(0), Integer(0))
-        return Power(base, exponent) * (
-            Logarithm(log_base) * derivative(self.exponent) + (exponent * db) / base
+            log_base = base + complex_literal(num(0), num(0))
+        return power(base, exponent) * (
+            logarithm(log_base) * derivative(self.exponent) + (exponent * db) / base
         )
 
     @property
@@ -189,6 +186,7 @@ class Conjugate(Pointwise):
         self, arguments: tuple[types.Argument[AbstractExpression], ...]
     ) -> Conjugate:
         from ..algorithms.rewriting import promote
+        from ..arithmetic import conjugate
         from ..forms import partial
 
         def conjugate_argument(
@@ -198,13 +196,13 @@ class Conjugate(Pointwise):
                 return tuple(conjugate_argument(s, v) for s, v in zip(space, value, strict=True))
             if isinstance(space, tuple) or isinstance(value, tuple):
                 raise ValueError("argument grouping differs: tuple structure does not match")
-            return Conjugate(promote(space, value))
+            return conjugate(promote(space, value))
 
         arguments = tuple(
             conjugate_argument(space, value)
             for space, value in zip(self.argument_spaces, arguments, strict=True)
         )
-        return Conjugate(partial(self.operand, *arguments))
+        return conjugate(partial(self.operand, *arguments))
 
     @property
     @cached
@@ -267,8 +265,10 @@ class Absolute(_ScalarFunction):
         derivative: Callable[[AbstractExpression], AbstractExpression],
         _depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
+        from ..arithmetic import absolute, conjugate, real_part
+
         value = at(self.operand)
-        return RealPart((Conjugate(value) / Absolute(value)) * derivative(self.operand))
+        return real_part((conjugate(value) / absolute(value)) * derivative(self.operand))
 
 
 @final
@@ -281,7 +281,10 @@ class SquareRoot(_ScalarFunction):
         derivative: Callable[[AbstractExpression], AbstractExpression],
         _depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
-        return derivative(self.operand) / (Integer(2) * SquareRoot(at(self.operand)))
+        from ..arithmetic import square_root
+        from ..literals import num
+
+        return derivative(self.operand) / (num(2) * square_root(at(self.operand)))
 
     @property
     @cached

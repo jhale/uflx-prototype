@@ -15,7 +15,7 @@ from typing import NamedTuple, TypeAlias, cast, final, overload
 
 from typing_extensions import override
 
-from uflx import nodes, protocols, types
+from uflx import extension, nodes, protocols, types
 from uflx._src.extension import (
     derived_indices,
     expand_application,
@@ -26,11 +26,9 @@ from uflx._src.extension import (
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import num
 from uflx.binding import occurs, occurs_in_values, open_scope, substitute_values
-from uflx.calculus import directional_derivative
+from uflx.calculus import directional_derivative, integral
+from uflx.extension import value as value_field
 from uflx.forms import form, function, partial
-from uflx.nodes import (
-    value as value_field,
-)
 from uflx.tensors import index_sum, indexed
 
 __all__ = [
@@ -66,7 +64,7 @@ def output_type(
     return OutputType(value_shape, scalar_type, domain)
 
 
-class AbstractOperation(nodes.Base, ABC):
+class AbstractOperation(extension.Base, ABC):
     @abstractmethod
     def output_type(self, operands: tuple[nodes.AbstractExpression, ...]) -> OutputType:
         """Validate the operand signature and describe the result, or raise ValueError."""
@@ -102,7 +100,7 @@ class _JVPAction(AbstractOperation):
 
 
 @final
-class Pullback(nodes.Base):
+class Pullback(extension.Base):
     """Binding for a callable taking the primal values followed by the output seed."""
 
     identifier = "uflx.extensions.Pullback"
@@ -185,7 +183,7 @@ def operation(
 
 
 @final
-class ExternalOperator(nodes.AbstractExpression):
+class ExternalOperator(extension.AbstractExpression):
     identifier = "uflx.extensions.ExternalOperator"
     is_terminal = False
     is_pointwise = False
@@ -404,7 +402,7 @@ def _pullback(
                         contributions.append(reverse(operand, bar))
                 return reduce(add, contributions)
             case nodes.Integral(body, domain) if cotangent.domain is None:
-                return nodes.Integral(reverse(body, cotangent), domain)
+                return integral(reverse(body, cotangent), domain)
             case nodes.Sum(left, right):
                 return reverse(left, cotangent) + reverse(right, cotangent)
             case nodes.Product(left, right):

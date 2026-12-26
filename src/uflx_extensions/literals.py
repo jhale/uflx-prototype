@@ -14,14 +14,15 @@ from numpy import asarray, frombuffer, iscomplexobj, isfinite, zeros
 from numpy.typing import ArrayLike, NDArray
 from typing_extensions import override
 
-from uflx import nodes, types
+from uflx import extension, nodes, types
+from uflx.arithmetic import num, zero
 from uflx.tensors import tensor
 
 LiteralValues: TypeAlias = float | int | tuple["LiteralValues", ...] | NDArray[np.float64]
 
 
 @final
-class ArrayLiteral(nodes.AbstractExpression):
+class ArrayLiteral(extension.AbstractExpression):
     """A dense real constant stored as one immutable UFLx terminal."""
 
     identifier = "uflx_extensions.ArrayLiteral"
@@ -69,10 +70,10 @@ def table(values: ArrayLike) -> nodes.AbstractExpression:
     array = asarray(values)
     if array.ndim == 0:
         if array.dtype.kind in "iu":
-            return nodes.Integer(int(array))
-        return nodes.Float(float(array))
+            return num(int(array))
+        return num(float(array))
     if 0 in array.shape:
-        return nodes.Zero(array.shape, (), (), types.ScalarType.real)
+        return zero(array.shape, (), (), types.ScalarType.real)
     return tensor(tuple(table(array[i, ...]) for i in range(len(array))))
 
 

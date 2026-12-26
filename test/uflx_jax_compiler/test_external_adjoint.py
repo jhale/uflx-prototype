@@ -17,10 +17,11 @@ import pytest
 from uflx import types
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, integral, linearize
+from uflx.extension import value
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.forms import partial as partial_form
 from uflx.geometry import domain_map, pull_back
-from uflx.nodes import AbstractExpression, value
+from uflx.nodes import AbstractExpression
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.external_operators import (

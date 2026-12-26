@@ -11,7 +11,7 @@ from typing import final
 import basix
 import numpy as np
 
-from uflx import nodes
+from uflx import extension
 
 
 def _tensor_factors(
@@ -25,7 +25,7 @@ def _tensor_factors(
 
 
 @final
-class BuiltinElement(nodes.Base):
+class BuiltinElement(extension.Base):
     identifier = "uflx_basix.BuiltinElement"
 
     family: int
@@ -59,7 +59,7 @@ class BuiltinElement(nodes.Base):
 
 
 @final
-class CustomElement(nodes.Base):
+class CustomElement(extension.Base):
     identifier = "uflx_basix.CustomElement"
 
     cell: int

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, TypeAlias, overload
 from . import nodes, types
 from .arithmetic import multiply
 from .indices import derived_indices
+from .literals import num, zero
 from .nodes.caching import cached
 from .nodes.scalar_types import numerical_type
 from .spaces import fixed_shape, value_space
@@ -51,7 +52,7 @@ def broadcast_to(
             selectors.append(0)
         else:
             raise ValueError("broadcast axes must match or have source extent one")
-    return nodes.ComponentTensor(indexed(value, *selectors), tuple(axes))
+    return component_tensor(indexed(value, *selectors), *axes)
 
 
 def tensor(entries: tuple[nodes.AbstractExpression, ...]) -> nodes.Tensor:
@@ -152,15 +153,15 @@ def value_basis(space: nodes.ValueSpace) -> nodes.AbstractExpression:
     values = fixed_shape(space)
     size = prod(values)
     if size == 0:
-        return nodes.Zero((0, *values), (), (), types.ScalarType.real)
+        return zero((0, *values), (), (), types.ScalarType.real)
 
     def column(k: int, axis: int, offset: int) -> nodes.AbstractExpression:
         if axis == len(values):
-            return nodes.Integer(int(k == offset))
+            return num(int(k == offset))
         n = values[axis]
-        return nodes.Tensor(tuple(column(k, axis + 1, offset * n + i) for i in range(n)))
+        return tensor(tuple(column(k, axis + 1, offset * n + i) for i in range(n)))
 
-    return nodes.Tensor(tuple(column(k, 0, 0) for k in range(size)))
+    return tensor(tuple(column(k, 0, 0) for k in range(size)))
 
 
 def identity(n: int) -> nodes.AbstractExpression:
@@ -172,8 +173,8 @@ def permutation_tensor(n: int) -> nodes.AbstractExpression:
     # The Levi-Civita symbol of rank n, the sign of each permutation and 0 elsewhere.
     def entries(prefix: tuple[int, ...]) -> nodes.AbstractExpression:
         if len(prefix) == n:
-            return nodes.Integer(_sign(prefix) if len(set(prefix)) == n else 0)
-        return nodes.Tensor(tuple(entries((*prefix, k)) for k in range(n)))
+            return num(_sign(prefix) if len(set(prefix)) == n else 0)
+        return tensor(tuple(entries((*prefix, k)) for k in range(n)))
 
     return entries(())
 
@@ -181,7 +182,7 @@ def permutation_tensor(n: int) -> nodes.AbstractExpression:
 def transpose(matrix: nodes.AbstractExpression) -> nodes.ComponentTensor:
     _ = numerical_type(matrix.scalar_type)
     k, l = derived_indices("uflx.transpose", (matrix,), 2)
-    return nodes.ComponentTensor(nodes.Indexed(matrix, (k, l)), (l, k))
+    return component_tensor(indexed(matrix, k, l), l, k)
 
 
 def gram(matrix: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -195,9 +196,7 @@ def matrix_product(
     i, k, j = derived_indices("uflx.matrix_product", (first, second), 3)
     a = (i,) if len(first.value_shape) == 2 else ()
     b = (j,) if len(second.value_shape) == 2 else ()
-    contracted = nodes.IndexSum(
-        multiply(nodes.Indexed(first, (*a, k)), nodes.Indexed(second, (k, *b))), (k,)
-    )
+    contracted = index_sum(multiply(indexed(first, *a, k), indexed(second, k, *b)), k)
     return component_tensor(contracted, *a, *b)
 
 
@@ -220,7 +219,7 @@ def component(
     before, after = explicit[:split], explicit[split:]
     operands = (expression, before, after) if after != () else (expression, before)
     axes = derived_indices("uflx.component", operands, remaining)
-    return nodes.ComponentTensor(indexed(expression, *before, *axes, *after), axes)
+    return component_tensor(indexed(expression, *before, *axes, *after), *axes)
 
 
 def determinant(matrix: nodes.AbstractExpression) -> nodes.Determinant:

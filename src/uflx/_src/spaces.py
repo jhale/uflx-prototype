@@ -35,6 +35,13 @@ def fixed_shape(space: nodes.ValueSpace) -> tuple[int, ...]:
     return shape
 
 
+def mapped_space(
+    reference_space: nodes.AbstractSpace, mesh: nodes.Mesh, law: nodes.TransformationLaw
+) -> nodes.MappedSpace:
+    """Transport a reference space to a physical mesh using its value transformation."""
+    return nodes.MappedSpace(reference_space, mesh, law)
+
+
 def tensor_product(
     left: nodes.AbstractSpace,
     /,
@@ -56,7 +63,7 @@ def tensor_product(
         and (left.value_shape == () or right.value_shape == ())
     ):
         reference = nodes.TensorProductSpace((left.reference_space, right))
-        return nodes.MappedSpace(reference, left.mesh, left.law)
+        return mapped_space(reference, left.mesh, left.law)
     return nodes.TensorProductSpace((left, right, *others))
 
 

@@ -10,8 +10,9 @@ import pytest
 
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import directional_derivative
+from uflx.extension import value
 from uflx.forms import form, function, partial
-from uflx.nodes import AbstractExpression, Zero, value
+from uflx.nodes import AbstractExpression, Zero
 from uflx.passes import apply_derivatives
 from uflx.tensors import tensor
 from uflx_extensions.complex_differentiation import complex_derivative_parts

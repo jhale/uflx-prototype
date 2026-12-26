@@ -10,6 +10,8 @@ from typing import Literal, TypeGuard
 
 from . import nodes, types
 from .maps import Interface, Subentity, as_domain
+from .nodes import protocols
+from .spaces import value_space
 
 
 def create_mesh(
@@ -21,7 +23,7 @@ def create_mesh(
         shape = coordinate_function.value_shape
         if len(shape) != 1 or not isinstance(shape[0], int):
             raise ValueError("mesh coordinates require a vector of fixed length")
-        ambient_domain = nodes.ValueSpace(shape, types.ScalarType.real)
+        ambient_domain = value_space(shape)
     return nodes.Mesh(coordinate_function, ambient_domain)
 
 
@@ -29,6 +31,15 @@ def transformation_law(
     variances: tuple[Literal["covariant", "contravariant"], ...], weight: int
 ) -> nodes.TransformationLaw:
     return nodes.TransformationLaw(variances, weight)
+
+
+def reference_value(
+    expression: nodes.AbstractExpression, space: protocols.MappedFunctionSpace
+) -> nodes.ReferenceValue:
+    """Read a physical field in the reference representation of a mapped space."""
+    if not isinstance(space, nodes.AbstractSpace):
+        raise TypeError("expected a mapped function space")
+    return nodes.ReferenceValue(expression, space)
 
 
 def push_forward(

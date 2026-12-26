@@ -15,7 +15,7 @@ from dataclasses import Field
 from typing import TypeVar, cast, overload
 
 from .. import nodes, types
-from ..algorithms.reconstruction import map_construction, rebuild_fields
+from ..algorithms.reconstruction import map_construction, rebuild_fields, reconstruct
 from ..algorithms.scheduler import resolve
 from ..nodes.base import template
 from ..nodes.structure import construction_nodes
@@ -119,7 +119,7 @@ def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes
             if mapped is arguments:
                 return node
             assert isinstance(mapped, tuple)
-            return type(node)(*mapped)
+            return reconstruct(node, mapped)
         return (yield from _rewrite_fields(node, arguments, locally_nameless.nonlabels(node), done))
 
     result = resolve(body, visit, done)

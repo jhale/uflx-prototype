@@ -16,9 +16,10 @@ from uflx._src.nodes.structure import dependencies, expression_operands, operand
 from uflx.arithmetic import logarithm
 from uflx.binding import occurs_in_values, substitute_values
 from uflx.calculus import coordinate, directional_derivative, gradient
+from uflx.extension import label, value
 from uflx.forms import function, value_space
 from uflx.geometry import domain_map, pull_back
-from uflx.nodes import Complex, Integer, ValueSpace, label, value
+from uflx.nodes import Complex, Integer, ValueSpace
 from uflx.passes import apply_derivatives, apply_gradients, expand_pull_backs, lower
 from uflx.tensors import index, tensor
 

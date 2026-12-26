@@ -11,8 +11,10 @@ import jax
 import jax.numpy as jnp
 
 from uflx import nodes, protocols
+from uflx.calculus import gradient as make_gradient
+from uflx.extension import unconjugated_space
 from uflx.forms import function
-from uflx.nodes import unconjugated_space
+from uflx.geometry import pull_back
 from uflx_basix._layout import (
     check_coefficient_shape,
     coefficient_shape,
@@ -77,14 +79,14 @@ def _basis_rows(space, site, bindings, *, gradient=False):
         return jax.vmap(lambda i: _basis_field(ref, i, False).request(site, ()))(slot_axis)
 
     field = function(space, ("uflx_jax_compiler.product_factor", space))
-    expression = nodes.Gradient(field, space.domain) if gradient else field
+    expression = make_gradient(field, space.domain) if gradient else field
     if isinstance(space, protocols.MappedFunctionSpace):
         from uflx._src.passes.lowering import lower_spatial
 
         mesh = space.domain
         if mesh not in site.cells:
             raise ValueError("sample a physical finite-element factor using its cell handle")
-        expression = lower_spatial(nodes.PullBack(expression, mesh[site.slot(mesh)]))
+        expression = lower_spatial(pull_back(expression, mesh[site.slot(mesh)]))
 
     def row(i):
         return evaluate(expression, bindings | {field: _basis_field(ref, i, False)}, site)

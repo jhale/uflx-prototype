@@ -10,7 +10,10 @@ from itertools import product
 from typing import cast, overload
 
 from . import nodes, types
-from .maps import Interface, Subentity, as_domain, physical_components
+from .arithmetic import square_root
+from .calculus import gradient
+from .literals import num
+from .maps import Interface, Subentity, as_domain, physical_components, pull_back
 from .nodes import domains
 from .tensors import determinant, gram, indexed, tensor
 
@@ -35,7 +38,7 @@ def jacobian(map: types.Map | Subentity) -> nodes.Gradient:
     source = map.reference if isinstance(map, Subentity) else map.source
     if not (isinstance(source, tuple) or nodes.is_coordinate_domain(source)):
         raise TypeError("geometry requires a coordinate parameter domain")
-    return nodes.Gradient(map.parameterisation, source)
+    return gradient(map.parameterisation, source)
 
 
 def density(map: types.Map | Subentity) -> nodes.AbstractExpression:
@@ -48,7 +51,7 @@ def density(map: types.Map | Subentity) -> nodes.AbstractExpression:
     if len(source) != 1 or len(target) != 1:
         # Keep the Jacobian tensorial. Only the volume calculation needs a matrix.
         if 0 in source or 0 in target:
-            return nodes.Integer(int(0 in source))
+            return num(int(0 in source))
         rows = product(*(range(n) for n in target))
         columns = tuple(product(*(range(n) for n in source)))
         matrix = tensor(
@@ -58,7 +61,7 @@ def density(map: types.Map | Subentity) -> nodes.AbstractExpression:
         matrix = J
     if matrix.value_shape[0] == matrix.value_shape[1]:
         return abs(determinant(matrix))
-    return nodes.SquareRoot(determinant(gram(matrix)))
+    return square_root(determinant(gram(matrix)))
 
 
 @overload
@@ -84,6 +87,6 @@ def _conormal(facet: Subentity) -> nodes.AbstractExpression:
 
     if facet.reference_conormal is None or not isinstance(facet.cell.target, nodes.Mesh):
         raise ValueError("conormal requires a physical facet")
-    inverse_jacobian = nodes.PullBack(inverse(jacobian(facet.cell)), facet.inclusion)
+    inverse_jacobian = pull_back(inverse(jacobian(facet.cell)), facet.inclusion)
     normal = transpose(inverse_jacobian) @ facet.reference_conormal
     return normal / square_root(normal @ normal)

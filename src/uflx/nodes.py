@@ -3,7 +3,7 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Inspect core node representations and define language extensions."""
+"""Inspect core nodes by type and pattern matching. Use free functions for construction."""
 
 from ._src.nodes import (
     Absolute,
@@ -58,9 +58,6 @@ from ._src.nodes import (
     ValueSpace,
     Zero,
 )
-from ._src.nodes.base import binding, label, operand, value
-from ._src.nodes.scalar_types import dtype_kind
-from ._src.nodes.spaces import unconjugated_space
 
 __all__ = [
     "Absolute",
@@ -114,10 +111,4 @@ __all__ = [
     "TransformationLaw",
     "ValueSpace",
     "Zero",
-    "binding",
-    "dtype_kind",
-    "label",
-    "operand",
-    "unconjugated_space",
-    "value",
 ]

@@ -20,6 +20,7 @@ from uflx import (
     arithmetic,
     binding,
     calculus,
+    extension,
     forms,
     geometry,
     nodes,
@@ -149,6 +150,7 @@ def facade_declarations(source):
         nodes,
         types,
         protocols,
+        extension,
         internal_extension,
     ],
 )

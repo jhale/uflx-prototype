@@ -10,8 +10,8 @@ from typing import final
 
 import basix
 
-from uflx import nodes
-from uflx.nodes import label
+from uflx import extension
+from uflx.extension import label
 from uflx.types import Construction
 from uflx_extensions.literals import table
 
@@ -25,7 +25,7 @@ _PRODUCT_TYPES = {factors: kind for kind, factors in _PRODUCT_FACTORS.items()}
 
 
 @final
-class BasixCell(nodes.AbstractReferenceCell):
+class BasixCell(extension.AbstractReferenceCell):
     """A UFLx reference cell with Basix geometry and vertex numbering."""
 
     identifier = "uflx_basix.BasixCell"
@@ -70,7 +70,7 @@ class BasixCell(nodes.AbstractReferenceCell):
 
 
 @final
-class BasixTopology(nodes.AbstractTopology):
+class BasixTopology(extension.AbstractTopology):
     """Multiple cells sharing a packed coefficient layout."""
 
     identifier = "uflx_basix.BasixTopology"

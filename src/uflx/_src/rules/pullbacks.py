@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from .. import nodes, types
 from ..algorithms.reconstruction import map_values
+from ..maps import pull_back
 from ..nodes.static import field_terminal
 from .coordinates import piola_law
 
@@ -16,7 +17,7 @@ from .coordinates import piola_law
 def pointwise(f: nodes.AbstractExpression, m: types.Map) -> nodes.AbstractExpression:
     return map_values(
         f,
-        lambda operand: operand if operand.domain is None else nodes.PullBack(operand, m),
+        lambda operand: operand if operand.domain is None else pull_back(operand, m),
         arguments=f.fresh_arguments(),
     )
 

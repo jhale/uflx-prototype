@@ -13,6 +13,8 @@ from ..indices import derived_indices
 
 def expand_arithmetic_node(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Express one tensor sum, scaled tensor or quotient in components."""
+    from ..tensors import component_tensor, indexed
+
     if not isinstance(node, nodes.Sum | nodes.Product | nodes.Division) or node.value_shape == ():
         return node
 
@@ -23,9 +25,14 @@ def expand_arithmetic_node(node: nodes.AbstractExpression) -> nodes.AbstractExpr
         else (node.first, node.second)
     )
     if first.value_shape != ():
-        first = nodes.Indexed(first, indices)
+        first = indexed(first, *indices)
     if second.value_shape != ():
-        second = nodes.Indexed(second, indices)
+        second = indexed(second, *indices)
 
-    scalar = type(node)(first, second)
-    return nodes.ComponentTensor(scalar, indices)
+    if isinstance(node, nodes.Division):
+        scalar = first / second
+    elif isinstance(node, nodes.Product):
+        scalar = first * second
+    else:
+        scalar = first + second
+    return component_tensor(scalar, *indices)

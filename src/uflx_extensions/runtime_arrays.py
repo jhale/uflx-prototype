@@ -11,8 +11,8 @@ from typing import final
 import numpy as np
 from typing_extensions import override
 
-from uflx import nodes, types
-from uflx.nodes import label
+from uflx import extension, nodes, types
+from uflx.extension import label
 from uflx.types import Construction
 
 __all__ = ["RuntimeArray", "RuntimeExtent", "runtime_array", "runtime_extent"]
@@ -24,7 +24,7 @@ def _dtype(spec: np.dtype | type[np.generic]) -> np.dtype:
         if dt.type is spec:
             spec = dt
     if isinstance(spec, np.dtype) and spec.isnative and spec.metadata is None:
-        if nodes.dtype_kind(spec) in "biufc":
+        if extension.dtype_kind(spec) in "biufc":
             return spec
     raise TypeError(f"expected a native fixed-width NumPy scalar type or dtype, got {spec!r}")
 
@@ -32,13 +32,13 @@ def _dtype(spec: np.dtype | type[np.generic]) -> np.dtype:
 def _scalar_type(dt: np.dtype) -> types.ExpressionScalarType:
     if dt.kind == "b":
         return types.ScalarType.boolean
-    if nodes.dtype_kind(dt) == "c":
+    if extension.dtype_kind(dt) == "c":
         return types.ScalarType.complex
     return types.ScalarType.real
 
 
 @final
-class RuntimeExtent(nodes.AbstractExtent, nodes.AbstractExpression):
+class RuntimeExtent(extension.AbstractExtent, extension.AbstractExpression):
     """A shared axis length that can also appear in scalar arithmetic."""
 
     identifier = "uflx_extensions.RuntimeExtent"
@@ -57,7 +57,7 @@ class RuntimeExtent(nodes.AbstractExtent, nodes.AbstractExpression):
         return ()
 
 
-class RuntimeArray(nodes.AbstractExpression):
+class RuntimeArray(extension.AbstractExpression):
     """A domain-independent typed array with fixed or runtime axis lengths."""
 
     identifier = "uflx_extensions.RuntimeArray"

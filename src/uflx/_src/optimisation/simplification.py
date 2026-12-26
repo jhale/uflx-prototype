@@ -17,6 +17,7 @@ from ..algorithms.rewriting import complete_indices, value_rewriter, visit_opera
 from ..algorithms.scheduler import resolve_requests
 from ..binding.locally_nameless import SlotConflict, bind_indices
 from ..binding.scope import instantiate, open_scope
+from ..literals import num
 from ..nodes.base import template
 from ..nodes.structure import value_operands
 from ..rules.arithmetic import expand_arithmetic_node
@@ -166,7 +167,7 @@ def _exact_float(value: Fraction, original: nodes.AbstractExpression) -> nodes.A
         rounded = float(value)
     except OverflowError:
         return original
-    return nodes.Float(rounded) if rounded == value else original
+    return num(rounded) if rounded == value else original
 
 
 def factor_measure(
@@ -192,7 +193,7 @@ def factor_measure(
         numerator, n = resolve_requests(_remove_divisor)(value, divisor)
         if n > 0:
             return numerator, _measure_scale(measure, divisor, n)
-    return (reduce(mul, factors) if len(factors) > 0 else nodes.Float(1.0)), None
+    return (reduce(mul, factors) if len(factors) > 0 else num(1.0)), None
 
 
 def _remove_divisor(
@@ -229,7 +230,7 @@ def _remove_divisor(
 def _power(x: nodes.AbstractExpression, n: int) -> nodes.AbstractExpression:
     """Rebuild repeated factors without expanding shared powers."""
     if n == 0:
-        return nodes.Integer(1)
+        return num(1)
     result = None
     while n > 0:
         if n % 2 == 1:
@@ -245,7 +246,7 @@ def _measure_scale(
     measure: nodes.AbstractExpression, divisor: nodes.AbstractExpression, n: int
 ) -> nodes.AbstractExpression:
     """Only odd powers of a signed determinant retain the orientation sign."""
-    magnitude = _power(nodes.Integer(1) / measure, n - 1)
+    magnitude = _power(num(1) / measure, n - 1)
     if measure == divisor or n % 2 == 0:
         return magnitude
     sign = measure / divisor
@@ -254,7 +255,7 @@ def _measure_scale(
 
 def _product(factors: Counter[nodes.AbstractExpression]) -> nodes.AbstractExpression:
     if len(factors) == 0:
-        return nodes.Integer(1)
+        return num(1)
     return reduce(mul, (_power(x, n) for x, n in factors.items()))
 
 
@@ -279,13 +280,13 @@ def _fold_pair(node: nodes.Sum) -> nodes.AbstractExpression:
     if isinstance(a, nodes.Integer | nodes.Float) and isinstance(b, nodes.Integer | nodes.Float):
         return _exact_float(Fraction(a.value) + Fraction(b.value), node)
     if a == b:
-        return nodes.Float(2.0) * a
+        return num(2.0) * a
     x = _cofactor(a, b)
     if x is not None and x.free_indices == ():
-        return (x + nodes.Integer(1)) * b
+        return (x + num(1)) * b
     x = _cofactor(b, a)
     if x is not None and x.free_indices == ():
-        return (nodes.Integer(1) + x) * a
+        return (num(1) + x) * a
     return node
 
 

@@ -16,7 +16,7 @@ from ..algorithms.reconstruction import map_value_fields
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import walk_graph
 from ..binding.occurrence import occurs
-from ..forms import function, partial
+from ..forms import form, function, partial
 from ..nodes.arguments import argument_leaves
 from ..nodes.structure import bind, dependencies
 
@@ -61,7 +61,7 @@ def _open_partial(node: nodes.Partial) -> nodes.AbstractExpression:
 
     # Composite and abstract operators have no declarations to substitute into.
     args, names = complete_slots(node)
-    return nodes.Form(partial(f, *args), names)
+    return form(partial(f, *args), *names)
 
 
 def complete_slots(

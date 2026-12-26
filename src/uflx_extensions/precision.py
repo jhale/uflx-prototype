@@ -5,14 +5,14 @@ from typing import final
 import numpy as np
 from typing_extensions import override
 
-from uflx import nodes, types
-from uflx.nodes import value
+from uflx import extension, nodes, types
+from uflx.extension import value
 
 __all__ = ["Convert", "convert_format"]
 
 
 @final
-class Convert(nodes.AbstractExpression):
+class Convert(extension.AbstractExpression):
     """Convert a real expression to a concrete floating-point representation."""
 
     identifier = "uflx_extensions.Convert"
@@ -41,7 +41,7 @@ class Convert(nodes.AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        if self.scalar_type != "real" or nodes.dtype_kind(self.dtype) != "f":
+        if self.scalar_type != "real" or extension.dtype_kind(self.dtype) != "f":
             raise TypeError(
                 "conversion requires a real expression and a real floating-point format"
             )

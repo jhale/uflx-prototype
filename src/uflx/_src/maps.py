@@ -12,6 +12,10 @@ from typing import TypeAlias, TypeIs, TypeVar, overload
 from . import nodes, types
 
 
+def cell_map(target: nodes.AbstractTopology | nodes.Mesh, cell_slot: int) -> nodes.CellMap:
+    return nodes.CellMap(target, cell_slot)
+
+
 @dataclass(frozen=True, slots=True)
 class Subentity:
     """An oriented inclusion into a single cell, expanded before symbolic construction."""
@@ -53,7 +57,7 @@ class Subentity:
     @property
     def parameterisation(self) -> nodes.PullBack:
         """Physical coordinates as a function of the subentity's reference point."""
-        return nodes.PullBack(self.cell.parameterisation, self.inclusion)
+        return pull_back(self.cell.parameterisation, self.inclusion)
 
     @property
     def ambient_domain(self) -> nodes.CoordinateDomain:
@@ -85,6 +89,8 @@ def as_domain(domain: _D | Subentity | Interface) -> _D | nodes.Mesh:
     A tuple of subentities describes one interface. The first side supplies its
     coordinates and measure. The caller aligns the sides' reference points.
     """
+    from .meshes import create_mesh
+
     if _is_interface(domain):
         first = domain[0]
         for side in domain[1:]:
@@ -92,7 +98,7 @@ def as_domain(domain: _D | Subentity | Interface) -> _D | nodes.Mesh:
                 raise ValueError("interface sides must share reference and ambient domains")
         domain = first
     if isinstance(domain, Subentity):
-        return nodes.Mesh(domain.parameterisation, domain.ambient_domain)
+        return create_mesh(domain.parameterisation, domain.ambient_domain)
     return domain
 
 
@@ -116,7 +122,9 @@ def pull_back(
 
 def physical_components(value: nodes.AbstractExpression, mesh: nodes.Mesh) -> nodes.PushForward:
     """Place existing physical components on a common parameterised mesh."""
-    return nodes.PushForward(value, mesh, nodes.TransformationLaw((), 0))
+    from .meshes import push_forward, transformation_law
+
+    return push_forward(value, mesh, transformation_law((), 0))
 
 
 @overload

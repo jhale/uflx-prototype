@@ -25,8 +25,8 @@ from uflx._src.nodes import (
 )
 from uflx._src.nodes.expressions import BindingExpression
 from uflx.calculus import coordinate, directional_derivative
+from uflx.extension import binding, label, operand, value
 from uflx.forms import conjugate_space, dual_space, form, function, partial, value_space
-from uflx.nodes import binding, label, operand, value
 from uflx.passes import apply_derivatives, expand_applications
 
 from .spaces import space
