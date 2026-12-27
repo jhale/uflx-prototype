@@ -76,6 +76,7 @@ class TensorProductSpace(AbstractSpace):
             isinstance(factor, AbstractSpace) for factor in self.factors
         ):
             raise TypeError("expected an ordered tuple of spaces")
+
         if len(self.factors) < 2:
             raise ValueError("a tensor product needs at least two factors")
 
@@ -103,6 +104,7 @@ class ValueSpace(AbstractSpace):
         _ = numerical_type(self.scalar_type)
         if type(self.value_shape) is not tuple:
             raise TypeError("expected a tuple of extents")
+
         for axis in self.value_shape:
             if isinstance(axis, AbstractExtent):
                 continue
@@ -177,6 +179,7 @@ class DualSpace(AbstractSpace):
     def _validate(self) -> None:
         if isinstance(self.space, DualSpace):
             raise ValueError("dual space is not canonical")
+
         if isinstance(self.space, tuple):
             from .validation import product_scalar_type
 

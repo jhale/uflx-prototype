@@ -32,8 +32,10 @@ def complex_derivative_parts(
     variables = argument_leaves(x)
     if any(variable.space.scalar_type != "complex" for variable in variables):
         raise ValueError("complex derivative parts require a complex variable")
+
     i = complex_literal(num(0), num(1))
     delta = directional_derivative(f, x, direction, at=at)
     rotated_direction = map_argument(lambda value: i * value, direction)
     rotated = directional_derivative(f, x, rotated_direction, at=at)
+
     return (delta - i * rotated) / num(2), (delta + i * rotated) / num(2)

@@ -23,10 +23,12 @@ def needs_eager_samples(node, bindings):
     """A mapped predicate would trace both branches, including an unused binding."""
     pending = [node]
     seen = set()
+
     while pending:
         node = pending.pop()
         if node in seen:
             continue
+
         seen.add(node)
 
         binding = bindings.get(node)
@@ -42,6 +44,7 @@ def needs_eager_samples(node, bindings):
                 return True
         elif not is_statically_empty_sum(node):
             pending.extend(reversed(dependencies_without_labels(node)))
+
     return False
 
 
@@ -55,8 +58,10 @@ def integrate(integral, bindings, read, arguments, site):
             _integrate_cell(integral, cells, bindings, read, arguments, site)
             for cells in product_domains.cell_choices(domain)
         )
+
     if not is_coordinate_domain(domain):
         raise ValueError("Physical mesh integration requires lowering before tracing")
+
     return _integrate_cell(integral, domain, bindings, read, arguments, site)
 
 
@@ -72,12 +77,15 @@ def _integrate_cell(integral, cell, bindings, read, arguments, site):
         else:
             at_point = {domain: dict(zip(tables, rows, strict=True))} if tables else None
             local, volume = site.at({domain: point}, tabulations=at_point), 1
+
         return product_domains.integrand_site(integral, site, local), volume
 
     tables = {}
+
     if rule is None:
         if intrinsic_dimension(domain):
             raise ValueError("supply an explicit quadrature rule for each integral", integral)
+
         at, volume = sample_site(jnp.empty(coordinate_shape(domain)), ())
         return read(expr, arguments, at=at) * volume
 
@@ -87,7 +95,9 @@ def _integrate_cell(integral, cell, bindings, read, arguments, site):
     weight_dtype = integral.dtype
     if weight_dtype is not None and weight_dtype.kind == "c" and not jnp.iscomplexobj(weights):
         weight_dtype = jnp.finfo(weight_dtype).dtype
+
     tensors.check_dtype(weights, weight_dtype, integral)
+
     if weights.ndim != 1 or points.shape != (weights.size, *coordinate_shape(domain)):
         raise ValueError("quadrature needs one reference point per weight", integral)
 
@@ -96,6 +106,7 @@ def _integrate_cell(integral, cell, bindings, read, arguments, site):
         if isinstance(cell, tuple)
         else quadrature_tables(integral, domain, bindings, weights.size)
     )
+
     if not weights.size:
         return jnp.zeros(tensors.shape(integral, bindings), dtype=tensors.dtype(integral))
 
@@ -107,6 +118,7 @@ def _integrate_cell(integral, cell, bindings, read, arguments, site):
             return read(expr, arguments, at=at), volume
         if factors is None:
             return read(expr, arguments, at=at)
+
         value, density = factors
         return read(value, arguments, at=at), read(density, (), at=at)
 
@@ -116,6 +128,7 @@ def _integrate_cell(integral, cell, bindings, read, arguments, site):
         samples = jax.tree.map(lambda *values: jnp.stack(values), *rows)
     else:
         samples = jax.vmap(sample)(points, *tables.values())
+
     if product_cell or factors is not None:
         samples, densities = samples
         scalar_dtype = jnp.result_type(samples, densities)

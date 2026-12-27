@@ -50,7 +50,9 @@ def construction_nodes(value: types.Construction) -> Iterator[Base]:
         if isinstance(value, Base):
             yield value
         return
+
     pending: list[types.Construction] = [value]
+
     while len(pending) > 0:
         item = pending.pop()
         if isinstance(item, Base):
@@ -102,10 +104,12 @@ def validate_blocks(
     """Each field can belong to at most one block."""
     if blocks == () or (allowed != () and blocks == (allowed,)):
         return  # The node already validates the full list of fields.
+
     if not isinstance(blocks, tuple) or any(
         not isinstance(block, tuple) or block == () for block in blocks
     ):
         raise TypeError(f"{name} must be a tuple of nonempty field tuples")
+
     fields = tuple(field for block in blocks for field in block)
     if len(set(fields)) != len(fields) or not set(fields) <= set(allowed):
         raise ValueError(f"{name} requires distinct fields from {tuple(f.name for f in allowed)}")
@@ -123,10 +127,12 @@ def argument_bindings(e: AbstractExpression) -> tuple[ArgumentBlock, ...]:
         and all(child.argument_spaces == () for child in value_operands(e))
     ):
         return ()
+
     blocks = e.argument_blocks()
     validate_blocks(
         "argument_blocks", tuple(b.fields for b in blocks), e.value_fields + e.binding_fields
     )
+
     return tuple(block for block in blocks if block.spaces != ())
 
 
@@ -136,13 +142,17 @@ def bind(
     """Project argument spaces or supplied values onto the same fields."""
     result = {}
     start = 0
+
     for fields, spaces in argument_bindings(e):
         end = start + len(spaces)
         for field in fields:
             result[field] = values[start:end]
+
         start = end
+
     if start != len(values):
         raise ValueError("binding requires one value per argument slot")
+
     return result
 
 
@@ -160,6 +170,7 @@ def dtype_operands(e: AbstractExpression) -> tuple[AbstractExpression, ...]:
 
     if isinstance(e, Conditional):
         return e.true_value, e.false_value
+
     return value_operands(e)
 
 
@@ -178,4 +189,5 @@ def merge_domains(*values: types.FieldDomain | None) -> types.FieldDomain | None
     domains.discard(None)
     if len(domains) > 1:
         raise ValueError("operand domains differ")
+
     return next(iter(domains), None)

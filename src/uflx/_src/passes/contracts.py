@@ -40,12 +40,14 @@ def _derivative(node: nodes.AbstractExpression) -> str | None:
 def _reference_integral(node: nodes.AbstractExpression) -> str | None:
     if (reason := _derivative(node)) is not None:
         return reason
+
     if (
         isinstance(node, nodes.Integral)
         and isinstance(node.integration_domain, nodes.Mesh)
         and node.domain is None
     ):
         return "mesh integral remains"
+
     return None
 
 

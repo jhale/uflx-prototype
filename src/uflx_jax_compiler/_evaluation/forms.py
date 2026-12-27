@@ -36,6 +36,7 @@ def conjugated(value):
         return tuple(conjugated(v) for v in value)
     if isinstance(value, nodes.AbstractExpression):
         return conjugate(value)
+
     if isinstance(value, BoundExpression):
 
         def request(site, slots, transform=None):
@@ -43,8 +44,10 @@ def conjugated(value):
             return conjugated(result)
 
         return replace(value, request=request)
+
     if callable(value):
         return lambda *args: conjugated(value(*(conjugated(arg) for arg in args)))
+
     return jnp.conj(value)
 
 
@@ -52,13 +55,16 @@ def function_value(node, bindings, site, arguments, read):
     space = node.space
     domain = space.domain
     product = unconjugated_space(space)
+
     if isinstance(product, nodes.TensorProductSpace) and products.basis_size(product) is not None:
         value = lookup(bindings, node, f"coefficients:{node.label}")
         if isinstance(value, nodes.AbstractExpression):
             return read(value, arguments)
         if callable(value):
             return value(site.points[domain]) if domain is not None else value()
+
         return products.coefficient_value(product, value, site, bindings)
+
     element_space = as_basix_space(space)
     if element_space is not None:
         coefficients = lookup(bindings, node, f"coefficients:{node.label}")
@@ -67,6 +73,7 @@ def function_value(node, bindings, site, arguments, read):
     value = bindings[node]
     if isinstance(value, dict):
         value = value[site.slot(domain)]
+
     if isinstance(value, nodes.AbstractExpression):
         return read(value, arguments)
 

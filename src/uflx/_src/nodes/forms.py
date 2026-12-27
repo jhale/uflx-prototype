@@ -51,6 +51,7 @@ def entry_space(
 @final
 class Function(Terminal):
     identifier = "uflx.Function"
+
     space: AbstractSpace
     label: str | tuple[types.Construction, ...] = label()
 
@@ -146,8 +147,10 @@ class Form(BindingExpression[Function]):
         fields = bind(self, arguments)
         body, declarations = self.scope
         outer = fields.get(declarations, ())
+
         # Fill the outer slots before applying inherited arguments.
         result = instantiate(self, outer) if outer != () else self.opened.body
+
         return result, fields.get(body, ())
 
     def expand_application(
@@ -188,6 +191,7 @@ class Form(BindingExpression[Function]):
         # Cache the inherited output type while the immediate body is available.
         _ = self.value_shape
         domain = self.domain
+
         for entry in self._arguments:
             _ = product_scalar_type(entry_space(entry))
 
@@ -223,12 +227,14 @@ class Partial(AbstractExpression):
 
         points = tuple(map_argument(at, slot) for slot in self.arguments)
         terms = []
+
         if depends(self.form):
             terms.append(apply_slots(derivative(self.form), points))
 
         for i, slot in enumerate(self.arguments):
             if not any(map(depends, argument_leaves(slot))):
                 continue
+
             arguments = list(points)
             arguments[i] = map_argument(derivative, slot)
             terms.append(apply_slots(at(self.form), tuple(arguments)))
@@ -241,6 +247,7 @@ class Partial(AbstractExpression):
     @cached
     def dtype(self) -> np.dtype | None:
         body, arguments = self.form, self.arguments
+
         while isinstance(body, Form) and any(
             arg.dtype is not None for arg in argument_leaves(arguments)
         ):
@@ -248,7 +255,9 @@ class Partial(AbstractExpression):
                 from ..rules.structural import complete_slots
 
                 arguments, _ = complete_slots(self)
+
             body, arguments = body.bind_arguments(arguments)
+
         return body.dtype
 
     @property
@@ -285,7 +294,9 @@ class Partial(AbstractExpression):
             arg == () for arg in self.arguments
         ):
             raise ValueError("expected one entry per slot and at least one supplied value")
+
         for space, argument in zip(self.form.argument_spaces, self.arguments, strict=True):
             if argument != ():
                 admissible(space, argument)
+
         validate_indexed_application(self)

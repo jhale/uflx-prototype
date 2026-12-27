@@ -40,6 +40,7 @@ def _canonical_operands(
         yield from value_operands(raw)
         updated = map_values(node, done.__getitem__, arguments=raw.construction_arguments)
         return updated if updated is node else bind_indices(updated)
+
     yield from value_operands(node)
     return rebuild_values(node, done)
 
@@ -61,6 +62,7 @@ def _local(
             and node.argument_spaces == ()
         ):
             return _sum_operands(node, done)
+
         return visit(node, done)
 
     try:
@@ -90,10 +92,12 @@ def _reconstruct(tensor: nodes.Tensor) -> nodes.AbstractExpression:
             prefix = indices[: -len(tensor.value_shape)]
         case _:
             return tensor
+
     if a.value_shape[len(prefix) :] == tensor.value_shape and all(
         entry is a[*prefix, k] for k, entry in enumerate(tensor.entries)
     ):
         return component(a, *prefix)
+
     return tensor
 
 
@@ -113,19 +117,23 @@ def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             return indexed(entries[k], *rest)
         case nodes.Tensor() as tensor:
             return _reconstruct(tensor)
+
         case nodes.Indexed(nodes.IndexSum() as total, selectors):
             # A selector may itself be an index from the cached opening.
             body, indices = open_scope(total)
             return index_sum(indexed(body, *selectors), *indices)
+
         case nodes.Indexed(nodes.ComponentTensor() as tensor, selectors) if (
             template(tensor).opened.axes == template(tensor).opened.indices
         ):
             return instantiate(tensor, selectors)
+
         case nodes.ComponentTensor(opened=(nodes.Indexed(a, selectors), axes)) as tensor if (
             selectors == axes == tensor.opened.indices
             and set(axes).isdisjoint(dict(a.free_indices))
         ):
             return a
+
         case _:
             return node
 
@@ -144,6 +152,7 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             return zero_like(node, node.argument_spaces)
         case nodes.Division(a, b) if _zero(a) and not _zero(b):
             return zero_like(node, node.argument_spaces)
+
         case (
             nodes.Indexed(a)
             | nodes.ComponentTensor(opened=(a, _))
@@ -153,10 +162,12 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             | nodes.ReferenceValue(a)
         ) if _zero(a):
             return zero_like(node, node.argument_spaces)
+
         case nodes.IndexSum(opened=(body, _)):
             assert isinstance(node, nodes.IndexSum)
             result = contract_identity(node, resolve_requests(_factors)(body))
             return node if result is None else result
+
         case _:
             return _reduce_tensors(node)
 
@@ -167,6 +178,7 @@ def _exact_float(value: Fraction, original: nodes.AbstractExpression) -> nodes.A
         rounded = float(value)
     except OverflowError:
         return original
+
     return num(rounded) if rounded == value else original
 
 
@@ -186,13 +198,17 @@ def factor_measure(
             divisor = measure
         else:
             continue
+
         rest = factors[:k] + factors[k + 1 :]
         if len(rest) == 0:
             break
+
         value = reduce(mul, rest)
         numerator, n = resolve_requests(_remove_divisor)(value, divisor)
+
         if n > 0:
             return numerator, _measure_scale(measure, divisor, n)
+
     return (reduce(mul, factors) if len(factors) > 0 else num(1.0)), None
 
 
@@ -207,23 +223,28 @@ def _remove_divisor(
         case nodes.Division(a, b) if b == d:
             x, n = read(a, d)
             return x, n + 1
+
         case nodes.Product(a, b):
             x, m = read(a, d)
             y, n = read(b, d)
             if m + n > 0:
                 return _simplify(x * y), m + n
+
         case nodes.Sum(a, b):
             x, m = read(a, d)
             y, n = read(b, d)
             if m == n and n > 0:
                 return x + y, n
+
         case nodes.IndexSum(opened=(a, indices)) if set(indices).isdisjoint(dict(d.free_indices)):
             dims = dict(a.free_indices)
             if all(isinstance(dims[i], int) and dims[i] != 0 for i in indices):
                 x, n = read(a, d)
                 return index_sum(x, *indices), n
+
         case _:
             pass
+
     return e, 0
 
 
@@ -231,13 +252,17 @@ def _power(x: nodes.AbstractExpression, n: int) -> nodes.AbstractExpression:
     """Rebuild repeated factors without expanding shared powers."""
     if n == 0:
         return num(1)
+
     result = None
+
     while n > 0:
         if n % 2 == 1:
             result = x if result is None else result * x
+
         n //= 2
         if n > 0:
             x = x * x
+
     assert result is not None
     return result
 
@@ -249,6 +274,7 @@ def _measure_scale(
     magnitude = _power(num(1) / measure, n - 1)
     if measure == divisor or n % 2 == 0:
         return magnitude
+
     sign = measure / divisor
     return sign if n == 1 else sign * magnitude
 
@@ -268,6 +294,7 @@ def _cofactor(
             return product.second
         if product.second is factor:
             return product.first
+
     return None
 
 
@@ -281,12 +308,15 @@ def _fold_pair(node: nodes.Sum) -> nodes.AbstractExpression:
         return _exact_float(Fraction(a.value) + Fraction(b.value), node)
     if a == b:
         return num(2.0) * a
+
     x = _cofactor(a, b)
     if x is not None and x.free_indices == ():
         return (x + num(1)) * b
+
     x = _cofactor(b, a)
     if x is not None and x.free_indices == ():
         return (num(1) + x) * a
+
     return node
 
 
@@ -299,30 +329,37 @@ def _sum_operands(
     # so another consumer can still optimise them independently.
     local: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
     pending = [node]
+
     while len(pending) > 0:
         term = pending[-1]
         a, b = term.first, term.second
+
         # A repeated operand can itself be a large sum. Let the scheduler
         # optimise it once for both the addition and the multiplication.
         shared = a is b or _cofactor(a, b) is not None or _cofactor(b, a) is not None
+
         for child in (a, b):
             if child in local:
                 continue
             if isinstance(child, nodes.Sum) and not shared and child not in done:
                 pending.append(child)
                 break
+
             yield child
             local[child] = done[child]
         else:
             _ = pending.pop()
             rebuilt = term if local[a] is a and local[b] is b else local[a] + local[b]
             assert isinstance(rebuilt, nodes.Sum)
+
             folded = rebuilt if term is node else _fold_pair(rebuilt)
             if folded is not rebuilt:
                 folded = complete_indices(rebuilt, folded)
                 yield folded
                 folded = done[folded]
+
             local[term] = folded
+
     return local[node]
 
 
@@ -330,6 +367,7 @@ def _collect(node: nodes.Sum) -> nodes.AbstractExpression:
     """Collect scalar products without distributing over sums or permuting argument slots."""
     if node.value_shape != () or node.argument_spaces != ():
         return node
+
     folded = _fold_pair(node)
     if folded is not node:
         return folded
@@ -339,12 +377,14 @@ def _collect(node: nodes.Sum) -> nodes.AbstractExpression:
     seen = set()
     products = []
     factors = resolve_requests(_factors)
+
     while len(terms) > 0:
         term = terms.pop()
         if isinstance(term, nodes.Sum):
             # Keep shared sums intact. Flattening a DAG as a tree can be exponential.
             if term in seen:
                 return node
+
             seen.add(term)
             terms.extend((term.second, term.first))
         else:
@@ -353,21 +393,26 @@ def _collect(node: nodes.Sum) -> nodes.AbstractExpression:
     # Factor independent groups in one pass. Prefer the most frequent
     # factors and defer overlaps until the rewritten sum is visited again.
     groups: dict[nodes.AbstractExpression, list[int]] = {}
+
     for k, (_, fs) in enumerate(products):
         for factor in fs:
             if not isinstance(factor, nodes.Float | nodes.Integer):
                 groups.setdefault(factor, []).append(k)
 
     replacements: dict[int, nodes.AbstractExpression | None] = {}
+
     for positions in sorted(groups.values(), key=len, reverse=True):
         if len(positions) < 2:
             break
         if not replacements.keys().isdisjoint(positions):
             continue
+
         for k in positions:
             replacements[k] = None
+
         group = [products[k][1] for k in positions]
         common = reduce(lambda left, right: left & right, group)
+
         # Leave numerical coefficients in the sum so they can be added exactly.
         common = Counter({f: n for f, n in common.items() if f in groups})
         coefficient = reduce(add, (_product(fs - common) for fs in group))
@@ -375,8 +420,10 @@ def _collect(node: nodes.Sum) -> nodes.AbstractExpression:
 
     if len(replacements) == 0:
         return node
+
     # Preserve the position of each group's first term and all unrelated terms.
     result = (replacements.get(k, term) for k, (term, _) in enumerate(products))
+
     return reduce(add, (term for term in result if term is not None))
 
 
@@ -386,6 +433,7 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             return zero_like(node, node.argument_spaces)
         case nodes.Sum(a, b) if not _zero(a) and not _zero(b):
             return _collect(node)
+
         case nodes.Product(nodes.Float(a), y) | nodes.Product(y, nodes.Float(a)) if isinstance(
             y, nodes.Product
         ):
@@ -393,17 +441,21 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
                 case nodes.Product(nodes.Float(b), x) | nodes.Product(x, nodes.Float(b)):
                     scale = _exact_float(Fraction(a) * Fraction(b), node)
                     return node if scale is node else scale * x
+
                 case _:
                     return _simplify(node)
+
         case nodes.Division(nodes.Integer(p), nodes.Integer(q)) if q != 0 and p != 0:
             return _exact_float(Fraction(p, q), node)
         case nodes.Product(nodes.Float(a), nodes.Float(b)) if a != 0 and b != 0:
             return _exact_float(Fraction(a) * Fraction(b), node)
+
         case nodes.Product(x, (nodes.Absolute() | nodes.SquareRoot()) as m) | nodes.Product(
             (nodes.Absolute() | nodes.SquareRoot()) as m, x
         ):
             numerator, scale = factor_measure(x, m)
             return numerator * scale if scale is not None else _simplify(node)
+
         case nodes.IndexSum() if not _zero(template(node).opened.body):
             factors = resolve_requests(_factors)(template(node).opened.body)
         case _:
@@ -419,6 +471,7 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         result = rule(node, factors)
         if result is not None:
             return result
+
     return node
 
 
@@ -427,6 +480,7 @@ def _scalarisation_rule(node: nodes.AbstractExpression) -> nodes.AbstractExpress
         x = node.matrix
         if x.value_shape[0] != x.value_shape[1]:
             return inverse(gram(x)) @ transpose(x)
+
     return expand_arithmetic_node(node)
 
 

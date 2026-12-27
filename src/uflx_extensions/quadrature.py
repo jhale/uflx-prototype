@@ -44,6 +44,7 @@ def _point_map(cell: types.FieldDomain | None, points: _Array, q: nodes.Index) -
         raise ValueError("point evaluation needs a reference cell")
     if not isinstance(q, nodes.Index):
         raise TypeError("expected an index for the point rows")
+
     return domain_map(value_space((0,)), _point_rows(points, cell.dimension)[q], cell)
 
 
@@ -69,6 +70,7 @@ def evaluate_at_points(
     source = mapping.source
     if not (is_point_domain(source) and isinstance(mapping.target, nodes.AbstractReferenceCell)):
         raise ValueError("expected a point map into a reference cell")
+
     return integral(pull_back(expression, mapping), source)
 
 
@@ -88,6 +90,7 @@ def measure_factors(
             and density.scalar_type == "real"
         ):
             return value, density
+
         case _:
             return None
 
@@ -143,8 +146,10 @@ def apply_quadrature(
     if isinstance(integral, nodes.Form) and weights is None:
         if not isinstance(points, tuple):
             raise TypeError("expected a (points, weights) pair for a form")
+
         # A dense pair can itself contain tuples of two rows and two weights.
         entries = cast(tuple[object, ...], points)
+
         product_rule = bool(entries) and all(
             isinstance(rule, tuple)
             and len(cast(tuple[object, ...], rule)) == 2
@@ -159,17 +164,22 @@ def apply_quadrature(
                 if product_rule:
                     return apply_quadrature(e, cast(tuple[_Rule, ...], points))
                 return apply_quadrature(e, *cast(_Rule, points))
+
             return e
 
         return bottom_up(integral, sample)
+
     if not isinstance(integral, nodes.Integral):
         raise TypeError("expected a single Integral")
+
     cell = integral.integration_domain
+
     if weights is None:
         if not isinstance(points, tuple):
             raise TypeError("expected a tuple of factor rules")
         if not isinstance(cell, nodes.AbstractReferenceCell) or cell.factors == ():
             raise ValueError("factor rules require a reference product cell")
+
         rules = cast(tuple[_Rule, ...], points)
         if len(rules) != len(cell.factors):
             raise ValueError("supply one (points, weights) pair per reference factor")
@@ -177,15 +187,18 @@ def apply_quadrature(
         axes = derived_indices("uflx.product_quadrature", (integral,), len(rules))
         coordinates = []
         weights_at_point = []
+
         for factor, rule, q in zip(cell.factors, rules, axes, strict=True):
             if not isinstance(rule, tuple) or len(rule) != 2:
                 raise ValueError("expected a (points, weights) pair for each factor")
+
             rows = _point_rows(rule[0], factor.dimension)
             coordinates.extend(rows[q, i] for i in range(factor.dimension))
             weights_at_point.append(_weight(rule[1], q, rows.value_shape[0]))
 
         mapping = domain_map(value_space((0,)), tensor(tuple(coordinates)), cell)
         samples = evaluate_at_points(integral.expression, mapping)
+
         return index_sum(reduce(multiply, weights_at_point) * samples, *axes)
 
     if isinstance(points, nodes.DomainMap):
@@ -193,14 +206,17 @@ def apply_quadrature(
             raise ValueError("point map target does not match the integration domain")
         if len(points.free_indices) != 1:
             raise ValueError("a quadrature point map requires one free row index")
+
         q, _ = points.free_indices[0]
         if q in dict(integral.free_indices):
             raise ValueError("the quadrature row index is already free in the integrand")
+
         mapping = points
     else:
         q = derived_index("uflx_basix.quadrature", integral)
         # With explicit weights, even a tuple of pairs is an array of points.
         mapping = _point_map(cell, cast(_Array, points), q)
+
     samples = evaluate_at_points(integral.expression, mapping)
     return weighted_sum(samples, weights, q)
 
@@ -228,7 +244,9 @@ def sampled_points(
         and isinstance(mapping.target, nodes.AbstractReferenceCell)
     ):
         return None
+
     cell = mapping.target
+
     match mapping.parameterisation:
         case nodes.ComponentTensor(opened=(nodes.Indexed(points, (q, j)), (k,))) if (
             j == k
@@ -240,6 +258,7 @@ def sampled_points(
             and points.scalar_type == "real"
         ):
             return points, q, cell
+
         case _:
             return None
 
@@ -258,6 +277,7 @@ def sampled_grid(
     if (source := sampled_points(mapping)) is not None:
         points, q, _ = source
         return (q,), (points,), points
+
     if not (
         is_point_domain(mapping.source)
         and isinstance(mapping.target, nodes.AbstractReferenceCell)
@@ -265,11 +285,14 @@ def sampled_grid(
         and len(mapping.parameterisation.entries) > 1
     ):
         return None
+
     factors: dict[nodes.Index, nodes.AbstractExpression] = {}
     entries = mapping.parameterisation.entries
     start = 0
+
     for factor in mapping.target.factors:
         stop = start + factor.dimension
+
         match entries[start:stop]:
             case (nodes.Indexed(x, (nodes.Index() as q, 0)), *_) if (
                 q not in factors
@@ -280,11 +303,15 @@ def sampled_grid(
                 and all(entries[start + j] == x[q, j] for j in range(1, factor.dimension))
             ):
                 factors[q] = x
+
             case _:
                 return None
+
         start = stop
+
     if start != len(entries):
         return None
+
     return tuple(factors), tuple(factors.values()), mapping.parameterisation
 
 
@@ -307,9 +334,12 @@ def _quadrature_operands(
         ) if w == q:
             if is_statically_empty_sum(node):
                 return None
+
             components: tuple[types.IndexEntry, ...] = ()
+
             if isinstance(sample, nodes.Indexed):
                 sample, components = sample.expression, sample.indices
+
             match sample:
                 case nodes.Integral(
                     nodes.PullBack(_, nodes.DomainMap() as mapping) as pullback,
@@ -331,10 +361,13 @@ def _quadrature_operands(
                         return _QuadratureOperands(
                             product, sample, pullback, components, points, cell, weights
                         )
+
                 case _:
                     return None
+
         case _:
             return None
+
     return None
 
 
@@ -353,9 +386,12 @@ def sampled_quadrature(
     operands = _quadrature_operands(node, bindings)
     if operands is None:
         return None
+
     expr = operands.pullback.expression
+
     if operands.components != ():
         expr = indexed(expr, *operands.components)
+
     return expr, operands.cell, operands.points, operands.weights
 
 
@@ -366,15 +402,21 @@ def weighted_quadrature_sample(
     operands = _quadrature_operands(node, bindings)
     if operands is None or operands.sample.domain is not None:
         return None
+
     product, pullback = operands.product, operands.pullback
     expr = pullback.expression
+
     if any(part in bindings for part in (product, product.second, pullback, expr)):
         return product
+
     factors = measure_factors(expr)
     if factors is None:
         return product
+
     value, density = factors
+
     # Keep one sampling site so the density and the integrand share the Jacobian.
     weighted = value * (product.first * density)
     at_point = integral(pull_back(weighted, pullback.map), operands.sample.integration_domain)
+
     return indexed(at_point, *operands.components) if operands.components != () else at_point

@@ -56,6 +56,7 @@ def tensor_product(
         and len(others) == 0
     ):
         return left
+
     if (
         isinstance(left, nodes.MappedSpace)
         and isinstance(right, nodes.ValueSpace)
@@ -64,6 +65,7 @@ def tensor_product(
     ):
         reference = nodes.TensorProductSpace((left.reference_space, right))
         return mapped_space(reference, left.mesh, left.law)
+
     return nodes.TensorProductSpace((left, right, *others))
 
 
@@ -80,6 +82,7 @@ def conjugate_space(space: nodes.AbstractSpace) -> nodes.AbstractSpace:
         return space.space
     if trivial_conjugation(space):
         return space
+
     return nodes.ConjugateSpace(space)
 
 

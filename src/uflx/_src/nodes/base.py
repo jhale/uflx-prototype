@@ -38,16 +38,20 @@ class _Interned(ABCMeta):
 
         if "identifier" not in node_class.__dict__:
             raise TypeError(f"{node_class.__name__} states no identifier")
+
         if len(args) != len(node_class.argument_names):
             raise TypeError(
                 f"{node_class.__name__} takes the arguments {node_class.argument_names}"
             )
+
         digest = _digest_of(node_class.identifier, args)
         key = (node_class, digest)
         node = _table.get(key)
+
         if node is None:
             node = cast("Base", super().__call__(*args))
             vars(node).update(construction_arguments=args, digest=digest)
+
             if node.scope != () and (names := node.bound()) != ():
                 from ..binding.locally_nameless import close, is_bound
 
@@ -55,8 +59,11 @@ class _Interned(ABCMeta):
                     # Closing re-enters this constructor with anonymous slots.
                     # Only the closed graph belongs in the interning table.
                     return cast("_Node", close(node))
+
                 node = _seal(node)
+
             _table[key] = node
+
         return cast("_Node", node)
 
 
@@ -112,25 +119,30 @@ class Base(metaclass=_Interned):
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
+
         # A concrete class of the core is final.
         for parent in cls.__bases__:
             if getattr(parent, "__final__", False):
                 raise TypeError(f"{parent.__name__} is final")
+
         # Frozen dataclasses own storage, constructors and positional patterns.
         # Private fields use the same public constructor names as other fields.
         node_class = dataclass(cls, frozen=True, eq=False, repr=False)
         cls.construction_fields = fields(node_class)
         cls.argument_names = tuple(f.name.removeprefix("_") for f in cls.construction_fields)
+
         for name in ("operand_fields", "value_fields", "binding_fields", "labels", "scope"):
             if name in vars(cls):
                 raise TypeError(
                     f"{cls.__name__}.{name} is derived from "
                     "value(), operand(), binding() and label()"
                 )
+
         cls.operand_fields = tuple(f for f in cls.construction_fields if operand in f.metadata)
         cls.value_fields = tuple(f for f in cls.construction_fields if value in f.metadata)
         cls.binding_fields = tuple(f for f in cls.construction_fields if binding in f.metadata)
         cls.labels = tuple(f for f in cls.construction_fields if label in f.metadata)
+
         if "identifier" in vars(cls):
             cls.scope = cls._binding_scope()
 
@@ -152,6 +164,7 @@ class Base(metaclass=_Interned):
         """Keep validation on the raw fields and open sealed scopes for inspection."""
         if "_template" not in vars(self):
             return tuple(cast("types.Construction", getattr(self, f.name)) for f in self.scope)
+
         from ..binding.scope import open_fields
 
         return open_fields(self)
@@ -160,6 +173,7 @@ class Base(metaclass=_Interned):
         """Open scoped fields together and leave external arguments untouched."""
         if self.scope == ():
             return self.construction_arguments
+
         from ..binding.scope import open_fields
 
         opened = dict(zip(self.scope, open_fields(self), strict=True))
@@ -190,9 +204,11 @@ def _seal(node: Base) -> Base:
     public = object.__new__(type(node))
     data = vars(public)
     data["_template"] = node
+
     for f in node.construction_fields:
         if f not in node.scope:
             data[f.name] = construction_field(node, f)
+
     # Copy only the output type. Validation's operand caches contain private slots.
     metadata = (
         "digest",
@@ -205,10 +221,13 @@ def _seal(node: Base) -> Base:
         "free_indices",
         "common_operand_domain",
     )
+
     validated = cast("dict[str, object]", vars(node))
     data.update((k, validated[k]) for k in metadata if k in validated)
+
     if "free_indices" not in data:
         data["operand_indices"] = validated["operand_indices"]
+
     return public
 
 
@@ -232,12 +251,14 @@ def construction_equal(left: types.Construction, right: types.Construction) -> b
     zero, as the construction digest does. Traverse tuples without recursion.
     """
     pending = [(left, right)]
+
     while len(pending) > 0:
         a, b = pending.pop()
         if a is b:
             continue
         if type(a) is not type(b):
             return False
+
         if isinstance(a, tuple) and isinstance(b, tuple):
             if len(a) != len(b):
                 return False
@@ -247,6 +268,7 @@ def construction_equal(left: types.Construction, right: types.Construction) -> b
                 return False
         elif a != b:
             return False
+
     return True
 
 
@@ -256,11 +278,13 @@ def construction_encoding(value: types.Construction) -> str:
         return f"#{value.digest:032x}"
     if type(value) is tuple:
         return "(" + ",".join(map(construction_encoding, value)) + ")"
+
     if type(value) is float:
         if not math.isfinite(value):
             raise ValueError("construction floats must be finite")
     elif type(value) not in (bool, int, str):
         raise TypeError(f"invalid construction argument type: {type(value).__name__}")
+
     return f"{type(value).__name__}:{value!r}"
 
 

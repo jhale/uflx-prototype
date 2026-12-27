@@ -34,9 +34,11 @@ def _basis_field(space, dof, whole_axis):
         basis = _basis_rows(space.element_data[slot], space.domain, site, 0)[0]
 
         value = basis[local]
+
         if not whole_axis:
             active = (local >= 0) & (local < len(cell_dofs))
             value = jnp.where(active, value, 0)
+
         return value.reshape(space.value_shape).astype(scalar_dtype)
 
     return BoundExpression(space, read, is_basis_field=True)
@@ -48,6 +50,7 @@ def _member_basis(space, size, dof, single):
         return (jnp.arange(size) == dof).astype(float)
 
     whole = single and len(native.cell_dofs) == 1
+
     if value is None:
         return _basis_field(native, dof, whole)
 
@@ -70,15 +73,18 @@ def local_basis(slot):
 
     members, structure = jax.tree.flatten(slot)
     sizes = tuple(basis_size(s) for s in members)
+
     if None in sizes:
         return None
 
     def basis(dof):
         start = 0
         fields = []
+
         for space, size in zip(members, sizes, strict=True):
             fields.append(_member_basis(space, size, dof - start, len(members) == 1))
             start += size
+
         return jax.tree.unflatten(structure, fields)
 
     return sum(sizes), basis
@@ -91,12 +97,14 @@ def tabulated_gradient(gradient, bindings, site, read):
     domain = gradient.domain
     field = gradient
     order = 0
+
     while isinstance(field, nodes.Gradient) and field.domain == domain:
         field = field.expression
         order += 1
 
     field_site = site
     field_domain = domain
+
     if (
         isinstance(field, nodes.PullBack)
         and isinstance(field.map, nodes.CellMap)
@@ -117,9 +125,11 @@ def tabulated_gradient(gradient, bindings, site, read):
         if basix is not None and isinstance(leaf, nodes.Function)
         else (None, None)
     )
+
     product = isinstance(field, nodes.ReferenceValue) and isinstance(
         products.reference_space(field.space), nodes.TensorProductSpace
     )
+
     if isinstance(leaf, nodes.Function) and (product or space is not None):
         binding = lookup(bindings, leaf, f"coefficients:{leaf.label}")
         if isinstance(binding, BoundExpression) and not binding.is_basis_field:
@@ -129,10 +139,12 @@ def tabulated_gradient(gradient, bindings, site, read):
                 return lower_spatial(substitute_values(gradient, {leaf: operand}))
 
             return (yield binding.request(site, (), differentiate))
+
         if callable(binding) or isinstance(binding, nodes.AbstractExpression):
             raise ValueError(
                 "Spatial derivative of a supplied field requires an explicit derivative"
             )
+
         if product and space is None:
             if order != 1:
                 raise ValueError("product bases support first derivatives only")
@@ -147,6 +159,7 @@ def tabulated_gradient(gradient, bindings, site, read):
 
     if space is None:
         space = as_basix_space(leaf.space)
+
     data = space.element_data[slot]
     point = field_site.points[field_domain]
     dim = point.shape[0]
@@ -167,6 +180,7 @@ def _basis_rows(data, domain, site, order):
         return tabulate_rows(data, site.points[domain], order)
     if rows.shape[0] < comb(site.points[domain].shape[0] + order, order):
         raise ValueError(f"runtime basis tabulation needs derivatives through order {order}")
+
     return rows
 
 
@@ -181,6 +195,7 @@ def field_value(space, coefficients, site, read):
     dofs = space.cell_dofs[slot]
     local = jnp.asarray(coefficients).reshape(space.num_dofs)[dofs.start : dofs.stop]
     basis = _basis_rows(space.element_data[slot], space.domain, site, 0)[0]
+
     return (local @ basis).reshape(space.value_shape)
 
 

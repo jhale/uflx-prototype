@@ -46,6 +46,7 @@ def function(space: _Space, label: str | tuple[Construction, ...]) -> _Function:
     """
     if not isinstance(space, tuple):
         return nodes.Function(space, label)
+
     _ = product_scalar_type(space)
 
     def visit(member: _Space, path: tuple[int, ...]) -> _Function:
@@ -93,6 +94,7 @@ def apply_slots(
         return nodes.Partial(
             expression.form, tuple(next(supplied) if a == () else a for a in expression.arguments)
         )
+
     return nodes.Partial(expression, slots)
 
 
@@ -114,6 +116,7 @@ def partial(
 
     # Empty tuples cannot be mixed slots. They encode holes in the immutable graph.
     slots: list[types.Argument[nodes.AbstractExpression]] = []
+
     for arg in arguments:
         if isinstance(arg, _PlaceholderType):
             slots.append(())
@@ -125,5 +128,7 @@ def partial(
             slots.append(arg)
         else:
             raise TypeError("expected an expression, mixed argument or Placeholder")
+
     slots.extend([()] * (size - len(arguments)))
+
     return apply_slots(expression, tuple(slots))

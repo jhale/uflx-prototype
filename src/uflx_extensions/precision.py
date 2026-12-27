@@ -45,6 +45,7 @@ class Convert(extension.AbstractExpression):
             raise TypeError(
                 "conversion requires a real expression and a real floating-point format"
             )
+
         if self.dtype.name != self.dtype_name:
             raise TypeError("conversion nodes require a canonical dtype name")
 
@@ -70,7 +71,9 @@ def convert_format(
     """
     if dtype is None:
         raise TypeError("conversion requires a real floating-point format")
+
     name = np.dtype(dtype).name
     if isinstance(expression, Convert) and expression.dtype_name == name:
         return expression
+
     return Convert(expression, name)

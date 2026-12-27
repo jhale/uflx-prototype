@@ -98,6 +98,7 @@ def cell(
         return BasixCell(cell_type, label)
     if cell_type in _PRODUCT_FACTORS:
         return cell(tuple(cell(f) for f in _PRODUCT_FACTORS[cell_type]), label)
+
     return BasixCell(cell_type.value, label)
 
 
@@ -105,5 +106,6 @@ def create_topology(*cell_types: basix.CellType | BasixCell) -> BasixTopology | 
     """Use a single cell directly, or group multiple cells in slot order."""
     if not cell_types:
         raise ValueError("a topology requires at least one cell")
+
     cells = tuple(K if isinstance(K, BasixCell) else cell(K) for K in cell_types)
     return cells[0] if len(cells) == 1 else BasixTopology(cells)

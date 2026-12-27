@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 @final
 class DomainMap(Base):
     identifier = "uflx.DomainMap"
+
     source: CoordinateDomain | AbstractTopology | tuple[types.SpatialDomain, ...]
     parameterisation: AbstractExpression = operand()
     target: types.Argument[CoordinateDomain]
@@ -52,11 +53,13 @@ class DomainMap(Base):
             or (isinstance(self.source, tuple) and is_spatial_domain(self.source))
         ):
             raise TypeError("expected coordinate domains for the map")
+
         f = self.parameterisation
         if f.domain not in (None, self.source):
             raise ValueError("parameterisation domain differs")
         if not is_coordinate_expression(f, self.target):
             raise ValueError("invalid coordinate expression")
+
         _ = ambient_dimension(self.source)
 
 
@@ -88,6 +91,7 @@ class PullBack(AbstractExpression):
         target = pullback_target(f, phi)
         velocity = derivative(mapped_coordinates(target, phi))
         motion = pullback_motion(at(f), point, target, velocity, gradient_component)
+
         return pull_back(derivative(f), point) + motion if depends(f) else motion
 
     @property
@@ -118,6 +122,7 @@ class PullBack(AbstractExpression):
             if not is_coordinate_domain(self.map.source):
                 raise ValueError("a factorwise map requires a coordinate parameter domain")
             return replace_factor(target, self.map.target, self.map.source)
+
         return self.map.source
 
     @override
@@ -128,4 +133,5 @@ class PullBack(AbstractExpression):
             _ = self.domain
         elif self.expression.domain not in (None, self.map.target):
             raise ValueError("pull-back target differs from expression domain")
+
         _ = merge_indices(self.expression.free_indices, self.map.free_indices)

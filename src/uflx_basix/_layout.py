@@ -52,12 +52,15 @@ def coefficient_shape(factors, as_basix_space):
             shape = factor.value_shape
             if any(not isinstance(n, int) for n in shape):
                 raise ValueError("finite element coefficients require fixed extents")
+
             sizes.append(prod(shape))
         else:
             ref = as_basix_space(factor)
             if ref is None:
                 return None
+
             sizes.append(ref.num_dofs)
+
     return tuple(sizes)
 
 
@@ -79,8 +82,10 @@ def take_entries(vector, positions):
     """Build a shaped view of a symbolic vector using fixed integer selectors."""
     if positions.ndim == 0:
         return vector[int(positions)]
+
     if not positions.size:
         return zero(
             positions.shape, vector.free_indices, vector.argument_spaces, vector.scalar_type
         )
+
     return tensor(tuple(take_entries(vector, part) for part in positions))

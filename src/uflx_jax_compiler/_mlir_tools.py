@@ -29,6 +29,7 @@ def require_mlir_tools(*tools: str) -> None:
     for tool in tools:
         version = subprocess.check_output([tool, "--version"], text=True)
         match = re.search(r"LLVM version (\d+)", version)
+
         if not match or int(match[1]) < 23:
             raise RuntimeError(
                 f"MLIR lowering requires {tool} from LLVM 23 or newer. Found {version.strip()}"

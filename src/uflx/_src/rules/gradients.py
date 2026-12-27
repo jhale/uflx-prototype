@@ -43,10 +43,12 @@ def gradient_from_partials(
 def gradient_remains(f: nodes.AbstractExpression, P: types.SpatialDomain) -> bool:
     """ST12. Retain whole gradients of fields and mapped values."""
     identity = isinstance(f, nodes.Coordinate) and intrinsic_dimension(P) == ambient_dimension(P)
+
     # Inner differential operators have either expanded already or await a cell pullback.
     leaf = field_terminal(f) or isinstance(
         f, nodes.PullBack | nodes.Gradient | nodes.PushForward | nodes.Divergence | nodes.Curl
     )
+
     return f.domain is not None and leaf and not identity and not chained(f)
 
 
@@ -63,9 +65,11 @@ def integral_partial(f: nodes.Integral, j: tuple[nodes.Index, ...]) -> nodes.Abs
     grad = gradient(f.expression, source)
 
     assert f.domain is not None
+
     shape = coordinate_shape(f.domain)
     bound = factor_coordinate_range(source, f.integration_domain)
     entries = tuple(grad[..., k] for k in range(ambient_dimension(source)) if k not in bound)
+
     if len(entries) == 0:
         return zero(
             f.value_shape,
@@ -73,4 +77,5 @@ def integral_partial(f: nodes.Integral, j: tuple[nodes.Index, ...]) -> nodes.Abs
             f.argument_spaces,
             f.scalar_type,
         )
+
     return integral(group_entries(entries, shape)[j], f.integration_domain)

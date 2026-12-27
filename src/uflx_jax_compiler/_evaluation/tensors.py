@@ -43,6 +43,7 @@ def dtype(node):
             return declared
         if isinstance(expr, nodes.Integer):
             return int
+
         if isinstance(expr, nodes.Partial):
             # Use the operands that contribute to the output, including slot substitutions.
             expanded = expand_application(expr)
@@ -53,6 +54,7 @@ def dtype(node):
         operands = dtype_operands(expr)
         yield from operands
         types = [inferred[x] for x in operands]
+
         if not any(isinstance(t, np.dtype) for t in types):
             if isinstance(expr, (nodes.Sum, nodes.Product)) and types == [int, int]:
                 return int
@@ -64,6 +66,7 @@ def dtype(node):
             return jax.eval_shape(jnp.divide, scalar, scalar).dtype
         if expr.scalar_type == "real" and jnp.issubdtype(result, jnp.complexfloating):
             return jnp.finfo(result).dtype
+
         return result
 
     return resolve(node, infer, inferred)
@@ -107,11 +110,14 @@ def indexed(node, array, bindings, read):
     def entry(i):
         if isinstance(i, nodes.AbstractExpression):
             return align(read(i), axes(i, bindings), order)
+
         if isinstance(i, nodes.Index):
             if i in bindings:
                 return bindings[i]
+
             values = jnp.arange(size(extents[i], bindings))
             return align(values, (i,), order)
+
         return i
 
     key = tuple(map(entry, (*source, *node.indices)))
@@ -124,12 +130,15 @@ def bind_indices(node, bindings, read):
     bound = node.opened.indices
     output = axes(node, bindings)
     order = axes(body, bindings)
+
     if isinstance(node, nodes.ComponentTensor):
         target = shape(node, bindings)
         if 0 in target:
             return jnp.empty(target, dtype=dtype(node))
+
         data = align(jnp.asarray((yield read(body))), order, output + node.opened.axes)
         data = jnp.broadcast_to(data, target)
+
         return jnp.real(data) if node.scalar_type == "real" else data
 
     extents = dict(body.free_indices)
@@ -141,12 +150,15 @@ def bind_indices(node, bindings, read):
         data = jnp.asarray((yield read(sample)))
         data = align(data, axes(sample, bindings), order)
         axis = order.index(bound[0])
+
         if data.shape[axis] == 1:
             return jnp.squeeze(data, axis=axis)
+
         return jnp.sum(data, axis=axis, dtype=data.dtype)
 
     data = jnp.asarray((yield read(body)))
     reduction_axes = tuple(order.index(i) for i in bound)
+
     return jnp.sum(data, axis=reduction_axes, dtype=data.dtype)
 
 
@@ -169,6 +181,7 @@ def pointwise(node, bindings, evaluate, *, batch=False):
 
     if batch:
         return map_axes(entry, extents)
+
     return jnp.stack([entry(*key) for key in np.ndindex(extents)]).reshape(result_shape)
 
 
@@ -203,6 +216,7 @@ def _small_inverse(matrix):
         for j in range(k + 1, n):
             result[k] = result[k] - rows[k][j] * result[j]
         result[k] = result[k] / rows[k][k]
+
     return jnp.stack(result)
 
 
@@ -222,6 +236,7 @@ def _determinant_jvp(primals, tangents):
     (matrix,), (direction,) = primals, tangents
     value = determinant(matrix)
     tangent = jnp.zeros_like(value)
+
     # Cofactors depend only on the primal, so JAX can transpose this linear map.
     for i in range(len(matrix)):
         rows = jnp.delete(matrix, i, axis=0)
@@ -230,4 +245,5 @@ def _determinant_jvp(primals, tangents):
             minor_det = minor[0, 0] if minor.shape == (1, 1) else determinant(minor)
             cofactor = (-1) ** (i + j) * minor_det
             tangent = tangent + cofactor * direction[i, j]
+
     return value, tangent

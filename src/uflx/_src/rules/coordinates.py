@@ -57,6 +57,7 @@ def _tangential(
         return True
     if independent(value):
         return False
+
     if isinstance(axis, int):
         if (field := mapped_field(value)) is not None:
             return -axis <= len(field.law.variances)
@@ -68,6 +69,7 @@ def _tangential(
         case nodes.ComponentTensor(opened=(body, axes)):
             entry = axes[axis] if isinstance(axis, int) else axis
             return isinstance(entry, nodes.Index) and check(body, entry)
+
         case nodes.Indexed(source, indices) if isinstance(axis, nodes.Index):
             # A diagonal or a selector depending on the same index can mix components.
             if any(isinstance(i, nodes.AbstractExpression) and not independent(i) for i in indices):
@@ -76,6 +78,7 @@ def _tangential(
                 return check(source, axis)
             if indices.count(axis) != 1 or not independent(source):
                 return False
+
             return check(source, indices.index(axis) - len(indices))
 
         case (
@@ -85,6 +88,7 @@ def _tangential(
             | nodes.ImaginaryPart(x)
         ):
             return check(x, axis)
+
         case nodes.Sum() | nodes.Product() | nodes.Division() | nodes.Conditional():
             operands = tuple(zip(value.value_fields, value_operands(value), strict=True))
         case _:
@@ -94,6 +98,7 @@ def _tangential(
     for group in value.linear_in:
         if all(independent(x) for field, x in operands if field not in group):
             return all(check(x, axis) for field, x in operands if field in group)
+
     return False
 
 
@@ -121,22 +126,27 @@ def _local_field(
         return None
     if (field := mapped_field(value)) is not None:
         return field.on_reference_cell(cell.cell_slot), field.law
+
     match value:
         case nodes.Gradient() if len(value.value_shape) == 1:
             local = value.expand_pullback(cell)
             return local if isinstance(local, tuple) else None
+
         case nodes.Sum(a, b):
             left = read(a, cell)
             if left is not None and (right := read(b, cell)) is not None and left[1] == right[1]:
                 return left[0] + right[0], left[1]
+
         case nodes.Product(a, b) | nodes.Division(a, b):
             vector, scalar = (a, b) if a.value_shape != () else (b, a)
             if (local := read(vector, cell)) is not None:
                 ref, law = local
                 scale = scalar if scalar.domain is None else pull_back(scalar, cell)
                 return (ref / scale if isinstance(value, nodes.Division) else ref * scale), law
+
         case _:
             return None
+
     return None
 
 
@@ -148,6 +158,7 @@ def _operator_law(
             return transformation_law((), 1)
         case nodes.Curl(), nodes.TransformationLaw(("covariant",), 0):
             return transformation_law(("contravariant",) * len(operator.value_shape), 1)
+
     return None
 
 
@@ -157,6 +168,7 @@ def piola_law(expression: nodes.AbstractExpression) -> nodes.TransformationLaw |
         field = mapped_field(expression.expression)
         if field is not None and field.mesh == expression.domain:
             return _operator_law(expression, field.law)
+
     return None
 
 
@@ -172,6 +184,7 @@ def piola_pullback(
             differentiate = divergence if isinstance(operator, nodes.Divergence) else curl
             reference = differentiate(local[0], mapping.source)
             return reference.expand_in_gradients(), law
+
     return pull_back(operator, mapping)
 
 
@@ -187,11 +200,14 @@ def dual_pairing(value: nodes.IndexSum, cell: nodes.CellMap) -> _Local | None:
 
     read = resolve_requests(_local_field)
     left = read(a, cell)
+
     if left is None or len(left[1].variances) != 1:
         return None
+
     right = read(b, cell)
     if right is None or left[1].dual().variances != right[1].variances:
         return None
+
     weight = left[1].weight + right[1].weight
     return left[0] @ right[0], transformation_law((), weight)
 
@@ -210,10 +226,13 @@ def coordinate_partial(
         return num(1)
     if len(shape) == 1:
         return identity(shape[0])[..., j[0]]
+
     axes = derived_indices("uflx.coordinate_partial", (P, j), len(shape))
     result: nodes.AbstractExpression = num(1)
+
     for n, i, k in zip(shape, axes, j, strict=True):
         result = result * identity(n)[i, k]
+
     return component_tensor(result, *axes)
 
 
@@ -261,14 +280,18 @@ def mapped_coordinates(
     """Coordinates of the product map, with identity on every untouched factor."""
     if target == phi.target or not isinstance(target, tuple):
         return phi.parameterisation
+
     assert nodes.is_coordinate_domain(phi.source)
+
     domain = replace_factor(target, phi.target, phi.source)
     assert isinstance(domain, tuple)
+
     x = coordinate(domain)
     target_axes = factor_coordinate_range(target, phi.target)
     source_axes = slice(target_axes.start, target_axes.start + ambient_dimension(phi.source))
     entries = [x[i] for i in range(ambient_dimension(domain))]
     value = phi.parameterisation
+
     if value.domain is not None:
         value = pull_back(value, coordinate_projection(domain, phi.source, target_axes.start))
 
@@ -291,6 +314,7 @@ def pullback_motion(
     component = partial(field, target, axes)
     if component.domain is not None:
         component = pull_back(component, point)
+
     return index_sum(component * indexed(velocity, *axes), *axes)
 
 
@@ -311,6 +335,7 @@ def transformed(
         assert isinstance(C.target, nodes.Mesh)
         shape = law.mapped_shape(ghat.value_shape, C.target)
         return zero(shape, ghat.free_indices, ghat.argument_spaces, ghat.scalar_type)
+
     if law.variances == () and law.weight == 0:
         return ghat
 
@@ -329,18 +354,22 @@ def transformed(
     covariant, contravariant = (J, K) if inverse_map else (K, J)
 
     value = indexed(ghat, *lead, *summed)
+
     for variance, output_axis, summed_axis in zip(law.variances, out, summed, strict=True):
         if variance == "covariant":
             entry = indexed(covariant, summed_axis, output_axis)
         else:
             entry = indexed(contravariant, output_axis, summed_axis)
+
         value = multiply(value, entry)
+
     value = index_sum(value, *summed)
 
     if law.weight != 0:
         scale = determinant(J) if J.value_shape[0] == J.value_shape[1] else density(C)
         weight = -law.weight if inverse_map else law.weight
         rescale = divide if weight > 0 else multiply
+
         for _ in range(abs(weight)):
             value = rescale(value, scale)
 

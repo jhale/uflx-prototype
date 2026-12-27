@@ -10,6 +10,7 @@ try:
 except ModuleNotFoundError as error:
     if error.name != "basix":
         raise
+
     basix = None
 
     def as_basix_space(space):

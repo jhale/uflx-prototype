@@ -29,11 +29,14 @@ class Subentity:
             self.inclusion, nodes.DomainMap
         ):
             raise TypeError("expected a cell and its reference inclusion")
+
         if self.inclusion.target != self.cell.source:
             raise ValueError("inclusion must target the parent reference cell")
+
         codimension = self.cell.source.dimension - self.reference.dimension
         if codimension < 1:
             raise ValueError("expected a proper subentity")
+
         m = self.reference_conormal
         if m is not None:
             if codimension != 1:
@@ -80,6 +83,7 @@ def _is_interface(value: types.FieldDomain | Subentity | Interface) -> TypeIs[In
         return True
     if any(isinstance(s, Subentity) for s in value):
         raise TypeError("expected only subentities in an interface")
+
     return False
 
 
@@ -96,9 +100,12 @@ def as_domain(domain: _D | Subentity | Interface) -> _D | nodes.Mesh:
         for side in domain[1:]:
             if side.reference != first.reference or side.ambient_domain != first.ambient_domain:
                 raise ValueError("interface sides must share reference and ambient domains")
+
         domain = first
+
     if isinstance(domain, Subentity):
         return create_mesh(domain.parameterisation, domain.ambient_domain)
+
     return domain
 
 
@@ -149,10 +156,13 @@ def restrict(
     if isinstance(entity, tuple):
         mesh = as_domain(entity)
         fields = expression if isinstance(expression, tuple) else (expression,) * len(entity)
+
         return tuple(
             physical_components(pull_back(u, side), mesh)
             for u, side in zip(fields, entity, strict=True)
         )
+
     if isinstance(expression, tuple):
         raise TypeError("a single subentity requires one field")
+
     return physical_components(pull_back(expression, entity), as_domain(entity))

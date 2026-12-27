@@ -64,6 +64,7 @@ def _product_chart(mapping: nodes.DomainMap) -> nodes.AbstractReferenceCell | No
         and mapping.parameterisation == calculus.coordinate(mapping.source)
     ):
         return mapping.source
+
     return None
 
 
@@ -73,7 +74,9 @@ def _projection_axis(mapping: nodes.DomainMap) -> int | None:
     factors = source.factors if isinstance(source, nodes.AbstractReferenceCell) else source
     if not isinstance(factors, tuple) or not isinstance(mapping.parameterisation, nodes.Tensor):
         return None
+
     entries = mapping.parameterisation.entries
+
     match entries:
         case (nodes.Indexed(nodes.Coordinate(domain) as x, (int(start),)), *_) if domain == source:
             offset = 0
@@ -83,9 +86,12 @@ def _projection_axis(mapping: nodes.DomainMap) -> int | None:
                 if offset == start and factor == mapping.target:
                     expected = tuple(x[start + j] for j in range(factor.dimension))
                     return axis if entries == expected else None
+
                 offset += factor.dimension
+
         case _:
             pass
+
     return None
 
 
@@ -130,7 +136,9 @@ def basis_table_requests(
             field_space = node.space
             if not isinstance(field_space, nodes.AbstractSpace):
                 field_space = field_space.reference_space
+
             spaces = (field_space,)
+
         for factor in spaces:
             if (space := element_and_value(factor)[0]) is not None:
                 # Only topology spaces follow the parent cell slot. Each
@@ -155,11 +163,13 @@ def basis_table_requests(
         ):
             pending.append((expr, replace(context, domain=mapping.target)))
             return
+
         if context is not None and context.domain == mapping.source:
             if include_product_factors and (cell := _product_chart(mapping)) is not None:
                 for factor in cell.factors:
                     pending.append((expr, replace(context, domain=factor)))
                 return
+
             if (
                 map_points is not None
                 and isinstance(mapping.source, nodes.AbstractReferenceCell)
@@ -168,9 +178,12 @@ def basis_table_requests(
                 points = map_points(mapping, context.point_source)
                 pending.append((expr, replace(context, domain=mapping.target, point_source=points)))
                 return
+
             pending.append((mapping.parameterisation, context))
             context = None
+
         pending.append((expr, context if isinstance(expr.domain, tuple) else None))
+
         if (
             isinstance(mapping.target, nodes.AbstractReferenceCell)
             and (source := sampled_grid(mapping)) is not None
@@ -182,6 +195,7 @@ def basis_table_requests(
         state = pending.pop()
         if state in seen:
             continue
+
         seen.add(state)
 
         node, context = state
@@ -193,6 +207,7 @@ def basis_table_requests(
             expr, cell, points, weights = sampled
             if node.domain is not None and context is not None:
                 pending.append((expr, context))
+
             pending.extend(
                 ((weights, None), (points, None), (expr, _SamplingContext(points, cell)))
             )
@@ -207,7 +222,9 @@ def basis_table_requests(
                 if node.domain is not None and context is not None:
                     # The integral keeps the outer factor's point while sampling this one.
                     pending.append((expr, context))
+
                 context = _SamplingContext(node, cell)
+
             case nodes.Integral():
                 if node.domain is None or (
                     context is not None and context.domain == node.integration_domain
@@ -275,9 +292,11 @@ def tabulate_grid(
     else:
         indices = np.meshgrid(*(np.arange(len(g)) for g in grids), indexing="ij")
         points = np.concatenate([g[i] for g, i in zip(grids, indices, strict=True)], axis=-1)
+
     flat = points.reshape(-1, cast(int, points.shape[-1]))
     native = cast("FiniteElement[np.float32 | np.float64]", element)
     values = native.tabulate(order, asarray(flat, dtype=native.points.dtype))
+
     return ascontiguousarray(values, dtype=np.float64).reshape(
         len(values), *points.shape[:-1], element.dim, element.value_size
     )

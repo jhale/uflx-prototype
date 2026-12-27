@@ -54,9 +54,12 @@ def checked_core(out: nodes.AbstractExpression) -> nodes.AbstractExpression:
             nodes.PullBack,
             nodes.Sum,
         )
+
         if any(not isinstance(node, reducible) for node, _ in violations):
             raise TypeError(f"unsupported core lowering: {reasons}", violations)
+
         raise ValueError(f"stable output violates core normal form: {reasons}", violations)
+
     return out
 
 

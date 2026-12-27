@@ -38,6 +38,7 @@ def apply_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     # to the variation, while an application of D supplies its arguments afterwards.
     if not contains_operation(f, nodes.DirectionalDerivative, nodes.Partial):
         return f
+
     return rewrite(f, rule)
 
 
@@ -69,13 +70,16 @@ def expand_directional_derivative(
     ) -> nodes.AbstractExpression:
         if not depends_on_variable(e):  # L10, SH15, D15.
             return zero_like(e, e.argument_spaces, *supplied)
+
         if e in directions:  # D11.
             out = directions[e]
         else:
             out = derivative_of_node(e, d, depends_on_variable, at)
+
         # A subexpression inside an independent integral keeps its own spatial domain.
         lifted = any(occurs_in_values(v, e) for v in field_parameters)
         domain = derivative.domain if lifted else e.domain
+
         return complete_rewrite(e, out, domain, free_indices(e, *supplied))
 
     result = resolve_requests(differentiate, batch=tensor_requests)(f)

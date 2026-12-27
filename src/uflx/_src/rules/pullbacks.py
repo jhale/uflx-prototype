@@ -27,6 +27,7 @@ def pullback_remains(node: nodes.PullBack) -> bool:
     f, m = node.expression, node.map
     if isinstance(f, nodes.Partial | nodes.Form) or f.domain is None:
         return False
+
     match f:
         case nodes.PullBack(domain=tuple()):
             return True

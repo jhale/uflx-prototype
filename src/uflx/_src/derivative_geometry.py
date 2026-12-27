@@ -25,6 +25,7 @@ def prepare_derivative_body(
 
     variables = argument_leaves(variable)
     varying_geometry = any(occurs_in_metadata(v, body) for v in variables)
+
     if len(field_parameters) > 0 or varying_geometry:
         body = apply_derivatives(body)
     if len(field_parameters) > 0:
@@ -36,6 +37,7 @@ def prepare_derivative_body(
 
         reference = expand_reference_integrals(body, varying=variables)
         body = lower_spatial(reference, apply_derivatives)
+
         if any(occurs_in_metadata(v, body) for v in variables):
             raise ValueError(
                 "differentiation has unresolved geometry or space dependence; "
@@ -47,6 +49,7 @@ def prepare_derivative_body(
         body = expand_selected_pull_backs(
             body, lambda m: any(occurs_in_values(v, m) for v in variables)
         )
+
     return body
 
 
@@ -67,11 +70,15 @@ def _require_pointwise_dependence(
                     if k not in (*node.value_fields, *node.labels)
                 ),
             )
+
             if any(occurs(p, metadata) for p in parameters):
                 raise ValueError("a pointwise parameter cannot determine shape or index metadata")
+
             continue
+
         if node in parameters or not any(occurs(p, node) for p in parameters):
             continue
+
         if isinstance(node, nodes.Form) and not any(
             occurs(p, node.argument_spaces) for p in parameters
         ):

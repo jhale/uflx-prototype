@@ -27,11 +27,13 @@ def expand_arithmetic_node(node: nodes.AbstractExpression) -> nodes.AbstractExpr
         return node
 
     indices = derived_indices("uflx.expand_arithmetic", (node,), len(node.value_shape))
+
     first, second = (
         (node.numerator, node.denominator)
         if isinstance(node, nodes.Division)
         else (node.first, node.second)
     )
+
     if first.value_shape != ():
         first = indexed(first, *indices)
     if second.value_shape != ():
@@ -43,4 +45,5 @@ def expand_arithmetic_node(node: nodes.AbstractExpression) -> nodes.AbstractExpr
         scalar = first * second
     else:
         scalar = first + second
+
     return component_tensor(scalar, *indices)

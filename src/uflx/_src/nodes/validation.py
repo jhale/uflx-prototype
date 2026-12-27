@@ -35,6 +35,7 @@ def merge_indices(
         for index, extent in group:
             if out.setdefault(index, extent) != extent:
                 raise ValueError("one index has inconsistent extents")
+
     return tuple(out.items())
 
 
@@ -47,12 +48,15 @@ def free_indices_for_entry(
     match entry:
         case bool():
             raise TypeError("index requires an exact integer")
+
         case int():
             if entry < 0 or (isinstance(extent, int) and entry >= extent):
                 raise IndexError("integer entry is outside the axis")
             return ()
+
         case Index():
             return ((entry, extent),)
+
         case AbstractExpression(value_shape=()):
             array = entry.expression if isinstance(entry, Indexed) else entry
             if (
@@ -64,7 +68,9 @@ def free_indices_for_entry(
                 or dtype_kind(array.dtype) not in "iu"
             ):
                 raise TypeError("expected an integer array input as a selector")
+
             return entry.free_indices
+
         case _:
             raise TypeError("expected a scalar integer array entry as a selector")
 
@@ -77,11 +83,14 @@ def index_entry_free_indices(
 
     if len(indices) != len(shape):
         raise IndexError("entries must cover exactly the rank")
+
     direct: list[tuple[Index, int | AbstractExtent]] = []
     gathered: list[tuple[Index, int | AbstractExtent]] = []
+
     for entry, extent in zip(indices, shape, strict=True):
         group = direct if isinstance(entry, Index) else gathered
         group.extend(free_indices_for_entry(entry, extent))
+
     return (*direct, *gathered)
 
 
@@ -93,9 +102,11 @@ def product_scalar_type(
         return space.scalar_type
     if len(space) < 2:
         raise ValueError("a product needs at least two members")
+
     kinds = {product_scalar_type(member) for member in space}
     if len(kinds) != 1:
         raise ValueError("a product requires one scalar type")
+
     return kinds.pop()
 
 
@@ -117,10 +128,12 @@ def admissible(
             raise ValueError("argument spaces do not match")
         if member.scalar_type not in ("real", space.scalar_type):
             raise ValueError("argument scalar type does not match")
+
         if member.domain not in (None, space.domain) and not (
             pointwise_parameters and isinstance(space, ValueSpace)
         ):
             raise ValueError("argument domain does not match")
+
         domain = space.domain
         if isinstance(domain, Mesh) and intrinsic_dimension(domain) < ambient_dimension(domain):
             mapped = mapped_representation(space)

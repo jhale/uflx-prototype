@@ -71,6 +71,7 @@ class DirectionalDerivative(BindingExpression["Function"]):
         spaces = self.opened.body.argument_spaces
         if spaces == ():
             return ()
+
         return (
             ArgumentBlock((self.scope[0],), tuple(map_argument(self._at_point, s) for s in spaces)),
         )
@@ -104,6 +105,7 @@ class DirectionalDerivative(BindingExpression["Function"]):
         domain = self._body.domain
         if domain is not None:
             domain = map_argument(self._at_point, domain)
+
         fields = self.field_arguments(self._variable)
         return merge_domains(domain, *(value.domain for _, value in fields))
 
@@ -114,10 +116,12 @@ class DirectionalDerivative(BindingExpression["Function"]):
 
         _ = self.value_shape
         xs = argument_leaves(self._variable)
+
         if len(set(xs)) != len(xs):
             raise ValueError("derivative variables must be distinct")
         if any(occurs(x, variable.space) for x in xs for variable in xs):
             raise ValueError("derivative variable spaces must be independent of the variables")
+
         spaces = map_argument(lambda x: x.space, self._variable)
         admissible(spaces, self.point, pointwise_parameters=True)
         admissible(spaces, self.direction, pointwise_parameters=True)
@@ -137,6 +141,7 @@ class Coordinate(Terminal):
 
         if isinstance(mapping, DomainMap):
             return mapped_coordinates(self.domain, mapping)
+
         return mapping.parameterisation
 
     @property
@@ -190,11 +195,13 @@ class Gradient(_SpatialDerivative):
 
         if not is_mesh_cell(mapping):
             return pull_back(self, mapping)
+
         # Differentiate composite fields in physical coordinates before transport.
         if self.expression.domain is not None and not gradient_remains(
             self.expression, self.domain
         ):
             return pull_back(self, mapping)
+
         reference = gradient(pull_back(self.expression, mapping), mapping.source)
         return reference, transformation_law(("covariant",), 0)
 
@@ -294,7 +301,9 @@ def _validate_calculus(e: Coordinate | _SpatialDerivative | Integral) -> None:
         raise TypeError("spatial calculus requires a spatial domain")
     if isinstance(e, Coordinate):
         return
+
     f = e.expression
+
     if isinstance(e, Integral):
         _ = e.domain
         return
@@ -304,9 +313,11 @@ def _validate_calculus(e: Coordinate | _SpatialDerivative | Integral) -> None:
         return
     if len(coordinate_shape(P)) != 1:
         raise ValueError("divergence and curl require vector coordinates")
+
     dim = ambient_dimension(P)
     if isinstance(e, Divergence) and (f.value_shape == () or f.value_shape[-1] != dim):
         raise ValueError("divergence requires a last axis in the ambient frame")
+
     if isinstance(e, Curl):
         if intrinsic_dimension(P) not in (2, 3) or dim not in (2, 3) or f.value_shape != (dim,):
             raise ValueError("curl requires an ambient vector on a 2D or 3D domain")

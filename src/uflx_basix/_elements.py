@@ -20,6 +20,7 @@ def _tensor_factors(
     """Keep the native DOF ordering and share factors across fields and table requests."""
     if not data.native.has_tensor_product_factorisation:
         return ()
+
     (factors,) = data.native.get_tensor_product_representation()
     return tuple(element_data(factor) for factor in factors)
 
@@ -144,4 +145,5 @@ def element_data(element: basix.finite_element.FiniteElement):
 
     # Equivalent elements share the same interned node and its cached native object.
     vars(data).setdefault("native", element)
+
     return data

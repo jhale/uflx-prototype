@@ -37,15 +37,20 @@ def _contracted_pair(
         return x.argument_spaces == () and bound.isdisjoint(dict(x.free_indices))
 
     pair = []
+
     for x, count in factors.items():
         if independent(x):
             continue
+
         # A shared product can encode a large power. Never expand it.
         if len(pair) + count > 2:
             return None
+
         while isinstance(x, nodes.Division) and independent(x.denominator):
             x = x.numerator
+
         pair.extend([x] * count)
+
     return (pair[0], pair[1]) if len(pair) == 2 else None
 
 
@@ -61,6 +66,7 @@ def _symmetric_part(
             and set(indices).isdisjoint(dict(x.free_indices))
         ):
             return term
+
         case _:
             return None
 
@@ -78,17 +84,21 @@ def contract_symmetric(
     summand, indices = template(node).opened
     if len(indices) != 2 or node.scalar_type != "real" or node.value_shape != ():
         return None
+
     pair = _contracted_pair(node, factors)
     if pair is None:
         return None
+
     left, right = pair
     term = _symmetric_part(left, indices)
+
     if term is None or _symmetric_part(right, indices) is None:
         return None
 
     # An empty sum must not evaluate a coefficient outside the sum.
     if not _nonempty(node):
         return None
+
     scale = substitute_values(summand, dict.fromkeys(pair, num(1)))
     return (num(2.0) * scale) * _sum(term * right, indices)
 
@@ -98,6 +108,7 @@ def _integer_entry(factor: nodes.Indexed, values: dict[nodes.Index, int]) -> int
     for i in factor.indices:
         assert isinstance(entry, nodes.Tensor) and isinstance(i, nodes.Index | int)
         entry = entry.entries[i if isinstance(i, int) else values[i]]
+
     assert isinstance(entry, nodes.Integer)
     return entry.value
 
@@ -109,6 +120,7 @@ def contract_constants(
     summand, indices = template(node).opened
     candidates = set(indices)
     literals: dict[nodes.Indexed, int] = {}
+
     for x, count in factors.items():
         if (
             isinstance(x, nodes.Indexed)
@@ -119,6 +131,7 @@ def contract_constants(
             literals[x] = count
         else:
             candidates.difference_update(dict(x.free_indices))
+
     if len(candidates) == 0:
         return None
 
@@ -128,10 +141,12 @@ def contract_constants(
     bound = tuple(i for i in indices if i in candidates)
     dims = {i: n for i, n in free_indices(*constants) if isinstance(n, int)}
     axes = tuple(i for i in dims if i not in bound)
+
     # Avoid a larger dense table or more work than a pairwise contraction.
     # Count repeated factors too, since shared products can encode large powers.
     size = sum(prod(n for n in x.expression.value_shape if isinstance(n, int)) for x in constants)
     work = prod(dims.values()) * sum(constants.values())
+
     if prod(dims[i] for i in axes) > size or work > size**2:
         return None
 
@@ -139,14 +154,17 @@ def contract_constants(
         if len(prefix) < len(axes):
             extent = dims[axes[len(prefix)]]
             return tensor(tuple(build((*prefix, k)) for k in range(extent)))
+
         total: int = 0
         for key in product(*(range(dims[i]) for i in bound)):
             values = dict(zip(axes + bound, prefix + key, strict=True))
             total += prod(_integer_entry(x, values) ** n for x, n in constants.items())
+
         return num(int(total))
 
     table = indexed(build(()), *axes)
     body = substitute_values(summand, dict.fromkeys(constants, num(1)))
+
     return _sum(table * body, tuple(i for i in indices if i not in bound))
 
 
@@ -157,18 +175,23 @@ def contract_inverse(
     body, indices = template(node).opened
     if len(indices) != 1 or not isinstance(body, nodes.Product):
         return None
+
     (k,) = indices
+
     for a, b in ((body.first, body.second), (body.second, body.first)):
         match a, b:
             case nodes.Indexed(nodes.Inverse(x), (i, p)), nodes.Indexed(y, (q, j)) if x == y:
                 if k in dict(x.free_indices):
                     return None
+
                 m, n = x.value_shape
                 assert isinstance(n, int)
+
                 if p == q == k and i != k and j != k:
                     return indexed(identity(n), i, j)
                 if m == n and i == j == k and p != k and q != k:
                     return indexed(identity(n), q, p)
+
     return None
 
 
@@ -178,29 +201,39 @@ def contract_identity(
     """Eliminate an identity factor by substituting its contracted index."""
     summand, indices = template(node).opened
     one = num(1)
+
     for factor in factors:
         match factor:
             case nodes.Indexed(nodes.Tensor(entries) as a, (i, j)):
                 if a.value_shape != (len(entries), len(entries)) or a != identity(len(entries)):
                     continue
+
                 if i not in indices:
                     i, j = j, i
+
             case nodes.Indexed(nodes.Tensor(entries), (i,)):
                 # Projection of a fixed row of the identity leaves a unit vector.
                 if entries.count(one) != 1 or entries.count(num(0)) != len(entries) - 1:
                     continue
                 j = entries.index(one)
+
             case _:
                 continue
+
         if i not in indices or not isinstance(j, nodes.Index | int):
             continue
+
         body = substitute_values(summand, {factor: one, i: j})
         assert isinstance(body, nodes.AbstractExpression)
+
         free = dict(body.free_indices)
+
         # If only the delta carried the remaining summed index, its sum is n.
         if j in indices and j not in free:
             body = num(len(entries)) * body
+
         return _sum(body, tuple(k for k in indices if k in free))
+
     return None
 
 
@@ -211,6 +244,7 @@ def extract_scale(
     body, indices = template(node).opened
     if not isinstance(body, nodes.Product) or not _nonempty(node):
         return None
+
     for scale, value in ((body.first, body.second), (body.second, body.first)):
         if (
             scale.value_shape == ()
@@ -218,4 +252,5 @@ def extract_scale(
             and set(indices).isdisjoint(dict(scale.free_indices))
         ):
             return scale * _sum(value, indices)
+
     return None

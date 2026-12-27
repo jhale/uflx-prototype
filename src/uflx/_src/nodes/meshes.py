@@ -60,8 +60,10 @@ class Mesh(Base):
     def _validate(self) -> None:
         if not is_coordinate_domain(self.ambient_domain):
             raise TypeError("expected a coordinate domain for the mesh")
+
         f = self.coordinate_function
         topology = self.topology
+
         if any(not isinstance(K, AbstractReferenceCell) for K in topology.cell_types):
             raise ValueError("mesh cells must be reference cells")
         if f.free_indices != ():
@@ -75,6 +77,7 @@ class Mesh(Base):
 @final
 class CellMap(Base):
     identifier = "uflx.CellMap"
+
     target: AbstractTopology | Mesh
     cell_slot: int
     free_indices: ClassVar[tuple[()]] = ()
@@ -92,12 +95,14 @@ class CellMap(Base):
             raise TypeError("a topology cell has no parameterisation")
         if isinstance(self.target.topology, AbstractReferenceCell):
             return self.target.coordinate_function
+
         return pull_back(self.target.coordinate_function, self.target.topology[self.cell_slot])
 
     @override
     def _validate(self) -> None:
         if type(self.cell_slot) is not int:
             raise TypeError("cell slot must be an integer")
+
         cells = self.target.topology.cell_types
         if not 0 <= self.cell_slot < len(cells):
             raise ValueError("invalid cell slot")
@@ -108,6 +113,7 @@ class CellMap(Base):
 @final
 class TransformationLaw(Base):
     identifier = "uflx.TransformationLaw"
+
     # The transformation law of a tensor density: a variance for each of the last axes, the
     # others unchanged, and a weight.
     variances: tuple[Literal["covariant", "contravariant"], ...]
@@ -151,6 +157,7 @@ class MappedSpace(AbstractSpace):
     """Map a topology space or the same product basis on each mesh cell."""
 
     identifier = "uflx.MappedSpace"
+
     reference_space: AbstractSpace
     mesh: Mesh
     law: TransformationLaw
@@ -180,8 +187,10 @@ class MappedSpace(AbstractSpace):
                 raise ValueError("reference factors must match every mesh cell in order")
         elif domain != self.mesh.topology:
             raise ValueError("a mapped field space requires a space on the mesh topology")
+
         if self.argument_spaces != ():
             raise ValueError("a mapped field space cannot have argument spaces")
+
         _ = self.value_shape
 
 
@@ -205,11 +214,13 @@ class ReferenceValue(AbstractExpression):
         match self.expression, mapping:
             case Function(mapped_space=self.space), _:
                 return pull_back(self, mapping)
+
             case expression, CellMap(self.domain, slot):
                 cell = self.space.domain[slot]
                 return transformed(
                     pull_back(expression, cell), self.space.law, cell, inverse_map=True
                 )
+
             case _:
                 return pull_back(self, mapping)
 
@@ -252,10 +263,12 @@ class PushForward(AbstractExpression):
         cell = self.mesh.topology[slot]
         K = cell.source
         source = self.expression.domain
+
         if source is K and not isinstance(self.expression, ReferenceValue):
             return self.expression
         if K.factors != () and source == K.factors:
             return pull_back(self.expression, domain_map(K, coordinate(K), K.factors))
+
         return pull_back(self.expression, cell)
 
     def expand_pullback(
@@ -291,4 +304,5 @@ class PushForward(AbstractExpression):
         if self.expression.domain not in (None, topology):
             for slot in range(len(topology.cell_types)):
                 _ = self.on_reference_cell(slot)
+
         _ = self.value_shape

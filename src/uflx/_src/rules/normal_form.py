@@ -47,6 +47,7 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             | nodes.PushForward()
         ):
             return True
+
         case nodes.Sum() | nodes.Product() | nodes.Division():
             return e.value_shape == ()
         case _ if field_terminal(e):

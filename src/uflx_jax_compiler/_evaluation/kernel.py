@@ -44,6 +44,7 @@ def _check_array_dtype(array, value):
         or getattr(value, "weak_type", False)
     ):
         raise TypeError(f"input {array.label!r} requires dtype {array.dtype}, got {dtype}")
+
     require_backend_dtype(array.dtype, array.label)
 
 
@@ -58,6 +59,7 @@ def check_inputs(expression, inputs):
     # Binding changes an integral's operands. Reject a rule keyed by its old
     # value even when there is a default rule for the bound integral.
     sources = set()
+
     for key in keys:
         source = key[0] if isinstance(key, tuple) and len(key) == 2 else key
         if isinstance(source, nodes.Integral):
@@ -71,6 +73,7 @@ def check_inputs(expression, inputs):
         sources.discard(node)
         if isinstance(node, nodes.AbstractExpression) and node.dtype is not None:
             require_backend_dtype(node.dtype, getattr(node, "label", type(node).__name__))
+
         if (
             isinstance(node, nodes.Integral)
             and node not in keys
@@ -78,10 +81,13 @@ def check_inputs(expression, inputs):
         ):
             domain = node.integration_domain
             cells = domain.topology.cell_types if isinstance(domain, nodes.Mesh) else (domain,)
+
             if isinstance(domain, tuple):
                 cells = map(product_domains.sources, product_domains.cell_choices(domain))
+
             if any((node, cell) not in keys for cell in cells):
                 raise ValueError("supply an explicit quadrature rule for each integral", node)
+
     if sources:
         raise ValueError("use quadrature keys from the bound expression", sources.pop())
 
@@ -116,6 +122,7 @@ def trace(expression: nodes.AbstractExpression, *inputs):
         environment = constants.copy()
         points = {}
         product_points = {}
+
         for key, value in zip(inputs, values[: len(inputs)], strict=True):
             if isinstance(key, (nodes.Mesh, nodes.AbstractTopology)) or is_coordinate_domain(key):
                 points[key] = jnp.asarray(value, dtype=float)
@@ -138,15 +145,18 @@ def trace(expression: nodes.AbstractExpression, *inputs):
 
             if len(shape) != len(key.value_shape):
                 raise ValueError(f"expected array shape {key.value_shape}, got {shape}")
+
             for extent, length in zip(key.value_shape, shape, strict=True):
                 if isinstance(extent, int) and extent != length:
                     raise ValueError(f"expected array shape {key.value_shape}, got {shape}")
+
                 if isinstance(extent, nodes.AbstractExtent):
                     expected = index(environment.get(extent, length))
                     if length != expected:
                         raise ValueError(
                             f"inconsistent array extent: expected {expected}, got {length}"
                         )
+
                     environment[extent] = length
 
         sample = Sample(points, {})
@@ -156,9 +166,11 @@ def trace(expression: nodes.AbstractExpression, *inputs):
 
         for location, point in product_points.items():
             sample, _ = product_domains.sample_product(location, point, sample, read)
+
         return jnp.asarray(evaluate(expression, environment, sample, values[len(inputs) :]))
 
     arity = len(inputs) + len(expression.argument_spaces)
+
     # Wrap the last slot first so the first declared basis is the outermost axis.
     for i, space in reversed(tuple(enumerate(expression.argument_spaces))):
         basis = local_basis(space)

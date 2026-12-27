@@ -46,12 +46,15 @@ def density(map: types.Map | Subentity) -> nodes.AbstractExpression:
     J = jacobian(map)
     matrix: nodes.AbstractExpression
     source = domains.coordinate_shape(J.domain)
+
     # Coordinate validation guarantees fixed extents for the parameterisation.
     target = cast(tuple[int, ...], J.expression.value_shape)
+
     if len(source) != 1 or len(target) != 1:
         # Keep the Jacobian tensorial. Only the volume calculation needs a matrix.
         if 0 in source or 0 in target:
             return num(int(0 in source))
+
         rows = product(*(range(n) for n in target))
         columns = tuple(product(*(range(n) for n in source)))
         matrix = tensor(
@@ -59,8 +62,10 @@ def density(map: types.Map | Subentity) -> nodes.AbstractExpression:
         )
     else:
         matrix = J
+
     if matrix.value_shape[0] == matrix.value_shape[1]:
         return abs(determinant(matrix))
+
     return square_root(determinant(gram(matrix)))
 
 
@@ -87,6 +92,8 @@ def _conormal(facet: Subentity) -> nodes.AbstractExpression:
 
     if facet.reference_conormal is None or not isinstance(facet.cell.target, nodes.Mesh):
         raise ValueError("conormal requires a physical facet")
+
     inverse_jacobian = pull_back(inverse(jacobian(facet.cell)), facet.inclusion)
     normal = transpose(inverse_jacobian) @ facet.reference_conormal
+
     return normal / square_root(normal @ normal)

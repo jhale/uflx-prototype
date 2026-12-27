@@ -77,27 +77,35 @@ def _factors(
     """Reference basis in the field's own DOF order."""
     if field.scalar_type != "real":
         raise ValueError("Expected a real field")
+
     leaves, value = split_value(field.space)
     shape = () if value is None else tuple(map(_fixed, value.value_shape))
+
     if not bool(leaves) or not all(isinstance(s, BasixSpace) for s in leaves):
         raise ValueError("Expected Basix factors")
+
     factors = cast(tuple[BasixSpace, ...], leaves)
     if any(bool(s.value_shape) for s in (factors if bool(shape) else factors[:-1])):
         raise ValueError("Expected scalar leading factors")
     if len(factors) > 1:
         return factors, shape
+
     (space,) = factors
     if len(space.element_data) != 1:
         raise ValueError("Expected a real Basix field on one cell type")
+
     if factorise and bool(elements := space.element_data[0].tensor_factors):
         cell = space.domain.cell_types[0]
         if not isinstance(cell, BasixCell):
             raise ValueError("Expected a Basix cell")
+
         factors = tuple(
             BasixSpace(c, (e,), space.scalar_type)
             for c, e in zip(cell.factors, elements, strict=True)
         )
+
         return factors, shape
+
     return (space,), shape
 
 
@@ -113,9 +121,11 @@ def _product_components(
     """Route each derivative direction to its local axis on one factor."""
     ranges = []
     start = 0
+
     for dim in dimensions:
         ranges.append(range(start, start + dim))
         start += dim
+
     for entry in product(*map(range, shape)):
         yield (
             entry[:rank],

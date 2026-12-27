@@ -92,6 +92,7 @@ def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
         current = pending.pop()
         if current in seen:
             continue
+
         seen.add(current)
 
         # A mapped function's reference coefficients are held fixed under mesh motion.
@@ -108,6 +109,7 @@ def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
             mapped.reference_space if (mapped := mapped_representation(s)) is not None else s
             for s in binding_signature(current)
         )
+
         if occurs(target, signature):
             return True
 
@@ -132,6 +134,7 @@ def _occurs(target: nodes.Base, node: Construction, *, construction: bool) -> bo
         memo = cast(
             "weakref.WeakKeyDictionary[nodes.Base, bool] | None", vars(current).get(cache_name)
         )
+
         if memo is None:
             memo = weakref.WeakKeyDictionary[nodes.Base, bool]()
             vars(current)[cache_name] = memo

@@ -86,7 +86,9 @@ def fresh_operands(node: nodes.AbstractExpression) -> tuple[_Operands, _Argument
     """Keep the exact opening used to visit a binder for reconstruction on exit."""
     if node.scope == ():
         return value_operands(node), None
+
     arguments = node.fresh_arguments()
+
     children = tuple(
         child
         for field, value in zip(node.construction_fields, arguments, strict=True)
@@ -94,6 +96,7 @@ def fresh_operands(node: nodes.AbstractExpression) -> tuple[_Operands, _Argument
         for child in construction_nodes(value)
         if isinstance(child, nodes.AbstractExpression)
     )
+
     return children, arguments
 
 
@@ -106,9 +109,11 @@ def postorder(
     """Yield a fixed DAG in operand order. The caller records each result in done."""
     children, arguments = fresh_operands(root) if fresh else (value_operands(root), None)
     pending = [(root, children, arguments, iter(children))]
+
     while len(pending) > 0:
         node, children, arguments, remaining = pending[-1]
         child = next(remaining, None)
+
         if child is None:
             _ = pending.pop()
             yield node, children, arguments
@@ -155,8 +160,10 @@ def analyse(
     """
     done: dict[nodes.AbstractExpression, _R] = {}
     lookup = done.__getitem__
+
     for node, children, _ in postorder(root, done, fresh=False):
         done[node] = combine(node, tuple(map(lookup, children)))
+
     return done
 
 

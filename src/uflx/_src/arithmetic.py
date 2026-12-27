@@ -57,6 +57,7 @@ def _entrywise(
 
     if f.value_shape == ():
         return op(f)
+
     k = derived_indices(name, (f,), len(f.value_shape))
     return component_tensor(op(indexed(f, *k)), *k)
 

@@ -23,7 +23,9 @@ def create_mesh(
         shape = coordinate_function.value_shape
         if len(shape) != 1 or not isinstance(shape[0], int):
             raise ValueError("mesh coordinates require a vector of fixed length")
+
         ambient_domain = value_space(shape)
+
     return nodes.Mesh(coordinate_function, ambient_domain)
 
 

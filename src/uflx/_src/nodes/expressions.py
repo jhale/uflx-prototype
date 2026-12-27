@@ -43,12 +43,14 @@ class AbstractExpression(Base, ABC):
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
+
         # A node declares its own identifier when it becomes constructible.
         if "identifier" in vars(cls):
             from .structure import validate_blocks
 
             if isinstance(cls.linear_in, tuple):
                 validate_blocks("linear_in", cls.linear_in, cls.value_fields)
+
             for name in ("is_terminal", "is_pointwise", "requires_matching_domains"):
                 if type(getattr(cls, name, None)) is not bool:
                     raise TypeError(
@@ -61,14 +63,18 @@ class AbstractExpression(Base, ABC):
         super().__post_init__()
         if self.is_terminal and self.value_fields != ():
             raise ValueError("a terminal has no value operands")
+
         # An extension may compute its groups from the instance.
         if not isinstance(type(self).linear_in, tuple):
             validate_blocks("linear_in", self.linear_in, self.value_fields)
+
         _ = self.dtype
         _ = operand_indices(self)
         spaces = self.argument_spaces
+
         if self.scalar_type == "boolean" and spaces != ():
             raise ValueError("Boolean expressions cannot take arguments")
+
         if self.requires_matching_domains:
             _ = common_operand_domain(self)
 
@@ -93,11 +99,14 @@ class AbstractExpression(Base, ABC):
             if not set(fields) <= set(self.value_fields):
                 raise ValueError("arguments_from requires value fields")
             operands = expressions_in(self, fields)
+
         if operands == ():
             return ()
+
         spaces = operands[0].argument_spaces
         if any(other.argument_spaces != spaces for other in operands[1:]):
             raise ValueError(f"{type(self).__name__} operands must have the same argument spaces")
+
         return (ArgumentBlock(fields, spaces),)
 
     def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
@@ -107,6 +116,7 @@ class AbstractExpression(Base, ABC):
         if groups == ():
             # Sharing a signature by default makes no claim about differentiability.
             return self.arguments_from(*self.value_fields)
+
         return tuple(block for fields in groups for block in self.arguments_from(*fields))
 
     @property
@@ -130,14 +140,17 @@ class AbstractExpression(Base, ABC):
         """Exact element type when prescribed by an operand; otherwise backend-resolved."""
         if self.is_terminal:
             return None
+
         from .logic import Conditional, LessThan
         from .structure import dtype_operands
 
         if isinstance(self, LessThan):
             return np.dtype("bool")
+
         dtypes = {v.dtype for v in dtype_operands(self)}
         if dtypes == {None}:
             return None
+
         from .arithmetic import (
             Absolute,
             Division,
@@ -157,15 +170,20 @@ class AbstractExpression(Base, ABC):
         ):
             # Promote the selected real value to complex using the backend's precision rules.
             return None
+
         if isinstance(self, (Sum, Product, Division, Power)) and len(dtypes) > 1:
             # The backend promotes the operands, including weak numerical literals.
             return None
+
         dtypes.discard(None)
+
         if len(dtypes) > 1:
             raise TypeError(f"{type(self).__name__} requires matching dtypes, got {dtypes}")
+
         dtype = next(iter(dtypes), None)
         if dtype is None:
             return None
+
         kind = dtype_kind(dtype)
         if isinstance(self, Division) and kind in "iu":
             return None
@@ -173,6 +191,7 @@ class AbstractExpression(Base, ABC):
             return finfo(dtype).dtype
         if kind in "iu" and isinstance(self, (SquareRoot, Logarithm, Determinant, Inverse)):
             raise TypeError(f"{type(self).__name__} requires a floating dtype")
+
         return dtype
 
     # The free functions import the nodes, so each overload imports its free function locally.
@@ -181,6 +200,7 @@ class AbstractExpression(Base, ABC):
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
+
         return add(self, other)
 
     def __radd__(self, other: Literal[0]) -> Self:
@@ -194,6 +214,7 @@ class AbstractExpression(Base, ABC):
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
+
         return subtract(self, other)
 
     def __mul__(self, other: AbstractExpression) -> Product:
@@ -201,6 +222,7 @@ class AbstractExpression(Base, ABC):
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
+
         return multiply(self, other)
 
     def __truediv__(self, other: AbstractExpression) -> Division:
@@ -208,6 +230,7 @@ class AbstractExpression(Base, ABC):
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
+
         return divide(self, other)
 
     def __pow__(self, other: AbstractExpression) -> Power:
@@ -215,6 +238,7 @@ class AbstractExpression(Base, ABC):
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
+
         return power(self, other)
 
     def __matmul__(self, other: AbstractExpression) -> AbstractExpression:
@@ -222,6 +246,7 @@ class AbstractExpression(Base, ABC):
 
         if not isinstance(other, AbstractExpression):
             return NotImplemented
+
         return matrix_product(self, other)
 
     def __neg__(self) -> Product:
@@ -299,6 +324,7 @@ class BindingExpression(AbstractExpression, Generic[_Name], ABC):
                 construction_field(self, field),
             )
             entries.extend(value if isinstance(value, tuple) else (value,))
+
         return tuple(entries)
 
     @override
@@ -308,4 +334,5 @@ class BindingExpression(AbstractExpression, Generic[_Name], ABC):
             for entry in self.binding_entries()
             for member in argument_leaves(entry)
         )
+
         return cast("tuple[_Name, ...]", tuple(names))

@@ -112,20 +112,25 @@ class Zero(_Literal):
     def _validate(self) -> None:
         if cast("object", self.scalar_type) == "boolean":
             raise ValueError("Boolean zero is undefined")
+
         if type(self.scalar_type) is not str or self.scalar_type not in (
             "real",
             "complex",
         ):
             raise TypeError("Zero takes a real or complex scalar type")
+
         from .validation import extent, product_scalar_type
 
         for size in self.value_shape:
             extent(size)
+
         seen: set[Index] = set()
         for i, size in self.free_indices:
             extent(size)
             if i in seen:
                 raise ValueError("free index is repeated")
+
             seen.add(i)
+
         for space in self.argument_spaces:
             _ = product_scalar_type(space)

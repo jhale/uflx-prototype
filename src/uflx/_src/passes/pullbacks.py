@@ -39,9 +39,11 @@ def expand_selected_pull_backs(
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         if not isinstance(node, nodes.PullBack):
             return expand_application(node)
+
         operand, m = node.expression, node.map
         if not select(m):
             return node
+
         match operand:
             case nodes.Form():
                 return pointwise(operand, m)
@@ -51,6 +53,7 @@ def expand_selected_pull_backs(
                 return operand
             case nodes.PullBack(domain=tuple()):
                 return node
+
             # K[0] is the identity except when a field needs a slot to expand.
             case _ if (
                 isinstance(m, nodes.CellMap)
@@ -58,21 +61,27 @@ def expand_selected_pull_backs(
                 and not isinstance(operand, nodes.ReferenceValue)
             ):
                 return operand
+
             case nodes.PullBack(_, nodes.CellMap()):
                 return node
+
             case nodes.PullBack(g, nodes.DomainMap() as phi):
                 # The value traversal does not enter a map's parameterisation.
                 parameters = pb(phi.parameterisation, m)
                 return pb(g, domain_map(m.source, parameters, phi.target))
+
             case protocols.SupportsPullback() if (local := operand.expand_pullback(m)) is not None:
                 if not isinstance(local, tuple):
                     return local
+
                 reference, law = local
                 if not is_mesh_cell(m):
                     raise ValueError("a transformation law requires a mesh cell")
                 if reference.domain not in (None, m.source):
                     raise ValueError("reference value belongs to a different cell")
+
                 return transformed(expand(reference), law, m)
+
             case _ if isinstance(operand, nodes.Integral) or field_terminal(operand):
                 return node
             case _ if operand.is_pointwise:
@@ -83,6 +92,7 @@ def expand_selected_pull_backs(
 
     if not contains_operation(f, nodes.PullBack, nodes.Partial):
         return f
+
     expand = value_rewriter(rule)
     return expand(f)
 

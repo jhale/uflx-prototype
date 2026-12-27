@@ -39,9 +39,11 @@ def _differentiate(
     def derivative(field: nodes.AbstractExpression) -> _Op:
         if common is not None:
             return operator(field, common)
+
         source = field.domain
         if not is_spatial_domain(source):
             raise ValueError("cannot infer a spatial domain for this field")
+
         return operator(field, source)
 
     return map_argument(derivative, expression)
@@ -153,6 +155,7 @@ def directional_derivative(
     if isinstance(expression, nodes.AbstractExpression):
         if variable is None or direction is None:
             raise TypeError("expected a variable and a direction")
+
         return nodes.DirectionalDerivative(
             expression, variable, variable if at is None else at, direction
         )
@@ -165,6 +168,7 @@ def directional_derivative(
         or not isinstance(direction, nodes.AbstractExpression)
     ):
         raise TypeError("a builder requires at=<function> and direction=<expression>")
+
     return stage_derivative(expression, at=at, direction=direction)
 
 
@@ -178,14 +182,17 @@ def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
     """
     if wrt.scalar_type != "real":
         raise ValueError("linearize requires a real variable; use complex_derivative_parts")
+
     view = open_scope(residual)
     if len(view.arguments) != 1 or not isinstance(view.arguments[0], nodes.Function):
         raise ValueError("expected a residual with one test function")
     if view.body.argument_spaces != () or residual.value_shape != ():
         raise ValueError("expected a scalar residual with one test slot")
+
     test = view.arguments[0]
     direction = function(wrt.space, ("uflx.linearize", residual, wrt))
     derivative = directional_derivative(residual, wrt, direction)
+
     # Keep the test value outside the derivative, including when it depends on wrt.
     return form(partial(derivative, test), direction, test)
 
@@ -214,4 +221,5 @@ def expand_curl(f: nodes.AbstractExpression, P: types.SpatialDomain) -> nodes.Ab
         epsilon = push_forward(permutation_tensor(2), P, law)
     else:
         epsilon = permutation_tensor(ambient_dimension(P))
+
     return index_sum(epsilon[..., j, k] * gradient(f, P)[k, j], j, k)

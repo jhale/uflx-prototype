@@ -28,8 +28,10 @@ def rebuild_fields(
     """Compare against the arguments we visited, which may contain fresh names."""
     if arguments is None:
         arguments = e.construction_arguments
+
     if not changes.keys() <= set(e.construction_fields):
         raise ValueError(f"unknown construction field for {type(e).__name__}")
+
     values = tuple(changes.get(f, v) for f, v in zip(e.construction_fields, arguments, strict=True))
     if construction_equal(values, arguments):
         return e
@@ -40,6 +42,7 @@ def rebuild_fields(
         return conjugate_space(cast("nodes.AbstractSpace", values[0]))
     if isinstance(e, nodes.DualSpace):
         return dual_space(cast("types.Argument[nodes.AbstractSpace]", values[0]))
+
     return reconstruct(e, values)
 
 
@@ -63,6 +66,7 @@ def map_construction(value: Construction, fn: Callable[[nodes.Base], Constructio
             mapped: Construction = entries if items is None else tuple(items)
             if len(parents) == 0:
                 return mapped
+
             entries, i, items = parents.pop()
         else:
             item = entries[i]
@@ -70,12 +74,14 @@ def map_construction(value: Construction, fn: Callable[[nodes.Base], Constructio
                 parents.append((entries, i, items))
                 entries, i, items = item, 0, None
                 continue
+
             mapped = fn(item) if isinstance(item, nodes.Base) else item
 
         if mapped is not entries[i]:
             if items is None:
                 items = list(entries)
             items[i] = mapped
+
         i += 1
 
 
@@ -102,19 +108,25 @@ def map_value_fields(
     """Transform occurrences by field, rebuilding once even when operands coincide."""
     if arguments is None:
         arguments = e.construction_arguments
+
     if not transforms.keys() <= set(e.construction_fields):
         raise ValueError(f"unknown construction field for {type(e).__name__}")
+
     changes = {}
+
     for field, value in zip(e.construction_fields, arguments, strict=True):
         if field in transforms:
             transform = transforms[field]
             mapped = map_construction(
                 value, lambda v: transform(v) if isinstance(v, nodes.AbstractExpression) else v
             )
+
             if mapped is not value:
                 changes[field] = mapped
+
     if len(changes) == 0:
         return e
+
     return cast("_Expression", rebuild_fields(e, changes, arguments=arguments))
 
 
@@ -126,7 +138,9 @@ def rebuild_values(
     """Reuse the node unless one of its value operands changed."""
     if arguments is not None:
         return map_values(node, done.__getitem__, arguments=arguments)
+
     for child in value_operands(node):
         if done[child] is not child:
             return map_values(node, done.__getitem__)
+
     return node

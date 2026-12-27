@@ -29,9 +29,11 @@ def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
     """
     if not isinstance(reference_integral, nodes.Integral):
         raise TypeError("expected a single reference-cell Integral")
+
     cell = cell_map.source
     if reference_integral.integration_domain != cell:
         raise ValueError("the integral must be on the geometry map's reference cell")
+
     integrand = reference_integral.expression
     chart = cell_map.parameterisation
 
@@ -49,15 +51,18 @@ def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
         elif keeps_quadrature_point(node) and not isinstance(node, nodes.PullBack):
             if None not in children and node.domain in (None, cell):
                 depends = any(children)
+
         if isinstance(node, nodes.Indexed) and any(
             isinstance(i, nodes.AbstractExpression) for i in node.indices
         ):
             depends = None
+
         if node.argument_spaces or any(
             isinstance(n, nodes.AbstractExtent)
             for n in (*node.value_shape, *(n for _, n in node.free_indices))
         ):
             depends = None
+
         return depends
 
     dependencies = analyse(integrand, classify)
@@ -69,6 +74,7 @@ def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
             operand = runtime_array(f"geometry_{node.digest:032x}", node.value_shape, dtype=dtype)
             geometry[operand] = node
             return operand
+
         # A point value cannot supply a spatial derivative or a value at a different point.
         # A form can also bind the geometry field used in its body.
         if not keeps_quadrature_point(node) or isinstance(
@@ -83,7 +89,9 @@ def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
             ),
         ):
             return node
+
         yield from expression_operands(node)
+
         return rebuild_values(node, rewritten)
 
     residual = resolve(integrand, split, rewritten)

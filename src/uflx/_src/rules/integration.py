@@ -31,11 +31,13 @@ def reference_integral(f: nodes.AbstractExpression, cell: nodes.CellMap) -> node
     D = cell.target
     if not isinstance(D, nodes.Mesh):
         raise TypeError("reference integration requires a physical cell")
+
     mapping = (
         domain_map(cell.source, cell.parameterisation, D.ambient_domain)
         if f.domain == D.ambient_domain
         else cell
     )
+
     integrand = pull_back(f, mapping) * density(cell)
     return integral(integrand, cell.source)
 
@@ -70,16 +72,20 @@ def _product_piece(
     position: list[nodes.AbstractExpression] = []
     weights: list[nodes.AbstractExpression] = []
     start = 0
+
     for chart, target in argument_pairs(charts, coordinate.domain):
         source = _source(chart)
         projection = coordinate_projection(reference, source, start)
         start += ambient_dimension(source)
+
         if isinstance(chart, nodes.CellMap):
             value = pull_back(chart.parameterisation, projection)
             weights.append(pull_back(density(chart), projection))
         else:
             value = projection.parameterisation
+
         position.extend(coordinate_entries(value, target))
+
     point = tensor(tuple(position)) if len(position) > 0 else zero((0,), (), (), "real")
 
     def sample(
@@ -93,6 +99,7 @@ def _product_piece(
             return point
         if node.is_pointwise:
             return map_values(node, read)
+
         raise ValueError("product integrand requires a reference representation", node)
 
     return integral(

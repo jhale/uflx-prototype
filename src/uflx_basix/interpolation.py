@@ -58,6 +58,7 @@ class Interpolate(extension.AbstractExpression):
             raise ValueError("function inputs must be empty")
         if self.expression.scalar_type != self.scalar_type:
             raise ValueError("input and target scalar types must match")
+
         mesh = self.space.domain
         if self.expression.domain not in (None, mesh, mesh.ambient_domain):
             raise ValueError("input domain must match the target mesh or its ambient domain")
@@ -75,6 +76,7 @@ class Interpolate(extension.AbstractExpression):
         physical_cell = self.space.domain[slot]
         space = self._basix_reference_space[slot]
         source = self.expression
+
         if source.domain == self.space.domain.ambient_domain:
             ambient_map = domain_map(
                 physical_cell.source, physical_cell.parameterisation, source.domain
@@ -82,6 +84,7 @@ class Interpolate(extension.AbstractExpression):
             source = pull_back(source, ambient_map)
         else:
             source = pull_back(source, physical_cell)
+
         return _interpolate_cell(source, space, physical_cell)
 
 
@@ -93,6 +96,7 @@ def interpolate(
     A shared DOF takes its last value entry in row-major order.
     """
     local = Interpolate(f, V)
+
     # Only a packed field needs to defer sampling until a cell is selected.
     reference = local.on_cell(0) if isinstance(local.domain, nodes.AbstractReferenceCell) else local
     return push_forward(reference, V.domain, V.law)

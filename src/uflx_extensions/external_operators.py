@@ -89,13 +89,16 @@ class _JVPAction(AbstractOperation):
         n = len(operands) // 2
         points, directions = operands[:n], operands[n:]
         typed_points = []
+
         for x, h in zip(points, directions, strict=True):
             if h.value_shape != x.value_shape or (
                 x.domain is not None and h.domain not in (None, x.domain)
             ):
                 raise ValueError("incompatible external tangent direction")
+
             # A constant point can stand for a field on the direction's domain.
             typed_points.append(h if x.domain is None and h.domain is not None else x)
+
         return self.primal.output_type(tuple(typed_points))
 
 
@@ -115,6 +118,7 @@ class PullbackComponent(AbstractOperation):
     """Symbolic selection of one input cotangent from a pullback."""
 
     identifier = "uflx.extensions.PullbackComponent"
+
     pullback: Pullback
     operand: int
 
@@ -130,14 +134,17 @@ class PullbackComponent(AbstractOperation):
             raise ValueError("external VJP seed has an incompatible domain")
         if not 0 <= self.operand < len(points):
             raise ValueError("invalid external VJP operand")
+
         x = points[self.operand]
         domain = result.domain if seed.domain is None else seed.domain
+
         return output_type(x.value_shape, x.scalar_type, domain if x.domain is None else x.domain)
 
 
 @final
 class _NamedOperation(AbstractOperation):
     identifier = "uflx.extensions.NamedOperation"
+
     name: str
     arity: int
 
@@ -175,10 +182,13 @@ def operation(
     """
     if not callable(output_type):
         raise TypeError("expected an output type rule")
+
     op = _NamedOperation(name, arity)
+
     # Keep Python callables outside the symbolic construction arguments.
     if vars(op).setdefault("_rule", output_type) is not output_type:
         raise ValueError(f"{name} with arity {arity} already has a different output type rule")
+
     return op
 
 
@@ -230,6 +240,7 @@ class ExternalOperator(extension.AbstractExpression):
     ) -> ExternalOperator:
         if self.operands[slot].scalar_type != "real" or self.scalar_type != "real":
             raise ValueError("external VJP requires real operands and results")
+
         component = self.operation.vjp_operator()[slot]
         return external_operator(component, *points, cotangent)
 
@@ -250,8 +261,10 @@ def _select_pullback(node: nodes.AbstractExpression) -> nodes.AbstractExpression
     if isinstance(node, nodes.Partial) and node.argument_spaces != ():
         # Expose the residual seed without first expanding the derivative body.
         node = expand_application(node)
+
     if not isinstance(node, nodes.Form):
         return node
+
     match node.opened:
         case (
             nodes.Partial(
@@ -260,8 +273,10 @@ def _select_pullback(node: nodes.AbstractExpression) -> nodes.AbstractExpression
             (slot,),
         ):
             pass
+
         case _:
             return node
+
     match derivative:
         case nodes.DirectionalDerivative(
             opened=(nodes.Form() as residual, nodes.Function() as wrt),
@@ -271,6 +286,7 @@ def _select_pullback(node: nodes.AbstractExpression) -> nodes.AbstractExpression
             if any(occurs(h, value) for value in (seed, residual, point)):
                 return node
             return _residual_vjp(residual, wrt, point, h, seed)
+
         case _:
             return node
 
@@ -327,6 +343,7 @@ def _pair(
         raise ValueError("cotangent and value shapes differ")
     if left.value_shape == ():
         return left * right
+
     axes = derived_indices("uflx.external_pair", (left, right), len(left.value_shape))
     return index_sum(indexed(left, *axes) * indexed(right, *axes), *axes)
 
@@ -342,13 +359,16 @@ def _residual_vjp(
     view = open_scope(residual)
     if len(view.arguments) != 1 or not isinstance(view.arguments[0], nodes.Function):
         raise ValueError("expected a residual with one test function")
+
     test = view.arguments[0]
+
     if (residual.value_shape, residual.free_indices, view.body.argument_spaces) != (
         (),
         (),
         (),
     ):
         raise ValueError("expected a scalar residual with one test slot")
+
     if any(x.scalar_type != "real" for x in (residual, test, variable, direction)):
         raise ValueError("external adjoint action requires real values")
     if variable == test or direction.space != variable.space or direction == variable:
@@ -391,16 +411,20 @@ def _pullback(
                 cotangent,
                 apply_derivatives(directional_derivative(node, variable, direction, at=point)),
             )
+
         match node:
             case protocols.SupportsReverseDerivative():
                 operands = expression_operands(node)
                 primals = tuple(map(at, operands))
                 contributions = []
+
                 for slot, operand in enumerate(operands):
                     if occurs_in_values(variable, operand):
                         bar = node.reverse_derivative(slot, primals, cotangent)
                         contributions.append(reverse(operand, bar))
+
                 return reduce(add, contributions)
+
             case nodes.Integral(body, domain) if cotangent.domain is None:
                 return integral(reverse(body, cotangent), domain)
             case nodes.Sum(left, right):
@@ -415,6 +439,7 @@ def _pullback(
                 raise TypeError(f"unsupported external adjoint through {type(node).__name__}")
 
         terms: list[nodes.AbstractExpression] = []
+
         for value, factor in (factors, factors[::-1]):
             if occurs_in_values(variable, value):
                 factor = at(factor)
@@ -424,13 +449,16 @@ def _pullback(
                     else cotangent * factor
                 )
                 terms.append(reverse(value, weight))
+
         return reduce(add, terms)
 
     derivative = directional_derivative(expression, variable, direction, at=point)
     if seed.domain not in (None, derivative.domain):
         raise ValueError("expected a seed compatible with the derivative domain")
+
     # Reverse traversal uses the original expression and its free variable.
     parameters = frozenset(v for v, _ in derivative.field_arguments(variable))
+
     return reverse(prepare_derivative_body(expression, variable, field_parameters=parameters), seed)
 
 
@@ -462,5 +490,6 @@ def vjp(
         raise ValueError("expected a seed matching the expression shape without argument slots")
     if any(x.scalar_type != "real" for x in (objective, wrt, seed)):
         raise ValueError("external adjoint action requires real values")
+
     direction = function(wrt.space, ("uflx.extensions.vjp", objective, wrt, point, seed))
     return form(_pullback(objective, wrt, point, direction, seed), direction)

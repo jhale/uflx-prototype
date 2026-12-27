@@ -35,10 +35,12 @@ def binding_signature(node: nodes.Base) -> tuple[Construction, ...]:
     if isinstance(node, nodes.ComponentTensor):
         # Explicit repetition extents also contribute construction dependencies.
         return node.value_shape
+
     if isinstance(node, nodes.IndexSum):
         body, indices = node.canonical
         extents = dict(body.free_indices)
         return tuple(extents[i] for i in indices)
+
     return tuple(name.space for name in template(node).bound() if isinstance(name, nodes.Function))
 
 
@@ -120,13 +122,17 @@ def open_fields(binder: nodes.Base) -> tuple[Construction, ...]:
 
     if binder.scope == ():
         raise TypeError("expected a binding expression")
+
     closed = template(binder)
+
     # A variable saved by another process must also stay free after unpickling.
     frame = uuid4().int
     names: dict[nodes.Base, nodes.Base] = {}
+
     for i, name in enumerate(closed.bound()):
         label = (Local(frame, i),)
         names[name] = index(label) if isinstance(name, nodes.Index) else function(name.space, label)
+
     return tuple(
         map_construction(construction_field(closed, field), lambda n: fill_slots(n, names))
         for field in closed.scope
@@ -157,21 +163,27 @@ def instantiate(
 
     scope = template(binder)
     names = scope.bound()
+
     if len(values) != len(names):
         raise ValueError("expected one value per bound slot")
+
     replacements: dict[nodes.Base, nodes.Base | int] = {}
     extents = dict(scope.opened.body.free_indices)
+
     for name, value in zip(names, values, strict=True):
         if isinstance(name, nodes.Index):
             if not isinstance(value, (nodes.Index, int, nodes.AbstractExpression)):
                 raise TypeError("expected an index entry")
+
             _ = free_indices_for_entry(value, extents[name])
             replacements[name] = value
         else:
             if not isinstance(value, nodes.AbstractExpression):
                 raise TypeError("expected a function value")
+
             admissible(name.space, value, pointwise_parameters=True)
             replacements[name] = promote(name, value)
+
     body = fill_slots(scope.opened.body, replacements)
     assert isinstance(body, nodes.AbstractExpression)
     return body
@@ -187,13 +199,16 @@ def _apply_form(scope: types.OpenForm, values: _Inputs) -> nodes.AbstractExpress
     indices = scope.body.free_indices
     remaining = []
     replacements: dict[nodes.Function, nodes.AbstractExpression] = {}
+
     for entry, value in zip(scope.arguments, values, strict=True):
         if value is None:
             remaining.append(entry)
             continue
         if isinstance(value, nodes.Index | int):
             raise TypeError("expected a function value")
+
         admissible(entry_space(entry), value)
+
         for member, supplied in argument_pairs(entry, value):
             name = entry_function(member)
             supplied = promote(name, supplied)
@@ -201,9 +216,13 @@ def _apply_form(scope: types.OpenForm, values: _Inputs) -> nodes.AbstractExpress
             replacements[name] = (
                 conjugate(supplied) if isinstance(member, nodes.Conjugate) else supplied
             )
+
     body = fill_slots(scope.body, replacements)
     assert isinstance(body, nodes.AbstractExpression)
+
     body = complete_family(indices, body)
+
     if len(remaining) != 0:
         return form(body, *remaining)
+
     return body

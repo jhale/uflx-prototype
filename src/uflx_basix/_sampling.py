@@ -59,6 +59,7 @@ class BasisTables:
         for request in basis_table_requests(expression):
             for native in request.elements_with_factors():
                 self._orders[native] = max(request.order, self._orders.get(native, 0))
+
         self._rows = cache(_tabulate)
         self._factors = cache(_factors)
         self._matrices: dict[
@@ -75,11 +76,14 @@ class BasisTables:
         """Return rows up to the requested order, sharing equal point sets across axes."""
         if order < 0:
             raise ValueError("Expected a nonnegative derivative order")
+
         highest = self.order(element, order)
+
         # Basix stores one row per multi-index up to this total order.
         rows = comb(_fixed(points.value_shape[-1]) + order, order)
         values = self._rows(element, highest, (points,), None)[:rows]
         values.flags.writeable = False
+
         return values
 
     def _matrix(
@@ -89,13 +93,17 @@ class BasisTables:
         order = len(directions)
         row = basix.index(*(directions.count(d) for d in range(_fixed(point.value_shape[-1]))))
         key = element, point, row
+
         if key not in self._matrices:
             if order >= element.degree:
                 return None
+
             values = self.factor(element, point, order)[row, :, :, 0]
             if bool(np.equal(values, values[:1, :]).all()):
                 return None
+
             self._matrices[key] = literals.array(values)
+
         return self._matrices[key]
 
     def product(
@@ -115,6 +123,7 @@ class BasisTables:
         so discretise can simplify the explicit sum.
         """
         base = _gradient_base(node)
+
         # Coordinates already live on the reference cell after geometry lowering.
         if isinstance(base, nodes.Function) and isinstance(base.domain, cells.BasixCell):
             value = base
@@ -126,27 +135,35 @@ class BasisTables:
             value = base.expression
         else:
             return None
+
         field = value.expression if isinstance(value, nodes.ReferenceValue) else value
         if not isinstance(field, nodes.Function) or field not in inputs:
             return None
         if field.mapped_space != (value.space if isinstance(value, nodes.ReferenceValue) else None):
             return None
+
         factors, _ = self._factors(field, True)
         elements = tuple(f.element_data[0].native for f in factors)
+
         if len(elements) != len(points) or any(bool(e.value_shape) for e in elements):
             return None
+
         shape = tuple(map(_fixed, node.value_shape))
         rank = len(base.value_shape)
         entries = []
         dimensions = tuple(_fixed(point.value_shape[-1]) for point in points)
+
         for component, derivatives in _product_components(shape, rank, dimensions):
             matrices = []
             for element, point, directions in zip(elements, points, derivatives, strict=True):
                 matrix = self._matrix(element, point, directions)
                 if matrix is None:
                     return None
+
                 matrices.append(matrix)
+
             entries.append(evaluate(inputs[field], tuple(matrices), component))
+
         return _reference_tensor(shape, tuple(entries))
 
 
@@ -159,6 +176,7 @@ def _selection(
         rank = len(x.value_shape)
         if rank > 0 and entry.indices[-rank:] == x.opened.axes:
             return entry.expression, entry.indices[:-rank]
+
     return x, ()
 
 
@@ -169,6 +187,7 @@ def _map_points(
     X = _literal(points)
     x = reduce_tensors(chart.parameterisation)
     tangents = []
+
     while isinstance(x, nodes.Sum):
         match x.second:
             case nodes.Product(tangent, nodes.Indexed(nodes.Coordinate(domain), (int(j),))) if (
@@ -177,15 +196,20 @@ def _map_points(
                 tangents.append((j, tangent))
             case _:
                 raise ValueError("Expected an affine subentity inclusion")
+
         x = x.first
+
     base, selectors = _selection(x)
     origin = _literal(base)
     mapped = np.broadcast_to(origin[..., None, :], (*origin.shape[:-1], len(X), origin.shape[-1]))
+
     for j, tangent in reversed(tangents):
         direction, indices = _selection(tangent)
         if indices != selectors:
             raise ValueError("Expected a common selection for the reference chart")
+
         mapped = mapped + X[:, j, None] * _literal(direction)[..., None, :]
+
     bank = literals.array(mapped)
     return bank[selectors] if bool(selectors) else bank
 
@@ -217,6 +241,7 @@ def _basis_sampler(
             raw = basis_tables.factor(element, points[axis], order)
         else:
             raw = _tabulate(element, order, points, axis)
+
         # Basix puts derivative order first. Move selector axes ahead of it.
         return bind(np.moveaxis(raw, 0, selector_count), "basis")
 
@@ -231,9 +256,11 @@ def _basis_sampler(
             raise NotImplementedError("Expected a fixed point table or Cartesian grid")
         if not isinstance(mapping.target, nodes.AbstractReferenceCell):
             raise ValueError("Expected a reference grid")
+
         dim = mapping.target.dimension
         qs, points, source = grid
         selectors: tuple[types.IndexEntry, ...] = ()
+
         if len(points) == 1:
             dense, selectors = _selection(points[0])
             points = (dense,)
@@ -242,23 +269,30 @@ def _basis_sampler(
         element = phi.element
         axes = qs
         dimension = dim
+
         if axis is not None:
             factors = mapping.target.factors
             dimension = factors[axis].dimension
+
             if len(qs) == 1:
                 axis = sum(f.dimension for f in factors[:axis])
+
         if axis is not None and len(qs) > 1:
             axes = (qs[axis],)
             # Equal point sets share storage, but keep distinct free indices.
             axis = points.index(points[axis])
+
         highest = (
             orders[source, element] if basis_tables is None else basis_tables.order(element, order)
         )
         table = rows(element, highest, points, axis, len(selectors))
+
         if bool(selectors):
             table = table[selectors]
+
         value = _native_value(table, axes, i, element.value_shape, dimension, order)
         axes = derived_indices("basis_value", (value,), len(value.value_shape))
+
         return tensors.component_tensor(tensors.indexed(value, *axes), i, *axes)
 
     return sample
@@ -289,9 +323,11 @@ def sample_sum(
     def parent_grid(mapping: nodes.DomainMap | None, chart: nodes.DomainMap) -> nodes.DomainMap:
         if mapping is None or mapping.target != chart.source:
             raise ValueError("Expected a sampled reference inclusion")
+
         grid = quadrature.sampled_points(mapping)
         if grid is None:
             raise NotImplementedError("Expected a dense grid on the reference inclusion")
+
         points, q, _ = grid
         return geometry.domain_map(mapping.source, map_points(chart, points)[q], chart.target)
 
@@ -312,43 +348,55 @@ def sample_sum(
                 return read(body, mapping)
             case nodes.Integral(body, domain) if is_point_domain(domain):
                 return read(body, mapping)
+
             case nodes.PullBack(body, nodes.DomainMap(source) as point) if is_point_domain(source):
                 # Nested interpolation can use a separate set of points.
                 if mapping is None:
                     if set(dict(point.free_indices)) != point_axes:
                         raise ValueError("Sum indices must match the sampling grid")
                     grids.add(point)
+
                 return read(body, point)
+
             case nodes.Function() | literals.ArrayLiteral():
                 return e
             case _ if mapping is None and _is_weight(e):
                 return bind(_literal(e), "weights")
             case _:
                 pass
+
         if e.is_pointwise:
             return map_values(e, lambda child: read(child, mapping))
         if isinstance(e, (nodes.Boolean, nodes.Integer, nodes.Float, nodes.Zero)):
             return e
+
         axis = None
+
         if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.DomainMap):
             axis = _projection_axis(e.map)
             if axis is None:
                 parent = parent_grid(mapping, e.map)
                 grids.add(parent)
                 return read(e.expression, parent)
+
             e = e.expression
+
         order = 0
         while isinstance(e, nodes.Gradient):
             order += 1
             e = e.expression
+
         if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.CellMap):
             e = e.expression
+
         if not isinstance(e, BasixBasis) or mapping is None:
             raise ValueError(f"Expected a sampled reference basis, got {type(e).__name__}")
+
         return sample(mapping, e, order, axis)
 
     sampled = read(summand)
     constants = {}
+
     for invariant in cellwise:
         for point in grids:
             if point.target == invariant.domain:

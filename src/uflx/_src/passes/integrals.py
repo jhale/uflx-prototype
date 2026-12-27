@@ -37,6 +37,7 @@ def expand_reference_integrals(
 
     if not contains_operation(f, nodes.Integral):
         return f
+
     return rewrite(f, rule)
 
 

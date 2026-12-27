@@ -44,9 +44,11 @@ class BasixSpace(extension.AbstractSpace):
     def _validate(self):
         if self.scalar_type not in ("real", "complex"):
             raise ValueError("numerical operand required")
+
         cells = self.domain.cell_types
         if not cells or len(self.element_data) != len(cells):
             raise ValueError("supply one Basix element per cell slot")
+
         first = self.elements[0]
         for K, E in zip(cells, self.elements, strict=True):
             if not isinstance(K, BasixCell) or K.cell_type != E.cell_type:
@@ -91,6 +93,7 @@ class BasixSpace(extension.AbstractSpace):
                 return transformation_law(("contravariant", "contravariant"), 2)
             case basix.MapType.L2Piola:
                 return transformation_law((), 1)
+
         raise ValueError(f"no transformation law for {self.elements[0].map_type}")
 
     @cached_property
@@ -124,9 +127,11 @@ def element_and_value(
     factors, value = split_value(space)
     if len(factors) != 1 or not isinstance(factors[0], BasixSpace):
         return None, None
+
     base = factors[0]
     if value is not None and base.value_shape:
         return None, None
+
     return base, value
 
 

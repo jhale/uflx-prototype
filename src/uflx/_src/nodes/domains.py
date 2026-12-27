@@ -92,6 +92,7 @@ def is_spatial_domain(domain: types.FieldDomain | None) -> TypeGuard[types.Spati
 
     if isinstance(domain, tuple):
         return len(domain) >= 2 and all(is_spatial_domain(d) for d in domain)
+
     return isinstance(domain, Mesh) or is_coordinate_domain(domain)
 
 
@@ -120,13 +121,16 @@ def replace_factor(
         if isinstance(part, tuple):
             children = tuple(child for d in part if (child := visit(d)) is not None)
             return children[0] if len(children) == 1 else children
+
         return part
 
     result = visit(domain)
+
     if matches == 0:
         raise ValueError("expression and domain are not a valid pair")
     if matches > 1:
         raise ValueError("domain occurs more than once in the product")
+
     return result
 
 
@@ -138,10 +142,12 @@ def intrinsic_dimension(domain: types.FieldDomain) -> int:
         if len(domain) < 2:
             raise ValueError("a product domain needs at least two factors")
         return sum(intrinsic_dimension(d) for d in domain)
+
     if isinstance(domain, ValueSpace):
         return prod(coordinate_shape(domain))
     if not isinstance(domain, (AbstractTopology, Mesh)):
         raise TypeError("expected a spatial domain")
+
     return domain.topology.dimension
 
 
@@ -153,10 +159,12 @@ def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDoma
         if len(domain) < 2:
             raise ValueError("a product domain needs at least two factors")
         return tuple(ambient_domain(d) for d in domain)
+
     if isinstance(domain, Mesh):
         return domain.ambient_domain
     if is_coordinate_domain(domain):
         return domain
+
     raise TypeError("expected a spatial domain")
 
 
@@ -169,14 +177,17 @@ def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
         if shape is None:
             raise TypeError("coordinate domain requires fixed real values")
         return shape
+
     if isinstance(domain, tuple):
         if len(domain) < 2:
             raise ValueError("a product domain needs at least two factors")
         return (sum(ambient_dimension(d) for d in domain),)
+
     if isinstance(domain, Mesh):
         return coordinate_shape(domain.ambient_domain)
     if isinstance(domain, AbstractTopology):
         return (domain.dimension,)
+
     raise TypeError("expected a spatial domain")
 
 
@@ -189,14 +200,17 @@ def factor_coordinate_range(domain: types.FieldDomain, factor: types.FieldDomain
     """Locate a factor already validated as unique, including a grouped product."""
     pending = [domain]
     start = 0
+
     while len(pending) > 0:
         part = pending.pop()
         if part == factor:
             return range(start, start + ambient_dimension(part))
+
         if isinstance(part, tuple):
             pending.extend(reversed(part))
         else:
             start += ambient_dimension(part)
+
     raise ValueError("expression and domain are not a valid pair")
 
 

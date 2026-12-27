@@ -36,11 +36,13 @@ def _arity(builder: Callable[..., object]) -> int:
         for p in parameters
     ):
         raise TypeError("a builder requires fixed positional parameters")
+
     return len(parameters)
 
 
 def _call(builder: Callable[..., _T], symbols: tuple[types.Argument[nodes.Base], ...]) -> _T:
     token = _depth.set(_depth.get() + 1)
+
     try:
         return builder(*symbols)
     finally:
@@ -56,9 +58,11 @@ def stage_form(
 
     if _arity(builder) != len(spaces):
         raise ValueError("expected one space for each builder parameter")
+
     variables = tuple(
         function(V, (BuilderParameter(_depth.get(), i),)) for i, V in enumerate(spaces)
     )
+
     return _call(builder, variables), variables
 
 
@@ -78,6 +82,7 @@ def stage_derivative(
     """Bind the builder parameter in the expression only."""
     if _arity(builder) != 1:
         raise ValueError("expected one derivative parameter")
+
     variable = function(at.space, (BuilderParameter(_depth.get(), 0),))
     body = _call(builder, (variable,))
     from .calculus import directional_derivative

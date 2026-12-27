@@ -23,12 +23,14 @@ Evaluation: TypeAlias = Generator["Evaluation | OperandRead | ArrayLike", ArrayL
 def run(request):
     """Resolve nested evaluation requests on a stack. Numerical leaves are ready values."""
     frames = []
+
     # JAX callbacks enter through a new run, so cached tracers stay in their own trace.
     last_reads = {}
 
     while True:
         if isinstance(request, OperandRead):
             request = request.resolve(last_reads)
+
         if isinstance(request, GeneratorType):
             frames.append(request)
             request = None
@@ -87,6 +89,7 @@ class Sample:
             and len(domain.topology.cell_types) != 1
         ):
             raise ValueError("select a local cell slot with a pull-back to its reference cell")
+
         return 0
 
 
@@ -137,12 +140,14 @@ class OperandRead:
         key = (self.request, self.expression)
         if key in last_reads:
             previous, result = last_reads[key]
+
             # Slots can contain arrays, so compare the tuple by identity.
             if previous.site is self.site and previous.slots is self.slots:
                 return result
 
         result = yield self.request(self.expression, self.slots, at=self.site)
         last_reads[key] = self, result
+
         return result
 
 

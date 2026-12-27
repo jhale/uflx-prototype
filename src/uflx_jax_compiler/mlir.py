@@ -43,8 +43,10 @@ def _lower_to_linalg(source: str, name: str, passes: Sequence[str]):
         module = ir.Module.parse(source)
         entry = ir.SymbolTable(module.operation)["main"].opview
         entry.attributes["sym_name"] = ir.StringAttr.get(name)
+
         # One-Shot Bufferize may otherwise reuse a caller's input as writable storage.
         attrs = entry.arg_attrs if "arg_attrs" in entry.attributes else [{}] * len(entry.arguments)
+
         entry.arg_attrs = ir.ArrayAttr.get(
             [
                 ir.DictAttr.get({**dict(arg), "bufferization.writable": ir.BoolAttr.get(False)})
@@ -55,6 +57,7 @@ def _lower_to_linalg(source: str, name: str, passes: Sequence[str]):
         pipeline = f"builtin.module({','.join(passes)})"
         logger.info("%s", pipeline)
         passmanager.PassManager.parse(pipeline).run(module.operation)
+
         return str(module)
 
 
@@ -75,4 +78,5 @@ def lowering_stages(
     require_mlir_tools("mlir-opt")
     loops = run_passes(linalg, loop_passes)
     yield "loops.mlir", loops
+
     return loops

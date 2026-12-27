@@ -61,6 +61,7 @@ def bottom_up(
 
     for node, _, arguments in postorder(f, done, fresh=True):
         done[node] = rewrite(rebuild_values(node, done, arguments))
+
     return done[f]
 
 
@@ -121,8 +122,10 @@ def value_rewriter(
         # result. Never retain a replacement or memoise a public callback.
         if normal is not None and normal in node.__dict__:
             return node
+
         rebuilt = yield from operands(node, done)
         replacement = rule(rebuilt)
+
         if replacement == rebuilt:
             if normal is not None:
                 rebuilt.__dict__[normal] = True
@@ -130,9 +133,12 @@ def value_rewriter(
 
         # SH19-SH21. Restoring the original indices can undo the replacement.
         replacement = complete_indices(rebuilt, replacement)
+
         if replacement == rebuilt:
             return rebuilt
+
         yield replacement
+
         return done[replacement]
 
     return lambda root: resolve(root, visit, done, active)
@@ -177,6 +183,7 @@ def complete_rewrite(
         or original.argument_spaces != replacement.argument_spaces
     ):
         raise ValueError("index completion requires matching shapes and argument spaces")
+
     if replacement.domain not in (None, domain):
         raise ValueError("a replacement changes domain")
 
@@ -236,4 +243,5 @@ def promote(
             replacement.argument_spaces,
             "complex",
         )
+
     return multiply(complex_literal(num(1), num(0)), replacement)

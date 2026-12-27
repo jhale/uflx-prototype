@@ -31,10 +31,12 @@ def _zero_free_indices(mapped: Construction) -> tuple[tuple[nodes.Index, types.E
 
     # Zero's free-index signature changes when an index is selected or gathered.
     groups = []
+
     for entry, extent in cast("tuple[tuple[Construction, types.Extent], ...]", mapped):
         if not (type(entry) is int or isinstance(entry, nodes.Index | nodes.AbstractExpression)):
             raise TypeError("replacement of an index must be an index entry")
         groups.append(free_indices_for_entry(entry, extent))
+
     return merge_indices(*groups)
 
 
@@ -49,15 +51,21 @@ def _rewrite_fields(
     for field, value in zip(node.construction_fields, arguments, strict=True):
         if field not in fields:
             continue
+
         yield from construction_nodes(value)
         mapped = map_construction(value, done.__getitem__)
+
         if mapped is value:
             continue
+
         if isinstance(node, nodes.Zero) and field in node.operand_fields:
             mapped = _zero_free_indices(mapped)
+
         changes[field] = mapped
+
     if len(changes) == 0:
         return node
+
     return rebuild_fields(node, changes, arguments=arguments)
 
 
@@ -85,8 +93,10 @@ def _replace_free(
         if indices is not None and (used := vars(node).get("uflx.indices")) is not None:
             if indices.isdisjoint(cast("frozenset[nodes.Index]", used)):
                 return node
+
         arguments = template(node).construction_arguments if canonical else node.fresh_arguments()
         fields = node.operand_fields if operands else node.construction_fields
+
         return (yield from _rewrite_fields(node, arguments, fields, done))
 
     return resolve(root, visit, done)
@@ -105,10 +115,13 @@ def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes
         if indices and node is not body and (used := vars(node).get("uflx.indices")) is not None:
             if targets.isdisjoint(cast("frozenset[nodes.Index]", used)):
                 return node
+
         known = cast("frozenset[locally_nameless.Name] | None", vars(node).get("uflx.free_names"))
         if known is not None and targets.isdisjoint(known):
             return node
+
         arguments = template(node).construction_arguments
+
         # For ordinary nodes every field is lexical. Map the argument tuple
         # once, leaving special constructors and opaque labels to the general path.
         if node.labels == () and not isinstance(
@@ -118,18 +131,22 @@ def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes
             mapped = map_construction(arguments, done.__getitem__)
             if mapped is arguments:
                 return node
+
             assert isinstance(mapped, tuple)
             return reconstruct(node, mapped)
+
         return (yield from _rewrite_fields(node, arguments, locally_nameless.nonlabels(node), done))
 
     result = resolve(body, visit, done)
     assert isinstance(result, nodes.Base)
+
     # A deeper or shallower replacement can change enclosing slot addresses.
     if result is not body and any(
         locally_nameless.height(name) != locally_nameless.height(value)
         for name, value in values.items()
     ):
         return locally_nameless.close(result)
+
     return result
 
 
@@ -216,4 +233,5 @@ def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> C
         and locally_nameless.height(key) == locally_nameless.height(value)
         for key, value in mapping.items()
     )
+
     return _replace_free(node, mapping, operands=True, canonical=stable)

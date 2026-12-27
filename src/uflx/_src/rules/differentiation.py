@@ -25,11 +25,13 @@ def derivative_of_node(
     match f:
         case protocols.SupportsForwardDerivative():
             return f.forward_derivative(at, derivative, depends_on_variable)
+
         case _ if (blocks := f.linear_in) != ():
             # Vary one block at a time, keeping all other operands at the point.
             return total(
                 map_value_fields(f, {k: derivative if k in block else at for k in f.value_fields})
                 for block in blocks
             )
+
         case _:
             raise TypeError(f"no derivative rule for {type(f).__name__}")

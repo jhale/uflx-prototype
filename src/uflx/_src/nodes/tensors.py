@@ -53,6 +53,7 @@ class Indexed(Pointwise):
     """A scalar component selected by a nonempty tuple of indices."""
 
     identifier = "uflx.Indexed"
+
     expression: AbstractExpression = value()
     indices: tuple[types.IndexEntry, ...] = operand()
     linear_in = ((expression,),)
@@ -89,6 +90,7 @@ class ComponentTensor(BindingExpression[Index], Pointwise):
     """Build value axes from free indices or repeat a scalar along explicit extents."""
 
     identifier = "uflx.ComponentTensor"
+
     _body: AbstractExpression = value()
     _axes: tuple[Index | int | AbstractExtent, ...] = binding()
     linear_in = ((_body,),)
@@ -131,19 +133,23 @@ class ComponentTensor(BindingExpression[Index], Pointwise):
     def _validate(self) -> None:
         if self._body.value_shape != ():
             raise ValueError("component tensor requires a scalar")
+
         from .validation import extent
 
         for axis in self._axes:
             if not isinstance(axis, Index):
                 extent(axis)
+
         if self.opened.indices != () or self._axes == ():
             _validate_index_binding(self._body, self.opened.indices)
+
         _ = self.free_indices, self.value_shape
 
 
 @final
 class IndexSum(BindingExpression[Index], Pointwise):
     identifier = "uflx.IndexSum"
+
     _body: AbstractExpression = value()
     _indices: tuple[Index, ...] = binding()
     linear_in = ((_body,),)
@@ -208,11 +214,14 @@ class Inverse(Pointwise):
         matrix_derivative = derivative(self.matrix)
         inv = inverse(matrix)
         inverse_derivative = -(inv @ matrix_derivative @ inv)
+
         if matrix.value_shape[0] == matrix.value_shape[1]:
             return inverse_derivative
+
         # Full-column-rank pseudoinverse.
         transposed_derivative = transpose(matrix_derivative)
         correction = transposed_derivative - transposed_derivative @ matrix @ inv
+
         return inverse_derivative + inv @ transpose(inv) @ correction
 
     @property
@@ -251,13 +260,18 @@ class Determinant(Pointwise):
 
         n = self.matrix.value_shape[0]
         assert isinstance(n, int)
+
         if n == 0:
             return zero_like(self, self.argument_spaces)
+
         matrix_derivative = derivative(self.matrix)
+
         if n == 1:
             return matrix_derivative[0, 0]
+
         matrix = at(self.matrix)
         rows = tuple(matrix[r] for r in range(n))
+
         # Row multilinearity holds even at singular matrices.
         return total(
             determinant(tensor((*rows[:r], matrix_derivative[r], *rows[r + 1 :]))) for r in range(n)
@@ -285,6 +299,7 @@ def _matrix_operand(f: AbstractExpression, rectangular: bool = False) -> None:
         raise ValueError("nonlinear operand has argument spaces")
     if len(f.value_shape) != 2:
         raise ValueError("matrix operand must have rank two")
+
     a, b = f.value_shape
     if type(a) is not int or type(b) is not int:
         raise ValueError("matrix dimensions must be fixed integers")

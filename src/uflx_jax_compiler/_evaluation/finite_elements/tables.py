@@ -25,6 +25,7 @@ def basis_table_requests(expression):
     """
     if basix is None:
         return ()
+
     # Bindings here use whole-cell points. Product evaluation slices the
     # coordinates itself before tabulating each reference factor.
     return discover_table_requests(expression, include_product_factors=False)
@@ -37,6 +38,7 @@ def fixed_basis_tables(expression, inputs):
         raise ValueError("basis table is not requested by this expression")
 
     tables = {}
+
     for request in requests:
         if request in inputs or request.point_source in inputs:
             continue
@@ -61,6 +63,7 @@ def quadrature_tables(point_source, cell, bindings, npoints, *, point_index=None
             dim = cell.dimension
             shape = (comb(dim + key.order, key.order), npoints, element.dim, element.value_size)
             array = jnp.asarray(values)
+
             if array.shape != shape or not jnp.issubdtype(array.dtype, jnp.floating):
                 raise ValueError(
                     f"expected a floating Basix table with shape {shape}, got {array.shape}"

@@ -34,6 +34,7 @@ def _vertex_orders(cell_type, entity_type, num_vertices):
             p1.permute_subentity_closure_inv(orders[code], code, entity_type)
 
     orders.setflags(write=False)
+
     return orders
 
 
@@ -63,22 +64,26 @@ def subentity_inclusion(
     if isinstance(local_entity, nodes.AbstractExpression):
         if len(set(types)) != 1:
             raise ValueError(f"a runtime {name} number requires a single reference {name} type")
+
         entity_type = types[0]
         row = local_entity
     else:
         local_entity = index(local_entity)
         if not 0 <= local_entity < len(entities):
             raise IndexError(f"local {name} number is outside the reference cell")
+
         entity_type = types[local_entity]
         entities = [entities[local_entity]]
         row = 0  # The fixed chart table contains only the selected entity.
 
     F = reference_cell(entity_type)
     orders = _vertex_orders(K.cell_type, entity_type, len(entities[0]))
+
     if not isinstance(permutation, nodes.AbstractExpression):
         permutation = index(permutation)
         if not 0 <= permutation < len(orders):
             raise IndexError(f"quadrature permutation is outside the {name}'s orientation range")
+
         orders = orders[[permutation]]
         permutation = 0
 
@@ -88,6 +93,7 @@ def subentity_inclusion(
     # The first vertex is the origin; the next dimension vertices span the chart.
     origins = points[:, :, 0]
     chart = table(origins)[row, permutation]
+
     for d in range(dimension):
         tangents = points[:, :, d + 1] - origins
         chart = chart + table(tangents)[row, permutation] * coordinate(F)[d]
@@ -112,14 +118,18 @@ def subentity(
         cell = as_domain(cell)
         if len(cell.topology.cell_types) != 1:
             raise ValueError("select a parent cell before taking a subentity")
+
         cell = cell[0]
+
     K = cell.source
     if not isinstance(K, BasixCell):
         raise TypeError("subentity requires a Basix reference cell")
+
     inclusion = subentity_inclusion(
         K, dimension=dimension, local_entity=local_entity, permutation=permutation
     )
     normal = reference_facet_normal(K, local_entity) if dimension == K.dimension - 1 else None
+
     return Subentity(cell, inclusion, normal)
 
 
@@ -129,10 +139,13 @@ def reference_facet_normal(
     """Return the outward unit normal to a facet of K in Basix local numbering."""
     if K.dimension == 0:
         raise ValueError("a point has no facets")
+
     normals = basix.cell.facet_outward_normals(K.cell_type)
     if isinstance(local_facet, nodes.AbstractExpression):
         return table(normals)[local_facet]
+
     facet = index(local_facet)
     if not 0 <= facet < len(normals):
         raise IndexError("local facet number is outside the reference cell")
+
     return table(normals[facet])

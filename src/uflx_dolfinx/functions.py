@@ -31,6 +31,7 @@ class _MeshIdentity(extension.Base):
 def _mesh_identity(mesh: NativeMesh) -> _MeshIdentity:
     native = mesh._cpp_object
     identity = _MeshIdentity(id(native))
+
     # Keep the native wrapper alive while any symbol refers to this identity.
     vars(identity).setdefault("mesh", native)
     return identity
@@ -39,6 +40,7 @@ def _mesh_identity(mesh: NativeMesh) -> _MeshIdentity:
 def _physical_mesh(mesh: NativeMesh) -> nodes.Mesh:
     cell = mesh.basix_cell()
     (cmap,) = mesh.geometry.cmaps
+
     element = basix.create_element(
         basix.ElementFamily.P,
         cell,
@@ -47,11 +49,14 @@ def _physical_mesh(mesh: NativeMesh) -> nodes.Mesh:
         discontinuous=cmap.is_discontinuous,
         dtype=cmap.dtype,
     )
+
     if element.hash() != cmap.hash():
         raise ValueError("cannot reconstruct the mesh coordinate element from its DOLFINx map")
+
     ambient = value_space((mesh.geometry.dim,))
     X = tensor_product(basix_space(reference_cell(cell), element), ambient)
     x = symbolic_function(X, ("dolfinx.mesh", _mesh_identity(mesh)))
+
     return create_mesh(x)
 
 
@@ -70,6 +75,7 @@ class _FunctionSpace(extension.AbstractSpace):
     """Physical DOLFINx space with a Basix reference basis."""
 
     identifier = "uflx_dolfinx.FunctionSpace"
+
     reference_space: nodes.AbstractSpace
     law: nodes.TransformationLaw
     mesh: nodes.Mesh
@@ -98,21 +104,26 @@ class _FunctionSpace(extension.AbstractSpace):
         """View the independent components of a field in the native tensor shape."""
         if field.value_shape != self.value_shape:
             raise ValueError("expected independent field components")
+
         n = self.symmetric_dimension
         if n == 0:
             return field
+
         i, j = np.tril_indices(n)
         slots = np.empty((n, n), dtype=np.intp)
         slots[i, j] = slots[j, i] = np.arange(len(i))
+
         return take_entries(field, slots)
 
     def pack(self, value: nodes.AbstractExpression) -> nodes.AbstractExpression:
         """Select the native lower triangle for interpolation into this space."""
         if value.value_shape != self.native_shape:
             raise ValueError("expected the native value shape")
+
         n = self.symmetric_dimension
         if n == 0:
             return value
+
         return tensor(tuple(value[i, j] for i in range(n) for j in range(i + 1)))
 
     def _validate(self) -> None:
@@ -129,9 +140,11 @@ def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
     """
     element = V.element
     base = basix.finite_element.FiniteElement(element.basix_element)
+
     # A scalar Basix element can be repeated in a vector or tensor block.
     shape = tuple(map(int, element.value_shape)) if not base.value_shape else ()
     n = 0
+
     if (
         len(shape) == 2
         and shape[0] == shape[1]
@@ -139,15 +152,20 @@ def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
     ):
         n = shape[0]
         shape = (n * (n + 1) // 2,)
+
     if base.interpolation_nderivs:
         raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
+
     mesh = _physical_mesh(V.mesh)
     native = basix_space(mesh.topology, base)
     reference = tensor_product(native, value_space(shape)) if shape else native
+
     if base.dim * prod(shape) != element.space_dimension:
         raise ValueError("the DOLFINx element layout is incompatible with the Basix space")
+
     identity = _SpaceIdentity(id(V._cpp_object))
     vars(identity).setdefault("function_space", V)
+
     return _FunctionSpace(reference, native.law, mesh, identity, n)
 
 
@@ -219,10 +237,12 @@ class Function(_Terminal):
         """Return the live field identified by its symbolic space and name."""
         symbol = symbolic_function(functionspace(V), ("dolfinx.function", name))
         field = cast(Callable[[nodes.AbstractExpression], Self], cls)(symbol)
+
         if "data" not in vars(field):
             vars(field)["data"] = fem.Function(V, name=name, dtype=V.mesh.geometry.x.dtype)
         elif field.data.function_space._cpp_object != V._cpp_object:
             raise ValueError(f"{name!r} is already bound to a different DOLFINx function space")
+
         return field
 
 
@@ -253,10 +273,13 @@ class Constant(_Terminal):
             raise ValueError(
                 f"constant has dtype {values.dtype}, expected {domain.geometry.x.dtype}"
             )
+
         symbol = runtime_array(
             ("dolfinx.constant", _mesh_identity(domain), name), values.shape, dtype=values.dtype
         )
         field = cast(Callable[[nodes.AbstractExpression], Self], cls)(symbol)
+
         if "data" not in vars(field):
             vars(field)["data"] = fem.Constant(domain, values)
+
         return field

@@ -30,14 +30,17 @@ def basis_size(space):
     if not isinstance(product, nodes.TensorProductSpace):
         ref = as_basix_space(product)
         return None if ref is None else ref.num_dofs
+
     shape = coefficient_shape(factor_leaves(product), as_basix_space)
     if shape is None:
         return None
+
     cells = (
         len(space.domain.topology.cell_types)
         if isinstance(space.domain, nodes.Mesh) and isinstance(product.domain, tuple)
         else 1
     )
+
     return cells * prod(shape)
 
 
@@ -47,11 +50,14 @@ def cell_value(field, data, site, bindings, read, *, gradient=False):
 
     space = reference_space(field.space)
     topology = field.domain
+
     if isinstance(space.domain, tuple):
         count = len(topology.cell_types)
         if count > 1:
             data = jnp.asarray(data).reshape(count, basis_size(space))[site.slot(topology)]
+
         site, _ = sample_product(space.domain, site.points[topology], site, read)
+
     return coefficient_value(space, data, site, bindings, gradient=gradient)
 
 
@@ -61,6 +67,7 @@ def _factor_sites(space, site):
     if isinstance(space, nodes.TensorProductSpace):
         spatial_count = sum(f.domain is not None for f in space.factors)
         sites = iter(site.factors[space.domain]) if spatial_count >= 2 else None
+
         for f in space.factors:
             local = next(sites) if sites is not None and f.domain is not None else site
             yield from _factor_sites(f, local)
@@ -75,17 +82,20 @@ def _basis_rows(space, site, bindings, *, gradient=False):
     ref = as_basix_space(space)
     dofs = ref.cell_dofs[site.slot(space.domain)]
     slot_axis = jnp.arange(dofs.start, dofs.stop)
+
     if not gradient and not isinstance(space, protocols.MappedFunctionSpace):
         return jax.vmap(lambda i: _basis_field(ref, i, False).request(site, ()))(slot_axis)
 
     field = function(space, ("uflx_jax_compiler.product_factor", space))
     expression = make_gradient(field, space.domain) if gradient else field
+
     if isinstance(space, protocols.MappedFunctionSpace):
         from uflx._src.passes.lowering import lower_spatial
 
         mesh = space.domain
         if mesh not in site.cells:
             raise ValueError("sample a physical finite-element factor using its cell handle")
+
         expression = lower_spatial(pull_back(expression, mesh[site.slot(mesh)]))
 
     def row(i):
@@ -99,11 +109,13 @@ def coefficient_value(space, data, site, bindings, *, gradient=False):
     factors = tuple(f for f, _ in leaves)
     shape = coefficient_shape(factors, as_basix_space)
     coefficients = jnp.asarray(data)
+
     expanded = tuple(
         n
         for f, size in zip(factors, shape, strict=True)
         for n in (f.value_shape if isinstance(f, nodes.ValueSpace) else (size,))
     )
+
     if coefficients.shape != expanded:
         check_coefficient_shape(coefficients.shape, shape)
 
@@ -113,10 +125,12 @@ def coefficient_value(space, data, site, bindings, *, gradient=False):
         ref = as_basix_space(f)
         if ref is None:
             return slice(None)
+
         dofs = ref.cell_dofs[at.slot(f.domain)]
         return slice(dofs.start, dofs.stop)
 
     coefficients = coefficients.reshape(shape)[tuple(local(f, at) for f, at in leaves)]
+
     rows = [
         None if isinstance(f, nodes.ValueSpace) else _basis_rows(f, at, bindings)
         for f, at in leaves
@@ -129,16 +143,20 @@ def coefficient_value(space, data, site, bindings, *, gradient=False):
                 value = jnp.tensordot(value, basis, axes=(0, 0))
             else:
                 value = jnp.moveaxis(value, 0, -1).reshape((*value.shape[1:], *factor.value_shape))
+
         return value
 
     if not gradient:
         return contract(rows)
+
     derivatives = []
     value_rank = 0
+
     for i, (factor, at) in enumerate(leaves):
         value_rank += len(factor.value_shape)
         if factor.domain is not None:
             tables = rows.copy()
             tables[i] = _basis_rows(factor, at, bindings, gradient=True)
             derivatives.append(jnp.moveaxis(contract(tables), value_rank, -1))
+
     return jnp.concatenate(derivatives, axis=-1)

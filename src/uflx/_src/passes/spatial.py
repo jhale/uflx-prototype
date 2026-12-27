@@ -20,15 +20,19 @@ def lower_spatial(
     # Extension rules can keep producing distinct expressions without cycling.
     max_rounds = 8
     seen = {f}
+
     for _ in range(max_rounds):
         # Resolve cell identities before expanding the remaining differential operators.
         pulled_back = expand_pull_backs(f)
         gradients = apply_gradients(pulled_back)
         out = evaluate_derivatives(gradients)
+
         if pulled_back == f and gradients == pulled_back and out == gradients:
             return out
         if out in seen:
             raise ValueError("spatial lowering cycle", out)
+
         seen.add(out)
         f = out
+
     raise ValueError(f"spatial lowering did not converge after {max_rounds} rounds", f)

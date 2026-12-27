@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 @final
 class Sum(Pointwise):
     identifier = "uflx.Sum"
+
     first: AbstractExpression = value()
     second: AbstractExpression = value()
     linear_in = ((first, second),)
@@ -51,6 +52,7 @@ class Sum(Pointwise):
 @final
 class Product(Pointwise):
     identifier = "uflx.Product"
+
     first: AbstractExpression = value()
     second: AbstractExpression = value()
     linear_in = ((first,), (second,))
@@ -75,6 +77,7 @@ class Product(Pointwise):
 @final
 class Division(Pointwise):
     identifier = "uflx.Division"
+
     numerator: AbstractExpression = value()
     denominator: AbstractExpression = value()
     linear_in = ((numerator,),)
@@ -89,6 +92,7 @@ class Division(Pointwise):
         db = derivative(self.numerator)
         if not depends(self.denominator):
             return db / c
+
         quotient = at(self.numerator) / c
         return (db - quotient * derivative(self.denominator)) / c
 
@@ -113,6 +117,7 @@ class Division(Pointwise):
 @final
 class Power(Pointwise):
     identifier = "uflx.Power"
+
     base: AbstractExpression = value()
     exponent: AbstractExpression = value()
 
@@ -132,17 +137,21 @@ class Power(Pointwise):
 
         # Match the original exponent before substituting the differentiation point.
         literal = self.exponent
+
         if isinstance(literal, Complex) and literal.imag.value == 0:
             literal = literal.real
+
         if isinstance(literal, Zero) or (
             isinstance(literal, (Integer, Float)) and literal.value == 0
         ):
             return zero_like(self, self.argument_spaces)
+
         if isinstance(literal, (Integer, Float)) and literal.value == 1:
             return derivative(self.base)
 
         base, exponent = at(self.base), at(self.exponent)
         db = derivative(self.base)
+
         if not depends(self.exponent):
             # Keep literal exponents literal so repeated derivatives reach the unit rule.
             if isinstance(literal, (Integer, Float)):
@@ -152,11 +161,15 @@ class Power(Pointwise):
                 )
             else:
                 reduced = exponent + num(-1)
+
             return exponent * power(base, reduced) * db
+
         # Power casts a real base to complex with imaginary part +0 on the cut.
         log_base = base
+
         if base.scalar_type == "real" and exponent.scalar_type == "complex":
             log_base = base + complex_literal(num(0), num(0))
+
         return power(base, exponent) * (
             logarithm(log_base) * derivative(self.exponent) + (exponent * db) / base
         )
@@ -196,12 +209,14 @@ class Conjugate(Pointwise):
                 return tuple(conjugate_argument(s, v) for s, v in zip(space, value, strict=True))
             if isinstance(space, tuple) or isinstance(value, tuple):
                 raise ValueError("argument grouping differs: tuple structure does not match")
+
             return conjugate(promote(space, value))
 
         arguments = tuple(
             conjugate_argument(space, value)
             for space, value in zip(self.argument_spaces, arguments, strict=True)
         )
+
         return conjugate(partial(self.operand, *arguments))
 
     @property

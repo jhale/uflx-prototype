@@ -61,6 +61,7 @@ def array(values: ArrayLike) -> ArrayLiteral:
     data = asarray(values)
     if iscomplexobj(data):
         raise ValueError("expected a real array")
+
     # UFLx construction data accepts strings. Fix byte order for portable identity.
     return ArrayLiteral(data.shape, asarray(data, dtype="<f8").tobytes().hex())
 
@@ -72,8 +73,10 @@ def table(values: ArrayLike) -> nodes.AbstractExpression:
         if array.dtype.kind in "iu":
             return num(int(array))
         return num(float(array))
+
     if 0 in array.shape:
         return zero(array.shape, (), (), "real")
+
     return tensor(tuple(table(array[i, ...]) for i in range(len(array))))
 
 
@@ -91,10 +94,13 @@ def as_real_array(data: nodes.AbstractExpression | ArrayLike) -> nodes.AbstractE
             or data.scalar_type != "real"
         ):
             raise ValueError("operands must be domain-independent real arrays")
+
         return data
+
     array = asarray(data)
     if np.iscomplexobj(array):
         raise ValueError("operands must be real arrays")
+
     return table(array)
 
 
@@ -107,10 +113,13 @@ def literal_values(node: nodes.AbstractExpression) -> LiteralValues:
             return x
         case nodes.Tensor(entries):
             return tuple(map(literal_values, entries))
+
         case nodes.Zero() if node.free_indices == () and node.argument_spaces == ():
             shape = tuple(n for n in node.value_shape if isinstance(n, int))
             if len(shape) == len(node.value_shape):
                 return zeros(shape)
+
         case _:
             pass
+
     raise ValueError("expected a literal array")

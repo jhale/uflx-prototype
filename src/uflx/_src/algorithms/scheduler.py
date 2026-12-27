@@ -31,6 +31,7 @@ def resolve(
 
     if active is None:
         active = set()
+
     if root in active:
         raise ValueError("rewrite cycle", root)
 
@@ -40,6 +41,7 @@ def resolve(
     try:
         while len(pending) > 0:
             key, frame = pending[-1]
+
             try:
                 child = next(frame)
             except StopIteration as result:
@@ -50,6 +52,7 @@ def resolve(
                 if child not in done:
                     if child in active:
                         raise ValueError("rewrite cycle", child)
+
                     pending.append((child, visit(child)))
                     active.add(child)
     finally:
@@ -86,16 +89,20 @@ def resolve_requests(
 
     def visit(args: tuple[*_Args]) -> Generator[tuple[*_Args], None, _R]:
         pending_batch = batch
+
         while True:
             try:
                 return rule(request, *args)
             except _PendingRequest as missing:
                 child = cast("tuple[*_Args]", missing.args[0])
+
             yield child
+
             if pending_batch is not None:
                 for key in pending_batch(*args):
                     if key not in done:
                         yield key
+
                 pending_batch = None
 
     def evaluate(*args: *_Args) -> _R:

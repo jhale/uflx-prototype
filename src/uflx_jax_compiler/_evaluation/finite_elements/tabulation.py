@@ -30,8 +30,10 @@ def _simplex_rule(degree, dim):
     def weights(point):
         bary = jnp.concatenate((jnp.array([1 - point.sum()]), point))
         values = jnp.ones(len(indices), dtype=point.dtype)
+
         for axes, k in columns:
             values = values * ((degree * bary[axes] - k) / (k + 1))
+
         return values
 
     return indices / max(degree, 1), weights
@@ -57,6 +59,7 @@ def _macro_simplex_charts(cell):
     verts = basix.geometry(cell)
     pieces = [(verts + v) / 2 for v in verts]
     midpoints = [(a + b) / 2 for a, b in combinations(verts, 2)]
+
     if cell == CellType.triangle:
         pieces.append(midpoints)
     else:
@@ -74,6 +77,7 @@ def _macro_simplex_slot(cell, point):
     if cell == CellType.tetrahedron:
         x, y, z = point
         corners.extend([((y + z) < 0.5) & ((x + y) < 0.5), (y + z) < 0.5, (x + y) > 0.5])
+
     return jnp.select(corners, tuple(range(len(corners))), default=len(corners))
 
 
@@ -120,6 +124,7 @@ def _interpolation_data(element_data, dim, order):
 
         def locate(point):
             x, y, z = point
+
             # Basix defines the reciprocal height as one at the apex.
             height = 1 - z + jax.lax.stop_gradient(jnp.where(z == 1, 1, 0))
             return (x / height, y / height, z), 0
@@ -131,6 +136,7 @@ def _interpolation_data(element_data, dim, order):
     rows = np.moveaxis(element.tabulate(order, grid), 0, 1)
     shape = (-1, *(len(x) for x, _ in rules), *rows.shape[1:])
     weights = tuple((axis, rule) for axis, (_, rule) in zip(axes, rules, strict=True))
+
     return rows.reshape(shape), weights, locate
 
 
@@ -146,6 +152,7 @@ def tabulate_rows(element_data, point, order):
                 "Expected a Basix derivative table. Use fixed reference points or "
                 "basis_table_requests()"
             )
+
         # Top-order simplex derivatives are constant, even at a dynamic point.
         if (
             element.cell_type in (CellType.interval, CellType.triangle, CellType.tetrahedron)
@@ -157,6 +164,7 @@ def tabulate_rows(element_data, point, order):
     point = jnp.asarray(point, dtype=float)
     dim = len(point)
     rows, weights, locate = _interpolation_data(element_data, dim, order)
+
     if not dim:
         return jnp.asarray(rows)
 
@@ -165,4 +173,5 @@ def tabulate_rows(element_data, point, order):
 
     for axis, rule in weights:
         table = jnp.tensordot(rule(coordinates[axis]), table, axes=1)
+
     return table

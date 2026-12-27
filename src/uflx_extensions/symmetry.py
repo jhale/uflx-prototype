@@ -26,7 +26,9 @@ def symmetry_basis(
     """
     if any(type(n) is not int or n < 0 for n in shape):
         raise ValueError("expected nonnegative integer dimensions")
+
     generators = tuple(generators)
+
     for perm, sign in generators:
         if (
             any(type(i) is not int for i in perm)
@@ -34,28 +36,35 @@ def symmetry_basis(
             or tuple(shape[i] for i in perm) != shape
         ):
             raise ValueError("expected an axis permutation preserving the shape")
+
         if type(sign) is not int or sign not in (-1, 1):
             raise ValueError("expected a sign of +1 or -1")
 
     seen: set[tuple[int, ...]] = set()
     orbits: list[dict[tuple[int, ...], int]] = []
+
     for seed in product(*(range(n) for n in shape)):
         if seed in seen:
             continue
+
         signs = {seed: 1}
         pending = [seed]
         forced_zero = False
+
         while len(pending) > 0:
             entry = pending.pop()
             for perm, sign in generators:
                 other = tuple(entry[i] for i in perm)
                 expected = signs[entry] * sign
+
                 if other not in signs:
                     signs[other] = expected
                     pending.append(other)
                 elif signs[other] != expected:
                     forced_zero = True
+
         seen.update(signs)
+
         if not forced_zero:
             orbits.append(signs)
 
@@ -64,4 +73,5 @@ def symmetry_basis(
         orientation = orbit[max(orbit)]
         for entry, sign in orbit.items():
             basis[(k, *entry)] = sign * orientation
+
     return basis

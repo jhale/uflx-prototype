@@ -23,9 +23,11 @@ def _dtype(spec: np.dtype | type[np.generic]) -> np.dtype:
         dt = np.dtype(spec)
         if dt.type is spec:
             spec = dt
+
     if isinstance(spec, np.dtype) and spec.isnative and spec.metadata is None:
         if extension.dtype_kind(spec) in "biufc":
             return spec
+
     raise TypeError(f"expected a native fixed-width NumPy scalar type or dtype, got {spec!r}")
 
 
@@ -34,6 +36,7 @@ def _scalar_type(dt: np.dtype) -> types.ExpressionScalarType:
         return "boolean"
     if extension.dtype_kind(dt) == "c":
         return "complex"
+
     return "real"
 
 
@@ -90,6 +93,7 @@ class RuntimeArray(extension.AbstractExpression):
     def _validate(self) -> None:
         if _dtype(np.dtype(self.dtype_name)).name != self.dtype_name:
             raise TypeError("runtime array nodes require a canonical dtype name")
+
         for n in self.value_shape:
             if isinstance(n, nodes.AbstractExtent):
                 continue

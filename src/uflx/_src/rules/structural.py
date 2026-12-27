@@ -35,6 +35,7 @@ def application_retained(f: nodes.AbstractExpression) -> bool:
     # variables preserves the spaces in which the arguments were supplied.
     if isinstance(f, nodes.DirectionalDerivative):
         return any(occurs(v, f.opened.body.argument_spaces) for v in f.bound())
+
     return isinstance(f, nodes.Function | nodes.Gradient | nodes.PullBack) or field_terminal(f)
 
 
@@ -45,6 +46,7 @@ def expand_application(node: nodes.AbstractExpression) -> nodes.AbstractExpressi
         return _open_partial(node)
     if application_retained(node.form):
         return node
+
     return _expand(node.form, node.arguments)
 
 
@@ -61,6 +63,7 @@ def _open_partial(node: nodes.Partial) -> nodes.AbstractExpression:
 
     # Composite and abstract operators have no declarations to substitute into.
     args, names = complete_slots(node)
+
     return form(partial(f, *args), *names)
 
 
@@ -77,6 +80,7 @@ def complete_slots(
     )
     holes = iter(names)
     args = tuple(next(holes) if x == () else x for x in node.arguments)
+
     return args, names
 
 
@@ -105,18 +109,23 @@ def validate_indexed_application(node: nodes.Partial) -> None:
     f, args = node.form, node.arguments
     if f.is_terminal:
         return
+
     values = argument_leaves(args)
     symbolic_forms = tuple(v for v in values if v.argument_spaces != () and not v.is_terminal)
+
     if symbolic_forms == () and all(v.free_indices == () for v in values):
         return
+
     if () in args:
         args, _ = complete_slots(node)
+
     # Nested Partial constructors submit their checks to the same traversal stack.
     if (request := _checking.get()) is not None:
         return request(f, args)
 
     visited: tuple[nodes.Base, ...] = tuple(walk_graph((f, *symbolic_forms), dependencies))
     coordinates = tuple(n.coordinate_function for n in visited if isinstance(n, nodes.Mesh))
+
     if coordinates != () and any(
         occurs(slot, coordinates)
         for n in visited
@@ -135,7 +144,9 @@ def _check_application(
         return request(f.expression, args)
     if application_retained(f):
         return
+
     token = _checking.set(request)
+
     try:
         _ = _expand(f, args)
     finally:

@@ -42,6 +42,7 @@ class LessThan(Pointwise):
 @final
 class Conditional(Pointwise):
     identifier = "uflx.Conditional"
+
     predicate: AbstractExpression = value()
     true_value: AbstractExpression = value()
     false_value: AbstractExpression = value()
@@ -64,5 +65,6 @@ class Conditional(Pointwise):
             or self.predicate.argument_spaces != ()
         ):
             raise ValueError("selection requires a scalar Boolean predicate")
+
         if self.true_value.value_shape != self.false_value.value_shape:
             raise ValueError("conditional branch shapes differ")

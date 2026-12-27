@@ -47,26 +47,32 @@ def _spatial_partial(
 ) -> nodes.AbstractExpression:
     """Differentiate with respect to the coordinate component indexed by j."""
     component = gradient_component(f, P, j)
+
     match f:
         case nodes.Partial(form, arguments):
             result = apply_slots(partial(form, P, j), arguments)
+
         case _ if f.domain is None:
             if f.scalar_type == "boolean":
                 raise ValueError("Boolean values have no gradient")
+
             result = zero(
                 f.value_shape,
                 (*free_indices(f), *zip(j, coordinate_shape(P), strict=True)),
                 f.argument_spaces,
                 f.scalar_type,
             )
+
         case nodes.Coordinate() if intrinsic_dimension(P) == ambient_dimension(P):
             result = coordinate_partial(P, j)
         case nodes.Integral():
             result = integral_partial(f, j)
+
         case nodes.PullBack(g, nodes.DomainMap() as phi):
             target = pullback_target(g, phi)
             velocity = partial(mapped_coordinates(target, phi), P, j)
             result = pullback_motion(g, phi, target, velocity, partial)
+
         case _ if gradient_remains(f, P):
             return component
         case nodes.DirectionalDerivative() if any(
@@ -93,6 +99,7 @@ def apply_gradients(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
         for n in canonical_values(f)
     ):
         return f
+
     partial = resolve_requests(_spatial_partial, batch=tensor_requests)
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:

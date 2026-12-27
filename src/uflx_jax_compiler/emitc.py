@@ -47,6 +47,7 @@ def lowering_stages(
 
     require_mlir_tools("mlir-translate")
     c = run_filter(("mlir-translate", "--mlir-to-cpp"), emitc)
+
     source = (
         "#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n#include <math.h>\n"
         "#include <stdlib.h>\n#include <string.h>\n\n" + c
@@ -72,4 +73,5 @@ def generate_c(
         loop_passes=loop_passes,
         emitc_passes=emitc_passes,
     )
+
     return dict(stages)[f"{name}.c"]

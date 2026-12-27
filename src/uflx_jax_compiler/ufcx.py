@@ -30,14 +30,17 @@ def with_ufcx_cell_inputs(kernel, /, *inputs, dtype):
 
     if inputs == ():
         raise ValueError("expected a single-cell coordinate field as the first input")
+
     coordinates, *operands = inputs
     space = _coefficient_space(coordinates)
+
     if space is None or len(space.cell_dofs) != 1:
         raise ValueError("expected a single-cell coordinate field")
 
     (gdim,) = coordinates.value_shape
     if not 1 <= gdim <= 3:
         raise ValueError("UFCx coordinate_dofs have three components per coordinate DOF")
+
     num_coordinate_dofs = basis_size(coordinates.space) // gdim
 
     if any(op.scalar_type != "real" for op in inputs):
@@ -45,6 +48,7 @@ def with_ufcx_cell_inputs(kernel, /, *inputs, dtype):
 
     sizes = {"coordinate_dofs": 3 * num_coordinate_dofs, "w": 0, "c": 0}
     layout = []
+
     for op in operands:
         space = _coefficient_space(op)
         if space is None:
@@ -76,8 +80,10 @@ def with_ufcx_cell_inputs(kernel, /, *inputs, dtype):
         coordinate_dofs = coordinate_dofs.reshape(num_coordinate_dofs, 3)[:, :gdim]
         values = (buffers[name][span].reshape(shape) for name, span, shape in layout)
         result = kernel(coordinate_dofs, *values)
+
         if not jnp.issubdtype(result.dtype, jnp.floating):
             raise TypeError("expected a real floating-point cell tensor")
+
         return result.astype(dtype)
 
     input_specs = tuple(ShapeDtypeStruct((n,), dtype) for n in sizes.values())
@@ -105,6 +111,7 @@ def emit_ufcx_tabulate_tensor(exported: export.Exported, name):
 
     result = exported.out_avals[0]
     c_type = {np.dtype("float32"): "float", np.dtype("float64"): "double"}.get(result.dtype)
+
     if c_type is None or any(a.ndim != 1 or a.dtype != result.dtype for a in exported.in_avals):
         raise ValueError("expected flat inputs and a common float32 or float64 dtype")
 
@@ -117,20 +124,25 @@ def emit_ufcx_tabulate_tensor(exported: export.Exported, name):
             supplied[i] if i in supplied else jnp.zeros(spec.shape, spec.dtype)
             for i, spec in enumerate(exported.in_avals)
         ]
+
         args, kwargs = exported.in_tree.unflatten(inputs)
         (contribution,) = exported.out_tree.flatten_up_to(exported.call(*args, **kwargs))
+
         return initial + contribution
 
     kernel = f"{name}_cell"
     input_specs = [exported.in_avals[i] for i in kept]
+
     with jax.enable_x64(result.dtype == np.float64):
         accumulated = export.export(jax.jit(accumulate))(result, *input_specs)
+
     source = generate_c(accumulated, kernel)
     buffers = ("coordinate_dofs", "w", "c")
     trailing = "".join(f"[{n}]" for n in result.shape[1:])
     initial = f"({c_type} (*){trailing})A" if trailing else "A"
     arguments = [initial, *(f"({c_type} *){buffers[i]}" for i in kept), "result"]
     dimensions = "".join(f"[{n}]" for n in result.shape or (1,))
+
     return (
         source
         + f"""

@@ -28,6 +28,7 @@ def dtype_kind(dtype: np.dtype) -> str:
         except ValueError:
             # finfo describes the real component of a complex format.
             return "f" if ml_dtypes.finfo(dtype).dtype == dtype else "c"
+
     return dtype.kind
 
 
@@ -38,6 +39,7 @@ def common_scalar_type(*operands: AbstractExpression) -> ExpressionScalarType:
         if len(kinds) != 1:
             raise ValueError("Boolean and numerical values cannot be mixed")
         return "boolean"
+
     return "complex" if "complex" in kinds else "real"
 
 

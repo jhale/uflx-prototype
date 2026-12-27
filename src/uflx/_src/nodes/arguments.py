@@ -46,6 +46,7 @@ def argument_pairs(left: types.Argument[_T], right: types.Argument[_U]) -> Itera
     """Pair leaves at the same position in two identically grouped arguments."""
     if isinstance(left, tuple) and len(left) < 2:
         raise ValueError("a product needs at least two members")
+
     if isinstance(left, tuple) and isinstance(right, tuple) and len(left) == len(right):
         for a, b in zip(left, right, strict=True):
             yield from argument_pairs(a, b)

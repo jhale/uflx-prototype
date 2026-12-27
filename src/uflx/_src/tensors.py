@@ -33,10 +33,13 @@ def broadcast_to(
 
     for n in value_shape:
         extent(n)
+
     source = value.value_shape
+
     # Keep the lazy component construction when the result could be empty.
     if source == value_shape and all(isinstance(n, int) and n > 0 for n in source):
         return value
+
     offset = len(value_shape) - len(source)
     if offset < 0:
         raise ValueError("broadcast target has too few axes")
@@ -44,6 +47,7 @@ def broadcast_to(
     axes: list[nodes.Index | types.Extent] = list(value_shape)
     selectors: list[nodes.Index | int] = []
     indices = derived_indices("uflx.broadcast_to", (value, value_shape), len(source))
+
     for k, (n, i) in enumerate(zip(source, indices, strict=True), offset):
         if n == value_shape[k]:
             axes[k] = i
@@ -52,6 +56,7 @@ def broadcast_to(
             selectors.append(0)
         else:
             raise ValueError("broadcast axes must match or have source extent one")
+
     return component_tensor(indexed(value, *selectors), *axes)
 
 
@@ -69,6 +74,7 @@ def indexed(
         if expression.value_shape != ():
             raise IndexError("full indexing must cover every axis")
         return expression
+
     return nodes.Indexed(expression, indices)
 
 
@@ -103,11 +109,14 @@ def component_tensor(
 
         if axes != ():
             raise TypeError("a builder declares its own indices")
+
         return nodes.ComponentTensor(*stage_indices(expression))
+
     if axes == ():
         if expression.value_shape != ():
             raise ValueError("empty axes require a scalar")
         return expression
+
     return nodes.ComponentTensor(expression, axes)
 
 
@@ -139,7 +148,9 @@ def index_sum(
 
         if indices != ():
             raise TypeError("a builder declares its own indices")
+
         return nodes.IndexSum(*stage_indices(expression))
+
     return nodes.IndexSum(expression, indices) if indices != () else expression
 
 
@@ -158,6 +169,7 @@ def value_basis(space: nodes.ValueSpace) -> nodes.AbstractExpression:
     def column(k: int, axis: int, offset: int) -> nodes.AbstractExpression:
         if axis == len(values):
             return num(int(k == offset))
+
         n = values[axis]
         return tensor(tuple(column(k, axis + 1, offset * n + i) for i in range(n)))
 
@@ -211,6 +223,7 @@ def component(
         raise IndexError("only one ellipsis is allowed")
     if explicit == ():
         return expression
+
     remaining = len(expression.value_shape) - len(explicit)
     if remaining <= 0:
         return indexed(expression, *explicit)
@@ -219,6 +232,7 @@ def component(
     before, after = explicit[:split], explicit[split:]
     operands = (expression, before, after) if after != () else (expression, before)
     axes = derived_indices("uflx.component", operands, remaining)
+
     return component_tensor(indexed(expression, *before, *axes, *after), *axes)
 
 
