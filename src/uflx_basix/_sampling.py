@@ -18,7 +18,6 @@ from uflx._src.extension import (
     map_values,
 )
 from uflx.binding import substitute_values
-from uflx.forms import function, value_space
 from uflx.optimisation import optimise, reduce_tensors
 from uflx_extensions import literals, quadrature
 
@@ -271,22 +270,10 @@ def sample_sum(
     expression: nodes.IndexSum,
     cellwise: tuple[nodes.AbstractExpression, ...],
     basis_tables: BasisTables | None,
-) -> tuple[
-    nodes.AbstractExpression,
-    dict[nodes.AbstractExpression, nodes.AbstractExpression],
-    dict[nodes.Function, NDArray[np.float64]],
-]:
-    """Return the sampled summand, cellwise substitutions and bound arrays."""
-    tables: dict[nodes.Function, NDArray[np.float64]] = {}
+    bind: Callable[[NDArray[np.float64], str], nodes.AbstractExpression],
+) -> tuple[nodes.AbstractExpression, dict[nodes.AbstractExpression, nodes.AbstractExpression]]:
+    """Return the sampled summand and cellwise substitutions using the given table binding."""
     map_points = cache(_map_points)
-
-    def bind(data: NDArray[np.float64], name: str) -> nodes.AbstractExpression:
-        if bool(tables) or name == "basis":
-            name = f"{name}{len(tables)}"
-        t = function(value_space(data.shape), name)
-        tables[t] = data
-        return t
-
     sample = _basis_sampler(expression, basis_tables, map_points, bind)
 
     @cache
@@ -360,4 +347,4 @@ def sample_sum(
                 if bool(x.free_indices):
                     constants[x] = substitute_values(x, {q: 0 for q, _ in x.free_indices})
 
-    return sampled, constants, tables
+    return sampled, constants

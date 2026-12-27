@@ -16,7 +16,7 @@ import numpy as np
 from numpy import ones
 from numpy.typing import NDArray
 
-from uflx import algorithms, calculus, geometry, nodes, passes, tensors
+from uflx import algorithms, calculus, geometry, nodes, passes, tensors, types
 from uflx._src.extension import (
     argument_leaves,
     derived_indices,
@@ -30,7 +30,7 @@ from uflx.arithmetic import zero
 from uflx.binding import open_scope, substitute_values
 from uflx.forms import form, function, value_space
 from uflx.geometry import reference_value
-from uflx.optimisation import lower_optimised, optimise, reduce_tensors
+from uflx.optimisation import lower_optimised, optimise, reduce_tensors, simplify
 from uflx.tensors import index_sum
 from uflx_extensions import literals
 
@@ -43,7 +43,7 @@ from .evaluation import _reference_tensor
 
 def _shape(field: nodes.Function, factorise: bool) -> tuple[int, ...]:
     factors, shape = _factors(field, factorise)
-    return (*(f.elements[0].dim for f in factors), *shape)
+    return (*(f.element_data[0].native.dim for f in factors), *shape)
 
 
 def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
@@ -51,31 +51,47 @@ def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
     return function(value_space(_shape(field, factorise)), ("dofs", field))
 
 
+class _Weights(NamedTuple):
+    """Contract coefficient DOFs or select a basis column with free output axes."""
+
+    data: nodes.AbstractExpression | None
+    sums: tuple[nodes.Index, ...]
+
+    def apply(
+        self, basis: nodes.AbstractExpression, component: tuple[int, ...] = ()
+    ) -> nodes.AbstractExpression:
+        if self.data is None:
+            return basis
+        entries = (*self.sums, *component)
+        factor = reduce_tensors(self.data[entries]) if entries != () else self.data
+        return index_sum(factor * basis, *self.sums)
+
+
 class _DenseBasis(NamedTuple):
     """A scalar cell basis shared by all components of a DOF array."""
 
-    data: nodes.AbstractExpression
+    weights: _Weights
     axis: nodes.Index
     basis: BasixBasis
 
-    def evaluate(self, cell: nodes.CellMap, shape: tuple[int, ...]) -> nodes.AbstractExpression:
+    def evaluate(
+        self, cell: nodes.CellMap, shape: tuple[int, ...], rank: int
+    ) -> nodes.AbstractExpression:
         """Only the basis depends on the reference point, including for the Jacobian."""
-        rank = len(self.data.value_shape) - 1
         column: nodes.AbstractExpression = geometry.pull_back(self.basis, cell)
         for _ in shape[rank:]:
             column = calculus.gradient(column, cell.source)
         entries = []
         for entry in product(*map(range, shape)):
-            coefficient = reduce_tensors(self.data[self.axis, *entry[:rank]])
             weight = column[self.axis, *entry[rank:]]
-            entries.append(index_sum(coefficient * weight, self.axis))
+            entries.append(self.weights.apply(weight, entry[:rank]))
         return _reference_tensor(shape, tuple(entries))
 
 
 class _ProductBasis(NamedTuple):
     """A DOF array contracted against one scalar basis per interval."""
 
-    data: nodes.AbstractExpression
+    weights: _Weights
     axes: tuple[nodes.Index, ...]
     columns: tuple[nodes.PullBack, ...]
 
@@ -93,14 +109,11 @@ class _ProductBasis(NamedTuple):
                 basis = calculus.gradient(basis, axis)
             return geometry.pull_back(basis, projected.map)[self.axes[k], *((0,) * order)]
 
-        @cache
-        def coefficient(component: tuple[int, ...]) -> nodes.AbstractExpression:
-            return reduce_tensors(self.data[(*self.axes, *component)])
-
         entries = []
         for component, orders in _product_components(shape, rank, len(self.axes)):
             factors = (column(k, order) for k, order in enumerate(orders))
-            entries.append(index_sum(coefficient(component) * reduce(mul, factors), *self.axes))
+            weight = reduce(mul, factors)
+            entries.append(self.weights.apply(weight, component))
         return _reference_tensor(shape, tuple(entries))
 
 
@@ -118,21 +131,49 @@ def discretise(
     With factorise=True, expose the DOF axes of native tensor products.
     Already sampled forms retain their point maps and reduction axes.
     """
+    # Coefficient data may itself refer to DOFs from the cached opening.
+    if coefficients is not None and any(f in coefficients for f in a.bound()):
+        raise ValueError("Use partial to supply a form argument")
+    body, slots = _discretise(open_scope(a), factorise, coefficients, {})
+    return form(body, *slots)
+
+
+def _real_argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
+    if not isinstance(field, nodes.Function):
+        raise ValueError("Expected real function arguments")
+    return field
+
+
+def _discretise(
+    opened: types.OpenForm,
+    factorise: bool,
+    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
+    direct: Mapping[nodes.Function, tuple[nodes.Index, ...]],
+) -> types.OpenForm:
     replacements: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
     dense: dict[nodes.AbstractExpression, _DenseBasis] = {}
     products: dict[nodes.AbstractExpression, _ProductBasis] = {}
 
-    def expand(field: nodes.Function, data: nodes.AbstractExpression) -> None:
+    def expand(
+        field: nodes.Function,
+        data: nodes.AbstractExpression,
+        output: tuple[nodes.Index, ...] | None = None,
+    ) -> None:
         factors, _ = _factors(field, factorise)
         # Reference lowering exposes the pre-Piola value of a mapped field.
         mapped = field.mapped_space
         value = reference_value(field, mapped) if isinstance(mapped, nodes.AbstractSpace) else field
-        axes = derived_indices("local_dof", (data,), len(factors))
+        if output is None:
+            axes = derived_indices("local_dof", (data,), len(factors))
+            weights = _Weights(data, axes)
+        else:
+            axes, components = output[: len(factors)], output[len(factors) :]
+            weights = _Weights(_columns(data, components) if components != () else None, ())
         if len(factors) == 1:
             basis = BasixBasis(factors[0], 0)
             phi = basis[axes]
             if len(basis.value_shape) == 1 and in_core_normal_form(data):
-                dense[value] = _DenseBasis(data, axes[0], basis)
+                dense[value] = _DenseBasis(weights, axes[0], basis)
         else:
             # Topologies acquire coordinates only after selecting the reference cell.
             if isinstance(value.domain, nodes.AbstractTopology) and not isinstance(
@@ -159,25 +200,22 @@ def discretise(
                 projected.append(geometry.pull_back(BasixBasis(space, 0), projection))
             phi = reduce(mul, (c[i] for c, i in zip(projected, axes, strict=True)))
             if all(len(c.value_shape) == 1 for c in projected):
-                products[value] = _ProductBasis(data, axes, tuple(projected))
-        component = data[axes]
-        replacements[value] = index_sum(component * phi, *axes)
+                products[value] = _ProductBasis(weights, axes, tuple(projected))
+        replacements[value] = weights.apply(phi)
 
     def argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
-        if not isinstance(field, nodes.Function):
-            raise ValueError("Expected real function arguments")
+        field = _real_argument(field)
         result = dofs(field, factorise=factorise)
-        expand(field, result)
+        expand(field, result, direct.get(field))
         return result
 
-    # Coefficient data may itself refer to DOFs from the cached opening.
-    body, arguments = open_scope(a)
+    body, arguments = opened
     slots = tuple(map_argument(argument, entry) for entry in arguments)
     bound = {f for entry in arguments for f in argument_leaves(entry)}
     if coefficients is None:
         coefficients = {}
     for field, data in coefficients.items():
-        if field in a.bound():
+        if field in bound:
             raise ValueError("Use partial to supply a form argument")
         shape = _shape(field, factorise)
         if data.value_shape != shape or data.domain is not None:
@@ -201,7 +239,7 @@ def discretise(
             expand(node, dofs(node, factorise=factorise))
 
     if isinstance(reference, nodes.Integral):
-        return form(lower_optimised(substitute_values(reference, replacements)), *slots)
+        return types.OpenForm(lower_optimised(substitute_values(reference, replacements)), slots)
 
     # Keep the original point maps and reduction axes. Lower only the
     # reference operands inserted at those points.
@@ -219,7 +257,7 @@ def discretise(
         base = _gradient_base(node)
         if isinstance(base, nodes.PullBack) and isinstance(base.map, nodes.CellMap):
             if base.expression in dense:
-                return dense[base.expression].evaluate(base.map, shape)
+                return dense[base.expression].evaluate(base.map, shape, len(base.value_shape))
         if base is not node and base in products:
             basis = products[base]
             if shape[-1] == len(basis.axes):
@@ -235,10 +273,16 @@ def discretise(
             ),
         )
 
-    return form(lower_operand(reference), *slots)
+    return types.OpenForm(lower_operand(reference), slots)
 
 
-def _columns(arg: nodes.Function, axes: tuple[nodes.Index, ...]) -> nodes.AbstractExpression:
+def _output_axes(data: nodes.Function) -> tuple[nodes.Index, ...]:
+    return derived_indices("output", (data,), len(data.value_shape))
+
+
+def _columns(
+    arg: nodes.AbstractExpression, axes: tuple[nodes.Index, ...]
+) -> nodes.AbstractExpression:
     """Apply one canonical basis per axis without a flattened product identity."""
     inner = derived_indices("column", (arg,), len(axes))
     return tensors.component_tensor(
@@ -246,7 +290,7 @@ def _columns(arg: nodes.Function, axes: tuple[nodes.Index, ...]) -> nodes.Abstra
             mul,
             (
                 tensors.identity(_fixed(n))[i, j]
-                for n, i, j in zip(arg.value_shape, axes, inner, strict=True)
+                for n, i, j in zip(arg.value_shape[-len(axes) :], axes, inner, strict=True)
             ),
         ),
         *inner,
@@ -276,14 +320,20 @@ def tabulate_blocks(
     point when it occurs in the simplified block. Pass basis_tables to reuse
     interval rows already sampled for free fields on this grid.
     """
+    tables: dict[nodes.Function, NDArray[np.float64]] = {}
+
+    def bind(data: NDArray[np.float64], name: str) -> nodes.AbstractExpression:
+        if bool(tables) or name == "basis":
+            name = f"{name}{len(tables)}"
+        t = function(value_space(data.shape), name)
+        tables[t] = data
+        return t
+
     body, arguments = a.opened
-    expression = passes.expand_applications(body)
-    if not isinstance(expression, nodes.IndexSum):
-        raise ValueError("Expected one sampled quadrature sum")
-    sampled, constants, tables = sample_sum(expression, cellwise, basis_tables)
-    summand, indices = expression.opened
+    expression = _quadrature_sum(body)
+    sampled, constants = sample_sum(expression, cellwise, basis_tables, bind)
     slots = [tuple(entry_function(x) for x in argument_leaves(slot)) for slot in arguments]
-    axes = {f: derived_indices("output", (f,), len(f.value_shape)) for f in a.bound()}
+    axes = {f: _output_axes(f) for slot in slots for f in slot}
     results = {}
     for block in product(*slots):
         replacements = {
@@ -291,20 +341,85 @@ def tabulate_blocks(
             for f, indices in axes.items()
         }
         selected = substitute_values(sampled, replacements)
-        value = optimise(selected)
-        if bool(constants):
-            value = substitute_values(value, constants)
-        if isinstance(value, nodes.Zero):
-            continue
-        # A cellwise substitution can remove the last use of a quadrature axis.
-        for q, size in summand.free_indices:
-            if q not in dict(value.free_indices):
-                value = literals.array(ones(_fixed(size)))[q] * value
         outputs = tuple(i for f in block for i in axes[f])
-        extra = derived_indices("result", (expression,), len(value.value_shape))
-        integrand = tensors.component_tensor(tensors.indexed(value, *extra), *outputs, *extra)
-        results[block] = index_sum(integrand, *indices)
+        value = _assemble(expression, selected, constants, outputs)
+        if value is not None:
+            results[block] = value
     return results, tables
+
+
+def discretise_blocks(
+    a: types.OpenForm,
+    *,
+    factorise: bool = False,
+    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
+    cellwise: tuple[nodes.AbstractExpression, ...] = (),
+    basis_tables: BasisTables | None = None,
+) -> dict[tuple[nodes.Function, ...], nodes.AbstractExpression]:
+    """Tabulate a multilinear quadrature sum with fixed tables, keyed by its fields.
+
+    The compiler supplies the open sum and its checked argument slots together.
+    Keep coefficient contractions but expose argument basis axes directly.
+    """
+    slots = [tuple(map(_real_argument, argument_leaves(slot))) for slot in a.arguments]
+    fields = tuple(f for slot in slots for f in slot)
+    if coefficients is not None and any(f in coefficients for f in fields):
+        raise ValueError("Use partial to supply a form argument")
+    if len(fields) > len(slots):
+        # A quadrature grid can cover only part of a mixed form.
+        present = set(algorithms.walk(a.body))
+        slots = [tuple(f for f in slot if f in present) for slot in slots]
+    axes = {f: _output_axes(dofs(f, factorise=factorise)) for slot in slots for f in slot}
+    results = {}
+    for block in product(*slots):
+        body = a.body
+        inactive = {f: zero(f.value_shape, (), (), f.scalar_type) for f in axes if f not in block}
+        if bool(inactive):
+            # Project inside the reduction so simplification cannot move a sign
+            # or a constant outside the quadrature sum.
+            summand, indices = _quadrature_sum(body).opened
+            selected = simplify(substitute_values(summand, inactive))
+            if isinstance(selected, nodes.Zero):
+                continue
+            body = index_sum(selected, *indices)
+        local = _discretise(types.OpenForm(body, block), factorise, coefficients, axes)
+        expression = _quadrature_sum(local.body)
+        sampled, constants = sample_sum(
+            expression, cellwise, basis_tables, lambda data, _: literals.array(data)
+        )
+        outputs = tuple(i for f in block for i in axes[f])
+        value = _assemble(expression, sampled, constants, outputs)
+        if value is not None:
+            results[block] = value
+    return results
+
+
+def _quadrature_sum(body: nodes.AbstractExpression) -> nodes.IndexSum:
+    expression = passes.expand_applications(body)
+    if not isinstance(expression, nodes.IndexSum):
+        raise ValueError("Expected one sampled quadrature sum")
+    return expression
+
+
+def _assemble(
+    expression: nodes.IndexSum,
+    selected: nodes.AbstractExpression,
+    constants: Mapping[nodes.AbstractExpression, nodes.AbstractExpression],
+    outputs: tuple[nodes.Index, ...],
+) -> nodes.AbstractExpression | None:
+    value = optimise(selected)
+    if bool(constants):
+        value = substitute_values(value, constants)
+    if isinstance(value, nodes.Zero):
+        return None
+    summand, indices = expression.opened
+    # A cellwise substitution can remove the last use of a quadrature axis.
+    for q, size in summand.free_indices:
+        if q not in dict(value.free_indices):
+            value = literals.array(ones(_fixed(size)))[q] * value
+    extra = derived_indices("result", (expression,), len(value.value_shape))
+    integrand = tensors.component_tensor(tensors.indexed(value, *extra), *outputs, *extra)
+    return index_sum(integrand, *indices)
 
 
 def tabulate(

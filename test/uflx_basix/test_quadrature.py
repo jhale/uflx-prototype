@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from uflx.arithmetic import num
+from uflx.binding import substitute_values
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, value_space
 from uflx.geometry import domain_map, pull_back
@@ -16,11 +17,18 @@ from uflx.optimisation import lower_optimised
 from uflx.tensors import index, tensor
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import BasisTables, dofs, tabulate
+from uflx_basix.discretisation import (
+    BasisTables,
+    discretise,
+    discretise_blocks,
+    dofs,
+    tabulate,
+    tabulate_blocks,
+)
 from uflx_basix.facets import subentity_inclusion
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import basis_table_requests, tabulate_grid
-from uflx_extensions.literals import table
+from uflx_extensions.literals import array, table
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
 
 
@@ -108,6 +116,48 @@ def test_product_grid_basis_requests():
     assert request.element == element
     assert request.order == 1
     assert len(request.point_source.free_indices) == 2
+
+
+@pytest.mark.parametrize("factorise", [False, True])
+def test_direct_columns_match_discrete_form(factorise):
+    """Selecting basis columns early must preserve the discrete tensor and slot order."""
+    K = cell(basix.CellType.quadrilateral)
+    args = basix.ElementFamily.P, K.cell_type, 2, basix.LagrangeVariant.equispaced
+    element = basix.create_element(*args, dof_ordering=basix.finite_element.tp_dof_ordering(*args))
+    V = function_space(K, element)
+    u, v = function(V, "u"), function(V, "v")
+    body = integral(gradient(v, K) @ gradient(u, K), K)
+    if factorise:
+        rule = basix.make_quadrature(basix.CellType.interval, 4)
+        sampled = apply_quadrature(body, (rule, rule))
+    else:
+        sampled = apply_quadrature(body, *basix.make_quadrature(K.cell_type, 4))
+    a = form(sampled, v, u)
+    result = discretise_blocks(a.opened, factorise=factorise)
+    expected, tables = tabulate(discretise(a, factorise=factorise))
+    assert result == {
+        a.bound(): substitute_values(expected, {t: array(x) for t, x in tables.items()})
+    }
+
+
+def test_direct_mixed_columns():
+    """Only the two signed off-diagonal blocks contribute."""
+    K = cell(basix.CellType.triangle)
+    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
+    v, q, u, p = (function(V, name) for name in ("v", "q", "u", "p"))
+    rule = basix.make_quadrature(K.cell_type, 2)
+    a = form(apply_quadrature(integral(v * p - q * u, K), *rule), (v, q), (u, p))
+    actual = discretise_blocks(a.opened)
+    v, q, u, p = a.bound()
+    assert set(actual) == {(v, p), (q, u)}
+    local = discretise(a)
+    fields = dict(zip(local.bound(), a.bound(), strict=True))
+    expected, tables = tabulate_blocks(local)
+    arrays = {t: array(x) for t, x in tables.items()}
+    assert actual == {
+        tuple(fields[f] for f in block): substitute_values(body, arrays)
+        for block, body in expected.items()
+    }
 
 
 def test_product_grid_reference_gradient():
