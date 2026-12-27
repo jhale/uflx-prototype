@@ -3,6 +3,7 @@
 
 from collections.abc import Callable, Mapping
 from functools import cache
+from math import comb
 
 import basix
 import numpy as np
@@ -68,26 +69,30 @@ class BasisTables:
         """Include all uses of the same element on this grid in one tabulation."""
         return max(required, self._orders.get(element, 0))
 
-    def interval(
+    def factor(
         self, element: _Element, points: nodes.AbstractExpression, order: int
     ) -> NDArray[np.float64]:
         """Return rows up to the requested order, sharing equal point sets across axes."""
-        if element.cell_type != basix.CellType.interval or order < 0:
-            raise ValueError("Expected an interval element and nonnegative derivative order")
+        if order < 0:
+            raise ValueError("Expected a nonnegative derivative order")
         highest = self.order(element, order)
-        values = self._rows(element, highest, (points,), None)[: order + 1]
+        # Basix stores one row per multi-index up to this total order.
+        rows = comb(_fixed(points.value_shape[-1]) + order, order)
+        values = self._rows(element, highest, (points,), None)[:rows]
         values.flags.writeable = False
         return values
 
     def _matrix(
-        self, element: _Element, point: nodes.AbstractExpression, order: int
+        self, element: _Element, point: nodes.AbstractExpression, directions: tuple[int, ...]
     ) -> literals.ArrayLiteral | None:
         """Leave constant axes for simplification of the explicit sum."""
-        key = element, point, order
+        order = len(directions)
+        row = basix.index(*(directions.count(d) for d in range(_fixed(point.value_shape[-1]))))
+        key = element, point, row
         if key not in self._matrices:
             if order >= element.degree:
                 return None
-            values = self.interval(element, point, order)[order, :, :, 0]
+            values = self.factor(element, point, order)[row, :, :, 0]
             if bool(np.equal(values, values[:1, :]).all()):
                 return None
             self._matrices[key] = literals.array(values)
@@ -128,17 +133,16 @@ class BasisTables:
             return None
         factors, _ = self._factors(field, True)
         elements = tuple(f.element_data[0].native for f in factors)
-        if len(elements) != len(points) or any(
-            e.cell_type != basix.CellType.interval or bool(e.value_shape) for e in elements
-        ):
+        if len(elements) != len(points) or any(bool(e.value_shape) for e in elements):
             return None
         shape = tuple(map(_fixed, node.value_shape))
         rank = len(base.value_shape)
         entries = []
-        for component, orders in _product_components(shape, rank, len(points)):
+        dimensions = tuple(_fixed(point.value_shape[-1]) for point in points)
+        for component, derivatives in _product_components(shape, rank, dimensions):
             matrices = []
-            for element, point, order in zip(elements, points, orders, strict=True):
-                matrix = self._matrix(element, point, order)
+            for element, point, directions in zip(elements, points, derivatives, strict=True):
+                matrix = self._matrix(element, point, directions)
                 if matrix is None:
                     return None
                 matrices.append(matrix)
@@ -210,7 +214,7 @@ def _basis_sampler(
     ) -> nodes.AbstractExpression:
         # Share the full tabulation across selectors, sides and quadrature indices.
         if basis_tables is not None and axis is not None and len(points) > 1:
-            raw = basis_tables.interval(element, points[axis], order)
+            raw = basis_tables.factor(element, points[axis], order)
         else:
             raw = _tabulate(element, order, points, axis)
         # Basix puts derivative order first. Move selector axes ahead of it.
@@ -237,6 +241,12 @@ def _basis_sampler(
         i = derived_index("basis_dof", phi)
         element = phi.element
         axes = qs
+        dimension = dim
+        if axis is not None:
+            factors = mapping.target.factors
+            dimension = factors[axis].dimension
+            if len(qs) == 1:
+                axis = sum(f.dimension for f in factors[:axis])
         if axis is not None and len(qs) > 1:
             axes = (qs[axis],)
             # Equal point sets share storage, but keep distinct free indices.
@@ -247,7 +257,6 @@ def _basis_sampler(
         table = rows(element, highest, points, axis, len(selectors))
         if bool(selectors):
             table = table[selectors]
-        dimension = dim if axis is None else 1
         value = _native_value(table, axes, i, element.value_shape, dimension, order)
         axes = derived_indices("basis_value", (value,), len(value.value_shape))
         return tensors.component_tensor(tensors.indexed(value, *axes), i, *axes)

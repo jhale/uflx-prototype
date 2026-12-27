@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
-from numpy import asarray, ascontiguousarray, stack
+from numpy import asarray, ascontiguousarray
 
 from uflx import calculus, nodes, types
 from uflx._src.extension import argument_leaves, expression_operands, is_statically_empty_sum
@@ -44,7 +44,7 @@ class BasisTable:
     def elements_with_factors(
         self,
     ) -> tuple[FiniteElement[np.float32] | FiniteElement[np.float64], ...]:
-        """Include interval factors when planning tables for a split basis."""
+        """Include spatial factors when planning tables for a split basis."""
         return (self.element, *(f.native for f in self._element_data.tensor_factors))
 
 
@@ -68,19 +68,24 @@ def _product_chart(mapping: nodes.DomainMap) -> nodes.AbstractReferenceCell | No
 
 
 def _projection_axis(mapping: nodes.DomainMap) -> int | None:
-    """Recognise a single interval coordinate of a Cartesian reference cell."""
+    """Recognise the contiguous reference coordinates of one spatial factor."""
     source = mapping.source
     factors = source.factors if isinstance(source, nodes.AbstractReferenceCell) else source
-    if isinstance(factors, tuple) and all(
-        isinstance(f, nodes.AbstractReferenceCell) and f.dimension == 1 for f in factors
-    ):
-        match mapping.parameterisation:
-            case nodes.Tensor((nodes.Indexed(nodes.Coordinate(domain), (int(k),)),)) if (
-                domain == source and 0 <= k < len(factors) and mapping.target == factors[k]
-            ):
-                return k
-            case _:
-                pass
+    if not isinstance(factors, tuple) or not isinstance(mapping.parameterisation, nodes.Tensor):
+        return None
+    entries = mapping.parameterisation.entries
+    match entries:
+        case (nodes.Indexed(nodes.Coordinate(domain) as x, (int(start),)), *_) if domain == source:
+            offset = 0
+            for axis, factor in enumerate(factors):
+                if not isinstance(factor, nodes.AbstractReferenceCell):
+                    return None
+                if offset == start and factor == mapping.target:
+                    expected = tuple(x[start + j] for j in range(factor.dimension))
+                    return axis if entries == expected else None
+                offset += factor.dimension
+        case _:
+            pass
     return None
 
 
@@ -255,19 +260,21 @@ def tabulate_grid(
     grids: tuple[NDArray[np.float64], ...],
     axis: int | None = None,
 ) -> NDArray[np.float64]:
-    """Tabulate a cell or one interval factor, retaining all point axes.
+    """Tabulate a cell or one spatial factor, retaining all point axes.
 
     One array gives a dense point set. Multiple arrays give a Cartesian
-    product of interval rules. Keep Basix's derivative and flat value axes.
+    product of factor rules. An axis selects a factor in a product grid,
+    or its first coordinate column in a dense point set.
     """
     if len(grids) == 1:
         (points,) = grids
         if axis is not None:
-            points = points[..., axis : axis + 1]
+            points = points[..., axis : axis + element.points.shape[1]]
     elif axis is not None:
         points = grids[axis]
     else:
-        points = stack(np.meshgrid(*(g[:, 0] for g in grids), indexing="ij"), axis=-1)
+        indices = np.meshgrid(*(np.arange(len(g)) for g in grids), indexing="ij")
+        points = np.concatenate([g[i] for g, i in zip(grids, indices, strict=True)], axis=-1)
     flat = points.reshape(-1, cast(int, points.shape[-1]))
     native = cast("FiniteElement[np.float32 | np.float64]", element)
     values = native.tabulate(order, asarray(flat, dtype=native.points.dtype))

@@ -11,7 +11,6 @@ from itertools import product
 from operator import mul
 from typing import NamedTuple, cast
 
-import basix
 import numpy as np
 from numpy import ones
 from numpy.typing import NDArray
@@ -89,29 +88,30 @@ class _DenseBasis(NamedTuple):
 
 
 class _ProductBasis(NamedTuple):
-    """A DOF array contracted against one scalar basis per interval."""
+    """A DOF array contracted against one scalar basis per factor."""
 
     weights: _Weights
     axes: tuple[nodes.Index, ...]
     columns: tuple[nodes.PullBack, ...]
+    dimensions: tuple[int, ...]
 
     def derivative(self, shape: tuple[int, ...], rank: int) -> nodes.AbstractExpression:
         """Differentiate only the factors selected by the trailing gradient axes."""
 
         @cache
-        def column(k: int, order: int) -> nodes.AbstractExpression:
+        def column(k: int, directions: tuple[int, ...]) -> nodes.AbstractExpression:
             projected = self.columns[k]
             assert isinstance(projected.expression, BasixBasis)
             axis = projected.expression.space.domain
             assert isinstance(axis, BasixCell)
             basis: nodes.AbstractExpression = projected.expression
-            for _ in range(order):
+            for _ in directions:
                 basis = calculus.gradient(basis, axis)
-            return geometry.pull_back(basis, projected.map)[self.axes[k], *((0,) * order)]
+            return geometry.pull_back(basis, projected.map)[self.axes[k], *directions]
 
         entries = []
-        for component, orders in _product_components(shape, rank, len(self.axes)):
-            factors = (column(k, order) for k, order in enumerate(orders))
+        for component, derivatives in _product_components(shape, rank, self.dimensions):
+            factors = (column(k, directions) for k, directions in enumerate(derivatives))
             weight = reduce(mul, factors)
             entries.append(self.weights.apply(weight, component))
         return _reference_tensor(shape, tuple(entries))
@@ -190,17 +190,20 @@ def _discretise(
                 raise ValueError("Expected a reference cell or its spatial factors")
             x = calculus.coordinate(domain)
             projected = []
-            for k, space in enumerate(factors):
-                if (
-                    not isinstance(space.domain, BasixCell)
-                    or space.domain.cell_type != basix.CellType.interval
-                ):
-                    raise ValueError("Expected interval factors")
-                projection = geometry.domain_map(domain, tensors.tensor((x[k],)), space.domain)
+            dimensions = []
+            start = 0
+            for space in factors:
+                if not isinstance(space.domain, BasixCell):
+                    raise ValueError("Expected reference cell factors")
+                dimensions.append(space.domain.dimension)
+                stop = start + space.domain.dimension
+                coordinates = tensors.tensor(tuple(x[k] for k in range(start, stop)))
+                projection = geometry.domain_map(domain, coordinates, space.domain)
+                start = stop
                 projected.append(geometry.pull_back(BasixBasis(space, 0), projection))
             phi = reduce(mul, (c[i] for c, i in zip(projected, axes, strict=True)))
             if all(len(c.value_shape) == 1 for c in projected):
-                products[value] = _ProductBasis(weights, axes, tuple(projected))
+                products[value] = _ProductBasis(weights, axes, tuple(projected), tuple(dimensions))
         replacements[value] = weights.apply(phi)
 
     def argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
@@ -260,7 +263,7 @@ def _discretise(
                 return dense[base.expression].evaluate(base.map, shape, len(base.value_shape))
         if base is not node and base in products:
             basis = products[base]
-            if shape[-1] == len(basis.axes):
+            if shape[-1] == sum(basis.dimensions):
                 return basis.derivative(shape, len(base.value_shape))
         value = lower_optimised(substitute_values(node, replacements))
         if not bool(shape):
@@ -318,7 +321,7 @@ def tabulate_blocks(
     of zero or signed unity to those values. Expressions in
     cellwise must be constant across the cell. Evaluate each at the first
     point when it occurs in the simplified block. Pass basis_tables to reuse
-    interval rows already sampled for free fields on this grid.
+    factor rows already sampled for free fields on this grid.
     """
     tables: dict[nodes.Function, NDArray[np.float64]] = {}
 

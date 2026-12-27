@@ -210,13 +210,13 @@ def test_product_grid_derivative_rows(monkeypatch):
     )
     tables = BasisTables(sampled)
     points = table(rule[0])
-    values = tables.interval(x, points, 0)
-    derivatives = tables.interval(y, points, 2)
+    values = tables.factor(x, points, 0)
+    derivatives = tables.factor(y, points, 2)
     assert np.shares_memory(values, derivatives)
     assert not values.flags.writeable
     np.testing.assert_array_equal(values, derivatives[:1])
     np.testing.assert_allclose(derivatives, x.tabulate(2, rule[0]), atol=4e-15)
-    reverse = tables.interval(x, table(rule[0][::-1]), 1)
+    reverse = tables.factor(x, table(rule[0][::-1]), 1)
     np.testing.assert_array_equal(reverse, derivatives[:2, ::-1])
 
 
@@ -328,3 +328,19 @@ def test_runtime_face_tables(parent, face, count):
             v = basix.geometry(parent)[order]
             mapped = v[0] + points @ (v[1:3] - v[0])
             np.testing.assert_allclose(values[f, code], element.tabulate(1, mapped), atol=1e-14)
+
+
+def test_prism_grid():
+    """The triangle supplies two coordinates but only one quadrature axis."""
+    prism = cell(basix.CellType.prism)
+    triangle, interval = prism.factors
+    x, y = (basix.make_quadrature(K.cell_type, 4)[0] for K in prism.factors)
+    points = np.array([(*r, *s) for r in x for s in y])
+    for K, axis, grid in ((prism, None, points), (triangle, 0, x), (interval, 1, y)):
+        element = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
+        expected = element.tabulate(2, grid)
+        raw = tabulate_grid(element, 2, (x, y), axis)
+        if axis is None:
+            assert raw.shape[1:3] == (len(x), len(y))
+            raw = raw.reshape(expected.shape)
+        np.testing.assert_allclose(raw, expected, atol=1e-14)

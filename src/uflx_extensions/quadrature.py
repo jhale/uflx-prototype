@@ -253,7 +253,7 @@ def sampled_grid(
     """Return the axes, point tables and source identifying a sampling grid.
 
     A dense rule is identified by its point table. A Cartesian product of
-    interval rules is identified by its indexed coordinate tensor.
+    factor rules is identified by its indexed coordinate tensor.
     """
     if (source := sampled_points(mapping)) is not None:
         points, q, _ = source
@@ -266,18 +266,25 @@ def sampled_grid(
     ):
         return None
     factors: dict[nodes.Index, nodes.AbstractExpression] = {}
-    for entry in mapping.parameterisation.entries:
-        match entry:
-            case nodes.Indexed(x, (nodes.Index() as q, 0)) if (
+    entries = mapping.parameterisation.entries
+    start = 0
+    for factor in mapping.target.factors:
+        stop = start + factor.dimension
+        match entries[start:stop]:
+            case (nodes.Indexed(x, (nodes.Index() as q, 0)), *_) if (
                 q not in factors
                 and x.domain is None
                 and x.argument_spaces == ()
                 and x.free_indices == ()
-                and x.value_shape[1:] == (1,)
+                and x.value_shape[1:] == (factor.dimension,)
+                and all(entries[start + j] == x[q, j] for j in range(1, factor.dimension))
             ):
                 factors[q] = x
             case _:
                 return None
+        start = stop
+    if start != len(entries):
+        return None
     return tuple(factors), tuple(factors.values()), mapping.parameterisation
 
 

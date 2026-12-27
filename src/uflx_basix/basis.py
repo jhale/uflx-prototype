@@ -50,7 +50,7 @@ class BasixBasis(extension.AbstractExpression):
 
     @property
     def element(self) -> FiniteElement[np.float32] | FiniteElement[np.float64]:
-        return self.space.elements[self.cell_slot]
+        return self.space.element_data[self.cell_slot].native
 
     @property
     def value_shape(self) -> tuple[int, ...]:
@@ -79,17 +79,17 @@ def _factors(
         raise ValueError("Expected a real field")
     leaves, value = split_value(field.space)
     shape = () if value is None else tuple(map(_fixed, value.value_shape))
-    if not leaves or not all(isinstance(s, BasixSpace) for s in leaves):
+    if not bool(leaves) or not all(isinstance(s, BasixSpace) for s in leaves):
         raise ValueError("Expected Basix factors")
     factors = cast(tuple[BasixSpace, ...], leaves)
-    if any(s.value_shape for s in (factors if shape else factors[:-1])):
+    if any(bool(s.value_shape) for s in (factors if bool(shape) else factors[:-1])):
         raise ValueError("Expected scalar leading factors")
     if len(factors) > 1:
         return factors, shape
     (space,) = factors
     if len(space.element_data) != 1:
         raise ValueError("Expected a real Basix field on one cell type")
-    if factorise and (elements := space.element_data[0].tensor_factors):
+    if factorise and bool(elements := space.element_data[0].tensor_factors):
         cell = space.domain.cell_types[0]
         if not isinstance(cell, BasixCell):
             raise ValueError("Expected a Basix cell")
@@ -108,10 +108,16 @@ def _gradient_base(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 
 def _product_components(
-    shape: tuple[int, ...], rank: int, dimension: int
-) -> Iterator[tuple[tuple[int, ...], tuple[int, ...]]]:
-    """Pair each value component with its derivative order on each interval."""
+    shape: tuple[int, ...], rank: int, dimensions: tuple[int, ...]
+) -> Iterator[tuple[tuple[int, ...], tuple[tuple[int, ...], ...]]]:
+    """Route each derivative direction to its local axis on one factor."""
+    ranges = []
+    start = 0
+    for dim in dimensions:
+        ranges.append(range(start, start + dim))
+        start += dim
     for entry in product(*map(range, shape)):
-        # For example, d_x d_y d_x of p(x) q(y) is p''(x) q'(y).
-        directions = entry[rank:]
-        yield entry[:rank], tuple(directions.count(k) for k in range(dimension))
+        yield (
+            entry[:rank],
+            tuple(tuple(d - axes.start for d in entry[rank:] if d in axes) for axes in ranges),
+        )
