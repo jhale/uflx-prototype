@@ -22,6 +22,7 @@ from uflx.forms import function, value_space
 from uflx.optimisation import optimise, reduce_tensors
 from uflx_extensions import literals, quadrature
 
+from . import cells
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
 from .evaluation import _native_value, _reference_tensor
 from .tabulation import _product_chart, _projection_axis, basis_table_requests, tabulate_grid
@@ -110,13 +111,17 @@ class BasisTables:
         so discretise can simplify the explicit sum.
         """
         base = _gradient_base(node)
-        if (
-            not isinstance(base, nodes.PullBack)
-            or not isinstance(base.map, nodes.CellMap)
-            or base.map.cell_slot != 0
+        # Coordinates already live on the reference cell after geometry lowering.
+        if isinstance(base, nodes.Function) and isinstance(base.domain, cells.BasixCell):
+            value = base
+        elif (
+            isinstance(base, nodes.PullBack)
+            and isinstance(base.map, nodes.CellMap)
+            and base.map.cell_slot == 0
         ):
+            value = base.expression
+        else:
             return None
-        value = base.expression
         field = value.expression if isinstance(value, nodes.ReferenceValue) else value
         if not isinstance(field, nodes.Function) or field not in inputs:
             return None

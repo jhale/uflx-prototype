@@ -110,6 +110,34 @@ def test_product_grid_basis_requests():
     assert len(request.point_source.free_indices) == 2
 
 
+def test_product_grid_reference_gradient():
+    """Sample a gradient directly on the reference cell, with no cell pullback."""
+    K = cell(basix.CellType.quadrilateral)
+    args = basix.ElementFamily.P, K.cell_type, 2, basix.LagrangeVariant.equispaced
+    element = basix.create_element(*args, dof_ordering=basix.finite_element.tp_dof_ordering(*args))
+    u = function(function_space(K, element), "u")
+    rule = basix.make_quadrature(basix.CellType.interval, 4)
+    du = gradient(u, K)
+    sampled = apply_quadrature(integral(du[0], K), (rule, rule))
+    points = table(rule[0])
+    data = dofs(u, factorise=True)
+    rows = []
+
+    def evaluate(field, matrices, component):
+        assert field is data and component == ()
+        rows.append(tuple(m.values for m in matrices))
+        return num(1)
+
+    result = BasisTables(sampled).product(du, {u: data}, (points, points), evaluate)
+    assert result is not None and result.value_shape == (2,)
+    ((x, y),) = element.get_tensor_product_representation()
+    for matrices, orders in zip(rows, ((1, 0), (0, 1)), strict=True):
+        for matrix, axis, order in zip(matrices, (x, y), orders, strict=True):
+            np.testing.assert_allclose(
+                matrix, axis.tabulate(1, rule[0])[order, :, :, 0], atol=4e-15
+            )
+
+
 def test_product_grid_derivative_rows(monkeypatch):
     """A value requested first shares storage with derivatives on the same interval."""
     K = cell(basix.CellType.quadrilateral)
