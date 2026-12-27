@@ -34,10 +34,7 @@ def resolve(
     if root in active:
         raise ValueError("rewrite cycle", root)
 
-    def requests(key: _K) -> Iterator[_K]:
-        done[key] = yield from visit(key)
-
-    pending = [(root, requests(root))]
+    pending = [(root, visit(root))]
     active.add(root)
 
     try:
@@ -45,17 +42,19 @@ def resolve(
             key, frame = pending[-1]
             try:
                 child = next(frame)
-            except StopIteration:
+            except StopIteration as result:
+                done[key] = cast("_R", result.value)  # pyrefly: ignore[explicit-any-use]
                 _ = pending.pop()
                 active.remove(key)
             else:
                 if child not in done:
                     if child in active:
                         raise ValueError("rewrite cycle", child)
+                    pending.append((child, visit(child)))
                     active.add(child)
-                    pending.append((child, requests(child)))
     finally:
-        active.difference_update(key for key, _ in pending)
+        for key, _ in pending:
+            active.discard(key)
 
     return done[root]
 

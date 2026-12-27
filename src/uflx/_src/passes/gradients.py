@@ -12,7 +12,7 @@ from .. import nodes, protocols, types
 from ..algorithms.reconstruction import map_values
 from ..algorithms.rewriting import complete_indices, rewrite
 from ..algorithms.scheduler import resolve_requests
-from ..algorithms.traversal import tensor_requests
+from ..algorithms.traversal import canonical_values, tensor_requests
 from ..calculus import gradient
 from ..forms import apply_slots
 from ..literals import zero
@@ -87,6 +87,12 @@ def _spatial_partial(
 
 def apply_gradients(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Expand spatial differential operators, visiting inner gradients first."""
+    if not any(
+        isinstance(n, nodes.Partial | protocols.SupportsGradientExpansion)
+        or (isinstance(n, nodes.Gradient) and not gradient_remains(n.expression, n.domain))
+        for n in canonical_values(f)
+    ):
+        return f
     partial = resolve_requests(_spatial_partial, batch=tensor_requests)
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:

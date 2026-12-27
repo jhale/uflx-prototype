@@ -12,9 +12,9 @@ from collections.abc import Callable, Generator
 from .. import nodes, types
 from ..literals import complex_literal, num, zero
 from ..nodes.static import free_indices
-from ..nodes.structure import construction_nodes, value_operands
-from .reconstruction import map_values, rebuild_values
+from .reconstruction import rebuild_values
 from .scheduler import resolve
+from .traversal import fresh_operands, postorder
 
 
 def visit_operands(
@@ -22,17 +22,9 @@ def visit_operands(
     done: dict[nodes.AbstractExpression, nodes.AbstractExpression],
 ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
     """Fresh declarations keep names from earlier inspections free during a rewrite."""
-    if node.scope == ():
-        yield from value_operands(node)
-        return rebuild_values(node, done)
-
-    arguments = node.fresh_arguments()
-    for field, value in zip(node.construction_fields, arguments, strict=True):
-        if field in node.value_fields:
-            for child in construction_nodes(value):
-                if isinstance(child, nodes.AbstractExpression):
-                    yield child
-    return map_values(node, done.__getitem__, arguments=arguments)
+    children, arguments = fresh_operands(node)
+    yield from children
+    return rebuild_values(node, done, arguments)
 
 
 def bottom_up(
@@ -67,13 +59,9 @@ def bottom_up(
     """
     done: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
 
-    def visit(
-        node: nodes.AbstractExpression,
-    ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
-        rebuilt = yield from visit_operands(node, done)
-        return rewrite(rebuilt)
-
-    return resolve(f, visit, done)
+    for node, _, arguments in postorder(f, done, fresh=True):
+        done[node] = rewrite(rebuild_values(node, done, arguments))
+    return done[f]
 
 
 def rewrite(

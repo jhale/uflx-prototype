@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from .. import nodes
-from ..algorithms.traversal import walk
+from ..algorithms.traversal import canonical_values, walk
 from ..rules.normal_form import allowed_in_core_normal_form
 from ..rules.normal_form import in_core_normal_form as in_core_normal_form
 
@@ -25,6 +25,9 @@ from ..rules.normal_form import in_core_normal_form as in_core_normal_form
 def _violations(
     expression: nodes.AbstractExpression, rule: Callable[[nodes.AbstractExpression], str | None]
 ) -> tuple[tuple[nodes.AbstractExpression, str], ...]:
+    # Only failures need concrete names. Never report private slots to the caller.
+    if all(rule(node) is None for node in canonical_values(expression)):
+        return ()
     return tuple((node, reason) for node in walk(expression) if (reason := rule(node)) is not None)
 
 

@@ -7,12 +7,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Iterator, Sequence
+from collections.abc import Callable, Container, Hashable, Iterator, Sequence
 from typing import TypeVar, TypeVarTuple
 
-from .. import nodes
+from .. import nodes, types
 from ..nodes.base import template
-from ..nodes.structure import value_operands
+from ..nodes.structure import construction_nodes, value_operands
 
 _Args = TypeVarTuple("_Args")
 _R = TypeVar("_R")
@@ -32,11 +32,14 @@ def walk_graph(roots: Sequence[_K], children: Callable[[_K], Sequence[_K]]) -> I
             pending.extend(reversed(children(node)))
 
 
+def canonical_values(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
+    """Inspect private slots only for internal checks invariant under renaming."""
+    return walk_graph((e,), lambda x: value_operands(template(x)))
+
+
 def contains_operation(e: nodes.AbstractExpression, *kinds: type[nodes.AbstractExpression]) -> bool:
     """Check for operations without opening binders or exposing their slots."""
-    return any(
-        isinstance(n, kinds) for n in walk_graph((e,), lambda x: value_operands(template(x)))
-    )
+    return any(isinstance(n, kinds) for n in canonical_values(e))
 
 
 def walk(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
@@ -71,7 +74,50 @@ def walk(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
 def everywhere(
     e: nodes.AbstractExpression, holds: Callable[[nodes.AbstractExpression], bool]
 ) -> bool:
-    return all(map(holds, walk(e)))
+    """Check a private, renaming-invariant predicate without exposing slots to users."""
+    return all(map(holds, canonical_values(e)))
+
+
+_Operands = tuple[nodes.AbstractExpression, ...]
+_Arguments = tuple[types.Construction, ...] | None
+
+
+def fresh_operands(node: nodes.AbstractExpression) -> tuple[_Operands, _Arguments]:
+    """Keep the exact opening used to visit a binder for reconstruction on exit."""
+    if node.scope == ():
+        return value_operands(node), None
+    arguments = node.fresh_arguments()
+    children = tuple(
+        child
+        for field, value in zip(node.construction_fields, arguments, strict=True)
+        if field in node.value_fields
+        for child in construction_nodes(value)
+        if isinstance(child, nodes.AbstractExpression)
+    )
+    return children, arguments
+
+
+def postorder(
+    root: nodes.AbstractExpression,
+    done: Container[nodes.AbstractExpression],
+    *,
+    fresh: bool,
+) -> Iterator[tuple[nodes.AbstractExpression, _Operands, _Arguments]]:
+    """Yield a fixed DAG in operand order. The caller records each result in done."""
+    children, arguments = fresh_operands(root) if fresh else (value_operands(root), None)
+    pending = [(root, children, arguments, iter(children))]
+    while len(pending) > 0:
+        node, children, arguments, remaining = pending[-1]
+        child = next(remaining, None)
+        if child is None:
+            _ = pending.pop()
+            yield node, children, arguments
+        elif child not in done:
+            edges, opening = fresh_operands(child) if fresh else (value_operands(child), None)
+            if len(edges) == 0:
+                yield child, edges, opening
+            else:
+                pending.append((child, edges, opening, iter(edges)))
 
 
 def analyse(
@@ -108,15 +154,9 @@ def analyse(
     (3, 6, 4)
     """
     done: dict[nodes.AbstractExpression, _R] = {}
-    pending = [(root, iter(value_operands(root)))]
-    while len(pending) > 0:
-        node, children = pending[-1]
-        child = next(children, None)
-        if child is None:
-            _ = pending.pop()
-            done[node] = combine(node, tuple(done[c] for c in value_operands(node)))
-        elif child not in done:
-            pending.append((child, iter(value_operands(child))))
+    lookup = done.__getitem__
+    for node, children, _ in postorder(root, done, fresh=False):
+        done[node] = combine(node, tuple(map(lookup, children)))
     return done
 
 

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from .. import nodes, protocols, types
 from ..algorithms.rewriting import value_rewriter
-from ..algorithms.traversal import walk
+from ..algorithms.traversal import canonical_values, contains_operation
 from ..forms import apply_slots
 from ..maps import domain_map, pull_back
 from ..meshes import is_mesh_cell
@@ -81,9 +81,13 @@ def expand_selected_pull_backs(
             case _:
                 raise TypeError(f"no pull-back rule for {type(operand).__name__}")
 
+    if not contains_operation(f, nodes.PullBack, nodes.Partial):
+        return f
     expand = value_rewriter(rule)
     return expand(f)
 
 
 def pull_backs_expanded(e: nodes.AbstractExpression) -> bool:
-    return all(pullback_remains(node) for node in walk(e) if isinstance(node, nodes.PullBack))
+    return all(
+        pullback_remains(node) for node in canonical_values(e) if isinstance(node, nodes.PullBack)
+    )

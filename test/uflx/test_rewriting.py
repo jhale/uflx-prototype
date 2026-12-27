@@ -209,6 +209,26 @@ def test_nested_rewrite_request_detects_an_active_ancestor():
     assert exc.value.args[1] is parent
 
 
+def test_failed_rewrite_can_retry_the_same_root():
+    leaf = num(1)
+    root = leaf + leaf
+    attempts = 0
+
+    def rule(node):
+        nonlocal attempts
+        if node is leaf:
+            attempts += 1
+            if attempts == 1:
+                raise RuntimeError("interrupted")
+        return node
+
+    expand = value_rewriter(rule)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        expand(root)
+    assert expand(root) is root
+    assert attempts == 2
+
+
 def test_retained_gradient_is_not_reconstructed_on_each_visit():
     P = value_space((2,))
     u = function(space("field", P, value_shape=(2,)), "u")

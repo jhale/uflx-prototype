@@ -9,9 +9,12 @@ from __future__ import annotations
 
 from .. import nodes
 from ..algorithms.rewriting import rewrite
-from ..rules.arithmetic import expand_arithmetic_node
+from ..algorithms.traversal import canonical_values
+from ..rules.arithmetic import expand_arithmetic_node, tensor_arithmetic
 
 
 def expand_arithmetic(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """ST13-ST16. Expand tensor sums, scalar products and quotients."""
+    if not any(map(tensor_arithmetic, canonical_values(f))):
+        return f
     return rewrite(f, expand_arithmetic_node)

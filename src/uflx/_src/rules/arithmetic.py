@@ -7,15 +7,23 @@
 
 from __future__ import annotations
 
+from typing import TypeGuard
+
 from .. import nodes
 from ..indices import derived_indices
+
+
+def tensor_arithmetic(
+    node: nodes.AbstractExpression,
+) -> TypeGuard[nodes.Sum | nodes.Product | nodes.Division]:
+    return isinstance(node, nodes.Sum | nodes.Product | nodes.Division) and node.value_shape != ()
 
 
 def expand_arithmetic_node(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Express one tensor sum, scaled tensor or quotient in components."""
     from ..tensors import component_tensor, indexed
 
-    if not isinstance(node, nodes.Sum | nodes.Product | nodes.Division) or node.value_shape == ():
+    if not tensor_arithmetic(node):
         return node
 
     indices = derived_indices("uflx.expand_arithmetic", (node,), len(node.value_shape))

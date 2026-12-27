@@ -119,9 +119,13 @@ def map_value_fields(
 
 
 def rebuild_values(
-    node: _Expression, done: Mapping[nodes.AbstractExpression, nodes.AbstractExpression]
+    node: _Expression,
+    done: Mapping[nodes.AbstractExpression, nodes.AbstractExpression],
+    arguments: tuple[Construction, ...] | None = None,
 ) -> _Expression:
     """Reuse the node unless one of its value operands changed."""
+    if arguments is not None:
+        return map_values(node, done.__getitem__, arguments=arguments)
     for child in value_operands(node):
         if done[child] is not child:
             return map_values(node, done.__getitem__)
