@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Self, TypeGuard, TypeVar, cast
 from typing_extensions import override
 
 from .base import Base
-from .scalar_types import ScalarType
 from .spaces import ValueSpace
 
 if TYPE_CHECKING:
@@ -75,7 +74,7 @@ CoordinateDomain = AbstractReferenceCell | ValueSpace
 
 def _fixed_real_shape(space: ValueSpace) -> tuple[int, ...] | None:
     shape = space.value_shape
-    if space.scalar_type == ScalarType.real and all(isinstance(n, int) for n in shape):
+    if space.scalar_type == "real" and all(isinstance(n, int) for n in shape):
         return cast(tuple[int, ...], shape)
     return None
 
@@ -211,7 +210,7 @@ def is_coordinate_expression(
     expression: AbstractExpression, ambient: types.Argument[CoordinateDomain]
 ) -> bool:
     return (
-        expression.scalar_type == ScalarType.real
+        expression.scalar_type == "real"
         and expression.argument_spaces == ()
         and expression.value_shape == coordinate_shape(ambient)
     )

@@ -7,7 +7,6 @@
 
 import pytest
 
-from uflx import types
 from uflx._src.nodes import Curl, Divergence, Gradient, PushForward
 from uflx._src.rules.coordinates import dual_pairing, piola_law
 from uflx._src.rules.normal_form import allowed_in_core_normal_form
@@ -27,9 +26,7 @@ from .meshes import grouped_topology, push_forward
 def mapped(k, n, variance, weight):
     K = reference_simplex(k)
     T = grouped_topology((K,), ((tuple(range(k + 1)),),), ())
-    x = function(
-        space("piola-coordinates", T, value_shape=(n,), scalar_type=types.ScalarType.real), "x"
-    )
+    x = function(space("piola-coordinates", T, value_shape=(n,), scalar_type="real"), "x")
     D = create_mesh(x, value_space((n,)))
     f = function(space("piola-field", T, value_shape=(k,)), "f")
     return D, push_forward(f, D, transformation_law((variance,), weight))

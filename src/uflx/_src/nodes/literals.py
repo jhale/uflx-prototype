@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 from abc import ABC
-from typing import TYPE_CHECKING, cast, final
+from typing import TYPE_CHECKING, Literal, cast, final
 
 from typing_extensions import override
 
@@ -16,7 +16,6 @@ from . import scalar_types
 from .arguments import argument_leaves
 from .base import operand
 from .expressions import AbstractExpression, Terminal
-from .scalar_types import ScalarType
 
 if TYPE_CHECKING:
     from .. import types
@@ -33,7 +32,7 @@ class _Literal(Terminal, ABC):
 @final
 class Boolean(_Literal):
     identifier = "uflx.Boolean"
-    value_shape, scalar_type = (), ScalarType.boolean
+    value_shape, scalar_type = (), cast('Literal["boolean"]', "boolean")
     value: bool
 
     @override
@@ -45,7 +44,7 @@ class Boolean(_Literal):
 @final
 class Integer(_Literal):
     identifier = "uflx.Integer"
-    value_shape, scalar_type = (), ScalarType.real
+    value_shape, scalar_type = (), cast('Literal["real"]', "real")
     value: int
 
     @override
@@ -57,7 +56,7 @@ class Integer(_Literal):
 @final
 class Float(_Literal):
     identifier = "uflx.Float"
-    value_shape, scalar_type = (), ScalarType.real
+    value_shape, scalar_type = (), cast('Literal["real"]', "real")
     value: float
 
     @override
@@ -71,7 +70,7 @@ class Float(_Literal):
 @final
 class Complex(_Literal):
     identifier = "uflx.Complex"
-    value_shape, scalar_type = (), ScalarType.complex
+    value_shape, scalar_type = (), cast('Literal["complex"]', "complex")
     real: Integer | Float
     imag: Integer | Float
 
@@ -111,11 +110,11 @@ class Zero(_Literal):
 
     @override
     def _validate(self) -> None:
-        if cast("object", self.scalar_type) == ScalarType.boolean:
+        if cast("object", self.scalar_type) == "boolean":
             raise ValueError("Boolean zero is undefined")
         if type(self.scalar_type) is not str or self.scalar_type not in (
-            ScalarType.real,
-            ScalarType.complex,
+            "real",
+            "complex",
         ):
             raise TypeError("Zero takes a real or complex scalar type")
         from .validation import extent, product_scalar_type

@@ -10,7 +10,6 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from uflx import types
 from uflx._src.nodes import AbstractExpression, Base
 from uflx._src.nodes.structure import dependencies, expression_operands, operands
 from uflx.arithmetic import logarithm
@@ -36,7 +35,7 @@ class ExternalOperation(AbstractExpression):
     free_indices = ()
     argument_spaces = ()
     domain = None
-    scalar_type = types.ScalarType.real
+    scalar_type = "real"
 
 
 class LibraryTerminal(AbstractExpression):
@@ -51,7 +50,7 @@ class LibraryTerminal(AbstractExpression):
     free_indices = ()
     argument_spaces = ()
     domain = None
-    scalar_type = types.ScalarType.real
+    scalar_type = "real"
 
 
 def test_unknown_library_operation_is_not_a_terminal():

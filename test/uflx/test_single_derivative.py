@@ -7,7 +7,6 @@
 
 import pytest
 
-from uflx import types
 from uflx._src.nodes import DirectionalDerivative, Form
 from uflx.arithmetic import conjugate
 from uflx.binding import replace
@@ -35,7 +34,7 @@ def test_apply_derivative_of_a_functional_keeps_its_argument_fixed():
 
 
 def test_derivative_at_the_variable_is_the_same_node():
-    V = space("shorthand", None, scalar_type=types.ScalarType.real)
+    V = space("shorthand", None, scalar_type="real")
     u, v, a, h, k = (function(V, name) for name in "uvahk")
     body = u * v
     for variable, point, direction in ((u, a, h), ((u, v), (a, v), (h, k))):
@@ -56,9 +55,7 @@ def test_derivative_at_the_variable_is_the_same_node():
 
 @pytest.mark.parametrize("complex_", [False, True])
 def test_factory_is_interned_and_point_substitution_commutes(complex_):
-    V = space(
-        "factory", None, scalar_type=types.ScalarType.complex if complex_ else types.ScalarType.real
-    )
+    V = space("factory", None, scalar_type="complex" if complex_ else "real")
     u, a, b, w = (function(V, label) for label in ("u", "a", "b", "w"))
     F = u * u
     e = form(directional_derivative(F, u, w, at=a), w)

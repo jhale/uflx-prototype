@@ -30,5 +30,5 @@ class FieldSpace(AbstractSpace):
         return self._scalar_type
 
 
-def space(name, domain, value_shape=(), scalar_type=types.ScalarType.complex):
+def space(name, domain, value_shape=(), scalar_type="complex"):
     return FieldSpace(name, tuple(value_shape), () if domain is None else domain, scalar_type)

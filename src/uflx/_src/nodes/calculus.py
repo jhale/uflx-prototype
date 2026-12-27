@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from abc import ABC
-from typing import TYPE_CHECKING, TypeVar, final
+from typing import TYPE_CHECKING, Literal, TypeVar, cast, final
 
 from typing_extensions import override
 
@@ -24,7 +24,7 @@ from .domains import (
 )
 from .expressions import AbstractExpression, BindingExpression, Terminal
 from .meshes import Mesh, TransformationLaw
-from .scalar_types import ScalarType, numerical_type
+from .scalar_types import numerical_type
 from .structure import ArgumentBlock
 
 if TYPE_CHECKING:
@@ -127,7 +127,7 @@ class DirectionalDerivative(BindingExpression["Function"]):
 @final
 class Coordinate(Terminal):
     identifier = "uflx.Coordinate"
-    scalar_type = ScalarType.real
+    scalar_type = cast('Literal["real"]', "real")
 
     _domain: types.SpatialDomain
 

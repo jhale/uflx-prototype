@@ -8,7 +8,7 @@
 
 from collections.abc import Iterator
 from itertools import product
-from typing import cast, final
+from typing import Literal, cast, final
 
 import basix
 import numpy as np
@@ -34,7 +34,7 @@ class BasixBasis(extension.AbstractExpression):
     space: BasixSpace
     cell_slot: int
 
-    scalar_type = types.ScalarType.real
+    scalar_type = cast('Literal["real"]', "real")
 
     @override
     def _validate(self) -> None:

@@ -19,7 +19,7 @@ from . import scalar_types
 from .arguments import argument_leaves, argument_members, binding_name
 from .base import Base, construction_field
 from .caching import cached
-from .scalar_types import ScalarType, dtype_kind
+from .scalar_types import dtype_kind
 
 if TYPE_CHECKING:
     from types import EllipsisType
@@ -67,7 +67,7 @@ class AbstractExpression(Base, ABC):
         _ = self.dtype
         _ = operand_indices(self)
         spaces = self.argument_spaces
-        if self.scalar_type == ScalarType.boolean and spaces != ():
+        if self.scalar_type == "boolean" and spaces != ():
             raise ValueError("Boolean expressions cannot take arguments")
         if self.requires_matching_domains:
             _ = common_operand_domain(self)

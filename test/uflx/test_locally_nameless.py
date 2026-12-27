@@ -114,8 +114,8 @@ def test_only_structural_replacement_follows_a_name_inside_a_label():
 def test_selecting_a_zero_component_removes_only_the_selected_index():
     from uflx.nodes import Zero
 
-    zero = Zero((), ((i, 2), (j, 3)), (), types.ScalarType.real)
-    expected = Zero((), ((j, 3),), (), types.ScalarType.real)
+    zero = Zero((), ((i, 2), (j, 3)), (), "real")
+    expected = Zero((), ((j, 3),), (), "real")
     assert instantiate(component_tensor(zero, i), (1,)) is expected
     assert substitute_values(zero, {i: 1}) is expected
     assert replace(zero, {i: 1}) is expected

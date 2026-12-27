@@ -10,7 +10,6 @@ import sys
 
 import numpy as np
 
-from uflx import types
 from uflx._src.literals import zero
 from uflx._src.nodes import DirectionalDerivative, Partial
 from uflx._src.passes import applications, derivatives
@@ -224,7 +223,7 @@ def random_form(rnd, specs, depth):
         return leaf_form(rnd, specs) if specs else scalar(rnd, 2)
     op = rnd.randrange(9)
     if op == 8:
-        return zero((), (), tuple(spaces(spec) for spec in specs), types.ScalarType.real)
+        return zero((), (), tuple(spaces(spec) for spec in specs), "real")
     if op == 0:
         return add(random_form(rnd, specs, depth - 1), random_form(rnd, specs, depth - 1))
     if op == 1:

@@ -9,7 +9,6 @@ import basix
 import numpy as np
 import pytest
 
-from uflx import types
 from uflx.algorithms import walk
 from uflx.arithmetic import conjugate, num
 from uflx.binding import replace
@@ -109,7 +108,7 @@ def test_both_complex_parts_reconstruct_the_real_differential(body):
 
 
 def test_new_argument_follows_existing_form_arguments():
-    V = space("real", None, scalar_type=types.ScalarType.real)
+    V = space("real", None, scalar_type="real")
     u, v, w, h = (function(V, label) for label in ("u", "v", "w", "h"))
     F = form(u * u * v, v)
     e = form(directional_derivative(F, u, w), w)
@@ -120,7 +119,7 @@ def test_new_argument_follows_existing_form_arguments():
 
 
 def test_substitution_avoids_capturing_a_form_direction():
-    V = space("capture", None, scalar_type=types.ScalarType.real)
+    V = space("capture", None, scalar_type="real")
     u, z, w = (function(V, label) for label in ("u", "z", "w"))
     e = form(directional_derivative(u * z, u, w, at=u), w)
     changed = replace(e, {z: w})
@@ -141,7 +140,7 @@ def test_third_complex_derivative_has_the_expected_multilinear_value():
 
 
 def test_point_dependencies_remain_free_when_binding_a_fresh_direction():
-    V = space("point", None, scalar_type=types.ScalarType.real)
+    V = space("point", None, scalar_type="real")
     u, w, h = (function(V, name) for name in ("u", "w", "h"))
     e = form(directional_derivative(u * u, u, h, at=w + num(1)), h)
     assert np.isclose(trace(lower(e), w)(2, 3), 18)

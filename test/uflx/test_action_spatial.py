@@ -25,7 +25,7 @@ class OperatorSpace(AbstractSpace):
     _domain: types.SpatialDomain
     _argument_spaces: tuple
     value_shape = ()
-    scalar_type = types.ScalarType.real
+    scalar_type = "real"
 
     @property
     def domain(self):
@@ -38,7 +38,7 @@ class OperatorSpace(AbstractSpace):
 
 def test_partial_applications_of_transformed_operators_remain_and_are_accepted():
     P = value_space((1,))
-    V = space("operator-input", P, scalar_type=types.ScalarType.real)
+    V = space("operator-input", P, scalar_type="real")
     A = function(OperatorSpace(P, (V, V)), "operator")
     u, v = function(V, "u"), function(V, "v")
     e = partial(gradient(A, P), v, u)
@@ -50,7 +50,7 @@ def test_partial_applications_of_transformed_operators_remain_and_are_accepted()
 
 def test_dual_of_a_real_operator_accepts_the_original_operator_signature():
     P = value_space((1,))
-    V = space("complex-input", P, scalar_type=types.ScalarType.complex)
+    V = space("complex-input", P, scalar_type="complex")
     S = OperatorSpace(P, (V,))
     A = function(S, "A")
     for slot, value in ((S, A), ((S, S), (A, A))):

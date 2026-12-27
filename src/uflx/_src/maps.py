@@ -42,7 +42,7 @@ class Subentity:
                 raise ValueError("reference conormal has the wrong domain")
             if m.value_shape != (self.cell.source.dimension,):
                 raise ValueError("reference conormal has the wrong shape")
-            if m.scalar_type != types.ScalarType.real or m.argument_spaces != ():
+            if m.scalar_type != "real" or m.argument_spaces != ():
                 raise ValueError("reference conormal must be a real field without arguments")
             if m.free_indices != ():
                 raise ValueError("reference conormal must have no free indices")

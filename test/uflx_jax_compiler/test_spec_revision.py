@@ -11,7 +11,6 @@ import jax
 import numpy as np
 import pytest
 
-from uflx import types
 from uflx._src.nodes import Determinant
 from uflx._src.nodes.structure import expression_operands
 from uflx.arithmetic import conjugate, logarithm, square_root
@@ -29,9 +28,9 @@ from ..uflx.spaces import space
 def test_complex_is_a_terminal_and_stays_complex():
     z = Complex(Integer(2), Float(-3.0))
     assert expression_operands(z) == []
-    assert z.scalar_type is types.ScalarType.complex
+    assert z.scalar_type == "complex"
     assert trace(z)() == 2 - 3j
-    assert lower(Complex(Integer(1), Integer(0))).scalar_type is types.ScalarType.complex
+    assert lower(Complex(Integer(1), Integer(0))).scalar_type == "complex"
 
 
 def test_determinants_require_fixed_dimensions_and_accept_empty_shapes():
@@ -39,7 +38,7 @@ def test_determinants_require_fixed_dimensions_and_accept_empty_shapes():
     with pytest.raises(ValueError, match="fixed integers"):
         determinant(runtime_array("A", (n, n)))
     assert isinstance(determinant(runtime_array("A", (2, 2))), Determinant)
-    d = determinant(Zero((0, 0), (), (), types.ScalarType.real))
+    d = determinant(Zero((0, 0), (), (), "real"))
     assert lower(d) is d
     assert trace(d)() == 1
     with pytest.raises(ValueError):
@@ -52,7 +51,7 @@ def test_action_conjugation_and_real_to_complex_embedding():
     e = partial(conjugate(form(u, u)), Complex(Integer(2), Integer(3)))
     assert trace(lower(e))() == 2 + 3j
     f = partial(form(u ** Float(0.5), u), Integer(-1))
-    assert lower(f).scalar_type is types.ScalarType.complex
+    assert lower(f).scalar_type == "complex"
     # Embedding via (1 + 0j) * -1 gives -1 - 0j, on the lower side of the cut.
     assert np.isclose(trace(lower(f))(), -1j)
 
@@ -97,7 +96,7 @@ def test_complex_square_root_annex_g(dtype):
 
 
 def test_derivative_substitutes_the_point_but_leaves_the_direction_alone():
-    V = space("R", None, scalar_type=types.ScalarType.real)
+    V = space("R", None, scalar_type="real")
     u = function(V, "u")
     e = directional_derivative(u * u, u, u, at=Integer(3))
     assert np.isclose(trace(lower(e), u)(2), 12)
@@ -136,7 +135,7 @@ def test_complex_power_derivative_of_a_negative_real_base():
 
 
 @pytest.mark.parametrize(
-    "exponent", [Complex(Integer(0), Float(-0.0)), Zero((), (), (), types.ScalarType.complex)]
+    "exponent", [Complex(Integer(0), Float(-0.0)), Zero((), (), (), "complex")]
 )
 def test_complex_power_of_zero_has_zero_tangent_at_zero(exponent):
     z = function(space("complex", None), "z")

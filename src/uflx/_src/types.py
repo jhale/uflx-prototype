@@ -12,7 +12,6 @@ from typing import NamedTuple, TypeAlias, TypeVar
 from . import nodes
 from .nodes.scalar_types import ExpressionScalarType as ExpressionScalarType
 from .nodes.scalar_types import NumericalScalarType as NumericalScalarType
-from .nodes.scalar_types import ScalarType as ScalarType
 from .nodes.structure import ArgumentBlock as ArgumentBlock
 
 _Leaf = TypeVar("_Leaf", bound=nodes.Base | int)

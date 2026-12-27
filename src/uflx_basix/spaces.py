@@ -134,7 +134,7 @@ def element_and_value(
 def function_space(
     domain: nodes.AbstractTopology,
     *elements: FiniteElement,
-    scalar_type: types.NumericalScalarType = types.ScalarType.real,
+    scalar_type: types.NumericalScalarType = "real",
 ) -> BasixSpace: ...
 
 
@@ -142,14 +142,14 @@ def function_space(
 def function_space(
     domain: nodes.Mesh | Subentity | Interface,
     *elements: FiniteElement,
-    scalar_type: types.NumericalScalarType = types.ScalarType.real,
+    scalar_type: types.NumericalScalarType = "real",
 ) -> nodes.MappedSpace: ...
 
 
 def function_space(
     domain: nodes.AbstractTopology | nodes.Mesh | Subentity | Interface,
     *elements: FiniteElement,
-    scalar_type: types.NumericalScalarType = types.ScalarType.real,
+    scalar_type: types.NumericalScalarType = "real",
 ) -> BasixSpace | nodes.MappedSpace:
     """Declare a space on a reference cell, topology, physical mesh or subentity.
 

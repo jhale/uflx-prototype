@@ -176,7 +176,7 @@ def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
     B.opened.arguments gives the perturbation and test slots, in order. Use partial
     to fill either or both slots.
     """
-    if wrt.scalar_type != types.ScalarType.real:
+    if wrt.scalar_type != "real":
         raise ValueError("linearize requires a real variable; use complex_derivative_parts")
     view = open_scope(residual)
     if len(view.arguments) != 1 or not isinstance(view.arguments[0], nodes.Function):

@@ -85,7 +85,7 @@ def measure_factors(
         ) if (
             density.free_indices == ()
             and density.argument_spaces == ()
-            and density.scalar_type == types.ScalarType.real
+            and density.scalar_type == "real"
         ):
             return value, density
         case _:
@@ -237,7 +237,7 @@ def sampled_points(
             and points.domain is None
             and points.argument_spaces == ()
             and points.free_indices == ()
-            and points.scalar_type == types.ScalarType.real
+            and points.scalar_type == "real"
         ):
             return points, q, cell
         case _:
@@ -323,7 +323,7 @@ def _quadrature_operands(
                         and weights.domain is None
                         and weights.argument_spaces == ()
                         and weights.free_indices == ()
-                        and weights.scalar_type == types.ScalarType.real
+                        and weights.scalar_type == "real"
                         and sample not in bindings
                         and (sample, domain) not in bindings
                     ):

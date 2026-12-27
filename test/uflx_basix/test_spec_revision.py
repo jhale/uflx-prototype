@@ -10,7 +10,6 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from uflx import types
 from uflx.binding import replace
 from uflx.forms import function, value_space
 from uflx.geometry import create_mesh
@@ -37,7 +36,7 @@ def test_gathered_indices_follow_direct_indices_in_static_order():
 
 def test_mesh_cells_retain_selection_after_geometry_substitution():
     T = grouped_topology((reference_simplex(1),), (((0, 1), (2, 3)),), ())
-    V = space("coordinates", T, (1,), types.ScalarType.real)
+    V = space("coordinates", T, (1,), "real")
     x, y = function(V, "x"), function(V, "y")
     D, E = (
         create_mesh(x, value_space((1,))),
@@ -55,7 +54,7 @@ def test_mesh_cells_retain_selection_after_geometry_substitution():
 
 def test_substituting_into_a_zero_selects_its_family_indices():
     i, j = index("zero-i"), index("zero-j")
-    z = Zero((), ((i, 2),), (), types.ScalarType.real)
+    z = Zero((), ((i, 2),), (), "real")
     assert replace(z, {i: 0}).free_indices == ()
     assert replace(z, {i: j}).free_indices == ((j, 2),)
     g = runtime_array("p", (3,), dtype=np.int32)[j]

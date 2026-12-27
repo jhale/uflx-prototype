@@ -4,7 +4,6 @@
 #
 # SPDX-License-Identifier:    MIT
 
-from uflx import types
 from uflx._src.nodes import (
     AbstractExpression,
     ComponentTensor,
@@ -145,7 +144,7 @@ def complex_for_real(V, g):
     # A complex argument for a real space, which only a real argument may fill.
     if isinstance(V, tuple):
         return any(complex_for_real(W, h) for W, h in zip(V, g, strict=True))
-    return g.scalar_type == types.ScalarType.complex and V.scalar_type == types.ScalarType.real
+    return g.scalar_type == "complex" and V.scalar_type == "real"
 
 
 def spaces_of(g):

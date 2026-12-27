@@ -14,7 +14,7 @@ from math import comb, prod
 import numpy as np
 from numpy.typing import ArrayLike
 
-from uflx import nodes, types
+from uflx import nodes
 from uflx._src.extension import (
     argument_leaves,
     complete_family,
@@ -198,7 +198,7 @@ def _argument_dof_layout(arguments, axes):
 
 def _declare_basis_table(data, uses, points, dimension):
     order = max(use.order for use in uses)
-    needs_complex = any(use.expression.scalar_type == types.ScalarType.complex for use in uses)
+    needs_complex = any(use.expression.scalar_type == "complex" for use in uses)
 
     element = data.native
     shape = (
@@ -240,11 +240,11 @@ def _argument_replacements(uses, widths, points, q, dimension):
     for data, element_uses in uses_by_element.items():
         order, operand = _declare_basis_table(data, element_uses, points, dimension)
         tables[data.native, order] = operand
-        table_is_complex = operand.scalar_type == types.ScalarType.complex
+        table_is_complex = operand.scalar_type == "complex"
 
         for use in element_uses:
             value = _basis_value(operand, q, use, widths[use.layout.axis], dimension)
-            if table_is_complex and use.expression.scalar_type == types.ScalarType.real:
+            if table_is_complex and use.expression.scalar_type == "real":
                 value = real_part(value)
             replacements[use.expression] = value
 
@@ -348,7 +348,7 @@ def evaluate_reference_field(
             coefficients = coefficients + num(1j) * as_real_array(data.imag)
     if coefficients.domain is not None or coefficients.free_indices or coefficients.argument_spaces:
         raise ValueError("expected a domain-independent array of local coefficients")
-    if coefficients.scalar_type not in (types.ScalarType.real, space.scalar_type):
+    if coefficients.scalar_type not in ("real", space.scalar_type):
         raise ValueError("coefficient scalar type is incompatible with the space")
 
     if coefficients.value_shape != shape:

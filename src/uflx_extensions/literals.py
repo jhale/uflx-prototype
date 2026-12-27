@@ -7,14 +7,14 @@
 """Convert between real numerical arrays and UFLx literals."""
 
 from math import prod
-from typing import TypeAlias, final
+from typing import Literal, TypeAlias, cast, final
 
 import numpy as np
 from numpy import asarray, frombuffer, iscomplexobj, isfinite, zeros
 from numpy.typing import ArrayLike, NDArray
 from typing_extensions import override
 
-from uflx import extension, nodes, types
+from uflx import extension, nodes
 from uflx.arithmetic import num, zero
 from uflx.tensors import tensor
 
@@ -29,7 +29,7 @@ class ArrayLiteral(extension.AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    scalar_type = types.ScalarType.real
+    scalar_type = cast('Literal["real"]', "real")
     _value_shape: tuple[int, ...]
     data: str
 
@@ -73,7 +73,7 @@ def table(values: ArrayLike) -> nodes.AbstractExpression:
             return num(int(array))
         return num(float(array))
     if 0 in array.shape:
-        return zero(array.shape, (), (), types.ScalarType.real)
+        return zero(array.shape, (), (), "real")
     return tensor(tuple(table(array[i, ...]) for i in range(len(array))))
 
 
@@ -88,7 +88,7 @@ def as_real_array(data: nodes.AbstractExpression | ArrayLike) -> nodes.AbstractE
             data.domain is not None
             or data.argument_spaces != ()
             or data.free_indices != ()
-            or data.scalar_type != types.ScalarType.real
+            or data.scalar_type != "real"
         ):
             raise ValueError("operands must be domain-independent real arrays")
         return data

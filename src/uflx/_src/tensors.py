@@ -153,7 +153,7 @@ def value_basis(space: nodes.ValueSpace) -> nodes.AbstractExpression:
     values = fixed_shape(space)
     size = prod(values)
     if size == 0:
-        return zero((0, *values), (), (), types.ScalarType.real)
+        return zero((0, *values), (), (), "real")
 
     def column(k: int, axis: int, offset: int) -> nodes.AbstractExpression:
         if axis == len(values):

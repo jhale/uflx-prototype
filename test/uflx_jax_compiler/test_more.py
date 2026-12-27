@@ -8,7 +8,6 @@ from functools import Placeholder
 
 import numpy as np
 
-from uflx import types
 from uflx._src.literals import zero
 from uflx._src.passes import applications
 from uflx._src.passes.applications import applications_expanded
@@ -61,7 +60,7 @@ def test_cases():
         check(
             f"zero form, argument with family index i = {kk}",
             form(
-                partial(zero((), (), (V, V), types.ScalarType.real), v, multiply(indexed(c, i), w)),
+                partial(zero((), (), (V, V), "real"), v, multiply(indexed(c, i), w)),
                 v,
             ),
             {i: kk},

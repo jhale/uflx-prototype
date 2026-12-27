@@ -9,7 +9,6 @@ import sys
 
 import numpy as np
 
-from uflx import types
 from uflx._src.passes import applications, derivatives
 from uflx.arithmetic import absolute, add, conjugate, multiply, num, real_part
 from uflx.calculus import directional_derivative
@@ -21,7 +20,7 @@ from uflx_jax_compiler.interpreter import trace
 from ..testutil import assert_clean, check_types, ill_typed
 from ..uflx.spaces import space
 
-C, R = space("C", None), space("R", None, scalar_type=types.ScalarType.real)
+C, R = space("C", None), space("R", None, scalar_type="real")
 
 
 # A load in each dual space, linear in its argument like every action.

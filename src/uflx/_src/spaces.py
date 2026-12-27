@@ -16,7 +16,7 @@ from .nodes.caching import cached
 def value_space(
     shape: tuple[types.Extent, ...] = (),
     *,
-    scalar_type: types.NumericalScalarType = types.ScalarType.real,
+    scalar_type: types.NumericalScalarType = "real",
 ) -> nodes.ValueSpace:
     """Declare domain-independent values with fixed or runtime axes."""
     return nodes.ValueSpace(shape, scalar_type)
@@ -68,7 +68,7 @@ def tensor_product(
 
 
 def trivial_conjugation(space: nodes.AbstractSpace) -> bool:
-    return space.scalar_type == types.ScalarType.real and all(
+    return space.scalar_type == "real" and all(
         trivial_conjugation(member)
         for slot in space.argument_spaces
         for member in argument_leaves(slot)

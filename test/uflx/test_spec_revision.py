@@ -11,7 +11,6 @@ from collections import namedtuple
 
 import pytest
 
-from uflx import types
 from uflx._src.nodes import Base, Function, Index, Indexed
 from uflx.arithmetic import add, conditional, divide, less_than, multiply, power
 from uflx.binding import replace
@@ -106,7 +105,7 @@ def test_calculus_domain_is_the_result_domain():
 
 def test_space_factories_and_substitution_keep_canonical_forms():
     V = space("V", None)
-    R = space("R", None, scalar_type=types.ScalarType.real)
+    R = space("R", None, scalar_type="real")
     assert unconjugated_space(V) is V
     assert unconjugated_space(conjugate_space(V)) is V
     assert conjugate_space(conjugate_space(V)) is V
@@ -118,7 +117,7 @@ def test_space_factories_and_substitution_keep_canonical_forms():
 
 
 def test_replacement_is_simultaneous_and_dictionary_order_independent():
-    V = space("R", None, scalar_type=types.ScalarType.real)
+    V = space("R", None, scalar_type="real")
     u, v, w = (function(V, name) for name in ("u", "v", "w"))
     assert replace(u, {u: v, v: w}) is v
     assert replace(u + v, {u + v: w, u: Integer(1)}) is w

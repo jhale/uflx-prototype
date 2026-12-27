@@ -7,7 +7,6 @@
 
 import pytest
 
-from uflx import types
 from uflx._src.nodes import Index
 from uflx._src.passes.lowering import lower_spatial
 from uflx._src.tensors import gram
@@ -25,7 +24,7 @@ from .spaces import space
 P = value_space((2,))
 V = space("identity-matrix", P, value_shape=(2, 2))
 A, B, C = (function(V, label) for label in ("A", "B", "C"))
-W = space("identity-coordinate", P, value_shape=(2,), scalar_type=types.ScalarType.real)
+W = space("identity-coordinate", P, value_shape=(2,), scalar_type="real")
 x, y = function(W, "x"), function(W, "y")
 D, E = domain_map(P, x, P), domain_map(P, y, P)
 
@@ -114,7 +113,7 @@ def test_free_substitution_preserves_the_anonymous_slot():
 
 
 def test_substitution_freshens_only_the_term_with_a_match():
-    V = space("R", None, scalar_type=types.ScalarType.real)
+    V = space("R", None, scalar_type="real")
     x, w, z = (function(V, name) for name in "xwz")
     F, H = form(x, x), form(w * x, x)
     assert replace(F, {w: x}) is F
@@ -128,7 +127,7 @@ def test_substitution_freshens_only_the_term_with_a_match():
 
 
 def test_substitution_uses_only_eligible_outermost_matches_in_scope():
-    V = space("R", None, scalar_type=types.ScalarType.real)
+    V = space("R", None, scalar_type="real")
     x, w, z = (function(V, name) for name in "xwz")
     body = w + z
     assert replace(form(x * body, x), {body: num(3), w: x}) is form(x * num(3), x)
@@ -139,7 +138,7 @@ def test_substitution_uses_only_eligible_outermost_matches_in_scope():
 
 
 def test_label_reconstruction_and_original_matches_under_a_binder():
-    V = space("R", None, scalar_type=types.ScalarType.real)
+    V = space("R", None, scalar_type="real")
     x, w = (function(V, name) for name in "xw")
     tagged_w = function(V, ("tag", w))
     tagged_x = function(V, ("tag", x))
@@ -154,7 +153,7 @@ def test_label_reconstruction_and_original_matches_under_a_binder():
 
 
 def test_rebinding_and_supplying_a_slot_preserve_the_free_coefficient():
-    V = space("R", None, scalar_type=types.ScalarType.real)
+    V = space("R", None, scalar_type="real")
     u, v = (function(V, name) for name in "uv")
     w = function(V, ("coefficient", u))
     original = form(u * w, u)
@@ -171,7 +170,7 @@ def test_rebinding_and_supplying_a_slot_preserve_the_free_coefficient():
 
 
 def test_capture_avoidance_and_explicit_replacement_in_the_same_label():
-    V = space("R", None, scalar_type=types.ScalarType.real)
+    V = space("R", None, scalar_type="real")
     u, v = (function(V, name) for name in "uv")
     coefficient = function(V, ("coefficient", u, v))
     f = form(u * v * coefficient, v)
@@ -184,7 +183,7 @@ def test_capture_avoidance_and_explicit_replacement_in_the_same_label():
 @pytest.mark.parametrize("substitution", [replace, substitute_values])
 def test_index_substitution_freshens_for_a_used_zero_family_index(substitution):
     i, j, k = (index(name) for name in "ijk")
-    summed = index_sum(Zero((), ((i, 2), (j, 2)), (), types.ScalarType.real), i)
+    summed = index_sum(Zero((), ((i, 2), (j, 2)), (), "real"), i)
     assert substitution(summed, {k: i}) is summed
     result = substitution(summed, {j: i})
     assert result.opened.indices != (i,)

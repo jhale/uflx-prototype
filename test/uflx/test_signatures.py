@@ -228,7 +228,7 @@ def test_extension_signatures_expose_callbacks_and_variance_choices():
 
 
 def test_value_space_does_not_satisfy_mapped_space_protocol():
-    space = nodes.ValueSpace((2,), types.ScalarType.real)
+    space = nodes.ValueSpace((2,), "real")
     assert not isinstance(space, protocols.MappedFunctionSpace)
 
 

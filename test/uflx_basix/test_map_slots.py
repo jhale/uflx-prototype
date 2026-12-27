@@ -9,7 +9,6 @@ from operator import getitem
 
 import pytest
 
-from uflx import types
 from uflx._src.nodes import CellMap, Integral, Sum
 from uflx.arithmetic import num
 from uflx.binding import replace
@@ -40,7 +39,7 @@ def configuration():
 
 def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
     K, _, T, _ = configuration()
-    V = space("coordinates", T, (2,), types.ScalarType.real)
+    V = space("coordinates", T, (2,), "real")
     x, y = function(V, "x"), function(V, "y")
     D, E = (
         create_mesh(x, value_space((2,))),
@@ -65,7 +64,7 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
 @pytest.mark.parametrize("slot", [-1, 2])
 def test_cell_slot_bounds(select, slot):
     _, _, T, _ = configuration()
-    x = function(space("coordinates", T, (2,), types.ScalarType.real), "x")
+    x = function(space("coordinates", T, (2,), "real"), "x")
     for parent in (T, create_mesh(x, value_space((2,)))):
         with pytest.raises(ValueError, match="invalid cell slot"):
             select(parent, slot)
@@ -73,7 +72,7 @@ def test_cell_slot_bounds(select, slot):
 
 def test_cell_selection_rejects_array_indices_and_nonreference_cells():
     _, _, T, _ = configuration()
-    x = function(space("coordinates", T, (2,), types.ScalarType.real), "x")
+    x = function(space("coordinates", T, (2,), "real"), "x")
     for parent in (T, create_mesh(x, value_space((2,)))):
         for slot in (index("cell"), slice(None), (0,), True):
             with pytest.raises(TypeError):
@@ -93,7 +92,7 @@ def test_cell_selection_rejects_array_indices_and_nonreference_cells():
 
 def test_local_restrictions_on_topological_and_physical_cells():
     _K, F, T, S = configuration()
-    x = function(space("coordinates", T, (2,), types.ScalarType.real), "x")
+    x = function(space("coordinates", T, (2,), "real"), "x")
     D = create_mesh(x)
     A, _ = side_data(S, 0, "+")
     for parent in (T, D):
@@ -111,7 +110,7 @@ def test_coordinate_map_families_keep_array_indices_but_mesh_expansion_has_no_ce
     psi = tensor((num(1), num(2)))[i] * coordinate(K)
     A = domain_map(K, psi, value_space((2,)))
     assert A.free_indices == ((i, 2),)
-    x = function(space("coordinates", T, (2,), types.ScalarType.real), "x")
+    x = function(space("coordinates", T, (2,), "real"), "x")
     D = create_mesh(x, value_space((2,)))
     f = tensor((num(2), num(7)))[i]
     out = expand_integrals(integral(f, D))

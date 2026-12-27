@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Literal, cast, final
 
 from typing_extensions import override
 
@@ -15,7 +15,7 @@ from . import scalar_types
 from .base import value
 from .caching import cached
 from .expressions import AbstractExpression, Pointwise
-from .scalar_types import ScalarType, common_scalar_type
+from .scalar_types import common_scalar_type
 
 if TYPE_CHECKING:
     from .indices import AbstractExtent
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 @final
 class LessThan(Pointwise):
     identifier = "uflx.LessThan"
-    value_shape, scalar_type = (), ScalarType.boolean
+    value_shape, scalar_type = (), cast('Literal["boolean"]', "boolean")
     first: AbstractExpression = value()
     second: AbstractExpression = value()
 

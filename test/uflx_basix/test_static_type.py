@@ -4,7 +4,6 @@
 #
 # SPDX-License-Identifier:    MIT
 
-from uflx import types
 from uflx._src.nodes import Complex
 from uflx._src.passes.derivatives import apply_derivatives
 from uflx._src.passes.gradients import apply_gradients
@@ -26,9 +25,9 @@ def test_a_zero_preserves_complex_type_but_may_lose_support():
     e = directional_derivative(multiply(Complex(Integer(0), Integer(1)), on_D), u, h, at=u)
     out = apply_derivatives(e)
     assert (e.scalar_type, e.domain, out.scalar_type, out.domain) == (
-        types.ScalarType.complex,
+        "complex",
         D,
-        types.ScalarType.complex,
+        "complex",
         None,
     )
     assert keeps_static_type(e, out)

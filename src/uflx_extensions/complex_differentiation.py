@@ -30,7 +30,7 @@ def complex_derivative_parts(
     differential; each contribution can be complex even when f is real.
     """
     variables = argument_leaves(x)
-    if any(variable.space.scalar_type != types.ScalarType.complex for variable in variables):
+    if any(variable.space.scalar_type != "complex" for variable in variables):
         raise ValueError("complex derivative parts require a complex variable")
     i = complex_literal(num(0), num(1))
     delta = directional_derivative(f, x, direction, at=at)

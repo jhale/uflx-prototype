@@ -226,10 +226,7 @@ def promote(
 
     if original.scalar_type == replacement.scalar_type:
         return replacement
-    if (
-        original.scalar_type != types.ScalarType.complex
-        or replacement.scalar_type != types.ScalarType.real
-    ):
+    if original.scalar_type != "complex" or replacement.scalar_type != "real":
         raise ValueError("a rewrite changes scalar type")
 
     if isinstance(replacement, nodes.Zero):
@@ -237,6 +234,6 @@ def promote(
             replacement.value_shape,
             replacement.free_indices,
             replacement.argument_spaces,
-            types.ScalarType.complex,
+            "complex",
         )
     return multiply(complex_literal(num(1), num(0)), replacement)

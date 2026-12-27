@@ -20,7 +20,6 @@ from ._src.types import (
     OpenDerivative,
     OpenForm,
     OpenIndexSum,
-    ScalarType,
     SpatialDomain,
 )
 
@@ -39,6 +38,5 @@ __all__ = [
     "OpenDerivative",
     "OpenForm",
     "OpenIndexSum",
-    "ScalarType",
     "SpatialDomain",
 ]

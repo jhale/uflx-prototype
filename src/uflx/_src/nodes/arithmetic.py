@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from abc import ABC
 from collections.abc import Callable
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Literal, cast, final
 
 from typing_extensions import override
 
@@ -17,7 +17,7 @@ from .base import value
 from .caching import cached
 from .expressions import AbstractExpression, Pointwise
 from .literals import Complex, Float, Integer, Zero
-from .scalar_types import ScalarType, common_scalar_type, numerical_type
+from .scalar_types import common_scalar_type, numerical_type
 
 if TYPE_CHECKING:
     from .. import types
@@ -155,7 +155,7 @@ class Power(Pointwise):
             return exponent * power(base, reduced) * db
         # Power casts a real base to complex with imaginary part +0 on the cut.
         log_base = base
-        if base.scalar_type == ScalarType.real and exponent.scalar_type == ScalarType.complex:
+        if base.scalar_type == "real" and exponent.scalar_type == "complex":
             log_base = base + complex_literal(num(0), num(0))
         return power(base, exponent) * (
             logarithm(log_base) * derivative(self.exponent) + (exponent * db) / base
@@ -243,21 +243,21 @@ class _ScalarFunction(Pointwise, ABC):
 @final
 class RealPart(_ScalarFunction):
     identifier = "uflx.RealPart"
-    scalar_type = ScalarType.real
+    scalar_type = cast('Literal["real"]', "real")
     linear_in = (_ScalarFunction.value_fields,)
 
 
 @final
 class ImaginaryPart(_ScalarFunction):
     identifier = "uflx.ImaginaryPart"
-    scalar_type = ScalarType.real
+    scalar_type = cast('Literal["real"]', "real")
     linear_in = (_ScalarFunction.value_fields,)
 
 
 @final
 class Absolute(_ScalarFunction):
     identifier = "uflx.Absolute"
-    scalar_type = ScalarType.real
+    scalar_type = cast('Literal["real"]', "real")
 
     def forward_derivative(
         self,

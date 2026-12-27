@@ -15,7 +15,7 @@ from . import scalar_types
 from .base import Base
 from .caching import cached
 from .indices import AbstractExtent
-from .scalar_types import ScalarType, numerical_type
+from .scalar_types import numerical_type
 
 if TYPE_CHECKING:
     from .. import types
@@ -66,9 +66,9 @@ class TensorProductSpace(AbstractSpace):
 
     @property
     def scalar_type(self) -> scalar_types.NumericalScalarType:
-        if any(factor.scalar_type == ScalarType.complex for factor in self.factors):
-            return ScalarType.complex
-        return ScalarType.real
+        if any(factor.scalar_type == "complex" for factor in self.factors):
+            return "complex"
+        return "real"
 
     @override
     def _validate(self) -> None:
@@ -171,7 +171,7 @@ class DualSpace(AbstractSpace):
         # The free functions import the nodes, so the import is local.
         from ..spaces import conjugated
 
-        return (self.space if self.scalar_type == ScalarType.real else conjugated(self.space),)
+        return (self.space if self.scalar_type == "real" else conjugated(self.space),)
 
     @override
     def _validate(self) -> None:

@@ -15,7 +15,7 @@ from typing import Protocol, TypeAlias
 import jax.numpy as jnp
 from jax.typing import ArrayLike
 
-from uflx import nodes, types
+from uflx import nodes
 
 Evaluation: TypeAlias = Generator["Evaluation | OperandRead | ArrayLike", ArrayLike, ArrayLike]
 
@@ -177,6 +177,6 @@ def as_argument(value, site: Sample, read=None):
 
 def operand_value(signature, value):
     """Honor a complex slot even when its numerical binding supplied a real value."""
-    if signature.scalar_type == types.ScalarType.complex:
+    if signature.scalar_type == "complex":
         return jnp.asarray(value, dtype=None if jnp.iscomplexobj(value) else complex)
     return value

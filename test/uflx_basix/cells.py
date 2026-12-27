@@ -9,7 +9,6 @@ from typing import final
 
 import basix
 
-from uflx import types
 from uflx.nodes import AbstractReferenceCell, Integer, Tensor, Zero
 
 
@@ -27,7 +26,7 @@ class ReferenceSimplex(AbstractReferenceCell):
     def vertices(self):
         n = self.dimension
         if n == 0:
-            return Zero((1, 0), (), (), types.ScalarType.real)
+            return Zero((1, 0), (), (), "real")
         return Tensor(
             tuple(
                 Tensor(tuple(Integer(1 if k == v - 1 else 0) for k in range(n)))

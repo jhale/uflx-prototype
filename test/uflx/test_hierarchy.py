@@ -65,7 +65,7 @@ def test_a_curried_form_has_the_argument_spaces_of_its_expression_first():
 
 
 def test_conjugating_an_argument_space_twice_gives_it_back():
-    V, R = space("V", None), space("R", None, scalar_type=types.ScalarType.real)
+    V, R = space("V", None), space("R", None, scalar_type="real")
     assert conjugate_space(R) is R
     assert Conjugate(Conjugate(Form(Function(V, "v"), (Function(V, "v"),)))).argument_spaces == (V,)
 
@@ -106,7 +106,7 @@ def test_an_omitted_static_property_keeps_the_expression_abstract(name):
         identifier="test.Incomplete",
         value_shape=(),
         domain=None,
-        scalar_type=types.ScalarType.real,
+        scalar_type="real",
     )
     del declarations[name]
     incomplete = type("Incomplete", (AbstractExpression,), declarations)
@@ -214,7 +214,7 @@ def test_linear_in_can_be_inherited_with_its_fields():
         requires_matching_domains = False
         domain = None
         value_shape = ()
-        scalar_type = types.ScalarType.real
+        scalar_type = "real"
 
     assert Unary.linear_in == Extension(nodes.Integer(1)).linear_in == (fields(Unary),)
 
@@ -302,9 +302,9 @@ def test_joint_linearity_shares_arguments_and_varies_both_operands():
         linear_in = ((first, second),)
         domain = None
         value_shape = ()
-        scalar_type = types.ScalarType.real
+        scalar_type = "real"
 
-    V = space("V", None, scalar_type=types.ScalarType.real)
+    V = space("V", None, scalar_type="real")
     u, v = function(V, "u"), function(V, "v")
     F = form(u, u)
     assert PairSum(F, F).argument_spaces == (V,)
@@ -328,7 +328,7 @@ def test_sharing_arguments_alone_does_not_supply_a_derivative():
         operand: AbstractExpression = value()
         domain = None
         value_shape = ()
-        scalar_type = types.ScalarType.real
+        scalar_type = "real"
 
     V = space("V", None, scalar_type="real")
     u, v = function(V, "u"), function(V, "v")
@@ -358,7 +358,7 @@ def test_linear_in_is_checked_even_with_a_custom_signature(blocks, error):
         argument_spaces = ()
         domain = None
         value_shape = ()
-        scalar_type = types.ScalarType.real
+        scalar_type = "real"
 
     with pytest.raises(error, match="linear_in"):
         Invalid(nodes.Integer(1), "x")
@@ -375,7 +375,7 @@ def test_application_rejects_an_extension_with_unexplained_slots():
         operand: AbstractExpression = value()
         domain = None
         value_shape = ()
-        scalar_type = types.ScalarType.real
+        scalar_type = "real"
         argument_spaces = (W,)
 
     u, w = function(V, "u"), function(W, "w")
@@ -385,7 +385,7 @@ def test_application_rejects_an_extension_with_unexplained_slots():
 
 
 def test_same_result_signature_can_share_or_split_arguments():
-    V = space("V", None, scalar_type=types.ScalarType.real)
+    V = space("V", None, scalar_type="real")
     u, v, w = (function(V, name) for name in "uvw")
     F, G = form(u, u), form(u * v, u, v)
     assert (G + G).argument_spaces == (F * F).argument_spaces == (V, V)
@@ -405,7 +405,7 @@ def test_binding_composition_orders_occurrences_even_when_all_operands_coincide(
         mode: str = label()
         domain = None
         value_shape = ()
-        scalar_type = types.ScalarType.real
+        scalar_type = "real"
 
         @cached_property
         def linear_in(self) -> tuple[tuple[object, ...], ...]:
@@ -414,7 +414,7 @@ def test_binding_composition_orders_occurrences_even_when_all_operands_coincide(
             first, second, third = self.value_fields
             return ((second,), (first, third))
 
-    V = space("V", None, scalar_type=types.ScalarType.real)
+    V = space("V", None, scalar_type="real")
     u, v, w = (function(V, name) for name in "uvw")
     F = form(u, u)
     expr = Pair(F, F, F, "split")
@@ -445,7 +445,7 @@ def test_shared_arguments_require_distinct_value_fields(field):
         label: str = label()
         domain = None
         value_shape = ()
-        scalar_type = types.ScalarType.real
+        scalar_type = "real"
 
         def argument_blocks(self):
             if field == "raw":
@@ -467,7 +467,7 @@ def test_a_field_cannot_consume_two_independent_blocks():
         operand: AbstractExpression = value()
         domain = None
         value_shape = ()
-        scalar_type = types.ScalarType.real
+        scalar_type = "real"
 
         def argument_blocks(self):
             return self.arguments_from(*self.value_fields) + self.arguments_from(*self.value_fields)
@@ -514,7 +514,7 @@ def test_coordinate_shape_and_dimension(shape, dimension):
     assert (V is D) == (len(shape) == 1)
     assert a.value_shape == shape and a.domain is None
     assert x.value_shape == (dimension,)
-    assert a.scalar_type == x.scalar_type == types.ScalarType.real
+    assert a.scalar_type == x.scalar_type == "real"
     assert value_space() is value_space(())
     assert value_space() is not value_space((1,))
 

@@ -6,7 +6,7 @@
 """Typed arrays supplied at evaluation time."""
 
 from collections.abc import Sequence
-from typing import final
+from typing import Literal, cast, final
 
 import numpy as np
 from typing_extensions import override
@@ -31,10 +31,10 @@ def _dtype(spec: np.dtype | type[np.generic]) -> np.dtype:
 
 def _scalar_type(dt: np.dtype) -> types.ExpressionScalarType:
     if dt.kind == "b":
-        return types.ScalarType.boolean
+        return "boolean"
     if extension.dtype_kind(dt) == "c":
-        return types.ScalarType.complex
-    return types.ScalarType.real
+        return "complex"
+    return "real"
 
 
 @final
@@ -45,7 +45,7 @@ class RuntimeExtent(extension.AbstractExtent, extension.AbstractExpression):
     is_terminal = True
     is_pointwise = False
     requires_matching_domains = False
-    scalar_type = types.ScalarType.real
+    scalar_type = cast('Literal["real"]', "real")
     label: str
 
     @property

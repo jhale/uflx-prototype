@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final, Literal, TypeAlias
+from typing import TYPE_CHECKING, Literal, TypeAlias
 
 import ml_dtypes
 import numpy as np
@@ -18,12 +18,6 @@ if TYPE_CHECKING:
 
 NumericalScalarType: TypeAlias = Literal["real", "complex"]
 ExpressionScalarType: TypeAlias = Literal["boolean"] | NumericalScalarType
-
-
-class ScalarType:
-    boolean: Final[Literal["boolean"]] = "boolean"
-    real: Final[Literal["real"]] = "real"
-    complex: Final[Literal["complex"]] = "complex"
 
 
 def dtype_kind(dtype: np.dtype) -> str:
@@ -40,15 +34,15 @@ def dtype_kind(dtype: np.dtype) -> str:
 def common_scalar_type(*operands: AbstractExpression) -> ExpressionScalarType:
     """Return the common scalar type of the operands."""
     kinds = {operand.scalar_type for operand in operands}
-    if ScalarType.boolean in kinds:
+    if "boolean" in kinds:
         if len(kinds) != 1:
             raise ValueError("Boolean and numerical values cannot be mixed")
-        return ScalarType.boolean
-    return ScalarType.complex if ScalarType.complex in kinds else ScalarType.real
+        return "boolean"
+    return "complex" if "complex" in kinds else "real"
 
 
 def numerical_type(scalar_type: ExpressionScalarType) -> NumericalScalarType:
     """Check the value-dependent part of a numerical operand's static type."""
-    if scalar_type == ScalarType.real or scalar_type == ScalarType.complex:
+    if scalar_type == "real" or scalar_type == "complex":
         return scalar_type
     raise ValueError("numerical operand required")
