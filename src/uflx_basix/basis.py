@@ -68,6 +68,7 @@ def derivative_rows(dimension: int, order: int) -> tuple[int, ...]:
 def _fixed(n: types.Extent) -> int:
     if not isinstance(n, int):
         raise ValueError("Expected fixed finite element dimensions")
+
     return n
 
 
@@ -87,6 +88,7 @@ def _factors(
     factors = cast(tuple[BasixSpace, ...], leaves)
     if any(bool(s.value_shape) for s in (factors if bool(shape) else factors[:-1])):
         raise ValueError("Expected scalar leading factors")
+
     if len(factors) > 1:
         return factors, shape
 
@@ -112,6 +114,7 @@ def _factors(
 def _gradient_base(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     while isinstance(node, nodes.Gradient) and node.domain == node.expression.domain:
         node = node.expression
+
     return node
 
 

@@ -36,12 +36,14 @@ def _point_rows(points: _Array, dimension: int) -> nodes.AbstractExpression:
     rows = as_real_array(points)
     if len(rows.value_shape) != 2 or rows.value_shape[1] != dimension:
         raise ValueError("expected reference points of shape (n, tdim)")
+
     return rows
 
 
 def _point_map(cell: types.FieldDomain | None, points: _Array, q: nodes.Index) -> nodes.DomainMap:
     if not isinstance(cell, nodes.AbstractReferenceCell):
         raise ValueError("point evaluation needs a reference cell")
+
     if not isinstance(q, nodes.Index):
         raise TypeError("expected an index for the point rows")
 
@@ -61,10 +63,12 @@ def evaluate_at_points(
     if isinstance(points, nodes.DomainMap):
         if q is not None:
             raise TypeError("a point map already carries its indices")
+
         mapping = points
     else:
         if q is None:
             raise TypeError("an array of points requires a row index")
+
         mapping = _point_map(expression.domain, points, q)
 
     source = mapping.source
@@ -99,6 +103,7 @@ def _weight(weights: _Array, q: nodes.Index, n: types.Extent | None) -> nodes.Ab
     w = as_real_array(weights)
     if w.value_shape != (n,):
         raise ValueError("expected weights of shape (n,) matching the samples' point index")
+
     return w[q]
 
 
@@ -163,6 +168,7 @@ def apply_quadrature(
             ):
                 if product_rule:
                     return apply_quadrature(e, cast(tuple[_Rule, ...], points))
+
                 return apply_quadrature(e, *cast(_Rule, points))
 
             return e
@@ -177,6 +183,7 @@ def apply_quadrature(
     if weights is None:
         if not isinstance(points, tuple):
             raise TypeError("expected a tuple of factor rules")
+
         if not isinstance(cell, nodes.AbstractReferenceCell) or cell.factors == ():
             raise ValueError("factor rules require a reference product cell")
 
@@ -204,6 +211,7 @@ def apply_quadrature(
     if isinstance(points, nodes.DomainMap):
         if points.target != cell:
             raise ValueError("point map target does not match the integration domain")
+
         if len(points.free_indices) != 1:
             raise ValueError("a quadrature point map requires one free row index")
 

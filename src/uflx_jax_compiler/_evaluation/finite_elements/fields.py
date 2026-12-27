@@ -148,6 +148,7 @@ def tabulated_gradient(gradient, bindings, site, read):
         if product and space is None:
             if order != 1:
                 raise ValueError("product bases support first derivatives only")
+
             return products.cell_value(field, binding, field_site, bindings, read, gradient=True)
     elif is_basix_basis(leaf):
         if slot != leaf.cell_slot:
@@ -178,6 +179,7 @@ def _basis_rows(data, domain, site, order):
     rows = site.tabulations.get(domain, {}).get(data)
     if rows is None:
         return tabulate_rows(data, site.points[domain], order)
+
     if rows.shape[0] < comb(site.points[domain].shape[0] + order, order):
         raise ValueError(f"runtime basis tabulation needs derivatives through order {order}")
 
@@ -187,6 +189,7 @@ def _basis_rows(data, domain, site, order):
 def field_value(space, coefficients, site, read):
     if isinstance(coefficients, nodes.AbstractExpression):
         return read(coefficients)
+
     if callable(coefficients):
         # A form slot may supply a field directly on the reference cell.
         return jnp.asarray(coefficients(site.points[space.domain]))

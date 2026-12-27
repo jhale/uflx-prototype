@@ -129,6 +129,7 @@ class _FunctionSpace(extension.AbstractSpace):
     def _validate(self) -> None:
         if self.reference_space.domain != self.domain.topology:
             raise ValueError("the reference space must belong to the mesh topology")
+
         _ = self.value_shape
 
 
@@ -177,6 +178,7 @@ class _TerminalMeta(type(extension.AbstractExpression)):
         # UFLx rebuilds an interned terminal from its symbolic operand.
         if len(args) == 1 and isinstance(args[0], nodes.AbstractExpression) and not kwargs:
             return super().__call__(*args)  # pyrefly: ignore[bad-argument-type]
+
         return cls._from_dolfinx(*args, **kwargs)
 
 

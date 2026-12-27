@@ -41,6 +41,7 @@ def dtype(node):
         if (declared := expr.dtype) is not None:
             require_backend_dtype(declared, type(expr).__name__)
             return declared
+
         if isinstance(expr, nodes.Integer):
             return int
 
@@ -58,12 +59,14 @@ def dtype(node):
         if not any(isinstance(t, np.dtype) for t in types):
             if isinstance(expr, (nodes.Sum, nodes.Product)) and types == [int, int]:
                 return int
+
             return {"boolean": bool, "complex": complex, "real": float}[expr.scalar_type]
 
         result = jnp.result_type(*types)
         if isinstance(expr, nodes.Division) and jnp.issubdtype(result, jnp.integer):
             scalar = jax.ShapeDtypeStruct((), result)
             return jax.eval_shape(jnp.divide, scalar, scalar).dtype
+
         if expr.scalar_type == "real" and jnp.issubdtype(result, jnp.complexfloating):
             return jnp.finfo(result).dtype
 
@@ -167,6 +170,7 @@ def map_axes(entry, extents):
     for axis in reversed(range(len(extents))):
         in_axes = tuple(0 if i == axis else None for i in range(len(extents)))
         entry = jax.vmap(entry, in_axes=in_axes)
+
     return entry(*(jnp.arange(n) for n in extents))
 
 
@@ -190,6 +194,7 @@ def solve(matrix, rhs):
     if matrix.shape[0] != matrix.shape[1]:
         Q, R = jnp.linalg.qr(matrix)
         return jnp.linalg.solve(R, Q.T @ rhs)
+
     return jnp.linalg.solve(matrix, rhs)
 
 
@@ -215,6 +220,7 @@ def _small_inverse(matrix):
     for k in reversed(range(n)):
         for j in range(k + 1, n):
             result[k] = result[k] - rows[k][j] * result[j]
+
         result[k] = result[k] / rows[k][k]
 
     return jnp.stack(result)
@@ -223,6 +229,7 @@ def _small_inverse(matrix):
 def inverse(matrix):
     if matrix.shape in ((2, 2), (3, 3)):
         return _small_inverse(matrix)
+
     return solve(matrix, jnp.eye(matrix.shape[0], dtype=matrix.dtype))
 
 

@@ -27,6 +27,7 @@ def map_argument(fn: Callable[[_T], _R], argument: types.Argument[_T]) -> types.
     """Apply fn to the leaves of one argument, preserving its product structure."""
     if isinstance(argument, tuple):
         return tuple(map_argument(fn, member) for member in argument)
+
     return fn(argument)
 
 
@@ -39,6 +40,7 @@ def argument_leaves(argument: types.Argument[_T]) -> tuple[_T, ...]:
     """Return the leaves of one argument in declaration order."""
     if isinstance(argument, tuple):
         return tuple(leaf for member in argument for leaf in argument_leaves(member))
+
     return (argument,)
 
 

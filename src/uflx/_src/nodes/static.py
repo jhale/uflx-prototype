@@ -24,6 +24,7 @@ def free_indices(*es: AbstractExpression) -> tuple[tuple[Index, int | AbstractEx
     merged: dict[Index, int | AbstractExtent] = {}
     for e in es:
         merged |= dict(e.free_indices)
+
     return tuple(merged.items())
 
 

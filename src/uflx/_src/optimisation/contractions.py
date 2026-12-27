@@ -189,6 +189,7 @@ def contract_inverse(
 
                 if p == q == k and i != k and j != k:
                     return indexed(identity(n), i, j)
+
                 if m == n and i == j == k and p != k and q != k:
                     return indexed(identity(n), q, p)
 
@@ -215,6 +216,7 @@ def contract_identity(
                 # Projection of a fixed row of the identity leaves a unit vector.
                 if entries.count(one) != 1 or entries.count(num(0)) != len(entries) - 1:
                     continue
+
                 j = entries.index(one)
 
             case _:

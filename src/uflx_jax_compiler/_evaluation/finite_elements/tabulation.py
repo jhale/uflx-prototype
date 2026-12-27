@@ -50,6 +50,7 @@ def _line_rule(degree):
         values = jnp.ones(n, dtype=t.dtype)
         for other, denominator in zip(others.T, denominators.T, strict=True):
             values = values * ((t - other) / denominator)
+
         return values
 
     return nodes[:, None], weights

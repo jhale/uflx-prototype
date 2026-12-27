@@ -63,6 +63,7 @@ class Float(_Literal):
     def _validate(self) -> None:
         if type(self.value) is not float:
             raise TypeError(f"Float takes a float, not {self.value!r}")
+
         if not math.isfinite(self.value):
             raise ValueError(f"Float takes a finite float, not {self.value!r}")
 

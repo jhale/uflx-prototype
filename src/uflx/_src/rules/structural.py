@@ -42,8 +42,10 @@ def application_retained(f: nodes.AbstractExpression) -> bool:
 def expand_application(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     if not isinstance(node, nodes.Partial):
         return node
+
     if () in node.arguments:
         return _open_partial(node)
+
     if application_retained(node.form):
         return node
 
@@ -142,6 +144,7 @@ def _check_application(
 ) -> None:
     if isinstance(f, nodes.Gradient | nodes.PullBack):
         return request(f.expression, args)
+
     if application_retained(f):
         return
 

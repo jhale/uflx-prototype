@@ -36,6 +36,7 @@ def expand_arithmetic_node(node: nodes.AbstractExpression) -> nodes.AbstractExpr
 
     if first.value_shape != ():
         first = indexed(first, *indices)
+
     if second.value_shape != ():
         second = indexed(second, *indices)
 

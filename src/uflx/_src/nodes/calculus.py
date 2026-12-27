@@ -119,6 +119,7 @@ class DirectionalDerivative(BindingExpression["Function"]):
 
         if len(set(xs)) != len(xs):
             raise ValueError("derivative variables must be distinct")
+
         if any(occurs(x, variable.space) for x in xs for variable in xs):
             raise ValueError("derivative variable spaces must be independent of the variables")
 
@@ -285,6 +286,7 @@ class Integral(AbstractExpression):
         source, region = self.expression.domain, self.integration_domain
         if source is None or source == region:
             return None
+
         if isinstance(region, Mesh) and source == region.ambient_domain:
             return None
 
@@ -299,6 +301,7 @@ def _validate_calculus(e: Coordinate | _SpatialDerivative | Integral) -> None:
     P = e.integration_domain if isinstance(e, Integral) else e.domain
     if not is_spatial_domain(P):
         raise TypeError("spatial calculus requires a spatial domain")
+
     if isinstance(e, Coordinate):
         return
 
@@ -307,10 +310,13 @@ def _validate_calculus(e: Coordinate | _SpatialDerivative | Integral) -> None:
     if isinstance(e, Integral):
         _ = e.domain
         return
+
     if f.domain not in (None, P):
         raise ValueError("expression and domain are not a valid pair")
+
     if isinstance(e, Gradient):
         return
+
     if len(coordinate_shape(P)) != 1:
         raise ValueError("divergence and curl require vector coordinates")
 
@@ -321,5 +327,6 @@ def _validate_calculus(e: Coordinate | _SpatialDerivative | Integral) -> None:
     if isinstance(e, Curl):
         if intrinsic_dimension(P) not in (2, 3) or dim not in (2, 3) or f.value_shape != (dim,):
             raise ValueError("curl requires an ambient vector on a 2D or 3D domain")
+
         if intrinsic_dimension(P) != dim and not isinstance(P, Mesh):
             raise ValueError("surface curl requires an oriented mesh")

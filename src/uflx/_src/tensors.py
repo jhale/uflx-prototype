@@ -73,6 +73,7 @@ def indexed(
     if indices == ():
         if expression.value_shape != ():
             raise IndexError("full indexing must cover every axis")
+
         return expression
 
     return nodes.Indexed(expression, indices)
@@ -115,6 +116,7 @@ def component_tensor(
     if axes == ():
         if expression.value_shape != ():
             raise ValueError("empty axes require a scalar")
+
         return expression
 
     return nodes.ComponentTensor(expression, axes)
@@ -186,6 +188,7 @@ def permutation_tensor(n: int) -> nodes.AbstractExpression:
     def entries(prefix: tuple[int, ...]) -> nodes.AbstractExpression:
         if len(prefix) == n:
             return num(_sign(prefix) if len(set(prefix)) == n else 0)
+
         return tensor(tuple(entries((*prefix, k)) for k in range(n)))
 
     return entries(())
@@ -221,6 +224,7 @@ def component(
     explicit = tuple(entry for entry in entries if entry is not Ellipsis)
     if len(entries) > len(explicit) + 1:
         raise IndexError("only one ellipsis is allowed")
+
     if explicit == ():
         return expression
 

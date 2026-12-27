@@ -35,6 +35,7 @@ def num(value: int | float | complex) -> nodes.Integer | nodes.Float | nodes.Com
     # A convenience for the interpreter examples; expression factories never convert numbers.
     if isinstance(value, complex):
         return complex_literal(nodes.Float(value.real), nodes.Float(value.imag))
+
     return nodes.Integer(value) if isinstance(value, int) else nodes.Float(value)
 
 

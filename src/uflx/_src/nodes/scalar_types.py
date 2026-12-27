@@ -38,6 +38,7 @@ def common_scalar_type(*operands: AbstractExpression) -> ExpressionScalarType:
     if "boolean" in kinds:
         if len(kinds) != 1:
             raise ValueError("Boolean and numerical values cannot be mixed")
+
         return "boolean"
 
     return "complex" if "complex" in kinds else "real"
@@ -47,4 +48,5 @@ def numerical_type(scalar_type: ExpressionScalarType) -> NumericalScalarType:
     """Check the value-dependent part of a numerical operand's static type."""
     if scalar_type == "real" or scalar_type == "complex":
         return scalar_type
+
     raise ValueError("numerical operand required")

@@ -74,6 +74,7 @@ def with_ufcx_cell_inputs(kernel, /, *inputs, dtype):
             size = sizes[name]
             if array.shape != (size,):
                 raise ValueError(f"expected {name} shape {(size,)}, got {array.shape}")
+
             if array.dtype != dtype:
                 raise TypeError(f"expected {name} dtype {dtype}, got {array.dtype}")
 

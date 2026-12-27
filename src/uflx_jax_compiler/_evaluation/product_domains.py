@@ -20,18 +20,21 @@ def cell_choices(domain):
     """Enumerate local cell combinations, retaining the domain's nesting."""
     if isinstance(domain, tuple):
         return product(*(cell_choices(d) for d in domain))
+
     return iter(domain) if isinstance(domain, nodes.Mesh | nodes.AbstractTopology) else (domain,)
 
 
 def sources(cells):
     if isinstance(cells, tuple):
         return tuple(map(sources, cells))
+
     return cells.source if isinstance(cells, nodes.CellMap) else cells
 
 
 def targets(cells):
     if isinstance(cells, tuple):
         return tuple(map(targets, cells))
+
     return cells.target if isinstance(cells, nodes.CellMap) else cells
 
 
@@ -97,6 +100,7 @@ def integrand_site(integral, outer, inner):
     def restore(domain):
         if domain == integral.integration_domain:
             return inner
+
         if isinstance(domain, tuple):
             return _product_site(domain, tuple(map(restore, domain)), outer)
 

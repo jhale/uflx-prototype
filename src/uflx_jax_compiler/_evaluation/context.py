@@ -48,6 +48,7 @@ def lookup(bindings, node, label=None):
     """Library data may be supplied by node or by its runtime label."""
     if node in bindings:
         return bindings[node]
+
     return bindings[getattr(node, "label", node) if label is None else label]
 
 
@@ -65,6 +66,7 @@ class Sample:
         tables = self.tabulations
         if tables:
             tables = {d: t for d, t in tables.items() if d not in points}
+
         if tabulations:
             tables = tables | tabulations
 
@@ -175,6 +177,7 @@ def as_argument(value, site: Sample, read=None):
         domain = signature.domain
         if domain is None:
             return read_at(site, slots)
+
         return lambda point: read_at(site.at({domain: point}), slots)
 
     return apply if signature.argument_spaces else apply()
@@ -184,4 +187,5 @@ def operand_value(signature, value):
     """Honor a complex slot even when its numerical binding supplied a real value."""
     if signature.scalar_type == "complex":
         return jnp.asarray(value, dtype=None if jnp.iscomplexobj(value) else complex)
+
     return value

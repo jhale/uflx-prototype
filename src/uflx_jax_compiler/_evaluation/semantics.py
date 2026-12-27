@@ -297,6 +297,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             parts = []
             for x in entries:
                 parts.append((yield from operand(x, rank=len(x.value_shape))))
+
             return jnp.stack(jnp.broadcast_arrays(*parts), axis=len(order))
 
         case nodes.Indexed(x, _):
@@ -375,6 +376,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
         case ExternalOperator():
             if order:
                 return pointwise()
+
             return evaluate_external(node, bindings, site, sample_value, memo)
 
         case nodes.DirectionalDerivative():
@@ -409,6 +411,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             point = jnp.asarray(site.points[domain])
             if not point.size:
                 return jnp.empty(tensors.shape(node, bindings), dtype=tensors.dtype(node))
+
             return (yield from fields.tabulated_gradient(node, bindings, site, sample_value))
 
         case nodes.Divergence(x, domain):

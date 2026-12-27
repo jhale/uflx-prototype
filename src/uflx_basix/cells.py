@@ -37,6 +37,7 @@ class BasixCell(extension.AbstractReferenceCell):
         if isinstance(self._description, tuple):
             if not all(isinstance(factor, BasixCell) for factor in self._description):
                 raise TypeError("expected Basix reference cells as product factors")
+
             if tuple(f.cell_type for f in self._description) not in _PRODUCT_TYPES:
                 raise ValueError("unsupported ordered Basix cell factors")
         elif type(self._description) is not int:
@@ -48,12 +49,14 @@ class BasixCell(extension.AbstractReferenceCell):
     def cell_type(self) -> basix.CellType:
         if isinstance(self._description, tuple):
             return _PRODUCT_TYPES[tuple(f.cell_type for f in self._description)]
+
         return basix.CellType(self._description)
 
     @property
     def factors(self) -> tuple["BasixCell", ...]:
         if isinstance(self._description, tuple):
             return self._description
+
         return ()
 
     @property
@@ -96,6 +99,7 @@ def cell(
     """Declare a reference cell by native type or by its ordered Cartesian factors."""
     if isinstance(cell_type, tuple):
         return BasixCell(cell_type, label)
+
     if cell_type in _PRODUCT_FACTORS:
         return cell(tuple(cell(f) for f in _PRODUCT_FACTORS[cell_type]), label)
 

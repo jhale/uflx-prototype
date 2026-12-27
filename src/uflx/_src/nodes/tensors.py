@@ -44,6 +44,7 @@ class Tensor(Pointwise):
     def _validate(self) -> None:
         if self.entries == ():
             raise ValueError("tensor entries must be nonempty")
+
         if any(f.value_shape != self.entries[0].value_shape for f in self.entries):
             raise ValueError("tensor entry types differ")
 
@@ -82,6 +83,7 @@ class Indexed(Pointwise):
     def _validate(self) -> None:
         if self.indices == ():
             raise ValueError("Indexed requires nonempty entries")
+
         _ = self.free_indices
 
 
@@ -290,6 +292,7 @@ class Determinant(Pointwise):
 def _validate_index_binding(body: AbstractExpression, indices: tuple[Index, ...]) -> None:
     if indices == () or len(set(indices)) != len(indices):
         raise ValueError("bound indices must be nonempty and distinct")
+
     if any(i not in dict(body.free_indices) for i in indices):
         raise ValueError("bound index is not free")
 
@@ -297,11 +300,13 @@ def _validate_index_binding(body: AbstractExpression, indices: tuple[Index, ...]
 def _matrix_operand(f: AbstractExpression, rectangular: bool = False) -> None:
     if f.argument_spaces != ():
         raise ValueError("nonlinear operand has argument spaces")
+
     if len(f.value_shape) != 2:
         raise ValueError("matrix operand must have rank two")
 
     a, b = f.value_shape
     if type(a) is not int or type(b) is not int:
         raise ValueError("matrix dimensions must be fixed integers")
+
     if a != b and (not rectangular or b >= a or f.scalar_type != "real"):
         raise ValueError("matrix dimensions or scalar type are invalid")

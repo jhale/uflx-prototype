@@ -50,8 +50,10 @@ class ArrayLiteral(extension.AbstractExpression):
     def _validate(self) -> None:
         if any(type(n) is not int or n < 0 for n in self.value_shape):
             raise ValueError("expected nonnegative integer array extents")
+
         if len(self.data) != 16 * prod(self.value_shape) or self.data != self.data.lower():
             raise ValueError("expected a canonical float64 payload matching the shape")
+
         if not bool(isfinite(self.values).all()):
             raise ValueError("array entries must be finite")
 
@@ -72,6 +74,7 @@ def table(values: ArrayLike) -> nodes.AbstractExpression:
     if array.ndim == 0:
         if array.dtype.kind in "iu":
             return num(int(array))
+
         return num(float(array))
 
     if 0 in array.shape:

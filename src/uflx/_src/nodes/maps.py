@@ -57,6 +57,7 @@ class DomainMap(Base):
         f = self.parameterisation
         if f.domain not in (None, self.source):
             raise ValueError("parameterisation domain differs")
+
         if not is_coordinate_expression(f, self.target):
             raise ValueError("invalid coordinate expression")
 
@@ -121,6 +122,7 @@ class PullBack(AbstractExpression):
         ):
             if not is_coordinate_domain(self.map.source):
                 raise ValueError("a factorwise map requires a coordinate parameter domain")
+
             return replace_factor(target, self.map.target, self.map.source)
 
         return self.map.source

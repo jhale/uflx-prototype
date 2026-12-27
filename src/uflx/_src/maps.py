@@ -41,12 +41,16 @@ class Subentity:
         if m is not None:
             if codimension != 1:
                 raise ValueError("only facets have a reference conormal")
+
             if m.domain not in (None, self.reference):
                 raise ValueError("reference conormal has the wrong domain")
+
             if m.value_shape != (self.cell.source.dimension,):
                 raise ValueError("reference conormal has the wrong shape")
+
             if m.scalar_type != "real" or m.argument_spaces != ():
                 raise ValueError("reference conormal must be a real field without arguments")
+
             if m.free_indices != ():
                 raise ValueError("reference conormal must have no free indices")
 
@@ -55,6 +59,7 @@ class Subentity:
         source = self.inclusion.source
         if not isinstance(source, nodes.AbstractReferenceCell):
             raise TypeError("expected a reference subentity")
+
         return source
 
     @property
@@ -67,6 +72,7 @@ class Subentity:
         parent = self.cell.target
         if not isinstance(parent, nodes.Mesh):
             raise TypeError("subentity geometry requires a physical parent")
+
         return parent.ambient_domain
 
 
@@ -77,10 +83,13 @@ _D = TypeVar("_D", bound=types.FieldDomain)
 def _is_interface(value: types.FieldDomain | Subentity | Interface) -> TypeIs[Interface]:
     if not isinstance(value, tuple):
         return False
+
     if len(value) == 0:
         raise ValueError("expected a nonempty interface or product domain")
+
     if all(isinstance(s, Subentity) for s in value):
         return True
+
     if any(isinstance(s, Subentity) for s in value):
         raise TypeError("expected only subentities in an interface")
 
@@ -124,6 +133,7 @@ def pull_back(
     """Read a field on the source of a map or on a reference subentity."""
     if isinstance(map, Subentity):
         return nodes.PullBack(nodes.PullBack(expression, map.cell), map.inclusion)
+
     return nodes.PullBack(expression, map)
 
 

@@ -15,6 +15,7 @@ from ..rules.structural import application_retained, expand_application
 def expand_applications(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     if not contains_operation(f, nodes.Partial):
         return f
+
     return rewrite(f, expand_application)
 
 

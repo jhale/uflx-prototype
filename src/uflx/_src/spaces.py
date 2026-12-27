@@ -32,6 +32,7 @@ def fixed_shape(space: nodes.ValueSpace) -> tuple[int, ...]:
     shape = space.value_shape
     if not _fixed(shape):
         raise ValueError("enumerating components requires fixed extents")
+
     return shape
 
 
@@ -80,6 +81,7 @@ def trivial_conjugation(space: nodes.AbstractSpace) -> bool:
 def conjugate_space(space: nodes.AbstractSpace) -> nodes.AbstractSpace:
     if isinstance(space, nodes.ConjugateSpace):
         return space.space
+
     if trivial_conjugation(space):
         return space
 

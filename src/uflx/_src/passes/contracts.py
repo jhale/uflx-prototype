@@ -28,6 +28,7 @@ def _violations(
     # Only failures need concrete names. Never report private slots to the caller.
     if all(rule(node) is None for node in canonical_values(expression)):
         return ()
+
     return tuple((node, reason) for node in walk(expression) if (reason := rule(node)) is not None)
 
 

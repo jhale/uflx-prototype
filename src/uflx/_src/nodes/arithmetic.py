@@ -110,6 +110,7 @@ class Division(Pointwise):
     def _validate(self) -> None:
         if self.denominator.value_shape != ():
             raise ValueError("division requires a scalar denominator")
+
         if self.denominator.argument_spaces != ():
             raise ValueError("nonlinear operand has argument spaces")
 
@@ -183,8 +184,10 @@ class Power(Pointwise):
     def _validate(self) -> None:
         if self.base.value_shape != () or self.exponent.value_shape != ():
             raise ValueError("power requires scalar operands")
+
         if self.exponent.argument_spaces != ():
             raise ValueError("nonlinear operand has argument spaces")
+
         if self.base.argument_spaces != ():
             raise ValueError("power base has argument spaces")
 
@@ -207,6 +210,7 @@ class Conjugate(Pointwise):
         ) -> types.Argument[AbstractExpression]:
             if isinstance(space, tuple) and isinstance(value, tuple):
                 return tuple(conjugate_argument(s, v) for s, v in zip(space, value, strict=True))
+
             if isinstance(space, tuple) or isinstance(value, tuple):
                 raise ValueError("argument grouping differs: tuple structure does not match")
 
@@ -251,6 +255,7 @@ class _ScalarFunction(Pointwise, ABC):
         _ = numerical_type(self.operand.scalar_type)
         if self.operand.value_shape != ():
             raise ValueError("operation requires a scalar")
+
         if self.operand.argument_spaces != ():
             raise ValueError("nonlinear operand has argument spaces")
 

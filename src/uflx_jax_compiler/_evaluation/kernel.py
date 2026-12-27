@@ -181,6 +181,7 @@ def trace(expression: nodes.AbstractExpression, *inputs):
     def kernel(*values):
         if len(values) != arity:
             raise TypeError(f"expected {arity} positional values, got {len(values)}")
+
         return action(*values)
 
     return kernel

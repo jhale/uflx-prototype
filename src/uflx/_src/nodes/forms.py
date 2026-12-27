@@ -32,6 +32,7 @@ def entry_function(m: Function | Conjugate) -> Function:
     f = m.operand if isinstance(m, Conjugate) else m
     if not isinstance(f, Function):
         raise ValueError("form arguments must be functions or their conjugates")
+
     return f
 
 
@@ -198,8 +199,10 @@ class Form(BindingExpression[Function]):
         binders = self.bound()
         if len(set(binders)) != len(binders):
             raise ValueError("form binders must be distinct")
+
         if any(occurs(name, self.argument_spaces) for name in binders):
             raise ValueError("a form argument space depends on a bound function")
+
         if domain is not None and any(occurs(name, domain) for name in binders):
             raise ValueError("the form's output domain depends on a bound function")
 

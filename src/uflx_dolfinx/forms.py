@@ -92,6 +92,7 @@ def form(
         for space in symbolic_spaces:
             if not isinstance(space, _FunctionSpace):
                 raise ValueError("expected a form argument declared on a DOLFINx function space")
+
             function_spaces.append(space.identity.function_space)
     elif tuple(functionspace(V) for V in function_spaces) != symbolic_spaces:
         raise ValueError("expected a matching DOLFINx space for each form argument")
@@ -117,6 +118,7 @@ def form(
     for symbol, value in constants.items():
         if value.dtype != dtype:
             raise ValueError(f"constant {symbol.label} has dtype {value.dtype}, expected {dtype}")
+
         if value.value.shape != symbol.value_shape:
             raise ValueError("constant shape does not match the cell kernel")
 

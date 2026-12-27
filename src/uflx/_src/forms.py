@@ -52,6 +52,7 @@ def function(space: _Space, label: str | tuple[Construction, ...]) -> _Function:
     def visit(member: _Space, path: tuple[int, ...]) -> _Function:
         if isinstance(member, tuple):
             return tuple(visit(child, (*path, i)) for i, child in enumerate(member))
+
         return nodes.Function(member, ("uflx.function", label, path))
 
     return visit(space, ())
@@ -111,6 +112,7 @@ def partial(
     size = len(expression.argument_spaces)
     if len(arguments) > size:
         raise ValueError("too many arguments for application")
+
     if all(arg is Placeholder for arg in arguments):
         return expression
 
@@ -125,6 +127,7 @@ def partial(
         elif isinstance(arg, tuple) and len(arg) >= 2:
             if not all(isinstance(v, nodes.AbstractExpression) for v in argument_leaves(arg)):
                 raise TypeError("a placeholder must occupy a whole argument slot")
+
             slots.append(arg)
         else:
             raise TypeError("expected an expression, mixed argument or Placeholder")

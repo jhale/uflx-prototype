@@ -25,6 +25,7 @@ def cached(fn: Callable[[_T], _R]) -> Callable[[_T], _R]:
         values = node.__dict__
         if name not in values:
             values[name] = fn(node)
+
         return cast("_R", values[name])
 
     return read

@@ -83,6 +83,7 @@ def _projection_axis(mapping: nodes.DomainMap) -> int | None:
             for axis, factor in enumerate(factors):
                 if not isinstance(factor, nodes.AbstractReferenceCell):
                     return None
+
                 if offset == start and factor == mapping.target:
                     expected = tuple(x[start + j] for j in range(factor.dimension))
                     return axis if entries == expected else None
@@ -168,6 +169,7 @@ def basis_table_requests(
             if include_product_factors and (cell := _product_chart(mapping)) is not None:
                 for factor in cell.factors:
                     pending.append((expr, replace(context, domain=factor)))
+
                 return
 
             if (
@@ -244,6 +246,7 @@ def basis_table_requests(
                     if node.domain == context.domain and slot == context.slot:
                         key = (context.point_source, space.element_data[slot])
                         orders[key] = max(context.order, orders.get(key, 0))
+
                     continue
 
                 case _ if not keeps_quadrature_point(node):

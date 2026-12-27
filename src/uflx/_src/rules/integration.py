@@ -95,8 +95,10 @@ def _product_piece(
         # A domain-independent subexpression may itself bind a different integration point.
         if node.domain is None:
             return node
+
         if node == coordinate:
             return point
+
         if node.is_pointwise:
             return map_values(node, read)
 

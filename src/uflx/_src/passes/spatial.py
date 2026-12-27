@@ -29,6 +29,7 @@ def lower_spatial(
 
         if pulled_back == f and gradients == pulled_back and out == gradients:
             return out
+
         if out in seen:
             raise ValueError("spatial lowering cycle", out)
 

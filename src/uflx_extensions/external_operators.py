@@ -128,10 +128,13 @@ class PullbackComponent(AbstractOperation):
         result = self.pullback.primal.output_type(tuple(points))
         if seed.value_shape != result.value_shape:
             raise ValueError("external VJP seed must match the output shape")
+
         if seed.scalar_type != result.scalar_type:
             raise ValueError("external VJP seed must match the output scalar type")
+
         if result.domain is not None and seed.domain not in (None, result.domain):
             raise ValueError("external VJP seed has an incompatible domain")
+
         if not 0 <= self.operand < len(points):
             raise ValueError("invalid external VJP operand")
 
@@ -152,6 +155,7 @@ class _NamedOperation(AbstractOperation):
     def _validate(self) -> None:
         if not isinstance(self.name, str):
             raise TypeError("expected a string operation name")
+
         if type(self.arity) is not int or self.arity < 0:
             raise ValueError("arity must be a nonnegative integer")
 
@@ -159,6 +163,7 @@ class _NamedOperation(AbstractOperation):
     def output_type(self, operands: tuple[nodes.AbstractExpression, ...]) -> OutputType:
         if len(operands) != self.arity:
             raise ValueError(f"{self.name} expects {self.arity} operands, got {len(operands)}")
+
         return self._output_rule(operands)
 
     @property
@@ -285,6 +290,7 @@ def _select_pullback(node: nodes.AbstractExpression) -> nodes.AbstractExpression
         ) if h == slot:
             if any(occurs(h, value) for value in (seed, residual, point)):
                 return node
+
             return _residual_vjp(residual, wrt, point, h, seed)
 
         case _:
@@ -333,6 +339,7 @@ def jvp(
     if isinstance(expression, nodes.Form):
         residual = open_scope(expression)
         return form(jvp(residual.body, wrt, direction, at=at), *residual.arguments)
+
     return apply_external_derivatives(directional_derivative(expression, wrt, direction, at=at))
 
 
@@ -341,6 +348,7 @@ def _pair(
 ) -> nodes.AbstractExpression:
     if left.value_shape != right.value_shape:
         raise ValueError("cotangent and value shapes differ")
+
     if left.value_shape == ():
         return left * right
 
@@ -371,8 +379,10 @@ def _residual_vjp(
 
     if any(x.scalar_type != "real" for x in (residual, test, variable, direction)):
         raise ValueError("external adjoint action requires real values")
+
     if variable == test or direction.space != variable.space or direction == variable:
         raise ValueError("expected a separate coefficient and a direction in its space")
+
     if direction == test or occurs(direction, view.body):
         raise ValueError("direction already occurs in the residual")
 
@@ -486,8 +496,10 @@ def vjp(
     objective = residual.opened.body if isinstance(residual, nodes.Form) else residual
     if len(objective.free_indices) > 0 or len(objective.argument_spaces) > 0:
         raise ValueError("expected an expression without free indices or argument slots")
+
     if seed.value_shape != objective.value_shape or seed.argument_spaces != ():
         raise ValueError("expected a seed matching the expression shape without argument slots")
+
     if any(x.scalar_type != "real" for x in (objective, wrt, seed)):
         raise ValueError("external adjoint action requires real values")
 

@@ -40,6 +40,7 @@ def rebuild_fields(
 
     if isinstance(e, nodes.ConjugateSpace):
         return conjugate_space(cast("nodes.AbstractSpace", values[0]))
+
     if isinstance(e, nodes.DualSpace):
         return dual_space(cast("types.Argument[nodes.AbstractSpace]", values[0]))
 
@@ -80,6 +81,7 @@ def map_construction(value: Construction, fn: Callable[[nodes.Base], Constructio
         if mapped is not entries[i]:
             if items is None:
                 items = list(entries)
+
             items[i] = mapped
 
         i += 1

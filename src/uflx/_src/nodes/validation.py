@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 def extent(n: int | AbstractExtent) -> None:
     if type(n) is bool:
         raise TypeError("extent requires an exact integer")
+
     if isinstance(n, int) and n < 0:
         raise ValueError("extent must be nonnegative")
 
@@ -52,6 +53,7 @@ def free_indices_for_entry(
         case int():
             if entry < 0 or (isinstance(extent, int) and entry >= extent):
                 raise IndexError("integer entry is outside the axis")
+
             return ()
 
         case Index():
@@ -100,6 +102,7 @@ def product_scalar_type(
     """Return the common scalar type of a space or a nested product of spaces."""
     if not isinstance(space, tuple):
         return space.scalar_type
+
     if len(space) < 2:
         raise ValueError("a product needs at least two members")
 
@@ -124,8 +127,10 @@ def admissible(
     for space, member in argument_pairs(V, value):
         if member.value_shape != space.value_shape:
             raise ValueError("argument value shape does not match")
+
         if member.argument_spaces != space.argument_spaces:
             raise ValueError("argument spaces do not match")
+
         if member.scalar_type not in ("real", space.scalar_type):
             raise ValueError("argument scalar type does not match")
 

@@ -32,6 +32,7 @@ def apply_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         if isinstance(node, nodes.DirectionalDerivative):
             return expand_directional_derivative(node)
+
         return expand_application(node)
 
     # Resolve each binder in its own scope. An application inside D contributes

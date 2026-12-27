@@ -186,6 +186,7 @@ def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
     view = open_scope(residual)
     if len(view.arguments) != 1 or not isinstance(view.arguments[0], nodes.Function):
         raise ValueError("expected a residual with one test function")
+
     if view.body.argument_spaces != () or residual.value_shape != ():
         raise ValueError("expected a scalar residual with one test slot")
 

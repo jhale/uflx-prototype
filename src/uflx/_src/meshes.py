@@ -41,6 +41,7 @@ def reference_value(
     """Read a physical field in the reference representation of a mapped space."""
     if not isinstance(space, nodes.AbstractSpace):
         raise TypeError("expected a mapped function space")
+
     return nodes.ReferenceValue(expression, space)
 
 
@@ -52,6 +53,7 @@ def push_forward(
     """Transport a reference field to the physical mesh using the supplied law."""
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("push_forward requires an expression")
+
     return nodes.PushForward(expression, as_domain(mesh), law)
 
 

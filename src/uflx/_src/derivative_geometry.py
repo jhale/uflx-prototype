@@ -28,6 +28,7 @@ def prepare_derivative_body(
 
     if len(field_parameters) > 0 or varying_geometry:
         body = apply_derivatives(body)
+
     if len(field_parameters) > 0:
         _require_pointwise_dependence(body, field_parameters)
 

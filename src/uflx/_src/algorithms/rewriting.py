@@ -129,6 +129,7 @@ def value_rewriter(
         if replacement == rebuilt:
             if normal is not None:
                 rebuilt.__dict__[normal] = True
+
             return rebuilt
 
         # SH19-SH21. Restoring the original indices can undo the replacement.
@@ -198,6 +199,7 @@ def complete_family(
     expected, actual = dict(indices), dict(replacement.free_indices)
     if not actual.items() <= expected.items():
         raise ValueError("a replacement introduces an index or changes its extent")
+
     if actual.keys() == expected.keys():
         return replacement
 
@@ -233,6 +235,7 @@ def promote(
 
     if original.scalar_type == replacement.scalar_type:
         return replacement
+
     if original.scalar_type != "complex" or replacement.scalar_type != "real":
         raise ValueError("a rewrite changes scalar type")
 

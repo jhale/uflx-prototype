@@ -35,6 +35,7 @@ def _zero_free_indices(mapped: Construction) -> tuple[tuple[nodes.Index, types.E
     for entry, extent in cast("tuple[tuple[Construction, types.Extent], ...]", mapped):
         if not (type(entry) is int or isinstance(entry, nodes.Index | nodes.AbstractExpression)):
             raise TypeError("replacement of an index must be an index entry")
+
         groups.append(free_indices_for_entry(entry, extent))
 
     return merge_indices(*groups)

@@ -32,6 +32,7 @@ def _literal(e: nodes.AbstractExpression) -> NDArray[np.float64]:
     data = asarray(literals.literal_values(e), dtype=np.float64)
     if not bool(data.size) or not bool(np.isfinite(data).all()):
         raise ValueError("Expected nonempty quadrature arrays with finite entries")
+
     return data
 
 
@@ -44,6 +45,7 @@ def _tabulate(
     raw = tabulate_grid(element, order, tuple(map(_literal, points)), axis)
     for exact in (-1.0, 0.0, 1.0):
         raw[np.abs(raw - exact) <= 16 * np.finfo(raw.dtype).eps] = exact
+
     return raw
 
 
@@ -139,6 +141,7 @@ class BasisTables:
         field = value.expression if isinstance(value, nodes.ReferenceValue) else value
         if not isinstance(field, nodes.Function) or field not in inputs:
             return None
+
         if field.mapped_space != (value.space if isinstance(value, nodes.ReferenceValue) else None):
             return None
 
@@ -254,6 +257,7 @@ def _basis_sampler(
         grid = sampled_grid(mapping)
         if grid is None:
             raise NotImplementedError("Expected a fixed point table or Cartesian grid")
+
         if not isinstance(mapping.target, nodes.AbstractReferenceCell):
             raise ValueError("Expected a reference grid")
 
@@ -354,6 +358,7 @@ def sample_sum(
                 if mapping is None:
                     if set(dict(point.free_indices)) != point_axes:
                         raise ValueError("Sum indices must match the sampling grid")
+
                     grids.add(point)
 
                 return read(body, point)
@@ -367,6 +372,7 @@ def sample_sum(
 
         if e.is_pointwise:
             return map_values(e, lambda child: read(child, mapping))
+
         if isinstance(e, (nodes.Boolean, nodes.Integer, nodes.Float, nodes.Zero)):
             return e
 

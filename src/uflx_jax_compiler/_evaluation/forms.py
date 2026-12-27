@@ -34,6 +34,7 @@ _Supplied: TypeAlias = BoundExpression | tuple["_Supplied", ...]
 def conjugated(value):
     if isinstance(value, tuple):
         return tuple(conjugated(v) for v in value)
+
     if isinstance(value, nodes.AbstractExpression):
         return conjugate(value)
 
@@ -60,6 +61,7 @@ def function_value(node, bindings, site, arguments, read):
         value = lookup(bindings, node, f"coefficients:{node.label}")
         if isinstance(value, nodes.AbstractExpression):
             return read(value, arguments)
+
         if callable(value):
             return value(site.points[domain]) if domain is not None else value()
 

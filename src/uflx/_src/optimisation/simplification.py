@@ -108,6 +108,7 @@ def _factors(
     """Count repeated factors without expanding shared products."""
     if isinstance(x, nodes.Product):
         return read(x.first) + read(x.second)
+
     return Counter((x,))
 
 
@@ -282,6 +283,7 @@ def _measure_scale(
 def _product(factors: Counter[nodes.AbstractExpression]) -> nodes.AbstractExpression:
     if len(factors) == 0:
         return num(1)
+
     return reduce(mul, (_power(x, n) for x, n in factors.items()))
 
 
@@ -292,6 +294,7 @@ def _cofactor(
     if isinstance(product, nodes.Product) and not isinstance(factor, nodes.Float | nodes.Integer):
         if product.first is factor:
             return product.second
+
         if product.second is factor:
             return product.first
 
@@ -302,10 +305,13 @@ def _fold_pair(node: nodes.Sum) -> nodes.AbstractExpression:
     a, b = node.first, node.second
     if _zero(a):
         return b
+
     if _zero(b):
         return a
+
     if isinstance(a, nodes.Integer | nodes.Float) and isinstance(b, nodes.Integer | nodes.Float):
         return _exact_float(Fraction(a.value) + Fraction(b.value), node)
+
     if a == b:
         return num(2.0) * a
 
@@ -341,6 +347,7 @@ def _sum_operands(
         for child in (a, b):
             if child in local:
                 continue
+
             if isinstance(child, nodes.Sum) and not shared and child not in done:
                 pending.append(child)
                 break
@@ -404,6 +411,7 @@ def _collect(node: nodes.Sum) -> nodes.AbstractExpression:
     for positions in sorted(groups.values(), key=len, reverse=True):
         if len(positions) < 2:
             break
+
         if not replacements.keys().isdisjoint(positions):
             continue
 

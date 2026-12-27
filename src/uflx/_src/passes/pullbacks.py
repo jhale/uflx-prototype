@@ -77,6 +77,7 @@ def expand_selected_pull_backs(
                 reference, law = local
                 if not is_mesh_cell(m):
                     raise ValueError("a transformation law requires a mesh cell")
+
                 if reference.domain not in (None, m.source):
                     raise ValueError("reference value belongs to a different cell")
 

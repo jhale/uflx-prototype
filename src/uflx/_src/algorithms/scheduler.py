@@ -85,6 +85,7 @@ def resolve_requests(
     def request(*args: *_Args) -> _R:
         if args not in done:
             raise _PendingRequest(args)
+
         return done[args]
 
     def visit(args: tuple[*_Args]) -> Generator[tuple[*_Args], None, _R]:

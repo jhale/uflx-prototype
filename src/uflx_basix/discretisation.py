@@ -149,6 +149,7 @@ def discretise(
 def _real_argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
     if not isinstance(field, nodes.Function):
         raise ValueError("Expected real function arguments")
+
     return field
 
 
@@ -446,6 +447,7 @@ def _quadrature_sum(body: nodes.AbstractExpression) -> nodes.IndexSum:
     expression = passes.expand_applications(body)
     if not isinstance(expression, nodes.IndexSum):
         raise ValueError("Expected one sampled quadrature sum")
+
     return expression
 
 

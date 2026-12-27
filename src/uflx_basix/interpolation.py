@@ -50,26 +50,31 @@ class Interpolate(extension.AbstractExpression):
         reference, _ = element_and_value(self.space.reference_space)
         if reference is None or self.space.law != reference.law:
             raise ValueError("physical interpolation requires the Basix element mapping law")
+
         return reference
 
     def _validate(self):
         reference = self._basix_reference_space
         if self.expression.argument_spaces:
             raise ValueError("function inputs must be empty")
+
         if self.expression.scalar_type != self.scalar_type:
             raise ValueError("input and target scalar types must match")
 
         mesh = self.space.domain
         if self.expression.domain not in (None, mesh, mesh.ambient_domain):
             raise ValueError("input domain must match the target mesh or its ambient domain")
+
         if self.expression.value_shape != self.space.value_shape:
             raise ValueError("input and physical target value shapes must match")
+
         if any(element.interpolation_nderivs for element in reference.elements):
             raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
     def expand_pullback(self, mapping: types.Map) -> nodes.AbstractExpression | None:
         if not isinstance(mapping, nodes.CellMap):
             return None
+
         return self.on_cell(mapping.cell_slot)
 
     def on_cell(self, slot: int) -> nodes.AbstractExpression:

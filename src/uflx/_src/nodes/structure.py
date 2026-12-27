@@ -41,6 +41,7 @@ def _edges(e: Base) -> tuple[Base, ...]:
     memo = vars(e)
     if "edges" not in memo:
         memo["edges"] = nodes_in(e, e.construction_fields)
+
     return cast("tuple[Base, ...]", memo["edges"])
 
 
@@ -49,6 +50,7 @@ def construction_nodes(value: types.Construction) -> Iterator[Base]:
     if not isinstance(value, tuple):
         if isinstance(value, Base):
             yield value
+
         return
 
     pending: list[types.Construction] = [value]
@@ -78,6 +80,7 @@ def value_operands(e: Base) -> tuple[AbstractExpression, ...]:
     memo = vars(e)
     if "uflx.value_operands" not in memo:
         memo["uflx.value_operands"] = expressions_in(e, e.value_fields)
+
     return cast("tuple[AbstractExpression, ...]", memo["uflx.value_operands"])
 
 

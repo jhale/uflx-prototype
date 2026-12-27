@@ -112,6 +112,7 @@ def _reference_tensor(
     def pack(axis: int) -> nodes.AbstractExpression:
         if axis == len(shape):
             return next(values)
+
         return tensor(tuple(pack(axis + 1) for _ in range(shape[axis])))
 
     return pack(0)
@@ -158,6 +159,7 @@ def _basis_value(operand, q, use, width, dim):
 
     if layout.block is not None:
         return column(layout.axis, layout.block)
+
     if width == operand.value_shape[2] and layout.value is None:
         return column(layout.axis)
 
@@ -330,6 +332,7 @@ def _cell_factor(space):
     if not isinstance(ref.domain, nodes.AbstractReferenceCell):
         if len(ref.element_data) != 1:
             raise ValueError("select a reference-cell space for each multi-cell factor")
+
         return ref[0]
 
     return ref
@@ -377,6 +380,7 @@ def evaluate_reference_field(
 
     if coefficients.domain is not None or coefficients.free_indices or coefficients.argument_spaces:
         raise ValueError("expected a domain-independent array of local coefficients")
+
     if coefficients.scalar_type not in ("real", space.scalar_type):
         raise ValueError("coefficient scalar type is incompatible with the space")
 

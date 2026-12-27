@@ -53,6 +53,7 @@ class BasixSpace(extension.AbstractSpace):
         for K, E in zip(cells, self.elements, strict=True):
             if not isinstance(K, BasixCell) or K.cell_type != E.cell_type:
                 raise ValueError("element cell type must match its domain cell")
+
             if E.value_shape != first.value_shape or E.map_type != first.map_type:
                 raise ValueError("elements must have a common value shape and map type")
 
@@ -60,6 +61,7 @@ class BasixSpace(extension.AbstractSpace):
         """Return the reference-cell space and local DOF layout for a topology slot."""
         if type(cell_slot) is not int:
             raise TypeError("cell slot must be an integer")
+
         if not 0 <= cell_slot < len(self.element_data):
             raise IndexError("cell slot is outside the space")
 
@@ -166,6 +168,7 @@ def function_space(
         reference = function_space(domain.topology, *elements, scalar_type=scalar_type)
         if any(e.interpolation_nderivs for e in reference.elements):
             raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
+
         return mapped_space(reference, domain, reference.law)
 
     data = tuple(element_data(element) for element in elements)

@@ -54,6 +54,7 @@ class TensorProductSpace(AbstractSpace):
         domains = tuple(d for factor in self.factors if (d := factor.domain) is not None)
         if len(domains) < 2:
             return next(iter(domains), None)
+
         return domains
 
     @property
@@ -68,6 +69,7 @@ class TensorProductSpace(AbstractSpace):
     def scalar_type(self) -> scalar_types.NumericalScalarType:
         if any(factor.scalar_type == "complex" for factor in self.factors):
             return "complex"
+
         return "real"
 
     @override
@@ -108,8 +110,10 @@ class ValueSpace(AbstractSpace):
         for axis in self.value_shape:
             if isinstance(axis, AbstractExtent):
                 continue
+
             if type(axis) is not int:
                 raise TypeError("expected an integer or an abstract extent")
+
             if axis < 0:
                 raise ValueError("space extents must be nonnegative")
 

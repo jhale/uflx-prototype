@@ -98,6 +98,7 @@ class AbstractExpression(Base, ABC):
         else:
             if not set(fields) <= set(self.value_fields):
                 raise ValueError("arguments_from requires value fields")
+
             operands = expressions_in(self, fields)
 
         if operands == ():
@@ -187,8 +188,10 @@ class AbstractExpression(Base, ABC):
         kind = dtype_kind(dtype)
         if isinstance(self, Division) and kind in "iu":
             return None
+
         if isinstance(self, (RealPart, ImaginaryPart, Absolute)) and kind == "c":
             return finfo(dtype).dtype
+
         if kind in "iu" and isinstance(self, (SquareRoot, Logarithm, Determinant, Inverse)):
             raise TypeError(f"{type(self).__name__} requires a floating dtype")
 
@@ -207,6 +210,7 @@ class AbstractExpression(Base, ABC):
         """Accept Python sum's initial integer zero without adding a symbolic node."""
         if type(other) is int and other == 0:
             return self
+
         return NotImplemented
 
     def __sub__(self, other: AbstractExpression) -> Sum:
@@ -307,6 +311,7 @@ class BindingExpression(AbstractExpression, Generic[_Name], ABC):
         body = next((f for f in cls.operand_fields if f.name in ("expression", "_body")), None)
         if cls.binding_fields == () or body is None:
             raise ValueError(f"{cls.__name__} requires declarations and an expression operand")
+
         return (body, *cls.binding_fields)
 
     @property

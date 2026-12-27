@@ -46,6 +46,7 @@ def nonlabels(node: Base) -> tuple[Field[Construction], ...]:
     """Lexical binding leaves labels opaque."""
     if node.labels == ():
         return node.construction_fields
+
     return tuple(f for f in node.construction_fields if f not in node.labels)
 
 

@@ -34,6 +34,7 @@ def _dtype(spec: np.dtype | type[np.generic]) -> np.dtype:
 def _scalar_type(dt: np.dtype) -> types.ExpressionScalarType:
     if dt.kind == "b":
         return "boolean"
+
     if extension.dtype_kind(dt) == "c":
         return "complex"
 
@@ -97,8 +98,10 @@ class RuntimeArray(extension.AbstractExpression):
         for n in self.value_shape:
             if isinstance(n, nodes.AbstractExtent):
                 continue
+
             if type(n) is not int:
                 raise TypeError("expected an integer or an abstract extent")
+
             if n < 0:
                 raise ValueError("array extents must be nonnegative")
 

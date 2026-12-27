@@ -54,6 +54,7 @@ class Mesh(Base):
         domain = self.coordinate_function.domain
         if not isinstance(domain, AbstractTopology):
             raise TypeError("mesh coordinates require a topology")
+
         return domain
 
     @override
@@ -66,10 +67,13 @@ class Mesh(Base):
 
         if any(not isinstance(K, AbstractReferenceCell) for K in topology.cell_types):
             raise ValueError("mesh cells must be reference cells")
+
         if f.free_indices != ():
             raise ValueError("mesh coordinates must have no free indices")
+
         if len(f.value_shape) != 1 or not is_coordinate_expression(f, self.ambient_domain):
             raise ValueError("invalid mesh coordinates")
+
         if topology.dimension > ambient_dimension(self):
             raise ValueError("mesh dimension exceeds ambient dimension")
 
@@ -93,6 +97,7 @@ class CellMap(Base):
 
         if not isinstance(self.target, Mesh):
             raise TypeError("a topology cell has no parameterisation")
+
         if isinstance(self.target.topology, AbstractReferenceCell):
             return self.target.coordinate_function
 
@@ -106,6 +111,7 @@ class CellMap(Base):
         cells = self.target.topology.cell_types
         if not 0 <= self.cell_slot < len(cells):
             raise ValueError("invalid cell slot")
+
         if not isinstance(cells[self.cell_slot], AbstractReferenceCell):
             raise ValueError("cell must be a reference cell")
 
@@ -135,12 +141,14 @@ class TransformationLaw(Base):
         p = len(self.variances)
         if p > 0 and shape[-p:] != (intrinsic_dimension(mesh),) * p:
             raise ValueError("transformed axes have the wrong extent")
+
         return (*shape[: len(shape) - p], *(ambient_dimension(mesh),) * p)
 
     @override
     def _validate(self) -> None:
         if any(v not in ("covariant", "contravariant") for v in self.variances):
             raise ValueError("unknown variance")
+
         if type(self.weight) is not int:
             raise TypeError("weight must be an integer")
 
@@ -240,6 +248,7 @@ class ReferenceValue(AbstractExpression):
     def _validate(self) -> None:
         if self.expression.domain not in (None, self.space.domain):
             raise ValueError("reference value requires a field on the mapped mesh")
+
         if self.expression.value_shape != self.space.value_shape:
             raise ValueError("physical value shape differs from the mapped space")
 
@@ -266,6 +275,7 @@ class PushForward(AbstractExpression):
 
         if source is K and not isinstance(self.expression, ReferenceValue):
             return self.expression
+
         if K.factors != () and source == K.factors:
             return pull_back(self.expression, domain_map(K, coordinate(K), K.factors))
 

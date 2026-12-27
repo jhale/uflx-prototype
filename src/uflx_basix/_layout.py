@@ -22,6 +22,7 @@ def reference_space(space: nodes.AbstractSpace) -> nodes.AbstractSpace:
     space = unconjugated_space(space)
     if isinstance(space, protocols.MappedFunctionSpace):
         return unconjugated_space(space.reference_space)
+
     return space
 
 
@@ -41,6 +42,7 @@ def split_value(
     factors = tuple(factor_leaves(space))
     if isinstance(factors[-1], nodes.ValueSpace):
         return factors[:-1], factors[-1]
+
     return factors, None
 
 

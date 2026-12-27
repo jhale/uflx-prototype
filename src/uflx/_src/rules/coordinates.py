@@ -51,16 +51,19 @@ def _tangential(
     def independent(operand: nodes.AbstractExpression) -> bool:
         if isinstance(axis, int):
             return operand.value_shape == ()
+
         return axis not in dict(operand.free_indices)
 
     if is_statically_zero(value):
         return True
+
     if independent(value):
         return False
 
     if isinstance(axis, int):
         if (field := mapped_field(value)) is not None:
             return -axis <= len(field.law.variances)
+
         if isinstance(value, nodes.Gradient):
             # The derivative axis is tangential. The coordinate gradient is a symmetric projector.
             return axis == -1 or isinstance(value.expression, nodes.Coordinate)
@@ -74,8 +77,10 @@ def _tangential(
             # A diagonal or a selector depending on the same index can mix components.
             if any(isinstance(i, nodes.AbstractExpression) and not independent(i) for i in indices):
                 return False
+
             if axis not in indices:
                 return check(source, axis)
+
             if indices.count(axis) != 1 or not independent(source):
                 return False
 
@@ -124,6 +129,7 @@ def _local_field(
     """Factor a common transformation out of a linear combination on this cell."""
     if value.domain != cell.target:
         return None
+
     if (field := mapped_field(value)) is not None:
         return field.on_reference_cell(cell.cell_slot), field.law
 
@@ -224,6 +230,7 @@ def coordinate_partial(
     shape = coordinate_shape(P)
     if shape == ():
         return num(1)
+
     if len(shape) == 1:
         return identity(shape[0])[..., j[0]]
 
@@ -253,6 +260,7 @@ def group_entries(
     def build(axes: tuple[int, ...]) -> nodes.AbstractExpression:
         if axes == ():
             return next(values)
+
         return tensor(tuple(build(axes[1:]) for _ in range(axes[0])))
 
     return build(shape)

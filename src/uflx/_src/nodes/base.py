@@ -155,6 +155,7 @@ class Base(metaclass=_Interned):
     def _binding_scope(cls) -> tuple[Field[types.Construction], ...]:
         if cls.binding_fields != ():
             raise TypeError(f"{cls.__name__}.binding_fields requires a BindingExpression")
+
         return ()
 
     def __post_init__(self) -> None:
@@ -241,6 +242,7 @@ def construction_field(node: Base, field: Field[types.Construction]) -> types.Co
     if field in node.scope:
         binder = cast("BindingExpression", node)
         return binder.opened[node.scope.index(field)]
+
     return cast("types.Construction", getattr(node, field.name))
 
 
@@ -256,12 +258,14 @@ def construction_equal(left: types.Construction, right: types.Construction) -> b
         a, b = pending.pop()
         if a is b:
             continue
+
         if type(a) is not type(b):
             return False
 
         if isinstance(a, tuple) and isinstance(b, tuple):
             if len(a) != len(b):
                 return False
+
             pending.extend(zip(reversed(a), reversed(b), strict=True))
         elif isinstance(a, float) and isinstance(b, float):
             if repr(a) != repr(b):
@@ -276,6 +280,7 @@ def construction_encoding(value: types.Construction) -> str:
     """Validate and encode construction data with exact scalar types and opaque node identities."""
     if isinstance(value, Base):
         return f"#{value.digest:032x}"
+
     if type(value) is tuple:
         return "(" + ",".join(map(construction_encoding, value)) + ")"
 

@@ -103,6 +103,7 @@ def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
         ):
             if occurs(target, current.space.reference_space):
                 return True
+
             continue
 
         signature = tuple(

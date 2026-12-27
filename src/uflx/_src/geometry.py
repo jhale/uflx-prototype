@@ -38,6 +38,7 @@ def jacobian(map: types.Map | Subentity) -> nodes.Gradient:
     source = map.reference if isinstance(map, Subentity) else map.source
     if not (isinstance(source, tuple) or nodes.is_coordinate_domain(source)):
         raise TypeError("geometry requires a coordinate parameter domain")
+
     return gradient(map.parameterisation, source)
 
 
@@ -82,6 +83,7 @@ def conormal(facet: Subentity | Interface) -> nodes.PushForward | tuple[nodes.Pu
     if isinstance(facet, tuple):
         mesh = as_domain(facet)
         return tuple(physical_components(_conormal(side), mesh) for side in facet)
+
     return physical_components(_conormal(facet), as_domain(facet))
 
 

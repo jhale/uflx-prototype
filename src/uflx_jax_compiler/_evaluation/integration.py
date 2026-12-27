@@ -116,6 +116,7 @@ def _integrate_cell(integral, cell, bindings, read, arguments, site):
         at, volume = sample_site(point, rows)
         if product_cell:
             return read(expr, arguments, at=at), volume
+
         if factors is None:
             return read(expr, arguments, at=at)
 

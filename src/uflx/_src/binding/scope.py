@@ -32,6 +32,7 @@ def binding_signature(node: nodes.Base) -> tuple[Construction, ...]:
     """Ordered function spaces or index extents, independent of binder labels."""
     if node.scope == ():
         return ()
+
     if isinstance(node, nodes.ComponentTensor):
         # Explicit repetition extents also contribute construction dependencies.
         return node.value_shape
@@ -204,6 +205,7 @@ def _apply_form(scope: types.OpenForm, values: _Inputs) -> nodes.AbstractExpress
         if value is None:
             remaining.append(entry)
             continue
+
         if isinstance(value, nodes.Index | int):
             raise TypeError("expected a function value")
 
