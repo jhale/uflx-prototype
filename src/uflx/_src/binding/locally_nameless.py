@@ -47,10 +47,6 @@ def is_bound(name: Name) -> bool:
     )
 
 
-class SlotConflict(ValueError):
-    """A new binder would overlap a surrounding slot."""
-
-
 def bind_indices(root: _T) -> _T:
     """Assign the outer slots without revisiting any inner declarations."""
     from .substitution import fill_slots
@@ -59,7 +55,7 @@ def bind_indices(root: _T) -> _T:
     level = facts.height - 1
     for axis in facts.indices:
         if is_bound(axis) and cast("Bound", axis.label[0]).level <= level:
-            raise SlotConflict("outer index needs a fresh name")
+            raise ValueError("outer index needs a fresh name")
 
     mapping = {}
     for i, name in enumerate(template(root).bound()):
@@ -140,7 +136,7 @@ def close(root: _T) -> _T:
                     return target
 
             if is_bound(node):
-                raise SlotConflict("bound slot outside its scope")
+                raise ValueError("bound slot outside its scope")
 
         # A previously closed binder can be shared unchanged unless we bind
         # one of its free names. Include names from spaces and domains here.

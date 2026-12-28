@@ -718,6 +718,7 @@ def test_value_substitution_keeps_index_scopes_closed(monkeypatch, bind):
     k = index("k")
     expr = bind(a[i] * b[j], i)
     expected = bind(a[i] * b[k], i)
+    selected = bind(a[i] * b[1], i)
 
     def unexpected(*args):
         pytest.fail("index selection and renaming should preserve the bound slots")
@@ -725,6 +726,7 @@ def test_value_substitution_keeps_index_scopes_closed(monkeypatch, bind):
     monkeypatch.setattr(scope, "open_fields", unexpected)
     monkeypatch.setattr(locally_nameless, "close", unexpected)
     assert substitute_values(expr, {j: k}) is expected
+    assert substitute_values(expr, {j: 1}) is selected
 
 
 @pytest.mark.parametrize("substitute", [replace, substitute_values])
@@ -738,34 +740,30 @@ def test_selecting_a_saved_index_changes_only_free_uses(substitute, bind):
     assert substitute(outer, {saved: 0, j: 1}) is expected
 
 
-def test_local_algebra_does_not_open_or_close_index_binders(monkeypatch):
-    from uflx._src.binding import scope
+def test_local_algebra_preserves_free_indices():
     from uflx.optimisation import optimise, reduce_tensors, simplify
 
-    v = function(value_space((2,)), "unopened")
+    v = function(value_space((2,)), "local-algebra")
     expr = index_sum((v[i] * num(1)) * b[j], i)
     expected = index_sum(v[i] * b[j], i)
     hoisted = b[j] * index_sum(v[i], i)
-    selected = index_sum((v[i] * num(1)) * b[1], i)
 
-    def unexpected(*args):
-        pytest.fail("this operation should keep the binder closed")
-
-    monkeypatch.setattr(scope, "open_fields", unexpected)
-    monkeypatch.setattr(locally_nameless, "close", unexpected)
     assert simplify(expr) is expected
     assert optimise(expr) is hoisted
     assert reduce_tensors(expr) is expr
-    assert substitute_values(expr, {j: 1}) is selected
 
 
 def test_reconstructed_slice_does_not_capture_outer_index():
-    from uflx.optimisation import simplify
+    from uflx.optimisation import optimise, reduce_tensors, simplify
 
     # Both axes have extent two, so accidental capture would pass validation.
     matrix = function(value_space((2, 2)), "matrix")
     row = tensor((matrix[i, 0], matrix[i, 1]))
-    assert simplify(index_sum(row, i)) is index_sum(matrix[i], i)
+    expr = index_sum(row, i)
+    expected = index_sum(matrix[i], i)
+
+    for rewrite in (reduce_tensors, simplify, optimise):
+        assert rewrite(expr) is expected
 
 
 def test_contracting_first_axis_renumbers_remaining_slot():

@@ -492,13 +492,3 @@ def test_collect_work_scales_with_terms(monkeypatch):
         visits = 0
         optimise(paired)
         assert visits <= 8 * n
-
-    # The named retry must not start collecting every prefix again.
-    def conflict(node, done):
-        raise simplification.SlotConflict
-
-    monkeypatch.setattr(simplification, "_canonical_operands", conflict)
-    visits = 0
-    expr = function(value_space(), "retry") + chain
-    assert optimise(expr) is expr
-    assert visits <= 2 * n

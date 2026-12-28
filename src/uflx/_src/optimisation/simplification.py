@@ -12,14 +12,11 @@ from functools import reduce
 from operator import add, mul
 
 from .. import nodes
-from ..algorithms.reconstruction import map_values, rebuild_values
 from ..algorithms.rewriting import complete_indices, value_rewriter, visit_operands, zero_like
 from ..algorithms.scheduler import resolve_requests
-from ..binding.locally_nameless import SlotConflict, bind_indices
 from ..binding.scope import instantiate, open_scope
 from ..literals import num
 from ..nodes.base import template
-from ..nodes.structure import value_operands
 from ..rules.arithmetic import expand_arithmetic_node
 from ..tensors import component, gram, index_sum, indexed, inverse, transpose
 from .contractions import (
@@ -31,49 +28,14 @@ from .contractions import (
 )
 
 
-def _canonical_operands(
-    node: nodes.AbstractExpression, done: dict[nodes.AbstractExpression, nodes.AbstractExpression]
-) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
-    """Only these algebra rules may see a body with loose index slots."""
-    if isinstance(node, nodes.ComponentTensor | nodes.IndexSum):
-        raw = template(node)
-        yield from value_operands(raw)
-        updated = map_values(node, done.__getitem__, arguments=raw.construction_arguments)
-        return updated if updated is node else bind_indices(updated)
-
-    yield from value_operands(node)
-    return rebuild_values(node, done)
-
-
 def _local(
     expression: nodes.AbstractExpression,
     rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
-    visit = _canonical_operands
-
-    def operands(
-        node: nodes.AbstractExpression,
-        done: dict[nodes.AbstractExpression, nodes.AbstractExpression],
-    ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
-        if (
-            rule is _optimise
-            and isinstance(node, nodes.Sum)
-            and node.value_shape == ()
-            and node.argument_spaces == ()
-        ):
-            return _sum_operands(node, done)
-
-        return visit(node, done)
-
-    try:
-        return value_rewriter(rule, operands=operands, normal="uflx.normal." + rule.__name__)(
-            expression
-        )
-    except SlotConflict:
-        # Reconstructing a slice can introduce a new binder at a level
-        # occupied by an outer index. Retry these pure rules with names.
-        visit = visit_operands
-        return value_rewriter(rule, operands=operands)(expression)
+    operands = _optimise_operands if rule is _optimise else visit_operands
+    return value_rewriter(rule, operands=operands, normal="uflx.normal." + rule.__name__)(
+        expression
+    )
 
 
 def _zero(value: nodes.AbstractExpression) -> bool:
@@ -324,6 +286,15 @@ def _fold_pair(node: nodes.Sum) -> nodes.AbstractExpression:
         return (num(1) + x) * a
 
     return node
+
+
+def _optimise_operands(
+    node: nodes.AbstractExpression, done: dict[nodes.AbstractExpression, nodes.AbstractExpression]
+) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
+    if isinstance(node, nodes.Sum) and node.value_shape == () and node.argument_spaces == ():
+        return _sum_operands(node, done)
+
+    return visit_operands(node, done)
 
 
 def _sum_operands(
