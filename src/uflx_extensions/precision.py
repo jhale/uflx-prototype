@@ -16,7 +16,6 @@ class Convert(extension.AbstractExpression):
     """Convert a real expression to a concrete floating-point representation."""
 
     identifier = "uflx_extensions.Convert"
-    is_terminal = False
     is_pointwise = True
     operand: nodes.AbstractExpression = value()
     dtype_name: str

@@ -207,7 +207,6 @@ class Function(_Terminal):
     """A live DOLFINx field usable as a UFLx expression."""
 
     identifier = "uflx_dolfinx.Function"
-    is_terminal = True
     is_pointwise = False
 
     symbol: nodes.Function
@@ -251,7 +250,6 @@ class Constant(_Terminal):
     """A real DOLFINx constant with mutable value storage."""
 
     identifier = "uflx_dolfinx.Constant"
-    is_terminal = True
     is_pointwise = False
 
     symbol: RuntimeArray

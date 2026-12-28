@@ -462,7 +462,6 @@ def test_spatial_lowering_resolves_derivatives_introduced_by_pullback():
 
     class TangentField(AbstractExpression):
         identifier = "test.TangentField"
-        is_terminal = True
         is_pointwise = False
         value_shape = free_indices = argument_spaces = ()
         domain = line

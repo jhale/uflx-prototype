@@ -75,7 +75,6 @@ def test_extension_can_request_transport_only_on_the_matching_mesh_cell():
 
     class LocalField(AbstractExpression):
         identifier = "test.LocalField"
-        is_terminal = True
         is_pointwise = False
         value_shape = (2,)
         free_indices = argument_spaces = ()
@@ -151,7 +150,6 @@ def test_gradient_uses_the_expanded_value_of_a_node_pullback():
 
     class ConstantField(AbstractExpression):
         identifier = "test.ConstantField"
-        is_terminal = True
         is_pointwise = False
         value_shape = free_indices = argument_spaces = ()
         domain = D

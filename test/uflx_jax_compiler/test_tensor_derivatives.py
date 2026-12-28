@@ -25,7 +25,6 @@ class ExternalValue(AbstractExpression):
     """Opaque operator with exposed dependence but no supplied derivative rule."""
 
     identifier = "reproduction355.ExternalValue"
-    is_terminal = False
     is_pointwise = False
     operand: AbstractExpression = value()
 

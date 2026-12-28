@@ -177,12 +177,16 @@ For example, substitution follows ``PullBack.map`` into
 (SH09–SH12). Similarly, it follows ``Indexed.indices`` to reach a component
 selector. Each local derivative rule chooses which tangents it needs.
 
-Every concrete expression must declare or inherit two Boolean flags.
-``is_terminal`` identifies a leaf of the value traversal. ``is_pointwise``
-allows a pull-back to act on the operands at the same spatial point.
-``AbstractExpression`` supplies no defaults for these flags.
+UFLx derives ``is_terminal`` when it creates a concrete expression class.
+An expression is terminal exactly when its class has no declared or inherited
+value fields. A variadic operation with an empty operand tuple still has a
+value field. A terminal may have structural dependencies such as a function
+space. Extensions must omit ``is_terminal`` from their declarations.
 
-The core uses two abstract classes to share these declarations.
+Every concrete expression must declare or inherit the Boolean flag
+``is_pointwise``. It allows a pull-back to act on the operands at the same
+spatial point.
+
 ``Terminal`` has no value operands. ``Pointwise`` checks and inherits the
 common domain of its operands, ignoring domain-free values. If all operands
 are domain-free, its domain is ``None``. Operations that change the domain,

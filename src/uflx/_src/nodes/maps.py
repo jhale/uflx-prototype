@@ -67,7 +67,6 @@ class DomainMap(Base):
 @final
 class PullBack(AbstractExpression):
     identifier = "uflx.PullBack"
-    is_terminal = False
     is_pointwise = False
     expression: AbstractExpression = value()
     map: types.Map = operand()

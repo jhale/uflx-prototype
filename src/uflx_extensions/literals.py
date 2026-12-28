@@ -26,7 +26,6 @@ class ArrayLiteral(extension.AbstractExpression):
     """A dense real constant stored as one immutable UFLx terminal."""
 
     identifier = "uflx_extensions.ArrayLiteral"
-    is_terminal = True
     is_pointwise = False
     scalar_type = cast('Literal["real"]', "real")
     _value_shape: tuple[int, ...]

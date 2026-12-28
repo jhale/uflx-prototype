@@ -99,7 +99,6 @@ class Function(Terminal):
 @final
 class Form(BindingExpression[Function]):
     identifier = "uflx.Form"
-    is_terminal = False
     is_pointwise = False
     _body: AbstractExpression = bound_body()
     _arguments: tuple[types.Argument[Function | Conjugate], ...] = binding()
@@ -212,7 +211,6 @@ class Partial(AbstractExpression):
     """Symbolic application. Each empty tuple represents one open argument slot."""
 
     identifier = "uflx.Partial"
-    is_terminal = False
     is_pointwise = False
     form: AbstractExpression = value()
     arguments: tuple[types.Argument[AbstractExpression], ...] = value()

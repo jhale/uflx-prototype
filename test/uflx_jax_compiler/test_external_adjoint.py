@@ -134,7 +134,6 @@ def test_chain_rule_sums_vjps_for_repeated_inputs_and_holds_seed_fixed():
 def test_reverse_only_library_node_receives_propagated_cotangent():
     class ScalarProduct(AbstractExpression):
         identifier = "test.ReverseOnlyScalarProduct"
-        is_terminal = False
         is_pointwise = True
         left: AbstractExpression = value()
         right: AbstractExpression = value()

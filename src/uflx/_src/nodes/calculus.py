@@ -39,7 +39,6 @@ _Metadata = TypeVar("_Metadata", bound=Base)
 @final
 class DirectionalDerivative(BindingExpression["Function"]):
     identifier = "uflx.DirectionalDerivative"
-    is_terminal = False
     is_pointwise = False
     _body: AbstractExpression = bound_body()
     _variable: types.Argument[Function] = binding()
@@ -158,7 +157,6 @@ class Coordinate(Terminal):
 
 
 class _SpatialDerivative(AbstractExpression, ABC):
-    is_terminal = False
     is_pointwise = False
 
     expression: AbstractExpression = value()
@@ -258,7 +256,6 @@ class Curl(_SpatialDerivative):
 @final
 class Integral(AbstractExpression):
     identifier = "uflx.Integral"
-    is_terminal = False
     is_pointwise = False
     expression: AbstractExpression = value()
     integration_domain: types.SpatialDomain

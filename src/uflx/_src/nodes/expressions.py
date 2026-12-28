@@ -43,6 +43,9 @@ class AbstractExpression(Base, ABC):
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
 
+        if "is_terminal" in vars(cls):
+            raise TypeError(f"{cls.__name__}.is_terminal is derived from value_fields")
+
         # A node declares its own identifier when it becomes constructible.
         if "identifier" in vars(cls):
             from .structure import validate_blocks
@@ -50,18 +53,16 @@ class AbstractExpression(Base, ABC):
             if isinstance(cls.linear_in, tuple):
                 validate_blocks("linear_in", cls.linear_in, cls.value_fields)
 
-            for name in ("is_terminal", "is_pointwise"):
-                if type(getattr(cls, name, None)) is not bool:
-                    raise TypeError(
-                        f"{cls.__name__} must declare or inherit {name} as True or False"
-                    )
+            cls.is_terminal = cls.value_fields == ()
+            if type(getattr(cls, "is_pointwise", None)) is not bool:
+                raise TypeError(
+                    f"{cls.__name__} must declare or inherit is_pointwise as True or False"
+                )
 
     def __post_init__(self) -> None:
         from .structure import operand_indices, validate_blocks
 
         super().__post_init__()
-        if self.is_terminal and self.value_fields != ():
-            raise ValueError("a terminal has no value operands")
 
         # An extension may compute its groups from the instance.
         if not isinstance(type(self).linear_in, tuple):
@@ -277,7 +278,6 @@ class AbstractExpression(Base, ABC):
 class Terminal(AbstractExpression, ABC):
     """A leaf of the value traversal. Its static type is supplied explicitly."""
 
-    is_terminal = True
     is_pointwise = False
 
 
@@ -292,7 +292,6 @@ def common_operand_domain(e: AbstractExpression) -> types.FieldDomain | None:
 class Pointwise(AbstractExpression, ABC):
     """A pointwise operation on values sharing a common domain."""
 
-    is_terminal = False
     is_pointwise = True
 
     domain = property(common_operand_domain)

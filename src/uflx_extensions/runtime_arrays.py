@@ -46,7 +46,6 @@ class RuntimeExtent(extension.AbstractExtent, extension.AbstractExpression):
     """A shared axis length that can also appear in scalar arithmetic."""
 
     identifier = "uflx_extensions.RuntimeExtent"
-    is_terminal = True
     is_pointwise = False
     scalar_type = cast('Literal["real"]', "real")
     label: str
@@ -64,7 +63,6 @@ class RuntimeArray(extension.AbstractExpression):
     """A domain-independent typed array with fixed or runtime axis lengths."""
 
     identifier = "uflx_extensions.RuntimeArray"
-    is_terminal = True
     is_pointwise = False
     label: str | tuple[Construction, ...] = label()
     _value_shape: tuple[types.Extent, ...]

@@ -200,7 +200,6 @@ def operation(
 @final
 class ExternalOperator(extension.AbstractExpression):
     identifier = "uflx.extensions.ExternalOperator"
-    is_terminal = False
     is_pointwise = False
     operation: AbstractOperation
     operands: tuple[nodes.AbstractExpression, ...] = value_field()

@@ -25,7 +25,6 @@ class Interpolate(extension.AbstractExpression):
     """Reference components of a mapped interpolant, expanded on a selected cell."""
 
     identifier = "uflx_basix.Interpolate"
-    is_terminal = False
     is_pointwise = False
 
     expression: nodes.AbstractExpression = value()

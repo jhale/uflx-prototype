@@ -20,7 +20,6 @@ class RuntimeExtent(AbstractExtent):
 @final
 class RuntimeArray(AbstractExpression):
     identifier = "toy.RuntimeArray"
-    is_terminal = True
     is_pointwise = False
     # A kernel input of the cut cell example, such as quadrature data.
     label: str

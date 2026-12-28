@@ -207,7 +207,6 @@ class ReferenceValue(AbstractExpression):
     """Reference components of a physical field in a specified mapped representation."""
 
     identifier = "uflx.ReferenceValue"
-    is_terminal = False
     is_pointwise = False
     expression: AbstractExpression = value()
     space: protocols.MappedFunctionSpace
@@ -261,7 +260,6 @@ class ReferenceValue(AbstractExpression):
 @final
 class PushForward(AbstractExpression):
     identifier = "uflx.PushForward"
-    is_terminal = False
     is_pointwise = False
     # The reference components are transported by one law on each mesh cell.
     expression: AbstractExpression = value()

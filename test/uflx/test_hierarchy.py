@@ -92,16 +92,10 @@ def concrete_classes():
     ]
 
 
-EXPRESSION_DECLARATIONS = {
-    "is_terminal": False,
-    "is_pointwise": False,
-}
-
-
 @pytest.mark.parametrize("name", ["value_shape", "domain", "scalar_type"])
 def test_an_omitted_static_property_keeps_the_expression_abstract(name):
     declarations = dict(
-        EXPRESSION_DECLARATIONS,
+        is_pointwise=False,
         identifier="test.Incomplete",
         value_shape=(),
         domain=None,
@@ -113,18 +107,44 @@ def test_an_omitted_static_property_keeps_the_expression_abstract(name):
         incomplete()
 
 
-@pytest.mark.parametrize("name", EXPRESSION_DECLARATIONS)
-def test_concrete_expressions_must_declare_or_inherit_each_behaviour(name):
-    intermediate = type("Intermediate", (AbstractExpression,), EXPRESSION_DECLARATIONS.copy())
-    declarations = {**EXPRESSION_DECLARATIONS, "identifier": "test.NewExpression"}
-    del declarations[name]
-    with pytest.raises(TypeError, match=name):
-        type("NewExpression", (AbstractExpression,), declarations)
-    inherited = type("NewExpression", (intermediate,), declarations)
-    assert getattr(inherited, name) is EXPRESSION_DECLARATIONS[name]
-    declarations[name] = 1
-    with pytest.raises(TypeError, match=name):
-        type("NewExpression", (intermediate,), declarations)
+def test_concrete_expressions_must_declare_or_inherit_is_pointwise():
+    class Intermediate(AbstractExpression):
+        is_pointwise = False
+
+    with pytest.raises(TypeError, match="is_pointwise"):
+        type("Missing", (AbstractExpression,), {"identifier": "test.Missing"})
+
+    inherited = type("Inherited", (Intermediate,), {"identifier": "test.Inherited"})
+    assert inherited.is_pointwise is False
+
+    with pytest.raises(TypeError, match="is_pointwise"):
+        type("Invalid", (Intermediate,), {"identifier": "test.Invalid", "is_pointwise": 1})
+
+
+@pytest.mark.parametrize("flag", [True, False])
+def test_expressions_cannot_override_terminality(flag):
+    with pytest.raises(TypeError, match="is_terminal is derived from value_fields"):
+
+        class Invalid(AbstractExpression):
+            identifier = "test.InvalidTerminal"
+            is_pointwise = False
+            is_terminal = flag
+
+
+def test_terminality_depends_on_declared_value_fields_even_for_empty_operands():
+    class Variadic(AbstractExpression):
+        operands: tuple[AbstractExpression, ...] = value()
+
+    class Operation(Variadic):
+        identifier = "test.Variadic"
+        is_pointwise = False
+        value_shape = ()
+        domain = None
+        scalar_type = "real"
+
+    assert not Operation.is_terminal
+    assert not Operation(()).is_terminal
+    assert not Operation((nodes.Integer(1),)).is_terminal
 
 
 def test_binders_derive_scope_and_value_fields_from_their_declarations():
@@ -133,7 +153,6 @@ def test_binders_derive_scope_and_value_fields_from_their_declarations():
 
     class Extension(Body):
         identifier = "test.Extension"
-        is_terminal = False
         is_pointwise = False
         tag: str = label()
         variable: Function = binding()
@@ -152,7 +171,6 @@ def test_binders_require_exactly_one_explicit_body(marker):
 
         class Invalid(BindingExpression):
             identifier = "test.InvalidBody"
-            is_terminal = False
             is_pointwise = False
             expression: AbstractExpression = marker()
             _body: AbstractExpression = marker()
@@ -164,7 +182,6 @@ def test_binders_require_a_declaration():
 
         class Invalid(BindingExpression):
             identifier = "test.MissingDeclaration"
-            is_terminal = False
             is_pointwise = False
             expression: AbstractExpression = bound_body()
 
@@ -217,7 +234,6 @@ def test_linear_in_can_be_inherited_with_its_fields():
 
     class Extension(Unary):
         identifier = "test.Unary"
-        is_terminal = False
         is_pointwise = True
         domain = None
         value_shape = ()
@@ -241,7 +257,6 @@ def test_static_linearity_is_checked_at_class_definition(groups, error):
 
         class Invalid(AbstractExpression):
             identifier = "test.InvalidGroups"
-            is_terminal = False
             is_pointwise = True
             first: AbstractExpression = value()
             linear_in = groups(first)
@@ -283,7 +298,7 @@ def test_nodes_cannot_override_derived_fields(field):
         type(
             "Extension",
             (AbstractExpression,),
-            {**EXPRESSION_DECLARATIONS, "identifier": "test.Extension", field: ()},
+            {"is_pointwise": False, "identifier": "test.Extension", field: ()},
         )
 
 
@@ -293,7 +308,6 @@ def test_ordinary_expressions_cannot_declare_scope(marker):
 
         class Invalid(AbstractExpression):
             identifier = "test.InvalidBinding"
-            is_terminal = False
             is_pointwise = False
             variable: Function = marker()
 
@@ -301,7 +315,6 @@ def test_ordinary_expressions_cannot_declare_scope(marker):
 def test_joint_linearity_shares_arguments_and_varies_both_operands():
     class PairSum(AbstractExpression):
         identifier = "test.PairSum"
-        is_terminal = False
         is_pointwise = True
         first: AbstractExpression = value()
         second: AbstractExpression = value()
@@ -328,7 +341,6 @@ def test_joint_linearity_shares_arguments_and_varies_both_operands():
 def test_sharing_arguments_alone_does_not_supply_a_derivative():
     class Read(AbstractExpression):
         identifier = "test.Read"
-        is_terminal = False
         is_pointwise = True
         operand: AbstractExpression = value()
         domain = None
@@ -354,7 +366,6 @@ def test_sharing_arguments_alone_does_not_supply_a_derivative():
 def test_linear_in_is_checked_even_with_a_custom_signature(blocks, error):
     class Invalid(AbstractExpression):
         identifier = "test.Invalid"
-        is_terminal = False
         is_pointwise = True
         linear_in = property(blocks)
         operand: AbstractExpression = value()
@@ -373,7 +384,6 @@ def test_application_rejects_an_extension_with_unexplained_slots():
 
     class ChangeSpace(AbstractExpression):
         identifier = "test.ChangeSpace"
-        is_terminal = False
         is_pointwise = False
         operand: AbstractExpression = value()
         domain = None
@@ -399,7 +409,6 @@ def test_same_result_signature_can_share_or_split_arguments():
 def test_binding_composition_orders_occurrences_even_when_all_operands_coincide():
     class Pair(AbstractExpression):
         identifier = "test.Pair"
-        is_terminal = False
         is_pointwise = True
         first: AbstractExpression = value()
         second: AbstractExpression = value()
@@ -445,7 +454,6 @@ def test_binding_composition_orders_occurrences_even_when_all_operands_coincide(
 def test_shared_arguments_require_distinct_value_fields(field):
     class BadBinding(AbstractExpression):
         identifier = "test.BadBinding"
-        is_terminal = False
         is_pointwise = True
         operand: AbstractExpression = value()
         label: str = label()
@@ -467,7 +475,6 @@ def test_shared_arguments_require_distinct_value_fields(field):
 def test_a_field_cannot_consume_two_independent_blocks():
     class Duplicate(AbstractExpression):
         identifier = "test.Duplicate"
-        is_terminal = False
         is_pointwise = True
         operand: AbstractExpression = value()
         domain = None

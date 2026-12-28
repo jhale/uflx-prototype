@@ -27,7 +27,6 @@ from .spaces import space
 
 class ExternalOperation(AbstractExpression):
     identifier = "library.ExternalOperation"
-    is_terminal = False
     is_pointwise = False
     operand: AbstractExpression = value()
     value_shape = ()
@@ -40,7 +39,6 @@ class ExternalOperation(AbstractExpression):
 class LibraryTerminal(AbstractExpression):
     # Even a core-like identifier has no bearing on terminal status.
     identifier = "uflx.library.Terminal"
-    is_terminal = True
     is_pointwise = False
     label: str
     dtype = np.dtype(np.int32)
@@ -61,7 +59,6 @@ def test_unknown_library_operation_is_not_a_terminal():
 def test_pullback_of_library_operation_respects_its_pointwise_declaration():
     class FieldOperation(ExternalOperation):
         identifier = "library.FieldOperation"
-        is_terminal = False
         is_pointwise = False
 
         @property
@@ -73,7 +70,6 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
 
     class PointwiseOperation(FieldOperation):
         identifier = "library.PointwiseOperation"
-        is_terminal = False
         is_pointwise = True
 
     line = value_space((1,))
@@ -155,7 +151,6 @@ def test_extension_can_require_matching_inputs_for_a_domain_free_result():
 def test_library_rule_checks_dependence_before_substituting_a_shared_point():
     class Scaled(ExternalOperation):
         identifier = "library.Scaled"
-        is_terminal = False
         is_pointwise = True
         scale: AbstractExpression = value()
 
@@ -180,7 +175,6 @@ def test_library_rule_checks_dependence_before_substituting_a_shared_point():
 def test_library_operator_expands_in_gradients():
     class FirstPartial(ExternalOperation):
         identifier = "library.FirstPartial"
-        is_terminal = False
         is_pointwise = False
 
         @property
@@ -251,7 +245,6 @@ def test_validation_does_not_dispatch_on_class_name():
 def test_label_does_not_hide_an_operators_value_operand():
     class TaggedOperation(ExternalOperation):
         identifier = "library.TaggedOperation"
-        is_terminal = False
         is_pointwise = False
         label: AbstractExpression = label()
 
