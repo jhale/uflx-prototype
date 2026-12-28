@@ -114,7 +114,7 @@ def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
         if occurs(target, signature):
             return True
 
-        for field in _scoped(current, current.construction_fields, bound_in(target, current)):
+        for field in _scoped(current, current.lexical_fields, bound_in(target, current)):
             operand = construction_field(template(current), field)
             if field in current.operand_fields:
                 pending.extend(construction_nodes(operand))
@@ -158,7 +158,7 @@ def _occurs(target: nodes.Base, node: Construction, *, construction: bool) -> bo
                     shadowed = True
                     break
 
-            fields = current.construction_fields if construction else current.operand_fields
+            fields = current.lexical_fields if construction else current.operand_fields
             for child in nodes_in(template(current), _scoped(current, fields, shadowed)):
                 yield needle, child
                 if done[needle, child]:
@@ -177,8 +177,7 @@ def _scoped(
     return [
         field
         for field in fields
-        if field not in (*node.labels, *node.binding_fields)
-        and not (shadowed and field in node.scope)
+        if field not in node.binding_fields and not (shadowed and field in node.scope)
     ]
 
 

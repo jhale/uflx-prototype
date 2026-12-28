@@ -125,7 +125,7 @@ def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             return index_sum(indexed(body, *selectors), *indices)
 
         case nodes.Indexed(nodes.ComponentTensor() as tensor, selectors) if (
-            template(tensor).opened.axes == template(tensor).opened.indices
+            tensor.canonical.axes == tensor.canonical.indices
         ):
             return instantiate(tensor, selectors)
 
@@ -464,8 +464,8 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             numerator, scale = factor_measure(x, m)
             return numerator * scale if scale is not None else _simplify(node)
 
-        case nodes.IndexSum() if not _zero(template(node).opened.body):
-            factors = resolve_requests(_factors)(template(node).opened.body)
+        case nodes.IndexSum() if not _zero(node.canonical.body):
+            factors = resolve_requests(_factors)(node.canonical.body)
         case _:
             return _simplify(node)
 

@@ -94,14 +94,14 @@ def test_dependency_and_irrelevant_scope_scaling(monkeypatch):
     u, v = function(V, "u"), function(V, "v")
 
     created = 0
-    original_node = locally_nameless.nonlabels
+    original_node = locally_nameless._close_fields
 
     def counted_node(*args):
         nonlocal created
         created += 1
         return original_node(*args)
 
-    monkeypatch.setattr(locally_nameless, "nonlabels", counted_node)
+    monkeypatch.setattr(locally_nameless, "_close_fields", counted_node)
 
     def work(count, scoped):
         before = created

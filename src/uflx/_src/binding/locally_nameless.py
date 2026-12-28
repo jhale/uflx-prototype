@@ -14,7 +14,6 @@ ordinary index validation can still associate a use with its declared axis.
 from __future__ import annotations
 
 from collections.abc import Generator
-from dataclasses import Field
 from typing import TypeAlias, TypeVar, cast, final
 
 from .. import nodes
@@ -24,7 +23,6 @@ from ..forms import function
 from ..indices import index
 from ..nodes.base import Base, construction_field, template
 from ..nodes.structure import construction_nodes, dependencies_without_labels
-from ..types import Construction
 from .occurrence import bound_in, occurs
 
 Name: TypeAlias = nodes.Function | nodes.Index
@@ -40,14 +38,6 @@ class Bound(Base):
     identifier = "uflx.Bound"
     level: int
     slot: int
-
-
-def nonlabels(node: Base) -> tuple[Field[Construction], ...]:
-    """Lexical binding leaves labels opaque."""
-    if node.labels == ():
-        return node.construction_fields
-
-    return tuple(f for f in node.construction_fields if f not in node.labels)
 
 
 def is_bound(name: Name) -> bool:
@@ -82,7 +72,7 @@ def height(root: Base | int) -> int:
                     indices.update(cast("frozenset[nodes.Index]", vars(child)["uflx.indices"]))
 
             if isinstance(node, nodes.IndexSum | nodes.ComponentTensor):
-                indices.difference_update(template(node).opened.indices)
+                indices.difference_update(node.canonical.indices)
 
             vars(node)["uflx.indices"] = frozenset(indices)
 
@@ -112,6 +102,56 @@ def bind_indices(root: _T) -> _T:
             mapping[name] = target
 
     return cast("_T", fill_slots(root, mapping))
+
+
+def _inner_bindings(
+    node: Base, names: tuple[Name, ...], outer: _Bindings, done: dict[_Request, Base]
+) -> Generator[_Request, None, _Bindings]:
+    """Retain visible outer names and assign canonical slots in declaration order."""
+    # Unrelated outer declarations must not prevent sharing a common body.
+    inherited = tuple((k, v) for k, v in outer if not bound_in(k, node) and occurs(k, node))
+    level = height(node) - 1
+    local: list[tuple[Name, Name]] = []
+
+    for i, name in enumerate(names):
+        label = (Bound(level, i),)
+        if isinstance(name, nodes.Index):
+            local.append((name, index(label)))
+            continue
+
+        # A function's space can depend on an outer coordinate field.
+        yield name.space, outer
+        space = done[name.space, outer]
+        assert isinstance(space, nodes.AbstractSpace)
+        local.append((name, function(space, label)))
+
+    return inherited + tuple(local)
+
+
+def _close_fields(
+    node: Base, outer: _Bindings, inner: _Bindings, done: dict[_Request, Base]
+) -> Generator[_Request, None, Base]:
+    """Close the body and declarations together, leaving external operands in outer scope."""
+    raw = template(node)
+    changes = {}
+
+    for field in node.lexical_fields:
+        bindings = inner if field in node.scope else outer
+        value = construction_field(raw, field)
+
+        for child in construction_nodes(value):
+            yield child, bindings
+
+        mapped = map_construction(value, lambda child: done[child, bindings])
+        if mapped is not value:
+            changes[field] = mapped
+
+    if len(changes) == 0:
+        return node
+
+    result = rebuild_fields(raw, changes)
+    assert isinstance(result, Base)
+    return result
 
 
 def close(root: _T) -> _T:
@@ -144,47 +184,12 @@ def close(root: _T) -> _T:
             free.update(known)
             return node
 
-        inner = outer
         names = template(node).bound()
-
+        inner = outer
         if names != ():
-            level = height(node) - 1
+            inner = yield from _inner_bindings(node, names, outer, done)
 
-            # Keep only bindings visible in this subtree so shared bodies can
-            # reuse work under unrelated declarations.
-            inherited = tuple((k, v) for k, v in outer if not bound_in(k, node) and occurs(k, node))
-            local: list[tuple[Name, Name]] = []
-
-            for i, name in enumerate(names):
-                label = (Bound(level, i),)
-                if isinstance(name, nodes.Index):
-                    local.append((name, index(label)))
-                else:
-                    # A slot's space can refer to an outer coordinate field.
-                    yield name.space, outer
-                    space = done[name.space, outer]
-                    assert isinstance(space, nodes.AbstractSpace)
-                    local.append((name, function(space, label)))
-
-            inner = inherited + tuple(local)
-
-        changes = {}
-
-        for field in nonlabels(node):
-            inside = names != () and field in node.scope
-            bindings = inner if inside else outer
-            value = construction_field(template(node), field)
-
-            for child in construction_nodes(value):
-                yield child, bindings
-
-            mapped = map_construction(value, lambda child: done[child, bindings])
-            if mapped is not value:
-                changes[field] = mapped
-
-        result = rebuild_fields(template(node), changes) if len(changes) != 0 else node
-        assert isinstance(result, Base)
-
+        result = yield from _close_fields(node, outer, inner, done)
         if isinstance(result, Name):
             free.add(result)
 

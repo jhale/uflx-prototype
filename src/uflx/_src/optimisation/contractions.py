@@ -14,7 +14,6 @@ from ..algorithms.traversal import walk
 from ..binding.locally_nameless import bind_indices
 from ..binding.substitution import substitute_values
 from ..literals import num
-from ..nodes.base import template
 from ..nodes.static import free_indices
 from ..tensors import identity, index_sum, indexed, tensor
 
@@ -30,7 +29,7 @@ def _contracted_pair(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> tuple[nodes.AbstractExpression, nodes.AbstractExpression] | None:
     """Find two contracted factors up to index-independent scalar multiples."""
-    bound = set(template(node).opened.indices)
+    bound = set(node.canonical.indices)
 
     def independent(x: nodes.AbstractExpression) -> bool:
         # Moving form arguments could permute slots.
@@ -72,7 +71,7 @@ def _symmetric_part(
 
 
 def _nonempty(node: nodes.IndexSum) -> bool:
-    summand, indices = template(node).opened
+    summand, indices = node.canonical
     dims = dict(summand.free_indices)
     return all(isinstance(dims[i], int) and dims[i] != 0 for i in indices)
 
@@ -81,7 +80,7 @@ def contract_symmetric(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression | None:
     """Use (X + Xᵀ) : (Y + Yᵀ) = 2 X : (Y + Yᵀ)."""
-    summand, indices = template(node).opened
+    summand, indices = node.canonical
     if len(indices) != 2 or node.scalar_type != "real" or node.value_shape != ():
         return None
 
@@ -117,7 +116,7 @@ def contract_constants(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression | None:
     """Contract the integer factors without expanding any field-dependent sums."""
-    summand, indices = template(node).opened
+    summand, indices = node.canonical
     candidates = set(indices)
     literals: dict[nodes.Indexed, int] = {}
 
@@ -172,7 +171,7 @@ def contract_inverse(
     node: nodes.IndexSum, _factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression | None:
     """Cancel KJ for a full-column-rank J. JK is a projector unless J is square."""
-    body, indices = template(node).opened
+    body, indices = node.canonical
     if len(indices) != 1 or not isinstance(body, nodes.Product):
         return None
 
@@ -200,7 +199,7 @@ def contract_identity(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression | None:
     """Eliminate an identity factor by substituting its contracted index."""
-    summand, indices = template(node).opened
+    summand, indices = node.canonical
     one = num(1)
 
     for factor in factors:
@@ -243,7 +242,7 @@ def extract_scale(
     node: nodes.IndexSum, _factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression | None:
     """Hoist a scalar independent of the bound indices of a nonempty sum."""
-    body, indices = template(node).opened
+    body, indices = node.canonical
     if not isinstance(body, nodes.Product) or not _nonempty(node):
         return None
 

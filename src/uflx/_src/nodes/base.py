@@ -96,6 +96,7 @@ def label() -> _T:
 )
 class Base(metaclass=_Interned):
     construction_fields: ClassVar[tuple[Field[types.Construction], ...]] = ()
+    lexical_fields: ClassVar[tuple[Field[types.Construction], ...]] = ()
     argument_names: ClassVar[tuple[str, ...]] = ()
     operand_fields: ClassVar[tuple[Field[types.Construction], ...]]
     value_fields: ClassVar[tuple[Field[types.Construction], ...]] = ()
@@ -131,7 +132,14 @@ class Base(metaclass=_Interned):
         cls.construction_fields = fields(node_class)
         cls.argument_names = tuple(f.name.removeprefix("_") for f in cls.construction_fields)
 
-        for name in ("operand_fields", "value_fields", "binding_fields", "labels", "scope"):
+        for name in (
+            "lexical_fields",
+            "operand_fields",
+            "value_fields",
+            "binding_fields",
+            "labels",
+            "scope",
+        ):
             if name in vars(cls):
                 raise TypeError(
                     f"{cls.__name__}.{name} is derived from "
@@ -142,6 +150,8 @@ class Base(metaclass=_Interned):
         cls.value_fields = tuple(f for f in cls.construction_fields if value in f.metadata)
         cls.binding_fields = tuple(f for f in cls.construction_fields if binding in f.metadata)
         cls.labels = tuple(f for f in cls.construction_fields if label in f.metadata)
+        # Lexical binding visits spaces and domains but leaves identity labels opaque.
+        cls.lexical_fields = tuple(f for f in cls.construction_fields if label not in f.metadata)
 
         if "identifier" in vars(cls):
             cls.scope = cls._binding_scope()

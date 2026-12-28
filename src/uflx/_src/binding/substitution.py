@@ -136,7 +136,7 @@ def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes
             assert isinstance(mapped, tuple)
             return reconstruct(node, mapped)
 
-        return (yield from _rewrite_fields(node, arguments, locally_nameless.nonlabels(node), done))
+        return (yield from _rewrite_fields(node, arguments, node.lexical_fields, done))
 
     result = resolve(body, visit, done)
     assert isinstance(result, nodes.Base)

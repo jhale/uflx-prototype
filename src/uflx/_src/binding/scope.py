@@ -159,7 +159,7 @@ def instantiate(
     # Family completion can construct new binders around a partial result.
     # Keep retained arguments as ordinary names until the final form is closed.
     if isinstance(binder, nodes.Form):
-        view = open_scope(binder) if None in values else template(binder).opened
+        view = open_scope(binder) if None in values else binder.canonical
         return _apply_form(view, values)
 
     scope = template(binder)

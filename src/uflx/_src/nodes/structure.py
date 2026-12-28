@@ -28,7 +28,7 @@ def dependencies(e: Base) -> list[Base]:
 
 def dependencies_without_labels(e: Base) -> list[Base]:
     """Return construction dependencies in order, skipping label fields."""
-    return list(nodes_in(e, [f for f in e.construction_fields if f not in e.labels]))
+    return list(nodes_in(e, e.lexical_fields))
 
 
 def operands(e: Base) -> list[Base]:

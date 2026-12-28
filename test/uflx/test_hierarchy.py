@@ -143,6 +143,7 @@ def test_binders_derive_scope_and_value_fields_from_their_declarations():
     body, tag, variable = fields(Extension)
     assert Body.value_fields == Extension.value_fields == Extension.operand_fields == (body,)
     assert Extension.labels == (tag,)
+    assert Extension.lexical_fields == (body, variable)
     assert Extension.binding_fields == (variable,)
     assert Extension.scope == (body, variable)
 
@@ -170,6 +171,7 @@ def test_field_metadata_preserves_inherited_body_and_binder_scope():
     D = nodes.DirectionalDerivative
     expression, variable, point, direction = fields(D)
     assert D.scope == (expression, variable)
+    assert D.lexical_fields == (expression, variable, point, direction)
     assert D.operand_fields == D.value_fields == (expression, point, direction)
 
 
@@ -269,7 +271,8 @@ def test_linearity_can_only_reference_local_value_fields(role):
 
 
 @pytest.mark.parametrize(
-    "field", ["operand_fields", "value_fields", "binding_fields", "labels", "scope"]
+    "field",
+    ["lexical_fields", "operand_fields", "value_fields", "binding_fields", "labels", "scope"],
 )
 def test_nodes_cannot_override_derived_fields(field):
     with pytest.raises(TypeError, match=field):

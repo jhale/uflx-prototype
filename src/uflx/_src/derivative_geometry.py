@@ -65,11 +65,7 @@ def _require_pointwise_dependence(
         if node.is_pointwise:
             metadata = nodes_in(
                 node,
-                tuple(
-                    k
-                    for k in node.construction_fields
-                    if k not in (*node.value_fields, *node.labels)
-                ),
+                tuple(k for k in node.lexical_fields if k not in node.value_fields),
             )
 
             if any(occurs(p, metadata) for p in parameters):
