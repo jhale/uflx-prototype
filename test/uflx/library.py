@@ -22,7 +22,6 @@ class RuntimeArray(AbstractExpression):
     identifier = "toy.RuntimeArray"
     is_terminal = True
     is_pointwise = False
-    requires_matching_domains = False
     # A kernel input of the cut cell example, such as quadrature data.
     label: str
     _value_shape: tuple

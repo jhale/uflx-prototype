@@ -15,7 +15,7 @@ from uflx._src.nodes.structure import nodes_in, value_operands
 from uflx.arithmetic import logarithm
 from uflx.binding import occurs_in_values, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient
-from uflx.extension import label, value
+from uflx.extension import common_operand_domain, label, value
 from uflx.forms import function, value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Complex, Integer, ValueSpace
@@ -29,7 +29,6 @@ class ExternalOperation(AbstractExpression):
     identifier = "library.ExternalOperation"
     is_terminal = False
     is_pointwise = False
-    requires_matching_domains = False
     operand: AbstractExpression = value()
     value_shape = ()
     free_indices = ()
@@ -43,7 +42,6 @@ class LibraryTerminal(AbstractExpression):
     identifier = "uflx.library.Terminal"
     is_terminal = True
     is_pointwise = False
-    requires_matching_domains = False
     label: str
     dtype = np.dtype(np.int32)
     value_shape = (2,)
@@ -65,7 +63,6 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
         identifier = "library.FieldOperation"
         is_terminal = False
         is_pointwise = False
-        requires_matching_domains = False
 
         @property
         def domain(self):
@@ -78,7 +75,6 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
         identifier = "library.PointwiseOperation"
         is_terminal = False
         is_pointwise = True
-        requires_matching_domains = False
 
     line = value_space((1,))
     u = function(space("scalar field", line, scalar_type="real"), "u")
@@ -98,13 +94,32 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
     assert lower(directional_derivative(fixed + moving, u, v)) is lower(expected)
 
 
+def test_extension_can_require_matching_inputs_for_a_domain_free_result():
+    class Pair(ExternalOperation):
+        identifier = "library.Pair"
+        other: AbstractExpression = value()
+
+        def _validate(self):
+            _ = common_operand_domain(self)
+
+    x = coordinate(value_space((1,)))[0]
+    y = coordinate(value_space((2,)))[0]
+
+    assert Pair(x, x).domain is None
+    assert Pair(x, Integer(1)).domain is None
+    with pytest.raises(ValueError, match="operand domains differ"):
+        Pair(x, y)
+
+
 def test_library_rule_checks_dependence_before_substituting_a_shared_point():
     class Scaled(ExternalOperation):
         identifier = "library.Scaled"
         is_terminal = False
         is_pointwise = True
-        requires_matching_domains = True
         scale: AbstractExpression = value()
+
+        def _validate(self):
+            _ = common_operand_domain(self)
 
         def forward_derivative(self, at, d, depends):
             term = at(self.scale) * d(self.operand)
@@ -126,7 +141,6 @@ def test_library_operator_expands_in_gradients():
         identifier = "library.FirstPartial"
         is_terminal = False
         is_pointwise = False
-        requires_matching_domains = False
 
         @property
         def domain(self):
@@ -198,7 +212,6 @@ def test_label_does_not_hide_an_operators_value_operand():
         identifier = "library.TaggedOperation"
         is_terminal = False
         is_pointwise = False
-        requires_matching_domains = False
         label: AbstractExpression = label()
 
     x, y = Integer(1), Integer(2)

@@ -69,7 +69,6 @@ class PullBack(AbstractExpression):
     identifier = "uflx.PullBack"
     is_terminal = False
     is_pointwise = False
-    requires_matching_domains = False
     expression: AbstractExpression = value()
     map: types.Map = operand()
 

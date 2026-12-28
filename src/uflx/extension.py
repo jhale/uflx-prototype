@@ -16,6 +16,7 @@ from ._src.nodes import (
 from ._src.nodes.base import binding, bound_body, label, operand, value
 from ._src.nodes.scalar_types import dtype_kind
 from ._src.nodes.spaces import unconjugated_space
+from ._src.nodes.structure import common_operand_domain
 
 __all__ = [
     "AbstractExpression",
@@ -26,6 +27,7 @@ __all__ = [
     "Base",
     "binding",
     "bound_body",
+    "common_operand_domain",
     "dtype_kind",
     "label",
     "operand",

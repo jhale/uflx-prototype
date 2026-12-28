@@ -95,7 +95,6 @@ def concrete_classes():
 EXPRESSION_DECLARATIONS = {
     "is_terminal": False,
     "is_pointwise": False,
-    "requires_matching_domains": False,
 }
 
 
@@ -136,7 +135,6 @@ def test_binders_derive_scope_and_value_fields_from_their_declarations():
         identifier = "test.Extension"
         is_terminal = False
         is_pointwise = False
-        requires_matching_domains = False
         tag: str = label()
         variable: Function = binding()
 
@@ -156,7 +154,6 @@ def test_binders_require_exactly_one_explicit_body(marker):
             identifier = "test.InvalidBody"
             is_terminal = False
             is_pointwise = False
-            requires_matching_domains = False
             expression: AbstractExpression = marker()
             _body: AbstractExpression = marker()
             variable: Function = binding()
@@ -169,7 +166,6 @@ def test_binders_require_a_declaration():
             identifier = "test.MissingDeclaration"
             is_terminal = False
             is_pointwise = False
-            requires_matching_domains = False
             expression: AbstractExpression = bound_body()
 
 
@@ -223,7 +219,6 @@ def test_linear_in_can_be_inherited_with_its_fields():
         identifier = "test.Unary"
         is_terminal = False
         is_pointwise = True
-        requires_matching_domains = False
         domain = None
         value_shape = ()
         scalar_type = "real"
@@ -248,7 +243,6 @@ def test_static_linearity_is_checked_at_class_definition(groups, error):
             identifier = "test.InvalidGroups"
             is_terminal = False
             is_pointwise = True
-            requires_matching_domains = False
             first: AbstractExpression = value()
             linear_in = groups(first)
 
@@ -301,7 +295,6 @@ def test_ordinary_expressions_cannot_declare_scope(marker):
             identifier = "test.InvalidBinding"
             is_terminal = False
             is_pointwise = False
-            requires_matching_domains = False
             variable: Function = marker()
 
 
@@ -310,7 +303,6 @@ def test_joint_linearity_shares_arguments_and_varies_both_operands():
         identifier = "test.PairSum"
         is_terminal = False
         is_pointwise = True
-        requires_matching_domains = False
         first: AbstractExpression = value()
         second: AbstractExpression = value()
         linear_in = ((first, second),)
@@ -338,7 +330,6 @@ def test_sharing_arguments_alone_does_not_supply_a_derivative():
         identifier = "test.Read"
         is_terminal = False
         is_pointwise = True
-        requires_matching_domains = False
         operand: AbstractExpression = value()
         domain = None
         value_shape = ()
@@ -365,7 +356,6 @@ def test_linear_in_is_checked_even_with_a_custom_signature(blocks, error):
         identifier = "test.Invalid"
         is_terminal = False
         is_pointwise = True
-        requires_matching_domains = False
         linear_in = property(blocks)
         operand: AbstractExpression = value()
         label: str = label()
@@ -385,7 +375,6 @@ def test_application_rejects_an_extension_with_unexplained_slots():
         identifier = "test.ChangeSpace"
         is_terminal = False
         is_pointwise = False
-        requires_matching_domains = False
         operand: AbstractExpression = value()
         domain = None
         value_shape = ()
@@ -412,7 +401,6 @@ def test_binding_composition_orders_occurrences_even_when_all_operands_coincide(
         identifier = "test.Pair"
         is_terminal = False
         is_pointwise = True
-        requires_matching_domains = False
         first: AbstractExpression = value()
         second: AbstractExpression = value()
         third: AbstractExpression = value()
@@ -459,7 +447,6 @@ def test_shared_arguments_require_distinct_value_fields(field):
         identifier = "test.BadBinding"
         is_terminal = False
         is_pointwise = True
-        requires_matching_domains = False
         operand: AbstractExpression = value()
         label: str = label()
         domain = None
@@ -482,7 +469,6 @@ def test_a_field_cannot_consume_two_independent_blocks():
         identifier = "test.Duplicate"
         is_terminal = False
         is_pointwise = True
-        requires_matching_domains = False
         operand: AbstractExpression = value()
         domain = None
         value_shape = ()

@@ -209,7 +209,6 @@ class ReferenceValue(AbstractExpression):
     identifier = "uflx.ReferenceValue"
     is_terminal = False
     is_pointwise = False
-    requires_matching_domains = False
     expression: AbstractExpression = value()
     space: protocols.MappedFunctionSpace
     linear_in = ((expression,),)
@@ -264,7 +263,6 @@ class PushForward(AbstractExpression):
     identifier = "uflx.PushForward"
     is_terminal = False
     is_pointwise = False
-    requires_matching_domains = False
     # The reference components are transported by one law on each mesh cell.
     expression: AbstractExpression = value()
     mesh: Mesh

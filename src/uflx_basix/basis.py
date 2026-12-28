@@ -29,7 +29,6 @@ class BasixBasis(extension.AbstractExpression):
     identifier = "uflx_basix.BasixBasis"
     is_terminal = True
     is_pointwise = False
-    requires_matching_domains = False
 
     space: BasixSpace
     cell_slot: int

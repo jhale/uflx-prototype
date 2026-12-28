@@ -16,7 +16,7 @@ import pytest
 
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, integral, linearize
-from uflx.extension import value
+from uflx.extension import common_operand_domain, value
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.forms import partial as partial_form
 from uflx.geometry import domain_map, pull_back
@@ -136,12 +136,14 @@ def test_reverse_only_library_node_receives_propagated_cotangent():
         identifier = "test.ReverseOnlyScalarProduct"
         is_terminal = False
         is_pointwise = True
-        requires_matching_domains = True
         left: AbstractExpression = value()
         right: AbstractExpression = value()
         value_shape = free_indices = argument_spaces = ()
         domain = None
         scalar_type = "real"
+
+        def _validate(self):
+            _ = common_operand_domain(self)
 
         def reverse_derivative(self, slot, points, cotangent):
             return points[1 - slot] * cotangent

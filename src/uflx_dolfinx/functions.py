@@ -209,7 +209,6 @@ class Function(_Terminal):
     identifier = "uflx_dolfinx.Function"
     is_terminal = True
     is_pointwise = False
-    requires_matching_domains = False
 
     symbol: nodes.Function
 
@@ -254,7 +253,6 @@ class Constant(_Terminal):
     identifier = "uflx_dolfinx.Constant"
     is_terminal = True
     is_pointwise = False
-    requires_matching_domains = False
 
     symbol: RuntimeArray
 

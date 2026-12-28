@@ -27,7 +27,6 @@ class Interpolate(extension.AbstractExpression):
     identifier = "uflx_basix.Interpolate"
     is_terminal = False
     is_pointwise = False
-    requires_matching_domains = False
 
     expression: nodes.AbstractExpression = value()
     space: protocols.MappedFunctionSpace

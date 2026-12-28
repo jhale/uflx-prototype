@@ -18,7 +18,6 @@ class Convert(extension.AbstractExpression):
     identifier = "uflx_extensions.Convert"
     is_terminal = False
     is_pointwise = True
-    requires_matching_domains = False
     operand: nodes.AbstractExpression = value()
     dtype_name: str
 

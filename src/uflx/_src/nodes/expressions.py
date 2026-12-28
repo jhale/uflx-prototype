@@ -39,7 +39,6 @@ class AbstractExpression(Base, ABC):
     is_terminal: ClassVar[bool]
     # Whether the result depends only on the operands' values at the current point.
     is_pointwise: ClassVar[bool]
-    requires_matching_domains: ClassVar[bool]
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
@@ -51,14 +50,14 @@ class AbstractExpression(Base, ABC):
             if isinstance(cls.linear_in, tuple):
                 validate_blocks("linear_in", cls.linear_in, cls.value_fields)
 
-            for name in ("is_terminal", "is_pointwise", "requires_matching_domains"):
+            for name in ("is_terminal", "is_pointwise"):
                 if type(getattr(cls, name, None)) is not bool:
                     raise TypeError(
                         f"{cls.__name__} must declare or inherit {name} as True or False"
                     )
 
     def __post_init__(self) -> None:
-        from .structure import common_operand_domain, operand_indices, validate_blocks
+        from .structure import operand_indices, validate_blocks
 
         super().__post_init__()
         if self.is_terminal and self.value_fields != ():
@@ -69,14 +68,12 @@ class AbstractExpression(Base, ABC):
             validate_blocks("linear_in", self.linear_in, self.value_fields)
 
         _ = self.dtype
+        _ = self.domain
         _ = operand_indices(self)
         spaces = self.argument_spaces
 
         if self.scalar_type == "boolean" and spaces != ():
             raise ValueError("Boolean expressions cannot take arguments")
-
-        if self.requires_matching_domains:
-            _ = common_operand_domain(self)
 
     @property
     @abstractmethod
@@ -282,7 +279,6 @@ class Terminal(AbstractExpression, ABC):
 
     is_terminal = True
     is_pointwise = False
-    requires_matching_domains = False
 
 
 class Pointwise(AbstractExpression, ABC):
@@ -290,7 +286,6 @@ class Pointwise(AbstractExpression, ABC):
 
     is_terminal = False
     is_pointwise = True
-    requires_matching_domains = True
 
     @property
     def domain(self) -> types.FieldDomain | None:

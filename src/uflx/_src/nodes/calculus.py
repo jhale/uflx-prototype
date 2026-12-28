@@ -41,7 +41,6 @@ class DirectionalDerivative(BindingExpression["Function"]):
     identifier = "uflx.DirectionalDerivative"
     is_terminal = False
     is_pointwise = False
-    requires_matching_domains = False
     _body: AbstractExpression = bound_body()
     _variable: types.Argument[Function] = binding()
     point: types.Argument[AbstractExpression] = value()
@@ -126,7 +125,6 @@ class DirectionalDerivative(BindingExpression["Function"]):
         spaces = map_argument(lambda x: x.space, self._variable)
         admissible(spaces, self.point, pointwise_parameters=True)
         admissible(spaces, self.direction, pointwise_parameters=True)
-        _ = self.domain
 
 
 @final
@@ -162,7 +160,6 @@ class Coordinate(Terminal):
 class _SpatialDerivative(AbstractExpression, ABC):
     is_terminal = False
     is_pointwise = False
-    requires_matching_domains = False
 
     expression: AbstractExpression = value()
     _domain: types.SpatialDomain
@@ -263,7 +260,6 @@ class Integral(AbstractExpression):
     identifier = "uflx.Integral"
     is_terminal = False
     is_pointwise = False
-    requires_matching_domains = False
     expression: AbstractExpression = value()
     integration_domain: types.SpatialDomain
     linear_in = ((expression,),)
@@ -302,14 +298,10 @@ def _validate_calculus(e: Coordinate | _SpatialDerivative | Integral) -> None:
     if not is_spatial_domain(P):
         raise TypeError("spatial calculus requires a spatial domain")
 
-    if isinstance(e, Coordinate):
+    if isinstance(e, Coordinate | Integral):
         return
 
     f = e.expression
-
-    if isinstance(e, Integral):
-        _ = e.domain
-        return
 
     if f.domain not in (None, P):
         raise ValueError("expression and domain are not a valid pair")

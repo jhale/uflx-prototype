@@ -177,17 +177,31 @@ For example, substitution follows ``PullBack.map`` into
 (SH09–SH12). Similarly, it follows ``Indexed.indices`` to reach a component
 selector. Each local derivative rule chooses which tangents it needs.
 
-Every concrete expression must declare or inherit three Boolean flags.
+Every concrete expression must declare or inherit two Boolean flags.
 ``is_terminal`` identifies a leaf of the value traversal. ``is_pointwise``
 allows a pull-back to act on the operands at the same spatial point.
-``requires_matching_domains`` checks that the value operands with a domain
-share one. ``AbstractExpression`` supplies no defaults for these flags.
+``AbstractExpression`` supplies no defaults for these flags.
 
 The core uses two abstract classes to share these declarations.
 ``Terminal`` has no value operands. ``Pointwise`` checks and inherits the
 common domain of its operands, ignoring domain-free values. If all operands
 are domain-free, its domain is ``None``. Operations that change the domain,
 such as integration and pull-back, supply their own rules.
+
+Construction evaluates each expression's ``domain`` property. Extensions
+that inherit the common domain of their value operands can use
+``domain = property(common_operand_domain)``. If the result has a different
+domain but the inputs must still agree, check them explicitly.
+
+.. code-block:: python
+
+   from uflx.extension import common_operand_domain
+
+   # Inside an expression class with a domain-independent result
+   domain = None
+
+   def _validate(self):
+       _ = common_operand_domain(self)
 
 The static properties ``value_shape``, ``scalar_type`` and ``domain`` remain
 abstract on ``AbstractExpression``. A class can implement them with a

@@ -27,7 +27,6 @@ class ExternalValue(AbstractExpression):
     identifier = "reproduction355.ExternalValue"
     is_terminal = False
     is_pointwise = False
-    requires_matching_domains = False
     operand: AbstractExpression = value()
 
     @property

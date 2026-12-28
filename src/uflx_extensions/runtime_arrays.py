@@ -48,7 +48,6 @@ class RuntimeExtent(extension.AbstractExtent, extension.AbstractExpression):
     identifier = "uflx_extensions.RuntimeExtent"
     is_terminal = True
     is_pointwise = False
-    requires_matching_domains = False
     scalar_type = cast('Literal["real"]', "real")
     label: str
 
@@ -67,7 +66,6 @@ class RuntimeArray(extension.AbstractExpression):
     identifier = "uflx_extensions.RuntimeArray"
     is_terminal = True
     is_pointwise = False
-    requires_matching_domains = False
     label: str | tuple[Construction, ...] = label()
     _value_shape: tuple[types.Extent, ...]
 

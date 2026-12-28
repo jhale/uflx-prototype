@@ -28,7 +28,6 @@ class ArrayLiteral(extension.AbstractExpression):
     identifier = "uflx_extensions.ArrayLiteral"
     is_terminal = True
     is_pointwise = False
-    requires_matching_domains = False
     scalar_type = cast('Literal["real"]', "real")
     _value_shape: tuple[int, ...]
     data: str

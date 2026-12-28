@@ -101,7 +101,6 @@ class Form(BindingExpression[Function]):
     identifier = "uflx.Form"
     is_terminal = False
     is_pointwise = False
-    requires_matching_domains = False
     _body: AbstractExpression = bound_body()
     _arguments: tuple[types.Argument[Function | Conjugate], ...] = binding()
     linear_in = ((_body,),)
@@ -215,7 +214,6 @@ class Partial(AbstractExpression):
     identifier = "uflx.Partial"
     is_terminal = False
     is_pointwise = False
-    requires_matching_domains = False
     form: AbstractExpression = value()
     arguments: tuple[types.Argument[AbstractExpression], ...] = value()
 
