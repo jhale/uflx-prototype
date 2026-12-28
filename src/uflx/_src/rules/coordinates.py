@@ -378,16 +378,14 @@ def transformed(
     summed = axes("sum", mapped_axes)
 
     J = jacobian(C)
-    K = inverse(J)
-    covariant, contravariant = (J, K) if inverse_map else (K, J)
 
     value = indexed(ghat, *lead, *summed)
 
     for variance, output_axis, summed_axis in zip(law.variances, out, summed, strict=True):
         if variance == "covariant":
-            entry = indexed(covariant, summed_axis, output_axis)
+            entry = indexed(J if inverse_map else inverse(J), summed_axis, output_axis)
         else:
-            entry = indexed(contravariant, output_axis, summed_axis)
+            entry = indexed(inverse(J) if inverse_map else J, output_axis, summed_axis)
 
         value = multiply(value, entry)
 

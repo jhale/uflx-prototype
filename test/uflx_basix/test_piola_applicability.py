@@ -13,8 +13,8 @@ from uflx._src.rules.normal_form import allowed_in_core_normal_form
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import curl, divergence, gradient
-from uflx.forms import form, function, value_space
-from uflx.geometry import create_mesh, pull_back, transformation_law
+from uflx.forms import form, function, mapped_space, value_space
+from uflx.geometry import create_mesh, pull_back, reference_value, transformation_law
 from uflx.passes import apply_gradients, expand_pull_backs, lower
 from uflx.tensors import index, index_sum
 
@@ -189,3 +189,29 @@ def test_dual_pairing_keeps_equal_slots_in_source_order(scale_first):
         (dual @ scaled(vector), other @ local),
     ):
         assert dual_pairing(pairing, cell) == (expected, transformation_law((), 1))
+
+
+@pytest.mark.parametrize("k,n", [(2, 2), (2, 3), (3, 3)])
+@pytest.mark.parametrize("variance,weight", [("covariant", 0), ("contravariant", 1)])
+def test_reference_read_cancels_only_matching_transport(k, n, variance, weight):
+    mesh, u = mapped(k, n, variance, weight)
+    reference = u.expression
+    cell = mesh.topology[0]
+
+    def read(law):
+        space = mapped_space(reference.space, mesh, law)
+        return expand_pull_backs(pull_back(reference_value(u, space), cell))
+
+    assert read(u.law) is u.on_reference_cell(0)
+    assert read(transformation_law((variance,), weight + 1)) is not u.on_reference_cell(0)
+    assert read(transformation_law(u.law.dual().variances, weight)) is not u.on_reference_cell(0)
+
+
+def test_embedded_physical_round_trip_keeps_tangent_projection():
+    mesh, u = mapped(2, 3, "contravariant", 1)
+    target = mapped_space(u.expression.space, mesh, u.law)
+    v = function(value_space((3,)), "ambient")
+    projected = push_forward(reference_value(v, target), mesh, u.law)
+    result = expand_pull_backs(pull_back(projected, mesh[0]))
+    assert result is not v
+    assert result.value_shape == (3,)

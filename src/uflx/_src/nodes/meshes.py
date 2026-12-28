@@ -223,6 +223,12 @@ class ReferenceValue(AbstractExpression):
             case Function(mapped_space=self.space), _:
                 return pull_back(self, mapping)
 
+            # On an embedded cell KJ is the identity, while JK is a projector.
+            case PushForward(mesh=self.space.domain, law=self.space.law) as field, CellMap(
+                self.domain, slot
+            ):
+                return field.on_reference_cell(slot)
+
             case expression, CellMap(self.domain, slot):
                 cell = self.space.domain[slot]
                 return transformed(
