@@ -114,7 +114,7 @@ def core_examples():
         nodes.Logarithm(u),
         vector,
         entry,
-        nodes.IndexSum(entry, (i,)),
+        nodes.IndexSum(entry, (i,), (3,)),
         nodes.ComponentTensor(entry, (i,)),
         nodes.Determinant(matrix),
         nodes.Inverse(matrix),

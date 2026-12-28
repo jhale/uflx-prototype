@@ -38,9 +38,7 @@ def binding_signature(node: nodes.Base) -> tuple[Construction, ...]:
         return node.value_shape
 
     if isinstance(node, nodes.IndexSum):
-        body, indices = node.canonical
-        extents = dict(body.free_indices)
-        return tuple(extents[i] for i in indices)
+        return node.extents
 
     return tuple(name.space for name in template(node).bound() if isinstance(name, nodes.Function))
 
@@ -166,7 +164,11 @@ def instantiate(
         raise ValueError("expected one value per bound slot")
 
     replacements: dict[nodes.Base, nodes.Base | int] = {}
-    extents = dict(scope.opened.body.free_indices)
+    extents = (
+        dict(zip(scope.opened.indices, scope.extents, strict=True))
+        if isinstance(scope, nodes.IndexSum)
+        else dict(scope.opened.body.free_indices)
+    )
 
     for name, value in zip(names, values, strict=True):
         if isinstance(name, nodes.Index):

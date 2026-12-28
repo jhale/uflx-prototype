@@ -21,6 +21,26 @@ from uflx_jax_compiler.interpreter import trace
 from ..uflx.spaces import space
 
 
+def test_rewrite_restores_a_missing_leading_index_before_the_live_axis():
+    from uflx import algorithms, nodes
+
+    i, j = index("i"), index("j")
+    a = runtime_array("a", (2,), dtype=np.float64)
+    b = runtime_array("b", (3,), dtype=np.float64)
+
+    def constant(entry):
+        if isinstance(entry, nodes.Indexed) and entry.expression is a:
+            return num(1)
+
+        return entry
+
+    original = a[i] + b[j]
+    result = algorithms.rewrite(original, constant)
+    assert result.free_indices == original.free_indices
+    values = np.arange(3.0)
+    np.testing.assert_array_equal(trace(result, b)(values), np.broadcast_to(values + 1, (2, 3)))
+
+
 def test_contraction_retains_free_axes_in_order_and_differentiates():
     i, j, k = map(index, "ijk")
     A, B = (
@@ -151,3 +171,16 @@ def test_broadcast_mixes_symbolic_repetition_and_bound_indices():
 
     empty = runtime_array("empty", (n,), dtype=np.float64)
     assert trace(broadcast_to(empty, (n,)), n)(0).shape == (0,)
+
+
+def test_constant_sum_respects_empty_and_runtime_bounds():
+    from uflx._src.tensors import sum_over
+
+    i, j, k = map(index, "ijk")
+    n = RuntimeExtent("n")
+    a = runtime_array("a", (2, 3, 4), dtype=np.float64)
+    total = sum_over(a[i, j], (k, j), (n, 3))
+    values = np.arange(24.0).reshape(2, 3, 4)
+
+    np.testing.assert_array_equal(trace(total, n)(0), np.zeros((2, 4)))
+    np.testing.assert_array_equal(trace(total, n, a)(5, values), 5 * values.sum(axis=1))

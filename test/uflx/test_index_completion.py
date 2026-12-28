@@ -3,30 +3,74 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Family indices survive rewrites before an enclosing index binder is rebuilt."""
+"""Free families are restored at the result boundary and consumed by binders."""
 
 import pytest
 
 from uflx._src.algorithms.completion import complete_indices
 from uflx._src.nodes import Zero
+from uflx.algorithms import rewrite
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
 from uflx.forms import function
 from uflx.passes import apply_derivatives
-from uflx.tensors import component_tensor, index, tensor
+from uflx.tensors import component_tensor, index, index_sum, tensor
 
 from .spaces import space
 
 
-def test_derivative_restores_unused_point_indices_before_rebuilding_parent():
-    u = function(space("family-point", None), "u")
+@pytest.mark.parametrize("kind", ["real", "complex"])
+def test_derivative_restores_only_externally_visible_point_indices(kind):
+    u = function(space("family-point", None, scalar_type=kind), "u")
     k = index("k")
     a = tensor((num(2), num(3)))[k]
     derivative = directional_derivative(u, u, num(1), at=a)
-    out = apply_derivatives(component_tensor(derivative, k))
-    assert out.value_shape == (2,)
-    assert out.free_indices == ()
-    assert out.opened.body.free_indices == ((out.opened.indices[0], 2),)
+    constant = apply_derivatives(directional_derivative(u, u, num(1)))
+    assert constant.scalar_type == kind
+    assert constant.free_indices == ()
+
+    assert apply_derivatives(derivative).free_indices == ((k, 2),)
+    assert apply_derivatives(component_tensor(derivative, k)) is component_tensor(constant, 2)
+
+    total = apply_derivatives(index_sum(derivative, k))
+    assert total.extents == (2,)
+    assert total.opened.body is constant
+    assert total.free_indices == ()
+
+
+def test_lost_axis_becomes_repetition_in_its_original_position():
+    from uflx.nodes import Indexed
+
+    i, j, k = map(index, "ijk")
+    a = tensor((num(2), num(3)))
+    b = tensor((num(4), num(5), num(6)))
+    body = a[i] * b[j] + a[k]
+    original = component_tensor(body, j, 4, i)
+
+    def replace_b(entry):
+        if isinstance(entry, Indexed) and entry.expression is b:
+            return num(7)
+
+        return entry
+
+    out = rewrite(original, replace_b)
+    assert out is component_tensor(a[i] * num(7) + a[k], 3, 4, i)
+    assert out.free_indices == ((k, 2),)
+
+
+def test_rewrite_does_not_restore_an_index_inside_a_sum():
+    from uflx.nodes import Indexed
+
+    i = index("i")
+    a = tensor((num(2), num(3)))
+    total = index_sum(a[i] + num(1), i)
+    out = rewrite(total, lambda e: num(7) if isinstance(e, Indexed) else e)
+
+    assert out.opened.body is num(7) + num(1)
+    assert out.extents == (2,)
+
+    with pytest.raises(ValueError, match="introduces an index"):
+        rewrite(total, lambda e: a[i] if isinstance(e, Indexed) else e)
 
 
 def test_completion_is_idempotent_and_accepts_reordered_indices():

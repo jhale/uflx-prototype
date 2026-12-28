@@ -14,15 +14,19 @@ from ..algorithms.traversal import walk
 from ..binding.locally_nameless import bind_indices
 from ..binding.substitution import value_substitution
 from ..literals import num
-from ..nodes.static import free_indices
-from ..tensors import identity, index_sum, indexed, tensor
+from ..nodes.static import free_indices, is_statically_nonempty_sum
+from ..tensors import identity, indexed, sum_over, tensor
 
 
 def _sum(
-    body: nodes.AbstractExpression, indices: tuple[nodes.Index, ...]
+    node: nodes.IndexSum, body: nodes.AbstractExpression, indices: tuple[nodes.Index, ...]
 ) -> nodes.AbstractExpression:
-    """An eliminated axis may change both the slot numbers and their level."""
-    return bind_indices(index_sum(body, *indices)) if indices != () else body
+    """Retain the surviving ranges and renumber slots after eliminating axes."""
+    if indices == ():
+        return body
+
+    sizes = dict(zip(node.canonical.indices, node.extents, strict=True))
+    return bind_indices(sum_over(body, indices, tuple(sizes[i] for i in indices)))
 
 
 def _contracted_pair(
@@ -70,12 +74,6 @@ def _symmetric_part(
             return None
 
 
-def _nonempty(node: nodes.IndexSum) -> bool:
-    summand, indices = node.canonical
-    dims = dict(summand.free_indices)
-    return all(isinstance(dims[i], int) and dims[i] != 0 for i in indices)
-
-
 def contract_symmetric(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression | None:
@@ -95,11 +93,11 @@ def contract_symmetric(
         return None
 
     # An empty sum must not evaluate a coefficient outside the sum.
-    if not _nonempty(node):
+    if not is_statically_nonempty_sum(node):
         return None
 
     scale = value_substitution(dict.fromkeys(pair, num(1)))(summand)
-    return (num(2.0) * scale) * _sum(term * right, indices)
+    return (num(2.0) * scale) * _sum(node, term * right, indices)
 
 
 def _integer_entry(factor: nodes.Indexed, values: dict[nodes.Index, int]) -> int:
@@ -117,7 +115,7 @@ def contract_constants(
 ) -> nodes.AbstractExpression | None:
     """Contract the integer factors without expanding any field-dependent sums."""
     summand, indices = node.canonical
-    candidates = set(indices)
+    candidates = set(indices).intersection(dict(summand.free_indices))
     literals: dict[nodes.Indexed, int] = {}
 
     for x, count in factors.items():
@@ -164,7 +162,7 @@ def contract_constants(
     table = indexed(build(()), *axes)
     body = value_substitution(dict.fromkeys(constants, num(1)))(summand)
 
-    return _sum(table * body, tuple(i for i in indices if i not in bound))
+    return _sum(node, table * body, tuple(i for i in indices if i not in bound))
 
 
 def contract_inverse(
@@ -233,7 +231,7 @@ def contract_identity(
         if j in indices and j not in free:
             body = num(len(entries)) * body
 
-        return _sum(body, tuple(k for k in indices if k in free))
+        return _sum(node, body, tuple(k for k in indices if k != i and (k != j or k in free)))
 
     return None
 
@@ -243,7 +241,7 @@ def extract_scale(
 ) -> nodes.AbstractExpression | None:
     """Hoist a scalar independent of the bound indices of a nonempty sum."""
     body, indices = node.canonical
-    if not isinstance(body, nodes.Product) or not _nonempty(node):
+    if not isinstance(body, nodes.Product) or not is_statically_nonempty_sum(node):
         return None
 
     for scale, value in ((body.first, body.second), (body.second, body.first)):
@@ -252,6 +250,6 @@ def extract_scale(
             and scale.argument_spaces == ()
             and set(indices).isdisjoint(dict(scale.free_indices))
         ):
-            return scale * _sum(value, indices)
+            return scale * _sum(node, value, indices)
 
     return None

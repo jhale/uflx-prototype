@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from .. import nodes, protocols, types
-from ..algorithms.completion import complete_indices, zero_like
+from ..algorithms.completion import check_rewrite, zero_like
 from ..algorithms.reconstruction import map_values
 from ..algorithms.rewriting import rewrite
 from ..algorithms.scheduler import resolve_requests
@@ -86,7 +86,7 @@ def _spatial_partial(
         case _:
             raise TypeError(f"no derivative rule for {type(f).__name__}")
 
-    return complete_indices(component, result)
+    return check_rewrite(component, result)
 
 
 def apply_gradients(f: nodes.AbstractExpression) -> nodes.AbstractExpression:

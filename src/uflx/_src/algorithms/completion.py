@@ -31,15 +31,18 @@ def zero_like(
 def complete_indices(
     original: nodes.AbstractExpression, replacement: nodes.AbstractExpression
 ) -> nodes.AbstractExpression:
-    """Restore a rewrite's lost family indices, rejecting incompatible signatures.
-
-    Promote real replacements into the original complex arithmetic before
-    restoring indices. Call before rebuilding a parent that binds an index.
-    """
-    return complete_rewrite(original, replacement, original.domain, original.free_indices)
+    """Restore the free family of a completed result."""
+    return complete_family(original.free_indices, check_rewrite(original, replacement))
 
 
-def complete_rewrite(
+def check_rewrite(
+    original: nodes.AbstractExpression, replacement: nodes.AbstractExpression
+) -> nodes.AbstractExpression:
+    """Check a local rewrite without materialising axes that its parent may bind."""
+    return check_signature(original, replacement, original.domain, original.free_indices)
+
+
+def check_signature(
     original: nodes.AbstractExpression,
     replacement: nodes.AbstractExpression,
     domain: types.FieldDomain | None,
@@ -55,7 +58,18 @@ def complete_rewrite(
     if replacement.domain not in (None, domain):
         raise ValueError("a replacement changes domain")
 
-    return complete_family(indices, promote(original, replacement))
+    if replacement.free_indices != indices:
+        _check_indices(indices, replacement.free_indices)
+
+    return promote(original, replacement)
+
+
+def _check_indices(
+    expected: tuple[tuple[nodes.Index, types.Extent], ...],
+    actual: tuple[tuple[nodes.Index, types.Extent], ...],
+) -> None:
+    if not dict(actual).items() <= dict(expected).items():
+        raise ValueError("a replacement introduces an index or changes its extent")
 
 
 def complete_family(
@@ -63,11 +77,11 @@ def complete_family(
     replacement: nodes.AbstractExpression,
 ) -> nodes.AbstractExpression:
     """Restore missing family axes after substitution, including unused arguments."""
-    expected, actual = dict(indices), dict(replacement.free_indices)
-    if not actual.items() <= expected.items():
-        raise ValueError("a replacement introduces an index or changes its extent")
+    if indices == replacement.free_indices:
+        return replacement
 
-    if actual.keys() == expected.keys():
+    _check_indices(indices, replacement.free_indices)
+    if len(indices) == len(replacement.free_indices):
         return replacement
 
     if isinstance(replacement, nodes.Zero):
@@ -76,21 +90,16 @@ def complete_family(
         )
 
     from ..indices import derived_indices
-    from ..tensors import broadcast_to, component_tensor, indexed
+    from ..tensors import component_tensor, repetition_axes
 
-    # SH06. Selecting a repeated value preserves an index without introducing a sum.
-    for i, n in indices:
-        if i in actual:
-            continue
-
-        axes = derived_indices(
-            "uflx.complete_indices", (indices, replacement, i), len(replacement.value_shape)
-        )
-        repeated = broadcast_to(replacement, (n, *replacement.value_shape))
-        selected = indexed(repeated, i, *axes)
-        replacement = component_tensor(selected, *axes)
-
-    return replacement
+    # Restore the whole family in order. Appending a missing leading index
+    # would transpose the result when later indices are still present.
+    names, sizes = zip(*indices, strict=True)
+    family = repetition_axes(replacement, names, sizes)
+    values = derived_indices(
+        "uflx.complete_indices", (indices, replacement), len(replacement.value_shape)
+    )
+    return component_tensor(replacement[values], *family, *values)[names]
 
 
 def promote(

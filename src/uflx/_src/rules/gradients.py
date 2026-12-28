@@ -21,7 +21,7 @@ from ..nodes.domains import (
     intrinsic_dimension,
 )
 from ..nodes.static import field_terminal
-from ..tensors import component_tensor, indexed
+from ..tensors import component_tensor, indexed, repetition_axes
 from .coordinates import chained, group_entries
 
 
@@ -37,7 +37,7 @@ def gradient_from_partials(
     j = derived_indices("uflx.apply_gradients", (f, P, "j"), len(coordinate_shape(P)))
     axes = derived_indices("uflx.apply_gradients", (f, P), len(f.value_shape))
     df = partial(f, P, j)
-    return component_tensor(indexed(df, *axes), *axes, *j)
+    return component_tensor(indexed(df, *axes), *axes, *repetition_axes(df, j, coordinate_shape(P)))
 
 
 def gradient_remains(f: nodes.AbstractExpression, P: types.SpatialDomain) -> bool:

@@ -90,3 +90,61 @@ def test_tensor_summation_only_binds_the_named_free_indices():
         index_sum(body, j, j)
     with pytest.raises(ValueError, match="scalar"):
         component_tensor(body, j)
+
+
+def test_summation_bounds_survive_opening_and_replacement():
+    from uflx._src.binding.scope import binding_signature, instantiate
+    from uflx._src.tensors import sum_over
+    from uflx.binding import open_scope
+
+    n = runtime_extent("n")
+    A = runtime_array("A", (n, 3))
+    i, j = index("i"), index("j")
+    total = index_sum(A[i, j], j, i)
+
+    assert total.extents == binding_signature(total) == (3, n)
+    view = open_scope(total)
+    assert sum_over(view.body, view.indices, total.extents) is total
+    assert replace(total, {n: 4}).extents == (3, 4)
+
+    constant = sum_over(num(7), (i,), (3,))
+    assert constant is sum_over(num(7), (j,), (3,))
+    assert constant is not sum_over(num(7), (i,), (4,))
+    assert instantiate(constant, (2,)) is num(7)
+
+    with pytest.raises(IndexError):
+        instantiate(constant, (3,))
+
+
+def test_summation_bounds_must_agree_with_the_body():
+    from uflx._src.tensors import sum_over
+
+    i = index("i")
+    A = runtime_array("A", (3,))
+
+    with pytest.raises(ValueError, match="extent"):
+        sum_over(A[i], (i,), (2,))
+
+    with pytest.raises(ValueError):
+        sum_over(num(1), (i,), ())
+
+    with pytest.raises(ValueError, match="nonnegative"):
+        sum_over(num(1), (i,), (-1,))
+
+
+def test_rebuilding_a_sum_can_drop_the_last_index_use():
+    from uflx import nodes
+    from uflx.algorithms import bottom_up
+    from uflx.optimisation import optimise, reduce_tensors
+
+    i = index("i")
+    A = runtime_array("A", (3, 2))
+    v = runtime_array("v", (2,))
+    total = index_sum(A[i], i)
+    result = bottom_up(total, lambda e: v if isinstance(e, nodes.ComponentTensor) else e)
+
+    assert result.opened.body is v
+    assert result.extents == (3,)
+    assert result.value_shape == (2,)
+    assert optimise(result) is result
+    assert reduce_tensors(result[0]).extents == (3,)

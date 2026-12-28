@@ -12,7 +12,7 @@ from functools import cache, reduce
 from operator import add, mul
 
 from .. import nodes
-from ..algorithms.completion import complete_indices, zero_like
+from ..algorithms.completion import check_rewrite, zero_like
 from ..algorithms.reconstruction import rebuild_values
 from ..algorithms.rewriting import value_rewriter
 from ..algorithms.scheduler import resolve
@@ -20,8 +20,9 @@ from ..algorithms.traversal import canonical_values, fresh_operands, walk_graph
 from ..binding.scope import instantiate, open_scope
 from ..literals import num
 from ..nodes.base import template
+from ..nodes.static import is_statically_nonempty_sum
 from ..rules.arithmetic import expand_arithmetic_node
-from ..tensors import gram, index_sum, indexed, inverse, transpose
+from ..tensors import gram, indexed, inverse, sum_over, transpose
 from .contractions import (
     contract_constants,
     contract_identity,
@@ -92,7 +93,7 @@ def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         case nodes.Indexed(nodes.IndexSum() as total, selectors):
             # A selector may itself be an index from the cached opening.
             body, indices = open_scope(total)
-            return index_sum(indexed(body, *selectors), *indices)
+            return sum_over(indexed(body, *selectors), indices, total.extents)
 
         case nodes.Indexed(nodes.ComponentTensor() as tensor, selectors) if (
             tensor.canonical.axes == tensor.canonical.indices
@@ -213,11 +214,10 @@ def _remove_divisor(
             case nodes.IndexSum(opened=(a, indices)) if set(indices).isdisjoint(
                 dict(divisor.free_indices)
             ):
-                dims = dict(a.free_indices)
-                if all(isinstance(dims[i], int) and dims[i] != 0 for i in indices):
+                if is_statically_nonempty_sum(e):
                     yield a
                     x, n = done[a]
-                    return index_sum(x, *indices), n
+                    return sum_over(x, indices, e.extents), n
 
             case _:
                 pass
@@ -372,7 +372,7 @@ def _sum_operands(
 
             folded = _collect(rebuilt, boundaries) if term is node else _fold_pair(rebuilt)
             if folded is not rebuilt:
-                folded = complete_indices(rebuilt, folded)
+                folded = check_rewrite(rebuilt, folded)
                 yield folded
                 folded = done[folded]
 

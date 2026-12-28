@@ -10,7 +10,7 @@ from functools import cache
 from typing import TYPE_CHECKING
 
 from .. import nodes
-from ..algorithms.completion import complete_rewrite, promote, zero_like
+from ..algorithms.completion import check_signature, promote, zero_like
 from ..algorithms.rewriting import rewrite
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import contains_operation, tensor_requests
@@ -82,7 +82,7 @@ def expand_directional_derivative(
         lifted = any(occurs_in_values(v, e) for v in field_parameters)
         domain = derivative.domain if lifted else e.domain
 
-        return complete_rewrite(e, out, domain, free_indices(e, *supplied))
+        return check_signature(e, out, domain, free_indices(e, *supplied))
 
     result = resolve_requests(differentiate, batch=tensor_requests)(f)
     return evaluate_metadata(result, points)

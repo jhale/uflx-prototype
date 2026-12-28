@@ -15,12 +15,11 @@ from . import scalar_types
 from .base import binding, bound_body, operand, template, value
 from .caching import cached
 from .expressions import AbstractExpression, common_operand_domain
-from .indices import Index
+from .indices import AbstractExtent, Index
 from .scalar_types import common_scalar_type, numerical_type
 
 if TYPE_CHECKING:
     from .. import types
-    from .indices import AbstractExtent
     from .meshes import TransformationLaw
 
 
@@ -149,19 +148,25 @@ class ComponentTensor(AbstractExpression):
                 extent(axis)
 
         if self.opened.indices != () or self._axes == ():
-            _validate_index_binding(self._body, self.opened.indices)
+            _validate_indices(self.opened.indices)
+            free = dict(self._body.free_indices)
+            if any(i not in free for i in self.opened.indices):
+                raise ValueError("bound index is not free")
 
         _ = self.free_indices, self.value_shape
 
 
 @final
 class IndexSum(AbstractExpression):
+    """Sum over independent zero-based ranges, in declaration order."""
+
     identifier = "uflx.IndexSum"
     is_pointwise = True
     domain = property(common_operand_domain)
 
     _body: AbstractExpression = bound_body()
     _indices: tuple[Index, ...] = binding()
+    extents: tuple[types.Extent, ...]
     linear_in = ((_body,),)
 
     def expand_pullback(
@@ -206,7 +211,18 @@ class IndexSum(AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        _validate_index_binding(self._body, self._indices)
+        from .validation import extent
+
+        _validate_indices(self._indices)
+        free = dict(self._body.free_indices)
+        for i, n in zip(self._indices, self.extents, strict=True):
+            if not isinstance(n, int | AbstractExtent):
+                raise TypeError("expected an integer or abstract extent")
+
+            extent(n)
+            if i in free and free[i] != n:
+                raise ValueError("summation extent differs from the summand")
+
         _ = self.free_indices, self.value_shape
 
 
@@ -306,12 +322,12 @@ class Determinant(AbstractExpression):
         _matrix_operand(self.matrix)
 
 
-def _validate_index_binding(body: AbstractExpression, indices: tuple[Index, ...]) -> None:
+def _validate_indices(indices: tuple[Index, ...]) -> None:
     if indices == () or len(set(indices)) != len(indices):
         raise ValueError("bound indices must be nonempty and distinct")
 
-    if any(i not in dict(body.free_indices) for i in indices):
-        raise ValueError("bound index is not free")
+    if any(not isinstance(i, Index) for i in indices):
+        raise TypeError("expected an index")
 
 
 def _matrix_operand(f: AbstractExpression, rectangular: bool = False) -> None:

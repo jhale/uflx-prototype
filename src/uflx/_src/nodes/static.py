@@ -37,10 +37,11 @@ def is_statically_zero(node: AbstractExpression) -> TypeGuard[Zero | Gradient]:
     return isinstance(node, Zero) or (isinstance(node, Gradient) and node.expression.domain is None)
 
 
+def is_statically_nonempty_sum(node: IndexSum) -> bool:
+    """Only known positive extents guarantee the body will be evaluated."""
+    return all(isinstance(n, int) and n > 0 for n in node.extents)
+
+
 def is_statically_empty_sum(node: AbstractExpression) -> bool:
     """Return whether an index sum binds an index of known extent zero."""
-    if not isinstance(node, IndexSum):
-        return False
-
-    body, indices = node.canonical
-    return any(extent == 0 for i, extent in body.free_indices if i in indices)
+    return isinstance(node, IndexSum) and 0 in node.extents

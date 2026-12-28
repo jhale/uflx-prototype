@@ -78,6 +78,19 @@ def indexed(
     return nodes.Indexed(expression, indices)
 
 
+def repetition_axes(
+    body: nodes.AbstractExpression,
+    axes: tuple[_Axis, ...],
+    shape: tuple[types.Extent, ...],
+) -> tuple[_Axis, ...]:
+    """Turn a lost component index into repetition over its original extent."""
+    free = dict(body.free_indices)
+    return tuple(
+        i if isinstance(i, nodes.Index) and i in free else n
+        for i, n in zip(axes, shape, strict=True)
+    )
+
+
 @overload
 def component_tensor(
     expression: nodes.AbstractExpression, /, *axes: *tuple[_Axis, *tuple[_Axis, ...]]
@@ -125,7 +138,25 @@ def index_sum(
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("expected a summand expression")
 
-    return nodes.IndexSum(expression, indices) if indices != () else expression
+    if indices == ():
+        return expression
+
+    free = dict(expression.free_indices)
+    try:
+        extents = tuple(free[i] for i in indices)
+    except KeyError:
+        raise ValueError("bound index is not free") from None
+
+    return sum_over(expression, indices, extents)
+
+
+def sum_over(
+    body: nodes.AbstractExpression,
+    indices: tuple[nodes.Index, ...],
+    extents: tuple[types.Extent, ...],
+) -> nodes.IndexSum:
+    """Retain the declared ranges even when a rewrite removes an index from the body."""
+    return nodes.IndexSum(body, indices, extents)
 
 
 def inverse(matrix: nodes.AbstractExpression) -> nodes.Inverse:

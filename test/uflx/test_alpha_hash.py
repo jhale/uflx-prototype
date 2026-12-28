@@ -33,7 +33,7 @@ def test_class_and_factory_share_identity(kind):
         case "tensor":
             left, right = ComponentTensor(a[i], (i,)), component_tensor(a[j], j)
         case "sum":
-            left, right = IndexSum(a[i], (i,)), index_sum(a[j], j)
+            left, right = IndexSum(a[i], (i,), (2,)), index_sum(a[j], j)
         case "derivative":
             left = DirectionalDerivative(u * u, u, w, w)
             right = directional_derivative(v * v, v, w, at=w)

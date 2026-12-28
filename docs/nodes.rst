@@ -49,6 +49,18 @@ tensor's ``axes`` include repetition sizes. Its ``indices`` contain just the
 bound indices. A derivative's point and direction stay on the original node
 because its variable binds only in the body.
 
+An index sum stores its zero-based range lengths in ``extents``, in the
+same order as ``opened.indices``. The public ``index_sum`` constructor infers
+these lengths from the summand. Opening a scope changes the index names
+and leaves the lengths unchanged.
+
+A rewrite can remove the last occurrence of a bound index. An index sum
+still sums over its original range. A component tensor repeats the new
+body along that axis. For example, replacing every entry of a vector of
+length three by a constant gives a tensor with one repetition axis of
+length three. The checked ``rewrite`` algorithm restores any missing free
+indices on the final result.
+
 .. code-block:: python
 
    from uflx.binding import open_scope

@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Generator
 
 from .. import nodes
-from .completion import complete_indices
+from .completion import check_rewrite, complete_indices
 from .reconstruction import rebuild_values
 from .scheduler import resolve
 from .traversal import fresh_operands, postorder
@@ -114,7 +114,7 @@ def rewrite(
 
     Return the node unchanged to finish its visit. A replacement must have
     a compatible shape, argument spaces, domain and scalar type. Missing
-    free indices are restored. Cycles raise ``ValueError``. The rule must
+    free indices are restored on the returned expression. Cycles raise ``ValueError``. The rule must
     also avoid generating an endless sequence of distinct expressions.
 
     **Simple** — Follow a replacement chain to its end.
@@ -173,8 +173,7 @@ def value_rewriter(
 
             return rebuilt
 
-        # SH19-SH21. Restoring the original indices can undo the replacement.
-        replacement = complete_indices(rebuilt, replacement)
+        replacement = check_rewrite(rebuilt, replacement)
 
         if replacement == rebuilt:
             return rebuilt
@@ -183,4 +182,11 @@ def value_rewriter(
 
         return done[replacement]
 
-    return lambda root: resolve(root, visit, done, active)
+    def transform(root: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        result = resolve(root, visit, done, active)
+        if result is root or result.free_indices == root.free_indices:
+            return result
+
+        return complete_indices(root, result)
+
+    return transform

@@ -144,8 +144,8 @@ def bind_indices(node, bindings, read):
 
         return jnp.real(data) if node.scalar_type == "real" else data
 
-    extents = dict(body.free_indices)
-    if any(size(extents[i], bindings) == 0 for i in bound):
+    lengths = tuple(size(n, bindings) for n in node.extents)
+    if 0 in lengths:
         return jnp.zeros(shape(node, bindings), dtype=dtype(node))
 
     sample = weighted_quadrature_sample(node, bindings)
@@ -160,6 +160,16 @@ def bind_indices(node, bindings, read):
         return jnp.sum(data, axis=axis, dtype=data.dtype)
 
     data = jnp.asarray((yield read(body)))
+    if any(i not in order for i in bound):
+        # A constant summand still contributes once per point of its range.
+        target = output + bound
+        data = align(data, order, target)
+        shape_out = shape(node, bindings)
+        data = jnp.broadcast_to(
+            data, (*shape_out[: len(output)], *lengths, *shape_out[len(output) :])
+        )
+        order = target
+
     reduction_axes = tuple(order.index(i) for i in bound)
 
     return jnp.sum(data, axis=reduction_axes, dtype=data.dtype)
