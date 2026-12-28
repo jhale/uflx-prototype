@@ -87,7 +87,7 @@ class Zero(_Literal):
     _scalar_type: scalar_types.NumericalScalarType
 
     def expand_application(self, arguments: tuple[types.Argument[AbstractExpression], ...]) -> Zero:
-        from ..algorithms.rewriting import zero_like
+        from ..algorithms.completion import zero_like
 
         return zero_like(self, (), *argument_leaves(arguments))
 

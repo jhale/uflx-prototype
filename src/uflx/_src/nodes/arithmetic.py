@@ -132,7 +132,7 @@ class Power(Pointwise):
         derivative: Callable[[AbstractExpression], AbstractExpression],
         depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
-        from ..algorithms.rewriting import zero_like
+        from ..algorithms.completion import zero_like
         from ..arithmetic import logarithm, power
         from ..literals import complex_literal, num
 
@@ -201,7 +201,7 @@ class Conjugate(Pointwise):
     def expand_application(
         self, arguments: tuple[types.Argument[AbstractExpression], ...]
     ) -> Conjugate:
-        from ..algorithms.rewriting import promote
+        from ..algorithms.completion import promote
         from ..arithmetic import conjugate
         from ..forms import partial
 

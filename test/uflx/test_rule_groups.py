@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Rule precedence and type completion at mathematical group boundaries."""
 
-from uflx._src.algorithms.rewriting import complete_indices
+from uflx._src.algorithms.completion import complete_indices
 from uflx.nodes import Zero
 from uflx.tensors import index
 

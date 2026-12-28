@@ -7,7 +7,7 @@
 
 import pytest
 
-from uflx._src.algorithms.rewriting import complete_indices
+from uflx._src.algorithms.completion import complete_indices
 from uflx._src.nodes import Zero
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative

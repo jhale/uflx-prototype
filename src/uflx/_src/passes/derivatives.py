@@ -10,7 +10,8 @@ from functools import cache
 from typing import TYPE_CHECKING
 
 from .. import nodes
-from ..algorithms.rewriting import complete_rewrite, promote, rewrite, zero_like
+from ..algorithms.completion import complete_rewrite, promote, zero_like
+from ..algorithms.rewriting import rewrite
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import contains_operation, everywhere, tensor_requests
 from ..binding.occurrence import occurs_in_values

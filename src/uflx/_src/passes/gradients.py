@@ -9,8 +9,9 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from .. import nodes, protocols, types
+from ..algorithms.completion import complete_indices
 from ..algorithms.reconstruction import map_values
-from ..algorithms.rewriting import complete_indices, rewrite
+from ..algorithms.rewriting import rewrite
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import canonical_values, tensor_requests
 from ..calculus import gradient

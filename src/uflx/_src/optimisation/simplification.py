@@ -12,7 +12,8 @@ from functools import reduce
 from operator import add, mul
 
 from .. import nodes
-from ..algorithms.rewriting import complete_indices, value_rewriter, visit_operands, zero_like
+from ..algorithms.completion import complete_indices, zero_like
+from ..algorithms.rewriting import value_rewriter, visit_operands
 from ..algorithms.scheduler import resolve
 from ..binding.scope import instantiate, open_scope
 from ..literals import num

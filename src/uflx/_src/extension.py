@@ -10,8 +10,8 @@ layout of the core implementation. Keep the imports explicit and limited
 to the operations those packages use.
 """
 
+from .algorithms.completion import complete_family, promote
 from .algorithms.reconstruction import map_values
-from .algorithms.rewriting import complete_family, promote
 from .derivative_geometry import prepare_derivative_body
 from .indices import derived_index, derived_indices
 from .maps import as_domain

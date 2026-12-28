@@ -16,8 +16,8 @@ from typing import TypeAlias, TypeVar, cast, final, overload
 from uuid import uuid4
 
 from .. import nodes, types
+from ..algorithms.completion import complete_family, promote
 from ..algorithms.reconstruction import map_construction
-from ..algorithms.rewriting import complete_family, promote
 from ..arithmetic import conjugate
 from ..forms import form, function
 from ..indices import index

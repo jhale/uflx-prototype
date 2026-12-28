@@ -256,7 +256,7 @@ class Determinant(Pointwise):
         derivative: Callable[[AbstractExpression], AbstractExpression],
         _depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
-        from ..algorithms.rewriting import zero_like
+        from ..algorithms.completion import zero_like
         from ..arithmetic import total
         from ..tensors import determinant, tensor
 
