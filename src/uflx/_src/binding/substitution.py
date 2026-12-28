@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Generator, Mapping
 from dataclasses import Field
-from typing import TypeVar, cast, overload
+from typing import Literal, TypeVar, cast, overload
 
 from .. import nodes, types
 from ..algorithms.reconstruction import map_construction, rebuild_fields, reconstruct
@@ -70,75 +70,70 @@ def _rewrite_fields(
     return rebuild_fields(node, changes, arguments=arguments)
 
 
-def _replace_free(
+def _substitute(
     root: nodes.Base,
     mapping: Mapping[_K, Construction],
     *,
-    operands: bool,
+    fields: Literal["construction", "operands", "lexical"],
     canonical: bool,
 ) -> Construction:
-    """Replace matching fields, opening scopes when names could collide."""
+    """Replace simultaneously, opening scopes only when names could collide."""
     if len(mapping) == 0:
         return root
 
     # Inserted values are complete, even if they contain another replacement key.
     done: dict[nodes.Base, Construction] = dict(mapping.items())
+    targets = frozenset(mapping)
 
-    indices = (
-        frozenset(mapping)
-        if canonical and operands and all(isinstance(key, nodes.Index) for key in mapping)
-        else None
-    )
+    indices = canonical and all(isinstance(key, nodes.Index) for key in targets)
+
+    def selected_fields(node: nodes.Base) -> tuple[Field[Construction], ...]:
+        # Structural replacement follows labels, which the binding analysis ignores.
+        if fields == "construction":
+            return node.construction_fields
+
+        # Slot filling may rewrite the root's own declarations, which are not free.
+        if indices and (fields != "lexical" or node is not root):
+            used = analysis.cached_indices(node)
+            if used is not None and targets.isdisjoint(used):
+                return ()
+
+        if fields == "operands":
+            return node.operand_fields
+
+        known = analysis.cached_free_names(node)
+        if known is not None and targets.isdisjoint(known):
+            return ()
+
+        return node.lexical_fields
 
     def visit(node: nodes.Base) -> Generator[nodes.Base, None, Construction]:
-        if indices is not None and (used := analysis.cached_indices(node)) is not None:
-            if indices.isdisjoint(used):
-                return node
+        selected = selected_fields(node)
+        if selected == ():
+            return node
 
         arguments = template(node).construction_arguments if canonical else node.fresh_arguments()
-        fields = node.operand_fields if operands else node.construction_fields
 
-        return (yield from _rewrite_fields(node, arguments, fields, done))
+        if selected != node.construction_fields or isinstance(
+            node, nodes.Zero | nodes.ConjugateSpace | nodes.DualSpace
+        ):
+            return (yield from _rewrite_fields(node, arguments, selected, done))
+
+        # Ordinary nodes with every field selected can be mapped as a single tuple.
+        yield from construction_nodes(arguments)
+        mapped = map_construction(arguments, done.__getitem__)
+        if mapped is arguments:
+            return node
+
+        assert isinstance(mapped, tuple)
+        return reconstruct(node, mapped)
 
     return resolve(root, visit, done)
 
 
 def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes.Base:
     """Fill private slots and metadata directly, preserving labels and enclosing scopes."""
-    if len(values) == 0:
-        return body
-
-    done: dict[nodes.Base, Construction] = dict(values.items())
-    targets = frozenset(values)
-    indices = all(isinstance(k, nodes.Index) for k in targets)
-
-    def visit(node: nodes.Base) -> Generator[nodes.Base, None, Construction]:
-        if indices and node is not body and (used := analysis.cached_indices(node)) is not None:
-            if targets.isdisjoint(used):
-                return node
-
-        known = analysis.cached_free_names(node)
-        if known is not None and targets.isdisjoint(known):
-            return node
-
-        arguments = template(node).construction_arguments
-
-        # For ordinary nodes every field is lexical. Map the argument tuple
-        # once, leaving special constructors and opaque labels to the general path.
-        if node.labels == () and not isinstance(
-            node, nodes.Zero | nodes.ConjugateSpace | nodes.DualSpace
-        ):
-            yield from construction_nodes(arguments)
-            mapped = map_construction(arguments, done.__getitem__)
-            if mapped is arguments:
-                return node
-
-            assert isinstance(mapped, tuple)
-            return reconstruct(node, mapped)
-
-        return (yield from _rewrite_fields(node, arguments, node.lexical_fields, done))
-
-    result = resolve(body, visit, done)
+    result = _substitute(body, values, fields="lexical", canonical=True)
     assert isinstance(result, nodes.Base)
 
     # A deeper or shallower replacement can change enclosing slot addresses.
@@ -180,7 +175,7 @@ def replace(e: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
         return isinstance(value, nodes.Index) and not locally_nameless.is_bound(value)
 
     fixed = all(free_index(i) and (type(v) is int or free_index(v)) for i, v in mapping.items())
-    return _replace_free(e, mapping, operands=False, canonical=fixed)
+    return _substitute(e, mapping, fields="construction", canonical=fixed)
 
 
 @overload
@@ -233,4 +228,4 @@ def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> C
         for key, value in mapping.items()
     )
 
-    return _replace_free(node, mapping, operands=True, canonical=stable)
+    return _substitute(node, mapping, fields="operands", canonical=stable)

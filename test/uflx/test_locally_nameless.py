@@ -111,6 +111,28 @@ def test_only_structural_replacement_follows_a_name_inside_a_label():
     assert replace(f, {y: z}) is form(x * function(V, ("coefficient", z)), x)
 
 
+def test_cached_indices_do_not_hide_structural_replacements_in_labels():
+    from uflx._src.binding.substitution import fill_slots
+
+    coefficient = function(V, ("axis", i))
+    assert analysis.analyse(coefficient).indices == frozenset()
+    assert replace(coefficient, {i: j}) is function(V, ("axis", j))
+    assert substitute_values(coefficient, {i: j}) is coefficient
+    assert fill_slots(coefficient, {i: j}) is coefficient
+
+
+def test_simultaneous_substitution_on_shared_operands():
+    from uflx._src.binding.substitution import fill_slots
+
+    shared = x / y
+    root = shared + shared
+    swapped = y / x
+
+    for substitute in (replace, substitute_values, fill_slots):
+        assert substitute(root, {x: y, y: x}) is swapped + swapped
+        assert substitute(root, {z: w}) is root
+
+
 def test_selecting_a_zero_component_removes_only_the_selected_index():
     from uflx.nodes import Zero
 
