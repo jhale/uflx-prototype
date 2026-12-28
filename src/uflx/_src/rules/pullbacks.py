@@ -35,14 +35,8 @@ def expand_pullback(
         case nodes.PullBack(domain=tuple()):
             return node
 
-        # K[0] is the identity except when a field needs a slot to expand.
-        case _ if (
-            isinstance(m, nodes.CellMap)
-            and isinstance(m.target, nodes.AbstractReferenceCell)
-            and not isinstance(operand, nodes.ReferenceValue)
-        ):
+        case _ if _identity_read(operand, m):
             return operand
-
         case nodes.PullBack(_, nodes.CellMap()):
             return node
 
@@ -63,6 +57,15 @@ def expand_pullback(
             return pointwise(operand, m)
         case _:
             raise TypeError(f"no pull-back rule for {type(operand).__name__}")
+
+
+def _identity_read(f: nodes.AbstractExpression, m: types.Map) -> bool:
+    """K[0] acts as the identity unless a reference value needs its cell slot."""
+    match m:
+        case nodes.CellMap(target=nodes.AbstractReferenceCell()):
+            return not isinstance(f, nodes.ReferenceValue)
+        case _:
+            return False
 
 
 def _compose(
@@ -101,26 +104,26 @@ def pointwise(f: nodes.AbstractExpression, m: types.Map) -> nodes.AbstractExpres
 
 def pullback_remains(node: nodes.PullBack) -> bool:
     """Whether the core representation permits this pull-back as a retained read."""
-    f, m = node.expression, node.map
-    if isinstance(f, nodes.Partial | nodes.Form) or f.domain is None:
+    f = node.expression
+    if f.domain is None:
         return False
 
+    on_cell = isinstance(node.map, nodes.CellMap)
+
     match f:
-        case nodes.PullBack(domain=tuple()):
-            return True
-        case nodes.Integral():
-            return True
-        case nodes.Coordinate():
+        case nodes.Partial() | nodes.Form() | nodes.Coordinate():
             return False
-        case nodes.PullBack(_, nodes.CellMap()):
+        case nodes.PullBack(domain=tuple()) | nodes.PullBack(_, nodes.CellMap()) | nodes.Integral():
             return True
+
         case nodes.ReferenceValue(nodes.Function() as u, space) if u.mapped_space == space:
             return True
+        case nodes.Function():
+            return not on_cell or f.mapped_space is None
         case nodes.ReferenceValue() | nodes.PushForward() | nodes.Gradient():
-            return not isinstance(m, nodes.CellMap)
-        case nodes.Function(mapped_space=space) if space is not None:
-            return not isinstance(m, nodes.CellMap)
+            return not on_cell
         case nodes.Divergence() | nodes.Curl():
-            return not isinstance(m, nodes.CellMap) and piola_law(f) is not None
+            return not on_cell and piola_law(f) is not None
+
         case _:
             return field_terminal(f)
