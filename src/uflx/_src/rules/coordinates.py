@@ -140,24 +140,32 @@ def _local_field(
 
         case nodes.Sum(a, b):
             left = read(a, cell)
-            if left is not None and (right := read(b, cell)) is not None and left[1] == right[1]:
-                return left[0] + right[0], left[1]
+            if left is None:
+                return None
+
+            right = read(b, cell)
+            if right is None or left[1] != right[1]:
+                return None
+
+            return left[0] + right[0], left[1]
 
         case nodes.Product(a, b) | nodes.Division(a, b):
-            vector, scalar = (a, b) if a.value_shape != () else (b, a)
-            if (local := read(vector, cell)) is not None:
-                ref, law = local
-                scale = scalar if scalar.domain is None else pull_back(scalar, cell)
-                if isinstance(value, nodes.Division):
-                    return ref / scale, law
+            scalar_first = a.value_shape == ()
+            scale, vector = (a, b) if scalar_first else (b, a)
+            local = read(vector, cell)
+            if local is None:
+                return None
 
-                # Products concatenate argument slots in operand order.
-                return (scale * ref if a.value_shape == () else ref * scale), law
+            ref, law = local
+            factor = scale if scale.domain is None else pull_back(scale, cell)
+            if isinstance(value, nodes.Division):
+                return ref / factor, law
+
+            # Products concatenate argument slots in operand order.
+            return (factor * ref if scalar_first else ref * factor), law
 
         case _:
             return None
-
-    return None
 
 
 def _operator_law(
@@ -186,16 +194,24 @@ def piola_pullback(
     operator: nodes.Divergence | nodes.Curl,
     mapping: types.Map,
 ) -> nodes.AbstractExpression | _Local:
-    if is_mesh_cell(mapping) and mapping.target == operator.domain:
-        local = resolve_requests(_local_field)(operator.expression, mapping)
-        if local is not None and (law := _operator_law(operator, local[1])) is not None:
-            from ..calculus import curl, divergence
+    """Commute divergence or curl with transport when the field has the required law."""
+    from ..calculus import curl, divergence
 
-            differentiate = divergence if isinstance(operator, nodes.Divergence) else curl
-            reference = differentiate(local[0], mapping.source)
-            return reference.expand_in_gradients(), law
+    if not is_mesh_cell(mapping) or mapping.target != operator.domain:
+        return pull_back(operator, mapping)
 
-    return pull_back(operator, mapping)
+    local = resolve_requests(_local_field)(operator.expression, mapping)
+    if local is None:
+        return pull_back(operator, mapping)
+
+    field, law = local
+    result_law = _operator_law(operator, law)
+    if result_law is None:
+        return pull_back(operator, mapping)
+
+    differentiate = divergence if isinstance(operator, nodes.Divergence) else curl
+    reference = differentiate(field, mapping.source)
+    return reference.expand_in_gradients(), result_law
 
 
 def dual_pairing(value: nodes.IndexSum, cell: nodes.CellMap) -> _Local | None:
@@ -378,11 +394,20 @@ def transformed(
     value = index_sum(value, *summed)
 
     if law.weight != 0:
-        scale = determinant(J) if J.value_shape[0] == J.value_shape[1] else density(C)
         weight = -law.weight if inverse_map else law.weight
-        rescale = divide if weight > 0 else multiply
-
-        for _ in range(abs(weight)):
-            value = rescale(value, scale)
+        value = _apply_weight(value, C, J, weight)
 
     return component_tensor(value, *lead, *out)
+
+
+def _apply_weight(
+    value: nodes.AbstractExpression, cell: nodes.CellMap, J: nodes.Gradient, weight: int
+) -> nodes.AbstractExpression:
+    """Full-dimensional Piola laws use the signed determinant, embedded laws the density."""
+    scale = determinant(J) if J.value_shape[0] == J.value_shape[1] else density(cell)
+    rescale = divide if weight > 0 else multiply
+
+    for _ in range(abs(weight)):
+        value = rescale(value, scale)
+
+    return value
