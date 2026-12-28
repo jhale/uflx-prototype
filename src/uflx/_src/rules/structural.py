@@ -97,13 +97,13 @@ def _expand(
         raise TypeError(f"no application rule for {type(f).__name__}")
 
     # Instantiate all formal parameters simultaneously, after avoiding capture.
-    def supply(
-        values: tuple[types.Argument[nodes.AbstractExpression], ...],
-    ) -> Callable[[nodes.AbstractExpression], nodes.AbstractExpression]:
-        return lambda expr: partial(expr, *values)
-
-    transforms = {field: supply(values) for field, values in bind(f, args).items()}
-    return map_value_fields(f, transforms, arguments=f.fresh_arguments())
+    values = bind(f, args)
+    return map_value_fields(
+        f,
+        values.keys(),
+        lambda field, child: partial(child, *values[field]),
+        arguments=f.fresh_arguments(),
+    )
 
 
 def validate_indexed_application(node: nodes.Partial) -> None:

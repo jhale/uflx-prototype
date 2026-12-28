@@ -29,7 +29,11 @@ def derivative_of_node(
         case _ if (blocks := f.linear_in) != ():
             # Vary one block at a time, keeping all other operands at the point.
             return total(
-                map_value_fields(f, {k: derivative if k in block else at for k in f.value_fields})
+                map_value_fields(
+                    f,
+                    f.value_fields,
+                    lambda k, child, block=block: derivative(child) if k in block else at(child),
+                )
                 for block in blocks
             )
 

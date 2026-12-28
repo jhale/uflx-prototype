@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import Field
 from typing import TypeVar, cast
 
@@ -44,11 +44,6 @@ def rebuild_fields(
     if isinstance(e, nodes.DualSpace):
         return dual_space(cast("types.Argument[nodes.AbstractSpace]", values[0]))
 
-    return reconstruct(e, values)
-
-
-def reconstruct(e: nodes.Base, values: tuple[Construction, ...]) -> nodes.Base:
-    """Replay exact stored fields, including those of third-party classes."""
     return type(e)(*values)
 
 
@@ -96,14 +91,13 @@ def map_values(
 ) -> _Expression:
     """Map fn over the immediate value operands, including those in tuple-valued fields."""
     selected = e.value_fields if fields is None else fields
-    return map_value_fields(e, dict.fromkeys(selected, fn), arguments=arguments)
+    return map_value_fields(e, selected, lambda _, child: fn(child), arguments=arguments)
 
 
 def map_value_fields(
     e: _Expression,
-    transforms: Mapping[
-        Field[Construction], Callable[[nodes.AbstractExpression], nodes.AbstractExpression]
-    ],
+    fields: Collection[Field[Construction]],
+    fn: Callable[[Field[Construction], nodes.AbstractExpression], nodes.AbstractExpression],
     *,
     arguments: tuple[Construction, ...] | None = None,
 ) -> _Expression:
@@ -111,16 +105,18 @@ def map_value_fields(
     if arguments is None:
         arguments = e.construction_arguments
 
-    if not transforms.keys() <= set(e.construction_fields):
+    if any(field not in e.construction_fields for field in fields):
         raise ValueError(f"unknown construction field for {type(e).__name__}")
 
     changes = {}
 
     for field, value in zip(e.construction_fields, arguments, strict=True):
-        if field in transforms:
-            transform = transforms[field]
+        if field in fields:
             mapped = map_construction(
-                value, lambda v: transform(v) if isinstance(v, nodes.AbstractExpression) else v
+                value,
+                lambda v, field=field: (
+                    fn(field, v) if isinstance(v, nodes.AbstractExpression) else v
+                ),
             )
 
             if mapped is not value:
