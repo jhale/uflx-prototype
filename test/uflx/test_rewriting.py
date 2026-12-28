@@ -10,13 +10,13 @@ from unittest.mock import patch
 import pytest
 
 from uflx._src.algorithms.reconstruction import map_construction, rebuild_fields
-from uflx._src.algorithms.rewriting import top_down, value_rewriter
+from uflx._src.algorithms.rewriting import value_rewriter
 from uflx._src.algorithms.scheduler import resolve_requests
 from uflx._src.algorithms.traversal import tensor_requests
 from uflx._src.binding import locally_nameless
 from uflx._src.binding.scope import instantiate
 from uflx._src.passes import derivatives, lowering, spatial
-from uflx.algorithms import analyse, bottom_up, rewrite, walk
+from uflx.algorithms import analyse, bottom_up, rewrite, top_down, walk
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import directional_derivative, gradient

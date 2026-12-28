@@ -30,7 +30,30 @@ def top_down(
     root: nodes.AbstractExpression,
     rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression | None],
 ) -> nodes.AbstractExpression:
-    """Descend only where rule returns None. Even the original node prunes its subtree."""
+    """Apply rule to each distinct node reached before visiting its operands.
+
+    Return None to transform the operands and rebuild the node. Return an
+    expression to use it as supplied and stop descending at this node.
+    Returning the original node preserves its entire subtree.
+
+    **Simple** — Replace a leaf without visiting its replacement.
+
+    >>> from uflx.algorithms import top_down
+    >>> from uflx.arithmetic import num
+    >>> a, b = num(1), num(2)
+    >>> top_down(a + b, lambda n: a * a if n == a else None) == a * a + b
+    True
+
+    **Advanced** — Keep a product intact while changing a shared operand elsewhere.
+
+    >>> from uflx.algorithms import top_down
+    >>> from uflx.forms import function, value_space
+    >>> x, y = (function(value_space(), name) for name in ("x", "y"))
+    >>> product = x * x
+    >>> replacements = {product: product, x: y}
+    >>> top_down(product + x, replacements.get) == product + y
+    True
+    """
     done: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
 
     def visit(

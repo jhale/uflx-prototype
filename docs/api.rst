@@ -64,10 +64,12 @@ structure of a symbolic result.
 * **Inspect an expression.** Use :func:`~uflx.algorithms.walk` to visit
   distinct nodes or :func:`~uflx.algorithms.analyse` to compute a result
   for each node from its operands.
-* **Apply a rule.** Use :func:`~uflx.algorithms.bottom_up` for one pass or
+* **Apply a rule.** Use :func:`~uflx.algorithms.top_down` to skip selected
+  subtrees. Return ``None`` to descend or an expression to stop at that node.
+  Use :func:`~uflx.algorithms.bottom_up` to transform operands first or
   :func:`~uflx.algorithms.rewrite` to check and visit replacements too.
-  Both follow value operands. A form's body is visited and its argument
-  declarations are skipped.
+  All three follow value operands, including form bodies but excluding
+  argument declarations.
 * **Work with bound names.** Use ``is`` to compare expressions up to renaming of
   bound variables. Use :func:`~uflx.binding.occurs`
   and :func:`~uflx.binding.replace` to include spaces and domains, or

@@ -134,8 +134,8 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   `form(v * u, v, u)` and `form(lambda x, y: x * y, V, U)` build the same
   form. Omitted trailing slots in `partial` stay open. Use `expand_applications`
   to substitute into explicit forms. Bound variables and indices use anonymous slots.
-- `uflx.algorithms` provides four graph operations. Use `walk` and `analyse`
-  for inspection, and `bottom_up` and `rewrite` for transformations.
+- `uflx.algorithms` provides five graph operations. Use `walk` and `analyse`
+  for inspection, and `top_down`, `bottom_up` and `rewrite` for transformations.
   `uflx.binding` handles free names, opening scopes and substitution.
   Compare expressions up to renaming of bound variables with `is`.
 - `uflx.passes.lower` produces the [core normal

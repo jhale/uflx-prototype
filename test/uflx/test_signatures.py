@@ -160,7 +160,7 @@ def test_facade_imports_match_its_declared_exports(module):
 
 
 def test_graph_operations_have_distinct_public_and_internal_interfaces():
-    assert set(algorithms.__all__) == {"walk", "analyse", "bottom_up", "rewrite"}
+    assert set(algorithms.__all__) == {"walk", "analyse", "bottom_up", "rewrite", "top_down"}
     assert set(binding.__all__) == {
         "occurs",
         "open_scope",
