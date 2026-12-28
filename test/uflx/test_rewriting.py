@@ -393,3 +393,14 @@ def test_analyse_keeps_results_local_to_each_call():
     results = analyse(root, lambda _, children: sum(children) if children else 1)
     results[x] = 100
     assert analyse(root, lambda _, children: sum(children) if children else 2) == {x: 2, root: 4}
+
+
+def test_field_direction_through_deep_forms():
+    x = function(value_space(), "x")
+    h = function(space("field", value_space((2,)), scalar_type="real"), "h")
+    body, expected = x, h
+
+    for _ in range(1200):
+        body, expected = form(body), form(expected)
+
+    assert derivatives.apply_derivatives(directional_derivative(body, x, h)) == expected

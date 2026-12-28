@@ -61,24 +61,31 @@ def _require_pointwise_dependence(
 
     from .nodes.structure import nodes_in, value_operands
 
-    for node in walk_graph((body,), lambda n: value_operands(n) if n.is_pointwise else ()):
+    def children(
+        state: tuple[nodes.AbstractExpression, frozenset[nodes.Function]],
+    ) -> tuple[tuple[nodes.AbstractExpression, frozenset[nodes.Function]], ...]:
+        node, active = state
+
         if node.is_pointwise:
             metadata = nodes_in(
-                node,
-                tuple(k for k in node.lexical_fields if k not in node.value_fields),
+                node, tuple(k for k in node.lexical_fields if k not in node.value_fields)
             )
 
-            if any(occurs(p, metadata) for p in parameters):
+            if any(occurs(p, metadata) for p in active):
                 raise ValueError("a pointwise parameter cannot determine shape or index metadata")
 
-            continue
+            return tuple((child, active) for child in value_operands(node))
 
-        if node in parameters or not any(occurs(p, node) for p in parameters):
-            continue
+        if node in active or not any(occurs(p, node) for p in active):
+            return ()
 
         if isinstance(node, nodes.Form) and not any(
-            occurs(p, node.argument_spaces) for p in parameters
+            occurs(p, node.argument_spaces) for p in active
         ):
-            _require_pointwise_dependence(node.opened.body, parameters.difference(node.bound()))
-        else:
-            raise ValueError("field-valued parameters require a pointwise material law")
+            return ((node.opened.body, active.difference(node.bound())),)
+
+        raise ValueError("field-valued parameters require a pointwise material law")
+
+    # A shared body can be subject to different parameters under different binders.
+    for _ in walk_graph(((body, parameters),), children):
+        pass
