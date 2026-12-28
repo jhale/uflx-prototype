@@ -83,7 +83,7 @@ def repetition_axes(
     axes: tuple[_Axis, ...],
     shape: tuple[types.Extent, ...],
 ) -> tuple[_Axis, ...]:
-    """Turn a lost component index into repetition over its original extent."""
+    """Turn a lost index into repetition over its original extent."""
     free = dict(body.free_indices)
     return tuple(
         i if isinstance(i, nodes.Index) and i in free else n
@@ -121,42 +121,25 @@ def component_tensor(
 
 @overload
 def index_sum(
-    expression: nodes.AbstractExpression, /, *indices: *tuple[nodes.Index, *tuple[nodes.Index, ...]]
+    expression: nodes.AbstractExpression, /, *axes: *tuple[_Axis, *tuple[_Axis, ...]]
 ) -> nodes.IndexSum: ...
 
 
 @overload
 def index_sum(
-    expression: nodes.AbstractExpression, /, *indices: nodes.Index
+    expression: nodes.AbstractExpression, /, *axes: _Axis
 ) -> nodes.AbstractExpression: ...
 
 
-def index_sum(
-    expression: nodes.AbstractExpression, /, *indices: nodes.Index
-) -> nodes.AbstractExpression:
-    """Sum over the supplied indices, preserving the value axes of the summand."""
+def index_sum(expression: nodes.AbstractExpression, /, *axes: _Axis) -> nodes.AbstractExpression:
+    """Sum over named indices and repeat the summand once per anonymous axis entry."""
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("expected a summand expression")
 
-    if indices == ():
+    if axes == ():
         return expression
 
-    free = dict(expression.free_indices)
-    try:
-        extents = tuple(free[i] for i in indices)
-    except KeyError:
-        raise ValueError("bound index is not free") from None
-
-    return sum_over(expression, indices, extents)
-
-
-def sum_over(
-    body: nodes.AbstractExpression,
-    indices: tuple[nodes.Index, ...],
-    extents: tuple[types.Extent, ...],
-) -> nodes.IndexSum:
-    """Retain the declared ranges even when a rewrite removes an index from the body."""
-    return nodes.IndexSum(body, indices, extents)
+    return nodes.IndexSum(expression, axes)
 
 
 def inverse(matrix: nodes.AbstractExpression) -> nodes.Inverse:

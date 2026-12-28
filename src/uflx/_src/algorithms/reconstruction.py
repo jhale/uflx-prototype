@@ -125,14 +125,14 @@ def map_value_fields(
     if len(changes) == 0:
         return e
 
-    if isinstance(e, nodes.ComponentTensor):
+    if isinstance(e, nodes.ComponentTensor | nodes.IndexSum):
         from ..tensors import repetition_axes
 
         body, axes = e.scope
         changes[axes] = repetition_axes(
             cast("nodes.AbstractExpression", changes[body]),
-            types.OpenComponentTensor._make(arguments).axes,
-            e.value_shape,
+            types.OpenAxes._make(arguments).axes,
+            e.extents,
         )
 
     return cast("_Expression", rebuild_fields(e, changes, arguments=arguments))

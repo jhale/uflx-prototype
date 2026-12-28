@@ -33,11 +33,7 @@ def binding_signature(node: nodes.Base) -> tuple[Construction, ...]:
     if node.scope == ():
         return ()
 
-    if isinstance(node, nodes.ComponentTensor):
-        # Explicit repetition extents also contribute construction dependencies.
-        return node.value_shape
-
-    if isinstance(node, nodes.IndexSum):
+    if isinstance(node, nodes.ComponentTensor | nodes.IndexSum):
         return node.extents
 
     return tuple(name.space for name in template(node).bound() if isinstance(name, nodes.Function))
@@ -56,9 +52,7 @@ class Local(nodes.Base):
     position: int
 
 
-_Opening: TypeAlias = (
-    types.OpenForm | types.OpenComponentTensor | types.OpenIndexSum | types.OpenDerivative
-)
+_Opening: TypeAlias = types.OpenForm | types.OpenAxes | types.OpenDerivative
 
 
 @overload
@@ -66,11 +60,7 @@ def open_scope(binder: nodes.Form) -> types.OpenForm: ...
 
 
 @overload
-def open_scope(binder: nodes.IndexSum) -> types.OpenIndexSum: ...
-
-
-@overload
-def open_scope(binder: nodes.ComponentTensor) -> types.OpenComponentTensor: ...
+def open_scope(binder: nodes.IndexSum | nodes.ComponentTensor) -> types.OpenAxes: ...
 
 
 @overload
@@ -164,11 +154,7 @@ def instantiate(
         raise ValueError("expected one value per bound slot")
 
     replacements: dict[nodes.Base, nodes.Base | int] = {}
-    extents = (
-        dict(zip(scope.opened.indices, scope.extents, strict=True))
-        if isinstance(scope, nodes.IndexSum)
-        else dict(scope.opened.body.free_indices)
-    )
+    extents = dict(scope.opened.body.free_indices)
 
     for name, value in zip(names, values, strict=True):
         if isinstance(name, nodes.Index):

@@ -174,13 +174,14 @@ def test_broadcast_mixes_symbolic_repetition_and_bound_indices():
 
 
 def test_constant_sum_respects_empty_and_runtime_bounds():
-    from uflx._src.tensors import sum_over
-
-    i, j, k = map(index, "ijk")
+    i, j = map(index, "ij")
     n = RuntimeExtent("n")
     a = runtime_array("a", (2, 3, 4), dtype=np.float64)
-    total = sum_over(a[i, j], (k, j), (n, 3))
+    total = index_sum(a[i, j], n, j)
     values = np.arange(24.0).reshape(2, 3, 4)
 
     np.testing.assert_array_equal(trace(total, n)(0), np.zeros((2, 4)))
     np.testing.assert_array_equal(trace(total, n, a)(5, values), 5 * values.sum(axis=1))
+
+    repeated = index_sum(a[i, j], 2, j, 2)
+    np.testing.assert_array_equal(trace(repeated, a)(values), 4 * values.sum(axis=1))

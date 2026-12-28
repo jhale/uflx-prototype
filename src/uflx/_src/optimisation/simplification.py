@@ -9,6 +9,7 @@ from collections import Counter
 from collections.abc import Callable, Generator
 from fractions import Fraction
 from functools import cache, reduce
+from math import prod
 from operator import add, mul
 
 from .. import nodes
@@ -22,7 +23,7 @@ from ..literals import num
 from ..nodes.base import template
 from ..nodes.static import is_statically_nonempty_sum
 from ..rules.arithmetic import expand_arithmetic_node
-from ..tensors import gram, indexed, inverse, sum_over, transpose
+from ..tensors import gram, index_sum, indexed, inverse, repetition_axes, transpose
 from .contractions import (
     contract_constants,
     contract_identity,
@@ -93,7 +94,7 @@ def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         case nodes.Indexed(nodes.IndexSum() as total, selectors):
             # A selector may itself be an index from the cached opening.
             body, indices = open_scope(total)
-            return sum_over(indexed(body, *selectors), indices, total.extents)
+            return index_sum(indexed(body, *selectors), *indices)
 
         case nodes.Indexed(nodes.ComponentTensor() as tensor, selectors) if (
             tensor.canonical.axes == tensor.canonical.indices
@@ -108,6 +109,24 @@ def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
         case _:
             return node
+
+
+def _repeat_sum(node: nodes.IndexSum) -> nodes.AbstractExpression:
+    """Fold fixed multiplicities, retaining possibly empty runtime repetitions."""
+    if 0 in node.extents:
+        return zero_like(node, node.argument_spaces)
+
+    view = node.opened
+    count = prod(a for a in view.axes if isinstance(a, int))
+    runtime = tuple(a for a in view.axes if isinstance(a, nodes.AbstractExtent))
+
+    # Keep runtime repetitions outside the named contraction. This lets
+    # contraction rules simplify the body even when the range may be empty.
+    value = index_sum(view.body, *view.indices)
+    if count != 1:
+        value = num(count) * value
+
+    return index_sum(value, *runtime)
 
 
 def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -137,6 +156,9 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
         case nodes.IndexSum(opened=(body, _)):
             assert isinstance(node, nodes.IndexSum)
+            if node.canonical.axes != node.canonical.indices:
+                return _repeat_sum(node)
+
             result = contract_identity(node, _factors(body, {}))
             return node if result is None else result
 
@@ -217,7 +239,7 @@ def _remove_divisor(
                 if is_statically_nonempty_sum(e):
                     yield a
                     x, n = done[a]
-                    return sum_over(x, indices, e.extents), n
+                    return index_sum(x, *repetition_axes(x, indices, e.extents)), n
 
             case _:
                 pass
@@ -485,8 +507,8 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             numerator, scale = factor_measure(x, m)
             return numerator * scale if scale is not None else _simplify(node)
 
-        case nodes.IndexSum() if not _zero(node.canonical.body):
-            factors = _factors(node.canonical.body, {})
+        case nodes.IndexSum(canonical=view) if view.axes == view.indices and not _zero(view.body):
+            factors = _factors(view.body, {})
         case _:
             return _simplify(node)
 

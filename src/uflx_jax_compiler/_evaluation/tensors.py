@@ -160,17 +160,17 @@ def bind_indices(node, bindings, read):
         return jnp.sum(data, axis=axis, dtype=data.dtype)
 
     data = jnp.asarray((yield read(body)))
-    if any(i not in order for i in bound):
+    if node.opened.axes != bound:
         # A constant summand still contributes once per point of its range.
-        target = output + bound
+        target = output + node.opened.axes
         data = align(data, order, target)
         shape_out = shape(node, bindings)
         data = jnp.broadcast_to(
             data, (*shape_out[: len(output)], *lengths, *shape_out[len(output) :])
         )
-        order = target
-
-    reduction_axes = tuple(order.index(i) for i in bound)
+        reduction_axes = tuple(range(len(output), len(target)))
+    else:
+        reduction_axes = tuple(order.index(i) for i in bound)
 
     return jnp.sum(data, axis=reduction_axes, dtype=data.dtype)
 

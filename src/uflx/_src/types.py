@@ -40,15 +40,8 @@ class OpenForm(NamedTuple):
     arguments: tuple[Argument[nodes.Function | nodes.Conjugate], ...]
 
 
-class OpenIndexSum(NamedTuple):
-    """The summand and its ordered summation indices."""
-
-    body: nodes.AbstractExpression
-    indices: tuple[nodes.Index, ...]
-
-
-class OpenComponentTensor(NamedTuple):
-    """A scalar component and its axes, including explicit repetition extents."""
+class OpenAxes(NamedTuple):
+    """A body and its ordered axes, including anonymous repetitions."""
 
     body: nodes.AbstractExpression
     axes: tuple[nodes.Index | Extent, ...]

@@ -105,13 +105,18 @@ class ComponentTensor(AbstractExpression):
 
     @property
     @cached
-    def opened(self) -> types.OpenComponentTensor:
+    def opened(self) -> types.OpenAxes:
         from .. import types
 
-        return types.OpenComponentTensor._make(self._scope_values())
+        return types.OpenAxes._make(self._scope_values())
 
     @property
-    def canonical(self) -> types.OpenComponentTensor:
+    @cached
+    def extents(self) -> tuple[types.Extent, ...]:
+        return _axis_extents(self.canonical)
+
+    @property
+    def canonical(self) -> types.OpenAxes:
         """Inspect the stored scope. Its slots are meaningful only within this binder."""
         return template(self).opened
 
@@ -122,8 +127,7 @@ class ComponentTensor(AbstractExpression):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        free = dict(self._body.free_indices)
-        return tuple(free[i] if isinstance(i, Index) else i for i in self._axes)
+        return self.extents
 
     @property
     @override
@@ -141,18 +145,6 @@ class ComponentTensor(AbstractExpression):
         if self._body.value_shape != ():
             raise ValueError("component tensor requires a scalar")
 
-        from .validation import extent
-
-        for axis in self._axes:
-            if not isinstance(axis, Index):
-                extent(axis)
-
-        if self.opened.indices != () or self._axes == ():
-            _validate_indices(self.opened.indices)
-            free = dict(self._body.free_indices)
-            if any(i not in free for i in self.opened.indices):
-                raise ValueError("bound index is not free")
-
         _ = self.free_indices, self.value_shape
 
 
@@ -165,8 +157,7 @@ class IndexSum(AbstractExpression):
     domain = property(common_operand_domain)
 
     _body: AbstractExpression = bound_body()
-    _indices: tuple[Index, ...] = binding()
-    extents: tuple[types.Extent, ...]
+    _axes: tuple[Index | int | AbstractExtent, ...] = binding()
     linear_in = ((_body,),)
 
     def expand_pullback(
@@ -179,13 +170,18 @@ class IndexSum(AbstractExpression):
 
     @property
     @cached
-    def opened(self) -> types.OpenIndexSum:
+    def opened(self) -> types.OpenAxes:
         from .. import types
 
-        return types.OpenIndexSum._make(self._scope_values())
+        return types.OpenAxes._make(self._scope_values())
 
     @property
-    def canonical(self) -> types.OpenIndexSum:
+    @cached
+    def extents(self) -> tuple[types.Extent, ...]:
+        return _axis_extents(self.canonical)
+
+    @property
+    def canonical(self) -> types.OpenAxes:
         """Inspect the stored scope. Its slots are meaningful only within this binder."""
         return template(self).opened
 
@@ -197,7 +193,7 @@ class IndexSum(AbstractExpression):
     @override
     @cached
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return tuple((i, n) for i, n in self._body.free_indices if i not in self._indices)
+        return tuple((i, n) for i, n in self._body.free_indices if i not in self.opened.indices)
 
     @property
     @cached
@@ -211,19 +207,7 @@ class IndexSum(AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        from .validation import extent
-
-        _validate_indices(self._indices)
-        free = dict(self._body.free_indices)
-        for i, n in zip(self._indices, self.extents, strict=True):
-            if not isinstance(n, int | AbstractExtent):
-                raise TypeError("expected an integer or abstract extent")
-
-            extent(n)
-            if i in free and free[i] != n:
-                raise ValueError("summation extent differs from the summand")
-
-        _ = self.free_indices, self.value_shape
+        _ = self.extents, self.free_indices, self.value_shape
 
 
 @final
@@ -322,12 +306,28 @@ class Determinant(AbstractExpression):
         _matrix_operand(self.matrix)
 
 
-def _validate_indices(indices: tuple[Index, ...]) -> None:
-    if indices == () or len(set(indices)) != len(indices):
+def _axis_extents(view: types.OpenAxes) -> tuple[types.Extent, ...]:
+    from .validation import extent
+
+    if view.axes == () or len(set(view.indices)) != len(view.indices):
         raise ValueError("bound indices must be nonempty and distinct")
 
-    if any(not isinstance(i, Index) for i in indices):
-        raise TypeError("expected an index")
+    free = dict(view.body.free_indices)
+    sizes = []
+    for axis in view.axes:
+        if isinstance(axis, Index):
+            if axis not in free:
+                raise ValueError("bound index is not free")
+
+            sizes.append(free[axis])
+        else:
+            if not isinstance(axis, int | AbstractExtent):
+                raise TypeError("expected an index or repetition extent")
+
+            extent(axis)
+            sizes.append(axis)
+
+    return tuple(sizes)
 
 
 def _matrix_operand(f: AbstractExpression, rectangular: bool = False) -> None:

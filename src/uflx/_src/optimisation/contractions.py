@@ -15,18 +15,22 @@ from ..binding.locally_nameless import bind_indices
 from ..binding.substitution import value_substitution
 from ..literals import num
 from ..nodes.static import free_indices, is_statically_nonempty_sum
-from ..tensors import identity, indexed, sum_over, tensor
+from ..tensors import identity, index_sum, indexed, repetition_axes, tensor
 
 
 def _sum(
-    node: nodes.IndexSum, body: nodes.AbstractExpression, indices: tuple[nodes.Index, ...]
+    node: nodes.IndexSum,
+    body: nodes.AbstractExpression,
+    eliminated: tuple[nodes.Index, ...] = (),
 ) -> nodes.AbstractExpression:
-    """Retain the surviving ranges and renumber slots after eliminating axes."""
-    if indices == ():
+    """Drop contracted axes and repeat over any remaining unused axes."""
+    indices = node.canonical.indices
+    axes = repetition_axes(body, indices, node.extents)
+    remaining = tuple(a for i, a in zip(indices, axes, strict=True) if i not in eliminated)
+    if remaining == ():
         return body
 
-    sizes = dict(zip(node.canonical.indices, node.extents, strict=True))
-    return bind_indices(sum_over(body, indices, tuple(sizes[i] for i in indices)))
+    return bind_indices(index_sum(body, *remaining))
 
 
 def _contracted_pair(
@@ -78,7 +82,7 @@ def contract_symmetric(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression | None:
     """Use (X + Xᵀ) : (Y + Yᵀ) = 2 X : (Y + Yᵀ)."""
-    summand, indices = node.canonical
+    summand, indices = node.canonical.body, node.canonical.indices
     if len(indices) != 2 or node.scalar_type != "real" or node.value_shape != ():
         return None
 
@@ -97,7 +101,7 @@ def contract_symmetric(
         return None
 
     scale = value_substitution(dict.fromkeys(pair, num(1)))(summand)
-    return (num(2.0) * scale) * _sum(node, term * right, indices)
+    return (num(2.0) * scale) * _sum(node, term * right)
 
 
 def _integer_entry(factor: nodes.Indexed, values: dict[nodes.Index, int]) -> int:
@@ -114,7 +118,7 @@ def contract_constants(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression | None:
     """Contract the integer factors without expanding any field-dependent sums."""
-    summand, indices = node.canonical
+    summand, indices = node.canonical.body, node.canonical.indices
     candidates = set(indices).intersection(dict(summand.free_indices))
     literals: dict[nodes.Indexed, int] = {}
 
@@ -162,14 +166,14 @@ def contract_constants(
     table = indexed(build(()), *axes)
     body = value_substitution(dict.fromkeys(constants, num(1)))(summand)
 
-    return _sum(node, table * body, tuple(i for i in indices if i not in bound))
+    return _sum(node, table * body, bound)
 
 
 def contract_inverse(
     node: nodes.IndexSum, _factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression | None:
     """Cancel KJ for a full-column-rank J. JK is a projector unless J is square."""
-    body, indices = node.canonical
+    body, indices = node.canonical.body, node.canonical.indices
     if len(indices) != 1 or not isinstance(body, nodes.Product):
         return None
 
@@ -197,7 +201,7 @@ def contract_identity(
     node: nodes.IndexSum, factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression | None:
     """Eliminate an identity factor by substituting its contracted index."""
-    summand, indices = node.canonical
+    summand, indices = node.canonical.body, node.canonical.indices
     one = num(1)
 
     for factor in factors:
@@ -222,16 +226,14 @@ def contract_identity(
         if i not in indices or not isinstance(j, nodes.Index | int):
             continue
 
+        if i == j:
+            # A diagonal entry is one everywhere. Its index can still occur elsewhere.
+            body = value_substitution({factor: one})(summand)
+            return _sum(node, body)
+
         body = value_substitution({factor: one, i: j})(summand)
         assert isinstance(body, nodes.AbstractExpression)
-
-        free = dict(body.free_indices)
-
-        # If only the delta carried the remaining summed index, its sum is n.
-        if j in indices and j not in free:
-            body = num(len(entries)) * body
-
-        return _sum(node, body, tuple(k for k in indices if k != i and (k != j or k in free)))
+        return _sum(node, body, (i,))
 
     return None
 
@@ -240,7 +242,7 @@ def extract_scale(
     node: nodes.IndexSum, _factors: Counter[nodes.AbstractExpression]
 ) -> nodes.AbstractExpression | None:
     """Hoist a scalar independent of the bound indices of a nonempty sum."""
-    body, indices = node.canonical
+    body, indices = node.canonical.body, node.canonical.indices
     if not isinstance(body, nodes.Product) or not is_statically_nonempty_sum(node):
         return None
 
@@ -250,6 +252,6 @@ def extract_scale(
             and scale.argument_spaces == ()
             and set(indices).isdisjoint(dict(scale.free_indices))
         ):
-            return scale * _sum(node, value, indices)
+            return scale * _sum(node, value)
 
     return None

@@ -29,7 +29,7 @@ TERMINALS = {
 # SB02-SB04 give the declarations and the fields where each declaration is in scope.
 BINDERS = {
     nodes.ComponentTensor: (("_axes",), ("_body", "_axes")),
-    nodes.IndexSum: (("_indices",), ("_body", "_indices")),
+    nodes.IndexSum: (("_axes",), ("_body", "_axes")),
     nodes.Form: (("_arguments",), ("_body", "_arguments")),
     nodes.DirectionalDerivative: (("_variable",), ("_body", "_variable")),
 }
@@ -114,7 +114,7 @@ def core_examples():
         nodes.Logarithm(u),
         vector,
         entry,
-        nodes.IndexSum(entry, (i,), (3,)),
+        nodes.IndexSum(entry, (i,)),
         nodes.ComponentTensor(entry, (i,)),
         nodes.Determinant(matrix),
         nodes.Inverse(matrix),

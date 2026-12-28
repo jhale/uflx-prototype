@@ -16,10 +16,9 @@ from ._src.types import (
     IndexEntry,
     Map,
     NumericalScalarType,
-    OpenComponentTensor,
+    OpenAxes,
     OpenDerivative,
     OpenForm,
-    OpenIndexSum,
     SpatialDomain,
 )
 
@@ -34,9 +33,8 @@ __all__ = [
     "IndexEntry",
     "Map",
     "NumericalScalarType",
-    "OpenComponentTensor",
+    "OpenAxes",
     "OpenDerivative",
     "OpenForm",
-    "OpenIndexSum",
     "SpatialDomain",
 ]

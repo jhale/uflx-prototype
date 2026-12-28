@@ -94,7 +94,6 @@ def test_tensor_summation_only_binds_the_named_free_indices():
 
 def test_summation_bounds_survive_opening_and_replacement():
     from uflx._src.binding.scope import binding_signature, instantiate
-    from uflx._src.tensors import sum_over
     from uflx.binding import open_scope
 
     n = runtime_extent("n")
@@ -104,32 +103,52 @@ def test_summation_bounds_survive_opening_and_replacement():
 
     assert total.extents == binding_signature(total) == (3, n)
     view = open_scope(total)
-    assert sum_over(view.body, view.indices, total.extents) is total
+    assert index_sum(view.body, *view.axes) is total
     assert replace(total, {n: 4}).extents == (3, 4)
 
-    constant = sum_over(num(7), (i,), (3,))
-    assert constant is sum_over(num(7), (j,), (3,))
-    assert constant is not sum_over(num(7), (i,), (4,))
-    assert instantiate(constant, (2,)) is num(7)
+    constant = index_sum(num(7), 3)
+    assert constant.opened.axes == (3,)
+    assert constant.bound() == ()
+    assert instantiate(constant, ()) is num(7)
+
+    mixed = index_sum(A[i, j], 2, j, n)
+    assert mixed.extents == (2, 3, n)
+    assert replace(mixed, {n: 4}).extents == (2, 3, 4)
+    assert len(mixed.bound()) == 1
+    assert instantiate(mixed, (2,)) is A[i, 2]
 
     with pytest.raises(IndexError):
-        instantiate(constant, (3,))
+        instantiate(mixed, (3,))
 
 
-def test_summation_bounds_must_agree_with_the_body():
-    from uflx._src.tensors import sum_over
+def test_repeated_summands():
+    from uflx.nodes import Zero
+    from uflx.optimisation import optimise
 
-    i = index("i")
-    A = runtime_array("A", (3,))
+    x = runtime_array("x", ())
+    assert optimise(index_sum(x, 2, 3)) is num(6) * x
+    assert optimise(index_sum(x, 1)) is x
 
-    with pytest.raises(ValueError, match="extent"):
-        sum_over(A[i], (i,), (2,))
-
-    with pytest.raises(ValueError):
-        sum_over(num(1), (i,), ())
+    assert isinstance(optimise(index_sum(x, 0)), Zero)
 
     with pytest.raises(ValueError, match="nonnegative"):
-        sum_over(num(1), (i,), (-1,))
+        index_sum(x, -1)
+
+
+def test_diagonal_identity_retains_live_reductions():
+    from uflx.optimisation import optimise, simplify
+    from uflx.tensors import identity
+
+    i, j = map(index, "ij")
+    v = runtime_array("v", (3,))
+    I = identity(3)
+    n = runtime_extent("count")
+
+    for transform in (simplify, optimise):
+        assert transform(index_sum(I[i, i] * v[i], i)) is index_sum(v[i], i)
+        assert transform(index_sum(I[i, i], i)) is num(3)
+        assert transform(index_sum(I[i, j], i, j)) is num(3)
+        assert transform(index_sum(I[i, i] * v[i], n, i)) is index_sum(index_sum(v[i], i), n)
 
 
 def test_rebuilding_a_sum_can_drop_the_last_index_use():
@@ -146,5 +165,5 @@ def test_rebuilding_a_sum_can_drop_the_last_index_use():
     assert result.opened.body is v
     assert result.extents == (3,)
     assert result.value_shape == (2,)
-    assert optimise(result) is result
+    assert optimise(result) is num(3) * v
     assert reduce_tensors(result[0]).extents == (3,)

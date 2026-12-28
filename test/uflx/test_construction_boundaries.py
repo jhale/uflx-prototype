@@ -58,7 +58,7 @@ BUILDERS = {
         tensor="Tensor",
         indexed="Indexed",
         component_tensor="ComponentTensor",
-        sum_over="IndexSum",
+        index_sum="IndexSum",
         inverse="Inverse",
         determinant="Determinant",
     ),

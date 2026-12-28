@@ -578,10 +578,10 @@ def test_a_detached_key_only_matches_outside_its_binder():
     "binder, record, close",
     [
         (form(form(x * y, y), x), types.OpenForm, lambda body, args: form(body, *args)),
-        (index_sum(a[i], i), types.OpenIndexSum, lambda body, axes: index_sum(body, *axes)),
+        (index_sum(a[i], i), types.OpenAxes, lambda body, axes: index_sum(body, *axes)),
         (
             component_tensor(a[i], i, 3),
-            types.OpenComponentTensor,
+            types.OpenAxes,
             lambda body, axes: component_tensor(body, *axes),
         ),
         (

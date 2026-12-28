@@ -35,24 +35,28 @@ opening together.
      - :class:`uflx.types.OpenForm`
      - ``body, arguments``
    * - IndexSum
-     - :class:`uflx.types.OpenIndexSum`
-     - ``body, indices``
+     - :class:`uflx.types.OpenAxes`
+     - ``body, axes``
    * - ComponentTensor
-     - :class:`uflx.types.OpenComponentTensor`
+     - :class:`uflx.types.OpenAxes`
      - ``body, axes``
    * - DirectionalDerivative
      - :class:`uflx.types.OpenDerivative`
      - ``body, variable``
 
-Pass the fields back to the constructor to close the scope. A component
-tensor's ``axes`` include repetition sizes. Its ``indices`` contain just the
-bound indices. A derivative's point and direction stay on the original node
-because its variable binds only in the body.
+Pass the fields back to the constructor to close the scope. A derivative's
+point and direction stay on the original node because its variable binds only
+in the body.
 
-An index sum stores its zero-based range lengths in ``extents``, in the
-same order as ``opened.indices``. The public ``index_sum`` constructor infers
-these lengths from the summand. Opening a scope changes the index names
-and leaves the lengths unchanged.
+Component tensors and index sums use the same axis declarations. Each
+``Index`` binds a free index of the body. An integer or abstract extent
+repeats the body without binding a name. The node's ``extents`` follow
+``opened.axes`` in order. Only named axes appear in ``opened.indices``
+and take arguments during instantiation.
+
+For a vector ``v``, ``component_tensor(v[i], 3, i)`` stacks three copies
+of the vector. ``index_sum(v[i], 3, i)`` adds all entries of those three
+copies. An empty sum is zero even when its summand is undefined.
 
 A rewrite can remove the last occurrence of a bound index. An index sum
 still sums over its original range. A component tensor repeats the new
@@ -80,9 +84,9 @@ indices on the final result.
    assert form(view.body, *view.arguments) is f
 
    a, i = tensor((x, y)), index("i")
-   s = index_sum(a[i], i)
+   s = index_sum(a[i], i, 3)
    view = open_scope(s)
-   assert index_sum(view.body, *view.indices) is s
+   assert index_sum(view.body, *view.axes) is s
    t = component_tensor(a[i], i, 3)
    view = open_scope(t)
    assert component_tensor(view.body, *view.axes) is t
