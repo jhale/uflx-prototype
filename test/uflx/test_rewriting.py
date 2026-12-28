@@ -424,3 +424,11 @@ def test_top_down_prunes_and_reuses_shared_replacements():
 
     assert top_down(root, replace) is kept + ((a + b) + (a + b))
     assert seen == [root, kept, b + b, b]
+
+
+def test_lowering_inactive_passes_leave_binders_closed():
+    x = function(value_space(), "x")
+    expression = form(x * x, x)
+
+    with patch.object(type(expression), "fresh_arguments", side_effect=AssertionError):
+        assert lower(expression) is expression
