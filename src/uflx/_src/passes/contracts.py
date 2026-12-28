@@ -42,7 +42,7 @@ def _reference_integral(node: nodes.AbstractExpression) -> str | None:
     if (reason := _derivative(node)) is not None:
         return reason
 
-    if isinstance(node, nodes.Integral) and requires_reference_integration(node):
+    if requires_reference_integration(node):
         return "mesh integral remains"
 
     return None

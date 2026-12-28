@@ -13,7 +13,7 @@ from .. import nodes
 from ..algorithms.completion import complete_rewrite, promote, zero_like
 from ..algorithms.rewriting import rewrite
 from ..algorithms.scheduler import resolve_requests
-from ..algorithms.traversal import contains_operation, everywhere, tensor_requests
+from ..algorithms.traversal import contains_operation, tensor_requests
 from ..binding.occurrence import occurs_in_values
 from ..binding.scope import evaluate_metadata, open_scope
 from ..binding.substitution import substitute_values
@@ -45,7 +45,7 @@ def apply_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 
 def _derivatives_complete(e: nodes.AbstractExpression) -> bool:
-    return everywhere(e, lambda n: not isinstance(n, nodes.DirectionalDerivative))
+    return not contains_operation(e, nodes.DirectionalDerivative)
 
 
 def expand_directional_derivative(

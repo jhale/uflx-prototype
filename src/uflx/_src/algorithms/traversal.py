@@ -71,13 +71,6 @@ def walk(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
     return walk_graph((e,), value_operands)
 
 
-def everywhere(
-    e: nodes.AbstractExpression, holds: Callable[[nodes.AbstractExpression], bool]
-) -> bool:
-    """Check a private, renaming-invariant predicate without exposing slots to users."""
-    return all(map(holds, canonical_values(e)))
-
-
 _Operands = tuple[nodes.AbstractExpression, ...]
 _Arguments = tuple[types.Construction, ...] | None
 

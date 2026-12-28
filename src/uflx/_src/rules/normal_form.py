@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from .. import nodes
-from ..algorithms.traversal import everywhere
+from ..algorithms.traversal import canonical_values
 from ..nodes.static import field_terminal
 from .coordinates import piola_law
 from .gradients import gradient_remains
@@ -16,13 +16,17 @@ from .pullbacks import pullback_remains
 from .structural import application_retained
 
 
-def requires_reference_integration(e: nodes.Integral) -> bool:
+def requires_reference_integration(e: nodes.AbstractExpression) -> bool:
     """Only complete mesh integrals are expanded at the reference boundary."""
-    return e.domain is None and isinstance(e.integration_domain, nodes.Mesh)
+    return (
+        isinstance(e, nodes.Integral)
+        and e.domain is None
+        and isinstance(e.integration_domain, nodes.Mesh)
+    )
 
 
-def requires_application(e: nodes.Partial) -> bool:
-    return () in e.arguments or not application_retained(e.form)
+def requires_application(e: nodes.AbstractExpression) -> bool:
+    return isinstance(e, nodes.Partial) and (() in e.arguments or not application_retained(e.form))
 
 
 def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
@@ -76,4 +80,4 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
 
 
 def in_core_normal_form(e: nodes.AbstractExpression) -> bool:
-    return everywhere(e, allowed_in_core_normal_form)
+    return all(map(allowed_in_core_normal_form, canonical_values(e)))
