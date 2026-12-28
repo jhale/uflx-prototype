@@ -13,12 +13,12 @@ from functools import Placeholder
 import pytest
 
 from uflx import types
-from uflx._src.binding import locally_nameless
+from uflx._src.binding import analysis, locally_nameless
 from uflx._src.binding.locally_nameless import Bound
 from uflx._src.binding.scope import instantiate
 from uflx.algorithms import bottom_up, walk
 from uflx.arithmetic import conjugate, num
-from uflx.binding import occurs, open_scope, replace, substitute_values
+from uflx.binding import occurs, occurs_in_values, open_scope, replace, substitute_values
 from uflx.calculus import directional_derivative
 from uflx.forms import form, function, partial, value_space
 from uflx.nodes import Product
@@ -270,6 +270,43 @@ def test_curried_forms_use_inherited_slots_first():
 def test_partial_keeps_inserted_tensor_construction():
     supplied = index_sum(a[i], i)
     assert expand_applications(partial(form(x * x, x), supplied)) is supplied * supplied
+
+
+def test_binding_analysis_ignores_labels_and_removes_bound_indices():
+    k = index("remaining")
+    data = function(value_space((2, 3, 4)), (index("opaque"),))
+    entry = data[i, j, k]
+    assert analysis.cached_indices(entry) is None
+
+    summed = index_sum(index_sum(entry, i), j)
+    facts = analysis.analyse(summed)
+    assert facts.height == 2
+    assert facts.indices == {k}
+    assert analysis.analyse(summed) is facts
+    assert analysis.cached_indices(entry) == {i, j, k}
+
+
+def test_missing_and_empty_binding_facts_are_distinct():
+    u = function(V, "no-dependencies")
+    assert analysis.cached_indices(u) is None
+    assert analysis.height(u) == 0
+    assert analysis.cached_indices(u) == frozenset()
+    assert analysis.cached_free_names(u) is None
+    assert analysis.cached_free_names(form(u, u)) == frozenset()
+
+
+def test_occurrence_caches_separate_queries_and_release_targets():
+    assert occurs(V, x)
+    assert not occurs_in_values(V, x)
+
+    target = function(V, "temporary-query")
+    ref = weakref.ref(target)
+    assert not occurs(target, x)
+    assert not occurs_in_values(target, x)
+
+    del target
+    gc.collect()
+    assert ref() is None
 
 
 def test_canonical_cache_releases_form_and_coefficient():

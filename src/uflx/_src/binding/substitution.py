@@ -20,7 +20,7 @@ from ..algorithms.scheduler import resolve
 from ..nodes.base import template
 from ..nodes.structure import construction_nodes
 from ..types import Construction
-from . import locally_nameless
+from . import analysis, locally_nameless
 
 _K = TypeVar("_K", bound=nodes.Base)
 _Replacement = TypeVar("_Replacement", bound=Construction)
@@ -91,8 +91,8 @@ def _replace_free(
     )
 
     def visit(node: nodes.Base) -> Generator[nodes.Base, None, Construction]:
-        if indices is not None and (used := vars(node).get("uflx.indices")) is not None:
-            if indices.isdisjoint(cast("frozenset[nodes.Index]", used)):
+        if indices is not None and (used := analysis.cached_indices(node)) is not None:
+            if indices.isdisjoint(used):
                 return node
 
         arguments = template(node).construction_arguments if canonical else node.fresh_arguments()
@@ -113,11 +113,11 @@ def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes
     indices = all(isinstance(k, nodes.Index) for k in targets)
 
     def visit(node: nodes.Base) -> Generator[nodes.Base, None, Construction]:
-        if indices and node is not body and (used := vars(node).get("uflx.indices")) is not None:
-            if targets.isdisjoint(cast("frozenset[nodes.Index]", used)):
+        if indices and node is not body and (used := analysis.cached_indices(node)) is not None:
+            if targets.isdisjoint(used):
                 return node
 
-        known = cast("frozenset[locally_nameless.Name] | None", vars(node).get("uflx.free_names"))
+        known = analysis.cached_free_names(node)
         if known is not None and targets.isdisjoint(known):
             return node
 
@@ -143,8 +143,7 @@ def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes
 
     # A deeper or shallower replacement can change enclosing slot addresses.
     if result is not body and any(
-        locally_nameless.height(name) != locally_nameless.height(value)
-        for name, value in values.items()
+        analysis.height(name) != analysis.height(value) for name, value in values.items()
     ):
         return locally_nameless.close(result)
 
@@ -230,8 +229,7 @@ def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> C
     """
     # An inserted scope of different height can move enclosing declarations.
     stable = all(
-        isinstance(value, nodes.Base | int)
-        and locally_nameless.height(key) == locally_nameless.height(value)
+        isinstance(value, nodes.Base | int) and analysis.height(key) == analysis.height(value)
         for key, value in mapping.items()
     )
 

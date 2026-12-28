@@ -7,10 +7,8 @@
 
 from __future__ import annotations
 
-import weakref
 from collections.abc import Generator
 from dataclasses import Field
-from typing import cast
 
 from .. import nodes
 from ..algorithms.scheduler import resolve
@@ -18,6 +16,7 @@ from ..nodes.base import construction_field, template
 from ..nodes.meshes import mapped_representation
 from ..nodes.structure import construction_nodes, nodes_in
 from ..types import Construction
+from .analysis import occurrence_cache
 from .scope import binding_signature
 
 
@@ -125,21 +124,14 @@ def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
 
 
 def _occurs(target: nodes.Base, node: Construction, *, construction: bool) -> bool:
-    cache_name = "uflx.occurrences" if construction else "uflx.value_occurrences"
     done: dict[tuple[nodes.Base, nodes.Base], bool] = {}
 
     def visit(
         query: tuple[nodes.Base, nodes.Base],
     ) -> Generator[tuple[nodes.Base, nodes.Base], None, bool]:
         needle, current = query
-        memo = cast(
-            "weakref.WeakKeyDictionary[nodes.Base, bool] | None", vars(current).get(cache_name)
-        )
-
-        if memo is None:
-            memo = weakref.WeakKeyDictionary[nodes.Base, bool]()
-            vars(current)[cache_name] = memo
-        elif needle in memo:
+        memo = occurrence_cache(current, construction=construction)
+        if needle in memo:
             return memo[needle]
 
         found = current == needle

@@ -22,10 +22,11 @@ from ..algorithms.scheduler import resolve
 from ..forms import function
 from ..indices import index
 from ..nodes.base import Base, construction_field, template
-from ..nodes.structure import construction_nodes, dependencies_without_labels
+from ..nodes.structure import construction_nodes
+from . import analysis
+from .analysis import Name
 from .occurrence import bound_in, occurs
 
-Name: TypeAlias = nodes.Function | nodes.Index
 _Bindings: TypeAlias = tuple[tuple[Name, Name], ...]
 _Request: TypeAlias = tuple[Base, _Bindings]
 _T = TypeVar("_T", bound=Base)
@@ -46,42 +47,6 @@ def is_bound(name: Name) -> bool:
     )
 
 
-def height(root: Base | int) -> int:
-    """Count nested binders on the longest path, ignoring opaque labels."""
-    if isinstance(root, int):
-        return 0
-
-    done: dict[Base, int] = {}
-
-    def visit(node: Base) -> Generator[Base, None, int]:
-        cached = vars(node).get("uflx.height")
-        if cached is not None:
-            return cast("int", cached)
-
-        children = dependencies_without_labels(template(node))
-        yield from children
-        height = max((done[child] for child in children), default=0) + bool(template(node).bound())
-
-        # Include spaces, domains and symbolic extents, unlike mathematical free_indices.
-        if not isinstance(node, nodes.Index):
-            indices: set[nodes.Index] = set()
-            for child in children:
-                if isinstance(child, nodes.Index):
-                    indices.add(child)
-                else:
-                    indices.update(cast("frozenset[nodes.Index]", vars(child)["uflx.indices"]))
-
-            if isinstance(node, nodes.IndexSum | nodes.ComponentTensor):
-                indices.difference_update(node.canonical.indices)
-
-            vars(node)["uflx.indices"] = frozenset(indices)
-
-        vars(node)["uflx.height"] = height
-        return height
-
-    return resolve(root, visit, done)
-
-
 class SlotConflict(ValueError):
     """A new binder would overlap a surrounding slot."""
 
@@ -90,8 +55,9 @@ def bind_indices(root: _T) -> _T:
     """Assign the outer slots without revisiting any inner declarations."""
     from .substitution import fill_slots
 
-    level = height(root) - 1
-    for axis in cast("frozenset[nodes.Index]", vars(root)["uflx.indices"]):
+    facts = analysis.analyse(root)
+    level = facts.height - 1
+    for axis in facts.indices:
         if is_bound(axis) and cast("Bound", axis.label[0]).level <= level:
             raise SlotConflict("outer index needs a fresh name")
 
@@ -110,7 +76,7 @@ def _inner_bindings(
     """Retain visible outer names and assign canonical slots in declaration order."""
     # Unrelated outer declarations must not prevent sharing a common body.
     inherited = tuple((k, v) for k, v in outer if not bound_in(k, node) and occurs(k, node))
-    level = height(node) - 1
+    level = analysis.height(node) - 1
     local: list[tuple[Name, Name]] = []
 
     for i, name in enumerate(names):
@@ -178,7 +144,7 @@ def close(root: _T) -> _T:
 
         # A previously closed binder can be shared unchanged unless we bind
         # one of its free names. Include names from spaces and domains here.
-        known = cast("frozenset[Name] | None", vars(node).get("uflx.free_names"))
+        known = analysis.cached_free_names(node)
 
         if known is not None and all(name not in known for name, _ in outer):
             free.update(known)
@@ -197,6 +163,6 @@ def close(root: _T) -> _T:
 
     result = resolve((root, ()), visit, done)
     if result.scope != ():
-        vars(result)["uflx.free_names"] = frozenset(free)
+        analysis.cache_free_names(result, frozenset(free))
 
     return cast("_T", result)
