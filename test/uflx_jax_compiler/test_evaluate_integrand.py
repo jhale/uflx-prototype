@@ -330,7 +330,9 @@ def test_packed_matrix_matches_native_integrand(order):
     B = table(symmetry_basis((2, 2), [((1, 0), 1)]))
     packed = form(body(index_sum(u[a] * B[a], a), index_sum(v[a] * B[a], a)), u, v)
     assert packed.argument_spaces == (V, V)
-    np.testing.assert_allclose(compiled(packed), compiled(form(body, S, S)), atol=1e-13)
+    A, B = function(S, "A"), function(S, "B")
+    native_form = form(body(A, B), A, B)
+    np.testing.assert_allclose(compiled(packed), compiled(native_form), atol=1e-13)
 
 
 def test_product_argument_gradient_uses_selected_basis_row():

@@ -448,6 +448,54 @@ def test_collect_interior_sums():
     assert optimise(prefix) is (a + b) * x
 
 
+def test_collect_shared_prefix_in_either_output_order():
+    for reverse in (False, True):
+        a, b, x, y = (function(value_space(), ("prefix", reverse, name)) for name in "abxy")
+        prefix = a * x + b * x
+        total = prefix + a * y + a * b
+        factored = (a + b) * x
+        expected = factored + (y + b) * a
+
+        if reverse:
+            assert optimise(total) is (x + y + b) * a + b * x
+            assert optimise(tensor((total, prefix))) is tensor((expected, factored))
+        else:
+            assert optimise(tensor((prefix, total))) is tensor((factored, expected))
+            assert optimise(total) is (x + y + b) * a + b * x
+
+
+def test_collect_preserves_unfactored_shared_sum():
+    a, b, x, y = (function(value_space(), ("shared", name)) for name in "abxy")
+    prefix = a * x + b
+    total = prefix + a * y
+
+    assert optimise(tensor((total, prefix))) is tensor((total, prefix))
+    assert optimise(tensor((prefix, total))) is tensor((prefix, total))
+    assert optimise(total) is (x + y) * a + b
+
+
+def test_collect_shared_sum_inside_form():
+    a, b, x, y = (function(value_space(), ("inside", name)) for name in "abxy")
+    prefix = a * x + b * x
+    factored = (a + b) * x
+    expression = form(tensor((prefix + a * y + a * b, prefix)), x)
+    expected = form(tensor((factored + (y + b) * a, factored)), x)
+
+    assert optimise(expression) is expected
+    assert optimise(expected) is expected
+
+
+def test_collect_rewritten_prefix_is_local_to_its_consumer():
+    a, b, x, y = (function(value_space(), ("local", name)) for name in "abxy")
+    prefix = (a * x + num(0)) + b
+    reduced = a * x + b
+    total = reduced + a * y
+    other = (x + y) * a + b
+
+    assert optimise(tensor((prefix, prefix + a * y, total))) is tensor((reduced, total, other))
+    assert optimise(tensor((total, prefix + a * y, prefix))) is tensor((other, total, reduced))
+
+
 def test_collect_direct_factors():
     a, b, x = (function(value_space(), ("direct", name)) for name in "abx")
     for e in (a * b, a + b):
