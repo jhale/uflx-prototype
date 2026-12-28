@@ -69,6 +69,28 @@ def test_only_the_mesh_coordinate_slot_requires_an_unindexed_field():
         partial(form(integral(num(0), c.domain) * y[0], x, y), family)
 
 
+@pytest.mark.parametrize("geometry_in_label", [False, True])
+def test_indexed_partial_skips_slot_completion_without_geometry_dependence(
+    monkeypatch, geometry_in_label
+):
+    from uflx._src import application_validation
+
+    x, y, c = geometry()
+    measure = form(integral(num(0), c.domain), x)
+    label = ("coefficient", measure) if geometry_in_label else "coefficient"
+    z = function(x.space, label)
+    f = form(z[0] * x[0] * y[0], x, y)
+    family = tensor((x, y))[index("field")]
+
+    def unexpected_completion(node):
+        pytest.fail("A label cannot make an indexed argument supply mesh coordinates")
+
+    monkeypatch.setattr(application_validation, "complete_slots", unexpected_completion)
+    staged = partial(f, family)
+    assert staged.argument_spaces == (y.space,)
+    assert staged.free_indices == family.free_indices
+
+
 def test_indexed_coordinates_forwarded_to_an_inner_form():
     x, y, c = geometry()
     family = tensor((x, y))[index("i")]

@@ -20,8 +20,8 @@ from .nodes.domains import is_coordinate_domain, is_point_domain
 from .nodes.forms import entry_function
 from .nodes.static import free_indices, is_statically_empty_sum
 from .nodes.structure import value_operands
+from .rules.applications import expand_application
 from .rules.normal_form import in_core_normal_form
-from .rules.structural import expand_application
 
 __all__ = [
     "argument_leaves",

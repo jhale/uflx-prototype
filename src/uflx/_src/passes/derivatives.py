@@ -20,8 +20,8 @@ from ..binding.substitution import value_substitution
 from ..derivative_geometry import prepare_derivative_body
 from ..nodes.arguments import argument_pairs
 from ..nodes.static import free_indices
+from ..rules.applications import expand_application
 from ..rules.differentiation import derivative_of_node
-from ..rules.structural import expand_application
 
 if TYPE_CHECKING:
     from collections.abc import Callable

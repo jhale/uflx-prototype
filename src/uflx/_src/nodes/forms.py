@@ -20,7 +20,7 @@ from .caching import cached
 from .expressions import AbstractExpression, BindingExpression, Terminal
 from .scalar_types import numerical_type
 from .spaces import AbstractSpace
-from .structure import ArgumentBlock, bind
+from .structure import ArgumentBlock
 
 if TYPE_CHECKING:
     from .. import types
@@ -145,14 +145,15 @@ class Form(BindingExpression[Function]):
         """Supply this form's explicit slots and return its inherited arguments."""
         from ..binding.scope import instantiate
 
-        fields = bind(self, arguments)
-        body, declarations = self.scope
-        outer = fields.get(declarations, ())
+        if len(arguments) != len(self.argument_spaces):
+            raise ValueError("binding requires one value per argument slot")
 
-        # Fill the outer slots before applying inherited arguments.
-        result = instantiate(self, outer) if outer != () else self.opened.body
+        # Inherited slots come first, but the outer declarations bind the body.
+        start = len(arguments) - self.arity
+        explicit = arguments[start:]
+        body = instantiate(self, explicit) if explicit != () else self.opened.body
 
-        return result, fields.get(body, ())
+        return body, arguments[:start]
 
     def expand_application(
         self, arguments: tuple[types.Argument[AbstractExpression], ...]
@@ -255,7 +256,7 @@ class Partial(AbstractExpression):
             arg.dtype is not None for arg in argument_leaves(arguments)
         ):
             if () in arguments:
-                from ..rules.structural import complete_slots
+                from ..rules.applications import complete_slots
 
                 arguments, _ = complete_slots(self)
 
@@ -290,7 +291,7 @@ class Partial(AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        from ..rules.structural import validate_indexed_application
+        from ..application_validation import validate_indexed_application
         from .validation import admissible
 
         if len(self.arguments) != len(self.form.argument_spaces) or all(

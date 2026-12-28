@@ -18,6 +18,7 @@ from ..calculus import gradient
 from ..forms import apply_slots
 from ..nodes.arguments import argument_leaves
 from ..nodes.domains import ambient_dimension, intrinsic_dimension
+from ..rules.applications import expand_application
 from ..rules.coordinates import (
     coordinate_partial,
     mapped_coordinates,
@@ -32,7 +33,6 @@ from ..rules.gradients import (
     gradient_remains,
     integral_partial,
 )
-from ..rules.structural import expand_application
 
 
 def _spatial_partial(

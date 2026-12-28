@@ -331,6 +331,15 @@ def test_detached_body_preserves_outer_references():
     assert body is not form(z * z, z)
 
 
+def test_binding_a_nested_form_requires_both_inherited_and_explicit_slots():
+    nested = form(form(x * y, y), x)
+    with pytest.raises(ValueError, match="one value per argument slot"):
+        nested.bind_arguments((w,))
+
+    with pytest.raises(ValueError, match="one value per argument slot"):
+        nested.bind_arguments((w, y, z))
+
+
 def test_curried_forms_use_inherited_slots_first():
     f = form(form(form(x * y * z, z), y), x)
     inner = expand_applications(partial(f, Placeholder, Placeholder, w))
@@ -498,7 +507,7 @@ def test_application_needs_no_named_substitution(monkeypatch):
 
     monkeypatch.setattr(Base, "fresh_arguments", unexpected)
     f = form(x * y * z, x, y, z)
-    staged = instantiate(f, (y, None, None))
+    staged = instantiate(f, (y, (), ()))
     assert staged.argument_spaces == (V, V)
     assert staged.free_functions == (y,)
     assert instantiate(staged, (x, w)) is y * x * w

@@ -45,7 +45,7 @@ def binding_signature(node: nodes.Base) -> tuple[Construction, ...]:
     return tuple(name.space for name in template(node).bound() if isinstance(name, nodes.Function))
 
 
-_Inputs: TypeAlias = tuple[types.Argument[nodes.AbstractExpression] | nodes.Index | int | None, ...]
+_Inputs: TypeAlias = tuple[types.Argument[nodes.AbstractExpression] | nodes.Index | int, ...]
 _T = TypeVar("_T", bound=nodes.Base)
 
 
@@ -153,13 +153,13 @@ def instantiate(
     binder: _Binder,
     values: _Inputs,
 ) -> nodes.AbstractExpression:
-    """Supply values simultaneously. None keeps a whole form argument open."""
+    """Supply values simultaneously. An empty tuple keeps a whole form argument open."""
     from .substitution import fill_slots
 
     # Family completion can construct new binders around a partial result.
     # Keep retained arguments as ordinary names until the final form is closed.
     if isinstance(binder, nodes.Form):
-        view = open_scope(binder) if None in values else binder.canonical
+        view = open_scope(binder) if () in values else binder.canonical
         return _apply_form(view, values)
 
     scope = template(binder)
@@ -202,7 +202,7 @@ def _apply_form(scope: types.OpenForm, values: _Inputs) -> nodes.AbstractExpress
     replacements: dict[nodes.Function, nodes.AbstractExpression] = {}
 
     for entry, value in zip(scope.arguments, values, strict=True):
-        if value is None:
+        if value == ():
             remaining.append(entry)
             continue
 

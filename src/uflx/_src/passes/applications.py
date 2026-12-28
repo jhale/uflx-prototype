@@ -9,8 +9,7 @@ from __future__ import annotations
 from .. import nodes
 from ..algorithms.rewriting import rewrite
 from ..algorithms.traversal import canonical_values, contains_operation
-from ..rules.normal_form import requires_application
-from ..rules.structural import expand_application
+from ..rules.applications import expand_application, requires_application
 
 
 def expand_applications(f: nodes.AbstractExpression) -> nodes.AbstractExpression:

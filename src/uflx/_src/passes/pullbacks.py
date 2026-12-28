@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING
 from .. import nodes, types
 from ..algorithms.rewriting import value_rewriter
 from ..algorithms.traversal import canonical_values, contains_operation
+from ..rules.applications import expand_application
 from ..rules.pullbacks import expand_pullback, pullback_remains
-from ..rules.structural import expand_application
 
 if TYPE_CHECKING:
     from collections.abc import Callable

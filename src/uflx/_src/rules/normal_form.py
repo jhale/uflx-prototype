@@ -10,10 +10,10 @@ from __future__ import annotations
 from .. import nodes
 from ..algorithms.traversal import canonical_values
 from ..nodes.static import field_terminal
+from .applications import requires_application
 from .coordinates import piola_law
 from .gradients import gradient_remains
 from .pullbacks import pullback_remains
-from .structural import application_retained
 
 
 def requires_reference_integration(e: nodes.AbstractExpression) -> bool:
@@ -23,10 +23,6 @@ def requires_reference_integration(e: nodes.AbstractExpression) -> bool:
         and e.domain is None
         and isinstance(e.integration_domain, nodes.Mesh)
     )
-
-
-def requires_application(e: nodes.AbstractExpression) -> bool:
-    return isinstance(e, nodes.Partial) and (() in e.arguments or not application_retained(e.form))
 
 
 def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
