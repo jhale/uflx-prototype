@@ -33,25 +33,35 @@ def prepare_derivative_body(
         _require_pointwise_dependence(body, field_parameters)
 
     if varying_geometry:
-        from .passes.integrals import expand_reference_integrals
-        from .passes.spatial import lower_spatial
+        return _reference_body(body, variables)
 
-        reference = expand_reference_integrals(body, varying=variables)
-        body = lower_spatial(reference)
+    if pull_backs_expanded(body):
+        return body
 
-        if any(occurs_in_metadata(v, body) for v in variables):
-            raise ValueError(
-                "differentiation has unresolved geometry or space dependence; "
-                "an explicit reference representation or derivative rule is required"
-            )
-    elif not pull_backs_expanded(body):
-        # Only a moving read needs a spatial derivative. Fixed reads can
-        # commute with D even if the field has no pull-back rule.
-        body = expand_selected_pull_backs(
-            body, lambda m: any(occurs_in_values(v, m) for v in variables)
+    # Only a moving read needs a spatial derivative. Fixed reads can
+    # commute with D even if the field has no pull-back rule.
+    return expand_selected_pull_backs(
+        body, lambda m: any(occurs_in_values(v, m) for v in variables)
+    )
+
+
+def _reference_body(
+    body: nodes.AbstractExpression, variables: tuple[nodes.Function, ...]
+) -> nodes.AbstractExpression:
+    """Expose moving geometry as value operands on fixed reference domains."""
+    from .passes.integrals import expand_reference_integrals
+    from .passes.spatial import lower_spatial
+
+    reference = expand_reference_integrals(body, varying=variables)
+    result = lower_spatial(reference)
+
+    if any(occurs_in_metadata(v, result) for v in variables):
+        raise ValueError(
+            "differentiation has unresolved geometry or space dependence; "
+            "an explicit reference representation or derivative rule is required"
         )
 
-    return body
+    return result
 
 
 def _require_pointwise_dependence(

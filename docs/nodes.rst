@@ -245,7 +245,9 @@ supplies successive arguments to the blocks in order. For example, if
 ``F`` takes a velocity-pressure pair, ``F + F`` takes one pair and
 ``F * F`` takes two pairs.
 
-The derivative varies one block at a time and adds the results. At
+The derivative varies one block at a time and adds the results. An
+independent block contributes zero and can be skipped. Dependence is
+tested on the original operands before substituting the point. At
 :math:`(a,b)` in direction :math:`(h,k)`, the one block of ``Sum`` gives
 :math:`h+k`. The two blocks of ``Product`` give :math:`hb+ak`. A coefficient
 with no form arguments still varies. For example, in :math:`xF` the
@@ -288,27 +290,28 @@ quotient rule must also account for a varying denominator.
 Local derivative and pullback rules
 -----------------------------------
 
-Implement ``forward_derivative(self, at, derivative, depends)`` for a local
+Implement ``forward_derivative(self, at, d, depends)`` for a local
 forward rule. Call the three functions on the original operands. For
 example, the quotient rule can skip the denominator's tangent when it is
 independent of the variable.
 
 .. code-block:: python
 
-   def forward_derivative(self, at, derivative, depends):
+   def forward_derivative(self, at, d, depends):
        a, b = self.numerator, self.denominator
        c = at(b)
        if not depends(b):
-           return derivative(a) / c
-       return (derivative(a) - at(a) / c * derivative(b)) / c
+           return d(a) / c
+       return (d(a) - at(a) / c * d(b)) / c
 
-For a directional derivative, ``at(e)`` substitutes the point and
+For a directional derivative, ``at(e)`` substitutes the point,
+``d(e)`` computes the variation along the supplied direction, and
 ``depends(e)`` checks for free dependence before that substitution. For
 spatial partials of pointwise nodes, ``at(e)`` returns ``e`` and
 ``depends(e)`` checks whether it has a domain.
 
 The forward rule receives the callbacks positionally. A rule can leave a
-callback unused, for example ``forward_derivative(self, at, derivative, _depends)``.
+callback unused, for example ``forward_derivative(self, at, d, _depends)``.
 
 Implement ``expand_pullback(self, mapping)`` for a local pullback rule.
 Return a replacement expression or ``None`` to try the shared rules. The

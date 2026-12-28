@@ -215,11 +215,7 @@ def test_annotations_across_public_namespaces_resolve_at_runtime():
 
 def test_extension_signatures_expose_callbacks_and_variance_choices():
     rule = get_type_hints(protocols.SupportsForwardDerivative.forward_derivative)
-    assert (
-        rule["at"]
-        == rule["derivative"]
-        == Callable[[nodes.AbstractExpression], nodes.AbstractExpression]
-    )
+    assert rule["at"] == rule["d"] == Callable[[nodes.AbstractExpression], nodes.AbstractExpression]
     assert rule["depends"] == Callable[[nodes.AbstractExpression], bool]
     pullback = inspect.signature(protocols.SupportsPullback.expand_pullback)
     assert tuple(pullback.parameters) == ("self", "mapping")

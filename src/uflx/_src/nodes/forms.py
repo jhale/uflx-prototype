@@ -221,7 +221,7 @@ class Partial(AbstractExpression):
     def forward_derivative(
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
-        derivative: Callable[[AbstractExpression], AbstractExpression],
+        d: Callable[[AbstractExpression], AbstractExpression],
         depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         """Vary the form and each dependent argument slot in turn."""
@@ -232,14 +232,14 @@ class Partial(AbstractExpression):
         terms = []
 
         if depends(self.form):
-            terms.append(apply_slots(derivative(self.form), points))
+            terms.append(apply_slots(d(self.form), points))
 
         for i, slot in enumerate(self.arguments):
             if not any(map(depends, argument_leaves(slot))):
                 continue
 
             arguments = list(points)
-            arguments[i] = map_argument(derivative, slot)
+            arguments[i] = map_argument(d, slot)
             terms.append(apply_slots(at(self.form), tuple(arguments)))
 
         # The pass has already returned a typed zero for an independent application.

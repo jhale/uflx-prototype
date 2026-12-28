@@ -85,16 +85,16 @@ class Division(Pointwise):
     def forward_derivative(
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
-        derivative: Callable[[AbstractExpression], AbstractExpression],
+        d: Callable[[AbstractExpression], AbstractExpression],
         depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         c = at(self.denominator)
-        db = derivative(self.numerator)
+        db = d(self.numerator)
         if not depends(self.denominator):
             return db / c
 
         quotient = at(self.numerator) / c
-        return (db - quotient * derivative(self.denominator)) / c
+        return (db - quotient * d(self.denominator)) / c
 
     @property
     @cached
@@ -129,7 +129,7 @@ class Power(Pointwise):
     def forward_derivative(
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
-        derivative: Callable[[AbstractExpression], AbstractExpression],
+        d: Callable[[AbstractExpression], AbstractExpression],
         depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         from ..algorithms.completion import zero_like
@@ -148,10 +148,10 @@ class Power(Pointwise):
             return zero_like(self, self.argument_spaces)
 
         if isinstance(literal, (Integer, Float)) and literal.value == 1:
-            return derivative(self.base)
+            return d(self.base)
 
         base, exponent = at(self.base), at(self.exponent)
-        db = derivative(self.base)
+        db = d(self.base)
 
         if not depends(self.exponent):
             # Keep literal exponents literal so repeated derivatives reach the unit rule.
@@ -172,7 +172,7 @@ class Power(Pointwise):
             log_base = base + complex_literal(num(0), num(0))
 
         return power(base, exponent) * (
-            logarithm(log_base) * derivative(self.exponent) + (exponent * db) / base
+            logarithm(log_base) * d(self.exponent) + (exponent * db) / base
         )
 
     @property
@@ -282,13 +282,13 @@ class Absolute(_ScalarFunction):
     def forward_derivative(
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
-        derivative: Callable[[AbstractExpression], AbstractExpression],
+        d: Callable[[AbstractExpression], AbstractExpression],
         _depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         from ..arithmetic import absolute, conjugate, real_part
 
         value = at(self.operand)
-        return real_part((conjugate(value) / absolute(value)) * derivative(self.operand))
+        return real_part((conjugate(value) / absolute(value)) * d(self.operand))
 
 
 @final
@@ -298,13 +298,13 @@ class SquareRoot(_ScalarFunction):
     def forward_derivative(
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
-        derivative: Callable[[AbstractExpression], AbstractExpression],
+        d: Callable[[AbstractExpression], AbstractExpression],
         _depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         from ..arithmetic import square_root
         from ..literals import num
 
-        return derivative(self.operand) / (num(2) * square_root(at(self.operand)))
+        return d(self.operand) / (num(2) * square_root(at(self.operand)))
 
     @property
     @cached
@@ -319,10 +319,10 @@ class Logarithm(_ScalarFunction):
     def forward_derivative(
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
-        derivative: Callable[[AbstractExpression], AbstractExpression],
+        d: Callable[[AbstractExpression], AbstractExpression],
         _depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
-        return derivative(self.operand) / at(self.operand)
+        return d(self.operand) / at(self.operand)
 
     @property
     @cached

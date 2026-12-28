@@ -10,32 +10,51 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from .. import nodes, protocols
+from ..algorithms.reconstruction import map_value_fields
+from ..arithmetic import total
+from ..nodes.structure import expressions_in
+
+
+def differentiate_multilinear(
+    f: nodes.AbstractExpression,
+    at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+    d: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+    depends: Callable[[nodes.AbstractExpression], bool],
+) -> nodes.AbstractExpression:
+    """Vary each jointly linear block in turn, evaluating the other fields at the point."""
+
+    def vary(block: tuple[object, ...]) -> nodes.AbstractExpression:
+        def evaluate(field: object, operand: nodes.AbstractExpression) -> nodes.AbstractExpression:
+            return d(operand) if field in block else at(operand)
+
+        return map_value_fields(f, f.value_fields, evaluate)
+
+    blocks = f.linear_in
+    if len(blocks) == 1:
+        return vary(blocks[0])
+
+    terms = []
+    for block in blocks:
+        fields = tuple(field for field in f.value_fields if field in block)
+        if any(map(depends, expressions_in(f, fields))):
+            terms.append(vary(block))
+
+    # Dependence can be confined to a fixed field, such as a predicate.
+    # A single zero variation then preserves the signature of the result.
+    return total(terms) if len(terms) > 0 else vary(blocks[0])
 
 
 def derivative_of_node(
     f: nodes.AbstractExpression,
-    derivative: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-    depends_on_variable: Callable[[nodes.AbstractExpression], bool],
-    at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression] = lambda e: e,
+    at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+    d: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+    depends: Callable[[nodes.AbstractExpression], bool],
 ) -> nodes.AbstractExpression:
-    """Apply the forward rule selected by the node."""
-    from ..algorithms.reconstruction import map_value_fields
-    from ..arithmetic import total
-
+    """An explicit rule takes precedence over linearity in a subset of the fields."""
     match f:
         case protocols.SupportsForwardDerivative():
-            return f.forward_derivative(at, derivative, depends_on_variable)
-
-        case _ if (blocks := f.linear_in) != ():
-            # Vary one block at a time, keeping all other operands at the point.
-            return total(
-                map_value_fields(
-                    f,
-                    f.value_fields,
-                    lambda k, child, block=block: derivative(child) if k in block else at(child),
-                )
-                for block in blocks
-            )
-
+            return f.forward_derivative(at, d, depends)
+        case _ if f.linear_in != ():
+            return differentiate_multilinear(f, at, d, depends)
         case _:
             raise TypeError(f"no derivative rule for {type(f).__name__}")

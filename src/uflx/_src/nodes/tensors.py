@@ -207,13 +207,13 @@ class Inverse(Pointwise):
     def forward_derivative(
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
-        derivative: Callable[[AbstractExpression], AbstractExpression],
+        d: Callable[[AbstractExpression], AbstractExpression],
         _depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         from ..tensors import inverse, transpose
 
         matrix = at(self.matrix)
-        matrix_derivative = derivative(self.matrix)
+        matrix_derivative = d(self.matrix)
         inv = inverse(matrix)
         inverse_derivative = -(inv @ matrix_derivative @ inv)
 
@@ -253,7 +253,7 @@ class Determinant(Pointwise):
     def forward_derivative(
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
-        derivative: Callable[[AbstractExpression], AbstractExpression],
+        d: Callable[[AbstractExpression], AbstractExpression],
         _depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         from ..algorithms.completion import zero_like
@@ -266,7 +266,7 @@ class Determinant(Pointwise):
         if n == 0:
             return zero_like(self, self.argument_spaces)
 
-        matrix_derivative = derivative(self.matrix)
+        matrix_derivative = d(self.matrix)
 
         if n == 1:
             return matrix_derivative[0, 0]

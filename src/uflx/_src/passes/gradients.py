@@ -9,17 +9,15 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from .. import nodes, protocols, types
-from ..algorithms.completion import complete_indices
+from ..algorithms.completion import complete_indices, zero_like
 from ..algorithms.reconstruction import map_values
 from ..algorithms.rewriting import rewrite
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import canonical_values, tensor_requests
 from ..calculus import gradient
 from ..forms import apply_slots
-from ..literals import zero
 from ..nodes.arguments import argument_leaves
-from ..nodes.domains import ambient_dimension, coordinate_shape, intrinsic_dimension
-from ..nodes.static import free_indices
+from ..nodes.domains import ambient_dimension, intrinsic_dimension
 from ..rules.coordinates import (
     coordinate_partial,
     mapped_coordinates,
@@ -47,22 +45,21 @@ def _spatial_partial(
     j: tuple[nodes.Index, ...],
 ) -> nodes.AbstractExpression:
     """Differentiate with respect to the coordinate component indexed by j."""
+
+    def d(operand: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        return partial(operand, P, j)
+
     component = gradient_component(f, P, j)
 
     match f:
         case nodes.Partial(form, arguments):
-            result = apply_slots(partial(form, P, j), arguments)
+            result = apply_slots(d(form), arguments)
 
         case _ if f.domain is None:
             if f.scalar_type == "boolean":
                 raise ValueError("Boolean values have no gradient")
 
-            result = zero(
-                f.value_shape,
-                (*free_indices(f), *zip(j, coordinate_shape(P), strict=True)),
-                f.argument_spaces,
-                f.scalar_type,
-            )
+            return zero_like(component, component.argument_spaces)
 
         case nodes.Coordinate() if intrinsic_dimension(P) == ambient_dimension(P):
             result = coordinate_partial(P, j)
@@ -71,7 +68,7 @@ def _spatial_partial(
 
         case nodes.PullBack(g, nodes.DomainMap() as phi):
             target = pullback_target(g, phi)
-            velocity = partial(mapped_coordinates(target, phi), P, j)
+            velocity = d(mapped_coordinates(target, phi))
             result = pullback_motion(g, phi, target, velocity, partial)
 
         case _ if gradient_remains(f, P):
@@ -81,10 +78,10 @@ def _spatial_partial(
         ):
             raise TypeError("cannot commute through dependent operands of DirectionalDerivative")
         case nodes.Form() | nodes.DirectionalDerivative():
-            result = map_values(f, lambda b: partial(b, P, j), (f.scope[0],))
+            result = map_values(f, d, (f.scope[0],))
         case _ if f.is_pointwise:
             result = derivative_of_node(
-                f, lambda b: partial(b, P, j), lambda b: b.domain is not None
+                f, at=lambda b: b, d=d, depends=lambda b: b.domain is not None
             )
         case _:
             raise TypeError(f"no derivative rule for {type(f).__name__}")

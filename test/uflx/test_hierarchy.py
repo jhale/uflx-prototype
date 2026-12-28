@@ -431,6 +431,11 @@ def test_binding_composition_orders_occurrences_even_when_all_operands_coincide(
     split = Pair(u, u, u, "split")
     expected = Pair(v, w, v, "split") + Pair(w, v, w, "split")
     assert apply_derivatives(directional_derivative(split, u, w, at=v)) is expected
+    # Only the first field varies, but the first and third form a single linear block.
+    mixed = Pair(u, v, v, "split")
+    assert apply_derivatives(directional_derivative(mixed, u, w, at=v)) is Pair(
+        w, v, nodes.Zero((), (), (), "real"), "split"
+    )
     shared = Pair(u, u, u, "diagonal")
     assert apply_derivatives(directional_derivative(shared, u, w, at=v)) is Pair(
         w, w, w, "diagonal"

@@ -76,7 +76,7 @@ class PullBack(AbstractExpression):
     def forward_derivative(
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
-        derivative: Callable[[AbstractExpression], AbstractExpression],
+        d: Callable[[AbstractExpression], AbstractExpression],
         depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         """Vary the field and the evaluation point independently."""
@@ -86,14 +86,14 @@ class PullBack(AbstractExpression):
 
         f, phi = self.expression, self.map
         if not isinstance(phi, DomainMap) or not depends(phi.parameterisation):
-            return pull_back(derivative(f), phi)
+            return pull_back(d(f), phi)
 
         point = domain_map(phi.source, at(phi.parameterisation), phi.target)
         target = pullback_target(f, phi)
-        velocity = derivative(mapped_coordinates(target, phi))
+        velocity = d(mapped_coordinates(target, phi))
         motion = pullback_motion(at(f), point, target, velocity, gradient_component)
 
-        return pull_back(derivative(f), point) + motion if depends(f) else motion
+        return pull_back(d(f), point) + motion if depends(f) else motion
 
     @property
     @cached

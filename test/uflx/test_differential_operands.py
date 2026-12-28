@@ -223,3 +223,27 @@ def test_zero_family_exposes_indices_and_preserves_argument_spaces():
     assert value_substitution({i: 0})(z) is Zero((), (), (vectors,), "real")
     assert not occurs_in_values(vectors, z)
     assert value_substitution({vectors: value_space((0,))})(z) is z
+
+
+def test_product_checks_dependence_before_evaluating_equal_factors():
+    x, y, d = (function(value_space(), name) for name in "xyd")
+
+    def vary(e):
+        return apply_derivatives(directional_derivative(e, x, d, at=y))
+
+    assert vary(x * y) is d * y
+    assert vary(y * x) is y * d
+    assert vary(x * x) is d * y + y * d
+
+
+def test_product_keeps_fixed_form_slot_and_direction_indices():
+    s = space("scalar-slot", None, scalar_type="real")
+    f = function(dual_space(s), "functional")
+    x, y = (function(s, name) for name in "xy")
+    i = index("direction")
+    direction = tensor((x, y))[i]
+    result = apply_derivatives(directional_derivative(x * f, x, direction))
+
+    assert result is direction * f
+    assert result.argument_spaces == (s,)
+    assert result.free_indices == ((i, 2),)

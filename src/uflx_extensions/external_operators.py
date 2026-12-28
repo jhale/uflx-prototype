@@ -230,11 +230,11 @@ class ExternalOperator(extension.AbstractExpression):
     def forward_derivative(
         self,
         at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-        derivative: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+        d: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
         _depends: Callable[[nodes.AbstractExpression], bool],
     ) -> ExternalOperator:
         points = tuple(map(at, self.operands))
-        directions = tuple(map(derivative, self.operands))
+        directions = tuple(map(d, self.operands))
         return external_operator(self.operation.jvp_operator(), *points, *directions)
 
     def reverse_derivative(

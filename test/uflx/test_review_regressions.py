@@ -71,8 +71,8 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
         def domain(self):
             return self.operand.domain
 
-        def forward_derivative(self, at, derivative, _depends):
-            return derivative(self.operand)
+        def forward_derivative(self, at, d, _depends):
+            return d(self.operand)
 
     class PointwiseOperation(FieldOperation):
         identifier = "library.PointwiseOperation"
@@ -106,10 +106,10 @@ def test_library_rule_checks_dependence_before_substituting_a_shared_point():
         requires_matching_domains = True
         scale: AbstractExpression = value()
 
-        def forward_derivative(self, at, derivative, depends):
-            term = at(self.scale) * derivative(self.operand)
+        def forward_derivative(self, at, d, depends):
+            term = at(self.scale) * d(self.operand)
             if depends(self.scale):
-                term += derivative(self.scale) * at(self.operand)
+                term += d(self.scale) * at(self.operand)
             return term
 
     scalar = ValueSpace((), "real")

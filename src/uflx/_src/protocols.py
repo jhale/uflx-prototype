@@ -30,7 +30,7 @@ class SupportsForwardDerivative(Protocol):
     def forward_derivative(
         self,
         at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-        derivative: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+        d: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
         depends: Callable[[nodes.AbstractExpression], bool],
         /,
     ) -> nodes.AbstractExpression:

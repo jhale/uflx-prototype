@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from functools import cache
 from typing import TYPE_CHECKING
 
 from .. import nodes
@@ -60,20 +61,22 @@ def expand_directional_derivative(
 
     at = value_substitution(points)
 
-    def depends_on_variable(e: nodes.AbstractExpression) -> bool:
+    # Block selection and the derivative rule query the same original operands.
+    @cache
+    def depends(e: nodes.AbstractExpression) -> bool:
         return any(occurs_in_values(v, e) for v in points)
 
     def differentiate(
         d: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
         e: nodes.AbstractExpression,
     ) -> nodes.AbstractExpression:
-        if not depends_on_variable(e):  # L10, SH15, D15.
+        if not depends(e):  # L10, SH15, D15.
             return zero_like(e, e.argument_spaces, *supplied)
 
         if e in directions:  # D11.
             out = directions[e]
         else:
-            out = derivative_of_node(e, d, depends_on_variable, at)
+            out = derivative_of_node(e, at, d, depends)
 
         # A subexpression inside an independent integral keeps its own spatial domain.
         lifted = any(occurs_in_values(v, e) for v in field_parameters)
