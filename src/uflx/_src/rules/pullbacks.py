@@ -25,14 +25,11 @@ def expand_pullback(
     """Transport a selected read, sharing nested requests with the enclosing rewrite."""
     operand, m = node.expression, node.map
 
-    def pb(operand: nodes.AbstractExpression, mapping: types.Map) -> nodes.AbstractExpression:
-        return expand(pull_back(operand, mapping))
-
     match operand:
         case nodes.Form():
             return pointwise(operand, m)
         case nodes.Partial(form, arguments):
-            return apply_slots(pb(form, m), arguments)
+            return apply_slots(expand(pull_back(form, m)), arguments)
         case _ if operand.domain is None:
             return operand
         case nodes.PullBack(domain=tuple()):
@@ -50,22 +47,14 @@ def expand_pullback(
             return node
 
         case nodes.PullBack(g, nodes.DomainMap() as phi):
-            # The value traversal does not enter a map's parameterisation.
-            parameters = pb(phi.parameterisation, m)
-            return pb(g, domain_map(m.source, parameters, phi.target))
+            return expand(pull_back(g, _compose(phi, m, expand)))
 
         case protocols.SupportsPullback() if (local := operand.expand_pullback(m)) is not None:
-            if not isinstance(local, tuple):
-                return local
+            if isinstance(local, tuple):
+                reference, law = local
+                return _transport(reference, law, m, expand)
 
-            reference, law = local
-            if not is_mesh_cell(m):
-                raise ValueError("a transformation law requires a mesh cell")
-
-            if reference.domain not in (None, m.source):
-                raise ValueError("reference value belongs to a different cell")
-
-            return transformed(expand(reference), law, m)
+            return local
 
         case _ if isinstance(operand, nodes.Integral) or field_terminal(operand):
             return node
@@ -74,6 +63,32 @@ def expand_pullback(
             return pointwise(operand, m)
         case _:
             raise TypeError(f"no pull-back rule for {type(operand).__name__}")
+
+
+def _compose(
+    phi: nodes.DomainMap,
+    m: types.Map,
+    expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+) -> nodes.DomainMap:
+    """Compose phi after m. Value traversal skips the map parameterisation."""
+    parameters = expand(pull_back(phi.parameterisation, m))
+    return domain_map(m.source, parameters, phi.target)
+
+
+def _transport(
+    reference: nodes.AbstractExpression,
+    law: nodes.TransformationLaw,
+    m: types.Map,
+    expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+) -> nodes.AbstractExpression:
+    """Resolve the reference value on its cell before applying the transformation law."""
+    if not is_mesh_cell(m):
+        raise ValueError("a transformation law requires a mesh cell")
+
+    if reference.domain not in (None, m.source):
+        raise ValueError("reference value belongs to a different cell")
+
+    return transformed(expand(reference), law, m)
 
 
 def pointwise(f: nodes.AbstractExpression, m: types.Map) -> nodes.AbstractExpression:
