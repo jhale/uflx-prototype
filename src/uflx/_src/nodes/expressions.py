@@ -9,30 +9,25 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import Field
-from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Never, Self, cast
+from typing import TYPE_CHECKING, ClassVar, Literal, Never, Self, cast
 
 import numpy as np
 from ml_dtypes import finfo
-from typing_extensions import TypeVar, override
 
 from . import scalar_types
-from .arguments import argument_leaves, argument_members, binding_name
-from .base import Base, bound_body, construction_field
+from .arguments import argument_members
+from .base import Base
 from .caching import cached
 from .scalar_types import dtype_kind
 
 if TYPE_CHECKING:
     from types import EllipsisType
-    from typing import TypeAlias
 
     from .. import types
-    from .arithmetic import Absolute, Conjugate, Division, Power, Product, Sum
-    from .forms import Function
+    from .arithmetic import Absolute, Division, Power, Product, Sum
     from .indices import AbstractExtent, Index
     from .spaces import AbstractSpace
     from .structure import ArgumentBlock
-
-    BindingEntry: TypeAlias = types.Argument[Function | Conjugate] | Index
 
 
 class AbstractExpression(Base, ABC):
@@ -281,50 +276,3 @@ def common_operand_domain(e: AbstractExpression) -> types.FieldDomain | None:
     from .structure import merge_domains, value_operands
 
     return merge_domains(*(operand.domain for operand in value_operands(e)))
-
-
-_Name = TypeVar("_Name", bound="Function | Index", default="Function | Index")
-
-
-class BindingExpression(AbstractExpression, Generic[_Name], ABC):
-    """Bind the declared functions or indices in the expression body."""
-
-    @classmethod
-    @override
-    def _binding_scope(cls) -> tuple[Field[types.Construction], ...]:
-        bodies = tuple(f for f in cls.value_fields if bound_body in f.metadata)
-        if len(bodies) != 1:
-            raise ValueError(f"{cls.__name__} requires exactly one bound_body() field")
-
-        if cls.binding_fields == ():
-            raise ValueError(f"{cls.__name__} requires at least one binding() field")
-
-        return (*bodies, *cls.binding_fields)
-
-    @property
-    @cached
-    def opened(self) -> tuple[types.Construction, ...]:
-        """The body and declarations shared by all reads during traversal."""
-        return self._scope_values()
-
-    def binding_entries(self) -> tuple[BindingEntry, ...]:
-        """Outer declarations in order, preserving grouped form entries."""
-        entries: list[BindingEntry] = []
-        for field in self.binding_fields:
-            value = cast(
-                "BindingEntry | tuple[BindingEntry, ...]",
-                construction_field(self, field),
-            )
-            entries.extend(value if isinstance(value, tuple) else (value,))
-
-        return tuple(entries)
-
-    @override
-    def bound(self) -> tuple[_Name, ...]:
-        names = (
-            binding_name(member)
-            for entry in self.binding_entries()
-            for member in argument_leaves(entry)
-        )
-
-        return cast("tuple[_Name, ...]", tuple(names))

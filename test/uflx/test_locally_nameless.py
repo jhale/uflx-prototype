@@ -84,6 +84,7 @@ def test_supplied_expressions_remain_open_to_later_substitutions():
 def test_index_capture_with_different_extents():
     s = index_sum(a[i] * w, i)
     assert s is index_sum(a[j] * w, j)
+    assert s.bound() == s.opened.indices
     result = value_substitution({w: b[i]})(s)
     assert result.opened.body.first is a[result.opened.indices[0]]
     assert result.free_indices == ((i, 3),)
@@ -227,6 +228,7 @@ def test_conjugation_is_part_of_the_signature():
     u = function(C, "u")
     f = form(u, conjugate(u))
     assert f is not form(u, u)
+    assert f.bound() == (f.opened.body,)
 
 
 def test_shared_expression_in_different_scopes():
@@ -637,6 +639,12 @@ def test_canonical_inspection_reads_stored_slots_without_opening(monkeypatch):
     assert d.point is w and d.direction is z
 
 
+def test_bound_functions_follow_declaration_order_across_groups():
+    f = form(x * y, (y, x), z)
+    (first, second), third = f.opened.arguments
+    assert f.bound() == (first, second, third)
+
+
 def test_canonical_slots_can_be_shared_but_opened_names_are_distinct():
     left, right = form(x * w, x), form(x * z, x)
     assert left.canonical.arguments == right.canonical.arguments
@@ -646,6 +654,8 @@ def test_canonical_slots_can_be_shared_but_opened_names_are_distinct():
 
 def test_open_component_tensor_keeps_repetition_axes_in_place():
     repeated = component_tensor(a[i], 3, i, 4)
+    assert repeated.bound() == (repeated.opened.axes[1],)
+
     view = open_scope(repeated)
     (k,) = view.indices
     assert view.body is a[k]
@@ -656,6 +666,8 @@ def test_open_component_tensor_keeps_repetition_axes_in_place():
 
 def test_open_derivative_leaves_external_arguments_alone():
     variation = directional_derivative(x * y, (x, y), (y, x), at=(x, y))
+    assert variation.bound() == variation.opened.variable
+
     opened = open_scope(variation)
     assert opened.body is opened.variable[0] * opened.variable[1]
     assert variation.point == (x, y)

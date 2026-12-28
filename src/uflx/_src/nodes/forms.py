@@ -17,7 +17,7 @@ from .arguments import argument_leaves, map_argument
 from .arithmetic import Conjugate
 from .base import binding, bound_body, label, template, value
 from .caching import cached
-from .expressions import AbstractExpression, BindingExpression
+from .expressions import AbstractExpression
 from .scalar_types import numerical_type
 from .spaces import AbstractSpace
 from .structure import ArgumentBlock
@@ -98,7 +98,7 @@ class Function(AbstractExpression):
 
 
 @final
-class Form(BindingExpression[Function]):
+class Form(AbstractExpression):
     identifier = "uflx.Form"
     is_pointwise = False
     _body: AbstractExpression = bound_body()
@@ -106,7 +106,6 @@ class Form(BindingExpression[Function]):
     linear_in = ((_body,),)
 
     @property
-    @override
     @cached
     def opened(self) -> types.OpenForm:
         """The body and declarations used by read-only traversal of this form."""
@@ -118,6 +117,10 @@ class Form(BindingExpression[Function]):
     def canonical(self) -> types.OpenForm:
         """Inspect the stored scope. Its slots are meaningful only within this binder."""
         return template(self).opened
+
+    @override
+    def bound(self) -> tuple[Function, ...]:
+        return tuple(map(entry_function, argument_leaves(self.opened.arguments)))
 
     @property
     @cached

@@ -12,10 +12,7 @@ from typing import TYPE_CHECKING, TypeVar
 
 if TYPE_CHECKING:
     from .. import types
-    from .arithmetic import Conjugate
     from .base import Base
-    from .forms import Function
-    from .indices import Index
 
 _Member = TypeVar("_Member")
 _T = TypeVar("_T", bound="Base | int")
@@ -56,10 +53,3 @@ def argument_pairs(left: types.Argument[_T], right: types.Argument[_U]) -> Itera
         raise ValueError("argument grouping differs: tuple structure does not match")
     else:
         yield left, right
-
-
-def binding_name(member: Function | Conjugate | Index) -> Function | Index:
-    from .forms import entry_function
-    from .indices import Index
-
-    return member if isinstance(member, Index) else entry_function(member)

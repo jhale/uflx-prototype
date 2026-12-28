@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING, ClassVar, TypeVar, cast, dataclass_transform
 
 if TYPE_CHECKING:
     from .. import types
-    from .expressions import BindingExpression
     from .forms import Function
     from .indices import Index
 
@@ -171,13 +170,17 @@ class Base(metaclass=_Interned):
 
     @classmethod
     def _binding_scope(cls) -> tuple[Field[types.Construction], ...]:
-        if cls.binding_fields != ():
-            raise TypeError(f"{cls.__name__}.binding_fields requires a BindingExpression")
+        bodies = tuple(f for f in cls.value_fields if bound_body in f.metadata)
+        if bodies == () and cls.binding_fields == ():
+            return ()
 
-        if any(bound_body in f.metadata for f in cls.value_fields):
-            raise TypeError(f"{cls.__name__}.bound_body() requires a BindingExpression")
+        if len(bodies) != 1:
+            raise ValueError(f"{cls.__name__} requires exactly one bound_body() field")
 
-        return ()
+        if cls.binding_fields == ():
+            raise ValueError(f"{cls.__name__} requires at least one binding() field")
+
+        return (*bodies, *cls.binding_fields)
 
     def __post_init__(self) -> None:
         self._validate()
@@ -261,7 +264,7 @@ def template(node: _Node) -> _Node:
 def construction_field(node: Base, field: Field[types.Construction]) -> types.Construction:
     """Read an argument, opening scoped fields together."""
     if field in node.scope:
-        binder = cast("BindingExpression", node)
+        binder = cast("types.Binder", node)
         return binder.opened[node.scope.index(field)]
 
     return cast("types.Construction", getattr(node, field.name))

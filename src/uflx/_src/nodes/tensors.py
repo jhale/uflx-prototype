@@ -14,7 +14,7 @@ from typing_extensions import override
 from . import scalar_types
 from .base import binding, bound_body, operand, template, value
 from .caching import cached
-from .expressions import AbstractExpression, BindingExpression, common_operand_domain
+from .expressions import AbstractExpression, common_operand_domain
 from .indices import Index
 from .scalar_types import common_scalar_type, numerical_type
 
@@ -93,7 +93,7 @@ class Indexed(AbstractExpression):
 
 
 @final
-class ComponentTensor(BindingExpression[Index]):
+class ComponentTensor(AbstractExpression):
     """Build value axes from free indices or repeat a scalar along explicit extents."""
 
     identifier = "uflx.ComponentTensor"
@@ -105,7 +105,6 @@ class ComponentTensor(BindingExpression[Index]):
     linear_in = ((_body,),)
 
     @property
-    @override
     @cached
     def opened(self) -> types.OpenComponentTensor:
         from .. import types
@@ -118,7 +117,7 @@ class ComponentTensor(BindingExpression[Index]):
         return template(self).opened
 
     @override
-    def binding_entries(self) -> tuple[Index, ...]:
+    def bound(self) -> tuple[Index, ...]:
         return self.opened.indices
 
     @property
@@ -156,7 +155,7 @@ class ComponentTensor(BindingExpression[Index]):
 
 
 @final
-class IndexSum(BindingExpression[Index]):
+class IndexSum(AbstractExpression):
     identifier = "uflx.IndexSum"
     is_pointwise = True
     domain = property(common_operand_domain)
@@ -174,7 +173,6 @@ class IndexSum(BindingExpression[Index]):
         return dual_pairing(self, mapping) if is_mesh_cell(mapping) else None
 
     @property
-    @override
     @cached
     def opened(self) -> types.OpenIndexSum:
         from .. import types
@@ -185,6 +183,10 @@ class IndexSum(BindingExpression[Index]):
     def canonical(self) -> types.OpenIndexSum:
         """Inspect the stored scope. Its slots are meaningful only within this binder."""
         return template(self).opened
+
+    @override
+    def bound(self) -> tuple[Index, ...]:
+        return self.opened.indices
 
     @property
     @override

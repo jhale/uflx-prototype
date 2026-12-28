@@ -58,9 +58,6 @@ class Local(nodes.Base):
     position: int
 
 
-_Binder: TypeAlias = (
-    nodes.Form | nodes.ComponentTensor | nodes.IndexSum | nodes.DirectionalDerivative
-)
 _Opening: TypeAlias = (
     types.OpenForm | types.OpenComponentTensor | types.OpenIndexSum | types.OpenDerivative
 )
@@ -82,7 +79,7 @@ def open_scope(binder: nodes.ComponentTensor) -> types.OpenComponentTensor: ...
 def open_scope(binder: nodes.DirectionalDerivative) -> types.OpenDerivative: ...
 
 
-def open_scope(binder: _Binder) -> _Opening:
+def open_scope(binder: types.Binder) -> _Opening:
     """Return a body and its declarations with fresh names for each call.
 
     Use the node's cached ``opened`` view for inspection. Pass both fields
@@ -150,7 +147,7 @@ def evaluate_metadata(node: _T, points: Mapping[nodes.Function, nodes.AbstractEx
 
 
 def instantiate(
-    binder: _Binder,
+    binder: types.Binder,
     values: _Inputs,
 ) -> nodes.AbstractExpression:
     """Supply values simultaneously. An empty tuple keeps a whole form argument open."""

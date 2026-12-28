@@ -167,10 +167,15 @@ specifies where to evaluate it.
 Ordinary value rewrites visit only the expression. Substitution can change
 the map, and movement of the evaluation point contributes to the derivative.
 
-Each ``BindingExpression`` declares exactly one ``bound_body()`` field and
+Each binder declares exactly one ``bound_body()`` field and
 at least one ``binding()`` field. The derived ``scope`` covers the body and
 the declarations themselves. A directional derivative therefore binds its
 variable in the body while leaving the point and direction free.
+
+Each binder defines ``bound()`` to return its names in declaration order.
+Forms and directional derivatives flatten grouped arguments into functions.
+Index sums and component tensors return indices, excluding any explicit
+repetition extents.
 
 For example, substitution follows ``PullBack.map`` into
 ``DomainMap.parameterisation`` while preserving the map's source and target
@@ -405,9 +410,6 @@ Core nodes
 .. automodule:: uflx.nodes
    :members:
    :undoc-members:
-
-.. autoclass:: uflx._src.nodes.expressions.BindingExpression
-   :members:
 
 Basix nodes
 -----------

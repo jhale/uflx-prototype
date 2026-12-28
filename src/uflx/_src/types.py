@@ -28,6 +28,11 @@ Extent: TypeAlias = int | nodes.AbstractExtent
 IndexEntry: TypeAlias = int | nodes.Index | nodes.AbstractExpression
 
 
+Binder: TypeAlias = (
+    nodes.Form | nodes.ComponentTensor | nodes.IndexSum | nodes.DirectionalDerivative
+)
+
+
 class OpenForm(NamedTuple):
     """The body and grouped arguments of one opening of a form."""
 

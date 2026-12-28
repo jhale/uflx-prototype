@@ -21,7 +21,7 @@ from .domains import (
     is_spatial_domain,
     replace_factor,
 )
-from .expressions import AbstractExpression, BindingExpression
+from .expressions import AbstractExpression
 from .meshes import Mesh, TransformationLaw
 from .scalar_types import numerical_type
 from .structure import ArgumentBlock
@@ -36,7 +36,7 @@ _Metadata = TypeVar("_Metadata", bound=Base)
 
 
 @final
-class DirectionalDerivative(BindingExpression["Function"]):
+class DirectionalDerivative(AbstractExpression):
     identifier = "uflx.DirectionalDerivative"
     is_pointwise = False
     _body: AbstractExpression = bound_body()
@@ -45,7 +45,6 @@ class DirectionalDerivative(BindingExpression["Function"]):
     direction: types.Argument[AbstractExpression] = value()
 
     @property
-    @override
     @cached
     def opened(self) -> types.OpenDerivative:
         from .. import types
@@ -56,6 +55,10 @@ class DirectionalDerivative(BindingExpression["Function"]):
     def canonical(self) -> types.OpenDerivative:
         """Inspect the stored scope. Its slots are meaningful only within this binder."""
         return template(self).opened
+
+    @override
+    def bound(self) -> tuple[Function, ...]:
+        return argument_leaves(self.opened.variable)
 
     def _at_point(self, metadata: _Metadata) -> _Metadata:
         """Expose the mesh and spaces at the evaluation point of a shape derivative."""

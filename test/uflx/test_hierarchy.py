@@ -23,7 +23,6 @@ from uflx._src.nodes import (
     Product,
     RealPart,
 )
-from uflx._src.nodes.expressions import BindingExpression
 from uflx.calculus import coordinate, directional_derivative
 from uflx.extension import binding, bound_body, label, operand, value
 from uflx.forms import conjugate_space, dual_space, form, function, partial, value_space
@@ -148,7 +147,7 @@ def test_terminality_depends_on_declared_value_fields_even_for_empty_operands():
 
 
 def test_binders_derive_scope_and_value_fields_from_their_declarations():
-    class Body(BindingExpression):
+    class Body(AbstractExpression):
         integrand: AbstractExpression = bound_body()
 
     class Extension(Body):
@@ -169,7 +168,7 @@ def test_binders_derive_scope_and_value_fields_from_their_declarations():
 def test_binders_require_exactly_one_explicit_body(marker):
     with pytest.raises(ValueError, match="exactly one bound_body"):
 
-        class Invalid(BindingExpression):
+        class Invalid(AbstractExpression):
             identifier = "test.InvalidBody"
             is_pointwise = False
             expression: AbstractExpression = marker()
@@ -180,13 +179,13 @@ def test_binders_require_exactly_one_explicit_body(marker):
 def test_binders_require_a_declaration():
     with pytest.raises(ValueError, match="at least one binding"):
 
-        class Invalid(BindingExpression):
+        class Invalid(AbstractExpression):
             identifier = "test.MissingDeclaration"
             is_pointwise = False
             expression: AbstractExpression = bound_body()
 
 
-def test_field_metadata_preserves_inherited_body_and_binder_scope():
+def test_scope_includes_only_the_body_and_declarations():
     body, arguments = fields(Form)
     assert Form.scope == (body, arguments)
     assert Form.binding_fields == (arguments,)
@@ -286,7 +285,7 @@ def test_linearity_can_only_reference_local_value_fields(role):
         "linear_in": ((invalid,),),
     }
     with pytest.raises(ValueError, match="linear_in requires distinct fields"):
-        type("Invalid", (BindingExpression,), declarations)
+        type("Invalid", (AbstractExpression,), declarations)
 
 
 @pytest.mark.parametrize(
@@ -300,16 +299,6 @@ def test_nodes_cannot_override_derived_fields(field):
             (AbstractExpression,),
             {"is_pointwise": False, "identifier": "test.Extension", field: ()},
         )
-
-
-@pytest.mark.parametrize("marker", [binding, bound_body])
-def test_ordinary_expressions_cannot_declare_scope(marker):
-    with pytest.raises(TypeError, match="requires a BindingExpression"):
-
-        class Invalid(AbstractExpression):
-            identifier = "test.InvalidBinding"
-            is_pointwise = False
-            variable: Function = marker()
 
 
 def test_joint_linearity_shares_arguments_and_varies_both_operands():
