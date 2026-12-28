@@ -6,8 +6,9 @@
 """Binding facts stored on the node whose graph they describe.
 
 Height and index dependencies come from the same bottom-up traversal.
-Closing a scope separately records free names. Substitution may use either
-cache to skip work, but a missing entry says nothing about dependencies.
+Substitution uses cached indices to skip unrelated branches. Closing a scope
+records free names so later closures can reuse it. A missing cache entry
+says nothing about dependencies.
 """
 
 from __future__ import annotations

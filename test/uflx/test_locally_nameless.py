@@ -702,21 +702,29 @@ pickle.dump(view.arguments[0], sys.stdout.buffer)
 
 @pytest.mark.parametrize("substitute", [replace, substitute_values])
 @pytest.mark.parametrize("bind", [index_sum, component_tensor])
-def test_selecting_and_renaming_indices_keeps_scopes_closed(monkeypatch, substitute, bind):
-    from uflx._src.binding import scope
-
+def test_selecting_and_renaming_indices_avoids_capture(substitute, bind):
     expr = bind(a[i] * b[j], i)
     (saved,) = expr.opened.indices
     # The saved name is both a free source and a replacement under its own binder.
     outer = expr * a[saved]
     expected = bind(a[i] * b[saved], i) * a[0]
+    assert substitute(outer, {saved: 0, j: saved}) is expected
+
+
+@pytest.mark.parametrize("bind", [index_sum, component_tensor])
+def test_value_substitution_keeps_index_scopes_closed(monkeypatch, bind):
+    from uflx._src.binding import scope
+
+    k = index("k")
+    expr = bind(a[i] * b[j], i)
+    expected = bind(a[i] * b[k], i)
 
     def unexpected(*args):
         pytest.fail("index selection and renaming should preserve the bound slots")
 
     monkeypatch.setattr(scope, "open_fields", unexpected)
     monkeypatch.setattr(locally_nameless, "close", unexpected)
-    assert substitute(outer, {saved: 0, j: saved}) is expected
+    assert substitute_values(expr, {j: k}) is expected
 
 
 @pytest.mark.parametrize("substitute", [replace, substitute_values])

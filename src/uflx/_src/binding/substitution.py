@@ -15,7 +15,7 @@ from dataclasses import Field
 from typing import Literal, TypeVar, cast, overload
 
 from .. import nodes, types
-from ..algorithms.reconstruction import map_construction, rebuild_fields, reconstruct
+from ..algorithms.reconstruction import map_construction, rebuild_fields
 from ..algorithms.scheduler import resolve
 from ..nodes.base import template
 from ..nodes.structure import construction_nodes
@@ -83,50 +83,29 @@ def _substitute(
 
     # Inserted values are complete, even if they contain another replacement key.
     done: dict[nodes.Base, Construction] = dict(mapping.items())
-    targets = frozenset(mapping)
-
-    indices = canonical and all(isinstance(key, nodes.Index) for key in targets)
-
-    def selected_fields(node: nodes.Base) -> tuple[Field[Construction], ...]:
-        # Structural replacement follows labels, which the binding analysis ignores.
-        if fields == "construction":
-            return node.construction_fields
-
-        # Slot filling may rewrite the root's own declarations, which are not free.
-        if indices and (fields != "lexical" or node is not root):
-            used = analysis.cached_indices(node)
-            if used is not None and targets.isdisjoint(used):
-                return ()
-
-        if fields == "operands":
-            return node.operand_fields
-
-        known = analysis.cached_free_names(node)
-        if known is not None and targets.isdisjoint(known):
-            return ()
-
-        return node.lexical_fields
+    indices = (
+        frozenset(mapping)
+        if canonical and all(isinstance(key, nodes.Index) for key in mapping)
+        else None
+    )
 
     def visit(node: nodes.Base) -> Generator[nodes.Base, None, Construction]:
-        selected = selected_fields(node)
-        if selected == ():
-            return node
+        # Slot filling may rewrite the root's own declarations, which are not free.
+        if indices is not None and (fields != "lexical" or node is not root):
+            used = analysis.cached_indices(node)
+            if used is not None and indices.isdisjoint(used):
+                return node
+
+        match fields:
+            case "construction":
+                selected = node.construction_fields
+            case "operands":
+                selected = node.operand_fields
+            case "lexical":
+                selected = node.lexical_fields
 
         arguments = template(node).construction_arguments if canonical else node.fresh_arguments()
-
-        if selected != node.construction_fields or isinstance(
-            node, nodes.Zero | nodes.ConjugateSpace | nodes.DualSpace
-        ):
-            return (yield from _rewrite_fields(node, arguments, selected, done))
-
-        # Ordinary nodes with every field selected can be mapped as a single tuple.
-        yield from construction_nodes(arguments)
-        mapped = map_construction(arguments, done.__getitem__)
-        if mapped is arguments:
-            return node
-
-        assert isinstance(mapped, tuple)
-        return reconstruct(node, mapped)
+        return (yield from _rewrite_fields(node, arguments, selected, done))
 
     return resolve(root, visit, done)
 
@@ -170,12 +149,8 @@ def replace(e: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
     (3,)
     """
 
-    # Structural substitution can even change the declaration's space.
-    def free_index(value: Construction) -> bool:
-        return isinstance(value, nodes.Index) and not locally_nameless.is_bound(value)
-
-    fixed = all(free_index(i) and (type(v) is int or free_index(v)) for i, v in mapping.items())
-    return _substitute(e, mapping, fields="construction", canonical=fixed)
+    # Structural replacement can change declarations and follows opaque labels.
+    return _substitute(e, mapping, fields="construction", canonical=False)
 
 
 @overload
