@@ -14,7 +14,7 @@ from typing_extensions import override
 from . import scalar_types
 from .base import binding, bound_body, operand, template, value
 from .caching import cached
-from .expressions import AbstractExpression, BindingExpression, Pointwise
+from .expressions import AbstractExpression, BindingExpression, common_operand_domain
 from .indices import Index
 from .scalar_types import common_scalar_type, numerical_type
 
@@ -25,8 +25,11 @@ if TYPE_CHECKING:
 
 
 @final
-class Tensor(Pointwise):
+class Tensor(AbstractExpression):
     identifier = "uflx.Tensor"
+    is_pointwise = True
+    domain = property(common_operand_domain)
+
     entries: tuple[AbstractExpression, ...] = value()
     linear_in = ((entries,),)
 
@@ -50,10 +53,12 @@ class Tensor(Pointwise):
 
 
 @final
-class Indexed(Pointwise):
+class Indexed(AbstractExpression):
     """A scalar component selected by a nonempty tuple of indices."""
 
     identifier = "uflx.Indexed"
+    is_pointwise = True
+    domain = property(common_operand_domain)
 
     expression: AbstractExpression = value()
     indices: tuple[types.IndexEntry, ...] = operand()
@@ -88,10 +93,12 @@ class Indexed(Pointwise):
 
 
 @final
-class ComponentTensor(BindingExpression[Index], Pointwise):
+class ComponentTensor(BindingExpression[Index]):
     """Build value axes from free indices or repeat a scalar along explicit extents."""
 
     identifier = "uflx.ComponentTensor"
+    is_pointwise = True
+    domain = property(common_operand_domain)
 
     _body: AbstractExpression = bound_body()
     _axes: tuple[Index | int | AbstractExtent, ...] = binding()
@@ -149,8 +156,10 @@ class ComponentTensor(BindingExpression[Index], Pointwise):
 
 
 @final
-class IndexSum(BindingExpression[Index], Pointwise):
+class IndexSum(BindingExpression[Index]):
     identifier = "uflx.IndexSum"
+    is_pointwise = True
+    domain = property(common_operand_domain)
 
     _body: AbstractExpression = bound_body()
     _indices: tuple[Index, ...] = binding()
@@ -200,8 +209,11 @@ class IndexSum(BindingExpression[Index], Pointwise):
 
 
 @final
-class Inverse(Pointwise):
+class Inverse(AbstractExpression):
     identifier = "uflx.Inverse"
+    is_pointwise = True
+    domain = property(common_operand_domain)
+
     matrix: AbstractExpression = value()
 
     def forward_derivative(
@@ -242,8 +254,11 @@ class Inverse(Pointwise):
 
 
 @final
-class Determinant(Pointwise):
+class Determinant(AbstractExpression):
     identifier = "uflx.Determinant"
+    is_pointwise = True
+    domain = property(common_operand_domain)
+
     matrix: AbstractExpression = value()
 
     @property

@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import math
-from abc import ABC
 from typing import TYPE_CHECKING, Literal, cast, final
 
 from typing_extensions import override
@@ -15,7 +14,7 @@ from typing_extensions import override
 from . import scalar_types
 from .arguments import argument_leaves
 from .base import operand
-from .expressions import AbstractExpression, Terminal
+from .expressions import AbstractExpression
 
 if TYPE_CHECKING:
     from .. import types
@@ -23,16 +22,12 @@ if TYPE_CHECKING:
     from .spaces import AbstractSpace
 
 
-class _Literal(Terminal, ABC):
-    @property
-    def domain(self) -> None:
-        return None
-
-
 @final
-class Boolean(_Literal):
+class Boolean(AbstractExpression):
     identifier = "uflx.Boolean"
+    is_pointwise, domain = False, None
     value_shape, scalar_type = (), cast('Literal["boolean"]', "boolean")
+
     value: bool
 
     @override
@@ -42,9 +37,11 @@ class Boolean(_Literal):
 
 
 @final
-class Integer(_Literal):
+class Integer(AbstractExpression):
     identifier = "uflx.Integer"
+    is_pointwise, domain = False, None
     value_shape, scalar_type = (), cast('Literal["real"]', "real")
+
     value: int
 
     @override
@@ -54,9 +51,11 @@ class Integer(_Literal):
 
 
 @final
-class Float(_Literal):
+class Float(AbstractExpression):
     identifier = "uflx.Float"
+    is_pointwise, domain = False, None
     value_shape, scalar_type = (), cast('Literal["real"]', "real")
+
     value: float
 
     @override
@@ -69,18 +68,21 @@ class Float(_Literal):
 
 
 @final
-class Complex(_Literal):
+class Complex(AbstractExpression):
     identifier = "uflx.Complex"
+    is_pointwise, domain = False, None
     value_shape, scalar_type = (), cast('Literal["complex"]', "complex")
+
     real: Integer | Float
     imag: Integer | Float
 
 
 @final
-class Zero(_Literal):
+class Zero(AbstractExpression):
     identifier = "uflx.Zero"
-    # The fields are the static type.
+    is_pointwise, domain = False, None
 
+    # The fields are the static type.
     _value_shape: tuple[int | AbstractExtent, ...]
     _free_indices: tuple[tuple[Index, int | AbstractExtent], ...] = operand()
     _argument_spaces: tuple[types.Argument[AbstractSpace], ...]

@@ -22,7 +22,7 @@ from .domains import (
     is_spatial_domain,
     replace_factor,
 )
-from .expressions import AbstractExpression, BindingExpression, Terminal
+from .expressions import AbstractExpression, BindingExpression
 from .meshes import Mesh, TransformationLaw
 from .scalar_types import numerical_type
 from .structure import ArgumentBlock
@@ -127,8 +127,10 @@ class DirectionalDerivative(BindingExpression["Function"]):
 
 
 @final
-class Coordinate(Terminal):
+class Coordinate(AbstractExpression):
     identifier = "uflx.Coordinate"
+    is_pointwise = False
+
     scalar_type = cast('Literal["real"]', "real")
 
     _domain: types.SpatialDomain

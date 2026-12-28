@@ -14,7 +14,7 @@ from typing_extensions import override
 from . import scalar_types
 from .base import value
 from .caching import cached
-from .expressions import AbstractExpression, Pointwise
+from .expressions import AbstractExpression, common_operand_domain
 from .scalar_types import common_scalar_type
 
 if TYPE_CHECKING:
@@ -22,8 +22,11 @@ if TYPE_CHECKING:
 
 
 @final
-class LessThan(Pointwise):
+class LessThan(AbstractExpression):
     identifier = "uflx.LessThan"
+    is_pointwise = True
+    domain = property(common_operand_domain)
+
     value_shape, scalar_type = (), cast('Literal["boolean"]', "boolean")
     first: AbstractExpression = value()
     second: AbstractExpression = value()
@@ -40,8 +43,10 @@ class LessThan(Pointwise):
 
 
 @final
-class Conditional(Pointwise):
+class Conditional(AbstractExpression):
     identifier = "uflx.Conditional"
+    is_pointwise = True
+    domain = property(common_operand_domain)
 
     predicate: AbstractExpression = value()
     true_value: AbstractExpression = value()

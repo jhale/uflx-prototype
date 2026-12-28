@@ -184,18 +184,25 @@ value field. A terminal may have structural dependencies such as a function
 space. Extensions must omit ``is_terminal`` from their declarations.
 
 Every concrete expression must declare or inherit the Boolean flag
-``is_pointwise``. It allows a pull-back to act on the operands at the same
-spatial point.
+``is_pointwise``. When it is true, a pull-back can act on the operands at
+the same spatial point. Declare the domain rule separately.
 
-``Terminal`` has no value operands. ``Pointwise`` checks and inherits the
-common domain of its operands, ignoring domain-free values. If all operands
-are domain-free, its domain is ``None``. Operations that change the domain,
-such as integration and pull-back, supply their own rules.
+For example, ``Sum`` and ``IndexSum`` both use these declarations.
 
-Construction evaluates each expression's ``domain`` property. Extensions
-that inherit the common domain of their value operands can use
-``domain = property(common_operand_domain)``. If the result has a different
-domain but the inputs must still agree, check them explicitly.
+.. code-block:: python
+
+   from uflx.extension import common_operand_domain
+
+   is_pointwise = True
+   domain = property(common_operand_domain)
+
+Construction evaluates the expression's ``domain`` property.
+``common_operand_domain`` checks that all value operands with a domain share
+one and returns that domain. It returns ``None`` if all are domain-free.
+Operations such as integration and pull-back supply their own domain rules.
+
+If the result has a different domain but the inputs must still agree, check
+them explicitly.
 
 .. code-block:: python
 
