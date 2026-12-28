@@ -63,7 +63,7 @@ def resolve(
 
 
 class _PendingRequest(BaseException):
-    """Suspend a pure rule until its requested result is available."""
+    """Interrupt a pure rule on a cache miss, bypassing ordinary exception handlers."""
 
 
 def resolve_requests(
@@ -100,10 +100,8 @@ def resolve_requests(
             yield child
 
             if pending_batch is not None:
-                for key in pending_batch(*args):
-                    if key not in done:
-                        yield key
-
+                # resolve already skips completed keys, including the first miss.
+                yield from pending_batch(*args)
                 pending_batch = None
 
     def evaluate(*args: *_Args) -> _R:

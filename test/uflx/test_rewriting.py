@@ -434,3 +434,18 @@ def test_lowering_inactive_passes_leave_binders_closed():
 
     with patch.object(type(expression), "fresh_arguments", side_effect=AssertionError):
         assert lower(expression) is expression
+
+
+def test_conditional_requests_survive_rule_exception_handlers():
+    def rule(read, key):
+        if key == 0:
+            return 0
+
+        try:
+            previous = read(key - 1)
+        except Exception:
+            return -1
+
+        return previous + 1 if previous >= 0 else read(key)
+
+    assert resolve_requests(rule)(1200) == 1200
