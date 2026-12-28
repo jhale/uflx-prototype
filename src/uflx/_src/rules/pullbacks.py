@@ -7,11 +7,73 @@
 
 from __future__ import annotations
 
-from .. import nodes, types
+from collections.abc import Callable
+
+from .. import nodes, protocols, types
 from ..algorithms.reconstruction import map_values
-from ..maps import pull_back
+from ..forms import apply_slots
+from ..maps import domain_map, pull_back
+from ..meshes import is_mesh_cell
 from ..nodes.static import field_terminal
-from .coordinates import piola_law
+from .coordinates import piola_law, transformed
+
+
+def expand_pullback(
+    node: nodes.PullBack,
+    expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+) -> nodes.AbstractExpression:
+    """Transport a selected read, sharing nested requests with the enclosing rewrite."""
+    operand, m = node.expression, node.map
+
+    def pb(operand: nodes.AbstractExpression, mapping: types.Map) -> nodes.AbstractExpression:
+        return expand(pull_back(operand, mapping))
+
+    match operand:
+        case nodes.Form():
+            return pointwise(operand, m)
+        case nodes.Partial(form, arguments):
+            return apply_slots(pb(form, m), arguments)
+        case _ if operand.domain is None:
+            return operand
+        case nodes.PullBack(domain=tuple()):
+            return node
+
+        # K[0] is the identity except when a field needs a slot to expand.
+        case _ if (
+            isinstance(m, nodes.CellMap)
+            and isinstance(m.target, nodes.AbstractReferenceCell)
+            and not isinstance(operand, nodes.ReferenceValue)
+        ):
+            return operand
+
+        case nodes.PullBack(_, nodes.CellMap()):
+            return node
+
+        case nodes.PullBack(g, nodes.DomainMap() as phi):
+            # The value traversal does not enter a map's parameterisation.
+            parameters = pb(phi.parameterisation, m)
+            return pb(g, domain_map(m.source, parameters, phi.target))
+
+        case protocols.SupportsPullback() if (local := operand.expand_pullback(m)) is not None:
+            if not isinstance(local, tuple):
+                return local
+
+            reference, law = local
+            if not is_mesh_cell(m):
+                raise ValueError("a transformation law requires a mesh cell")
+
+            if reference.domain not in (None, m.source):
+                raise ValueError("reference value belongs to a different cell")
+
+            return transformed(expand(reference), law, m)
+
+        case _ if isinstance(operand, nodes.Integral) or field_terminal(operand):
+            return node
+        case _ if operand.is_pointwise:
+            # PB06. Only these operations preserve pointwise values under pull-back.
+            return pointwise(operand, m)
+        case _:
+            raise TypeError(f"no pull-back rule for {type(operand).__name__}")
 
 
 def pointwise(f: nodes.AbstractExpression, m: types.Map) -> nodes.AbstractExpression:
