@@ -20,7 +20,7 @@ from uflx.forms import (
 )
 from uflx.geometry import create_mesh, domain_map, pull_back
 from uflx.nodes import Integral
-from uflx.passes import lower
+from uflx.passes import apply_gradients, lower
 from uflx.tensors import component_tensor, index, index_sum, tensor
 from uflx_basix.cells import cell, create_topology
 from uflx_basix.evaluation import evaluate_reference_field
@@ -149,12 +149,53 @@ def test_repeated_two_cell_mesh_visits_all_ordered_cell_pairs():
     assert values.reshape(4, 4) == pytest.approx(expected)
 
 
-def test_nested_product_shape_derivatives_preserve_factor_positions():
+def test_shape_derivative_expands_physical_gradient_before_sampling_product():
+    mesh = single_cell_mesh(basix.CellType.interval)
+    x = mesh.coordinate_function
+    h = function(x.space, "h")
+    domain = (mesh, mesh)
+    z = coordinate(domain)
+    g = gradient(z[0] * z[1], domain)
+
+    def variation(f):
+        return lower(directional_derivative(integral(f, domain), x, h))
+
+    result = variation(g)
+    assert result is variation(apply_gradients(g))
+    (piece,) = (e for e in walk(result) if isinstance(e, Integral))
+    rule = ([[0.25, 0.75]], [1.0])
+    # At (s,t) the weighted physical gradient is L³(t,s) on [0,L]².
+    value = trace(result, x, h, piece)([0.0, 2.0], [0.0, 1.0], rule)
+    np.testing.assert_allclose(value, [9.0, 3.0], rtol=1e-6)
+
+
+@pytest.mark.parametrize("length", [2.0, -2.0])
+def test_product_shape_derivative_rotates_embedded_gradient(length):
+    interval = basix.CellType.interval
+    ref = cell(interval)
+    linear = function_space(ref, basix.create_element(basix.ElementFamily.P, interval, 1))
+    x = function(tensor_product(linear, value_space((2,))), "x")
+    h = function(x.space, "h")
+    domain = (create_mesh(x), ref)
+    z = coordinate(domain)
+    energy = integral(gradient(z[0] * z[2], domain), domain)
+    result = lower(directional_derivative(energy, x, h))
+    (piece,) = (e for e in walk(result) if isinstance(e, Integral))
+    rule = ([[0.25, 0.75]], [1.0])
+    # Rotating the horizontal edge changes its tangent projector but not its length.
+    vertices = [[0.0, 0.0], [length, 0.0]]
+    direction = [[0.0, 0.0], [0.0, 1.0]]
+    value = trace(result, x, h, piece)(vertices, direction, rule)
+    np.testing.assert_allclose(value, [0.0, np.sign(length) * 0.75, 0.0], atol=1e-6)
+
+
+@pytest.mark.parametrize("middle", [(), (value_space((0,)),)])
+def test_nested_product_shape_derivatives_preserve_factor_positions(middle):
     mesh = single_cell_mesh(basix.CellType.interval)
     x = mesh.coordinate_function
     h = function(x.space, "h")
     ref = mesh[0].source
-    domain = ((mesh, mesh), ref)
+    domain = ((mesh, *middle, mesh), ref)
     z = coordinate(domain)
     energy = integral(z[0] + num(2) * z[1] + num(3) * z[2], domain)
     first = directional_derivative(energy, x, h)
@@ -163,7 +204,7 @@ def test_nested_product_shape_derivatives_preserve_factor_positions():
     def evaluate(expr):
         result = lower(expr)
         (piece,) = (e for e in walk(result) if isinstance(e, Integral))
-        assert piece.integration_domain == ((ref, ref), ref)
+        assert piece.integration_domain == ((ref, *middle, ref), ref)
         rule = ([[0.25, 0.75, 0.5]], [1.0])
         return trace(result, x, h, piece)([0.0, 2.0], [0.0, 1.0], rule)
 

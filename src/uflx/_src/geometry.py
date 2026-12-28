@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from itertools import product
 from typing import cast, overload
 
@@ -31,6 +32,30 @@ def coordinate_shape(domain: types.FieldDomain | Subentity | Interface) -> tuple
 def ambient_dimension(domain: types.FieldDomain | Subentity | Interface) -> int:
     """Return the number of ambient coordinate components."""
     return domains.ambient_dimension(as_domain(domain))
+
+
+def cell_choices(
+    domain: types.FieldDomain,
+) -> Iterator[types.Argument[nodes.CellMap | nodes.ValueSpace]]:
+    """Enumerate ordered cell choices without flattening nested or repeated factors."""
+    match domain:
+        case tuple():
+            yield from product(*(cell_choices(factor) for factor in domain))
+        case nodes.Mesh() | nodes.AbstractTopology():
+            yield from domain
+        case nodes.ValueSpace():
+            yield domain
+        case _:
+            raise TypeError("expected a field domain", domain)
+
+
+def coordinate_ranges(factors: tuple[types.FieldDomain, ...]) -> Iterator[range]:
+    """Locate consecutive factors in a packed point, including zero-width factors."""
+    start = 0
+    for factor in factors:
+        stop = start + domains.ambient_dimension(factor)
+        yield range(start, stop)
+        start = stop
 
 
 def jacobian(map: types.Map | Subentity) -> nodes.Gradient:

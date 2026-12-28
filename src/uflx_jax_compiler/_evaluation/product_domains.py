@@ -5,7 +5,6 @@
 # SPDX-License-Identifier:    MIT
 """Sample ordered factors separately, including repeated uses of one mesh."""
 
-from itertools import product
 from math import prod
 
 import jax
@@ -13,29 +12,18 @@ import jax.numpy as jnp
 
 from uflx import nodes
 from uflx._src.extension import is_coordinate_domain
+from uflx._src.geometry import cell_choices as cell_choices
+from uflx._src.geometry import coordinate_ranges
+from uflx._src.nodes.arguments import map_argument
 from uflx.geometry import ambient_dimension, coordinate_shape, density
 
 
-def cell_choices(domain):
-    """Enumerate local cell combinations, retaining the domain's nesting."""
-    if isinstance(domain, tuple):
-        return product(*(cell_choices(d) for d in domain))
-
-    return iter(domain) if isinstance(domain, nodes.Mesh | nodes.AbstractTopology) else (domain,)
-
-
 def sources(cells):
-    if isinstance(cells, tuple):
-        return tuple(map(sources, cells))
-
-    return cells.source if isinstance(cells, nodes.CellMap) else cells
+    return map_argument(lambda c: c.source if isinstance(c, nodes.CellMap) else c, cells)
 
 
 def targets(cells):
-    if isinstance(cells, tuple):
-        return tuple(map(targets, cells))
-
-    return cells.target if isinstance(cells, nodes.CellMap) else cells
+    return map_argument(lambda c: c.target if isinstance(c, nodes.CellMap) else c, cells)
 
 
 def is_product_location(key):
@@ -114,14 +102,13 @@ def sample_product(cells, point, site, read, *, measure=False):
     if isinstance(cells, tuple):
         domain = targets(cells)
         sites, weights = [], []
-        start = 0
 
-        for cell in cells:
-            stop = start + ambient_dimension(sources(cell))
-            local, weight = sample_product(cell, point[start:stop], site, read, measure=measure)
+        for cell, span in zip(cells, coordinate_ranges(sources(cells)), strict=True):
+            local, weight = sample_product(
+                cell, point[span.start : span.stop], site, read, measure=measure
+            )
             sites.append(local)
             weights.append(weight)
-            start = stop
 
         return _product_site(domain, sites, site), prod(weights)
 

@@ -7,8 +7,11 @@
 
 from __future__ import annotations
 
+from typing import TypeGuard
+
 from .. import nodes
 from ..algorithms.traversal import canonical_values
+from ..binding.occurrence import occurs
 from ..nodes.static import field_terminal
 from .applications import requires_application
 from .coordinates import piola_law
@@ -16,13 +19,20 @@ from .gradients import gradient_remains
 from .pullbacks import pullback_remains
 
 
-def requires_reference_integration(e: nodes.AbstractExpression) -> bool:
-    """Only complete mesh integrals are expanded at the reference boundary."""
-    return (
-        isinstance(e, nodes.Integral)
-        and e.domain is None
-        and isinstance(e.integration_domain, nodes.Mesh)
-    )
+def requires_reference_integration(
+    e: nodes.AbstractExpression, *, varying: tuple[nodes.Function, ...] = ()
+) -> TypeGuard[nodes.Integral]:
+    """Expand complete mesh integrals and products whose geometry varies."""
+    if not isinstance(e, nodes.Integral) or e.domain is not None:
+        return False
+
+    match e.integration_domain:
+        case nodes.Mesh():
+            return True
+        case tuple() as factors:
+            return any(occurs(v, factors) for v in varying)
+        case _:
+            return False
 
 
 def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:

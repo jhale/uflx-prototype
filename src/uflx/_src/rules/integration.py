@@ -7,20 +7,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from functools import reduce
-from itertools import product
 
 from .. import nodes, types
 from ..algorithms.rewriting import top_down
 from ..arithmetic import multiply, total
-from ..calculus import coordinate, integral
-from ..geometry import density
+from ..calculus import coordinate, gradient, integral
+from ..geometry import cell_choices, coordinate_ranges, density
 from ..literals import zero
 from ..maps import domain_map, pull_back
-from ..nodes.arguments import argument_pairs, map_argument
-from ..nodes.domains import ambient_dimension
-from ..tensors import tensor
+from ..nodes.arguments import argument_leaves, map_argument
+from ..tensors import inverse, tensor
 from .coordinates import coordinate_entries, coordinate_projection
 
 
@@ -40,51 +37,44 @@ def reference_integral(f: nodes.AbstractExpression, cell: nodes.CellMap) -> node
     return integral(integrand, cell.source)
 
 
-def _charts(
-    domain: types.SpatialDomain,
-) -> Iterator[types.Argument[nodes.CellMap | nodes.CoordinateDomain]]:
-    """One chart per ordered choice of cells, preserving the product grouping."""
-    match domain:
-        case tuple():
-            yield from product(*(_charts(d) for d in domain))
-        case nodes.Mesh():
-            yield from domain
-        case nodes.ValueSpace() | nodes.AbstractReferenceCell():
-            yield domain
-        case _:
-            raise ValueError("product factor requires a reference representation", domain)
-
-
-def _source(
-    chart: nodes.CellMap | nodes.CoordinateDomain,
-) -> nodes.CoordinateDomain:
+def _source(chart: nodes.CellMap | nodes.ValueSpace) -> nodes.CoordinateDomain:
     return chart.source if isinstance(chart, nodes.CellMap) else chart
 
 
-def _product_piece(
-    f: nodes.AbstractExpression,
-    coordinate: nodes.Coordinate,
-    charts: tuple[types.Argument[nodes.CellMap | nodes.CoordinateDomain], ...],
-) -> nodes.Integral:
+def _product_geometry(
+    charts: tuple[types.Argument[nodes.CellMap | nodes.ValueSpace], ...],
+) -> tuple[
+    tuple[types.SpatialDomain, ...], nodes.AbstractExpression, tuple[nodes.AbstractExpression, ...]
+]:
+    """Build the physical point and separate measure factors on a product cell."""
     reference = tuple(map_argument(_source, chart) for chart in charts)
     position: list[nodes.AbstractExpression] = []
     weights: list[nodes.AbstractExpression] = []
-    start = 0
+    x = coordinate(reference)
+    spans = coordinate_ranges(argument_leaves(reference))
 
-    for chart, target in argument_pairs(charts, coordinate.domain):
-        source = _source(chart)
-        projection = coordinate_projection(reference, source, start)
-        start += ambient_dimension(source)
-
-        if isinstance(chart, nodes.CellMap):
-            value = pull_back(chart.parameterisation, projection)
-            weights.append(pull_back(density(chart), projection))
-        else:
-            value = projection.parameterisation
-
-        position.extend(coordinate_entries(value, target))
+    for chart, span in zip(argument_leaves(charts), spans, strict=True):
+        match chart:
+            case nodes.CellMap(nodes.Mesh() as mesh, _):
+                projection = coordinate_projection(reference, chart.source, span)
+                value = pull_back(chart.parameterisation, projection)
+                position.extend(coordinate_entries(value, mesh))
+                weights.append(pull_back(density(chart), projection))
+            case _:
+                # Reference factors already occupy their packed coordinate range.
+                position.extend(x[i] for i in span)
 
     point = tensor(tuple(position)) if len(position) > 0 else zero((0,), (), (), "real")
+    return reference, point, tuple(weights)
+
+
+def _sample_coordinates(
+    f: nodes.AbstractExpression,
+    coordinate: nodes.Coordinate,
+    point: nodes.AbstractExpression,
+    reference: tuple[types.SpatialDomain, ...],
+) -> nodes.AbstractExpression:
+    """Replace the product coordinate only within the current integration scope."""
 
     def sample(node: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
         # A domain-independent subexpression may itself bind a different integration point.
@@ -94,19 +84,30 @@ def _product_piece(
         if node == coordinate:
             return point
 
+        if isinstance(node, nodes.Gradient) and node.expression == coordinate:
+            # On an embedded product the coordinate gradient projects onto its tangent space.
+            J = gradient(point, reference)
+            return J @ inverse(J)
+
         if node.is_pointwise:
             return None
 
         raise ValueError("product integrand requires a reference representation", node)
 
-    return integral(reduce(multiply, weights, top_down(f, sample)), reference)
+    return top_down(f, sample)
 
 
 def reference_product(
     f: nodes.AbstractExpression, domain: tuple[types.SpatialDomain, ...]
 ) -> nodes.AbstractExpression:
     """Pull a coordinate kernel and its measure back to a fixed product of cells."""
-    point = coordinate(domain)
-    return total(
-        _product_piece(f, point, charts) for charts in product(*(_charts(d) for d in domain))
-    )
+    x = coordinate(domain)
+    pieces = []
+
+    for charts in cell_choices(domain):
+        assert isinstance(charts, tuple)
+        reference, point, weights = _product_geometry(charts)
+        value = _sample_coordinates(f, x, point, reference)
+        pieces.append(integral(reduce(multiply, weights, value), reference))
+
+    return total(pieces)

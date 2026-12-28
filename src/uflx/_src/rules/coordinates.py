@@ -287,11 +287,11 @@ def group_entries(
 
 
 def coordinate_projection(
-    domain: tuple[types.SpatialDomain, ...], factor: nodes.CoordinateDomain, start: int
+    domain: tuple[types.SpatialDomain, ...], factor: nodes.CoordinateDomain, axes: range
 ) -> nodes.DomainMap:
     """Project onto a factor by position, even when the same domain occurs twice."""
     x = coordinate(domain)
-    local = tuple(x[i] for i in range(start, start + ambient_dimension(factor)))
+    local = tuple(x[i] for i in axes)
     shape = coordinate_shape(factor)
     point = group_entries(local, shape) if local != () else zero(shape, (), (), "real")
     return domain_map(domain, point, factor)
@@ -316,14 +316,14 @@ def mapped_coordinates(
 
     x = coordinate(domain)
     target_axes = factor_coordinate_range(target, phi.target)
-    source_axes = slice(target_axes.start, target_axes.start + ambient_dimension(phi.source))
+    source_axes = range(target_axes.start, target_axes.start + ambient_dimension(phi.source))
     entries = [x[i] for i in range(ambient_dimension(domain))]
     value = phi.parameterisation
 
     if value.domain is not None:
-        value = pull_back(value, coordinate_projection(domain, phi.source, target_axes.start))
+        value = pull_back(value, coordinate_projection(domain, phi.source, source_axes))
 
-    entries[source_axes] = coordinate_entries(value, phi.target)
+    entries[source_axes.start : source_axes.stop] = coordinate_entries(value, phi.target)
     return tensor(tuple(entries)) if len(entries) != 0 else zero((0,), phi.free_indices, (), "real")
 
 

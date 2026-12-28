@@ -84,3 +84,25 @@ def test_shape_derivative_exposes_the_mesh_at_its_point():
     assert (variation + position).domain is D
     moved = replace(D, {x0: v1})
     assert directional_derivative(position, x0, v0, at=v1).domain is moved
+
+
+def test_only_complete_products_with_varying_geometry_expand():
+    from uflx._src.passes.integrals import expand_reference_integrals
+    from uflx.algorithms import walk
+    from uflx.nodes import Integral
+    from uflx.passes import expand_integrals
+
+    domain = (D, D)
+    complete = integral(coordinate(domain)[0], domain)
+    assert expand_integrals(complete) is complete
+    assert expand_reference_integrals(complete, varying=(v0,)) is complete
+
+    expanded = expand_reference_integrals(complete, varying=(x0,))
+    pieces = [node for node in walk(expanded) if isinstance(node, Integral)]
+    # The two cells of D give four ordered choices, even with repeated factors.
+    assert len(pieces) == 4
+    assert all(piece.integration_domain == (D[0].source, D[0].source) for piece in pieces)
+
+    outer = D[0].source
+    partial_product = integral(coordinate((domain, outer))[0], domain)
+    assert expand_reference_integrals(partial_product, varying=(x0,)) is partial_product

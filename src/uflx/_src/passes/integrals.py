@@ -10,9 +10,9 @@ from .. import nodes
 from ..algorithms.rewriting import rewrite
 from ..algorithms.traversal import canonical_values, contains_operation
 from ..arithmetic import total
-from ..binding.occurrence import occurs
 from ..rules.integration import reference_integral, reference_product
 from ..rules.normal_form import requires_reference_integration
+from .gradients import apply_gradients
 
 
 def expand_integrals(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -26,17 +26,16 @@ def expand_reference_integrals(
     """Expand full mesh integrals and expose product geometry when it varies."""
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-        match node:
-            case nodes.Integral(integrand, nodes.Mesh() as mesh) if requires_reference_integration(
-                node
-            ):
-                return total(reference_integral(integrand, cell) for cell in mesh)
-            case nodes.Integral(integrand, tuple() as domains) if node.domain is None and any(
-                occurs(v, domains) for v in varying
-            ):
-                return reference_product(integrand, domains)
-            case _:
-                return node
+        if not requires_reference_integration(node, varying=varying):
+            return node
+
+        domain = node.integration_domain
+        if isinstance(domain, nodes.Mesh):
+            return total(reference_integral(node.expression, cell) for cell in domain)
+
+        # Differentiate in physical coordinates before sampling on the product cell.
+        assert isinstance(domain, tuple)
+        return reference_product(apply_gradients(node.expression), domain)
 
     if not contains_operation(f, nodes.Integral):
         return f
