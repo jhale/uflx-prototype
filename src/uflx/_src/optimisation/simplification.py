@@ -21,7 +21,7 @@ from ..binding.scope import instantiate, open_scope
 from ..literals import num
 from ..nodes.base import template
 from ..rules.arithmetic import expand_arithmetic_node
-from ..tensors import component, gram, index_sum, indexed, inverse, transpose
+from ..tensors import gram, index_sum, indexed, inverse, transpose
 from .contractions import (
     contract_constants,
     contract_identity,
@@ -58,7 +58,7 @@ def _reconstruct(tensor: nodes.Tensor) -> nodes.AbstractExpression:
     if a.value_shape[len(prefix) :] == tensor.value_shape and all(
         entry is a[*prefix, k] for k, entry in enumerate(tensor.entries)
     ):
-        return component(a, *prefix)
+        return a[prefix]
 
     return tensor
 

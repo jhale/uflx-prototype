@@ -187,10 +187,9 @@ def matrix_product(
     return component_tensor(contracted, *a, *b)
 
 
-def component(
+def getitem(
     expression: nodes.AbstractExpression,
-    /,
-    *entries: types.IndexEntry | EllipsisType,
+    entries: tuple[types.IndexEntry | EllipsisType, ...],
 ) -> nodes.AbstractExpression:
     """Keep the axes covered by a single ellipsis, implicit at the end."""
     explicit = tuple(entry for entry in entries if entry is not Ellipsis)
@@ -204,12 +203,12 @@ def component(
     if remaining <= 0:
         return indexed(expression, *explicit)
 
-    split = entries.index(Ellipsis) if len(entries) != len(explicit) else len(explicit)
-    before, after = explicit[:split], explicit[split:]
-    operands = (expression, before, after) if after != () else (expression, before)
-    axes = derived_indices("uflx.component", operands, remaining)
+    # Include every operand so the new axes cannot capture a free index.
+    axes = derived_indices("uflx.component", (expression, *explicit), remaining)
+    split = entries.index(Ellipsis) if Ellipsis in entries else len(explicit)
+    body = indexed(expression, *explicit[:split], *axes, *explicit[split:])
 
-    return component_tensor(indexed(expression, *before, *axes, *after), *axes)
+    return component_tensor(body, *axes)
 
 
 def determinant(matrix: nodes.AbstractExpression) -> nodes.Determinant:

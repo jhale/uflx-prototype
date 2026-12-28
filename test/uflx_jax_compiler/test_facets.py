@@ -19,7 +19,7 @@ from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function
 from uflx.geometry import conormal, restrict
 from uflx.passes import expand_arithmetic
-from uflx.tensors import index, indexed
+from uflx.tensors import index
 
 from ..testutil import assert_clean, check_types, contains, keeps_static_type
 from ..uflx.spaces import space
@@ -52,10 +52,10 @@ def restricted(rnd, sides, i):
         [
             u,
             w,
-            indexed(gradient(u, D), rnd.randrange(2)),
-            indexed(coordinate(D), rnd.randrange(2)),
+            gradient(u, D)[rnd.randrange(2)],
+            coordinate(D)[rnd.randrange(2)],
             multiply(u, w),
-            indexed(gradient(multiply(u, w), D), rnd.randrange(2)),
+            gradient(multiply(u, w), D)[rnd.randrange(2)],
         ]
     )
     return restrict(f, sides)[i]
@@ -72,7 +72,7 @@ def integrand(rnd, sides):
             terms.append(
                 multiply(
                     restricted(rnd, sides, i),
-                    indexed(conormal(sides)[i], rnd.randrange(2)),
+                    conormal(sides)[i][rnd.randrange(2)],
                 )
             )
         elif pick == 2:

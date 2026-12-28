@@ -6,14 +6,16 @@
 """Tensor construction, indexing and contractions.
 
 One positional entry selects or binds one axis. Supply indices in the
-order in which the axes should appear in the result.
+order in which the axes should appear in the result. Brackets select a
+scalar when all axes are specified. An ellipsis or omitted trailing
+indices preserve the corresponding axes.
 
 >>> from uflx.forms import function, value_space
 >>> A = function(value_space((2, 2)), "A")
 >>> i, j = index("i"), index("j")
->>> indexed(A, i, j) is A[i, j]
-True
->>> component(A, i) is A[i]
+>>> A[i, j].value_shape
+()
+>>> A[i] is component_tensor(A[i, j], j)
 True
 >>> index_sum(A[i, i], i) is index_sum(A[j, j], j)
 True
@@ -24,12 +26,10 @@ True
 from ._src.indices import index
 from ._src.tensors import (
     broadcast_to,
-    component,
     component_tensor,
     determinant,
     identity,
     index_sum,
-    indexed,
     inverse,
     matrix_product,
     tensor,
@@ -39,13 +39,11 @@ from ._src.tensors import (
 
 __all__ = [
     "broadcast_to",
-    "component",
     "component_tensor",
     "determinant",
     "identity",
     "index",
     "index_sum",
-    "indexed",
     "inverse",
     "matrix_product",
     "tensor",

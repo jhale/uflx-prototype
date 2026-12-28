@@ -15,7 +15,7 @@ from uflx._src.passes.applications import applications_expanded
 from uflx.arithmetic import add, conjugate, divide, multiply, num
 from uflx.calculus import directional_derivative
 from uflx.forms import form, function
-from uflx.tensors import index, index_sum, indexed, tensor
+from uflx.tensors import index, index_sum, tensor
 from uflx_jax_compiler.interpreter import trace
 
 from ..testutil import assert_clean, check_types, contains, form_with_fixed_argument, pairing
@@ -36,9 +36,9 @@ def scalar(rnd, depth):
         if pick < 0.15:
             return num(rnd.choice([1, 2, -3, 0.5]))
         if pick < 0.25:
-            return indexed(U, rnd.randrange(2))
+            return U[rnd.randrange(2)]
         if pick < 0.35:
-            return index_sum(multiply(indexed(c, i), rnd.choice(POOL)), i)
+            return index_sum(multiply(c[i], rnd.choice(POOL)), i)
         return rnd.choice(POOL)
     op = rnd.randrange(5)
     a, b = scalar(rnd, depth - 1), scalar(rnd, depth - 1)
@@ -79,12 +79,11 @@ def random_form(rnd, kinds, depth):
     if op == 4:
         return directional_derivative(random_form(rnd, kinds, depth - 1), u, h, at=u)
     if op == 5:
-        return indexed(
-            tensor((random_form(rnd, kinds, depth - 1), random_form(rnd, kinds, depth - 1))),
-            rnd.randrange(2),
-        )
+        return tensor((random_form(rnd, kinds, depth - 1), random_form(rnd, kinds, depth - 1)))[
+            rnd.randrange(2)
+        ]
     if op == 6:
-        return index_sum(multiply(indexed(c, i), random_form(rnd, kinds, depth - 1)), i)
+        return index_sum(multiply(c[i], random_form(rnd, kinds, depth - 1)), i)
     p = rnd.randrange(n + 1)
     inner = (*kinds[:p], rnd.random() < 0.3, *kinds[p:])
     return form_with_fixed_argument(random_form(rnd, inner, depth - 1), p, scalar(rnd, 2))

@@ -12,13 +12,14 @@ from collections import namedtuple
 import pytest
 
 from uflx._src.nodes import Base, Function, Index, Indexed
+from uflx._src.tensors import indexed
 from uflx.arithmetic import add, conditional, divide, less_than, multiply, power
 from uflx.binding import replace
 from uflx.calculus import coordinate, gradient, integral
 from uflx.extension import unconjugated_space
 from uflx.forms import conjugate_space, dual_space, form, function, value_space
 from uflx.nodes import Float, Integer
-from uflx.tensors import component, component_tensor, index_sum, indexed, tensor
+from uflx.tensors import component_tensor, index_sum, tensor
 
 from .spaces import space
 
@@ -53,7 +54,7 @@ def test_empty_index_factories_and_nonempty_nodes():
     f = Integer(2)
     assert indexed(f) is component_tensor(f) is index_sum(f) is f
     A = tensor((f, f))
-    assert component(A) is A
+    assert A[()] is A
     with pytest.raises(IndexError):
         indexed(A)
     with pytest.raises(ValueError):

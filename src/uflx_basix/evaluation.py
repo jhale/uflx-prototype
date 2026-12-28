@@ -28,7 +28,7 @@ from uflx.arithmetic import num, real_part, zero
 from uflx.binding import occurs, value_substitution
 from uflx.calculus import integral as make_integral
 from uflx.geometry import pull_back, reference_value
-from uflx.tensors import component_tensor, index_sum, indexed, tensor, value_basis
+from uflx.tensors import component_tensor, index_sum, tensor, value_basis
 from uflx_extensions.literals import as_real_array
 from uflx_extensions.quadrature import _point_map, evaluate_at_points
 from uflx_extensions.runtime_arrays import runtime_array
@@ -155,7 +155,7 @@ def _basis_value(operand, q, use, width, dim):
         rank = len(value_shape)
         axes = derived_indices("uflx_basix.block_basis", (basis, block, value), rank + use.order)
 
-        return component_tensor(basis[block, *axes[:rank]] * indexed(value, *axes[rank:]), *axes)
+        return component_tensor(basis[block, *axes[:rank]] * value[axes[rank:]], *axes)
 
     if layout.block is not None:
         return column(layout.axis, layout.block)
@@ -286,7 +286,7 @@ def _tabulate_arguments(integral, arguments, points, q):
     result = complete_family(tuple(free_indices.items()), result)
     components = derived_indices("uflx_basix.form_component", sampling, len(body.value_shape))
 
-    return component_tensor(indexed(result, *components), *tuple(widths), *components), tables
+    return component_tensor(result[components], *tuple(widths), *components), tables
 
 
 def evaluate_integrand(form: nodes.Form, points, q: nodes.Index):
@@ -395,7 +395,7 @@ def evaluate_reference_field(
     samples = iter(zip(grids, qs, strict=True))
     components = []
     terms = []
-    value = indexed(coefficients, *dofs)
+    value = coefficients[dofs]
 
     for pos, (factor, dof) in enumerate(zip(factors, dofs, strict=True)):
         axes = derived_indices(
@@ -405,13 +405,13 @@ def evaluate_reference_field(
         if isinstance(factor, BasixSpace):
             grid, q = next(samples)
             basis = evaluate_at_points(BasixBasis(factor, 0), grid, q)
-            terms.append((indexed(basis, dof, *axes), dof))
+            terms.append((basis[dof, *axes], dof))
         elif len(axes) == 1:
             axes = (dof,)
         else:
             positions = component_indices(factor)
             packed = component_tensor(value, dof)
-            value = indexed(take_entries(packed, positions), *axes)
+            value = take_entries(packed, positions)[axes]
 
         components.extend(axes)
 

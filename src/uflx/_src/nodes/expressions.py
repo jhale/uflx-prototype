@@ -259,9 +259,9 @@ class AbstractExpression(Base, ABC):
     def __getitem__(
         self, entries: types.IndexEntry | EllipsisType | tuple[types.IndexEntry | EllipsisType, ...]
     ) -> AbstractExpression:
-        from ..tensors import component
+        from ..tensors import getitem
 
-        return component(self, *argument_members(entries))
+        return getitem(self, argument_members(entries))
 
     def __iter__(self) -> Never:
         raise TypeError(f"{type(self).__name__} is not iterable")

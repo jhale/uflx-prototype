@@ -14,7 +14,7 @@ from uflx.binding import replace
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient
 from uflx.forms import form, function, partial, value_space
 from uflx.passes import lower
-from uflx.tensors import component_tensor, index, index_sum, indexed, tensor
+from uflx.tensors import component_tensor, index, index_sum, tensor
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.spaces import space
@@ -44,17 +44,17 @@ def value(e, ienv=None):
 
 def test_one_index_per_axis_retains_extents_in_order():
     t = array(T)
-    assert indexed(t, *r).free_indices == tuple(zip(r, T.shape, strict=True))
-    scaled = component_tensor(num(2) * indexed(t, *r), *r)
+    assert t[r].free_indices == tuple(zip(r, T.shape, strict=True))
+    scaled = component_tensor(num(2) * t[r], *r)
     assert scaled.value_shape == T.shape and scaled.free_indices == ()
     assert np.allclose(value(scaled), 2 * T)
-    assert np.isclose(value(index_sum(indexed(t, *r), *r)), T.sum())
+    assert np.isclose(value(index_sum(t[r], *r)), T.sum())
 
 
 def test_a_directional_derivative_through_index_tuples():
     x, h = function(space("V", None), "x"), function(space("V", None), "h")
-    F = component_tensor(multiply(x, multiply(x, indexed(array(T), *r))), *r)
-    f = index_sum(multiply(indexed(F, *r), indexed(F, *r)), *r)
+    F = component_tensor(multiply(x, multiply(x, array(T)[r])), *r)
+    f = index_sum(multiply(F[r], F[r]), *r)
     e = directional_derivative(f, x, h, at=x)
     out = derivatives.apply_derivatives(e)
     env = {x: 0.7, h: 0.3}
@@ -64,8 +64,8 @@ def test_a_directional_derivative_through_index_tuples():
 def test_substitution_renames_a_bound_index_tuple():
     # The replacement brings a free r, which the binder of r must not capture.
     y = function(space("V", None), "y")
-    e = component_tensor(multiply(y, indexed(array(T), *r)), *r)
-    out = replace(e, {y: indexed(array(U), r[0])})
+    e = component_tensor(multiply(y, array(T)[r]), *r)
+    out = replace(e, {y: array(U)[r[0]]})
     assert out.value_shape == (2, 3, 2) and out.free_indices == ((r[0], 2),)
     for m in range(2):
         assert np.allclose(value(out, {r[0]: m}), U[m] * T)
@@ -94,9 +94,9 @@ def test_a_gradient_of_a_tensor_built_with_index_tuples():
     from ..uflx_basix.integrals import K
 
     X = coordinate(K)
-    xy = multiply(indexed(X, 0), indexed(X, 1))
-    f = component_tensor(multiply(xy, indexed(array(T), *r)), *r)
-    e = integral(indexed(gradient(f, K), 1, 2, 0, 1), K)
+    xy = multiply(X[0], X[1])
+    f = component_tensor(multiply(xy, array(T)[r]), *r)
+    e = integral(gradient(f, K)[1, 2, 0, 1], K)
     out = gradients.apply_gradients(e)
     assert in_core_normal_form(out) and not in_core_normal_form(e)
     rule = K.quadrature(1)

@@ -18,7 +18,7 @@ from uflx.arithmetic import add, conjugate, divide, multiply, num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import form, function
 from uflx.geometry import density, pull_back
-from uflx.tensors import index, index_sum, indexed
+from uflx.tensors import index, index_sum
 
 from ..testutil import assert_clean, check_types, form_with_fixed_argument
 from ..uflx.spaces import space
@@ -36,9 +36,9 @@ X = coordinate(MESH)
 def field(rnd, names, depth):
     # A scalar field on the mesh, built from the names, u, w and the coordinates.
     if depth == 0 or rnd.random() < 0.35:
-        base = rnd.choice([*names, u, w, indexed(X, rnd.randrange(2)), num(2)])
+        base = rnd.choice([*names, u, w, X[rnd.randrange(2)], num(2)])
         if rnd.random() < 0.3 and isinstance(base, Function):
-            return indexed(gradient(base, MESH), rnd.randrange(2))
+            return gradient(base, MESH)[rnd.randrange(2)]
         return base
     a, b = field(rnd, names, depth - 1), field(rnd, names, depth - 1)
     return rnd.choice(
@@ -47,7 +47,7 @@ def field(rnd, names, depth):
             multiply(a, b),
             conjugate(a),
             divide(a, add(num(3), multiply(num(0.2), b))),
-            index_sum(multiply(indexed(gradient(a, MESH), i), indexed(gradient(b, MESH), i)), i),
+            index_sum(multiply(gradient(a, MESH)[i], gradient(b, MESH)[i]), i),
         ]
     )
 

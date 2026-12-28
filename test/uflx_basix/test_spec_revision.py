@@ -14,7 +14,7 @@ from uflx.binding import replace
 from uflx.forms import function, value_space
 from uflx.geometry import create_mesh
 from uflx.nodes import Zero
-from uflx.tensors import index, indexed
+from uflx.tensors import index
 from uflx_extensions.runtime_arrays import runtime_array
 
 from ..uflx.spaces import space
@@ -26,12 +26,12 @@ def test_gathered_indices_follow_direct_indices_in_static_order():
     i, j = index("i"), index("j")
     g = runtime_array("p", (2,), dtype=np.int32)[i]
     A = runtime_array("A", (2, 3), dtype=np.float64)
-    assert indexed(A, g, j).free_indices == ((j, 3), (i, 2))
-    assert indexed(A, j, g).free_indices == ((j, 2), (i, 2))
+    assert A[g, j].free_indices == ((j, 3), (i, 2))
+    assert A[j, g].free_indices == ((j, 2), (i, 2))
     with pytest.raises(ValueError):
-        indexed(A, j, j)
+        A[j, j]
     with pytest.raises(IndexError):
-        indexed(A, 2, 0)
+        A[2, 0]
 
 
 def test_mesh_cells_retain_selection_after_geometry_substitution():

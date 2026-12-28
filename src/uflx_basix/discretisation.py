@@ -304,10 +304,7 @@ def _discretise(
 
         return _reference_tensor(
             shape,
-            tuple(
-                reduce_tensors(tensors.indexed(value, *indices))
-                for indices in product(*map(range, shape))
-            ),
+            tuple(reduce_tensors(value[indices]) for indices in product(*map(range, shape))),
         )
 
     return types.OpenForm(lower_operand(reference), slots)
@@ -474,7 +471,7 @@ def _assemble(
             value = literals.array(ones(_fixed(size)))[q] * value
 
     extra = derived_indices("result", (expression,), len(value.value_shape))
-    integrand = tensors.component_tensor(tensors.indexed(value, *extra), *outputs, *extra)
+    integrand = tensors.component_tensor(value[extra], *outputs, *extra)
 
     return index_sum(integrand, *indices)
 

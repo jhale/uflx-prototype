@@ -24,7 +24,7 @@ from uflx.arithmetic import multiply
 from uflx.calculus import integral
 from uflx.forms import value_space
 from uflx.geometry import domain_map, pull_back
-from uflx.tensors import index_sum, indexed, tensor
+from uflx.tensors import index_sum, tensor
 
 from .literals import as_real_array
 
@@ -395,10 +395,7 @@ def sampled_quadrature(
     if operands is None:
         return None
 
-    expr = operands.pullback.expression
-
-    if operands.components != ():
-        expr = indexed(expr, *operands.components)
+    expr = operands.pullback.expression[operands.components]
 
     return expr, operands.cell, operands.points, operands.weights
 
@@ -427,4 +424,4 @@ def weighted_quadrature_sample(
     weighted = value * (product.first * density)
     at_point = integral(pull_back(weighted, pullback.map), operands.sample.integration_domain)
 
-    return indexed(at_point, *operands.components) if operands.components != () else at_point
+    return at_point[operands.components]

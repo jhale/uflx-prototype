@@ -16,7 +16,7 @@ from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
 from uflx.forms import form, function, partial
 from uflx.passes import apply_derivatives, expand_arithmetic, lower
-from uflx.tensors import index, indexed, inverse
+from uflx.tensors import index, inverse
 from uflx_jax_compiler.interpreter import trace
 
 from ..uflx.library import runtime_array, runtime_extent
@@ -79,7 +79,7 @@ def test_symbolic_axes_and_free_indices_survive_expansion():
     a = runtime_array("a", (n,))
     coefficients = runtime_array("coefficients", (2,))
     i = index("i")
-    expression = indexed(coefficients, i) * a
+    expression = coefficients[i] * a
     expanded = expand_arithmetic(expression)
     assert expanded.value_shape == (n,)
     assert expanded.free_indices == ((i, 2),)

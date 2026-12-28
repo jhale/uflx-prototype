@@ -14,7 +14,7 @@ from uflx.binding import replace
 from uflx.calculus import coordinate, integral, reference_integral
 from uflx.geometry import conormal, create_mesh
 from uflx.passes import expand_integrals, lower
-from uflx.tensors import index, indexed, tensor
+from uflx.tensors import index, tensor
 
 from ..uflx_basix.integrals import GEOMETRY, D, K
 from ..uflx_basix.meshes import grouped_topology, vertex_mesh
@@ -55,7 +55,7 @@ def test_selected_group_and_tensor_value():
 
 def test_expansion_preserves_array_indices_without_a_cell_binder():
     c = index("load-entry")
-    f = indexed(tensor((num(2), num(3))), c)
+    f = tensor((num(2), num(3)))[c]
     piece = reference_integral(f, D[0])
     assert dict(piece.free_indices) == {c: 2}
     expanded = expand_integrals(integral(f, D))

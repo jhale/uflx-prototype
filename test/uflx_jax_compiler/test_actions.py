@@ -12,7 +12,7 @@ from uflx.arithmetic import add, conjugate, multiply, num
 from uflx.calculus import directional_derivative
 from uflx.forms import dual_space, form, function, partial
 from uflx.passes import apply_derivatives, expand_applications
-from uflx.tensors import component_tensor, index, indexed, tensor
+from uflx.tensors import component_tensor, index, tensor
 from uflx_jax_compiler.interpreter import trace
 
 from ..testutil import ill_typed
@@ -63,10 +63,8 @@ def test_cases():
 
     # The family index i of g must not be captured by the ComponentTensor that binds i.
     c = tensor((num(1), num(2)))
-    g = multiply(indexed(c, i), w)
-    G = component_tensor(
-        multiply(indexed(tensor((num(5), num(7))), i), form(multiply(v, num(1)), v)), i
-    )
+    g = multiply(c[i], w)
+    G = component_tensor(multiply(tensor((num(5), num(7)))[i], form(multiply(v, num(1)), v)), i)
     for k in range(2):
         check(f"capture, family index i = {k}", partial(G, g), {i: k})
 

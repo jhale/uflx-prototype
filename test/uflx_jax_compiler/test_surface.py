@@ -19,7 +19,7 @@ from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function
 from uflx.geometry import conormal, create_mesh, restrict
 from uflx.passes import expand_arithmetic
-from uflx.tensors import component_tensor, index, index_sum, indexed, tensor
+from uflx.tensors import component_tensor, index, index_sum, tensor
 
 from ..testutil import assert_clean, check_types, contains, keeps_static_type
 from ..uflx.spaces import space
@@ -39,10 +39,10 @@ def deform(z):
     # A smooth map of R^3 applied to the point z.
     return component_tensor(
         add(
-            indexed(z, kk),
+            z[kk],
             multiply(
-                multiply(num(0.2), multiply(indexed(z, 0), indexed(z, 1))),
-                indexed(bump, kk),
+                multiply(num(0.2), multiply(z[0], z[1])),
+                bump[kk],
             ),
         ),
         kk,
@@ -62,15 +62,15 @@ ENV = GEOMETRY | {u: {0: num(1) + x[0] + num(2) * x[1] - x[2], 1: num(3) - x[0] 
 
 def field(rnd, dom):
     Z = coordinate(dom)
-    g = add(multiply(indexed(Z, 0), indexed(Z, 1)), indexed(Z, 2))
-    h = multiply(indexed(Z, 2), indexed(Z, 2))
+    g = add(multiply(Z[0], Z[1]), Z[2])
+    h = multiply(Z[2], Z[2])
     grad = lambda q: gradient(q, dom)
     return rnd.choice(
         [
             g,
-            indexed(grad(g), rnd.randrange(3)),
-            index_sum(multiply(indexed(grad(g), i), indexed(grad(h), i)), i),
-            multiply(h, indexed(grad(h), rnd.randrange(3))),
+            grad(g)[rnd.randrange(3)],
+            index_sum(multiply(grad(g)[i], grad(h)[i]), i),
+            multiply(h, grad(h)[rnd.randrange(3)]),
             num(2),
         ]
     )
@@ -79,12 +79,12 @@ def field(rnd, dom):
 def edge_integrand(rnd, D, sides):
     i = rnd.randrange(len(sides))
     Z = coordinate(D)
-    g = add(multiply(indexed(Z, 0), indexed(Z, 1)), indexed(Z, 2))
+    g = add(multiply(Z[0], Z[1]), Z[2])
     f = rnd.choice(
-        ([u, indexed(gradient(u, M), rnd.randrange(3))] if D == M else [])
+        ([u, gradient(u, M)[rnd.randrange(3)]] if D == M else [])
         + [
-            indexed(Z, rnd.randrange(3)),
-            indexed(gradient(g, D), rnd.randrange(3)),
+            Z[rnd.randrange(3)],
+            gradient(g, D)[rnd.randrange(3)],
         ]
     )
     n = conormal(sides)[i]
@@ -92,7 +92,7 @@ def edge_integrand(rnd, D, sides):
     return rnd.choice(
         [
             values[i],
-            multiply(values[i], indexed(n, rnd.randrange(3))),
+            multiply(values[i], n[rnd.randrange(3)]),
             n,
             values[0] - values[-1],
         ]

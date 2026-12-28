@@ -29,7 +29,7 @@ from uflx.binding import occurs, occurs_in_values, open_scope, value_substitutio
 from uflx.calculus import directional_derivative, integral
 from uflx.extension import value as value_field
 from uflx.forms import form, function, partial
-from uflx.tensors import index_sum, indexed
+from uflx.tensors import index_sum
 
 __all__ = [
     "AbstractOperation",
@@ -351,7 +351,7 @@ def _pair(
         return left * right
 
     axes = derived_indices("uflx.external_pair", (left, right), len(left.value_shape))
-    return index_sum(indexed(left, *axes) * indexed(right, *axes), *axes)
+    return index_sum(left[axes] * right[axes], *axes)
 
 
 def _residual_vjp(
