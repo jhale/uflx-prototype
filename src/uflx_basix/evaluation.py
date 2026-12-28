@@ -21,11 +21,11 @@ from uflx._src.extension import (
     derived_index,
     derived_indices,
     entry_function,
-    expression_operands,
     promote,
+    value_operands,
 )
 from uflx.arithmetic import num, real_part, zero
-from uflx.binding import occurs, substitute_values
+from uflx.binding import occurs, value_substitution
 from uflx.calculus import integral as make_integral
 from uflx.geometry import pull_back, reference_value
 from uflx.tensors import component_tensor, index_sum, indexed, tensor, value_basis
@@ -75,7 +75,7 @@ def _argument_uses(body, fields, cell):
         seen.add(node)
 
         if node.is_pointwise:
-            pending.extend(reversed(expression_operands(node)))
+            pending.extend(reversed(value_operands(node)))
             continue
 
         leaf = node
@@ -279,7 +279,7 @@ def _tabulate_arguments(integral, arguments, points, q):
 
     uses = _argument_uses(body, fields, cell)
     replacements, tables = _argument_replacements(uses, widths, points, q, cell.dimension)
-    result = substitute_values(body, replacements)
+    result = value_substitution(replacements)(body)
 
     # Even an unused form slot contributes its local tensor axis.
     free_indices = dict(result.free_indices) | widths

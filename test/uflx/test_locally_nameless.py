@@ -18,7 +18,7 @@ from uflx._src.binding.locally_nameless import Bound
 from uflx._src.binding.scope import instantiate
 from uflx.algorithms import bottom_up, walk
 from uflx.arithmetic import conjugate, num
-from uflx.binding import occurs, occurs_in_values, open_scope, replace, substitute_values
+from uflx.binding import occurs, occurs_in_values, open_scope, replace, value_substitution
 from uflx.calculus import directional_derivative
 from uflx.forms import form, function, partial, value_space
 from uflx.nodes import Product
@@ -50,7 +50,7 @@ def test_interning_forgets_only_bound_names():
 
 def test_free_insertion_preserves_bound_occurrences():
     f = form(x * w, x)
-    result = substitute_values(f, {w: x, x: z})
+    result = value_substitution({w: x, x: z})(f)
     assert result.opened.body.first is result.opened.arguments[0]
     assert result.opened.body.second is x
     assert instantiate(result, (y,)) is y * x
@@ -78,13 +78,13 @@ def test_supplied_expressions_remain_open_to_later_substitutions():
     opened = instantiate(f, (y, x))
     assert opened is expand_applications(partial(f, y, x))
     term = instantiate(f, (y * w, z))
-    assert substitute_values(term, {y: z, z: x}) is (z * w) / x
+    assert value_substitution({y: z, z: x})(term) is (z * w) / x
 
 
 def test_index_capture_with_different_extents():
     s = index_sum(a[i] * w, i)
     assert s is index_sum(a[j] * w, j)
-    result = substitute_values(s, {w: b[i]})
+    result = value_substitution({w: b[i]})(s)
     assert result.opened.body.first is a[result.opened.indices[0]]
     assert result.free_indices == ((i, 3),)
     assert result is index_sum(a[j] * b[i], j)
@@ -94,7 +94,7 @@ def test_index_capture_with_different_extents():
 def test_derivative_only_binds_its_expression():
     s = directional_derivative(x * w, x, z, at=x)
     assert (s.point, s.direction) == (x, z)
-    out = substitute_values(s, {x: y, z: w, w: x})
+    out = value_substitution({x: y, z: w, w: x})(s)
     assert out.point is y and out.direction is w
     assert out is directional_derivative(z * x, z, w, at=y)
 
@@ -107,7 +107,7 @@ def test_only_structural_replacement_follows_a_name_inside_a_label():
     # A name inside a label is absent from the cached free names of the form.
     assert not occurs(y, f)
     assert fill_slots(f, {y: z}) is f
-    assert substitute_values(f, {y: z}) is f
+    assert value_substitution({y: z})(f) is f
     assert replace(f, {y: z}) is form(x * function(V, ("coefficient", z)), x)
 
 
@@ -117,8 +117,62 @@ def test_cached_indices_do_not_hide_structural_replacements_in_labels():
     coefficient = function(V, ("axis", i))
     assert analysis.analyse(coefficient).indices == frozenset()
     assert replace(coefficient, {i: j}) is function(V, ("axis", j))
-    assert substitute_values(coefficient, {i: j}) is coefficient
+    assert value_substitution({i: j})(coefficient) is coefficient
     assert fill_slots(coefficient, {i: j}) is coefficient
+
+
+def test_height_preserving_substitution_scales_linearly(monkeypatch):
+    from uflx._src.binding import substitution
+
+    rewrite = substitution._rewrite_fields
+    visits = 0
+
+    def counted(*args):
+        nonlocal visits
+        visits += 1
+        return rewrite(*args)
+
+    monkeypatch.setattr(substitution, "_rewrite_fields", counted)
+
+    def work(depth):
+        arguments = [function(V, ("nested", k)) for k in range(depth)]
+        body, expected = x, z
+
+        # Use every argument in the innermost body.
+        for arg in arguments:
+            body, expected = body * arg, expected * arg
+
+        for arg in arguments:
+            body, expected = form(body, arg), form(expected, arg)
+
+        before = visits
+        assert value_substitution({x: z})(body) is expected
+        return visits - before
+
+    small, large = work(8), work(16)
+    assert 0 < small < large < 3 * small
+
+
+def test_value_substitution_snapshots_mapping_and_reuses_shared_descendants(monkeypatch):
+    from uflx._src.binding import substitution
+
+    shared = x * y
+    mapping = {x: z}
+    at = value_substitution(mapping)
+    mapping[x] = w
+    visits = []
+    rewrite = substitution._rewrite_fields
+
+    def counted(node, *args):
+        visits.append(node)
+        return rewrite(node, *args)
+
+    monkeypatch.setattr(substitution, "_rewrite_fields", counted)
+    assert at(shared + x) is z * y + z
+    assert at(shared / x) is (z * y) / z
+    assert at(shared) is z * y
+    assert visits.count(shared) == 1
+    assert value_substitution(mapping)(shared) is w * y
 
 
 def test_simultaneous_substitution_on_shared_operands():
@@ -128,7 +182,10 @@ def test_simultaneous_substitution_on_shared_operands():
     root = shared + shared
     swapped = y / x
 
-    for substitute in (replace, substitute_values, fill_slots):
+    assert value_substitution({x: y, y: x})(root) is swapped + swapped
+    assert value_substitution({z: w})(root) is root
+
+    for substitute in (replace, fill_slots):
         assert substitute(root, {x: y, y: x}) is swapped + swapped
         assert substitute(root, {z: w}) is root
 
@@ -139,7 +196,7 @@ def test_selecting_a_zero_component_removes_only_the_selected_index():
     zero = Zero((), ((i, 2), (j, 3)), (), "real")
     expected = Zero((), ((j, 3),), (), "real")
     assert instantiate(component_tensor(zero, i), (1,)) is expected
-    assert substitute_values(zero, {i: 1}) is expected
+    assert value_substitution({i: 1})(zero) is expected
     assert replace(zero, {i: 1}) is expected
 
 
@@ -207,7 +264,7 @@ def test_slot_validation():
 
 def test_slot_positions_are_independent_of_free_names():
     f = form(x * w, x)
-    changed = substitute_values(f, {w: x})
+    changed = value_substitution({w: x})(f)
     assert instantiate(changed, (y,)) is y * x
     assert changed.argument_spaces == f.argument_spaces
     assert expand_applications(partial(changed, y)) is y * x
@@ -215,7 +272,7 @@ def test_slot_positions_are_independent_of_free_names():
 
 def test_merging_free_names_is_canonical():
     f = form(x * w + z, x)
-    changed = substitute_values(f, {w: z})
+    changed = value_substitution({w: z})(f)
     direct = form(x * z + z, x)
     assert changed is direct
     assert instantiate(changed, (y,)) is y * z + z
@@ -253,7 +310,7 @@ def test_same_slot_number_in_nested_index_sums_keeps_both_extents():
 def test_inserted_binders_preserve_inner_addresses():
     summed = index_sum(a[i], i)
     closed = form(x * w, x)
-    inserted = substitute_values(closed, {w: summed})
+    inserted = value_substitution({w: summed})(closed)
     assert inserted is form(x * summed, x)
     assert instantiate(inserted, (w,)) is w * summed
 
@@ -440,7 +497,7 @@ def test_application_needs_no_named_substitution(monkeypatch):
         pytest.fail("application fell back to named substitution")
 
     monkeypatch.setattr(Base, "fresh_arguments", unexpected)
-    f = form(lambda r, s, t: r * s * t, V, V, V)
+    f = form(x * y * z, x, y, z)
     staged = instantiate(f, (y, None, None))
     assert staged.argument_spaces == (V, V)
     assert staged.free_functions == (y,)
@@ -455,8 +512,8 @@ def test_application_needs_no_named_substitution(monkeypatch):
 def test_free_substitution_preserves_detached_slots_inside_an_expression():
     f = form(x * w, x)
     detached = f.opened.arguments[0]
-    for operation in (substitute_values, replace):
-        result = operation(f, {w: detached + y})
+    mapping = {w: detached + y}
+    for result in (value_substitution(mapping)(f), replace(f, mapping)):
         assert occurs(detached, result)
         assert expand_applications(partial(result, z)) is z * (detached + y)
 
@@ -464,8 +521,9 @@ def test_free_substitution_preserves_detached_slots_inside_an_expression():
 def test_inserting_a_binder_restores_the_same_form_as_direct_construction():
     summed = index_sum(a[i], i)
     f = form(x * w, x)
-    for operation in (substitute_values, replace):
-        assert operation(f, {w: summed}) is form(x * summed, x)
+    expected = form(x * summed, x)
+    assert value_substitution({w: summed})(f) is expected
+    assert replace(f, {w: summed}) is expected
 
 
 def test_rebuilt_coefficient_label_cannot_capture_a_derivative_variable():
@@ -498,9 +556,11 @@ def test_a_detached_key_only_matches_outside_its_binder():
     derivative = directional_derivative(x * w, x, z, at=y)
     slot = derivative.opened.variable
     exposed = directional_derivative(x * w, x, slot, at=slot)
-    for operation in (replace, substitute_values):
-        assert operation(exposed, {slot: y}) is directional_derivative(x * w, x, y, at=y)
-        assert operation(derivative, {slot * w: z}) is derivative
+    expected = directional_derivative(x * w, x, y, at=y)
+    assert replace(exposed, {slot: y}) is expected
+    assert value_substitution({slot: y})(exposed) is expected
+    assert replace(derivative, {slot * w: z}) is derivative
+    assert value_substitution({slot * w: z})(derivative) is derivative
 
 
 @pytest.mark.parametrize(
@@ -522,7 +582,7 @@ def test_a_detached_key_only_matches_outside_its_binder():
 )
 def test_openings_are_independent_and_reclosing_restores_identity(binder, record, close):
     from uflx._src.algorithms.traversal import walk_graph
-    from uflx._src.nodes.structure import dependencies
+    from uflx._src.nodes.structure import nodes_in
 
     stable = binder.opened
     first, second = open_scope(binder), open_scope(binder)
@@ -534,7 +594,10 @@ def test_openings_are_independent_and_reclosing_restores_identity(binder, record
         assert close(*view) is binder
     assert binder.construction_arguments[:2] == stable
     assert stable.body in set(walk(binder))
-    assert not any(isinstance(n, Bound) for n in walk_graph((binder,), dependencies))
+    assert not any(
+        isinstance(n, Bound)
+        for n in walk_graph((binder,), lambda n: nodes_in(n, n.construction_fields))
+    )
     assert pickle.loads(pickle.dumps(binder)) is binder
 
 
@@ -700,15 +763,16 @@ pickle.dump(view.arguments[0], sys.stdout.buffer)
     assert expand_applications(partial(form(first * second, first), z)) is z * second
 
 
-@pytest.mark.parametrize("substitute", [replace, substitute_values])
 @pytest.mark.parametrize("bind", [index_sum, component_tensor])
-def test_selecting_and_renaming_indices_avoids_capture(substitute, bind):
+def test_selecting_and_renaming_indices_avoids_capture(bind):
     expr = bind(a[i] * b[j], i)
     (saved,) = expr.opened.indices
     # The saved name is both a free source and a replacement under its own binder.
     outer = expr * a[saved]
     expected = bind(a[i] * b[saved], i) * a[0]
-    assert substitute(outer, {saved: 0, j: saved}) is expected
+    mapping = {saved: 0, j: saved}
+    assert replace(outer, mapping) is expected
+    assert value_substitution(mapping)(outer) is expected
 
 
 @pytest.mark.parametrize("bind", [index_sum, component_tensor])
@@ -725,19 +789,20 @@ def test_value_substitution_keeps_index_scopes_closed(monkeypatch, bind):
 
     monkeypatch.setattr(scope, "open_fields", unexpected)
     monkeypatch.setattr(locally_nameless, "close", unexpected)
-    assert substitute_values(expr, {j: k}) is expected
-    assert substitute_values(expr, {j: 1}) is selected
+    assert value_substitution({j: k})(expr) is expected
+    assert value_substitution({j: 1})(expr) is selected
 
 
-@pytest.mark.parametrize("substitute", [replace, substitute_values])
 @pytest.mark.parametrize("bind", [index_sum, component_tensor])
-def test_selecting_a_saved_index_changes_only_free_uses(substitute, bind):
+def test_selecting_a_saved_index_changes_only_free_uses(bind):
     expr = bind(a[i] * b[j], i)
     (saved,) = expr.opened.indices
     # The same index may be free elsewhere in the graph being transformed.
     outer = expr * a[saved]
     expected = bind(a[i] * b[1], i) * a[0]
-    assert substitute(outer, {saved: 0, j: 1}) is expected
+    mapping = {saved: 0, j: 1}
+    assert replace(outer, mapping) is expected
+    assert value_substitution(mapping)(outer) is expected
 
 
 def test_local_algebra_preserves_free_indices():

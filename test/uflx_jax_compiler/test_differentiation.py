@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from uflx.arithmetic import conditional, conjugate, less_than, num
-from uflx.binding import substitute_values
+from uflx.binding import value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import function, value_space
 from uflx.geometry import create_mesh, pull_back
@@ -94,8 +94,9 @@ def test_nested_spatial_and_directional_seeds():
     x = coordinate(P)[0]
     cubic = x ** num(3)
     d = directional_derivative(u * u, u, x, at=u)
+    at = value_substitution({u: cubic})
     for expr in (gradient(d, P), directional_derivative(gradient(u * u, P), u, x, at=u)):
-        substituted = substitute_values(apply_derivatives(expr), {u: cubic})
+        substituted = at(apply_derivatives(expr))
         np.testing.assert_allclose(trace(lower(substituted), P)([2]), [64])
     hessian = gradient(gradient(cubic, P), P)
     np.testing.assert_allclose(trace(lower(hessian), P)([2]), [[12]])

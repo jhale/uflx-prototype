@@ -16,7 +16,7 @@ from examples.unfinished.language_probes import (
 from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx.algorithms import walk
 from uflx.arithmetic import num
-from uflx.binding import occurs_in_values, substitute_values
+from uflx.binding import occurs_in_values, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.geometry import create_mesh, domain_map, pull_back
@@ -144,7 +144,8 @@ def test_one_parameter_moves_both_a_mesh_and_an_observation():
     energy = length * sensor
 
     assert occurs_in_values(a, energy) and occurs_in_metadata(a, energy)
-    assert substitute_values(energy, {a: num(3)}) is length * substitute_values(sensor, {a: num(3)})
+    at_three = value_substitution({a: num(3)})
+    assert at_three(energy) is length * at_three(sensor)
 
     # With endpoints 0 and 2, E(a) = 2 a² for positive a. Each contribution is 6.
     d = directional_derivative(energy, a, num(1), at=num(3))

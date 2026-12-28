@@ -3,9 +3,9 @@
 import pytest
 
 from uflx._src.binding.occurrence import occurs_in_metadata
-from uflx._src.nodes.structure import expression_operands, operands
+from uflx._src.nodes.structure import nodes_in, value_operands
 from uflx.arithmetic import conditional, less_than
-from uflx.binding import occurs, occurs_in_values, substitute_values
+from uflx.binding import occurs, occurs_in_values, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import dual_space, form, function, partial, value_space
 from uflx.geometry import domain_map, pull_back
@@ -28,35 +28,35 @@ def sample(field, position):
 
 def test_operand_walk_includes_the_position_but_preserves_types_and_labels():
     e = sample(u, a)
-    assert operands(e) == [u, e.map]
-    assert operands(e.map) == [a]
-    assert expression_operands(e) == [u]
-    assert expression_operands(e.map) == []
+    assert nodes_in(e, e.operand_fields) == (u, e.map)
+    assert nodes_in(e.map, e.map.operand_fields) == (a,)
+    assert value_operands(e) == (u,)
+    assert value_operands(e.map) == ()
     assert occurs(a, e) and occurs_in_values(a, e)
     assert not occurs_in_metadata(a, e)
     assert occurs_in_values(a, e.map)
-    assert substitute_values(e.map, {a: b}) is sample(u, b).map
+    assert value_substitution({a: b})(e.map) is sample(u, b).map
     assert occurs_in_metadata(plane, e) and not occurs_in_values(plane, e)
-    assert substitute_values(e, {a: b}) is sample(u, b)
-    assert substitute_values(e, {plane: point}) is e
+    assert value_substitution({a: b})(e) is sample(u, b)
+    assert value_substitution({plane: point})(e) is e
     labelled = function(V, ("field", a))
     assert not occurs_in_values(a, sample(labelled, b))
-    assert substitute_values(sample(labelled, a), {a: b}) is sample(labelled, b)
+    assert value_substitution({a: b})(sample(labelled, a)) is sample(labelled, b)
 
 
 def test_one_substitution_updates_field_and_position_simultaneously():
     e = sample(u, a)
-    assert substitute_values(e, {u: q, a: b, b: h}) is sample(q, b)
-    assert substitute_values(e, {e.map: domain_map(point, h, plane), a: b}) is sample(u, h)
+    assert value_substitution({u: q, a: b, b: h})(e) is sample(q, b)
+    assert value_substitution({e.map: domain_map(point, h, plane), a: b})(e) is sample(u, h)
 
 
 def test_bound_position_is_protected_but_the_derivative_point_is_free():
     e = sample(u, a)
     bound = form(e, a)
     assert not occurs_in_values(a, bound)
-    assert substitute_values(bound, {a: b}) is bound
+    assert value_substitution({a: b})(bound) is bound
     d = directional_derivative(e, a, h, at=a)
-    assert substitute_values(d, {a: b}) is directional_derivative(e, a, h, at=b)
+    assert value_substitution({a: b})(d) is directional_derivative(e, a, h, at=b)
 
 
 def test_index_selection_reaches_a_position_and_preserves_its_binder():
@@ -65,17 +65,17 @@ def test_index_selection_reaches_a_position_and_preserves_its_binder():
     location = tensor((positions[i, 0], positions[i, 1]))
     e = sample(u, location)
     assert occurs_in_values(i, e)
-    assert substitute_values(e, {i: 0}) is sample(u, substitute_values(location, {i: 0}))
+    assert value_substitution({i: 0})(e) is sample(u, value_substitution({i: 0})(location))
 
     bound = index_sum(e, i)
     assert not occurs_in_values(i, bound)
-    assert substitute_values(bound, {i: 0}) is bound
+    assert value_substitution({i: 0})(bound) is bound
 
 
 def test_position_is_an_operand_even_when_the_field_is_spatially_constant():
     e = sample(Integer(1), a)
     assert occurs_in_values(a, e)
-    assert substitute_values(e, {a: b}) is sample(Integer(1), b)
+    assert value_substitution({a: b})(e) is sample(Integer(1), b)
     assert lower(directional_derivative(e, a, h, at=b)) is Zero((), (), (), "real")
     assert lower(directional_derivative(sample(a[0], a), a, h, at=b)) is h[0]
 
@@ -121,8 +121,8 @@ def test_vary_an_indexed_observation_before_or_after_binding_the_field():
     observation = form(sample(w[i], a), w)
     variation = directional_derivative(observation, a, h, at=b)
 
-    assert operands(w[i]) == [w, i]
-    assert expression_operands(w[i]) == [w]
+    assert nodes_in(w[i], w[i].operand_fields) == (w, i)
+    assert value_operands(w[i]) == (w,)
     assert variation.argument_spaces == (W,)
     assert variation.free_indices == ((i, 2),)
     G = sample(gradient(v, plane), b)
@@ -135,7 +135,7 @@ def test_vary_an_indexed_observation_before_or_after_binding_the_field():
 def test_position_substitution_avoids_capture_in_an_enclosing_form():
     # b is a vector argument. The supplied point b must remain free.
     original = form(sample(u, a) * b[0], b)
-    result = substitute_values(original, {a: b})
+    result = value_substitution({a: b})(original)
     (fresh,) = result.opened.arguments
     assert fresh != b
     assert result.opened.body is sample(u, b) * fresh[0]
@@ -156,7 +156,7 @@ def test_factorwise_evaluation_has_zero_velocity_on_the_other_factor():
     line = value_space((1,))
     f = function(space("product", (plane, line), scalar_type="real"), "f")
     assert occurs_in_values(a, sample(f, a))
-    assert substitute_values(sample(f, a), {a: b}) is sample(f, b)
+    assert value_substitution({a: b})(sample(f, a)) is sample(f, b)
     velocity = tensor((h[0], h[1], Zero((), (), (), "real")))
     expected = sample(gradient(f, (plane, line)), b) @ velocity
     assert lower(directional_derivative(sample(f, a), a, h, at=b)) is lower(expected)
@@ -220,6 +220,6 @@ def test_zero_family_exposes_indices_and_preserves_argument_spaces():
     vectors = value_space((2,))
     z = Zero((), ((i, 2),), (vectors,), "real")
     assert occurs_in_values(i, z)
-    assert substitute_values(z, {i: 0}) is Zero((), (), (vectors,), "real")
+    assert value_substitution({i: 0})(z) is Zero((), (), (vectors,), "real")
     assert not occurs_in_values(vectors, z)
-    assert substitute_values(z, {vectors: value_space((0,))}) is z
+    assert value_substitution({vectors: value_space((0,))})(z) is z

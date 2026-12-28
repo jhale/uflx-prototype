@@ -121,55 +121,16 @@ def curl(expression: _Fields, domain: _Domain | None = None) -> types.Argument[n
     return _differentiate(nodes.Curl, expression, domain)
 
 
-@overload
 def directional_derivative(
     expression: nodes.AbstractExpression,
     variable: types.Argument[nodes.Function],
     direction: types.Argument[nodes.AbstractExpression],
     *,
     at: types.Argument[nodes.AbstractExpression] | None = None,
-) -> nodes.DirectionalDerivative: ...
-
-
-@overload
-def directional_derivative(
-    builder: Callable[[nodes.Function], nodes.AbstractExpression],
-    /,
-    *,
-    at: nodes.Function,
-    direction: nodes.AbstractExpression,
-) -> nodes.DirectionalDerivative: ...
-
-
-def directional_derivative(
-    expression: nodes.AbstractExpression | Callable[[nodes.Function], nodes.AbstractExpression],
-    variable: types.Argument[nodes.Function] | None = None,
-    direction: types.Argument[nodes.AbstractExpression] | None = None,
-    *,
-    at: types.Argument[nodes.AbstractExpression] | None = None,
 ) -> nodes.DirectionalDerivative:
-    """Differentiate along direction, evaluating at the variable unless at is supplied.
-
-    A callable binds one fresh function in the space of the evaluation point.
-    """
-    if isinstance(expression, nodes.AbstractExpression):
-        if variable is None or direction is None:
-            raise TypeError("expected a variable and a direction")
-
-        return nodes.DirectionalDerivative(
-            expression, variable, variable if at is None else at, direction
-        )
-
-    from .scoped_builders import stage_derivative
-
-    if (
-        variable is not None
-        or not isinstance(at, nodes.Function)
-        or not isinstance(direction, nodes.AbstractExpression)
-    ):
-        raise TypeError("a builder requires at=<function> and direction=<expression>")
-
-    return stage_derivative(expression, at=at, direction=direction)
+    """Differentiate along direction, evaluating at the variable unless at is supplied."""
+    point = variable if at is None else at
+    return nodes.DirectionalDerivative(expression, variable, point, direction)
 
 
 def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:

@@ -10,7 +10,7 @@ import numpy as np
 from uflx import nodes
 from uflx._src.algorithms.reconstruction import rebuild_values
 from uflx._src.algorithms.scheduler import resolve
-from uflx._src.extension import expression_operands
+from uflx._src.extension import value_operands
 from uflx.algorithms import analyse
 from uflx.calculus import integral
 from uflx.passes import lower as lower
@@ -90,7 +90,7 @@ def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
         ):
             return node
 
-        yield from expression_operands(node)
+        yield from value_operands(node)
 
         return rebuild_values(node, rewritten)
 

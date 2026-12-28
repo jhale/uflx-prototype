@@ -103,14 +103,14 @@ def open_scope(binder: _Binder) -> _Opening:
 
     **Advanced** — Put a name from one opening back into the original form.
 
-    >>> from uflx.binding import open_scope, substitute_values
+    >>> from uflx.binding import open_scope, value_substitution
     >>> from uflx.forms import form, function, partial
     >>> from uflx.forms import value_space
     >>> x, y = (function(value_space(), c) for c in "xy")
     >>> f = form(x * y, x)
     >>> (v,) = open_scope(f).arguments
     >>> from uflx.passes import expand_applications
-    >>> expand_applications(partial(substitute_values(f, {y: v}), x)) is x * v
+    >>> expand_applications(partial(value_substitution({y: v})(f), x)) is x * v
     True
     """
     fields = open_fields(binder)

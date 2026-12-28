@@ -10,7 +10,7 @@ import pytest
 from uflx._src.binding.scope import binding_signature
 from uflx.algorithms import bottom_up, rewrite
 from uflx.arithmetic import num
-from uflx.binding import occurs, replace, substitute_values
+from uflx.binding import occurs, replace, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import form, function, partial, value_space
 from uflx.geometry import domain_map, pull_back
@@ -60,7 +60,7 @@ def test_unchanged_rewrites_do_not_construct_binders(binder, monkeypatch):
     assert bottom_up(node, lambda child: child) is node
     assert rewrite(node, lambda child: child) is node
     assert replace(node, {old: v}) is node
-    assert substitute_values(node, {w: w}) is node
+    assert value_substitution({w: w})(node) is node
 
 
 def test_rewrite_visits_grouped_derivative_operands_outside_the_scope():
@@ -92,7 +92,7 @@ def test_inserting_a_loose_slot_preserves_its_identity(binder):
     inserted = slot if old is u else vector[slot]
     result = replace(node, {w: inserted})
     assert bottom_up(node, lambda child: inserted if child is w else child) is result
-    assert substitute_values(node, {w: inserted}) is result
+    assert value_substitution({w: inserted})(node) is result
     assert result.bound() != (slot,)
     assert occurs(slot, result)
     assert result.opened.body.second is inserted

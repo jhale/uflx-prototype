@@ -24,7 +24,7 @@ from uflx._src.nodes import (
     Sum,
     Tensor,
 )
-from uflx._src.nodes.structure import nodes_in, operands
+from uflx._src.nodes.structure import nodes_in
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.forms import form, function, partial
@@ -37,7 +37,7 @@ def contains(e, predicate):
 
     def visit(n):
         if n not in seen:
-            seen[n] = predicate(n) or any(visit(c) for c in operands(n))
+            seen[n] = predicate(n) or any(visit(c) for c in nodes_in(n, n.operand_fields))
         return seen[n]
 
     return visit(e)

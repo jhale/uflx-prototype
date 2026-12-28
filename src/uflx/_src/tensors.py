@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from itertools import combinations
 from math import prod
 from typing import TYPE_CHECKING, TypeAlias, overload
@@ -79,13 +78,6 @@ def indexed(
     return nodes.Indexed(expression, indices)
 
 
-_IndexBuilder: TypeAlias = Callable[..., nodes.AbstractExpression]
-
-
-@overload
-def component_tensor(builder: _IndexBuilder, /) -> nodes.ComponentTensor: ...
-
-
 @overload
 def component_tensor(
     expression: nodes.AbstractExpression, /, *axes: *tuple[_Axis, *tuple[_Axis, ...]]
@@ -99,19 +91,11 @@ def component_tensor(
 
 
 def component_tensor(
-    expression: nodes.AbstractExpression | _IndexBuilder, /, *axes: _Axis
+    expression: nodes.AbstractExpression, /, *axes: _Axis
 ) -> nodes.AbstractExpression:
-    """Build one axis per index or repetition extent.
-
-    A callable binds one fresh index per positional parameter.
-    """
+    """Build one axis per index or repetition extent."""
     if not isinstance(expression, nodes.AbstractExpression):
-        from .scoped_builders import stage_indices
-
-        if axes != ():
-            raise TypeError("a builder declares its own indices")
-
-        return nodes.ComponentTensor(*stage_indices(expression))
+        raise TypeError("expected a tensor component expression")
 
     if axes == ():
         if expression.value_shape != ():
@@ -120,10 +104,6 @@ def component_tensor(
         return expression
 
     return nodes.ComponentTensor(expression, axes)
-
-
-@overload
-def index_sum(builder: _IndexBuilder, /) -> nodes.IndexSum: ...
 
 
 @overload
@@ -139,19 +119,11 @@ def index_sum(
 
 
 def index_sum(
-    expression: nodes.AbstractExpression | _IndexBuilder, /, *indices: nodes.Index
+    expression: nodes.AbstractExpression, /, *indices: nodes.Index
 ) -> nodes.AbstractExpression:
-    """Sum over the supplied indices, preserving the value axes of the summand.
-
-    A callable binds one fresh index per positional parameter.
-    """
+    """Sum over the supplied indices, preserving the value axes of the summand."""
     if not isinstance(expression, nodes.AbstractExpression):
-        from .scoped_builders import stage_indices
-
-        if indices != ():
-            raise TypeError("a builder declares its own indices")
-
-        return nodes.IndexSum(*stage_indices(expression))
+        raise TypeError("expected a summand expression")
 
     return nodes.IndexSum(expression, indices) if indices != () else expression
 

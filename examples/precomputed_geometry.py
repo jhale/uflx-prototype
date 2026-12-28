@@ -17,7 +17,7 @@ import basix
 import jax
 import numpy as np
 
-from uflx.binding import substitute_values
+from uflx.binding import value_substitution
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import create_mesh
@@ -65,9 +65,8 @@ tables = {
     value: runtime_array(value.label, (len(points), *value.value_shape), dtype=value.dtype)
     for value in geometry
 }
-integrand = substitute_values(
-    stiffness.expression, {value: table[q] for value, table in tables.items()}
-)
+sample = value_substitution({value: table[q] for value, table in tables.items()})
+integrand = sample(stiffness.expression)
 
 samples = evaluate_at_points(integrand, points, q)
 a = form(weighted_sum(samples, weights, q), v, u)

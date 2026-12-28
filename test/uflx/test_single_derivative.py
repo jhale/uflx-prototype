@@ -12,7 +12,7 @@ from uflx.arithmetic import conjugate
 from uflx.binding import replace
 from uflx.calculus import directional_derivative
 from uflx.forms import dual_space, form, function, partial
-from uflx.passes import expand_applications, lower
+from uflx.passes import apply_derivatives, expand_applications, lower
 
 from .spaces import space
 
@@ -72,3 +72,28 @@ def test_duplicate_tuple_direction_binders_are_rejected(conjugated):
     entry = conjugate(w) if conjugated else w
     with pytest.raises(ValueError, match="form binders must be distinct"):
         form(directional_derivative(u * v, (u, v), (entry, entry), at=(u, v)), (entry, entry))
+
+
+def test_point_evaluation_reuses_product_prefixes(monkeypatch):
+    from uflx._src.binding import substitution
+
+    V = space("product", None, scalar_type="real")
+    x, a, h = (function(V, name) for name in "xah")
+    body = x
+    for _ in range(64):
+        body = body * x
+
+    variation = directional_derivative(body, x, h, at=a)
+    rewrite = substitution._rewrite_fields
+    visits = 0
+
+    def counted(*args):
+        nonlocal visits
+        visits += 1
+        return rewrite(*args)
+
+    monkeypatch.setattr(substitution, "_rewrite_fields", counted)
+    apply_derivatives(variation)
+
+    # Count both opening the derivative and evaluating its overlapping prefixes.
+    assert visits < 3 * 64

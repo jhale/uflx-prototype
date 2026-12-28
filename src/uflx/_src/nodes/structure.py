@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from dataclasses import Field
-from typing import TYPE_CHECKING, NamedTuple, TypeVar, cast
+from typing import TYPE_CHECKING, NamedTuple, TypeVar
 
 from .base import Base, construction_field
 from .caching import cached
@@ -19,30 +19,6 @@ if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent, Index
     from .spaces import AbstractSpace
-
-
-def dependencies(e: Base) -> list[Base]:
-    """Return all immediate construction dependencies, including labels."""
-    return list(_edges(e))
-
-
-def dependencies_without_labels(e: Base) -> list[Base]:
-    """Return construction dependencies in order, skipping label fields."""
-    return list(nodes_in(e, e.lexical_fields))
-
-
-def operands(e: Base) -> list[Base]:
-    """Return the immediate mathematical inputs used by value substitution."""
-    return list(nodes_in(e, e.operand_fields))
-
-
-def _edges(e: Base) -> tuple[Base, ...]:
-    # All construction dependencies, including spaces, maps, labels and literal parts.
-    memo = vars(e)
-    if "edges" not in memo:
-        memo["edges"] = nodes_in(e, e.construction_fields)
-
-    return cast("tuple[Base, ...]", memo["edges"])
 
 
 def construction_nodes(value: types.Construction) -> Iterator[Base]:
@@ -64,6 +40,7 @@ def construction_nodes(value: types.Construction) -> Iterator[Base]:
 
 
 def nodes_in(e: Base, fields: Sequence[Field[types.Construction]]) -> tuple[Base, ...]:
+    """Collect nodes in field order, preserving repeated occurrences in nested tuples."""
     return tuple(
         node for field in fields for node in construction_nodes(construction_field(e, field))
     )
@@ -72,21 +49,14 @@ def nodes_in(e: Base, fields: Sequence[Field[types.Construction]]) -> tuple[Base
 def expressions_in(
     e: Base, fields: Sequence[Field[types.Construction]]
 ) -> tuple[AbstractExpression, ...]:
+    """Select only expression nodes from the requested fields."""
     return tuple(x for x in nodes_in(e, fields) if isinstance(x, AbstractExpression))
 
 
+@cached
 def value_operands(e: Base) -> tuple[AbstractExpression, ...]:
     """Ordered expression edges, shared by the passes over this immutable node."""
-    memo = vars(e)
-    if "uflx.value_operands" not in memo:
-        memo["uflx.value_operands"] = expressions_in(e, e.value_fields)
-
-    return cast("tuple[AbstractExpression, ...]", memo["uflx.value_operands"])
-
-
-def expression_operands(e: Base) -> list[AbstractExpression]:
-    """Return expression operands in the node's declared value fields."""
-    return list(value_operands(e))
+    return expressions_in(e, e.value_fields)
 
 
 _T = TypeVar("_T")

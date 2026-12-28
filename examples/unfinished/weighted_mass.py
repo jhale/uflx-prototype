@@ -25,9 +25,8 @@ p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 V = function_space(K, p1)
 u, v, rho, g = (function(V, name) for name in ("u", "v", "rho", "g"))
 
-# Both constructors give the same interned form. Slot 0 is the trial function.
+# Slot 0 is the trial function.
 mass = form(integral(u * v, K), u, v)
-assert mass is form(lambda a, b: integral(a * b, K), V, V)
 
 # Open once to get the integral and the variables that actually occur in it.
 body, (trial, test) = open_scope(mass)

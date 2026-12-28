@@ -166,7 +166,7 @@ def test_graph_operations_have_distinct_public_and_internal_interfaces():
         "open_scope",
         "occurs_in_values",
         "replace",
-        "substitute_values",
+        "value_substitution",
     }
     assert set(optimisation.__all__) == {
         "lower_optimised",

@@ -11,7 +11,7 @@ import pytest
 
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import conditional, less_than, logarithm, num
-from uflx.binding import substitute_values
+from uflx.binding import value_substitution
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import push_forward
@@ -56,13 +56,12 @@ def test_choose_rules_for_distinct_integrals_on_the_same_cell():
     x = coordinate(K)[0]
     a, b, c = (integral(x ** num(power), K) for power in (2, 3, 4))
     expression = tensor((a, b, c, a))
-    partial = substitute_values(
-        expression,
+    partial = value_substitution(
         {
             a: apply_quadrature(a, [[0.25]], [1.0]),
             b: apply_quadrature(b, *basix.make_quadrature(K.cell_type, 4)),
-        },
-    )
+        }
+    )(expression)
     assert partial.entries[2] is c
     assert partial.entries[0] is partial.entries[3]
     np.testing.assert_allclose(
@@ -70,8 +69,8 @@ def test_choose_rules_for_distinct_integrals_on_the_same_cell():
         [1 / 16, 1 / 4, 1 / 5, 1 / 16],
     )
 
-    finished = substitute_values(
-        partial, {c: apply_quadrature(c, *basix.make_quadrature(K.cell_type, 1))}
+    finished = value_substitution({c: apply_quadrature(c, *basix.make_quadrature(K.cell_type, 1))})(
+        partial
     )
     assert finished.entries[:2] == partial.entries[:2]
     np.testing.assert_allclose(trace(finished)(), [1 / 16, 1 / 4, 1 / 16, 1 / 16])

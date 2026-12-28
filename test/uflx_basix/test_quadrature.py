@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from uflx.arithmetic import num
-from uflx.binding import substitute_values
+from uflx.binding import value_substitution
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, value_space
 from uflx.geometry import domain_map, pull_back
@@ -136,7 +136,7 @@ def test_direct_columns_match_discrete_form(factorise):
     result = discretise_blocks(a.opened, factorise=factorise)
     expected, tables = tabulate(discretise(a, factorise=factorise))
     assert result == {
-        a.bound(): substitute_values(expected, {t: array(x) for t, x in tables.items()})
+        a.bound(): value_substitution({t: array(x) for t, x in tables.items()})(expected)
     }
 
 
@@ -153,10 +153,9 @@ def test_direct_mixed_columns():
     local = discretise(a)
     fields = dict(zip(local.bound(), a.bound(), strict=True))
     expected, tables = tabulate_blocks(local)
-    arrays = {t: array(x) for t, x in tables.items()}
+    substitute = value_substitution({t: array(x) for t, x in tables.items()})
     assert actual == {
-        tuple(fields[f] for f in block): substitute_values(body, arrays)
-        for block, body in expected.items()
+        tuple(fields[f] for f in block): substitute(body) for block, body in expected.items()
     }
 
 

@@ -18,7 +18,7 @@ from uflx._src.extension import (
     is_point_domain,
     map_values,
 )
-from uflx.binding import substitute_values
+from uflx.binding import value_substitution
 from uflx.optimisation import optimise, reduce_tensors
 from uflx_extensions import literals, quadrature
 
@@ -408,6 +408,6 @@ def sample_sum(
             if point.target == invariant.domain:
                 x = optimise(read(invariant, point))
                 if bool(x.free_indices):
-                    constants[x] = substitute_values(x, {q: 0 for q, _ in x.free_indices})
+                    constants[x] = value_substitution({q: 0 for q, _ in x.free_indices})(x)
 
     return sampled, constants

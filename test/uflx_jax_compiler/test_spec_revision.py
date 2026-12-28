@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from uflx._src.nodes import Determinant
-from uflx._src.nodes.structure import expression_operands
+from uflx._src.nodes.structure import value_operands
 from uflx.arithmetic import conjugate, logarithm, square_root
 from uflx.calculus import coordinate, directional_derivative, gradient, linearize
 from uflx.forms import form, function, partial, value_space
@@ -27,7 +27,7 @@ from ..uflx.spaces import space
 
 def test_complex_is_a_terminal_and_stays_complex():
     z = Complex(Integer(2), Float(-3.0))
-    assert expression_operands(z) == []
+    assert value_operands(z) == ()
     assert z.scalar_type == "complex"
     assert trace(z)() == 2 - 3j
     assert lower(Complex(Integer(1), Integer(0))).scalar_type == "complex"

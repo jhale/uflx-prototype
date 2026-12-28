@@ -14,7 +14,7 @@ import numpy as np
 from uflx import nodes
 from uflx._src.algorithms.traversal import walk_graph
 from uflx._src.extension import is_coordinate_domain, is_statically_empty_sum
-from uflx._src.nodes.structure import dependencies_without_labels
+from uflx._src.nodes.structure import nodes_in
 from uflx.geometry import intrinsic_dimension
 from uflx_extensions.runtime_arrays import RuntimeArray
 
@@ -67,7 +67,7 @@ def check_inputs(expression, inputs):
 
     def children(node):
         # Derived index labels can name the integral that quadrature already expanded.
-        return () if is_statically_empty_sum(node) else dependencies_without_labels(node)
+        return () if is_statically_empty_sum(node) else nodes_in(node, node.lexical_fields)
 
     for node in walk_graph((expression,), children):
         sources.discard(node)

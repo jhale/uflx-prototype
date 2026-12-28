@@ -15,7 +15,7 @@ import numpy as np
 from numpy import asarray, ascontiguousarray
 
 from uflx import calculus, nodes, types
-from uflx._src.extension import argument_leaves, expression_operands, is_statically_empty_sum
+from uflx._src.extension import argument_leaves, is_statically_empty_sum, value_operands
 from uflx_extensions.quadrature import (
     keeps_quadrature_point,
     sampled_grid,
@@ -267,7 +267,7 @@ def basis_table_requests(
                 case _:
                     pass
 
-        pending.extend((child, context) for child in reversed(expression_operands(node)))
+        pending.extend((child, context) for child in reversed(value_operands(node)))
 
     return tuple(
         BasisTable(point_source, data, order) for (point_source, data), order in orders.items()

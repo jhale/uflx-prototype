@@ -20,12 +20,12 @@ cell gradients. Reversing the order with ``gradient(restrict(w, interface))``
 takes the tangential gradients of the traces.
 
 For directional derivatives, use a direction as the third positional argument. The evaluation point
-defaults to the variable. A callable binds a fresh variable at the given point.
+defaults to the variable. Use ``at`` to specify another point.
 
 >>> from uflx.forms import function
 >>> x, a, h = (function(value_space(), label) for label in "xah")
 >>> d = directional_derivative(x * x, x, h, at=a)
->>> d is directional_derivative(lambda u: u * u, at=a, direction=h)
+>>> d.point is a and d.direction is h
 True
 >>> directional_derivative(x * x, x, h).point is x
 True

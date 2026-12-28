@@ -12,7 +12,7 @@ from math import prod
 from .. import nodes
 from ..algorithms.traversal import walk
 from ..binding.locally_nameless import bind_indices
-from ..binding.substitution import substitute_values
+from ..binding.substitution import value_substitution
 from ..literals import num
 from ..nodes.static import free_indices
 from ..tensors import identity, index_sum, indexed, tensor
@@ -98,7 +98,7 @@ def contract_symmetric(
     if not _nonempty(node):
         return None
 
-    scale = substitute_values(summand, dict.fromkeys(pair, num(1)))
+    scale = value_substitution(dict.fromkeys(pair, num(1)))(summand)
     return (num(2.0) * scale) * _sum(term * right, indices)
 
 
@@ -162,7 +162,7 @@ def contract_constants(
         return num(int(total))
 
     table = indexed(build(()), *axes)
-    body = substitute_values(summand, dict.fromkeys(constants, num(1)))
+    body = value_substitution(dict.fromkeys(constants, num(1)))(summand)
 
     return _sum(table * body, tuple(i for i in indices if i not in bound))
 
@@ -224,7 +224,7 @@ def contract_identity(
         if i not in indices or not isinstance(j, nodes.Index | int):
             continue
 
-        body = substitute_values(summand, {factor: one, i: j})
+        body = value_substitution({factor: one, i: j})(summand)
         assert isinstance(body, nodes.AbstractExpression)
 
         free = dict(body.free_indices)

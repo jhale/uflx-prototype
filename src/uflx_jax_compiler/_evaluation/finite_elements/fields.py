@@ -12,7 +12,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from uflx import nodes
-from uflx.binding import substitute_values
+from uflx.binding import value_substitution
 
 from ..context import BoundExpression, lookup
 from . import as_basix_space, basix, is_basix_basis
@@ -136,7 +136,7 @@ def tabulated_gradient(gradient, bindings, site, read):
             from uflx._src.passes.lowering import lower_spatial
 
             def differentiate(operand):
-                return lower_spatial(substitute_values(gradient, {leaf: operand}))
+                return lower_spatial(value_substitution({leaf: operand})(gradient))
 
             return (yield binding.request(site, (), differentiate))
 

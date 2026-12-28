@@ -11,9 +11,9 @@ import numpy as np
 import pytest
 
 from uflx._src.nodes import AbstractExpression, Base
-from uflx._src.nodes.structure import dependencies, expression_operands, operands
+from uflx._src.nodes.structure import nodes_in, value_operands
 from uflx.arithmetic import logarithm
-from uflx.binding import occurs_in_values, substitute_values
+from uflx.binding import occurs_in_values, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.extension import label, value
 from uflx.forms import function, value_space
@@ -147,7 +147,7 @@ def test_substitution_visits_free_index_inside_gather():
     expr = vector[table[i]]
 
     assert occurs_in_values(i, expr)
-    selected = substitute_values(expr, {i: 0})
+    selected = value_substitution({i: 0})(expr)
     assert selected is vector[table[0]]
     assert not occurs_in_values(i, selected)
 
@@ -164,13 +164,25 @@ def test_construction_dependencies_and_value_operands_are_distinct():
     V = space("dependencies", None)
     source = function(V, "source")
     f = function(V, ("derived", source))
-    assert dependencies(f) == [V, source]
-    assert operands(f) == []
-    assert expression_operands(f) == []
+    assert nodes_in(f, f.construction_fields) == (V, source)
+    assert nodes_in(f, f.lexical_fields) == (V,)
+    assert nodes_in(f, f.operand_fields) == ()
+    assert value_operands(f) == ()
+
     c = Complex(Integer(1), Integer(2))
-    assert dependencies(c) == [Integer(1), Integer(2)]
-    assert operands(c) == []
-    assert expression_operands(c) == []
+    assert nodes_in(c, c.construction_fields) == (Integer(1), Integer(2))
+    assert nodes_in(c, c.operand_fields) == ()
+    assert value_operands(c) == ()
+
+
+def test_value_operands_preserve_order_and_repeated_occurrences():
+    x, y = (function(value_space(), name) for name in "xy")
+    expr = (x + y) * (x + y)
+    children = value_operands(expr)
+
+    assert children == (x + y, x + y)
+    assert value_operands(children[0]) == (x, y)
+    assert value_operands(expr) is children
 
 
 def test_validation_does_not_dispatch_on_class_name():
@@ -192,6 +204,6 @@ def test_label_does_not_hide_an_operators_value_operand():
     x, y = Integer(1), Integer(2)
     e = TaggedOperation(x, x)
     assert occurs_in_values(x, e)
-    result = substitute_values(e, {x: y})
+    result = value_substitution({x: y})(e)
     assert result is TaggedOperation(y, x)
     assert not occurs_in_values(x, result)

@@ -10,9 +10,9 @@ A height-preserving value substitution can walk private templates directly.
 
 from __future__ import annotations
 
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import Field
-from typing import Literal, TypeVar, cast, overload
+from typing import Literal, Protocol, TypeVar, cast, overload
 
 from .. import nodes, types
 from ..algorithms.reconstruction import map_construction, rebuild_fields
@@ -23,7 +23,7 @@ from ..types import Construction
 from . import analysis, locally_nameless
 
 _K = TypeVar("_K", bound=nodes.Base)
-_Replacement = TypeVar("_Replacement", bound=Construction)
+_Replacement = TypeVar("_Replacement", bound=Construction, covariant=True)
 
 
 def _zero_free_indices(mapped: Construction) -> tuple[tuple[nodes.Index, types.Extent], ...]:
@@ -70,16 +70,16 @@ def _rewrite_fields(
     return rebuild_fields(node, changes, arguments=arguments)
 
 
-def _substitute(
-    root: nodes.Base,
+def _substitution(
     mapping: Mapping[_K, Construction],
     *,
     fields: Literal["construction", "operands", "lexical"],
     canonical: bool,
-) -> Construction:
+    slot_root: nodes.Base | None = None,
+) -> Callable[[nodes.Base], Construction]:
     """Replace simultaneously, opening scopes only when names could collide."""
     if len(mapping) == 0:
-        return root
+        return lambda root: root
 
     # Inserted values are complete, even if they contain another replacement key.
     done: dict[nodes.Base, Construction] = dict(mapping.items())
@@ -91,7 +91,7 @@ def _substitute(
 
     def visit(node: nodes.Base) -> Generator[nodes.Base, None, Construction]:
         # Slot filling may rewrite the root's own declarations, which are not free.
-        if indices is not None and (fields != "lexical" or node is not root):
+        if indices is not None and node is not slot_root:
             used = analysis.cached_indices(node)
             if used is not None and indices.isdisjoint(used):
                 return node
@@ -107,12 +107,12 @@ def _substitute(
         arguments = template(node).construction_arguments if canonical else node.fresh_arguments()
         return (yield from _rewrite_fields(node, arguments, selected, done))
 
-    return resolve(root, visit, done)
+    return lambda root: resolve(root, visit, done)
 
 
 def fill_slots(body: nodes.Base, values: Mapping[_K, nodes.Base | int]) -> nodes.Base:
     """Fill private slots and metadata directly, preserving labels and enclosing scopes."""
-    result = _substitute(body, values, fields="lexical", canonical=True)
+    result = _substitution(values, fields="lexical", canonical=True, slot_root=body)(body)
     assert isinstance(result, nodes.Base)
 
     # A deeper or shallower replacement can change enclosing slot addresses.
@@ -150,57 +150,64 @@ def replace(e: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
     """
 
     # Structural replacement can change declarations and follows opaque labels.
-    return _substitute(e, mapping, fields="construction", canonical=False)
+    return _substitution(mapping, fields="construction", canonical=False)(e)
+
+
+class _ValueSubstitution(Protocol[_Replacement]):
+    @overload
+    def __call__(
+        self, node: nodes.AbstractExpression, /
+    ) -> nodes.AbstractExpression | _Replacement: ...
+
+    @overload
+    def __call__(self, node: nodes.Base, /) -> Construction: ...
 
 
 @overload
-def substitute_values(
-    node: nodes.AbstractExpression, mapping: Mapping[nodes.Index, Construction]
-) -> nodes.AbstractExpression: ...
+def value_substitution(
+    mapping: Mapping[nodes.Index, Construction],
+) -> _ValueSubstitution[nodes.AbstractExpression]: ...
 
 
 @overload
-def substitute_values(
-    node: nodes.AbstractExpression, mapping: Mapping[_K, _Replacement]
-) -> nodes.AbstractExpression | _Replacement: ...
+def value_substitution(mapping: Mapping[_K, _Replacement]) -> _ValueSubstitution[_Replacement]: ...
 
 
-@overload
-def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction: ...
+def value_substitution(mapping: Mapping[_K, Construction]) -> Callable[[nodes.Base], Construction]:
+    """Build a simultaneous substitution of free operands, keeping spaces and labels fixed.
 
+    The returned function takes a snapshot of the mapping and shares intermediate
+    results across expressions. Keep it for as long as those results are useful.
+    Inserted values are final and their free names stay free under binders.
 
-def substitute_values(node: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
-    """Replace free operands together while keeping spaces and labels fixed.
+    **Simple** — Select the same component of two vectors.
 
-    The replacements may include evaluation points and index values. Free
-    names in a replacement stay free inside the enclosing expression.
-
-    **Simple** — Select a vector component by giving its index a value.
-
-    >>> from uflx.binding import substitute_values
-    >>> from uflx.forms import function
-    >>> from uflx.forms import value_space
+    >>> from uflx.binding import value_substitution
+    >>> from uflx.forms import function, value_space
     >>> from uflx.tensors import index
-    >>> v = function(value_space((3,)), "v")
+    >>> u, v = (function(value_space((3,)), label) for label in "uv")
     >>> i = index("i")
-    >>> substitute_values(v[i], {i: 1}) == v[1]
+    >>> select = value_substitution({i: 1})
+    >>> select(u[i]) == u[1] and select(v[i]) == v[1]
     True
 
     **Advanced** — Insert a free coefficient with the same name as a form argument.
 
-    >>> from uflx.binding import substitute_values
+    >>> from uflx.binding import value_substitution
     >>> from uflx.forms import form, function
     >>> from uflx.forms import value_space
     >>> x, y, z = (function(value_space(), name) for name in "xyz")
     >>> f = form(x * y, y)
-    >>> result = substitute_values(f, {x: y})
+    >>> result = value_substitution({x: y})(f)
     >>> result is form(y * z, z)
     True
     """
-    # An inserted scope of different height can move enclosing declarations.
+    # Equal heights preserve enclosing slot addresses. Walking the template then
+    # visits each shared node once. Opening every nested scope would repeatedly
+    # traverse its body to fill slots, giving quadratic work on a chain of forms.
     stable = all(
         isinstance(value, nodes.Base | int) and analysis.height(key) == analysis.height(value)
         for key, value in mapping.items()
     )
 
-    return _substitute(node, mapping, fields="operands", canonical=stable)
+    return _substitution(mapping, fields="operands", canonical=stable)

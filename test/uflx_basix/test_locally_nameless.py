@@ -53,15 +53,14 @@ def test_binding_coordinates_also_closes_the_dependent_spaces():
     assert lower(moved) is lower(expected)
 
 
-def test_scoped_poisson_builder_and_incremental_application():
-    mesh, u, v, body = poisson()
-    f = form(lambda v, u: integral(gradient(u, mesh) @ gradient(v, mesh), mesh), v.space, u.space)
+def test_poisson_form_and_incremental_application():
+    _, u, v, body = poisson()
+    f = form(body, v, u)
     assert f.argument_spaces == (v.space, u.space)
     assert f.free_functions == ()
-    assert f is form(body, v, u)
     p, q = function(v.space, "p"), function(u.space, "q")
     g = expand_applications(partial(f, p))
     assert g.argument_spaces == (u.space,)
     actual = expand_applications(partial(g, q))
-    expected = expand_applications(partial(form(body, v, u), p, q))
+    expected = expand_applications(partial(f, p, q))
     assert lower(actual) is lower(expected)

@@ -91,7 +91,7 @@ substitution and evaluation at a differentiation point (SB22).
 ```python
 e = pull_back(u, domain_map(P, a, Q))
 assert occurs_in_values(a, e)
-assert substitute_values(e, {a: b}) is pull_back(u, domain_map(P, b, Q))
+assert value_substitution({a: b})(e) is pull_back(u, domain_map(P, b, Q))
 ```
 
 The source `P`, target `Q` and the space of `u` belong to the construction

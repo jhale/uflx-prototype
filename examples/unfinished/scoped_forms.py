@@ -16,14 +16,13 @@ def example():
     V = value_space()
     x, y, w = (function(V, name) for name in "xyw")
 
-    # Python parameter names are local. Both styles produce ordinary forms.
-    F = form(lambda u: u * w, V)
-    assert F is form(x * w, x)
+    # Renaming the argument leaves the free coefficient unchanged.
+    F = form(x * w, x)
+    assert F is form(y * w, y)
     assert F.free_functions == (w,)
 
     shared = (y + w) * w
-    A = form(lambda u: u * shared, V)
-    assert A is form(lambda v: v * shared, V)
+    A = form(x * shared, x)
     assert A.opened.body.second is shared
 
     # A free coefficient can use the same name as a source argument.
@@ -32,21 +31,17 @@ def example():
     assert expand_applications(partial(G, y)) is y * x
 
     # The second slot becomes the first remaining slot.
-    H = form(lambda u, v: u * v + w, V, V)
+    H = form(x * y + w, x, y)
     R = expand_applications(partial(H, y))
     assert expand_applications(partial(R, x)) is y * x + w
 
-    # Index and derivative builders produce ordinary symbolic expressions.
+    # Bind one index for a squared norm and two for an outer product.
     a = tensor((x, y))
-    square = index_sum(lambda i: a[i] * a[i])
-    outer = component_tensor(lambda i, j: a[i] * a[j])
-    derivative = directional_derivative(lambda u: u * u, at=x, direction=y)
-
-    # Explicit names and builder parameters give the same interned objects.
     i, j = index("i"), index("j")
-    assert square is index_sum(a[i] * a[i], i)
-    assert outer is component_tensor(a[i] * a[j], i, j)
-    assert derivative is directional_derivative(w * w, w, y, at=x)
+    square = index_sum(a[i] * a[i], i)
+    outer = component_tensor(a[i] * a[j], i, j)
+    assert square is index_sum(a[j] * a[j], j)
+    assert outer is component_tensor(a[j] * a[i], j, i)
 
     # Inspect the same names twice, then transform a fresh copy of the summand.
     assert square.opened is square.opened
@@ -62,6 +57,7 @@ def example():
     assert component_tensor(view.body, *view.axes) is repeated
 
     # The point and direction lie outside the derivative's scope.
+    derivative = directional_derivative(w * w, w, y, at=x)
     body, u = open_scope(derivative)
     assert body is u * u
     assert directional_derivative(body, u, derivative.direction, at=derivative.point) is derivative

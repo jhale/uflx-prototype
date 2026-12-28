@@ -118,8 +118,10 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
 - In both `form` and `partial`, each positional argument after the first
   represents one slot. `form(e, v, q)` declares two slots. `form(e, (v, q))`
   declares one mixed slot and `partial(a, (w, r))` supplies it.
+  Omitted trailing slots stay open. Use `expand_applications` to substitute
+  supplied arguments into explicit forms.
 - Index binders follow the same positional convention. Write
-  `index_sum(A[i, i], i)` or `index_sum(lambda i: A[i, i])` for a trace.
+  `index_sum(A[i, i], i)` for a trace.
   Use `component_tensor(A[i, j], j, i)` to transpose a matrix.
 - A single directional derivative system, covering variational calculus on
   forms, coupled problems, scalar parameter derivatives, vector/tensor
@@ -130,14 +132,11 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   differentiating with respect to them.
 - An implementation of more advanced functional analysis concepts such as
   duality, multi-linear maps (operators), and conjugates.
-- Build forms from expressions or callables. For `v` in `V` and `u` in `U`,
-  `form(v * u, v, u)` and `form(lambda x, y: x * y, V, U)` build the same
-  form. Omitted trailing slots in `partial` stay open. Use `expand_applications`
-  to substitute into explicit forms. Bound variables and indices use anonymous slots.
 - `uflx.algorithms` provides five graph operations. Use `walk` and `analyse`
   for inspection, and `top_down`, `bottom_up` and `rewrite` for transformations.
   `uflx.binding` handles free names, opening scopes and substitution.
-  Compare expressions up to renaming of bound variables with `is`.
+  Bound variables and indices use anonymous slots. Compare expressions
+  up to renaming of bound variables with `is`.
 - `uflx.passes.lower` produces the [core normal
   form](https://fenics.github.io/uflx/language/evaluation/#the-core-normal-form)
   without optional algebraic rewrites. `uflx.optimisation.lower_optimised`

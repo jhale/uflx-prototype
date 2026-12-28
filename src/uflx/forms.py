@@ -5,8 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Functions, function spaces, form arguments and application.
 
-Bind functions in an existing expression or supply a space for each parameter
-of a callable. Both styles produce the same form. Only free coefficients keep
+Bind functions in an existing expression. Only free coefficients keep
 their names. Supply arguments by position, starting at zero.
 
 >>> from uflx.forms import form, function, partial
@@ -14,9 +13,9 @@ their names. Supply arguments by position, starting at zero.
 >>> x, y, w = (function(value_space(), name) for name in "xyw")
 >>> f = form(x * y, x, y)
 >>> V = value_space()
->>> f is form(lambda u, v: u * v, V, V)
+>>> f is form(y * x, y, x)
 True
->>> form(lambda u: u * w, V) is form(x * w, x)
+>>> form(x * w, x).free_functions == (w,)
 True
 
 Use Python's Placeholder to skip a slot. Omitted trailing slots stay open.

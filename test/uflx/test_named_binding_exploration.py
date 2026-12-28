@@ -288,7 +288,7 @@ def test_nested_product_is_one_complete_slot():
 
 
 def test_symbolic_partial_composes_without_expanding_slots():
-    f = form(lambda a, b, c: (a * b) + c, V, V, V)
+    f = form(u * v + w, u, v, w)
     assert partial(f, Placeholder, Placeholder) is f
     staged = partial(f, Placeholder, u)
     assert partial(f, Placeholder, u, Placeholder) is staged

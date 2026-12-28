@@ -8,7 +8,7 @@
 import basix
 
 from uflx.algorithms import bottom_up, walk
-from uflx.binding import substitute_values
+from uflx.binding import value_substitution
 from uflx.geometry import pull_back
 from uflx.nodes import AbstractExpression, CellMap, Function, Integral, PullBack
 from uflx.passes import lower
@@ -19,14 +19,9 @@ from uflx_jax_compiler.interpreter import trace
 def lower_with_bindings(expression, bindings):
     """Expose the symbolic chart and field fixtures before compiling their derivatives."""
     expression = lower(
-        substitute_values(
-            expression,
-            {
-                key: value
-                for key, value in bindings.items()
-                if isinstance(value, AbstractExpression)
-            },
-        )
+        value_substitution(
+            {key: value for key, value in bindings.items() if isinstance(value, AbstractExpression)}
+        )(expression)
     )
 
     def select_cell(node):

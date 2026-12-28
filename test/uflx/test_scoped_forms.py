@@ -3,7 +3,7 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Callable builders and ordinary forms use the same operations."""
+"""Explicit declarations, partial application and capture avoidance."""
 
 from functools import Placeholder
 
@@ -23,8 +23,7 @@ x, y, z, w = (function(V, c) for c in "xyzw")
 
 
 def test_replacement_and_application_do_not_capture_a_free_argument_name():
-    f = form(lambda u: u * w, V)
-    assert f is form(x * w, x)
+    f = form(x * w, x)
     assert f.argument_spaces == (V,)
     assert f.free_functions == (w,)
     assert replace(f, {y: x}) is f
@@ -66,111 +65,83 @@ def test_conjugation_and_unused_family():
     assert expand_applications(partial(f, b)) is conjugate(b)
     i = index("i")
     value = tensor((x, y))[i]
-    assert expand_applications(partial(form(lambda u: w, V), value)).free_indices == ((i, 2),)
+    assert expand_applications(partial(form(w, x), value)).free_indices == ((i, 2),)
 
 
-def test_name_occurs_both_free_and_bound_in_a_builder():
-    free = x
-    f = form(lambda x: x * free, V)
-    assert f.free_functions == (free,)
-    assert expand_applications(partial(f, y)) is y * free
-    assert f is form(lambda t: t * free, V)
-    assert f is form(y * free, y)
+def test_renaming_a_bound_argument_preserves_the_free_coefficient():
+    f = form(y * x, y)
+    assert f.free_functions == (x,)
+    assert expand_applications(partial(f, w)) is w * x
+    assert f is form(z * x, z)
 
 
-def test_nested_builders_are_evaluated_once():
-    calls = []
-
-    def outer(a):
-        calls.append(a)
-        return form(lambda b: a / b, V)
-
-    f = form(outer, V)
-    assert len(calls) == 1
+def test_nested_forms_take_inherited_arguments_first():
+    f = form(form(x / y, y), x)
     assert f.argument_spaces == (V, V)
     assert f.free_functions == ()
     assert expand_applications(partial(f, x, y)) is y / x
     assert expand_applications(partial(f, z, w)) is w / z
-    assert len(calls) == 1
 
 
-def test_builder_arity_and_error_recovery():
-    with pytest.raises(ValueError, match="one space"):
-        form(lambda x, y: x * y, V)
-    with pytest.raises(TypeError, match="positional"):
-        form(lambda *args: args[0], V)
-
-    def fails(u):
-        raise RuntimeError("broken builder")
-
-    with pytest.raises(RuntimeError, match="broken builder"):
-        form(fails, V)
-    assert form(lambda x, y: x + y, V, V) is form(x + y, x, y)
+@pytest.mark.parametrize("bind", [form, index_sum, component_tensor])
+def test_binders_require_an_expression(bind):
+    with pytest.raises(TypeError, match="expression"):
+        bind(lambda u: u)
 
 
-def test_builders_reject_conflicting_declarations():
-    for bind in (index_sum, component_tensor):
-        with pytest.raises(TypeError, match="declares its own indices"):
-            bind(lambda i: x, index("i"))
+def test_directional_derivative_requires_an_explicit_variable():
     with pytest.raises(TypeError):
-        directional_derivative(lambda s: s * s, x, y, at=z)
-    with pytest.raises(TypeError):
-        directional_derivative(lambda s: s * s, direction=y)
+        directional_derivative(lambda s: s * s, at=x, direction=y)
+
     with pytest.raises(TypeError):
         directional_derivative(x * x, x, z, y)
 
 
-def test_index_builders_and_derivative():
+def test_index_renaming_preserves_axis_order_and_nesting():
     a, b = tensor((x, y)), tensor((z, w, x))
     i, j = index("i"), index("j")
-    matrix = component_tensor(lambda i, j: a[i] * b[j])
-    assert matrix is component_tensor(a[i] * b[j], i, j)
-    nested = index_sum(lambda i: index_sum(lambda j: a[i] * b[j]))
-    assert nested is index_sum(index_sum(a[i] * b[j], j), i)
-    d = directional_derivative(lambda s: s * x, at=x, direction=y)
-    assert d is directional_derivative(z * x, z, y, at=x)
+    matrix = component_tensor(a[i] * b[j], i, j)
+    assert matrix is component_tensor(a[j] * b[i], j, i)
+    nested = index_sum(index_sum(a[i] * b[j], j), i)
+    assert nested is index_sum(index_sum(a[j] * b[i], i), j)
+
+
+def test_directional_derivative_keeps_a_free_factor_equal_to_the_point():
+    d = directional_derivative(z * x, z, y, at=x)
+    assert d.opened.body is d.opened.variable * x
     assert occurs(x, d)
 
 
 def test_structural_replacements_still_see_composite_keys_and_spaces():
-    f = form(lambda u: u * (w + y), V)
+    f = form(x * (w + y), x)
     g = replace(f, {w + y: z, w: x})
     assert expand_applications(partial(g, x)) is x * z
     plane = value_space((2,))
-    g = replace(form(lambda u: u, V), {V: plane})
+    g = replace(form(x, x), {V: plane})
     assert g.argument_spaces == (plane,)
     assert expand_applications(partial(g, tensor((y, z)))) is tensor((y, z))
 
 
-def test_a_previous_builders_declaration_is_free_in_the_next_builder():
+def test_opened_index_stays_free_in_another_sum():
     v = tensor((x, y))
-    (old,) = index_sum(lambda i: v[i]).opened.indices
-    summed = index_sum(lambda i: v[i] * v[old])
+    i = index("i")
+    (old,) = index_sum(v[i], i).opened.indices
+    summed = index_sum(v[i] * v[old], i)
     assert summed.free_indices == ((old, 2),)
     assert summed.opened.indices != (old,)
 
-    original = directional_derivative(lambda u: u * u, at=x, direction=y)
+
+def test_opened_derivative_variable_stays_free_in_another_derivative():
+    original = directional_derivative(z * z, z, y, at=x)
     saved = original.opened.variable
-    second = directional_derivative(lambda u: u * saved, at=x, direction=y)
+    second = directional_derivative(z * saved, z, y, at=x)
     assert occurs(saved, second)
     assert second.opened.variable is not saved
 
 
-def test_builder_symbols_cannot_capture_user_labels():
-    coefficient = function(V, ("uflx.builder", 0, 0))
-    f = form(lambda u: u * coefficient, V)
-    assert f.free_functions == (coefficient,)
-    assert expand_applications(partial(f, x)) is x * coefficient
-
-    old = index(("uflx.builder", 0, 0))
-    v = tensor((x, y))
-    summed = index_sum(lambda i: v[i] * v[old])
-    assert summed.free_indices == ((old, 2),)
-
-
 def test_open_argument_cannot_capture_a_reference_in_a_supplied_value():
-    f = form(lambda u, v: u * v, V, V)
-    other = form(lambda a, b: b - a, V, V)
+    f = form(x * y, x, y)
+    other = form(y - x, x, y)
     detached = other.opened.arguments[1]
     staged = expand_applications(partial(f, detached + w))
     assert occurs(detached, staged)
@@ -178,24 +149,21 @@ def test_open_argument_cannot_capture_a_reference_in_a_supplied_value():
     assert expand_applications(partial(staged, y)) is (detached + w) * y
 
 
-def test_both_form_styles_share_one_canonical_graph():
+def test_renamed_forms_share_one_canonical_graph():
     f = form(x * y + w, x, y)
-    assert f is form(lambda a, b: a * b + w, V, V)
     assert f is form(y * z + w, y, z)
-    assert expand_applications(partial(f, z)) is form(lambda b: z * b + w, V)
-    assert expand_applications(partial(f, Placeholder, z)) is form(lambda a: a * z + w, V)
+    assert expand_applications(partial(f, z)) is form(z * y + w, y)
+    assert expand_applications(partial(f, Placeholder, z)) is form(x * z + w, x)
 
 
-def test_builders_can_close_over_an_existing_form_or_a_detached_slot():
-    inner = form(lambda b: b * w, V)
-    outer = form(lambda a: a * inner, V)
+def test_forms_can_close_over_an_existing_form_or_a_detached_slot():
+    inner = form(y * w, y)
+    outer = form(x * inner, x)
     assert outer.opened.body.second is inner
-    assert outer is form(x * form(y * w, y), x)
     assert expand_applications(partial(outer, Placeholder, z)) is z * inner
 
     old = inner.opened.arguments[0]
-    f = form(lambda a: a * old, V)
-    assert f is form(x * old, x)
+    f = form(x * old, x)
     assert f.opened.arguments[0] is not old
     assert expand_applications(partial(f, z)) is z * old
 
@@ -203,15 +171,14 @@ def test_builders_can_close_over_an_existing_form_or_a_detached_slot():
 def test_outer_slot_is_visible_in_prebuilt_and_nested_forms():
     inner = form(x * y, y)
     f = form(inner, x)
-    assert f is form(lambda a: form(lambda b: a * b, V), V)
-    assert f is form(lambda a: form(a * y, y), V)
+    assert f is form(form(z * w, w), z)
     assert expand_applications(partial(f, Placeholder, w)) is form(w * y, y)
     value = partial(inner, z)
     assert expand_applications(partial(f, Placeholder, value)) is form(x * z * y, y)
 
 
 def test_closed_form_survives_wrapping_without_renumbering():
-    f = form(lambda x: x, V)
+    f = form(x, x)
     for _ in range(64):
         previous = f
         f = form(partial(previous, x), x)
@@ -222,20 +189,17 @@ def test_closed_form_survives_wrapping_without_renumbering():
 
 def test_one_mixed_slot_and_two_separate_slots():
     mixed = form(x + y, (x, y))
-    assert mixed is form(lambda pair: pair[0] + pair[1], (V, V))
     assert mixed.argument_spaces == ((V, V),)
     assert expand_applications(partial(mixed, (z, w))) is z + w
 
     separate = form(x * y, x, y)
-    assert separate is form(lambda a, b: a * b, V, V)
     assert separate.argument_spaces == (V, V)
     assert expand_applications(partial(separate, z, w)) is z * w
 
 
-def test_callable_preserves_product_argument_grouping():
-    f = form(lambda pair, t: pair[0] * pair[1] + t, (V, V), V)
-    assert f is form(x * y + z, (x, y), z)
-    assert expand_applications(partial(f, (z, w))) is form(lambda t: z * w + t, V)
+def test_partial_preserves_product_argument_grouping():
+    f = form(x * y + z, (x, y), z)
+    assert expand_applications(partial(f, (z, w))) is form(z * w + x, x)
 
 
 def test_form_view_keeps_the_body_and_grouped_arguments_together():

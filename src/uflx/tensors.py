@@ -5,8 +5,8 @@
 # SPDX-License-Identifier:    MIT
 """Tensor construction, indexing and contractions.
 
-One positional entry selects or binds one axis. A callable supplies the body
-of a sum or a tensor using one fresh index per parameter.
+One positional entry selects or binds one axis. Supply indices in the
+order in which the axes should appear in the result.
 
 >>> from uflx.forms import function, value_space
 >>> A = function(value_space((2, 2)), "A")
@@ -15,9 +15,9 @@ of a sum or a tensor using one fresh index per parameter.
 True
 >>> component(A, i) is A[i]
 True
->>> index_sum(A[i, i], i) is index_sum(lambda k: A[k, k])
+>>> index_sum(A[i, i], i) is index_sum(A[j, j], j)
 True
->>> component_tensor(A[i, j], j, i) is component_tensor(lambda a, b: A[b, a])
+>>> component_tensor(A[i, j], j, i) is component_tensor(A[j, i], i, j)
 True
 """
 

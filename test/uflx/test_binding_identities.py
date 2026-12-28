@@ -11,7 +11,7 @@ from uflx._src.nodes import Index
 from uflx._src.passes.lowering import lower_spatial
 from uflx._src.tensors import gram
 from uflx.arithmetic import add, multiply, num
-from uflx.binding import replace, substitute_values
+from uflx.binding import replace, value_substitution
 from uflx.calculus import directional_derivative, gradient
 from uflx.forms import form, function, partial, value_space
 from uflx.geometry import domain_map, jacobian
@@ -52,7 +52,7 @@ def test_derived_indices_allow_a_later_whole_expression_match():
     assert replace(rebuilt, {transpose(B): C}) is C
 
     # Bound axes no longer carry labels derived from the source matrix.
-    values = substitute_values(transpose(A), {A: B})
+    values = value_substitution({A: B})(transpose(A))
     assert values is rebuilt
     assert values is rebuilt
     assert replace(values, {transpose(B): C}) is C
@@ -144,7 +144,7 @@ def test_label_reconstruction_and_original_matches_under_a_binder():
     tagged_x = function(V, ("tag", x))
     original = form(tagged_w, x)
     assert replace(original, {w: x}) is form(tagged_x, x)
-    assert substitute_values(original, {w: x}) is original
+    assert value_substitution({w: x})(original) is original
     # Renaming x first would also rename x inside the key's label and lose the match.
     result = replace(form(x * tagged_x, x), {tagged_x: x})
     (fresh,) = result.opened.arguments
@@ -180,12 +180,13 @@ def test_capture_avoidance_and_explicit_replacement_in_the_same_label():
     assert result.opened.body is v * fresh * function(V, ("coefficient", v, v))
 
 
-@pytest.mark.parametrize("substitution", [replace, substitute_values])
-def test_index_substitution_freshens_for_a_used_zero_family_index(substitution):
+def test_index_substitution_freshens_for_a_used_zero_family_index():
     i, j, k = (index(name) for name in "ijk")
     summed = index_sum(Zero((), ((i, 2), (j, 2)), (), "real"), i)
-    assert substitution(summed, {k: i}) is summed
-    result = substitution(summed, {j: i})
+    assert replace(summed, {k: i}) is summed
+    assert value_substitution({k: i})(summed) is summed
+    result = value_substitution({j: i})(summed)
+    assert result is replace(summed, {j: i})
     assert result.opened.indices != (i,)
     assert result.free_indices == ((i, 2),)
 

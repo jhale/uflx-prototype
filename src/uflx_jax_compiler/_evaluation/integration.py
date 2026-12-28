@@ -10,7 +10,7 @@ import jax.numpy as jnp
 
 from uflx import nodes
 from uflx._src.extension import is_coordinate_domain, is_statically_empty_sum
-from uflx._src.nodes.structure import dependencies_without_labels
+from uflx._src.nodes.structure import nodes_in
 from uflx.geometry import coordinate_shape, intrinsic_dimension
 from uflx_extensions.quadrature import measure_factors
 
@@ -43,7 +43,7 @@ def needs_eager_samples(node, bindings):
             if isinstance(field, (nodes.AbstractExpression, dict)):
                 return True
         elif not is_statically_empty_sum(node):
-            pending.extend(reversed(dependencies_without_labels(node)))
+            pending.extend(reversed(nodes_in(node, node.lexical_fields)))
 
     return False
 

@@ -27,7 +27,7 @@ def test_sequential_substitution_captures(monkeypatch):
     def sequential(form, mapping):
         e = form.opened.body
         for name, value in zip(form.bound(), mapping[0], strict=True):
-            e = substitution.substitute_values(e, {name: value})
+            e = substitution.value_substitution({name: value})(e)
         return e
 
     monkeypatch.setattr(scope, "instantiate", sequential)

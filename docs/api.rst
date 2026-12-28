@@ -73,8 +73,9 @@ structure of a symbolic result.
 * **Work with bound names.** Use ``is`` to compare expressions up to renaming of
   bound variables. Use :func:`~uflx.binding.occurs`
   and :func:`~uflx.binding.replace` to include spaces and domains, or
-  :func:`~uflx.binding.occurs_in_values` and :func:`~uflx.binding.substitute_values`
-  to keep them fixed.
+  :func:`~uflx.binding.occurs_in_values` and :func:`~uflx.binding.value_substitution`
+  to keep them fixed. Build ``at = value_substitution(points)`` once and use
+  ``at(e)`` for each expression to share the work on common operands.
 * **Reduce arithmetic.** Start with :func:`~uflx.optimisation.reduce_tensors`
   to keep scalar arithmetic intact. Use :func:`~uflx.optimisation.simplify`
   for identities or :func:`~uflx.optimisation.optimise` when rounding may change.

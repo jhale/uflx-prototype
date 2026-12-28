@@ -19,13 +19,13 @@ from uflx import extension, nodes, protocols, types
 from uflx._src.extension import (
     derived_indices,
     expand_application,
-    expression_operands,
     free_indices,
     prepare_derivative_body,
+    value_operands,
 )
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import num
-from uflx.binding import occurs, occurs_in_values, open_scope, substitute_values
+from uflx.binding import occurs, occurs_in_values, open_scope, value_substitution
 from uflx.calculus import directional_derivative, integral
 from uflx.extension import value as value_field
 from uflx.forms import form, function, partial
@@ -403,14 +403,13 @@ def _pullback(
     """Pair the fixed seed with the variation, propagating cotangents to active operands."""
     from uflx.passes import apply_derivatives
 
-    def at(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-        return node if point == variable else substitute_values(node, {variable: point})
+    at = value_substitution({} if point == variable else {variable: point})
 
     @cache
     def needs_reverse_traversal(node: nodes.AbstractExpression) -> bool:
         return occurs_in_values(variable, node) and (
             isinstance(node, protocols.SupportsReverseDerivative)
-            or any(map(needs_reverse_traversal, expression_operands(node)))
+            or any(map(needs_reverse_traversal, value_operands(node)))
         )
 
     def reverse(
@@ -424,7 +423,7 @@ def _pullback(
 
         match node:
             case protocols.SupportsReverseDerivative():
-                operands = expression_operands(node)
+                operands = value_operands(node)
                 primals = tuple(map(at, operands))
                 contributions = []
 

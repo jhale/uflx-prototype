@@ -22,10 +22,10 @@ def test_rebinding_an_opened_variable_changes_values():
     u, v = (function(V, name) for name in ("u", "v"))
     expression = form(u * v, v)
     (slot,) = expression.bound()
-    safe = substitution.substitute_values(expression, {u: slot})
+    safe = substitution.value_substitution({u: slot})(expression)
     assert trace(safe, slot)(2.0, 3.0) == 6.0
     # Deliberately capture the inserted name by binding it again.
-    captured = form(substitution.substitute_values(expression.opened.body, {u: slot}), slot)
+    captured = form(substitution.value_substitution({u: slot})(expression.opened.body), slot)
     assert trace(captured, slot)(2.0, 3.0) == 9.0
 
 

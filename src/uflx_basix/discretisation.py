@@ -26,7 +26,7 @@ from uflx._src.extension import (
     map_values,
 )
 from uflx.arithmetic import zero
-from uflx.binding import open_scope, substitute_values
+from uflx.binding import open_scope, value_substitution
 from uflx.forms import form, function, value_space
 from uflx.geometry import reference_value
 from uflx.optimisation import lower_optimised, optimise, reduce_tensors, simplify
@@ -266,8 +266,10 @@ def _discretise(
         ):
             expand(node, dofs(node, factorise=factorise))
 
+    substitute = value_substitution(replacements)
+
     if isinstance(reference, nodes.Integral):
-        return types.OpenForm(lower_optimised(substitute_values(reference, replacements)), slots)
+        return types.OpenForm(lower_optimised(substitute(reference)), slots)
 
     # Keep the original point maps and reduction axes. Lower only the
     # reference operands inserted at those points.
@@ -295,7 +297,7 @@ def _discretise(
             if shape[-1] == sum(basis.dimensions):
                 return basis.derivative(shape, len(base.value_shape))
 
-        value = lower_optimised(substitute_values(node, replacements))
+        value = lower_optimised(substitute(node))
 
         if not bool(shape):
             return value
@@ -379,7 +381,7 @@ def tabulate_blocks(
             for f, indices in axes.items()
         }
 
-        selected = substitute_values(sampled, replacements)
+        selected = value_substitution(replacements)(sampled)
         outputs = tuple(i for f in block for i in axes[f])
         value = _assemble(expression, selected, constants, outputs)
 
@@ -423,7 +425,7 @@ def discretise_blocks(
             # Project inside the reduction so simplification cannot move a sign
             # or a constant outside the quadrature sum.
             summand, indices = _quadrature_sum(body).opened
-            selected = simplify(substitute_values(summand, inactive))
+            selected = simplify(value_substitution(inactive)(summand))
             if isinstance(selected, nodes.Zero):
                 continue
 
@@ -459,7 +461,7 @@ def _assemble(
 ) -> nodes.AbstractExpression | None:
     value = optimise(selected)
     if bool(constants):
-        value = substitute_values(value, constants)
+        value = value_substitution(constants)(value)
 
     if isinstance(value, nodes.Zero):
         return None

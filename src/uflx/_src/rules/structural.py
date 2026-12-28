@@ -18,7 +18,8 @@ from ..algorithms.traversal import walk_graph
 from ..binding.occurrence import occurs
 from ..forms import form, function, partial
 from ..nodes.arguments import argument_leaves
-from ..nodes.structure import bind, dependencies
+from ..nodes.caching import cached
+from ..nodes.structure import bind, nodes_in
 
 _Check: TypeAlias = Callable[
     [nodes.AbstractExpression, tuple[types.Argument[nodes.AbstractExpression], ...]], None
@@ -106,6 +107,12 @@ def _expand(
     )
 
 
+@cached
+def _dependencies(node: nodes.Base) -> tuple[nodes.Base, ...]:
+    """Reuse construction edges when validating several applications of the same form."""
+    return nodes_in(node, node.construction_fields)
+
+
 def validate_indexed_application(node: nodes.Partial) -> None:
     """Use ordinary application and Mesh validation when a family could change geometry."""
     f, args = node.form, node.arguments
@@ -125,7 +132,7 @@ def validate_indexed_application(node: nodes.Partial) -> None:
     if (request := _checking.get()) is not None:
         return request(f, args)
 
-    visited: tuple[nodes.Base, ...] = tuple(walk_graph((f, *symbolic_forms), dependencies))
+    visited: tuple[nodes.Base, ...] = tuple(walk_graph((f, *symbolic_forms), _dependencies))
     coordinates = tuple(n.coordinate_function for n in visited if isinstance(n, nodes.Mesh))
 
     if coordinates != () and any(

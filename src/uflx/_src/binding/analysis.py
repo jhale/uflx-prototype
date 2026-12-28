@@ -21,7 +21,7 @@ from weakref import WeakKeyDictionary
 from .. import nodes
 from ..algorithms.scheduler import resolve
 from ..nodes.base import Base, template
-from ..nodes.structure import dependencies_without_labels
+from ..nodes.structure import nodes_in
 
 Name = nodes.Function | nodes.Index
 
@@ -51,7 +51,7 @@ def analyse(root: Base) -> Summary:
             return Summary(0, frozenset((node,)))
 
         raw = template(node)
-        children = dependencies_without_labels(raw)
+        children = nodes_in(raw, raw.lexical_fields)
         yield from children
 
         depth = 0

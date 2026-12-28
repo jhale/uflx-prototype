@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-from functools import cache
 from typing import TYPE_CHECKING
 
 from .. import nodes
@@ -16,7 +15,7 @@ from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import contains_operation, tensor_requests
 from ..binding.occurrence import occurs_in_values
 from ..binding.scope import evaluate_metadata, open_scope
-from ..binding.substitution import substitute_values
+from ..binding.substitution import value_substitution
 from ..derivative_geometry import prepare_derivative_body
 from ..nodes.arguments import argument_pairs
 from ..nodes.static import free_indices
@@ -59,9 +58,7 @@ def expand_directional_derivative(
     directions = {v: promote(v, h) for v, h in argument_pairs(x, derivative.direction)}
     supplied = (*points.values(), *directions.values())
 
-    @cache
-    def at(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
-        return substitute_values(e, points)
+    at = value_substitution(points)
 
     def depends_on_variable(e: nodes.AbstractExpression) -> bool:
         return any(occurs_in_values(v, e) for v in points)

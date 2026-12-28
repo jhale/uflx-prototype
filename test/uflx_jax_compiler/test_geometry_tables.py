@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from uflx.arithmetic import conditional, less_than, num
-from uflx.binding import substitute_values
+from uflx.binding import value_substitution
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import (
@@ -131,7 +131,7 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
         inputs = {
             f: runtime_array(f.label, (n, *f.value_shape), dtype=np.float64) for f in geometry
         }
-        body = substitute_values(residual.expression, {f: data[q] for f, data in inputs.items()})
+        body = value_substitution({f: data[q] for f, data in inputs.items()})(residual.expression)
         samples = evaluate_at_points(body, points, q)
         a = form(weighted_sum(samples, weights, q), v, u)
         (basis,) = basis_table_requests(a)
@@ -171,7 +171,7 @@ def test_mixed_gradient_keeps_its_geometry_and_other_fields():
     q = index("q")
     values = trace(evaluate_at_points(term, points, q), x)(coords)
     np.testing.assert_allclose(values, 1 + 2 * points[:, 0])
-    body = substitute_values(residual.expression, {operand: table(values)[q]})
+    body = value_substitution({operand: table(values)[q]})(residual.expression)
     weighted = weighted_sum(evaluate_at_points(body, points, q), weights, q)
     actual = trace(lower(weighted), u, x)(s**2, coords)
     direct = apply_quadrature(lower(original), points, weights)
@@ -184,7 +184,7 @@ def test_pointwise_table_binding_preserves_conditional_evaluation():
     missing = runtime_array("missing", (), dtype=np.float64)
     expr = conditional(less_than(value, num(10)), value, missing)
     q = index("q")
-    body = substitute_values(expr, {value: table([1, 2])[q]})
+    body = value_substitution({value: table([1, 2])[q]})(expr)
     points = [[0.25], [0.75]]
     with pytest.raises(ValueError, match="reference cell"):
         evaluate_at_points(body, points, q)
