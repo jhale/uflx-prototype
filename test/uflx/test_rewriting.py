@@ -251,15 +251,17 @@ def test_spatial_cycle_across_rounds_raises(monkeypatch):
         lowering.lower_spatial(num(1))
 
 
-def test_spatial_convergence_on_last_round():
+def test_spatial_convergence_on_last_round(monkeypatch):
     outputs = iter(num(i) for i in (1, 2, 3, 4, 5, 6, 7, 7))
-    assert spatial.lower_spatial(num(0), lambda e: next(outputs)) == num(7)
+    monkeypatch.setattr(spatial, "apply_derivatives", lambda e: next(outputs))
+    assert spatial.lower_spatial(num(0)) == num(7)
 
 
-def test_spatial_growth_without_a_cycle_raises():
+def test_spatial_growth_without_a_cycle_raises(monkeypatch):
     outputs = iter(num(i) for i in range(1, 9))
+    monkeypatch.setattr(spatial, "apply_derivatives", lambda e: next(outputs))
     with pytest.raises(ValueError, match="spatial lowering did not converge after 8 rounds"):
-        spatial.lower_spatial(num(0), lambda e: next(outputs))
+        spatial.lower_spatial(num(0))
 
 
 def test_derivative_of_wide_tensor_replays_once(monkeypatch):

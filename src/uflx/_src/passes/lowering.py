@@ -12,7 +12,7 @@ from .arithmetic import expand_arithmetic
 from .contracts import core_normal_form
 from .derivatives import apply_derivatives
 from .integrals import expand_integrals
-from .spatial import lower_spatial as spatial_fixed_point
+from .spatial import lower_spatial
 
 
 def lower(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -61,8 +61,3 @@ def checked_core(out: nodes.AbstractExpression) -> nodes.AbstractExpression:
         raise ValueError(f"stable output violates core normal form: {reasons}", violations)
 
     return out
-
-
-def lower_spatial(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Resolve spatial operations and any derivatives they expose."""
-    return spatial_fixed_point(f, apply_derivatives)

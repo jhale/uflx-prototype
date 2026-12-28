@@ -37,7 +37,7 @@ def prepare_derivative_body(
         from .passes.spatial import lower_spatial
 
         reference = expand_reference_integrals(body, varying=variables)
-        body = lower_spatial(reference, apply_derivatives)
+        body = lower_spatial(reference)
 
         if any(occurs_in_metadata(v, body) for v in variables):
             raise ValueError(
