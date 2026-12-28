@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-from abc import ABC
 from typing import TYPE_CHECKING, Literal, TypeVar, cast, final
 
 from typing_extensions import override
@@ -126,6 +125,13 @@ class DirectionalDerivative(BindingExpression["Function"]):
         admissible(spaces, self.direction, pointwise_parameters=True)
 
 
+@cached
+def _numerical_scalar_type(
+    e: Gradient | Divergence | Curl | Integral,
+) -> scalar_types.NumericalScalarType:
+    return numerical_type(e.expression.scalar_type)
+
+
 @final
 class Coordinate(AbstractExpression):
     identifier = "uflx.Coordinate"
@@ -158,30 +164,24 @@ class Coordinate(AbstractExpression):
         _validate_calculus(self)
 
 
-class _SpatialDerivative(AbstractExpression, ABC):
+@final
+class Gradient(AbstractExpression):
+    identifier = "uflx.Gradient"
     is_pointwise = False
 
     expression: AbstractExpression = value()
     _domain: types.SpatialDomain
     linear_in = ((expression,),)
 
+    scalar_type = property(_numerical_scalar_type)
+
     @property
     def domain(self) -> types.SpatialDomain:
         return self._domain
 
-    @property
-    @cached
-    def scalar_type(self) -> scalar_types.NumericalScalarType:
-        return numerical_type(self.expression.scalar_type)
-
     @override
     def _validate(self) -> None:
         _validate_calculus(self)
-
-
-@final
-class Gradient(_SpatialDerivative):
-    identifier = "uflx.Gradient"
 
     def expand_pullback(
         self, mapping: types.Map
@@ -210,9 +210,24 @@ class Gradient(_SpatialDerivative):
 
 
 @final
-class Divergence(_SpatialDerivative):
+class Divergence(AbstractExpression):
     identifier = "uflx.Divergence"
     # The trace of the gradient over the last axis of the value shape and the axis of the gradient.
+    is_pointwise = False
+
+    expression: AbstractExpression = value()
+    _domain: types.SpatialDomain
+    linear_in = ((expression,),)
+
+    scalar_type = property(_numerical_scalar_type)
+
+    @property
+    def domain(self) -> types.SpatialDomain:
+        return self._domain
+
+    @override
+    def _validate(self) -> None:
+        _validate_calculus(self)
 
     def expand_in_gradients(self) -> AbstractExpression:
         from ..calculus import expand_divergence
@@ -233,9 +248,24 @@ class Divergence(_SpatialDerivative):
 
 
 @final
-class Curl(_SpatialDerivative):
+class Curl(AbstractExpression):
     identifier = "uflx.Curl"
     # Intrinsic curl of a vector field in ambient coordinates.
+    is_pointwise = False
+
+    expression: AbstractExpression = value()
+    _domain: types.SpatialDomain
+    linear_in = ((expression,),)
+
+    scalar_type = property(_numerical_scalar_type)
+
+    @property
+    def domain(self) -> types.SpatialDomain:
+        return self._domain
+
+    @override
+    def _validate(self) -> None:
+        _validate_calculus(self)
 
     def expand_in_gradients(self) -> AbstractExpression:
         from ..calculus import expand_curl
@@ -268,10 +298,7 @@ class Integral(AbstractExpression):
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         return self.expression.value_shape
 
-    @property
-    @cached
-    def scalar_type(self) -> scalar_types.NumericalScalarType:
-        return numerical_type(self.expression.scalar_type)
+    scalar_type = property(_numerical_scalar_type)
 
     @property
     @cached
@@ -292,7 +319,7 @@ class Integral(AbstractExpression):
         _validate_calculus(self)
 
 
-def _validate_calculus(e: Coordinate | _SpatialDerivative | Integral) -> None:
+def _validate_calculus(e: Coordinate | Gradient | Divergence | Curl | Integral) -> None:
     P = e.integration_domain if isinstance(e, Integral) else e.domain
     if not is_spatial_domain(P):
         raise TypeError("spatial calculus requires a spatial domain")
