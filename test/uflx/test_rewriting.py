@@ -449,3 +449,30 @@ def test_conditional_requests_survive_rule_exception_handlers():
         return previous + 1 if previous >= 0 else read(key)
 
     assert resolve_requests(rule)(1200) == 1200
+
+
+def test_spatial_lowering_resolves_derivatives_introduced_by_pullback():
+    from uflx.calculus import coordinate
+    from uflx.geometry import domain_map, pull_back
+    from uflx.nodes import AbstractExpression
+    from uflx.passes import expand_pull_backs
+
+    line = value_space((1,))
+    x = function(value_space(), "x")
+
+    class TangentField(AbstractExpression):
+        identifier = "test.TangentField"
+        requires_matching_domains = False
+        is_terminal = True
+        is_pointwise = False
+        value_shape = free_indices = argument_spaces = ()
+        domain = line
+        scalar_type = "real"
+
+        def expand_pullback(self, mapping):
+            return directional_derivative(x, x, num(3))
+
+    mapping = domain_map(line, coordinate(line), line)
+    read = pull_back(TangentField(), mapping)
+    assert expand_pull_backs(read) is directional_derivative(x, x, num(3))
+    assert lower(read) is num(3)
