@@ -17,7 +17,7 @@ from typing_extensions import TypeVar, override
 
 from . import scalar_types
 from .arguments import argument_leaves, argument_members, binding_name
-from .base import Base, construction_field
+from .base import Base, bound_body, construction_field
 from .caching import cached
 from .scalar_types import dtype_kind
 
@@ -308,11 +308,14 @@ class BindingExpression(AbstractExpression, Generic[_Name], ABC):
     @classmethod
     @override
     def _binding_scope(cls) -> tuple[Field[types.Construction], ...]:
-        body = next((f for f in cls.operand_fields if f.name in ("expression", "_body")), None)
-        if cls.binding_fields == () or body is None:
-            raise ValueError(f"{cls.__name__} requires declarations and an expression operand")
+        bodies = tuple(f for f in cls.value_fields if bound_body in f.metadata)
+        if len(bodies) != 1:
+            raise ValueError(f"{cls.__name__} requires exactly one bound_body() field")
 
-        return (body, *cls.binding_fields)
+        if cls.binding_fields == ():
+            raise ValueError(f"{cls.__name__} requires at least one binding() field")
+
+        return (*bodies, *cls.binding_fields)
 
     @property
     @cached

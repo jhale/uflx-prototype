@@ -15,7 +15,7 @@ from typing_extensions import override
 from . import protocols, scalar_types
 from .arguments import argument_leaves, map_argument
 from .arithmetic import Conjugate
-from .base import binding, label, template, value
+from .base import binding, bound_body, label, template, value
 from .caching import cached
 from .expressions import AbstractExpression, BindingExpression, Terminal
 from .scalar_types import numerical_type
@@ -102,7 +102,7 @@ class Form(BindingExpression[Function]):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    _body: AbstractExpression = value()
+    _body: AbstractExpression = bound_body()
     _arguments: tuple[types.Argument[Function | Conjugate], ...] = binding()
     linear_in = ((_body,),)
 

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, final
 from typing_extensions import override
 
 from . import scalar_types
-from .base import binding, operand, template, value
+from .base import binding, bound_body, operand, template, value
 from .caching import cached
 from .expressions import AbstractExpression, BindingExpression, Pointwise
 from .indices import Index
@@ -93,7 +93,7 @@ class ComponentTensor(BindingExpression[Index], Pointwise):
 
     identifier = "uflx.ComponentTensor"
 
-    _body: AbstractExpression = value()
+    _body: AbstractExpression = bound_body()
     _axes: tuple[Index | int | AbstractExtent, ...] = binding()
     linear_in = ((_body,),)
 
@@ -152,7 +152,7 @@ class ComponentTensor(BindingExpression[Index], Pointwise):
 class IndexSum(BindingExpression[Index], Pointwise):
     identifier = "uflx.IndexSum"
 
-    _body: AbstractExpression = value()
+    _body: AbstractExpression = bound_body()
     _indices: tuple[Index, ...] = binding()
     linear_in = ((_body,),)
 

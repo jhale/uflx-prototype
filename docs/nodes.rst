@@ -134,14 +134,15 @@ For example, ``Form`` declares its body and its bound names together.
 
 .. code-block:: python
 
-   from uflx.extension import AbstractExpression, binding, value
+   from uflx.extension import AbstractExpression, binding, bound_body
 
-   _body: AbstractExpression = value()
+   _body: AbstractExpression = bound_body()
    _arguments: tuple[types.Argument[Function | Conjugate], ...] = binding()
    linear_in = ((_body,),)
 
-Both ``value()`` and ``operand()`` add a field to ``operand_fields``. Only
-``value()`` also adds it to ``value_fields``, which ordinary value rewrites visit.
+``operand()``, ``value()`` and ``bound_body()`` add a field to ``operand_fields``.
+Ordinary value rewrites visit the ``value_fields`` declared with ``value()``
+or ``bound_body()``.
 ``binding()`` introduces bound names and ``label()`` marks a label.
 An unmarked field still participates in construction and identity.
 The interpreter derives the field lists from these markers, including
@@ -166,8 +167,8 @@ specifies where to evaluate it.
 Ordinary value rewrites visit only the expression. Substitution can change
 the map, and movement of the evaluation point contributes to the derivative.
 
-Each ``BindingExpression`` declares a body and records
-its names in ``binding_fields``. The derived ``scope`` covers the body and
+Each ``BindingExpression`` declares exactly one ``bound_body()`` field and
+at least one ``binding()`` field. The derived ``scope`` covers the body and
 the declarations themselves. A directional derivative therefore binds its
 variable in the body while leaving the point and direction free.
 

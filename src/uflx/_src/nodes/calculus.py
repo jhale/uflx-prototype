@@ -13,7 +13,7 @@ from typing_extensions import override
 
 from . import scalar_types
 from .arguments import argument_leaves, argument_pairs, map_argument
-from .base import Base, binding, template, value
+from .base import Base, binding, bound_body, template, value
 from .caching import cached
 from .domains import (
     ambient_dimension,
@@ -42,7 +42,7 @@ class DirectionalDerivative(BindingExpression["Function"]):
     is_terminal = False
     is_pointwise = False
     requires_matching_domains = False
-    _body: AbstractExpression = value()
+    _body: AbstractExpression = bound_body()
     _variable: types.Argument[Function] = binding()
     point: types.Argument[AbstractExpression] = value()
     direction: types.Argument[AbstractExpression] = value()

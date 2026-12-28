@@ -73,6 +73,12 @@ def value() -> _T:
     return result
 
 
+def bound_body() -> _T:
+    """Declare the value operand in which the binder's names are in scope."""
+    result: _T = field(metadata={operand: True, value: True, bound_body: True})
+    return result
+
+
 def operand() -> _T:
     """Declare a mathematical operand outside ordinary value rewrites."""
     result: _T = field(metadata={operand: True})
@@ -92,7 +98,9 @@ def label() -> _T:
 
 
 @dataclass_transform(
-    frozen_default=True, eq_default=False, field_specifiers=(value, operand, binding, label)
+    frozen_default=True,
+    eq_default=False,
+    field_specifiers=(value, bound_body, operand, binding, label),
 )
 class Base(metaclass=_Interned):
     construction_fields: ClassVar[tuple[Field[types.Construction], ...]] = ()
@@ -143,7 +151,7 @@ class Base(metaclass=_Interned):
             if name in vars(cls):
                 raise TypeError(
                     f"{cls.__name__}.{name} is derived from "
-                    "value(), operand(), binding() and label()"
+                    "value(), bound_body(), operand(), binding() and label()"
                 )
 
         cls.operand_fields = tuple(f for f in cls.construction_fields if operand in f.metadata)
@@ -165,6 +173,9 @@ class Base(metaclass=_Interned):
     def _binding_scope(cls) -> tuple[Field[types.Construction], ...]:
         if cls.binding_fields != ():
             raise TypeError(f"{cls.__name__}.binding_fields requires a BindingExpression")
+
+        if any(bound_body in f.metadata for f in cls.value_fields):
+            raise TypeError(f"{cls.__name__}.bound_body() requires a BindingExpression")
 
         return ()
 
