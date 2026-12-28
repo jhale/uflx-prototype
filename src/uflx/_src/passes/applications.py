@@ -9,7 +9,8 @@ from __future__ import annotations
 from .. import nodes
 from ..algorithms.rewriting import rewrite
 from ..algorithms.traversal import contains_operation, everywhere
-from ..rules.structural import application_retained, expand_application
+from ..rules.normal_form import requires_application
+from ..rules.structural import expand_application
 
 
 def expand_applications(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -20,10 +21,4 @@ def expand_applications(f: nodes.AbstractExpression) -> nodes.AbstractExpression
 
 
 def applications_expanded(e: nodes.AbstractExpression) -> bool:
-    return everywhere(
-        e,
-        lambda n: (
-            not isinstance(n, nodes.Partial)
-            or (() not in n.arguments and application_retained(n.form))
-        ),
-    )
+    return everywhere(e, lambda n: not isinstance(n, nodes.Partial) or not requires_application(n))

@@ -18,7 +18,7 @@ from collections.abc import Callable
 
 from .. import nodes
 from ..algorithms.traversal import canonical_values, walk
-from ..rules.normal_form import allowed_in_core_normal_form
+from ..rules.normal_form import allowed_in_core_normal_form, requires_reference_integration
 from ..rules.normal_form import in_core_normal_form as in_core_normal_form
 
 
@@ -42,11 +42,7 @@ def _reference_integral(node: nodes.AbstractExpression) -> str | None:
     if (reason := _derivative(node)) is not None:
         return reason
 
-    if (
-        isinstance(node, nodes.Integral)
-        and isinstance(node.integration_domain, nodes.Mesh)
-        and node.domain is None
-    ):
+    if isinstance(node, nodes.Integral) and requires_reference_integration(node):
         return "mesh integral remains"
 
     return None

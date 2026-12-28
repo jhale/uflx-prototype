@@ -16,6 +16,15 @@ from .pullbacks import pullback_remains
 from .structural import application_retained
 
 
+def requires_reference_integration(e: nodes.Integral) -> bool:
+    """Only complete mesh integrals are expanded at the reference boundary."""
+    return e.domain is None and isinstance(e.integration_domain, nodes.Mesh)
+
+
+def requires_application(e: nodes.Partial) -> bool:
+    return () in e.arguments or not application_retained(e.form)
+
+
 def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
     # The core normal form of the Evaluation chapter.
     match e:
@@ -56,12 +65,12 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             return piola_law(e) is not None
         case nodes.Gradient(f, p):
             return gradient_remains(f, p)
-        case nodes.Integral(_, p):
-            return e.domain is not None or not isinstance(p, nodes.Mesh)
+        case nodes.Integral():
+            return not requires_reference_integration(e)
         case nodes.PullBack():
             return pullback_remains(e)
-        case nodes.Partial(form, args):
-            return () not in args and application_retained(form)
+        case nodes.Partial():
+            return not requires_application(e)
         case _:
             return False
 

@@ -12,6 +12,7 @@ from ..algorithms.traversal import contains_operation, everywhere
 from ..arithmetic import total
 from ..binding.occurrence import occurs
 from ..rules.integration import reference_integral, reference_product
+from ..rules.normal_form import requires_reference_integration
 
 
 def expand_integrals(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -26,7 +27,9 @@ def expand_reference_integrals(
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         match node:
-            case nodes.Integral(integrand, nodes.Mesh() as mesh) if node.domain is None:
+            case nodes.Integral(integrand, nodes.Mesh() as mesh) if requires_reference_integration(
+                node
+            ):
                 return total(reference_integral(integrand, cell) for cell in mesh)
             case nodes.Integral(integrand, tuple() as domains) if node.domain is None and any(
                 occurs(v, domains) for v in varying
@@ -42,11 +45,6 @@ def expand_reference_integrals(
 
 
 def integrals_expanded(e: nodes.AbstractExpression) -> bool:
-    def holds(n: nodes.AbstractExpression) -> bool:
-        match n:
-            case nodes.Integral(_, nodes.Mesh()) if n.domain is None:
-                return False
-            case _:
-                return True
-
-    return everywhere(e, holds)
+    return everywhere(
+        e, lambda n: not isinstance(n, nodes.Integral) or not requires_reference_integration(n)
+    )
