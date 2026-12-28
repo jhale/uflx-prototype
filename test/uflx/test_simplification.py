@@ -462,10 +462,10 @@ def test_collect_work_scales_with_terms(monkeypatch):
     factors = simplification._factors
     visits = 0
 
-    def count(read, node):
+    def count(node, done):
         nonlocal visits
         visits += 1
-        return factors(read, node)
+        return factors(node, done)
 
     monkeypatch.setattr(simplification, "_factors", count)
     for n in (32, 64, 128):
@@ -492,3 +492,16 @@ def test_collect_work_scales_with_terms(monkeypatch):
         visits = 0
         optimise(paired)
         assert visits <= 8 * n
+
+
+def test_factor_counts_share_product_subgraphs():
+    from uflx._src.optimisation.simplification import _factors
+
+    x = function(value_space(), "x")
+    product = x
+    for _ in range(1200):
+        product = product * product
+
+    done = {}
+    assert _factors(product, done) == {x: 2**1200}
+    assert len(done) == 1201

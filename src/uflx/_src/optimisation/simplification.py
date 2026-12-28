@@ -13,7 +13,7 @@ from operator import add, mul
 
 from .. import nodes
 from ..algorithms.rewriting import complete_indices, value_rewriter, visit_operands, zero_like
-from ..algorithms.scheduler import resolve_requests
+from ..algorithms.scheduler import resolve
 from ..binding.scope import instantiate, open_scope
 from ..literals import num
 from ..nodes.base import template
@@ -64,14 +64,22 @@ def _reconstruct(tensor: nodes.Tensor) -> nodes.AbstractExpression:
 
 
 def _factors(
-    read: Callable[[nodes.AbstractExpression], Counter[nodes.AbstractExpression]],
-    x: nodes.AbstractExpression,
+    root: nodes.AbstractExpression,
+    done: dict[nodes.AbstractExpression, Counter[nodes.AbstractExpression]],
 ) -> Counter[nodes.AbstractExpression]:
     """Count repeated factors without expanding shared products."""
-    if isinstance(x, nodes.Product):
-        return read(x.first) + read(x.second)
 
-    return Counter((x,))
+    def visit(
+        node: nodes.AbstractExpression,
+    ) -> Generator[nodes.AbstractExpression, None, Counter[nodes.AbstractExpression]]:
+        if isinstance(node, nodes.Product):
+            yield node.first
+            yield node.second
+            return done[node.first] + done[node.second]
+
+        return Counter((node,))
+
+    return resolve(root, visit, done)
 
 
 def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -128,7 +136,7 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
         case nodes.IndexSum(opened=(body, _)):
             assert isinstance(node, nodes.IndexSum)
-            result = contract_identity(node, resolve_requests(_factors)(body))
+            result = contract_identity(node, _factors(body, {}))
             return node if result is None else result
 
         case _:
@@ -167,7 +175,7 @@ def factor_measure(
             break
 
         value = reduce(mul, rest)
-        numerator, n = resolve_requests(_remove_divisor)(value, divisor)
+        numerator, n = _remove_divisor(value, divisor)
 
         if n > 0:
             return numerator, _measure_scale(measure, divisor, n)
@@ -176,39 +184,47 @@ def factor_measure(
 
 
 def _remove_divisor(
-    read: Callable[
-        [nodes.AbstractExpression, nodes.AbstractExpression], tuple[nodes.AbstractExpression, int]
-    ],
-    e: nodes.AbstractExpression,
-    d: nodes.AbstractExpression,
+    root: nodes.AbstractExpression, divisor: nodes.AbstractExpression
 ) -> tuple[nodes.AbstractExpression, int]:
-    match e:
-        case nodes.Division(a, b) if b == d:
-            x, n = read(a, d)
-            return x, n + 1
+    """Extract the common denominator power and its numerator in one postorder pass."""
+    done: dict[nodes.AbstractExpression, tuple[nodes.AbstractExpression, int]] = {}
 
-        case nodes.Product(a, b):
-            x, m = read(a, d)
-            y, n = read(b, d)
-            if m + n > 0:
-                return _simplify(x * y), m + n
+    def visit(
+        e: nodes.AbstractExpression,
+    ) -> Generator[nodes.AbstractExpression, None, tuple[nodes.AbstractExpression, int]]:
+        match e:
+            case nodes.Division(a, b) if b == divisor:
+                yield a
+                x, n = done[a]
+                return x, n + 1
 
-        case nodes.Sum(a, b):
-            x, m = read(a, d)
-            y, n = read(b, d)
-            if m == n and n > 0:
-                return x + y, n
+            case nodes.Product(a, b) | nodes.Sum(a, b):
+                yield a
+                yield b
+                x, m = done[a]
+                y, n = done[b]
 
-        case nodes.IndexSum(opened=(a, indices)) if set(indices).isdisjoint(dict(d.free_indices)):
-            dims = dict(a.free_indices)
-            if all(isinstance(dims[i], int) and dims[i] != 0 for i in indices):
-                x, n = read(a, d)
-                return index_sum(x, *indices), n
+                if isinstance(e, nodes.Product):
+                    if m + n > 0:
+                        return _simplify(x * y), m + n
+                elif m == n and n > 0:
+                    return x + y, n
 
-        case _:
-            pass
+            case nodes.IndexSum(opened=(a, indices)) if set(indices).isdisjoint(
+                dict(divisor.free_indices)
+            ):
+                dims = dict(a.free_indices)
+                if all(isinstance(dims[i], int) and dims[i] != 0 for i in indices):
+                    yield a
+                    x, n = done[a]
+                    return index_sum(x, *indices), n
 
-    return e, 0
+            case _:
+                pass
+
+        return e, 0
+
+    return resolve(root, visit, done)
 
 
 def _power(x: nodes.AbstractExpression, n: int) -> nodes.AbstractExpression:
@@ -354,7 +370,7 @@ def _collect(node: nodes.Sum) -> nodes.AbstractExpression:
     terms: list[nodes.AbstractExpression] = [node]
     seen = set()
     products = []
-    factors = resolve_requests(_factors)
+    factors: dict[nodes.AbstractExpression, Counter[nodes.AbstractExpression]] = {}
 
     while len(terms) > 0:
         term = terms.pop()
@@ -366,7 +382,7 @@ def _collect(node: nodes.Sum) -> nodes.AbstractExpression:
             seen.add(term)
             terms.extend((term.second, term.first))
         else:
-            products.append((term, factors(term)))
+            products.append((term, _factors(term, factors)))
 
     # Factor independent groups in one pass. Prefer the most frequent
     # factors and defer overlaps until the rewritten sum is visited again.
@@ -436,7 +452,7 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             return numerator * scale if scale is not None else _simplify(node)
 
         case nodes.IndexSum() if not _zero(node.canonical.body):
-            factors = resolve_requests(_factors)(node.canonical.body)
+            factors = _factors(node.canonical.body, {})
         case _:
             return _simplify(node)
 
