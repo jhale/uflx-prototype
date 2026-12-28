@@ -147,16 +147,6 @@ def dtype_operands(e: AbstractExpression) -> tuple[AbstractExpression, ...]:
     return value_operands(e)
 
 
-@cached
-def common_operand_domain(e: AbstractExpression) -> types.FieldDomain | None:
-    """Return the shared domain of the value operands that have one."""
-    return common_domain(*value_operands(e))
-
-
-def common_domain(*expressions: AbstractExpression) -> types.FieldDomain | None:
-    return merge_domains(*(operand.domain for operand in expressions))
-
-
 def merge_domains(*values: types.FieldDomain | None) -> types.FieldDomain | None:
     domains = set(values)
     domains.discard(None)

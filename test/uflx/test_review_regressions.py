@@ -20,7 +20,7 @@ from uflx.forms import function, value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Complex, Integer, ValueSpace
 from uflx.passes import apply_derivatives, apply_gradients, expand_pull_backs, lower
-from uflx.tensors import index, tensor
+from uflx.tensors import index, index_sum, tensor
 
 from .spaces import space
 
@@ -92,6 +92,47 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
     moving = pull_back(coordinate(line)[0], domain_map(line, tensor((u,)), line))
     expected = pull_back(v, mapping) + tensor((v,))[0]
     assert lower(directional_derivative(fixed + moving, u, v)) is lower(expected)
+
+
+def test_shared_extension_operands_reuse_their_domain(monkeypatch):
+    from uflx._src.nodes import structure
+
+    class Pair(ExternalOperation):
+        identifier = "library.SharedPair"
+        other: AbstractExpression = value()
+        domain = property(common_operand_domain)
+
+    line = value_space((1,))
+    x = coordinate(line)[0]
+    merge = structure.merge_domains
+    calls = 0
+
+    def count(*domains):
+        nonlocal calls
+        calls += 1
+        return merge(*domains)
+
+    monkeypatch.setattr(structure, "merge_domains", count)
+    for _ in range(12):
+        x = Pair(x, x)
+
+    assert x.domain is line
+    assert calls == 12
+
+
+def test_common_operand_domain_does_not_reopen_index_sum(monkeypatch):
+    from uflx._src.binding import scope
+
+    plane = value_space((2,))
+    i = index("domain")
+    total = index_sum(coordinate(plane)[i], i)
+
+    def unexpected(*args):
+        raise AssertionError("reading the domain reopened the binder")
+
+    monkeypatch.setattr(scope, "open_fields", unexpected)
+    assert total.domain is plane
+    assert common_operand_domain(total) is plane
 
 
 def test_extension_can_require_matching_inputs_for_a_domain_free_result():

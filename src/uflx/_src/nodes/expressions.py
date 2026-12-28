@@ -281,17 +281,21 @@ class Terminal(AbstractExpression, ABC):
     is_pointwise = False
 
 
+@cached
+def common_operand_domain(e: AbstractExpression) -> types.FieldDomain | None:
+    """Return the common domain of the value operands, ignoring domain-free values."""
+    from .structure import merge_domains, value_operands
+
+    return merge_domains(*(operand.domain for operand in value_operands(e)))
+
+
 class Pointwise(AbstractExpression, ABC):
     """A pointwise operation on values sharing a common domain."""
 
     is_terminal = False
     is_pointwise = True
 
-    @property
-    def domain(self) -> types.FieldDomain | None:
-        from .structure import common_operand_domain
-
-        return common_operand_domain(self)
+    domain = property(common_operand_domain)
 
 
 _Name = TypeVar("_Name", bound="Function | Index", default="Function | Index")
