@@ -7,14 +7,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from functools import reduce
 from itertools import product
 
 from .. import nodes, types
-from ..algorithms.reconstruction import map_values
-from ..algorithms.scheduler import resolve_requests
-from ..algorithms.traversal import tensor_requests
+from ..algorithms.rewriting import top_down
 from ..arithmetic import multiply, total
 from ..calculus import coordinate, integral
 from ..geometry import density
@@ -88,10 +86,7 @@ def _product_piece(
 
     point = tensor(tuple(position)) if len(position) > 0 else zero((0,), (), (), "real")
 
-    def sample(
-        read: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-        node: nodes.AbstractExpression,
-    ) -> nodes.AbstractExpression:
+    def sample(node: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
         # A domain-independent subexpression may itself bind a different integration point.
         if node.domain is None:
             return node
@@ -100,13 +95,11 @@ def _product_piece(
             return point
 
         if node.is_pointwise:
-            return map_values(node, read)
+            return None
 
         raise ValueError("product integrand requires a reference representation", node)
 
-    return integral(
-        reduce(multiply, weights, resolve_requests(sample, batch=tensor_requests)(f)), reference
-    )
+    return integral(reduce(multiply, weights, top_down(f, sample)), reference)
 
 
 def reference_product(

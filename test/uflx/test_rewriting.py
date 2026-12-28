@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from uflx._src.algorithms.reconstruction import map_construction, rebuild_fields
-from uflx._src.algorithms.rewriting import value_rewriter
+from uflx._src.algorithms.rewriting import top_down, value_rewriter
 from uflx._src.algorithms.scheduler import resolve_requests
 from uflx._src.algorithms.traversal import tensor_requests
 from uflx._src.binding import locally_nameless
@@ -404,3 +404,23 @@ def test_field_direction_through_deep_forms():
         body, expected = form(body), form(expected)
 
     assert derivatives.apply_derivatives(directional_derivative(body, x, h)) == expected
+
+
+def test_top_down_prunes_and_reuses_shared_replacements():
+    a, b = num(1), num(2)
+    kept = a * a
+    root = kept + (b + b)
+    seen = []
+
+    def replace(node):
+        seen.append(node)
+        if node is kept:
+            return node
+
+        if node is b:
+            return a + b
+
+        return None
+
+    assert top_down(root, replace) is kept + ((a + b) + (a + b))
+    assert seen == [root, kept, b + b, b]

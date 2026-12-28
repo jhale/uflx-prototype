@@ -27,6 +27,25 @@ def visit_operands(
     return rebuild_values(node, done, arguments)
 
 
+def top_down(
+    root: nodes.AbstractExpression,
+    rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression | None],
+) -> nodes.AbstractExpression:
+    """Descend only where rule returns None. Even the original node prunes its subtree."""
+    done: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
+
+    def visit(
+        node: nodes.AbstractExpression,
+    ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
+        replacement = rule(node)
+        if replacement is not None:
+            return replacement
+
+        return (yield from visit_operands(node, done))
+
+    return resolve(root, visit, done)
+
+
 def bottom_up(
     f: nodes.AbstractExpression,
     rewrite: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
