@@ -13,7 +13,7 @@ from uflx._src.rules.normal_form import allowed_in_core_normal_form
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import curl, divergence, gradient
-from uflx.forms import function, value_space
+from uflx.forms import form, function, value_space
 from uflx.geometry import create_mesh, pull_back, transformation_law
 from uflx.passes import apply_gradients, expand_pull_backs, lower
 from uflx.tensors import index, index_sum
@@ -141,3 +141,30 @@ def test_composite_field_reaches_cell_before_differentiation(operator, variance,
         operator(ref + ref * num(2), cell.source), mesh, transformation_law((), 1)
     )
     assert lower(pull_back(operator(field, mesh), cell)) == lower(pull_back(expected, cell))
+
+
+@pytest.mark.parametrize("k,n", [(2, 2), (2, 3), (3, 3)])
+@pytest.mark.parametrize(
+    "operator,variance,weight", [(divergence, "contravariant", 1), (curl, "covariant", 0)]
+)
+@pytest.mark.parametrize("same_space", [False, True])
+def test_piola_products_preserve_form_slots(k, n, operator, variance, weight, same_space):
+    mesh, u = mapped(k, n, variance, weight)
+    cell = mesh[0]
+    p = function(value_space(), "p")
+    scalar = form(p, p)
+    field = u.expression
+    vector = form(field * p, p) if same_space else form(field, field)
+    mapped_vector = push_forward(vector, mesh, u.law)
+    reference = mapped_vector.on_reference_cell(0)
+
+    # Comparing spaces alone cannot detect a permutation of equal slots.
+    for physical, local in (
+        (scalar * mapped_vector, scalar * reference),
+        (mapped_vector * scalar, reference * scalar),
+    ):
+        read = pull_back(operator(physical, mesh), cell)
+        result = expand_pull_backs(read)
+        assert result.argument_spaces == read.argument_spaces
+        local_result, _ = operator(physical, mesh).expand_pullback(cell)
+        assert local_result is operator(local, cell.source).expand_in_gradients()

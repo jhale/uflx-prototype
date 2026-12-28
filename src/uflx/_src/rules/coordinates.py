@@ -148,7 +148,11 @@ def _local_field(
             if (local := read(vector, cell)) is not None:
                 ref, law = local
                 scale = scalar if scalar.domain is None else pull_back(scalar, cell)
-                return (ref / scale if isinstance(value, nodes.Division) else ref * scale), law
+                if isinstance(value, nodes.Division):
+                    return ref / scale, law
+
+                # Products concatenate argument slots in operand order.
+                return (scale * ref if a.value_shape == () else ref * scale), law
 
         case _:
             return None
