@@ -168,3 +168,24 @@ def test_piola_products_preserve_form_slots(k, n, operator, variance, weight, sa
         assert result.argument_spaces == read.argument_spaces
         local_result, _ = operator(physical, mesh).expand_pullback(cell)
         assert local_result is operator(local, cell.source).expand_in_gradients()
+
+
+@pytest.mark.parametrize("scale_first", [False, True])
+def test_dual_pairing_keeps_equal_slots_in_source_order(scale_first):
+    mesh, u = mapped(2, 3, "contravariant", 1)
+    cell = mesh[0]
+    p = function(value_space(), "p")
+    scale = form(p, p)
+    vector = push_forward(form(u.expression * p, p), mesh, u.law)
+    dual = push_forward(u.expression, mesh, transformation_law(("covariant",), 0))
+
+    def scaled(v):
+        return scale * v if scale_first else v * scale
+
+    local = scaled(vector.on_reference_cell(0))
+    other = dual.on_reference_cell(0)
+    for pairing, expected in (
+        (scaled(vector) @ dual, local @ other),
+        (dual @ scaled(vector), other @ local),
+    ):
+        assert dual_pairing(pairing, cell) == (expected, transformation_law((), 1))

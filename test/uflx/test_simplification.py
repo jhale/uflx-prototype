@@ -505,3 +505,18 @@ def test_factor_counts_share_product_subgraphs():
     done = {}
     assert _factors(product, done) == {x: 2**1200}
     assert len(done) == 1201
+
+
+def test_scale_hoisting_preserves_equal_form_slots():
+    from uflx.forms import partial
+    from uflx.passes import expand_applications
+
+    v, a, b = (function(value_space((2,)), name) for name in "vab")
+    i = index("i")
+    field = form(v, v)
+    scale = form(v[0], v)
+    product = index_sum(field[i] * scale, i)
+
+    # Moving scale to the front would silently give the first argument to scale.
+    applied = expand_applications(partial(optimise(product), a, b))
+    assert optimise(applied) is optimise(index_sum(a[i] * b[0], i))
