@@ -118,7 +118,8 @@ def tabulated_gradient(gradient, bindings, site, read):
         field = field.expression
 
     slot = field_site.slot(field_domain)
-    leaf = field.expression if isinstance(field, nodes.ReferenceValue) else field
+    mapped = field.coefficient_space if isinstance(field, nodes.Transport) else None
+    leaf = field.expression if mapped is not None else field
 
     space, _ = (
         element_and_value(leaf.space)
@@ -126,8 +127,8 @@ def tabulated_gradient(gradient, bindings, site, read):
         else (None, None)
     )
 
-    product = isinstance(field, nodes.ReferenceValue) and isinstance(
-        products.reference_space(field.space), nodes.TensorProductSpace
+    product = mapped is not None and isinstance(
+        products.reference_space(mapped), nodes.TensorProductSpace
     )
 
     if isinstance(leaf, nodes.Function) and (product or space is not None):

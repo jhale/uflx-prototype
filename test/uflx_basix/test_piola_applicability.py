@@ -7,7 +7,7 @@
 
 import pytest
 
-from uflx._src.nodes import Curl, Divergence, Gradient, PushForward
+from uflx._src.nodes import Curl, Divergence, Gradient, Transport
 from uflx._src.rules.coordinates import dual_pairing, piola_law
 from uflx._src.rules.normal_form import allowed_in_core_normal_form
 from uflx.algorithms import walk
@@ -40,7 +40,7 @@ def test_divergence_identity_and_noncell_reads_agree_across_passes(k, n):
     assert apply_gradients(e) is e
     assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, D[0]))
-    assert all(not isinstance(node, Divergence | PushForward) for node in walk(out))
+    assert all(not isinstance(node, Divergence | Transport) for node in walk(out))
     # The identity must not differentiate the geometric Jacobian.
     assert all(not isinstance(node, Gradient) or node.expression is not f for node in walk(out))
 
@@ -54,7 +54,7 @@ def test_curl_identity_uses_intrinsic_dimension(k, n):
     assert apply_gradients(e) is e
     assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, D[0]))
-    assert all(not isinstance(node, Curl | PushForward) for node in walk(out))
+    assert all(not isinstance(node, Curl | Transport) for node in walk(out))
 
 
 def test_wrong_mapping_laws_do_not_trigger_identities():
@@ -215,3 +215,15 @@ def test_embedded_physical_round_trip_keeps_tangent_projection():
     result = expand_pull_backs(pull_back(projected, mesh[0]))
     assert result is not v
     assert result.value_shape == (3,)
+
+
+def test_reference_transport_depends_on_law_and_mesh_only():
+    mesh, u = mapped(2, 3, "contravariant", 1)
+    source = mapped_space(u.expression.space, mesh, u.law)
+    other = mapped_space(space("other", mesh.topology, value_shape=(2,)), mesh, u.law)
+    field = function(source, "v")
+
+    reference = reference_value(field, other)
+    assert reference is reference_value(field, source)
+    assert reference.coefficient_space is source
+    assert reference.value_shape == (2,)

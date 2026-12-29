@@ -96,14 +96,14 @@ def density(map: types.Map | Subentity) -> nodes.AbstractExpression:
 
 
 @overload
-def conormal(facet: Subentity) -> nodes.PushForward: ...
+def conormal(facet: Subentity) -> nodes.Transport: ...
 
 
 @overload
-def conormal(facet: Interface) -> tuple[nodes.PushForward, ...]: ...
+def conormal(facet: Interface) -> tuple[nodes.Transport, ...]: ...
 
 
-def conormal(facet: Subentity | Interface) -> nodes.PushForward | tuple[nodes.PushForward, ...]:
+def conormal(facet: Subentity | Interface) -> nodes.Transport | tuple[nodes.Transport, ...]:
     """Outward unit conormal on a physical facet, or one per interface side."""
     if isinstance(facet, tuple):
         mesh = as_domain(facet)

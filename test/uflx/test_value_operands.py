@@ -147,8 +147,8 @@ def core_examples():
     coords = nodes.Function(space("coords", topology, (2,), "real"), "coords")
     mesh = nodes.Mesh(coords, plane)
     law = ((), 0)
-    yield nodes.PushForward(one, mesh, law)
-    yield nodes.ReferenceValue(one, nodes.MappedSpace(space("ref", topology), mesh, law))
+    yield nodes.Transport(one, mesh, law, "physical")
+    yield nodes.Transport(one, mesh, law, "reference")
 
 
 def test_value_operands_follow_expression_construction_arguments():

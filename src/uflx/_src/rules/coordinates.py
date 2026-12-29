@@ -32,9 +32,9 @@ from ..nodes.structure import value_operands
 from ..tensors import component_tensor, determinant, identity, index_sum, indexed, inverse, tensor
 
 
-def mapped_field(expression: nodes.AbstractExpression) -> nodes.PushForward | None:
+def mapped_field(expression: nodes.AbstractExpression) -> nodes.Transport | None:
     match expression:
-        case nodes.PushForward():
+        case nodes.Transport(direction="physical"):
             return expression
         case nodes.Function(mapped_space=nodes.AbstractSpace() as space):
             return push_forward(reference_value(expression, space), space.domain, space.law)

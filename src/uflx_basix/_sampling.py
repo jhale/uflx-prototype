@@ -144,11 +144,15 @@ class BasisTables:
         else:
             return None
 
-        field = value.expression if isinstance(value, nodes.ReferenceValue) else value
-        if not isinstance(field, nodes.Function) or field not in inputs:
-            return None
+        match value:
+            case nodes.Transport(nodes.Function()) if value.coefficient_space is not None:
+                field = value.expression
+            case nodes.Function(mapped_space=None):
+                field = value
+            case _:
+                return None
 
-        if field.mapped_space != (value.space if isinstance(value, nodes.ReferenceValue) else None):
+        if field not in inputs:
             return None
 
         factors, _ = self._factors(field, True)

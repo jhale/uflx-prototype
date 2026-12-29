@@ -48,7 +48,7 @@ def cell_value(field, data, site, bindings, read, *, gradient=False):
     """Restrict the topology's coefficients and coordinates to one product cell."""
     from ..product_domains import sample_product
 
-    space = reference_space(field.space)
+    space = reference_space(field.coefficient_space)
     topology = field.domain
 
     if isinstance(space.domain, tuple):

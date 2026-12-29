@@ -62,7 +62,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
     if (
         site.tabulations
         and node.value_fields
-        and not isinstance(node, nodes.ReferenceValue)
+        and not isinstance(node, nodes.Transport)
         and not keeps_quadrature_point(node)
     ):
         # A whole-field operation can sample its operands anywhere, even if the
@@ -316,7 +316,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
 
             return (yield from tensors.bind_indices(node, bindings, read))
 
-        case nodes.ReferenceValue(nodes.Function() as f, V) if f.mapped_space == V:
+        case nodes.Transport(nodes.Function() as f) if (V := node.coefficient_space) is not None:
             data = lookup(bindings, f, f"coefficients:{f.label}")
             if isinstance(data, BoundExpression):
                 return (
@@ -330,7 +330,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             reference = as_basix_space(V.reference_space) or V.reference_space
             return operand_value(node, fields.field_value(reference, data, site, read_input))
 
-        case nodes.ReferenceValue(domain=topology):
+        case nodes.Transport(domain=topology, direction="reference"):
             # CC11 converts the supplied physical expression on the selected cell.
             from uflx._src.passes.lowering import lower_spatial
 
@@ -451,7 +451,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
 
             return (yield read(x, arguments, at=at))
 
-        case nodes.PushForward():
+        case nodes.Transport():
             raise ValueError(f"{type(node).__name__} requires lowering before tracing")
 
         case _ if is_basix_basis(node):

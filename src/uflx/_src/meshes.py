@@ -56,24 +56,27 @@ def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
 
 def reference_value(
     expression: nodes.AbstractExpression, space: protocols.MappedFunctionSpace
-) -> nodes.ReferenceValue:
+) -> nodes.Transport:
     """Read a physical field in the reference representation of a mapped space."""
-    if not isinstance(space, nodes.AbstractSpace):
+    if not isinstance(space, nodes.AbstractSpace) or not isinstance(space.domain, nodes.Mesh):
         raise TypeError("expected a mapped function space")
 
-    return nodes.ReferenceValue(expression, space)
+    if expression.value_shape != space.value_shape:
+        raise ValueError("physical value shape differs from the mapped space")
+
+    return nodes.Transport(expression, space.domain, space.law, "reference")
 
 
 def push_forward(
     expression: nodes.AbstractExpression,
     mesh: nodes.Mesh | Subentity | Interface,
     law: types.TransformationLaw,
-) -> nodes.PushForward:
+) -> nodes.Transport:
     """Transport a reference field to the physical mesh using the supplied law."""
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("push_forward requires an expression")
 
-    return nodes.PushForward(expression, as_domain(mesh), law)
+    return nodes.Transport(expression, as_domain(mesh), law, "physical")
 
 
 def is_mesh_cell(m: types.Map) -> TypeGuard[nodes.CellMap]:

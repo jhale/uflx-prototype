@@ -63,7 +63,7 @@ def _identity_read(f: nodes.AbstractExpression, m: types.Map) -> bool:
     """K[0] acts as the identity unless a reference value needs its cell slot."""
     match m:
         case nodes.CellMap(target=nodes.AbstractReferenceCell()):
-            return not isinstance(f, nodes.ReferenceValue)
+            return not isinstance(f, nodes.Transport)
         case _:
             return False
 
@@ -116,11 +116,11 @@ def pullback_remains(node: nodes.PullBack) -> bool:
         case nodes.PullBack(domain=tuple()) | nodes.PullBack(_, nodes.CellMap()) | nodes.Integral():
             return True
 
-        case nodes.ReferenceValue(nodes.Function() as u, space) if u.mapped_space == space:
+        case nodes.Transport() if f.coefficient_space is not None:
             return True
         case nodes.Function():
             return not on_cell or f.mapped_space is None
-        case nodes.ReferenceValue() | nodes.PushForward() | nodes.Gradient():
+        case nodes.Transport() | nodes.Gradient():
             return not on_cell
         case nodes.Divergence() | nodes.Curl():
             return not on_cell and piola_law(f) is not None

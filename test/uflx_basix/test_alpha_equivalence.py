@@ -11,8 +11,8 @@ from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import integral
 from uflx.forms import form, function, partial, value_space
-from uflx.geometry import create_mesh
-from uflx.nodes import MappedSpace, ReferenceValue
+from uflx.geometry import create_mesh, reference_value
+from uflx.nodes import MappedSpace
 from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index, tensor
 
@@ -167,7 +167,7 @@ def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
     law = ((), 0)
     cx, cy = (function(MappedSpace(x.space, create_mesh(z), law), "c") for z in (x, y))
     slot, coordinates = (cx, cy) if rebuild_slot else (cy, cx)
-    mesh = create_mesh(ReferenceValue(coordinates, coordinates.space))
+    mesh = create_mesh(reference_value(coordinates, coordinates.space))
     p = function(space("pressure", mesh, scalar_type="real"), "p")
     inner = form(num(0), slot, p)
     renamed = form(num(0), function(slot.space, "fresh"), p)

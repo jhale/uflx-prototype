@@ -123,18 +123,20 @@ def basis_table_requests(
     pending: list[tuple[nodes.AbstractExpression, _SamplingContext | None]] = [(expression, None)]
     seen = set()
 
-    def record_field(
-        node: nodes.Function | nodes.ReferenceValue, context: _SamplingContext
-    ) -> None:
+    def record_field(node: nodes.Function | nodes.Transport, context: _SamplingContext) -> None:
         """Record the highest derivative needed for each active spatial factor."""
-        if isinstance(node.space, nodes.TensorProductSpace):
-            spaces = (f for f in factor_leaves(node.space) if f.domain == context.domain)
+        space = node.coefficient_space if isinstance(node, nodes.Transport) else node.space
+        if space is None:
+            return
+
+        if isinstance(space, nodes.TensorProductSpace):
+            spaces = (f for f in factor_leaves(space) if f.domain == context.domain)
         elif node.domain != context.domain:
             return
-        elif include_product_factors and isinstance(node.space, nodes.MappedSpace):
-            spaces = factor_leaves(node.space.reference_space)
+        elif include_product_factors and isinstance(space, nodes.MappedSpace):
+            spaces = factor_leaves(space.reference_space)
         else:
-            field_space = node.space
+            field_space = space
             if not isinstance(field_space, nodes.AbstractSpace):
                 field_space = field_space.reference_space
 
@@ -238,7 +240,7 @@ def basis_table_requests(
 
         if context is not None and not isinstance(node, nodes.Integral):
             match node:
-                case nodes.Function() | nodes.ReferenceValue():
+                case nodes.Function() | nodes.Transport(direction="reference"):
                     record_field(node, context)
                     continue
 

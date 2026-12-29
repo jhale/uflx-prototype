@@ -137,7 +137,7 @@ def pull_back(
     return nodes.PullBack(expression, map)
 
 
-def physical_components(value: nodes.AbstractExpression, mesh: nodes.Mesh) -> nodes.PushForward:
+def physical_components(value: nodes.AbstractExpression, mesh: nodes.Mesh) -> nodes.Transport:
     """Place existing physical components on a common parameterised mesh."""
     from .meshes import push_forward, transformation_law
 
@@ -145,19 +145,19 @@ def physical_components(value: nodes.AbstractExpression, mesh: nodes.Mesh) -> no
 
 
 @overload
-def restrict(expression: nodes.AbstractExpression, entity: Subentity) -> nodes.PushForward: ...
+def restrict(expression: nodes.AbstractExpression, entity: Subentity) -> nodes.Transport: ...
 
 
 @overload
 def restrict(
     expression: nodes.AbstractExpression | tuple[nodes.AbstractExpression, ...], entity: Interface
-) -> tuple[nodes.PushForward, ...]: ...
+) -> tuple[nodes.Transport, ...]: ...
 
 
 def restrict(
     expression: nodes.AbstractExpression | tuple[nodes.AbstractExpression, ...],
     entity: Subentity | Interface,
-) -> nodes.PushForward | tuple[nodes.PushForward, ...]:
+) -> nodes.Transport | tuple[nodes.Transport, ...]:
     """Read parent fields on the physical interface in side order.
 
     Pair a tuple of fields with the sides, or read one field on all sides of

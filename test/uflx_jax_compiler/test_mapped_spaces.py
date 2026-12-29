@@ -14,8 +14,8 @@ from uflx._src.extension import as_domain
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
 from uflx.forms import conjugate_space, form, function, partial, tensor_product, value_space
-from uflx.geometry import create_mesh, density, pull_back, push_forward, restrict
-from uflx.nodes import MappedSpace, ReferenceValue
+from uflx.geometry import create_mesh, density, pull_back, push_forward, reference_value, restrict
+from uflx.nodes import MappedSpace
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
@@ -34,7 +34,7 @@ def test_reference_value_of_a_supplied_nedelec_field():
     cell = mesh.topology[0]
     V = function_space(mesh, basix.create_element(basix.ElementFamily.N1E, triangle, 1))
     u = function(V, "u")
-    reference = form(pull_back(ReferenceValue(u, V), cell), u)
+    reference = form(pull_back(reference_value(u, V), cell), u)
     vertices = np.array([[0.0, 0.0], [2.0, 0.0], [0.0, 3.0]])
     point = np.array([0.2, 0.3])
 

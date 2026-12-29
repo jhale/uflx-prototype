@@ -96,11 +96,10 @@ def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
 
         # A mapped function's reference coefficients are held fixed under mesh motion.
         if (
-            isinstance(current, nodes.ReferenceValue)
-            and isinstance(current.expression, nodes.Function)
-            and current.expression.mapped_space == current.space
+            isinstance(current, nodes.Transport)
+            and (space := current.coefficient_space) is not None
         ):
-            if occurs(target, current.space.reference_space):
+            if occurs(target, space.reference_space):
                 return True
 
             continue
