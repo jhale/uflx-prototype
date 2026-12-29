@@ -26,11 +26,11 @@ import numpy as np
 
 from uflx.calculus import gradient, integral
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import conormal, create_mesh, restrict
+from uflx.geometry import create_mesh
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
-from uflx_basix.facets import subentity
+from uflx_basix.facets import interface_mesh, interface_normals, interface_values, subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
@@ -54,7 +54,8 @@ junction = tuple(
 )
 
 V = tuple(function_space(branch, p1) for branch in branches)
-M = function_space(junction, p0)
+junction_mesh = interface_mesh(junction)
+M = function_space(junction_mesh, p0)
 u = function(V, "u")
 lam = function(M, "lambda")
 
@@ -63,13 +64,13 @@ lam = function(M, "lambda")
 # one flux equation, with each branch using its own outward conormal.
 
 # %%
-mismatches = tuple(value - lam for value in restrict(u, junction))
-gradients = restrict(gradient(u), junction)
-outflows = tuple(-g @ n for g, n in zip(gradients, conormal(junction), strict=True))
+mismatches = tuple(value - lam for value in interface_values(u, junction))
+gradients = interface_values(gradient(u), junction)
+outflows = tuple(-g @ n for g, n in zip(gradients, interface_normals(junction), strict=True))
 
 conditions = tensor((*mismatches, sum(outflows)))
 # Integration over a single point evaluates the four conditions at J.
-evaluate = trace(lower(integral(conditions, junction)), *x, *u, lam, local_endpoints)
+evaluate = trace(lower(integral(conditions, junction_mesh)), *x, *u, lam, local_endpoints)
 
 
 def junction_residual(vertices, values, junction_value, endpoints):

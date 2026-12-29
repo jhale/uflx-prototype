@@ -8,21 +8,20 @@
 On a named domain D, use facet("B", D) for a boundary or facet("F", D, D)
 for an interior facet. Integrate directly over the resulting domain. For a
 field u on D, traces(u, F) and normals(F) follow the declared side order.
-Both sides of a common trace must belong to the same named domain.
+For distinct parents use traces((u, v), F), one field per incident side.
+The trace of gradient(u) retains the full parent derivative. Applying gradient
+to a trace differentiates along the facet, in ambient coordinates. A field
+defined on F itself can be used directly, without a trace.
 
 Select a cell map with mesh[i] or topology[i]. On an embedded mesh,
 intrinsic_dimension(mesh) counts independent directions on the mesh.
 ambient_dimension(mesh) counts scalar coordinates in the surrounding space.
 coordinate_shape(mesh) gives the shape of one point in that space.
 
-A physical subentity F denotes its induced mesh in calculus and function spaces.
-Use restrict(u, F) there. For reference expressions use pull_back(u, F) and
-integrate over F.reference with density(F) for physical measure.
-
-A tuple of aligned subentities denotes one physical interface. For example,
-up, um = restrict(u, sides) and np, nm = conormal(sides) give ordered traces
-and outward conormals. The first side supplies the integration measure.
-Tuples of ordinary domains retain their Cartesian product meaning.
+For a physical cell C and reference inclusion A, induced_mesh(C, A) gives
+the physical integration domain. Use restrict(u, C, A) for a physical trace
+and pull_back(pull_back(u, C), A) for its reference representation. Supply
+mesh= to restrict and conormal to align several sides on a single mesh.
 """
 
 from ._src.geometry import (
@@ -35,7 +34,7 @@ from ._src.geometry import (
     normals,
     traces,
 )
-from ._src.maps import Interface, Subentity, domain_map, pull_back, restrict
+from ._src.maps import domain_map, induced_mesh, pull_back, restrict
 from ._src.meshes import (
     create_mesh,
     dual_law,
@@ -47,8 +46,6 @@ from ._src.nodes.meshes import mapped_shape
 from ._src.spaces import domain, facet
 
 __all__ = [
-    "Interface",
-    "Subentity",
     "ambient_dimension",
     "conormal",
     "coordinate_shape",
@@ -58,6 +55,7 @@ __all__ = [
     "domain_map",
     "dual_law",
     "facet",
+    "induced_mesh",
     "intrinsic_dimension",
     "jacobian",
     "mapped_shape",

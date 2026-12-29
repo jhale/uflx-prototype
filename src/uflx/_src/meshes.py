@@ -9,7 +9,6 @@ from __future__ import annotations
 from typing import Literal, TypeGuard
 
 from . import nodes, types
-from .maps import Interface, Subentity, as_domain
 from .nodes import protocols
 from .spaces import value_space
 
@@ -69,14 +68,14 @@ def reference_value(
 
 def push_forward(
     expression: nodes.AbstractExpression,
-    mesh: nodes.Mesh | Subentity | Interface,
+    mesh: nodes.Mesh,
     law: types.TransformationLaw,
 ) -> nodes.Transport:
     """Transport a reference field to the physical mesh using the supplied law."""
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("push_forward requires an expression")
 
-    return nodes.Transport(expression, as_domain(mesh), law, "physical")
+    return nodes.Transport(expression, mesh, law, "physical")
 
 
 def is_mesh_cell(m: types.Map) -> TypeGuard[nodes.CellMap]:

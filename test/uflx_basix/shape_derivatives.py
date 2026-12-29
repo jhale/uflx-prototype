@@ -9,7 +9,7 @@ import basix
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function, value_space
-from uflx.geometry import create_mesh
+from uflx.geometry import create_mesh, induced_mesh
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
@@ -37,6 +37,8 @@ def functionals():
         "area": integral(num(1), D),
         "energy": integral(g[0] * g[0] + g[1] * g[1], D),
         "field in the coordinates": integral(y[0] * y[0] * y[1], D),
-        "perimeter": sum(integral(num(1), f) for f in restrictions(D, BOUNDARY)),
+        "perimeter": sum(
+            integral(num(1), induced_mesh(c, chart)) for c, chart, _ in restrictions(D, BOUNDARY)
+        ),
         "mass of a Raviart-Thomas function": integral(w[0] * w[0] + w[1] * w[1], D),
     }

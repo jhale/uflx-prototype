@@ -8,7 +8,7 @@
 import numpy as np
 
 from uflx.forms import function
-from uflx.geometry import Subentity, pull_back
+from uflx.geometry import induced_mesh, pull_back
 from uflx.passes import expand_pull_backs
 from uflx_jax_compiler.interpreter import trace
 
@@ -22,9 +22,8 @@ def test_restriction_resolves_both_parent_slots_without_indices():
     f = function(space("field", T), "f")
     for side, slot, expected in (("+", 0, (0.6, 0.4)), ("-", 1, (0.0, 0.4))):
         A, _ = side_data(S, 0, side)
-        sm = Subentity(T[slot], A)
         assert A.source is F and A.target is K and A.free_indices == ()
-        mapped = pull_back(f, sm)
+        mapped = pull_back(pull_back(f, T[slot]), A)
         assert mapped.domain is F
         out = expand_pull_backs(mapped)
         assert out is pull_back(pull_back(f, T[slot]), A)
@@ -44,8 +43,10 @@ def test_reversing_an_edge_exchanges_its_physical_endpoints():
     K = cell(basix.CellType.triangle)
     D = create_mesh(coordinate(K))
     for permutation, expected in enumerate(((1.0, 0.0), (0.0, 1.0))):
-        edge = subentity(D, dimension=1, local_entity=0, permutation=permutation)
-        E = create_mesh(edge.parameterisation)
-        point = subentity(E, dimension=0, local_entity=0)
-        value = trace(lower(point.parameterisation), point.reference)(np.empty(0))
+        parent, edge, _ = subentity(D, dimension=1, local_entity=0, permutation=permutation)
+        E = induced_mesh(parent, edge)
+        parent, point, _ = subentity(E, dimension=0, local_entity=0)
+        value = trace(lower(induced_mesh(parent, point).coordinate_function), point.source)(
+            np.empty(0)
+        )
         np.testing.assert_allclose(value, expected)

@@ -268,11 +268,9 @@ def facet_trace(
         if e.is_pointwise:
             return None
 
-        w = e.expression if isinstance(e, nodes.Gradient) else e
+        w = _gradient_base(e)
         if not isinstance(w, nodes.Function) or w.domain != K:
-            raise ValueError(
-                f"Expected a reference field or first gradient, got {type(e).__name__}"
-            )
+            raise ValueError(f"Expected a reference field or gradient, got {type(e).__name__}")
 
         dual = dual_space(w.space)
         assert isinstance(dual, nodes.AbstractSpace)

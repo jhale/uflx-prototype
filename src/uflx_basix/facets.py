@@ -12,10 +12,9 @@ import numpy as np
 from numpy.typing import NDArray
 
 from uflx import nodes
-from uflx._src.extension import as_domain
 from uflx.calculus import coordinate
 from uflx.forms import form
-from uflx.geometry import Interface, Subentity, domain_map
+from uflx.geometry import conormal, domain_map, induced_mesh, restrict
 from uflx_extensions.literals import array, table
 
 from ._entities import entity_vertices, facet_points, selection
@@ -56,21 +55,23 @@ def subentity_inclusion(
     return domain_map(F, chart, K)
 
 
+# Oriented cell selections are unpacked into the two maps and, on facets, a normal.
+_Selection = tuple[nodes.CellMap, nodes.DomainMap, nodes.AbstractExpression | None]
+
+
 def subentity(
-    cell: BasixCell | nodes.Mesh | nodes.CellMap | Subentity | Interface,
+    cell: BasixCell | nodes.Mesh | nodes.CellMap,
     *,
     dimension: int,
     local_entity: int | nodes.AbstractExpression,
     permutation: int | nodes.AbstractExpression = 0,
-) -> Subentity:
-    """Select a vertex, edge or face. Permutation orders the reference points.
+) -> _Selection:
+    """Return the parent cell, reference inclusion and optional outward normal.
 
-    Pass a reference cell, a single-cell mesh or a physical subentity directly.
-    For a multi-cell mesh, select the parent cell first. F.parameterisation gives
-    physical coordinates and pull_back(u, F) gives values on F.reference.
+    For a multi-cell mesh, select a cell first. Use induced_mesh(cell, inclusion)
+    for integration, nested selections and intrinsic fields.
     """
     if not isinstance(cell, nodes.CellMap):
-        cell = as_domain(cell)
         if len(cell.topology.cell_types) != 1:
             raise ValueError("select a parent cell before taking a subentity")
 
@@ -85,7 +86,48 @@ def subentity(
     )
     normal = reference_facet_normal(K, local_entity) if dimension == K.dimension - 1 else None
 
-    return Subentity(cell, inclusion, normal)
+    return cell, inclusion, normal
+
+
+def interface_mesh(sides: tuple[_Selection, ...]) -> nodes.Mesh:
+    """Choose the first of a nonempty sequence of aligned physical charts."""
+    if sides == ():
+        raise ValueError("Expected at least one side")
+
+    for side in sides:
+        if not isinstance(side, tuple) or len(side) != 3:
+            raise TypeError("Expected an oriented cell selection")
+
+    cell, inclusion, _ = sides[0]
+    mesh = induced_mesh(cell, inclusion)
+    for parent, chart, _ in sides[1:]:
+        if (
+            chart.source != mesh.topology
+            or not isinstance(parent.target, nodes.Mesh)
+            or parent.target.ambient_domain != mesh.ambient_domain
+        ):
+            raise ValueError("Interface sides must share reference and ambient domains")
+
+    return mesh
+
+
+def interface_values(
+    expression: nodes.AbstractExpression | tuple[nodes.AbstractExpression, ...],
+    sides: tuple[_Selection, ...],
+) -> tuple[nodes.Transport, ...]:
+    """Restrict a common expression or one expression per incident cell."""
+    mesh = interface_mesh(sides)
+    fields = expression if isinstance(expression, tuple) else (expression,) * len(sides)
+    return tuple(
+        restrict(field, cell, inclusion, mesh=mesh)
+        for field, (cell, inclusion, _) in zip(fields, sides, strict=True)
+    )
+
+
+def interface_normals(sides: tuple[_Selection, ...]) -> tuple[nodes.Transport, ...]:
+    """Read all outward conormals on the same physical mesh."""
+    mesh = interface_mesh(sides)
+    return tuple(conormal(cell, chart, m, mesh=mesh) for cell, chart, m in sides)
 
 
 def reference_facet_normal(

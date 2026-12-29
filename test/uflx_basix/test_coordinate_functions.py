@@ -10,7 +10,7 @@ import numpy as np
 from uflx._src.meshes import is_mesh_cell
 from uflx._src.nodes import CellMap
 from uflx.forms import function, value_space
-from uflx.geometry import create_mesh, pull_back
+from uflx.geometry import create_mesh, induced_mesh, pull_back
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
@@ -52,9 +52,8 @@ def test_a_side_domain_is_the_mesh_of_the_trace_of_the_coordinate_function():
     D, _ = p1_mesh()
     I = cell(basix.CellType.interval)
     S = grouped_topology((I,), (((0, 2),),), ((("+", T, 0), ("-", T, 0)),))
-    E = create_mesh(restrictions(D, S)[0].parameterisation)
+    ((parent, chart, _),) = restrictions(D, S)
+    E = induced_mesh(parent, chart)
     assert E.topology == I
-    assert E.coordinate_function == pull_back(
-        D.coordinate_function,
-        restrictions(T, S)[0],
-    )
+    ((slot, inclusion, _),) = restrictions(T, S)
+    assert E.coordinate_function == pull_back(pull_back(D.coordinate_function, slot), inclusion)

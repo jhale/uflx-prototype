@@ -10,16 +10,23 @@ import jax
 import numpy as np
 import pytest
 
-from uflx._src.extension import as_domain
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
 from uflx.forms import conjugate_space, form, function, partial, tensor_product, value_space
-from uflx.geometry import create_mesh, density, pull_back, push_forward, reference_value, restrict
+from uflx.geometry import (
+    create_mesh,
+    density,
+    induced_mesh,
+    pull_back,
+    push_forward,
+    reference_value,
+    restrict,
+)
 from uflx.nodes import MappedSpace
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
-from uflx_basix.facets import subentity
+from uflx_basix.facets import interface_mesh, interface_values, subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
@@ -61,12 +68,14 @@ def test_embedded_piola_field_holds_dofs_fixed_under_shape_differentiation(on_ed
     u_ref = function(U, "u")
     physical = push_forward(u_ref, mesh, U.law)
     if on_edge:
-        edge = subentity(mesh, dimension=1, local_entity=0)
+        parent, chart, _ = subentity(mesh, dimension=1, local_entity=0)
         rule = basix.make_quadrature(basix.CellType.interval, 2)
-        field = restrict(u, edge)
+        edge = induced_mesh(parent, chart)
+        field = restrict(u, parent, chart)
         energy = integral(field @ field, edge)
         expected_energy = integral(
-            (pull_back(physical @ physical, edge)) * density(edge), edge.reference
+            (pull_back(pull_back(physical @ physical, parent), chart)) * density(edge[0]),
+            chart.source,
         )
     else:
         rule = basix.make_quadrature(triangle, 2)
@@ -172,16 +181,18 @@ def test_gradient_of_trace_projects_the_parent_gradient():
     K = cell(basix.CellType.triangle)
     X = coordinate(K)
     D = create_mesh(tensor((num(2) * X[0], X[1])))
-    F = subentity(D, dimension=1, local_entity=0)
-    E = create_mesh(F.parameterisation)
+    parent, chart, _ = subentity(D, dimension=1, local_entity=0)
+    E = induced_mesh(parent, chart)
     u = coordinate(D)[0]
 
     def at_midpoint(field):
-        return trace(lower(pull_back(field, E[0])), F.reference)(np.array([0.5]))
+        return trace(lower(pull_back(field, E[0])), chart.source)(np.array([0.5]))
 
     # The edge tangent is (-2, 1). Project (1, 0) onto its span.
-    np.testing.assert_allclose(at_midpoint(gradient(restrict(u, F), F)), [0.8, -0.4], rtol=1e-6)
-    np.testing.assert_allclose(at_midpoint(restrict(gradient(u, D), F)), [1, 0])
+    np.testing.assert_allclose(
+        at_midpoint(gradient(restrict(u, parent, chart), E)), [0.8, -0.4], rtol=1e-6
+    )
+    np.testing.assert_allclose(at_midpoint(restrict(gradient(u, D), parent, chart)), [1, 0])
 
 
 @pytest.mark.parametrize(
@@ -189,11 +200,14 @@ def test_gradient_of_trace_projects_the_parent_gradient():
 )
 def test_physical_restriction_lowers_to_the_same_reference_integral(family):
     D = single_cell_mesh(basix.CellType.triangle)
-    F = subentity(D, dimension=1, local_entity=0, permutation=1)
+    parent, chart, _ = subentity(D, dimension=1, local_entity=0, permutation=1)
     u = function(function_space(D, basix.create_element(family, basix.CellType.triangle, 1)), "u")
-    field = restrict(u, F)
-    assert field.domain is create_mesh(F.parameterisation) and field.value_shape == u.value_shape
-    assert lower(integral(field, F)) is lower(integral((pull_back(u, F)) * density(F), F.reference))
+    F = induced_mesh(parent, chart)
+    field = restrict(u, parent, chart)
+    assert field.domain is F and field.value_shape == u.value_shape
+    assert lower(integral(field, F)) is lower(
+        integral((pull_back(pull_back(u, parent), chart)) * density(F[0]), chart.source)
+    )
 
 
 def test_gradient_before_and_after_interface_restriction():
@@ -205,14 +219,14 @@ def test_gradient_before_and_after_interface_restriction():
         subentity(b, dimension=1, local_entity=1),
     )
     w = coordinate(a)[0], coordinate(b)[0]
-    full = restrict(gradient(w), interface)
-    tangential = gradient(restrict(w, interface))
-    assert full == restrict((gradient(w[0], a), gradient(w[1], b)), interface)
-    assert tangential == gradient(restrict(w, interface), interface)
+    full = interface_values(gradient(w), interface)
+    tangential = gradient(interface_values(w, interface))
+    assert full == interface_values((gradient(w[0], a), gradient(w[1], b)), interface)
+    assert tangential == gradient(interface_values(w, interface), interface_mesh(interface))
 
     def at_midpoint(field):
-        expr = lower(pull_back(field, as_domain(interface)[0]))
-        return trace(expr, interface[0].reference)(np.array([0.5]))
+        expr = lower(pull_back(field, interface_mesh(interface)[0]))
+        return trace(expr, interface_mesh(interface).topology)(np.array([0.5]))
 
     # The shared edge has tangent (-1, 1).
     for g, t in zip(full, tangential, strict=True):

@@ -18,7 +18,7 @@ import numpy as np
 
 from uflx.calculus import integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh, intrinsic_dimension, restrict
+from uflx.geometry import create_mesh, induced_mesh, intrinsic_dimension, restrict
 from uflx.passes import lower
 from uflx_basix.cells import cell
 from uflx_basix.facets import subentity
@@ -45,13 +45,14 @@ cell_mesh = create_mesh(x)
 # %%
 local_facet = runtime_array("entity_local_index", shape=(1,), dtype=np.int32)
 permutation = runtime_array("quadrature_permutation", shape=(1,), dtype=np.uint8)
-facet = subentity(
+parent, inclusion, _ = subentity(
     cell_mesh,
     dimension=intrinsic_dimension(cell_mesh) - 1,
     local_entity=local_facet[0],
     permutation=permutation[0],
 )
 
+facet = induced_mesh(parent, inclusion)
 V = function_space(cell_mesh, basix.create_element(P, triangle, 1, discontinuous=True))
 M = function_space(facet, basix.create_element(P, interval, 1, discontinuous=True))
 u, v = function(V, "u"), function(V, "v")
@@ -64,7 +65,9 @@ lam, mu = function(M, "lambda"), function(M, "mu")
 # %%
 a_K = integral(u * v, cell_mesh)
 L_K = integral(v, cell_mesh)
-a_F = integral((restrict(u, facet) - lam) * (restrict(v, facet) - mu), facet)
+a_F = integral(
+    (restrict(u, parent, inclusion) - lam) * (restrict(v, parent, inclusion) - mu), facet
+)
 
 cell_rule = basix.make_quadrature(triangle, 2)
 facet_rule = basix.make_quadrature(interval, 2)

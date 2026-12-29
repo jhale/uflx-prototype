@@ -31,10 +31,10 @@ import numpy as np
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import conormal, create_mesh, intrinsic_dimension, restrict
+from uflx.geometry import create_mesh, intrinsic_dimension
 from uflx.passes import lower
 from uflx_basix.cells import cell
-from uflx_basix.facets import subentity
+from uflx_basix.facets import interface_mesh, interface_normals, interface_values, subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
@@ -111,19 +111,20 @@ facet_rule = basix.make_quadrature(interval, degree=8)
 
 
 def sipg_facet_integral(test, trial, interface):
-    n_p, n_m = conormal(interface)
+    n_p, n_m = interface_normals(interface)
 
     def traces(w):
-        wp, wm = restrict(w, interface)
-        gp, gm = restrict(gradient(w), interface)
+        wp, wm = interface_values(w, interface)
+        gp, gm = interface_values(gradient(w), interface)
         return wp * n_p + wm * n_m, (gp + gm) / num(2)
 
     jump_v, avg_grad_v = traces(test)
     jump_u, avg_grad_u = traces(trial)
-    length = integral(num(1), interface)
+    F = interface_mesh(interface)
+    length = integral(num(1), F)
     consistency = -(avg_grad_u @ jump_v) - (avg_grad_v @ jump_u)
     penalty = (num(10) / length) * (jump_u @ jump_v)
-    return integral(consistency + penalty, interface)
+    return integral(consistency + penalty, F)
 
 
 facet_kernels = {}

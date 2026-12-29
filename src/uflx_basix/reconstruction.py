@@ -6,12 +6,14 @@ from dataclasses import dataclass
 from functools import cache, partial
 
 from uflx import algorithms, nodes, types
-from uflx._src.extension import facet_symbols, map_argument
+from uflx._src.extension import argument_leaves, facet_symbols, map_argument
 from uflx.binding import open_scope
 from uflx.calculus import curl, gradient, integral
 from uflx.forms import form, function, tensor_product
-from uflx.passes import expand_applications
-from uflx.tensors import inverse, tensor, transpose
+from uflx.geometry import normals
+from uflx.geometry import pull_back as compose
+from uflx.passes import apply_gradients, expand_applications
+from uflx.tensors import inverse, transpose
 from uflx_extensions.reference_geometry import (
     conormal_density,
     div_flux,
@@ -21,9 +23,8 @@ from uflx_extensions.reference_geometry import (
     piola_scale,
 )
 
-from ._entities import entity_vertices, selection
 from .cells import BasixCell
-from .facets import facet_trace, reference_facet_area_vector
+from .facets import facet_trace, reference_facet_area_vector, subentity_inclusion
 from .spaces import BasixSpace, element_and_value
 
 
@@ -55,7 +56,7 @@ def reference_field(
     return function(reference, label)
 
 
-def _physical(field: nodes.Function, x: nodes.Function) -> nodes.AbstractExpression:
+def _physical(field: nodes.Function, x: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Expand the Basix map in reference coordinates."""
     if not isinstance(field.space, BasixSpace):
         # Scalar basis with independent components.
@@ -111,7 +112,7 @@ def _bind(
 def _cell_expression(
     body: nodes.AbstractExpression,
     region: nodes.Domain,
-    x: nodes.Function,
+    x: nodes.AbstractExpression,
     bind: Callable[[nodes.Function], nodes.Function],
 ) -> nodes.AbstractExpression:
     """Transform the parent expression before any restriction to its facet."""
@@ -177,7 +178,37 @@ def _cell_expression(
 
 
 def _restrict(value: nodes.AbstractExpression, side: Side) -> nodes.AbstractExpression:
-    return facet_trace(value, local_facet=side.number, permutation=side.orientation)
+    if value.domain is None:
+        return value
+
+    return facet_trace(
+        apply_gradients(value), local_facet=side.number, permutation=side.orientation
+    )
+
+
+def _facet_arguments(arguments, facet, bindings, intrinsic):
+    """Duplicate a mixed slot only on sides incident to its own domain."""
+
+    def local_argument(arg):
+        domains = {field.domain for field in argument_leaves(arg)}
+        if len(domains) > 1:
+            return tuple(local_argument(member) for member in arg)
+
+        (domain,) = domains
+        if domain == facet:
+            return map_argument(intrinsic, arg)
+
+        fields = tuple(
+            map_argument(bind, arg)
+            for parent, bind in zip(facet.parents, bindings, strict=True)
+            if parent == domain
+        )
+        if not fields:
+            raise ValueError("Field belongs to another domain")
+
+        return fields[0] if len(fields) == 1 else fields
+
+    return tuple(local_argument(arg) for arg in arguments)
 
 
 def _facet_form(
@@ -185,27 +216,31 @@ def _facet_form(
     facet: nodes.Domain,
     sides: tuple[Side, ...],
 ) -> nodes.Form:
-    trace, normal = facet_symbols(facet)
+    operators = {op: i for i, op in enumerate(facet_symbols(facet))}
+    normal_fields = {n: i for i, n in enumerate(normals(facet))}
     if len(sides) != len(facet.parents):
         raise ValueError("Expected one coordinate chart per facet side")
 
-    parent = facet.parents[0]
-    cells = tuple(_cell(side.x, parent) for side in sides)
-    facets = tuple(
-        entity_vertices(K, facet.dimension, selection(s.number)[0], selection(s.orientation)[0])[0]
+    cells = tuple(_cell(s.x, parent) for s, parent in zip(sides, facet.parents, strict=True))
+    charts = tuple(
+        subentity_inclusion(
+            K, dimension=facet.dimension, local_entity=s.number, permutation=s.orientation
+        )
         for K, s in zip(cells, sides, strict=True)
     )
-    if len(set(facets)) != 1:
+    reference = charts[0].source
+    if not isinstance(reference, BasixCell) or any(chart.source != reference for chart in charts):
         raise ValueError("All sides must share a reference facet")
 
-    # Arguments and free coefficients need independent DOFs on each parent.
     bindings = tuple(
-        cache(partial(_bind, region=parent, cell=K, side=i)) for i, K in enumerate(cells)
+        cache(partial(_bind, region=parent, cell=K, side=i))
+        for i, (parent, K) in enumerate(zip(facet.parents, cells, strict=True))
     )
-    slots = []
-    for arg in opened.arguments:
-        fields = tuple(map_argument(bind, arg) for bind in bindings)
-        slots.append(fields[0] if len(fields) == 1 else fields)
+    intrinsic = cache(partial(_bind, region=facet, cell=reference))
+
+    slots = _facet_arguments(opened.arguments, facet, bindings, intrinsic)
+
+    x = compose(sides[0].x, charts[0])
 
     @cache
     def geometry(i: int):
@@ -215,30 +250,44 @@ def _facet_form(
 
     def reconstruct(node: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
         match node:
-            case nodes.Partial(op, (nodes.AbstractExpression() as field,)) if op == trace:
-                return tensor(
-                    tuple(
-                        _restrict(_cell_expression(field, parent, side.x, bind), side)
-                        for side, bind in zip(sides, bindings, strict=True)
-                    )
-                )
-            case nodes.Function() if node == normal:
-                return tensor(
-                    tuple(_restrict(geometry(i)[0], side) for i, side in enumerate(sides))
-                )
+            case nodes.Partial(op, (nodes.AbstractExpression() as field,)) if op in operators:
+                i = operators[op]
+                value = _cell_expression(field, facet.parents[i], sides[i].x, bindings[i])
+                return value if value.domain is None else compose(value, charts[i])
+            case nodes.Function() if node in normal_fields:
+                i = normal_fields[node]
+                return compose(geometry(i)[0], charts[i])
+            case nodes.Coordinate(domain=domain) if domain == facet:
+                return x
+            case nodes.Function(domain=domain) if domain == facet:
+                return _physical(intrinsic(node), x)
+            case nodes.Gradient(f):
+                return grad(algorithms.top_down(f, reconstruct), x)
+            case nodes.Divergence() | nodes.Curl():
+                return algorithms.top_down(node.expand_in_gradients(), reconstruct)
             case nodes.Integral(f, domain):
                 if domain != facet:
                     raise ValueError("Integral belongs to another facet")
 
                 # Both charts describe the same measure. Count it only once.
-                ds = _restrict(geometry(0)[1], sides[0])
-                return integral(algorithms.top_down(f, reconstruct) * ds, facets[0])
+                ds = compose(geometry(0)[1], charts[0])
+                return integral(algorithms.top_down(f, reconstruct) * ds, reference)
             case nodes.Function(domain=nodes.Domain()):
                 raise ValueError("Unrecognised facet field or missing trace")
             case _:
                 return None
 
-    return form(algorithms.top_down(opened.body, reconstruct), *slots)
+    # Keep the compositions until differentiation has applied the chain rule.
+    selections = dict(zip(charts, sides, strict=True))
+
+    def sample(node):
+        if isinstance(node, nodes.PullBack) and node.map in selections:
+            return _restrict(node.expression, selections[node.map])
+
+        return None
+
+    body = algorithms.top_down(opened.body, reconstruct)
+    return form(algorithms.top_down(apply_gradients(body), sample), *slots)
 
 
 def pull_back(
@@ -248,7 +297,8 @@ def pull_back(
     """Express a finite element form in the coordinates of a cell or its facet.
 
     For a facet integral, supply the parent sides in trace component order.
-    Each argument acquires one copy per side, in the same order.
+    Parent arguments acquire one copy per matching incidence. Fields defined
+    on the facet itself use the first chart and a single set of coefficients.
     """
     body, arguments = open_scope(a)
     body = expand_applications(body)

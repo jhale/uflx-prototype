@@ -25,9 +25,8 @@ cells = D[0]
 
 
 def test_pullback_checks_distinguish_side_reads_from_cell_expansions():
-    (side,) = restrictions(D, DIAGONAL, "+")
-    restricted = pull_back(u, side)
-    inclusion = side.inclusion
+    ((parent, inclusion, _),) = restrictions(D, DIAGONAL, "+")
+    restricted = pull_back(pull_back(u, parent), inclusion)
 
     for expr in (restricted, pull_back(u, cells)):
         assert pull_backs_expanded(expr) and in_core_normal_form(expr)
@@ -36,8 +35,8 @@ def test_pullback_checks_distinguish_side_reads_from_cell_expansions():
     for expr in (
         pull_back(coordinate(K), inclusion),
         pull_back(coordinate(D), cells),
-        pull_back(num(3), side),
-        pull_back(coordinate(D), side),
+        pull_back(pull_back(num(3), parent), inclusion),
+        pull_back(pull_back(coordinate(D), parent), inclusion),
     ):
         assert not pull_backs_expanded(expr)
         assert not in_core_normal_form(expr)

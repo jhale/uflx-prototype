@@ -17,9 +17,10 @@ from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, multiply, num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function
-from uflx.geometry import conormal, create_mesh, restrict
+from uflx.geometry import create_mesh
 from uflx.passes import expand_arithmetic
 from uflx.tensors import component_tensor, index, index_sum, tensor
+from uflx_basix.facets import interface_mesh, interface_normals, interface_values
 
 from ..testutil import assert_clean, check_types, contains, keeps_static_type
 from ..uflx.spaces import space
@@ -87,8 +88,8 @@ def edge_integrand(rnd, D, sides):
             gradient(g, D)[rnd.randrange(3)],
         ]
     )
-    n = conormal(sides)[i]
-    values = restrict(f, sides)
+    n = interface_normals(sides)[i]
+    values = interface_values(f, sides)
     return rnd.choice(
         [
             values[i],
@@ -137,7 +138,8 @@ def main(trials):
             D = C if kind == "curved edges" else M
             group = rnd.choice(EDGES[D])
             e_int = sum(
-                integral(edge_integrand(random.Random(seed), D, faces), faces) for faces in group
+                integral(edge_integrand(random.Random(seed), D, faces), interface_mesh(faces))
+                for faces in group
             )
         check(f"{kind} {seed}", e_int, ENV, bad, None)
     print(

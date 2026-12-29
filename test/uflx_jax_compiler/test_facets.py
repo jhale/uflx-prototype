@@ -17,9 +17,9 @@ from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, multiply, num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function
-from uflx.geometry import conormal, restrict
 from uflx.passes import expand_arithmetic
 from uflx.tensors import index
+from uflx_basix.facets import interface_mesh, interface_normals, interface_values
 
 from ..testutil import assert_clean, check_types, contains, keeps_static_type
 from ..uflx.spaces import space
@@ -58,7 +58,7 @@ def restricted(rnd, sides, i):
             gradient(multiply(u, w), D)[rnd.randrange(2)],
         ]
     )
-    return restrict(f, sides)[i]
+    return interface_values(f, sides)[i]
 
 
 def integrand(rnd, sides):
@@ -72,7 +72,7 @@ def integrand(rnd, sides):
             terms.append(
                 multiply(
                     restricted(rnd, sides, i),
-                    conormal(sides)[i][rnd.randrange(2)],
+                    interface_normals(sides)[i][rnd.randrange(2)],
                 )
             )
         elif pick == 2:
@@ -85,7 +85,7 @@ def integrand(rnd, sides):
     for t in terms[1:]:
         f = add(f, t)
     if rnd.random() < 0.2:
-        f = conormal(sides)[0]
+        f = interface_normals(sides)[0]
     return f
 
 
@@ -100,7 +100,10 @@ def main(trials):
     for seed in range(trials):
         rnd = random.Random(seed)
         group = rnd.choice((INTERIOR, BOUNDARY_EDGES))
-        e_int = sum(integral(integrand(random.Random(seed), faces), faces) for faces in group)
+        e_int = sum(
+            integral(integrand(random.Random(seed), faces), interface_mesh(faces))
+            for faces in group
+        )
         out3 = integrals.expand_integrals(e_int)
         out = lower_spatial(out3)
         out = expand_arithmetic(out)

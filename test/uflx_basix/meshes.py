@@ -74,17 +74,14 @@ def restrictions(domain, topology, selection=None):
     """Bind the chosen parent cells to their physical or reference geometry."""
     named = _fixture_sides[topology]
     entries = named[selection] if selection is not None else next(iter(named.values()))
-    if any(f.cell.target != domain.topology for f in entries):
+    if any(parent.target != domain.topology for parent, _, _ in entries):
         raise ValueError("fixture side has a different parent")
-    return tuple(
-        geometry.Subentity(domain[f.cell.cell_slot], f.inclusion, f.reference_conormal)
-        for f in entries
-    )
+    return tuple((domain[parent.cell_slot], chart, normal) for parent, chart, normal in entries)
 
 
 def side_data(source, slot, name):
-    f = _fixture_sides[source][name][slot]
-    return f.inclusion, f.reference_conormal
+    _, chart, normal = _fixture_sides[source][name][slot]
+    return chart, normal
 
 
 def static_topology(cell_types, cells, sides=()):

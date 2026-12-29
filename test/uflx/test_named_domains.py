@@ -88,5 +88,13 @@ def test_facet_validation():
     with pytest.raises(ValueError, match="domain"):
         traces(u, facet("F", D))
 
-    with pytest.raises(ValueError, match="same domain"):
-        traces(u, facet("F", D, E))
+    F = facet("F", D, E)
+    v = function(function_space("V", D, ()), "v")
+    p, m = traces((v, u), F)
+    assert p.domain == m.domain == F
+
+    with pytest.raises(ValueError, match="one field"):
+        traces((u,), F)
+
+    with pytest.raises(ValueError, match="domain"):
+        traces((u, v), F)

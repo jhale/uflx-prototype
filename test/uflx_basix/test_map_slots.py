@@ -14,7 +14,7 @@ from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
 from uflx.forms import function, value_space
-from uflx.geometry import Subentity, create_mesh, domain_map, pull_back
+from uflx.geometry import create_mesh, domain_map, pull_back
 from uflx.nodes import Base
 from uflx.passes import expand_integrals, expand_pull_backs
 from uflx.tensors import index, tensor
@@ -96,12 +96,12 @@ def test_local_restrictions_on_topological_and_physical_cells():
     D = create_mesh(x)
     A, _ = side_data(S, 0, "+")
     for parent in (T, D):
-        f = Subentity(parent[0], A)
-        assert f.reference is F
+        assert A.source is F
         u = function(space("field", parent), "u")
-        assert expand_pull_backs(pull_back(u, f)) is pull_back(pull_back(u, parent[0]), A)
+        mapped = pull_back(pull_back(u, parent[0]), A)
+        assert expand_pull_backs(mapped) is mapped
     with pytest.raises(ValueError, match="pull-back target differs"):
-        pull_back(x, Subentity(D[0], A))
+        pull_back(pull_back(x, D[0]), A)
 
 
 def test_coordinate_map_families_keep_array_indices_but_mesh_expansion_has_no_cell_sum():

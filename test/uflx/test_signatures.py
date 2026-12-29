@@ -71,8 +71,6 @@ def test_the_public_free_functions_take_the_parameters_of_the_specification():
     for module in LANGUAGE_MODULES:
         for name in module.__all__:
             obj = getattr(module, name)
-            if module is geometry and name in {"Interface", "Subentity"}:
-                continue
             assert name not in functions
             functions[name] = obj
     assert set(functions) == set(spec)

@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Library constructors for explicit relations and separately chosen orientation."""
 
-from uflx.geometry import Subentity, domain_map
+from uflx.geometry import domain_map
 
 from .inclusions import affine_map, reference_normal, vertex_rows
 
@@ -15,7 +15,7 @@ def restriction(parent, F, positions):
     K = parent.source
     inclusion = domain_map(F, affine_map(F, positions), K)
     normal = reference_normal(inclusion, positions, K) if F.dimension == K.dimension - 1 else None
-    return Subentity(parent, inclusion, normal)
+    return parent, inclusion, normal
 
 
 def static_restrictions(parent, source, *parent_slots):

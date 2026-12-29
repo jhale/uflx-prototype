@@ -85,18 +85,18 @@ L = integral(q * vk, vk.domain)
 # The two restrictions use the same physical point on the contact edge.
 facets = runtime_array("entity_local_index", shape=(2,), dtype=np.int32)
 perms = runtime_array("quadrature_permutation", shape=(2,), dtype=np.uint8)
-ec = subentity(uc.domain[0], dimension=fdim, local_entity=facets[0], permutation=perms[0])
-ek = subentity(uk.domain[0], dimension=fdim, local_entity=facets[1], permutation=perms[1])
+cc, ec, _ = subentity(uc.domain[0], dimension=fdim, local_entity=facets[0], permutation=perms[0])
+ck, ek, _ = subentity(uk.domain[0], dimension=fdim, local_entity=facets[1], permutation=perms[1])
 
 
 def jump(c, k):
-    return pull_back(c, ec) - pull_back(k, ek)
+    return pull_back(pull_back(c, cc), ec) - pull_back(pull_back(k, ck), ek)
 
 
-# TODO: Use h = uflx_dolfinx.Constant(ec.reference, np.float64(conductance), name="h")
+# TODO: Use h = uflx_dolfinx.Constant(ec.source, np.float64(conductance), name="h")
 # once the adapter accepts a symbolic domain, including a reference facet.
 h = num(conductance)
-ag = integral(h * jump(vc, vk) * jump(uc, uk), ec)
+ag = integral(h * jump(vc, vk) * jump(uc, uk), ec.source)
 
 cell_rule = basix.make_quadrature(square.basix_cell(), degree=2)
 facet_rule = basix.make_quadrature(basix.CellType.interval, degree=2)

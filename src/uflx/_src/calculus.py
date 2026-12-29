@@ -13,32 +13,28 @@ from . import nodes, types
 from .binding.scope import open_scope
 from .forms import form, function, partial
 from .indices import derived_index, derived_indices
-from .maps import Interface, Subentity, as_domain
 from .meshes import push_forward, transformation_law
 from .nodes.arguments import map_argument
 from .nodes.domains import ambient_dimension, intrinsic_dimension, is_spatial_domain
 from .tensors import index_sum, permutation_tensor
 
-_Domain: TypeAlias = types.SpatialDomain | Subentity | Interface
 _Fields: TypeAlias = types.Argument[nodes.AbstractExpression]
 _Op = TypeVar("_Op", bound=nodes.AbstractExpression)
 
 
-def coordinate(domain: _Domain) -> nodes.Coordinate:
+def coordinate(domain: types.SpatialDomain) -> nodes.Coordinate:
     """Return a point with the domain's coordinate shape."""
-    return nodes.Coordinate(as_domain(domain))
+    return nodes.Coordinate(domain)
 
 
 def _differentiate(
     operator: Callable[[nodes.AbstractExpression, types.SpatialDomain], _Op],
     expression: _Fields,
-    domain: _Domain | None,
+    domain: types.SpatialDomain | None,
 ) -> types.Argument[_Op]:
-    common = as_domain(domain) if domain is not None else None
-
     def derivative(field: nodes.AbstractExpression) -> _Op:
-        if common is not None:
-            return operator(field, common)
+        if domain is not None:
+            return operator(field, domain)
 
         source = field.domain
         if not is_spatial_domain(source):
@@ -51,67 +47,75 @@ def _differentiate(
 
 @overload
 def gradient(
-    expression: nodes.AbstractExpression, domain: _Domain | None = None
+    expression: nodes.AbstractExpression, domain: types.SpatialDomain | None = None
 ) -> nodes.Gradient: ...
 
 
 @overload
 def gradient(
-    expression: tuple[nodes.AbstractExpression, ...], domain: _Domain | None = None
+    expression: tuple[nodes.AbstractExpression, ...], domain: types.SpatialDomain | None = None
 ) -> tuple[nodes.Gradient, ...]: ...
 
 
 @overload
 def gradient(
-    expression: _Fields, domain: _Domain | None = None
+    expression: _Fields, domain: types.SpatialDomain | None = None
 ) -> types.Argument[nodes.Gradient]: ...
 
 
-def gradient(expression: _Fields, domain: _Domain | None = None) -> types.Argument[nodes.Gradient]:
+def gradient(
+    expression: _Fields, domain: types.SpatialDomain | None = None
+) -> types.Argument[nodes.Gradient]:
     """Differentiate each field, appending its domain coordinate axes to its value axes."""
     return _differentiate(nodes.Gradient, expression, domain)
 
 
 @overload
 def divergence(
-    expression: nodes.AbstractExpression, domain: _Domain | None = None
+    expression: nodes.AbstractExpression, domain: types.SpatialDomain | None = None
 ) -> nodes.Divergence: ...
 
 
 @overload
 def divergence(
-    expression: tuple[nodes.AbstractExpression, ...], domain: _Domain | None = None
+    expression: tuple[nodes.AbstractExpression, ...], domain: types.SpatialDomain | None = None
 ) -> tuple[nodes.Divergence, ...]: ...
 
 
 @overload
 def divergence(
-    expression: _Fields, domain: _Domain | None = None
+    expression: _Fields, domain: types.SpatialDomain | None = None
 ) -> types.Argument[nodes.Divergence]: ...
 
 
 def divergence(
-    expression: _Fields, domain: _Domain | None = None
+    expression: _Fields, domain: types.SpatialDomain | None = None
 ) -> types.Argument[nodes.Divergence]:
     """Take the divergence of each field over its own domain or one shared domain."""
     return _differentiate(nodes.Divergence, expression, domain)
 
 
 @overload
-def curl(expression: nodes.AbstractExpression, domain: _Domain | None = None) -> nodes.Curl: ...
+def curl(
+    expression: nodes.AbstractExpression, domain: types.SpatialDomain | None = None
+) -> nodes.Curl: ...
 
 
 @overload
 def curl(
-    expression: tuple[nodes.AbstractExpression, ...], domain: _Domain | None = None
+    expression: tuple[nodes.AbstractExpression, ...], domain: types.SpatialDomain | None = None
 ) -> tuple[nodes.Curl, ...]: ...
 
 
 @overload
-def curl(expression: _Fields, domain: _Domain | None = None) -> types.Argument[nodes.Curl]: ...
+def curl(
+    expression: _Fields, domain: types.SpatialDomain | None = None
+) -> types.Argument[nodes.Curl]: ...
 
 
-def curl(expression: _Fields, domain: _Domain | None = None) -> types.Argument[nodes.Curl]:
+def curl(
+    expression: _Fields, domain: types.SpatialDomain | None = None
+) -> types.Argument[nodes.Curl]:
     """Return scalar curl in 2D and vector curl in 3D, field by field.
 
     On a surface mesh in 3D, supply a three-component field. The result is
@@ -161,10 +165,10 @@ def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
 
 def integral(
     expression: nodes.AbstractExpression,
-    integration_domain: _Domain,
+    integration_domain: types.SpatialDomain,
 ) -> nodes.Integral:
     """Integrate over a domain. A subentity denotes its physical mesh."""
-    return nodes.Integral(expression, as_domain(integration_domain))
+    return nodes.Integral(expression, integration_domain)
 
 
 def expand_divergence(

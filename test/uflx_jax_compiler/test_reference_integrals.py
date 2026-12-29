@@ -12,9 +12,9 @@ from uflx._src.nodes import IndexSum, Integral
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral, reference_integral
-from uflx.geometry import conormal, create_mesh
 from uflx.passes import expand_integrals, lower
 from uflx.tensors import index, tensor
+from uflx_basix.facets import interface_mesh, interface_normals
 
 from ..uflx_basix.integrals import GEOMETRY, D, K
 from ..uflx_basix.meshes import grouped_topology, vertex_mesh
@@ -22,8 +22,8 @@ from .quadrature import integrate_at
 from .test_facets import BOUNDARY_EDGES, INTERIOR
 
 (sides_int,) = INTERIOR
-E_int = create_mesh(sides_int[0].parameterisation)
-E_bnd = tuple(create_mesh(pair[0].parameterisation) for pair in BOUNDARY_EDGES)
+E_int = interface_mesh(sides_int)
+E_bnd = tuple(interface_mesh(pair) for pair in BOUNDARY_EDGES)
 
 
 @pytest.mark.parametrize("domain", [D, *E_bnd, E_int])
@@ -68,9 +68,9 @@ def test_expansion_preserves_array_indices_without_a_cell_binder():
 
 def test_interior_facet_keeps_both_cell_traces():
     interface = sides_int
-    np_, nm = conormal(interface)
+    np_, nm = interface_normals(interface)
     jump = np_[0] - nm[0]
-    piece = integral(jump * jump, interface)
+    piece = integral(jump * jump, interface_mesh(interface))
     assert np.allclose(integrate_at(lower(piece), GEOMETRY, degree=12), 2 * np.sqrt(2))
 
 

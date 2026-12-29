@@ -12,7 +12,7 @@ from uflx._src.nodes import AbstractExpression, Base, Function
 from uflx.arithmetic import conjugate
 from uflx.calculus import divergence, gradient, integral, reference_integral
 from uflx.forms import form, function
-from uflx.geometry import ambient_dimension, conormal, restrict
+from uflx.geometry import ambient_dimension, conormal, induced_mesh, restrict
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.spaces import function_space
 
@@ -123,13 +123,14 @@ def arguments(expression):
 
 def trace_integrand(obj, E):
     if is_facet_normal(obj):
-        return conormal(E)
+        return conormal(*E)
     if isinstance(obj, tuple):
         return tuple(trace_integrand(item, E) for item in obj)
     if not isinstance(obj, AbstractExpression) or obj.domain is None:
         return obj
     if not contains(obj, is_facet_normal):
-        return restrict(obj, E)
+        cell, inclusion, _ = E
+        return restrict(obj, cell, inclusion)
     return obj.__class__(*trace_integrand(obj.construction_arguments, E))
 
 
@@ -160,7 +161,9 @@ class Measure:
         elif self.integral_type == "dx":
             expression = sum(reference_integral(integrand, c) for c in region)
         else:
-            expression = sum(integral(trace_integrand(integrand, f), f) for f in region)
+            expression = sum(
+                integral(trace_integrand(integrand, f), induced_mesh(f[0], f[1])) for f in region
+            )
         args = arguments(expression)
         if not args:
             return expression

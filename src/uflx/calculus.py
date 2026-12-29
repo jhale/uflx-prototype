@@ -15,8 +15,8 @@ coordinate domains denotes one product domain.
 >>> gradient((x, y)) == (gradient(x, D), gradient(y, E))
 True
 
-On an interface, ``restrict(gradient(w), interface)`` takes the traces of the
-cell gradients. Reversing the order with ``gradient(restrict(w, interface))``
+On an interface, ``traces(gradient(w), F)`` takes the traces of the
+cell gradients. Reversing the order with ``gradient(traces(w, F))``
 takes the tangential gradients of the traces.
 
 For directional derivatives, use a direction as the third positional argument. The evaluation point

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from itertools import product
-from typing import cast, overload
+from typing import cast
 
 from . import nodes, types
 from .arithmetic import square_root
@@ -16,60 +16,67 @@ from .calculus import gradient
 from .forms import function, partial
 from .indices import derived_indices
 from .literals import num
-from .maps import Interface, Subentity, as_domain, physical_components, pull_back
+from .maps import physical_components, pull_back
 from .nodes import domains
 from .spaces import dual_space, function_space, tensor_product
 from .tensors import component_tensor, determinant, gram, indexed, tensor
 
 
-def facet_symbols(facet: nodes.Domain) -> tuple[nodes.Function, nodes.Function]:
-    """Construct the scalar trace and ambient normal used on a named facet."""
+def facet_symbols(facet: nodes.Domain) -> tuple[nodes.Function, ...]:
+    """One scalar restriction operator per incidence, including repeated parents."""
     if facet.parents == ():
         raise ValueError("Expected a facet with incident sides")
 
-    parent = facet.parents[0]
-    if any(p != parent for p in facet.parents):
-        raise ValueError("A common trace requires all sides to belong to the same domain")
+    values = function_space("uflx.facet.values", facet, ())
+    operators = []
+    for i, parent in enumerate(facet.parents):
+        scalar = function_space("uflx.facet.scalar", parent, ())
+        dual = dual_space(scalar)
+        assert isinstance(dual, nodes.AbstractSpace)
+        operators.append(function(tensor_product(dual, values), ("T", i)))
 
-    count = len(facet.parents)
-    scalar = function_space("uflx.facet.scalar", parent, ())
-    values = function_space("uflx.facet.values", facet, (count,))
-    vectors = function_space("uflx.facet.vectors", facet, (count, facet.geometric_dimension))
-    dual = dual_space(scalar)
-    assert isinstance(dual, nodes.AbstractSpace)
-    trace = function(tensor_product(dual, values), "T")
-    return trace, function(vectors, "n")
+    return tuple(operators)
 
 
 def traces(
-    expression: nodes.AbstractExpression, facet: nodes.Domain
+    expression: nodes.AbstractExpression | tuple[nodes.AbstractExpression, ...], facet: nodes.Domain
 ) -> tuple[nodes.AbstractExpression, ...]:
-    """Restrict each component of a parent field to the ordered sides of a facet."""
-    trace, _ = facet_symbols(facet)
-    axes = derived_indices("trace", (expression,), len(expression.value_shape))
-    values = component_tensor(partial(trace, expression[axes]), *axes)
-    return tuple(values[i] for i in range(len(facet.parents)))
+    """Restrict one common field or one field per parent in incidence order."""
+    operators = facet_symbols(facet)
+    fields = expression if isinstance(expression, tuple) else (expression,) * len(operators)
+    if len(fields) != len(operators):
+        raise ValueError("Expected one field per facet side")
+
+    result = []
+    for op, field in zip(operators, fields, strict=True):
+        axes = derived_indices("trace", (field,), len(field.value_shape))
+        result.append(component_tensor(partial(op, field[axes]), *axes))
+
+    return tuple(result)
 
 
-def normals(facet: nodes.Domain) -> tuple[nodes.AbstractExpression, ...]:
+def normals(facet: nodes.Domain) -> tuple[nodes.Function, ...]:
     """Return the outward unit conormal of each incident side in ambient coordinates."""
-    _, normal = facet_symbols(facet)
-    return tuple(normal[i] for i in range(len(facet.parents)))
+    if facet.parents == ():
+        raise ValueError("Expected a facet with incident sides")
+
+    vectors = function_space("uflx.facet.vectors", facet, (facet.geometric_dimension,))
+    return tuple(function(vectors, ("n", i)) for i in range(len(facet.parents)))
 
 
-def intrinsic_dimension(domain: types.FieldDomain | Subentity | Interface) -> int:
-    """Return the intrinsic dimension of a domain or physical subentity."""
-    return domains.intrinsic_dimension(as_domain(domain))
+def intrinsic_dimension(domain: types.FieldDomain) -> int:
+    """Return the intrinsic dimension of a domain."""
+    return domains.intrinsic_dimension(domain)
 
 
-def coordinate_shape(domain: types.FieldDomain | Subentity | Interface) -> tuple[int, ...]:
+def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
     """Return the shape of an ambient coordinate."""
-    return domains.coordinate_shape(as_domain(domain))
+    return domains.coordinate_shape(domain)
 
 
-def ambient_dimension(domain: types.FieldDomain | Subentity | Interface) -> int:
+def ambient_dimension(domain: types.FieldDomain) -> int:
     """Return the number of ambient coordinate components."""
-    return domains.ambient_dimension(as_domain(domain))
+    return domains.ambient_dimension(domain)
 
 
 def cell_choices(
@@ -96,16 +103,16 @@ def coordinate_ranges(factors: tuple[types.FieldDomain, ...]) -> Iterator[range]
         start = stop
 
 
-def jacobian(map: types.Map | Subentity) -> nodes.Gradient:
+def jacobian(map: types.Map) -> nodes.Gradient:
     """Differentiate the parameterisation with respect to its source coordinates."""
-    source = map.reference if isinstance(map, Subentity) else map.source
+    source = map.source
     if not (isinstance(source, tuple) or nodes.is_coordinate_domain(source)):
         raise TypeError("geometry requires a coordinate parameter domain")
 
     return gradient(map.parameterisation, source)
 
 
-def density(map: types.Map | Subentity) -> nodes.AbstractExpression:
+def density(map: types.Map) -> nodes.AbstractExpression:
     """Return the local measure scaling, including for embedded domains."""
     J = jacobian(map)
     matrix: nodes.AbstractExpression
@@ -133,32 +140,37 @@ def density(map: types.Map | Subentity) -> nodes.AbstractExpression:
     return square_root(determinant(gram(matrix)))
 
 
-@overload
-def conormal(facet: Subentity) -> nodes.Transport: ...
-
-
-@overload
-def conormal(facet: Interface) -> tuple[nodes.Transport, ...]: ...
-
-
-def conormal(facet: Subentity | Interface) -> nodes.Transport | tuple[nodes.Transport, ...]:
-    """Outward unit conormal on a physical facet, or one per interface side."""
-    if isinstance(facet, tuple):
-        mesh = as_domain(facet)
-        return tuple(physical_components(_conormal(side), mesh) for side in facet)
-
-    return physical_components(_conormal(facet), as_domain(facet))
-
-
-def _conormal(facet: Subentity) -> nodes.AbstractExpression:
-    """Transport a facet's reference conormal and normalise it in physical space."""
-    from .arithmetic import square_root
+def conormal(
+    cell: nodes.CellMap,
+    inclusion: nodes.DomainMap,
+    reference_normal: nodes.AbstractExpression | None,
+    *,
+    mesh: nodes.Mesh | None = None,
+) -> nodes.Transport:
+    """Transform an outward reference normal and normalise it on the induced mesh."""
     from .tensors import inverse, transpose
 
-    if facet.reference_conormal is None or not isinstance(facet.cell.target, nodes.Mesh):
+    source = inclusion.source
+    if (
+        reference_normal is None
+        or not isinstance(cell.target, nodes.Mesh)
+        or not isinstance(source, nodes.AbstractReferenceCell)
+        or source.dimension + 1 != cell.source.dimension
+    ):
         raise ValueError("conormal requires a physical facet")
 
-    inverse_jacobian = pull_back(inverse(jacobian(facet.cell)), facet.inclusion)
-    normal = transpose(inverse_jacobian) @ facet.reference_conormal
+    if reference_normal.domain not in (None, source):
+        raise ValueError("reference conormal has the wrong domain")
 
-    return normal / square_root(normal @ normal)
+    if reference_normal.value_shape != (cell.source.dimension,):
+        raise ValueError("reference conormal has the wrong shape")
+
+    if reference_normal.scalar_type != "real" or reference_normal.argument_spaces != ():
+        raise ValueError("reference conormal must be a real field without arguments")
+
+    if reference_normal.free_indices != ():
+        raise ValueError("reference conormal must have no free indices")
+
+    inverse_jacobian = pull_back(inverse(jacobian(cell)), inclusion)
+    normal = transpose(inverse_jacobian) @ reference_normal
+    return physical_components(normal / square_root(normal @ normal), cell, inclusion, mesh)
