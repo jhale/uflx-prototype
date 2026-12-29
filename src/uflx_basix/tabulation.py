@@ -223,7 +223,7 @@ def basis_table_requests(
             continue
 
         match node:
-            case nodes.PullBack(expr, nodes.DomainMap() as mapping):
+            case nodes.PullBack(expr, nodes.DomainMap(is_cell=False) as mapping):
                 follow_map(expr, mapping, context)
                 continue
 
@@ -259,7 +259,7 @@ def basis_table_requests(
                 case _ if not keeps_quadrature_point(node):
                     context = None
 
-                case nodes.PullBack(_, nodes.CellMap() as mapping):
+                case nodes.PullBack(_, nodes.DomainMap(is_cell=True) as mapping):
                     context = (
                         replace(context, domain=mapping.target, slot=mapping.cell_slot)
                         if mapping.source == context.domain

@@ -55,11 +55,11 @@ def subentity_inclusion(
 
 
 # Oriented cell selections are unpacked into the two maps and, on facets, a normal.
-_Selection = tuple[nodes.CellMap, nodes.DomainMap, nodes.AbstractExpression | None]
+_Selection = tuple[nodes.DomainMap, nodes.DomainMap, nodes.AbstractExpression | None]
 
 
 def subentity(
-    cell: BasixCell | nodes.Mesh | nodes.CellMap,
+    cell: BasixCell | nodes.Mesh | nodes.DomainMap,
     *,
     dimension: int,
     local_entity: int | nodes.AbstractExpression,
@@ -70,7 +70,7 @@ def subentity(
     For a multi-cell mesh, select a cell first. Use induced_mesh(cell, inclusion)
     for integration, nested selections and intrinsic fields.
     """
-    if not isinstance(cell, nodes.CellMap):
+    if not (isinstance(cell, nodes.DomainMap) and cell.is_cell):
         if len(cell.topology.cell_types) != 1:
             raise ValueError("select a parent cell before taking a subentity")
 

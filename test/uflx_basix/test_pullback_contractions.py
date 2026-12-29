@@ -5,7 +5,8 @@
 # SPDX-License-Identifier:    MIT
 """Shared transformation laws preserve canonical cell geometry and gradient values."""
 
-from uflx._src.nodes import CellMap
+from uflx._src.maps import cell_map
+from uflx._src.nodes import DomainMap
 from uflx.binding import replace
 from uflx.forms import function, value_space
 from uflx.geometry import create_mesh, jacobian, reference_value, transformation_law
@@ -29,8 +30,8 @@ def geometry():
 def test_cell_construction_and_coordinate_replacement_keep_one_representation():
     _T, x, y, D = geometry()
     C = D[0]
-    manual = CellMap(D, 0)
-    assert isinstance(C, CellMap)
+    manual = cell_map(D, 0)
+    assert isinstance(C, DomainMap) and C.is_cell
     assert manual is C
     assert manual.target is D and manual.cell_slot == 0
     assert jacobian(manual) is jacobian(C)

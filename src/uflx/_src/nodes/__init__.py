@@ -33,7 +33,6 @@ from .literals import Boolean, Complex, Float, Integer, Zero
 from .logic import Conditional, LessThan
 from .maps import DomainMap, PullBack
 from .meshes import (
-    CellMap,
     MappedSpace,
     Mesh,
 )
@@ -55,7 +54,6 @@ __all__ = [
     "AbstractTopology",
     "Base",
     "Boolean",
-    "CellMap",
     "Complex",
     "ComponentTensor",
     "Conditional",

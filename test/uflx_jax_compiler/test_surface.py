@@ -9,7 +9,7 @@ import sys
 
 import numpy as np
 
-from uflx._src.nodes import CellMap, Coordinate, Function, Gradient, PullBack
+from uflx._src.nodes import Coordinate, DomainMap, Function, Gradient, PullBack
 from uflx._src.passes import integrals
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.lowering import lower_spatial
@@ -108,7 +108,8 @@ def check(name, e, env, bad, rows):
         out3,
         lambda n: (
             isinstance(n, PullBack)
-            and isinstance(n.map, CellMap)
+            and isinstance(n.map, DomainMap)
+            and n.map.is_cell
             and not isinstance(n.expression, (Function, Coordinate, PullBack, Gradient))
         ),
     ):

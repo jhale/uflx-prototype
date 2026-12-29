@@ -19,7 +19,7 @@ from .spaces import AbstractSpace, ValueSpace
 if TYPE_CHECKING:
     from .. import types
     from .expressions import AbstractExpression
-    from .meshes import CellMap
+    from .maps import DomainMap
 
 
 @final
@@ -93,12 +93,12 @@ class AbstractTopology(Base, ABC):
     def dimension(self) -> int:
         return self.cell_types[0].dimension
 
-    def __getitem__(self, cell_slot: int) -> CellMap:
+    def __getitem__(self, cell_slot: int) -> DomainMap:
         from ..maps import cell_map
 
         return cell_map(self, cell_slot)
 
-    def __iter__(self) -> Iterator[CellMap]:
+    def __iter__(self) -> Iterator[DomainMap]:
         for slot in range(len(self.cell_types)):
             yield self[slot]
 
@@ -293,7 +293,7 @@ def factor_coordinate_range(domain: types.FieldDomain, factor: types.FieldDomain
     raise ValueError("expression and domain are not a valid pair")
 
 
-def is_coordinate_product(domain: types.Argument[CoordinateDomain]) -> bool:
+def is_coordinate_product(domain: types.FieldDomain) -> TypeGuard[types.Argument[CoordinateDomain]]:
     if isinstance(domain, tuple):
         return len(domain) >= 2 and all(is_coordinate_product(d) for d in domain)
 

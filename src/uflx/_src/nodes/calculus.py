@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from .. import types
     from .forms import Function
     from .indices import AbstractExtent
+    from .maps import DomainMap
 
 
 _Metadata = TypeVar("_Metadata", bound=Base)
@@ -145,11 +146,10 @@ class Coordinate(AbstractExpression):
 
     _domain: types.SpatialDomain
 
-    def expand_pullback(self, mapping: types.Map) -> AbstractExpression | None:
+    def expand_pullback(self, mapping: DomainMap) -> AbstractExpression | None:
         from ..rules.coordinates import mapped_coordinates
-        from .maps import DomainMap
 
-        if isinstance(mapping, DomainMap):
+        if not mapping.is_cell:
             return mapped_coordinates(self.domain, mapping)
 
         return mapping.parameterisation
@@ -188,7 +188,7 @@ class Gradient(AbstractExpression):
         _validate_calculus(self)
 
     def expand_pullback(
-        self, mapping: types.Map
+        self, mapping: DomainMap
     ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..calculus import gradient
         from ..maps import pull_back
@@ -204,7 +204,7 @@ class Gradient(AbstractExpression):
         ):
             return pull_back(self, mapping)
 
-        reference = gradient(pull_back(self.expression, mapping), mapping.source)
+        reference = gradient(pull_back(self.expression, mapping), mapping.cell)
         return reference, covariant_piola
 
     @property
@@ -239,7 +239,7 @@ class Divergence(AbstractExpression):
         return expand_divergence(self.expression, self.domain)
 
     def expand_pullback(
-        self, mapping: types.Map
+        self, mapping: DomainMap
     ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 
@@ -277,7 +277,7 @@ class Curl(AbstractExpression):
         return expand_curl(self.expression, self.domain)
 
     def expand_pullback(
-        self, mapping: types.Map
+        self, mapping: DomainMap
     ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 

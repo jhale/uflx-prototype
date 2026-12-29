@@ -83,9 +83,9 @@ def push_forward(
     return nodes.PullBack(expression, mesh, law, True)
 
 
-def is_mesh_cell(m: types.Map) -> TypeGuard[nodes.CellMap]:
+def is_mesh_cell(m: nodes.DomainMap) -> TypeGuard[nodes.DomainMap]:
     """Whether a map selects a cell of a physical mesh."""
-    return isinstance(m, nodes.CellMap) and isinstance(m.target, nodes.Mesh)
+    return m.is_cell and isinstance(m.target, nodes.Mesh)
 
 
 def coefficient_space(read: nodes.AbstractExpression) -> protocols.MappedFunctionSpace | None:

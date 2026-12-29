@@ -134,9 +134,9 @@ _Local = tuple[nodes.AbstractExpression, types.TransformationLaw]
 
 
 def _local_field(
-    read: Callable[[nodes.AbstractExpression, nodes.CellMap], _Local | None],
+    read: Callable[[nodes.AbstractExpression, nodes.DomainMap], _Local | None],
     value: nodes.AbstractExpression,
-    cell: nodes.CellMap,
+    cell: nodes.DomainMap,
 ) -> _Local | None:
     """Factor a common transformation out of a linear combination on this cell."""
     if value.domain != cell.target:
@@ -205,7 +205,7 @@ def piola_law(expression: nodes.AbstractExpression) -> types.TransformationLaw |
 
 def piola_pullback(
     operator: nodes.Divergence | nodes.Curl,
-    mapping: types.Map,
+    mapping: nodes.DomainMap,
 ) -> nodes.AbstractExpression | _Local:
     """Commute divergence or curl with transport when the field has the required law."""
     from ..calculus import curl, divergence
@@ -223,11 +223,11 @@ def piola_pullback(
         return pull_back(operator, mapping)
 
     differentiate = divergence if isinstance(operator, nodes.Divergence) else curl
-    reference = differentiate(field, mapping.source)
+    reference = differentiate(field, mapping.cell)
     return reference.expand_in_gradients(), result_law
 
 
-def dual_pairing(value: nodes.IndexSum, cell: nodes.CellMap) -> _Local | None:
+def dual_pairing(value: nodes.IndexSum, cell: nodes.DomainMap) -> _Local | None:
     """Use K J = I for a full vector contraction. Keep both density weights."""
     match value.canonical:
         case (nodes.Product(nodes.Indexed(a, (i,)), nodes.Indexed(b, (j,))), (k,)) if i == j == k:
@@ -251,7 +251,9 @@ def dual_pairing(value: nodes.IndexSum, cell: nodes.CellMap) -> _Local | None:
 
 def chained(f: nodes.AbstractExpression) -> bool:
     # A pull-back by a domain map, whose gradient is the chain rule.
-    return isinstance(f, nodes.PullBack) and isinstance(f.map, nodes.DomainMap)
+    return isinstance(f, nodes.PullBack) and (
+        isinstance(f.map, nodes.DomainMap) and not f.map.is_cell
+    )
 
 
 def coordinate_partial(
@@ -310,7 +312,11 @@ def coordinate_projection(
 
 def pullback_target(g: nodes.AbstractExpression, phi: nodes.DomainMap) -> types.SpatialDomain:
     """The full target of a pull-back, including untouched product factors."""
-    return cast("types.SpatialDomain", g.domain) if isinstance(g.domain, tuple) else phi.target
+    return (
+        cast("types.SpatialDomain", g.domain)
+        if isinstance(g.domain, tuple)
+        else phi.coordinate_target
+    )
 
 
 def mapped_coordinates(
@@ -334,7 +340,7 @@ def mapped_coordinates(
     if value.domain is not None:
         value = pull_back(value, coordinate_projection(domain, phi.source, source_axes))
 
-    entries[source_axes.start : source_axes.stop] = coordinate_entries(value, phi.target)
+    entries[source_axes.start : source_axes.stop] = coordinate_entries(value, phi.coordinate_target)
     return tensor(tuple(entries)) if len(entries) != 0 else zero((0,), phi.free_indices, (), "real")
 
 

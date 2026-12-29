@@ -86,9 +86,12 @@ class Interpolate(extension.AbstractExpression):
             raise ValueError("input and physical target value shapes must match")
 
     def expand_pullback(
-        self, mapping: types.Map
+        self, mapping: nodes.DomainMap
     ) -> tuple[nodes.AbstractExpression, types.TransformationLaw] | None:
-        if not isinstance(mapping, nodes.CellMap) or mapping.target != self.domain:
+        if (
+            not (isinstance(mapping, nodes.DomainMap) and mapping.is_cell)
+            or mapping.target != self.domain
+        ):
             return None
 
         return self.on_cell(mapping.cell_slot), self._basix_reference_space.law

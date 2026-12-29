@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import TYPE_CHECKING, ClassVar, final
+from typing import TYPE_CHECKING, final
 
 from typing_extensions import override
 
@@ -31,6 +31,7 @@ from .spaces import AbstractSpace, unconjugated_space
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent
+    from .maps import DomainMap
 
 
 @final
@@ -40,12 +41,12 @@ class Mesh(Base):
     coordinate_function: AbstractExpression
     ambient_domain: CoordinateDomain
 
-    def __getitem__(self, cell_slot: int) -> CellMap:
+    def __getitem__(self, cell_slot: int) -> DomainMap:
         from ..maps import cell_map
 
         return cell_map(self, cell_slot)
 
-    def __iter__(self) -> Iterator[CellMap]:
+    def __iter__(self) -> Iterator[DomainMap]:
         for slot in range(len(self.topology.cell_types)):
             yield self[slot]
 
@@ -76,44 +77,6 @@ class Mesh(Base):
 
         if topology.dimension > ambient_dimension(self):
             raise ValueError("mesh dimension exceeds ambient dimension")
-
-
-@final
-class CellMap(Base):
-    identifier = "uflx.CellMap"
-
-    target: AbstractTopology | Mesh
-    cell_slot: int
-    free_indices: ClassVar[tuple[()]] = ()
-
-    @property
-    def source(self) -> AbstractReferenceCell:
-        return self.target.topology.cell_types[self.cell_slot]
-
-    @property
-    @cached
-    def parameterisation(self) -> AbstractExpression:
-        from ..maps import pull_back
-
-        if not isinstance(self.target, Mesh):
-            raise TypeError("a topology cell has no parameterisation")
-
-        if isinstance(self.target.topology, AbstractReferenceCell):
-            return self.target.coordinate_function
-
-        return pull_back(self.target.coordinate_function, self.target.topology[self.cell_slot])
-
-    @override
-    def _validate(self) -> None:
-        if type(self.cell_slot) is not int:
-            raise TypeError("cell slot must be an integer")
-
-        cells = self.target.topology.cell_types
-        if not 0 <= self.cell_slot < len(cells):
-            raise ValueError("invalid cell slot")
-
-        if not isinstance(cells[self.cell_slot], AbstractReferenceCell):
-            raise ValueError("cell must be a reference cell")
 
 
 def mapped_shape(
@@ -211,7 +174,7 @@ class MappedSpace(AbstractSpace):
                 raise ValueError("Identifying product coordinates preserves components")
 
         elif isinstance(domain, tuple):
-            if any(cell.source.factors != domain for cell in self.target):
+            if any(cell.cell.factors != domain for cell in self.target):
                 raise ValueError("reference factors must match every mesh cell in order")
         elif domain != self.target.topology:
             raise ValueError("a mapped field space requires a space on the mesh topology")

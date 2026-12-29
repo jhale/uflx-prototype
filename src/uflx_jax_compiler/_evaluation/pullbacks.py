@@ -16,7 +16,7 @@ from .tensors import size
 
 
 def pullback_site(mapping, bindings, site, value):
-    if isinstance(mapping, nodes.CellMap):
+    if isinstance(mapping, nodes.DomainMap) and mapping.is_cell:
         parent = mapping.target
         if isinstance(parent, nodes.AbstractTopology):
             return site.same_point(mapping.source, parent, cells={parent: mapping.cell_slot})

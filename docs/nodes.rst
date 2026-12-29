@@ -185,7 +185,7 @@ specifies where to evaluate it.
 .. code-block:: python
 
    expression: AbstractExpression = value()
-   map: DomainMap | CellMap | Mesh = operand()
+   map: DomainMap | Mesh = operand()
    law: TransformationLaw
    inverse: bool
 

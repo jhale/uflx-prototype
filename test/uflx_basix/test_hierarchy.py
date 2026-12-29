@@ -7,7 +7,8 @@
 import numpy as np
 
 from uflx._src.extension import is_coordinate_domain
-from uflx._src.nodes import CellMap, Coordinate, Indexed
+from uflx._src.maps import cell_map
+from uflx._src.nodes import Coordinate, Indexed
 from uflx._src.passes import pullbacks
 from uflx.forms import value_space
 from uflx.geometry import pull_back
@@ -41,9 +42,9 @@ def test_a_reference_cell_is_a_coordinate_domain_and_a_topology():
 
 def test_cell_maps_select_local_slots_of_the_mesh():
     cell = D[0]
-    assert cell == CellMap(D, 0)
+    assert cell == cell_map(D, 0)
     assert cell.free_indices == ()
     assert cell.source == D.topology.cell_types[0]
     x = D.coordinate_function
-    assert cell.parameterisation == pull_back(x, CellMap(x.domain, 0))
-    assert D[1].parameterisation == pull_back(x, CellMap(x.domain, 1))
+    assert cell.parameterisation == pull_back(x, cell_map(x.domain, 0))
+    assert D[1].parameterisation == pull_back(x, cell_map(x.domain, 1))

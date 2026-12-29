@@ -19,11 +19,15 @@ from uflx.geometry import ambient_dimension, coordinate_shape, density
 
 
 def sources(cells):
-    return map_argument(lambda c: c.source if isinstance(c, nodes.CellMap) else c, cells)
+    return map_argument(
+        lambda c: c.source if (isinstance(c, nodes.DomainMap) and c.is_cell) else c, cells
+    )
 
 
 def targets(cells):
-    return map_argument(lambda c: c.target if isinstance(c, nodes.CellMap) else c, cells)
+    return map_argument(
+        lambda c: c.target if (isinstance(c, nodes.DomainMap) and c.is_cell) else c, cells
+    )
 
 
 def is_product_location(key):
@@ -31,7 +35,7 @@ def is_product_location(key):
         return len(key) >= 2 and all(is_product_location(k) for k in key)
 
     return isinstance(
-        key, nodes.Mesh | nodes.AbstractTopology | nodes.CellMap
+        key, nodes.Mesh | nodes.AbstractTopology | nodes.DomainMap
     ) or is_coordinate_domain(key)
 
 
@@ -112,7 +116,7 @@ def sample_product(cells, point, site, read, *, measure=False):
 
         return _product_site(domain, sites, site), prod(weights)
 
-    if not isinstance(cells, nodes.CellMap):
+    if not (isinstance(cells, nodes.DomainMap) and cells.is_cell):
         return site.at({cells: point.reshape(coordinate_shape(cells))}), 1
 
     parent = cells.target

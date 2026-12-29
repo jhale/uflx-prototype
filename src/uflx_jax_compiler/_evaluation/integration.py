@@ -69,7 +69,7 @@ def _integrate_cell(integral, cell, bindings, read, arguments, site):
     domain = product_domains.sources(cell)
     expr = integral.expression
     rule = bindings.get((integral, domain), bindings.get(integral))
-    product_cell = isinstance(cell, tuple | nodes.CellMap)
+    product_cell = isinstance(cell, tuple | nodes.DomainMap)
 
     def sample_site(point, rows):
         if product_cell:

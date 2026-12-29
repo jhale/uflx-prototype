@@ -10,7 +10,7 @@ import basix
 from uflx.algorithms import bottom_up, walk
 from uflx.binding import value_substitution
 from uflx.geometry import pull_back
-from uflx.nodes import AbstractExpression, CellMap, Function, Integral, PullBack
+from uflx.nodes import AbstractExpression, DomainMap, Function, Integral, PullBack
 from uflx.passes import lower
 from uflx_basix.cells import BasixCell
 from uflx_jax_compiler.interpreter import trace
@@ -25,7 +25,7 @@ def lower_with_bindings(expression, bindings):
     )
 
     def select_cell(node):
-        if isinstance(node, PullBack) and isinstance(node.map, CellMap):
+        if isinstance(node, PullBack) and isinstance(node.map, DomainMap) and node.map.is_cell:
             field = node.expression
             values = bindings.get(field) if isinstance(field, Function) else None
             if isinstance(values, dict):

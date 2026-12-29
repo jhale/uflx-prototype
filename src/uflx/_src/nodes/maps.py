@@ -16,6 +16,7 @@ from . import scalar_types
 from .base import Base, operand, value
 from .caching import cached
 from .domains import (
+    AbstractReferenceCell,
     AbstractTopology,
     CoordinateDomain,
     ambient_dimension,
@@ -38,16 +39,69 @@ class DomainMap(Base):
     identifier = "uflx.DomainMap"
 
     source: CoordinateDomain | AbstractTopology | tuple[types.SpatialDomain, ...]
-    parameterisation: AbstractExpression = operand()
-    target: types.Argument[CoordinateDomain]
+    # A disjoint-union inclusion selects a summand by its ordinal.
+    rule: AbstractExpression | int = operand()
+    target: types.Argument[CoordinateDomain] | AbstractTopology | Mesh
+
+    @property
+    def is_cell(self) -> bool:
+        return isinstance(self.rule, int)
+
+    @property
+    def cell(self) -> AbstractReferenceCell:
+        if not self.is_cell or not isinstance(self.source, AbstractReferenceCell):
+            raise TypeError("expected a cell inclusion")
+
+        return self.source
+
+    @property
+    def coordinate_target(self) -> types.Argument[CoordinateDomain]:
+        if not is_coordinate_product(self.target):
+            raise TypeError("expected a coordinate target")
+
+        return self.target
+
+    @property
+    def cell_slot(self) -> int:
+        if not isinstance(self.rule, int):
+            raise TypeError("expected a cell inclusion")
+
+        return self.rule
+
+    @property
+    @cached
+    def parameterisation(self) -> AbstractExpression:
+        from ..maps import pull_back
+
+        if isinstance(self.rule, AbstractExpression):
+            return self.rule
+
+        if not isinstance(self.target, Mesh):
+            raise TypeError("a topology cell has no parameterisation")
+
+        if self.target.topology == self.source:
+            return self.target.coordinate_function
+
+        return pull_back(self.target.coordinate_function, self.target.topology[self.rule])
 
     @property
     @cached
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.parameterisation.free_indices
+        return () if self.is_cell else self.parameterisation.free_indices
 
     @override
     def _validate(self) -> None:
+        if self.is_cell:
+            from ..maps import cell_source
+
+            if not isinstance(self.target, AbstractTopology | Mesh):
+                raise TypeError("a cell inclusion needs a topology")
+
+            if cell_source(self.target, self.cell_slot) != self.source:
+                raise ValueError("wrong source for cell inclusion")
+
+            return
+
         if not is_coordinate_product(self.target) or not (
             isinstance(self.source, AbstractTopology)
             or is_coordinate_domain(self.source)
@@ -70,7 +124,7 @@ class PullBack(AbstractExpression):
     identifier = "uflx.PullBack"
     is_pointwise = False
     expression: AbstractExpression = value()
-    map: types.Map | Mesh = operand()
+    map: DomainMap | Mesh = operand()
     law: types.TransformationLaw
     inverse: bool
 
@@ -86,12 +140,12 @@ class PullBack(AbstractExpression):
         from ..rules.gradients import gradient_component
 
         f, phi = self.expression, self.map
-        if not isinstance(phi, DomainMap) or not depends(phi.parameterisation):
+        if not isinstance(phi, DomainMap) or phi.is_cell or not depends(phi.parameterisation):
             from ..algorithms.reconstruction import map_values
 
             return map_values(self, d)
 
-        point = domain_map(phi.source, at(phi.parameterisation), phi.target)
+        point = domain_map(phi.source, at(phi.parameterisation), phi.coordinate_target)
         target = pullback_target(f, phi)
         velocity = d(mapped_coordinates(target, phi))
         motion = pullback_motion(at(f), point, target, velocity, gradient_component)
@@ -134,6 +188,7 @@ class PullBack(AbstractExpression):
         target = self.expression.domain
         if (
             isinstance(self.map, DomainMap)
+            and not self.map.is_cell
             and isinstance(target, tuple)
             and target != self.map.target
         ):
@@ -167,7 +222,11 @@ class PullBack(AbstractExpression):
         if self.inverse or self.law != ((), 0):
             raise ValueError("Point and cell reads preserve components")
 
-        if isinstance(self.map, DomainMap) and isinstance(self.expression.domain, tuple):
+        if (
+            isinstance(self.map, DomainMap)
+            and not self.map.is_cell
+            and isinstance(self.expression.domain, tuple)
+        ):
             _ = self.domain
         elif self.expression.domain not in (None, self.map.target):
             raise ValueError("pull-back target differs from expression domain")

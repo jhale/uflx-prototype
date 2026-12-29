@@ -9,7 +9,8 @@ from operator import getitem
 
 import pytest
 
-from uflx._src.nodes import CellMap, Integral, Sum
+from uflx._src.maps import cell_map
+from uflx._src.nodes import Integral, Sum
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
@@ -46,10 +47,10 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
         create_mesh(y, value_space((2,))),
     )
     C = D[1]
-    assert C is CellMap(D, 1)
-    assert T[1] is CellMap(T, 1)
+    assert C is cell_map(D, 1)
+    assert T[1] is cell_map(T, 1)
     assert T[1] is not D[1]
-    assert C.construction_arguments == (D, 1)
+    assert C.construction_arguments == (K, 1, D)
     assert C.target is D and C.target.topology is T and C.source is K
     assert C.free_indices == ()
     assert C.parameterisation is pull_back(x, T[1])
@@ -60,7 +61,7 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
         T[0].parameterisation
 
 
-@pytest.mark.parametrize("select", [CellMap, getitem])
+@pytest.mark.parametrize("select", [cell_map, getitem])
 @pytest.mark.parametrize("slot", [-1, 2])
 def test_cell_slot_bounds(select, slot):
     _, _, T, _ = configuration()
@@ -81,7 +82,7 @@ def test_cell_selection_rejects_array_indices_and_nonreference_cells():
     with pytest.raises(TypeError, match="integer"):
         T[index("cell")]
     with pytest.raises(TypeError):
-        CellMap(T, 0, 0)
+        cell_map(T, 0, 0)
     cell = PlainCell()
     plain = static_topology((cell,), ((0, 1, 2),), ())
     assert plain.dimension == 2 and plain.cell_types[0] is cell

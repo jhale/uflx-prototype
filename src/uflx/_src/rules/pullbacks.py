@@ -30,7 +30,7 @@ def expand_pullback(
         return node
 
     match operand:
-        case nodes.PullBack(_, nodes.Mesh() as mesh) if isinstance(m, nodes.CellMap):
+        case nodes.PullBack(_, nodes.Mesh() as mesh) if m.is_cell:
             return _mesh_read(node, operand, mesh[m.cell_slot], expand)
         case nodes.Form():
             return pointwise(operand, m)
@@ -41,14 +41,12 @@ def expand_pullback(
         case nodes.PullBack(domain=tuple()):
             return node
 
-        case _ if isinstance(m, nodes.CellMap) and isinstance(
-            m.target, nodes.AbstractReferenceCell
-        ):
+        case _ if (m.is_cell) and isinstance(m.target, nodes.AbstractReferenceCell):
             return operand
-        case nodes.PullBack(_, nodes.CellMap() | nodes.Mesh()):
+        case nodes.PullBack(_, nodes.DomainMap(is_cell=True) | nodes.Mesh()):
             return node
 
-        case nodes.PullBack(g, nodes.DomainMap() as phi):
+        case nodes.PullBack(g, nodes.DomainMap(is_cell=False) as phi):
             return expand(pull_back(g, _compose(phi, m, expand)))
 
         case protocols.SupportsPullback() if (local := operand.expand_pullback(m)) is not None:
@@ -70,7 +68,7 @@ def expand_pullback(
 def _mesh_read(
     node: nodes.PullBack,
     read: nodes.PullBack,
-    cell: nodes.CellMap,
+    cell: nodes.DomainMap,
     expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
     """Compose a cell selection with a chart or its inverse."""
@@ -93,18 +91,18 @@ def _mesh_read(
 
 def _compose(
     phi: nodes.DomainMap,
-    m: nodes.CellMap | nodes.DomainMap,
+    m: nodes.DomainMap,
     expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.DomainMap:
     """Compose phi after m. Value traversal skips the map parameterisation."""
     parameters = expand(pull_back(phi.parameterisation, m))
-    return domain_map(m.source, parameters, phi.target)
+    return domain_map(m.source, parameters, phi.coordinate_target)
 
 
 def _transport(
     reference: nodes.AbstractExpression,
     law: types.TransformationLaw,
-    m: types.Map,
+    m: nodes.DomainMap,
     expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
     """Resolve the reference value on its cell before applying the transformation law."""
@@ -117,7 +115,7 @@ def _transport(
     return transform_components(expand(reference), law, jacobian(m))
 
 
-def pointwise(f: nodes.AbstractExpression, m: types.Map) -> nodes.AbstractExpression:
+def pointwise(f: nodes.AbstractExpression, m: nodes.DomainMap) -> nodes.AbstractExpression:
     return map_values(
         f,
         lambda operand: operand if operand.domain is None else pull_back(operand, m),
@@ -134,12 +132,16 @@ def pullback_remains(node: nodes.PullBack) -> bool:
     if f.domain is None:
         return False
 
-    on_cell = isinstance(node.map, nodes.CellMap)
+    on_cell = node.map.is_cell
 
     match f:
         case nodes.Partial() | nodes.Form() | nodes.Coordinate():
             return False
-        case nodes.PullBack(domain=tuple()) | nodes.PullBack(_, nodes.CellMap()) | nodes.Integral():
+        case (
+            nodes.PullBack(domain=tuple())
+            | nodes.PullBack(_, nodes.DomainMap(is_cell=True))
+            | nodes.Integral()
+        ):
             return True
 
         case nodes.PullBack(_, nodes.Mesh()):

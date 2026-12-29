@@ -237,18 +237,18 @@ def keeps_quadrature_point(node: nodes.AbstractExpression) -> bool:
         or (isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.Mesh))
         or (
             isinstance(node, nodes.PullBack)
-            and isinstance(node.map, nodes.CellMap)
+            and (isinstance(node.map, nodes.DomainMap) and node.map.is_cell)
             and isinstance(node.map.target, nodes.AbstractTopology)
         )
     )
 
 
 def sampled_points(
-    mapping: types.Map,
+    mapping: nodes.DomainMap,
 ) -> tuple[nodes.AbstractExpression, nodes.Index, nodes.AbstractReferenceCell] | None:
     """Identify the reference cell and row selected by evaluate_at_points."""
     if not (
-        isinstance(mapping, nodes.DomainMap)
+        (isinstance(mapping, nodes.DomainMap) and not mapping.is_cell)
         and is_point_domain(mapping.source)
         and isinstance(mapping.target, nodes.AbstractReferenceCell)
     ):
@@ -351,7 +351,7 @@ def _quadrature_operands(
 
             match sample:
                 case nodes.Integral(
-                    nodes.PullBack(_, nodes.DomainMap() as mapping) as pullback,
+                    nodes.PullBack(_, nodes.DomainMap(is_cell=False) as mapping) as pullback,
                     domain,
                 ) if is_point_domain(domain):
                     source = sampled_points(mapping)
@@ -423,7 +423,7 @@ def weighted_quadrature_sample(
 
     # Keep one sampling site so the density and the integrand share the Jacobian.
     weighted = value * (product.first * density)
-    assert isinstance(pullback.map, nodes.DomainMap)
+    assert isinstance(pullback.map, nodes.DomainMap) and not pullback.map.is_cell
     at_point = integral(pull_back(weighted, pullback.map), operands.sample.integration_domain)
 
     return at_point[operands.components]

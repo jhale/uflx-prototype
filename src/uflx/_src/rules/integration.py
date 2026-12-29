@@ -21,7 +21,7 @@ from ..tensors import inverse, tensor
 from .coordinates import coordinate_entries, coordinate_projection
 
 
-def reference_integral(f: nodes.AbstractExpression, cell: nodes.CellMap) -> nodes.Integral:
+def reference_integral(f: nodes.AbstractExpression, cell: nodes.DomainMap) -> nodes.Integral:
     """Express one local mesh cell's integral on its reference cell."""
     D = cell.target
     if not isinstance(D, nodes.Mesh):
@@ -34,15 +34,15 @@ def reference_integral(f: nodes.AbstractExpression, cell: nodes.CellMap) -> node
     )
 
     integrand = pull_back(f, mapping) * density(cell)
-    return integral(integrand, cell.source)
+    return integral(integrand, cell.cell)
 
 
-def _source(chart: nodes.CellMap | nodes.ValueSpace) -> nodes.CoordinateDomain:
-    return chart.source if isinstance(chart, nodes.CellMap) else chart
+def _source(chart: nodes.DomainMap | nodes.ValueSpace) -> nodes.CoordinateDomain:
+    return chart.cell if isinstance(chart, nodes.DomainMap) else chart
 
 
 def _product_geometry(
-    charts: tuple[types.Argument[nodes.CellMap | nodes.ValueSpace], ...],
+    charts: tuple[types.Argument[nodes.DomainMap | nodes.ValueSpace], ...],
 ) -> tuple[
     tuple[types.SpatialDomain, ...], nodes.AbstractExpression, tuple[nodes.AbstractExpression, ...]
 ]:
@@ -55,8 +55,8 @@ def _product_geometry(
 
     for chart, span in zip(argument_leaves(charts), spans, strict=True):
         match chart:
-            case nodes.CellMap(nodes.Mesh() as mesh, _):
-                projection = coordinate_projection(reference, chart.source, span)
+            case nodes.DomainMap(target=nodes.Mesh() as mesh):
+                projection = coordinate_projection(reference, chart.cell, span)
                 value = pull_back(chart.parameterisation, projection)
                 position.extend(coordinate_entries(value, mesh))
                 weights.append(pull_back(density(chart), projection))

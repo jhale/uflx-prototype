@@ -9,7 +9,7 @@ import sys
 
 import numpy as np
 
-from uflx._src.nodes import CellMap, Coordinate, Function, Gradient, PullBack
+from uflx._src.nodes import Coordinate, DomainMap, Function, Gradient, PullBack
 from uflx._src.passes import integrals, pullbacks
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.lowering import lower_spatial
@@ -129,7 +129,8 @@ def by_the_points(n):
     # A gathered cell domain also maps into the mesh, but from a reference cell, not a point.
     return (
         isinstance(n, PullBack)
-        and isinstance(n.map, CellMap)
+        and isinstance(n.map, DomainMap)
+        and n.map.is_cell
         and n.map.target in (D, M)
         and n.map.source == POINT
     )

@@ -25,6 +25,7 @@ from .structure import ArgumentBlock
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent
+    from .maps import DomainMap
 
 
 def entry_function(m: Function | Conjugate) -> Function:
@@ -65,7 +66,7 @@ class Function(AbstractExpression):
         return mapped_representation(self.space)
 
     def expand_pullback(
-        self, mapping: types.Map
+        self, mapping: DomainMap
     ) -> tuple[AbstractExpression, types.TransformationLaw] | None:
         """Read the stored reference coefficients and return the field's component law."""
         from ..maps import pull_back

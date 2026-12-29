@@ -40,7 +40,7 @@ BUILDERS = {
     "forms": dict(function="Function", form="Form", apply_slots="Partial"),
     "indices": dict(index="Index"),
     "literals": dict(boolean="Boolean", complex_literal="Complex", zero="Zero"),
-    "maps": dict(cell_map="CellMap", domain_map="DomainMap", pull_back="PullBack"),
+    "maps": dict(cell_map="DomainMap", domain_map="DomainMap", pull_back="PullBack"),
     "meshes": dict(
         create_mesh="Mesh",
         reference_value="PullBack",

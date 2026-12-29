@@ -138,7 +138,7 @@ class BasisTables:
             value = base
         elif (
             isinstance(base, nodes.PullBack)
-            and isinstance(base.map, nodes.CellMap)
+            and (isinstance(base.map, nodes.DomainMap) and base.map.is_cell)
             and base.map.cell_slot == 0
         ):
             value = base.expression
@@ -397,7 +397,9 @@ def sample_reference(
 
         operand = node
         offset = None
-        if isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.DomainMap):
+        if isinstance(node, nodes.PullBack) and (
+            isinstance(node.map, nodes.DomainMap) and not node.map.is_cell
+        ):
             axis = _projection_axis(node.map)
             if axis is None:
                 continue
@@ -562,7 +564,7 @@ def sample_sum(
         match e:
             case nodes.Conjugate(x) | nodes.RealPart(x) if x.scalar_type == "real":
                 return read(x, mapping)
-            case nodes.PullBack(body, nodes.DomainMap() as chart) if (
+            case nodes.PullBack(body, nodes.DomainMap(is_cell=False) as chart) if (
                 _product_chart(chart) is not None
             ):
                 return read(body, mapping)
@@ -613,7 +615,9 @@ def sample_sum(
 
         axis = None
 
-        if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.DomainMap):
+        if isinstance(e, nodes.PullBack) and (
+            isinstance(e.map, nodes.DomainMap) and not e.map.is_cell
+        ):
             axis = _projection_axis(e.map)
             if axis is None:
                 parent = parent_grid(mapping, e.map)
@@ -627,7 +631,7 @@ def sample_sum(
             order += 1
             e = e.expression
 
-        if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.CellMap):
+        if isinstance(e, nodes.PullBack) and (isinstance(e.map, nodes.DomainMap) and e.map.is_cell):
             e = e.expression
 
         if not isinstance(e, BasixBasis) or mapping is None:

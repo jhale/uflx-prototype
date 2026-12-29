@@ -66,7 +66,7 @@ def _spatial_partial(
         case nodes.Integral():
             result = integral_partial(f, j)
 
-        case nodes.PullBack(g, nodes.DomainMap() as phi):
+        case nodes.PullBack(g, nodes.DomainMap(is_cell=False) as phi):
             target = pullback_target(g, phi)
             velocity = d(mapped_coordinates(target, phi))
             result = pullback_motion(g, phi, target, velocity, partial)

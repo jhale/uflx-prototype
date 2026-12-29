@@ -18,7 +18,6 @@ _Leaf = TypeVar("_Leaf", bound=nodes.Base | int)
 Argument: TypeAlias = _Leaf | tuple["Argument[_Leaf]", ...]
 
 TransformationLaw: TypeAlias = tuple[tuple[Literal["covariant", "contravariant"], ...], int]
-Map: TypeAlias = nodes.DomainMap | nodes.CellMap
 CoordinateDomain: TypeAlias = nodes.CoordinateDomain
 SpatialDomain: TypeAlias = Argument[CoordinateDomain | nodes.Domain | nodes.Mesh]
 FieldDomain: TypeAlias = Argument[

@@ -7,8 +7,8 @@
 import basix
 import numpy as np
 
+from uflx._src.maps import cell_map
 from uflx._src.meshes import is_mesh_cell
-from uflx._src.nodes import CellMap
 from uflx.forms import function, value_space
 from uflx.geometry import create_mesh, induced_mesh, pull_back
 from uflx.tensors import tensor
@@ -44,8 +44,8 @@ def test_a_mesh_from_a_coordinate_function_has_the_topology_and_the_cells_of_the
     x = D.coordinate_function
     assert D.topology == T and x.domain == T
     C = D[1]
-    assert C.parameterisation == pull_back(x, CellMap(T, 1)) and is_mesh_cell(C)
-    assert T[0] == CellMap(T, 0)
+    assert C.parameterisation == pull_back(x, cell_map(T, 1)) and is_mesh_cell(C)
+    assert T[0] == cell_map(T, 0)
 
 
 def test_a_side_domain_is_the_mesh_of_the_trace_of_the_coordinate_function():

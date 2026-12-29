@@ -108,7 +108,7 @@ def tabulated_gradient(gradient, bindings, site, read):
 
     if (
         isinstance(field, nodes.PullBack)
-        and isinstance(field.map, nodes.CellMap)
+        and (isinstance(field.map, nodes.DomainMap) and field.map.is_cell)
         and isinstance(field.map.target, nodes.AbstractTopology)
         and field.map.source == domain
     ):
