@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from .. import nodes
 from ..algorithms.rewriting import rewrite
-from ..algorithms.traversal import canonical_values, contains_operation
+from ..algorithms.traversal import contains_operation
 from ..arithmetic import total
 from ..rules.integration import reference_integral, reference_product
 from ..rules.normal_form import requires_reference_integration
@@ -41,7 +41,3 @@ def expand_reference_integrals(
         return f
 
     return rewrite(f, rule)
-
-
-def integrals_expanded(e: nodes.AbstractExpression) -> bool:
-    return not any(map(requires_reference_integration, canonical_values(e)))

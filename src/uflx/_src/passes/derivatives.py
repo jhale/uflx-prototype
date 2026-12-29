@@ -44,10 +44,6 @@ def apply_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     return rewrite(f, rule)
 
 
-def _derivatives_complete(e: nodes.AbstractExpression) -> bool:
-    return not contains_operation(e, nodes.DirectionalDerivative)
-
-
 def expand_directional_derivative(
     derivative: nodes.DirectionalDerivative,
 ) -> nodes.AbstractExpression:

@@ -10,7 +10,7 @@ layout of the core implementation. Keep the imports explicit and limited
 to the operations those packages use.
 """
 
-from .algorithms.completion import complete_family, promote
+from .algorithms.completion import promote
 from .algorithms.reconstruction import map_values
 from .derivative_geometry import prepare_derivative_body
 from .geometry import facet_symbols
@@ -26,7 +26,6 @@ from .rules.normal_form import in_core_normal_form
 
 __all__ = [
     "argument_leaves",
-    "complete_family",
     "derived_index",
     "derived_indices",
     "entry_function",

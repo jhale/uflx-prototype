@@ -8,7 +8,7 @@
 
 from collections.abc import Container
 from functools import reduce
-from typing import NamedTuple, TypeAlias, cast, overload
+from typing import TypeAlias, cast, overload
 
 from numpy.typing import ArrayLike
 
@@ -21,9 +21,9 @@ from uflx._src.extension import (
 )
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import multiply
-from uflx.calculus import evaluate_at, integral
+from uflx.calculus import evaluate_at
 from uflx.forms import value_space
-from uflx.geometry import domain_map, pull_back
+from uflx.geometry import domain_map
 from uflx.tensors import index_sum, tensor
 
 from .literals import as_real_array
@@ -75,27 +75,6 @@ def evaluate_at_points(
         raise ValueError("expected a point map into a reference cell")
 
     return evaluate_at(expression, mapping)
-
-
-def measure_factors(
-    expression: nodes.AbstractExpression,
-) -> tuple[nodes.AbstractExpression, nodes.AbstractExpression] | None:
-    """Split the scalar change-of-variables factor of a reference integrand."""
-    match expression:
-        case nodes.Product(
-            value,
-            (
-                nodes.Absolute(nodes.Determinant()) | nodes.SquareRoot(nodes.Determinant())
-            ) as density,
-        ) if (
-            density.free_indices == ()
-            and density.argument_spaces == ()
-            and density.scalar_type == "real"
-        ):
-            return value, density
-
-        case _:
-            return None
 
 
 def _weight(weights: _Array, q: nodes.Index, n: types.Extent | None) -> nodes.AbstractExpression:
@@ -322,23 +301,22 @@ def sampled_grid(
     return tuple(factors), tuple(factors.values()), mapping.expression
 
 
-class _QuadratureOperands(NamedTuple):
-    product: nodes.Product
-    sample: nodes.Integral
-    pullback: nodes.PullBack
-    components: tuple[types.IndexEntry, ...]
-    points: nodes.AbstractExpression
-    cell: nodes.AbstractReferenceCell
-    weights: nodes.AbstractExpression
-
-
-def _quadrature_operands(
-    node: nodes.AbstractExpression, bindings: Container[object]
-) -> _QuadratureOperands | None:
+def sampled_quadrature(
+    node: nodes.AbstractExpression, bindings: Container[object] = ()
+) -> (
+    tuple[
+        nodes.AbstractExpression,
+        nodes.AbstractReferenceCell,
+        nodes.AbstractExpression,
+        nodes.AbstractExpression,
+    ]
+    | None
+):
+    """Read the weighted reference-point sum by its algebra, independently of index labels."""
     match node:
-        case nodes.IndexSum(
-            opened=(nodes.Product(nodes.Indexed(weights, (w,)), sample) as product, (q,))
-        ) if w == q:
+        case nodes.IndexSum(opened=(nodes.Product(nodes.Indexed(weights, (w,)), sample), (q,))) if (
+            w == q
+        ):
             if is_statically_empty_sum(node):
                 return None
 
@@ -365,9 +343,7 @@ def _quadrature_operands(
                         and (sample, domain) not in bindings
                     ):
                         points, _, cell = source
-                        return _QuadratureOperands(
-                            product, sample, pullback, components, points, cell, weights
-                        )
+                        return pullback.expression[components], cell, points, weights
 
                 case _:
                     return None
@@ -376,51 +352,3 @@ def _quadrature_operands(
             return None
 
     return None
-
-
-def sampled_quadrature(
-    node: nodes.AbstractExpression, bindings: Container[object] = ()
-) -> (
-    tuple[
-        nodes.AbstractExpression,
-        nodes.AbstractReferenceCell,
-        nodes.AbstractExpression,
-        nodes.AbstractExpression,
-    ]
-    | None
-):
-    """Read the weighted reference-point sum by its algebra, independently of index labels."""
-    operands = _quadrature_operands(node, bindings)
-    if operands is None:
-        return None
-
-    expr = operands.pullback.expression[operands.components]
-
-    return expr, operands.cell, operands.points, operands.weights
-
-
-def weighted_quadrature_sample(
-    node: nodes.AbstractExpression, bindings: Container[object]
-) -> nodes.AbstractExpression | None:
-    """Group a recognized quadrature sample at its original reference point."""
-    operands = _quadrature_operands(node, bindings)
-    if operands is None or operands.sample.domain is not None:
-        return None
-
-    product, pullback = operands.product, operands.pullback
-    expr = pullback.expression
-
-    if any(part in bindings for part in (product, product.second, pullback, expr)):
-        return product
-
-    factors = measure_factors(expr)
-    if factors is None:
-        return product
-
-    value, density = factors
-
-    # Keep one sampling site so the density and the integrand share the Jacobian.
-    weighted = value * (product.first * density)
-    at_point = integral(pull_back(weighted, pullback.map), operands.sample.integration_domain)
-
-    return at_point[operands.components]

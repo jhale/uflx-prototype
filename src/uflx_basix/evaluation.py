@@ -4,34 +4,23 @@
 #
 # SPDX-License-Identifier:    MIT
 
-"""Symbolic integrand evaluation with Basix tabulation tables."""
+"""Evaluation of reference fields with Basix tabulation tables."""
 
-from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
-from math import comb, prod
+from math import prod
 
 import numpy as np
 from numpy.typing import ArrayLike
 
 from uflx import nodes
 from uflx._src.extension import (
-    argument_leaves,
-    complete_family,
-    derived_index,
     derived_indices,
-    entry_function,
     promote,
-    value_operands,
 )
-from uflx.arithmetic import num, real_part, zero
-from uflx.binding import occurs, value_substitution
-from uflx.calculus import integral as make_integral
-from uflx.geometry import pull_back, reference_value
-from uflx.tensors import component_tensor, index_sum, tensor, value_basis
+from uflx.arithmetic import num
+from uflx.tensors import component_tensor, index_sum, tensor
 from uflx_extensions.literals import as_real_array
-from uflx_extensions.quadrature import _point_map, evaluate_at_points
-from uflx_extensions.runtime_arrays import runtime_array
+from uflx_extensions.quadrature import evaluate_at_points
 
 from ._layout import (
     check_coefficient_shape,
@@ -41,65 +30,7 @@ from ._layout import (
     take_entries,
 )
 from .basis import BasixBasis, derivative_rows
-from .cells import BasixCell
-from .spaces import BasixSpace, as_basix_space, element_and_value
-
-
-@dataclass(frozen=True, slots=True)
-class _ArgumentLayout:
-    space: BasixSpace
-    axis: nodes.Index
-    offset: int
-    block: nodes.Index | None
-    value: nodes.ValueSpace | None
-
-
-@dataclass(frozen=True, slots=True)
-class _ArgumentUse:
-    expression: nodes.AbstractExpression
-    layout: _ArgumentLayout
-    slot: int
-    order: int
-
-
-def _argument_uses(body, fields, cell):
-    """Match whole derivatives before their operands, only at the integration point."""
-    seen = set()
-    pending = [body]
-
-    while pending:
-        node = pending.pop()
-        if node in seen:
-            continue
-
-        seen.add(node)
-
-        if node.is_pointwise:
-            pending.extend(reversed(value_operands(node)))
-            continue
-
-        leaf = node
-        order = 0
-
-        while isinstance(leaf, nodes.Gradient) and leaf.domain == cell:
-            leaf = leaf.expression
-            order += 1
-
-        slot = 0
-
-        match leaf:
-            case nodes.PullBack(
-                field, nodes.Inclusion(nodes.AbstractTopology(), cell_slot) as map_
-            ):
-                if map_.source == cell:
-                    leaf, slot = field, cell_slot
-
-        if leaf in fields and node.domain == cell:
-            yield _ArgumentUse(node, fields[leaf], slot, order)
-        elif any(occurs(f, node) for f in fields):
-            raise ValueError(
-                "form argument must be evaluated at the reference sampling point", node
-            )
+from .spaces import BasixSpace, as_basix_space
 
 
 def _reference_tensor(
@@ -136,191 +67,6 @@ def _native_value(
     )
 
     return _reference_tensor((*value_shape, *((dim,) * order)), entries)
-
-
-def _basis_value(operand, q, use, width, dim):
-    layout = use.layout
-    space = layout.space
-    value_shape = layout.value.value_shape if layout.value else space.value_shape
-    scalar_type = operand.scalar_type
-
-    def column(dof, block=None):
-        value = _native_value(
-            operand, (q,), dof, value_shape if block is None else (), dim, use.order
-        )
-
-        if block is None:
-            return value
-
-        # A product basis function is the scalar basis times a value-space basis tensor.
-        basis = value_basis(layout.value)
-        rank = len(value_shape)
-        axes = derived_indices("uflx_basix.block_basis", (basis, block, value), rank + use.order)
-
-        return component_tensor(basis[block, *axes[:rank]] * value[axes[rank:]], *axes)
-
-    if layout.block is not None:
-        return column(layout.axis, layout.block)
-
-    if width == operand.value_shape[2] and layout.value is None:
-        return column(layout.axis)
-
-    # Product members and cell slots occupy contiguous ranges.
-    empty = zero(use.expression.value_shape, (), (), scalar_type)
-    values = [empty] * width
-    size = prod(value_shape) if layout.value else 1
-
-    for dof, packed in enumerate(space.cell_dofs[use.slot]):
-        for k in range(size):
-            values[layout.offset + packed * size + k] = column(dof, k if layout.value else None)
-
-    return tensor(tuple(values))[layout.axis]
-
-
-def _argument_dof_layout(arguments, axes):
-    """Assign each reference field a DOF axis and offset, and record each axis width."""
-    fields = {}
-    widths = {}
-
-    for axis, entry in zip(axes, arguments, strict=True):
-        widths[axis] = 0
-        members = tuple(argument_leaves(entry))
-
-        for member in members:
-            f = entry_function(member)
-            space, value = element_and_value(f.space)
-            if space is None:
-                raise TypeError("evaluate_integrand requires Basix form arguments")
-
-            if f.mapped_space is not None:
-                f = reference_value(f)
-
-            # A scalar element times a value space has a Cartesian DOF layout. A sum of
-            # fields or cell slots instead occupies contiguous packed ranges.
-            offset = widths[axis]
-            block = None
-            size = prod(value.value_shape) if value else 1
-
-            if value and len(members) == len(space.element_data) == 1:
-                block = derived_index("uflx_basix.form_block", axis)
-                widths[axis] = space.elements[0].dim
-                widths[block] = size
-            else:
-                widths[axis] += space.num_dofs * size
-
-            fields[f] = _ArgumentLayout(space, axis, offset, block, value)
-
-    return fields, widths
-
-
-def _declare_basis_table(data, uses, points, dimension):
-    order = max(use.order for use in uses)
-    needs_complex = any(use.expression.scalar_type == "complex" for use in uses)
-
-    element = data.native
-
-    shape = (
-        comb(dimension + order, order),
-        points.value_shape[0],
-        element.dim,
-        element.value_size,
-    )
-
-    label = f"basis_{data.digest:032x}_{points.digest:032x}_{order}"
-
-    dtype = element.dtype
-
-    if needs_complex:
-        dtype = np.complex64 if dtype == np.float32 else np.complex128
-
-    return order, runtime_array(label, shape, dtype=dtype)
-
-
-def _group_argument_uses(uses):
-    uses_by_element = defaultdict(list)
-    empty_values = {}
-
-    for use in uses:
-        expression = use.expression
-        if 0 in expression.value_shape:
-            empty_values[expression] = zero(expression.value_shape, (), (), expression.scalar_type)
-            continue
-
-        element = use.layout.space.element_data[use.slot]
-        uses_by_element[element].append(use)
-
-    return uses_by_element, empty_values
-
-
-def _argument_replacements(uses, widths, points, q, dimension):
-    """Share one basis table per element at these reference points."""
-    uses_by_element, replacements = _group_argument_uses(uses)
-    tables = {}
-
-    for data, element_uses in uses_by_element.items():
-        order, operand = _declare_basis_table(data, element_uses, points, dimension)
-        tables[data.native, order] = operand
-        table_is_complex = operand.scalar_type == "complex"
-
-        for use in element_uses:
-            value = _basis_value(operand, q, use, widths[use.layout.axis], dimension)
-            if table_is_complex and use.expression.scalar_type == "real":
-                value = real_part(value)
-
-            replacements[use.expression] = value
-
-    return replacements, tables
-
-
-def _tabulate_arguments(integral, arguments, points, q):
-    body = integral.expression
-    cell = integral.integration_domain
-    sampling = (integral, arguments, points, q)
-    axes = derived_indices("uflx_basix.form_dof", sampling, len(arguments))
-    fields, widths = _argument_dof_layout(arguments, axes)
-
-    uses = _argument_uses(body, fields, cell)
-    replacements, tables = _argument_replacements(uses, widths, points, q, cell.dimension)
-    result = value_substitution(replacements)(body)
-
-    # Even an unused form slot contributes its local tensor axis.
-    free_indices = dict(result.free_indices) | widths
-    result = complete_family(tuple(free_indices.items()), result)
-    components = derived_indices("uflx_basix.form_component", sampling, len(body.value_shape))
-
-    return component_tensor(result[components], *tuple(widths), *components), tables
-
-
-def evaluate_integrand(form: nodes.Form, points, q: nodes.Index):
-    """Evaluate the integrand of one lowered reference-cell form, leaving q free.
-
-    The leading axes hold the local DOFs of each argument in declaration order.
-    A scalar element times a value space contributes two axes, native DOF followed by
-    independent component. Flatten these together for interleaved numbering.
-    All other arguments, including mixed fields and multiple cell slots,
-    contribute one packed DOF axis each.
-    The second result maps (native element, highest derivative order) to the
-    runtime_array used for its form arguments. Supply element.tabulate(order, points)
-    in the declared array dtype. An element used by a complex argument takes complex
-    tabulations of the corresponding precision. Form arguments must be evaluated at the
-    integration point. Coefficients and geometry retain their sampling expressions.
-    """
-    if not isinstance(form, nodes.Form) or not isinstance(form.opened.body, nodes.Integral):
-        raise TypeError("expected a Form over a single reference-cell Integral")
-
-    integral, arguments = form.opened
-    if integral.argument_spaces:
-        raise ValueError("declare the form arguments on the outer Form")
-
-    cell = integral.integration_domain
-    if not isinstance(cell, BasixCell):
-        raise ValueError("integrand evaluation needs a Basix reference cell")
-
-    points = as_real_array(points)
-    mapping = _point_map(cell, points, q)
-    integrand, tables = _tabulate_arguments(integral, arguments, points, q)
-
-    return make_integral(pull_back(integrand, mapping), mapping.source), tables
 
 
 def _cell_factor(space):
