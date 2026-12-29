@@ -45,7 +45,8 @@ def lower_optimised(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     True
     """
     from ..passes.derivatives import apply_derivatives
-    from ..passes.lowering import checked_core, expand_to_core
+    from ..passes.lowering import already_lowered, checked_core, expand_to_core
 
     physical = optimise(apply_derivatives(f))
-    return checked_core(optimise(expand_to_core(physical)))
+    expanded = physical if already_lowered(physical) else expand_to_core(physical)
+    return checked_core(optimise(expanded))

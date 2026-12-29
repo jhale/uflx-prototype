@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
-from .. import nodes
+from .. import nodes, protocols
+from ..algorithms.traversal import canonical_values
+from ..rules.normal_form import allowed_in_core_normal_form
 from .arithmetic import expand_arithmetic
 from .contracts import core_normal_form
 from .derivatives import apply_derivatives
@@ -27,7 +29,26 @@ def lower(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
         ValueError: A stable core output violates the contract. Both report offending nodes
             in the exception's second argument.
     """
+    if already_lowered(f):
+        return f
+
     return checked_core(expand_to_core(apply_derivatives(f)))
+
+
+def already_lowered(f: nodes.AbstractExpression) -> bool:
+    """Certify ordinary core arithmetic in one walk.
+
+    Retained reads may hide maps, and extensions may still request expansion.
+    Leave these decisions to the spatial passes.
+    """
+    for node in canonical_values(f):
+        if isinstance(node, (nodes.PullBack, nodes.Partial, protocols.SupportsGradientExpansion)):
+            return False
+
+        if not allowed_in_core_normal_form(node):
+            return False
+
+    return True
 
 
 def expand_to_core(physical: nodes.AbstractExpression) -> nodes.AbstractExpression:

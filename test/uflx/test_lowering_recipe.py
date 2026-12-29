@@ -49,3 +49,10 @@ def test_optimised_energy_derivatives():
     tangent = directional_derivative(residual, u, h)
     assert lower_optimised(residual) is dot(v, u) + (num(-1) + num(3.0) * u[0]) * v[0]
     assert lower_optimised(tangent) is dot(v, h) + num(3.0) * (v[0] * h[0])
+
+
+def test_lowered_arithmetic_still_receives_algebraic_optimisation():
+    x = function(value_space(), "x")
+    expression = x + x
+    assert lower(expression) is expression
+    assert lower_optimised(expression) == num(2.0) * x
