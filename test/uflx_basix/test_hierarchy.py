@@ -7,9 +7,10 @@
 import numpy as np
 
 from uflx._src.extension import is_coordinate_domain
-from uflx._src.nodes import CellMap, Coordinate, Indexed, PullBack
+from uflx._src.nodes import CellMap, Coordinate, Indexed
 from uflx._src.passes import pullbacks
 from uflx.forms import value_space
+from uflx.geometry import pull_back
 from uflx_extensions.runtime_arrays import runtime_array
 
 from .cells import reference_simplex
@@ -24,7 +25,7 @@ def test_the_static_type_is_computed_once():
 
 def test_a_pull_back_leaves_a_gathered_entry_unchanged():
     g = runtime_array("permutation", (2,), dtype=np.int32)[c]
-    out = pullbacks.expand_pull_backs(PullBack(Indexed(Coordinate(D), (g,)), D[0]))
+    out = pullbacks.expand_pull_backs(pull_back(Indexed(Coordinate(D), (g,)), D[0]))
     assert isinstance(out, Indexed) and out.indices == (g,) and out.indices[0] is g
     # The coordinates of a cell of a mesh are the read of its coordinate function on the cell.
     assert out.expression == D[0].parameterisation
@@ -44,5 +45,5 @@ def test_cell_maps_select_local_slots_of_the_mesh():
     assert cell.free_indices == ()
     assert cell.source == D.topology.cell_types[0]
     x = D.coordinate_function
-    assert cell.parameterisation == PullBack(x, CellMap(x.domain, 0))
-    assert D[1].parameterisation == PullBack(x, CellMap(x.domain, 1))
+    assert cell.parameterisation == pull_back(x, CellMap(x.domain, 0))
+    assert D[1].parameterisation == pull_back(x, CellMap(x.domain, 1))

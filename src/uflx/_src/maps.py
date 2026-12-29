@@ -23,7 +23,7 @@ def domain_map(
 
 def pull_back(expression: nodes.AbstractExpression, map: types.Map) -> nodes.PullBack:
     """Read a field on the source of a map."""
-    return nodes.PullBack(expression, map)
+    return nodes.PullBack(expression, map, ((), 0), False)
 
 
 def induced_mesh(cell: nodes.CellMap, inclusion: nodes.DomainMap) -> nodes.Mesh:
@@ -84,7 +84,7 @@ def on_reference_cell(
     assert isinstance(cell.target, nodes.Mesh)
     K = cell.source
     if field.domain is K and not (
-        isinstance(field, nodes.PullBack) and isinstance(field.map, nodes.MeshMap)
+        isinstance(field, nodes.PullBack) and isinstance(field.map, nodes.Mesh)
     ):
         return field
 

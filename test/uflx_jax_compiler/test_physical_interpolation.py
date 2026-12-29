@@ -73,7 +73,7 @@ def test_curved_reversed_triangle_matches_basix(curved_triangle, target_family, 
     dofs = E.interpolation_matrix @ samples.T.ravel()
     reference = dofs @ E.tabulate(0, point)[0, 0]
     physical_interpolant = interpolate(physical_source, function_space(mesh, E))
-    local = lower(physical_interpolant.expression)
+    local = lower(physical_interpolant.on_cell(0))
     actual_ref = trace(local, x, u, K)(coords, coeffs.ravel(), point[0])
     np.testing.assert_allclose(actual_ref, reference.reshape(V.value_shape), atol=1e-11)
     expected = E.push_forward(reference[None, None, :], *geometry(point)).reshape(V.value_shape)
@@ -159,7 +159,7 @@ def test_ambient_field_on_two_mesh_cells_uses_each_targets_points_and_basis():
     with pytest.raises(ValueError, match="per cell slot"):
         function_space(mesh, P1)
     physical = interpolate(X * X, mapped)
-    assert isinstance(physical.expression, Interpolate)
+    assert isinstance(physical, Interpolate)
     field = coordinate(mesh)[0] ** num(2)
     mesh_field = interpolate(field, mapped)
 

@@ -16,14 +16,12 @@ from uflx.geometry import (
     dual_law,
     jacobian,
     pull_back,
-    push_forward,
     transform_components,
 )
 from uflx.tensors import component_tensor, index, index_sum
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import evaluate_at_points
 
-from ._layout import reference_space
 from .basis import BasixBasis
 from .spaces import BasixSpace, element_and_value
 
@@ -40,20 +38,12 @@ class Interpolate(extension.AbstractExpression):
     linear_in = ((expression,),)
 
     @property
-    def _result_space(self) -> nodes.AbstractSpace:
-        # Only mesh interpolation has already moved to reference coordinates.
-        if isinstance(self.space.domain, nodes.Mesh):
-            return reference_space(self.space)
-
-        return self.space
-
-    @property
     def domain(self):
-        return self._result_space.domain
+        return self.space.domain
 
     @property
     def value_shape(self):
-        return self._result_space.value_shape
+        return self.space.value_shape
 
     @property
     def scalar_type(self):
@@ -96,11 +86,13 @@ class Interpolate(extension.AbstractExpression):
         if self.expression.value_shape != self.space.value_shape:
             raise ValueError("input and physical target value shapes must match")
 
-    def expand_pullback(self, mapping: types.Map) -> nodes.AbstractExpression | None:
-        if not isinstance(mapping, nodes.CellMap):
+    def expand_pullback(
+        self, mapping: types.Map
+    ) -> tuple[nodes.AbstractExpression, types.TransformationLaw] | None:
+        if not isinstance(mapping, nodes.CellMap) or mapping.target != self.domain:
             return None
 
-        return self.on_cell(mapping.cell_slot)
+        return self.on_cell(mapping.cell_slot), self._basix_reference_space.law
 
     def on_cell(self, slot: int) -> nodes.AbstractExpression:
         mesh = self.space.domain
@@ -122,22 +114,12 @@ class Interpolate(extension.AbstractExpression):
         return _interpolate_cell(source, space, physical_cell)
 
 
-def interpolate(f: nodes.AbstractExpression, V: nodes.AbstractSpace) -> nodes.AbstractExpression:
+def interpolate(f: nodes.AbstractExpression, V: nodes.AbstractSpace) -> Interpolate:
     """Interpolate into a named space or a mapped Basix space.
 
     A shared DOF takes its last value entry in row-major order.
     """
-    if isinstance(V.domain, nodes.Domain):
-        return Interpolate(f, V)
-
-    if not isinstance(V, protocols.MappedFunctionSpace):
-        raise TypeError("Expected a named or mapped interpolation space")
-
-    local = Interpolate(f, V)
-
-    # Only a packed field needs to defer sampling until a cell is selected.
-    reference = local.on_cell(0) if isinstance(local.domain, nodes.AbstractReferenceCell) else local
-    return push_forward(reference, V.domain, V.law)
+    return Interpolate(f, V)
 
 
 def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap | None = None):

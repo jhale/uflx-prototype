@@ -36,7 +36,6 @@ from .meshes import (
     CellMap,
     MappedSpace,
     Mesh,
-    MeshMap,
 )
 from .spaces import (
     AbstractSpace,
@@ -88,7 +87,6 @@ __all__ = [
     "Logarithm",
     "MappedSpace",
     "Mesh",
-    "MeshMap",
     "Partial",
     "Power",
     "Product",

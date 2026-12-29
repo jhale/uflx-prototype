@@ -185,9 +185,12 @@ specifies where to evaluate it.
 .. code-block:: python
 
    expression: AbstractExpression = value()
-   map: DomainMap | CellMap | MeshMap = operand()
+   map: DomainMap | CellMap | Mesh = operand()
+   law: TransformationLaw
+   inverse: bool
 
-A ``MeshMap`` relates a mesh to its topology before a cell is selected.
+Point and cell reads preserve components. For reads across a whole
+mesh, the mesh itself supplies the chart from its topology.
 Pullback along the chart reads reference coefficients. Pullback along
 its inverse maps a reference field into physical components. Selecting
 a cell supplies the Jacobian for the component transformation.

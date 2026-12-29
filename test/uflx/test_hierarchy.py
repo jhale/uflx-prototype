@@ -263,8 +263,8 @@ def test_static_linearity_is_checked_at_class_definition(groups, error):
 
 @pytest.mark.parametrize(("cls", "name"), [(nodes.Indexed, "indices"), (nodes.PullBack, "map")])
 def test_indices_and_maps_are_operands_outside_value_rewrites(cls, name):
-    expression, other = fields(cls)
-    assert other.name == name
+    expression = cls.field_named("expression")
+    other = cls.field_named(name)
     assert cls.operand_fields == (expression, other)
     assert cls.value_fields == (expression,)
     assert cls.binding_fields == cls.labels == ()

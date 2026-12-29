@@ -11,7 +11,7 @@ from collections.abc import Callable
 from itertools import product
 from typing import cast
 
-from .. import nodes, types
+from .. import nodes, protocols, types
 from ..algorithms.scheduler import resolve_requests
 from ..arithmetic import divide, multiply, square_root
 from ..calculus import coordinate
@@ -43,10 +43,13 @@ from ..tensors import (
 
 def _field_law(expression: nodes.AbstractExpression) -> types.TransformationLaw | None:
     match expression:
-        case nodes.PullBack(_, nodes.MeshMap(law=law, inverse=True)):
+        case nodes.PullBack(_, nodes.Mesh(), law, True):
             return law
         case nodes.Function(mapped_space=space) if space is not None:
             return space.law
+        case protocols.SupportsPullback() if isinstance(expression.domain, nodes.Mesh):
+            space = getattr(expression, "space", None)
+            return space.law if isinstance(space, nodes.MappedSpace) else None
         case _:
             return None
 
@@ -142,11 +145,11 @@ def _local_field(
         return None
 
     match value:
-        case nodes.Function():
-            return value.expand_pullback(cell)
-        case nodes.PullBack(field, nodes.MeshMap(law=law, inverse=True)):
+        case nodes.PullBack(field, nodes.Mesh(), law, True):
             return on_reference_cell(field, cell), law
-        case nodes.Gradient() if len(value.value_shape) == 1:
+        case protocols.SupportsPullback() if (
+            isinstance(value, nodes.Gradient) and len(value.value_shape) == 1
+        ) or _field_law(value) is not None:
             local = value.expand_pullback(cell)
             return local if isinstance(local, tuple) else None
 

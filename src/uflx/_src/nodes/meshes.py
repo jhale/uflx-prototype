@@ -208,22 +208,3 @@ class MappedSpace(AbstractSpace):
             raise ValueError("a mapped field space cannot have argument spaces")
 
         _ = self.value_shape
-
-
-@final
-class MeshMap(Base):
-    """A chart between a mesh and its topology, before selecting a cell."""
-
-    identifier = "uflx.MeshMap"
-    mesh: Mesh
-    law: types.TransformationLaw
-    inverse: bool
-    free_indices: ClassVar[tuple[()]] = ()
-
-    @property
-    def source(self) -> Mesh | AbstractTopology:
-        return self.mesh if self.inverse else self.mesh.topology
-
-    @property
-    def target(self) -> Mesh | AbstractTopology:
-        return self.mesh.topology if self.inverse else self.mesh

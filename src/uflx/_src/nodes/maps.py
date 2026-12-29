@@ -26,7 +26,7 @@ from .domains import (
     replace_factor,
 )
 from .expressions import AbstractExpression
-from .meshes import MeshMap, mapped_shape
+from .meshes import Mesh, mapped_shape
 
 if TYPE_CHECKING:
     from .. import types
@@ -70,7 +70,9 @@ class PullBack(AbstractExpression):
     identifier = "uflx.PullBack"
     is_pointwise = False
     expression: AbstractExpression = value()
-    map: types.Map = operand()
+    map: types.Map | Mesh = operand()
+    law: types.TransformationLaw
+    inverse: bool
 
     def forward_derivative(
         self,
@@ -85,7 +87,9 @@ class PullBack(AbstractExpression):
 
         f, phi = self.expression, self.map
         if not isinstance(phi, DomainMap) or not depends(phi.parameterisation):
-            return pull_back(d(f), phi)
+            from ..algorithms.reconstruction import map_values
+
+            return map_values(self, d)
 
         point = domain_map(phi.source, at(phi.parameterisation), phi.target)
         target = pullback_target(f, phi)
@@ -97,12 +101,12 @@ class PullBack(AbstractExpression):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        if isinstance(self.map, MeshMap):
+        if isinstance(self.map, Mesh):
             return mapped_shape(
-                self.map.law,
+                self.law,
                 self.expression.value_shape,
-                self.map.mesh,
-                inverse_map=not self.map.inverse,
+                self.map,
+                inverse_map=not self.inverse,
             )
 
         return self.expression.value_shape
@@ -111,6 +115,9 @@ class PullBack(AbstractExpression):
     @override
     @cached
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
+        if isinstance(self.map, Mesh):
+            return self.expression.free_indices
+
         return tuple((dict(self.expression.free_indices) | dict(self.map.free_indices)).items())
 
     @property
@@ -121,6 +128,9 @@ class PullBack(AbstractExpression):
     @property
     @cached
     def domain(self) -> types.FieldDomain | None:
+        if isinstance(self.map, Mesh):
+            return self.map if self.inverse else self.map.topology
+
         target = self.expression.domain
         if (
             isinstance(self.map, DomainMap)
@@ -138,20 +148,26 @@ class PullBack(AbstractExpression):
     def _validate(self) -> None:
         from .validation import merge_indices
 
-        if isinstance(self.map, MeshMap):
+        if isinstance(self.map, Mesh):
             from ..maps import on_reference_cell
             from .scalar_types import numerical_type
 
             _ = numerical_type(self.scalar_type)
             _ = self.value_shape
-            if self.expression.domain not in (None, self.map.target):
-                if not self.map.inverse:
+            target = self.map.topology if self.inverse else self.map
+            if self.expression.domain not in (None, target):
+                if not self.inverse:
                     raise ValueError("reference value requires a field on the mapped mesh")
 
-                for cell in self.map.mesh:
+                for cell in self.map:
                     _ = on_reference_cell(self.expression, cell)
 
-        elif isinstance(self.map, DomainMap) and isinstance(self.expression.domain, tuple):
+            return
+
+        if self.inverse or self.law != ((), 0):
+            raise ValueError("Point and cell reads preserve components")
+
+        if isinstance(self.map, DomainMap) and isinstance(self.expression.domain, tuple):
             _ = self.domain
         elif self.expression.domain not in (None, self.map.target):
             raise ValueError("pull-back target differs from expression domain")

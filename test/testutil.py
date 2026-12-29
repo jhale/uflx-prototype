@@ -41,7 +41,6 @@ def assert_reference_only(*roots):
         nodes.DomainMap,
         nodes.Coordinate,
         nodes.PullBack,
-        nodes.MeshMap,
         nodes.MappedSpace,
     )
 

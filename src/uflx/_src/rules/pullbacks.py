@@ -25,12 +25,12 @@ def expand_pullback(
     """Transport a selected read, sharing nested requests with the enclosing rewrite."""
     operand, m = node.expression, node.map
 
-    if isinstance(m, nodes.MeshMap):
+    if isinstance(m, nodes.Mesh):
         return node
 
     match operand:
-        case nodes.PullBack(field, nodes.MeshMap() as chart) if isinstance(m, nodes.CellMap):
-            return _mesh_read(node, field, chart, m.cell_slot, expand)
+        case nodes.PullBack(_, nodes.Mesh() as mesh) if isinstance(m, nodes.CellMap):
+            return _mesh_read(node, operand, mesh[m.cell_slot], expand)
         case nodes.Form():
             return pointwise(operand, m)
         case nodes.Partial(form, arguments):
@@ -44,7 +44,7 @@ def expand_pullback(
             m.target, nodes.AbstractReferenceCell
         ):
             return operand
-        case nodes.PullBack(_, nodes.CellMap() | nodes.MeshMap()):
+        case nodes.PullBack(_, nodes.CellMap() | nodes.Mesh()):
             return node
 
         case nodes.PullBack(g, nodes.DomainMap() as phi):
@@ -68,25 +68,24 @@ def expand_pullback(
 
 def _mesh_read(
     node: nodes.PullBack,
-    field: nodes.AbstractExpression,
-    chart: nodes.MeshMap,
-    slot: int,
+    read: nodes.PullBack,
+    cell: nodes.CellMap,
     expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
     """Compose a cell selection with a chart or its inverse."""
-    cell = chart.mesh[slot]
-    if chart.inverse:
-        return _transport(on_reference_cell(field, cell), chart.law, cell, expand)
+    field = read.expression
+    if read.inverse:
+        return _transport(on_reference_cell(field, cell), read.law, cell, expand)
 
     if coefficient_space(node.expression) is not None:
         return node
 
     # On an embedded cell KJ is the identity, while JK is a projector.
     match field:
-        case nodes.PullBack(source, nodes.MeshMap(chart.mesh, chart.law, True)):
+        case nodes.PullBack(source, read.map, read.law, True):
             return on_reference_cell(source, cell)
         case _:
-            return transformed(pull_back(field, cell), chart.law, cell, inverse_map=True)
+            return transformed(pull_back(field, cell), read.law, cell, inverse_map=True)
 
 
 def _compose(
@@ -125,7 +124,7 @@ def pointwise(f: nodes.AbstractExpression, m: types.Map) -> nodes.AbstractExpres
 
 def pullback_remains(node: nodes.PullBack) -> bool:
     """Whether the core representation permits this pull-back as a retained read."""
-    if isinstance(node.map, nodes.MeshMap):
+    if isinstance(node.map, nodes.Mesh):
         return True
 
     f = node.expression
@@ -140,7 +139,7 @@ def pullback_remains(node: nodes.PullBack) -> bool:
         case nodes.PullBack(domain=tuple()) | nodes.PullBack(_, nodes.CellMap()) | nodes.Integral():
             return True
 
-        case nodes.PullBack(_, nodes.MeshMap()):
+        case nodes.PullBack(_, nodes.Mesh()):
             return not on_cell or coefficient_space(f) is not None
         case nodes.Gradient():
             return not on_cell

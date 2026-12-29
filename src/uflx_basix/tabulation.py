@@ -245,7 +245,7 @@ def basis_table_requests(
 
         if context is not None and not isinstance(node, nodes.Integral):
             match node:
-                case nodes.Function() | nodes.PullBack(_, nodes.MeshMap(inverse=False)):
+                case nodes.Function() | nodes.PullBack(_, nodes.Mesh(), inverse=False):
                     record_field(node, context)
                     continue
 

@@ -99,3 +99,21 @@ def test_mesh_interpolation_binds_the_source():
         not isinstance(n, nodes.PullBack) or isinstance(n.map, nodes.DomainMap) for n in walk(local)
     )
     assert value_substitution({a: b})(local) == pull_back(interpolant, x, {u: b})
+
+
+def test_surface_interpolant_preserves_flux_space():
+    from uflx.forms import partial
+    from uflx_basix.interpolation import interpolate
+
+    K = cell(basix.CellType.triangle)
+    P = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    x = function(tensor_product(function_space(K, P), value_space((3,))), "x")
+    mesh = create_mesh(x)
+    R = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
+    V = function_space(mesh, R)
+    q = function(V, "q")
+    projected = interpolate(coordinate(mesh), V)
+
+    # The interpolant is tangential and can supply a physical flux argument.
+    applied = partial(form(divergence(q), q), projected)
+    assert pull_back(applied, x, {}) == pull_back(divergence(projected), x, {})

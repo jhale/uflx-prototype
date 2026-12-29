@@ -9,7 +9,6 @@ from __future__ import annotations
 from typing import Literal, TypeGuard
 
 from . import nodes, types
-from .maps import pull_back
 from .nodes import protocols
 from .spaces import value_space
 
@@ -69,7 +68,7 @@ def reference_value(
     if expression.value_shape != space.value_shape:
         raise ValueError("physical value shape differs from the mapped space")
 
-    return pull_back(expression, nodes.MeshMap(space.domain, space.law, False))
+    return nodes.PullBack(expression, space.domain, space.law, False)
 
 
 def push_forward(
@@ -81,7 +80,7 @@ def push_forward(
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("push_forward requires an expression")
 
-    return pull_back(expression, nodes.MeshMap(mesh, law, True))
+    return nodes.PullBack(expression, mesh, law, True)
 
 
 def is_mesh_cell(m: types.Map) -> TypeGuard[nodes.CellMap]:
@@ -92,7 +91,7 @@ def is_mesh_cell(m: types.Map) -> TypeGuard[nodes.CellMap]:
 def coefficient_space(read: nodes.AbstractExpression) -> protocols.MappedFunctionSpace | None:
     """A matching pullback reads a mapped function's stored coefficients."""
     match read:
-        case nodes.PullBack(nodes.Function(mapped_space=space), nodes.MeshMap(mesh, law, False)):
+        case nodes.PullBack(nodes.Function(mapped_space=space), nodes.Mesh() as mesh, law, False):
             if space is None or space.domain != mesh or space.law != law:
                 return None
 

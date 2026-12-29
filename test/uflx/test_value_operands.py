@@ -127,7 +127,7 @@ def core_examples():
         nodes.Curl(x, plane),
         nodes.Divergence(x, plane),
         nodes.Integral(one, plane),
-        nodes.PullBack(x, nodes.DomainMap(plane, x, plane)),
+        nodes.PullBack(x, nodes.DomainMap(plane, x, plane), ((), 0), False),
     )
 
     class Cell(nodes.AbstractReferenceCell):
@@ -147,8 +147,8 @@ def core_examples():
     coords = nodes.Function(space("coords", topology, (2,), "real"), "coords")
     mesh = nodes.Mesh(coords, plane)
     law = ((), 0)
-    yield nodes.PullBack(one, nodes.MeshMap(mesh, law, True))
-    yield nodes.PullBack(one, nodes.MeshMap(mesh, law, False))
+    yield nodes.PullBack(one, mesh, law, True)
+    yield nodes.PullBack(one, mesh, law, False)
 
 
 def test_value_operands_follow_expression_construction_arguments():

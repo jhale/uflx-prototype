@@ -254,13 +254,20 @@ def _reconstruct(
                 return value
 
         match node:
-            case nodes.PullBack(_, nodes.MeshMap(mesh, inverse=True)):
-                # Mesh interpolation has already constructed a reference expression.
-                # Resolve its deferred reads without transforming its gradients twice.
+            case nodes.PullBack(_, nodes.Mesh() as mesh, inverse=True):
+                # An explicit push-forward already contains a reference expression.
+                # Bind its reads without transforming its gradients twice.
                 local = expand_pull_backs(compose(node, mesh[0]))
                 return expand_pull_backs(algorithms.top_down(local, coefficient))
             case Interpolate(expression=f, space=space) if space.domain == region:
-                return _interpolant(algorithms.top_down(f, reconstruct), space, x)
+                if isinstance(region, nodes.Mesh) and f.domain == region.ambient_domain:
+                    from uflx.geometry import domain_map
+
+                    field = compose(f, domain_map(region.topology, x, region.ambient_domain))
+                else:
+                    field = algorithms.top_down(f, reconstruct)
+
+                return _interpolant(field, space, x)
             case nodes.Function(
                 space=nodes.MappedSpace(law=law), domain=nodes.Domain() | nodes.Mesh()
             ):
