@@ -88,8 +88,44 @@ def test_tensor_summation_only_binds_the_named_free_indices():
         index_sum(result, j)
     with pytest.raises(ValueError, match="distinct"):
         index_sum(body, j, j)
+
+
+def test_tensor_body_keeps_value_axes_first():
+    from uflx.nodes import ComponentTensor
+
+    n = runtime_extent("n")
+    A = runtime_array("A", (2, n, 4, 5))
+    i, j, k, l = map(index, "ijkl")
+    body = A[i, ..., j]
+    result = component_tensor(body, j, 3)
+    assert result is component_tensor(body[k, l], k, l, j, 3)
+    assert result.value_shape == (n, 4, 5, 3)
+    assert result.free_indices == ((i, 2),)
+    assert result.opened.body.value_shape == ()
+    assert replace(result, {n: 7}).value_shape == (7, 4, 5, 3)
+
     with pytest.raises(ValueError, match="scalar"):
-        component_tensor(body, j)
+        ComponentTensor(body, (j,))
+
+    with pytest.raises(ValueError, match="not free"):
+        component_tensor(body, k)
+
+    with pytest.raises(ValueError, match="distinct"):
+        component_tensor(body, j, j)
+
+
+def test_componentwise_operator_application():
+    from uflx.forms import dual_space, function, partial, tensor_product, value_space
+
+    T = function(tensor_product(dual_space(value_space()), value_space((2,))), "T")
+    A = runtime_array("A", (3, 4))
+    i, j, side = map(index, "ijs")
+    entry = partial(T, A[i, j])
+    result = component_tensor(entry, i, j)
+
+    assert result is component_tensor(entry[side], side, i, j)
+    assert result.value_shape == (2, 3, 4)
+    assert result.free_indices == ()
 
 
 def test_summation_bounds_survive_opening_and_replacement():

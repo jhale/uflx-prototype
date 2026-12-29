@@ -57,8 +57,7 @@ def test_empty_index_factories_and_nonempty_nodes():
     assert A[()] is A
     with pytest.raises(IndexError):
         indexed(A)
-    with pytest.raises(ValueError):
-        component_tensor(A)
+    assert component_tensor(A) is A
     with pytest.raises(ValueError):
         Indexed(f, ())
     with pytest.raises(TypeError):

@@ -8,7 +8,9 @@
 One positional entry selects or binds one axis. Supply indices in the
 order in which the axes should appear in the result. Brackets select a
 scalar when all axes are specified. An ellipsis or omitted trailing
-indices preserve the corresponding axes.
+indices preserve the corresponding axes. component_tensor keeps existing
+value axes first and appends the specified axes. With no axes it returns
+the original expression.
 
 >>> from uflx.forms import function, value_space
 >>> A = function(value_space((2, 2)), "A")
@@ -17,6 +19,11 @@ indices preserve the corresponding axes.
 ()
 >>> A[i] is component_tensor(A[i, j], j)
 True
+>>> B = function(value_space((2, 3)), "B")
+>>> component_tensor(B[i], i).value_shape
+(3, 2)
+>>> component_tensor(B, 4).value_shape
+(2, 3, 4)
 >>> index_sum(A[i, i], i) is index_sum(A[j, j], j)
 True
 >>> component_tensor(A[i, j], j, i) is component_tensor(A[j, i], i, j)

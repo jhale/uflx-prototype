@@ -54,6 +54,13 @@ repeats the body without binding a name. The node's ``extents`` follow
 ``opened.axes`` in order. Only named axes appear in ``opened.indices``
 and take arguments during instantiation.
 
+The ``component_tensor`` function appends new axes after any existing
+value axes. For a matrix ``A`` of shape ``(m, n)``, ``component_tensor(A[i], i)``
+has shape ``(n, m)`` and entry ``[j, i]`` equal to ``A[i, j]``. The function
+indexes the body with fresh indices for the existing axes, so the underlying
+``ComponentTensor`` node still binds a scalar. With no new axes the function
+returns its argument unchanged.
+
 For a vector ``v``, ``component_tensor(v[i], 3, i)`` stacks three copies
 of the vector. ``index_sum(v[i], 3, i)`` adds all entries of those three
 copies. An empty sum is zero even when its summand is undefined.

@@ -106,15 +106,19 @@ def component_tensor(
 def component_tensor(
     expression: nodes.AbstractExpression, /, *axes: _Axis
 ) -> nodes.AbstractExpression:
-    """Build one axis per index or repetition extent."""
+    """Append one axis per bound index or repetition extent after the value axes."""
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("expected a tensor component expression")
 
     if axes == ():
-        if expression.value_shape != ():
-            raise ValueError("empty axes require a scalar")
-
         return expression
+
+    if expression.value_shape != ():
+        # Keep the node scalar by binding the existing components first.
+        components = derived_indices(
+            "uflx.component_tensor", (expression, *axes), len(expression.value_shape)
+        )
+        return nodes.ComponentTensor(indexed(expression, *components), (*components, *axes))
 
     return nodes.ComponentTensor(expression, axes)
 
