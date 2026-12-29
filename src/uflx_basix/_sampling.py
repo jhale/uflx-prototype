@@ -42,7 +42,11 @@ _Element = FiniteElement[np.float32] | FiniteElement[np.float64]
 def _tabulate(
     element: _Element, order: int, points: tuple[nodes.AbstractExpression, ...], axis: int | None
 ) -> NDArray[np.float64]:
-    raw = tabulate_grid(element, order, tuple(map(_literal, points)), axis)
+    return _snap(tabulate_grid(element, order, tuple(map(_literal, points)), axis))
+
+
+def _snap(raw: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Round near-zero and near-unit entries of a fresh Basix table."""
     for exact in (-1.0, 0.0, 1.0):
         raw[np.abs(raw - exact) <= 16 * np.finfo(raw.dtype).eps] = exact
 
@@ -217,6 +221,77 @@ def _map_points(
     return bank[selectors] if bool(selectors) else bank
 
 
+def _basis_value(
+    phi: BasixBasis,
+    table: nodes.AbstractExpression,
+    points: tuple[nodes.Index, ...],
+    dimension: int,
+    order: int,
+) -> nodes.AbstractExpression:
+    i = derived_index("basis_dof", phi)
+    value = _native_value(table, points, i, phi.element.value_shape, dimension, order)
+    axes = derived_indices("basis_value", (value,), len(value.value_shape))
+    return tensors.component_tensor(value[axes], i, *axes)
+
+
+def sample_cell(
+    integral: nodes.Integral,
+    rule: tuple[NDArray[np.float64], NDArray[np.float64]],
+    bind: Callable[[NDArray[np.float64], str], nodes.AbstractExpression],
+) -> nodes.IndexSum:
+    """Replace reference basis derivatives by rows at a common quadrature index."""
+    cell = integral.integration_domain
+    points, weights = rule
+
+    if not isinstance(cell, nodes.AbstractReferenceCell):
+        raise ValueError("Expected a reference cell integral")
+
+    if points.ndim != 2 or points.shape[1] != cell.dimension or weights.shape != (len(points),):
+        raise ValueError("Expected points (n, tdim) and weights (n,)")
+
+    if len(points) == 0 or not np.isfinite(points).all() or not np.isfinite(weights).all():
+        raise ValueError("Expected a nonempty finite quadrature rule")
+
+    if np.iscomplexobj(points) or np.iscomplexobj(weights):
+        raise ValueError("Expected real quadrature data")
+
+    q = derived_index("uflx_basix.quadrature", integral)
+    body = integral.expression
+    orders: dict[_Element, int] = {}
+    uses = {}
+
+    for node in algorithms.walk(body):
+        base = _gradient_base(node)
+
+        if isinstance(base, BasixBasis) and base.domain == cell:
+            order = len(node.value_shape) - len(base.value_shape)
+            orders[base.element] = max(order, orders.get(base.element, 0))
+            uses[node] = (base, order)
+
+    w = bind(np.array(weights, dtype=np.float64), "weights")
+    tables = {
+        element: bind(_snap(tabulate_grid(element, order, (points,))), "basis")
+        for element, order in orders.items()
+    }
+
+    @cache
+    def read(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        match node:
+            case nodes.Conjugate(x) | nodes.RealPart(x) if x.scalar_type == "real":
+                return read(x)
+            case _ if node in uses:
+                phi, order = uses[node]
+                return _basis_value(phi, tables[phi.element], (q,), cell.dimension, order)
+            case _ if node.is_pointwise:
+                return map_values(node, read)
+            case _ if node.domain is None:
+                return node
+            case _:
+                raise ValueError(f"Expected a discrete reference basis, got {type(node).__name__}")
+
+    return tensors.index_sum(w[q] * read(body), q)
+
+
 def _basis_sampler(
     expression: nodes.IndexSum,
     basis_tables: BasisTables | None,
@@ -269,7 +344,6 @@ def _basis_sampler(
             dense, selectors = _selection(points[0])
             points = (dense,)
 
-        i = derived_index("basis_dof", phi)
         element = phi.element
         axes = qs
         dimension = dim
@@ -294,10 +368,7 @@ def _basis_sampler(
         if bool(selectors):
             table = table[selectors]
 
-        value = _native_value(table, axes, i, element.value_shape, dimension, order)
-        axes = derived_indices("basis_value", (value,), len(value.value_shape))
-
-        return tensors.component_tensor(value[axes], i, *axes)
+        return _basis_value(phi, table, axes, dimension, order)
 
     return sample
 

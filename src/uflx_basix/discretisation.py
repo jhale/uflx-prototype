@@ -34,7 +34,7 @@ from uflx.tensors import index_sum
 from uflx_extensions import literals
 
 from ._sampling import BasisTables as BasisTables
-from ._sampling import sample_sum
+from ._sampling import sample_cell, sample_sum
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
 from .cells import BasixCell
 from .evaluation import _reference_tensor
@@ -335,6 +335,7 @@ def _columns(
 def tabulate_blocks(
     a: nodes.Form,
     *,
+    rule: tuple[NDArray[np.float64], NDArray[np.float64]] | None = None,
     cellwise: tuple[nodes.AbstractExpression, ...] = (),
     basis_tables: BasisTables | None = None,
 ) -> tuple[
@@ -342,6 +343,10 @@ def tabulate_blocks(
     dict[nodes.Function, NDArray[np.float64]],
 ]:
     """Sample a discrete sum and expose one tensor per nonzero combination of slots.
+
+    For an unsampled discrete reference-cell integral, supply a fixed dense
+    rule as (points, weights). This reads the basis tables directly without
+    constructing symbolic point maps. Grid overrides require a sampled sum.
 
     For a subentity inclusion and dense rule, sample the parent basis
     and its reference derivatives at the mapped points. The lowered form
@@ -366,8 +371,17 @@ def tabulate_blocks(
         return t
 
     body, arguments = a.opened
-    expression = _quadrature_sum(body)
-    sampled, constants = sample_sum(expression, cellwise, basis_tables, bind)
+    if rule is None:
+        expression = _quadrature_sum(body)
+        sampled, constants = sample_sum(expression, cellwise, basis_tables, bind)
+    else:
+        if not isinstance(body, nodes.Integral) or cellwise != () or basis_tables is not None:
+            raise ValueError("A direct rule requires a single cell integral without grid overrides")
+
+        expression = sample_cell(body, rule, bind)
+        sampled, _ = expression.opened
+        constants = {}
+
     slots = [tuple(entry_function(x) for x in argument_leaves(slot)) for slot in arguments]
     axes = {f: _output_axes(f) for slot in slots for f in slot}
     results = {}
@@ -478,12 +492,14 @@ def _assemble(
 
 def tabulate(
     a: nodes.Form,
+    *,
+    rule: tuple[NDArray[np.float64], NDArray[np.float64]] | None = None,
 ) -> tuple[nodes.AbstractExpression, dict[nodes.Function, NDArray[np.float64]]]:
-    """Expose the DOF axes of a sampled form as a dense tensor."""
+    """Expose the DOF axes of a sampled form or a cell integral with a fixed rule."""
     if any(isinstance(slot, tuple) for slot in a.opened.arguments):
         raise ValueError("Select a dense argument block before tabulation")
 
-    results, tables = tabulate_blocks(a)
+    results, tables = tabulate_blocks(a, rule=rule)
     if not bool(results):
         shape = tuple(n for f in a.bound() for n in f.value_shape) + a.value_shape
         return zero(shape, (), (), "real"), tables
