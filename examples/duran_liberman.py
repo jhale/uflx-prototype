@@ -35,8 +35,10 @@ from uflx_basix.spaces import function_space as basis_space
 from uflx_jax_compiler.interpreter import trace
 
 D = domain("Ω", 2, 2)
+plane = value_space((2,))
 W = function_space("W", D, ())
-R = function_space("R", D, (2,))
+V = function_space("V", D, ())
+R = tensor_product(V, plane)
 S = function_space("S", D, (2,))
 
 w, theta = function(W, "w"), function(R, "theta")
@@ -66,13 +68,12 @@ triangle = basix.CellType.triangle
 P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 N1E = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
-plane = value_space((2,))
 x_ref = function(tensor_product(basis_space(cell(triangle), P1), plane), "x")
 Wh = basis_space(D, P1)
-Rh = tensor_product(basis_space(D, P2), plane)
+Vh = basis_space(D, P2)
 Sh = basis_space(D, N1E)
 
-a_h = replace(a, {W: Wh, R: Rh, S: Sh})
+a_h = replace(a, {W: Wh, V: Vh, S: Sh})
 a_ref = pull_back(a_h, x_ref)
 local = discretise(a_ref)
 rule = basix.make_quadrature(triangle, degree=2)
