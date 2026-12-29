@@ -21,8 +21,8 @@ from ..nodes.domains import (
     intrinsic_dimension,
 )
 from ..nodes.static import field_terminal
-from ..tensors import component_tensor, indexed, repetition_axes
-from .coordinates import chained, group_entries
+from ..tensors import component_tensor, indexed, pack_tensor, repetition_axes
+from .coordinates import chained
 
 
 def gradient_from_partials(
@@ -80,4 +80,4 @@ def integral_partial(f: nodes.Integral, j: tuple[nodes.Index, ...]) -> nodes.Abs
             f.scalar_type,
         )
 
-    return integral(group_entries(entries, shape)[j], f.integration_domain)
+    return integral(pack_tensor(shape, entries)[j], f.integration_domain)

@@ -34,6 +34,7 @@ from ..tensors import (
     index_sum,
     indexed,
     inverse,
+    pack_tensor,
     tensor,
 )
 from ..transformations import is_physical_cell, transformation_law
@@ -294,21 +295,6 @@ def coordinate_entries(
     return tuple(indexed(value, *entry) for entry in product(*(range(n) for n in shape)))
 
 
-def group_entries(
-    entries: tuple[nodes.AbstractExpression, ...], shape: tuple[int, ...]
-) -> nodes.AbstractExpression:
-    """Restore nonempty coordinate axes in front of each entry's own axes."""
-    values = iter(entries)
-
-    def build(axes: tuple[int, ...]) -> nodes.AbstractExpression:
-        if axes == ():
-            return next(values)
-
-        return tensor(tuple(build(axes[1:]) for _ in range(axes[0])))
-
-    return build(shape)
-
-
 def coordinate_projection(
     domain: tuple[types.SpatialDomain, ...], factor: nodes.CoordinateDomain, axes: range
 ) -> nodes.DomainMap:
@@ -316,7 +302,7 @@ def coordinate_projection(
     x = coordinate(domain)
     local = tuple(x[i] for i in axes)
     shape = coordinate_shape(factor)
-    point = group_entries(local, shape) if local != () else zero(shape, (), (), "real")
+    point = pack_tensor(shape, local) if local != () else zero(shape, (), (), "real")
     return domain_map(domain, point, factor)
 
 

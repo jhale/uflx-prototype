@@ -24,6 +24,7 @@ from uflx._src.extension import (
     is_point_domain,
     map_argument,
     map_values,
+    pack_tensor,
 )
 from uflx.arithmetic import zero
 from uflx.binding import open_scope, value_substitution
@@ -36,7 +37,6 @@ from ._sampling import BasisTables as BasisTables
 from ._sampling import sample_cell, sample_sum
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
 from .cells import BasixCell
-from .evaluation import _reference_tensor
 
 
 def _shape(field: nodes.Function, factorise: bool) -> tuple[int, ...]:
@@ -86,7 +86,7 @@ class _DenseBasis(NamedTuple):
             weight = column[self.axis, *entry[rank:]]
             entries.append(self.weights.apply(weight, entry[:rank]))
 
-        return _reference_tensor(shape, tuple(entries))
+        return pack_tensor(shape, tuple(entries))
 
 
 class _ProductBasis(NamedTuple):
@@ -120,7 +120,7 @@ class _ProductBasis(NamedTuple):
             weight = reduce(mul, factors)
             entries.append(self.weights.apply(weight, component))
 
-        return _reference_tensor(shape, tuple(entries))
+        return pack_tensor(shape, tuple(entries))
 
 
 def discretise(
@@ -304,7 +304,7 @@ def _discretise(
         if not bool(shape):
             return value
 
-        return _reference_tensor(
+        return pack_tensor(
             shape,
             tuple(reduce_tensors(value[indices]) for indices in product(*map(range, shape))),
         )

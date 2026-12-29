@@ -15,10 +15,11 @@ from numpy.typing import ArrayLike
 from uflx import nodes
 from uflx._src.extension import (
     derived_indices,
+    pack_tensor,
     promote,
 )
 from uflx.arithmetic import num
-from uflx.tensors import component_tensor, index_sum, tensor
+from uflx.tensors import component_tensor, index_sum
 from uflx_extensions.literals import as_real_array
 from uflx_extensions.quadrature import evaluate_at_points
 
@@ -31,24 +32,6 @@ from ._layout import (
 )
 from .basis import BasixBasis, derivative_rows
 from .spaces import BasixSpace, as_basix_space
-
-
-def _reference_tensor(
-    shape: Sequence[int], entries: tuple[nodes.AbstractExpression, ...]
-) -> nodes.AbstractExpression:
-    """Pack scalar entries in value-major order with derivative axes last."""
-    if len(entries) != prod(shape):
-        raise ValueError("Wrong number of reference tensor entries")
-
-    values = iter(entries)
-
-    def pack(axis: int) -> nodes.AbstractExpression:
-        if axis == len(shape):
-            return next(values)
-
-        return tensor(tuple(pack(axis + 1) for _ in range(shape[axis])))
-
-    return pack(0)
 
 
 def _native_value(
@@ -66,7 +49,7 @@ def _native_value(
         for row in rows
     )
 
-    return _reference_tensor((*value_shape, *((dim,) * order)), entries)
+    return pack_tensor((*value_shape, *((dim,) * order)), entries)
 
 
 def _cell_factor(space):

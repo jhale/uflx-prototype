@@ -23,6 +23,7 @@ from .nodes.structure import value_operands
 from .rules.applications import expand_application
 from .rules.coordinates import local_combination
 from .rules.normal_form import in_core_normal_form
+from .tensors import pack_tensor
 
 __all__ = [
     "argument_leaves",
@@ -39,6 +40,7 @@ __all__ = [
     "local_combination",
     "map_argument",
     "map_values",
+    "pack_tensor",
     "prepare_derivative_body",
     "promote",
     "value_operands",

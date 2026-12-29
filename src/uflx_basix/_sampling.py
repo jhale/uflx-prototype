@@ -17,6 +17,7 @@ from uflx._src.extension import (
     derived_indices,
     is_point_domain,
     map_values,
+    pack_tensor,
 )
 from uflx.binding import open_scope, value_substitution
 from uflx.forms import dual_space, form, function, partial, tensor_product, value_space
@@ -26,7 +27,7 @@ from uflx_extensions import literals, quadrature
 from . import cells
 from ._entities import entity_vertices, facet_points, selection
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
-from .evaluation import _native_value, _reference_tensor
+from .evaluation import _native_value
 from .tabulation import _product_chart, _projection_axis, basis_table_requests, tabulate_grid
 
 
@@ -177,7 +178,7 @@ class BasisTables:
 
             entries.append(evaluate(inputs[field], tuple(matrices), component))
 
-        return _reference_tensor(shape, tuple(entries))
+        return pack_tensor(shape, tuple(entries))
 
 
 def _selection(

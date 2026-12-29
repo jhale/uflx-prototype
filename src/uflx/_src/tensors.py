@@ -63,6 +63,24 @@ def tensor(entries: tuple[nodes.AbstractExpression, ...]) -> nodes.Tensor:
     return nodes.Tensor(entries)
 
 
+def pack_tensor(
+    shape: tuple[int, ...], entries: tuple[nodes.AbstractExpression, ...]
+) -> nodes.AbstractExpression:
+    """Group row-major entries under the given leading axes."""
+    if len(entries) != prod(shape):
+        raise ValueError("Wrong number of tensor entries")
+
+    values = iter(entries)
+
+    def pack(axis: int) -> nodes.AbstractExpression:
+        if axis == len(shape):
+            return next(values)
+
+        return tensor(tuple(pack(axis + 1) for _ in range(shape[axis])))
+
+    return pack(0)
+
+
 def indexed(
     expression: nodes.AbstractExpression,
     /,
