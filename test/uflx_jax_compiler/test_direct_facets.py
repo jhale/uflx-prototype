@@ -24,8 +24,10 @@ from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
 
 
-def test_interior_penalty():
-    demo = runpy.run_path(str(Path(__file__).parents[2] / "examples/reference_dg_poisson.py"))
+@pytest.mark.parametrize("example", ["reference_dg_poisson", "deferred_dg_poisson"])
+def test_interior_penalty(example):
+    demo = runpy.run_path(str(Path(__file__).parents[2] / "examples" / f"{example}.py"))
+
     # Jump of the two linear traces, in order along the physical diagonal.
     jump = np.array([[0, 1, 0, 0, 0, -1], [0, 0, 1, 0, -1, 0]])
     mass = np.array([[2, 1], [1, 2]]) / 6

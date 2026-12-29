@@ -196,13 +196,27 @@ def facet_values(
     if not isinstance(K, BasixCell) or K.dimension == 0:
         raise ValueError("Expected a field on a positive-dimensional Basix cell")
 
+    body = discretise(form(expression)).opened.body
+    return sample_facet(body, K, points, q, local_facet=local_facet, permutation=permutation)
+
+
+def sample_facet(
+    body: nodes.AbstractExpression,
+    K: BasixCell,
+    points: NDArray[np.float64],
+    q: nodes.Index,
+    *,
+    local_facet: int | nodes.AbstractExpression,
+    permutation: int | nodes.AbstractExpression = 0,
+) -> nodes.AbstractExpression:
+    """Read an already discretised expression on an oriented parent facet."""
     if points.ndim != 2 or points.shape[1] != K.dimension - 1 or len(points) == 0:
         raise ValueError("Expected facet points of shape (n, tdim - 1)")
 
     if np.iscomplexobj(points) or not np.isfinite(points).all():
         raise ValueError("Expected finite real facet points")
 
-    if q in dict(expression.free_indices):
+    if q in dict(body.free_indices):
         raise ValueError("Facet point index is already free")
 
     _, vertices, row, orientation = _entity_vertices(K, K.dimension - 1, local_facet, permutation)
@@ -214,5 +228,4 @@ def facet_values(
         raw = tabulate_grid(element, order, (parent_points,))
         return array(np.moveaxis(_snap(raw), 0, 2))[row, orientation]
 
-    body = discretise(form(expression)).opened.body
     return sample_reference(body, K, q, basis)
