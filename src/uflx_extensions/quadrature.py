@@ -233,11 +233,7 @@ def keeps_quadrature_point(node: nodes.AbstractExpression) -> bool:
         node.is_pointwise
         or (isinstance(node, nodes.Integral) and node.domain is not None)
         or isinstance(node, (nodes.Form, nodes.Gradient, nodes.Divergence, nodes.Curl))
-        or (
-            isinstance(node, nodes.PullBack)
-            and isinstance(node.map, nodes.DomainMap)
-            and node.map.is_chart
-        )
+        or (isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.Chart))
         or (
             isinstance(node, nodes.PullBack)
             and isinstance(node.map, nodes.Inclusion)
@@ -352,7 +348,7 @@ def _quadrature_operands(
 
             match sample:
                 case nodes.Integral(
-                    nodes.PullBack(_, nodes.DomainMap(is_chart=False) as mapping) as pullback,
+                    nodes.PullBack(_, nodes.DomainMap() as mapping) as pullback,
                     domain,
                 ) if is_point_domain(domain):
                     source = sampled_points(mapping)

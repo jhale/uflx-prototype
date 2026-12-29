@@ -20,7 +20,6 @@ from uflx.geometry import (
     composition,
     contravariant_piola,
     covariant_piola,
-    reference_topology,
     transformation_law,
 )
 
@@ -152,14 +151,14 @@ def function_space(
 
 @overload
 def function_space(
-    domain: nodes.Domain | nodes.DomainMap,
+    domain: nodes.Domain | nodes.Chart,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
 ) -> nodes.MappedSpace: ...
 
 
 def function_space(
-    domain: nodes.AbstractTopology | nodes.Domain | nodes.DomainMap,
+    domain: nodes.AbstractTopology | nodes.Domain | nodes.Chart,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
 ) -> BasixSpace | nodes.MappedSpace:
@@ -179,10 +178,10 @@ def function_space(
 
         topology = cell(elements[0].cell_type)
     else:
-        topology = reference_topology(domain)
+        topology = domain.source
 
     reference = function_space(topology, *elements, scalar_type=scalar_type)
-    if isinstance(domain, nodes.DomainMap) and any(e.interpolation_nderivs for e in elements):
+    if isinstance(domain, nodes.Chart) and any(e.interpolation_nderivs for e in elements):
         raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
 
     return mapped_space(reference, domain, reference.law)

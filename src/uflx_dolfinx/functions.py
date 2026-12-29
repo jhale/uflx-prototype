@@ -15,7 +15,7 @@ from dolfinx.mesh import Mesh as NativeMesh
 from uflx import extension, nodes, types
 from uflx.forms import function as symbolic_function
 from uflx.forms import tensor_product, value_space
-from uflx.geometry import coordinate_chart, mapped_shape, reference_topology
+from uflx.geometry import coordinate_chart, mapped_shape
 from uflx.tensors import tensor
 from uflx_basix._layout import take_entries
 from uflx_basix.cells import cell as reference_cell
@@ -37,7 +37,7 @@ def _mesh_identity(mesh: NativeMesh) -> _MeshIdentity:
     return identity
 
 
-def _physical_mesh(mesh: NativeMesh) -> nodes.DomainMap:
+def _physical_mesh(mesh: NativeMesh) -> nodes.Chart:
     cell = mesh.basix_cell()
     (cmap,) = mesh.geometry.cmaps
 
@@ -78,13 +78,13 @@ class _FunctionSpace(extension.AbstractSpace):
 
     reference_space: nodes.AbstractSpace
     law: types.TransformationLaw
-    mesh: nodes.DomainMap
+    mesh: nodes.Chart
     identity: _SpaceIdentity
     symmetric_dimension: int
     argument_spaces = ()
 
     @property
-    def domain(self) -> nodes.DomainMap:
+    def domain(self) -> nodes.Chart:
         return self.mesh
 
     @property
@@ -158,7 +158,7 @@ def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
         raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
 
     mesh = _physical_mesh(V.mesh)
-    native = basix_space(reference_topology(mesh), base)
+    native = basix_space(mesh.source, base)
     reference = tensor_product(native, value_space(shape)) if shape else native
 
     if base.dim * prod(shape) != element.space_dimension:

@@ -73,7 +73,7 @@ class Interpolate(extension.AbstractExpression):
             case nodes.Domain():
                 if self.expression.domain not in (None, domain):
                     raise ValueError("input domain must match the interpolation target")
-            case nodes.DomainMap(is_chart=True):
+            case nodes.Chart():
                 if self.expression.domain not in (None, domain, ambient_domain(domain)):
                     raise ValueError(
                         "input domain must match the target mesh or its ambient domain"
@@ -97,7 +97,7 @@ class Interpolate(extension.AbstractExpression):
 
     def on_cell(self, slot: int) -> nodes.AbstractExpression:
         mesh = self.space.domain
-        if not isinstance(mesh, nodes.DomainMap):
+        if not isinstance(mesh, nodes.Chart):
             raise TypeError("Use pull_back to select a chart on a named domain")
 
         physical_cell = mesh[slot]

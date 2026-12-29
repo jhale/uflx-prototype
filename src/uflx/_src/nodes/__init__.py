@@ -21,6 +21,7 @@ from .calculus import Coordinate, Curl, DirectionalDerivative, Divergence, Gradi
 from .domains import (
     AbstractReferenceCell,
     AbstractTopology,
+    Chart,
     CoordinateDomain,
     Domain,
     FunctionSpace,
@@ -51,6 +52,7 @@ __all__ = [
     "AbstractTopology",
     "Base",
     "Boolean",
+    "Chart",
     "Complex",
     "ComponentTensor",
     "Conditional",

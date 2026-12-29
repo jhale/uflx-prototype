@@ -106,7 +106,7 @@ the operand graph and the second comes from the integration domain.
 
 Fields marked with `value()` or `operand()` make up `operand_fields`.
 A `PullBack` includes its map. Value substitution follows the coordinate
-expression of a substitution map and holds chart coordinates fixed.
+expression of a `DomainMap` and holds the coordinates of a `Chart` fixed.
 Ordinary expression rewrites visit only the fields marked with `value()`
 (SH09–SH12). A `PullBack` rewrites only the field, an `Indexed` expression
 omits the selectors, and a `Zero` omits its free indices.

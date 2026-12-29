@@ -53,7 +53,7 @@ def evaluate_at(
 
         mapping = domain_map(value_space((0,)), point, target)
 
-    if mapping.is_chart or not is_point_domain(mapping.source):
+    if not is_point_domain(mapping.source):
         raise ValueError("expected a point map from a singleton domain")
 
     return integral(pull_back(expression, mapping), mapping.source)
@@ -217,7 +217,7 @@ def expand_curl(f: nodes.AbstractExpression, P: types.SpatialDomain) -> nodes.Ab
         return curl(f, P)
 
     j, k = derived_indices("uflx.curl", (f, P), 2)
-    if isinstance(P, nodes.DomainMap) and intrinsic_dimension(P) == 2 and ambient_dimension(P) == 3:
+    if isinstance(P, nodes.Chart) and intrinsic_dimension(P) == 2 and ambient_dimension(P) == 3:
         # J ε Jᵀ / area contracts the ambient gradient against the oriented tangent plane.
         law = transformation_law(("contravariant", "contravariant"), 1)
         epsilon = push_forward(permutation_tensor(2), P, law)

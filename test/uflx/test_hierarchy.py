@@ -41,6 +41,7 @@ OTHERS = [
     "ConjugateSpace",
     "DualSpace",
     "ValueSpace",
+    "Chart",
     "DomainMap",
     "Inclusion",
 ]
@@ -591,7 +592,7 @@ def test_tensor_scalar_type_and_real_coordinate_domains():
         coordinate((line, C))
     for source, target in ((line, C), (C, line)):
         with pytest.raises(TypeError, match="domain"):
-            nodes.DomainMap(source, x, target, False)
+            nodes.DomainMap(source, x, target)
     with pytest.raises(TypeError, match="domain"):
         domain_map(line, x, C)
 

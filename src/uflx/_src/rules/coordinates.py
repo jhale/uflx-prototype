@@ -41,11 +41,11 @@ from ..transformations import is_physical_cell, transformation_law
 
 def _field_law(expression: nodes.AbstractExpression) -> types.TransformationLaw | None:
     match expression:
-        case nodes.PullBack(_, nodes.DomainMap(is_chart=True), law, True):
+        case nodes.PullBack(_, nodes.Chart(), law, True):
             return law
         case nodes.Function(mapped_space=space) if space is not None:
             return space.law
-        case protocols.SupportsPullback() if isinstance(expression.domain, nodes.DomainMap):
+        case protocols.SupportsPullback() if isinstance(expression.domain, nodes.Chart):
             space = getattr(expression, "space", None)
             return space.law if isinstance(space, nodes.MappedSpace) else None
         case _:
@@ -143,7 +143,7 @@ def _local_field(
         return None
 
     match value:
-        case nodes.PullBack(field, nodes.DomainMap(is_chart=True), law, True):
+        case nodes.PullBack(field, nodes.Chart(), law, True):
             return on_reference_cell(field, cell), law
         case protocols.SupportsPullback() if (
             isinstance(value, nodes.Gradient) and len(value.value_shape) == 1
@@ -251,9 +251,7 @@ def dual_pairing(value: nodes.IndexSum, cell: nodes.Inclusion) -> _Local | None:
 
 def chained(f: nodes.AbstractExpression) -> bool:
     # A pull-back by a domain map, whose gradient is the chain rule.
-    return (
-        isinstance(f, nodes.PullBack) and isinstance(f.map, nodes.DomainMap) and not f.map.is_chart
-    )
+    return isinstance(f, nodes.PullBack) and isinstance(f.map, nodes.DomainMap)
 
 
 def coordinate_partial(

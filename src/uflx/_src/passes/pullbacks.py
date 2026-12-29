@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from .. import nodes
 from ..algorithms.rewriting import value_rewriter
 from ..algorithms.traversal import canonical_values, contains_operation
+from ..maps import domain_map, pull_back
 from ..rules.applications import expand_application
 from ..rules.pullbacks import expand_pullback, pullback_remains
 
@@ -24,18 +25,26 @@ def expand_pull_backs(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 def expand_selected_pull_backs(
     f: nodes.AbstractExpression,
-    select: Callable[[nodes.DomainMap | nodes.Inclusion], bool],
+    select: Callable[[nodes.DomainMap | nodes.Inclusion | nodes.Chart], bool],
 ) -> nodes.AbstractExpression:
     """Expand reads along the selected maps, including those exposed by composition."""
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-        match node:
-            case nodes.PullBack(_, nodes.DomainMap(is_chart=True)):
-                return node
-            case nodes.PullBack() if select(node.map):
-                return expand_pullback(node, expand)
-            case _:
-                return expand_application(node)
+        if not isinstance(node, nodes.PullBack):
+            return expand_application(node)
+
+        mapping = node.map
+        if not select(mapping):
+            return node
+
+        # Value traversal visits the field. A substitution can also carry
+        # nested reads in its coordinates, especially after composition.
+        if isinstance(mapping, nodes.DomainMap):
+            x = expand(mapping.expression)
+            if x != mapping.expression:
+                return pull_back(node.expression, domain_map(mapping.source, x, mapping.target))
+
+        return expand_pullback(node, expand)
 
     if not contains_operation(f, nodes.PullBack, nodes.Partial):
         return f

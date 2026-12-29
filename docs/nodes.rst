@@ -185,36 +185,37 @@ specifies where to evaluate it.
 .. code-block:: python
 
    expression: AbstractExpression = value()
-   map: DomainMap | Inclusion = operand()
+   map: DomainMap | Inclusion | Chart = operand()
    law: TransformationLaw
    inverse: bool
 
-An ``Inclusion`` stores a topology or chart and an integer slot. Its
-source is the reference cell at that slot. If ``M`` is a chart on ``T``,
-``T[i]`` selects a reference field and ``M[i]`` selects a physical field.
-``cell_coordinates(M[i])`` restricts the chart's coordinate expression
-to the selected reference cell.
+The map determines how to interpret the read.
 
-A ``DomainMap`` records a source, a coordinate expression, a target and
-whether the map defines a chart. The same coordinates and endpoints can
-serve two distinct purposes.
+* A ``Chart`` defines a physical domain. Construct one with
+  ``M = coordinate_chart(x, D)`` to parametrise the named domain ``D`` or
+  with ``coordinate_chart(x)`` for the image of ``x``. The reference topology
+  ``T = M.source`` is the domain of the coordinate field ``x``.
+* An ``Inclusion`` selects a fixed slot of a topology or chart.
+  ``T[i]`` reads a reference field and ``M[i]`` reads a physical field.
+  Both have the same reference cell as source. Use
+  ``cell_coordinates(M[i])`` for the coordinate field on that cell.
+* A ``DomainMap`` gives evaluation points. The substitution
+  ``domain_map(K, x, D)`` reads a field on ``D`` at points ``x`` on ``K``.
+  An explicit source allows constant maps, and a free index can select
+  a point from an array. For example, ``evaluate_at(u, p)`` for a field on
+  ``D`` uses ``domain_map(value_space((0,)), p, D)`` with a singleton source.
 
-* A **chart** ``coordinate_chart(x, D)`` parametrises a named domain ``D``
-  by a coordinate field ``x`` on a reference topology ``K``. Use
-  ``coordinate_chart(x)`` when the image needs no separate name.
-* A **coordinate substitution** ``domain_map(K, x, D)`` gives the points
-  at which to read a field on ``D``.
-  For example, ``evaluate_at(u, p)`` on the same named domain ``D`` uses
-  ``domain_map(value_space((0,)), p, D)``. Its source is a singleton and
-  ``p`` has one entry per ambient coordinate. A free index may select the
-  point from an array.
+Chart coordinates are part of the field space. They are stored as ordinary
+construction fields. A substitution declares its coordinate expression as
+an ``operand()``, so value substitution can move an evaluation point while
+keeping the field space fixed. Structural replacement can change both.
 
 For maps ``inner`` from A to B and ``outer`` from B to C, the composition
 ``compose(outer, inner)`` is a coordinate substitution from A to C.
-Its expression is ``pull_back(outer.expression, inner)``. For a reference
-facet map ``F`` into the selected cell, the following two maps have the
-same coordinates. The first reads a field on the parent domain. The second
-defines a domain for integration on the facet.
+Its expression is ``pull_back(outer.expression, inner)``. On a multi-cell
+topology ``T``, let ``F`` map a reference facet into the selected cell.
+The same coordinates let us read a parent field on the facet and define
+a chart for integration there.
 
 .. code-block:: python
 
@@ -225,10 +226,6 @@ defines a domain for integration on the facet.
 
 Point and cell reads preserve components. A chart read can also transport
 components according to the field's transformation law.
-
-Ordinary value rewrites visit the field. Value substitution can move the
-evaluation point while keeping the chart that defines the field's space
-fixed. Structural replacement can change the chart itself.
 
 Each binder declares exactly one ``bound_body()`` field and
 at least one ``binding()`` field. The derived ``scope`` covers the body and
@@ -408,6 +405,8 @@ The forward rule receives the callbacks positionally. A rule can leave a
 callback unused, for example ``forward_derivative(self, at, d, _depends)``.
 
 Implement ``expand_pullback(self, mapping)`` for a local pullback rule.
+The mapping is a ``DomainMap`` or an ``Inclusion``. The core handles chart
+transport when a cell is selected.
 Return a replacement expression or ``None`` to try the shared rules. The
 pass expands any new pullbacks in the replacement.
 
@@ -422,7 +421,7 @@ The cell rule for ``Gradient`` is
 
 .. code-block:: python
 
-   reference = Gradient(PullBack(self.expression, mapping), mapping.source)
+   reference = gradient(pull_back(self.expression, mapping), mapping.source)
    return reference, transformation_law(("covariant",), 0)
 
 If the field becomes spatially constant on the cell, its reference

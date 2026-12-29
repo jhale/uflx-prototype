@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from typing import TYPE_CHECKING, final
 
 from typing_extensions import override
@@ -18,14 +18,14 @@ from .caching import cached
 from .domains import (
     AbstractReferenceCell,
     AbstractTopology,
+    Chart,
     CoordinateDomain,
     Domain,
     is_coordinate_domain,
-    is_coordinate_expression,
-    is_coordinate_target,
     is_spatial_domain,
     reference_topology,
     replace_factor,
+    validate_coordinates,
 )
 from .expressions import AbstractExpression
 
@@ -40,7 +40,7 @@ class Inclusion(Base):
 
     identifier = "uflx.Inclusion"
 
-    target: AbstractTopology | DomainMap
+    target: AbstractTopology | Chart
     slot: int
 
     @property
@@ -73,16 +73,6 @@ class DomainMap(Base):
     source: CoordinateDomain | AbstractTopology | tuple[types.SpatialDomain, ...]
     expression: AbstractExpression = operand()
     target: types.Argument[CoordinateDomain] | Domain
-    is_chart: bool
-
-    def __getitem__(self, slot: int) -> Inclusion:
-        from ..maps import cell_map
-
-        return cell_map(self, slot)
-
-    def __iter__(self) -> Iterator[Inclusion]:
-        for slot in range(len(reference_topology(self).cell_types)):
-            yield self[slot]
 
     @property
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
@@ -90,23 +80,7 @@ class DomainMap(Base):
 
     @override
     def _validate(self) -> None:
-        if type(self.is_chart) is not bool:
-            raise TypeError("expected a Boolean chart flag")
-
-        x = self.expression
-        if not isinstance(x, AbstractExpression):
-            raise TypeError("expected a coordinate expression")
-
-        if not is_coordinate_target(self.target):
-            raise TypeError("expected a coordinate domain as target")
-
-        if not is_coordinate_expression(x, self.target):
-            raise ValueError("invalid coordinate expression")
-
-        if self.is_chart:
-            _validate_chart(self)
-            return
-
+        validate_coordinates(self.expression, self.target)
         source = self.source
         if not (
             isinstance(source, AbstractTopology)
@@ -115,27 +89,8 @@ class DomainMap(Base):
         ):
             raise TypeError("expected a coordinate domain as source")
 
-        if x.domain not in (None, source):
+        if self.expression.domain not in (None, source):
             raise ValueError("coordinate expression belongs to a different source domain")
-
-
-def _validate_chart(chart: DomainMap) -> None:
-    """A chart supplies one coordinate field for the entire topology."""
-    topology = reference_topology(chart)
-    if not isinstance(chart.target, Domain):
-        raise TypeError("a coordinate chart requires a named domain")
-
-    if topology.dimension != chart.target.dimension:
-        raise ValueError("chart and domain dimensions differ")
-
-    if any(not isinstance(K, AbstractReferenceCell) for K in topology.cell_types):
-        raise ValueError("chart cells must be reference cells")
-
-    if chart.expression.free_indices != ():
-        raise ValueError("chart coordinates must have no free indices")
-
-    if chart.expression.domain != topology:
-        raise ValueError("chart coordinates must be defined on the reference topology")
 
 
 @final
@@ -143,7 +98,7 @@ class PullBack(AbstractExpression):
     identifier = "uflx.PullBack"
     is_pointwise = False
     expression: AbstractExpression = value()
-    map: DomainMap | Inclusion = operand()
+    map: DomainMap | Inclusion | Chart = operand()
     law: types.TransformationLaw
     inverse: bool
 
@@ -159,7 +114,7 @@ class PullBack(AbstractExpression):
         from ..rules.gradients import gradient_component
 
         f, phi = self.expression, self.map
-        if isinstance(phi, Inclusion) or phi.is_chart or not depends(phi.expression):
+        if not isinstance(phi, DomainMap) or not depends(phi.expression):
             from ..algorithms.reconstruction import map_values
 
             return map_values(self, d)
@@ -174,7 +129,7 @@ class PullBack(AbstractExpression):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        if isinstance(self.map, DomainMap) and self.map.is_chart:
+        if isinstance(self.map, Chart):
             from .mapped import mapped_shape
 
             return mapped_shape(
@@ -190,7 +145,12 @@ class PullBack(AbstractExpression):
     @override
     @cached
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return tuple((dict(self.expression.free_indices) | dict(self.map.free_indices)).items())
+        from .validation import merge_indices
+
+        if isinstance(self.map, DomainMap):
+            return merge_indices(self.expression.free_indices, self.map.free_indices)
+
+        return self.expression.free_indices
 
     @property
     @cached
@@ -200,7 +160,7 @@ class PullBack(AbstractExpression):
     @property
     @cached
     def domain(self) -> types.FieldDomain | None:
-        if isinstance(self.map, DomainMap) and self.map.is_chart:
+        if isinstance(self.map, Chart):
             return self.map if self.inverse else self.map.source
 
         target = self.expression.domain
@@ -218,30 +178,38 @@ class PullBack(AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        from .validation import merge_indices
-
-        if isinstance(self.map, DomainMap) and self.map.is_chart:
-            from ..maps import on_reference_cell
-            from .scalar_types import numerical_type
-
-            _ = numerical_type(self.scalar_type)
-            _ = self.value_shape
-            target = self.map.source if self.inverse else self.map
-            if self.expression.domain not in (None, target):
-                if not self.inverse:
-                    raise ValueError("reference value requires a field on the chart")
-
-                for cell in self.map:
-                    _ = on_reference_cell(self.expression, cell)
-
-            return
-
-        if self.inverse or self.law != ((), 0):
-            raise ValueError("Point and cell reads preserve components")
+        match self.map:
+            case Chart() as chart:
+                _validate_transport(self, chart)
+                return
+            case DomainMap() | Inclusion():
+                if self.inverse or self.law != ((), 0):
+                    raise ValueError("Point and cell reads preserve components")
+            case _:
+                raise TypeError("expected a coordinate map, cell inclusion or chart")
 
         if isinstance(self.map, DomainMap) and isinstance(self.expression.domain, tuple):
             _ = self.domain
         elif self.expression.domain not in (None, self.map.target):
             raise ValueError("pull-back target differs from expression domain")
 
-        _ = merge_indices(self.expression.free_indices, self.map.free_indices)
+        _ = self.free_indices
+
+
+def _validate_transport(read: PullBack, chart: Chart) -> None:
+    """Check a component law and its reference or physical field."""
+    from ..maps import on_reference_cell
+    from .scalar_types import numerical_type
+
+    _ = numerical_type(read.scalar_type)
+    _ = read.value_shape
+
+    target = chart.source if read.inverse else chart
+    if read.expression.domain in (None, target):
+        return
+
+    if not read.inverse:
+        raise ValueError("reference value requires a field on the chart")
+
+    for cell in chart:
+        _ = on_reference_cell(read.expression, cell)

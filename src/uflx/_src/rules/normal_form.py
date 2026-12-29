@@ -27,7 +27,7 @@ def requires_reference_integration(
         return False
 
     match e.integration_domain:
-        case nodes.DomainMap(is_chart=True):
+        case nodes.Chart():
             return True
         case tuple() as factors:
             return any(occurs(v, factors) for v in varying)

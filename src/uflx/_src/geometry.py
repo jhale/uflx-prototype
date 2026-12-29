@@ -86,7 +86,7 @@ def cell_choices(
     match domain:
         case tuple():
             yield from product(*(cell_choices(factor) for factor in domain))
-        case nodes.DomainMap(is_chart=True) | nodes.AbstractTopology():
+        case nodes.Chart() | nodes.AbstractTopology():
             yield from domain
         case nodes.ValueSpace():
             yield domain
@@ -103,7 +103,7 @@ def coordinate_ranges(factors: tuple[types.FieldDomain, ...]) -> Iterator[range]
         start = stop
 
 
-def jacobian(map: nodes.DomainMap | nodes.Inclusion) -> nodes.Gradient:
+def jacobian(map: nodes.DomainMap | nodes.Inclusion | nodes.Chart) -> nodes.Gradient:
     """Differentiate the parameterisation with respect to its source coordinates."""
     from .maps import cell_coordinates
 
@@ -115,7 +115,7 @@ def jacobian(map: nodes.DomainMap | nodes.Inclusion) -> nodes.Gradient:
     return gradient(x, source)
 
 
-def density(map: nodes.DomainMap | nodes.Inclusion) -> nodes.AbstractExpression:
+def density(map: nodes.DomainMap | nodes.Inclusion | nodes.Chart) -> nodes.AbstractExpression:
     """Return the local measure scaling, including for embedded domains."""
     J = jacobian(map)
     matrix: nodes.AbstractExpression
@@ -161,7 +161,7 @@ def conormal(
     inclusion: nodes.DomainMap,
     reference_normal: nodes.AbstractExpression | None,
     *,
-    chart: nodes.DomainMap | None = None,
+    chart: nodes.Chart | None = None,
 ) -> nodes.PullBack:
     """Transform an outward reference normal and normalise it on the induced chart."""
     from .tensors import inverse, transpose
@@ -169,7 +169,7 @@ def conormal(
     source = inclusion.source
     if (
         reference_normal is None
-        or not isinstance(cell.target, nodes.DomainMap)
+        or not isinstance(cell.target, nodes.Chart)
         or not isinstance(source, nodes.AbstractReferenceCell)
         or source.dimension + 1 != cell.source.dimension
     ):

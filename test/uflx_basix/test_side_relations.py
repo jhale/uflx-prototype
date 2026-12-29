@@ -8,7 +8,7 @@
 import basix
 import pytest
 
-from uflx._src.nodes import AbstractTopology
+from uflx._src.nodes import AbstractTopology, Chart, DomainMap
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate
@@ -260,14 +260,14 @@ def test_reference_facet_in_the_parent_domain_and_its_image_chart():
 
     assert reference_topology(M) is T
     assert side.target is M.target
-    assert not side.is_chart
-    assert image.is_chart and image.source is F
+    assert isinstance(side, DomainMap)
+    assert isinstance(image, Chart) and image.source is F
     assert image.expression is side.expression
     assert occurs_in_values(M.expression, side)
     assert not occurs_in_values(M.expression, image)
     assert expand_pull_backs(pull_back(coordinate(M.target), side)) is expand_pull_backs(xf)
 
-    with pytest.raises(TypeError, match="chart"):
+    with pytest.raises(TypeError):
         side[0]
     with pytest.raises(TypeError, match="spatial domain"):
         coordinate(side)
@@ -296,3 +296,22 @@ def test_composed_coordinates_on_an_oriented_side(slot, orientation):
     direct = pull_back(u, compose(parent, compose(edge, sample)))
     staged = pull_back(pull_back(u, side), sample)
     assert lower(direct) is lower(staged)
+
+
+def test_composed_side_keeps_runtime_orientation_and_cell_slot_independent():
+    import numpy as np
+
+    from uflx.binding import occurs_in_values
+    from uflx_extensions.runtime_arrays import runtime_array
+
+    K, F, T, M, _, _ = configuration()
+    sides = runtime_array("sides", (4, 2), dtype=np.int32)
+    i = index("side")
+    edge = subentity_inclusion(K, dimension=1, local_entity=sides[i, 0], permutation=sides[i, 1])
+    side = compose(compose(M, T[1]), edge)
+
+    assert side.source is F and side.target is M.target
+    assert side.free_indices == ((i, 4),)
+    assert occurs_in_values(sides, side)
+    assert side.expression is pull_back(cell_coordinates(M[1]), edge)
+    assert M[1].free_indices == ()

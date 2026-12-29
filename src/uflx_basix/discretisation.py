@@ -158,7 +158,6 @@ def _has_point_maps(body: nodes.AbstractExpression) -> bool:
     return any(
         isinstance(n, nodes.PullBack)
         and isinstance(n.map, nodes.DomainMap)
-        and not n.map.is_chart
         and is_point_domain(n.map.source)
         for n in algorithms.walk(body)
     )
@@ -282,11 +281,7 @@ def _discretise(
         if (
             node.is_pointwise
             or isinstance(node, nodes.Integral)
-            or (
-                isinstance(node, nodes.PullBack)
-                and isinstance(node.map, nodes.DomainMap)
-                and not node.map.is_chart
-            )
+            or (isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.DomainMap))
         ):
             return map_values(node, lower_operand)
 

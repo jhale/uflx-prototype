@@ -56,7 +56,7 @@ class BasisTable:
 @dataclass(frozen=True, slots=True)
 class _SamplingContext:
     point_source: nodes.AbstractExpression
-    domain: nodes.DomainMap | types.CoordinateDomain | nodes.AbstractTopology
+    domain: nodes.Chart | types.CoordinateDomain | nodes.AbstractTopology
     slot: int = 0
     order: int = 0
 
@@ -223,7 +223,7 @@ def basis_table_requests(
             continue
 
         match node:
-            case nodes.PullBack(expr, nodes.DomainMap(is_chart=False) as mapping):
+            case nodes.PullBack(expr, nodes.DomainMap() as mapping):
                 follow_map(expr, mapping, context)
                 continue
 
@@ -245,9 +245,7 @@ def basis_table_requests(
 
         if context is not None and not isinstance(node, nodes.Integral):
             match node:
-                case nodes.Function() | nodes.PullBack(
-                    _, nodes.DomainMap(is_chart=True), inverse=False
-                ):
+                case nodes.Function() | nodes.PullBack(_, nodes.Chart(), inverse=False):
                     record_field(node, context)
                     continue
 

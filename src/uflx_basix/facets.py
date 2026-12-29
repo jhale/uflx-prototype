@@ -64,7 +64,7 @@ _Selection = tuple[nodes.Inclusion, nodes.DomainMap, nodes.AbstractExpression | 
 
 
 def subentity(
-    cell: BasixCell | nodes.DomainMap | nodes.Inclusion,
+    cell: BasixCell | nodes.Chart | nodes.Inclusion,
     *,
     dimension: int,
     local_entity: int | nodes.AbstractExpression,
@@ -93,7 +93,7 @@ def subentity(
     return cell, inclusion, normal
 
 
-def interface_chart(sides: tuple[_Selection, ...]) -> nodes.DomainMap:
+def interface_chart(sides: tuple[_Selection, ...]) -> nodes.Chart:
     """Choose the first of a nonempty sequence of aligned physical charts."""
     if sides == ():
         raise ValueError("Expected at least one side")
@@ -107,7 +107,7 @@ def interface_chart(sides: tuple[_Selection, ...]) -> nodes.DomainMap:
     for parent, chart, _ in sides[1:]:
         if (
             chart.source != common.source
-            or not isinstance(parent.target, nodes.DomainMap)
+            or not isinstance(parent.target, nodes.Chart)
             or ambient_domain(parent.target) != ambient_domain(common)
         ):
             raise ValueError("Interface sides must share reference and ambient domains")

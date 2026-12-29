@@ -30,7 +30,7 @@ def expand_reference_integrals(
             return node
 
         domain = node.integration_domain
-        if isinstance(domain, nodes.DomainMap):
+        if isinstance(domain, nodes.Chart):
             return total(reference_integral(node.expression, cell) for cell in domain)
 
         # Differentiate in physical coordinates before sampling on the product cell.

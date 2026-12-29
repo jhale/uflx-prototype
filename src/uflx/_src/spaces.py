@@ -63,7 +63,7 @@ def fixed_shape(space: nodes.ValueSpace) -> tuple[int, ...]:
 
 def mapped_space(
     reference_space: nodes.AbstractSpace,
-    target: nodes.DomainMap | nodes.Domain | nodes.AbstractReferenceCell,
+    target: nodes.Chart | nodes.Domain | nodes.AbstractReferenceCell,
     law: types.TransformationLaw,
 ) -> nodes.MappedSpace:
     """Transport a space to a target with a prescribed component transformation.

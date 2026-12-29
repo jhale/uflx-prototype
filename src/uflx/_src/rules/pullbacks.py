@@ -13,7 +13,7 @@ from .. import nodes, protocols, types
 from ..algorithms.reconstruction import map_values
 from ..forms import apply_slots
 from ..geometry import jacobian
-from ..maps import compose, domain_map, on_reference_cell, pull_back
+from ..maps import compose, on_reference_cell, pull_back
 from ..nodes.static import field_terminal
 from ..transformations import coefficient_space, is_physical_cell
 from .coordinates import piola_law, transform_components
@@ -26,52 +26,48 @@ def expand_pullback(
     """Transport a selected read, sharing nested requests with the enclosing rewrite."""
     operand, m = node.expression, node.map
 
-    # The coordinate expression of a composed map is outside the field's value operands.
-    if isinstance(m, nodes.DomainMap):
-        x = expand(m.expression)
-        if x != m.expression:
-            return pull_back(operand, domain_map(m.source, x, m.target))
+    if isinstance(m, nodes.Chart):
+        return node
 
-    match operand:
-        case nodes.PullBack(_, nodes.DomainMap(is_chart=True) as chart) if isinstance(
-            m, nodes.Inclusion
-        ):
-            return _chart_read(node, operand, chart[m.slot], expand)
-        case nodes.Form():
+    match operand, m:
+        case nodes.PullBack(_, nodes.Chart() as chart) as read, nodes.Inclusion(slot=i):
+            return _chart_read(node, read, chart[i], expand)
+
+        case nodes.Form(), _:
             return pointwise(operand, m)
-        case nodes.Partial(form, arguments):
+        case nodes.Partial(form, arguments), _:
             return apply_slots(expand(pull_back(form, m)), arguments)
-        case _ if operand.domain is None:
+        case _, _ if operand.domain is None:
+            return operand
+        case _, nodes.Inclusion(nodes.AbstractReferenceCell()):
             return operand
 
-        case _ if isinstance(m, nodes.Inclusion) and isinstance(
-            m.target, nodes.AbstractReferenceCell
-        ):
-            return operand
-        case nodes.PullBack(_, nodes.Inclusion() | nodes.DomainMap(is_chart=True)):
+        case nodes.PullBack(g, nodes.DomainMap() as phi) as read, _ if _composable(read, m):
+            return pull_back(g, compose(phi, m))
+        case nodes.PullBack(), _:
             return node
 
-        case nodes.PullBack(g, nodes.DomainMap(is_chart=False) as phi):
-            if phi.source != m.target or g.domain != phi.target:
-                # A factorwise read leaves the other product coordinates untouched.
-                return node
-
-            return pull_back(g, compose(phi, m))
-
-        case protocols.SupportsPullback() if (local := operand.expand_pullback(m)) is not None:
+        case protocols.SupportsPullback() as f, _ if (local := f.expand_pullback(m)) is not None:
             if isinstance(local, tuple):
                 reference, law = local
                 return _transport(reference, law, m, expand)
 
             return local
 
-        case _ if isinstance(operand, nodes.Integral) or field_terminal(operand):
+        case nodes.Integral(), _:
+            return node
+        case _ if field_terminal(operand):
             return node
         case _ if operand.is_pointwise:
             # PB06. Only these operations preserve pointwise values under pull-back.
             return pointwise(operand, m)
         case _:
             raise TypeError(f"no pull-back rule for {type(operand).__name__}")
+
+
+def _composable(read: nodes.PullBack, inner: nodes.Inclusion | nodes.DomainMap) -> bool:
+    """A factorwise read must preserve the untouched product coordinates."""
+    return read.map.source == inner.target and read.expression.domain == read.map.target
 
 
 def _chart_read(
@@ -85,7 +81,7 @@ def _chart_read(
     if read.inverse:
         return _transport(on_reference_cell(field, cell), read.law, cell, expand)
 
-    if coefficient_space(node.expression) is not None:
+    if coefficient_space(read) is not None:
         return node
 
     # On an embedded cell KJ is the identity, while JK is a projector.
@@ -126,7 +122,7 @@ def pointwise(
 
 def pullback_remains(node: nodes.PullBack) -> bool:
     """Whether the core representation permits this pull-back as a retained read."""
-    if isinstance(node.map, nodes.DomainMap) and node.map.is_chart:
+    if isinstance(node.map, nodes.Chart):
         return True
 
     f = node.expression
@@ -141,10 +137,10 @@ def pullback_remains(node: nodes.PullBack) -> bool:
         case nodes.PullBack(_, nodes.Inclusion()) | nodes.Integral():
             return True
 
-        case nodes.PullBack(g, nodes.DomainMap(is_chart=False) as phi):
-            return phi.source != node.map.target or g.domain != phi.target
+        case nodes.PullBack(_, nodes.DomainMap()):
+            return not _composable(f, node.map)
 
-        case nodes.PullBack(_, nodes.DomainMap(is_chart=True)):
+        case nodes.PullBack(_, nodes.Chart()):
             return not on_cell or coefficient_space(f) is not None
         case nodes.Gradient():
             return not on_cell

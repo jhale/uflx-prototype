@@ -25,7 +25,7 @@ from .coordinates import coordinate_entries, coordinate_projection
 def reference_integral(f: nodes.AbstractExpression, cell: nodes.Inclusion) -> nodes.Integral:
     """Express one local mesh cell's integral on its reference cell."""
     D = cell.target
-    if not isinstance(D, nodes.DomainMap):
+    if not isinstance(D, nodes.Chart):
         raise TypeError("reference integration requires a physical cell")
 
     ambient = ambient_domain(D)
@@ -55,7 +55,7 @@ def _product_geometry(
 
     for chart, span in zip(argument_leaves(charts), spans, strict=True):
         match chart:
-            case nodes.Inclusion(target=nodes.DomainMap(is_chart=True) as mesh):
+            case nodes.Inclusion(target=nodes.Chart() as mesh):
                 projection = coordinate_projection(reference, chart.source, span)
                 value = pull_back(cell_coordinates(chart), projection)
                 position.extend(coordinate_entries(value, mesh))

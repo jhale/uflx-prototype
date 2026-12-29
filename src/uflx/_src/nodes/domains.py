@@ -14,12 +14,13 @@ from typing import TYPE_CHECKING, TypeGuard, TypeVar, cast, final
 from typing_extensions import override
 
 from .base import Base, label
+from .caching import cached
+from .expressions import AbstractExpression
 from .spaces import AbstractSpace, ValueSpace
 
 if TYPE_CHECKING:
     from .. import types
-    from .expressions import AbstractExpression
-    from .maps import DomainMap, Inclusion
+    from .maps import Inclusion
 
 
 @final
@@ -122,6 +123,50 @@ class AbstractReferenceCell(AbstractTopology, ABC):
     def num_vertices(self) -> int: ...
 
 
+@final
+class Chart(Base):
+    """A physical domain parametrised by a coordinate field on a reference topology."""
+
+    identifier = "uflx.Chart"
+
+    expression: AbstractExpression
+    target: Domain
+
+    @property
+    @cached
+    def source(self) -> AbstractTopology:
+        domain = self.expression.domain
+        if not isinstance(domain, AbstractTopology):
+            raise TypeError("coordinate domain must be a reference topology")
+
+        return domain
+
+    def __getitem__(self, slot: int) -> Inclusion:
+        from ..maps import cell_map
+
+        return cell_map(self, slot)
+
+    def __iter__(self) -> Iterator[Inclusion]:
+        for slot in range(len(self.source.cell_types)):
+            yield self[slot]
+
+    @override
+    def _validate(self) -> None:
+        if not isinstance(self.target, Domain):
+            raise TypeError("a coordinate chart requires a named domain")
+
+        validate_coordinates(self.expression, self.target)
+
+        if self.source.dimension != self.target.dimension:
+            raise ValueError("chart and domain dimensions differ")
+
+        if any(not isinstance(K, AbstractReferenceCell) for K in self.source.cell_types):
+            raise ValueError("chart cells must be reference cells")
+
+        if self.expression.free_indices != ():
+            raise ValueError("chart coordinates must have no free indices")
+
+
 CoordinateDomain = AbstractReferenceCell | ValueSpace
 
 
@@ -142,16 +187,10 @@ def is_coordinate_domain(domain: object) -> TypeGuard[CoordinateDomain]:
 
 def is_spatial_domain(domain: types.FieldDomain | None) -> TypeGuard[types.SpatialDomain]:
     """Check a spatial argument, including every factor of a product."""
-    from .maps import DomainMap
-
     if isinstance(domain, tuple):
         return len(domain) >= 2 and all(is_spatial_domain(d) for d in domain)
 
-    return (
-        isinstance(domain, Domain)
-        or (isinstance(domain, DomainMap) and domain.is_chart)
-        or is_coordinate_domain(domain)
-    )
+    return isinstance(domain, Domain | Chart) or is_coordinate_domain(domain)
 
 
 def is_point_domain(domain: object) -> TypeGuard[CoordinateDomain]:
@@ -195,23 +234,19 @@ def replace_factor(
     return result
 
 
-def reference_topology(domain: AbstractTopology | DomainMap) -> AbstractTopology:
+def reference_topology(domain: AbstractTopology | Chart) -> AbstractTopology:
     """Return the reference cells used to index a topology or a physical chart."""
-    from .maps import DomainMap
-
     match domain:
         case AbstractTopology():
             return domain
-        case DomainMap(AbstractTopology() as source, is_chart=True):
-            return source
+        case Chart():
+            return domain.source
         case _:
             raise TypeError("expected a topology or a coordinate chart")
 
 
 def intrinsic_dimension(domain: types.FieldDomain) -> int:
     """Return intrinsic dimension, adding dimensions for product factors."""
-    from .maps import DomainMap
-
     if isinstance(domain, tuple):
         if len(domain) < 2:
             raise ValueError("a product domain needs at least two factors")
@@ -224,7 +259,7 @@ def intrinsic_dimension(domain: types.FieldDomain) -> int:
     if isinstance(domain, Domain):
         return domain.dimension
 
-    if isinstance(domain, AbstractTopology | DomainMap):
+    if isinstance(domain, AbstractTopology | Chart):
         return reference_topology(domain).dimension
 
     raise TypeError("expected a spatial domain")
@@ -232,8 +267,6 @@ def intrinsic_dimension(domain: types.FieldDomain) -> int:
 
 def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDomain]:
     """Return the coordinate domain of a mesh or each factor of a product."""
-    from .maps import DomainMap
-
     if isinstance(domain, tuple):
         if len(domain) < 2:
             raise ValueError("a product domain needs at least two factors")
@@ -245,7 +278,7 @@ def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDoma
 
         return value_space((domain.geometric_dimension,))
 
-    if isinstance(domain, DomainMap) and domain.is_chart:
+    if isinstance(domain, Chart):
         return ambient_domain(domain.target)
 
     if is_coordinate_domain(domain):
@@ -256,8 +289,6 @@ def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDoma
 
 def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
     """Shape of one point. Products concatenate the flattened factor coordinates."""
-    from .maps import DomainMap
-
     if isinstance(domain, ValueSpace):
         shape = _fixed_real_shape(domain)
         if shape is None:
@@ -274,7 +305,7 @@ def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
     if isinstance(domain, Domain):
         return (domain.geometric_dimension,)
 
-    if isinstance(domain, DomainMap) and domain.is_chart:
+    if isinstance(domain, Chart):
         return coordinate_shape(domain.target)
 
     if isinstance(domain, AbstractTopology):
@@ -320,11 +351,19 @@ def is_coordinate_target(
     return isinstance(target, Domain) or (target is not None and is_coordinate_product(target))
 
 
-def is_coordinate_expression(
-    expression: AbstractExpression, target: types.Argument[CoordinateDomain] | Domain
-) -> bool:
-    return (
-        expression.scalar_type == "real"
-        and expression.argument_spaces == ()
-        and expression.value_shape == coordinate_shape(target)
-    )
+def validate_coordinates(
+    x: AbstractExpression, target: types.Argument[CoordinateDomain] | Domain
+) -> None:
+    """Check the value at one source point against the target's ambient coordinates."""
+    if not isinstance(x, AbstractExpression):
+        raise TypeError("expected a coordinate expression")
+
+    if not is_coordinate_target(target):
+        raise TypeError("expected a coordinate domain as target")
+
+    if (
+        x.scalar_type != "real"
+        or x.argument_spaces != ()
+        or x.value_shape != coordinate_shape(target)
+    ):
+        raise ValueError("invalid coordinate expression")

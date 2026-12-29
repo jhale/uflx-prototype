@@ -458,9 +458,7 @@ def sample_reference(
 
         operand = node
         offset = None
-        if isinstance(node, nodes.PullBack) and (
-            isinstance(node.map, nodes.DomainMap) and not node.map.is_chart
-        ):
+        if isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.DomainMap):
             axis = _projection_axis(node.map)
             if axis is None:
                 continue
@@ -625,7 +623,7 @@ def sample_sum(
         match e:
             case nodes.Conjugate(x) | nodes.RealPart(x) if x.scalar_type == "real":
                 return read(x, mapping)
-            case nodes.PullBack(body, nodes.DomainMap(is_chart=False) as chart) if (
+            case nodes.PullBack(body, nodes.DomainMap() as chart) if (
                 _product_chart(chart) is not None
             ):
                 return read(body, mapping)
@@ -639,9 +637,7 @@ def sample_sum(
                 # outside both maps and can share the outer rule's table.
                 return tensors.index_sum(read(w) * read(sample_at_point, mapping), q)
 
-            case nodes.PullBack(body, nodes.DomainMap(source, is_chart=False) as point) if (
-                is_point_domain(source)
-            ):
+            case nodes.PullBack(body, nodes.DomainMap(source) as point) if is_point_domain(source):
                 # Nested interpolation can use a separate set of points.
                 if mapping is None:
                     if set(dict(point.free_indices)) != point_axes:
@@ -678,9 +674,7 @@ def sample_sum(
 
         axis = None
 
-        if isinstance(e, nodes.PullBack) and (
-            isinstance(e.map, nodes.DomainMap) and not e.map.is_chart
-        ):
+        if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.DomainMap):
             axis = _projection_axis(e.map)
             if axis is None:
                 parent = parent_grid(mapping, e.map)

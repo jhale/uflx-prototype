@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Concrete checks of mesh support versus explicit integration geometry."""
 
-from uflx._src.nodes import DomainMap, Inclusion
+from uflx._src.nodes import Chart, DomainMap, Inclusion
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.forms import function, value_space
@@ -27,8 +27,8 @@ def test_mesh_identity_and_geometry_follow_coordinate_replacement():
         coordinate_chart(x),
         coordinate_chart(y),
     )
-    assert isinstance(D, DomainMap) and D.is_chart
-    assert D.construction_arguments == (T, x, D.target, True)
+    assert isinstance(D, Chart)
+    assert D.construction_arguments == (x, D.target)
     assert coordinate_chart(x) is D
     line = domain("line", 1, 1)
     chart = coordinate_chart(x, line)
@@ -119,8 +119,8 @@ def test_chart_and_moving_point_can_share_a_named_target():
     q = function(value_space((2,)), "q")
     point = domain_map(value_space((0,)), p, D)
 
-    assert chart.is_chart
-    assert not point.is_chart
+    assert isinstance(chart, Chart)
+    assert isinstance(point, DomainMap)
     assert isinstance(chart[0], Inclusion) and cell_coordinates(chart[0]) is x
     assert point.target is chart.target
     assert value_substitution({p: q})(point).expression is q

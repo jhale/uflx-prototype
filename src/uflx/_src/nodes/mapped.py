@@ -15,12 +15,11 @@ from . import protocols, scalar_types
 from .caching import cached
 from .domains import (
     AbstractReferenceCell,
+    Chart,
     Domain,
     ambient_dimension,
     intrinsic_dimension,
-    reference_topology,
 )
-from .maps import DomainMap
 from .spaces import AbstractSpace, unconjugated_space
 
 if TYPE_CHECKING:
@@ -31,7 +30,7 @@ if TYPE_CHECKING:
 def mapped_shape(
     law: types.TransformationLaw,
     shape: tuple[int | AbstractExtent, ...],
-    chart: DomainMap | Domain | AbstractReferenceCell,
+    chart: Chart | Domain | AbstractReferenceCell,
     *,
     inverse_map: bool = False,
 ) -> tuple[int | AbstractExtent, ...]:
@@ -67,7 +66,7 @@ def mapped_representation(space: object) -> protocols.MappedFunctionSpace | None
     """Conjugation preserves the real chart transformation and coefficient layout."""
 
     space = unconjugated_space(space)
-    if isinstance(space, protocols.MappedFunctionSpace) and isinstance(space.domain, DomainMap):
+    if isinstance(space, protocols.MappedFunctionSpace) and isinstance(space.domain, Chart):
         return space
 
     return None
@@ -80,11 +79,11 @@ class MappedSpace(AbstractSpace):
     identifier = "uflx.MappedSpace"
 
     reference_space: AbstractSpace
-    target: DomainMap | Domain | AbstractReferenceCell
+    target: Chart | Domain | AbstractReferenceCell
     law: types.TransformationLaw
 
     @property
-    def domain(self) -> DomainMap | Domain | AbstractReferenceCell:
+    def domain(self) -> Chart | Domain | AbstractReferenceCell:
         return self.target
 
     @property
@@ -125,7 +124,7 @@ class MappedSpace(AbstractSpace):
         elif isinstance(domain, tuple):
             if any(cell.source.factors != domain for cell in self.target):
                 raise ValueError("reference factors must match every chart cell in order")
-        elif domain != reference_topology(self.target):
+        elif domain != self.target.source:
             raise ValueError("a mapped field space requires a space on the chart topology")
 
         if self.argument_spaces != ():

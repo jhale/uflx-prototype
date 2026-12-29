@@ -43,7 +43,7 @@ BUILDERS = {
     "maps": dict(
         cell_map="Inclusion",
         domain_map="DomainMap",
-        coordinate_chart="DomainMap",
+        coordinate_chart="Chart",
         pull_back="PullBack",
     ),
     "transformations": dict(
