@@ -133,14 +133,16 @@ class BasisTables:
         """
         base = _gradient_base(node)
 
-        value = base
-        if (
+        # Coordinates already live on the reference cell after geometry lowering.
+        if isinstance(base, nodes.Function) and isinstance(base.domain, cells.BasixCell):
+            value = base
+        elif (
             isinstance(base, nodes.PullBack)
             and isinstance(base.map, nodes.CellMap)
             and base.map.cell_slot == 0
         ):
             value = base.expression
-        elif not isinstance(base.domain, cells.BasixCell):
+        else:
             return None
 
         match value:

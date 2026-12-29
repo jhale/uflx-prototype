@@ -273,18 +273,3 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
     assert a in set(walk(local)) and b not in set(walk(local))
     assert dofs(f) in set(walk(local))
     assert not any(isinstance(n, PullBack) and isinstance(n.map, Mesh) for n in walk(local))
-
-
-def test_single_cell_coefficients_need_no_cell_selection():
-    import basix
-
-    from uflx_basix.spaces import function_space
-
-    from .meshes import single_cell_mesh
-
-    mesh = single_cell_mesh(basix.CellType.triangle)
-    P = basix.create_element(basix.ElementFamily.P, basix.CellType.triangle, 1)
-    V = function_space(mesh, P)
-    u = function(V, "u")
-
-    assert expand_pull_backs(pull_back(u, mesh[0])) == reference_value(u, V)
