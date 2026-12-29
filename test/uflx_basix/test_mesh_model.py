@@ -59,8 +59,7 @@ def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
 
 
 def test_embedded_mesh_and_grouped_ambient_domains():
-    from uflx._src.nodes.domains import ambient_domain
-    from uflx.geometry import ambient_dimension, intrinsic_dimension
+    from uflx.geometry import ambient_dimension, ambient_domain, intrinsic_dimension
 
     K = reference_simplex(1)
     T = grouped_topology((K,), (((0, 1),),), ())
@@ -71,7 +70,7 @@ def test_embedded_mesh_and_grouped_ambient_domains():
     assert intrinsic_dimension(curve) == 1 and ambient_dimension(curve) == 2
     assert intrinsic_dimension(domain) == 2 and ambient_dimension(domain) == 3
     assert ambient_domain(domain) == (plane, (K, point))
-    assert curve.ambient_domain is plane
+    assert ambient_domain(curve) is plane
 
 
 def test_vertex_mesh_is_not_a_point_domain():
@@ -123,3 +122,31 @@ def test_chart_and_moving_point_can_share_a_named_target():
     assert isinstance(chart[0], Inclusion) and cell_coordinates(chart[0]) is x
     assert point.target is chart.target
     assert value_substitution({p: q})(point).expression is q
+
+
+def test_chart_coordinates_depend_on_the_selected_role():
+    from uflx._src.binding.occurrence import occurs_in_metadata
+    from uflx.binding import occurs_in_values, value_substitution
+    from uflx.geometry import ambient_domain
+
+    K = reference_simplex(2)
+    T = grouped_topology((K,), (((0, 1, 2), (1, 3, 2)),), ())
+    V = space("coordinates", T, value_shape=(3,), scalar_type="real")
+    x, y = function(V, "x"), function(V, "y")
+    M = coordinate_chart(x)
+    cell = M[1]
+    local = cell_coordinates(cell)
+    point = domain_map(K, local, ambient_domain(M))
+    substitute = value_substitution({x: y})
+
+    assert not occurs_in_values(x, cell)
+    assert occurs_in_metadata(x, cell)
+    assert substitute(cell) is cell
+    assert replace(cell, {x: y}) is coordinate_chart(y)[1]
+    assert not occurs_in_values(x, T[1])
+    assert not occurs_in_metadata(x, T[1])
+
+    for value in (local, point):
+        assert occurs_in_values(x, value)
+        assert not occurs_in_metadata(x, value)
+        assert substitute(value) is replace(value, {x: y})

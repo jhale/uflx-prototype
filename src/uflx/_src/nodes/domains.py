@@ -9,7 +9,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from math import prod
-from typing import TYPE_CHECKING, Self, TypeGuard, TypeVar, cast, final
+from typing import TYPE_CHECKING, TypeGuard, TypeVar, cast, final
 
 from typing_extensions import override
 
@@ -19,7 +19,7 @@ from .spaces import AbstractSpace, ValueSpace
 if TYPE_CHECKING:
     from .. import types
     from .expressions import AbstractExpression
-    from .maps import Inclusion
+    from .maps import DomainMap, Inclusion
 
 
 @final
@@ -81,10 +81,6 @@ class FunctionSpace(AbstractSpace):
 
 class AbstractTopology(Base, ABC):
     # A fixed local cell configuration, without physical coordinates.
-    @property
-    def topology(self) -> Self:
-        return self
-
     @property
     @abstractmethod
     def cell_types(self) -> tuple[AbstractReferenceCell, ...]: ...
@@ -199,6 +195,19 @@ def replace_factor(
     return result
 
 
+def reference_topology(domain: AbstractTopology | DomainMap) -> AbstractTopology:
+    """Return the reference cells used to index a topology or a physical chart."""
+    from .maps import DomainMap
+
+    match domain:
+        case AbstractTopology():
+            return domain
+        case DomainMap(AbstractTopology() as source, is_chart=True):
+            return source
+        case _:
+            raise TypeError("expected a topology or a coordinate chart")
+
+
 def intrinsic_dimension(domain: types.FieldDomain) -> int:
     """Return intrinsic dimension, adding dimensions for product factors."""
     from .maps import DomainMap
@@ -215,10 +224,10 @@ def intrinsic_dimension(domain: types.FieldDomain) -> int:
     if isinstance(domain, Domain):
         return domain.dimension
 
-    if not isinstance(domain, (AbstractTopology, DomainMap)):
-        raise TypeError("expected a spatial domain")
+    if isinstance(domain, AbstractTopology | DomainMap):
+        return reference_topology(domain).dimension
 
-    return domain.topology.dimension
+    raise TypeError("expected a spatial domain")
 
 
 def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDomain]:
@@ -236,8 +245,8 @@ def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDoma
 
         return value_space((domain.geometric_dimension,))
 
-    if isinstance(domain, DomainMap):
-        return domain.ambient_domain
+    if isinstance(domain, DomainMap) and domain.is_chart:
+        return ambient_domain(domain.target)
 
     if is_coordinate_domain(domain):
         return domain
@@ -265,8 +274,8 @@ def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
     if isinstance(domain, Domain):
         return (domain.geometric_dimension,)
 
-    if isinstance(domain, DomainMap):
-        return coordinate_shape(domain.ambient_domain)
+    if isinstance(domain, DomainMap) and domain.is_chart:
+        return coordinate_shape(domain.target)
 
     if isinstance(domain, AbstractTopology):
         return (domain.dimension,)

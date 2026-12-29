@@ -14,6 +14,7 @@ from uflx.binding import replace
 from uflx.calculus import coordinate
 from uflx.geometry import (
     ambient_dimension,
+    ambient_domain,
     cell_coordinates,
     conormal,
     coordinate_chart,
@@ -100,7 +101,7 @@ def test_arbitrary_reference_positions_and_cuts():
     assert positions[0] != positions[1]
     chart = tensor((coordinate(F)[0], num(0.25)))
     cut = induced_chart(D[1], domain_map(F, chart, K))
-    assert cut.topology is F
+    assert cut.source is F
     with pytest.raises(ValueError, match="invalid coordinate expression"):
         domain_map(F, num(1), K)
 
@@ -112,8 +113,8 @@ def test_nested_restriction_of_an_oriented_facet():
     parent, inclusion, normal = subentity(D[0], dimension=1, local_entity=0, permutation=1)
     assert normal is reference_facet_normal(K, 0)
     E = induced_chart(parent, inclusion)
-    assert E.topology is inclusion.source
-    chart = domain_map(inclusion.source, E.expression, E.ambient_domain)
+    assert E.source is inclusion.source
+    chart = domain_map(inclusion.source, E.expression, ambient_domain(E))
     assert jacobian(E[0]) is jacobian(chart)
     assert density(E[0]) is density(chart)
     cell, end, _ = subentity(E, dimension=0, local_entity=0)
@@ -244,3 +245,28 @@ def test_interface_rejects_incompatible_selections():
         interface_values(coordinate(D), (edge, D))
     with pytest.raises(ValueError):
         interface_values((coordinate(D),), (edge, edge))
+
+
+def test_reference_facet_in_the_parent_domain_and_its_image_chart():
+    from uflx.binding import occurs_in_values
+    from uflx.geometry import reference_topology
+    from uflx.passes import expand_pull_backs
+
+    _, F, T, M, A, _ = configuration()
+    xf = pull_back(cell_coordinates(M[1]), A)
+    side = domain_map(F, xf, M.target)
+    image = induced_chart(M[1], A)
+
+    assert reference_topology(M) is T
+    assert side.target is M.target
+    assert not side.is_chart
+    assert image.is_chart and image.source is F
+    assert image.expression is side.expression
+    assert occurs_in_values(M.expression, side)
+    assert not occurs_in_values(M.expression, image)
+    assert expand_pull_backs(pull_back(coordinate(M.target), side)) is expand_pull_backs(xf)
+
+    with pytest.raises(TypeError, match="chart"):
+        side[0]
+    with pytest.raises(TypeError, match="spatial domain"):
+        coordinate(side)

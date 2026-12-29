@@ -45,6 +45,7 @@ from ._src.maps import (
     pull_back,
     restrict,
 )
+from ._src.nodes.domains import ambient_domain, reference_topology
 from ._src.nodes.mapped import mapped_shape
 from ._src.rules.coordinates import transform_components
 from ._src.spaces import domain, facet
@@ -60,6 +61,7 @@ from ._src.transformations import (
 
 __all__ = [
     "ambient_dimension",
+    "ambient_domain",
     "cell_coordinates",
     "composition",
     "conormal",
@@ -81,6 +83,7 @@ __all__ = [
     "piola_scale",
     "pull_back",
     "push_forward",
+    "reference_topology",
     "reference_value",
     "restrict",
     "traces",

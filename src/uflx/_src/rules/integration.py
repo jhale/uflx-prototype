@@ -17,6 +17,7 @@ from ..geometry import cell_choices, coordinate_ranges, density
 from ..literals import zero
 from ..maps import cell_coordinates, domain_map, pull_back
 from ..nodes.arguments import argument_leaves, map_argument
+from ..nodes.domains import ambient_domain
 from ..tensors import inverse, tensor
 from .coordinates import coordinate_entries, coordinate_projection
 
@@ -27,10 +28,9 @@ def reference_integral(f: nodes.AbstractExpression, cell: nodes.Inclusion) -> no
     if not isinstance(D, nodes.DomainMap):
         raise TypeError("reference integration requires a physical cell")
 
+    ambient = ambient_domain(D)
     mapping = (
-        domain_map(cell.source, cell_coordinates(cell), D.ambient_domain)
-        if f.domain == D.ambient_domain
-        else cell
+        domain_map(cell.source, cell_coordinates(cell), ambient) if f.domain == ambient else cell
     )
 
     integrand = pull_back(f, mapping) * density(cell)

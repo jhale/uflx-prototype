@@ -12,6 +12,7 @@ import numpy as np
 from uflx import extension, nodes, protocols, types
 from uflx.extension import value
 from uflx.geometry import (
+    ambient_domain,
     cell_coordinates,
     domain_map,
     jacobian,
@@ -73,7 +74,7 @@ class Interpolate(extension.AbstractExpression):
                 if self.expression.domain not in (None, domain):
                     raise ValueError("input domain must match the interpolation target")
             case nodes.DomainMap(is_chart=True):
-                if self.expression.domain not in (None, domain, domain.ambient_domain):
+                if self.expression.domain not in (None, domain, ambient_domain(domain)):
                     raise ValueError(
                         "input domain must match the target mesh or its ambient domain"
                     )
@@ -103,10 +104,9 @@ class Interpolate(extension.AbstractExpression):
         space = self._basix_reference_space[slot]
         source = self.expression
 
-        if source.domain == mesh.ambient_domain:
-            ambient_map = domain_map(
-                physical_cell.source, cell_coordinates(physical_cell), mesh.ambient_domain
-            )
+        ambient = ambient_domain(mesh)
+        if source.domain == ambient:
+            ambient_map = domain_map(physical_cell.source, cell_coordinates(physical_cell), ambient)
             source = pull_back(source, ambient_map)
         else:
             source = pull_back(source, physical_cell)

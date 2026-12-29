@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from . import nodes, types
+from .nodes.domains import ambient_domain, reference_topology
 
 
 def cell_map(target: nodes.AbstractTopology | nodes.DomainMap, slot: int) -> nodes.Inclusion:
@@ -23,7 +24,7 @@ def cell_coordinates(cell: nodes.Inclusion) -> nodes.AbstractExpression:
     if chart.source == cell.source:
         return chart.expression
 
-    return pull_back(chart.expression, chart.topology[cell.slot])
+    return pull_back(chart.expression, reference_topology(chart)[cell.slot])
 
 
 def domain_map(
@@ -85,10 +86,10 @@ def physical_components(
     """Align restrictions from different parents on a common chart."""
     from .transformations import composition, push_forward
 
-    source = induced_chart(cell, inclusion)
+    induced = induced_chart(cell, inclusion)
     if chart is None:
-        chart = source
-    elif source.topology != chart.topology or source.ambient_domain != chart.ambient_domain:
+        chart = induced
+    elif induced.source != chart.source or ambient_domain(induced) != ambient_domain(chart):
         raise ValueError("interface sides must share reference and ambient domains")
 
     return push_forward(value, chart, composition)
@@ -124,4 +125,4 @@ def on_reference_cell(
     if K.factors != () and field.domain == K.factors:
         return pull_back(field, domain_map(K, coordinate(K), K.factors))
 
-    return pull_back(field, cell.target.topology[cell.slot])
+    return pull_back(field, reference_topology(cell.target)[cell.slot])

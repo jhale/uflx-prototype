@@ -42,7 +42,7 @@ def p1_mesh():
 def test_a_mesh_from_a_coordinate_function_has_the_topology_and_the_cells_of_the_draft():
     D, _ = p1_mesh()
     x = D.expression
-    assert D.topology == T and x.domain == T
+    assert D.source == T and x.domain == T
     C = D[1]
     assert cell_coordinates(C) == pull_back(x, cell_map(T, 1)) and is_physical_cell(C)
     assert T[0] == cell_map(T, 0)
@@ -54,6 +54,6 @@ def test_a_side_domain_is_the_mesh_of_the_trace_of_the_coordinate_function():
     S = grouped_topology((I,), (((0, 2),),), ((("+", T, 0), ("-", T, 0)),))
     ((parent, chart, _),) = restrictions(D, S)
     E = induced_chart(parent, chart)
-    assert E.topology == I
+    assert E.source == I
     ((slot, inclusion, _),) = restrictions(T, S)
     assert E.expression == pull_back(pull_back(D.expression, slot), inclusion)

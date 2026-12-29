@@ -93,7 +93,7 @@ def test_dual_pairing_preserves_density(k, n):
     def read(f):
         return expand_pull_backs(pull_back(f, cell))
 
-    reference = pull_back(u.expression, mesh.topology[0])
+    reference = pull_back(u.expression, mesh.source[0])
     expected = read(push_forward(reference @ reference, mesh, transformation_law((), 1)))
     assert read(u @ v) == read(v @ u) == expected
     assert read(u @ u) != expected
@@ -128,12 +128,12 @@ def test_gradient_of_composite_divergence():
 
 def test_gradient_pairing_and_index_dependent_scale():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    p = function(space("scalar", mesh.topology, value_shape=()), "p")
+    p = function(space("scalar", mesh.source, value_shape=()), "p")
     h = push_forward(p, mesh, transformation_law((), 0))
     cell = mesh[0]
-    dp = gradient(pull_back(p, mesh.topology[0]), cell.source)
+    dp = gradient(pull_back(p, mesh.source[0]), cell.source)
     expected = push_forward(
-        dp @ pull_back(u.expression, mesh.topology[0]), mesh, transformation_law((), 1)
+        dp @ pull_back(u.expression, mesh.source[0]), mesh, transformation_law((), 1)
     )
     assert lower(pull_back(gradient(h, mesh) @ u, cell)) == lower(pull_back(expected, cell))
 
@@ -152,7 +152,7 @@ def test_composite_field_reaches_cell_before_differentiation(operator, variance,
     mesh, u = mapped(2, 3, variance, weight)
     cell = mesh[0]
     field = u + u * num(2)
-    ref = pull_back(u.expression, mesh.topology[0])
+    ref = pull_back(u.expression, mesh.source[0])
     expected = push_forward(
         operator(ref + ref * num(2), cell.source), mesh, transformation_law((), 1)
     )
@@ -172,7 +172,7 @@ def test_piola_products_preserve_form_slots(k, n, operator, variance, weight, sa
     field = u.expression
     vector = form(field * p, p) if same_space else form(field, field)
     mapped_vector = push_forward(vector, mesh, u.law)
-    reference = pull_back(mapped_vector.expression, mesh.topology[0])
+    reference = pull_back(mapped_vector.expression, mesh.source[0])
 
     # Comparing spaces alone cannot detect a permutation of equal slots.
     for physical, local in (
@@ -198,8 +198,8 @@ def test_dual_pairing_keeps_equal_slots_in_source_order(scale_first):
     def scaled(v):
         return scale * v if scale_first else v * scale
 
-    local = scaled(pull_back(vector.expression, mesh.topology[0]))
-    other = pull_back(dual.expression, mesh.topology[0])
+    local = scaled(pull_back(vector.expression, mesh.source[0]))
+    other = pull_back(dual.expression, mesh.source[0])
     for pairing, expected in (
         (scaled(vector) @ dual, local @ other),
         (dual @ scaled(vector), other @ local),
@@ -212,18 +212,18 @@ def test_dual_pairing_keeps_equal_slots_in_source_order(scale_first):
 def test_reference_read_cancels_only_matching_transport(k, n, variance, weight):
     mesh, u = mapped(k, n, variance, weight)
     reference = u.expression
-    cell = mesh.topology[0]
+    cell = mesh.source[0]
 
     def read(law):
         space = mapped_space(reference.space, mesh, law)
         return expand_pull_backs(pull_back(reference_value(u, space), cell))
 
-    assert read(u.law) is pull_back(u.expression, mesh.topology[0])
+    assert read(u.law) is pull_back(u.expression, mesh.source[0])
     assert read(transformation_law((variance,), weight + 1)) is not pull_back(
-        u.expression, mesh.topology[0]
+        u.expression, mesh.source[0]
     )
     assert read(transformation_law(dual_law(u.law)[0], weight)) is not pull_back(
-        u.expression, mesh.topology[0]
+        u.expression, mesh.source[0]
     )
 
 
@@ -240,7 +240,7 @@ def test_embedded_physical_round_trip_keeps_tangent_projection():
 def test_reference_transport_depends_on_law_and_mesh_only():
     mesh, u = mapped(2, 3, "contravariant", 1)
     source = mapped_space(u.expression.space, mesh, u.law)
-    other = mapped_space(space("other", mesh.topology, value_shape=(2,)), mesh, u.law)
+    other = mapped_space(space("other", mesh.source, value_shape=(2,)), mesh, u.law)
     field = function(source, "v")
 
     reference = reference_value(field, other)
@@ -254,7 +254,7 @@ def test_mapped_field_pullback_pairs_reference_read_with_component_law():
     V = mapped_space(u.expression.space, mesh, u.law)
     field = function(V, "v")
 
-    reference = pull_back(reference_value(field, V), mesh.topology[0])
+    reference = pull_back(reference_value(field, V), mesh.source[0])
     assert field.expand_pullback(mesh[0]) == (reference, u.law)
 
 

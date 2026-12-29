@@ -276,5 +276,5 @@ def test_point_on_embedded_domain_uses_ambient_coordinates():
     assert value.value_shape == (3,)
     assert value.domain is None
 
-    with pytest.raises(ValueError, match="point coordinates"):
+    with pytest.raises(ValueError, match="invalid coordinate expression"):
         evaluate_at(w, function(value_space((1,)), "s"))

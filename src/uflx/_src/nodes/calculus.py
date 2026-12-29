@@ -17,6 +17,7 @@ from .caching import cached
 from .domains import (
     Domain,
     ambient_dimension,
+    ambient_domain,
     coordinate_shape,
     intrinsic_dimension,
     is_spatial_domain,
@@ -311,7 +312,7 @@ class Integral(AbstractExpression):
         if source is None or source == region:
             return None
 
-        if isinstance(region, DomainMap) and source == region.ambient_domain:
+        if isinstance(region, DomainMap) and source == ambient_domain(region):
             return None
 
         return replace_factor(source, region, None)

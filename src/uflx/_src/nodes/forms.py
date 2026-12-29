@@ -71,6 +71,7 @@ class Function(AbstractExpression):
         """Read the stored reference coefficients and return the field's component law."""
         from ..maps import pull_back
         from ..transformations import is_physical_cell, reference_value
+        from .domains import reference_topology
 
         if not is_physical_cell(mapping) or mapping.target != self.domain:
             return None
@@ -79,7 +80,7 @@ class Function(AbstractExpression):
         if space is None:
             return None
 
-        cell = space.domain.topology[mapping.slot]
+        cell = reference_topology(space.domain)[mapping.slot]
         return pull_back(reference_value(self, space), cell), space.law
 
     @property

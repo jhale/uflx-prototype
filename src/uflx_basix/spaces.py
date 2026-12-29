@@ -16,7 +16,13 @@ from basix.finite_element import FiniteElement
 
 from uflx import extension, nodes, types
 from uflx.forms import mapped_space
-from uflx.geometry import composition, contravariant_piola, covariant_piola, transformation_law
+from uflx.geometry import (
+    composition,
+    contravariant_piola,
+    covariant_piola,
+    reference_topology,
+    transformation_law,
+)
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import reference_space, split_value
@@ -173,7 +179,7 @@ def function_space(
 
         topology = cell(elements[0].cell_type)
     else:
-        topology = domain.topology
+        topology = reference_topology(domain)
 
     reference = function_space(topology, *elements, scalar_type=scalar_type)
     if isinstance(domain, nodes.DomainMap) and any(e.interpolation_nderivs for e in elements):

@@ -12,7 +12,14 @@ import numpy as np
 
 from uflx import nodes
 from uflx.calculus import coordinate
-from uflx.geometry import conormal, domain_map, induced_chart, restrict
+from uflx.geometry import (
+    ambient_domain,
+    conormal,
+    domain_map,
+    induced_chart,
+    reference_topology,
+    restrict,
+)
 from uflx_extensions.literals import table
 
 from ._entities import entity_vertices, selection
@@ -69,7 +76,7 @@ def subentity(
     for integration, nested selections and intrinsic fields.
     """
     if not isinstance(cell, nodes.Inclusion):
-        if len(cell.topology.cell_types) != 1:
+        if len(reference_topology(cell).cell_types) != 1:
             raise ValueError("select a parent cell before taking a subentity")
 
         cell = cell[0]
@@ -99,9 +106,9 @@ def interface_chart(sides: tuple[_Selection, ...]) -> nodes.DomainMap:
     common = induced_chart(cell, inclusion)
     for parent, chart, _ in sides[1:]:
         if (
-            chart.source != common.topology
+            chart.source != common.source
             or not isinstance(parent.target, nodes.DomainMap)
-            or parent.target.ambient_domain != common.ambient_domain
+            or ambient_domain(parent.target) != ambient_domain(common)
         ):
             raise ValueError("Interface sides must share reference and ambient domains")
 

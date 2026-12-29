@@ -18,6 +18,7 @@ from .domains import (
     Domain,
     ambient_dimension,
     intrinsic_dimension,
+    reference_topology,
 )
 from .maps import DomainMap
 from .spaces import AbstractSpace, unconjugated_space
@@ -124,7 +125,7 @@ class MappedSpace(AbstractSpace):
         elif isinstance(domain, tuple):
             if any(cell.source.factors != domain for cell in self.target):
                 raise ValueError("reference factors must match every chart cell in order")
-        elif domain != self.target.topology:
+        elif domain != reference_topology(self.target):
             raise ValueError("a mapped field space requires a space on the chart topology")
 
         if self.argument_spaces != ():

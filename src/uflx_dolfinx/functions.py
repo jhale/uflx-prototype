@@ -15,7 +15,7 @@ from dolfinx.mesh import Mesh as NativeMesh
 from uflx import extension, nodes, types
 from uflx.forms import function as symbolic_function
 from uflx.forms import tensor_product, value_space
-from uflx.geometry import coordinate_chart, mapped_shape
+from uflx.geometry import coordinate_chart, mapped_shape, reference_topology
 from uflx.tensors import tensor
 from uflx_basix._layout import take_entries
 from uflx_basix.cells import cell as reference_cell
@@ -127,7 +127,7 @@ class _FunctionSpace(extension.AbstractSpace):
         return tensor(tuple(value[i, j] for i in range(n) for j in range(i + 1)))
 
     def _validate(self) -> None:
-        if self.reference_space.domain != self.domain.topology:
+        if self.reference_space.domain != self.domain.source:
             raise ValueError("the reference space must belong to the mesh topology")
 
         _ = self.value_shape
@@ -158,7 +158,7 @@ def functionspace(V: fem.FunctionSpace) -> _FunctionSpace:
         raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
 
     mesh = _physical_mesh(V.mesh)
-    native = basix_space(mesh.topology, base)
+    native = basix_space(reference_topology(mesh), base)
     reference = tensor_product(native, value_space(shape)) if shape else native
 
     if base.dim * prod(shape) != element.space_dimension:
