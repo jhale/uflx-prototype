@@ -304,11 +304,18 @@ def is_coordinate_product(domain: types.FieldDomain) -> TypeGuard[types.Argument
     return is_coordinate_domain(domain)
 
 
+def is_coordinate_target(
+    target: types.FieldDomain | None,
+) -> TypeGuard[types.Argument[CoordinateDomain] | Domain]:
+    """Points can lie in a named domain or a product of coordinate domains."""
+    return isinstance(target, Domain) or (target is not None and is_coordinate_product(target))
+
+
 def is_coordinate_expression(
-    expression: AbstractExpression, ambient: types.Argument[CoordinateDomain]
+    expression: AbstractExpression, target: types.Argument[CoordinateDomain] | Domain
 ) -> bool:
     return (
         expression.scalar_type == "real"
         and expression.argument_spaces == ()
-        and expression.value_shape == coordinate_shape(ambient)
+        and expression.value_shape == coordinate_shape(target)
     )

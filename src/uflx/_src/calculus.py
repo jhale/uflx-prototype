@@ -17,7 +17,7 @@ from .nodes.arguments import map_argument
 from .nodes.domains import (
     ambient_dimension,
     intrinsic_dimension,
-    is_coordinate_product,
+    is_coordinate_target,
     is_point_domain,
     is_spatial_domain,
 )
@@ -48,9 +48,7 @@ def evaluate_at(
         mapping = point
     else:
         target = expression.domain
-        if target is None or not (
-            isinstance(target, nodes.Domain) or is_coordinate_product(target)
-        ):
+        if not is_coordinate_target(target):
             raise ValueError("expected a field on a named or coordinate domain")
 
         mapping = domain_map(value_space((0,)), point, target)

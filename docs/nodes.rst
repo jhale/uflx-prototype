@@ -189,21 +189,25 @@ specifies where to evaluate it.
    law: TransformationLaw
    inverse: bool
 
-A ``DomainMap`` records a source, a rule and a target. For a coordinate
-substitution the rule is an expression giving the evaluation point.
-For a chart ``domain_map(K, x, D)`` the target is a named physical domain
-and the rule is its coordinate field on the reference topology ``K``.
-Use ``coordinate_chart(x)`` when the image needs no separate name.
+A ``DomainMap`` records a source, a rule and a target.
 
-Indexing a chart or topology selects a cell inclusion. Its rule is the
-integer slot, so equal cell types in different slots remain distinguishable.
+* A **cell inclusion** selects one slot of a chart or topology. Its integer
+  rule distinguishes cells of the same type.
+* A **chart** ``domain_map(K, x, D)`` parametrises a named domain ``D``
+  by a coordinate field ``x`` on a reference topology ``K``. Use
+  ``coordinate_chart(x)`` when the image needs no separate name.
+* A **coordinate substitution** gives the points at which to read a field.
+  For example, ``evaluate_at(u, p)`` on the same named domain ``D`` uses
+  ``domain_map(value_space((0,)), p, D)``. Its source is a singleton and
+  ``p`` has one entry per ambient coordinate. A free index may select the
+  point from an array.
+
 Point and cell reads preserve components. A chart read can also transport
 components according to the field's transformation law.
 
-Ordinary value rewrites visit the expression. Substitution into a coordinate
-map can move the evaluation point. A physical chart defines the field's
-space and stays fixed during value substitution. Structural replacement
-can change the chart itself.
+Ordinary value rewrites visit the field. Value substitution can move the
+evaluation point while keeping the chart that defines the field's space
+fixed. Structural replacement can change the chart itself.
 
 Each binder declares exactly one ``bound_body()`` field and
 at least one ``binding()`` field. The derived ``scope`` covers the body and

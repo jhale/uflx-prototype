@@ -103,3 +103,23 @@ def test_chart_and_coordinate_substitution_have_distinct_dependencies():
     substitute = value_substitution({x: y})
     assert substitute(chart) is chart
     assert substitute(point_map).parameterisation is y
+
+
+def test_chart_and_moving_point_can_share_a_named_target():
+    from uflx.binding import value_substitution
+
+    D = domain("Ω", 1, 2)
+    K = reference_simplex(1)
+    X = space("coordinates", K, value_shape=(2,), scalar_type="real")
+    x = function(X, "x")
+    chart = domain_map(K, x, D)
+
+    p = function(value_space((2,)), "p")
+    q = function(value_space((2,)), "q")
+    point = domain_map(value_space((0,)), p, D)
+
+    assert chart.is_chart and not chart.is_coordinate_map
+    assert point.is_coordinate_map and not point.is_chart
+    assert chart[0].is_cell and chart[0].parameterisation is x
+    assert point.coordinate_target is chart.target
+    assert value_substitution({p: q})(point).parameterisation is q
