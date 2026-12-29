@@ -52,7 +52,7 @@ class DirectionalDerivative(AbstractExpression):
     def opened(self) -> types.OpenDerivative:
         from .. import types
 
-        return types.OpenDerivative._make(self._scope_values())
+        return types.OpenDerivative._make(self.scope_values())
 
     @property
     def canonical(self) -> types.OpenDerivative:

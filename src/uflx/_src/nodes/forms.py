@@ -118,7 +118,7 @@ class Form(AbstractExpression):
         """The body and declarations used by read-only traversal of this form."""
         from .. import types
 
-        return types.OpenForm._make(self._scope_values())
+        return types.OpenForm._make(self.scope_values())
 
     @property
     def canonical(self) -> types.OpenForm:

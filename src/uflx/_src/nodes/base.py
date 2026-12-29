@@ -185,7 +185,7 @@ class Base(metaclass=_Interned):
     def __post_init__(self) -> None:
         self._validate()
 
-    def _scope_values(self) -> tuple[types.Construction, ...]:
+    def scope_values(self) -> tuple[types.Construction, ...]:
         """Keep validation on the raw fields and open sealed scopes for inspection."""
         if "_template" not in vars(self):
             return tuple(cast("types.Construction", getattr(self, f.name)) for f in self.scope)

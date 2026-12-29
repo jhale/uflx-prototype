@@ -91,6 +91,33 @@ class Indexed(AbstractExpression):
         _ = self.free_indices
 
 
+@cached
+def _opened_axes(node: ComponentTensor | IndexSum) -> types.OpenAxes:
+    from .. import types
+
+    return types.OpenAxes._make(node.scope_values())
+
+
+def _canonical_axes(node: ComponentTensor | IndexSum) -> types.OpenAxes:
+    """Inspect stored slots only in the scope of this binder."""
+    return template(node).opened
+
+
+@cached
+def _bound_extents(node: ComponentTensor | IndexSum) -> tuple[types.Extent, ...]:
+    return _axis_extents(node.canonical)
+
+
+def _bound_indices(node: ComponentTensor | IndexSum) -> tuple[Index, ...]:
+    return node.opened.indices
+
+
+@cached
+def free_indices(node: ComponentTensor | IndexSum) -> tuple[tuple[Index, types.Extent], ...]:
+    """Cache under the output property name so sealing preserves the result."""
+    return tuple((i, n) for i, n in node.opened.body.free_indices if i not in node.opened.indices)
+
+
 @final
 class ComponentTensor(AbstractExpression):
     """Build value axes from free indices or repeat a scalar along explicit extents."""
@@ -103,37 +130,17 @@ class ComponentTensor(AbstractExpression):
     _axes: tuple[Index | int | AbstractExtent, ...] = binding()
     linear_in = ((_body,),)
 
-    @property
-    @cached
-    def opened(self) -> types.OpenAxes:
-        from .. import types
-
-        return types.OpenAxes._make(self._scope_values())
-
-    @property
-    @cached
-    def extents(self) -> tuple[types.Extent, ...]:
-        return _axis_extents(self.canonical)
-
-    @property
-    def canonical(self) -> types.OpenAxes:
-        """Inspect the stored scope. Its slots are meaningful only within this binder."""
-        return template(self).opened
-
-    @override
-    def bound(self) -> tuple[Index, ...]:
-        return self.opened.indices
+    opened = property(_opened_axes)
+    canonical = property(_canonical_axes)
+    extents = property(_bound_extents)
+    bound = override(_bound_indices)
 
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         return self.extents
 
-    @property
-    @override
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return tuple((i, n) for i, n in self._body.free_indices if i not in self.opened.indices)
+    free_indices = property(override(free_indices))
 
     @property
     @cached
@@ -168,32 +175,12 @@ class IndexSum(AbstractExpression):
 
         return dual_pairing(self, mapping) if is_physical_cell(mapping) else None
 
-    @property
-    @cached
-    def opened(self) -> types.OpenAxes:
-        from .. import types
+    opened = property(_opened_axes)
+    canonical = property(_canonical_axes)
+    extents = property(_bound_extents)
+    bound = override(_bound_indices)
 
-        return types.OpenAxes._make(self._scope_values())
-
-    @property
-    @cached
-    def extents(self) -> tuple[types.Extent, ...]:
-        return _axis_extents(self.canonical)
-
-    @property
-    def canonical(self) -> types.OpenAxes:
-        """Inspect the stored scope. Its slots are meaningful only within this binder."""
-        return template(self).opened
-
-    @override
-    def bound(self) -> tuple[Index, ...]:
-        return self.opened.indices
-
-    @property
-    @override
-    @cached
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return tuple((i, n) for i, n in self._body.free_indices if i not in self.opened.indices)
+    free_indices = property(override(free_indices))
 
     @property
     @cached
