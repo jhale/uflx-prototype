@@ -14,7 +14,7 @@ from uflx.algorithms import bottom_up
 from uflx.arithmetic import logarithm, num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import pull_back, push_forward
+from uflx.geometry import jacobian, pull_back, push_forward
 from uflx.nodes import Integral, Mesh
 from uflx.passes import lower
 from uflx.tensors import tensor
@@ -196,7 +196,7 @@ def test_reference_rotation_on_the_second_triangle():
     cell = mesh[1]
     theta = function(tensor_product(function_space(T, P2, P2)[1], value_space((2,))), "theta")
     V = function_space(T, N1E, N1E)
-    result = _interpolate_cell(theta, V[1], cell)
+    result = _interpolate_cell(theta, V[1], jacobian(cell), V.law)
     assert result.domain is cell.source
 
     # Only the second cell has valid geometry. Supply just its six rotation DOFs per component.

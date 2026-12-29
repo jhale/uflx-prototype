@@ -155,8 +155,7 @@ def _interpolant(
         raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
     J = gradient(x)
-    reference = transform_components(field, space.law, J, inverse_map=True)
-    result = _interpolate_cell(reference, V)
+    result = _interpolate_cell(field, V, J, space.law)
     return transform_components(result, space.law, J)
 
 

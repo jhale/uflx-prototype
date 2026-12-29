@@ -13,7 +13,6 @@ from uflx import extension, nodes, protocols, types
 from uflx.extension import value
 from uflx.geometry import (
     domain_map,
-    dual_law,
     jacobian,
     pull_back,
     transform_components,
@@ -111,7 +110,7 @@ class Interpolate(extension.AbstractExpression):
         else:
             source = pull_back(source, physical_cell)
 
-        return _interpolate_cell(source, space, physical_cell)
+        return _interpolate_cell(source, space, jacobian(physical_cell), space.law)
 
 
 def interpolate(f: nodes.AbstractExpression, V: nodes.AbstractSpace) -> Interpolate:
@@ -122,7 +121,9 @@ def interpolate(f: nodes.AbstractExpression, V: nodes.AbstractSpace) -> Interpol
     return Interpolate(f, V)
 
 
-def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap | None = None):
+def _interpolate_cell(f, V: BasixSpace, J, law: types.TransformationLaw):
+    """Apply the reference dual basis to the pulled-back components."""
+    f = transform_components(f, law, J, inverse_map=True)
     basis = BasixBasis(V, 0)
     E = basis.element
     a = index(("interpolate", f, basis, "dof"))
@@ -131,7 +132,7 @@ def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap | None = None):
         return tuple(index(("interpolate", f, basis, role, k)) for k in range(len(shape)))
 
     blocks = axes("block", () if E.value_shape else f.value_shape)
-    physical = axes("physical", E.value_shape)
+    components = axes("components", E.value_shape)
     reference = axes("reference", E.value_shape)
 
     # Basix columns run over points within each value component.
@@ -139,11 +140,7 @@ def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap | None = None):
     q = index(("interpolate", f, basis, "point"))
     weights_at_q = table(np.moveaxis(weights, -1, 0))[q]
 
-    if cell is not None:
-        assert isinstance(cell.target, nodes.Mesh)
-        weights_at_q = transform_components(weights_at_q, dual_law(V.law), jacobian(cell))
-
-    pairing = index_sum(weights_at_q[(a, *physical)] * f[(*blocks, *physical)], *physical)
+    pairing = index_sum(weights_at_q[(a, *components)] * f[(*blocks, *components)], *components)
 
     samples = pairing if pairing.domain is None else evaluate_at_points(pairing, E.points, q)
     dofs = index_sum(samples, q)
