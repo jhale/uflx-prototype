@@ -11,6 +11,7 @@ from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate_blocks
 from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space as basis_space
+from uflx_extensions.quadrature import apply_quadrature
 
 D = domain("Ω", 2, 2)
 V = function_space("V", D, (2,))
@@ -34,8 +35,11 @@ Qh = basis_space(D, DG)
 for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
     element = basix.create_element(family, triangle, 2)
     Vh = basis_space(D, element)
+
     a_h = replace(a, {V: Vh, Q: Qh})
     a_ref = pull_back(a_h, x)
     local = discretise(a_ref)
-    blocks, tables = tabulate_blocks(local, rule=rule)
+    sampled = apply_quadrature(local, rule)
+    blocks, tables = tabulate_blocks(sampled)
+
     print(family.name, [block.value_shape for block in blocks.values()])
