@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, TypeGuard
 
 from . import nodes, types
 from .nodes import protocols
@@ -67,9 +67,9 @@ def push_forward(
     return nodes.PullBack(expression, chart, law, True)
 
 
-def is_physical_cell(m: nodes.DomainMap) -> bool:
+def is_physical_cell(m: nodes.DomainMap | nodes.Inclusion) -> TypeGuard[nodes.Inclusion]:
     """Whether a map selects a cell of a physical chart."""
-    return m.is_cell and isinstance(m.target, nodes.DomainMap)
+    return isinstance(m, nodes.Inclusion) and isinstance(m.target, nodes.DomainMap)
 
 
 def coefficient_space(read: nodes.AbstractExpression) -> protocols.MappedFunctionSpace | None:

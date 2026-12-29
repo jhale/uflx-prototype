@@ -32,7 +32,7 @@ from .indices import AbstractExtent, Index
 from .literals import Boolean, Complex, Float, Integer, Zero
 from .logic import Conditional, LessThan
 from .mapped import MappedSpace
-from .maps import DomainMap, PullBack
+from .maps import DomainMap, Inclusion, PullBack
 from .spaces import (
     AbstractSpace,
     ConjugateSpace,
@@ -72,6 +72,7 @@ __all__ = [
     "FunctionSpace",
     "Gradient",
     "ImaginaryPart",
+    "Inclusion",
     "Index",
     "IndexSum",
     "Indexed",

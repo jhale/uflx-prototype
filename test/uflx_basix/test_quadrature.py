@@ -287,14 +287,14 @@ def test_evaluate_restriction_at_facet_point(permutation):
     edge = subentity_inclusion(K, dimension=1, local_entity=0, permutation=permutation)
     s = function(value_space((1,)), "s")
     x = function(value_space((2,)), "x")
-    point = lower_optimised(evaluate_at(edge.parameterisation, s))
+    point = lower_optimised(evaluate_at(edge.expression, s))
 
     for field in (u, gradient(u)):
         evaluate = form(evaluate_at(field, x), x)
         direct = expand_applications(partial(evaluate, point))
         restricted = lower_optimised(evaluate_at(pull_back(field, edge), s))
         assert restricted.expression.expression is direct.expression.expression
-        assert lower_optimised(restricted.expression.map.parameterisation) is point
+        assert lower_optimised(restricted.expression.map.expression) is point
 
 
 @pytest.mark.parametrize("permutation", [0, 1])

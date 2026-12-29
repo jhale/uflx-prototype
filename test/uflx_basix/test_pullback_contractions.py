@@ -6,7 +6,7 @@
 """Shared transformation laws preserve canonical cell geometry and gradient values."""
 
 from uflx._src.maps import cell_map
-from uflx._src.nodes import DomainMap
+from uflx._src.nodes import Inclusion
 from uflx.binding import replace
 from uflx.forms import function
 from uflx.geometry import coordinate_chart, jacobian, reference_value, transformation_law
@@ -31,9 +31,9 @@ def test_cell_construction_and_coordinate_replacement_keep_one_representation():
     _T, x, y, D = geometry()
     C = D[0]
     manual = cell_map(D, 0)
-    assert isinstance(C, DomainMap) and C.is_cell
+    assert isinstance(C, Inclusion)
     assert manual is C
-    assert manual.target is D and manual.cell_slot == 0
+    assert manual.target is D and manual.slot == 0
     assert jacobian(manual) is jacobian(C)
     E = coordinate_chart(y)
     assert replace(C, {x: y}) is E[0]

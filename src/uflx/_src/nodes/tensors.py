@@ -20,7 +20,7 @@ from .scalar_types import common_scalar_type, numerical_type
 
 if TYPE_CHECKING:
     from .. import types
-    from .maps import DomainMap
+    from .maps import DomainMap, Inclusion
 
 
 @final
@@ -161,7 +161,7 @@ class IndexSum(AbstractExpression):
     linear_in = ((_body,),)
 
     def expand_pullback(
-        self, mapping: DomainMap
+        self, mapping: DomainMap | Inclusion
     ) -> tuple[AbstractExpression, types.TransformationLaw] | None:
         from ..rules.coordinates import dual_pairing
         from ..transformations import is_physical_cell

@@ -81,7 +81,7 @@ def ambient_dimension(domain: types.FieldDomain) -> int:
 
 def cell_choices(
     domain: types.FieldDomain,
-) -> Iterator[types.Argument[nodes.DomainMap | nodes.ValueSpace]]:
+) -> Iterator[types.Argument[nodes.Inclusion | nodes.ValueSpace]]:
     """Enumerate ordered cell choices without flattening nested or repeated factors."""
     match domain:
         case tuple():
@@ -103,16 +103,19 @@ def coordinate_ranges(factors: tuple[types.FieldDomain, ...]) -> Iterator[range]
         start = stop
 
 
-def jacobian(map: nodes.DomainMap) -> nodes.Gradient:
+def jacobian(map: nodes.DomainMap | nodes.Inclusion) -> nodes.Gradient:
     """Differentiate the parameterisation with respect to its source coordinates."""
+    from .maps import cell_coordinates
+
     source = map.source
     if not (isinstance(source, tuple) or nodes.is_coordinate_domain(source)):
         raise TypeError("geometry requires a coordinate parameter domain")
 
-    return gradient(map.parameterisation, source)
+    x = cell_coordinates(map) if isinstance(map, nodes.Inclusion) else map.expression
+    return gradient(x, source)
 
 
-def density(map: nodes.DomainMap) -> nodes.AbstractExpression:
+def density(map: nodes.DomainMap | nodes.Inclusion) -> nodes.AbstractExpression:
     """Return the local measure scaling, including for embedded domains."""
     J = jacobian(map)
     matrix: nodes.AbstractExpression
@@ -154,7 +157,7 @@ def measure_density(J: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 
 def conormal(
-    cell: nodes.DomainMap,
+    cell: nodes.Inclusion,
     inclusion: nodes.DomainMap,
     reference_normal: nodes.AbstractExpression | None,
     *,
@@ -168,14 +171,14 @@ def conormal(
         reference_normal is None
         or not isinstance(cell.target, nodes.DomainMap)
         or not isinstance(source, nodes.AbstractReferenceCell)
-        or source.dimension + 1 != cell.reference_cell.dimension
+        or source.dimension + 1 != cell.source.dimension
     ):
         raise ValueError("conormal requires a physical facet")
 
     if reference_normal.domain not in (None, source):
         raise ValueError("reference conormal has the wrong domain")
 
-    if reference_normal.value_shape != (cell.reference_cell.dimension,):
+    if reference_normal.value_shape != (cell.source.dimension,):
         raise ValueError("reference conormal has the wrong shape")
 
     if reference_normal.scalar_type != "real" or reference_normal.argument_spaces != ():

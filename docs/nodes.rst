@@ -185,14 +185,18 @@ specifies where to evaluate it.
 .. code-block:: python
 
    expression: AbstractExpression = value()
-   map: DomainMap = operand()
+   map: DomainMap | Inclusion = operand()
    law: TransformationLaw
    inverse: bool
 
-A ``DomainMap`` records a source, a rule and a target.
+An ``Inclusion`` stores a topology or chart and an integer slot. Its
+source is the reference cell at that slot. If ``M`` is a chart on ``T``,
+``T[i]`` selects a reference field and ``M[i]`` selects a physical field.
+``cell_coordinates(M[i])`` restricts the chart's coordinate expression
+to the selected reference cell.
 
-* A **cell inclusion** selects one slot of a chart or topology. Its integer
-  rule distinguishes cells of the same type.
+A ``DomainMap`` records a source, a coordinate expression and a target.
+
 * A **chart** ``domain_map(K, x, D)`` parametrises a named domain ``D``
   by a coordinate field ``x`` on a reference topology ``K``. Use
   ``coordinate_chart(x)`` when the image needs no separate name.
@@ -220,7 +224,7 @@ Index sums and component tensors return indices, excluding any explicit
 repetition extents.
 
 For example, substitution follows ``PullBack.map`` into
-``DomainMap.rule`` while preserving the map's source and target
+``DomainMap.expression`` while preserving the map's source and target
 (SH09–SH12). Similarly, it follows ``Indexed.indices`` to reach a component
 selector. Each local derivative rule chooses which tangents it needs.
 

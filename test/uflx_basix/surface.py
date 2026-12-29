@@ -16,4 +16,4 @@ R3 = value_space((3,))
 M, GEOMETRY = vertex_mesh(
     SQUARE, ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.5), (0.0, 1.0, 1.0)), label="fold"
 )
-FOLD = M.parameterisation
+FOLD = M.expression

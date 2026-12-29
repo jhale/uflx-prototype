@@ -89,7 +89,7 @@ def _argument_uses(body, fields, cell):
 
         match leaf:
             case nodes.PullBack(
-                field, nodes.DomainMap(_, int() as cell_slot, nodes.AbstractTopology()) as map_
+                field, nodes.Inclusion(nodes.AbstractTopology(), cell_slot) as map_
             ):
                 if map_.source == cell:
                     leaf, slot = field, cell_slot

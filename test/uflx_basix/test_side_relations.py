@@ -14,6 +14,7 @@ from uflx.binding import replace
 from uflx.calculus import coordinate
 from uflx.geometry import (
     ambient_dimension,
+    cell_coordinates,
     conormal,
     coordinate_chart,
     coordinate_shape,
@@ -94,8 +95,8 @@ def test_arbitrary_reference_positions_and_cuts():
     P = cell(basix.CellType.point)
     xi = tensor((num(0.25), num(0.5)))
     point = domain_map(P, xi, K)
-    positions = tuple(induced_chart(c, point).parameterisation for c in D)
-    assert positions == tuple(pull_back(c.parameterisation, point) for c in D)
+    positions = tuple(induced_chart(c, point).expression for c in D)
+    assert positions == tuple(pull_back(cell_coordinates(c), point) for c in D)
     assert positions[0] != positions[1]
     chart = tensor((coordinate(F)[0], num(0.25)))
     cut = induced_chart(D[1], domain_map(F, chart, K))
@@ -112,12 +113,12 @@ def test_nested_restriction_of_an_oriented_facet():
     assert normal is reference_facet_normal(K, 0)
     E = induced_chart(parent, inclusion)
     assert E.topology is inclusion.source
-    chart = domain_map(inclusion.source, E.parameterisation, E.ambient_domain)
+    chart = domain_map(inclusion.source, E.expression, E.ambient_domain)
     assert jacobian(E[0]) is jacobian(chart)
     assert density(E[0]) is density(chart)
     cell, end, _ = subentity(E, dimension=0, local_entity=0)
     point = induced_chart(cell, end)
-    assert lower(point.parameterisation) is lower(pull_back(E.parameterisation, end))
+    assert lower(point.expression) is lower(pull_back(E.expression, end))
 
 
 def test_subentity_of_one_cell_needs_no_slot():
@@ -180,7 +181,7 @@ def test_facet_as_physical_domain():
     K, _, _, D, _, _ = configuration()
     parent, A, _ = subentity(D[0], dimension=1, local_entity=0)
     F = induced_chart(parent, A)
-    E = coordinate_chart(pull_back(parent.parameterisation, A))
+    E = coordinate_chart(pull_back(cell_coordinates(parent), A))
     P = basix.ElementFamily.P
     element = basix.create_element(P, basix.CellType.interval, 1)
     p = function(function_space(F, element), "p")

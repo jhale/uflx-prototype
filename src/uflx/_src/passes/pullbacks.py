@@ -24,13 +24,15 @@ def expand_pull_backs(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 def expand_selected_pull_backs(
     f: nodes.AbstractExpression,
-    select: Callable[[nodes.DomainMap], bool],
+    select: Callable[[nodes.DomainMap | nodes.Inclusion], bool],
 ) -> nodes.AbstractExpression:
     """Expand reads along the selected maps, including those exposed by composition."""
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         match node:
-            case nodes.PullBack() if not node.map.is_chart and select(node.map):
+            case nodes.PullBack(_, nodes.DomainMap(is_chart=True)):
+                return node
+            case nodes.PullBack() if select(node.map):
                 return expand_pullback(node, expand)
             case _:
                 return expand_application(node)

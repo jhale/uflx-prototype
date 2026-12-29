@@ -66,7 +66,7 @@ def pair_interaction():
         return domain_map(reference, tensor((points[i], points[i + 1])), chart.source)
 
     left, right = projection(0), projection(2)
-    position = chart.parameterisation
+    position = chart.expression
     delta = pull_back(position, left) - pull_back(position, right)
     measure = pull_back(density(chart), left) * pull_back(density(chart), right)
     fixed = integral(measure / (num(1) + delta @ delta), reference)

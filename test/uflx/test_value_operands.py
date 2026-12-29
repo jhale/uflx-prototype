@@ -150,6 +150,8 @@ def core_examples():
     law = ((), 0)
     yield nodes.PullBack(one, mesh, law, True)
     yield nodes.PullBack(one, mesh, law, False)
+    yield nodes.PullBack(coords, topology[0], law, False)
+    yield nodes.PullBack(nodes.Coordinate(mesh), mesh[0], law, False)
 
 
 def test_value_operands_follow_expression_construction_arguments():

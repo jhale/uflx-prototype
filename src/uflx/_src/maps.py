@@ -9,33 +9,29 @@ from __future__ import annotations
 from . import nodes, types
 
 
-def cell_map(target: nodes.AbstractTopology | nodes.DomainMap, cell_slot: int) -> nodes.DomainMap:
-    return nodes.DomainMap(cell_source(target, cell_slot), cell_slot, target)
+def cell_map(target: nodes.AbstractTopology | nodes.DomainMap, slot: int) -> nodes.Inclusion:
+    """Select one fixed cell of a topology or chart."""
+    return nodes.Inclusion(target, slot)
 
 
-def cell_source(
-    target: nodes.AbstractTopology | nodes.DomainMap, slot: int
-) -> nodes.AbstractReferenceCell:
-    if type(slot) is not int:
-        raise TypeError("cell slot must be an integer")
+def cell_coordinates(cell: nodes.Inclusion) -> nodes.AbstractExpression:
+    """Restrict the chart's coordinate field to the selected reference cell."""
+    chart = cell.target
+    if not isinstance(chart, nodes.DomainMap):
+        raise TypeError("cell coordinates require a physical chart")
 
-    cells = target.topology.cell_types
-    if not 0 <= slot < len(cells):
-        raise ValueError("invalid cell slot")
+    if chart.source == cell.source:
+        return chart.expression
 
-    cell = cells[slot]
-    if not isinstance(cell, nodes.AbstractReferenceCell):
-        raise ValueError("cell must be a reference cell")
-
-    return cell
+    return pull_back(chart.expression, chart.topology[cell.slot])
 
 
 def domain_map(
     source: nodes.CoordinateDomain | nodes.AbstractTopology | tuple[types.SpatialDomain, ...],
-    parameterisation: nodes.AbstractExpression,
+    expression: nodes.AbstractExpression,
     target: types.Argument[nodes.CoordinateDomain] | nodes.Domain,
 ) -> nodes.DomainMap:
-    return nodes.DomainMap(source, parameterisation, target)
+    return nodes.DomainMap(source, expression, target)
 
 
 def coordinate_chart(x: nodes.AbstractExpression) -> nodes.DomainMap:
@@ -56,12 +52,14 @@ def coordinate_chart(x: nodes.AbstractExpression) -> nodes.DomainMap:
     return domain_map(source, x, domain("image", source.dimension, shape[0]))
 
 
-def pull_back(expression: nodes.AbstractExpression, map: nodes.DomainMap) -> nodes.PullBack:
+def pull_back(
+    expression: nodes.AbstractExpression, map: nodes.DomainMap | nodes.Inclusion
+) -> nodes.PullBack:
     """Read a field on the source of a map."""
     return nodes.PullBack(expression, map, ((), 0), False)
 
 
-def induced_chart(cell: nodes.DomainMap, inclusion: nodes.DomainMap) -> nodes.DomainMap:
+def induced_chart(cell: nodes.Inclusion, inclusion: nodes.DomainMap) -> nodes.DomainMap:
     """Compose the cell coordinates with a proper reference inclusion."""
     if inclusion.target != cell.source:
         raise ValueError("inclusion must target the parent reference cell")
@@ -69,18 +67,18 @@ def induced_chart(cell: nodes.DomainMap, inclusion: nodes.DomainMap) -> nodes.Do
     if not isinstance(inclusion.source, nodes.AbstractReferenceCell):
         raise TypeError("expected a reference cell as the source of the inclusion")
 
-    if inclusion.source.dimension >= cell.reference_cell.dimension:
+    if inclusion.source.dimension >= cell.source.dimension:
         raise ValueError("expected a proper subentity")
 
     if not isinstance(cell.target, nodes.DomainMap):
         raise TypeError("geometry requires a physical parent")
 
-    return coordinate_chart(pull_back(cell.parameterisation, inclusion))
+    return coordinate_chart(pull_back(cell_coordinates(cell), inclusion))
 
 
 def physical_components(
     value: nodes.AbstractExpression,
-    cell: nodes.DomainMap,
+    cell: nodes.Inclusion,
     inclusion: nodes.DomainMap,
     chart: nodes.DomainMap | None,
 ) -> nodes.PullBack:
@@ -98,7 +96,7 @@ def physical_components(
 
 def restrict(
     expression: nodes.AbstractExpression,
-    cell: nodes.DomainMap,
+    cell: nodes.Inclusion,
     inclusion: nodes.DomainMap,
     *,
     chart: nodes.DomainMap | None = None,
@@ -109,17 +107,21 @@ def restrict(
 
 
 def on_reference_cell(
-    field: nodes.AbstractExpression, cell: nodes.DomainMap
+    field: nodes.AbstractExpression, cell: nodes.Inclusion
 ) -> nodes.AbstractExpression:
     """Select a topology slot or identify a product with its reference cell."""
     from .calculus import coordinate
 
     assert isinstance(cell.target, nodes.DomainMap)
-    K = cell.reference_cell
-    if field.domain is K and not (isinstance(field, nodes.PullBack) and field.map.is_chart):
+    K = cell.source
+    if field.domain is K and not (
+        isinstance(field, nodes.PullBack)
+        and isinstance(field.map, nodes.DomainMap)
+        and field.map.is_chart
+    ):
         return field
 
     if K.factors != () and field.domain == K.factors:
         return pull_back(field, domain_map(K, coordinate(K), K.factors))
 
-    return pull_back(field, cell.target.topology[cell.cell_slot])
+    return pull_back(field, cell.target.topology[cell.slot])

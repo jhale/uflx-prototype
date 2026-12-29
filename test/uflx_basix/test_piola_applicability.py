@@ -16,6 +16,7 @@ from uflx.arithmetic import num
 from uflx.calculus import curl, divergence, gradient
 from uflx.forms import form, function, mapped_space, value_space
 from uflx.geometry import coordinate_chart, dual_law, pull_back, reference_value, transformation_law
+from uflx.nodes import DomainMap
 from uflx.passes import apply_gradients, expand_pull_backs, lower
 from uflx.tensors import index, index_sum
 
@@ -42,7 +43,10 @@ def test_divergence_identity_and_noncell_reads_agree_across_passes(k, n):
     assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, D[0]))
     assert all(
-        not isinstance(node, Divergence) and not (isinstance(node, PullBack) and node.map.is_chart)
+        not isinstance(node, Divergence)
+        and not (
+            isinstance(node, PullBack) and isinstance(node.map, DomainMap) and node.map.is_chart
+        )
         for node in walk(out)
     )
     # The identity must not differentiate the geometric Jacobian.
@@ -59,7 +63,10 @@ def test_curl_identity_uses_intrinsic_dimension(k, n):
     assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, D[0]))
     assert all(
-        not isinstance(node, Curl) and not (isinstance(node, PullBack) and node.map.is_chart)
+        not isinstance(node, Curl)
+        and not (
+            isinstance(node, PullBack) and isinstance(node.map, DomainMap) and node.map.is_chart
+        )
         for node in walk(out)
     )
 
@@ -270,4 +277,7 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
     assert a.space == b.space == dofs(f).space
     assert a in set(walk(local)) and b not in set(walk(local))
     assert dofs(f) in set(walk(local))
-    assert not any(isinstance(n, PullBack) and n.map.is_chart for n in walk(local))
+    assert not any(
+        isinstance(n, PullBack) and isinstance(n.map, DomainMap) and n.map.is_chart
+        for n in walk(local)
+    )

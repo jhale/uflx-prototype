@@ -15,34 +15,34 @@ from ..arithmetic import multiply, total
 from ..calculus import coordinate, gradient, integral
 from ..geometry import cell_choices, coordinate_ranges, density
 from ..literals import zero
-from ..maps import domain_map, pull_back
+from ..maps import cell_coordinates, domain_map, pull_back
 from ..nodes.arguments import argument_leaves, map_argument
 from ..tensors import inverse, tensor
 from .coordinates import coordinate_entries, coordinate_projection
 
 
-def reference_integral(f: nodes.AbstractExpression, cell: nodes.DomainMap) -> nodes.Integral:
+def reference_integral(f: nodes.AbstractExpression, cell: nodes.Inclusion) -> nodes.Integral:
     """Express one local mesh cell's integral on its reference cell."""
     D = cell.target
     if not isinstance(D, nodes.DomainMap):
         raise TypeError("reference integration requires a physical cell")
 
     mapping = (
-        domain_map(cell.source, cell.parameterisation, D.ambient_domain)
+        domain_map(cell.source, cell_coordinates(cell), D.ambient_domain)
         if f.domain == D.ambient_domain
         else cell
     )
 
     integrand = pull_back(f, mapping) * density(cell)
-    return integral(integrand, cell.reference_cell)
+    return integral(integrand, cell.source)
 
 
-def _source(chart: nodes.DomainMap | nodes.ValueSpace) -> nodes.CoordinateDomain:
-    return chart.reference_cell if isinstance(chart, nodes.DomainMap) else chart
+def _source(chart: nodes.Inclusion | nodes.ValueSpace) -> nodes.CoordinateDomain:
+    return chart.source if isinstance(chart, nodes.Inclusion) else chart
 
 
 def _product_geometry(
-    charts: tuple[types.Argument[nodes.DomainMap | nodes.ValueSpace], ...],
+    charts: tuple[types.Argument[nodes.Inclusion | nodes.ValueSpace], ...],
 ) -> tuple[
     tuple[types.SpatialDomain, ...], nodes.AbstractExpression, tuple[nodes.AbstractExpression, ...]
 ]:
@@ -55,9 +55,9 @@ def _product_geometry(
 
     for chart, span in zip(argument_leaves(charts), spans, strict=True):
         match chart:
-            case nodes.DomainMap(target=nodes.DomainMap(is_chart=True) as mesh):
-                projection = coordinate_projection(reference, chart.reference_cell, span)
-                value = pull_back(chart.parameterisation, projection)
+            case nodes.Inclusion(target=nodes.DomainMap(is_chart=True) as mesh):
+                projection = coordinate_projection(reference, chart.source, span)
+                value = pull_back(cell_coordinates(chart), projection)
                 position.extend(coordinate_entries(value, mesh))
                 weights.append(pull_back(density(chart), projection))
             case _:

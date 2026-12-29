@@ -42,7 +42,7 @@ def test_stiffness_form(lower_first):
 
 def test_binding_coordinates_also_closes_the_dependent_spaces():
     mesh, _, _, body = poisson()
-    x = mesh.parameterisation
+    x = mesh.expression
     y = function(x.space, "moved")
     f = form(body, x)
     assert instantiate(f, (x,)) is body

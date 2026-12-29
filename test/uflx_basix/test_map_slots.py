@@ -15,8 +15,8 @@ from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
 from uflx.forms import function, value_space
-from uflx.geometry import coordinate_chart, domain_map, pull_back
-from uflx.nodes import Base
+from uflx.geometry import cell_coordinates, coordinate_chart, domain_map, pull_back
+from uflx.nodes import Base, Inclusion
 from uflx.passes import expand_integrals, expand_pull_backs
 from uflx.tensors import index, tensor
 
@@ -47,18 +47,23 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
         coordinate_chart(y),
     )
     C = D[1]
+    assert isinstance(C, Inclusion)
     assert C is cell_map(D, 1)
+    assert C is not D[0]
     assert T[1] is cell_map(T, 1)
     assert T[1] is not D[1]
-    assert C.construction_arguments == (K, 1, D)
+    assert C.construction_arguments == (D, 1)
     assert C.target is D and C.target.topology is T and C.source is K
     assert C.free_indices == ()
-    assert C.parameterisation is pull_back(x, T[1])
+    assert cell_coordinates(C) is pull_back(x, T[1])
     assert replace(C, {x: y}) is E[1]
-    assert expand_pull_backs(pull_back(coordinate(D), C)) is C.parameterisation
+    assert expand_pull_backs(pull_back(coordinate(D), C)) is cell_coordinates(C)
     assert T[0] is not T[1]
-    with pytest.raises(TypeError, match="no parameterisation"):
-        T[0].parameterisation
+    assert T[0].source is T[1].source is K
+    assert T[0].construction_arguments == (T, 0)
+    assert cell_coordinates(D[0]) is not cell_coordinates(D[1])
+    with pytest.raises(TypeError, match="physical chart"):
+        cell_coordinates(T[0])
 
 
 @pytest.mark.parametrize("select", [cell_map, getitem])

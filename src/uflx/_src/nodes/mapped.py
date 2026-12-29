@@ -122,7 +122,7 @@ class MappedSpace(AbstractSpace):
                 raise ValueError("Identifying product coordinates preserves components")
 
         elif isinstance(domain, tuple):
-            if any(cell.reference_cell.factors != domain for cell in self.target):
+            if any(cell.source.factors != domain for cell in self.target):
                 raise ValueError("reference factors must match every chart cell in order")
         elif domain != self.target.topology:
             raise ValueError("a mapped field space requires a space on the chart topology")

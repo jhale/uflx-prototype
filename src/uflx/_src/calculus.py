@@ -53,7 +53,7 @@ def evaluate_at(
 
         mapping = domain_map(value_space((0,)), point, target)
 
-    if not mapping.is_coordinate_map or not is_point_domain(mapping.source):
+    if mapping.is_chart or not is_point_domain(mapping.source):
         raise ValueError("expected a point map from a singleton domain")
 
     return integral(pull_back(expression, mapping), mapping.source)

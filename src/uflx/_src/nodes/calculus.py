@@ -23,7 +23,7 @@ from .domains import (
     replace_factor,
 )
 from .expressions import AbstractExpression
-from .maps import DomainMap
+from .maps import DomainMap, Inclusion
 from .scalar_types import numerical_type
 from .structure import ArgumentBlock
 
@@ -145,13 +145,14 @@ class Coordinate(AbstractExpression):
 
     _domain: types.SpatialDomain
 
-    def expand_pullback(self, mapping: DomainMap) -> AbstractExpression | None:
+    def expand_pullback(self, mapping: DomainMap | Inclusion) -> AbstractExpression | None:
+        from ..maps import cell_coordinates
         from ..rules.coordinates import mapped_coordinates
 
-        if mapping.is_coordinate_map:
-            return mapped_coordinates(self.domain, mapping)
+        if isinstance(mapping, Inclusion):
+            return cell_coordinates(mapping)
 
-        return mapping.parameterisation
+        return mapped_coordinates(self.domain, mapping)
 
     @property
     def domain(self) -> types.SpatialDomain:
@@ -187,7 +188,7 @@ class Gradient(AbstractExpression):
         _validate_calculus(self)
 
     def expand_pullback(
-        self, mapping: DomainMap
+        self, mapping: DomainMap | Inclusion
     ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..calculus import gradient
         from ..maps import pull_back
@@ -203,7 +204,7 @@ class Gradient(AbstractExpression):
         ):
             return pull_back(self, mapping)
 
-        reference = gradient(pull_back(self.expression, mapping), mapping.reference_cell)
+        reference = gradient(pull_back(self.expression, mapping), mapping.source)
         return reference, covariant_piola
 
     @property
@@ -238,7 +239,7 @@ class Divergence(AbstractExpression):
         return expand_divergence(self.expression, self.domain)
 
     def expand_pullback(
-        self, mapping: DomainMap
+        self, mapping: DomainMap | Inclusion
     ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 
@@ -276,7 +277,7 @@ class Curl(AbstractExpression):
         return expand_curl(self.expression, self.domain)
 
     def expand_pullback(
-        self, mapping: DomainMap
+        self, mapping: DomainMap | Inclusion
     ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 

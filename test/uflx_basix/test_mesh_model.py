@@ -5,11 +5,11 @@
 # SPDX-License-Identifier:    MIT
 """Concrete checks of mesh support versus explicit integration geometry."""
 
-from uflx._src.nodes import DomainMap
+from uflx._src.nodes import DomainMap, Inclusion
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.forms import function, value_space
-from uflx.geometry import coordinate_chart, domain, domain_map, jacobian
+from uflx.geometry import cell_coordinates, coordinate_chart, domain, domain_map, jacobian
 from uflx.tensors import index
 
 from ..testutil import table
@@ -32,8 +32,8 @@ def test_mesh_identity_and_geometry_follow_coordinate_replacement():
     assert coordinate_chart(x) is D
     line = domain("line", 1, 1)
     chart = domain_map(T, x, line)
-    assert chart.target is line and chart.parameterisation is x
-    assert chart[0].parameterisation is D[0].parameterisation
+    assert chart.target is line and chart.expression is x
+    assert cell_coordinates(chart[0]) is cell_coordinates(D[0])
     assert replace(D, {x: y}) is E
     assert replace(jacobian(D[0]), {x: y}) is jacobian(E[0])
 
@@ -45,15 +45,15 @@ def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
     T = grouped_topology((K,), (((0, 1),),), ())
     D, _ = vertex_mesh(T, [(0,), (1,)])
     q = index("configuration")
-    coordinates = table([2, 3])[q] * D.parameterisation
+    coordinates = table([2, 3])[q] * D.expression
     with pytest.raises(ValueError, match="no free indices"):
         coordinate_chart(coordinates)
     with pytest.raises(ValueError, match="no free indices"):
         domain_map(T, coordinates, D.target)
     # A symbolic scalar parameter is fine; only an unbound family index is excluded.
     scale = function(space("scale", None, scalar_type="real"), "scale")
-    symbolic = coordinate_chart(scale * D.parameterisation)
-    assert replace(symbolic, {scale: num(2)}) is coordinate_chart(num(2) * D.parameterisation)
+    symbolic = coordinate_chart(scale * D.expression)
+    assert replace(symbolic, {scale: num(2)}) is coordinate_chart(num(2) * D.expression)
     with pytest.raises(ValueError, match="no free indices"):
         replace(symbolic, {scale: table([2, 3])[q]})
 
@@ -99,10 +99,10 @@ def test_chart_and_coordinate_substitution_have_distinct_dependencies():
 
     assert not occurs_in_values(x, chart)
     assert occurs_in_values(x, point_map)
-    assert replace(chart, {x: y}).parameterisation is y
+    assert replace(chart, {x: y}).expression is y
     substitute = value_substitution({x: y})
     assert substitute(chart) is chart
-    assert substitute(point_map).parameterisation is y
+    assert substitute(point_map).expression is y
 
 
 def test_chart_and_moving_point_can_share_a_named_target():
@@ -118,8 +118,8 @@ def test_chart_and_moving_point_can_share_a_named_target():
     q = function(value_space((2,)), "q")
     point = domain_map(value_space((0,)), p, D)
 
-    assert chart.is_chart and not chart.is_coordinate_map
-    assert point.is_coordinate_map and not point.is_chart
-    assert chart[0].is_cell and chart[0].parameterisation is x
-    assert point.coordinate_target is chart.target
-    assert value_substitution({p: q})(point).parameterisation is q
+    assert chart.is_chart
+    assert not point.is_chart
+    assert isinstance(chart[0], Inclusion) and cell_coordinates(chart[0]) is x
+    assert point.target is chart.target
+    assert value_substitution({p: q})(point).expression is q

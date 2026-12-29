@@ -66,7 +66,7 @@ def _product_chart(mapping: nodes.DomainMap) -> nodes.AbstractReferenceCell | No
     if (
         isinstance(mapping.source, nodes.AbstractReferenceCell)
         and mapping.target == mapping.source.factors
-        and mapping.parameterisation == calculus.coordinate(mapping.source)
+        and mapping.expression == calculus.coordinate(mapping.source)
     ):
         return mapping.source
 
@@ -77,10 +77,10 @@ def _projection_axis(mapping: nodes.DomainMap) -> int | None:
     """Recognise the contiguous reference coordinates of one spatial factor."""
     source = mapping.source
     factors = source.factors if isinstance(source, nodes.AbstractReferenceCell) else source
-    if not isinstance(factors, tuple) or not isinstance(mapping.parameterisation, nodes.Tensor):
+    if not isinstance(factors, tuple) or not isinstance(mapping.expression, nodes.Tensor):
         return None
 
-    entries = mapping.parameterisation.entries
+    entries = mapping.expression.entries
 
     match entries:
         case (nodes.Indexed(nodes.Coordinate(domain) as x, (int(start),)), *_) if domain == source:
@@ -188,7 +188,7 @@ def basis_table_requests(
                 pending.append((expr, replace(context, domain=mapping.target, point_source=points)))
                 return
 
-            pending.append((mapping.parameterisation, context))
+            pending.append((mapping.expression, context))
             context = None
 
         pending.append((expr, context if isinstance(expr.domain, tuple) else None))
@@ -223,7 +223,7 @@ def basis_table_requests(
             continue
 
         match node:
-            case nodes.PullBack(expr, nodes.DomainMap(is_coordinate_map=True) as mapping):
+            case nodes.PullBack(expr, nodes.DomainMap(is_chart=False) as mapping):
                 follow_map(expr, mapping, context)
                 continue
 
@@ -261,9 +261,9 @@ def basis_table_requests(
                 case _ if not keeps_quadrature_point(node):
                     context = None
 
-                case nodes.PullBack(_, nodes.DomainMap(is_cell=True) as mapping):
+                case nodes.PullBack(_, nodes.Inclusion() as mapping):
                     context = (
-                        replace(context, domain=mapping.target, slot=mapping.cell_slot)
+                        replace(context, domain=mapping.target, slot=mapping.slot)
                         if mapping.source == context.domain
                         else None
                     )

@@ -136,7 +136,11 @@ class BasisTables:
         # Coordinates already live on the reference cell after geometry lowering.
         if isinstance(base, nodes.Function) and isinstance(base.domain, cells.BasixCell):
             value = base
-        elif isinstance(base, nodes.PullBack) and base.map.is_cell and base.map.cell_slot == 0:
+        elif (
+            isinstance(base, nodes.PullBack)
+            and isinstance(base.map, nodes.Inclusion)
+            and base.map.slot == 0
+        ):
             value = base.expression
         else:
             return None
@@ -195,7 +199,7 @@ def _map_points(
 ) -> nodes.AbstractExpression:
     """Map all reference points, retaining the chart's entity and orientation selectors."""
     X = _literal(points)
-    x = reduce_tensors(chart.parameterisation)
+    x = reduce_tensors(chart.expression)
     tangents = []
 
     while isinstance(x, nodes.Sum):
@@ -454,7 +458,9 @@ def sample_reference(
 
         operand = node
         offset = None
-        if isinstance(node, nodes.PullBack) and (node.map.is_coordinate_map):
+        if isinstance(node, nodes.PullBack) and (
+            isinstance(node.map, nodes.DomainMap) and not node.map.is_chart
+        ):
             axis = _projection_axis(node.map)
             if axis is None:
                 continue
@@ -619,7 +625,7 @@ def sample_sum(
         match e:
             case nodes.Conjugate(x) | nodes.RealPart(x) if x.scalar_type == "real":
                 return read(x, mapping)
-            case nodes.PullBack(body, nodes.DomainMap(is_coordinate_map=True) as chart) if (
+            case nodes.PullBack(body, nodes.DomainMap(is_chart=False) as chart) if (
                 _product_chart(chart) is not None
             ):
                 return read(body, mapping)
@@ -633,7 +639,7 @@ def sample_sum(
                 # outside both maps and can share the outer rule's table.
                 return tensors.index_sum(read(w) * read(sample_at_point, mapping), q)
 
-            case nodes.PullBack(body, nodes.DomainMap(source, is_coordinate_map=True) as point) if (
+            case nodes.PullBack(body, nodes.DomainMap(source, is_chart=False) as point) if (
                 is_point_domain(source)
             ):
                 # Nested interpolation can use a separate set of points.
@@ -672,7 +678,9 @@ def sample_sum(
 
         axis = None
 
-        if isinstance(e, nodes.PullBack) and (e.map.is_coordinate_map):
+        if isinstance(e, nodes.PullBack) and (
+            isinstance(e.map, nodes.DomainMap) and not e.map.is_chart
+        ):
             axis = _projection_axis(e.map)
             if axis is None:
                 parent = parent_grid(mapping, e.map)
@@ -686,7 +694,7 @@ def sample_sum(
             order += 1
             e = e.expression
 
-        if isinstance(e, nodes.PullBack) and e.map.is_cell:
+        if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.Inclusion):
             e = e.expression
 
         if not isinstance(e, BasixBasis) or mapping is None:

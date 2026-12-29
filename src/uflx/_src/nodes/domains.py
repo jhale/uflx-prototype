@@ -19,7 +19,7 @@ from .spaces import AbstractSpace, ValueSpace
 if TYPE_CHECKING:
     from .. import types
     from .expressions import AbstractExpression
-    from .maps import DomainMap
+    from .maps import Inclusion
 
 
 @final
@@ -93,12 +93,12 @@ class AbstractTopology(Base, ABC):
     def dimension(self) -> int:
         return self.cell_types[0].dimension
 
-    def __getitem__(self, cell_slot: int) -> DomainMap:
+    def __getitem__(self, cell_slot: int) -> Inclusion:
         from ..maps import cell_map
 
         return cell_map(self, cell_slot)
 
-    def __iter__(self) -> Iterator[DomainMap]:
+    def __iter__(self) -> Iterator[Inclusion]:
         for slot in range(len(self.cell_types)):
             yield self[slot]
 

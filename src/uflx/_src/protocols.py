@@ -55,7 +55,7 @@ class SupportsPullback(Protocol):
     """A local pullback rule for an expression."""
 
     def expand_pullback(
-        self, mapping: nodes.DomainMap, /
+        self, mapping: nodes.DomainMap | nodes.Inclusion, /
     ) -> nodes.AbstractExpression | tuple[nodes.AbstractExpression, types.TransformationLaw] | None:
         """Return a replacement or None to try the shared rules.
 

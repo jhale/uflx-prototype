@@ -27,8 +27,10 @@ def expand_pullback(
     operand, m = node.expression, node.map
 
     match operand:
-        case nodes.PullBack(_, nodes.DomainMap(is_chart=True) as chart) if m.is_cell:
-            return _chart_read(node, operand, chart[m.cell_slot], expand)
+        case nodes.PullBack(_, nodes.DomainMap(is_chart=True) as chart) if isinstance(
+            m, nodes.Inclusion
+        ):
+            return _chart_read(node, operand, chart[m.slot], expand)
         case nodes.Form():
             return pointwise(operand, m)
         case nodes.Partial(form, arguments):
@@ -38,12 +40,14 @@ def expand_pullback(
         case nodes.PullBack(domain=tuple()):
             return node
 
-        case _ if m.is_cell and isinstance(m.target, nodes.AbstractReferenceCell):
+        case _ if isinstance(m, nodes.Inclusion) and isinstance(
+            m.target, nodes.AbstractReferenceCell
+        ):
             return operand
-        case nodes.PullBack(_, nodes.DomainMap(is_cell=True) | nodes.DomainMap(is_chart=True)):
+        case nodes.PullBack(_, nodes.Inclusion() | nodes.DomainMap(is_chart=True)):
             return node
 
-        case nodes.PullBack(g, nodes.DomainMap(is_coordinate_map=True) as phi):
+        case nodes.PullBack(g, nodes.DomainMap(is_chart=False) as phi):
             return expand(pull_back(g, _compose(phi, m, expand)))
 
         case protocols.SupportsPullback() if (local := operand.expand_pullback(m)) is not None:
@@ -65,7 +69,7 @@ def expand_pullback(
 def _chart_read(
     node: nodes.PullBack,
     read: nodes.PullBack,
-    cell: nodes.DomainMap,
+    cell: nodes.Inclusion,
     expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
     """Compose a cell selection with a chart or its inverse."""
@@ -88,18 +92,18 @@ def _chart_read(
 
 def _compose(
     phi: nodes.DomainMap,
-    m: nodes.DomainMap,
+    m: nodes.DomainMap | nodes.Inclusion,
     expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.DomainMap:
     """Compose phi after m. Value traversal skips the map parameterisation."""
-    parameters = expand(pull_back(phi.parameterisation, m))
-    return domain_map(m.source, parameters, phi.coordinate_target)
+    parameters = expand(pull_back(phi.expression, m))
+    return domain_map(m.source, parameters, phi.target)
 
 
 def _transport(
     reference: nodes.AbstractExpression,
     law: types.TransformationLaw,
-    m: nodes.DomainMap,
+    m: nodes.DomainMap | nodes.Inclusion,
     expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
     """Resolve the reference value on its cell before applying the transformation law."""
@@ -112,7 +116,9 @@ def _transport(
     return transform_components(expand(reference), law, jacobian(m))
 
 
-def pointwise(f: nodes.AbstractExpression, m: nodes.DomainMap) -> nodes.AbstractExpression:
+def pointwise(
+    f: nodes.AbstractExpression, m: nodes.DomainMap | nodes.Inclusion
+) -> nodes.AbstractExpression:
     return map_values(
         f,
         lambda operand: operand if operand.domain is None else pull_back(operand, m),
@@ -122,22 +128,20 @@ def pointwise(f: nodes.AbstractExpression, m: nodes.DomainMap) -> nodes.Abstract
 
 def pullback_remains(node: nodes.PullBack) -> bool:
     """Whether the core representation permits this pull-back as a retained read."""
-    if node.map.is_chart:
+    if isinstance(node.map, nodes.DomainMap) and node.map.is_chart:
         return True
 
     f = node.expression
     if f.domain is None:
         return False
 
-    on_cell = node.map.is_cell
+    on_cell = isinstance(node.map, nodes.Inclusion)
 
     match f:
         case nodes.Partial() | nodes.Form() | nodes.Coordinate():
             return False
         case (
-            nodes.PullBack(domain=tuple())
-            | nodes.PullBack(_, nodes.DomainMap(is_cell=True))
-            | nodes.Integral()
+            nodes.PullBack(domain=tuple()) | nodes.PullBack(_, nodes.Inclusion()) | nodes.Integral()
         ):
             return True
 

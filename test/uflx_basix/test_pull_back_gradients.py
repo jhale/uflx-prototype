@@ -104,7 +104,7 @@ def test_constant_gradient_preserves_embedding_shape():
     from uflx.tensors import tensor
 
     embedded = coordinate_chart(
-        tensor((D.parameterisation[0], D.parameterisation[1], num(0))),
+        tensor((D.expression[0], D.expression[1], num(0))),
     )
     original = pull_back(gradient(num(2j), embedded), embedded[0])
     result = expand_pull_backs(original)

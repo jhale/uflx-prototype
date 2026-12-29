@@ -11,7 +11,7 @@ from uflx._src.maps import cell_map
 from uflx._src.nodes import Coordinate, Indexed
 from uflx._src.passes import pullbacks
 from uflx.forms import value_space
-from uflx.geometry import pull_back
+from uflx.geometry import cell_coordinates, pull_back
 from uflx_extensions.runtime_arrays import runtime_array
 
 from .cells import reference_simplex
@@ -29,7 +29,7 @@ def test_a_pull_back_leaves_a_gathered_entry_unchanged():
     out = pullbacks.expand_pull_backs(pull_back(Indexed(Coordinate(D), (g,)), D[0]))
     assert isinstance(out, Indexed) and out.indices == (g,) and out.indices[0] is g
     # The coordinates of a cell of a mesh are the read of its coordinate function on the cell.
-    assert out.expression == D[0].parameterisation
+    assert out.expression == cell_coordinates(D[0])
 
 
 def test_a_reference_cell_is_a_coordinate_domain_and_a_topology():
@@ -45,6 +45,6 @@ def test_cell_maps_select_local_slots_of_the_mesh():
     assert cell == cell_map(D, 0)
     assert cell.free_indices == ()
     assert cell.source == D.topology.cell_types[0]
-    x = D.parameterisation
-    assert cell.parameterisation == pull_back(x, cell_map(x.domain, 0))
-    assert D[1].parameterisation == pull_back(x, cell_map(x.domain, 1))
+    x = D.expression
+    assert cell_coordinates(cell) == pull_back(x, cell_map(x.domain, 0))
+    assert cell_coordinates(D[1]) == pull_back(x, cell_map(x.domain, 1))

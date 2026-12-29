@@ -36,7 +36,7 @@ def _requires_geometry_check(roots: tuple[nodes.AbstractExpression, ...]) -> boo
     """Can any bound parameter supply mesh coordinates?"""
     visited = tuple(walk_graph(roots, _dependencies))
     coordinates = tuple(
-        n.parameterisation for n in visited if isinstance(n, nodes.DomainMap) and n.is_chart
+        n.expression for n in visited if isinstance(n, nodes.DomainMap) and n.is_chart
     )
 
     return coordinates != () and any(

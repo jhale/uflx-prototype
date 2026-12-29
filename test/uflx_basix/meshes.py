@@ -76,7 +76,7 @@ def restrictions(domain, topology, selection=None):
     entries = named[selection] if selection is not None else next(iter(named.values()))
     if any(parent.target != domain.topology for parent, _, _ in entries):
         raise ValueError("fixture side has a different parent")
-    return tuple((domain[parent.cell_slot], chart, normal) for parent, chart, normal in entries)
+    return tuple((domain[parent.slot], chart, normal) for parent, chart, normal in entries)
 
 
 def side_data(source, slot, name):

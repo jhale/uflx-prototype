@@ -12,6 +12,7 @@ import numpy as np
 from uflx import extension, nodes, protocols, types
 from uflx.extension import value
 from uflx.geometry import (
+    cell_coordinates,
     domain_map,
     jacobian,
     pull_back,
@@ -86,12 +87,12 @@ class Interpolate(extension.AbstractExpression):
             raise ValueError("input and physical target value shapes must match")
 
     def expand_pullback(
-        self, mapping: nodes.DomainMap
+        self, mapping: nodes.DomainMap | nodes.Inclusion
     ) -> tuple[nodes.AbstractExpression, types.TransformationLaw] | None:
-        if not mapping.is_cell or mapping.target != self.domain:
+        if not isinstance(mapping, nodes.Inclusion) or mapping.target != self.domain:
             return None
 
-        return self.on_cell(mapping.cell_slot), self._basix_reference_space.law
+        return self.on_cell(mapping.slot), self._basix_reference_space.law
 
     def on_cell(self, slot: int) -> nodes.AbstractExpression:
         mesh = self.space.domain
@@ -104,7 +105,7 @@ class Interpolate(extension.AbstractExpression):
 
         if source.domain == mesh.ambient_domain:
             ambient_map = domain_map(
-                physical_cell.source, physical_cell.parameterisation, mesh.ambient_domain
+                physical_cell.source, cell_coordinates(physical_cell), mesh.ambient_domain
             )
             source = pull_back(source, ambient_map)
         else:

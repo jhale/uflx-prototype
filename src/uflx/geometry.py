@@ -37,7 +37,14 @@ from ._src.geometry import (
     piola_scale,
     traces,
 )
-from ._src.maps import coordinate_chart, domain_map, induced_chart, pull_back, restrict
+from ._src.maps import (
+    cell_coordinates,
+    coordinate_chart,
+    domain_map,
+    induced_chart,
+    pull_back,
+    restrict,
+)
 from ._src.nodes.mapped import mapped_shape
 from ._src.rules.coordinates import transform_components
 from ._src.spaces import domain, facet
@@ -53,6 +60,7 @@ from ._src.transformations import (
 
 __all__ = [
     "ambient_dimension",
+    "cell_coordinates",
     "composition",
     "conormal",
     "contravariant_piola",
