@@ -45,6 +45,7 @@ from ._src.nodes import (
     Logarithm,
     MappedSpace,
     Mesh,
+    MeshMap,
     Partial,
     Power,
     Product,
@@ -54,7 +55,6 @@ from ._src.nodes import (
     Sum,
     Tensor,
     TensorProductSpace,
-    Transport,
     ValueSpace,
     Zero,
 )
@@ -99,6 +99,7 @@ __all__ = [
     "Logarithm",
     "MappedSpace",
     "Mesh",
+    "MeshMap",
     "Partial",
     "Power",
     "Product",
@@ -108,7 +109,6 @@ __all__ = [
     "Sum",
     "Tensor",
     "TensorProductSpace",
-    "Transport",
     "ValueSpace",
     "Zero",
 ]

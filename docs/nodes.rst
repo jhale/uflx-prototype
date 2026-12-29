@@ -185,7 +185,16 @@ specifies where to evaluate it.
 .. code-block:: python
 
    expression: AbstractExpression = value()
-   map: DomainMap | CellMap = operand()
+   map: DomainMap | CellMap | MeshMap = operand()
+
+A ``MeshMap`` relates a mesh to its topology before a cell is selected.
+Pullback along the chart reads reference coefficients. Pullback along
+its inverse maps a reference field into physical components. Selecting
+a cell supplies the Jacobian for the component transformation.
+
+When discretising a mesh form, ``bind_reference_fields`` replaces these
+coefficient reads with reference functions and binds the corresponding
+argument slots. Free coefficients retain their original input names.
 
 Ordinary value rewrites visit only the expression. Substitution can change
 the map, and movement of the evaluation point contributes to the derivative.

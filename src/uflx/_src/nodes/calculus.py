@@ -148,9 +148,13 @@ class Coordinate(AbstractExpression):
     def expand_pullback(self, mapping: types.Map) -> AbstractExpression | None:
         from ..rules.coordinates import mapped_coordinates
         from .maps import DomainMap
+        from .meshes import MeshMap
 
         if isinstance(mapping, DomainMap):
             return mapped_coordinates(self.domain, mapping)
+
+        if isinstance(mapping, MeshMap):
+            return None
 
         return mapping.parameterisation
 

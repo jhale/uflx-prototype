@@ -8,12 +8,12 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import TYPE_CHECKING, ClassVar, Literal, final
+from typing import TYPE_CHECKING, ClassVar, final
 
 from typing_extensions import override
 
 from . import protocols, scalar_types
-from .base import Base, value
+from .base import Base
 from .caching import cached
 from .domains import (
     AbstractReferenceCell,
@@ -26,7 +26,6 @@ from .domains import (
     is_coordinate_expression,
 )
 from .expressions import AbstractExpression
-from .scalar_types import numerical_type
 from .spaces import AbstractSpace, unconjugated_space
 
 if TYPE_CHECKING:
@@ -212,99 +211,19 @@ class MappedSpace(AbstractSpace):
 
 
 @final
-class Transport(AbstractExpression):
-    """Transport tensor components between a topology and its physical mesh."""
+class MeshMap(Base):
+    """A chart between a mesh and its topology, before selecting a cell."""
 
-    identifier = "uflx.Transport"
-    is_pointwise = False
-    expression: AbstractExpression = value()
+    identifier = "uflx.MeshMap"
     mesh: Mesh
     law: types.TransformationLaw
-    direction: Literal["physical", "reference"]
-    linear_in = ((expression,),)
+    inverse: bool
+    free_indices: ClassVar[tuple[()]] = ()
 
     @property
-    def domain(self) -> Mesh | AbstractTopology:
-        return self.mesh if self.direction == "physical" else self.mesh.topology
+    def source(self) -> Mesh | AbstractTopology:
+        return self.mesh if self.inverse else self.mesh.topology
 
     @property
-    @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return mapped_shape(
-            self.law,
-            self.expression.value_shape,
-            self.mesh,
-            inverse_map=self.direction == "reference",
-        )
-
-    @property
-    @cached
-    def scalar_type(self) -> scalar_types.NumericalScalarType:
-        return numerical_type(self.expression.scalar_type)
-
-    @property
-    def coefficient_space(self) -> protocols.MappedFunctionSpace | None:
-        """A matching inverse reads a mapped function's stored coefficients."""
-        from .forms import Function
-
-        if self.direction == "reference" and isinstance(self.expression, Function):
-            space = self.expression.mapped_space
-            if space is not None and space.domain == self.mesh and space.law == self.law:
-                return space
-
-        return None
-
-    @override
-    def _validate(self) -> None:
-        match self.direction:
-            case "physical":
-                if self.expression.domain not in (None, self.mesh.topology):
-                    for slot in range(len(self.mesh.topology.cell_types)):
-                        _ = self.on_reference_cell(slot)
-            case "reference":
-                if self.expression.domain not in (None, self.mesh):
-                    raise ValueError("reference value requires a field on the mapped mesh")
-            case _:
-                raise ValueError("expected physical or reference transport")
-
-        _ = self.value_shape
-
-    def on_reference_cell(self, slot: int) -> AbstractExpression:
-        from ..calculus import coordinate
-        from ..maps import domain_map, pull_back
-
-        cell = self.mesh.topology[slot]
-        K = cell.source
-        source = self.expression.domain
-
-        if source is K and not isinstance(self.expression, Transport):
-            return self.expression
-
-        if K.factors != () and source == K.factors:
-            return pull_back(self.expression, domain_map(K, coordinate(K), K.factors))
-
-        return pull_back(self.expression, cell)
-
-    def expand_pullback(
-        self, mapping: types.Map
-    ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
-        from ..maps import pull_back
-        from ..rules.coordinates import transformed
-
-        if not isinstance(mapping, CellMap) or mapping.target != self.domain:
-            return pull_back(self, mapping)
-
-        slot = mapping.cell_slot
-        if self.direction == "physical":
-            return self.on_reference_cell(slot), self.law
-
-        if self.coefficient_space is not None:
-            return pull_back(self, mapping)
-
-        # On an embedded cell KJ is the identity, while JK is a projector.
-        match self.expression:
-            case Transport(_, self.mesh, self.law, "physical") as field:
-                return field.on_reference_cell(slot)
-            case field:
-                cell = self.mesh[slot]
-                return transformed(pull_back(field, cell), self.law, cell, inverse_map=True)
+    def target(self) -> Mesh | AbstractTopology:
+        return self.mesh.topology if self.inverse else self.mesh

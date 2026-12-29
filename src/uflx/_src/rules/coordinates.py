@@ -18,8 +18,8 @@ from ..calculus import coordinate
 from ..geometry import jacobian
 from ..indices import derived_index, derived_indices
 from ..literals import num, zero
-from ..maps import domain_map, pull_back
-from ..meshes import is_mesh_cell, push_forward, reference_value, transformation_law
+from ..maps import domain_map, on_reference_cell, pull_back
+from ..meshes import is_mesh_cell, transformation_law
 from ..nodes.domains import (
     ambient_dimension,
     coordinate_shape,
@@ -41,12 +41,12 @@ from ..tensors import (
 )
 
 
-def mapped_field(expression: nodes.AbstractExpression) -> nodes.Transport | None:
+def _field_law(expression: nodes.AbstractExpression) -> types.TransformationLaw | None:
     match expression:
-        case nodes.Transport(direction="physical"):
-            return expression
-        case nodes.Function(mapped_space=nodes.AbstractSpace() as space):
-            return push_forward(reference_value(expression, space), space.domain, space.law)
+        case nodes.PullBack(_, nodes.MeshMap(law=law, inverse=True)):
+            return law
+        case nodes.Function(mapped_space=space) if space is not None:
+            return space.law
         case _:
             return None
 
@@ -71,8 +71,8 @@ def _tangential(
         return False
 
     if isinstance(axis, int):
-        if (field := mapped_field(value)) is not None:
-            return -axis <= len(field.law[0])
+        if (law := _field_law(value)) is not None:
+            return -axis <= len(law[0])
 
         if isinstance(value, nodes.Gradient):
             # The derivative axis is tangential. The coordinate gradient is a symmetric projector.
@@ -141,10 +141,11 @@ def _local_field(
     if value.domain != cell.target:
         return None
 
-    if (field := mapped_field(value)) is not None:
-        return field.on_reference_cell(cell.cell_slot), field.law
-
     match value:
+        case nodes.Function():
+            return value.expand_pullback(cell)
+        case nodes.PullBack(field, nodes.MeshMap(law=law, inverse=True)):
+            return on_reference_cell(field, cell), law
         case nodes.Gradient() if len(value.value_shape) == 1:
             local = value.expand_pullback(cell)
             return local if isinstance(local, tuple) else None
@@ -194,9 +195,9 @@ def _operator_law(
 def piola_law(expression: nodes.AbstractExpression) -> types.TransformationLaw | None:
     """Recognise an operator that can be retained without selecting a cell."""
     if isinstance(expression, nodes.Divergence | nodes.Curl):
-        field = mapped_field(expression.expression)
-        if field is not None and field.mesh == expression.domain:
-            return _operator_law(expression, field.law)
+        field = expression.expression
+        if field.domain == expression.domain and (law := _field_law(field)) is not None:
+            return _operator_law(expression, law)
 
     return None
 

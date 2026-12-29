@@ -11,9 +11,9 @@ import jax
 import jax.numpy as jnp
 
 from uflx import nodes
-from uflx._src.extension import is_statically_empty_sum
+from uflx._src.extension import coefficient_space, is_statically_empty_sum
 from uflx.calculus import gradient
-from uflx.geometry import pull_back, push_forward, reference_value
+from uflx.geometry import pull_back, reference_value
 from uflx_extensions.external_operators import ExternalOperator
 from uflx_extensions.literals import ArrayLiteral
 from uflx_extensions.precision import Convert
@@ -59,12 +59,7 @@ def evaluate(node, bindings, site, arguments=()):
 
 
 def _evaluate(node, bindings, site, arguments, memo, *, inputs):
-    if (
-        site.tabulations
-        and node.value_fields
-        and not isinstance(node, nodes.Transport)
-        and not keeps_quadrature_point(node)
-    ):
+    if site.tabulations and node.value_fields and not keeps_quadrature_point(node):
         # A whole-field operation can sample its operands anywhere, even if the
         # same field also has tabulated uses elsewhere in the integrand.
         site = replace(site, tabulations={})
@@ -316,7 +311,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
 
             return (yield from tensors.bind_indices(node, bindings, read))
 
-        case nodes.Transport(nodes.Function() as f) if (V := node.coefficient_space) is not None:
+        case nodes.PullBack(nodes.Function() as f) if (V := coefficient_space(node)) is not None:
             data = lookup(bindings, f, f"coefficients:{f.label}")
             if isinstance(data, BoundExpression):
                 return (
@@ -330,7 +325,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             reference = as_basix_space(V.reference_space) or V.reference_space
             return operand_value(node, fields.field_value(reference, data, site, read_input))
 
-        case nodes.Transport(domain=topology, direction="reference"):
+        case nodes.PullBack(_, nodes.MeshMap(inverse=False), domain=topology):
             # CC11 converts the supplied physical expression on the selected cell.
             from uflx._src.passes.lowering import lower_spatial
 
@@ -344,7 +339,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             return (yield read(local, arguments, at=at))
 
         case nodes.Function(mapped_space=V) if V is not None:
-            return (yield read(push_forward(reference_value(node, V), V.domain, V.law), ()))
+            raise ValueError("Mapped field requires lowering before tracing")
         case nodes.Function():
             return operand_value(
                 node, forms.function_value(node, bindings, site, arguments, read_input)
@@ -435,6 +430,9 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
         case nodes.Integral():
             return integrate(node, bindings, sample_value, arguments, site)
 
+        case nodes.PullBack(_, nodes.MeshMap()):
+            raise ValueError("Mesh push-forward requires lowering before tracing")
+
         case nodes.PullBack(x, mapping):
             if tensors.axes(mapping, bindings):
                 return pointwise(batch=not needs_eager_samples(node, bindings))
@@ -450,9 +448,6 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
                 at = mapped(site)
 
             return (yield read(x, arguments, at=at))
-
-        case nodes.Transport():
-            raise ValueError(f"{type(node).__name__} requires lowering before tracing")
 
         case _ if is_basix_basis(node):
             return fields.basis_value(node, site)

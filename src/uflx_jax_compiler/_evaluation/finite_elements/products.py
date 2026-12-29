@@ -11,6 +11,7 @@ import jax
 import jax.numpy as jnp
 
 from uflx import nodes, protocols
+from uflx._src.extension import coefficient_space
 from uflx.calculus import gradient as make_gradient
 from uflx.extension import unconjugated_space
 from uflx.forms import function
@@ -48,7 +49,7 @@ def cell_value(field, data, site, bindings, read, *, gradient=False):
     """Restrict the topology's coefficients and coordinates to one product cell."""
     from ..product_domains import sample_product
 
-    space = reference_space(field.coefficient_space)
+    space = reference_space(coefficient_space(field))
     topology = field.domain
 
     if isinstance(space.domain, tuple):

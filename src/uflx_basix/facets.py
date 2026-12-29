@@ -21,7 +21,6 @@ from ._entities import entity_vertices, facet_points, selection
 from ._sampling import _snap, sample_reference
 from ._sampling import facet_trace as facet_trace
 from .cells import BasixCell
-from .discretisation import discretise
 from .tabulation import tabulate_grid
 
 
@@ -114,7 +113,7 @@ def interface_mesh(sides: tuple[_Selection, ...]) -> nodes.Mesh:
 def interface_values(
     expression: nodes.AbstractExpression | tuple[nodes.AbstractExpression, ...],
     sides: tuple[_Selection, ...],
-) -> tuple[nodes.Transport, ...]:
+) -> tuple[nodes.PullBack, ...]:
     """Restrict a common expression or one expression per incident cell."""
     mesh = interface_mesh(sides)
     fields = expression if isinstance(expression, tuple) else (expression,) * len(sides)
@@ -124,7 +123,7 @@ def interface_values(
     )
 
 
-def interface_normals(sides: tuple[_Selection, ...]) -> tuple[nodes.Transport, ...]:
+def interface_normals(sides: tuple[_Selection, ...]) -> tuple[nodes.PullBack, ...]:
     """Read all outward conormals on the same physical mesh."""
     mesh = interface_mesh(sides)
     return tuple(conormal(cell, chart, m, mesh=mesh) for cell, chart, m in sides)
@@ -181,6 +180,8 @@ def facet_values(
     K = expression.domain
     if not isinstance(K, BasixCell) or K.dimension == 0:
         raise ValueError("Expected a field on a positive-dimensional Basix cell")
+
+    from .discretisation import discretise
 
     body = discretise(form(expression)).opened.body
     return sample_facet(body, K, points, q, local_facet=local_facet, permutation=permutation)

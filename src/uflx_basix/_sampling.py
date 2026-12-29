@@ -13,6 +13,7 @@ from numpy.typing import NDArray
 
 from uflx import algorithms, geometry, nodes, tensors, types
 from uflx._src.extension import (
+    coefficient_space,
     derived_index,
     derived_indices,
     is_point_domain,
@@ -145,7 +146,7 @@ class BasisTables:
             return None
 
         match value:
-            case nodes.Transport(nodes.Function()) if value.coefficient_space is not None:
+            case nodes.PullBack(nodes.Function()) if coefficient_space(value) is not None:
                 field = value.expression
             case nodes.Function(mapped_space=None):
                 field = value

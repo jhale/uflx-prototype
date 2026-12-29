@@ -45,10 +45,8 @@ def gradient_remains(f: nodes.AbstractExpression, P: types.SpatialDomain) -> boo
     identity = isinstance(f, nodes.Coordinate) and intrinsic_dimension(P) == ambient_dimension(P)
 
     # Inner differential operators have either expanded already or await a cell pullback.
-    leaf = (
-        field_terminal(f)
-        or isinstance(f, nodes.PullBack | nodes.Gradient | nodes.Divergence | nodes.Curl)
-        or (isinstance(f, nodes.Transport) and f.direction == "physical")
+    leaf = field_terminal(f) or isinstance(
+        f, nodes.PullBack | nodes.Gradient | nodes.Divergence | nodes.Curl
     )
 
     return f.domain is not None and leaf and not identity and not chained(f)

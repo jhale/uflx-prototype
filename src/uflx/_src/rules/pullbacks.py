@@ -12,8 +12,8 @@ from collections.abc import Callable
 from .. import nodes, protocols, types
 from ..algorithms.reconstruction import map_values
 from ..forms import apply_slots
-from ..maps import domain_map, pull_back
-from ..meshes import is_mesh_cell
+from ..maps import domain_map, on_reference_cell, pull_back
+from ..meshes import coefficient_space, is_mesh_cell
 from ..nodes.static import field_terminal
 from .coordinates import piola_law, transformed
 
@@ -25,7 +25,12 @@ def expand_pullback(
     """Transport a selected read, sharing nested requests with the enclosing rewrite."""
     operand, m = node.expression, node.map
 
+    if isinstance(m, nodes.MeshMap):
+        return node
+
     match operand:
+        case nodes.PullBack(field, nodes.MeshMap() as chart) if isinstance(m, nodes.CellMap):
+            return _mesh_read(node, field, chart, m.cell_slot, expand)
         case nodes.Form():
             return pointwise(operand, m)
         case nodes.Partial(form, arguments):
@@ -35,9 +40,11 @@ def expand_pullback(
         case nodes.PullBack(domain=tuple()):
             return node
 
-        case _ if _identity_read(operand, m):
+        case _ if isinstance(m, nodes.CellMap) and isinstance(
+            m.target, nodes.AbstractReferenceCell
+        ):
             return operand
-        case nodes.PullBack(_, nodes.CellMap()):
+        case nodes.PullBack(_, nodes.CellMap() | nodes.MeshMap()):
             return node
 
         case nodes.PullBack(g, nodes.DomainMap() as phi):
@@ -59,18 +66,32 @@ def expand_pullback(
             raise TypeError(f"no pull-back rule for {type(operand).__name__}")
 
 
-def _identity_read(f: nodes.AbstractExpression, m: types.Map) -> bool:
-    """K[0] acts as the identity unless a reference value needs its cell slot."""
-    match m:
-        case nodes.CellMap(target=nodes.AbstractReferenceCell()):
-            return not isinstance(f, nodes.Transport)
+def _mesh_read(
+    node: nodes.PullBack,
+    field: nodes.AbstractExpression,
+    chart: nodes.MeshMap,
+    slot: int,
+    expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+) -> nodes.AbstractExpression:
+    """Compose a cell selection with a chart or its inverse."""
+    cell = chart.mesh[slot]
+    if chart.inverse:
+        return _transport(on_reference_cell(field, cell), chart.law, cell, expand)
+
+    if coefficient_space(node.expression) is not None:
+        return node
+
+    # On an embedded cell KJ is the identity, while JK is a projector.
+    match field:
+        case nodes.PullBack(source, nodes.MeshMap(chart.mesh, chart.law, True)):
+            return on_reference_cell(source, cell)
         case _:
-            return False
+            return transformed(pull_back(field, cell), chart.law, cell, inverse_map=True)
 
 
 def _compose(
     phi: nodes.DomainMap,
-    m: types.Map,
+    m: nodes.CellMap | nodes.DomainMap,
     expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.DomainMap:
     """Compose phi after m. Value traversal skips the map parameterisation."""
@@ -104,6 +125,9 @@ def pointwise(f: nodes.AbstractExpression, m: types.Map) -> nodes.AbstractExpres
 
 def pullback_remains(node: nodes.PullBack) -> bool:
     """Whether the core representation permits this pull-back as a retained read."""
+    if isinstance(node.map, nodes.MeshMap):
+        return True
+
     f = node.expression
     if f.domain is None:
         return False
@@ -116,12 +140,12 @@ def pullback_remains(node: nodes.PullBack) -> bool:
         case nodes.PullBack(domain=tuple()) | nodes.PullBack(_, nodes.CellMap()) | nodes.Integral():
             return True
 
-        case nodes.Transport() if f.coefficient_space is not None:
-            return True
+        case nodes.PullBack(_, nodes.MeshMap()):
+            return not on_cell or coefficient_space(f) is not None
+        case nodes.Gradient():
+            return not on_cell
         case nodes.Function():
             return not on_cell or f.mapped_space is None
-        case nodes.Transport() | nodes.Gradient():
-            return not on_cell
         case nodes.Divergence() | nodes.Curl():
             return not on_cell and piola_law(f) is not None
 

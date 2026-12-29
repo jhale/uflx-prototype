@@ -12,6 +12,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from uflx import nodes
+from uflx._src.extension import coefficient_space
 from uflx.binding import value_substitution
 
 from ..context import BoundExpression, lookup
@@ -118,7 +119,7 @@ def tabulated_gradient(gradient, bindings, site, read):
         field = field.expression
 
     slot = field_site.slot(field_domain)
-    mapped = field.coefficient_space if isinstance(field, nodes.Transport) else None
+    mapped = coefficient_space(field)
     leaf = field.expression if mapped is not None else field
 
     space, _ = (

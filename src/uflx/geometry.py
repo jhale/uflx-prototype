@@ -50,6 +50,7 @@ from ._src.meshes import (
     transformation_law,
 )
 from ._src.nodes.meshes import mapped_shape
+from ._src.rules.coordinates import transform_components
 from ._src.spaces import domain, facet
 
 __all__ = [
@@ -75,5 +76,6 @@ __all__ = [
     "reference_value",
     "restrict",
     "traces",
+    "transform_components",
     "transformation_law",
 ]

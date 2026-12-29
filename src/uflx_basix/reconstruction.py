@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: MIT
 """Represent continuous fields on a parametrised Basix cell or facet."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cache, partial
+from typing import overload
 
 from uflx import algorithms, nodes, types
-from uflx._src.extension import argument_leaves, facet_symbols, map_argument, transform_components
-from uflx.binding import occurs_in_values, open_scope
+from uflx._src.extension import argument_leaves, coefficient_space, facet_symbols, map_argument
+from uflx.binding import occurs_in_values, open_scope, value_substitution
 from uflx.calculus import curl, gradient
 from uflx.forms import form, function, mapped_space, tensor_product
-from uflx.geometry import composition, contravariant_piola, covariant_piola, normals
+from uflx.geometry import (
+    ambient_dimension,
+    composition,
+    contravariant_piola,
+    covariant_piola,
+    intrinsic_dimension,
+    normals,
+    reference_value,
+    transform_components,
+)
 from uflx.geometry import pull_back as compose
-from uflx.passes import apply_gradients, expand_applications
+from uflx.passes import apply_gradients, expand_applications, expand_pull_backs
 from uflx.tensors import transpose
 from uflx_extensions.reference_geometry import (
     conormal_density,
@@ -85,6 +95,51 @@ def reference_field(
     return function(reference, label)
 
 
+def bind_reference_fields(
+    opened: types.OpenForm,
+) -> tuple[types.OpenForm, dict[nodes.Function, nodes.Function]]:
+    """Bind the reference coefficients of a lowered mesh form.
+
+    Keep the original field for each reference input so callers can supply
+    free DOFs using the physical field. An unused slot still has a basis.
+    """
+    body, arguments = opened
+    originals: dict[nodes.Function, nodes.Function] = {}
+    reads: dict[nodes.AbstractExpression, nodes.Function] = {}
+
+    @cache
+    def bind(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
+        if not isinstance(field, nodes.Function):
+            raise ValueError("Expected real function arguments")
+
+        space = field.mapped_space
+        if space is None:
+            return field
+
+        read: nodes.AbstractExpression = reference_value(field, space)
+        source = space.reference_space
+        if isinstance(source.domain, tuple):
+            cell = space.domain.topology[0]
+            source = mapped_space(source, cell.source, composition)
+            if read.domain != cell.source:
+                read = compose(read, cell)
+
+        reference = function(source, ("reference", field))
+        reads[read] = reference
+        originals[reference] = field
+        return reference
+
+    slots = tuple(map_argument(bind, arg) for arg in arguments)
+    for node in algorithms.walk(body):
+        if isinstance(node, nodes.Function) and node.mapped_space is not None:
+            _ = bind(node)
+
+    if reads:
+        body = value_substitution(reads)(body)
+
+    return types.OpenForm(body, slots), originals
+
+
 def _interpolant(
     field: nodes.AbstractExpression, space: nodes.AbstractSpace, x: nodes.AbstractExpression
 ) -> nodes.AbstractExpression:
@@ -105,12 +160,17 @@ def _interpolant(
     return transform_components(result, space.law, J)
 
 
-def _cell(x: nodes.Function, region: nodes.Domain) -> BasixCell:
+def _cell(x: nodes.Function, region: nodes.Domain | nodes.Mesh) -> BasixCell:
     cell = x.domain
     if not isinstance(cell, BasixCell) or x.scalar_type != "real" or x.argument_spaces:
         raise ValueError("Expected real coordinates on a Basix cell")
 
-    if region.dimension != cell.dimension or x.value_shape != (region.geometric_dimension,):
+    if isinstance(region, nodes.Mesh) and region.coordinate_function != x:
+        raise ValueError("Expected the coordinate field of the mesh")
+
+    if intrinsic_dimension(region) != cell.dimension or x.value_shape != (
+        ambient_dimension(region),
+    ):
         raise ValueError("Coordinate dimensions do not match the domain")
 
     return cell
@@ -119,8 +179,9 @@ def _cell(x: nodes.Function, region: nodes.Domain) -> BasixCell:
 def _bind(
     field: nodes.Function | nodes.Conjugate,
     *,
-    region: nodes.Domain,
+    region: nodes.Domain | nodes.Mesh,
     cell: BasixCell,
+    fields: Mapping[nodes.Function, nodes.Function] | None = None,
     side: int | None = None,
 ) -> nodes.Function:
     if not isinstance(field, nodes.Function):
@@ -129,12 +190,26 @@ def _bind(
     if field.domain != region:
         raise ValueError("Field belongs to another domain")
 
-    return reference_field(field, cell, side=side)
+    if fields is None:
+        return reference_field(field, cell, side=side)
+
+    if field not in fields:
+        raise ValueError(f"Missing reference field for {field.label!r}")
+
+    if not isinstance(field.space, nodes.MappedSpace):
+        raise ValueError("Expected a mapped field")
+
+    reference = fields[field]
+    expected = _reference_space(field.space, cell)
+    if not isinstance(reference, nodes.Function) or reference.space != expected:
+        raise ValueError(f"Wrong reference space for {field.label!r}")
+
+    return reference
 
 
 def _reconstruct(
     body: nodes.AbstractExpression,
-    region: nodes.Domain,
+    region: nodes.Domain | nodes.Mesh,
     x: nodes.AbstractExpression,
     bind: Callable[[nodes.Function], nodes.Function],
     *,
@@ -153,9 +228,9 @@ def _reconstruct(
             scale, value = (a, b) if a.value_shape == () else (b, a)
 
         match value:
-            case nodes.Function(space=nodes.MappedSpace(law=actual), domain=nodes.Domain()) if (
-                actual == law
-            ):
+            case nodes.Function(
+                space=nodes.MappedSpace(law=actual), domain=nodes.Domain() | nodes.Mesh()
+            ) if actual == law:
                 q = bind(value)
             case _:
                 return None
@@ -165,6 +240,13 @@ def _reconstruct(
 
         return algorithms.top_down(scale, reconstruct) * q
 
+    def coefficient(node: nodes.AbstractExpression) -> nodes.Function | None:
+        match node:
+            case nodes.PullBack(nodes.Function() as field) if coefficient_space(node) is not None:
+                return bind(field)
+            case _:
+                return None
+
     def reconstruct(node: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
         if incidence is not None:
             value = incidence(node)
@@ -172,11 +254,18 @@ def _reconstruct(
                 return value
 
         match node:
+            case nodes.PullBack(_, nodes.MeshMap(mesh, inverse=True)):
+                # Mesh interpolation has already constructed a reference expression.
+                # Resolve its deferred reads without transforming its gradients twice.
+                local = expand_pull_backs(compose(node, mesh[0]))
+                return expand_pull_backs(algorithms.top_down(local, coefficient))
             case Interpolate(expression=f, space=space) if space.domain == region:
                 return _interpolant(algorithms.top_down(f, reconstruct), space, x)
-            case nodes.Function(space=nodes.MappedSpace(law=law), domain=nodes.Domain()):
+            case nodes.Function(
+                space=nodes.MappedSpace(law=law), domain=nodes.Domain() | nodes.Mesh()
+            ):
                 return transform_components(bind(node), law, gradient(x))
-            case nodes.Function(domain=nodes.Domain()):
+            case nodes.Function(domain=nodes.Domain() | nodes.Mesh()):
                 raise ValueError("Expected a Basix space on a named domain")
             case nodes.Coordinate():
                 if node.domain != region:
@@ -192,7 +281,7 @@ def _reconstruct(
             case nodes.Curl(f):
                 source = piola_source(f, covariant_piola)
                 if source is None:
-                    if region.dimension < region.geometric_dimension:
+                    if intrinsic_dimension(region) < ambient_dimension(region):
                         # Antisymmetry cancels the mixed derivatives of the chart.
                         field = algorithms.top_down(f, reconstruct)
                         J = gradient(x)
@@ -201,7 +290,7 @@ def _reconstruct(
 
                     return algorithms.top_down(node.expand_in_gradients(), reconstruct)
 
-                if region.dimension == 2:
+                if intrinsic_dimension(region) == 2:
                     return curl(source) / piola_scale(gradient(x))
 
                 return flux(curl(source), x)
@@ -320,28 +409,69 @@ def _facet_form(
     return form(algorithms.top_down(apply_gradients(body), sample), *slots)
 
 
-def pull_back(
-    a: nodes.Form,
-    x: nodes.Function | tuple[Side, ...],
-) -> nodes.Form:
-    """Express a finite element form in the coordinates of a cell or its facet.
+@overload
+def pull_back(a: nodes.Form, x: nodes.Function | tuple[Side, ...]) -> nodes.Form: ...
 
+
+@overload
+def pull_back(
+    a: nodes.AbstractExpression,
+    x: nodes.Function,
+    fields: Mapping[nodes.Function, nodes.Function],
+) -> nodes.AbstractExpression: ...
+
+
+def pull_back(
+    a: nodes.AbstractExpression,
+    x: nodes.Function | tuple[Side, ...],
+    fields: Mapping[nodes.Function, nodes.Function] | None = None,
+) -> nodes.AbstractExpression:
+    """Express a form or a field expression in reference coordinates.
+
+    For an expression, pass the reference functions explicitly, for example
+    ``pull_back(divergence(q), x, {q: q_hat})``. The physical space supplies
+    the transformation law. The result is free in x and q_hat. Parameters
+    with no spatial domain need no binding. Use a named domain or a mesh
+    whose coordinate field is x on a single reference cell.
+
+    Forms determine their reference slots from their argument declarations.
     For a facet integral, supply the parent sides in trace component order.
     Parent arguments acquire one copy per matching incidence. Fields defined
     on the facet itself use the first chart and a single set of coefficients.
     """
-    body, arguments = open_scope(a)
+    if isinstance(a, nodes.Form):
+        if fields is not None:
+            raise TypeError("A form binds its own reference fields")
+
+        body, arguments = open_scope(a)
+    else:
+        if fields is None or isinstance(x, tuple):
+            raise TypeError("An expression requires a cell chart and explicit reference fields")
+
+        body, arguments = a, ()
+
     body = expand_applications(body)
     region = body.integration_domain if isinstance(body, nodes.Integral) else body.domain
-    if not isinstance(region, nodes.Domain):
+    if not isinstance(region, nodes.Domain | nodes.Mesh):
+        raise ValueError("Expected a single physical domain")
+
+    if isinstance(region, nodes.Mesh) and fields is None:
         raise ValueError("Expected a single named domain")
 
     if isinstance(x, tuple):
+        if not isinstance(region, nodes.Domain) or not region.parents:
+            raise ValueError("Expected a facet domain")
+
         return _facet_form(types.OpenForm(body, arguments), region, x)
 
-    if region.parents != ():
+    if isinstance(region, nodes.Domain) and region.parents:
         raise ValueError("Expected coordinate charts for the facet sides")
 
-    bind = cache(partial(_bind, region=region, cell=_cell(x, region)))
+    cell = _cell(x, region)
+    bind = cache(partial(_bind, region=region, cell=cell, fields=fields))
+    result = _reconstruct(body, region, x, bind)
+    if fields is not None:
+        return result
+
     slots = tuple(map_argument(bind, arg) for arg in arguments)
-    return form(_reconstruct(body, region, x, bind), *slots)
+    return form(result, *slots)

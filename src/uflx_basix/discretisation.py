@@ -28,7 +28,6 @@ from uflx._src.extension import (
 from uflx.arithmetic import zero
 from uflx.binding import open_scope, value_substitution
 from uflx.forms import form, function, value_space
-from uflx.geometry import reference_value
 from uflx.optimisation import lower_optimised, optimise, reduce_tensors, simplify
 from uflx.tensors import index_sum
 from uflx_extensions import literals, quadrature
@@ -38,6 +37,7 @@ from ._sampling import sample_cell, sample_sum
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
 from .cells import BasixCell
 from .evaluation import _reference_tensor
+from .reconstruction import bind_reference_fields
 
 
 def _shape(field: nodes.Function, factorise: bool) -> tuple[int, ...]:
@@ -170,6 +170,11 @@ def _discretise(
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
     direct: Mapping[nodes.Function, tuple[nodes.Index, ...]],
 ) -> types.OpenForm:
+    body, arguments = opened
+    if not (isinstance(body, nodes.IndexSum) and _has_point_maps(body)):
+        body = lower_optimised(body)
+
+    (reference, fields), originals = bind_reference_fields(types.OpenForm(body, arguments))
     replacements: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
     dense: dict[nodes.AbstractExpression, _DenseBasis] = {}
     products: dict[nodes.AbstractExpression, _ProductBasis] = {}
@@ -181,9 +186,7 @@ def _discretise(
     ) -> None:
         factors, _ = _factors(field, factorise)
 
-        # Reference lowering exposes the pre-Piola value of a mapped field.
-        mapped = field.mapped_space
-        value = reference_value(field, mapped) if isinstance(mapped, nodes.AbstractSpace) else field
+        value: nodes.AbstractExpression = field
 
         if output is None:
             axes = derived_indices("local_dof", (data,), len(factors))
@@ -238,39 +241,33 @@ def _discretise(
 
     def argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
         field = _real_argument(field)
-        result = dofs(field, factorise=factorise)
-        expand(field, result, direct.get(field))
+        original = originals.get(field, field)
+        result = dofs(original, factorise=factorise)
+        expand(field, result, direct.get(original))
         return result
 
-    body, arguments = opened
-    slots = tuple(map_argument(argument, entry) for entry in arguments)
-    bound = {f for entry in arguments for f in argument_leaves(entry)}
+    slots = tuple(map_argument(argument, entry) for entry in fields)
+    bound = {f for entry in fields for f in argument_leaves(entry)}
 
     if coefficients is None:
         coefficients = {}
 
-    for field, data in coefficients.items():
-        if field in bound:
-            raise ValueError("Use partial to supply a form argument")
+    if any(originals.get(f, f) in coefficients for f in bound):
+        raise ValueError("Use partial to supply a form argument")
 
+    for field, data in coefficients.items():
         shape = _shape(field, factorise)
         if data.value_shape != shape or data.domain is not None:
             raise ValueError(f"Expected a coefficient array of shape {shape}")
 
-        expand(field, data)
-
-    sampled = isinstance(body, nodes.IndexSum) and _has_point_maps(body)
-
-    reference = body if sampled else lower_optimised(body)
-
     for node in algorithms.walk(reference):
-        if (
-            isinstance(node, nodes.Function)
-            and node not in coefficients
-            and node not in bound
-            and node.domain is not None
-        ):
-            expand(node, dofs(node, factorise=factorise))
+        if isinstance(node, nodes.Function) and node not in bound and node.domain is not None:
+            original = originals.get(node, node)
+            data = coefficients.get(original)
+            if data is None:
+                data = dofs(original, factorise=factorise)
+
+            expand(node, data)
 
     substitute = value_substitution(replacements)
 

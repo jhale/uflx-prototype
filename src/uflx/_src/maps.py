@@ -50,7 +50,7 @@ def physical_components(
     cell: nodes.CellMap,
     inclusion: nodes.DomainMap,
     mesh: nodes.Mesh | None,
-) -> nodes.Transport:
+) -> nodes.PullBack:
     """Use the first chart's mesh for aligned restrictions from different parents."""
     from .meshes import push_forward, transformation_law
 
@@ -69,7 +69,26 @@ def restrict(
     inclusion: nodes.DomainMap,
     *,
     mesh: nodes.Mesh | None = None,
-) -> nodes.Transport:
+) -> nodes.PullBack:
     """Read physical components on the induced mesh or an aligned interface mesh."""
     value = pull_back(pull_back(expression, cell), inclusion)
     return physical_components(value, cell, inclusion, mesh)
+
+
+def on_reference_cell(
+    field: nodes.AbstractExpression, cell: nodes.CellMap
+) -> nodes.AbstractExpression:
+    """Select a topology slot or identify a product with its reference cell."""
+    from .calculus import coordinate
+
+    assert isinstance(cell.target, nodes.Mesh)
+    K = cell.source
+    if field.domain is K and not (
+        isinstance(field, nodes.PullBack) and isinstance(field.map, nodes.MeshMap)
+    ):
+        return field
+
+    if K.factors != () and field.domain == K.factors:
+        return pull_back(field, domain_map(K, coordinate(K), K.factors))
+
+    return pull_back(field, cell.target.topology[cell.cell_slot])

@@ -12,6 +12,7 @@ from dataclasses import Field
 
 from .. import nodes
 from ..algorithms.scheduler import resolve
+from ..meshes import coefficient_space
 from ..nodes.base import construction_field, template
 from ..nodes.meshes import mapped_representation
 from ..nodes.structure import construction_nodes, nodes_in
@@ -96,8 +97,8 @@ def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
 
         # A mapped function's reference coefficients are held fixed under mesh motion.
         if (
-            isinstance(current, nodes.Transport)
-            and (space := current.coefficient_space) is not None
+            isinstance(current, nodes.PullBack)
+            and (space := coefficient_space(current)) is not None
         ):
             if occurs(target, space.reference_space):
                 return True

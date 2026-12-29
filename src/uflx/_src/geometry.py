@@ -103,7 +103,7 @@ def coordinate_ranges(factors: tuple[types.FieldDomain, ...]) -> Iterator[range]
         start = stop
 
 
-def jacobian(map: types.Map) -> nodes.Gradient:
+def jacobian(map: nodes.CellMap | nodes.DomainMap) -> nodes.Gradient:
     """Differentiate the parameterisation with respect to its source coordinates."""
     source = map.source
     if not (isinstance(source, tuple) or nodes.is_coordinate_domain(source)):
@@ -112,7 +112,7 @@ def jacobian(map: types.Map) -> nodes.Gradient:
     return gradient(map.parameterisation, source)
 
 
-def density(map: types.Map) -> nodes.AbstractExpression:
+def density(map: nodes.CellMap | nodes.DomainMap) -> nodes.AbstractExpression:
     """Return the local measure scaling, including for embedded domains."""
     J = jacobian(map)
     matrix: nodes.AbstractExpression
@@ -146,7 +146,7 @@ def conormal(
     reference_normal: nodes.AbstractExpression | None,
     *,
     mesh: nodes.Mesh | None = None,
-) -> nodes.Transport:
+) -> nodes.PullBack:
     """Transform an outward reference normal and normalise it on the induced mesh."""
     from .tensors import inverse, transpose
 

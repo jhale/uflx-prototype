@@ -7,7 +7,8 @@
 
 import pytest
 
-from uflx._src.nodes import Curl, Divergence, Gradient, Transport
+from uflx._src.meshes import coefficient_space
+from uflx._src.nodes import Curl, Divergence, Gradient, MeshMap, PullBack
 from uflx._src.rules.coordinates import dual_pairing, piola_law
 from uflx._src.rules.normal_form import allowed_in_core_normal_form
 from uflx.algorithms import walk
@@ -40,7 +41,11 @@ def test_divergence_identity_and_noncell_reads_agree_across_passes(k, n):
     assert apply_gradients(e) is e
     assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, D[0]))
-    assert all(not isinstance(node, Divergence | Transport) for node in walk(out))
+    assert all(
+        not isinstance(node, Divergence)
+        and not (isinstance(node, PullBack) and isinstance(node.map, MeshMap))
+        for node in walk(out)
+    )
     # The identity must not differentiate the geometric Jacobian.
     assert all(not isinstance(node, Gradient) or node.expression is not f for node in walk(out))
 
@@ -54,7 +59,11 @@ def test_curl_identity_uses_intrinsic_dimension(k, n):
     assert apply_gradients(e) is e
     assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, D[0]))
-    assert all(not isinstance(node, Curl | Transport) for node in walk(out))
+    assert all(
+        not isinstance(node, Curl)
+        and not (isinstance(node, PullBack) and isinstance(node.map, MeshMap))
+        for node in walk(out)
+    )
 
 
 def test_wrong_mapping_laws_do_not_trigger_identities():
@@ -79,7 +88,7 @@ def test_dual_pairing_preserves_density(k, n):
     def read(f):
         return expand_pull_backs(pull_back(f, cell))
 
-    reference = u.on_reference_cell(0)
+    reference = pull_back(u.expression, mesh.topology[0])
     expected = read(push_forward(reference @ reference, mesh, transformation_law((), 1)))
     assert read(u @ v) == read(v @ u) == expected
     assert read(u @ u) != expected
@@ -118,7 +127,9 @@ def test_gradient_pairing_and_index_dependent_scale():
     h = push_forward(p, mesh, transformation_law((), 0))
     cell = mesh[0]
     dp = gradient(pull_back(p, mesh.topology[0]), cell.source)
-    expected = push_forward(dp @ u.on_reference_cell(0), mesh, transformation_law((), 1))
+    expected = push_forward(
+        dp @ pull_back(u.expression, mesh.topology[0]), mesh, transformation_law((), 1)
+    )
     assert lower(pull_back(gradient(h, mesh) @ u, cell)) == lower(pull_back(expected, cell))
 
     # A component-dependent scale prevents contraction of the two maps.
@@ -136,7 +147,7 @@ def test_composite_field_reaches_cell_before_differentiation(operator, variance,
     mesh, u = mapped(2, 3, variance, weight)
     cell = mesh[0]
     field = u + u * num(2)
-    ref = u.on_reference_cell(0)
+    ref = pull_back(u.expression, mesh.topology[0])
     expected = push_forward(
         operator(ref + ref * num(2), cell.source), mesh, transformation_law((), 1)
     )
@@ -155,8 +166,8 @@ def test_piola_products_preserve_form_slots(k, n, operator, variance, weight, sa
     scalar = form(p, p)
     field = u.expression
     vector = form(field * p, p) if same_space else form(field, field)
-    mapped_vector = push_forward(vector, mesh, u.law)
-    reference = mapped_vector.on_reference_cell(0)
+    mapped_vector = push_forward(vector, mesh, u.map.law)
+    reference = pull_back(mapped_vector.expression, mesh.topology[0])
 
     # Comparing spaces alone cannot detect a permutation of equal slots.
     for physical, local in (
@@ -176,14 +187,14 @@ def test_dual_pairing_keeps_equal_slots_in_source_order(scale_first):
     cell = mesh[0]
     p = function(value_space(), "p")
     scale = form(p, p)
-    vector = push_forward(form(u.expression * p, p), mesh, u.law)
+    vector = push_forward(form(u.expression * p, p), mesh, u.map.law)
     dual = push_forward(u.expression, mesh, transformation_law(("covariant",), 0))
 
     def scaled(v):
         return scale * v if scale_first else v * scale
 
-    local = scaled(vector.on_reference_cell(0))
-    other = dual.on_reference_cell(0)
+    local = scaled(pull_back(vector.expression, mesh.topology[0]))
+    other = pull_back(dual.expression, mesh.topology[0])
     for pairing, expected in (
         (scaled(vector) @ dual, local @ other),
         (dual @ scaled(vector), other @ local),
@@ -202,16 +213,20 @@ def test_reference_read_cancels_only_matching_transport(k, n, variance, weight):
         space = mapped_space(reference.space, mesh, law)
         return expand_pull_backs(pull_back(reference_value(u, space), cell))
 
-    assert read(u.law) is u.on_reference_cell(0)
-    assert read(transformation_law((variance,), weight + 1)) is not u.on_reference_cell(0)
-    assert read(transformation_law(dual_law(u.law)[0], weight)) is not u.on_reference_cell(0)
+    assert read(u.map.law) is pull_back(u.expression, mesh.topology[0])
+    assert read(transformation_law((variance,), weight + 1)) is not pull_back(
+        u.expression, mesh.topology[0]
+    )
+    assert read(transformation_law(dual_law(u.map.law)[0], weight)) is not pull_back(
+        u.expression, mesh.topology[0]
+    )
 
 
 def test_embedded_physical_round_trip_keeps_tangent_projection():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    target = mapped_space(u.expression.space, mesh, u.law)
+    target = mapped_space(u.expression.space, mesh, u.map.law)
     v = function(value_space((3,)), "ambient")
-    projected = push_forward(reference_value(v, target), mesh, u.law)
+    projected = push_forward(reference_value(v, target), mesh, u.map.law)
     result = expand_pull_backs(pull_back(projected, mesh[0]))
     assert result is not v
     assert result.value_shape == (3,)
@@ -219,11 +234,38 @@ def test_embedded_physical_round_trip_keeps_tangent_projection():
 
 def test_reference_transport_depends_on_law_and_mesh_only():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    source = mapped_space(u.expression.space, mesh, u.law)
-    other = mapped_space(space("other", mesh.topology, value_shape=(2,)), mesh, u.law)
+    source = mapped_space(u.expression.space, mesh, u.map.law)
+    other = mapped_space(space("other", mesh.topology, value_shape=(2,)), mesh, u.map.law)
     field = function(source, "v")
 
     reference = reference_value(field, other)
     assert reference is reference_value(field, source)
-    assert reference.coefficient_space is source
+    assert coefficient_space(reference) is source
     assert reference.value_shape == (2,)
+
+
+def test_mapped_field_pullback_pairs_reference_read_with_component_law():
+    mesh, u = mapped(2, 3, "contravariant", 1)
+    V = mapped_space(u.expression.space, mesh, u.map.law)
+    field = function(V, "v")
+
+    reference = pull_back(reference_value(field, V), mesh.topology[0])
+    assert field.expand_pullback(mesh[0]) == (reference, u.map.law)
+
+
+def test_mesh_binding_preserves_mixed_slots_and_free_coefficients():
+    from uflx.binding import open_scope
+    from uflx_basix.reconstruction import bind_reference_fields
+
+    mesh, u = mapped(2, 3, "contravariant", 1)
+    V = mapped_space(u.expression.space, mesh, u.map.law)
+    v, w, f = (function(V, name) for name in ("v", "w", "f"))
+    body = lower(pull_back(v @ f, mesh[0]))
+    opened = open_scope(form(body, (v, w)))
+
+    (local, ((a, b),)), originals = bind_reference_fields(opened)
+    assert (originals[a], originals[b]) == opened.arguments[0]
+    assert a.space == b.space == V.reference_space
+    assert a in set(walk(local)) and b not in set(walk(local))
+    assert {originals[n] for n in walk(local) if n in originals} == {opened.arguments[0][0], f}
+    assert not any(isinstance(n, PullBack) and isinstance(n.map, MeshMap) for n in walk(local))

@@ -26,6 +26,7 @@ from .domains import (
     replace_factor,
 )
 from .expressions import AbstractExpression
+from .meshes import MeshMap, mapped_shape
 
 if TYPE_CHECKING:
     from .. import types
@@ -96,6 +97,14 @@ class PullBack(AbstractExpression):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+        if isinstance(self.map, MeshMap):
+            return mapped_shape(
+                self.map.law,
+                self.expression.value_shape,
+                self.map.mesh,
+                inverse_map=not self.map.inverse,
+            )
+
         return self.expression.value_shape
 
     @property
@@ -129,7 +138,20 @@ class PullBack(AbstractExpression):
     def _validate(self) -> None:
         from .validation import merge_indices
 
-        if isinstance(self.map, DomainMap) and isinstance(self.expression.domain, tuple):
+        if isinstance(self.map, MeshMap):
+            from ..maps import on_reference_cell
+            from .scalar_types import numerical_type
+
+            _ = numerical_type(self.scalar_type)
+            _ = self.value_shape
+            if self.expression.domain not in (None, self.map.target):
+                if not self.map.inverse:
+                    raise ValueError("reference value requires a field on the mapped mesh")
+
+                for cell in self.map.mesh:
+                    _ = on_reference_cell(self.expression, cell)
+
+        elif isinstance(self.map, DomainMap) and isinstance(self.expression.domain, tuple):
             _ = self.domain
         elif self.expression.domain not in (None, self.map.target):
             raise ValueError("pull-back target differs from expression domain")

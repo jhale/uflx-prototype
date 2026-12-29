@@ -150,7 +150,6 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             | nodes.IndexSum(opened=(a, _))
             | nodes.Gradient(a)
             | nodes.PullBack(a)
-            | nodes.Transport(a, direction="reference")
         ) if _zero(a):
             return zero_like(node, node.argument_spaces)
 

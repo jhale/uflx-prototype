@@ -36,7 +36,7 @@ from .meshes import (
     CellMap,
     MappedSpace,
     Mesh,
-    Transport,
+    MeshMap,
 )
 from .spaces import (
     AbstractSpace,
@@ -88,6 +88,7 @@ __all__ = [
     "Logarithm",
     "MappedSpace",
     "Mesh",
+    "MeshMap",
     "Partial",
     "Power",
     "Product",
@@ -97,7 +98,6 @@ __all__ = [
     "Sum",
     "Tensor",
     "TensorProductSpace",
-    "Transport",
     "ValueSpace",
     "Zero",
     "is_coordinate_domain",

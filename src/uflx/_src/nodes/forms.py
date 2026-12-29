@@ -64,16 +64,22 @@ class Function(AbstractExpression):
 
         return mapped_representation(self.space)
 
-    def expand_pullback(self, mapping: types.Map) -> AbstractExpression | None:
+    def expand_pullback(
+        self, mapping: types.Map
+    ) -> tuple[AbstractExpression, types.TransformationLaw] | None:
+        """Read the stored reference coefficients and return the field's component law."""
         from ..maps import pull_back
-        from ..rules.coordinates import mapped_field
-        from .meshes import CellMap
+        from ..meshes import is_mesh_cell, reference_value
 
-        match mapping:
-            case CellMap(target=self.domain) if (field := mapped_field(self)) is not None:
-                return pull_back(field, mapping)
-            case _:
-                return None
+        if not is_mesh_cell(mapping) or mapping.target != self.domain:
+            return None
+
+        space = self.mapped_space
+        if space is None:
+            return None
+
+        cell = space.domain.topology[mapping.cell_slot]
+        return pull_back(reference_value(self, space), cell), space.law
 
     @property
     @cached

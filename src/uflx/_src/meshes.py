@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Literal, TypeGuard
 
 from . import nodes, types
+from .maps import pull_back
 from .nodes import protocols
 from .spaces import value_space
 
@@ -60,7 +61,7 @@ def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
 
 def reference_value(
     expression: nodes.AbstractExpression, space: protocols.MappedFunctionSpace
-) -> nodes.Transport:
+) -> nodes.PullBack:
     """Read a physical field in the reference representation of a mapped space."""
     if not isinstance(space, nodes.AbstractSpace) or not isinstance(space.domain, nodes.Mesh):
         raise TypeError("expected a mapped function space")
@@ -68,21 +69,33 @@ def reference_value(
     if expression.value_shape != space.value_shape:
         raise ValueError("physical value shape differs from the mapped space")
 
-    return nodes.Transport(expression, space.domain, space.law, "reference")
+    return pull_back(expression, nodes.MeshMap(space.domain, space.law, False))
 
 
 def push_forward(
     expression: nodes.AbstractExpression,
     mesh: nodes.Mesh,
     law: types.TransformationLaw,
-) -> nodes.Transport:
+) -> nodes.PullBack:
     """Transport a reference field to the physical mesh using the supplied law."""
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("push_forward requires an expression")
 
-    return nodes.Transport(expression, mesh, law, "physical")
+    return pull_back(expression, nodes.MeshMap(mesh, law, True))
 
 
 def is_mesh_cell(m: types.Map) -> TypeGuard[nodes.CellMap]:
     """Whether a map selects a cell of a physical mesh."""
     return isinstance(m, nodes.CellMap) and isinstance(m.target, nodes.Mesh)
+
+
+def coefficient_space(read: nodes.AbstractExpression) -> protocols.MappedFunctionSpace | None:
+    """A matching pullback reads a mapped function's stored coefficients."""
+    match read:
+        case nodes.PullBack(nodes.Function(mapped_space=space), nodes.MeshMap(mesh, law, False)):
+            if space is None or space.domain != mesh or space.law != law:
+                return None
+
+            return space
+        case _:
+            return None
