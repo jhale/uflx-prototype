@@ -8,7 +8,7 @@ from typing import overload
 
 from uflx import algorithms, nodes, types
 from uflx._src.extension import argument_leaves, facet_symbols, map_argument
-from uflx.binding import occurs_in_values, open_scope, value_substitution
+from uflx.binding import occurs_in_values, open_scope
 from uflx.calculus import curl, gradient
 from uflx.forms import form, function, mapped_space, tensor_product
 from uflx.geometry import (
@@ -18,7 +18,6 @@ from uflx.geometry import (
     covariant_piola,
     intrinsic_dimension,
     normals,
-    reference_value,
     transform_components,
 )
 from uflx.geometry import pull_back as compose
@@ -93,51 +92,6 @@ def reference_field(
         label = (*label, side)
 
     return function(reference, label)
-
-
-def bind_reference_fields(
-    opened: types.OpenForm,
-) -> tuple[types.OpenForm, dict[nodes.Function, nodes.Function]]:
-    """Bind the reference coefficients of a lowered mesh form.
-
-    Keep the original field for each reference input so callers can supply
-    free DOFs using the physical field. An unused slot still has a basis.
-    """
-    body, arguments = opened
-    originals: dict[nodes.Function, nodes.Function] = {}
-    reads: dict[nodes.AbstractExpression, nodes.Function] = {}
-
-    @cache
-    def bind(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
-        if not isinstance(field, nodes.Function):
-            raise ValueError("Expected real function arguments")
-
-        space = field.mapped_space
-        if space is None:
-            return field
-
-        read: nodes.AbstractExpression = reference_value(field, space)
-        source = space.reference_space
-        if isinstance(source.domain, tuple):
-            cell = space.domain.topology[0]
-            source = mapped_space(source, cell.source, composition)
-            if read.domain != cell.source:
-                read = compose(read, cell)
-
-        reference = function(source, ("reference", field))
-        reads[read] = reference
-        originals[reference] = field
-        return reference
-
-    slots = tuple(map_argument(bind, arg) for arg in arguments)
-    for node in algorithms.walk(body):
-        if isinstance(node, nodes.Function) and node.mapped_space is not None:
-            _ = bind(node)
-
-    if reads:
-        body = value_substitution(reads)(body)
-
-    return types.OpenForm(body, slots), originals
 
 
 def _interpolant(

@@ -253,19 +253,23 @@ def test_mapped_field_pullback_pairs_reference_read_with_component_law():
     assert field.expand_pullback(mesh[0]) == (reference, u.law)
 
 
-def test_mesh_binding_preserves_mixed_slots_and_free_coefficients():
+def test_discretisation_preserves_mixed_slots_and_free_coefficients():
+    import basix
+
     from uflx.binding import open_scope
-    from uflx_basix.reconstruction import bind_reference_fields
+    from uflx.calculus import integral
+    from uflx_basix.discretisation import discretise, dofs
+    from uflx_basix.spaces import function_space
 
-    mesh, u = mapped(2, 3, "contravariant", 1)
-    V = mapped_space(u.expression.space, mesh, u.law)
+    from .meshes import single_cell_mesh
+
+    mesh = single_cell_mesh(basix.CellType.triangle)
+    V = function_space(
+        mesh, basix.create_element(basix.ElementFamily.RT, basix.CellType.triangle, 1)
+    )
     v, w, f = (function(V, name) for name in ("v", "w", "f"))
-    body = lower(pull_back(v @ f, mesh[0]))
-    opened = open_scope(form(body, (v, w)))
-
-    (local, ((a, b),)), originals = bind_reference_fields(opened)
-    assert (originals[a], originals[b]) == opened.arguments[0]
-    assert a.space == b.space == V.reference_space
+    local, ((a, b),) = open_scope(discretise(form(integral(v @ f, mesh), (v, w))))
+    assert a.space == b.space == dofs(f).space
     assert a in set(walk(local)) and b not in set(walk(local))
-    assert {originals[n] for n in walk(local) if n in originals} == {opened.arguments[0][0], f}
+    assert dofs(f) in set(walk(local))
     assert not any(isinstance(n, PullBack) and isinstance(n.map, Mesh) for n in walk(local))

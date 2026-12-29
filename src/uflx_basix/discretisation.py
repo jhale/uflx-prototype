@@ -37,7 +37,6 @@ from ._sampling import sample_cell, sample_sum
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
 from .cells import BasixCell
 from .evaluation import _reference_tensor
-from .reconstruction import bind_reference_fields
 
 
 def _shape(field: nodes.Function, factorise: bool) -> tuple[int, ...]:
@@ -170,11 +169,10 @@ def _discretise(
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
     direct: Mapping[nodes.Function, tuple[nodes.Index, ...]],
 ) -> types.OpenForm:
-    body, arguments = opened
+    body, fields = opened
     if not (isinstance(body, nodes.IndexSum) and _has_point_maps(body)):
         body = lower_optimised(body)
 
-    (reference, fields), originals = bind_reference_fields(types.OpenForm(body, arguments))
     replacements: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
     dense: dict[nodes.AbstractExpression, _DenseBasis] = {}
     products: dict[nodes.AbstractExpression, _ProductBasis] = {}
@@ -186,7 +184,11 @@ def _discretise(
     ) -> None:
         factors, _ = _factors(field, factorise)
 
-        value: nodes.AbstractExpression = field
+        # Expand the coefficient read itself, including on a packed topology.
+        space = field.mapped_space
+        value: nodes.AbstractExpression = (
+            field if space is None else geometry.reference_value(field, space)
+        )
 
         if output is None:
             axes = derived_indices("local_dof", (data,), len(factors))
@@ -241,9 +243,8 @@ def _discretise(
 
     def argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
         field = _real_argument(field)
-        original = originals.get(field, field)
-        result = dofs(original, factorise=factorise)
-        expand(field, result, direct.get(original))
+        result = dofs(field, factorise=factorise)
+        expand(field, result, direct.get(field))
         return result
 
     slots = tuple(map_argument(argument, entry) for entry in fields)
@@ -252,7 +253,7 @@ def _discretise(
     if coefficients is None:
         coefficients = {}
 
-    if any(originals.get(f, f) in coefficients for f in bound):
+    if any(f in coefficients for f in bound):
         raise ValueError("Use partial to supply a form argument")
 
     for field, data in coefficients.items():
@@ -260,19 +261,18 @@ def _discretise(
         if data.value_shape != shape or data.domain is not None:
             raise ValueError(f"Expected a coefficient array of shape {shape}")
 
-    for node in algorithms.walk(reference):
+    for node in algorithms.walk(body):
         if isinstance(node, nodes.Function) and node not in bound and node.domain is not None:
-            original = originals.get(node, node)
-            data = coefficients.get(original)
+            data = coefficients.get(node)
             if data is None:
-                data = dofs(original, factorise=factorise)
+                data = dofs(node, factorise=factorise)
 
             expand(node, data)
 
     substitute = value_substitution(replacements)
 
-    if isinstance(reference, nodes.Integral):
-        return types.OpenForm(lower_optimised(substitute(reference)), slots)
+    if isinstance(body, nodes.Integral):
+        return types.OpenForm(lower_optimised(substitute(body)), slots)
 
     # Keep the original point maps and reduction axes. Lower only the
     # reference operands inserted at those points.
@@ -310,7 +310,7 @@ def _discretise(
             tuple(reduce_tensors(value[indices]) for indices in product(*map(range, shape))),
         )
 
-    return types.OpenForm(lower_operand(reference), slots)
+    return types.OpenForm(lower_operand(body), slots)
 
 
 def _output_axes(data: nodes.Function) -> tuple[nodes.Index, ...]:
