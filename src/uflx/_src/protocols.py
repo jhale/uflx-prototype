@@ -56,7 +56,7 @@ class SupportsPullback(Protocol):
 
     def expand_pullback(
         self, mapping: types.Map, /
-    ) -> nodes.AbstractExpression | tuple[nodes.AbstractExpression, nodes.TransformationLaw] | None:
+    ) -> nodes.AbstractExpression | tuple[nodes.AbstractExpression, types.TransformationLaw] | None:
         """Return a replacement or None to try the shared rules.
 
         For a mesh cell, a rule can return a reference expression and its

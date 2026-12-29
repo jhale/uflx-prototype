@@ -26,6 +26,7 @@ from ..nodes.domains import (
     factor_coordinate_range,
     replace_factor,
 )
+from ..nodes.meshes import mapped_shape
 from ..nodes.static import is_statically_zero
 from ..nodes.structure import value_operands
 from ..tensors import component_tensor, determinant, identity, index_sum, indexed, inverse, tensor
@@ -62,7 +63,7 @@ def _tangential(
 
     if isinstance(axis, int):
         if (field := mapped_field(value)) is not None:
-            return -axis <= len(field.law.variances)
+            return -axis <= len(field.law[0])
 
         if isinstance(value, nodes.Gradient):
             # The derivative axis is tangential. The coordinate gradient is a symmetric projector.
@@ -107,10 +108,11 @@ def _tangential(
     return False
 
 
-def check_mapped_value(value: nodes.AbstractExpression, law: nodes.TransformationLaw) -> None:
+def check_mapped_value(value: nodes.AbstractExpression, law: types.TransformationLaw) -> None:
     """On an embedded mesh both variances map into the same tangent plane."""
     check = resolve_requests(_tangential)
-    for axis in range(-len(law.variances), 0):
+    variances, _ = law
+    for axis in range(-len(variances), 0):
         if not check(value, axis):
             raise ValueError(
                 f"cannot establish tangency of argument axis {axis}. "
@@ -118,7 +120,7 @@ def check_mapped_value(value: nodes.AbstractExpression, law: nodes.Transformatio
             )
 
 
-_Local = tuple[nodes.AbstractExpression, nodes.TransformationLaw]
+_Local = tuple[nodes.AbstractExpression, types.TransformationLaw]
 
 
 def _local_field(
@@ -169,18 +171,18 @@ def _local_field(
 
 
 def _operator_law(
-    operator: nodes.Divergence | nodes.Curl, law: nodes.TransformationLaw
-) -> nodes.TransformationLaw | None:
+    operator: nodes.Divergence | nodes.Curl, law: types.TransformationLaw
+) -> types.TransformationLaw | None:
     match operator, law:
-        case nodes.Divergence(), nodes.TransformationLaw(("contravariant",), 1):
+        case nodes.Divergence(), (("contravariant",), 1):
             return transformation_law((), 1)
-        case nodes.Curl(), nodes.TransformationLaw(("covariant",), 0):
+        case nodes.Curl(), (("covariant",), 0):
             return transformation_law(("contravariant",) * len(operator.value_shape), 1)
 
     return None
 
 
-def piola_law(expression: nodes.AbstractExpression) -> nodes.TransformationLaw | None:
+def piola_law(expression: nodes.AbstractExpression) -> types.TransformationLaw | None:
     """Recognise an operator that can be retained without selecting a cell."""
     if isinstance(expression, nodes.Divergence | nodes.Curl):
         field = mapped_field(expression.expression)
@@ -226,16 +228,14 @@ def dual_pairing(value: nodes.IndexSum, cell: nodes.CellMap) -> _Local | None:
 
     read = resolve_requests(_local_field)
     left = read(a, cell)
-
-    if left is None or len(left[1].variances) != 1:
+    if left is None:
         return None
 
-    right = read(b, cell)
-    if right is None or left[1].dual().variances != right[1].variances:
-        return None
-
-    weight = left[1].weight + right[1].weight
-    return left[0] @ right[0], transformation_law((), weight)
+    match left, read(b, cell):
+        case (a_ref, ((v,), m)), (b_ref, ((w,), n)) if v != w:
+            return a_ref @ b_ref, transformation_law((), m + n)
+        case _:
+            return None
 
 
 def chained(f: nodes.AbstractExpression) -> bool:
@@ -348,7 +348,7 @@ def pullback_motion(
 
 def transformed(
     ghat: nodes.AbstractExpression,
-    law: nodes.TransformationLaw,
+    law: types.TransformationLaw,
     C: nodes.CellMap,
     *,
     inverse_map: bool = False,
@@ -361,10 +361,11 @@ def transformed(
     """
     if not inverse_map and is_statically_zero(ghat):
         assert isinstance(C.target, nodes.Mesh)
-        shape = law.mapped_shape(ghat.value_shape, C.target)
+        shape = mapped_shape(law, ghat.value_shape, C.target)
         return zero(shape, ghat.free_indices, ghat.argument_spaces, ghat.scalar_type)
 
-    if law.variances == () and law.weight == 0:
+    variances, weight = law
+    if variances == () and weight == 0:
         return ghat
 
     def axes(role: str, count: int) -> tuple[nodes.Index, ...]:
@@ -372,7 +373,7 @@ def transformed(
             derived_index("uflx.expand_pull_backs", ghat, C, (role, n)) for n in range(count)
         )
 
-    mapped_axes = len(law.variances)
+    mapped_axes = len(variances)
     lead = axes("lead", len(ghat.value_shape) - mapped_axes)
     out = axes("out", mapped_axes)
     summed = axes("sum", mapped_axes)
@@ -381,7 +382,7 @@ def transformed(
 
     value = indexed(ghat, *lead, *summed)
 
-    for variance, output_axis, summed_axis in zip(law.variances, out, summed, strict=True):
+    for variance, output_axis, summed_axis in zip(variances, out, summed, strict=True):
         if variance == "covariant":
             entry = indexed(J if inverse_map else inverse(J), summed_axis, output_axis)
         else:
@@ -391,9 +392,8 @@ def transformed(
 
     value = index_sum(value, *summed)
 
-    if law.weight != 0:
-        weight = -law.weight if inverse_map else law.weight
-        value = _apply_weight(value, C, J, weight)
+    if weight != 0:
+        value = _apply_weight(value, C, J, -weight if inverse_map else weight)
 
     return component_tensor(value, *lead, *out)
 

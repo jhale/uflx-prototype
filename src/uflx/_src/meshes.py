@@ -31,8 +31,27 @@ def create_mesh(
 
 def transformation_law(
     variances: tuple[Literal["covariant", "contravariant"], ...], weight: int
-) -> nodes.TransformationLaw:
-    return nodes.TransformationLaw(variances, weight)
+) -> types.TransformationLaw:
+    """Give the variance of each trailing tensor axis and the density weight."""
+    if not isinstance(variances, tuple):
+        raise TypeError("expected a tuple of variances")
+
+    if any(v not in ("covariant", "contravariant") for v in variances):
+        raise ValueError("unknown variance")
+
+    if type(weight) is not int:
+        raise TypeError("weight must be an integer")
+
+    return variances, weight
+
+
+def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
+    """Reverse each variance and negate the density weight."""
+    variances, weight = law
+    return transformation_law(
+        tuple("contravariant" if v == "covariant" else "covariant" for v in variances),
+        -weight,
+    )
 
 
 def reference_value(
@@ -48,7 +67,7 @@ def reference_value(
 def push_forward(
     expression: nodes.AbstractExpression,
     mesh: nodes.Mesh | Subentity | Interface,
-    law: nodes.TransformationLaw,
+    law: types.TransformationLaw,
 ) -> nodes.PushForward:
     """Transport a reference field to the physical mesh using the supplied law."""
     if not isinstance(expression, nodes.AbstractExpression):

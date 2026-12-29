@@ -367,12 +367,16 @@ pass expands any new pullbacks in the replacement.
 For a physical mesh cell, the rule can also return a pair
 ``(reference_expression, transformation_law)``. The expression belongs to
 that reference cell or has no domain. The pass expands its pullbacks
-before applying the law. For example, the cell rule for ``Gradient`` is
+before applying the law. The law is an ordinary pair of tensor axis
+variances and an integer density weight. Use ``transformation_law`` to
+validate the pair and ``dual_law`` to obtain its dual.
+
+The cell rule for ``Gradient`` is
 
 .. code-block:: python
 
    reference = Gradient(PullBack(self.expression, mapping), mapping.source)
-   return reference, TransformationLaw(("covariant",), 0)
+   return reference, transformation_law(("covariant",), 0)
 
 If the field becomes spatially constant on the cell, its reference
 gradient is zero. Transport then gives a zero with the physical shape,

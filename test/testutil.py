@@ -4,6 +4,8 @@
 #
 # SPDX-License-Identifier:    MIT
 
+from uflx import nodes
+from uflx._src.algorithms.traversal import walk_graph
 from uflx._src.nodes import (
     AbstractExpression,
     ComponentTensor,
@@ -29,6 +31,23 @@ from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.forms import form, function, partial
 from uflx.tensors import tensor
+
+
+def assert_reference_only(*roots):
+    """Check spaces, labels and bound definitions as well as value operands."""
+    forbidden = (
+        nodes.Mesh,
+        nodes.CellMap,
+        nodes.DomainMap,
+        nodes.Coordinate,
+        nodes.PullBack,
+        nodes.PushForward,
+        nodes.ReferenceValue,
+        nodes.MappedSpace,
+    )
+
+    for node in walk_graph(roots, lambda n: nodes_in(n, n.construction_fields)):
+        assert not isinstance(node, forbidden), type(node).__name__
 
 
 def contains(e, predicate):

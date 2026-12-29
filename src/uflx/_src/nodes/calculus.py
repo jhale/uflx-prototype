@@ -22,7 +22,7 @@ from .domains import (
     replace_factor,
 )
 from .expressions import AbstractExpression
-from .meshes import Mesh, TransformationLaw
+from .meshes import Mesh
 from .scalar_types import numerical_type
 from .structure import ArgumentBlock
 
@@ -188,7 +188,7 @@ class Gradient(AbstractExpression):
 
     def expand_pullback(
         self, mapping: types.Map
-    ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
+    ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..calculus import gradient
         from ..maps import pull_back
         from ..meshes import is_mesh_cell, transformation_law
@@ -239,7 +239,7 @@ class Divergence(AbstractExpression):
 
     def expand_pullback(
         self, mapping: types.Map
-    ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
+    ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 
         return piola_pullback(self, mapping)
@@ -277,7 +277,7 @@ class Curl(AbstractExpression):
 
     def expand_pullback(
         self, mapping: types.Map
-    ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
+    ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 
         return piola_pullback(self, mapping)

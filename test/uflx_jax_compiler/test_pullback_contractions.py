@@ -8,7 +8,7 @@
 import numpy as np
 import pytest
 
-from uflx._src.nodes import Gradient, TransformationLaw
+from uflx._src.nodes import Gradient
 from uflx._src.rules.coordinates import transformed
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient
@@ -73,7 +73,7 @@ def test_gradient_pullback_uses_covariant_law_for_scalar_and_vector_fields(vecto
     actual = expand_pull_backs(original)
     expected = transformed(
         Gradient(expand_pull_backs(pull_back(u, C)), C.source),
-        TransformationLaw(("covariant",), 0),
+        transformation_law(("covariant",), 0),
         C,
     )
     assert actual is expected

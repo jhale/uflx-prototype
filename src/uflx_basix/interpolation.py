@@ -11,7 +11,7 @@ import numpy as np
 
 from uflx import extension, nodes, protocols, types
 from uflx.extension import value
-from uflx.geometry import domain_map, pull_back, push_forward
+from uflx.geometry import domain_map, dual_law, pull_back, push_forward
 from uflx.tensors import component_tensor, index, index_sum
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import evaluate_at_points
@@ -122,7 +122,7 @@ def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap):
     q = index(("interpolate", f, basis, "point"))
     weights_at_q = table(np.moveaxis(weights, -1, 0))[q]
 
-    weights_at_q = pull_back(push_forward(weights_at_q, cell.target, V.law.dual()), cell)
+    weights_at_q = pull_back(push_forward(weights_at_q, cell.target, dual_law(V.law)), cell)
 
     pairing = index_sum(weights_at_q[(a, *physical)] * f[(*blocks, *physical)], *physical)
 

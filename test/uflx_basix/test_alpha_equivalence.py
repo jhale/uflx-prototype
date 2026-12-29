@@ -12,7 +12,7 @@ from uflx.binding import replace
 from uflx.calculus import integral
 from uflx.forms import form, function, partial, value_space
 from uflx.geometry import create_mesh
-from uflx.nodes import MappedSpace, ReferenceValue, TransformationLaw
+from uflx.nodes import MappedSpace, ReferenceValue
 from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index, tensor
 
@@ -164,7 +164,7 @@ def test_inner_parameter_space_must_be_independent_of_outer_binding(used):
 @pytest.mark.parametrize("rebuild_slot", [False, True])
 def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
     x, y, _ = geometry()
-    law = TransformationLaw((), 0)
+    law = ((), 0)
     cx, cy = (function(MappedSpace(x.space, create_mesh(z), law), "c") for z in (x, y))
     slot, coordinates = (cx, cy) if rebuild_slot else (cy, cx)
     mesh = create_mesh(ReferenceValue(coordinates, coordinates.space))

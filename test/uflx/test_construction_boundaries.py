@@ -43,7 +43,6 @@ BUILDERS = {
     "maps": dict(cell_map="CellMap", domain_map="DomainMap", pull_back="PullBack"),
     "meshes": dict(
         create_mesh="Mesh",
-        transformation_law="TransformationLaw",
         reference_value="ReferenceValue",
         push_forward="PushForward",
     ),

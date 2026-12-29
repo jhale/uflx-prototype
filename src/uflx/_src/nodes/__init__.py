@@ -36,7 +36,6 @@ from .meshes import (
     Mesh,
     PushForward,
     ReferenceValue,
-    TransformationLaw,
 )
 from .spaces import (
     AbstractSpace,
@@ -97,7 +96,6 @@ __all__ = [
     "Sum",
     "Tensor",
     "TensorProductSpace",
-    "TransformationLaw",
     "ValueSpace",
     "Zero",
     "is_coordinate_domain",

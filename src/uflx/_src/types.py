@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import NamedTuple, TypeAlias, TypeVar
+from typing import Literal, NamedTuple, TypeAlias, TypeVar
 
 from . import nodes
 from .nodes.scalar_types import ExpressionScalarType as ExpressionScalarType
@@ -17,6 +17,7 @@ from .nodes.structure import ArgumentBlock as ArgumentBlock
 _Leaf = TypeVar("_Leaf", bound=nodes.Base | int)
 Argument: TypeAlias = _Leaf | tuple["Argument[_Leaf]", ...]
 
+TransformationLaw: TypeAlias = tuple[tuple[Literal["covariant", "contravariant"], ...], int]
 Map: TypeAlias = nodes.DomainMap | nodes.CellMap
 CoordinateDomain: TypeAlias = nodes.CoordinateDomain
 SpatialDomain: TypeAlias = Argument[CoordinateDomain | nodes.Mesh]

@@ -14,7 +14,7 @@ from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import curl, divergence, gradient
 from uflx.forms import form, function, mapped_space, value_space
-from uflx.geometry import create_mesh, pull_back, reference_value, transformation_law
+from uflx.geometry import create_mesh, dual_law, pull_back, reference_value, transformation_law
 from uflx.passes import apply_gradients, expand_pull_backs, lower
 from uflx.tensors import index, index_sum
 
@@ -36,7 +36,7 @@ def mapped(k, n, variance, weight):
 def test_divergence_identity_and_noncell_reads_agree_across_passes(k, n):
     D, f = mapped(k, n, "contravariant", 1)
     e = divergence(f, D)
-    assert piola_law(e) is transformation_law((), 1)
+    assert piola_law(e) == transformation_law((), 1)
     assert apply_gradients(e) is e
     assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, D[0]))
@@ -50,7 +50,7 @@ def test_curl_identity_uses_intrinsic_dimension(k, n):
     D, f = mapped(k, n, "covariant", 0)
     e = curl(f, D)
     assert e.value_shape == ((3,) if k == 3 else ())
-    assert piola_law(e) is transformation_law(("contravariant",) if k == 3 else (), 1)
+    assert piola_law(e) == transformation_law(("contravariant",) if k == 3 else (), 1)
     assert apply_gradients(e) is e
     assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, D[0]))
@@ -204,7 +204,7 @@ def test_reference_read_cancels_only_matching_transport(k, n, variance, weight):
 
     assert read(u.law) is u.on_reference_cell(0)
     assert read(transformation_law((variance,), weight + 1)) is not u.on_reference_cell(0)
-    assert read(transformation_law(u.law.dual().variances, weight)) is not u.on_reference_cell(0)
+    assert read(transformation_law(dual_law(u.law)[0], weight)) is not u.on_reference_cell(0)
 
 
 def test_embedded_physical_round_trip_keeps_tangent_projection():

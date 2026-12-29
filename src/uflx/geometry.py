@@ -31,10 +31,12 @@ from ._src.geometry import (
 from ._src.maps import Interface, Subentity, domain_map, pull_back, restrict
 from ._src.meshes import (
     create_mesh,
+    dual_law,
     push_forward,
     reference_value,
     transformation_law,
 )
+from ._src.nodes.meshes import mapped_shape
 
 __all__ = [
     "Interface",
@@ -45,8 +47,10 @@ __all__ = [
     "create_mesh",
     "density",
     "domain_map",
+    "dual_law",
     "intrinsic_dimension",
     "jacobian",
+    "mapped_shape",
     "pull_back",
     "push_forward",
     "reference_value",

@@ -80,7 +80,7 @@ def _compose(
 
 def _transport(
     reference: nodes.AbstractExpression,
-    law: nodes.TransformationLaw,
+    law: types.TransformationLaw,
     m: types.Map,
     expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:

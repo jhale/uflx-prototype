@@ -54,7 +54,6 @@ from ._src.nodes import (
     Sum,
     Tensor,
     TensorProductSpace,
-    TransformationLaw,
     ValueSpace,
     Zero,
 )
@@ -108,7 +107,6 @@ __all__ = [
     "Sum",
     "Tensor",
     "TensorProductSpace",
-    "TransformationLaw",
     "ValueSpace",
     "Zero",
 ]

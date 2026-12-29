@@ -26,10 +26,16 @@ from uflx_extensions.reference_geometry import conormal_density
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
 
+from ..testutil import assert_reference_only
+
 
 @pytest.mark.parametrize("example", ["reference_dg_poisson", "deferred_dg_poisson"])
 def test_interior_penalty(example):
     demo = runpy.run_path(str(Path(__file__).parents[2] / "examples" / f"{example}.py"))
+
+    assert_reference_only(demo["a"], *demo["blocks"].values())
+    if "local" in demo:
+        assert_reference_only(demo["local"])
 
     # Jump of the two linear traces, in order along the physical diagonal.
     jump = np.array([[0, 1, 0, 0, 0, -1], [0, 0, 1, 0, -1, 0]])

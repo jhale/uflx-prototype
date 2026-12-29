@@ -20,6 +20,7 @@ from ._src.types import (
     OpenDerivative,
     OpenForm,
     SpatialDomain,
+    TransformationLaw,
 )
 
 __all__ = [
@@ -37,4 +38,5 @@ __all__ = [
     "OpenDerivative",
     "OpenForm",
     "SpatialDomain",
+    "TransformationLaw",
 ]

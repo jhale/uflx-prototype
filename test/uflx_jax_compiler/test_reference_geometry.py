@@ -20,6 +20,8 @@ from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.reference_geometry import div_flux, flux, grad, integrate
 from uflx_jax_compiler.interpreter import trace
 
+from ..testutil import assert_reference_only
+
 
 @pytest.mark.parametrize("ambient", [2, 3])
 def test_curved_cell(ambient):
@@ -38,9 +40,11 @@ def test_curved_cell(ambient):
 
     def matrix(f, test, trial):
         body = integrate(f, x)
-        local = discretise(form(body, test, trial))
+        a = form(body, test, trial)
+        local = discretise(a)
         rule = points, weights
         direct, tables = tabulate_blocks(local, rule=rule)
+        assert_reference_only(a, local, *direct.values())
         symbolic, expected = tabulate_blocks(apply_quadrature(local, rule))
 
         # Opening the sampled form gives fresh slot names, in the same block order.

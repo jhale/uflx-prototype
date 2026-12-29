@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import TYPE_CHECKING, ClassVar, Literal, final
+from typing import TYPE_CHECKING, ClassVar, final
 
 from typing_extensions import override
 
@@ -116,41 +116,19 @@ class CellMap(Base):
             raise ValueError("cell must be a reference cell")
 
 
-@final
-class TransformationLaw(Base):
-    identifier = "uflx.TransformationLaw"
+def mapped_shape(
+    law: types.TransformationLaw, shape: tuple[int | AbstractExtent, ...], mesh: Mesh
+) -> tuple[int | AbstractExtent, ...]:
+    """Shape of a reference value after transport onto the mesh."""
+    from ..meshes import transformation_law
 
-    # The transformation law of a tensor density: a variance for each of the last axes, the
-    # others unchanged, and a weight.
-    variances: tuple[Literal["covariant", "contravariant"], ...]
-    weight: int
+    variances, _ = transformation_law(*law)
+    rank = len(variances)
 
-    def dual(self) -> TransformationLaw:
-        """Return the law for a dual tensor that pairs with this tensor to give a scalar."""
-        from ..meshes import transformation_law
+    if rank > 0 and shape[-rank:] != (intrinsic_dimension(mesh),) * rank:
+        raise ValueError("transformed axes have the wrong extent")
 
-        return transformation_law(
-            tuple("contravariant" if v == "covariant" else "covariant" for v in self.variances),
-            -self.weight,
-        )
-
-    def mapped_shape(
-        self, shape: tuple[int | AbstractExtent, ...], mesh: Mesh
-    ) -> tuple[int | AbstractExtent, ...]:
-        """Shape of a reference value after transport onto the mesh."""
-        p = len(self.variances)
-        if p > 0 and shape[-p:] != (intrinsic_dimension(mesh),) * p:
-            raise ValueError("transformed axes have the wrong extent")
-
-        return (*shape[: len(shape) - p], *(ambient_dimension(mesh),) * p)
-
-    @override
-    def _validate(self) -> None:
-        if any(v not in ("covariant", "contravariant") for v in self.variances):
-            raise ValueError("unknown variance")
-
-        if type(self.weight) is not int:
-            raise TypeError("weight must be an integer")
+    return (*shape[: len(shape) - rank], *(ambient_dimension(mesh),) * rank)
 
 
 def mapped_representation(space: object) -> protocols.MappedFunctionSpace | None:
@@ -168,7 +146,7 @@ class MappedSpace(AbstractSpace):
 
     reference_space: AbstractSpace
     mesh: Mesh
-    law: TransformationLaw
+    law: types.TransformationLaw
 
     @property
     def domain(self) -> Mesh:
@@ -185,7 +163,7 @@ class MappedSpace(AbstractSpace):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return self.law.mapped_shape(self.reference_space.value_shape, self.mesh)
+        return mapped_shape(self.law, self.reference_space.value_shape, self.mesh)
 
     @override
     def _validate(self) -> None:
@@ -264,7 +242,7 @@ class PushForward(AbstractExpression):
     # The reference components are transported by one law on each mesh cell.
     expression: AbstractExpression = value()
     mesh: Mesh
-    law: TransformationLaw
+    law: types.TransformationLaw
     linear_in = ((expression,),)
 
     def on_reference_cell(self, slot: int) -> AbstractExpression:
@@ -285,7 +263,7 @@ class PushForward(AbstractExpression):
 
     def expand_pullback(
         self, mapping: types.Map
-    ) -> AbstractExpression | tuple[AbstractExpression, TransformationLaw]:
+    ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..maps import pull_back
 
         match mapping:
@@ -298,7 +276,7 @@ class PushForward(AbstractExpression):
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         # A covariant or a contravariant axis has the extent k on the reference cell and n on D.
-        return self.law.mapped_shape(self.expression.value_shape, self.mesh)
+        return mapped_shape(self.law, self.expression.value_shape, self.mesh)
 
     @property
     @cached

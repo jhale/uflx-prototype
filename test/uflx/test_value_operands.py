@@ -146,7 +146,7 @@ def core_examples():
     topology = static_topology((triangle,), ((0, 1, 2),))
     coords = nodes.Function(space("coords", topology, (2,), "real"), "coords")
     mesh = nodes.Mesh(coords, plane)
-    law = nodes.TransformationLaw((), 0)
+    law = ((), 0)
     yield nodes.PushForward(one, mesh, law)
     yield nodes.ReferenceValue(one, nodes.MappedSpace(space("ref", topology), mesh, law))
 

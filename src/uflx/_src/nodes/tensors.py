@@ -20,7 +20,6 @@ from .scalar_types import common_scalar_type, numerical_type
 
 if TYPE_CHECKING:
     from .. import types
-    from .meshes import TransformationLaw
 
 
 @final
@@ -162,7 +161,7 @@ class IndexSum(AbstractExpression):
 
     def expand_pullback(
         self, mapping: types.Map
-    ) -> tuple[AbstractExpression, TransformationLaw] | None:
+    ) -> tuple[AbstractExpression, types.TransformationLaw] | None:
         from ..meshes import is_mesh_cell
         from ..rules.coordinates import dual_pairing
 

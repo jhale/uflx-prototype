@@ -37,7 +37,7 @@ def fixed_shape(space: nodes.ValueSpace) -> tuple[int, ...]:
 
 
 def mapped_space(
-    reference_space: nodes.AbstractSpace, mesh: nodes.Mesh, law: nodes.TransformationLaw
+    reference_space: nodes.AbstractSpace, mesh: nodes.Mesh, law: types.TransformationLaw
 ) -> nodes.MappedSpace:
     """Transport a reference space to a physical mesh using its value transformation."""
     return nodes.MappedSpace(reference_space, mesh, law)

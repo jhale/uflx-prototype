@@ -15,7 +15,7 @@ from dolfinx.mesh import Mesh as NativeMesh
 from uflx import extension, nodes, types
 from uflx.forms import function as symbolic_function
 from uflx.forms import tensor_product, value_space
-from uflx.geometry import create_mesh
+from uflx.geometry import create_mesh, mapped_shape
 from uflx.tensors import tensor
 from uflx_basix._layout import take_entries
 from uflx_basix.cells import cell as reference_cell
@@ -77,7 +77,7 @@ class _FunctionSpace(extension.AbstractSpace):
     identifier = "uflx_dolfinx.FunctionSpace"
 
     reference_space: nodes.AbstractSpace
-    law: nodes.TransformationLaw
+    law: types.TransformationLaw
     mesh: nodes.Mesh
     identity: _SpaceIdentity
     symmetric_dimension: int
@@ -89,7 +89,7 @@ class _FunctionSpace(extension.AbstractSpace):
 
     @property
     def value_shape(self) -> tuple[types.Extent, ...]:
-        return self.law.mapped_shape(self.reference_space.value_shape, self.domain)
+        return mapped_shape(self.law, self.reference_space.value_shape, self.domain)
 
     @property
     def scalar_type(self) -> types.NumericalScalarType:

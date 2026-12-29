@@ -37,7 +37,7 @@ def test_mapped_tensor_survives_scalar_extension():
     field = tensor_product(function_space(mesh, p1), value_space((3, 3)))
     complex_scalars = value_space(scalar_type="complex")
     promoted = tensor_product(field, complex_scalars)
-    assert promoted.mesh is mesh and promoted.law is field.law
+    assert promoted.mesh is mesh and promoted.law == field.law
     assert promoted.scalar_type == "complex"
     assert promoted.value_shape == (3, 3)
     assert promoted.reference_space.factors == (field.reference_space, complex_scalars)

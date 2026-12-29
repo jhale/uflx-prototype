@@ -142,5 +142,5 @@ def admissible(
         domain = space.domain
         if isinstance(domain, Mesh) and intrinsic_dimension(domain) < ambient_dimension(domain):
             mapped = mapped_representation(space)
-            if mapped is not None and mapped.law.variances != ():
+            if mapped is not None and mapped.law[0] != ():
                 check_mapped_value(member, mapped.law)
