@@ -5,7 +5,6 @@
 # SPDX-License-Identifier:    MIT
 """Reference subentity inclusions and outward facet normals from Basix."""
 
-from functools import cache
 from operator import index
 
 import basix
@@ -19,69 +18,12 @@ from uflx.forms import form
 from uflx.geometry import Interface, Subentity, domain_map
 from uflx_extensions.literals import array, table
 
+from ._entities import entity_vertices, facet_points, selection
 from ._sampling import _snap, sample_reference
+from ._sampling import facet_trace as facet_trace
 from .cells import BasixCell
-from .cells import cell as reference_cell
 from .discretisation import discretise
 from .tabulation import tabulate_grid
-
-
-@cache
-def _vertex_orders(cell_type, entity_type, num_vertices):
-    """Vertex order for each UFCx quadrature permutation on this entity type."""
-    count = {1: 1, 2: 2, 3: 6, 4: 8}[num_vertices]
-    orders = np.tile(np.arange(num_vertices, dtype=np.int32), (count, 1))
-
-    if count > 1:
-        p1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
-        for code in range(1, count):
-            # Inverse DOF permutation maps oriented quadrature points into the cell.
-            p1.permute_subentity_closure_inv(orders[code], code, entity_type)
-
-    orders.setflags(write=False)
-
-    return orders
-
-
-def _entity_vertices(K, dimension, local_entity, permutation):
-    """Oriented vertices with leading entity and permutation axes."""
-    dimension = index(dimension)
-    if not 0 <= dimension < K.dimension:
-        raise ValueError("expected a proper subentity dimension")
-
-    entities = basix.cell.topology(K.cell_type)[dimension]
-    types = basix.cell.subentity_types(K.cell_type)[dimension]
-    name = "facet" if dimension == K.dimension - 1 else "entity"
-
-    if isinstance(local_entity, nodes.AbstractExpression):
-        if len(set(types)) != 1:
-            raise ValueError(f"a runtime {name} number requires a single reference {name} type")
-
-        entity_type = types[0]
-        row = local_entity
-    else:
-        local_entity = index(local_entity)
-        if not 0 <= local_entity < len(entities):
-            raise IndexError(f"local {name} number is outside the reference cell")
-
-        entity_type = types[local_entity]
-        entities = [entities[local_entity]]
-        row = 0  # The fixed chart table contains only the selected entity.
-
-    orders = _vertex_orders(K.cell_type, entity_type, len(entities[0]))
-
-    if not isinstance(permutation, nodes.AbstractExpression):
-        permutation = index(permutation)
-        if not 0 <= permutation < len(orders):
-            raise IndexError(f"quadrature permutation is outside the {name}'s orientation range")
-
-        orders = orders[[permutation]]
-        permutation = 0
-
-    vertices = basix.cell.geometry(K.cell_type)
-    points = vertices[np.asarray(entities)[:, orders]]
-
-    return reference_cell(entity_type), points, row, permutation
 
 
 def subentity_inclusion(
@@ -99,7 +41,9 @@ def subentity_inclusion(
     an integer array entry such as ``facets[0]`` for a runtime selector. A runtime
     entity selector requires all entities of the chosen dimension to have the same type.
     """
-    F, points, row, permutation = _entity_vertices(K, dimension, local_entity, permutation)
+    entity, row = selection(local_entity)
+    order, permutation = selection(permutation)
+    F, points = entity_vertices(K, dimension, entity, order)
 
     # The first vertex is the origin; the next dimension vertices span the chart.
     origins = points[:, :, 0]
@@ -219,10 +163,10 @@ def sample_facet(
     if q in dict(body.free_indices):
         raise ValueError("Facet point index is already free")
 
-    _, vertices, row, orientation = _entity_vertices(K, K.dimension - 1, local_facet, permutation)
-    origin = vertices[:, :, :1]
-    tangents = vertices[:, :, 1 : K.dimension] - origin
-    parent_points = origin + points @ tangents
+    entity, row = selection(local_facet)
+    order, orientation = selection(permutation)
+    _, vertices = entity_vertices(K, K.dimension - 1, entity, order)
+    parent_points = facet_points(vertices, points)
 
     def basis(element, order):
         raw = tabulate_grid(element, order, (parent_points,))

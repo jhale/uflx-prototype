@@ -19,10 +19,12 @@ from uflx._src.extension import (
     map_values,
 )
 from uflx.binding import value_substitution
-from uflx.optimisation import optimise, reduce_tensors
+from uflx.forms import dual_space, form, function, partial, tensor_product, value_space
+from uflx.optimisation import lower_optimised, optimise, reduce_tensors
 from uflx_extensions import literals, quadrature
 
 from . import cells
+from ._entities import entity_vertices, facet_points, selection
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
 from .evaluation import _native_value, _reference_tensor
 from .tabulation import _product_chart, _projection_axis, basis_table_requests, tabulate_grid
@@ -234,12 +236,82 @@ def _basis_value(
     return tensors.component_tensor(value[axes], i, *axes)
 
 
+def facet_trace(
+    expression: nodes.AbstractExpression,
+    *,
+    local_facet: int | nodes.AbstractExpression,
+    permutation: int | nodes.AbstractExpression = 0,
+) -> nodes.AbstractExpression:
+    """Restrict reference values and gradients before discretisation.
+
+    The first two axes of each linear functional enumerate facets and
+    orientations. Fixed selectors narrow the grid to a single row. Runtime
+    selectors remain ordinary indices, visible to binding and substitution.
+    """
+    K = expression.domain
+    if not isinstance(K, cells.BasixCell) or K.dimension == 0:
+        raise ValueError("Expected a field on a positive-dimensional Basix cell")
+
+    entity, row = selection(local_facet)
+    order, orientation = selection(permutation)
+    _, vertices = entity_vertices(K, K.dimension - 1, entity, order)
+    grid = tuple(int(n) for n in vertices.shape[:2])
+
+    def evaluate(e: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
+        if e.domain is None:
+            return e
+
+        if e.is_pointwise:
+            return None
+
+        w = e.expression if isinstance(e, nodes.Gradient) else e
+        if not isinstance(w, nodes.Function) or w.domain != K:
+            raise ValueError(
+                f"Expected a reference field or first gradient, got {type(e).__name__}"
+            )
+
+        dual = dual_space(w.space)
+        assert isinstance(dual, nodes.AbstractSpace)
+        space = tensor_product(dual, value_space((*grid, *e.value_shape)))
+        # The closed definition is shared by all fields in the same space.
+        op = function(space, ("uflx_basix.facet", form(e, w), (entity, order)))
+        return partial(op, w)[row, orientation]
+
+    return algorithms.top_down(expression, evaluate)
+
+
+def _sample_trace(
+    application: nodes.Partial,
+    definition: nodes.Form,
+    fixed: tuple[types.Construction, ...],
+    q: nodes.Index,
+    oriented: Callable[..., nodes.AbstractExpression],
+) -> nodes.AbstractExpression:
+    """Apply the closed functional to the ordinary discrete field expansion."""
+    parent = definition.domain
+    if not isinstance(parent, cells.BasixCell):
+        raise ValueError("Expected a Basix cell for facet evaluation")
+
+    f, p = derived_indices("facet", (application,), 2)
+
+    def basis(element: _Element, order: int) -> nodes.AbstractExpression:
+        return oriented(parent, fixed, element, order)[f, p]
+
+    body = lower_optimised(partial(definition, *application.arguments))
+    result = sample_reference(body, parent, q, basis)
+    axes = derived_indices("components", (application,), len(result.value_shape))
+    return tensors.component_tensor(result[axes], f, p, *axes)
+
+
 def sample_cell(
     integral: nodes.Integral,
     rule: tuple[NDArray[np.float64], NDArray[np.float64]],
     bind: Callable[[NDArray[np.float64], str], nodes.AbstractExpression],
 ) -> nodes.IndexSum:
-    """Replace reference basis derivatives by rows at a common quadrature index."""
+    """Read cell and trace bases at a common point index per integral.
+
+    Nested measures reuse the rule and tables but bind an independent sum.
+    """
     cell = integral.integration_domain
     points, weights = rule
 
@@ -255,14 +327,47 @@ def sample_cell(
     if np.iscomplexobj(points) or np.iscomplexobj(weights):
         raise ValueError("Expected real quadrature data")
 
-    q = derived_index("uflx_basix.quadrature", integral)
     w = bind(np.array(weights, dtype=np.float64), "weights")
 
+    @cache
     def basis(element: _Element, order: int) -> nodes.AbstractExpression:
         return bind(_snap(tabulate_grid(element, order, (points,))), "basis")
 
-    values = sample_reference(integral.expression, cell, q, basis)
-    return tensors.index_sum(w[q] * values, q)
+    @cache
+    def oriented(parent, fixed, element, order):
+        facet, vertices = entity_vertices(parent, parent.dimension - 1, *fixed)
+        if facet != cell:
+            raise ValueError("Trace and integration rule must use the same reference facet")
+
+        grid = facet_points(vertices, points)
+        raw = tabulate_grid(element, order, (grid,))
+        return bind(np.moveaxis(_snap(raw), 0, 2), "basis")
+
+    @cache
+    def integrate(e: nodes.Integral) -> nodes.IndexSum:
+        if e.integration_domain != cell:
+            raise ValueError("Nested integrals must use the same reference cell")
+
+        q = derived_index("uflx_basix.quadrature", e)
+
+        def evaluate(node: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
+            match node:
+                case nodes.Integral():
+                    return integrate(node)
+                case nodes.Partial(
+                    nodes.Function(
+                        label=("uflx_basix.facet", nodes.Form() as definition, tuple() as fixed)
+                    )
+                ):
+                    return _sample_trace(node, definition, fixed, q, oriented)
+                case _:
+                    return None
+
+        body = algorithms.top_down(e.expression, evaluate)
+        values = sample_reference(body, cell, q, basis)
+        return tensors.index_sum(w[q] * values, q)
+
+    return integrate(integral)
 
 
 def sample_reference(

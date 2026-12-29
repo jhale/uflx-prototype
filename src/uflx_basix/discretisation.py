@@ -136,6 +136,7 @@ def discretise(
     become tensor-valued functions identified by dofs(field). Supply coefficients
     to override individual arrays. Domain-independent parameters stay free.
     With factorise=True, expose the DOF axes of native tensor products.
+    Field arguments of trace functionals receive the same basis expansions.
     Already sampled forms retain their point maps and reduction axes.
     """
     # Coefficient data may itself refer to DOFs from the cached opening.
@@ -344,9 +345,11 @@ def tabulate_blocks(
 ]:
     """Sample a discrete sum and expose one tensor per nonzero combination of slots.
 
-    For an unsampled discrete reference-cell integral, supply a fixed dense
-    rule as (points, weights). This reads the basis tables directly without
-    constructing symbolic point maps. Grid overrides require a sampled sum.
+    For an unsampled discrete cell or facet integral, supply a fixed dense
+    rule as (points, weights) on the integration cell. Each facet trace
+    evaluates the parent basis at the corresponding oriented points.
+    Nested integrals on the same cell reuse the rule. Grid overrides
+    require a sampled sum.
 
     For a subentity inclusion and dense rule, sample the parent basis
     and its reference derivatives at the mapped points. The lowered form
