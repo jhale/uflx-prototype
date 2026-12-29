@@ -118,7 +118,7 @@ def curl(
 ) -> types.Argument[nodes.Curl]:
     """Return scalar curl in 2D and vector curl in 3D, field by field.
 
-    On a surface mesh in 3D, supply a three-component field. The result is
+    On a surface in 3D, supply a three-component field. The result is
     the normal component of its curl, oriented by the ordered cell tangents.
     The assembler is responsible for consistent orientation across cells.
     """
@@ -180,6 +180,10 @@ def expand_divergence(
 
 
 def expand_curl(f: nodes.AbstractExpression, P: types.SpatialDomain) -> nodes.AbstractExpression:
+    if isinstance(P, nodes.Domain) and P.dimension < P.geometric_dimension:
+        # The ordered tangents are only known when a chart is supplied.
+        return curl(f, P)
+
     j, k = derived_indices("uflx.curl", (f, P), 2)
     if isinstance(P, nodes.Mesh) and intrinsic_dimension(P) == 2 and ambient_dimension(P) == 3:
         # J ε Jᵀ / area contracts the ambient gradient against the oriented tangent plane.

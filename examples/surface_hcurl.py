@@ -19,34 +19,50 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from uflx.binding import replace
 from uflx.calculus import curl, integral
-from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh
-from uflx.passes import lower
+from uflx.forms import form, function, function_space, tensor_product, value_space
+from uflx.geometry import domain
 from uflx_basix.cells import cell
-from uflx_basix.spaces import function_space
-from uflx_extensions.quadrature import apply_quadrature
+from uflx_basix.discretisation import discretise, dofs, tabulate
+from uflx_basix.reconstruction import pull_back
+from uflx_basix.spaces import function_space as basis_space
 from uflx_jax_compiler.interpreter import trace
 
-triangle = basix.CellType.triangle
-K = cell(triangle)
-p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-ambient = value_space((3,))
-x = function(tensor_product(function_space(K, p1), ambient), "x")
-mesh = create_mesh(x)
-nedelec = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
-V = function_space(mesh, nedelec)
-u, v = function(V, "u"), function(V, "v")
-
 # %% [markdown]
-# Write the form on the physical mesh. Lowering maps each two-component
-# reference basis function to a three-component tangential vector by
-# the transpose of the Jacobian pseudoinverse.
+# The surface is two-dimensional. Its tangential fields have three ambient
+# components and their intrinsic curl is a scalar.
 
 # %%
-mass = integral(v @ u, mesh)
+D = domain("Γ", 2, 3)
+V = function_space("V", D, (3,))
+u, v = function(V, "u"), function(V, "v")
+mass = form(integral(v @ u, D), v, u)
+flux = form(integral(curl(u), D), u)
+
+# %% [markdown]
+# The Nédélec element supplies the covariant Piola transformation. It maps
+# each two-component reference vector to the tangent plane by the transpose
+# of the Jacobian pseudoinverse.
+
+# %%
+triangle = basix.CellType.triangle
+p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
+X = tensor_product(basis_space(cell(triangle), p1), value_space((3,)))
+x = function(X, "x")
+Vh = basis_space(D, basix.create_element(basix.ElementFamily.N1E, triangle, 1))
 rule = basix.make_quadrature(triangle, degree=2)
-cell_matrix = trace(form(apply_quadrature(lower(mass), *rule), v, u), x)
+
+
+def cell_kernel(a):
+    a_ref = pull_back(replace(a, {V: Vh}), x)
+    expr, tables = tabulate(discretise(a_ref), rule=rule)
+    kernel = trace(expr, dofs(x), *tables)
+    return lambda coordinates: kernel(coordinates, *tables.values())
+
+
+cell_matrix = cell_kernel(mass)
+cell_flux = cell_kernel(flux)
 
 # %% [markdown]
 # Orient each global edge from the smaller vertex index to the larger.
@@ -63,7 +79,7 @@ signs = np.where(directed_edges[..., 0] < directed_edges[..., 1], 1, -1)
 edges, indices = np.unique(
     np.sort(directed_edges, axis=-1).reshape(-1, 2), axis=0, return_inverse=True
 )
-dofs = indices.reshape(signs.shape)
+edge_dofs = indices.reshape(signs.shape)
 
 # %% [markdown]
 # With connectivity fixed, the compiled assembler takes only vertex coordinates.
@@ -76,7 +92,7 @@ def assemble(vertices):
     local = jax.vmap(cell_matrix)(vertices[faces])
     oriented = signs[:, :, None] * local * signs[:, None, :]
     matrix = jnp.zeros((len(edges), len(edges)), dtype=local.dtype)
-    return matrix.at[dofs[:, :, None], dofs[:, None, :]].add(oriented)
+    return matrix.at[edge_dofs[:, :, None], edge_dofs[:, None, :]].add(oriented)
 
 
 A = assemble(vertices)
@@ -102,8 +118,6 @@ print("Surface gradient energy", energy)
 # For the gradient used here it vanishes on each face.
 
 # %%
-flux = integral(curl(u, mesh), mesh)
-cell_flux = trace(form(apply_quadrature(lower(flux), *rule), u), x)
 local_flux = jax.vmap(cell_flux)(vertices[faces])
 np.testing.assert_allclose(local_flux, [[1, -1, 1], [1, -1, 1]], atol=1e-6)
-np.testing.assert_allclose((local_flux * signs * circulations[dofs]).sum(axis=1), 0, atol=1e-6)
+np.testing.assert_allclose((local_flux * signs * circulations[edge_dofs]).sum(axis=1), 0, atol=1e-6)

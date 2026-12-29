@@ -15,6 +15,7 @@ from .arguments import argument_leaves, argument_pairs, map_argument
 from .base import Base, binding, bound_body, template, value
 from .caching import cached
 from .domains import (
+    Domain,
     ambient_dimension,
     coordinate_shape,
     intrinsic_dimension,
@@ -349,5 +350,5 @@ def _validate_calculus(e: Coordinate | Gradient | Divergence | Curl | Integral) 
         if intrinsic_dimension(P) not in (2, 3) or dim not in (2, 3) or f.value_shape != (dim,):
             raise ValueError("curl requires an ambient vector on a 2D or 3D domain")
 
-        if intrinsic_dimension(P) != dim and not isinstance(P, Mesh):
-            raise ValueError("surface curl requires an oriented mesh")
+        if intrinsic_dimension(P) != dim and not isinstance(P, Mesh | Domain):
+            raise ValueError("surface curl requires a named domain or oriented mesh")

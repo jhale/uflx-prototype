@@ -70,6 +70,8 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             return e.value_shape == ()
         case _ if field_terminal(e):
             return True
+        case nodes.Curl(domain=nodes.Domain(dimension=2, geometric_dimension=3)):
+            return True
         case nodes.Divergence() | nodes.Curl():
             return piola_law(e) is not None
         case nodes.Gradient(f, p):

@@ -165,6 +165,13 @@ def _reconstruct(
             case nodes.Curl(f):
                 source = piola_source(f, (("covariant",), 0))
                 if source is None:
+                    if region.dimension < region.geometric_dimension:
+                        # Antisymmetry cancels the mixed derivatives of the chart.
+                        field = algorithms.top_down(f, reconstruct)
+                        J = gradient(x)
+                        A = transpose(J) @ gradient(field, J.domain)
+                        return (A[1, 0] - A[0, 1]) / piola_scale(J)
+
                     return algorithms.top_down(node.expand_in_gradients(), reconstruct)
 
                 if region.dimension == 2:

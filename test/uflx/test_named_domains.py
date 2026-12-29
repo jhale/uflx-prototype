@@ -4,9 +4,10 @@
 import pytest
 
 from uflx.binding import replace
-from uflx.calculus import coordinate, gradient, integral
+from uflx.calculus import coordinate, curl, gradient, integral
 from uflx.forms import form, function, function_space, value_space
 from uflx.geometry import ambient_dimension, domain, facet, intrinsic_dimension, normals, traces
+from uflx.passes import lower
 
 
 def test_specialise_domain_preserves_parameter():
@@ -98,3 +99,14 @@ def test_facet_validation():
 
     with pytest.raises(ValueError, match="domain"):
         traces((u, v), F)
+
+
+def test_surface_curl_awaits_orientation():
+    D = domain("surface", 2, 3)
+    u = function(function_space("V", D, (3,)), "u")
+    rotation = curl(u)
+    assert rotation.value_shape == ()
+    assert lower(rotation) == rotation
+
+    with pytest.raises(ValueError, match="ambient vector"):
+        curl(function(function_space("W", D, (2,)), "w"))
