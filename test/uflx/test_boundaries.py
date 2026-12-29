@@ -24,6 +24,7 @@ DEPENDENCIES = {
         "uflx",
         "uflx_extensions.literals",
         "uflx_extensions.quadrature",
+        "uflx_extensions.reference_geometry",
         "uflx_extensions.runtime_arrays",
     },
     "uflx_extensions": {"uflx"},
@@ -92,6 +93,7 @@ def test_bundled_extensions_use_only_public_modules_and_the_shared_interface(pac
         if package == "uflx_extensions" or path.name in {
             "_sampling.py",
             "discretisation.py",
+            "reconstruction.py",
             "evaluation.py",
             "tabulation.py",
         }:

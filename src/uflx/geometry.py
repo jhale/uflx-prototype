@@ -37,6 +37,7 @@ from ._src.meshes import (
     transformation_law,
 )
 from ._src.nodes.meshes import mapped_shape
+from ._src.spaces import domain
 
 __all__ = [
     "Interface",
@@ -46,6 +47,7 @@ __all__ = [
     "coordinate_shape",
     "create_mesh",
     "density",
+    "domain",
     "domain_map",
     "dual_law",
     "intrinsic_dimension",

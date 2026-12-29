@@ -47,6 +47,8 @@ BUILDERS = {
         push_forward="Transport",
     ),
     "spaces": dict(
+        domain="Domain",
+        function_space="FunctionSpace",
         value_space="ValueSpace",
         mapped_space="MappedSpace",
         tensor_product="TensorProductSpace",

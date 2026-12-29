@@ -22,6 +22,8 @@ from .domains import (
     AbstractReferenceCell,
     AbstractTopology,
     CoordinateDomain,
+    Domain,
+    FunctionSpace,
     is_coordinate_domain,
 )
 from .expressions import AbstractExpression
@@ -67,11 +69,13 @@ __all__ = [
     "DirectionalDerivative",
     "Divergence",
     "Division",
+    "Domain",
     "DomainMap",
     "DualSpace",
     "Float",
     "Form",
     "Function",
+    "FunctionSpace",
     "Gradient",
     "ImaginaryPart",
     "Index",

@@ -11,9 +11,10 @@ Its Jacobian is assumed to have full column rank throughout the cell.
 """
 
 from uflx import nodes
+from uflx._src.extension import derived_indices
 from uflx.arithmetic import square_root
 from uflx.calculus import divergence, gradient, integral
-from uflx.tensors import determinant, inverse, transpose
+from uflx.tensors import component_tensor, determinant, index_sum, inverse, transpose
 
 
 def _cell(x: nodes.AbstractExpression) -> nodes.AbstractReferenceCell:
@@ -32,7 +33,7 @@ def _cell(x: nodes.AbstractExpression) -> nodes.AbstractReferenceCell:
             raise ValueError("Expected a coordinate vector of at least the cell dimension.")
 
 
-def _scale(J: nodes.AbstractExpression) -> nodes.AbstractExpression:
+def piola_scale(J: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Signed determinant for square maps, positive density for immersions."""
     n, k = J.value_shape
 
@@ -43,13 +44,15 @@ def _scale(J: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 
 def grad(u: nodes.AbstractExpression, x: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Physical gradient of a scalar, tangential on embedded cells."""
-    cell = _cell(x)
+    """Transform the derivative axis, tangentially on embedded cells."""
+    derivative = gradient(u, _cell(x))
+    K = inverse(gradient(x))
 
-    if u.value_shape != ():
-        raise ValueError("Expected a scalar field.")
+    if len(u.value_shape) <= 1:
+        return derivative @ K
 
-    return gradient(u, cell) @ inverse(gradient(x))
+    *axes, i, j = derived_indices("physical_gradient", (u, x), len(u.value_shape) + 2)
+    return component_tensor(index_sum(derivative[*axes, i] * K[i, j], i), *axes, j)
 
 
 def _flux_cell(
@@ -67,13 +70,13 @@ def flux(q: nodes.AbstractExpression, x: nodes.AbstractExpression) -> nodes.Abst
     """Physical components of the contravariant Piola transform of q."""
     cell = _flux_cell(q, x)
     J = gradient(x, cell)
-    return (q @ transpose(J)) / _scale(J)
+    return (q @ transpose(J)) / piola_scale(J)
 
 
 def div_flux(q: nodes.AbstractExpression, x: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Physical divergence of the Piola transform, via the commuting identity."""
     cell = _flux_cell(q, x)
-    return divergence(q, cell) / _scale(gradient(x))
+    return divergence(q, cell) / piola_scale(gradient(x))
 
 
 def integrate(f: nodes.AbstractExpression, x: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -81,7 +84,7 @@ def integrate(f: nodes.AbstractExpression, x: nodes.AbstractExpression) -> nodes
     cell = _cell(x)
     J = gradient(x)
     n, k = J.value_shape
-    density = abs(_scale(J)) if n == k else _scale(J)
+    density = abs(piola_scale(J)) if n == k else piola_scale(J)
     return integral(f * density, cell)
 
 
@@ -96,4 +99,4 @@ def conormal_density(
     J = gradient(x)
     direction = normal @ inverse(J)
     length = square_root(direction @ direction)
-    return direction / length, abs(_scale(J)) * length
+    return direction / length, abs(piola_scale(J)) * length

@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MIT
+"""Discretise one mixed Poisson form with two different flux elements."""
+
+import basix
+
+from uflx.calculus import divergence, integral
+from uflx.forms import form, function, function_space, tensor_product, value_space
+from uflx.geometry import domain
+from uflx_basix.cells import cell
+from uflx_basix.discretisation import discretise, tabulate_blocks
+from uflx_basix.spaces import function_space as basis_space
+
+D = domain("Ω", 2, 2)
+V = function_space("V", D, (2,))
+Q = function_space("Q", D, ())
+
+tau, v = function(V, "tau"), function(Q, "v")
+sigma, u = function(V, "sigma"), function(Q, "u")
+
+body = tau @ sigma + divergence(tau) * u + v * divergence(sigma)
+a = form(integral(body, D), (tau, v), (sigma, u))
+
+triangle = basix.CellType.triangle
+P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
+DG = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
+X = tensor_product(basis_space(cell(triangle), P2), value_space((2,)))
+x = function(X, "x")
+rule = basix.make_quadrature(triangle, degree=8)
+
+for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
+    element = basix.create_element(family, triangle, 2)
+    local = discretise(a, coordinates=x, spaces={V: element, Q: DG})
+    blocks, tables = tabulate_blocks(local, rule=rule)
+    print(family.name, [block.value_shape for block in blocks.values()])

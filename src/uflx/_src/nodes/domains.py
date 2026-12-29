@@ -9,17 +9,66 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from math import prod
-from typing import TYPE_CHECKING, Self, TypeGuard, TypeVar, cast
+from typing import TYPE_CHECKING, Self, TypeGuard, TypeVar, cast, final
 
 from typing_extensions import override
 
-from .base import Base
-from .spaces import ValueSpace
+from .base import Base, label
+from .spaces import AbstractSpace, ValueSpace
 
 if TYPE_CHECKING:
     from .. import types
     from .expressions import AbstractExpression
     from .meshes import CellMap
+
+
+@final
+class Domain(Base):
+    """A named integration domain, independent of any parametrisation."""
+
+    identifier = "uflx.Domain"
+    label: types.Construction = label()
+    dimension: int
+    geometric_dimension: int
+
+    @override
+    def _validate(self) -> None:
+        if type(self.dimension) is not int or type(self.geometric_dimension) is not int:
+            raise TypeError("Domain dimensions must be integers")
+
+        if not 0 <= self.dimension <= self.geometric_dimension:
+            raise ValueError("Invalid intrinsic and geometric dimensions")
+
+
+@final
+class FunctionSpace(AbstractSpace):
+    """A named space of fields on a domain, before choosing a finite element."""
+
+    identifier = "uflx.FunctionSpace"
+    label: types.Construction = label()
+    _domain: Domain
+    values: ValueSpace
+
+    @property
+    def argument_spaces(self) -> tuple[()]:
+        return ()
+
+    @property
+    def domain(self) -> Domain:
+        return self._domain
+
+    @property
+    def value_shape(self) -> tuple[types.Extent, ...]:
+        return self.values.value_shape
+
+    @property
+    def scalar_type(self) -> types.NumericalScalarType:
+        return self.values.scalar_type
+
+    @override
+    def _validate(self) -> None:
+        if not isinstance(self.domain, Domain) or not isinstance(self.values, ValueSpace):
+            raise TypeError("Expected a named domain and a value space")
 
 
 class AbstractTopology(Base, ABC):
@@ -94,7 +143,7 @@ def is_spatial_domain(domain: types.FieldDomain | None) -> TypeGuard[types.Spati
     if isinstance(domain, tuple):
         return len(domain) >= 2 and all(is_spatial_domain(d) for d in domain)
 
-    return isinstance(domain, Mesh) or is_coordinate_domain(domain)
+    return isinstance(domain, (Mesh, Domain)) or is_coordinate_domain(domain)
 
 
 def is_point_domain(domain: object) -> TypeGuard[CoordinateDomain]:
@@ -151,6 +200,9 @@ def intrinsic_dimension(domain: types.FieldDomain) -> int:
     if isinstance(domain, ValueSpace):
         return prod(coordinate_shape(domain))
 
+    if isinstance(domain, Domain):
+        return domain.dimension
+
     if not isinstance(domain, (AbstractTopology, Mesh)):
         raise TypeError("expected a spatial domain")
 
@@ -166,6 +218,11 @@ def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDoma
             raise ValueError("a product domain needs at least two factors")
 
         return tuple(ambient_domain(d) for d in domain)
+
+    if isinstance(domain, Domain):
+        from ..spaces import value_space
+
+        return value_space((domain.geometric_dimension,))
 
     if isinstance(domain, Mesh):
         return domain.ambient_domain
@@ -192,6 +249,9 @@ def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
             raise ValueError("a product domain needs at least two factors")
 
         return (sum(ambient_dimension(d) for d in domain),)
+
+    if isinstance(domain, Domain):
+        return (domain.geometric_dimension,)
 
     if isinstance(domain, Mesh):
         return coordinate_shape(domain.ambient_domain)

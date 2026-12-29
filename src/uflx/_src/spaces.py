@@ -13,6 +13,22 @@ from .nodes.arguments import argument_leaves, map_argument
 from .nodes.caching import cached
 
 
+def domain(label: types.Construction, dimension: int, geometric_dimension: int) -> nodes.Domain:
+    """Declare a domain by name, intrinsic dimension and ambient dimension."""
+    return nodes.Domain(label, dimension, geometric_dimension)
+
+
+def function_space(
+    label: types.Construction,
+    domain: nodes.Domain,
+    shape: tuple[types.Extent, ...],
+    *,
+    scalar_type: types.NumericalScalarType = "real",
+) -> nodes.FunctionSpace:
+    """Declare a space of fields without prescribing a basis."""
+    return nodes.FunctionSpace(label, domain, value_space(shape, scalar_type=scalar_type))
+
+
 def value_space(
     shape: tuple[types.Extent, ...] = (),
     *,
