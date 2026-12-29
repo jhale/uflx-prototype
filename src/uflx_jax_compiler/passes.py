@@ -18,10 +18,10 @@ from uflx_extensions.quadrature import keeps_quadrature_point
 from uflx_extensions.runtime_arrays import runtime_array
 
 
-def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
+def extract_geometry(reference_integral, chart, *, dtype=np.float64):
     """Return a reference integral and a mapping from pointwise operands to geometry expressions.
 
-    Extract maximal real expressions built from the cell parameterisation,
+    Extract maximal real expressions built from the coordinate field chart,
     reference coordinates and literals, with no free indices. Each operand has
     the given dtype and the shape of its value at one reference point. The same geometry expression
     yields the same operand across integrals and quadrature rules.
@@ -30,12 +30,14 @@ def extract_geometry(reference_integral, cell_map, *, dtype=np.float64):
     if not isinstance(reference_integral, nodes.Integral):
         raise TypeError("expected a single reference-cell Integral")
 
-    cell = cell_map.source
-    if reference_integral.integration_domain != cell:
+    cell = chart.domain
+    if (
+        not isinstance(cell, nodes.AbstractReferenceCell)
+        or reference_integral.integration_domain != cell
+    ):
         raise ValueError("the integral must be on the geometry map's reference cell")
 
     integrand = reference_integral.expression
-    chart = cell_map.parameterisation
 
     # False means fixed, True means coordinate-dependent, None needs other data.
     def classify(node, children):

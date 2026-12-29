@@ -111,7 +111,7 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
     ):
         physical = integral(integrand, mesh)
         reference = lower(physical)
-        residual, geometry = extract_geometry(reference, mesh[0])
+        residual, geometry = extract_geometry(reference, x)
         assert set(geometry.values()) == terms
         for operand, term in geometry.items():
             assert definitions.setdefault(term, operand) is operand
@@ -123,10 +123,10 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
             assert derivatives.element == p2 and derivatives.order == 1
             evaluators.append(trace(sample, x, points, derivatives))
         with pytest.raises(ValueError, match="reference cell"):
-            extract_geometry(physical, mesh[0])
+            extract_geometry(physical, x)
         original = apply_quadrature(reference, points, weights)
         with pytest.raises(TypeError, match="Integral"):
-            extract_geometry(original, mesh[0])
+            extract_geometry(original, x)
         direct = jax.jit(trace(form(original, v, u), x, k, points, weights))
         inputs = {
             f: runtime_array(f.label, (n, *f.value_shape), dtype=np.float64) for f in geometry
@@ -152,18 +152,17 @@ def test_mixed_gradient_keeps_its_geometry_and_other_fields():
     T = reference_cell(interval)
     p2 = basix.create_element(basix.ElementFamily.P, interval, 2)
     x = function(tensor_product(function_space(T, p2), value_space((1,))), "x")
-    cell_map = create_mesh(x, value_space((1,)))[0]
-    cell = cell_map.source
+    cell = T
     U = function_space(T, p2)
     u = function(U, "u")
-    stretch = jacobian(cell_map)[0, 0]
+    stretch = gradient(x)[0, 0]
     points, weights = basix.make_quadrature(interval, 4)
     mixed = gradient(stretch * u, cell)[0]
     mixed_integral = integral(mixed, cell)
-    assert extract_geometry(mixed_integral, cell_map) == (mixed_integral, {})
+    assert extract_geometry(mixed_integral, x) == (mixed_integral, {})
 
     original = integral(mixed + stretch, cell)
-    residual, geometry = extract_geometry(original, cell_map)
+    residual, geometry = extract_geometry(original, x)
     ((operand, term),) = geometry.items()
     assert term is stretch
     s = p2.points[:, 0]

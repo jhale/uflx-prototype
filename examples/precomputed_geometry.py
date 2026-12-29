@@ -18,14 +18,13 @@ import jax
 import numpy as np
 
 from uflx.binding import value_substitution
-from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh
 from uflx.passes import lower
 from uflx.tensors import index
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import evaluate_at_points, weighted_sum
+from uflx_extensions.reference_geometry import grad, integrate
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
 from uflx_jax_compiler.passes import extract_geometry
@@ -38,13 +37,12 @@ p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 
 ambient = value_space((K.dimension,))
 x = function(tensor_product(function_space(K, p2), ambient), "x")
-mesh = create_mesh(x)
 
-V = function_space(mesh, p2)
+V = function_space(K, p2)
 u, v = function(V, "u"), function(V, "v")
 
-stiffness = lower(integral(gradient(u, mesh) @ gradient(v, mesh), mesh))
-stiffness, geometry = extract_geometry(stiffness, mesh[0])
+stiffness = lower(integrate(grad(u, x) @ grad(v, x), x))
+stiffness, geometry = extract_geometry(stiffness, x)
 
 print(geometry)
 
