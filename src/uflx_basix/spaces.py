@@ -16,7 +16,7 @@ from basix.finite_element import FiniteElement
 
 from uflx import extension, nodes, types
 from uflx.forms import mapped_space
-from uflx.geometry import mapped_shape, transformation_law
+from uflx.geometry import composition, contravariant_piola, covariant_piola, transformation_law
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import reference_space, split_value
@@ -30,11 +30,11 @@ def as_basix_space(space: nodes.AbstractSpace) -> BasixSpace | None:
 
 
 class BasixSpace(extension.AbstractSpace):
-    """A Basix finite element on a named domain or reference topology."""
+    """A Basix finite element on a reference topology."""
 
     identifier = "uflx_basix.BasixSpace"
 
-    _domain: nodes.AbstractTopology | nodes.Domain
+    _domain: nodes.AbstractTopology
     element_data: tuple[BuiltinElement | CustomElement, ...]
     _scalar_type: types.NumericalScalarType
 
@@ -43,16 +43,6 @@ class BasixSpace(extension.AbstractSpace):
     def _validate(self):
         if self.scalar_type not in ("real", "complex"):
             raise ValueError("numerical operand required")
-
-        if isinstance(self.domain, nodes.Domain):
-            if len(self.element_data) != 1:
-                raise ValueError("Supply one element for a named domain")
-
-            if cell(self.elements[0].cell_type).dimension != self.domain.dimension:
-                raise ValueError("Element dimension does not match the domain")
-
-            _ = self.value_shape
-            return
 
         cells = self.domain.cell_types
         if not cells or len(self.element_data) != len(cells):
@@ -68,9 +58,6 @@ class BasixSpace(extension.AbstractSpace):
 
     def __getitem__(self, cell_slot: int) -> BasixSpace:
         """Return the reference-cell space and local DOF layout for a topology slot."""
-        if isinstance(self.domain, nodes.Domain):
-            raise TypeError("A named domain has no topology slots")
-
         if type(cell_slot) is not int:
             raise TypeError("cell slot must be an integer")
 
@@ -89,22 +76,18 @@ class BasixSpace(extension.AbstractSpace):
 
     @property
     def value_shape(self):
-        shape = tuple(self.elements[0].value_shape)
-        if isinstance(self.domain, nodes.Domain):
-            return mapped_shape(self.law, shape, self.domain)
-
-        return shape
+        return tuple(self.elements[0].value_shape)
 
     @property
     def law(self):
         # The transformation law of the map type of the element, as Basix names the six maps.
         match self.elements[0].map_type:
             case basix.MapType.identity:
-                return transformation_law((), 0)
+                return composition
             case basix.MapType.covariantPiola:
-                return transformation_law(("covariant",), 0)
+                return covariant_piola
             case basix.MapType.contravariantPiola:
-                return transformation_law(("contravariant",), 1)
+                return contravariant_piola
             case basix.MapType.doubleCovariantPiola:
                 return transformation_law(("covariant", "covariant"), 0)
             case basix.MapType.doubleContravariantPiola:
@@ -130,7 +113,7 @@ class BasixSpace(extension.AbstractSpace):
         return self.cell_dofs[-1].stop
 
     @property
-    def domain(self) -> nodes.AbstractTopology | nodes.Domain:
+    def domain(self) -> nodes.AbstractTopology:
         return self._domain
 
     @property
@@ -155,7 +138,7 @@ def element_and_value(
 
 @overload
 def function_space(
-    domain: nodes.AbstractTopology | nodes.Domain,
+    domain: nodes.AbstractTopology,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
 ) -> BasixSpace: ...
@@ -163,7 +146,7 @@ def function_space(
 
 @overload
 def function_space(
-    domain: nodes.Mesh,
+    domain: nodes.Domain | nodes.Mesh,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
 ) -> nodes.MappedSpace: ...
@@ -180,12 +163,20 @@ def function_space(
     value shape. On a reference topology, supply one element per cell slot
     in slot order. These spaces retain the native reference value shape.
     """
-    if isinstance(domain, nodes.Mesh):
-        reference = function_space(domain.topology, *elements, scalar_type=scalar_type)
-        if any(e.interpolation_nderivs for e in reference.elements):
-            raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
+    if isinstance(domain, nodes.AbstractTopology):
+        data = tuple(element_data(element) for element in elements)
+        return BasixSpace(domain, data, scalar_type)
 
-        return mapped_space(reference, domain, reference.law)
+    if isinstance(domain, nodes.Domain):
+        if len(elements) != 1:
+            raise ValueError("Supply one element for a named domain")
 
-    data = tuple(element_data(element) for element in elements)
-    return BasixSpace(domain, data, scalar_type)
+        topology = cell(elements[0].cell_type)
+    else:
+        topology = domain.topology
+
+    reference = function_space(topology, *elements, scalar_type=scalar_type)
+    if isinstance(domain, nodes.Mesh) and any(e.interpolation_nderivs for e in elements):
+        raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
+
+    return mapped_space(reference, domain, reference.law)

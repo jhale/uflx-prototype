@@ -44,6 +44,11 @@ def transformation_law(
     return variances, weight
 
 
+composition = transformation_law((), 0)
+covariant_piola = transformation_law(("covariant",), 0)
+contravariant_piola = transformation_law(("contravariant",), 1)
+
+
 def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
     """Reverse each variance and negate the density weight."""
     variances, weight = law

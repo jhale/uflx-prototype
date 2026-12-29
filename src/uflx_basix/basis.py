@@ -36,9 +36,6 @@ class BasixBasis(extension.AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        if isinstance(self.space.domain, nodes.Domain):
-            raise ValueError("Pull back the physical space before constructing its basis")
-
         if type(self.cell_slot) is not int:
             raise TypeError("cell slot must be an integer")
 

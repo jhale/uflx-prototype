@@ -13,6 +13,10 @@ The trace of gradient(u) retains the full parent derivative. Applying gradient
 to a trace differentiates along the facet, in ambient coordinates. A field
 defined on F itself can be used directly, without a trace.
 
+Use composition to preserve field components under a change of coordinates.
+For a vector field use covariant_piola to preserve circulation or
+contravariant_piola to preserve flux. Pass the law to mapped_space.
+
 Select a cell map with mesh[i] or topology[i]. On an embedded mesh,
 intrinsic_dimension(mesh) counts independent directions on the mesh.
 ambient_dimension(mesh) counts scalar coordinates in the surrounding space.
@@ -36,6 +40,9 @@ from ._src.geometry import (
 )
 from ._src.maps import domain_map, induced_mesh, pull_back, restrict
 from ._src.meshes import (
+    composition,
+    contravariant_piola,
+    covariant_piola,
     create_mesh,
     dual_law,
     push_forward,
@@ -47,8 +54,11 @@ from ._src.spaces import domain, facet
 
 __all__ = [
     "ambient_dimension",
+    "composition",
     "conormal",
+    "contravariant_piola",
     "coordinate_shape",
+    "covariant_piola",
     "create_mesh",
     "density",
     "domain",

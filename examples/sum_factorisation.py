@@ -18,7 +18,7 @@ import numpy as np
 from uflx.binding import replace
 from uflx.calculus import integral
 from uflx.forms import form, function, function_space, mapped_space, tensor_product, value_space
-from uflx.geometry import domain, transformation_law
+from uflx.geometry import composition, domain
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs, tabulate
 from uflx_basix.reconstruction import pull_back
@@ -30,7 +30,7 @@ D = domain("Ω", 2, 2)
 A, B = domain("A", 1, 1), domain("B", 1, 1)
 U = function_space("U", A, ())
 W = function_space("W", B, ())
-V = mapped_space(tensor_product(U, W), D, transformation_law((), 0))
+V = mapped_space(tensor_product(U, W), D, composition)
 
 u, v = function(V, "u"), function(V, "v")
 mass = form(integral(v * u, D), v, u)

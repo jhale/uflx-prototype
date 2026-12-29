@@ -5,12 +5,14 @@ import basix
 import pytest
 
 from uflx.binding import occurs_in_values, replace
-from uflx.calculus import integral
+from uflx.calculus import coordinate, integral
 from uflx.forms import form, function, function_space, mapped_space, tensor_product, value_space
-from uflx.geometry import domain, facet, traces, transformation_law
+from uflx.geometry import composition, contravariant_piola, covariant_piola, domain, facet, traces
 from uflx.optimisation import lower_optimised
+from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs, tabulate
+from uflx_basix.interpolation import interpolate
 from uflx_basix.reconstruction import Side, pull_back, reference_field
 from uflx_basix.spaces import function_space as basis_space
 from uflx_extensions.reference_geometry import flux
@@ -20,7 +22,7 @@ def test_product_trace():
     A, B = domain("A", 1, 1), domain("B", 1, 1)
     U, W = function_space("U", A, ()), function_space("W", B, ())
     D = domain("D", 2, 2)
-    V = mapped_space(tensor_product(U, W), D, transformation_law((), 0))
+    V = mapped_space(tensor_product(U, W), D, composition)
     F = facet("boundary", D)
     u, c = function(V, "u"), function(V, "c")
     (trace,) = traces(u * c, F)
@@ -49,7 +51,7 @@ def test_transport_law_applies_to_whole_field():
     U, W = function_space("U", A, ()), function_space("W", B, ())
     source = tensor_product(U, W, value_space((2,)))
     D = domain("surface", 2, 3)
-    law = transformation_law(("contravariant",), 1)
+    law = contravariant_piola
     V = mapped_space(source, D, law)
     assert V.value_shape == (3,)
     u = function(V, "u")
@@ -66,3 +68,47 @@ def test_transport_law_applies_to_whole_field():
 
     with pytest.raises(ValueError, match="dimensions"):
         mapped_space(source, domain("volume", 3, 3), law)
+
+
+@pytest.mark.parametrize(
+    ("family", "law"),
+    [
+        (basix.ElementFamily.P, composition),
+        (basix.ElementFamily.N1E, covariant_piola),
+        (basix.ElementFamily.RT, contravariant_piola),
+    ],
+)
+def test_named_basis_is_mapped_reference_basis(family, law):
+    D = domain("surface", 2, 3)
+    K = cell(basix.CellType.triangle)
+    element = basix.create_element(family, K.cell_type, 1)
+    reference = basis_space(K, element)
+    assert basis_space(D, element) == mapped_space(reference, D, law)
+
+
+def test_interpolation_uses_declared_law():
+    D = domain("surface", 2, 3)
+    K = cell(basix.CellType.triangle)
+    P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    RT = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
+    x = function(tensor_product(basis_space(K, P1), value_space((3,))), "x")
+
+    # The same two reference components can represent a tangential flux
+    # or a pair of scalar fields on the surface.
+    X = coordinate(D)
+    flux_space = basis_space(D, RT)
+    pair_space = mapped_space(basis_space(K, RT), D, composition)
+    for field, space in [(X, flux_space), (tensor((X[0], X[1])), pair_space)]:
+        result = interpolate(field, space)
+        assert result.domain == D
+        assert result.value_shape == field.value_shape
+        assert pull_back(form(result), x).value_shape == field.value_shape
+
+
+def test_specialise_scalar_factor_before_or_after_adding_components():
+    D = domain("plate", 2, 2)
+    V = function_space("V", D, ())
+    plane = value_space((2,))
+    P2 = basix.create_element(basix.ElementFamily.P, basix.CellType.triangle, 2)
+    Vh = basis_space(D, P2)
+    assert replace(tensor_product(V, plane), {V: Vh}) == tensor_product(Vh, plane)

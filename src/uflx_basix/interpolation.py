@@ -33,12 +33,20 @@ class Interpolate(extension.AbstractExpression):
     linear_in = ((expression,),)
 
     @property
+    def _result_space(self) -> nodes.AbstractSpace:
+        # Only mesh interpolation has already moved to reference coordinates.
+        if isinstance(self.space.domain, nodes.Mesh):
+            return reference_space(self.space)
+
+        return self.space
+
+    @property
     def domain(self):
-        return reference_space(self.space).domain
+        return self._result_space.domain
 
     @property
     def value_shape(self):
-        return reference_space(self.space).value_shape
+        return self._result_space.value_shape
 
     @property
     def scalar_type(self):

@@ -183,9 +183,11 @@ class MappedSpace(AbstractSpace):
         if isinstance(self.target, Domain):
             factors = domain if isinstance(domain, tuple) else (domain,)
             if not all(
-                isinstance(d, Domain) and d.dimension == d.geometric_dimension for d in factors
+                isinstance(d, AbstractReferenceCell)
+                or (isinstance(d, Domain) and d.dimension == d.geometric_dimension)
+                for d in factors
             ):
-                raise ValueError("Expected full-dimensional named source domains")
+                raise ValueError("Expected full-dimensional source domains or reference cells")
 
             if domain is None or intrinsic_dimension(domain) != self.target.dimension:
                 raise ValueError("Source and target dimensions must agree")

@@ -10,7 +10,7 @@ from uflx._src.extension import argument_leaves, facet_symbols, map_argument, tr
 from uflx.binding import occurs_in_values, open_scope
 from uflx.calculus import curl, gradient
 from uflx.forms import form, function, mapped_space, tensor_product
-from uflx.geometry import normals
+from uflx.geometry import composition, contravariant_piola, covariant_piola, normals
 from uflx.geometry import pull_back as compose
 from uflx.passes import apply_gradients, expand_applications
 from uflx.tensors import transpose
@@ -39,17 +39,17 @@ class Side:
     orientation: int | nodes.AbstractExpression
 
 
-def _reference_space(space: nodes.AbstractSpace, cell: BasixCell) -> nodes.AbstractSpace:
+def _reference_space(space: nodes.MappedSpace, cell: BasixCell) -> nodes.AbstractSpace:
     """Realise each source factor on its corresponding reference cell."""
 
-    factors, values = split_value(space)
+    factors, values = split_value(space.reference_space)
     cells = cell.factors if len(factors) > 1 else (cell,)
     if not factors or len(factors) != len(cells):
         raise ValueError("Expected one basis per reference cell factor")
 
     bases = []
     for basis, K in zip(factors, cells, strict=True):
-        if not isinstance(basis, BasixSpace) or not isinstance(basis.domain, nodes.Domain):
+        if not isinstance(basis, BasixSpace):
             raise ValueError("Expected a Basix space on a named domain")
 
         bases.append(BasixSpace(K, basis.element_data, basis.scalar_type))
@@ -57,7 +57,7 @@ def _reference_space(space: nodes.AbstractSpace, cell: BasixCell) -> nodes.Abstr
     reference = bases[0]
     if len(bases) > 1:
         product = tensor_product(bases[0], bases[1], *bases[2:])
-        reference = mapped_space(product, cell, ((), 0))
+        reference = mapped_space(product, cell, composition)
 
     return reference if values is None else tensor_product(reference, values)
 
@@ -70,10 +70,14 @@ def reference_field(
     if not isinstance(region, nodes.Domain):
         raise ValueError("Expected a field on a named domain")
 
-    reference = _reference_space(field.space, cell)
-    label = ("reference", region.label, region.geometric_dimension, field.label)
-    if isinstance(field.space, nodes.MappedSpace):
-        label = (*label, field.space)
+    space = field.space
+    if not isinstance(space, nodes.MappedSpace):
+        raise ValueError("Expected a Basix space on a named domain")
+
+    reference = _reference_space(space, cell)
+    source = space.reference_space.domain
+    assert source is not None
+    label = ("reference", region, source, space.law, field.label)
 
     if side is not None:
         label = (*label, side)
@@ -85,18 +89,20 @@ def _interpolant(
     field: nodes.AbstractExpression, space: nodes.AbstractSpace, x: nodes.AbstractExpression
 ) -> nodes.AbstractExpression:
     """Interpolate reference components, then map the interpolant back to physical values."""
-    basis, _ = element_and_value(space)
-    if basis is None or not isinstance(x.domain, BasixCell):
+    if not isinstance(space, nodes.MappedSpace) or not isinstance(x.domain, BasixCell):
         raise ValueError("Expected a Basix interpolation target")
 
-    V = BasixSpace(x.domain, basis.element_data, basis.scalar_type)
+    V, _ = element_and_value(_reference_space(space, x.domain))
+    if V is None:
+        raise ValueError("Interpolation requires one Basix element")
+
     if V.elements[0].interpolation_nderivs:
         raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
     J = gradient(x)
-    reference = transform_components(field, V.law, J, inverse_map=True)
+    reference = transform_components(field, space.law, J, inverse_map=True)
     result = _interpolate_cell(reference, V)
-    return transform_components(result, V.law, J)
+    return transform_components(result, space.law, J)
 
 
 def _cell(x: nodes.Function, region: nodes.Domain) -> BasixCell:
@@ -147,9 +153,9 @@ def _reconstruct(
             scale, value = (a, b) if a.value_shape == () else (b, a)
 
         match value:
-            case nodes.Function(
-                space=BasixSpace(law=actual) | nodes.MappedSpace(law=actual), domain=nodes.Domain()
-            ) if actual == law:
+            case nodes.Function(space=nodes.MappedSpace(law=actual), domain=nodes.Domain()) if (
+                actual == law
+            ):
                 q = bind(value)
             case _:
                 return None
@@ -168,25 +174,23 @@ def _reconstruct(
         match node:
             case Interpolate(expression=f, space=space) if space.domain == region:
                 return _interpolant(algorithms.top_down(f, reconstruct), space, x)
+            case nodes.Function(space=nodes.MappedSpace(law=law), domain=nodes.Domain()):
+                return transform_components(bind(node), law, gradient(x))
             case nodes.Function(domain=nodes.Domain()):
-                q = bind(node)
-                if isinstance(node.space, (BasixSpace, nodes.MappedSpace)):
-                    return transform_components(q, node.space.law, gradient(x))
-
-                return q
+                raise ValueError("Expected a Basix space on a named domain")
             case nodes.Coordinate():
                 if node.domain != region:
                     raise ValueError("Coordinate belongs to another domain")
 
                 return x
             case nodes.Divergence(f):
-                source = piola_source(f, (("contravariant",), 1))
+                source = piola_source(f, contravariant_piola)
                 if source is not None:
                     return div_flux(source, x)
 
                 return algorithms.top_down(node.expand_in_gradients(), reconstruct)
             case nodes.Curl(f):
-                source = piola_source(f, (("covariant",), 0))
+                source = piola_source(f, covariant_piola)
                 if source is None:
                     if region.dimension < region.geometric_dimension:
                         # Antisymmetry cancels the mixed derivatives of the chart.

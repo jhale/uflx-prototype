@@ -34,10 +34,12 @@ from uflx_jax_compiler.interpreter import trace
 @pytest.mark.parametrize("example", ["sum_factorisation", "tensor_product_cell"])
 def test_physical_product_mass(example):
     demo = runpy.run_path(str(Path(__file__).parents[2] / "examples" / f"{example}.py"))
-    mesh, K = demo["mesh"], demo["mesh"][0].source
-    assert demo["u"].domain is demo["v"].domain is demo["a"].integration_domain is mesh
-    assert demo["a_ref"].integration_domain is K
-    assert demo["a_q"].domain is None
+    D, K = demo["D"], demo["x"].domain
+    assert demo["u"].domain is demo["v"].domain is D
+    assert demo["mass"].opened.body.integration_domain is D
+    assert demo["V"].reference_space.factors == (demo["U"], demo["W"])
+    assert demo["mass_ref"].opened.body.integration_domain is K
+    assert demo["sampled"].opened.body.domain is None
 
     # Independent reference calculation with one full-cell rule.
     points, weights = basix.make_quadrature(K.cell_type, 10)

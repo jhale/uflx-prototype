@@ -192,7 +192,7 @@ class Gradient(AbstractExpression):
     ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..calculus import gradient
         from ..maps import pull_back
-        from ..meshes import is_mesh_cell, transformation_law
+        from ..meshes import covariant_piola, is_mesh_cell
         from ..rules.gradients import gradient_remains
 
         if not is_mesh_cell(mapping):
@@ -205,7 +205,7 @@ class Gradient(AbstractExpression):
             return pull_back(self, mapping)
 
         reference = gradient(pull_back(self.expression, mapping), mapping.source)
-        return reference, transformation_law(("covariant",), 0)
+        return reference, covariant_piola
 
     @property
     @cached
