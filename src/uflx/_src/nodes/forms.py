@@ -78,8 +78,12 @@ class Function(AbstractExpression):
         if space is None:
             return None
 
+        read = reference_value(self, space)
+        if read.domain == mapping.source:
+            return read, space.law
+
         cell = space.domain.topology[mapping.cell_slot]
-        return pull_back(reference_value(self, space), cell), space.law
+        return pull_back(read, cell), space.law
 
     @property
     @cached
