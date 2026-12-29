@@ -186,8 +186,6 @@ specifies where to evaluate it.
 
    expression: AbstractExpression = value()
    map: DomainMap | Inclusion | Chart = operand()
-   law: TransformationLaw
-   inverse: bool
 
 The map determines how to interpret the read.
 
@@ -224,8 +222,36 @@ a chart for integration there.
    facet = induced_chart(M[i], F)
    assert side.expression is facet.expression
 
-Point and cell reads preserve components. A chart read can also transport
-components according to the field's transformation law.
+A pull-back is composition. For a field ``u`` on the chart ``M``, the value
+of ``pull_back(u, M)`` at a reference point is :math:`u(x(\xi))`.
+Selecting a cell before or after composition gives the same value.
+
+.. code-block:: python
+
+   direct = pull_back(u, M[i])
+   staged = pull_back(pull_back(u, M), T[i])
+   assert lower(direct) is lower(staged)
+
+Changing components is a separate operation. Consider a triangle in 3D and
+a vector field ``v`` in a space ``V`` with the covariant Piola map.
+A pull-back keeps the three physical components. The reference element
+uses two components, obtained by multiplying by the transpose of the
+cell Jacobian.
+
+.. code-block:: python
+
+   physical = pull_back(v, M)
+   reference = reference_value(v, V)
+   assert physical.value_shape == (3,)
+   assert reference.value_shape == (2,)
+
+``ReferenceValue`` reads stored coefficients directly when the field belongs
+to a space with the same chart and transformation law. For other expressions,
+UFLx constructs the change of components once it knows the cell.
+``PushForward`` uses the same law in the other direction, defining a physical
+field from its reference components. On a surface, converting an arbitrary
+physical vector to reference components and back projects it onto the
+tangent plane.
 
 Each binder declares exactly one ``bound_body()`` field and
 at least one ``binding()`` field. The derived ``scope`` covers the body and

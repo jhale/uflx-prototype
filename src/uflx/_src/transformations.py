@@ -44,7 +44,7 @@ def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
 
 def reference_value(
     expression: nodes.AbstractExpression, space: protocols.MappedFunctionSpace
-) -> nodes.PullBack:
+) -> nodes.ReferenceValue:
     """Read a physical field in the reference representation of a mapped space."""
     if not isinstance(space, nodes.AbstractSpace) or not isinstance(space.domain, nodes.Chart):
         raise TypeError("expected a mapped function space")
@@ -52,33 +52,21 @@ def reference_value(
     if expression.value_shape != space.value_shape:
         raise ValueError("physical value shape differs from the mapped space")
 
-    return nodes.PullBack(expression, space.domain, space.law, False)
+    return nodes.ReferenceValue(expression, space.domain, space.law)
 
 
 def push_forward(
     expression: nodes.AbstractExpression,
     chart: nodes.Chart,
     law: types.TransformationLaw,
-) -> nodes.PullBack:
+) -> nodes.PushForward:
     """Transport a reference field to the physical chart using the supplied law."""
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("push_forward requires an expression")
 
-    return nodes.PullBack(expression, chart, law, True)
+    return nodes.PushForward(expression, chart, law)
 
 
 def is_physical_cell(m: nodes.DomainMap | nodes.Inclusion) -> TypeGuard[nodes.Inclusion]:
     """Whether a map selects a cell of a physical chart."""
     return isinstance(m, nodes.Inclusion) and isinstance(m.target, nodes.Chart)
-
-
-def coefficient_space(read: nodes.AbstractExpression) -> protocols.MappedFunctionSpace | None:
-    """A matching pullback reads a mapped function's stored coefficients."""
-    match read:
-        case nodes.PullBack(nodes.Function(mapped_space=space), nodes.Chart() as chart, law, False):
-            if space is None or space.domain != chart or space.law != law:
-                return None
-
-            return space
-        case _:
-            return None

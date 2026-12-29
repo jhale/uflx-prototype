@@ -162,7 +162,7 @@ def conormal(
     reference_normal: nodes.AbstractExpression | None,
     *,
     chart: nodes.Chart | None = None,
-) -> nodes.PullBack:
+) -> nodes.PushForward:
     """Transform an outward reference normal and normalise it on the induced chart."""
     from .tensors import inverse, transpose
 

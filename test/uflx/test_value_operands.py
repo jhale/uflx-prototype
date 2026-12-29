@@ -43,6 +43,12 @@ CORE_EXPRESSIONS = {
 }
 
 
+def test_pull_back_is_composition_and_component_changes_are_linear():
+    assert nodes.PullBack.argument_names == ("expression", "map")
+    for cls in (nodes.ReferenceValue, nodes.PushForward):
+        assert cls.linear_in == ((cls.field_named("expression"),),)
+
+
 def test_core_pointwise_classes_match_pb06():
     assert {cls for cls in CORE_EXPRESSIONS if cls.is_pointwise} == {
         nodes.Sum,
@@ -128,7 +134,7 @@ def core_examples():
         nodes.Curl(x, plane),
         nodes.Divergence(x, plane),
         nodes.Integral(one, plane),
-        nodes.PullBack(x, nodes.DomainMap(plane, x, plane), ((), 0), False),
+        nodes.PullBack(x, nodes.DomainMap(plane, x, plane)),
     )
 
     class Cell(nodes.AbstractReferenceCell):
@@ -148,10 +154,11 @@ def core_examples():
     coords = nodes.Function(space("coords", topology, (2,), "real"), "coords")
     mesh = coordinate_chart(coords)
     law = ((), 0)
-    yield nodes.PullBack(one, mesh, law, True)
-    yield nodes.PullBack(one, mesh, law, False)
-    yield nodes.PullBack(coords, topology[0], law, False)
-    yield nodes.PullBack(nodes.Coordinate(mesh), mesh[0], law, False)
+    yield nodes.PushForward(one, mesh, law)
+    yield nodes.ReferenceValue(one, mesh, law)
+    yield nodes.PullBack(one, mesh)
+    yield nodes.PullBack(coords, topology[0])
+    yield nodes.PullBack(nodes.Coordinate(mesh), mesh[0])
 
 
 def test_value_operands_follow_expression_construction_arguments():

@@ -17,7 +17,6 @@ from numpy import asarray, ascontiguousarray
 from uflx import calculus, nodes, types
 from uflx._src.extension import (
     argument_leaves,
-    coefficient_space,
     is_statically_empty_sum,
     value_operands,
 )
@@ -128,9 +127,11 @@ def basis_table_requests(
     pending: list[tuple[nodes.AbstractExpression, _SamplingContext | None]] = [(expression, None)]
     seen = set()
 
-    def record_field(node: nodes.Function | nodes.PullBack, context: _SamplingContext) -> None:
+    def record_field(
+        node: nodes.Function | nodes.ReferenceValue, context: _SamplingContext
+    ) -> None:
         """Record the highest derivative needed for each active spatial factor."""
-        space = coefficient_space(node) if isinstance(node, nodes.PullBack) else node.space
+        space = node.coefficient_space if isinstance(node, nodes.ReferenceValue) else node.space
         if space is None:
             return
 
@@ -245,7 +246,7 @@ def basis_table_requests(
 
         if context is not None and not isinstance(node, nodes.Integral):
             match node:
-                case nodes.Function() | nodes.PullBack(_, nodes.Chart(), inverse=False):
+                case nodes.Function() | nodes.ReferenceValue():
                     record_field(node, context)
                     continue
 

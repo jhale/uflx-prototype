@@ -95,12 +95,13 @@ class DomainMap(Base):
 
 @final
 class PullBack(AbstractExpression):
+    """Composition with a map preserves the field's components."""
+
     identifier = "uflx.PullBack"
     is_pointwise = False
+
     expression: AbstractExpression = value()
     map: DomainMap | Inclusion | Chart = operand()
-    law: types.TransformationLaw
-    inverse: bool
 
     def forward_derivative(
         self,
@@ -129,16 +130,6 @@ class PullBack(AbstractExpression):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        if isinstance(self.map, Chart):
-            from .mapped import mapped_shape
-
-            return mapped_shape(
-                self.law,
-                self.expression.value_shape,
-                self.map,
-                inverse_map=not self.inverse,
-            )
-
         return self.expression.value_shape
 
     @property
@@ -160,9 +151,6 @@ class PullBack(AbstractExpression):
     @property
     @cached
     def domain(self) -> types.FieldDomain | None:
-        if isinstance(self.map, Chart):
-            return self.map if self.inverse else self.map.source
-
         target = self.expression.domain
         if (
             isinstance(self.map, DomainMap)
@@ -178,38 +166,14 @@ class PullBack(AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        match self.map:
-            case Chart() as chart:
-                _validate_transport(self, chart)
-                return
-            case DomainMap() | Inclusion():
-                if self.inverse or self.law != ((), 0):
-                    raise ValueError("Point and cell reads preserve components")
-            case _:
-                raise TypeError("expected a coordinate map, cell inclusion or chart")
+        if not isinstance(self.map, DomainMap | Inclusion | Chart):
+            raise TypeError("expected a coordinate map, cell inclusion or chart")
 
+        # A physical field lives on the chart itself, including its parametrisation.
+        target = self.map if isinstance(self.map, Chart) else self.map.target
         if isinstance(self.map, DomainMap) and isinstance(self.expression.domain, tuple):
             _ = self.domain
-        elif self.expression.domain not in (None, self.map.target):
+        elif self.expression.domain not in (None, target):
             raise ValueError("pull-back target differs from expression domain")
 
         _ = self.free_indices
-
-
-def _validate_transport(read: PullBack, chart: Chart) -> None:
-    """Check a component law and its reference or physical field."""
-    from ..maps import on_reference_cell
-    from .scalar_types import numerical_type
-
-    _ = numerical_type(read.scalar_type)
-    _ = read.value_shape
-
-    target = chart.source if read.inverse else chart
-    if read.expression.domain in (None, target):
-        return
-
-    if not read.inverse:
-        raise ValueError("reference value requires a field on the chart")
-
-    for cell in chart:
-        _ = on_reference_cell(read.expression, cell)

@@ -41,6 +41,8 @@ def assert_reference_only(*roots):
         nodes.Inclusion,
         nodes.Coordinate,
         nodes.PullBack,
+        nodes.PushForward,
+        nodes.ReferenceValue,
         nodes.MappedSpace,
     )
 
@@ -116,7 +118,14 @@ def passed(n):
             return ("entries",)
         case Form() | ComponentTensor() | IndexSum() | DirectionalDerivative():
             return ("_body",)
-        case Indexed() | Gradient() | Integral() | PullBack():
+        case (
+            Indexed()
+            | Gradient()
+            | Integral()
+            | PullBack()
+            | nodes.PushForward()
+            | nodes.ReferenceValue()
+        ):
             return ("expression",)
         case Partial():
             return ("form", "arguments")

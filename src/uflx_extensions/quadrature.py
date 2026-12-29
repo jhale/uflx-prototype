@@ -233,6 +233,7 @@ def keeps_quadrature_point(node: nodes.AbstractExpression) -> bool:
         node.is_pointwise
         or (isinstance(node, nodes.Integral) and node.domain is not None)
         or isinstance(node, (nodes.Form, nodes.Gradient, nodes.Divergence, nodes.Curl))
+        or isinstance(node, nodes.ReferenceValue | nodes.PushForward)
         or (isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.Chart))
         or (
             isinstance(node, nodes.PullBack)

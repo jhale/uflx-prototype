@@ -32,7 +32,7 @@ from .forms import Form, Function, Partial
 from .indices import AbstractExtent, Index
 from .literals import Boolean, Complex, Float, Integer, Zero
 from .logic import Conditional, LessThan
-from .mapped import MappedSpace
+from .mapped import MappedSpace, PushForward, ReferenceValue
 from .maps import DomainMap, Inclusion, PullBack
 from .spaces import (
     AbstractSpace,
@@ -88,7 +88,9 @@ __all__ = [
     "Power",
     "Product",
     "PullBack",
+    "PushForward",
     "RealPart",
+    "ReferenceValue",
     "SquareRoot",
     "Sum",
     "Tensor",

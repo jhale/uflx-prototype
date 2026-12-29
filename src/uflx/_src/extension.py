@@ -22,11 +22,9 @@ from .nodes.static import free_indices, is_statically_empty_sum
 from .nodes.structure import value_operands
 from .rules.applications import expand_application
 from .rules.normal_form import in_core_normal_form
-from .transformations import coefficient_space
 
 __all__ = [
     "argument_leaves",
-    "coefficient_space",
     "complete_family",
     "derived_index",
     "derived_indices",

@@ -118,7 +118,7 @@ def interface_chart(sides: tuple[_Selection, ...]) -> nodes.Chart:
 def interface_values(
     expression: nodes.AbstractExpression | tuple[nodes.AbstractExpression, ...],
     sides: tuple[_Selection, ...],
-) -> tuple[nodes.PullBack, ...]:
+) -> tuple[nodes.PushForward, ...]:
     """Restrict a common expression or one expression per incident cell."""
     common = interface_chart(sides)
     fields = expression if isinstance(expression, tuple) else (expression,) * len(sides)
@@ -128,7 +128,7 @@ def interface_values(
     )
 
 
-def interface_normals(sides: tuple[_Selection, ...]) -> tuple[nodes.PullBack, ...]:
+def interface_normals(sides: tuple[_Selection, ...]) -> tuple[nodes.PushForward, ...]:
     """Read all outward conormals on the same physical chart."""
     common = interface_chart(sides)
     return tuple(conormal(cell, chart, m, chart=common) for cell, chart, m in sides)

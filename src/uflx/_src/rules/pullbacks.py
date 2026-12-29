@@ -15,7 +15,7 @@ from ..forms import apply_slots
 from ..geometry import jacobian
 from ..maps import compose, on_reference_cell, pull_back
 from ..nodes.static import field_terminal
-from ..transformations import coefficient_space, is_physical_cell
+from ..transformations import is_physical_cell
 from .coordinates import piola_law, transform_components
 
 
@@ -23,15 +23,19 @@ def expand_pullback(
     node: nodes.PullBack,
     expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
-    """Transport a selected read, sharing nested requests with the enclosing rewrite."""
+    """Evaluate a field at a mapped point or on a selected cell."""
     operand, m = node.expression, node.map
 
     if isinstance(m, nodes.Chart):
         return node
 
     match operand, m:
-        case nodes.PullBack(_, nodes.Chart() as chart) as read, nodes.Inclusion(slot=i):
-            return _chart_read(node, read, chart[i], expand)
+        case nodes.PullBack(field, nodes.Chart() as chart), nodes.Inclusion(slot=i):
+            return pull_back(field, chart[i])
+        case nodes.ReferenceValue(coefficient_space=None) as read, nodes.Inclusion(slot=i):
+            return _reference_value(read, read.chart[i])
+        case nodes.ReferenceValue(), _:
+            return node
 
         case nodes.Form(), _:
             return pointwise(operand, m)
@@ -70,28 +74,16 @@ def _composable(read: nodes.PullBack, inner: nodes.Inclusion | nodes.DomainMap) 
     return read.map.source == inner.target and read.expression.domain == read.map.target
 
 
-def _chart_read(
-    node: nodes.PullBack,
-    read: nodes.PullBack,
-    cell: nodes.Inclusion,
-    expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-) -> nodes.AbstractExpression:
-    """Compose a cell selection with a chart or its inverse."""
-    field = read.expression
-    if read.inverse:
-        return _transport(on_reference_cell(field, cell), read.law, cell, expand)
-
-    if coefficient_space(read) is not None:
-        return node
-
+def _reference_value(read: nodes.ReferenceValue, cell: nodes.Inclusion) -> nodes.AbstractExpression:
+    """Convert the physical components on this cell to reference components."""
     # On an embedded cell KJ is the identity, while JK is a projector.
-    match field:
-        case nodes.PullBack(source, read.map, read.law, True):
+    match read.expression:
+        case nodes.PushForward(source, read.chart, read.law):
             return on_reference_cell(source, cell)
+
         case _:
-            return transform_components(
-                pull_back(field, cell), read.law, jacobian(cell), inverse_map=True
-            )
+            value = pull_back(read.expression, cell)
+            return transform_components(value, read.law, jacobian(cell), inverse_map=True)
 
 
 def _transport(
@@ -140,9 +132,9 @@ def pullback_remains(node: nodes.PullBack) -> bool:
         case nodes.PullBack(_, nodes.DomainMap()):
             return not _composable(f, node.map)
 
-        case nodes.PullBack(_, nodes.Chart()):
-            return not on_cell or coefficient_space(f) is not None
-        case nodes.Gradient():
+        case nodes.ReferenceValue():
+            return not on_cell or f.coefficient_space is not None
+        case nodes.PullBack(_, nodes.Chart()) | nodes.PushForward() | nodes.Gradient():
             return not on_cell
         case nodes.Function():
             return not on_cell or f.mapped_space is None

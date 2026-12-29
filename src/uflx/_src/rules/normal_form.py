@@ -61,6 +61,8 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             | nodes.Determinant()
             | nodes.Coordinate()
             | nodes.Function()
+            | nodes.PushForward()
+            | nodes.ReferenceValue()
             | nodes.Form()
         ):
             return True

@@ -10,15 +10,26 @@ import pytest
 from uflx._src.nodes import Curl, Divergence, Gradient, PullBack
 from uflx._src.rules.coordinates import dual_pairing, piola_law
 from uflx._src.rules.normal_form import allowed_in_core_normal_form
-from uflx._src.transformations import coefficient_space
 from uflx.algorithms import walk
 from uflx.arithmetic import num
+from uflx.binding import value_substitution
 from uflx.calculus import curl, divergence, gradient
 from uflx.forms import form, function, mapped_space, value_space
-from uflx.geometry import coordinate_chart, dual_law, pull_back, reference_value, transformation_law
-from uflx.nodes import Chart
+from uflx.geometry import (
+    coordinate_chart,
+    covariant_piola,
+    domain_map,
+    dual_law,
+    jacobian,
+    piola_scale,
+    pull_back,
+    reference_value,
+    transformation_law,
+)
+from uflx.nodes import Chart, PushForward, ReferenceValue
+from uflx.optimisation import lower_optimised
 from uflx.passes import apply_gradients, expand_pull_backs, lower
-from uflx.tensors import index, index_sum
+from uflx.tensors import index, index_sum, inverse, transpose
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
@@ -44,6 +55,7 @@ def test_divergence_identity_and_noncell_reads_agree_across_passes(k, n):
     out = expand_pull_backs(pull_back(e, D[0]))
     assert all(
         not isinstance(node, Divergence)
+        and not isinstance(node, PushForward | ReferenceValue)
         and not (isinstance(node, PullBack) and isinstance(node.map, Chart))
         for node in walk(out)
     )
@@ -62,6 +74,7 @@ def test_curl_identity_uses_intrinsic_dimension(k, n):
     out = expand_pull_backs(pull_back(e, D[0]))
     assert all(
         not isinstance(node, Curl)
+        and not isinstance(node, PushForward | ReferenceValue)
         and not (isinstance(node, PullBack) and isinstance(node.map, Chart))
         for node in walk(out)
     )
@@ -223,6 +236,55 @@ def test_reference_read_cancels_only_matching_transport(k, n, variance, weight):
     )
 
 
+@pytest.mark.parametrize("variance, weight", [("covariant", 0), ("contravariant", 1)])
+def test_composition_and_reference_components_on_a_surface(variance, weight):
+    mesh, u = mapped(2, 3, variance, weight)
+    V = mapped_space(u.expression.space, mesh, u.law)
+    field = function(V, "v")
+    physical = pull_back(field, mesh)
+    reference = reference_value(field, V)
+    assert physical.domain is reference.domain is mesh.source
+    assert physical.value_shape == field.value_shape == (3,)
+    assert reference.value_shape == (2,)
+
+    cell = mesh.source[0]
+    J = jacobian(mesh[0])
+    v = pull_back(physical, cell)
+    v_hat = pull_back(reference, cell)
+    assert lower(v) is lower(pull_back(field, mesh[0]))
+    assert expand_pull_backs(v_hat) is v_hat
+
+    # The stored coefficients supply reference components. Substituting an
+    # arbitrary physical field must instead evaluate the change of components.
+    ambient = function(space("ambient", mesh, (3,)), "a")
+    a = pull_back(ambient, mesh[0])
+    a_hat = value_substitution({field: ambient})(v_hat)
+
+    if u.law == covariant_piola:
+        expected_v = v_hat @ inverse(J)
+        expected_a_hat = a @ J
+    else:
+        expected_v = (v_hat @ transpose(J)) / piola_scale(J)
+        expected_a_hat = (a @ transpose(inverse(J))) * piola_scale(J)
+
+    assert lower_optimised(v) is lower_optimised(expected_v)
+    assert lower_optimised(a_hat) is lower_optimised(expected_a_hat)
+
+
+def test_point_read_of_reference_coefficients_preserves_the_evaluation_point():
+    K = reference_simplex(2)
+    x = function(space("coordinates", K, (3,), scalar_type="real"), "x")
+    mesh = coordinate_chart(x)
+    V = mapped_space(space("tangent", K, (2,)), mesh, covariant_piola)
+    f = function(V, "f")
+    point = function(value_space((2,)), "p")
+    mapping = domain_map(value_space((0,)), point, K)
+
+    sample = pull_back(reference_value(f, V), mapping)
+    assert lower(sample) is sample
+    assert sample.value_shape == (2,)
+
+
 def test_embedded_physical_round_trip_keeps_tangent_projection():
     mesh, u = mapped(2, 3, "contravariant", 1)
     target = mapped_space(u.expression.space, mesh, u.law)
@@ -241,7 +303,7 @@ def test_reference_transport_depends_on_law_and_mesh_only():
 
     reference = reference_value(field, other)
     assert reference is reference_value(field, source)
-    assert coefficient_space(reference) is source
+    assert reference.coefficient_space is source
     assert reference.value_shape == (2,)
 
 
@@ -273,7 +335,11 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
     assert a.space == b.space == dofs(f).space
     assert a in set(walk(local)) and b not in set(walk(local))
     assert dofs(f) in set(walk(local))
-    assert not any(isinstance(n, PullBack) and isinstance(n.map, Chart) for n in walk(local))
+    assert not any(
+        isinstance(n, PushForward | ReferenceValue)
+        or (isinstance(n, PullBack) and isinstance(n.map, Chart))
+        for n in walk(local)
+    )
 
 
 @pytest.mark.parametrize("k,n", [(2, 2), (2, 3), (3, 3)])

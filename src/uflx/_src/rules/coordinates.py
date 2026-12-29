@@ -18,7 +18,7 @@ from ..calculus import coordinate
 from ..geometry import piola_scale
 from ..indices import derived_index, derived_indices
 from ..literals import num, zero
-from ..maps import domain_map, on_reference_cell, pull_back
+from ..maps import domain_map, pull_back
 from ..nodes.domains import (
     ambient_dimension,
     coordinate_shape,
@@ -41,7 +41,7 @@ from ..transformations import is_physical_cell, transformation_law
 
 def _field_law(expression: nodes.AbstractExpression) -> types.TransformationLaw | None:
     match expression:
-        case nodes.PullBack(_, nodes.Chart(), law, True):
+        case nodes.PushForward(law=law):
             return law
         case nodes.Function(mapped_space=space) if space is not None:
             return space.law
@@ -143,8 +143,6 @@ def _local_field(
         return None
 
     match value:
-        case nodes.PullBack(field, nodes.Chart(), law, True):
-            return on_reference_cell(field, cell), law
         case protocols.SupportsPullback() if (
             isinstance(value, nodes.Gradient) and len(value.value_shape) == 1
         ) or _field_law(value) is not None:
@@ -375,7 +373,8 @@ def transform_components(
 
     if is_statically_zero(ghat):
         n, k = J.value_shape
-        shape = component_shape(law, ghat.value_shape, k, n, inverse_map=inverse_map)
+        source, target = (n, k) if inverse_map else (k, n)
+        shape = component_shape(law, ghat.value_shape, source, target)
         return zero(shape, ghat.free_indices, ghat.argument_spaces, ghat.scalar_type)
 
     def axes(role: str, count: int) -> tuple[nodes.Index, ...]:

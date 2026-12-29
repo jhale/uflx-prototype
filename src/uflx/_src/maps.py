@@ -59,8 +59,8 @@ def coordinate_chart(
 def pull_back(
     expression: nodes.AbstractExpression, map: nodes.DomainMap | nodes.Inclusion | nodes.Chart
 ) -> nodes.PullBack:
-    """Read a field on the source of a map."""
-    return nodes.PullBack(expression, map, ((), 0), False)
+    """Evaluate expression at the mapped points, keeping all its components."""
+    return nodes.PullBack(expression, map)
 
 
 def compose(
@@ -101,7 +101,7 @@ def physical_components(
     cell: nodes.Inclusion,
     inclusion: nodes.DomainMap,
     chart: nodes.Chart | None,
-) -> nodes.PullBack:
+) -> nodes.PushForward:
     """Align restrictions from different parents on a common chart."""
     from .transformations import composition, push_forward
 
@@ -120,7 +120,7 @@ def restrict(
     inclusion: nodes.DomainMap,
     *,
     chart: nodes.Chart | None = None,
-) -> nodes.PullBack:
+) -> nodes.PushForward:
     """Read physical components on the induced chart or an aligned interface chart."""
     value = pull_back(pull_back(expression, cell), inclusion)
     return physical_components(value, cell, inclusion, chart)
@@ -137,10 +137,9 @@ def on_reference_cell(
     if K.factors != () and field.domain == K.factors:
         return pull_back(field, domain_map(K, coordinate(K), K.factors))
 
-    # A chart read still needs its slot to resolve the transformation law.
-    if field.domain == K and not (
-        isinstance(field, nodes.PullBack) and isinstance(field.map, nodes.Chart)
-    ):
+    # A field already local to one cell of a larger topology needs no selection.
+    # On a single-cell chart, retain the slot until any mapped fields are resolved.
+    if field.domain == K and cell.target.source != K:
         return field
 
     return pull_back(field, cell.target.source[cell.slot])
