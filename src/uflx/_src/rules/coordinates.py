@@ -142,19 +142,33 @@ def _local_field(
     if value.domain != cell.target:
         return None
 
-    match value:
-        case protocols.SupportsPullback() if (
-            isinstance(value, nodes.Gradient) and len(value.value_shape) == 1
-        ) or _field_law(value) is not None:
-            local = value.expand_pullback(cell)
-            return local if isinstance(local, tuple) else None
+    if isinstance(value, protocols.SupportsPullback) and (
+        (isinstance(value, nodes.Gradient) and len(value.value_shape) == 1)
+        or _field_law(value) is not None
+    ):
+        local = value.expand_pullback(cell)
+        return local if isinstance(local, tuple) else None
 
+    return local_combination(
+        value,
+        lambda field: read(field, cell),
+        lambda scalar: pull_back(scalar, cell),
+    )
+
+
+def local_combination(
+    value: nodes.AbstractExpression,
+    read: Callable[[nodes.AbstractExpression], _Local | None],
+    evaluate: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+) -> _Local | None:
+    """Factor a common transformation through linear combinations of fields."""
+    match value:
         case nodes.Sum(a, b):
-            left = read(a, cell)
+            left = read(a)
             if left is None:
                 return None
 
-            right = read(b, cell)
+            right = read(b)
             if right is None or left[1] != right[1]:
                 return None
 
@@ -163,12 +177,12 @@ def _local_field(
         case nodes.Product(a, b) | nodes.Division(a, b):
             scalar_first = a.value_shape == ()
             scale, vector = (a, b) if scalar_first else (b, a)
-            local = read(vector, cell)
+            local = read(vector)
             if local is None:
                 return None
 
             ref, law = local
-            factor = scale if scale.domain is None else pull_back(scale, cell)
+            factor = scale if scale.domain is None else evaluate(scale)
             if isinstance(value, nodes.Division):
                 return ref / factor, law
 

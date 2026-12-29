@@ -410,3 +410,24 @@ def test_physical_cell_agrees_with_chart_then_reference_cell(k, n, operator, var
         direct = pull_back(value, mesh[0])
         staged = pull_back(pull_back(value, mesh), mesh.source[0])
         assert lower(direct) is lower(staged)
+
+
+def test_named_flux_combination():
+    import basix
+
+    from uflx.geometry import domain
+    from uflx_basix.cells import cell
+    from uflx_basix.reconstruction import pull_back as reconstruct
+    from uflx_basix.reconstruction import reference_field
+    from uflx_basix.spaces import function_space
+    from uflx_extensions.reference_geometry import div_flux
+
+    triangle = basix.CellType.triangle
+    K = cell(triangle)
+    D = domain("Ω", 2, 2)
+    V = function_space(D, basix.create_element(basix.ElementFamily.RT, triangle, 2))
+    q, r = function(V, "q"), function(V, "r")
+    x = function(space("coordinates", K, value_shape=(2,), scalar_type="real"), "x")
+    a, b = reference_field(q, K), reference_field(r, K)
+    field = (q + r * num(2)) / num(3)
+    assert reconstruct(divergence(field), x, {q: a, r: b}) == div_flux((a + b * num(2)) / num(3), x)

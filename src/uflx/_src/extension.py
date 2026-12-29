@@ -21,6 +21,7 @@ from .nodes.forms import entry_function
 from .nodes.static import free_indices, is_statically_empty_sum
 from .nodes.structure import value_operands
 from .rules.applications import expand_application
+from .rules.coordinates import local_combination
 from .rules.normal_form import in_core_normal_form
 
 __all__ = [
@@ -36,6 +37,7 @@ __all__ = [
     "is_coordinate_domain",
     "is_point_domain",
     "is_statically_empty_sum",
+    "local_combination",
     "map_argument",
     "map_values",
     "prepare_derivative_body",

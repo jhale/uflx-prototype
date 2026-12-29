@@ -7,7 +7,7 @@ from functools import cache, partial
 from typing import overload
 
 from uflx import algorithms, nodes, types
-from uflx._src.extension import argument_leaves, facet_symbols, map_argument
+from uflx._src.extension import argument_leaves, facet_symbols, local_combination, map_argument
 from uflx.binding import occurs_in_values, open_scope
 from uflx.calculus import curl, gradient
 from uflx.forms import form, function, mapped_space, tensor_product
@@ -168,27 +168,23 @@ def _reconstruct(
 ) -> nodes.AbstractExpression:
     """Express fields and differential operators in the coordinates of one domain."""
 
+    @cache
+    def local_field(
+        value: nodes.AbstractExpression,
+    ) -> tuple[nodes.AbstractExpression, types.TransformationLaw] | None:
+        if value.domain != region:
+            return None
+
+        if isinstance(value, nodes.Function) and isinstance(value.space, nodes.MappedSpace):
+            return bind(value), value.space.law
+
+        return local_combination(value, local_field, lambda s: algorithms.top_down(s, reconstruct))
+
     def piola_source(
         value: nodes.AbstractExpression, law: types.TransformationLaw
     ) -> nodes.AbstractExpression | None:
-        # Scalar multiplication commutes with either vector Piola map.
-        scale = None
-        if isinstance(value, nodes.Product):
-            a, b = value.first, value.second
-            scale, value = (a, b) if a.value_shape == () else (b, a)
-
-        match value:
-            case nodes.Function(space=nodes.MappedSpace(law=actual), domain=nodes.Domain()) if (
-                actual == law
-            ):
-                q = bind(value)
-            case _:
-                return None
-
-        if scale is None:
-            return q
-
-        return algorithms.top_down(scale, reconstruct) * q
+        local = local_field(value)
+        return local[0] if local is not None and local[1] == law else None
 
     def reconstruct(node: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
         if incidence is not None:
