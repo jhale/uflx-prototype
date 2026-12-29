@@ -13,9 +13,9 @@ from typing import cast
 
 from .. import nodes, protocols, types
 from ..algorithms.scheduler import resolve_requests
-from ..arithmetic import divide, multiply, square_root
+from ..arithmetic import divide, multiply
 from ..calculus import coordinate
-from ..geometry import jacobian
+from ..geometry import jacobian, piola_scale
 from ..indices import derived_index, derived_indices
 from ..literals import num, zero
 from ..maps import domain_map, on_reference_cell, pull_back
@@ -31,8 +31,6 @@ from ..nodes.static import is_statically_zero
 from ..nodes.structure import value_operands
 from ..tensors import (
     component_tensor,
-    determinant,
-    gram,
     identity,
     index_sum,
     indexed,
@@ -424,11 +422,7 @@ def _apply_weight(
     value: nodes.AbstractExpression, J: nodes.Gradient, weight: int
 ) -> nodes.AbstractExpression:
     """Full-dimensional Piola laws use the signed determinant, embedded laws the density."""
-    scale = (
-        determinant(J)
-        if J.value_shape[0] == J.value_shape[1]
-        else square_root(determinant(gram(J)))
-    )
+    scale = piola_scale(J)
     rescale = divide if weight > 0 else multiply
 
     for _ in range(abs(weight)):

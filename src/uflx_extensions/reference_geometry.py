@@ -14,7 +14,8 @@ from uflx import nodes
 from uflx._src.extension import derived_indices
 from uflx.arithmetic import square_root
 from uflx.calculus import divergence, gradient, integral
-from uflx.tensors import component_tensor, determinant, index_sum, inverse, transpose
+from uflx.geometry import measure_density, piola_scale
+from uflx.tensors import component_tensor, index_sum, inverse, transpose
 
 
 def _cell(x: nodes.AbstractExpression) -> nodes.AbstractReferenceCell:
@@ -31,16 +32,6 @@ def _cell(x: nodes.AbstractExpression) -> nodes.AbstractReferenceCell:
             return cell
         case _:
             raise ValueError("Expected a coordinate vector of at least the cell dimension.")
-
-
-def piola_scale(J: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Signed determinant for square maps, positive density for immersions."""
-    n, k = J.value_shape
-
-    if n == k:
-        return determinant(J)
-
-    return square_root(determinant(transpose(J) @ J))
 
 
 def grad(u: nodes.AbstractExpression, x: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -92,9 +83,7 @@ def integrate(
     """
     cell = _cell(x)
     if density is None:
-        J = gradient(x)
-        n, k = J.value_shape
-        density = abs(piola_scale(J)) if n == k else piola_scale(J)
+        density = measure_density(gradient(x))
 
     return integral(f * density, cell)
 
@@ -110,4 +99,4 @@ def conormal_density(
     J = gradient(x)
     direction = normal @ inverse(J)
     length = square_root(direction @ direction)
-    return direction / length, abs(piola_scale(J)) * length
+    return direction / length, measure_density(J) * length

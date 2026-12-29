@@ -134,10 +134,23 @@ def density(map: nodes.CellMap | nodes.DomainMap) -> nodes.AbstractExpression:
     else:
         matrix = J
 
-    if matrix.value_shape[0] == matrix.value_shape[1]:
-        return abs(determinant(matrix))
+    return measure_density(matrix)
 
-    return square_root(determinant(gram(matrix)))
+
+def piola_scale(J: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    """Signed determinant for square maps, positive density for immersions."""
+    n, k = J.value_shape
+    if n == k:
+        return determinant(J)
+
+    return square_root(determinant(gram(J)))
+
+
+def measure_density(J: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    """Positive measure factor for a matrix of coordinate derivatives."""
+    n, k = J.value_shape
+    scale = piola_scale(J)
+    return abs(scale) if n == k else scale
 
 
 def conormal(

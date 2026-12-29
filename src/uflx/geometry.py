@@ -35,7 +35,9 @@ from ._src.geometry import (
     density,
     intrinsic_dimension,
     jacobian,
+    measure_density,
     normals,
+    piola_scale,
     traces,
 )
 from ._src.maps import domain_map, induced_mesh, pull_back, restrict
@@ -70,7 +72,9 @@ __all__ = [
     "intrinsic_dimension",
     "jacobian",
     "mapped_shape",
+    "measure_density",
     "normals",
+    "piola_scale",
     "pull_back",
     "push_forward",
     "reference_value",

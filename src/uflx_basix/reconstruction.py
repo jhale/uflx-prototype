@@ -18,6 +18,7 @@ from uflx.geometry import (
     covariant_piola,
     intrinsic_dimension,
     normals,
+    piola_scale,
     transform_components,
 )
 from uflx.geometry import pull_back as compose
@@ -29,7 +30,6 @@ from uflx_extensions.reference_geometry import (
     flux,
     grad,
     integrate,
-    piola_scale,
 )
 
 from ._layout import split_value
