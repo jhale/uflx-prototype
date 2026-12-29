@@ -6,7 +6,7 @@ import pytest
 from uflx.binding import replace
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, function_space, value_space
-from uflx.geometry import ambient_dimension, domain, intrinsic_dimension
+from uflx.geometry import ambient_dimension, domain, facet, intrinsic_dimension, normals, traces
 
 
 def test_specialise_domain_preserves_parameter():
@@ -37,3 +37,56 @@ def test_distinct_spaces_on_one_domain():
 def test_invalid_dimensions(k, n):
     with pytest.raises(ValueError, match="dimensions"):
         domain("D", k, n)
+
+
+def test_facet_identity_and_substitution():
+    D = domain("D", 2, 3)
+    E = domain("E", 2, 3)
+    F = facet("F", D, D)
+    G = facet("F", E, E)
+    assert F.parents == (D, D)
+    assert F != G and F != facet("F", D) and F != domain("F", 1, 3)
+    assert replace(F, {D: E}) == G
+    assert intrinsic_dimension(F) == 1
+    assert ambient_dimension(F) == 3
+
+    def flux(parent, boundary):
+        u = function(function_space("V", parent, ()), "u")
+        p, m = traces(gradient(u), boundary)
+        n, k = normals(boundary)
+        assert p != m and n != k
+        assert all(x.domain == boundary and x.value_shape == (3,) for x in (p, m, n, k))
+        return form(integral(p @ n + m @ k, boundary), u)
+
+    assert replace(flux(D, F), {D: E}) == flux(E, G)
+
+
+def test_trace_preserves_tensor_axes_and_free_indices():
+    from uflx.tensors import index
+
+    D = domain("D", 2, 2)
+    F = facet("F", D, D)
+    w = function(function_space("W", D, (2, 3)), "w")
+    i = index("i")
+    for v in (w, w[i], w[i, 0]):
+        for t in traces(v, F):
+            assert t.value_shape == v.value_shape
+            assert t.free_indices == v.free_indices
+            assert t.domain == F
+
+
+def test_facet_validation():
+    D = domain("D", 2, 2)
+    E = domain("E", 2, 2)
+    with pytest.raises(ValueError, match="incompatible"):
+        facet("F", D, domain("embedded", 2, 3))
+
+    with pytest.raises(ValueError, match="Expected a facet"):
+        normals(D)
+
+    u = function(function_space("V", E, ()), "u")
+    with pytest.raises(ValueError, match="domain"):
+        traces(u, facet("F", D))
+
+    with pytest.raises(ValueError, match="same domain"):
+        traces(u, facet("F", D, E))

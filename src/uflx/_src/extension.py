@@ -13,6 +13,7 @@ to the operations those packages use.
 from .algorithms.completion import complete_family, promote
 from .algorithms.reconstruction import map_values
 from .derivative_geometry import prepare_derivative_body
+from .geometry import facet_symbols
 from .indices import derived_index, derived_indices
 from .maps import as_domain
 from .nodes.arguments import argument_leaves, map_argument
@@ -31,6 +32,7 @@ __all__ = [
     "derived_indices",
     "entry_function",
     "expand_application",
+    "facet_symbols",
     "free_indices",
     "in_core_normal_form",
     "is_coordinate_domain",

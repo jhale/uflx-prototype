@@ -5,6 +5,11 @@
 # SPDX-License-Identifier:    MIT
 """Meshes, geometric maps and transformations between domains.
 
+On a named domain D, use facet("B", D) for a boundary or facet("F", D, D)
+for an interior facet. Integrate directly over the resulting domain. For a
+field u on D, traces(u, F) and normals(F) follow the declared side order.
+Both sides of a common trace must belong to the same named domain.
+
 Select a cell map with mesh[i] or topology[i]. On an embedded mesh,
 intrinsic_dimension(mesh) counts independent directions on the mesh.
 ambient_dimension(mesh) counts scalar coordinates in the surrounding space.
@@ -27,6 +32,8 @@ from ._src.geometry import (
     density,
     intrinsic_dimension,
     jacobian,
+    normals,
+    traces,
 )
 from ._src.maps import Interface, Subentity, domain_map, pull_back, restrict
 from ._src.meshes import (
@@ -37,7 +44,7 @@ from ._src.meshes import (
     transformation_law,
 )
 from ._src.nodes.meshes import mapped_shape
-from ._src.spaces import domain
+from ._src.spaces import domain, facet
 
 __all__ = [
     "Interface",
@@ -50,12 +57,15 @@ __all__ = [
     "domain",
     "domain_map",
     "dual_law",
+    "facet",
     "intrinsic_dimension",
     "jacobian",
     "mapped_shape",
+    "normals",
     "pull_back",
     "push_forward",
     "reference_value",
     "restrict",
+    "traces",
     "transformation_law",
 ]

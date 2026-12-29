@@ -15,7 +15,16 @@ from .nodes.caching import cached
 
 def domain(label: types.Construction, dimension: int, geometric_dimension: int) -> nodes.Domain:
     """Declare a domain by name, intrinsic dimension and ambient dimension."""
-    return nodes.Domain(label, dimension, geometric_dimension)
+    return nodes.Domain(label, dimension, geometric_dimension, ())
+
+
+def facet(label: types.Construction, parent: nodes.Domain, *others: nodes.Domain) -> nodes.Domain:
+    """Declare a codimension-one domain with one parent entry per incident side.
+
+    Use facet("B", D) on a boundary and facet("F", D, D) between cells of D.
+    Repeated parents represent distinct sides in the declared order.
+    """
+    return nodes.Domain(label, parent.dimension - 1, parent.geometric_dimension, (parent, *others))
 
 
 def function_space(

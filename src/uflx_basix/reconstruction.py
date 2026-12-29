@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from functools import cache, partial
 
 from uflx import algorithms, nodes, types
-from uflx._src.extension import map_argument
+from uflx._src.extension import facet_symbols, map_argument
 from uflx.binding import open_scope
 from uflx.calculus import curl, gradient, integral
 from uflx.forms import form, function, tensor_product
@@ -180,39 +180,16 @@ def _restrict(value: nodes.AbstractExpression, side: Side) -> nodes.AbstractExpr
     return facet_trace(value, local_facet=side.number, permutation=side.orientation)
 
 
-def _trace_parent(trace: nodes.Function, facet: nodes.Domain) -> nodes.Domain:
-    match trace.argument_spaces:
-        case (nodes.AbstractSpace(domain=nodes.Domain() as parent, value_shape=()),):
-            pass
-        case _:
-            raise ValueError("Expected a trace operator with one scalar field argument")
-
-    if (
-        parent.dimension != facet.dimension + 1
-        or parent.geometric_dimension != facet.geometric_dimension
-    ):
-        raise ValueError("Facet and parent dimensions are incompatible")
-
-    return parent
-
-
 def _facet_form(
     opened: types.OpenForm,
     facet: nodes.Domain,
     sides: tuple[Side, ...],
-    trace: nodes.Function,
-    normal: nodes.Function | None,
 ) -> nodes.Form:
-    if not sides or trace.domain != facet or trace.value_shape != (len(sides),):
-        raise ValueError("Expected one trace component per side on the integration facet")
+    trace, normal = facet_symbols(facet)
+    if len(sides) != len(facet.parents):
+        raise ValueError("Expected one coordinate chart per facet side")
 
-    parent = _trace_parent(trace, facet)
-
-    if normal is not None and (
-        normal.domain != facet or normal.value_shape != (len(sides), facet.geometric_dimension)
-    ):
-        raise ValueError("Expected one ambient normal per side on the integration facet")
-
+    parent = facet.parents[0]
     cells = tuple(_cell(side.x, parent) for side in sides)
     facets = tuple(
         entity_vertices(K, facet.dimension, selection(s.number)[0], selection(s.orientation)[0])[0]
@@ -267,15 +244,11 @@ def _facet_form(
 def pull_back(
     a: nodes.Form,
     x: nodes.Function | tuple[Side, ...],
-    *,
-    trace: nodes.Function | None = None,
-    normal: nodes.Function | None = None,
 ) -> nodes.Form:
     """Express a finite element form in the coordinates of a cell or its facet.
 
     For a facet integral, supply the parent sides in trace component order.
-    Pass the trace operator after space substitution and optionally the normal
-    field. Each argument acquires one copy per side, in the same order.
+    Each argument acquires one copy per side, in the same order.
     """
     body, arguments = open_scope(a)
     body = expand_applications(body)
@@ -284,13 +257,10 @@ def pull_back(
         raise ValueError("Expected a single named domain")
 
     if isinstance(x, tuple):
-        if trace is None:
-            raise ValueError("Supply the trace operator for the facet")
+        return _facet_form(types.OpenForm(body, arguments), region, x)
 
-        return _facet_form(types.OpenForm(body, arguments), region, x, trace, normal)
-
-    if trace is not None or normal is not None:
-        raise ValueError("Trace and normal require facet sides")
+    if region.parents != ():
+        raise ValueError("Expected coordinate charts for the facet sides")
 
     bind = cache(partial(_bind, region=region, cell=_cell(x, region)))
     slots = tuple(map_argument(bind, arg) for arg in arguments)

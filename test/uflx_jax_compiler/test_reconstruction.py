@@ -8,15 +8,13 @@ import pytest
 from uflx.binding import replace
 from uflx.calculus import curl, divergence, gradient, integral
 from uflx.forms import (
-    dual_space,
     form,
     function,
     function_space,
-    partial,
     tensor_product,
     value_space,
 )
-from uflx.geometry import domain
+from uflx.geometry import domain, facet, traces
 from uflx.tensors import determinant
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs, tabulate, tabulate_blocks
@@ -199,14 +197,13 @@ def test_curl_commutes():
 
 def test_boundary_trace(geometry):
     D, x, P = geometry
-    F = domain("boundary", 1, D.geometric_dimension)
+    F = facet("boundary", D)
     V = basis_space(D, P)
-    W = function_space("values", F, (1,))
-    T = function(tensor_product(dual_space(V), W), "restriction")
     u = function(V, "u")
-    a = form(integral(partial(T, u)[0], F), u)
+    (ub,) = traces(u, F)
+    a = form(integral(ub, F), u)
     side = Side(x, 0, 1)
-    local = discretise(pull_back(a, (side,), trace=T))
+    local = discretise(pull_back(a, (side,)))
 
     w = function(basis_space(x.domain, P), "w")
     _, ds = conormal_density(x, reference_facet_area_vector(x.domain, 0))
@@ -220,26 +217,26 @@ def test_boundary_trace(geometry):
     assert explicit == direct
     assert_reference_only(local, explicit)
 
-    with pytest.raises(ValueError, match="Supply the trace"):
-        pull_back(a, (side,))
+    with pytest.raises(ValueError, match="one coordinate chart"):
+        pull_back(a, (side, side))
 
-    with pytest.raises(ValueError, match="one trace component"):
-        pull_back(a, (side, side), trace=T)
+    with pytest.raises(ValueError, match="facet sides"):
+        pull_back(a, x)
 
-    with pytest.raises(ValueError, match="one ambient normal"):
-        pull_back(a, (side,), trace=T, normal=function(W, "bad"))
+    with pytest.raises(ValueError, match="Expected a facet"):
+        pull_back(form(integral(u, D), u), (side,))
 
 
 def test_side_coefficients(geometry):
     D, x, P = geometry
-    F = domain("interface", 1, D.geometric_dimension)
+    F = facet("interface", D, D)
     V = basis_space(D, P)
-    W = function_space("traces", F, (2,))
-    T = function(tensor_product(dual_space(V), W), "T")
     u, c = function(V, "u"), function(V, "c")
-    a = form(integral(partial(T, c) @ partial(T, u), F), u)
+    cp, cm = traces(c, F)
+    up, um = traces(u, F)
+    a = form(integral(cp * up + cm * um, F), u)
     sides = (Side(x, 0, 0), Side(x, 0, 1))
-    local = discretise(pull_back(a, sides, trace=T))
+    local = discretise(pull_back(a, sides))
 
     # Even shared coordinate data must not identify the two coefficient vectors.
     left, right = (dofs(reference_field(c, x.domain, side=i)) for i in range(2))

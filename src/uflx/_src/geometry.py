@@ -13,10 +13,48 @@ from typing import cast, overload
 from . import nodes, types
 from .arithmetic import square_root
 from .calculus import gradient
+from .forms import function, partial
+from .indices import derived_indices
 from .literals import num
 from .maps import Interface, Subentity, as_domain, physical_components, pull_back
 from .nodes import domains
-from .tensors import determinant, gram, indexed, tensor
+from .spaces import dual_space, function_space, tensor_product
+from .tensors import component_tensor, determinant, gram, indexed, tensor
+
+
+def facet_symbols(facet: nodes.Domain) -> tuple[nodes.Function, nodes.Function]:
+    """Construct the scalar trace and ambient normal used on a named facet."""
+    if facet.parents == ():
+        raise ValueError("Expected a facet with incident sides")
+
+    parent = facet.parents[0]
+    if any(p != parent for p in facet.parents):
+        raise ValueError("A common trace requires all sides to belong to the same domain")
+
+    count = len(facet.parents)
+    scalar = function_space("uflx.facet.scalar", parent, ())
+    values = function_space("uflx.facet.values", facet, (count,))
+    vectors = function_space("uflx.facet.vectors", facet, (count, facet.geometric_dimension))
+    dual = dual_space(scalar)
+    assert isinstance(dual, nodes.AbstractSpace)
+    trace = function(tensor_product(dual, values), "T")
+    return trace, function(vectors, "n")
+
+
+def traces(
+    expression: nodes.AbstractExpression, facet: nodes.Domain
+) -> tuple[nodes.AbstractExpression, ...]:
+    """Restrict each component of a parent field to the ordered sides of a facet."""
+    trace, _ = facet_symbols(facet)
+    axes = derived_indices("trace", (expression,), len(expression.value_shape))
+    values = component_tensor(partial(trace, expression[axes]), *axes)
+    return tuple(values[i] for i in range(len(facet.parents)))
+
+
+def normals(facet: nodes.Domain) -> tuple[nodes.AbstractExpression, ...]:
+    """Return the outward unit conormal of each incident side in ambient coordinates."""
+    _, normal = facet_symbols(facet)
+    return tuple(normal[i] for i in range(len(facet.parents)))
 
 
 def intrinsic_dimension(domain: types.FieldDomain | Subentity | Interface) -> int:

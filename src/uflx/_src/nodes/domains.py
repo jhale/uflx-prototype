@@ -30,6 +30,7 @@ class Domain(Base):
     label: types.Construction = label()
     dimension: int
     geometric_dimension: int
+    parents: tuple[Domain, ...]
 
     @override
     def _validate(self) -> None:
@@ -38,6 +39,13 @@ class Domain(Base):
 
         if not 0 <= self.dimension <= self.geometric_dimension:
             raise ValueError("Invalid intrinsic and geometric dimensions")
+
+        for parent in self.parents:
+            if (
+                parent.dimension != self.dimension + 1
+                or parent.geometric_dimension != self.geometric_dimension
+            ):
+                raise ValueError("Facet and parent dimensions are incompatible")
 
 
 @final
