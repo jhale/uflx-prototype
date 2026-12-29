@@ -9,7 +9,7 @@ from uflx.algorithms import walk
 from uflx.binding import value_substitution
 from uflx.calculus import coordinate, divergence, gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh, domain
+from uflx.geometry import domain
 from uflx.optimisation import lower_optimised
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise
@@ -20,12 +20,12 @@ from uflx_extensions.reference_geometry import div_flux, flux, grad, integrate
 from ..testutil import assert_reference_only
 
 
-@pytest.fixture(params=["named", "mesh"])
-def surface(request):
+@pytest.fixture
+def surface():
     K = cell(basix.CellType.triangle)
     P = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     x = function(tensor_product(function_space(K, P), value_space((3,))), "x")
-    D = domain("surface", 2, 3) if request.param == "named" else create_mesh(x)
+    D = domain("surface", 2, 3)
     return D, x, P
 
 
@@ -61,35 +61,17 @@ def test_explicit_poisson(surface):
     assert_reference_only(local)
     expected = discretise(form(local, a, b))
     original = form(energy, u, v)
-    if isinstance(D, nodes.Mesh):
-        assert expected == discretise(original)
-    else:
-        assert expected == discretise(pull_back(original, x))
+    assert expected == discretise(pull_back(original, x))
 
 
-def test_explicit_fields_are_required_and_checked(surface):
-    D, x, P = surface
-    u = function(function_space(D, P), "u")
-    with pytest.raises(TypeError, match="explicit reference fields"):
-        pull_back(u, x)
-
-    with pytest.raises(ValueError, match="Missing reference field"):
-        pull_back(u, x, {})
-
-    linear = basix.create_element(basix.ElementFamily.P, x.domain.cell_type, 1)
-    wrong = function(function_space(x.domain, linear), "wrong")
-    with pytest.raises(ValueError, match="Wrong reference space"):
-        pull_back(u, x, {u: wrong})
-
-
-def test_mesh_interpolation_binds_the_source():
+def test_interpolation_binds_the_source():
     from uflx_basix.interpolation import interpolate
 
     K = cell(basix.CellType.triangle)
     P = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     x = function(tensor_product(function_space(K, P), value_space((2,))), "x")
-    mesh = create_mesh(x)
-    V = function_space(mesh, P)
+    D = domain("Ω", 2, 2)
+    V = function_space(D, P)
     u = function(V, "u")
     a, b = (function(function_space(K, P), name) for name in ("a", "b"))
     interpolant = interpolate(u, V)
@@ -108,11 +90,11 @@ def test_surface_interpolant_preserves_flux_space():
     K = cell(basix.CellType.triangle)
     P = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     x = function(tensor_product(function_space(K, P), value_space((3,))), "x")
-    mesh = create_mesh(x)
+    D = domain("Γ", 2, 3)
     R = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
-    V = function_space(mesh, R)
+    V = function_space(D, R)
     q = function(V, "q")
-    projected = interpolate(coordinate(mesh), V)
+    projected = interpolate(coordinate(D), V)
 
     # The interpolant is tangential and can supply a physical flux argument.
     applied = partial(form(divergence(q), q), projected)

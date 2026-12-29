@@ -7,7 +7,7 @@ from functools import cache, partial
 from typing import overload
 
 from uflx import algorithms, nodes, types
-from uflx._src.extension import argument_leaves, coefficient_space, facet_symbols, map_argument
+from uflx._src.extension import argument_leaves, facet_symbols, map_argument
 from uflx.binding import occurs_in_values, open_scope, value_substitution
 from uflx.calculus import curl, gradient
 from uflx.forms import form, function, mapped_space, tensor_product
@@ -22,7 +22,7 @@ from uflx.geometry import (
     transform_components,
 )
 from uflx.geometry import pull_back as compose
-from uflx.passes import apply_gradients, expand_applications, expand_pull_backs
+from uflx.passes import apply_gradients, expand_applications
 from uflx.tensors import transpose
 from uflx_extensions.reference_geometry import (
     conormal_density,
@@ -159,13 +159,10 @@ def _interpolant(
     return transform_components(result, space.law, J)
 
 
-def _cell(x: nodes.Function, region: nodes.Domain | nodes.Mesh) -> BasixCell:
+def _cell(x: nodes.Function, region: nodes.Domain) -> BasixCell:
     cell = x.domain
     if not isinstance(cell, BasixCell) or x.scalar_type != "real" or x.argument_spaces:
         raise ValueError("Expected real coordinates on a Basix cell")
-
-    if isinstance(region, nodes.Mesh) and region.coordinate_function != x:
-        raise ValueError("Expected the coordinate field of the mesh")
 
     if intrinsic_dimension(region) != cell.dimension or x.value_shape != (
         ambient_dimension(region),
@@ -178,7 +175,7 @@ def _cell(x: nodes.Function, region: nodes.Domain | nodes.Mesh) -> BasixCell:
 def _bind(
     field: nodes.Function | nodes.Conjugate,
     *,
-    region: nodes.Domain | nodes.Mesh,
+    region: nodes.Domain,
     cell: BasixCell,
     fields: Mapping[nodes.Function, nodes.Function] | None = None,
     side: int | None = None,
@@ -208,7 +205,7 @@ def _bind(
 
 def _reconstruct(
     body: nodes.AbstractExpression,
-    region: nodes.Domain | nodes.Mesh,
+    region: nodes.Domain,
     x: nodes.AbstractExpression,
     bind: Callable[[nodes.Function], nodes.Function],
     *,
@@ -227,9 +224,9 @@ def _reconstruct(
             scale, value = (a, b) if a.value_shape == () else (b, a)
 
         match value:
-            case nodes.Function(
-                space=nodes.MappedSpace(law=actual), domain=nodes.Domain() | nodes.Mesh()
-            ) if actual == law:
+            case nodes.Function(space=nodes.MappedSpace(law=actual), domain=nodes.Domain()) if (
+                actual == law
+            ):
                 q = bind(value)
             case _:
                 return None
@@ -239,13 +236,6 @@ def _reconstruct(
 
         return algorithms.top_down(scale, reconstruct) * q
 
-    def coefficient(node: nodes.AbstractExpression) -> nodes.Function | None:
-        match node:
-            case nodes.PullBack(nodes.Function() as field) if coefficient_space(node) is not None:
-                return bind(field)
-            case _:
-                return None
-
     def reconstruct(node: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
         if incidence is not None:
             value = incidence(node)
@@ -253,25 +243,11 @@ def _reconstruct(
                 return value
 
         match node:
-            case nodes.PullBack(_, nodes.Mesh() as mesh, inverse=True):
-                # An explicit push-forward already contains a reference expression.
-                # Bind its reads without transforming its gradients twice.
-                local = expand_pull_backs(compose(node, mesh[0]))
-                return expand_pull_backs(algorithms.top_down(local, coefficient))
             case Interpolate(expression=f, space=space) if space.domain == region:
-                if isinstance(region, nodes.Mesh) and f.domain == region.ambient_domain:
-                    from uflx.geometry import domain_map
-
-                    field = compose(f, domain_map(region.topology, x, region.ambient_domain))
-                else:
-                    field = algorithms.top_down(f, reconstruct)
-
-                return _interpolant(field, space, x)
-            case nodes.Function(
-                space=nodes.MappedSpace(law=law), domain=nodes.Domain() | nodes.Mesh()
-            ):
+                return _interpolant(algorithms.top_down(f, reconstruct), space, x)
+            case nodes.Function(space=nodes.MappedSpace(law=law), domain=nodes.Domain()):
                 return transform_components(bind(node), law, gradient(x))
-            case nodes.Function(domain=nodes.Domain() | nodes.Mesh()):
+            case nodes.Function(domain=nodes.Domain()):
                 raise ValueError("Expected a Basix space on a named domain")
             case nodes.Coordinate():
                 if node.domain != region:
@@ -437,8 +413,7 @@ def pull_back(
     For an expression, pass the reference functions explicitly, for example
     ``pull_back(divergence(q), x, {q: q_hat})``. The physical space supplies
     the transformation law. The result is free in x and q_hat. Parameters
-    with no spatial domain need no binding. Use a named domain or a mesh
-    whose coordinate field is x on a single reference cell.
+    with no spatial domain need no binding. The chart x parameterises the named domain.
 
     Forms determine their reference slots from their argument declarations.
     For a facet integral, supply the parent sides in trace component order.
@@ -458,19 +433,16 @@ def pull_back(
 
     body = expand_applications(body)
     region = body.integration_domain if isinstance(body, nodes.Integral) else body.domain
-    if not isinstance(region, nodes.Domain | nodes.Mesh):
+    if not isinstance(region, nodes.Domain):
         raise ValueError("Expected a single physical domain")
 
-    if isinstance(region, nodes.Mesh) and fields is None:
-        raise ValueError("Expected a single named domain")
-
     if isinstance(x, tuple):
-        if not isinstance(region, nodes.Domain) or not region.parents:
+        if not region.parents:
             raise ValueError("Expected a facet domain")
 
         return _facet_form(types.OpenForm(body, arguments), region, x)
 
-    if isinstance(region, nodes.Domain) and region.parents:
+    if region.parents:
         raise ValueError("Expected coordinate charts for the facet sides")
 
     cell = _cell(x, region)
