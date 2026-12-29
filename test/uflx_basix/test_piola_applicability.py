@@ -10,10 +10,10 @@ import pytest
 from uflx._src.nodes import Curl, Divergence, Gradient, PullBack
 from uflx._src.rules.coordinates import dual_pairing, piola_law
 from uflx._src.rules.normal_form import allowed_in_core_normal_form
-from uflx.algorithms import walk
+from uflx.algorithms import bottom_up, top_down, walk
 from uflx.arithmetic import num
-from uflx.binding import value_substitution
-from uflx.calculus import curl, divergence, gradient
+from uflx.binding import replace, value_substitution
+from uflx.calculus import curl, directional_derivative, divergence, gradient
 from uflx.forms import form, function, mapped_space, value_space
 from uflx.geometry import (
     coordinate_chart,
@@ -23,6 +23,7 @@ from uflx.geometry import (
     jacobian,
     piola_scale,
     pull_back,
+    reference_components,
     reference_value,
     transformation_law,
 )
@@ -225,7 +226,7 @@ def test_reference_read_cancels_only_matching_transport(k, n, variance, weight):
 
     def read(law):
         space = mapped_space(reference.space, mesh, law)
-        return expand_pull_backs(pull_back(reference_value(u, space), cell))
+        return expand_pull_backs(pull_back(reference_components(u, space), cell))
 
     assert read(u.law) is pull_back(u.expression, mesh.source[0])
     assert read(transformation_law((variance,), weight + 1)) is not pull_back(
@@ -242,7 +243,7 @@ def test_composition_and_reference_components_on_a_surface(variance, weight):
     V = mapped_space(u.expression.space, mesh, u.law)
     field = function(V, "v")
     physical = pull_back(field, mesh)
-    reference = reference_value(field, V)
+    reference = reference_value(field)
     assert physical.domain is reference.domain is mesh.source
     assert physical.value_shape == field.value_shape == (3,)
     assert reference.value_shape == (2,)
@@ -259,6 +260,8 @@ def test_composition_and_reference_components_on_a_surface(variance, weight):
     ambient = function(space("ambient", mesh, (3,)), "a")
     a = pull_back(ambient, mesh[0])
     a_hat = value_substitution({field: ambient})(v_hat)
+    assert bottom_up(v_hat, lambda node: ambient if node is field else node) is a_hat
+    assert top_down(v_hat, {field: ambient}.get) is a_hat
 
     if u.law == covariant_piola:
         expected_v = v_hat @ inverse(J)
@@ -271,6 +274,61 @@ def test_composition_and_reference_components_on_a_surface(variance, weight):
     assert lower_optimised(a_hat) is lower_optimised(expected_a_hat)
 
 
+def test_reference_read_distinguishes_substitution_from_changing_the_chart():
+    mesh, u = mapped(2, 3, "contravariant", 1)
+    V = mapped_space(u.expression.space, mesh, u.law)
+    v = function(V, "v")
+    x = mesh.expression
+    y = function(x.space, "y")
+    w = replace(v, {x: y})
+    read = reference_value(v)
+
+    assert replace(read, {x: y}) is reference_value(w)
+    assert replace(read, {x: y, v: w}) is reference_value(w)
+
+    with pytest.raises(ValueError, match="chart"):
+        value_substitution({v: w})(read)
+
+
+def test_reference_read_preserves_the_original_law_for_another_mapped_function():
+    mesh, u = mapped(2, 3, "contravariant", 1)
+    V = mapped_space(u.expression.space, mesh, covariant_piola)
+    v = function(V, "v")
+    w = function(mapped_space(u.expression.space, mesh, u.law), "w")
+    cell = mesh.source[0]
+    read = pull_back(reference_value(v), cell)
+    expected = lower_optimised(pull_back(w, mesh[0]) @ jacobian(mesh[0]))
+
+    assert lower_optimised(value_substitution({v: w})(read)) is expected
+    assert lower_optimised(directional_derivative(read, v, w)) is expected
+    assert lower_optimised(pull_back(reference_value(w), cell)) is not expected
+
+
+def test_reference_components_use_the_jacobian_of_the_selected_cell():
+    import basix
+
+    from uflx_basix.cells import cell
+
+    from .meshes import static_topology
+
+    K, L = cell(basix.CellType.triangle), cell(basix.CellType.quadrilateral)
+    T = static_topology((K, L), ((0, 1, 2), (1, 3, 4, 2)))
+    x = function(space("geometry", T, (3,), scalar_type="real"), "x")
+    mesh = coordinate_chart(x)
+    V = mapped_space(space("tangent", T, (2,)), mesh, covariant_piola)
+    u = function(space("ambient", mesh, (3,)), "u")
+    reference = reference_components(u, V)
+
+    for i in (0, 1):
+        expected = pull_back(u, mesh[i]) @ jacobian(mesh[i])
+        assert lower_optimised(pull_back(reference, T[i])) is lower_optimised(expected)
+
+
+def test_reference_value_requires_a_mapped_function():
+    with pytest.raises(TypeError, match="mapped function"):
+        reference_value(function(value_space(), "c"))
+
+
 def test_point_read_of_reference_coefficients_preserves_the_evaluation_point():
     K = reference_simplex(2)
     x = function(space("coordinates", K, (3,), scalar_type="real"), "x")
@@ -280,7 +338,7 @@ def test_point_read_of_reference_coefficients_preserves_the_evaluation_point():
     point = function(value_space((2,)), "p")
     mapping = domain_map(value_space((0,)), point, K)
 
-    sample = pull_back(reference_value(f, V), mapping)
+    sample = pull_back(reference_value(f), mapping)
     assert lower(sample) is sample
     assert sample.value_shape == (2,)
 
@@ -289,7 +347,7 @@ def test_embedded_physical_round_trip_keeps_tangent_projection():
     mesh, u = mapped(2, 3, "contravariant", 1)
     target = mapped_space(u.expression.space, mesh, u.law)
     v = function(value_space((3,)), "ambient")
-    projected = push_forward(reference_value(v, target), mesh, u.law)
+    projected = push_forward(reference_components(v, target), mesh, u.law)
     result = expand_pull_backs(pull_back(projected, mesh[0]))
     assert result is not v
     assert result.value_shape == (3,)
@@ -301,8 +359,8 @@ def test_reference_transport_depends_on_law_and_mesh_only():
     other = mapped_space(space("other", mesh.source, value_shape=(2,)), mesh, u.law)
     field = function(source, "v")
 
-    reference = reference_value(field, other)
-    assert reference is reference_value(field, source)
+    reference = reference_components(field, other)
+    assert reference is reference_value(field)
     assert reference.coefficient_space is source
     assert reference.value_shape == (2,)
 
@@ -312,7 +370,7 @@ def test_mapped_field_pullback_pairs_reference_read_with_component_law():
     V = mapped_space(u.expression.space, mesh, u.law)
     field = function(V, "v")
 
-    reference = pull_back(reference_value(field, V), mesh.source[0])
+    reference = pull_back(reference_value(field), mesh.source[0])
     assert field.expand_pullback(mesh[0]) == (reference, u.law)
 
 

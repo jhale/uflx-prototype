@@ -167,7 +167,7 @@ def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
     law = ((), 0)
     cx, cy = (function(MappedSpace(x.space, coordinate_chart(z), law), "c") for z in (x, y))
     slot, coordinates = (cx, cy) if rebuild_slot else (cy, cx)
-    mesh = coordinate_chart(reference_value(coordinates, coordinates.space))
+    mesh = coordinate_chart(reference_value(coordinates))
     p = function(space("pressure", mesh, scalar_type="real"), "p")
     inner = form(num(0), slot, p)
     renamed = form(num(0), function(slot.space, "fresh"), p)

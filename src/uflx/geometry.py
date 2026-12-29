@@ -14,8 +14,9 @@ to a trace differentiates along the facet, in ambient coordinates. A field
 defined on F itself can be used directly, without a trace.
 
 Use pull_back(u, M) to evaluate u at the points of a chart M. This keeps
-all physical components. Use reference_value(u, V) for the components used
-by the reference element of a mapped space V. Its law can be composition
+all physical components. Use reference_value(u) to read a mapped function's
+reference components. Use reference_components(e, V) to express a physical
+field e in the reference components of V. Its law can be composition
 to keep components, covariant_piola to preserve circulation, or
 contravariant_piola to preserve flux. Use push_forward(u_hat, M, V.law)
 to define a physical field from its reference components.
@@ -64,6 +65,7 @@ from ._src.transformations import (
     covariant_piola,
     dual_law,
     push_forward,
+    reference_components,
     reference_value,
     transformation_law,
 )
@@ -93,6 +95,7 @@ __all__ = [
     "piola_scale",
     "pull_back",
     "push_forward",
+    "reference_components",
     "reference_topology",
     "reference_value",
     "restrict",

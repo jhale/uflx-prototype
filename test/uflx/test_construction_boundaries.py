@@ -47,7 +47,7 @@ BUILDERS = {
         pull_back="PullBack",
     ),
     "transformations": dict(
-        reference_value="ReferenceValue",
+        reference_components="ReferenceValue",
         push_forward="PushForward",
     ),
     "spaces": dict(

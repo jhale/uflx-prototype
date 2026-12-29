@@ -241,13 +241,15 @@ cell Jacobian.
 .. code-block:: python
 
    physical = pull_back(v, M)
-   reference = reference_value(v, V)
+   reference = reference_value(v)
    assert physical.value_shape == (3,)
    assert reference.value_shape == (2,)
 
-``ReferenceValue`` reads stored coefficients directly when the field belongs
-to a space with the same chart and transformation law. For other expressions,
-UFLx constructs the change of components once it knows the cell.
+``reference_value(v)`` reads a mapped function's stored reference components.
+Use ``reference_components(e, V)`` to convert an arbitrary physical expression.
+Both operations record the chart and transformation law. Substituting a
+different field leaves both in place. UFLx applies the conversion once
+it knows the cell.
 ``PushForward`` uses the same law in the other direction, defining a physical
 field from its reference components. On a surface, converting an arbitrary
 physical vector to reference components and back projects it onto the

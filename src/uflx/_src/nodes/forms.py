@@ -80,7 +80,7 @@ class Function(AbstractExpression):
             return None
 
         cell = space.domain.source[mapping.slot]
-        return pull_back(reference_value(self, space), cell), space.law
+        return pull_back(reference_value(self), cell), space.law
 
     @property
     @cached

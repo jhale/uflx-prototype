@@ -193,7 +193,7 @@ def _argument_dof_layout(arguments, axes):
                 raise TypeError("evaluate_integrand requires Basix form arguments")
 
             if f.mapped_space is not None:
-                f = reference_value(f, f.mapped_space)
+                f = reference_value(f)
 
             # A scalar element times a value space has a Cartesian DOF layout. A sum of
             # fields or cell slots instead occupies contiguous packed ranges.

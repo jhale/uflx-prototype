@@ -9,7 +9,7 @@ from uflx._src.maps import cell_map
 from uflx._src.nodes import Inclusion
 from uflx.binding import replace
 from uflx.forms import function
-from uflx.geometry import coordinate_chart, jacobian, reference_value, transformation_law
+from uflx.geometry import coordinate_chart, jacobian, reference_components, transformation_law
 from uflx.nodes import MappedSpace, Zero
 from uflx.optimisation import simplify
 from uflx.tensors import index
@@ -45,4 +45,4 @@ def test_zero_reference_value_has_reference_shape():
     V = MappedSpace(space("tangent", T, (1,)), mesh, transformation_law(("covariant",), 0))
     family = ((index("i"), 3),)
     physical = Zero((2,), family, (), "complex")
-    assert simplify(reference_value(physical, V)) is Zero((1,), family, (), "complex")
+    assert simplify(reference_components(physical, V)) is Zero((1,), family, (), "complex")

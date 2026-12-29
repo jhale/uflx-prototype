@@ -13,7 +13,7 @@ import basix
 from uflx.algorithms import walk
 from uflx.calculus import curl, divergence
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import coordinate_chart, pull_back, push_forward, reference_value
+from uflx.geometry import coordinate_chart, pull_back, push_forward, reference_components
 from uflx.passes import expand_pull_backs
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
@@ -31,7 +31,7 @@ def cases(dimension):
         space = function_space(mesh, basix.create_element(family, triangle, 1))
         field = function(space.reference_space, "field")
         physical = push_forward(field, mesh, space.law)
-        restored = reference_value(physical, space)
+        restored = reference_components(physical, space)
         expressions[family.name] = pull_back(physical, mesh[0])
         expressions[operator.__name__] = pull_back(operator(physical, mesh), mesh[0])
         expressions[f"{family.name} round trip"] = pull_back(restored, mesh.source[0])

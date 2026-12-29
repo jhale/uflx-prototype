@@ -42,10 +42,18 @@ def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
     )
 
 
-def reference_value(
+def reference_value(field: nodes.Function) -> nodes.ReferenceValue:
+    """Read a mapped function's components in its own reference space."""
+    if not isinstance(field, nodes.Function) or field.mapped_space is None:
+        raise TypeError("reference_value requires a mapped function")
+
+    return reference_components(field, field.mapped_space)
+
+
+def reference_components(
     expression: nodes.AbstractExpression, space: protocols.MappedFunctionSpace
 ) -> nodes.ReferenceValue:
-    """Read a physical field in the reference representation of a mapped space."""
+    """Express a physical field in the reference components of a mapped space."""
     if not isinstance(space, nodes.AbstractSpace) or not isinstance(space.domain, nodes.Chart):
         raise TypeError("expected a mapped function space")
 

@@ -185,9 +185,8 @@ def _discretise(
         factors, _ = _factors(field, factorise)
 
         # Expand the coefficient read itself, including on a packed topology.
-        space = field.mapped_space
         value: nodes.AbstractExpression = (
-            field if space is None else geometry.reference_value(field, space)
+            field if field.mapped_space is None else geometry.reference_value(field)
         )
 
         if output is None:
