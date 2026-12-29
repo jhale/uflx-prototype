@@ -1,7 +1,7 @@
 Examples
 ========
 
-Start with Poisson on a triangle to see how a form becomes a cell kernel.
+Start with Poisson on a triangle to see how a form becomes a tabulated cell expression.
 Each example can be run from the repository root, for example with
 ``python examples/poisson.py``.
 
@@ -9,19 +9,11 @@ Each example can be run from the repository root, for example with
    :maxdepth: 1
 
    /examples/poisson
-   /examples/surface_hcurl
-   /examples/poisson_emitc
-   /examples/poisson_bfloat16
-   /examples/poisson_dolfinx
-   /examples/expression_at_points
-   /examples/runtime_quadrature
+   /examples/continuous_mixed_poisson
+   /examples/continuous_dg_poisson
+   /examples/reference_mixed_poisson
+   /examples/reference_dg_poisson
+   /examples/deferred_dg_poisson
+   /examples/duran_liberman
    /examples/tensor_product_cell
    /examples/sum_factorisation
-   /examples/external_operator
-   /examples/precomputed_geometry
-   /examples/mixed_poisson
-   /examples/dg_poisson
-   /examples/skeleton
-   /examples/branching
-   /examples/pde_constrained
-   /examples/duran_liberman

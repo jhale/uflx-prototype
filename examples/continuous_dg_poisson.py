@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: MIT
-"""Interior penalty Poisson using a two-sided scalar trace on a named facet."""
+# %% [markdown]
+"""# Interior penalty Poisson using a two-sided scalar trace on a named facet"""
+
+# %%
 
 import basix
 import numpy as np
@@ -16,12 +19,11 @@ from uflx.forms import (
 )
 from uflx.geometry import domain, facet, normals, traces
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import discretise, dofs, tabulate_blocks
+from uflx_basix.discretisation import discretise, tabulate_blocks
 from uflx_basix.reconstruction import Side, pull_back
 from uflx_basix.spaces import function_space as basis_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
-from uflx_jax_compiler.interpreter import trace
 
 D = domain("Ω", 2, 2)
 F = facet("F", D, D)
@@ -62,22 +64,4 @@ a_ref = pull_back(a_h, sides)
 local = discretise(a_ref)
 sampled = apply_quadrature(local, rule)
 blocks, tables = tabulate_blocks(sampled)
-(vp, vm), (up, um) = sampled.opened.arguments
-kernels = {
-    key: trace(block, *map(dofs, x), facets, orientations, *tables) for key, block in blocks.items()
-}
-
-
-def matrix(plus, minus, local_facets, permutations):
-    values = {
-        key: kernel(plus, minus, local_facets, permutations, *tables.values())
-        for key, kernel in kernels.items()
-    }
-    return np.block([[values[vp, up], values[vp, um]], [values[vm, up], values[vm, um]]])
-
-
-# The shared diagonal runs in opposite directions on the two reference edges.
-plus = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
-minus = np.array([[1.0, 1.0], [0.0, 1.0], [1.0, 0.0]])
-A = matrix(plus, minus, np.array([0, 0], np.int32), np.array([0, 1], np.uint8))
-print(A)
+print([block.value_shape for block in blocks.values()])

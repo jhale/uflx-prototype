@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: MIT
-"""Discretise one mixed Poisson form with two different flux elements."""
+# %% [markdown]
+"""# Discretise one mixed Poisson form with two different flux elements"""
+
+# %%
 
 import basix
 

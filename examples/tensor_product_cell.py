@@ -15,18 +15,16 @@ require an embedding into three components and a Piola transformation.
 
 # %%
 import basix
-import numpy as np
 
 from uflx.binding import replace
 from uflx.calculus import integral
 from uflx.forms import form, function, function_space, mapped_space, tensor_product, value_space
 from uflx.geometry import composition, domain
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import discretise, dofs, tabulate
+from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space as basis_space
 from uflx_extensions.quadrature import apply_quadrature
-from uflx_jax_compiler.interpreter import trace
 
 D = domain("Ω", 3, 3)
 A, B = domain("A", 2, 2), domain("B", 1, 1)
@@ -65,9 +63,4 @@ triangle_rule = basix.make_quadrature(triangle.cell_type, degree=2)
 interval_rule = basix.make_quadrature(interval.cell_type, degree=2)
 sampled = apply_quadrature(local, (triangle_rule, interval_rule))
 expr, tables = tabulate(sampled)
-assemble = trace(expr, dofs(x), *tables)
-
-vertices = basix.geometry(prism.cell_type) * np.array([2.0, 3.0, 4.0])
-n = rt.dim * dg.dim
-M = assemble(vertices, *tables.values()).reshape(n, n)
-print(M)
+print(expr.value_shape)

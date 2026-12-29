@@ -177,41 +177,6 @@ single dense block when every argument is a single field.
 .. automodule:: uflx_basix.tabulation
    :members: basis_table_requests, tabulate_grid
 
-JAX compiler
-------------
-
-``uflx_jax_compiler.interpreter``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. automodule:: uflx_jax_compiler.interpreter
-   :members: trace, basis_table_requests
-   :imported-members:
-
-``uflx_jax_compiler.passes``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. automodule:: uflx_jax_compiler.passes
-   :members: lower, extract_geometry
-   :imported-members:
-
-``uflx_jax_compiler.mlir``
-~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. automodule:: uflx_jax_compiler.mlir
-   :members: lowering_stages
-
-``uflx_jax_compiler.emitc``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. automodule:: uflx_jax_compiler.emitc
-   :members: generate_c, lowering_stages
-
-``uflx_jax_compiler.ufcx``
-~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. automodule:: uflx_jax_compiler.ufcx
-   :members: compile_ufcx_cell, emit_ufcx_tabulate_tensor, with_ufcx_cell_inputs
-
 Extensions
 ----------
 

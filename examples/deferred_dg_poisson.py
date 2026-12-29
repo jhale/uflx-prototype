@@ -4,7 +4,10 @@
 #
 # SPDX-License-Identifier:    MIT
 
-"""Delay trace evaluation by binding the linear functionals of each DG side."""
+# %% [markdown]
+"""# Delay trace evaluation by binding the linear functionals of each DG side"""
+
+# %%
 
 import basix
 import numpy as np
@@ -13,13 +16,12 @@ from uflx.arithmetic import num
 from uflx.calculus import integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import discretise, dofs, tabulate_blocks
+from uflx_basix.discretisation import discretise, tabulate_blocks
 from uflx_basix.facets import facet_trace, reference_facet_area_vector
 from uflx_basix.reconstruction import Side
 from uflx_basix.spaces import function_space
 from uflx_extensions.reference_geometry import conormal_density, grad
 from uflx_extensions.runtime_arrays import runtime_array
-from uflx_jax_compiler.interpreter import trace
 
 
 def restrict(f, S):
@@ -80,22 +82,4 @@ local = discretise(a)
 
 rule = basix.make_quadrature(basix.CellType.interval, 4)
 blocks, tables = tabulate_blocks(local, rule=rule)
-(vp, vm), (up, um) = local.opened.arguments
-kernels = {
-    key: trace(block, *map(dofs, x), facets, orientations, *tables) for key, block in blocks.items()
-}
-
-
-def matrix(plus, minus, local_facets, permutations):
-    values = {
-        key: kernel(plus, minus, local_facets, permutations, *tables.values())
-        for key, kernel in kernels.items()
-    }
-    return np.block([[values[vp, up], values[vp, um]], [values[vm, up], values[vm, um]]])
-
-
-# The shared diagonal runs in opposite directions on the two reference edges.
-plus = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
-minus = np.array([[1.0, 1.0], [0.0, 1.0], [1.0, 0.0]])
-A = matrix(plus, minus, np.array([0, 0], np.int32), np.array([0, 1], np.uint8))
-print(A)
+print([block.value_shape for block in blocks.values()])

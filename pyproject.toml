@@ -12,8 +12,6 @@ dependencies = [
     "numpy",
     "ml_dtypes",
     "fenics-basix @ git+https://github.com/FEniCS/basix.git@main",
-    "jax",
-    "clang-format",
 ]
 
 [project.optional-dependencies]
@@ -31,16 +29,17 @@ uflx_dolfinx = ["py.typed"]
 [tool.pytest.ini_options]
 testpaths = ["test"]
 pythonpath = ["."]
-addopts = "-n 6 --import-mode=importlib"
+addopts = "--ignore=defunct -n 6 --import-mode=importlib"
 
 [tool.coverage.run]
 branch = true
-source = ["uflx", "uflx_basix", "uflx_extensions", "uflx_jax_compiler"]
+source = ["uflx", "uflx_basix", "uflx_extensions"]
 
 [tool.coverage.report]
 show_missing = true
 
 [tool.ruff]
+extend-exclude = ["defunct"]
 # Keep the existing annotation style until the generic types are migrated.
 target-version = "py311"
 line-length = 100
@@ -52,7 +51,7 @@ select = ["E", "W", "F", "I", "RUF", "UP", "ICN", "NPY", "FLY", "LOG", "ISC"]
 ignore = ["E731", "E741"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["uflx", "uflx_basix", "uflx_extensions", "uflx_jax_compiler"]
+known-first-party = ["uflx", "uflx_basix", "uflx_extensions"]
 
 [tool.pyrefly]
 preset = "all"

@@ -4,7 +4,10 @@
 #
 # SPDX-License-Identifier:    MIT
 
-"""Symmetric interior penalty on two triangles with independently oriented traces."""
+# %% [markdown]
+"""# Symmetric interior penalty on two triangles with independently oriented traces"""
+
+# %%
 
 import basix
 import numpy as np
@@ -19,7 +22,6 @@ from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import weighted_sum
 from uflx_extensions.reference_geometry import conormal_density, grad
 from uflx_extensions.runtime_arrays import runtime_array
-from uflx_jax_compiler.interpreter import trace
 
 triangle = basix.CellType.triangle
 P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
@@ -59,22 +61,4 @@ penalty = num(10) / length
 integrand = penalty * (jump_u @ jump_v) - avg_u @ jump_v - avg_v @ jump_u
 a = form(weighted_sum(integrand * ds, weights, q), tuple(map(dofs, v)), tuple(map(dofs, u)))
 blocks, tables = tabulate_blocks(a)
-(vp, vm), (up, um) = a.opened.arguments
-kernels = {
-    key: trace(block, *map(dofs, x), facets, orientations, *tables) for key, block in blocks.items()
-}
-
-
-def matrix(plus, minus, local_facets, permutations):
-    values = {
-        key: kernel(plus, minus, local_facets, permutations, *tables.values())
-        for key, kernel in kernels.items()
-    }
-    return np.block([[values[vp, up], values[vp, um]], [values[vm, up], values[vm, um]]])
-
-
-# The shared diagonal runs in opposite directions on the two reference edges.
-plus = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
-minus = np.array([[1.0, 1.0], [0.0, 1.0], [1.0, 0.0]])
-A = matrix(plus, minus, np.array([0, 0], np.int32), np.array([0, 1], np.uint8))
-print(A)
+print([block.value_shape for block in blocks.values()])
