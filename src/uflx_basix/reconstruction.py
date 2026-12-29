@@ -6,14 +6,14 @@ from dataclasses import dataclass
 from functools import cache, partial
 
 from uflx import algorithms, nodes, types
-from uflx._src.extension import argument_leaves, facet_symbols, map_argument
+from uflx._src.extension import argument_leaves, facet_symbols, map_argument, transform_components
 from uflx.binding import occurs_in_values, open_scope
 from uflx.calculus import curl, gradient
 from uflx.forms import form, function, tensor_product
 from uflx.geometry import normals
 from uflx.geometry import pull_back as compose
 from uflx.passes import apply_gradients, expand_applications
-from uflx.tensors import inverse, transpose
+from uflx.tensors import transpose
 from uflx_extensions.reference_geometry import (
     conormal_density,
     div_flux,
@@ -25,6 +25,7 @@ from uflx_extensions.reference_geometry import (
 
 from .cells import BasixCell
 from .facets import facet_trace, reference_facet_area_vector, subentity_inclusion
+from .interpolation import Interpolate, _interpolate_cell
 from .spaces import BasixSpace, element_and_value
 
 
@@ -56,30 +57,22 @@ def reference_field(
     return function(reference, label)
 
 
-def _physical(field: nodes.Function, x: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Expand the Basix map in reference coordinates."""
-    if not isinstance(field.space, BasixSpace):
-        # Scalar basis with independent components.
-        return field
+def _interpolant(
+    field: nodes.AbstractExpression, space: nodes.AbstractSpace, x: nodes.AbstractExpression
+) -> nodes.AbstractExpression:
+    """Interpolate reference components, then map the interpolant back to physical values."""
+    basis, _ = element_and_value(space)
+    if basis is None or not isinstance(x.domain, BasixCell):
+        raise ValueError("Expected a Basix interpolation target")
 
-    match field.space.law:
-        case ((), 0):
-            return field
-        case ((), 1):
-            return field / piola_scale(gradient(x))
-        case (("contravariant",), 1):
-            return flux(field, x)
-        case (("covariant",), 0):
-            return field @ inverse(gradient(x))
-        case (("covariant", "covariant"), 0):
-            K = inverse(gradient(x))
-            return transpose(K) @ field @ K
-        case (("contravariant", "contravariant"), 2):
-            J = gradient(x)
-            scale = piola_scale(J)
-            return (J @ field @ transpose(J)) / (scale * scale)
-        case _:
-            raise ValueError("Unsupported element transformation")
+    V = BasixSpace(x.domain, basis.element_data, basis.scalar_type)
+    if V.elements[0].interpolation_nderivs:
+        raise NotImplementedError("interpolation with derivative DOFs is not supported")
+
+    J = gradient(x)
+    reference = transform_components(field, V.law, J, inverse_map=True)
+    result = _interpolate_cell(reference, V)
+    return transform_components(result, V.law, J)
 
 
 def _cell(x: nodes.Function, region: nodes.Domain) -> BasixCell:
@@ -149,8 +142,14 @@ def _reconstruct(
                 return value
 
         match node:
+            case Interpolate(expression=f, space=space) if space.domain == region:
+                return _interpolant(algorithms.top_down(f, reconstruct), space, x)
             case nodes.Function(domain=nodes.Domain()):
-                return _physical(bind(node), x)
+                q = bind(node)
+                if isinstance(q.space, BasixSpace):
+                    return transform_components(q, q.space.law, gradient(x))
+
+                return q
             case nodes.Coordinate():
                 if node.domain != region:
                     raise ValueError("Coordinate belongs to another domain")

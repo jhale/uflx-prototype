@@ -31,7 +31,7 @@ from uflx.forms import form, function, value_space
 from uflx.geometry import reference_value
 from uflx.optimisation import lower_optimised, optimise, reduce_tensors, simplify
 from uflx.tensors import index_sum
-from uflx_extensions import literals
+from uflx_extensions import literals, quadrature
 
 from ._sampling import BasisTables as BasisTables
 from ._sampling import sample_cell, sample_sum
@@ -155,6 +155,15 @@ def _real_argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
     return field
 
 
+def _has_point_maps(body: nodes.AbstractExpression) -> bool:
+    return any(
+        isinstance(n, nodes.PullBack)
+        and isinstance(n.map, nodes.DomainMap)
+        and is_point_domain(n.map.source)
+        for n in algorithms.walk(body)
+    )
+
+
 def _discretise(
     opened: types.OpenForm,
     factorise: bool,
@@ -250,12 +259,7 @@ def _discretise(
 
         expand(field, data)
 
-    sampled = isinstance(body, nodes.IndexSum) and any(
-        isinstance(n, nodes.PullBack)
-        and isinstance(n.map, nodes.DomainMap)
-        and is_point_domain(n.map.source)
-        for n in algorithms.walk(body)
-    )
+    sampled = isinstance(body, nodes.IndexSum) and _has_point_maps(body)
 
     reference = body if sampled else lower_optimised(body)
 
@@ -375,13 +379,18 @@ def tabulate_blocks(
         return t
 
     body, arguments = a.opened
-    if rule is None:
-        expression = _quadrature_sum(body)
-        sampled, constants = sample_sum(expression, cellwise, basis_tables, bind)
-    else:
+    if rule is not None:
         if not isinstance(body, nodes.Integral) or cellwise != () or basis_tables is not None:
             raise ValueError("A direct rule requires a single cell integral without grid overrides")
 
+        # Interpolation samples its own points independently of the integration rule.
+        if _has_point_maps(body):
+            body = quadrature.apply_quadrature(body, *rule)
+
+    if rule is None or not isinstance(body, nodes.Integral):
+        expression = _quadrature_sum(body)
+        sampled, constants = sample_sum(expression, cellwise, basis_tables, bind)
+    else:
         expression = sample_cell(body, rule, bind)
         sampled, _ = expression.opened
         constants = {}

@@ -16,35 +16,39 @@ from uflx.tensors import component_tensor, index, index_sum
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import evaluate_at_points
 
+from ._layout import reference_space
 from .basis import BasixBasis
 from .spaces import BasixSpace, element_and_value
 
 
 @final
 class Interpolate(extension.AbstractExpression):
-    """Reference components of a mapped interpolant, expanded on a selected cell."""
+    """Defer interpolation until a chart or a cell slot is selected."""
 
     identifier = "uflx_basix.Interpolate"
     is_pointwise = False
 
     expression: nodes.AbstractExpression = value()
-    space: protocols.MappedFunctionSpace
+    space: nodes.AbstractSpace
     linear_in = ((expression,),)
 
     @property
     def domain(self):
-        return self.space.domain.topology
+        return reference_space(self.space).domain
 
     @property
     def value_shape(self):
-        return self.space.reference_space.value_shape
+        return reference_space(self.space).value_shape
 
     @property
     def scalar_type(self):
-        return self.space.reference_space.scalar_type
+        return self.space.scalar_type
 
     @property
     def _basix_reference_space(self) -> BasixSpace:
+        if not isinstance(self.space, protocols.MappedFunctionSpace):
+            raise TypeError("Expected a mapped interpolation space")
+
         reference, _ = element_and_value(self.space.reference_space)
         if reference is None or self.space.law != reference.law:
             raise ValueError("physical interpolation requires the Basix element mapping law")
@@ -52,22 +56,30 @@ class Interpolate(extension.AbstractExpression):
         return reference
 
     def _validate(self):
-        reference = self._basix_reference_space
         if self.expression.argument_spaces:
             raise ValueError("function inputs must be empty")
 
         if self.expression.scalar_type != self.scalar_type:
             raise ValueError("input and target scalar types must match")
 
-        mesh = self.space.domain
-        if self.expression.domain not in (None, mesh, mesh.ambient_domain):
-            raise ValueError("input domain must match the target mesh or its ambient domain")
+        domain = self.space.domain
+        match domain:
+            case nodes.Domain():
+                if self.expression.domain not in (None, domain):
+                    raise ValueError("input domain must match the interpolation target")
+            case nodes.Mesh():
+                if self.expression.domain not in (None, domain, domain.ambient_domain):
+                    raise ValueError(
+                        "input domain must match the target mesh or its ambient domain"
+                    )
+
+                if any(e.interpolation_nderivs for e in self._basix_reference_space.elements):
+                    raise NotImplementedError("interpolation with derivative DOFs is not supported")
+            case _:
+                raise TypeError("Expected a named or mapped interpolation space")
 
         if self.expression.value_shape != self.space.value_shape:
             raise ValueError("input and physical target value shapes must match")
-
-        if any(element.interpolation_nderivs for element in reference.elements):
-            raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
     def expand_pullback(self, mapping: types.Map) -> nodes.AbstractExpression | None:
         if not isinstance(mapping, nodes.CellMap):
@@ -76,13 +88,17 @@ class Interpolate(extension.AbstractExpression):
         return self.on_cell(mapping.cell_slot)
 
     def on_cell(self, slot: int) -> nodes.AbstractExpression:
-        physical_cell = self.space.domain[slot]
+        mesh = self.space.domain
+        if not isinstance(mesh, nodes.Mesh):
+            raise TypeError("Use pull_back to select a chart on a named domain")
+
+        physical_cell = mesh[slot]
         space = self._basix_reference_space[slot]
         source = self.expression
 
-        if source.domain == self.space.domain.ambient_domain:
+        if source.domain == mesh.ambient_domain:
             ambient_map = domain_map(
-                physical_cell.source, physical_cell.parameterisation, source.domain
+                physical_cell.source, physical_cell.parameterisation, mesh.ambient_domain
             )
             source = pull_back(source, ambient_map)
         else:
@@ -91,13 +107,17 @@ class Interpolate(extension.AbstractExpression):
         return _interpolate_cell(source, space, physical_cell)
 
 
-def interpolate(
-    f: nodes.AbstractExpression, V: protocols.MappedFunctionSpace
-) -> nodes.AbstractExpression:
-    """Interpolate a mesh, ambient, or domain-independent expression into a mapped Basix space.
+def interpolate(f: nodes.AbstractExpression, V: nodes.AbstractSpace) -> nodes.AbstractExpression:
+    """Interpolate into a named space or a mapped Basix space.
 
     A shared DOF takes its last value entry in row-major order.
     """
+    if isinstance(V.domain, nodes.Domain):
+        return Interpolate(f, V)
+
+    if not isinstance(V, protocols.MappedFunctionSpace):
+        raise TypeError("Expected a named or mapped interpolation space")
+
     local = Interpolate(f, V)
 
     # Only a packed field needs to defer sampling until a cell is selected.
@@ -105,7 +125,7 @@ def interpolate(
     return push_forward(reference, V.domain, V.law)
 
 
-def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap):
+def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap | None = None):
     basis = BasixBasis(V, 0)
     E = basis.element
     a = index(("interpolate", f, basis, "dof"))
@@ -122,11 +142,13 @@ def _interpolate_cell(f, V: BasixSpace, cell: nodes.CellMap):
     q = index(("interpolate", f, basis, "point"))
     weights_at_q = table(np.moveaxis(weights, -1, 0))[q]
 
-    weights_at_q = pull_back(push_forward(weights_at_q, cell.target, dual_law(V.law)), cell)
+    if cell is not None:
+        assert isinstance(cell.target, nodes.Mesh)
+        weights_at_q = pull_back(push_forward(weights_at_q, cell.target, dual_law(V.law)), cell)
 
     pairing = index_sum(weights_at_q[(a, *physical)] * f[(*blocks, *physical)], *physical)
 
-    samples = evaluate_at_points(pairing, E.points, q)
+    samples = pairing if pairing.domain is None else evaluate_at_points(pairing, E.points, q)
     dofs = index_sum(samples, q)
 
     return component_tensor(index_sum(dofs * basis[(a, *reference)], a), *blocks, *reference)

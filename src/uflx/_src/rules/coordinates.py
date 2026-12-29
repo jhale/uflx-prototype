@@ -13,9 +13,9 @@ from typing import cast
 
 from .. import nodes, types
 from ..algorithms.scheduler import resolve_requests
-from ..arithmetic import divide, multiply
+from ..arithmetic import divide, multiply, square_root
 from ..calculus import coordinate
-from ..geometry import density, jacobian
+from ..geometry import jacobian
 from ..indices import derived_index, derived_indices
 from ..literals import num, zero
 from ..maps import domain_map, pull_back
@@ -29,7 +29,16 @@ from ..nodes.domains import (
 from ..nodes.meshes import mapped_shape
 from ..nodes.static import is_statically_zero
 from ..nodes.structure import value_operands
-from ..tensors import component_tensor, determinant, identity, index_sum, indexed, inverse, tensor
+from ..tensors import (
+    component_tensor,
+    determinant,
+    gram,
+    identity,
+    index_sum,
+    indexed,
+    inverse,
+    tensor,
+)
 
 
 def mapped_field(expression: nodes.AbstractExpression) -> nodes.Transport | None:
@@ -364,21 +373,30 @@ def transformed(
         shape = mapped_shape(law, ghat.value_shape, C.target)
         return zero(shape, ghat.free_indices, ghat.argument_spaces, ghat.scalar_type)
 
+    return transform_components(ghat, law, jacobian(C), inverse_map=inverse_map)
+
+
+def transform_components(
+    ghat: nodes.AbstractExpression,
+    law: types.TransformationLaw,
+    J: nodes.Gradient,
+    *,
+    inverse_map: bool = False,
+) -> nodes.AbstractExpression:
+    """Apply a Piola map or its inverse to values in reference coordinates."""
     variances, weight = law
     if variances == () and weight == 0:
         return ghat
 
     def axes(role: str, count: int) -> tuple[nodes.Index, ...]:
         return tuple(
-            derived_index("uflx.expand_pull_backs", ghat, C, (role, n)) for n in range(count)
+            derived_index("uflx.expand_pull_backs", ghat, J, (role, n)) for n in range(count)
         )
 
     mapped_axes = len(variances)
     lead = axes("lead", len(ghat.value_shape) - mapped_axes)
     out = axes("out", mapped_axes)
     summed = axes("sum", mapped_axes)
-
-    J = jacobian(C)
 
     value = indexed(ghat, *lead, *summed)
 
@@ -393,16 +411,20 @@ def transformed(
     value = index_sum(value, *summed)
 
     if weight != 0:
-        value = _apply_weight(value, C, J, -weight if inverse_map else weight)
+        value = _apply_weight(value, J, -weight if inverse_map else weight)
 
     return component_tensor(value, *lead, *out)
 
 
 def _apply_weight(
-    value: nodes.AbstractExpression, cell: nodes.CellMap, J: nodes.Gradient, weight: int
+    value: nodes.AbstractExpression, J: nodes.Gradient, weight: int
 ) -> nodes.AbstractExpression:
     """Full-dimensional Piola laws use the signed determinant, embedded laws the density."""
-    scale = determinant(J) if J.value_shape[0] == J.value_shape[1] else density(cell)
+    scale = (
+        determinant(J)
+        if J.value_shape[0] == J.value_shape[1]
+        else square_root(determinant(gram(J)))
+    )
     rescale = divide if weight > 0 else multiply
 
     for _ in range(abs(weight)):

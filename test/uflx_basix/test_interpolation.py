@@ -6,15 +6,24 @@
 """Physical-cell interpolation and its construction constraints."""
 
 import basix
+import numpy as np
 import pytest
 
+from uflx.algorithms import walk
 from uflx.arithmetic import num
-from uflx.calculus import coordinate
-from uflx.forms import tensor_product, value_space
-from uflx.geometry import intrinsic_dimension
+from uflx.binding import replace
+from uflx.calculus import coordinate, integral
+from uflx.forms import form, function, tensor_product, value_space
+from uflx.forms import function_space as named_space
+from uflx.geometry import domain, intrinsic_dimension
+from uflx.nodes import Transport
 from uflx.tensors import tensor
-from uflx_basix.interpolation import interpolate
+from uflx_basix.cells import cell
+from uflx_basix.discretisation import discretise, tabulate
+from uflx_basix.interpolation import Interpolate, interpolate
+from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space
+from uflx_extensions.quadrature import apply_quadrature
 
 from .meshes import single_cell_mesh
 
@@ -68,3 +77,42 @@ def test_interpolation_static_type(cell_type, family, degree, shape):
     V, f, result = interpolation_case(cell_type, family, degree, shape)
     assert result.domain == V.domain and result.value_shape == V.value_shape
     assert result.argument_spaces == () and result.scalar_type == f.scalar_type
+
+
+def test_named_interpolation_uses_independent_points():
+    """Nédélec moments sample edge midpoints even with a one-point cell rule."""
+    triangle = basix.CellType.triangle
+    D = domain("plate", 2, 2)
+    R = named_space("R", D, (2,))
+    S = named_space("S", D, (2,))
+    theta = function(R, "theta")
+    projected = interpolate(theta, S)
+    assert projected.domain == D and projected.value_shape == (2,)
+    a = form(integral(projected[0], D), theta)
+
+    with pytest.raises(ValueError, match="input domain"):
+        interpolate(coordinate(domain("other", 2, 2)), S)
+
+    with pytest.raises(ValueError, match="value shape"):
+        interpolate(num(1), S)
+
+    P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
+    P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
+    N = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
+    plane = value_space((2,))
+    x = function(tensor_product(function_space(cell(triangle), P1), plane), "x")
+    Rh = tensor_product(function_space(D, P2), plane)
+    with pytest.raises(ValueError, match="interpolation target"):
+        pull_back(replace(a, {R: Rh}), x)
+
+    ref = pull_back(replace(a, {R: Rh, S: function_space(D, N)}), x)
+    assert not any(isinstance(node, (Interpolate, Transport)) for node in walk(ref))
+
+    local = discretise(ref)
+    rule = basix.make_quadrature(triangle, 1)
+    direct, tables = tabulate(local, rule=rule)
+    explicit, data = tabulate(apply_quadrature(local, rule))
+    assert direct == explicit
+    assert tables.keys() == data.keys()
+    for key in tables:
+        np.testing.assert_array_equal(tables[key], data[key])

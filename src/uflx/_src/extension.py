@@ -21,6 +21,7 @@ from .nodes.forms import entry_function
 from .nodes.static import free_indices, is_statically_empty_sum
 from .nodes.structure import value_operands
 from .rules.applications import expand_application
+from .rules.coordinates import transform_components
 from .rules.normal_form import in_core_normal_form
 
 __all__ = [
@@ -40,5 +41,6 @@ __all__ = [
     "map_values",
     "prepare_derivative_body",
     "promote",
+    "transform_components",
     "value_operands",
 ]

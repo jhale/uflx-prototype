@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 
 # %% [markdown]
-"""# Durán-Liberman shear reduction
+r"""# Durán-Liberman shear reduction
 
 Cell-local Durán-Liberman shear reduction on an affine physical triangle.
 
@@ -20,30 +20,24 @@ shear energy.
 # %%
 import basix
 import jax
+import jax.numpy as jnp
 import numpy as np
 
+from uflx.binding import replace
 from uflx.calculus import gradient, integral
-from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh
-from uflx.passes import lower
+from uflx.forms import form, function, function_space, tensor_product, value_space
+from uflx.geometry import domain
 from uflx_basix.cells import cell
+from uflx_basix.discretisation import discretise, dofs, tabulate_blocks
 from uflx_basix.interpolation import interpolate
-from uflx_basix.spaces import function_space
-from uflx_extensions.quadrature import apply_quadrature
+from uflx_basix.reconstruction import pull_back
+from uflx_basix.spaces import function_space as basis_space
 from uflx_jax_compiler.interpreter import trace
 
-triangle = basix.CellType.triangle
-K = cell(triangle)
-P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
-N1E = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
-
-plane = value_space((2,))
-x_ref = function(tensor_product(function_space(K, P1), plane), "x")
-mesh = create_mesh(x_ref)
-W = function_space(mesh, P1)
-R = tensor_product(function_space(mesh, P2), plane)
-S = function_space(mesh, N1E)
+D = domain("Ω", 2, 2)
+W = function_space("W", D, ())
+R = function_space("R", D, (2,))
+S = function_space("S", D, (2,))
 
 w, theta = function(W, "w"), function(R, "theta")
 v, eta = function(W, "v"), function(R, "eta")
@@ -56,15 +50,44 @@ v, eta = function(W, "v"), function(R, "eta")
 
 # %%
 def reduced_shear(w, theta):
-    return gradient(w, mesh) - interpolate(theta, S)
+    return gradient(w) - interpolate(theta, S)
 
 
 shear = reduced_shear(v, eta) @ reduced_shear(w, theta)
-shear_form = integral(shear, mesh)
-# Both reduced shears are affine on this triangle, so degree 2 integrates their product exactly.
+a = form(integral(shear, D), (v, eta), (w, theta))
+
+# %% [markdown]
+# Choose P1 displacements, vector P2 rotations and a Nédélec interpolant.
+# The interpolation points belong to the element. The cell quadrature
+# integrates the product of the resulting affine shears.
+
+# %%
+triangle = basix.CellType.triangle
+P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
+P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
+N1E = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
+plane = value_space((2,))
+x_ref = function(tensor_product(basis_space(cell(triangle), P1), plane), "x")
+Wh = basis_space(D, P1)
+Rh = tensor_product(basis_space(D, P2), plane)
+Sh = basis_space(D, N1E)
+
+a_h = replace(a, {W: Wh, R: Rh, S: Sh})
+a_ref = pull_back(a_h, x_ref)
+local = discretise(a_ref)
 rule = basix.make_quadrature(triangle, degree=2)
-a = form(apply_quadrature(lower(shear_form), *rule), (v, eta), (w, theta))
-cell_matrix = jax.jit(trace(a, x_ref))
+blocks, tables = tabulate_blocks(local, rule=rule)
+rows, columns = local.opened.arguments
+kernels = {key: trace(block, dofs(x_ref), *tables) for key, block in blocks.items()}
+
+
+@jax.jit
+def cell_matrix(vertices):
+    def block(row, col):
+        values = kernels[row, col](vertices, *tables.values())
+        return values.reshape(np.prod(row.value_shape), np.prod(col.value_shape))
+
+    return jnp.block([[block(row, col) for col in columns] for row in rows])
 
 
 # The cell map is (r, s) -> (2r + 2s, s). Supply physical nodal values
@@ -88,7 +111,7 @@ print("Cell shear stiffness matrix", A)
 # Its energy on the physical triangle is $\tfrac12 \int (x^2 + y^2) = 13/12$.
 
 # %%
-dofs = np.concatenate((w_values, theta_values.ravel()))
+coefficients = np.concatenate((w_values, theta_values.ravel()))
 assert A.shape == (15, 15)
 np.testing.assert_allclose(A, A.T, atol=1e-6)
-np.testing.assert_allclose(dofs @ A @ dofs / 2, 13 / 12, rtol=1e-6)
+np.testing.assert_allclose(coefficients @ A @ coefficients / 2, 13 / 12, rtol=1e-6)
