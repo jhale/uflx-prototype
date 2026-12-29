@@ -95,3 +95,14 @@ def test_completion_rejects_incompatible_replacements(kind):
     }[kind]
     with pytest.raises(ValueError):
         complete_indices(original, replacement)
+
+
+def test_free_index_extents_must_agree():
+    from uflx._src.nodes.static import free_indices
+
+    i = index("i")
+    a = tensor((num(1), num(2)))[i]
+    b = tensor((num(1), num(2), num(3)))[i]
+    for operands in ((a, b), (b, a)):
+        with pytest.raises(ValueError, match="inconsistent extents"):
+            free_indices(*operands)

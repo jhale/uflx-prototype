@@ -32,7 +32,7 @@ def complete_indices(
     original: nodes.AbstractExpression, replacement: nodes.AbstractExpression
 ) -> nodes.AbstractExpression:
     """Restore the free family of a completed result."""
-    return complete_family(original.free_indices, check_rewrite(original, replacement))
+    return _restore_family(original.free_indices, check_rewrite(original, replacement))
 
 
 def check_rewrite(
@@ -77,10 +77,17 @@ def complete_family(
     replacement: nodes.AbstractExpression,
 ) -> nodes.AbstractExpression:
     """Restore missing family axes after substitution, including unused arguments."""
-    if indices == replacement.free_indices:
-        return replacement
+    if indices != replacement.free_indices:
+        _check_indices(indices, replacement.free_indices)
 
-    _check_indices(indices, replacement.free_indices)
+    return _restore_family(indices, replacement)
+
+
+def _restore_family(
+    indices: tuple[tuple[nodes.Index, types.Extent], ...],
+    replacement: nodes.AbstractExpression,
+) -> nodes.AbstractExpression:
+    """Restore axes after the caller has checked the subset relation."""
     if len(indices) == len(replacement.free_indices):
         return replacement
 
