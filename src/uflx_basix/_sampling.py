@@ -256,7 +256,22 @@ def sample_cell(
         raise ValueError("Expected real quadrature data")
 
     q = derived_index("uflx_basix.quadrature", integral)
-    body = integral.expression
+    w = bind(np.array(weights, dtype=np.float64), "weights")
+
+    def basis(element: _Element, order: int) -> nodes.AbstractExpression:
+        return bind(_snap(tabulate_grid(element, order, (points,))), "basis")
+
+    values = sample_reference(integral.expression, cell, q, basis)
+    return tensors.index_sum(w[q] * values, q)
+
+
+def sample_reference(
+    body: nodes.AbstractExpression,
+    cell: nodes.AbstractReferenceCell,
+    q: nodes.Index,
+    basis: Callable[[_Element, int], nodes.AbstractExpression],
+) -> nodes.AbstractExpression:
+    """Read each element at the highest derivative order used by the expression."""
     orders: dict[_Element, int] = {}
     uses = {}
 
@@ -268,11 +283,7 @@ def sample_cell(
             orders[base.element] = max(order, orders.get(base.element, 0))
             uses[node] = (base, order)
 
-    w = bind(np.array(weights, dtype=np.float64), "weights")
-    tables = {
-        element: bind(_snap(tabulate_grid(element, order, (points,))), "basis")
-        for element, order in orders.items()
-    }
+    tables = {element: basis(element, order) for element, order in orders.items()}
 
     @cache
     def read(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -289,7 +300,7 @@ def sample_cell(
             case _:
                 raise ValueError(f"Expected a discrete reference basis, got {type(node).__name__}")
 
-    return tensors.index_sum(w[q] * read(body), q)
+    return read(body)
 
 
 def _basis_sampler(

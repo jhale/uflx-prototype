@@ -10,15 +10,20 @@ from operator import index
 
 import basix
 import numpy as np
+from numpy.typing import NDArray
 
 from uflx import nodes
 from uflx._src.extension import as_domain
 from uflx.calculus import coordinate
+from uflx.forms import form
 from uflx.geometry import Interface, Subentity, domain_map
-from uflx_extensions.literals import table
+from uflx_extensions.literals import array, table
 
+from ._sampling import _snap, sample_reference
 from .cells import BasixCell
 from .cells import cell as reference_cell
+from .discretisation import discretise
+from .tabulation import tabulate_grid
 
 
 @cache
@@ -38,21 +43,8 @@ def _vertex_orders(cell_type, entity_type, num_vertices):
     return orders
 
 
-def subentity_inclusion(
-    K: BasixCell,
-    *,
-    dimension: int,
-    local_entity: int | nodes.AbstractExpression,
-    permutation: int | nodes.AbstractExpression = 0,
-) -> nodes.DomainMap:
-    """Map the oriented reference subentity into K.
-
-    The parameter domain is the reference cell of the selected entity in
-    Basix local numbering. Dimension 0 selects a vertex and dimension 1
-    selects an edge. Permutation 0 uses the canonical vertex order. Use
-    an integer array entry such as ``facets[0]`` for a runtime selector. A runtime
-    entity selector requires all entities of the chosen dimension to have the same type.
-    """
+def _entity_vertices(K, dimension, local_entity, permutation):
+    """Oriented vertices with leading entity and permutation axes."""
     dimension = index(dimension)
     if not 0 <= dimension < K.dimension:
         raise ValueError("expected a proper subentity dimension")
@@ -76,7 +68,6 @@ def subentity_inclusion(
         entities = [entities[local_entity]]
         row = 0  # The fixed chart table contains only the selected entity.
 
-    F = reference_cell(entity_type)
     orders = _vertex_orders(K.cell_type, entity_type, len(entities[0]))
 
     if not isinstance(permutation, nodes.AbstractExpression):
@@ -89,6 +80,26 @@ def subentity_inclusion(
 
     vertices = basix.cell.geometry(K.cell_type)
     points = vertices[np.asarray(entities)[:, orders]]
+
+    return reference_cell(entity_type), points, row, permutation
+
+
+def subentity_inclusion(
+    K: BasixCell,
+    *,
+    dimension: int,
+    local_entity: int | nodes.AbstractExpression,
+    permutation: int | nodes.AbstractExpression = 0,
+) -> nodes.DomainMap:
+    """Map the oriented reference subentity into K.
+
+    The parameter domain is the reference cell of the selected entity in
+    Basix local numbering. Dimension 0 selects a vertex and dimension 1
+    selects an edge. Permutation 0 uses the canonical vertex order. Use
+    an integer array entry such as ``facets[0]`` for a runtime selector. A runtime
+    entity selector requires all entities of the chosen dimension to have the same type.
+    """
+    F, points, row, permutation = _entity_vertices(K, dimension, local_entity, permutation)
 
     # The first vertex is the origin; the next dimension vertices span the chart.
     origins = points[:, :, 0]
@@ -140,12 +151,68 @@ def reference_facet_normal(
     if K.dimension == 0:
         raise ValueError("a point has no facets")
 
+    return _facet_vector(basix.cell.facet_outward_normals(K.cell_type), local_facet)
+
+
+def reference_facet_area_vector(
+    K: BasixCell, local_facet: int | nodes.AbstractExpression
+) -> nodes.AbstractExpression:
+    """Outward normal scaled by the density of the reference facet chart."""
+    if K.dimension <= 1:
+        return reference_facet_normal(K, local_facet)
+
+    tangents = basix.cell.facet_jacobians(K.cell_type)
+    metric = tangents.transpose(0, 2, 1) @ tangents
+    density = np.sqrt(np.linalg.det(metric))
     normals = basix.cell.facet_outward_normals(K.cell_type)
+    return _facet_vector(normals * density[:, None], local_facet)
+
+
+def _facet_vector(vectors, local_facet):
     if isinstance(local_facet, nodes.AbstractExpression):
-        return table(normals)[local_facet]
+        return table(vectors)[local_facet]
 
     facet = index(local_facet)
-    if not 0 <= facet < len(normals):
+    if not 0 <= facet < len(vectors):
         raise IndexError("local facet number is outside the reference cell")
 
-    return table(normals[facet])
+    return table(vectors[facet])
+
+
+def facet_values(
+    expression: nodes.AbstractExpression,
+    points: NDArray[np.float64],
+    q: nodes.Index,
+    *,
+    local_facet: int | nodes.AbstractExpression,
+    permutation: int | nodes.AbstractExpression = 0,
+) -> nodes.AbstractExpression:
+    """Evaluate one parent-cell expression at oriented facet points.
+
+    The result depends on the field DOF arrays and has free point index q.
+    Use the same q on adjacent cells to combine matching traces.
+    """
+    K = expression.domain
+    if not isinstance(K, BasixCell) or K.dimension == 0:
+        raise ValueError("Expected a field on a positive-dimensional Basix cell")
+
+    if points.ndim != 2 or points.shape[1] != K.dimension - 1 or len(points) == 0:
+        raise ValueError("Expected facet points of shape (n, tdim - 1)")
+
+    if np.iscomplexobj(points) or not np.isfinite(points).all():
+        raise ValueError("Expected finite real facet points")
+
+    if q in dict(expression.free_indices):
+        raise ValueError("Facet point index is already free")
+
+    _, vertices, row, orientation = _entity_vertices(K, K.dimension - 1, local_facet, permutation)
+    origin = vertices[:, :, :1]
+    tangents = vertices[:, :, 1 : K.dimension] - origin
+    parent_points = origin + points @ tangents
+
+    def basis(element, order):
+        raw = tabulate_grid(element, order, (parent_points,))
+        return array(np.moveaxis(_snap(raw), 0, 2))[row, orientation]
+
+    body = discretise(form(expression)).opened.body
+    return sample_reference(body, K, q, basis)

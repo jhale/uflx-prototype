@@ -1,0 +1,76 @@
+# Copyright (C) 2026 Jack S. Hale
+#
+# This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
+#
+# SPDX-License-Identifier:    MIT
+
+"""Oriented facet quadrature with ordinary reference fields."""
+
+import runpy
+from pathlib import Path
+
+import basix
+import numpy as np
+import pytest
+
+from uflx.forms import function, tensor_product, value_space
+from uflx.tensors import component_tensor, index
+from uflx_basix.cells import cell
+from uflx_basix.discretisation import dofs
+from uflx_basix.facets import facet_values, reference_facet_area_vector
+from uflx_basix.spaces import function_space
+from uflx_extensions.reference_geometry import conormal_density
+from uflx_extensions.runtime_arrays import runtime_array
+from uflx_jax_compiler.interpreter import trace
+
+
+def test_interior_penalty():
+    demo = runpy.run_path(str(Path(__file__).parents[2] / "examples/reference_dg_poisson.py"))
+    # Jump of the two linear traces, in order along the physical diagonal.
+    jump = np.array([[0, 1, 0, 0, 0, -1], [0, 0, 1, 0, -1, 0]])
+    mass = np.array([[2, 1], [1, 2]]) / 6
+    # Mean normal derivative times the edge length.
+    flux = np.array([-2, 1, 1, 2, -1, -1]) / 2
+    consistency = np.outer(jump.mean(axis=0), flux)
+    expected = 10 * jump.T @ mass @ jump - consistency - consistency.T
+    np.testing.assert_allclose(demo["A"], expected, atol=2e-6)
+
+    # Rotate the minus cell's local numbering. Its shared edge is now facet 2.
+    order = [0, 1, 2, 4, 5, 3]
+    rotated = demo["matrix"](
+        demo["plus"],
+        demo["minus"][[1, 2, 0]],
+        np.array([0, 2], np.int32),
+        np.array([1, 0], np.uint8),
+    )
+    np.testing.assert_allclose(rotated, expected[np.ix_(order, order)], atol=2e-6)
+
+
+@pytest.mark.parametrize("ambient", [2, 3])
+def test_curved_exterior(ambient):
+    K = cell(basix.CellType.triangle)
+    P = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
+    X = tensor_product(function_space(K, P), value_space((ambient,)))
+    x = function(X, "x")
+    q, i = index("q"), index("i")
+    points, _ = basix.make_quadrature(basix.CellType.interval, 4)
+    f = runtime_array("f", shape=(1,), dtype=np.int32)
+    n, ds = conormal_density(x, reference_facet_area_vector(K, f[0]))
+    area = facet_values(n * ds, points, q, local_facet=f[0])
+    evaluate = trace(component_tensor(area[i], q, i), dofs(x), f)
+
+    s, t = P.points.T
+    data = np.column_stack((-s, t + 0.3 * s * t, 0.2 * s * t))[:, :ambient]
+    for facet, (a, b) in enumerate(basix.cell.topology(K.cell_type)[1]):
+        start, end = basix.cell.geometry(K.cell_type)[[a, b]]
+        s, t = (start + points * (end - start)).T
+        dx = np.stack((-np.ones_like(t), 0.3 * t, 0.2 * t), axis=1)[:, :ambient]
+        dy = np.stack((np.zeros_like(s), 1 + 0.3 * s, 0.2 * s), axis=1)[:, :ambient]
+        tangent = (end - start)[0] * dx + (end - start)[1] * dy
+        inward = (1 / 3 - s[:, None]) * dx + (1 / 3 - t[:, None]) * dy
+        unit = tangent / np.linalg.norm(tangent, axis=1, keepdims=True)
+        outward = unit * (unit * inward).sum(axis=1, keepdims=True) - inward
+        expected = (
+            outward * (np.linalg.norm(tangent, axis=1) / np.linalg.norm(outward, axis=1))[:, None]
+        )
+        np.testing.assert_allclose(evaluate(data, np.array([facet], np.int32)), expected, atol=2e-6)

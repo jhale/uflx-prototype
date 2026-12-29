@@ -83,3 +83,17 @@ def integrate(f: nodes.AbstractExpression, x: nodes.AbstractExpression) -> nodes
     n, k = J.value_shape
     density = abs(_scale(J)) if n == k else _scale(J)
     return integral(f * density, cell)
+
+
+def conormal_density(
+    x: nodes.AbstractExpression, normal: nodes.AbstractExpression
+) -> tuple[nodes.AbstractExpression, nodes.AbstractExpression]:
+    """Transform a reference area vector to a unit conormal and a positive density."""
+    cell = _cell(x)
+    if normal.value_shape != (cell.dimension,):
+        raise ValueError("Expected a reference area vector")
+
+    J = gradient(x)
+    direction = normal @ inverse(J)
+    length = square_root(direction @ direction)
+    return direction / length, abs(_scale(J)) * length
