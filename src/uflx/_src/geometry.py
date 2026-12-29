@@ -64,21 +64,6 @@ def normals(facet: nodes.Domain) -> tuple[nodes.Function, ...]:
     return tuple(function(vectors, ("n", i)) for i in range(len(facet.parents)))
 
 
-def intrinsic_dimension(domain: types.FieldDomain) -> int:
-    """Return the intrinsic dimension of a domain."""
-    return domains.intrinsic_dimension(domain)
-
-
-def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
-    """Return the shape of an ambient coordinate."""
-    return domains.coordinate_shape(domain)
-
-
-def ambient_dimension(domain: types.FieldDomain) -> int:
-    """Return the number of ambient coordinate components."""
-    return domains.ambient_dimension(domain)
-
-
 def cell_choices(
     domain: types.FieldDomain,
 ) -> Iterator[types.Argument[nodes.Inclusion | nodes.ValueSpace]]:

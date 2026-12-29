@@ -35,11 +35,8 @@ several sides on a common integration domain.
 """
 
 from ._src.geometry import (
-    ambient_dimension,
     conormal,
-    coordinate_shape,
     density,
-    intrinsic_dimension,
     jacobian,
     measure_density,
     normals,
@@ -55,7 +52,13 @@ from ._src.maps import (
     pull_back,
     restrict,
 )
-from ._src.nodes.domains import ambient_domain, reference_topology
+from ._src.nodes.domains import (
+    ambient_dimension,
+    ambient_domain,
+    coordinate_shape,
+    intrinsic_dimension,
+    reference_topology,
+)
 from ._src.nodes.mapped import mapped_shape
 from ._src.rules.coordinates import transform_components
 from ._src.spaces import domain, facet
