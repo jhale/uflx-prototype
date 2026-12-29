@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: MIT
 """Interior penalty Poisson using a two-sided scalar trace on a named facet."""
 
+from dataclasses import dataclass
+
 import basix
 import numpy as np
 
+from uflx import nodes
 from uflx.arithmetic import num
-from uflx.binding import open_scope, replace
+from uflx.binding import replace
 from uflx.calculus import gradient, integral
 from uflx.forms import (
     dual_space,
@@ -28,37 +31,55 @@ from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
 
 
-def pull_back(A, sides):
-    """Open the outer trace and normal slots before pulling back the bilinear form."""
-    a, (T, n) = open_scope(A)
-    return pull_back_form(a, sides, trace=T, normal=n)
+@dataclass(frozen=True, slots=True)
+class Facet:
+    domain: nodes.Domain
+    trace: nodes.Function
+    normal: nodes.Function
+
+
+def facet(label, parent, count):
+    """Declare symbols independently of the spaces used to approximate fields."""
+    dim = parent.geometric_dimension
+    F = domain(label, parent.dimension - 1, dim)
+    S = function_space(("scalar", F), parent, ())
+    W = function_space("traces", F, (count,))
+    N = function_space("normals", F, (count, dim))
+    return Facet(F, function(tensor_product(dual_space(S), W), "T"), function(N, "n"))
+
+
+def traces(w, F):
+    axes = tuple(index(("component", w, i)) for i in range(len(w.value_shape)))
+    values = component_tensor(partial(F.trace, w[axes]), *axes)
+    return tuple(values[s] for s in range(F.trace.value_shape[0]))
+
+
+def pull_back(a, F, sides):
+    return pull_back_form(a, sides, trace=F.trace, normal=F.normal)
 
 
 D = domain("Ω", 2, 2)
-F = domain("F", 1, 2)
+F = facet("F", D, 2)
 V = function_space("V", D, ())
-W = function_space("W", F, (2,))
-N = function_space("N", F, (2, 2))
-T = function(tensor_product(dual_space(V), W), "T")
-n = function(N, "n")
 u, v = function(V, "u"), function(V, "v")
 
 
 def jump(w):
-    t = partial(T, w)
-    return t[0] * n[0] + t[1] * n[1]
+    p, m = traces(w, F)
+    return p * F.normal[0] + m * F.normal[1]
 
 
-def average_gradient(w):
-    i = index("i")
-    g = component_tensor(partial(T, gradient(w)[i]), i)
-    return (g[0] + g[1]) / num(2)
+def average(w):
+    p, m = traces(w, F)
+    return (p + m) / num(2)
 
 
-penalty = num(10) / integral(num(1), F)
-body = penalty * (jump(u) @ jump(v)) - average_gradient(u) @ jump(v) - average_gradient(v) @ jump(u)
-a = form(integral(body, F), v, u)
-family = form(a, T, n)
+penalty = num(10) / integral(num(1), F.domain)
+body = (
+    penalty * (jump(u) @ jump(v)) - average(gradient(u)) @ jump(v) - average(gradient(v)) @ jump(u)
+)
+a = form(integral(body, F.domain), v, u)
+
 
 triangle = basix.CellType.triangle
 P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
@@ -70,8 +91,8 @@ orientations = runtime_array("orientations", shape=(2,), dtype=np.uint8)
 sides = tuple(Side(x[i], facets[i], orientations[i]) for i in range(2))
 rule = basix.make_quadrature(basix.CellType.interval, 4)
 
-family_h = replace(family, {V: basis_space(D, DG)})
-a_ref = pull_back(family_h, sides)
+a_h = replace(a, {V: basis_space(D, DG)})
+a_ref = pull_back(a_h, F, sides)
 local = discretise(a_ref)
 sampled = apply_quadrature(local, rule)
 blocks, tables = tabulate_blocks(sampled)
