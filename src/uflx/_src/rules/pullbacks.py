@@ -12,10 +12,11 @@ from collections.abc import Callable
 from .. import nodes, protocols, types
 from ..algorithms.reconstruction import map_values
 from ..forms import apply_slots
+from ..geometry import jacobian
 from ..maps import domain_map, on_reference_cell, pull_back
 from ..meshes import coefficient_space, is_mesh_cell
 from ..nodes.static import field_terminal
-from .coordinates import piola_law, transformed
+from .coordinates import piola_law, transform_components
 
 
 def expand_pullback(
@@ -85,7 +86,9 @@ def _mesh_read(
         case nodes.PullBack(source, read.map, read.law, True):
             return on_reference_cell(source, cell)
         case _:
-            return transformed(pull_back(field, cell), read.law, cell, inverse_map=True)
+            return transform_components(
+                pull_back(field, cell), read.law, jacobian(cell), inverse_map=True
+            )
 
 
 def _compose(
@@ -111,7 +114,7 @@ def _transport(
     if reference.domain not in (None, m.source):
         raise ValueError("reference value belongs to a different cell")
 
-    return transformed(expand(reference), law, m)
+    return transform_components(expand(reference), law, jacobian(m))
 
 
 def pointwise(f: nodes.AbstractExpression, m: types.Map) -> nodes.AbstractExpression:

@@ -124,12 +124,24 @@ def mapped_shape(
     inverse_map: bool = False,
 ) -> tuple[int | AbstractExtent, ...]:
     """Change the trailing axis extents between reference and physical coordinates."""
+    return component_shape(
+        law, shape, intrinsic_dimension(mesh), ambient_dimension(mesh), inverse_map=inverse_map
+    )
+
+
+def component_shape(
+    law: types.TransformationLaw,
+    shape: tuple[int | AbstractExtent, ...],
+    source: int | AbstractExtent,
+    target: int | AbstractExtent,
+    *,
+    inverse_map: bool,
+) -> tuple[int | AbstractExtent, ...]:
+    """Transform the trailing axes using the dimensions of the chart."""
     from ..meshes import transformation_law
 
     variances, _ = transformation_law(*law)
     rank = len(variances)
-
-    source, target = intrinsic_dimension(mesh), ambient_dimension(mesh)
     if inverse_map:
         source, target = target, source
 

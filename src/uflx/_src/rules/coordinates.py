@@ -15,7 +15,7 @@ from .. import nodes, protocols, types
 from ..algorithms.scheduler import resolve_requests
 from ..arithmetic import divide, multiply
 from ..calculus import coordinate
-from ..geometry import jacobian, piola_scale
+from ..geometry import piola_scale
 from ..indices import derived_index, derived_indices
 from ..literals import num, zero
 from ..maps import domain_map, on_reference_cell, pull_back
@@ -26,7 +26,7 @@ from ..nodes.domains import (
     factor_coordinate_range,
     replace_factor,
 )
-from ..nodes.meshes import mapped_shape
+from ..nodes.meshes import component_shape
 from ..nodes.static import is_statically_zero
 from ..nodes.structure import value_operands
 from ..tensors import (
@@ -357,27 +357,6 @@ def pullback_motion(
     return index_sum(component * indexed(velocity, *axes), *axes)
 
 
-def transformed(
-    ghat: nodes.AbstractExpression,
-    law: types.TransformationLaw,
-    C: nodes.CellMap,
-    *,
-    inverse_map: bool = False,
-) -> nodes.AbstractExpression:
-    """Transport the final tensor axes and apply the density weight.
-
-    The forward map applies the inverse Jacobian transpose to covariant axes and
-    the Jacobian to contravariant axes. It divides by the signed determinant
-    (or the density on an embedded cell) raised to the weight.
-    """
-    if not inverse_map and is_statically_zero(ghat):
-        assert isinstance(C.target, nodes.Mesh)
-        shape = mapped_shape(law, ghat.value_shape, C.target)
-        return zero(shape, ghat.free_indices, ghat.argument_spaces, ghat.scalar_type)
-
-    return transform_components(ghat, law, jacobian(C), inverse_map=inverse_map)
-
-
 def transform_components(
     ghat: nodes.AbstractExpression,
     law: types.TransformationLaw,
@@ -385,10 +364,19 @@ def transform_components(
     *,
     inverse_map: bool = False,
 ) -> nodes.AbstractExpression:
-    """Apply a Piola map or its inverse to values in reference coordinates."""
+    """Apply a Piola map or its inverse to values in reference coordinates.
+
+    Covariant axes use the inverse transpose and contravariant axes use J.
+    The weight acts on the signed determinant or the density of an immersion.
+    """
     variances, weight = law
     if variances == () and weight == 0:
         return ghat
+
+    if is_statically_zero(ghat):
+        n, k = J.value_shape
+        shape = component_shape(law, ghat.value_shape, k, n, inverse_map=inverse_map)
+        return zero(shape, ghat.free_indices, ghat.argument_spaces, ghat.scalar_type)
 
     def axes(role: str, count: int) -> tuple[nodes.Index, ...]:
         return tuple(

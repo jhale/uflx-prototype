@@ -9,15 +9,16 @@ import numpy as np
 import pytest
 
 from uflx._src.nodes import Gradient
-from uflx._src.rules.coordinates import transformed
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient
 from uflx.forms import function, value_space
 from uflx.geometry import (
     create_mesh,
     domain_map,
+    jacobian,
     pull_back,
     push_forward,
+    transform_components,
     transformation_law,
 )
 from uflx.passes import expand_pull_backs
@@ -71,10 +72,10 @@ def test_gradient_pullback_uses_covariant_law_for_scalar_and_vector_fields(vecto
     C = D[0]
     original = pull_back(gradient(u, D), C)
     actual = expand_pull_backs(original)
-    expected = transformed(
+    expected = transform_components(
         Gradient(expand_pull_backs(pull_back(u, C)), C.source),
         transformation_law(("covariant",), 0),
-        C,
+        jacobian(C),
     )
     assert actual is expected
     assert actual.value_shape == original.value_shape
