@@ -79,12 +79,23 @@ def div_flux(q: nodes.AbstractExpression, x: nodes.AbstractExpression) -> nodes.
     return divergence(q, cell) / piola_scale(gradient(x))
 
 
-def integrate(f: nodes.AbstractExpression, x: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Integrate physical values expressed in reference coordinates."""
+def integrate(
+    f: nodes.AbstractExpression,
+    x: nodes.AbstractExpression,
+    *,
+    density: nodes.AbstractExpression | None = None,
+) -> nodes.AbstractExpression:
+    """Integrate physical values expressed in reference coordinates.
+
+    Supply the positive measure density when it is already available, for
+    example from transforming the parent cell's reference area vector.
+    """
     cell = _cell(x)
-    J = gradient(x)
-    n, k = J.value_shape
-    density = abs(piola_scale(J)) if n == k else piola_scale(J)
+    if density is None:
+        J = gradient(x)
+        n, k = J.value_shape
+        density = abs(piola_scale(J)) if n == k else piola_scale(J)
+
     return integral(f * density, cell)
 
 

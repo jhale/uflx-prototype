@@ -209,13 +209,24 @@ def test_boundary_trace(geometry):
     _, ds = conormal_density(x, reference_facet_area_vector(x.domain, 0))
     edge = cell(basix.CellType.interval)
     f = facet_trace(w * ds, local_facet=0, permutation=1)
-    assert local == discretise(form(integral(f, edge), w))
+    parent_measure = discretise(form(integral(f, edge), w))
 
     rule = basix.make_quadrature(edge.cell_type, 4)
-    explicit, _ = tabulate(apply_quadrature(local, rule))
+    explicit, tables = tabulate(apply_quadrature(local, rule))
     direct, _ = tabulate(local, rule=rule)
     assert explicit == direct
     assert_reference_only(local, explicit)
+
+    # Compare the induced metric with the parent area vector on a curved edge.
+    coords = np.zeros((P.dim, D.geometric_dimension))
+    coords[:, :2] = P.points
+    coords[:, -1] += 0.3 * P.points[:, 0] ** 2
+    expected, data = tabulate(parent_measure, rule=rule)
+    np.testing.assert_allclose(
+        trace(explicit, dofs(x), *tables)(coords, *tables.values()),
+        trace(expected, dofs(x), *data)(coords, *data.values()),
+        atol=1e-6,
+    )
 
     with pytest.raises(ValueError, match="one coordinate chart"):
         pull_back(a, (side, side))

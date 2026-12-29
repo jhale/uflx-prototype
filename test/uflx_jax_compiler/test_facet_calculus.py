@@ -5,7 +5,7 @@ import basix
 import numpy as np
 import pytest
 
-from uflx.calculus import gradient, integral
+from uflx.calculus import divergence, gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import domain, facet, normals, traces
 from uflx_basix.cells import cell
@@ -152,4 +152,25 @@ def test_curved_edge_normal_derivative():
     points, weights = basix.make_quadrature(basix.CellType.interval, 3)
     s = points[:, 0]
     expected = (weights / (1 + s**2) ** 2) @ np.column_stack((1 - s, s, 0 * s))
+    np.testing.assert_allclose(result, expected, atol=1e-6)
+
+
+def test_intrinsic_divergence_on_curved_face():
+    K = cell(basix.CellType.tetrahedron)
+    D = domain("solid", 3, 3)
+    F = facet("face", D)
+    P = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
+    x = function(tensor_product(function_space(K, P), value_space((3,))), "x")
+    triangle = basix.CellType.triangle
+    RT = basix.create_element(basix.ElementFamily.RT, triangle, 1)
+    v = function(function_space(F, RT), "v")
+    X = P.points.copy()
+    X[:, 2] += 0.5 * X[:, 0] ** 2
+    a = form(integral(divergence(v), F), v)
+    result = evaluate(a, (Side(x, 3, 1),), X, entity=triangle)
+
+    # The Piola divergence commutes with integration on the oriented face.
+    points, weights = basix.make_quadrature(triangle, 3)
+    basis = RT.tabulate(1, points)
+    expected = weights @ (basis[1, :, :, 0] + basis[2, :, :, 1])
     np.testing.assert_allclose(result, expected, atol=1e-6)

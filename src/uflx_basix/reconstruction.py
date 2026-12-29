@@ -7,8 +7,8 @@ from functools import cache, partial
 
 from uflx import algorithms, nodes, types
 from uflx._src.extension import argument_leaves, facet_symbols, map_argument
-from uflx.binding import open_scope
-from uflx.calculus import curl, gradient, integral
+from uflx.binding import occurs_in_values, open_scope
+from uflx.calculus import curl, gradient
 from uflx.forms import form, function, tensor_product
 from uflx.geometry import normals
 from uflx.geometry import pull_back as compose
@@ -109,13 +109,16 @@ def _bind(
     return reference_field(field, cell, side=side)
 
 
-def _cell_expression(
+def _reconstruct(
     body: nodes.AbstractExpression,
     region: nodes.Domain,
     x: nodes.AbstractExpression,
     bind: Callable[[nodes.Function], nodes.Function],
+    *,
+    density: nodes.AbstractExpression | None = None,
+    incidence: Callable[[nodes.AbstractExpression], nodes.AbstractExpression | None] | None = None,
 ) -> nodes.AbstractExpression:
-    """Transform the parent expression before any restriction to its facet."""
+    """Express fields and differential operators in the coordinates of one domain."""
 
     def piola_source(
         value: nodes.AbstractExpression, law: types.TransformationLaw
@@ -127,13 +130,12 @@ def _cell_expression(
             scale, value = (a, b) if a.value_shape == () else (b, a)
 
         match value:
-            case nodes.Function(domain=nodes.Domain()):
+            case nodes.Function(space=BasixSpace(law=actual), domain=nodes.Domain()) if (
+                actual == law
+            ):
                 q = bind(value)
             case _:
                 return None
-
-        if not isinstance(q.space, BasixSpace) or q.space.law != law:
-            return None
 
         if scale is None:
             return q
@@ -141,6 +143,11 @@ def _cell_expression(
         return algorithms.top_down(scale, reconstruct) * q
 
     def reconstruct(node: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
+        if incidence is not None:
+            value = incidence(node)
+            if value is not None:
+                return value
+
         match node:
             case nodes.Function(domain=nodes.Domain()):
                 return _physical(bind(node), x)
@@ -170,7 +177,7 @@ def _cell_expression(
                 if domain != region:
                     raise ValueError("Integral belongs to another domain")
 
-                return integrate(algorithms.top_down(f, reconstruct), x)
+                return integrate(algorithms.top_down(f, reconstruct), x, density=density)
             case _:
                 return None
 
@@ -217,7 +224,6 @@ def _facet_form(
     sides: tuple[Side, ...],
 ) -> nodes.Form:
     operators = {op: i for i, op in enumerate(facet_symbols(facet))}
-    normal_fields = {n: i for i, n in enumerate(normals(facet))}
     if len(sides) != len(facet.parents):
         raise ValueError("Expected one coordinate chart per facet side")
 
@@ -242,38 +248,28 @@ def _facet_form(
 
     x = compose(sides[0].x, charts[0])
 
-    @cache
-    def geometry(i: int):
-        side = sides[i]
-        area = reference_facet_area_vector(cells[i], side.number)
-        return conormal_density(side.x, area)
+    # Reuse the first chart's area factor when its conormal is already needed.
+    normal_values = {}
+    density = None
+    for i, n in enumerate(normals(facet)):
+        if not occurs_in_values(n, opened.body):
+            continue
 
-    def reconstruct(node: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
+        area = reference_facet_area_vector(cells[i], sides[i].number)
+        direction, scale = conormal_density(sides[i].x, area)
+        normal_values[n] = compose(direction, charts[i])
+        if i == 0:
+            density = compose(scale, charts[i])
+
+    def incidence(node):
+        """Resolve side symbols while changing the domain of enclosing derivatives."""
         match node:
             case nodes.Partial(op, (nodes.AbstractExpression() as field,)) if op in operators:
                 i = operators[op]
-                value = _cell_expression(field, facet.parents[i], sides[i].x, bindings[i])
+                value = _reconstruct(field, facet.parents[i], sides[i].x, bindings[i])
                 return value if value.domain is None else compose(value, charts[i])
-            case nodes.Function() if node in normal_fields:
-                i = normal_fields[node]
-                return compose(geometry(i)[0], charts[i])
-            case nodes.Coordinate(domain=domain) if domain == facet:
-                return x
-            case nodes.Function(domain=domain) if domain == facet:
-                return _physical(intrinsic(node), x)
-            case nodes.Gradient(f):
-                return grad(algorithms.top_down(f, reconstruct), x)
-            case nodes.Divergence() | nodes.Curl():
-                return algorithms.top_down(node.expand_in_gradients(), reconstruct)
-            case nodes.Integral(f, domain):
-                if domain != facet:
-                    raise ValueError("Integral belongs to another facet")
-
-                # Both charts describe the same measure. Count it only once.
-                ds = compose(geometry(0)[1], charts[0])
-                return integral(algorithms.top_down(f, reconstruct) * ds, reference)
-            case nodes.Function(domain=nodes.Domain()):
-                raise ValueError("Unrecognised facet field or missing trace")
+            case nodes.Function():
+                return normal_values.get(node)
             case _:
                 return None
 
@@ -286,7 +282,7 @@ def _facet_form(
 
         return None
 
-    body = algorithms.top_down(opened.body, reconstruct)
+    body = _reconstruct(opened.body, facet, x, intrinsic, density=density, incidence=incidence)
     return form(algorithms.top_down(apply_gradients(body), sample), *slots)
 
 
@@ -314,4 +310,4 @@ def pull_back(
 
     bind = cache(partial(_bind, region=region, cell=_cell(x, region)))
     slots = tuple(map_argument(bind, arg) for arg in arguments)
-    return form(_cell_expression(body, region, x, bind), *slots)
+    return form(_reconstruct(body, region, x, bind), *slots)
