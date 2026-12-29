@@ -5,6 +5,7 @@ import basix
 import numpy as np
 import pytest
 
+from uflx.binding import replace
 from uflx.calculus import curl, divergence, gradient, integral
 from uflx.forms import form, function, function_space, tensor_product, value_space
 from uflx.geometry import domain
@@ -12,7 +13,7 @@ from uflx.tensors import determinant
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs, tabulate, tabulate_blocks
 from uflx_basix.facets import facet_trace, reference_facet_area_vector
-from uflx_basix.reconstruction import reference_field, reference_form
+from uflx_basix.reconstruction import pull_back, reference_field
 from uflx_basix.spaces import function_space as basis_space
 from uflx_extensions.reference_geometry import conormal_density, div_flux, flux, grad, integrate
 from uflx_jax_compiler.interpreter import trace
@@ -42,7 +43,13 @@ def test_mixed_poisson(geometry, family):
 
     R = basix.create_element(family, K.cell_type, 2)
     DG = basix.create_element(basix.ElementFamily.P, K.cell_type, 1, discontinuous=True)
-    local = discretise(a, coordinates=x, spaces={V: R, Q: DG})
+    Vh, Qh = basis_space(D, R), basis_space(D, DG)
+    assert Vh.value_shape == x.value_shape
+    a_h = replace(a, {V: Vh, Q: Qh})
+    assert a_h.argument_spaces == ((Vh, Qh), (Vh, Qh))
+    a_ref = pull_back(a_h, x)
+    assert a_ref.argument_spaces[0][0].value_shape == (K.dimension,)
+    local = discretise(a_ref)
 
     t, s = (function(basis_space(K, R), label) for label in ("t", "s"))
     v, u = (function(basis_space(K, DG), label) for label in ("v", "u"))
@@ -51,7 +58,7 @@ def test_mixed_poisson(geometry, family):
     assert local == expected
     blocks, _ = tabulate_blocks(local, rule=basix.make_quadrature(K.cell_type, 4))
     assert len(blocks) == 3
-    assert_reference_only(local, *blocks.values())
+    assert_reference_only(a_ref, local, *blocks.values())
 
 
 def test_compound_divergence(geometry):
@@ -62,15 +69,17 @@ def test_compound_divergence(geometry):
     q, c = function(V, "q"), function(Q, "c")
     R = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
     a = form(integral(divergence(c * q), D), q)
-    spaces = {V: R, Q: P}
-    local = discretise(a, coordinates=x, spaces=spaces)
+    spaces = {V: basis_space(D, R), Q: basis_space(D, P)}
+    a_ref = pull_back(replace(a, spaces), x)
+    local = discretise(a_ref)
     points, weights = basix.make_quadrature(K.cell_type, 4)
     expr, tables = tabulate(local, rule=(points, weights))
     assert_reference_only(local, expr)
-    coeff = dofs(reference_field(c, K, P))
+    c_ref = reference_field(replace(c, spaces), K)
+    coeff = dofs(c_ref)
     run = trace(expr, dofs(x), coeff, *tables)
     data = function(value_space((P.dim,)), "data")
-    supplied = discretise(a, coordinates=x, spaces=spaces, coefficients={c: data})
+    supplied = discretise(a_ref, coefficients={c_ref: data})
     assert data in supplied.free_functions and coeff not in supplied.free_functions
 
     # Integrating div(c q) cancels the Piola density for this oriented chart.
@@ -90,7 +99,7 @@ def test_facet_gradient(geometry):
     K = x.domain
     V = function_space("V", D, ())
     u = function(V, "u")
-    field = reference_form(form(gradient(u), u), x, {V: P})
+    field = pull_back(replace(form(gradient(u), u), {V: basis_space(D, P)}), x)
     n, ds = conormal_density(x, reference_facet_area_vector(K, 0))
     edge = cell(basix.CellType.interval)
 
@@ -111,9 +120,10 @@ def test_poisson_and_parameter(geometry):
     u, v = function(V, "u"), function(V, "v")
     p = function(value_space(x.value_shape), "p")
     a = form(integral((gradient(u) + p) @ gradient(v), D), v)
-    actual = discretise(a, coordinates=x, spaces={V: P})
+    spaces = {V: basis_space(D, P)}
+    actual = discretise(pull_back(replace(a, spaces), x))
 
-    w = reference_field(u, x.domain, P)
+    w = reference_field(replace(u, spaces), x.domain)
     z = function(w.space, "z")
     expected = form(integrate((grad(w, x) + p) @ grad(z, x), x), z)
     assert actual == discretise(expected)
@@ -126,18 +136,37 @@ def test_invalid_discretisation(geometry):
     V = function_space("V", D, ())
     u = function(V, "u")
     a = form(integral(u, D), u)
-    with pytest.raises(ValueError, match="both"):
-        discretise(a, coordinates=x)
-    with pytest.raises(ValueError, match="No element"):
-        discretise(a, coordinates=x, spaces={})
-    with pytest.raises(ValueError, match="shapes"):
-        discretise(
-            a,
-            coordinates=x,
-            spaces={V: basix.create_element(basix.ElementFamily.RT, x.domain.cell_type, 1)},
-        )
+    with pytest.raises(ValueError, match="Basix space"):
+        pull_back(a, x)
+
+    Vh = basis_space(D, P)
+    a_h = replace(a, {V: Vh})
+    with pytest.raises(ValueError, match="Pull back"):
+        discretise(a_h)
+
     with pytest.raises(ValueError, match="dimensions"):
-        discretise(a, coordinates=function(basis_space(x.domain, P), "bad"), spaces={V: P})
+        pull_back(a_h, function(basis_space(x.domain, P), "bad"))
+
+    with pytest.raises(ValueError, match="dimension"):
+        basis_space(domain("line", 1, 2), P)
+
+    with pytest.raises(ValueError, match="one element"):
+        basis_space(D, P, P)
+
+    with pytest.raises(ValueError, match="cell type"):
+        quad = basix.create_element(basix.ElementFamily.P, basix.CellType.quadrilateral, 1)
+        pull_back(replace(a, {V: basis_space(D, quad)}), x)
+
+
+def test_independent_components(geometry):
+    D, x, P = geometry
+    V = function_space("V", D, x.value_shape)
+    u = function(V, "u")
+    Vh = tensor_product(basis_space(D, P), V.values)
+    a = form(integral(u, D), u)
+    ref = pull_back(replace(a, {V: Vh}), x)
+    assert ref.argument_spaces == (x.space,)
+    assert_reference_only(ref, discretise(ref))
 
 
 def test_curl_commutes():
@@ -151,7 +180,7 @@ def test_curl_commutes():
         P = basix.create_element(basix.ElementFamily.P, kind, 2)
         N = basix.create_element(basix.ElementFamily.N1E, kind, 1)
         x = function(tensor_product(basis_space(K, P), value_space((n,))), "x")
-        actual = reference_form(form(curl(q), q), x, {V: N})
+        actual = pull_back(replace(form(curl(q), q), {V: basis_space(D, N)}), x)
         w = function(basis_space(K, N), "w")
 
         expected = curl(w) / determinant(gradient(x)) if n == 2 else flux(curl(w), x)

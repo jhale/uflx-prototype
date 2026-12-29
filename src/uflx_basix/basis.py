@@ -36,6 +36,9 @@ class BasixBasis(extension.AbstractExpression):
 
     @override
     def _validate(self) -> None:
+        if isinstance(self.space.domain, nodes.Domain):
+            raise ValueError("Pull back the physical space before constructing its basis")
+
         if type(self.cell_slot) is not int:
             raise TypeError("cell slot must be an integer")
 
@@ -74,6 +77,9 @@ def _factors(
     field: nodes.Function, factorise: bool
 ) -> tuple[tuple[BasixSpace, ...], tuple[int, ...]]:
     """Reference basis in the field's own DOF order."""
+    if isinstance(field.domain, nodes.Domain):
+        raise ValueError("Pull back the form before discretising fields on a named domain")
+
     if field.scalar_type != "real":
         raise ValueError("Expected a real field")
 
@@ -95,7 +101,7 @@ def _factors(
         raise ValueError("Expected a real Basix field on one cell type")
 
     if factorise and bool(elements := space.element_data[0].tensor_factors):
-        cell = space.domain.cell_types[0]
+        cell = space[0].domain
         if not isinstance(cell, BasixCell):
             raise ValueError("Expected a Basix cell")
 

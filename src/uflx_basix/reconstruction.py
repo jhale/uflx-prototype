@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Represent continuous fields on a single parametrised Basix cell."""
 
-from collections.abc import Mapping
 from functools import cache
-
-from basix.finite_element import FiniteElement
 
 from uflx import algorithms, nodes, types
 from uflx._src.extension import map_argument
@@ -16,37 +13,21 @@ from uflx.tensors import inverse, transpose
 from uflx_extensions.reference_geometry import div_flux, flux, grad, integrate, piola_scale
 
 from .cells import BasixCell
-from .spaces import BasixSpace, function_space
+from .spaces import BasixSpace, element_and_value
 
 
-def reference_field(
-    field: nodes.Function, cell: BasixCell, element: FiniteElement
-) -> nodes.Function:
-    """Identify the reference coefficients independently of the coordinate field."""
-    space = field.space
-    if not isinstance(space, nodes.FunctionSpace) or space.domain.dimension != cell.dimension:
-        raise ValueError("Expected a continuous field of the cell's intrinsic dimension")
+def reference_field(field: nodes.Function, cell: BasixCell) -> nodes.Function:
+    """Identify a physical field's coefficients on the selected reference cell."""
+    basis, values = element_and_value(field.space)
+    if basis is None or not isinstance(basis.domain, nodes.Domain):
+        raise ValueError("Expected a Basix space on a named domain")
 
-    basis = function_space(cell, element, scalar_type=space.scalar_type)
-    label = (
-        "reference",
-        space.domain.label,
-        space.domain.geometric_dimension,
-        space.label,
-        field.label,
-    )
-    if not basis.value_shape and space.value_shape and basis.law == ((), 0):
-        return function(tensor_product(basis, space.values), label)
+    reference = BasixSpace(cell, basis.element_data, basis.scalar_type)
+    label = ("reference", basis.domain.label, basis.domain.geometric_dimension, field.label)
+    if values is not None:
+        return function(tensor_product(reference, values), label)
 
-    rank = len(basis.law[0])
-    shape = (
-        basis.value_shape[: len(basis.value_shape) - rank]
-        + (space.domain.geometric_dimension,) * rank
-    )
-    if space.value_shape != shape:
-        raise ValueError("Element and physical field have incompatible value shapes")
-
-    return function(basis, label)
+    return function(reference, label)
 
 
 def _physical(field: nodes.Function, x: nodes.Function) -> nodes.AbstractExpression:
@@ -75,13 +56,12 @@ def _physical(field: nodes.Function, x: nodes.Function) -> nodes.AbstractExpress
             raise ValueError("Unsupported element transformation")
 
 
-def reference_form(
-    a: nodes.Form,
-    coordinates: nodes.Function,
-    spaces: Mapping[nodes.FunctionSpace, FiniteElement],
-) -> nodes.Form:
-    """Reconstruct a cell integral or field-valued form before basis expansion."""
-    x = coordinates
+def pull_back(a: nodes.Form, x: nodes.Function) -> nodes.Form:
+    """Express a finite element form in the reference coordinates of x.
+
+    The arguments and free fields carry their Basix elements. Pull back
+    before discretisation so the result still has ordinary field arguments.
+    """
     cell = x.domain
     if not isinstance(cell, BasixCell) or x.scalar_type != "real" or x.argument_spaces:
         raise ValueError("Expected real coordinates on a Basix cell")
@@ -96,18 +76,13 @@ def reference_form(
 
     @cache
     def bind(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
-        if not isinstance(field, nodes.Function) or not isinstance(
-            field.space, nodes.FunctionSpace
-        ):
-            raise ValueError("Expected a continuous function")
+        if not isinstance(field, nodes.Function):
+            raise ValueError("Expected a real field argument")
 
         if field.domain != region:
             raise ValueError("Field belongs to another domain")
 
-        if field.space not in spaces:
-            raise ValueError(f"No element for space {field.space.label!r}")
-
-        return reference_field(field, cell, spaces[field.space])
+        return reference_field(field, cell)
 
     def piola_source(
         value: nodes.AbstractExpression, law: types.TransformationLaw
@@ -119,7 +94,7 @@ def reference_form(
             scale, value = (a, b) if a.value_shape == () else (b, a)
 
         match value:
-            case nodes.Function(space=nodes.FunctionSpace()):
+            case nodes.Function(domain=nodes.Domain()):
                 q = bind(value)
             case _:
                 return None
@@ -134,7 +109,7 @@ def reference_form(
 
     def reconstruct(node: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
         match node:
-            case nodes.Function(space=nodes.FunctionSpace()):
+            case nodes.Function(domain=nodes.Domain()):
                 return _physical(bind(node), x)
             case nodes.Coordinate():
                 if node.domain != region:

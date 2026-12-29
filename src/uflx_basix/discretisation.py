@@ -12,7 +12,6 @@ from operator import mul
 from typing import NamedTuple, cast
 
 import numpy as np
-from basix.finite_element import FiniteElement
 from numpy import ones
 from numpy.typing import NDArray
 
@@ -39,7 +38,6 @@ from ._sampling import sample_cell, sample_sum
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
 from .cells import BasixCell
 from .evaluation import _reference_tensor
-from .reconstruction import reference_field, reference_form
 
 
 def _shape(field: nodes.Function, factorise: bool) -> tuple[int, ...]:
@@ -129,14 +127,12 @@ class _ProductBasis(NamedTuple):
 def discretise(
     a: nodes.Form,
     *,
-    coordinates: nodes.Function | None = None,
-    spaces: Mapping[nodes.FunctionSpace, FiniteElement] | None = None,
     factorise: bool = False,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
 ) -> nodes.Form:
     """Replace each argument leaf by its DOF array, preserving the slot tree.
 
-    Supply coordinates and spaces together to reconstruct a continuous form.
+    Pull back named-domain forms with uflx_basix.reconstruction.pull_back first.
     Keep reference integrals exact. Free Basix fields, including geometry,
     become tensor-valued functions identified by dofs(field). Supply coefficients
     to override individual arrays. Domain-independent parameters stay free.
@@ -147,21 +143,6 @@ def discretise(
     # Coefficient data may itself refer to DOFs from the cached opening.
     if coefficients is not None and any(f in coefficients for f in a.bound()):
         raise ValueError("Use partial to supply a form argument")
-
-    if coordinates is not None or spaces is not None:
-        if coordinates is None or spaces is None:
-            raise ValueError("Supply both coordinates and spaces")
-
-        a = reference_form(a, coordinates, spaces)
-
-        if coefficients is not None:
-            assert isinstance(coordinates.domain, BasixCell)
-            coefficients = {
-                reference_field(f, coordinates.domain, spaces[f.space])
-                if isinstance(f.space, nodes.FunctionSpace)
-                else f: data
-                for f, data in coefficients.items()
-            }
 
     body, slots = _discretise(open_scope(a), factorise, coefficients, {})
     return form(body, *slots)

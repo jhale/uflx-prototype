@@ -17,11 +17,11 @@ from basix.finite_element import FiniteElement
 from uflx import extension, nodes, types
 from uflx._src.extension import as_domain
 from uflx.forms import mapped_space
-from uflx.geometry import Interface, Subentity, transformation_law
+from uflx.geometry import Interface, Subentity, mapped_shape, transformation_law
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import reference_space, split_value
-from .cells import BasixCell
+from .cells import BasixCell, cell
 
 
 def as_basix_space(space: nodes.AbstractSpace) -> BasixSpace | None:
@@ -31,11 +31,11 @@ def as_basix_space(space: nodes.AbstractSpace) -> BasixSpace | None:
 
 
 class BasixSpace(extension.AbstractSpace):
-    """A Basix finite element on a reference cell or a topology."""
+    """A Basix finite element on a named domain or reference topology."""
 
     identifier = "uflx_basix.BasixSpace"
 
-    _domain: nodes.AbstractTopology
+    _domain: nodes.AbstractTopology | nodes.Domain
     element_data: tuple[BuiltinElement | CustomElement, ...]
     _scalar_type: types.NumericalScalarType
 
@@ -44,6 +44,16 @@ class BasixSpace(extension.AbstractSpace):
     def _validate(self):
         if self.scalar_type not in ("real", "complex"):
             raise ValueError("numerical operand required")
+
+        if isinstance(self.domain, nodes.Domain):
+            if len(self.element_data) != 1:
+                raise ValueError("Supply one element for a named domain")
+
+            if cell(self.elements[0].cell_type).dimension != self.domain.dimension:
+                raise ValueError("Element dimension does not match the domain")
+
+            _ = self.value_shape
+            return
 
         cells = self.domain.cell_types
         if not cells or len(self.element_data) != len(cells):
@@ -59,6 +69,9 @@ class BasixSpace(extension.AbstractSpace):
 
     def __getitem__(self, cell_slot: int) -> BasixSpace:
         """Return the reference-cell space and local DOF layout for a topology slot."""
+        if isinstance(self.domain, nodes.Domain):
+            raise TypeError("A named domain has no topology slots")
+
         if type(cell_slot) is not int:
             raise TypeError("cell slot must be an integer")
 
@@ -77,7 +90,11 @@ class BasixSpace(extension.AbstractSpace):
 
     @property
     def value_shape(self):
-        return tuple(self.elements[0].value_shape)
+        shape = tuple(self.elements[0].value_shape)
+        if isinstance(self.domain, nodes.Domain):
+            return mapped_shape(self.law, shape, self.domain)
+
+        return shape
 
     @property
     def law(self):
@@ -114,7 +131,7 @@ class BasixSpace(extension.AbstractSpace):
         return self.cell_dofs[-1].stop
 
     @property
-    def domain(self) -> nodes.AbstractTopology:
+    def domain(self) -> nodes.AbstractTopology | nodes.Domain:
         return self._domain
 
     @property
@@ -139,7 +156,7 @@ def element_and_value(
 
 @overload
 def function_space(
-    domain: nodes.AbstractTopology,
+    domain: nodes.AbstractTopology | nodes.Domain,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
 ) -> BasixSpace: ...
@@ -154,14 +171,15 @@ def function_space(
 
 
 def function_space(
-    domain: nodes.AbstractTopology | nodes.Mesh | Subentity | Interface,
+    domain: nodes.AbstractTopology | nodes.Domain | nodes.Mesh | Subentity | Interface,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
 ) -> BasixSpace | nodes.MappedSpace:
-    """Declare a space on a reference cell, topology, physical mesh or subentity.
+    """Declare a space on a named domain, reference topology, mesh or subentity.
 
-    Supply one element for a reference cell, or one per topology slot in slot order.
-    Each element supplies its native value shape.
+    On a named domain, supply one element. Its map determines the physical
+    value shape. On a reference topology, supply one element per cell slot
+    in slot order. These spaces retain the native reference value shape.
     """
     domain = as_domain(domain)
     if isinstance(domain, nodes.Mesh):

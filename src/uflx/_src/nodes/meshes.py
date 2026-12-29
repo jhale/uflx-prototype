@@ -19,6 +19,7 @@ from .domains import (
     AbstractReferenceCell,
     AbstractTopology,
     CoordinateDomain,
+    Domain,
     ambient_dimension,
     intrinsic_dimension,
     is_coordinate_domain,
@@ -119,7 +120,7 @@ class CellMap(Base):
 def mapped_shape(
     law: types.TransformationLaw,
     shape: tuple[int | AbstractExtent, ...],
-    mesh: Mesh,
+    mesh: Mesh | Domain,
     *,
     inverse_map: bool = False,
 ) -> tuple[int | AbstractExtent, ...]:

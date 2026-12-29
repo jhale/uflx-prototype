@@ -3,11 +3,13 @@
 
 import basix
 
+from uflx.binding import replace
 from uflx.calculus import divergence, integral
 from uflx.forms import form, function, function_space, tensor_product, value_space
 from uflx.geometry import domain
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate_blocks
+from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space as basis_space
 
 D = domain("Ω", 2, 2)
@@ -27,8 +29,13 @@ X = tensor_product(basis_space(cell(triangle), P2), value_space((2,)))
 x = function(X, "x")
 rule = basix.make_quadrature(triangle, degree=8)
 
+Qh = basis_space(D, DG)
+
 for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
     element = basix.create_element(family, triangle, 2)
-    local = discretise(a, coordinates=x, spaces={V: element, Q: DG})
+    Vh = basis_space(D, element)
+    a_h = replace(a, {V: Vh, Q: Qh})
+    a_ref = pull_back(a_h, x)
+    local = discretise(a_ref)
     blocks, tables = tabulate_blocks(local, rule=rule)
     print(family.name, [block.value_shape for block in blocks.values()])
