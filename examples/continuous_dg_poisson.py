@@ -5,7 +5,7 @@ import basix
 import numpy as np
 
 from uflx.arithmetic import num
-from uflx.binding import replace
+from uflx.binding import open_scope, replace
 from uflx.calculus import gradient, integral
 from uflx.forms import (
     dual_space,
@@ -20,11 +20,19 @@ from uflx.geometry import domain
 from uflx.tensors import component_tensor, index
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs, tabulate_blocks
-from uflx_basix.reconstruction import Side, pull_back
+from uflx_basix.reconstruction import Side
+from uflx_basix.reconstruction import pull_back as pull_back_form
 from uflx_basix.spaces import function_space as basis_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
+
+
+def pull_back(A, sides):
+    """Open the outer trace and normal slots before pulling back the bilinear form."""
+    a, (T, n) = open_scope(A)
+    return pull_back_form(a, sides, trace=T, normal=n)
+
 
 D = domain("Ω", 2, 2)
 F = domain("F", 1, 2)
@@ -50,6 +58,7 @@ def average_gradient(w):
 penalty = num(10) / integral(num(1), F)
 body = penalty * (jump(u) @ jump(v)) - average_gradient(u) @ jump(v) - average_gradient(v) @ jump(u)
 a = form(integral(body, F), v, u)
+family = form(a, T, n)
 
 triangle = basix.CellType.triangle
 P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
@@ -61,9 +70,8 @@ orientations = runtime_array("orientations", shape=(2,), dtype=np.uint8)
 sides = tuple(Side(x[i], facets[i], orientations[i]) for i in range(2))
 rule = basix.make_quadrature(basix.CellType.interval, 4)
 
-spaces = {V: basis_space(D, DG)}
-a_h = replace(a, spaces)
-a_ref = pull_back(a_h, sides, trace=replace(T, spaces), normal=n)
+family_h = replace(family, {V: basis_space(D, DG)})
+a_ref = pull_back(family_h, sides)
 local = discretise(a_ref)
 sampled = apply_quadrature(local, rule)
 blocks, tables = tabulate_blocks(sampled)
