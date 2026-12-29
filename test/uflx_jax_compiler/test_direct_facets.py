@@ -19,7 +19,7 @@ from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import discretise, dofs, tabulate
+from uflx_basix.discretisation import discretise, dofs, tabulate, tabulate_blocks
 from uflx_basix.facets import facet_trace, facet_values, reference_facet_area_vector
 from uflx_basix.spaces import function_space
 from uflx_extensions.reference_geometry import conormal_density
@@ -29,13 +29,23 @@ from uflx_jax_compiler.interpreter import trace
 from ..testutil import assert_reference_only
 
 
-@pytest.mark.parametrize("example", ["reference_dg_poisson", "deferred_dg_poisson"])
+@pytest.mark.parametrize(
+    "example", ["reference_dg_poisson", "deferred_dg_poisson", "continuous_dg_poisson"]
+)
 def test_interior_penalty(example):
     demo = runpy.run_path(str(Path(__file__).parents[2] / "examples" / f"{example}.py"))
 
     assert_reference_only(demo["a"], *demo["blocks"].values())
     if "local" in demo:
         assert_reference_only(demo["local"])
+
+    if example == "continuous_dg_poisson":
+        # The nested edge measure should share the quadrature weights.
+        direct, tables = tabulate_blocks(demo["local"], rule=demo["rule"])
+        assert tuple(direct.values()) == tuple(demo["blocks"].values())
+        assert tables.keys() == demo["tables"].keys()
+        for key, data in tables.items():
+            np.testing.assert_array_equal(data, demo["tables"][key])
 
     # Jump of the two linear traces, in order along the physical diagonal.
     jump = np.array([[0, 1, 0, 0, 0, -1], [0, 0, 1, 0, -1, 0]])

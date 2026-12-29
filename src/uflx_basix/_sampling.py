@@ -284,6 +284,22 @@ def facet_trace(
     return algorithms.top_down(expression, evaluate)
 
 
+def _facet_basis(cell, points, bind):
+    """Tabulate all requested facet orientations once per point grid."""
+
+    @cache
+    def oriented(parent, fixed, element, order):
+        facet, vertices = entity_vertices(parent, parent.dimension - 1, *fixed)
+        if facet != cell:
+            raise ValueError("Trace and integration rule must use the same reference facet")
+
+        grid = facet_points(vertices, points)
+        raw = tabulate_grid(element, order, (grid,))
+        return bind(np.moveaxis(_snap(raw), 0, 2), "basis")
+
+    return oriented
+
+
 def _sample_trace(
     application: nodes.Partial,
     definition: nodes.Form,
@@ -337,15 +353,7 @@ def sample_cell(
     def basis(element: _Element, order: int) -> nodes.AbstractExpression:
         return bind(_snap(tabulate_grid(element, order, (points,))), "basis")
 
-    @cache
-    def oriented(parent, fixed, element, order):
-        facet, vertices = entity_vertices(parent, parent.dimension - 1, *fixed)
-        if facet != cell:
-            raise ValueError("Trace and integration rule must use the same reference facet")
-
-        grid = facet_points(vertices, points)
-        raw = tabulate_grid(element, order, (grid,))
-        return bind(np.moveaxis(_snap(raw), 0, 2), "basis")
+    oriented = _facet_basis(cell, points, bind)
 
     @cache
     def integrate(e: nodes.Integral) -> nodes.IndexSum:
@@ -526,6 +534,10 @@ def sample_sum(
         points, q, _ = grid
         return geometry.domain_map(mapping.source, map_points(chart, points)[q], chart.target)
 
+    @cache
+    def facet_basis(points, cell):
+        return _facet_basis(cell, _literal(points), bind)
+
     grids: set[nodes.DomainMap] = set()
     summand, indices = expression.opened
     point_axes = set(indices)
@@ -544,6 +556,13 @@ def sample_sum(
             case nodes.Integral(body, domain) if is_point_domain(domain):
                 return read(body, mapping)
 
+            case nodes.IndexSum(opened=(nodes.Product(w, sample_at_point), (q,))) if (
+                mapping is not None and quadrature.sampled_quadrature(e) is not None
+            ):
+                # A nested measure has its own point map. Its weights belong
+                # outside both maps and can share the outer rule's table.
+                return tensors.index_sum(read(w) * read(sample_at_point, mapping), q)
+
             case nodes.PullBack(body, nodes.DomainMap(source) as point) if is_point_domain(source):
                 # Nested interpolation can use a separate set of points.
                 if mapping is None:
@@ -553,6 +572,18 @@ def sample_sum(
                     grids.add(point)
 
                 return read(body, point)
+
+            case nodes.Partial(
+                nodes.Function(
+                    label=("uflx_basix.facet", nodes.Form() as definition, tuple() as fixed)
+                )
+            ):
+                grid = quadrature.sampled_points(mapping) if mapping is not None else None
+                if grid is None:
+                    raise ValueError("Expected a dense grid on the reference facet")
+
+                points, q, cell = grid
+                return _sample_trace(e, definition, fixed, q, facet_basis(points, cell))
 
             case nodes.Function() | literals.ArrayLiteral():
                 return e

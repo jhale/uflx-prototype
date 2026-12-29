@@ -7,14 +7,23 @@ import pytest
 
 from uflx.binding import replace
 from uflx.calculus import curl, divergence, gradient, integral
-from uflx.forms import form, function, function_space, tensor_product, value_space
+from uflx.forms import (
+    dual_space,
+    form,
+    function,
+    function_space,
+    partial,
+    tensor_product,
+    value_space,
+)
 from uflx.geometry import domain
 from uflx.tensors import determinant
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs, tabulate, tabulate_blocks
 from uflx_basix.facets import facet_trace, reference_facet_area_vector
-from uflx_basix.reconstruction import pull_back, reference_field
+from uflx_basix.reconstruction import Side, pull_back, reference_field
 from uflx_basix.spaces import function_space as basis_space
+from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.reference_geometry import conormal_density, div_flux, flux, grad, integrate
 from uflx_jax_compiler.interpreter import trace
 
@@ -186,3 +195,53 @@ def test_curl_commutes():
         expected = curl(w) / determinant(gradient(x)) if n == 2 else flux(curl(w), x)
         assert actual == form(expected, w)
         assert_reference_only(actual)
+
+
+def test_boundary_trace(geometry):
+    D, x, P = geometry
+    F = domain("boundary", 1, D.geometric_dimension)
+    V = basis_space(D, P)
+    W = function_space("values", F, (1,))
+    T = function(tensor_product(dual_space(V), W), "restriction")
+    u = function(V, "u")
+    a = form(integral(partial(T, u)[0], F), u)
+    side = Side(x, 0, 1)
+    local = discretise(pull_back(a, (side,), trace=T))
+
+    w = function(basis_space(x.domain, P), "w")
+    _, ds = conormal_density(x, reference_facet_area_vector(x.domain, 0))
+    edge = cell(basix.CellType.interval)
+    f = facet_trace(w * ds, local_facet=0, permutation=1)
+    assert local == discretise(form(integral(f, edge), w))
+
+    rule = basix.make_quadrature(edge.cell_type, 4)
+    explicit, _ = tabulate(apply_quadrature(local, rule))
+    direct, _ = tabulate(local, rule=rule)
+    assert explicit == direct
+    assert_reference_only(local, explicit)
+
+    with pytest.raises(ValueError, match="Supply the trace"):
+        pull_back(a, (side,))
+
+    with pytest.raises(ValueError, match="one trace component"):
+        pull_back(a, (side, side), trace=T)
+
+    with pytest.raises(ValueError, match="one ambient normal"):
+        pull_back(a, (side,), trace=T, normal=function(W, "bad"))
+
+
+def test_side_coefficients(geometry):
+    D, x, P = geometry
+    F = domain("interface", 1, D.geometric_dimension)
+    V = basis_space(D, P)
+    W = function_space("traces", F, (2,))
+    T = function(tensor_product(dual_space(V), W), "T")
+    u, c = function(V, "u"), function(V, "c")
+    a = form(integral(partial(T, c) @ partial(T, u), F), u)
+    sides = (Side(x, 0, 0), Side(x, 0, 1))
+    local = discretise(pull_back(a, sides, trace=T))
+
+    # Even shared coordinate data must not identify the two coefficient vectors.
+    left, right = (dofs(reference_field(c, x.domain, side=i)) for i in range(2))
+    assert left != right
+    assert left in local.free_functions and right in local.free_functions

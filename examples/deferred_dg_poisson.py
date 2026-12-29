@@ -6,29 +6,20 @@
 
 """Delay trace evaluation by binding the linear functionals of each DG side."""
 
-from dataclasses import dataclass
-
 import basix
 import numpy as np
 
-from uflx import nodes
 from uflx.arithmetic import num
 from uflx.calculus import integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs, tabulate_blocks
 from uflx_basix.facets import facet_trace, reference_facet_area_vector
+from uflx_basix.reconstruction import Side
 from uflx_basix.spaces import function_space
 from uflx_extensions.reference_geometry import conormal_density, grad
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
-
-
-@dataclass(frozen=True, slots=True)
-class Side:
-    x: nodes.Function
-    number: nodes.AbstractExpression
-    orientation: nodes.AbstractExpression
 
 
 def restrict(f, S):
