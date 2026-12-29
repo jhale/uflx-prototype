@@ -24,6 +24,7 @@ from .domains import (
     is_coordinate_domain,
     is_coordinate_expression,
     is_coordinate_product,
+    is_point_domain,
     is_spatial_domain,
     replace_factor,
 )
@@ -51,7 +52,7 @@ class DomainMap(Base):
     @property
     def is_chart(self) -> bool:
         """A parametrisation of a physical domain by reference cells."""
-        return isinstance(self.target, Domain)
+        return isinstance(self.target, Domain) and isinstance(self.source, AbstractTopology)
 
     @property
     def is_coordinate_map(self) -> bool:
@@ -94,7 +95,10 @@ class DomainMap(Base):
         return self.source
 
     @property
-    def coordinate_target(self) -> types.Argument[CoordinateDomain]:
+    def coordinate_target(self) -> types.Argument[CoordinateDomain] | Domain:
+        if isinstance(self.target, Domain) and not self.is_chart:
+            return self.target
+
         if not is_coordinate_product(self.target):
             raise TypeError("expected a coordinate target")
 
@@ -145,6 +149,15 @@ class DomainMap(Base):
             return
 
         if isinstance(self.target, Domain):
+            if not self.is_chart:
+                if not is_point_domain(self.source) or self.parameterisation.domain is not None:
+                    raise ValueError("expected a domain-independent point")
+
+                if not is_coordinate_expression(self.parameterisation, self.ambient_domain):
+                    raise ValueError("invalid point coordinates")
+
+                return
+
             topology = self.topology
             if any(not isinstance(K, AbstractReferenceCell) for K in topology.cell_types):
                 raise ValueError("chart cells must be reference cells")

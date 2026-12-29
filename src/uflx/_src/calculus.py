@@ -14,7 +14,13 @@ from .binding.scope import open_scope
 from .forms import form, function, partial
 from .indices import derived_index, derived_indices
 from .nodes.arguments import map_argument
-from .nodes.domains import ambient_dimension, intrinsic_dimension, is_spatial_domain
+from .nodes.domains import (
+    ambient_dimension,
+    intrinsic_dimension,
+    is_coordinate_product,
+    is_point_domain,
+    is_spatial_domain,
+)
 from .tensors import index_sum, permutation_tensor
 from .transformations import push_forward, transformation_law
 
@@ -25,6 +31,34 @@ _Op = TypeVar("_Op", bound=nodes.AbstractExpression)
 def coordinate(domain: types.SpatialDomain) -> nodes.Coordinate:
     """Return a point with the domain's coordinate shape."""
     return nodes.Coordinate(domain)
+
+
+def evaluate_at(
+    expression: nodes.AbstractExpression, point: nodes.AbstractExpression | nodes.DomainMap
+) -> nodes.Integral:
+    """Evaluate a field at one point, retaining any free point indices.
+
+    A point map can select a single factor of a product domain. Integration
+    over its singleton source removes that factor from the result.
+    """
+    from .maps import domain_map, pull_back
+    from .spaces import value_space
+
+    if isinstance(point, nodes.DomainMap):
+        mapping = point
+    else:
+        target = expression.domain
+        if target is None or not (
+            isinstance(target, nodes.Domain) or is_coordinate_product(target)
+        ):
+            raise ValueError("expected a field on a named or coordinate domain")
+
+        mapping = domain_map(value_space((0,)), point, target)
+
+    if not mapping.is_coordinate_map or not is_point_domain(mapping.source):
+        raise ValueError("expected a point map from a singleton domain")
+
+    return integral(pull_back(expression, mapping), mapping.source)
 
 
 def _differentiate(

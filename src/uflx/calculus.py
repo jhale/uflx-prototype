@@ -19,6 +19,19 @@ On an interface, ``traces(gradient(w), F)`` takes the traces of the
 cell gradients. Reversing the order with ``gradient(traces(w, F))``
 takes the tangential gradients of the traces.
 
+Bind the field, the point or both to make evaluation an ordinary form.
+For a fixed point, the resulting operator is linear in the field.
+
+>>> from uflx.forms import form, function, function_space, partial
+>>> from uflx.geometry import domain
+>>> from uflx.passes import expand_applications
+>>> V = function_space("V", domain("Ω", 2, 2), ())
+>>> u, v = function(V, "u"), function(V, "v")
+>>> p = function(value_space((2,)), "p")
+>>> delta = form(evaluate_at(u, p), u)
+>>> expand_applications(partial(delta, v)) is evaluate_at(v, p)
+True
+
 For directional derivatives, use a direction as the third positional argument. The evaluation point
 defaults to the variable. Use ``at`` to specify another point.
 
@@ -36,6 +49,7 @@ from ._src.calculus import (
     curl,
     directional_derivative,
     divergence,
+    evaluate_at,
     gradient,
     integral,
     linearize,
@@ -47,6 +61,7 @@ __all__ = [
     "curl",
     "directional_derivative",
     "divergence",
+    "evaluate_at",
     "gradient",
     "integral",
     "linearize",

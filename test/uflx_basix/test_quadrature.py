@@ -10,10 +10,11 @@ import pytest
 
 from uflx.arithmetic import num
 from uflx.binding import value_substitution
-from uflx.calculus import coordinate, gradient, integral
-from uflx.forms import form, function, value_space
+from uflx.calculus import coordinate, evaluate_at, gradient, integral
+from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.optimisation import lower_optimised
+from uflx.passes import expand_applications
 from uflx.tensors import index, tensor
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell
@@ -25,11 +26,12 @@ from uflx_basix.discretisation import (
     tabulate,
     tabulate_blocks,
 )
-from uflx_basix.facets import subentity_inclusion
+from uflx_basix.facets import facet_values, subentity_inclusion
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import basis_table_requests, tabulate_grid
 from uflx_extensions.literals import array, table
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
+from uflx_extensions.reference_geometry import grad
 
 
 def test_form_rule_samples_each_reference_integral():
@@ -99,7 +101,8 @@ def test_point_map_selects_the_cell_and_carries_its_row_index():
     rows = table([[0.2], [0.8]])
     mapping = domain_map(value_space((0,)), rows[q], K)
     x = coordinate(K)
-    assert evaluate_at_points(x, mapping) is evaluate_at_points(x, rows, q)
+    assert evaluate_at(x, rows[q]) is evaluate_at_points(x, mapping)
+    assert evaluate_at(x, rows[q]) is evaluate_at_points(x, rows, q)
     with pytest.raises(ValueError, match="point map"):
         evaluate_at_points(x, domain_map(K, x, K))
     with pytest.raises(ValueError, match="already free"):
@@ -274,6 +277,62 @@ def test_projected_basis_uses_only_its_coordinate(dense):
     _, tables = tabulate(sampled)
     (values,) = [data for data in tables.values() if data.ndim == 4]
     np.testing.assert_array_equal(values, element.tabulate(1, expected))
+
+
+@pytest.mark.parametrize("permutation", [0, 1])
+def test_evaluate_restriction_at_facet_point(permutation):
+    K = cell(basix.CellType.triangle)
+    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
+    u = function(V, "u")
+    edge = subentity_inclusion(K, dimension=1, local_entity=0, permutation=permutation)
+    s = function(value_space((1,)), "s")
+    x = function(value_space((2,)), "x")
+    point = lower_optimised(evaluate_at(edge.parameterisation, s))
+
+    for field in (u, gradient(u)):
+        evaluate = form(evaluate_at(field, x), x)
+        direct = expand_applications(partial(evaluate, point))
+        restricted = lower_optimised(evaluate_at(pull_back(field, edge), s))
+        assert restricted.expression.expression is direct.expression.expression
+        assert lower_optimised(restricted.expression.map.parameterisation) is point
+
+
+@pytest.mark.parametrize("permutation", [0, 1])
+def test_facet_form_applies_to_different_fields(permutation):
+    K = cell(basix.CellType.triangle)
+    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
+    u, v = function(V, "u"), function(V, "v")
+    points = np.array([[0.2], [0.65]])
+    q = index("q")
+
+    def sample(e):
+        return facet_values(e, points, q, local_facet=0, permutation=permutation)
+
+    T = sample(form(u, u))
+    G = sample(form(gradient(u), u))
+    assert T.free_indices == G.free_indices == ((q, len(points)),)
+    assert T.free_functions == G.free_functions == ()
+    assert G.value_shape == (K.dimension,)
+
+    for field in (u, v):
+        assert expand_applications(partial(T, dofs(field))) is sample(field)
+        assert expand_applications(partial(G, dofs(field))) is sample(gradient(field))
+
+
+def test_facet_form_keeps_geometry_free():
+    K = cell(basix.CellType.triangle)
+    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
+    u, v = function(V, "u"), function(V, "v")
+    x = function(tensor_product(V, value_space((2,))), "x")
+    points = np.array([[0.2], [0.65]])
+    q = index("q")
+
+    def sample(e):
+        return facet_values(e, points, q, local_facet=1)
+
+    T = sample(form(grad(u, x), u))
+    assert T.free_functions == (dofs(x),)
+    assert expand_applications(partial(T, dofs(v))) is sample(grad(v, x))
 
 
 @pytest.mark.parametrize("permutation", [0, 1])

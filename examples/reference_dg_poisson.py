@@ -13,7 +13,7 @@ import basix
 import numpy as np
 
 from uflx.arithmetic import num
-from uflx.forms import form, function, tensor_product, value_space
+from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.tensors import index
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import dofs, tabulate_blocks
@@ -48,9 +48,17 @@ normals = side(0, n0), side(1, n1)
 ds = side(0, density)
 
 
-def traces(w):
-    jump = side(0, w[0]) * normals[0] + side(1, w[1]) * normals[1]
-    average = (side(0, grad(w[0], x[0])) + side(1, grad(w[1], x[1]))) / num(2)
+# Build the two restriction operators once for each side. The physical
+# gradient uses that side's geometry, which remains a free coefficient.
+w = function(V, "w")
+T = tuple(side(i, form(w, w)) for i in range(2))
+G = tuple(side(i, form(grad(w, x[i]), w)) for i in range(2))
+
+
+def traces(fields):
+    plus, minus = map(dofs, fields)
+    jump = partial(T[0], plus) * normals[0] + partial(T[1], minus) * normals[1]
+    average = (partial(G[0], plus) + partial(G[1], minus)) / num(2)
     return jump, average
 
 

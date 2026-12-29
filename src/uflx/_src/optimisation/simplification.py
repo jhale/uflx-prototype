@@ -21,6 +21,7 @@ from ..algorithms.traversal import canonical_values, fresh_operands, walk_graph
 from ..binding.scope import instantiate, open_scope
 from ..literals import num
 from ..nodes.base import template
+from ..nodes.domains import is_point_domain
 from ..nodes.static import is_statically_nonempty_sum
 from ..rules.arithmetic import expand_arithmetic_node
 from ..tensors import gram, index_sum, indexed, inverse, repetition_axes, transpose
@@ -131,6 +132,8 @@ def _repeat_sum(node: nodes.IndexSum) -> nodes.AbstractExpression:
 
 def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match template(node):
+        case nodes.Integral(value, region) if value.domain is None and is_point_domain(region):
+            return value
         case nodes.Sum(a, b) if _zero(a):
             return b
         case nodes.Sum(a, b) if _zero(b):

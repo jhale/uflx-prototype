@@ -21,7 +21,7 @@ from uflx._src.extension import (
 )
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import multiply
-from uflx.calculus import integral
+from uflx.calculus import evaluate_at, integral
 from uflx.forms import value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.tensors import index_sum, tensor
@@ -71,11 +71,10 @@ def evaluate_at_points(
 
         mapping = _point_map(expression.domain, points, q)
 
-    source = mapping.source
-    if not (is_point_domain(source) and isinstance(mapping.target, nodes.AbstractReferenceCell)):
+    if not isinstance(mapping.target, nodes.AbstractReferenceCell):
         raise ValueError("expected a point map into a reference cell")
 
-    return integral(pull_back(expression, mapping), source)
+    return evaluate_at(expression, mapping)
 
 
 def measure_factors(

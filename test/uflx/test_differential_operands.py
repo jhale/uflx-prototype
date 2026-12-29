@@ -6,10 +6,11 @@ from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx._src.nodes.structure import nodes_in, value_operands
 from uflx.arithmetic import conditional, less_than
 from uflx.binding import occurs, occurs_in_values, value_substitution
-from uflx.calculus import coordinate, directional_derivative, gradient
-from uflx.forms import dual_space, form, function, partial, value_space
-from uflx.geometry import domain_map, pull_back
+from uflx.calculus import coordinate, directional_derivative, evaluate_at, gradient
+from uflx.forms import dual_space, form, function, function_space, partial, value_space
+from uflx.geometry import domain, domain_map, pull_back
 from uflx.nodes import Integer, Zero
+from uflx.optimisation import lower_optimised
 from uflx.passes import apply_derivatives, expand_applications, lower
 from uflx.tensors import index, index_sum, tensor
 
@@ -247,3 +248,33 @@ def test_product_keeps_fixed_form_slot_and_direction_indices():
     assert result is direction * f
     assert result.argument_spaces == (s,)
     assert result.free_indices == ((i, 2),)
+
+
+def test_evaluation_binds_field_and_point_independently():
+    D = domain("Ω", 2, 2)
+    V = function_space("V", D, ())
+    w, v = function(V, "w"), function(V, "v")
+    evaluate = form(evaluate_at(w, a), w, a)
+    value = partial(partial(evaluate, v), b)
+    assert value.domain is None
+    assert expand_applications(value) is evaluate_at(v, b)
+    assert lower_optimised(evaluate_at(coordinate(D), b)) is b
+
+    delta = form(evaluate_at(w, b), w)
+    assert expand_applications(partial(delta, v)) is evaluate_at(v, b)
+    assert lower(directional_derivative(value, v, w)) is lower(evaluate_at(w, b))
+    assert lower(directional_derivative(value, b, h)) is lower(evaluate_at(gradient(v) @ h, b))
+
+
+def test_point_on_embedded_domain_uses_ambient_coordinates():
+    D = domain("Γ", 1, 2)
+    w = function(function_space("W", D, (3,)), "w")
+    points = function(value_space((4, 2)), "points")
+    i = index("i")
+    value = evaluate_at(w, points[i])
+    assert value.free_indices == ((i, 4),)
+    assert value.value_shape == (3,)
+    assert value.domain is None
+
+    with pytest.raises(ValueError, match="point coordinates"):
+        evaluate_at(w, function(value_space((1,)), "s"))

@@ -19,7 +19,7 @@ from uflx._src.extension import (
     is_point_domain,
     map_values,
 )
-from uflx.binding import value_substitution
+from uflx.binding import open_scope, value_substitution
 from uflx.forms import dual_space, form, function, partial, tensor_product, value_space
 from uflx.optimisation import lower_optimised, optimise, reduce_tensors
 from uflx_extensions import literals, quadrature
@@ -235,6 +235,67 @@ def _basis_value(
     value = _native_value(table, points, i, phi.element.value_shape, dimension, order)
     axes = derived_indices("basis_value", (value,), len(value.value_shape))
     return tensors.component_tensor(value[axes], i, *axes)
+
+
+def facet_values(
+    expression: nodes.AbstractExpression,
+    points: NDArray[np.float64],
+    q: nodes.Index,
+    *,
+    local_facet: int | nodes.AbstractExpression,
+    permutation: int | nodes.AbstractExpression = 0,
+) -> nodes.AbstractExpression:
+    """Evaluate one parent-cell expression at oriented facet points.
+
+    The result depends on the field DOF arrays and has free point index q.
+    Use the same q on adjacent cells to combine matching traces.
+
+    For a form, preserve its slots as DOF arguments. For example, sampling
+    form(u, u) gives a restriction operator T at point q. Apply it to any
+    coefficient array in the same basis with partial(T, coefficients).
+    """
+    K = expression.domain
+    if not isinstance(K, cells.BasixCell) or K.dimension == 0:
+        raise ValueError("Expected a field on a positive-dimensional Basix cell")
+
+    from .discretisation import discretise
+
+    a = expression if isinstance(expression, nodes.Form) else form(expression)
+    body, arguments = open_scope(discretise(a))
+    values = sample_facet(body, K, points, q, local_facet=local_facet, permutation=permutation)
+
+    return form(values, *arguments) if isinstance(expression, nodes.Form) else values
+
+
+def sample_facet(
+    body: nodes.AbstractExpression,
+    K: cells.BasixCell,
+    points: NDArray[np.float64],
+    q: nodes.Index,
+    *,
+    local_facet: int | nodes.AbstractExpression,
+    permutation: int | nodes.AbstractExpression = 0,
+) -> nodes.AbstractExpression:
+    """Read an already discretised expression on an oriented parent facet."""
+    if points.ndim != 2 or points.shape[1] != K.dimension - 1 or len(points) == 0:
+        raise ValueError("Expected facet points of shape (n, tdim - 1)")
+
+    if np.iscomplexobj(points) or not np.isfinite(points).all():
+        raise ValueError("Expected finite real facet points")
+
+    if q in dict(body.free_indices):
+        raise ValueError("Facet point index is already free")
+
+    entity, row = selection(local_facet)
+    order, orientation = selection(permutation)
+    _, vertices = entity_vertices(K, K.dimension - 1, entity, order)
+    parent_points = facet_points(vertices, points)
+
+    def basis(element, order, offset):
+        raw = tabulate_grid(element, order, (parent_points,), offset)
+        return literals.array(np.moveaxis(_snap(raw), 0, 2))[row, orientation]
+
+    return sample_reference(body, K, q, basis)
 
 
 def facet_trace(
