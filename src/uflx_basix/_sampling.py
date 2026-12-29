@@ -286,13 +286,13 @@ def _facet_basis(cell, points, bind):
     """Tabulate all requested facet orientations once per point grid."""
 
     @cache
-    def oriented(parent, fixed, element, order):
+    def oriented(parent, fixed, element, order, offset):
         facet, vertices = entity_vertices(parent, parent.dimension - 1, *fixed)
         if facet != cell:
             raise ValueError("Trace and integration rule must use the same reference facet")
 
         grid = facet_points(vertices, points)
-        raw = tabulate_grid(element, order, (grid,))
+        raw = tabulate_grid(element, order, (grid,), offset)
         return bind(np.moveaxis(_snap(raw), 0, 2), "basis")
 
     return oriented
@@ -312,8 +312,8 @@ def _sample_trace(
 
     f, p = derived_indices("facet", (application,), 2)
 
-    def basis(element: _Element, order: int) -> nodes.AbstractExpression:
-        return oriented(parent, fixed, element, order)[f, p]
+    def basis(element: _Element, order: int, offset: int | None) -> nodes.AbstractExpression:
+        return oriented(parent, fixed, element, order, offset)[f, p]
 
     body = lower_optimised(partial(definition, *application.arguments))
     result = sample_reference(body, parent, q, basis)
@@ -348,8 +348,8 @@ def sample_cell(
     w = bind(np.array(weights, dtype=np.float64), "weights")
 
     @cache
-    def basis(element: _Element, order: int) -> nodes.AbstractExpression:
-        return bind(_snap(tabulate_grid(element, order, (points,))), "basis")
+    def basis(element: _Element, order: int, offset: int | None) -> nodes.AbstractExpression:
+        return bind(_snap(tabulate_grid(element, order, (points,), offset)), "basis")
 
     oriented = _facet_basis(cell, points, bind)
 
@@ -384,21 +384,34 @@ def sample_reference(
     body: nodes.AbstractExpression,
     cell: nodes.AbstractReferenceCell,
     q: nodes.Index,
-    basis: Callable[[_Element, int], nodes.AbstractExpression],
+    basis: Callable[[_Element, int, int | None], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
-    """Read each element at the highest derivative order used by the expression."""
-    orders: dict[_Element, int] = {}
+    """Share derivative tables for each element and projection of the point grid."""
+    orders: dict[tuple[_Element, int | None], int] = {}
     uses = {}
 
     for node in algorithms.walk(body):
-        base = _gradient_base(node)
+        if node.domain != cell:
+            continue
 
-        if isinstance(base, BasixBasis) and base.domain == cell:
-            order = len(node.value_shape) - len(base.value_shape)
-            orders[base.element] = max(order, orders.get(base.element, 0))
-            uses[node] = (base, order)
+        operand = node
+        offset = None
+        if isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.DomainMap):
+            axis = _projection_axis(node.map)
+            if axis is None:
+                continue
 
-    tables = {element: basis(element, order) for element, order in orders.items()}
+            offset = sum(f.dimension for f in cell.factors[:axis])
+            operand = node.expression
+
+        base = _gradient_base(operand)
+        if isinstance(base, BasixBasis):
+            order = len(operand.value_shape) - len(base.value_shape)
+            key = (base.element, offset)
+            orders[key] = max(order, orders.get(key, 0))
+            uses[node] = (base, order, key)
+
+    tables = {(e, offset): basis(e, order, offset) for (e, offset), order in orders.items()}
 
     @cache
     def read(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -406,8 +419,9 @@ def sample_reference(
             case nodes.Conjugate(x) | nodes.RealPart(x) if x.scalar_type == "real":
                 return read(x)
             case _ if node in uses:
-                phi, order = uses[node]
-                return _basis_value(phi, tables[phi.element], (q,), cell.dimension, order)
+                phi, order, key = uses[node]
+                dimension = geometry.intrinsic_dimension(phi.domain)
+                return _basis_value(phi, tables[key], (q,), dimension, order)
             case _ if node.is_pointwise:
                 return map_values(node, read)
             case _ if node.domain is None:

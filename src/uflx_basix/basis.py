@@ -90,8 +90,8 @@ def _factors(
         raise ValueError("Expected Basix factors")
 
     factors = cast(tuple[BasixSpace, ...], leaves)
-    if any(bool(s.value_shape) for s in (factors if bool(shape) else factors[:-1])):
-        raise ValueError("Expected scalar leading factors")
+    if sum(bool(s.value_shape) for s in factors) + bool(shape) > 1:
+        raise ValueError("Expected at most one non-scalar factor")
 
     if len(factors) > 1:
         return factors, shape

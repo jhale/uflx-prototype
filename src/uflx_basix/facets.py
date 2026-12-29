@@ -210,8 +210,8 @@ def sample_facet(
     _, vertices = entity_vertices(K, K.dimension - 1, entity, order)
     parent_points = facet_points(vertices, points)
 
-    def basis(element, order):
-        raw = tabulate_grid(element, order, (parent_points,))
+    def basis(element, order, offset):
+        raw = tabulate_grid(element, order, (parent_points,), offset)
         return array(np.moveaxis(_snap(raw), 0, 2))[row, orientation]
 
     return sample_reference(body, K, q, basis)

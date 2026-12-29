@@ -8,8 +8,10 @@
 import basix
 import pytest
 
-from uflx.forms import tensor_product, value_space
+from uflx.calculus import integral
+from uflx.forms import form, function, tensor_product, value_space
 from uflx_basix.cells import cell
+from uflx_basix.discretisation import discretise, dofs
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_extent
 
@@ -37,7 +39,27 @@ def test_mapped_tensor_survives_scalar_extension():
     field = tensor_product(function_space(mesh, p1), value_space((3, 3)))
     complex_scalars = value_space(scalar_type="complex")
     promoted = tensor_product(field, complex_scalars)
-    assert promoted.mesh is mesh and promoted.law == field.law
+    assert promoted.domain is mesh and promoted.law == field.law
     assert promoted.scalar_type == "complex"
     assert promoted.value_shape == (3, 3)
     assert promoted.reference_space.factors == (field.reference_space, complex_scalars)
+
+
+def test_vector_basis_preserves_product_order():
+    triangle = cell(basix.CellType.triangle)
+    interval = cell(basix.CellType.interval)
+    rt = function_space(
+        triangle, basix.create_element(basix.ElementFamily.RT, triangle.cell_type, 1)
+    )
+    p = function_space(interval, basix.create_element(basix.ElementFamily.P, interval.cell_type, 1))
+
+    for factors, shape in [((rt, p), (3, 2)), ((p, rt), (2, 3))]:
+        V = tensor_product(*factors)
+        u, v = function(V, "u"), function(V, "v")
+        mass = form(integral(v @ u, V.domain), v, u)
+        local = discretise(mass)
+        assert [arg.value_shape for arg in local.bound()] == [shape, shape]
+
+    for other in (rt, value_space((2,))):
+        with pytest.raises(ValueError, match="at most one non-scalar factor"):
+            dofs(function(tensor_product(rt, other), "w"))

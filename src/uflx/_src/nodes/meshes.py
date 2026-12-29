@@ -120,7 +120,7 @@ class CellMap(Base):
 def mapped_shape(
     law: types.TransformationLaw,
     shape: tuple[int | AbstractExtent, ...],
-    mesh: Mesh | Domain,
+    mesh: Mesh | Domain | AbstractReferenceCell,
     *,
     inverse_map: bool = False,
 ) -> tuple[int | AbstractExtent, ...]:
@@ -144,22 +144,25 @@ def mapped_representation(space: object) -> protocols.MappedFunctionSpace | None
     """Conjugation preserves the real mesh transformation and coefficient layout."""
 
     space = unconjugated_space(space)
-    return space if isinstance(space, protocols.MappedFunctionSpace) else None
+    if isinstance(space, protocols.MappedFunctionSpace) and isinstance(space.domain, Mesh):
+        return space
+
+    return None
 
 
 @final
 class MappedSpace(AbstractSpace):
-    """Map a topology space or the same product basis on each mesh cell."""
+    """Transport a space to a target domain using one law for the whole field."""
 
     identifier = "uflx.MappedSpace"
 
     reference_space: AbstractSpace
-    mesh: Mesh
+    target: Mesh | Domain | AbstractReferenceCell
     law: types.TransformationLaw
 
     @property
-    def domain(self) -> Mesh:
-        return self.mesh
+    def domain(self) -> Mesh | Domain | AbstractReferenceCell:
+        return self.target
 
     @property
     def scalar_type(self) -> scalar_types.NumericalScalarType:
@@ -172,15 +175,32 @@ class MappedSpace(AbstractSpace):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return mapped_shape(self.law, self.reference_space.value_shape, self.mesh)
+        return mapped_shape(self.law, self.reference_space.value_shape, self.target)
 
     @override
     def _validate(self) -> None:
         domain = self.reference_space.domain
-        if isinstance(domain, tuple):
-            if any(cell.source.factors != domain for cell in self.mesh):
+        if isinstance(self.target, Domain):
+            factors = domain if isinstance(domain, tuple) else (domain,)
+            if not all(
+                isinstance(d, Domain) and d.dimension == d.geometric_dimension for d in factors
+            ):
+                raise ValueError("Expected full-dimensional named source domains")
+
+            if domain is None or intrinsic_dimension(domain) != self.target.dimension:
+                raise ValueError("Source and target dimensions must agree")
+
+        elif isinstance(self.target, AbstractReferenceCell):
+            if not isinstance(domain, tuple) or domain != self.target.factors:
+                raise ValueError("Expected the ordered factors of the reference cell")
+
+            if self.law != ((), 0):
+                raise ValueError("Identifying product coordinates preserves components")
+
+        elif isinstance(domain, tuple):
+            if any(cell.source.factors != domain for cell in self.target):
                 raise ValueError("reference factors must match every mesh cell in order")
-        elif domain != self.mesh.topology:
+        elif domain != self.target.topology:
             raise ValueError("a mapped field space requires a space on the mesh topology")
 
         if self.argument_spaces != ():

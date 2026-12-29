@@ -9,7 +9,7 @@ from uflx import algorithms, nodes, types
 from uflx._src.extension import argument_leaves, facet_symbols, map_argument, transform_components
 from uflx.binding import occurs_in_values, open_scope
 from uflx.calculus import curl, gradient
-from uflx.forms import form, function, tensor_product
+from uflx.forms import form, function, mapped_space, tensor_product
 from uflx.geometry import normals
 from uflx.geometry import pull_back as compose
 from uflx.passes import apply_gradients, expand_applications
@@ -23,6 +23,7 @@ from uflx_extensions.reference_geometry import (
     piola_scale,
 )
 
+from ._layout import split_value
 from .cells import BasixCell
 from .facets import facet_trace, reference_facet_area_vector, subentity_inclusion
 from .interpolation import Interpolate, _interpolate_cell
@@ -38,21 +39,44 @@ class Side:
     orientation: int | nodes.AbstractExpression
 
 
+def _reference_space(space: nodes.AbstractSpace, cell: BasixCell) -> nodes.AbstractSpace:
+    """Realise each source factor on its corresponding reference cell."""
+
+    factors, values = split_value(space)
+    cells = cell.factors if len(factors) > 1 else (cell,)
+    if not factors or len(factors) != len(cells):
+        raise ValueError("Expected one basis per reference cell factor")
+
+    bases = []
+    for basis, K in zip(factors, cells, strict=True):
+        if not isinstance(basis, BasixSpace) or not isinstance(basis.domain, nodes.Domain):
+            raise ValueError("Expected a Basix space on a named domain")
+
+        bases.append(BasixSpace(K, basis.element_data, basis.scalar_type))
+
+    reference = bases[0]
+    if len(bases) > 1:
+        product = tensor_product(bases[0], bases[1], *bases[2:])
+        reference = mapped_space(product, cell, ((), 0))
+
+    return reference if values is None else tensor_product(reference, values)
+
+
 def reference_field(
     field: nodes.Function, cell: BasixCell, *, side: int | None = None
 ) -> nodes.Function:
     """Identify a physical field's coefficients on the selected reference cell."""
-    basis, values = element_and_value(field.space)
-    if basis is None or not isinstance(basis.domain, nodes.Domain):
-        raise ValueError("Expected a Basix space on a named domain")
+    region = field.domain
+    if not isinstance(region, nodes.Domain):
+        raise ValueError("Expected a field on a named domain")
 
-    reference = BasixSpace(cell, basis.element_data, basis.scalar_type)
-    label = ("reference", basis.domain.label, basis.domain.geometric_dimension, field.label)
+    reference = _reference_space(field.space, cell)
+    label = ("reference", region.label, region.geometric_dimension, field.label)
+    if isinstance(field.space, nodes.MappedSpace):
+        label = (*label, field.space)
+
     if side is not None:
         label = (*label, side)
-
-    if values is not None:
-        return function(tensor_product(reference, values), label)
 
     return function(reference, label)
 
@@ -123,9 +147,9 @@ def _reconstruct(
             scale, value = (a, b) if a.value_shape == () else (b, a)
 
         match value:
-            case nodes.Function(space=BasixSpace(law=actual), domain=nodes.Domain()) if (
-                actual == law
-            ):
+            case nodes.Function(
+                space=BasixSpace(law=actual) | nodes.MappedSpace(law=actual), domain=nodes.Domain()
+            ) if actual == law:
                 q = bind(value)
             case _:
                 return None
@@ -146,8 +170,8 @@ def _reconstruct(
                 return _interpolant(algorithms.top_down(f, reconstruct), space, x)
             case nodes.Function(domain=nodes.Domain()):
                 q = bind(node)
-                if isinstance(q.space, BasixSpace):
-                    return transform_components(q, q.space.law, gradient(x))
+                if isinstance(node.space, (BasixSpace, nodes.MappedSpace)):
+                    return transform_components(q, node.space.law, gradient(x))
 
                 return q
             case nodes.Coordinate():
