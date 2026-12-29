@@ -19,9 +19,9 @@ import numpy as np
 
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh
-from uflx.passes import lower
+from uflx.geometry import domain
 from uflx_basix.cells import cell
+from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
@@ -34,34 +34,27 @@ plane = value_space((2,))
 V1 = function_space(K, p1)
 X = tensor_product(V1, plane)
 x = function(X, "x")
-mesh = create_mesh(x)
+D = domain("Ω", 2, 2)
 
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
-V = function_space(mesh, p2)
+V = function_space(D, p2)
 u, v = function(V, "u"), function(V, "v")
 
 # %% [markdown]
 # Write the stiffness and load integrals on the physical mesh.
 
 # %%
-a = integral(gradient(u, mesh) @ gradient(v, mesh), mesh)
-L = integral(v, mesh)
-# Lower to core normal form on the reference cell.
-a_ref = lower(a)
-L_ref = lower(L)
+a = form(integral(gradient(u) @ gradient(v), D), v, u)
+L = form(integral(v, D), v)
 
-# %% [markdown]
-# Degree-two quadrature is exact for both integrands on an affine triangle.
+# Use the same chart for both forms.
+a_ref = pull_back(a, x)
+L_ref = pull_back(L, x)
 
-# %%
+# Degree-two quadrature is exact on an affine triangle.
 rule = basix.make_quadrature(triangle, degree=2)
-# Discretise the continuous integral with quadrature
-a_quadrature = apply_quadrature(a_ref, *rule)
-L_quadrature = apply_quadrature(L_ref, *rule)
-
-# Bind the physical test and trial fields to the local tensor axes.
-a = form(a_quadrature, v, u)
-L = form(L_quadrature, v)
+a = apply_quadrature(a_ref, rule)
+L = apply_quadrature(L_ref, rule)
 
 # The resulting kernels support JAX transforms such as jit, grad and vmap.
 # Performance is one-order of magnitude slower than FFCx.

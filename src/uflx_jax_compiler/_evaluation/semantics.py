@@ -325,7 +325,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
             reference = as_basix_space(V.reference_space) or V.reference_space
             return operand_value(node, fields.field_value(reference, data, site, read_input))
 
-        case nodes.PullBack(_, nodes.Mesh(), inverse=False, domain=topology):
+        case nodes.PullBack(_, nodes.DomainMap(is_chart=True), inverse=False, domain=topology):
             # CC11 converts the supplied physical expression on the selected cell.
             from uflx._src.passes.lowering import lower_spatial
 
@@ -399,7 +399,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
 
             return products.coefficient_value(space, data, site, bindings, gradient=True)
 
-        case nodes.Gradient(_, nodes.Mesh()):
+        case nodes.Gradient(_, nodes.DomainMap(is_chart=True)):
             raise ValueError("Physical mesh gradients require lowering before tracing")
 
         case nodes.Gradient(_, domain):
@@ -430,7 +430,7 @@ def _evaluate(node, bindings, site, arguments, memo, *, inputs):
         case nodes.Integral():
             return integrate(node, bindings, sample_value, arguments, site)
 
-        case nodes.PullBack(_, nodes.Mesh()):
+        case nodes.PullBack(_, nodes.DomainMap(is_chart=True)):
             raise ValueError("Mesh push-forward requires lowering before tracing")
 
         case nodes.PullBack(x, mapping):

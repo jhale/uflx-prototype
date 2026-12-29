@@ -6,26 +6,10 @@
 
 from __future__ import annotations
 
-from typing import Literal, TypeGuard
+from typing import Literal
 
 from . import nodes, types
 from .nodes import protocols
-from .spaces import value_space
-
-
-def create_mesh(
-    coordinate_function: nodes.AbstractExpression,
-    ambient_domain: nodes.CoordinateDomain | None = None,
-) -> nodes.Mesh:
-    """Infer a Euclidean ambient domain from a fixed-length coordinate vector."""
-    if ambient_domain is None:
-        shape = coordinate_function.value_shape
-        if len(shape) != 1 or not isinstance(shape[0], int):
-            raise ValueError("mesh coordinates require a vector of fixed length")
-
-        ambient_domain = value_space(shape)
-
-    return nodes.Mesh(coordinate_function, ambient_domain)
 
 
 def transformation_law(
@@ -62,7 +46,7 @@ def reference_value(
     expression: nodes.AbstractExpression, space: protocols.MappedFunctionSpace
 ) -> nodes.PullBack:
     """Read a physical field in the reference representation of a mapped space."""
-    if not isinstance(space, nodes.AbstractSpace) or not isinstance(space.domain, nodes.Mesh):
+    if not isinstance(space, nodes.AbstractSpace) or not isinstance(space.domain, nodes.DomainMap):
         raise TypeError("expected a mapped function space")
 
     if expression.value_shape != space.value_shape:
@@ -73,26 +57,28 @@ def reference_value(
 
 def push_forward(
     expression: nodes.AbstractExpression,
-    mesh: nodes.Mesh,
+    chart: nodes.DomainMap,
     law: types.TransformationLaw,
 ) -> nodes.PullBack:
-    """Transport a reference field to the physical mesh using the supplied law."""
+    """Transport a reference field to the physical chart using the supplied law."""
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("push_forward requires an expression")
 
-    return nodes.PullBack(expression, mesh, law, True)
+    return nodes.PullBack(expression, chart, law, True)
 
 
-def is_mesh_cell(m: nodes.DomainMap) -> TypeGuard[nodes.DomainMap]:
-    """Whether a map selects a cell of a physical mesh."""
-    return m.is_cell and isinstance(m.target, nodes.Mesh)
+def is_physical_cell(m: nodes.DomainMap) -> bool:
+    """Whether a map selects a cell of a physical chart."""
+    return m.is_cell and isinstance(m.target, nodes.DomainMap)
 
 
 def coefficient_space(read: nodes.AbstractExpression) -> protocols.MappedFunctionSpace | None:
     """A matching pullback reads a mapped function's stored coefficients."""
     match read:
-        case nodes.PullBack(nodes.Function(mapped_space=space), nodes.Mesh() as mesh, law, False):
-            if space is None or space.domain != mesh or space.law != law:
+        case nodes.PullBack(
+            nodes.Function(mapped_space=space), nodes.DomainMap(is_chart=True) as chart, law, False
+        ):
+            if space is None or space.domain != chart or space.law != law:
                 return None
 
             return space

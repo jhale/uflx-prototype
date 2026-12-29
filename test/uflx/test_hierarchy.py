@@ -26,6 +26,7 @@ from uflx._src.nodes import (
 from uflx.calculus import coordinate, directional_derivative
 from uflx.extension import binding, bound_body, label, operand, value
 from uflx.forms import conjugate_space, dual_space, form, function, partial, value_space
+from uflx.geometry import domain_map
 from uflx.passes import apply_derivatives, expand_applications
 
 from .spaces import space
@@ -40,7 +41,6 @@ OTHERS = [
     "ConjugateSpace",
     "DualSpace",
     "ValueSpace",
-    "Mesh",
     "DomainMap",
 ]
 
@@ -592,7 +592,7 @@ def test_tensor_scalar_type_and_real_coordinate_domains():
         with pytest.raises(TypeError, match="domain"):
             nodes.DomainMap(source, x, target)
     with pytest.raises(TypeError, match="domain"):
-        nodes.Mesh(x, C)
+        domain_map(line, x, C)
 
 
 def test_coordinate_dimensions_are_fixed_nonnegative_integers():

@@ -185,22 +185,25 @@ specifies where to evaluate it.
 .. code-block:: python
 
    expression: AbstractExpression = value()
-   map: DomainMap | Mesh = operand()
+   map: DomainMap = operand()
    law: TransformationLaw
    inverse: bool
 
-Point and cell reads preserve components. For reads across a whole
-mesh, the mesh itself supplies the chart from its topology.
-Pullback along the chart reads reference coefficients. Pullback along
-its inverse maps a reference field into physical components. Selecting
-a cell supplies the Jacobian for the component transformation.
+A ``DomainMap`` records a source, a rule and a target. For a coordinate
+substitution the rule is an expression giving the evaluation point.
+For a chart ``domain_map(K, x, D)`` the target is a named physical domain
+and the rule is its coordinate field on the reference topology ``K``.
+Use ``coordinate_chart(x)`` when the image needs no separate name.
 
-When discretising a mesh form, ``bind_reference_fields`` replaces these
-coefficient reads with reference functions and binds the corresponding
-argument slots. Free coefficients retain their original input names.
+Indexing a chart or topology selects a cell inclusion. Its rule is the
+integer slot, so equal cell types in different slots remain distinguishable.
+Point and cell reads preserve components. A chart read can also transport
+components according to the field's transformation law.
 
-Ordinary value rewrites visit only the expression. Substitution can change
-the map, and movement of the evaluation point contributes to the derivative.
+Ordinary value rewrites visit the expression. Substitution into a coordinate
+map can move the evaluation point. A physical chart defines the field's
+space and stays fixed during value substitution. Structural replacement
+can change the chart itself.
 
 Each binder declares exactly one ``bound_body()`` field and
 at least one ``binding()`` field. The derived ``scope`` covers the body and
@@ -213,7 +216,7 @@ Index sums and component tensors return indices, excluding any explicit
 repetition extents.
 
 For example, substitution follows ``PullBack.map`` into
-``DomainMap.parameterisation`` while preserving the map's source and target
+``DomainMap.rule`` while preserving the map's source and target
 (SH09–SH12). Similarly, it follows ``Indexed.indices`` to reach a component
 selector. Each local derivative rule chooses which tangents it needs.
 

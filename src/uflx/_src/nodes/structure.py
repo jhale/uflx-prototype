@@ -21,6 +21,16 @@ if TYPE_CHECKING:
     from .spaces import AbstractSpace
 
 
+def operand_fields(node: Base) -> tuple[Field[types.Construction], ...]:
+    """A chart defines the field space. Its coordinates stay fixed in a value substitution."""
+    from .maps import DomainMap
+
+    if isinstance(node, DomainMap) and node.is_chart:
+        return ()
+
+    return node.operand_fields
+
+
 def construction_nodes(value: types.Construction) -> Iterator[Base]:
     """Iterate nodes inside construction tuples in field order."""
     if not isinstance(value, tuple):

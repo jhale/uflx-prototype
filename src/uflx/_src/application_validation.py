@@ -35,7 +35,9 @@ def _dependencies(node: nodes.Base) -> tuple[nodes.Base, ...]:
 def _requires_geometry_check(roots: tuple[nodes.AbstractExpression, ...]) -> bool:
     """Can any bound parameter supply mesh coordinates?"""
     visited = tuple(walk_graph(roots, _dependencies))
-    coordinates = tuple(n.coordinate_function for n in visited if isinstance(n, nodes.Mesh))
+    coordinates = tuple(
+        n.parameterisation for n in visited if isinstance(n, nodes.DomainMap) and n.is_chart
+    )
 
     return coordinates != () and any(
         occurs(slot, coordinates)
@@ -46,7 +48,7 @@ def _requires_geometry_check(roots: tuple[nodes.AbstractExpression, ...]) -> boo
 
 
 def validate_indexed_application(node: nodes.Partial) -> None:
-    """Use ordinary application and Mesh validation when a family could change geometry."""
+    """Use ordinary application and chart validation when a family could change geometry."""
     f, args = node.form, node.arguments
     if f.is_terminal:
         return

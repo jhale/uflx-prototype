@@ -163,10 +163,10 @@ class IndexSum(AbstractExpression):
     def expand_pullback(
         self, mapping: DomainMap
     ) -> tuple[AbstractExpression, types.TransformationLaw] | None:
-        from ..meshes import is_mesh_cell
         from ..rules.coordinates import dual_pairing
+        from ..transformations import is_physical_cell
 
-        return dual_pairing(self, mapping) if is_mesh_cell(mapping) else None
+        return dual_pairing(self, mapping) if is_physical_cell(mapping) else None
 
     @property
     @cached

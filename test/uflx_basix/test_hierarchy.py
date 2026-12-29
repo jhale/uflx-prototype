@@ -45,6 +45,6 @@ def test_cell_maps_select_local_slots_of_the_mesh():
     assert cell == cell_map(D, 0)
     assert cell.free_indices == ()
     assert cell.source == D.topology.cell_types[0]
-    x = D.coordinate_function
+    x = D.parameterisation
     assert cell.parameterisation == pull_back(x, cell_map(x.domain, 0))
     assert D[1].parameterisation == pull_back(x, cell_map(x.domain, 1))

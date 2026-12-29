@@ -17,11 +17,11 @@ from uflx._src.passes.lowering import lower_spatial
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import conormal, domain_map, induced_mesh, pull_back, restrict
+from uflx.geometry import conormal, domain_map, induced_chart, pull_back, restrict
 from uflx.passes import expand_applications, expand_arithmetic
 from uflx.tensors import index, index_sum
 from uflx_basix.cells import cell as reference_cell
-from uflx_basix.facets import interface_mesh, interface_values
+from uflx_basix.facets import interface_chart, interface_values
 from uflx_basix.interpolation import interpolate
 from uflx_basix.spaces import function_space
 from uflx_jax_compiler.interpreter import trace
@@ -70,7 +70,7 @@ def test_product_slot_maps_scalar_gradients_before_expanding_components():
     cell_map = mesh[0]
     cell = cell_map.source
     expr = lower_spatial(pull_back(gradient(u, mesh), cell_map))
-    kernel = jax.jit(trace(form(expr, u), mesh.coordinate_function, cell))
+    kernel = jax.jit(trace(form(expr, u), mesh.parameterisation, cell))
     coordinates = np.array([[0.0, 0.0, 0.0], [1.0, 0.2, 0.0], [0.0, 2.0, 0.1], [0.3, 0.0, 1.0]])
     point = np.full(3, 0.25)
 
@@ -92,7 +92,7 @@ def test_product_gradient_contractions():
     trace_product = index_sum(g[i, i], i) * index_sum(h[j, j], j)
     cell_map = mesh[0]
     expr = lower_spatial(pull_back(shear + trace_product, cell_map))
-    kernel = jax.jit(trace(form(expr, u, v), mesh.coordinate_function, cell_map.source))
+    kernel = jax.jit(trace(form(expr, u, v), mesh.parameterisation, cell_map.source))
 
     x = np.array([[0.0, 0.0, 0.0], [1.0, 0.2, 0.0], [0.0, 2.0, 0.1], [0.3, 0.0, 1.0]])
     point = np.full(3, 0.25)
@@ -112,7 +112,7 @@ def test_interpolation_uses_the_element_sampling_points():
     V = function_space(mesh, P1)
     x = coordinate(mesh)[0]
     interpolant = pull_back(interpolate(x * x, V), mesh[0])
-    at = trace(lower_spatial(interpolant), mesh.coordinate_function, mesh[0].source)
+    at = trace(lower_spatial(interpolant), mesh.parameterisation, mesh[0].source)
     assert at([[0, 0], [2, 0], [0, 1]], (0.25, 0.5)) == pytest.approx(1.0)
 
 
@@ -152,7 +152,7 @@ def test_the_tabulated_facet_normals_are_the_cofactor_normals(n, cell_type):
 
 def jump_integral(u, interface):
     up, um = interface_values(u, interface)
-    return integral(up - um, interface_mesh(interface))
+    return integral(up - um, interface_chart(interface))
 
 
 def facet_integrals(K):
@@ -167,21 +167,21 @@ def facet_integrals(K):
     env = geometry | {u: {0: num(1) + x[0] + num(2) * x[1], 1: num(3) - x[0] * x[1]}}
     forms = [
         sum(
-            integral(restrict(u, c, chart) * conormal(c, chart, m)[0], induced_mesh(c, chart))
+            integral(restrict(u, c, chart) * conormal(c, chart, m)[0], induced_chart(c, chart))
             for c, chart, m in plus
         ),
         sum(jump_integral(u, (p, m)) for p, m in zip(plus, minus, strict=True)),
         sum(
             integral(
                 conormal(c, chart, m)[1] * restrict(coordinate(D)[0], c, chart),
-                induced_mesh(c, chart),
+                induced_chart(c, chart),
             )
             for c, chart, m in inside
         ),
         sum(
             integral(
                 restrict(gradient(u, D)[0], c, chart) * conormal(c, chart, m)[0],
-                induced_mesh(c, chart),
+                induced_chart(c, chart),
             )
             for c, chart, m in inside
         ),
@@ -224,19 +224,21 @@ def test_a_mesh_of_quadrilaterals_integrates_through_the_passes():
     exact = [
         (integral(num(1), D), 1),
         (
-            sum(integral(conormal(c, chart, m)[0], induced_mesh(c, chart)) for c, chart, m in plus),
+            sum(
+                integral(conormal(c, chart, m)[0], induced_chart(c, chart)) for c, chart, m in plus
+            ),
             1,
         ),
         (
             sum(
-                integral(conormal(c, chart, m)[0], induced_mesh(c, chart)) for c, chart, m in minus
+                integral(conormal(c, chart, m)[0], induced_chart(c, chart)) for c, chart, m in minus
             ),
             -1,
         ),
         (
             sum(
                 integral(
-                    conormal(c, chart, m)[0] * restrict(x[0], c, chart), induced_mesh(c, chart)
+                    conormal(c, chart, m)[0] * restrict(x[0], c, chart), induced_chart(c, chart)
                 )
                 for c, chart, m in inside
             ),
@@ -245,7 +247,7 @@ def test_a_mesh_of_quadrilaterals_integrates_through_the_passes():
         (
             sum(
                 integral(
-                    conormal(c, chart, m)[1] * restrict(x[1], c, chart), induced_mesh(c, chart)
+                    conormal(c, chart, m)[1] * restrict(x[1], c, chart), induced_chart(c, chart)
                 )
                 for c, chart, m in inside
             ),
@@ -259,7 +261,7 @@ def test_a_mesh_of_quadrilaterals_integrates_through_the_passes():
             sum(
                 integral(
                     restrict(gradient(u, D)[0], c, chart) * conormal(c, chart, m)[0],
-                    induced_mesh(c, chart),
+                    induced_chart(c, chart),
                 )
                 for c, chart, m in inside
             ),
@@ -296,17 +298,21 @@ def test_a_mesh_of_triangles_and_a_quadrilateral():
     exact = [
         (integral(num(1), D), 1),
         (
-            sum(integral(conormal(c, chart, m)[0], induced_mesh(c, chart)) for c, chart, m in plus),
+            sum(
+                integral(conormal(c, chart, m)[0], induced_chart(c, chart)) for c, chart, m in plus
+            ),
             0,
         ),
         (
-            sum(integral(conormal(c, chart, m)[1], induced_mesh(c, chart)) for c, chart, m in plus),
+            sum(
+                integral(conormal(c, chart, m)[1], induced_chart(c, chart)) for c, chart, m in plus
+            ),
             0.5,
         ),
         (
             sum(
                 integral(
-                    conormal(c, chart, m)[0] * restrict(x[0], c, chart), induced_mesh(c, chart)
+                    conormal(c, chart, m)[0] * restrict(x[0], c, chart), induced_chart(c, chart)
                 )
                 for c, chart, m in inside
             ),
@@ -315,7 +321,7 @@ def test_a_mesh_of_triangles_and_a_quadrilateral():
         (
             sum(
                 integral(
-                    conormal(c, chart, m)[1] * restrict(x[1], c, chart), induced_mesh(c, chart)
+                    conormal(c, chart, m)[1] * restrict(x[1], c, chart), induced_chart(c, chart)
                 )
                 for c, chart, m in inside
             ),
@@ -330,7 +336,7 @@ def test_a_mesh_of_triangles_and_a_quadrilateral():
             sum(
                 integral(
                     restrict(gradient(u, D)[0], c, chart) * conormal(c, chart, m)[0],
-                    induced_mesh(c, chart),
+                    induced_chart(c, chart),
                 )
                 for c, chart, m in inside
             ),
@@ -357,7 +363,7 @@ def test_custom_element_supplies_its_own_interpolation_functional():
     x = coordinate(mesh)[0]
     for V, expected in ((left, 1.5), (right, 2.5)):
         interpolant = pull_back(interpolate(x, V), mesh[0])
-        at = trace(lower_spatial(interpolant), mesh.coordinate_function, mesh[0].source)
+        at = trace(lower_spatial(interpolant), mesh.parameterisation, mesh[0].source)
         assert at([[1.0], [3.0]], (0.5,)) == pytest.approx(expected)
 
 

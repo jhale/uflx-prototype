@@ -15,7 +15,7 @@ import pytest
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, gradient, integral
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import create_mesh
+from uflx.geometry import coordinate_chart
 from uflx.passes import lower
 from uflx.tensors import index
 from uflx_basix.cells import cell
@@ -93,7 +93,7 @@ def test_trace_requires_lowering():
     T = cell(basix.CellType.interval)
     p1 = basix.create_element(basix.ElementFamily.P, basix.CellType.interval, 1)
     x = function(tensor_product(function_space(T, p1), value_space((1,))), "x")
-    mesh = create_mesh(x, value_space((1,)))
+    mesh = coordinate_chart(x)
     volume = integral(num(1), mesh)
     rule = basix.make_quadrature(basix.CellType.interval, 2)
     with pytest.raises(ValueError, match=r"Physical mesh integration.*requires lowering"):

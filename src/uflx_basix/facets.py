@@ -14,7 +14,7 @@ from numpy.typing import NDArray
 from uflx import nodes
 from uflx.calculus import coordinate
 from uflx.forms import form
-from uflx.geometry import conormal, domain_map, induced_mesh, restrict
+from uflx.geometry import conormal, domain_map, induced_chart, restrict
 from uflx_extensions.literals import array, table
 
 from ._entities import entity_vertices, facet_points, selection
@@ -59,7 +59,7 @@ _Selection = tuple[nodes.DomainMap, nodes.DomainMap, nodes.AbstractExpression | 
 
 
 def subentity(
-    cell: BasixCell | nodes.Mesh | nodes.DomainMap,
+    cell: BasixCell | nodes.DomainMap,
     *,
     dimension: int,
     local_entity: int | nodes.AbstractExpression,
@@ -67,7 +67,7 @@ def subentity(
 ) -> _Selection:
     """Return the parent cell, reference inclusion and optional outward normal.
 
-    For a multi-cell mesh, select a cell first. Use induced_mesh(cell, inclusion)
+    For a multi-cell mesh, select a cell first. Use induced_chart(cell, inclusion)
     for integration, nested selections and intrinsic fields.
     """
     if not (isinstance(cell, nodes.DomainMap) and cell.is_cell):
@@ -88,7 +88,7 @@ def subentity(
     return cell, inclusion, normal
 
 
-def interface_mesh(sides: tuple[_Selection, ...]) -> nodes.Mesh:
+def interface_chart(sides: tuple[_Selection, ...]) -> nodes.DomainMap:
     """Choose the first of a nonempty sequence of aligned physical charts."""
     if sides == ():
         raise ValueError("Expected at least one side")
@@ -98,16 +98,16 @@ def interface_mesh(sides: tuple[_Selection, ...]) -> nodes.Mesh:
             raise TypeError("Expected an oriented cell selection")
 
     cell, inclusion, _ = sides[0]
-    mesh = induced_mesh(cell, inclusion)
+    common = induced_chart(cell, inclusion)
     for parent, chart, _ in sides[1:]:
         if (
-            chart.source != mesh.topology
-            or not isinstance(parent.target, nodes.Mesh)
-            or parent.target.ambient_domain != mesh.ambient_domain
+            chart.source != common.topology
+            or not isinstance(parent.target, nodes.DomainMap)
+            or parent.target.ambient_domain != common.ambient_domain
         ):
             raise ValueError("Interface sides must share reference and ambient domains")
 
-    return mesh
+    return common
 
 
 def interface_values(
@@ -115,18 +115,18 @@ def interface_values(
     sides: tuple[_Selection, ...],
 ) -> tuple[nodes.PullBack, ...]:
     """Restrict a common expression or one expression per incident cell."""
-    mesh = interface_mesh(sides)
+    common = interface_chart(sides)
     fields = expression if isinstance(expression, tuple) else (expression,) * len(sides)
     return tuple(
-        restrict(field, cell, inclusion, mesh=mesh)
+        restrict(field, cell, inclusion, chart=common)
         for field, (cell, inclusion, _) in zip(fields, sides, strict=True)
     )
 
 
 def interface_normals(sides: tuple[_Selection, ...]) -> tuple[nodes.PullBack, ...]:
-    """Read all outward conormals on the same physical mesh."""
-    mesh = interface_mesh(sides)
-    return tuple(conormal(cell, chart, m, mesh=mesh) for cell, chart, m in sides)
+    """Read all outward conormals on the same physical chart."""
+    common = interface_chart(sides)
+    return tuple(conormal(cell, chart, m, chart=common) for cell, chart, m in sides)
 
 
 def reference_facet_normal(

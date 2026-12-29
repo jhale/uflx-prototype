@@ -19,7 +19,7 @@ import numpy as np
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, divergence, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import create_mesh
+from uflx.geometry import coordinate_chart
 from uflx.optimisation import lower_optimised
 from uflx.tensors import broadcast_to
 from uflx_basix.cells import cell
@@ -32,7 +32,7 @@ K = cell(triangle)
 P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 plane = value_space((2,))
 x = function(tensor_product(function_space(K, P2), plane), "x")
-mesh = create_mesh(x)
+mesh = coordinate_chart(x)
 
 # %% [markdown]
 # Pair a degree-two Raviart-Thomas flux space (Basix convention) with a

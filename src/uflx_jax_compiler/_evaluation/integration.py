@@ -52,7 +52,7 @@ def integrate(integral, bindings, read, arguments, site):
     """Sample a reference integrand and reduce its leading quadrature axis."""
     domain = integral.integration_domain
     if isinstance(domain, tuple) or (
-        isinstance(domain, nodes.Mesh) and integral.domain is not None
+        isinstance(domain, nodes.DomainMap) and integral.domain is not None
     ):
         return sum(
             _integrate_cell(integral, cells, bindings, read, arguments, site)

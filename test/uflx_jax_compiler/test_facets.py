@@ -19,7 +19,7 @@ from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function
 from uflx.passes import expand_arithmetic
 from uflx.tensors import index
-from uflx_basix.facets import interface_mesh, interface_normals, interface_values
+from uflx_basix.facets import interface_chart, interface_normals, interface_values
 
 from ..testutil import assert_clean, check_types, contains, keeps_static_type
 from ..uflx.spaces import space
@@ -101,7 +101,7 @@ def main(trials):
         rnd = random.Random(seed)
         group = rnd.choice((INTERIOR, BOUNDARY_EDGES))
         e_int = sum(
-            integral(integrand(random.Random(seed), faces), interface_mesh(faces))
+            integral(integrand(random.Random(seed), faces), interface_chart(faces))
             for faces in group
         )
         out3 = integrals.expand_integrals(e_int)

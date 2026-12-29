@@ -87,7 +87,7 @@ class Sample:
             return self.cells[domain]
 
         if (
-            isinstance(domain, nodes.Mesh | nodes.AbstractTopology)
+            isinstance(domain, nodes.DomainMap | nodes.AbstractTopology)
             and len(domain.topology.cell_types) != 1
         ):
             raise ValueError("select a local cell slot with a pull-back to its reference cell")

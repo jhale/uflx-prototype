@@ -14,8 +14,8 @@ from uflx.arithmetic import conditional, less_than, logarithm, num
 from uflx.binding import value_substitution
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import push_forward
-from uflx.nodes import IndexSum, Integral, Mesh, PullBack
+from uflx.geometry import coordinate_chart, push_forward
+from uflx.nodes import IndexSum, Integral, PullBack
 from uflx.passes import expand_pull_backs, lower
 from uflx.tensors import broadcast_to, index, index_sum, tensor
 from uflx_basix.cells import cell
@@ -264,7 +264,7 @@ def test_poisson_stiffness_on_a_curved_triangle():
     p1 = basix.create_element(P, triangle, 1)
     p2 = basix.create_element(P, triangle, 2)
     x = function(tensor_product(function_space(T, p2), value_space((2,))), "x")
-    mesh = Mesh(x, value_space((2,)))
+    mesh = coordinate_chart(x)
     V = function_space(T, p1)
     u, v = function(V, "u"), function(V, "v")
     gu, gv = (gradient(push_forward(f, mesh, V.law), mesh) for f in (u, v))

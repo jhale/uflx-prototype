@@ -3,7 +3,7 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Meshes, geometric maps and transformations between domains.
+"""Domains, geometric maps and transformations between domains.
 
 On a named domain D, use facet("B", D) for a boundary or facet("F", D, D)
 for an interior facet. Integrate directly over the resulting domain. For a
@@ -17,15 +17,12 @@ Use composition to preserve field components under a change of coordinates.
 For a vector field use covariant_piola to preserve circulation or
 contravariant_piola to preserve flux. Pass the law to mapped_space.
 
-Select a cell map with mesh[i] or topology[i]. On an embedded mesh,
-intrinsic_dimension(mesh) counts independent directions on the mesh.
-ambient_dimension(mesh) counts scalar coordinates in the surrounding space.
-coordinate_shape(mesh) gives the shape of one point in that space.
-
-For a physical cell C and reference inclusion A, induced_mesh(C, A) gives
-the physical integration domain. Use restrict(u, C, A) for a physical trace
-and pull_back(pull_back(u, C), A) for its reference representation. Supply
-mesh= to restrict and conormal to align several sides on a single mesh.
+Use domain_map(K, x, D) to parametrise a named domain D by a coordinate
+field x on K. Use coordinate_chart(x) when only its image matters.
+A chart or topology indexed by i gives the inclusion of its i-th cell.
+For a physical cell C and reference inclusion A, induced_chart(C, A)
+composes their coordinates. Pass chart= to restrict and conormal to align
+several sides on a common integration domain.
 """
 
 from ._src.geometry import (
@@ -40,35 +37,34 @@ from ._src.geometry import (
     piola_scale,
     traces,
 )
-from ._src.maps import domain_map, induced_mesh, pull_back, restrict
-from ._src.meshes import (
+from ._src.maps import coordinate_chart, domain_map, induced_chart, pull_back, restrict
+from ._src.nodes.mapped import mapped_shape
+from ._src.rules.coordinates import transform_components
+from ._src.spaces import domain, facet
+from ._src.transformations import (
     composition,
     contravariant_piola,
     covariant_piola,
-    create_mesh,
     dual_law,
     push_forward,
     reference_value,
     transformation_law,
 )
-from ._src.nodes.meshes import mapped_shape
-from ._src.rules.coordinates import transform_components
-from ._src.spaces import domain, facet
 
 __all__ = [
     "ambient_dimension",
     "composition",
     "conormal",
     "contravariant_piola",
+    "coordinate_chart",
     "coordinate_shape",
     "covariant_piola",
-    "create_mesh",
     "density",
     "domain",
     "domain_map",
     "dual_law",
     "facet",
-    "induced_mesh",
+    "induced_chart",
     "intrinsic_dimension",
     "jacobian",
     "mapped_shape",

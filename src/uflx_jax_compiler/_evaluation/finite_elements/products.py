@@ -38,7 +38,7 @@ def basis_size(space):
 
     cells = (
         len(space.domain.topology.cell_types)
-        if isinstance(space.domain, nodes.Mesh) and isinstance(product.domain, tuple)
+        if isinstance(space.domain, nodes.DomainMap) and isinstance(product.domain, tuple)
         else 1
     )
 

@@ -13,7 +13,7 @@ from uflx._src.passes.integrals import expand_reference_integrals
 from uflx.algorithms import walk
 from uflx.calculus import coordinate, directional_derivative, integral
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import create_mesh
+from uflx.geometry import coordinate_chart
 from uflx.passes import lower
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
@@ -25,7 +25,7 @@ def cases():
     linear = function_space(ref, basix.create_element(basix.ElementFamily.P, interval, 1))
     space = tensor_product(linear, value_space((1,)))
     x, h = function(space, "x"), function(space, "h")
-    mesh = create_mesh(x)
+    mesh = coordinate_chart(x)
     domain = ((mesh, mesh), ref)
     z = coordinate(domain)
     energy = integral(z[0] * z[1] + z[2], domain)

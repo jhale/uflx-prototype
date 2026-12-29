@@ -86,7 +86,7 @@ def cell_choices(
     match domain:
         case tuple():
             yield from product(*(cell_choices(factor) for factor in domain))
-        case nodes.Mesh() | nodes.AbstractTopology():
+        case nodes.DomainMap(is_chart=True) | nodes.AbstractTopology():
             yield from domain
         case nodes.ValueSpace():
             yield domain
@@ -158,24 +158,24 @@ def conormal(
     inclusion: nodes.DomainMap,
     reference_normal: nodes.AbstractExpression | None,
     *,
-    mesh: nodes.Mesh | None = None,
+    chart: nodes.DomainMap | None = None,
 ) -> nodes.PullBack:
-    """Transform an outward reference normal and normalise it on the induced mesh."""
+    """Transform an outward reference normal and normalise it on the induced chart."""
     from .tensors import inverse, transpose
 
     source = inclusion.source
     if (
         reference_normal is None
-        or not isinstance(cell.target, nodes.Mesh)
+        or not isinstance(cell.target, nodes.DomainMap)
         or not isinstance(source, nodes.AbstractReferenceCell)
-        or source.dimension + 1 != cell.cell.dimension
+        or source.dimension + 1 != cell.reference_cell.dimension
     ):
         raise ValueError("conormal requires a physical facet")
 
     if reference_normal.domain not in (None, source):
         raise ValueError("reference conormal has the wrong domain")
 
-    if reference_normal.value_shape != (cell.cell.dimension,):
+    if reference_normal.value_shape != (cell.reference_cell.dimension,):
         raise ValueError("reference conormal has the wrong shape")
 
     if reference_normal.scalar_type != "real" or reference_normal.argument_spaces != ():
@@ -186,4 +186,4 @@ def conormal(
 
     inverse_jacobian = pull_back(inverse(jacobian(cell)), inclusion)
     normal = transpose(inverse_jacobian) @ reference_normal
-    return physical_components(normal / square_root(normal @ normal), cell, inclusion, mesh)
+    return physical_components(normal / square_root(normal @ normal), cell, inclusion, chart)

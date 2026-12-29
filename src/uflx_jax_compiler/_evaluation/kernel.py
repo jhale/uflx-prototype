@@ -80,7 +80,7 @@ def check_inputs(expression, inputs):
             and (intrinsic_dimension(node.integration_domain) or node in tabulated)
         ):
             domain = node.integration_domain
-            cells = domain.topology.cell_types if isinstance(domain, nodes.Mesh) else (domain,)
+            cells = domain.topology.cell_types if isinstance(domain, nodes.DomainMap) else (domain,)
 
             if isinstance(domain, tuple):
                 cells = map(product_domains.sources, product_domains.cell_choices(domain))
@@ -124,7 +124,9 @@ def trace(expression: nodes.AbstractExpression, *inputs):
         product_points = {}
 
         for key, value in zip(inputs, values[: len(inputs)], strict=True):
-            if isinstance(key, (nodes.Mesh, nodes.AbstractTopology)) or is_coordinate_domain(key):
+            if isinstance(key, (nodes.DomainMap, nodes.AbstractTopology)) or is_coordinate_domain(
+                key
+            ):
                 points[key] = jnp.asarray(value, dtype=float)
             elif isinstance(key, tuple) and product_domains.is_product_location(key):
                 product_points[key] = product_domains.flat_point(

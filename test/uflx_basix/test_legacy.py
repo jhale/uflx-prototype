@@ -4,6 +4,8 @@
 #
 # SPDX-License-Identifier:    MIT
 
+from types import SimpleNamespace
+
 import basix
 
 from uflx._src.nodes import Conjugate
@@ -15,7 +17,6 @@ from .legacy import (
     FacetNormal,
     FunctionSpace,
     Measure,
-    Mesh,
     TestFunction,
     TrialFunction,
     VectorFunctionSpace,
@@ -32,8 +33,7 @@ D, GEOMETRY = vertex_mesh(T, [(0, 0), (1, 0), (1.1, 0.9), (-0.1, 1)])
 
 
 def demo():
-    # The user script of EXAMPLES.md, unchanged.
-    mesh = Mesh(D, restrictions(D, BOUNDARY, "inside"))
+    mesh = SimpleNamespace(domain=D, boundary=restrictions(D, BOUNDARY, "inside"))
     V = FunctionSpace(mesh, "Lagrange", 1)
     W = VectorFunctionSpace(mesh, "Lagrange", 1)
     u, v = TrialFunction(V), TestFunction(V)

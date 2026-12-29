@@ -7,15 +7,15 @@
 
 import pytest
 
-from uflx._src.meshes import coefficient_space
-from uflx._src.nodes import Curl, Divergence, Gradient, Mesh, PullBack
+from uflx._src.nodes import Curl, Divergence, Gradient, PullBack
 from uflx._src.rules.coordinates import dual_pairing, piola_law
 from uflx._src.rules.normal_form import allowed_in_core_normal_form
+from uflx._src.transformations import coefficient_space
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import curl, divergence, gradient
 from uflx.forms import form, function, mapped_space, value_space
-from uflx.geometry import create_mesh, dual_law, pull_back, reference_value, transformation_law
+from uflx.geometry import coordinate_chart, dual_law, pull_back, reference_value, transformation_law
 from uflx.passes import apply_gradients, expand_pull_backs, lower
 from uflx.tensors import index, index_sum
 
@@ -28,7 +28,7 @@ def mapped(k, n, variance, weight):
     K = reference_simplex(k)
     T = grouped_topology((K,), ((tuple(range(k + 1)),),), ())
     x = function(space("piola-coordinates", T, value_shape=(n,), scalar_type="real"), "x")
-    D = create_mesh(x, value_space((n,)))
+    D = coordinate_chart(x)
     f = function(space("piola-field", T, value_shape=(k,)), "f")
     return D, push_forward(f, D, transformation_law((variance,), weight))
 
@@ -42,8 +42,7 @@ def test_divergence_identity_and_noncell_reads_agree_across_passes(k, n):
     assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, D[0]))
     assert all(
-        not isinstance(node, Divergence)
-        and not (isinstance(node, PullBack) and isinstance(node.map, Mesh))
+        not isinstance(node, Divergence) and not (isinstance(node, PullBack) and node.map.is_chart)
         for node in walk(out)
     )
     # The identity must not differentiate the geometric Jacobian.
@@ -60,8 +59,7 @@ def test_curl_identity_uses_intrinsic_dimension(k, n):
     assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, D[0]))
     assert all(
-        not isinstance(node, Curl)
-        and not (isinstance(node, PullBack) and isinstance(node.map, Mesh))
+        not isinstance(node, Curl) and not (isinstance(node, PullBack) and node.map.is_chart)
         for node in walk(out)
     )
 
@@ -272,4 +270,4 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
     assert a.space == b.space == dofs(f).space
     assert a in set(walk(local)) and b not in set(walk(local))
     assert dofs(f) in set(walk(local))
-    assert not any(isinstance(n, PullBack) and isinstance(n.map, Mesh) for n in walk(local))
+    assert not any(isinstance(n, PullBack) and n.map.is_chart for n in walk(local))

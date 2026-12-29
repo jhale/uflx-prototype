@@ -13,10 +13,10 @@ from . import nodes, types
 from .binding.scope import open_scope
 from .forms import form, function, partial
 from .indices import derived_index, derived_indices
-from .meshes import push_forward, transformation_law
 from .nodes.arguments import map_argument
 from .nodes.domains import ambient_dimension, intrinsic_dimension, is_spatial_domain
 from .tensors import index_sum, permutation_tensor
+from .transformations import push_forward, transformation_law
 
 _Fields: TypeAlias = types.Argument[nodes.AbstractExpression]
 _Op = TypeVar("_Op", bound=nodes.AbstractExpression)
@@ -185,7 +185,7 @@ def expand_curl(f: nodes.AbstractExpression, P: types.SpatialDomain) -> nodes.Ab
         return curl(f, P)
 
     j, k = derived_indices("uflx.curl", (f, P), 2)
-    if isinstance(P, nodes.Mesh) and intrinsic_dimension(P) == 2 and ambient_dimension(P) == 3:
+    if isinstance(P, nodes.DomainMap) and intrinsic_dimension(P) == 2 and ambient_dimension(P) == 3:
         # J ε Jᵀ / area contracts the ambient gradient against the oriented tangent plane.
         law = transformation_law(("contravariant", "contravariant"), 1)
         epsilon = push_forward(permutation_tensor(2), P, law)

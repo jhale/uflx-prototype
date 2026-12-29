@@ -12,7 +12,6 @@ from uflx._src.nodes import Inverse
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import gradient
-from uflx.forms import value_space
 from uflx.geometry import ambient_dimension, pull_back
 from uflx.nodes import ValueSpace
 from uflx_basix.cells import cell
@@ -47,7 +46,7 @@ def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
 
 def test_gradient_transport_uses_only_the_selected_reference_cell():
     from uflx.forms import function
-    from uflx.geometry import create_mesh
+    from uflx.geometry import coordinate_chart
     from uflx.nodes import Gradient
     from uflx.passes import expand_pull_backs
 
@@ -57,7 +56,7 @@ def test_gradient_transport_uses_only_the_selected_reference_cell():
     cells = (K, cell(basix.CellType.quadrilateral))
     topology = static_topology(cells, ((0, 1, 2), (1, 3, 4, 2)))
     X = function(space("chart", topology, (2,), "real"), "X")
-    mesh = create_mesh(X, value_space((2,)))
+    mesh = coordinate_chart(X)
     u = function(space("scalar", mesh, (), "real"), "u")
 
     for slot, reference in enumerate(cells):
@@ -100,13 +99,12 @@ def test_extension_can_request_transport_only_on_the_matching_mesh_cell():
 
 def test_constant_gradient_preserves_embedding_shape():
     from uflx._src.nodes import Zero
-    from uflx.geometry import create_mesh
+    from uflx.geometry import coordinate_chart
     from uflx.passes import expand_pull_backs
     from uflx.tensors import tensor
 
-    embedded = create_mesh(
-        tensor((D.coordinate_function[0], D.coordinate_function[1], num(0))),
-        value_space((3,)),
+    embedded = coordinate_chart(
+        tensor((D.parameterisation[0], D.parameterisation[1], num(0))),
     )
     original = pull_back(gradient(num(2j), embedded), embedded[0])
     result = expand_pull_backs(original)

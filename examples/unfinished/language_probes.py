@@ -11,7 +11,7 @@ from uflx.arithmetic import logarithm, num
 from uflx.binding import occurs_in_values
 from uflx.calculus import coordinate, directional_derivative, gradient, integral, linearize
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import create_mesh, density, domain_map, pull_back
+from uflx.geometry import coordinate_chart, density, domain_map, pull_back
 from uflx.passes import apply_derivatives, lower
 from uflx.tensors import determinant, identity, index, index_sum, tensor
 from uflx_basix.cells import cell
@@ -28,7 +28,7 @@ def surface():
     ambient = value_space((3,))
     X = tensor_product(function_space(K, P2), ambient)
     x, h = function(X, "x"), function(X, "h")
-    return create_mesh(x), x, h
+    return coordinate_chart(x), x, h
 
 
 def surface_adjoint():

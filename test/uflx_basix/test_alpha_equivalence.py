@@ -10,8 +10,8 @@ import pytest
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import integral
-from uflx.forms import form, function, partial, value_space
-from uflx.geometry import create_mesh, reference_value
+from uflx.forms import form, function, partial
+from uflx.geometry import coordinate_chart, reference_value
 from uflx.nodes import MappedSpace
 from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index, tensor
@@ -26,7 +26,7 @@ def geometry():
     topology = grouped_topology((K,), (((0, 1),),), ())
     X = space("alpha-coordinates", topology, value_shape=(1,), scalar_type="real")
     x, y = function(X, "x"), function(X, "y")
-    V = space("alpha-physical", create_mesh(x, value_space((1,))), scalar_type="real")
+    V = space("alpha-physical", coordinate_chart(x), scalar_type="real")
     return x, y, function(V, "c")
 
 
@@ -35,7 +35,7 @@ def test_geometry_dependent_coefficient_uses_the_canonical_slot():
     left = form(integral(c, c.domain), x)
     right = form(integral(replace(c, {x: y}), replace(c.domain, {x: y})), y)
     assert left is right
-    assert left.opened.body.expression.space.domain.coordinate_function is left.opened.arguments[0]
+    assert left.opened.body.expression.space.domain.parameterisation is left.opened.arguments[0]
     assert expand_applications(partial(left, x)) is integral(c, c.domain)
     assert expand_applications(partial(left, y)) is replace(integral(c, c.domain), {x: y})
 
@@ -57,15 +57,15 @@ def test_only_the_mesh_coordinate_slot_requires_an_unindexed_field():
     F = form(integral(num(0), c.domain) * y[0], slot)
 
     for coordinates in (x, y):
-        mesh = create_mesh(coordinates, value_space((1,)))
+        mesh = coordinate_chart(coordinates)
         assert (
             expand_applications(partial(F, (coordinates, family)))
             is integral(num(0), mesh) * family[0]
         )
 
-    with pytest.raises(ValueError, match="mesh coordinates must have no free indices"):
+    with pytest.raises(ValueError, match="chart coordinates must have no free indices"):
         partial(F, (family, y))
-    with pytest.raises(ValueError, match="mesh coordinates must have no free indices"):
+    with pytest.raises(ValueError, match="chart coordinates must have no free indices"):
         partial(form(integral(num(0), c.domain) * y[0], x, y), family)
 
 
@@ -83,7 +83,7 @@ def test_indexed_partial_skips_slot_completion_without_geometry_dependence(
     family = tensor((x, y))[index("field")]
 
     def unexpected_completion(node):
-        pytest.fail("A label cannot make an indexed argument supply mesh coordinates")
+        pytest.fail("A label cannot make an indexed argument supply chart coordinates")
 
     monkeypatch.setattr(application_validation, "complete_slots", unexpected_completion)
     staged = partial(f, family)
@@ -98,19 +98,19 @@ def test_indexed_coordinates_forwarded_to_an_inner_form():
     forwarded = measure
     for _ in range(120):
         forwarded = form(partial(forwarded, y), y)
-    with pytest.raises(ValueError, match="mesh coordinates must have no free indices"):
+    with pytest.raises(ValueError, match="chart coordinates must have no free indices"):
         partial(forwarded, family)
 
     field = form(y[0], y)
     product = field * (measure + measure)
     assert expand_applications(partial(product, family, x)).free_indices == family.free_indices
-    with pytest.raises(ValueError, match="mesh coordinates must have no free indices"):
+    with pytest.raises(ValueError, match="chart coordinates must have no free indices"):
         partial(product, x, family)
 
 
 def test_partial_avoids_capture_when_geometry_rebuilds_a_free_coefficient():
     x, y, c = geometry()
-    D = create_mesh(y, value_space((1,)))
+    D = coordinate_chart(y)
     slot = function(space("alpha-physical", D, scalar_type="real"), "c")
     fresh = function(slot.space, "fresh")
     body = integral(c, c.domain) * integral(slot, D)
@@ -127,7 +127,7 @@ def test_partial_avoids_capture_when_geometry_rebuilds_a_free_coefficient():
 
 def test_partial_allows_a_rebuilt_name_bound_by_an_inner_form():
     x, y, c = geometry()
-    D = create_mesh(y, value_space((1,)))
+    D = coordinate_chart(y)
     slot = function(space("alpha-physical", D, scalar_type="real"), "c")
     inner = form(integral(c, c.domain), c)
     value = num(3)
@@ -139,7 +139,7 @@ def test_partial_allows_a_rebuilt_name_bound_by_an_inner_form():
 @pytest.mark.parametrize("bind_on_x", [False, True])
 def test_partial_preserves_alpha_equivalence_when_coefficient_spaces_coincide(bind_on_x):
     x, y, cx = geometry()
-    D = create_mesh(y, value_space((1,)))
+    D = coordinate_chart(y)
     cy = function(space("alpha-physical", D, scalar_type="real"), "c")
     slot = cx if bind_on_x else cy
     inner = form(integral(cx, cx.domain) * integral(cy, D), slot)
@@ -165,9 +165,9 @@ def test_inner_parameter_space_must_be_independent_of_outer_binding(used):
 def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
     x, y, _ = geometry()
     law = ((), 0)
-    cx, cy = (function(MappedSpace(x.space, create_mesh(z), law), "c") for z in (x, y))
+    cx, cy = (function(MappedSpace(x.space, coordinate_chart(z), law), "c") for z in (x, y))
     slot, coordinates = (cx, cy) if rebuild_slot else (cy, cx)
-    mesh = create_mesh(reference_value(coordinates, coordinates.space))
+    mesh = coordinate_chart(reference_value(coordinates, coordinates.space))
     p = function(space("pressure", mesh, scalar_type="real"), "p")
     inner = form(num(0), slot, p)
     renamed = form(num(0), function(slot.space, "fresh"), p)

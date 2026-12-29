@@ -31,10 +31,10 @@ import numpy as np
 from uflx.arithmetic import num
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import create_mesh, intrinsic_dimension
+from uflx.geometry import coordinate_chart, intrinsic_dimension
 from uflx.passes import lower
 from uflx_basix.cells import cell
-from uflx_basix.facets import interface_mesh, interface_normals, interface_values, subentity
+from uflx_basix.facets import interface_chart, interface_normals, interface_values, subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.runtime_arrays import runtime_array
@@ -79,7 +79,7 @@ for cell_key in cell_keys:
 
     X = coordinate_space(coordinate_element)
     x = function(X, "x")
-    mesh = create_mesh(x)
+    mesh = coordinate_chart(x)
 
     V = function_space(mesh, field_element)
     cell_spaces[cell_key] = V
@@ -120,7 +120,7 @@ def sipg_facet_integral(test, trial, interface):
 
     jump_v, avg_grad_v = traces(test)
     jump_u, avg_grad_u = traces(trial)
-    F = interface_mesh(interface)
+    F = interface_chart(interface)
     length = integral(num(1), F)
     consistency = -(avg_grad_u @ jump_v) - (avg_grad_v @ jump_u)
     penalty = (num(10) / length) * (jump_u @ jump_v)
@@ -131,7 +131,7 @@ facet_kernels = {}
 for plus_key, minus_key in combinations_with_replacement(cell_keys, 2):
     X = coordinate_space(plus_key[0]), coordinate_space(minus_key[0])
     x = function(X, "x")
-    meshes = tuple(map(create_mesh, x))
+    meshes = tuple(map(coordinate_chart, x))
     V = tuple(
         function_space(m, key[1]) for m, key in zip(meshes, (plus_key, minus_key), strict=True)
     )
@@ -277,8 +277,8 @@ def tabulate_cell_blocks(cells, facet_numbers, permutation_codes):
     facet_integral = sipg_facet_integral(test, trial, (plus_entry, minus_entry))
     a = form(facet_integral, test, trial)
 
-    x_plus = V_plus.domain.coordinate_function
-    x_minus = V_minus.domain.coordinate_function
+    x_plus = V_plus.domain.parameterisation
+    x_minus = V_minus.domain.parameterisation
     coords_plus = nodes[geometry_dofmaps[plus_cell]]
     coords_minus = nodes[geometry_dofmaps[minus_cell]]
 

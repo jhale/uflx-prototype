@@ -12,6 +12,7 @@ import pytest
 from uflx._src import nodes
 from uflx._src.nodes.structure import value_operands
 from uflx.forms import value_space
+from uflx.geometry import coordinate_chart
 
 from .library import static_topology
 from .spaces import space
@@ -145,7 +146,7 @@ def core_examples():
     triangle = Cell(2)
     topology = static_topology((triangle,), ((0, 1, 2),))
     coords = nodes.Function(space("coords", topology, (2,), "real"), "coords")
-    mesh = nodes.Mesh(coords, plane)
+    mesh = coordinate_chart(coords)
     law = ((), 0)
     yield nodes.PullBack(one, mesh, law, True)
     yield nodes.PullBack(one, mesh, law, False)

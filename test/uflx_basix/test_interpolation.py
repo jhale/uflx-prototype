@@ -16,7 +16,7 @@ from uflx.calculus import coordinate, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.forms import function_space as named_space
 from uflx.geometry import domain, intrinsic_dimension
-from uflx.nodes import Mesh, PullBack
+from uflx.nodes import PullBack
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
@@ -107,7 +107,7 @@ def test_named_interpolation_uses_independent_points():
 
     ref = pull_back(replace(a, {R: Rh, S: function_space(D, N)}), x)
     assert not any(
-        isinstance(node, Interpolate) or (isinstance(node, PullBack) and isinstance(node.map, Mesh))
+        isinstance(node, Interpolate) or (isinstance(node, PullBack) and node.map.is_chart)
         for node in walk(ref)
     )
 

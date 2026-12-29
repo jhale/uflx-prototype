@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING, final
 
 from typing_extensions import override
@@ -19,6 +19,7 @@ from .domains import (
     AbstractReferenceCell,
     AbstractTopology,
     CoordinateDomain,
+    Domain,
     ambient_dimension,
     is_coordinate_domain,
     is_coordinate_expression,
@@ -27,7 +28,6 @@ from .domains import (
     replace_factor,
 )
 from .expressions import AbstractExpression
-from .meshes import Mesh, mapped_shape
 
 if TYPE_CHECKING:
     from .. import types
@@ -36,19 +36,58 @@ if TYPE_CHECKING:
 
 @final
 class DomainMap(Base):
+    """A coordinate substitution, a chart into a named domain, or a cell inclusion.
+
+    The rule of an inclusion is the ordinal in a disjoint union. This
+    distinguishes equal reference cells without introducing a field.
+    """
+
     identifier = "uflx.DomainMap"
 
     source: CoordinateDomain | AbstractTopology | tuple[types.SpatialDomain, ...]
-    # A disjoint-union inclusion selects a summand by its ordinal.
     rule: AbstractExpression | int = operand()
-    target: types.Argument[CoordinateDomain] | AbstractTopology | Mesh
+    target: types.Argument[CoordinateDomain] | AbstractTopology | Domain | DomainMap
+
+    @property
+    def is_chart(self) -> bool:
+        """A parametrisation of a physical domain by reference cells."""
+        return isinstance(self.target, Domain)
+
+    @property
+    def is_coordinate_map(self) -> bool:
+        return not self.is_cell and not self.is_chart
+
+    @property
+    def topology(self) -> AbstractTopology:
+        if not self.is_chart or not isinstance(self.source, AbstractTopology):
+            raise TypeError("expected a coordinate chart on reference cells")
+
+        return self.source
+
+    @property
+    def ambient_domain(self) -> CoordinateDomain:
+        from ..spaces import value_space
+
+        if not isinstance(self.target, Domain):
+            raise TypeError("expected a physical chart")
+
+        return value_space((self.target.geometric_dimension,))
+
+    def __getitem__(self, slot: int) -> DomainMap:
+        from ..maps import cell_map
+
+        return cell_map(self, slot)
+
+    def __iter__(self) -> Iterator[DomainMap]:
+        for slot in range(len(self.topology.cell_types)):
+            yield self[slot]
 
     @property
     def is_cell(self) -> bool:
         return isinstance(self.rule, int)
 
     @property
-    def cell(self) -> AbstractReferenceCell:
+    def reference_cell(self) -> AbstractReferenceCell:
         if not self.is_cell or not isinstance(self.source, AbstractReferenceCell):
             raise TypeError("expected a cell inclusion")
 
@@ -76,13 +115,13 @@ class DomainMap(Base):
         if isinstance(self.rule, AbstractExpression):
             return self.rule
 
-        if not isinstance(self.target, Mesh):
+        if not isinstance(self.target, DomainMap) or not self.target.is_chart:
             raise TypeError("a topology cell has no parameterisation")
 
         if self.target.topology == self.source:
-            return self.target.coordinate_function
+            return self.target.parameterisation
 
-        return pull_back(self.target.coordinate_function, self.target.topology[self.rule])
+        return pull_back(self.target.parameterisation, self.target.topology[self.rule])
 
     @property
     @cached
@@ -91,14 +130,35 @@ class DomainMap(Base):
 
     @override
     def _validate(self) -> None:
+        if not isinstance(self.rule, int | AbstractExpression):
+            raise TypeError("expected a coordinate expression or a cell slot")
+
         if self.is_cell:
             from ..maps import cell_source
 
-            if not isinstance(self.target, AbstractTopology | Mesh):
+            if not isinstance(self.target, AbstractTopology | DomainMap):
                 raise TypeError("a cell inclusion needs a topology")
 
             if cell_source(self.target, self.cell_slot) != self.source:
                 raise ValueError("wrong source for cell inclusion")
+
+            return
+
+        if isinstance(self.target, Domain):
+            topology = self.topology
+            if any(not isinstance(K, AbstractReferenceCell) for K in topology.cell_types):
+                raise ValueError("chart cells must be reference cells")
+
+            if self.parameterisation.free_indices != ():
+                raise ValueError("chart coordinates must have no free indices")
+
+            if self.parameterisation.domain != topology or not is_coordinate_expression(
+                self.parameterisation, self.ambient_domain
+            ):
+                raise ValueError("invalid chart coordinates")
+
+            if topology.dimension != self.target.dimension:
+                raise ValueError("chart and domain dimensions differ")
 
             return
 
@@ -124,7 +184,7 @@ class PullBack(AbstractExpression):
     identifier = "uflx.PullBack"
     is_pointwise = False
     expression: AbstractExpression = value()
-    map: DomainMap | Mesh = operand()
+    map: DomainMap = operand()
     law: types.TransformationLaw
     inverse: bool
 
@@ -140,7 +200,7 @@ class PullBack(AbstractExpression):
         from ..rules.gradients import gradient_component
 
         f, phi = self.expression, self.map
-        if not isinstance(phi, DomainMap) or phi.is_cell or not depends(phi.parameterisation):
+        if not phi.is_coordinate_map or not depends(phi.parameterisation):
             from ..algorithms.reconstruction import map_values
 
             return map_values(self, d)
@@ -155,7 +215,9 @@ class PullBack(AbstractExpression):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        if isinstance(self.map, Mesh):
+        if self.map.is_chart:
+            from .mapped import mapped_shape
+
             return mapped_shape(
                 self.law,
                 self.expression.value_shape,
@@ -169,9 +231,6 @@ class PullBack(AbstractExpression):
     @override
     @cached
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        if isinstance(self.map, Mesh):
-            return self.expression.free_indices
-
         return tuple((dict(self.expression.free_indices) | dict(self.map.free_indices)).items())
 
     @property
@@ -182,16 +241,11 @@ class PullBack(AbstractExpression):
     @property
     @cached
     def domain(self) -> types.FieldDomain | None:
-        if isinstance(self.map, Mesh):
+        if self.map.is_chart:
             return self.map if self.inverse else self.map.topology
 
         target = self.expression.domain
-        if (
-            isinstance(self.map, DomainMap)
-            and not self.map.is_cell
-            and isinstance(target, tuple)
-            and target != self.map.target
-        ):
+        if self.map.is_coordinate_map and isinstance(target, tuple) and target != self.map.target:
             if not is_coordinate_domain(self.map.source):
                 raise ValueError("a factorwise map requires a coordinate parameter domain")
 
@@ -203,7 +257,7 @@ class PullBack(AbstractExpression):
     def _validate(self) -> None:
         from .validation import merge_indices
 
-        if isinstance(self.map, Mesh):
+        if self.map.is_chart:
             from ..maps import on_reference_cell
             from .scalar_types import numerical_type
 
@@ -212,7 +266,7 @@ class PullBack(AbstractExpression):
             target = self.map.topology if self.inverse else self.map
             if self.expression.domain not in (None, target):
                 if not self.inverse:
-                    raise ValueError("reference value requires a field on the mapped mesh")
+                    raise ValueError("reference value requires a field on the chart")
 
                 for cell in self.map:
                     _ = on_reference_cell(self.expression, cell)
@@ -222,11 +276,7 @@ class PullBack(AbstractExpression):
         if self.inverse or self.law != ((), 0):
             raise ValueError("Point and cell reads preserve components")
 
-        if (
-            isinstance(self.map, DomainMap)
-            and not self.map.is_cell
-            and isinstance(self.expression.domain, tuple)
-        ):
+        if self.map.is_coordinate_map and isinstance(self.expression.domain, tuple):
             _ = self.domain
         elif self.expression.domain not in (None, self.map.target):
             raise ValueError("pull-back target differs from expression domain")

@@ -8,9 +8,9 @@ import basix
 import numpy as np
 
 from uflx._src.maps import cell_map
-from uflx._src.meshes import is_mesh_cell
-from uflx.forms import function, value_space
-from uflx.geometry import create_mesh, induced_mesh, pull_back
+from uflx._src.transformations import is_physical_cell
+from uflx.forms import function
+from uflx.geometry import coordinate_chart, induced_chart, pull_back
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
@@ -36,15 +36,15 @@ def p1_mesh():
     X, x0, x1, x = coordinates(1)
     assert X.cell_dofs == (range(3), range(3, 6))
     packed = VERTICES[np.asarray(T.cells).ravel()]
-    return create_mesh(x, value_space((2,))), {x0: packed[:, 0], x1: packed[:, 1]}
+    return coordinate_chart(x), {x0: packed[:, 0], x1: packed[:, 1]}
 
 
 def test_a_mesh_from_a_coordinate_function_has_the_topology_and_the_cells_of_the_draft():
     D, _ = p1_mesh()
-    x = D.coordinate_function
+    x = D.parameterisation
     assert D.topology == T and x.domain == T
     C = D[1]
-    assert C.parameterisation == pull_back(x, cell_map(T, 1)) and is_mesh_cell(C)
+    assert C.parameterisation == pull_back(x, cell_map(T, 1)) and is_physical_cell(C)
     assert T[0] == cell_map(T, 0)
 
 
@@ -53,7 +53,7 @@ def test_a_side_domain_is_the_mesh_of_the_trace_of_the_coordinate_function():
     I = cell(basix.CellType.interval)
     S = grouped_topology((I,), (((0, 2),),), ((("+", T, 0), ("-", T, 0)),))
     ((parent, chart, _),) = restrictions(D, S)
-    E = induced_mesh(parent, chart)
+    E = induced_chart(parent, chart)
     assert E.topology == I
     ((slot, inclusion, _),) = restrictions(T, S)
-    assert E.coordinate_function == pull_back(pull_back(D.coordinate_function, slot), inclusion)
+    assert E.parameterisation == pull_back(pull_back(D.parameterisation, slot), inclusion)

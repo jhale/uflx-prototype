@@ -30,7 +30,7 @@ def expand_selected_pull_backs(
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         match node:
-            case nodes.PullBack(_, nodes.DomainMap()) if select(node.map):
+            case nodes.PullBack() if not node.map.is_chart and select(node.map):
                 return expand_pullback(node, expand)
             case _:
                 return expand_application(node)

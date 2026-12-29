@@ -14,9 +14,9 @@ from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
 from uflx.forms import conjugate_space, form, function, partial, tensor_product, value_space
 from uflx.geometry import (
-    create_mesh,
+    coordinate_chart,
     density,
-    induced_mesh,
+    induced_chart,
     pull_back,
     push_forward,
     reference_value,
@@ -26,7 +26,7 @@ from uflx.nodes import MappedSpace
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
-from uflx_basix.facets import interface_mesh, interface_values, subentity
+from uflx_basix.facets import interface_chart, interface_values, subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
@@ -48,7 +48,7 @@ def test_reference_value_of_a_supplied_nedelec_field():
     physical = tensor((num(3.0), num(5.0)))
     applied = partial(reference, physical)
     for expr in (applied, lower(applied)):
-        evaluate = trace(expr, mesh.coordinate_function, cell.source)
+        evaluate = trace(expr, mesh.parameterisation, cell.source)
         np.testing.assert_allclose(evaluate(vertices, point), [6.0, 15.0])
 
 
@@ -60,7 +60,7 @@ def test_embedded_piola_field_holds_dofs_fixed_under_shape_differentiation(on_ed
     N1E = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
     X = tensor_product(function_space(T, P1), value_space((3,)))
     x, h = function(X, "x"), function(X, "h")
-    mesh = create_mesh(x, value_space((3,)))
+    mesh = coordinate_chart(x)
     U = function_space(T, N1E)
     V = function_space(mesh, N1E)
     u = function(V, "u")
@@ -70,7 +70,7 @@ def test_embedded_piola_field_holds_dofs_fixed_under_shape_differentiation(on_ed
     if on_edge:
         parent, chart, _ = subentity(mesh, dimension=1, local_entity=0)
         rule = basix.make_quadrature(basix.CellType.interval, 2)
-        edge = induced_mesh(parent, chart)
+        edge = induced_chart(parent, chart)
         field = restrict(u, parent, chart)
         energy = integral(field @ field, edge)
         expected_energy = integral(
@@ -101,7 +101,7 @@ def test_substituting_a_physical_expression_after_cell_lowering():
     coords = np.array([[0.5, 1.0], [1.0, 4.0], [2.0, 1.0]])
     r, s = 0.2, 0.3
     for expr in (action, lower(action)):
-        evaluate = trace(expr, mesh.coordinate_function, mesh[0].source)
+        evaluate = trace(expr, mesh.parameterisation, mesh[0].source)
         np.testing.assert_allclose(evaluate(coords, [r, s]), [1 - r - s, r, s] @ coords)
 
 
@@ -111,7 +111,7 @@ def test_field_in_conjugate_mapped_space_uses_physical_mapping(family, conjugate
     K = cell(basix.CellType.triangle)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     x = function(tensor_product(function_space(K, P1), value_space((2,))), "x")
-    mesh = create_mesh(x, value_space((2,)))
+    mesh = coordinate_chart(x)
     element = basix.create_element(family, K.cell_type, 1)
     V = function_space(mesh, element, scalar_type="complex")
     u = function(V, "u")
@@ -145,7 +145,7 @@ def test_piola_energy_on_two_independent_triangles(family, op, dimension):
     E = basix.create_element(family, triangle, 1)
     X = tensor_product(function_space(cell(triangle), P1), value_space((dimension,)))
     x = function((X, X), "x")
-    meshes = tuple(map(create_mesh, x))
+    meshes = tuple(map(coordinate_chart, x))
     u = function(tuple(function_space(m, E) for m in meshes), "u")
 
     def energy(w, m):
@@ -180,9 +180,9 @@ def test_piola_energy_on_two_independent_triangles(family, op, dimension):
 def test_gradient_of_trace_projects_the_parent_gradient():
     K = cell(basix.CellType.triangle)
     X = coordinate(K)
-    D = create_mesh(tensor((num(2) * X[0], X[1])))
+    D = coordinate_chart(tensor((num(2) * X[0], X[1])))
     parent, chart, _ = subentity(D, dimension=1, local_entity=0)
-    E = induced_mesh(parent, chart)
+    E = induced_chart(parent, chart)
     u = coordinate(D)[0]
 
     def at_midpoint(field):
@@ -202,7 +202,7 @@ def test_physical_restriction_lowers_to_the_same_reference_integral(family):
     D = single_cell_mesh(basix.CellType.triangle)
     parent, chart, _ = subentity(D, dimension=1, local_entity=0, permutation=1)
     u = function(function_space(D, basix.create_element(family, basix.CellType.triangle, 1)), "u")
-    F = induced_mesh(parent, chart)
+    F = induced_chart(parent, chart)
     field = restrict(u, parent, chart)
     assert field.domain is F and field.value_shape == u.value_shape
     assert lower(integral(field, F)) is lower(
@@ -212,8 +212,8 @@ def test_physical_restriction_lowers_to_the_same_reference_integral(family):
 
 def test_gradient_before_and_after_interface_restriction():
     X = coordinate(cell(basix.CellType.triangle))
-    a = create_mesh(X)
-    b = create_mesh(tensor((num(1) - X[1], X[0] + X[1])))
+    a = coordinate_chart(X)
+    b = coordinate_chart(tensor((num(1) - X[1], X[0] + X[1])))
     interface = (
         subentity(a, dimension=1, local_entity=0),
         subentity(b, dimension=1, local_entity=1),
@@ -222,11 +222,11 @@ def test_gradient_before_and_after_interface_restriction():
     full = interface_values(gradient(w), interface)
     tangential = gradient(interface_values(w, interface))
     assert full == interface_values((gradient(w[0], a), gradient(w[1], b)), interface)
-    assert tangential == gradient(interface_values(w, interface), interface_mesh(interface))
+    assert tangential == gradient(interface_values(w, interface), interface_chart(interface))
 
     def at_midpoint(field):
-        expr = lower(pull_back(field, interface_mesh(interface)[0]))
-        return trace(expr, interface_mesh(interface).topology)(np.array([0.5]))
+        expr = lower(pull_back(field, interface_chart(interface)[0]))
+        return trace(expr, interface_chart(interface).topology)(np.array([0.5]))
 
     # The shared edge has tangent (-1, 1).
     for g, t in zip(full, tangential, strict=True):

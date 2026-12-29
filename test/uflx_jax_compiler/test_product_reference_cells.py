@@ -15,7 +15,7 @@ from uflx.arithmetic import num
 from uflx.calculus import coordinate, curl, divergence, gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import (
-    create_mesh,
+    coordinate_chart,
     domain_map,
     pull_back,
     push_forward,
@@ -64,7 +64,7 @@ def test_mapped_product_slots_and_gradients():
     q1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     plane = value_space((2,))
     x = function(tensor_product(function_space(topology, q1, q1), plane), "x")
-    mesh = create_mesh(x)
+    mesh = coordinate_chart(x)
     p1 = basix.create_element(basix.ElementFamily.P, I, 1)
     A, B = function_space(Ix, p1), function_space(Iy, p1)
     law = transformation_law((), 0)
@@ -131,7 +131,7 @@ def test_piola_on_factorised_quad(hdiv):
     Q1 = basix.create_element(basix.ElementFamily.P, quad.cell_type, 1)
     plane = value_space((2,))
     x = function(tensor_product(function_space(T, Q1), plane), "x")
-    mesh = create_mesh(x)
+    mesh = coordinate_chart(x)
 
     C = basix.create_element(basix.ElementFamily.P, I, 1)
     D = basix.create_element(basix.ElementFamily.P, I, 0, discontinuous=True)
@@ -187,7 +187,7 @@ def test_reference_field_must_fit_every_cell():
         T = create_topology(*cells)
         elements = tuple(basix.create_element(basix.ElementFamily.P, K.cell_type, 1) for K in cells)
         x = function(tensor_product(function_space(T, *elements), plane), "x")
-        mesh = create_mesh(x)
+        mesh = coordinate_chart(x)
         if cells == (quad, quad):
             field = push_forward(coordinate(quad), mesh, law)
             for mapping in mesh:

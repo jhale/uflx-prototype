@@ -18,7 +18,7 @@ from .. import nodes, types
 from ..algorithms.reconstruction import map_construction, rebuild_fields
 from ..algorithms.scheduler import resolve
 from ..nodes.base import template
-from ..nodes.structure import construction_nodes
+from ..nodes.structure import construction_nodes, operand_fields
 from ..types import Construction
 from . import analysis, locally_nameless
 
@@ -59,7 +59,7 @@ def _rewrite_fields(
         if mapped is value:
             continue
 
-        if isinstance(node, nodes.Zero) and field in node.operand_fields:
+        if isinstance(node, nodes.Zero) and field in operand_fields(node):
             mapped = _zero_free_indices(mapped)
 
         changes[field] = mapped
@@ -100,7 +100,7 @@ def _substitution(
             case "construction":
                 selected = node.construction_fields
             case "operands":
-                selected = node.operand_fields
+                selected = operand_fields(node)
             case "lexical":
                 selected = node.lexical_fields
 

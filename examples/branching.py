@@ -26,11 +26,11 @@ import numpy as np
 
 from uflx.calculus import gradient, integral
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import create_mesh
+from uflx.geometry import coordinate_chart
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
-from uflx_basix.facets import interface_mesh, interface_normals, interface_values, subentity
+from uflx_basix.facets import interface_chart, interface_normals, interface_values, subentity
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_array
 from uflx_jax_compiler.interpreter import trace
@@ -44,7 +44,7 @@ p0 = basix.create_element(basix.ElementFamily.P, point, 0)
 plane = value_space((2,))
 X = tensor_product(function_space(K, p1), plane)
 x = function((X, X, X), "x")
-branches = tuple(map(create_mesh, x))
+branches = tuple(map(coordinate_chart, x))
 
 # Each branch supplies a local endpoint. The first fixes the junction's position.
 local_endpoints = runtime_array("local_endpoints", (3,), dtype=np.int32)
@@ -54,7 +54,7 @@ junction = tuple(
 )
 
 V = tuple(function_space(branch, p1) for branch in branches)
-junction_mesh = interface_mesh(junction)
+junction_mesh = interface_chart(junction)
 M = function_space(junction_mesh, p0)
 u = function(V, "u")
 lam = function(M, "lambda")

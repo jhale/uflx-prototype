@@ -158,7 +158,7 @@ def form(
     if not isinstance(space, _FunctionSpace):
         raise ValueError("expected a mapped DOLFINx argument space")
 
-    coordinates = space.domain.coordinate_function
+    coordinates = space.domain.parameterisation
     source = compile_ufcx_cell(discrete, coordinates, *coefficients, *constants, dtype=dtype)
     module = _compile_kernel(source, dtype)
 

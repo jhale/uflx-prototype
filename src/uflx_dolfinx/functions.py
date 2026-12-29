@@ -15,7 +15,7 @@ from dolfinx.mesh import Mesh as NativeMesh
 from uflx import extension, nodes, types
 from uflx.forms import function as symbolic_function
 from uflx.forms import tensor_product, value_space
-from uflx.geometry import create_mesh, mapped_shape
+from uflx.geometry import coordinate_chart, mapped_shape
 from uflx.tensors import tensor
 from uflx_basix._layout import take_entries
 from uflx_basix.cells import cell as reference_cell
@@ -37,7 +37,7 @@ def _mesh_identity(mesh: NativeMesh) -> _MeshIdentity:
     return identity
 
 
-def _physical_mesh(mesh: NativeMesh) -> nodes.Mesh:
+def _physical_mesh(mesh: NativeMesh) -> nodes.DomainMap:
     cell = mesh.basix_cell()
     (cmap,) = mesh.geometry.cmaps
 
@@ -57,7 +57,7 @@ def _physical_mesh(mesh: NativeMesh) -> nodes.Mesh:
     X = tensor_product(basix_space(reference_cell(cell), element), ambient)
     x = symbolic_function(X, ("dolfinx.mesh", _mesh_identity(mesh)))
 
-    return create_mesh(x)
+    return coordinate_chart(x)
 
 
 class _SpaceIdentity(extension.Base):
@@ -78,13 +78,13 @@ class _FunctionSpace(extension.AbstractSpace):
 
     reference_space: nodes.AbstractSpace
     law: types.TransformationLaw
-    mesh: nodes.Mesh
+    mesh: nodes.DomainMap
     identity: _SpaceIdentity
     symmetric_dimension: int
     argument_spaces = ()
 
     @property
-    def domain(self) -> nodes.Mesh:
+    def domain(self) -> nodes.DomainMap:
         return self.mesh
 
     @property

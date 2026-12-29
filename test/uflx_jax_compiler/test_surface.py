@@ -17,15 +17,15 @@ from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, multiply, num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function
-from uflx.geometry import create_mesh
+from uflx.geometry import coordinate_chart
 from uflx.passes import expand_arithmetic
 from uflx.tensors import component_tensor, index, index_sum, tensor
-from uflx_basix.facets import interface_mesh, interface_normals, interface_values
+from uflx_basix.facets import interface_chart, interface_normals, interface_values
 
 from ..testutil import assert_clean, check_types, contains, keeps_static_type
 from ..uflx.spaces import space
 from ..uflx_basix.cells import reference_simplex
-from ..uflx_basix.surface import FOLD, GEOMETRY, R3, M
+from ..uflx_basix.surface import FOLD, GEOMETRY, M
 from .quadrature import integrate_at
 from .test_facets import edge_groups
 
@@ -51,7 +51,7 @@ def deform(z):
 
 
 # The same curved surface written as a mesh, with the cells of M deformed, so it has sides.
-C = create_mesh(deform(FOLD), R3)
+C = coordinate_chart(deform(FOLD))
 
 
 EDGES = {M: edge_groups(M), C: edge_groups(C)}
@@ -139,7 +139,7 @@ def main(trials):
             D = C if kind == "curved edges" else M
             group = rnd.choice(EDGES[D])
             e_int = sum(
-                integral(edge_integrand(random.Random(seed), D, faces), interface_mesh(faces))
+                integral(edge_integrand(random.Random(seed), D, faces), interface_chart(faces))
                 for faces in group
             )
         check(f"{kind} {seed}", e_int, ENV, bad, None)

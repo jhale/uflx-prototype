@@ -12,7 +12,7 @@ import pytest
 from uflx.arithmetic import conditional, imaginary_part, less_than, num, real_part
 from uflx.calculus import coordinate, directional_derivative, divergence, gradient
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import create_mesh, pull_back, push_forward
+from uflx.geometry import coordinate_chart, pull_back, push_forward
 from uflx.optimisation import lower_optimised
 from uflx.passes import expand_applications, lower
 from uflx.tensors import component_tensor, index, index_sum, tensor
@@ -26,7 +26,7 @@ P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 R3 = value_space((3,))
 X = tensor_product(function_space(reference_cell(triangle), P2), R3)
 x = function(X, "x")
-M = create_mesh(x)
+M = coordinate_chart(x)
 P = gradient(coordinate(M), M)
 z = tensor((num(0.0), num(0.0), num(1.0)))
 

@@ -13,7 +13,7 @@ from uflx._src.passes.spatial import lower_spatial
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import create_mesh, domain_map, pull_back
+from uflx.geometry import coordinate_chart, domain_map, pull_back
 from uflx.passes import apply_derivatives, apply_gradients, expand_integrals, expand_pull_backs
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
@@ -26,7 +26,7 @@ def cases():
     linear = basix.create_element(basix.ElementFamily.P, triangle, 1)
     quadratic = basix.create_element(basix.ElementFamily.P, triangle, 2)
     geometry = tensor_product(function_space(reference, linear), value_space((2,)))
-    mesh = create_mesh(function(geometry, "X"))
+    mesh = coordinate_chart(function(geometry, "X"))
     space = function_space(mesh, quadratic)
     u, v = function(space, "u"), function(space, "v")
     stiffness = gradient(u, mesh) @ gradient(v, mesh)

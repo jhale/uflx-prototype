@@ -7,7 +7,7 @@ import pytest
 
 from uflx.calculus import integral
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import create_mesh, push_forward
+from uflx.geometry import coordinate_chart, push_forward
 from uflx.passes import lower
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell as reference_cell
@@ -30,7 +30,7 @@ def test_ufcx_cell_coefficients_and_constants(dtype):
     v = function(vector_space, "v")
     scale = runtime_array("scale", (), dtype=dtype)
     shift = runtime_array("shift", (2,), dtype=dtype)
-    mesh = create_mesh(coordinates, value_space((2,)))
+    mesh = coordinate_chart(coordinates)
     integrand = push_forward(u, mesh, V.law) * scale + push_forward(v, mesh, V.law) @ shift
     points, weights = basix.make_quadrature(cell, 1)
     weight_input = runtime_array("weights", weights.shape, dtype=dtype)

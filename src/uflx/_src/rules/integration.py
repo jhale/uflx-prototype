@@ -24,7 +24,7 @@ from .coordinates import coordinate_entries, coordinate_projection
 def reference_integral(f: nodes.AbstractExpression, cell: nodes.DomainMap) -> nodes.Integral:
     """Express one local mesh cell's integral on its reference cell."""
     D = cell.target
-    if not isinstance(D, nodes.Mesh):
+    if not isinstance(D, nodes.DomainMap):
         raise TypeError("reference integration requires a physical cell")
 
     mapping = (
@@ -34,11 +34,11 @@ def reference_integral(f: nodes.AbstractExpression, cell: nodes.DomainMap) -> no
     )
 
     integrand = pull_back(f, mapping) * density(cell)
-    return integral(integrand, cell.cell)
+    return integral(integrand, cell.reference_cell)
 
 
 def _source(chart: nodes.DomainMap | nodes.ValueSpace) -> nodes.CoordinateDomain:
-    return chart.cell if isinstance(chart, nodes.DomainMap) else chart
+    return chart.reference_cell if isinstance(chart, nodes.DomainMap) else chart
 
 
 def _product_geometry(
@@ -55,8 +55,8 @@ def _product_geometry(
 
     for chart, span in zip(argument_leaves(charts), spans, strict=True):
         match chart:
-            case nodes.DomainMap(target=nodes.Mesh() as mesh):
-                projection = coordinate_projection(reference, chart.cell, span)
+            case nodes.DomainMap(target=nodes.DomainMap(is_chart=True) as mesh):
+                projection = coordinate_projection(reference, chart.reference_cell, span)
                 value = pull_back(chart.parameterisation, projection)
                 position.extend(coordinate_entries(value, mesh))
                 weights.append(pull_back(density(chart), projection))

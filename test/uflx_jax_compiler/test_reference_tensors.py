@@ -13,8 +13,7 @@ import pytest
 from uflx.arithmetic import logarithm, num
 from uflx.calculus import coordinate, curl, divergence, gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh, push_forward
-from uflx.nodes import Mesh
+from uflx.geometry import coordinate_chart, push_forward
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import cell as reference_cell
@@ -54,7 +53,7 @@ def test_affine_reference_matrices(cell_type, symmetric, degree):
     p1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
     element = basix.create_element(basix.ElementFamily.P, cell_type, degree)
     x = function(tensor_product(function_space(T, p1), value_space((dim,))), "x")
-    mesh = Mesh(x, value_space((dim,)))
+    mesh = coordinate_chart(x)
     V = function_space(T, element)
     v, u = function(V, "v"), function(V, "u")
     gv, gu = (gradient(push_forward(f, mesh, V.law), mesh) for f in (v, u))
@@ -184,7 +183,7 @@ def test_affine_rt_divergence_reference_matrix():
     T = reference_cell(triangle)
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     x = function(tensor_product(function_space(T, p1), value_space((2,))), "x")
-    mesh = Mesh(x, value_space((2,)))
+    mesh = coordinate_chart(x)
     rt = basix.create_element(basix.ElementFamily.RT, triangle, 2)
     V = function_space(T, rt)
     u, v = (function(V, label) for label in ("u", "v"))
@@ -208,7 +207,7 @@ def test_surface_curl_orientation():
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     ambient = value_space((3,))
     x = function(tensor_product(function_space(T, p1), ambient), "x")
-    mesh = create_mesh(x)
+    mesh = coordinate_chart(x)
     rule = basix.make_quadrature(triangle, 2)
 
     # A fixed ambient field with curl (0, 0, 1). Its flux through the
@@ -239,7 +238,7 @@ def test_piola_product_rule_on_curved_surface(family):
     geometry = basix.create_element(basix.ElementFamily.P, cell, 2)
     ambient = value_space((3,))
     x = function(tensor_product(function_space(reference_cell(cell), geometry), ambient), "x")
-    mesh = create_mesh(x)
+    mesh = coordinate_chart(x)
     element = basix.create_element(family, cell, 2)
     u = function(function_space(mesh, element), "u")
     op = divergence if family == basix.ElementFamily.RT else curl

@@ -210,11 +210,11 @@ import jax
 import numpy as np
 
 from uflx.calculus import gradient, integral
-from uflx.forms import form, function, value_space
-from uflx.geometry import create_mesh
-from uflx.passes import lower
+from uflx.forms import form, function, tensor_product, value_space
+from uflx.geometry import domain
 from uflx_basix.cells import cell
-from uflx_basix.spaces import function_space, tensor_product
+from uflx_basix.reconstruction import pull_back
+from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler.interpreter import trace
 
@@ -227,25 +227,26 @@ plane = value_space((2,))
 V1 = function_space(K, p1)
 X = tensor_product(V1, plane)
 x = function(X, "x")
-mesh = create_mesh(x)
+D = domain("Ω", 2, 2)
 
 # Declare the quadratic (P2) test and trial fields on the physical triangle.
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
-V = function_space(mesh, p2)
+V = function_space(D, p2)
 u, v = function(V, "u"), function(V, "v")
 
-# Map the stiffness and load integrals to the reference triangle.
-stiffness_integral = lower(integral(gradient(u, mesh) @ gradient(v, mesh), mesh))
-load_integral = lower(integral(v, mesh))
+a = form(integral(gradient(u) @ gradient(v), D), v, u)
+L = form(integral(v, D), v)
 
+# Use the same chart for both forms.
+a_ref = pull_back(a, x)
+L_ref = pull_back(L, x)
+
+# Degree-two quadrature is exact on an affine triangle.
 rule = basix.make_quadrature(triangle, degree=2)
-points, weights = rule
+a = apply_quadrature(a_ref, rule)
+L = apply_quadrature(L_ref, rule)
 
-# Fix the load rule on the reference integral.
-L = form(apply_quadrature(load_integral, points, weights), v)
 load = jax.jit(trace(L, x))
-
-a = form(apply_quadrature(stiffness_integral, points, weights), v, u)
 stiffness = jax.jit(trace(a, x))
 
 vertices = np.array([(1.0, 1.0), (4.0, 2.0), (2.0, 5.0)])

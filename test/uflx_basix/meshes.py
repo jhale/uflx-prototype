@@ -11,7 +11,7 @@ import numpy as np
 import uflx.geometry as geometry
 from uflx.calculus import coordinate
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import create_mesh
+from uflx.geometry import coordinate_chart
 from uflx_basix.cells import BasixCell, cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
@@ -24,7 +24,7 @@ def single_cell_mesh(cell_type):
     T = cell(cell_type)
     P1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
     x = function(tensor_product(function_space(T, P1), value_space((T.dimension,))), "x")
-    return create_mesh(x, value_space((T.dimension,)))
+    return coordinate_chart(x)
 
 
 def vertex_mesh(T, vertices, *, label="x"):
@@ -58,7 +58,7 @@ def vertex_mesh(T, vertices, *, label="x"):
                 for j, (cell, row) in enumerate(zip(T.cell_types, T.cells, strict=True))
             }
         }
-    return create_mesh(x, value_space((shape[0],))), bindings
+    return coordinate_chart(x), bindings
 
 
 def push_forward(f, domain, law=None):

@@ -7,7 +7,7 @@ import numpy as np
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh, induced_mesh, pull_back
+from uflx.geometry import coordinate_chart, induced_chart, pull_back
 from uflx.passes import lower
 from uflx.tensors import tensor
 from uflx_basix.cells import cell, create_topology
@@ -26,12 +26,12 @@ def test_reference_cell_topology_and_restriction():
     t = coordinate(K)[0]
     assert lower(pull_back(t * t, K[0])) is lower(t * t)
     x = tensor((t, t * t))
-    D = create_mesh(x)
+    D = coordinate_chart(x)
     assert D.topology is K and D[0].parameterisation is x
     # The whole interval, viewed as a topology, can induce both endpoint slots.
     ends = tuple(subentity(D, dimension=0, local_entity=i) for i in range(2))
     for parent, inclusion, _ in ends:
-        assert lower(induced_mesh(parent, inclusion).coordinate_function) is lower(
+        assert lower(induced_chart(parent, inclusion).parameterisation) is lower(
             pull_back(x, inclusion)
         )
 
@@ -41,7 +41,7 @@ def test_embedded_stiffness_and_shape_derivative():
     p1 = basix.create_element(basix.ElementFamily.P, edge, 1)
     X = tensor_product(function_space(K, p1), value_space((2,)))
     x, w = function(X, "x"), function(X, "w")
-    E = create_mesh(x)
+    E = coordinate_chart(x)
     V = function_space(E, p1)
     u, v = function(V, "u"), function(V, "v")
     a = integral(gradient(u, E) @ gradient(v, E), E)

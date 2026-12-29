@@ -41,8 +41,7 @@ BUILDERS = {
     "indices": dict(index="Index"),
     "literals": dict(boolean="Boolean", complex_literal="Complex", zero="Zero"),
     "maps": dict(cell_map="DomainMap", domain_map="DomainMap", pull_back="PullBack"),
-    "meshes": dict(
-        create_mesh="Mesh",
+    "transformations": dict(
         reference_value="PullBack",
         push_forward="PullBack",
     ),

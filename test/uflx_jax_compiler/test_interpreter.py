@@ -143,7 +143,7 @@ def test_basix_vertex_field_reproduces_reference_coordinates(cell_name):
     from ..uflx_basix.meshes import vertex_mesh
 
     domain, geometry = vertex_mesh(topology, vertices)
-    field = domain.coordinate_function
+    field = domain.parameterisation
     point = [0.2, 0.1, 0.3]
     np.testing.assert_allclose(trace(field, *geometry, topology)(*geometry.values(), point), point)
 

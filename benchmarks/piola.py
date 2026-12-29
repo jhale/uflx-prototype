@@ -13,7 +13,7 @@ import basix
 from uflx.algorithms import walk
 from uflx.calculus import curl, divergence
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import create_mesh, pull_back, push_forward, reference_value
+from uflx.geometry import coordinate_chart, pull_back, push_forward, reference_value
 from uflx.passes import expand_pull_backs
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
@@ -24,7 +24,7 @@ def cases(dimension):
     reference = cell(triangle)
     linear = basix.create_element(basix.ElementFamily.P, triangle, 1)
     geometry = tensor_product(function_space(reference, linear), value_space((dimension,)))
-    mesh = create_mesh(function(geometry, "X"), value_space((dimension,)))
+    mesh = coordinate_chart(function(geometry, "X"))
 
     expressions = {}
     for family, operator in ((basix.ElementFamily.RT, divergence), (basix.ElementFamily.N1E, curl)):

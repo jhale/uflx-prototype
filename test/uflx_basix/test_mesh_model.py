@@ -5,11 +5,11 @@
 # SPDX-License-Identifier:    MIT
 """Concrete checks of mesh support versus explicit integration geometry."""
 
-from uflx._src.nodes import Mesh
+from uflx._src.nodes import DomainMap
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.forms import function, value_space
-from uflx.geometry import create_mesh, jacobian
+from uflx.geometry import coordinate_chart, domain, domain_map, jacobian
 from uflx.tensors import index
 
 from ..testutil import table
@@ -24,12 +24,16 @@ def test_mesh_identity_and_geometry_follow_coordinate_replacement():
     V = space("coordinate", T, value_shape=(1,), scalar_type="real")
     x, y = function(V, "x"), function(V, "y")
     D, E = (
-        create_mesh(x, value_space((1,))),
-        create_mesh(y, value_space((1,))),
+        coordinate_chart(x),
+        coordinate_chart(y),
     )
-    assert isinstance(D, Mesh)
-    assert D.construction_arguments == (x, value_space((1,)))
-    assert create_mesh(x) is create_mesh(x, value_space((1,))) is D
+    assert isinstance(D, DomainMap) and D.is_chart
+    assert D.construction_arguments == (T, x, D.target)
+    assert coordinate_chart(x) is D
+    line = domain("line", 1, 1)
+    chart = domain_map(T, x, line)
+    assert chart.target is line and chart.parameterisation is x
+    assert chart[0].parameterisation is D[0].parameterisation
     assert replace(D, {x: y}) is E
     assert replace(jacobian(D[0]), {x: y}) is jacobian(E[0])
 
@@ -41,17 +45,15 @@ def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
     T = grouped_topology((K,), (((0, 1),),), ())
     D, _ = vertex_mesh(T, [(0,), (1,)])
     q = index("configuration")
-    coordinates = table([2, 3])[q] * D.coordinate_function
+    coordinates = table([2, 3])[q] * D.parameterisation
     with pytest.raises(ValueError, match="no free indices"):
-        create_mesh(coordinates, value_space((1,)))
+        coordinate_chart(coordinates)
     with pytest.raises(ValueError, match="no free indices"):
-        Mesh(coordinates, value_space((1,)))
+        domain_map(T, coordinates, D.target)
     # A symbolic scalar parameter is fine; only an unbound family index is excluded.
     scale = function(space("scale", None, scalar_type="real"), "scale")
-    symbolic = create_mesh(scale * D.coordinate_function, value_space((1,)))
-    assert replace(symbolic, {scale: num(2)}) is create_mesh(
-        num(2) * D.coordinate_function, value_space((1,))
-    )
+    symbolic = coordinate_chart(scale * D.parameterisation)
+    assert replace(symbolic, {scale: num(2)}) is coordinate_chart(num(2) * D.parameterisation)
     with pytest.raises(ValueError, match="no free indices"):
         replace(symbolic, {scale: table([2, 3])[q]})
 
@@ -79,8 +81,25 @@ def test_vertex_mesh_is_not_a_point_domain():
     point = reference_simplex(0)
     topology = grouped_topology((point, point), (((0,),), ((1,),)), ())
     coordinates = space("vertices", topology, value_shape=(3,), scalar_type="real")
-    mesh = create_mesh(function(coordinates, "x"))
+    mesh = coordinate_chart(function(coordinates, "x"))
     assert intrinsic_dimension(mesh) == intrinsic_dimension(point) == 0
     assert coordinate_shape(mesh) == (3,)
     assert is_point_domain(point)
     assert not is_point_domain(mesh)
+
+
+def test_chart_and_coordinate_substitution_have_distinct_dependencies():
+    from uflx.binding import occurs_in_values, value_substitution
+
+    K = reference_simplex(2)
+    V = space("coordinates", K, value_shape=(2,), scalar_type="real")
+    x, y = function(V, "x"), function(V, "y")
+    chart = domain_map(K, x, domain("Ω", 2, 2))
+    point_map = domain_map(K, x, value_space((2,)))
+
+    assert not occurs_in_values(x, chart)
+    assert occurs_in_values(x, point_map)
+    assert replace(chart, {x: y}).parameterisation is y
+    substitute = value_substitution({x: y})
+    assert substitute(chart) is chart
+    assert substitute(point_map).parameterisation is y

@@ -146,12 +146,16 @@ def is_coordinate_domain(domain: object) -> TypeGuard[CoordinateDomain]:
 
 def is_spatial_domain(domain: types.FieldDomain | None) -> TypeGuard[types.SpatialDomain]:
     """Check a spatial argument, including every factor of a product."""
-    from .meshes import Mesh
+    from .maps import DomainMap
 
     if isinstance(domain, tuple):
         return len(domain) >= 2 and all(is_spatial_domain(d) for d in domain)
 
-    return isinstance(domain, (Mesh, Domain)) or is_coordinate_domain(domain)
+    return (
+        isinstance(domain, Domain)
+        or (isinstance(domain, DomainMap) and domain.is_chart)
+        or is_coordinate_domain(domain)
+    )
 
 
 def is_point_domain(domain: object) -> TypeGuard[CoordinateDomain]:
@@ -197,7 +201,7 @@ def replace_factor(
 
 def intrinsic_dimension(domain: types.FieldDomain) -> int:
     """Return intrinsic dimension, adding dimensions for product factors."""
-    from .meshes import Mesh
+    from .maps import DomainMap
 
     if isinstance(domain, tuple):
         if len(domain) < 2:
@@ -211,7 +215,7 @@ def intrinsic_dimension(domain: types.FieldDomain) -> int:
     if isinstance(domain, Domain):
         return domain.dimension
 
-    if not isinstance(domain, (AbstractTopology, Mesh)):
+    if not isinstance(domain, (AbstractTopology, DomainMap)):
         raise TypeError("expected a spatial domain")
 
     return domain.topology.dimension
@@ -219,7 +223,7 @@ def intrinsic_dimension(domain: types.FieldDomain) -> int:
 
 def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDomain]:
     """Return the coordinate domain of a mesh or each factor of a product."""
-    from .meshes import Mesh
+    from .maps import DomainMap
 
     if isinstance(domain, tuple):
         if len(domain) < 2:
@@ -232,7 +236,7 @@ def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDoma
 
         return value_space((domain.geometric_dimension,))
 
-    if isinstance(domain, Mesh):
+    if isinstance(domain, DomainMap):
         return domain.ambient_domain
 
     if is_coordinate_domain(domain):
@@ -243,7 +247,7 @@ def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDoma
 
 def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
     """Shape of one point. Products concatenate the flattened factor coordinates."""
-    from .meshes import Mesh
+    from .maps import DomainMap
 
     if isinstance(domain, ValueSpace):
         shape = _fixed_real_shape(domain)
@@ -261,7 +265,7 @@ def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
     if isinstance(domain, Domain):
         return (domain.geometric_dimension,)
 
-    if isinstance(domain, Mesh):
+    if isinstance(domain, DomainMap):
         return coordinate_shape(domain.ambient_domain)
 
     if isinstance(domain, AbstractTopology):

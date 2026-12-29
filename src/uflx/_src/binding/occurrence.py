@@ -12,10 +12,10 @@ from dataclasses import Field
 
 from .. import nodes
 from ..algorithms.scheduler import resolve
-from ..meshes import coefficient_space
 from ..nodes.base import construction_field, template
-from ..nodes.meshes import mapped_representation
-from ..nodes.structure import construction_nodes, nodes_in
+from ..nodes.mapped import mapped_representation
+from ..nodes.structure import construction_nodes, nodes_in, operand_fields
+from ..transformations import coefficient_space
 from ..types import Construction
 from .analysis import occurrence_cache
 from .scope import binding_signature
@@ -115,7 +115,7 @@ def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
 
         for field in _scoped(current, current.lexical_fields, bound_in(target, current)):
             operand = construction_field(template(current), field)
-            if field in current.operand_fields:
+            if field in operand_fields(current):
                 pending.extend(construction_nodes(operand))
             elif occurs(target, operand):
                 return True
@@ -150,7 +150,7 @@ def _occurs(target: nodes.Base, node: Construction, *, construction: bool) -> bo
                     shadowed = True
                     break
 
-            fields = current.lexical_fields if construction else current.operand_fields
+            fields = current.lexical_fields if construction else operand_fields(current)
             for child in nodes_in(template(current), _scoped(current, fields, shadowed)):
                 yield needle, child
                 if done[needle, child]:

@@ -3,92 +3,40 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Meshes, their cells and sides, and mapped fields."""
+"""Mapped spaces and their physical component shapes."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from typing import TYPE_CHECKING, final
 
 from typing_extensions import override
 
 from . import protocols, scalar_types
-from .base import Base
 from .caching import cached
 from .domains import (
     AbstractReferenceCell,
-    AbstractTopology,
-    CoordinateDomain,
     Domain,
     ambient_dimension,
     intrinsic_dimension,
-    is_coordinate_domain,
-    is_coordinate_expression,
 )
-from .expressions import AbstractExpression
+from .maps import DomainMap
 from .spaces import AbstractSpace, unconjugated_space
 
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent
-    from .maps import DomainMap
-
-
-@final
-class Mesh(Base):
-    identifier = "uflx.Mesh"
-
-    coordinate_function: AbstractExpression
-    ambient_domain: CoordinateDomain
-
-    def __getitem__(self, cell_slot: int) -> DomainMap:
-        from ..maps import cell_map
-
-        return cell_map(self, cell_slot)
-
-    def __iter__(self) -> Iterator[DomainMap]:
-        for slot in range(len(self.topology.cell_types)):
-            yield self[slot]
-
-    @property
-    def topology(self) -> AbstractTopology:
-        domain = self.coordinate_function.domain
-        if not isinstance(domain, AbstractTopology):
-            raise TypeError("mesh coordinates require a topology")
-
-        return domain
-
-    @override
-    def _validate(self) -> None:
-        if not is_coordinate_domain(self.ambient_domain):
-            raise TypeError("expected a coordinate domain for the mesh")
-
-        f = self.coordinate_function
-        topology = self.topology
-
-        if any(not isinstance(K, AbstractReferenceCell) for K in topology.cell_types):
-            raise ValueError("mesh cells must be reference cells")
-
-        if f.free_indices != ():
-            raise ValueError("mesh coordinates must have no free indices")
-
-        if len(f.value_shape) != 1 or not is_coordinate_expression(f, self.ambient_domain):
-            raise ValueError("invalid mesh coordinates")
-
-        if topology.dimension > ambient_dimension(self):
-            raise ValueError("mesh dimension exceeds ambient dimension")
 
 
 def mapped_shape(
     law: types.TransformationLaw,
     shape: tuple[int | AbstractExtent, ...],
-    mesh: Mesh | Domain | AbstractReferenceCell,
+    chart: DomainMap | Domain | AbstractReferenceCell,
     *,
     inverse_map: bool = False,
 ) -> tuple[int | AbstractExtent, ...]:
     """Change the trailing axis extents between reference and physical coordinates."""
     return component_shape(
-        law, shape, intrinsic_dimension(mesh), ambient_dimension(mesh), inverse_map=inverse_map
+        law, shape, intrinsic_dimension(chart), ambient_dimension(chart), inverse_map=inverse_map
     )
 
 
@@ -101,7 +49,7 @@ def component_shape(
     inverse_map: bool,
 ) -> tuple[int | AbstractExtent, ...]:
     """Transform the trailing axes using the dimensions of the chart."""
-    from ..meshes import transformation_law
+    from ..transformations import transformation_law
 
     variances, _ = transformation_law(*law)
     rank = len(variances)
@@ -115,10 +63,10 @@ def component_shape(
 
 
 def mapped_representation(space: object) -> protocols.MappedFunctionSpace | None:
-    """Conjugation preserves the real mesh transformation and coefficient layout."""
+    """Conjugation preserves the real chart transformation and coefficient layout."""
 
     space = unconjugated_space(space)
-    if isinstance(space, protocols.MappedFunctionSpace) and isinstance(space.domain, Mesh):
+    if isinstance(space, protocols.MappedFunctionSpace) and isinstance(space.domain, DomainMap):
         return space
 
     return None
@@ -131,11 +79,11 @@ class MappedSpace(AbstractSpace):
     identifier = "uflx.MappedSpace"
 
     reference_space: AbstractSpace
-    target: Mesh | Domain | AbstractReferenceCell
+    target: DomainMap | Domain | AbstractReferenceCell
     law: types.TransformationLaw
 
     @property
-    def domain(self) -> Mesh | Domain | AbstractReferenceCell:
+    def domain(self) -> DomainMap | Domain | AbstractReferenceCell:
         return self.target
 
     @property
@@ -174,10 +122,10 @@ class MappedSpace(AbstractSpace):
                 raise ValueError("Identifying product coordinates preserves components")
 
         elif isinstance(domain, tuple):
-            if any(cell.cell.factors != domain for cell in self.target):
-                raise ValueError("reference factors must match every mesh cell in order")
+            if any(cell.reference_cell.factors != domain for cell in self.target):
+                raise ValueError("reference factors must match every chart cell in order")
         elif domain != self.target.topology:
-            raise ValueError("a mapped field space requires a space on the mesh topology")
+            raise ValueError("a mapped field space requires a space on the chart topology")
 
         if self.argument_spaces != ():
             raise ValueError("a mapped field space cannot have argument spaces")

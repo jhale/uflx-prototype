@@ -234,10 +234,10 @@ def keeps_quadrature_point(node: nodes.AbstractExpression) -> bool:
         node.is_pointwise
         or (isinstance(node, nodes.Integral) and node.domain is not None)
         or isinstance(node, (nodes.Form, nodes.Gradient, nodes.Divergence, nodes.Curl))
-        or (isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.Mesh))
+        or (isinstance(node, nodes.PullBack) and node.map.is_chart)
         or (
             isinstance(node, nodes.PullBack)
-            and (isinstance(node.map, nodes.DomainMap) and node.map.is_cell)
+            and node.map.is_cell
             and isinstance(node.map.target, nodes.AbstractTopology)
         )
     )
@@ -248,7 +248,7 @@ def sampled_points(
 ) -> tuple[nodes.AbstractExpression, nodes.Index, nodes.AbstractReferenceCell] | None:
     """Identify the reference cell and row selected by evaluate_at_points."""
     if not (
-        (isinstance(mapping, nodes.DomainMap) and not mapping.is_cell)
+        mapping.is_coordinate_map
         and is_point_domain(mapping.source)
         and isinstance(mapping.target, nodes.AbstractReferenceCell)
     ):
@@ -351,7 +351,9 @@ def _quadrature_operands(
 
             match sample:
                 case nodes.Integral(
-                    nodes.PullBack(_, nodes.DomainMap(is_cell=False) as mapping) as pullback,
+                    nodes.PullBack(
+                        _, nodes.DomainMap(is_coordinate_map=True) as mapping
+                    ) as pullback,
                     domain,
                 ) if is_point_domain(domain):
                     source = sampled_points(mapping)
@@ -423,7 +425,7 @@ def weighted_quadrature_sample(
 
     # Keep one sampling site so the density and the integrand share the Jacobian.
     weighted = value * (product.first * density)
-    assert isinstance(pullback.map, nodes.DomainMap) and not pullback.map.is_cell
+    assert pullback.map.is_coordinate_map
     at_point = integral(pull_back(weighted, pullback.map), operands.sample.integration_domain)
 
     return at_point[operands.components]

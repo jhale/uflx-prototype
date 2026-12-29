@@ -11,9 +11,9 @@ import pytest
 from uflx._src.nodes import Gradient
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient
-from uflx.forms import function, value_space
+from uflx.forms import function
 from uflx.geometry import (
-    create_mesh,
+    coordinate_chart,
     domain_map,
     jacobian,
     pull_back,
@@ -34,7 +34,7 @@ from .quadrature import lower_with_bindings
 def test_gradient_differentiates_the_mapped_components_on_a_nonlinear_cell(ambient_dim):
     topology, _, _, _ = geometry()
     X = function(space("chart", topology, (ambient_dim,), "real"), "X")
-    mesh = create_mesh(X, value_space((ambient_dim,)))
+    mesh = coordinate_chart(X)
     cell = mesh[0]
     s = coordinate(cell.source)[0]
     chart = tensor((s + s * s,) + (num(0),) * (ambient_dim - 1))

@@ -20,7 +20,7 @@ from .caching import cached
 from .expressions import AbstractExpression
 from .scalar_types import numerical_type
 from .spaces import AbstractSpace
-from .structure import ArgumentBlock
+from .structure import ArgumentBlock, operand_fields
 
 if TYPE_CHECKING:
     from .. import types
@@ -61,7 +61,7 @@ class Function(AbstractExpression):
     @property
     @cached
     def mapped_space(self) -> protocols.MappedFunctionSpace | None:
-        from .meshes import mapped_representation
+        from .mapped import mapped_representation
 
         return mapped_representation(self.space)
 
@@ -70,9 +70,9 @@ class Function(AbstractExpression):
     ) -> tuple[AbstractExpression, types.TransformationLaw] | None:
         """Read the stored reference coefficients and return the field's component law."""
         from ..maps import pull_back
-        from ..meshes import is_mesh_cell, reference_value
+        from ..transformations import is_physical_cell, reference_value
 
-        if not is_mesh_cell(mapping) or mapping.target != self.domain:
+        if not is_physical_cell(mapping) or mapping.target != self.domain:
             return None
 
         space = self.mapped_space
@@ -139,7 +139,7 @@ class Form(AbstractExpression):
 
         return tuple(
             n
-            for n in walk_graph((self,), lambda n: nodes_in(n, n.operand_fields))
+            for n in walk_graph((self,), lambda n: nodes_in(n, operand_fields(n)))
             if isinstance(n, Function) and occurs_in_values(n, self)
         )
 

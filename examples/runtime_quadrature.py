@@ -18,7 +18,7 @@ import numpy as np
 
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh
+from uflx.geometry import coordinate_chart
 from uflx.passes import lower
 from uflx.tensors import index
 from uflx_basix.cells import cell
@@ -37,7 +37,7 @@ ambient = value_space((vertices.shape[1],))
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 x = function(tensor_product(function_space(K, p1), ambient), "x")
-mesh = create_mesh(x)
+mesh = coordinate_chart(x)
 V = function_space(mesh, p2)
 u, v = function(V, "u"), function(V, "v")
 a_ref = lower(integral(gradient(u, mesh) @ gradient(v, mesh), mesh))

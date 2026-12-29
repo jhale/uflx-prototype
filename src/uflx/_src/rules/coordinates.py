@@ -19,14 +19,13 @@ from ..geometry import piola_scale
 from ..indices import derived_index, derived_indices
 from ..literals import num, zero
 from ..maps import domain_map, on_reference_cell, pull_back
-from ..meshes import is_mesh_cell, transformation_law
 from ..nodes.domains import (
     ambient_dimension,
     coordinate_shape,
     factor_coordinate_range,
     replace_factor,
 )
-from ..nodes.meshes import component_shape
+from ..nodes.mapped import component_shape
 from ..nodes.static import is_statically_zero
 from ..nodes.structure import value_operands
 from ..tensors import (
@@ -37,15 +36,16 @@ from ..tensors import (
     inverse,
     tensor,
 )
+from ..transformations import is_physical_cell, transformation_law
 
 
 def _field_law(expression: nodes.AbstractExpression) -> types.TransformationLaw | None:
     match expression:
-        case nodes.PullBack(_, nodes.Mesh(), law, True):
+        case nodes.PullBack(_, nodes.DomainMap(is_chart=True), law, True):
             return law
         case nodes.Function(mapped_space=space) if space is not None:
             return space.law
-        case protocols.SupportsPullback() if isinstance(expression.domain, nodes.Mesh):
+        case protocols.SupportsPullback() if isinstance(expression.domain, nodes.DomainMap):
             space = getattr(expression, "space", None)
             return space.law if isinstance(space, nodes.MappedSpace) else None
         case _:
@@ -143,7 +143,7 @@ def _local_field(
         return None
 
     match value:
-        case nodes.PullBack(field, nodes.Mesh(), law, True):
+        case nodes.PullBack(field, nodes.DomainMap(is_chart=True), law, True):
             return on_reference_cell(field, cell), law
         case protocols.SupportsPullback() if (
             isinstance(value, nodes.Gradient) and len(value.value_shape) == 1
@@ -210,7 +210,7 @@ def piola_pullback(
     """Commute divergence or curl with transport when the field has the required law."""
     from ..calculus import curl, divergence
 
-    if not is_mesh_cell(mapping) or mapping.target != operator.domain:
+    if not is_physical_cell(mapping) or mapping.target != operator.domain:
         return pull_back(operator, mapping)
 
     local = resolve_requests(_local_field)(operator.expression, mapping)
@@ -223,7 +223,7 @@ def piola_pullback(
         return pull_back(operator, mapping)
 
     differentiate = divergence if isinstance(operator, nodes.Divergence) else curl
-    reference = differentiate(field, mapping.cell)
+    reference = differentiate(field, mapping.reference_cell)
     return reference.expand_in_gradients(), result_law
 
 
@@ -251,9 +251,7 @@ def dual_pairing(value: nodes.IndexSum, cell: nodes.DomainMap) -> _Local | None:
 
 def chained(f: nodes.AbstractExpression) -> bool:
     # A pull-back by a domain map, whose gradient is the chain rule.
-    return isinstance(f, nodes.PullBack) and (
-        isinstance(f.map, nodes.DomainMap) and not f.map.is_cell
-    )
+    return isinstance(f, nodes.PullBack) and (f.map.is_coordinate_map)
 
 
 def coordinate_partial(

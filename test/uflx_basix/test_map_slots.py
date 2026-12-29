@@ -15,7 +15,7 @@ from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
 from uflx.forms import function, value_space
-from uflx.geometry import create_mesh, domain_map, pull_back
+from uflx.geometry import coordinate_chart, domain_map, pull_back
 from uflx.nodes import Base
 from uflx.passes import expand_integrals, expand_pull_backs
 from uflx.tensors import index, tensor
@@ -43,8 +43,8 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
     V = space("coordinates", T, (2,), "real")
     x, y = function(V, "x"), function(V, "y")
     D, E = (
-        create_mesh(x, value_space((2,))),
-        create_mesh(y, value_space((2,))),
+        coordinate_chart(x),
+        coordinate_chart(y),
     )
     C = D[1]
     assert C is cell_map(D, 1)
@@ -66,7 +66,7 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
 def test_cell_slot_bounds(select, slot):
     _, _, T, _ = configuration()
     x = function(space("coordinates", T, (2,), "real"), "x")
-    for parent in (T, create_mesh(x, value_space((2,)))):
+    for parent in (T, coordinate_chart(x)):
         with pytest.raises(ValueError, match="invalid cell slot"):
             select(parent, slot)
 
@@ -74,7 +74,7 @@ def test_cell_slot_bounds(select, slot):
 def test_cell_selection_rejects_array_indices_and_nonreference_cells():
     _, _, T, _ = configuration()
     x = function(space("coordinates", T, (2,), "real"), "x")
-    for parent in (T, create_mesh(x, value_space((2,)))):
+    for parent in (T, coordinate_chart(x)):
         for slot in (index("cell"), slice(None), (0,), True):
             with pytest.raises(TypeError):
                 parent[slot]
@@ -94,7 +94,7 @@ def test_cell_selection_rejects_array_indices_and_nonreference_cells():
 def test_local_restrictions_on_topological_and_physical_cells():
     _K, F, T, S = configuration()
     x = function(space("coordinates", T, (2,), "real"), "x")
-    D = create_mesh(x)
+    D = coordinate_chart(x)
     A, _ = side_data(S, 0, "+")
     for parent in (T, D):
         assert A.source is F
@@ -112,7 +112,7 @@ def test_coordinate_map_families_keep_array_indices_but_mesh_expansion_has_no_ce
     A = domain_map(K, psi, value_space((2,)))
     assert A.free_indices == ((i, 2),)
     x = function(space("coordinates", T, (2,), "real"), "x")
-    D = create_mesh(x, value_space((2,)))
+    D = coordinate_chart(x)
     f = tensor((num(2), num(7)))[i]
     out = expand_integrals(integral(f, D))
     assert out.free_indices == ((i, 2),)

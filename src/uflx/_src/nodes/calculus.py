@@ -23,7 +23,7 @@ from .domains import (
     replace_factor,
 )
 from .expressions import AbstractExpression
-from .meshes import Mesh
+from .maps import DomainMap
 from .scalar_types import numerical_type
 from .structure import ArgumentBlock
 
@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     from .. import types
     from .forms import Function
     from .indices import AbstractExtent
-    from .maps import DomainMap
 
 
 _Metadata = TypeVar("_Metadata", bound=Base)
@@ -149,7 +148,7 @@ class Coordinate(AbstractExpression):
     def expand_pullback(self, mapping: DomainMap) -> AbstractExpression | None:
         from ..rules.coordinates import mapped_coordinates
 
-        if not mapping.is_cell:
+        if mapping.is_coordinate_map:
             return mapped_coordinates(self.domain, mapping)
 
         return mapping.parameterisation
@@ -192,10 +191,10 @@ class Gradient(AbstractExpression):
     ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..calculus import gradient
         from ..maps import pull_back
-        from ..meshes import covariant_piola, is_mesh_cell
         from ..rules.gradients import gradient_remains
+        from ..transformations import covariant_piola, is_physical_cell
 
-        if not is_mesh_cell(mapping):
+        if not is_physical_cell(mapping):
             return pull_back(self, mapping)
 
         # Differentiate composite fields in physical coordinates before transport.
@@ -204,7 +203,7 @@ class Gradient(AbstractExpression):
         ):
             return pull_back(self, mapping)
 
-        reference = gradient(pull_back(self.expression, mapping), mapping.cell)
+        reference = gradient(pull_back(self.expression, mapping), mapping.reference_cell)
         return reference, covariant_piola
 
     @property
@@ -307,13 +306,11 @@ class Integral(AbstractExpression):
     @property
     @cached
     def domain(self) -> types.FieldDomain | None:
-        from .meshes import Mesh
-
         source, region = self.expression.domain, self.integration_domain
         if source is None or source == region:
             return None
 
-        if isinstance(region, Mesh) and source == region.ambient_domain:
+        if isinstance(region, DomainMap) and source == region.ambient_domain:
             return None
 
         return replace_factor(source, region, None)
@@ -350,5 +347,5 @@ def _validate_calculus(e: Coordinate | Gradient | Divergence | Curl | Integral) 
         if intrinsic_dimension(P) not in (2, 3) or dim not in (2, 3) or f.value_shape != (dim,):
             raise ValueError("curl requires an ambient vector on a 2D or 3D domain")
 
-        if intrinsic_dimension(P) != dim and not isinstance(P, Mesh | Domain):
+        if intrinsic_dimension(P) != dim and not isinstance(P, DomainMap | Domain):
             raise ValueError("surface curl requires a named domain or oriented mesh")

@@ -17,7 +17,7 @@ from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, multiply, num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function, value_space
-from uflx.geometry import domain_map, induced_mesh, pull_back, restrict
+from uflx.geometry import domain_map, induced_chart, pull_back, restrict
 from uflx.passes import expand_arithmetic
 from uflx.tensors import component_tensor, index
 from uflx_jax_compiler.interpreter import trace
@@ -150,7 +150,7 @@ def main(trials):
         restricted = rnd.random() < 0.5
         if restricted:
             value = integrand(rnd, Q, f)
-            e = sum(integral(restrict(value, c, A), induced_mesh(c, A)) for c, A, _ in side)
+            e = sum(integral(restrict(value, c, A), induced_chart(c, A)) for c, A, _ in side)
         else:
             value = integrand(rnd, Q, f)
             e = sum(

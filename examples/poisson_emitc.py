@@ -12,7 +12,7 @@ import numpy as np
 
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh
+from uflx.geometry import coordinate_chart
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
@@ -27,7 +27,7 @@ K = cell(triangle)
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 plane = value_space((2,))
 x = function(tensor_product(function_space(K, p1), plane), "x")
-mesh = create_mesh(x)
+mesh = coordinate_chart(x)
 
 V = function_space(mesh, p1)
 u, v = function(V, "u"), function(V, "v")

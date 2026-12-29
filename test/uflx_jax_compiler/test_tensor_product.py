@@ -18,7 +18,7 @@ from uflx.forms import (
     tensor_product,
     value_space,
 )
-from uflx.geometry import create_mesh, domain_map, pull_back
+from uflx.geometry import coordinate_chart, domain_map, pull_back
 from uflx.nodes import Integral
 from uflx.passes import apply_gradients, lower
 from uflx.tensors import component_tensor, index, index_sum, tensor
@@ -113,7 +113,7 @@ def test_product_mesh_uses_each_geometry_and_cell_density():
     domain = (mesh, mesh)
     u = function(tensor_product(v, v), "u")
     point = ([0.25], [0.75])
-    coordinates = mesh.coordinate_function
+    coordinates = mesh.parameterisation
     vertices = [1.0, 3.0]
     locations = (mesh[0], mesh[0])
     np.testing.assert_allclose(
@@ -138,7 +138,7 @@ def test_repeated_two_cell_mesh_visits_all_ordered_cell_pairs():
     reference = function_space(t, p1, p1)
     line = value_space((1,))
     x = function(tensor_product(reference, line), "x")
-    mesh = create_mesh(x)
+    mesh = coordinate_chart(x)
     v = function_space(mesh, p1, p1)
     u = function(tensor_product(v, v), "u")
     measure = integral(u, (mesh, mesh))
@@ -151,7 +151,7 @@ def test_repeated_two_cell_mesh_visits_all_ordered_cell_pairs():
 
 def test_shape_derivative_expands_physical_gradient_before_sampling_product():
     mesh = single_cell_mesh(basix.CellType.interval)
-    x = mesh.coordinate_function
+    x = mesh.parameterisation
     h = function(x.space, "h")
     domain = (mesh, mesh)
     z = coordinate(domain)
@@ -176,7 +176,7 @@ def test_product_shape_derivative_rotates_embedded_gradient(length):
     linear = function_space(ref, basix.create_element(basix.ElementFamily.P, interval, 1))
     x = function(tensor_product(linear, value_space((2,))), "x")
     h = function(x.space, "h")
-    domain = (create_mesh(x), ref)
+    domain = (coordinate_chart(x), ref)
     z = coordinate(domain)
     energy = integral(gradient(z[0] * z[2], domain), domain)
     result = lower(directional_derivative(energy, x, h))
@@ -192,7 +192,7 @@ def test_product_shape_derivative_rotates_embedded_gradient(length):
 @pytest.mark.parametrize("middle", [(), (value_space((0,)),)])
 def test_nested_product_shape_derivatives_preserve_factor_positions(middle):
     mesh = single_cell_mesh(basix.CellType.interval)
-    x = mesh.coordinate_function
+    x = mesh.parameterisation
     h = function(x.space, "h")
     ref = mesh[0].source
     domain = ((mesh, *middle, mesh), ref)
@@ -368,7 +368,7 @@ def test_partial_mesh_integral_samples_physical_coordinates_and_density():
     g = integral(X[0] + X[2], I)
     a = lower(integral(g, T))
     # Triangle of area 2 and mean x = 2/3, interval [2, 5] with mean z = 7/2.
-    value = trace(a, a, g, T.coordinate_function, I.coordinate_function)(
+    value = trace(a, a, g, T.parameterisation, I.parameterisation)(
         basix.make_quadrature(basix.CellType.triangle, 2),
         basix.make_quadrature(basix.CellType.interval, 2),
         np.array([[0.0, 0.0], [2.0, 0.0], [0.0, 2.0]]),

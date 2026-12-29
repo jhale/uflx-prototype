@@ -12,7 +12,7 @@ from uflx.arithmetic import num
 from uflx.binding import occurs_in_values
 from uflx.calculus import divergence, gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import create_mesh
+from uflx.geometry import coordinate_chart
 from uflx.optimisation import lower_optimised
 from uflx.passes import expand_applications
 from uflx_basix.cells import cell
@@ -81,7 +81,7 @@ def test_sampled_triangle_mass(degree):
     plane = value_space((2,))
     X = function_space(cell(triangle), element)
     x = function(tensor_product(X, plane), "x")
-    mesh = create_mesh(x)
+    mesh = coordinate_chart(x)
     V = function_space(mesh, element)
     v, u = function(V, "v"), function(V, "u")
     points, weights = basix.make_quadrature(triangle, 6)
@@ -110,7 +110,7 @@ def test_sampled_divergence_block():
     plane = value_space((2,))
     X = function_space(cell(triangle), p1)
     x = function(tensor_product(X, plane), "x")
-    mesh = create_mesh(x)
+    mesh = coordinate_chart(x)
     v = function(function_space(mesh, dg), "v")
     u = function(function_space(mesh, rt), "u")
     body = lower_optimised(integral(v * divergence(u, mesh), mesh))
@@ -165,7 +165,7 @@ def test_shared_component_dofs():
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     X = function_space(cell(triangle), p1)
     x = function(tensor_product(X, value_space((2,))), "x")
-    mesh = create_mesh(x)
+    mesh = coordinate_chart(x)
     V = tensor_product(function_space(mesh, p1), value_space((3,)))
     v = function(V, "v")
     A = symmetric(v)

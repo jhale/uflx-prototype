@@ -17,7 +17,7 @@ from uflx.forms import function, tensor_product, value_space
 from uflx.geometry import pull_back
 from uflx.passes import expand_arithmetic
 from uflx_basix.cells import cell, create_topology
-from uflx_basix.facets import interface_mesh, interface_values
+from uflx_basix.facets import interface_chart, interface_values
 from uflx_basix.spaces import function_space
 from uflx_jax_compiler.interpreter import trace
 
@@ -57,7 +57,7 @@ def jump_squared(u, D, E):
 
     def energy(interface):
         up, um = interface_values(u, interface)
-        return integral((up - um) ** num(2), interface_mesh(interface))
+        return integral((up - um) ** num(2), interface_chart(interface))
 
     return sum(energy(pair) for pair in zip(plus, minus, strict=True))
 

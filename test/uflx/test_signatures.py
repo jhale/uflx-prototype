@@ -208,7 +208,7 @@ def test_annotations_across_public_namespaces_resolve_at_runtime():
         get_type_hints(nodes.AbstractTopology.cell_types.fget)["return"]
         == tuple[nodes.AbstractReferenceCell, ...]
     )
-    assert get_type_hints(protocols.MappedFunctionSpace.domain.fget)["return"] is nodes.Mesh
+    assert get_type_hints(protocols.MappedFunctionSpace.domain.fget)["return"] is nodes.DomainMap
 
 
 def test_extension_signatures_expose_callbacks_and_variance_choices():

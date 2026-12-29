@@ -8,7 +8,7 @@
 import numpy as np
 
 from uflx.forms import function
-from uflx.geometry import induced_mesh, pull_back
+from uflx.geometry import induced_chart, pull_back
 from uflx.passes import expand_pull_backs
 from uflx_jax_compiler.interpreter import trace
 
@@ -35,18 +35,18 @@ def test_reversing_an_edge_exchanges_its_physical_endpoints():
     import basix
 
     from uflx.calculus import coordinate
-    from uflx.geometry import create_mesh
+    from uflx.geometry import coordinate_chart
     from uflx.passes import lower
     from uflx_basix.cells import cell
     from uflx_basix.facets import subentity
 
     K = cell(basix.CellType.triangle)
-    D = create_mesh(coordinate(K))
+    D = coordinate_chart(coordinate(K))
     for permutation, expected in enumerate(((1.0, 0.0), (0.0, 1.0))):
         parent, edge, _ = subentity(D, dimension=1, local_entity=0, permutation=permutation)
-        E = induced_mesh(parent, edge)
+        E = induced_chart(parent, edge)
         parent, point, _ = subentity(E, dimension=0, local_entity=0)
-        value = trace(lower(induced_mesh(parent, point).coordinate_function), point.source)(
+        value = trace(lower(induced_chart(parent, point).parameterisation), point.source)(
             np.empty(0)
         )
         np.testing.assert_allclose(value, expected)

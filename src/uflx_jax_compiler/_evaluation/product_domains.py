@@ -20,13 +20,13 @@ from uflx.geometry import ambient_dimension, coordinate_shape, density
 
 def sources(cells):
     return map_argument(
-        lambda c: c.source if (isinstance(c, nodes.DomainMap) and c.is_cell) else c, cells
+        lambda c: c.source if isinstance(c, nodes.DomainMap) and c.is_cell else c, cells
     )
 
 
 def targets(cells):
     return map_argument(
-        lambda c: c.target if (isinstance(c, nodes.DomainMap) and c.is_cell) else c, cells
+        lambda c: c.target if isinstance(c, nodes.DomainMap) and c.is_cell else c, cells
     )
 
 
@@ -34,9 +34,7 @@ def is_product_location(key):
     if isinstance(key, tuple):
         return len(key) >= 2 and all(is_product_location(k) for k in key)
 
-    return isinstance(
-        key, nodes.Mesh | nodes.AbstractTopology | nodes.DomainMap
-    ) or is_coordinate_domain(key)
+    return isinstance(key, nodes.DomainMap | nodes.AbstractTopology) or is_coordinate_domain(key)
 
 
 def flat_point(value, domain):
@@ -116,13 +114,13 @@ def sample_product(cells, point, site, read, *, measure=False):
 
         return _product_site(domain, sites, site), prod(weights)
 
-    if not (isinstance(cells, nodes.DomainMap) and cells.is_cell):
+    if not isinstance(cells, nodes.DomainMap) or not cells.is_cell:
         return site.at({cells: point.reshape(coordinate_shape(cells))}), 1
 
     parent = cells.target
     at = site.at({cells.source: point}, cells={parent: cells.cell_slot})
 
-    if isinstance(parent, nodes.Mesh):
+    if isinstance(parent, nodes.DomainMap):
         from uflx._src.passes.lowering import lower_spatial
 
         physical = read(lower_spatial(cells.parameterisation), at=at)

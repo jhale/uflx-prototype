@@ -14,7 +14,7 @@ from uflx.binding import replace
 from uflx.calculus import coordinate, integral, reference_integral
 from uflx.passes import expand_integrals, lower
 from uflx.tensors import index, tensor
-from uflx_basix.facets import interface_mesh, interface_normals
+from uflx_basix.facets import interface_chart, interface_normals
 
 from ..uflx_basix.integrals import GEOMETRY, D, K
 from ..uflx_basix.meshes import grouped_topology, vertex_mesh
@@ -22,8 +22,8 @@ from .quadrature import integrate_at
 from .test_facets import BOUNDARY_EDGES, INTERIOR
 
 (sides_int,) = INTERIOR
-E_int = interface_mesh(sides_int)
-E_bnd = tuple(interface_mesh(pair) for pair in BOUNDARY_EDGES)
+E_int = interface_chart(sides_int)
+E_bnd = tuple(interface_chart(pair) for pair in BOUNDARY_EDGES)
 
 
 @pytest.mark.parametrize("domain", [D, *E_bnd, E_int])
@@ -70,7 +70,7 @@ def test_interior_facet_keeps_both_cell_traces():
     interface = sides_int
     np_, nm = interface_normals(interface)
     jump = np_[0] - nm[0]
-    piece = integral(jump * jump, interface_mesh(interface))
+    piece = integral(jump * jump, interface_chart(interface))
     assert np.allclose(integrate_at(lower(piece), GEOMETRY, degree=12), 2 * np.sqrt(2))
 
 

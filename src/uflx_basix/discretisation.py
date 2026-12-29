@@ -156,9 +156,7 @@ def _real_argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
 
 def _has_point_maps(body: nodes.AbstractExpression) -> bool:
     return any(
-        isinstance(n, nodes.PullBack)
-        and (isinstance(n.map, nodes.DomainMap) and not n.map.is_cell)
-        and is_point_domain(n.map.source)
+        isinstance(n, nodes.PullBack) and n.map.is_coordinate_map and is_point_domain(n.map.source)
         for n in algorithms.walk(body)
     )
 
@@ -281,10 +279,7 @@ def _discretise(
         if (
             node.is_pointwise
             or isinstance(node, nodes.Integral)
-            or (
-                isinstance(node, nodes.PullBack)
-                and (isinstance(node.map, nodes.DomainMap) and not node.map.is_cell)
-            )
+            or (isinstance(node, nodes.PullBack) and node.map.is_coordinate_map)
         ):
             return map_values(node, lower_operand)
 
@@ -294,9 +289,7 @@ def _discretise(
         shape = tuple(map(_fixed, node.value_shape))
         base = _gradient_base(node)
 
-        if isinstance(base, nodes.PullBack) and (
-            isinstance(base.map, nodes.DomainMap) and base.map.is_cell
-        ):
+        if isinstance(base, nodes.PullBack) and (base.map.is_cell):
             if base.expression in dense:
                 return dense[base.expression].evaluate(base.map, shape, len(base.value_shape))
 

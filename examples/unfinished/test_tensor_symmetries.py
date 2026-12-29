@@ -9,7 +9,7 @@ import pytest
 from examples.unfinished.tensor_symmetries import elasticity
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh
+from uflx.geometry import coordinate_chart
 from uflx.optimisation import lower_optimised
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.cells import cell as reference_cell
@@ -53,7 +53,7 @@ def test_elasticity_c(degree):
 
     E = value_space((3,))
     X = tensor_product(function_space(reference_cell(cell), element(1)), E)
-    mesh = create_mesh(function(X, "x"))
+    mesh = coordinate_chart(function(X, "x"))
     V = tensor_product(function_space(mesh, element(degree)), E)
     Q = tensor_product(function_space(mesh, element(degree - 1)), value_space((21,)))
     c = function(Q, "c")

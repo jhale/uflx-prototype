@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 
 from uflx.forms import function
-from uflx.geometry import induced_mesh, intrinsic_dimension, pull_back
+from uflx.geometry import induced_chart, intrinsic_dimension, pull_back
 
 from ..uflx.spaces import space
 from .integrals import DIAGONAL, SQUARE, D, K
@@ -16,7 +16,7 @@ from .meshes import grouped_topology, restrictions
 def test_a_mesh_and_its_sides_have_topologies():
     assert D.topology == SQUARE
     ((parent, inclusion, _),) = restrictions(D, DIAGONAL, "+")
-    E = induced_mesh(parent, inclusion)
+    E = induced_chart(parent, inclusion)
     assert (
         E.topology == interval
         and intrinsic_dimension(E) == 1
@@ -38,5 +38,5 @@ def test_a_side_domain_takes_the_side_on_the_topology_of_the_domain():
         (interval,), (((0, 1), (1, 2)),), ((("submesh", other, 0), ("mesh", SQUARE, 0)),)
     )
     for parent, inclusion, _ in restrictions(D, S, "mesh"):
-        E = induced_mesh(parent, inclusion)
+        E = induced_chart(parent, inclusion)
         assert E.topology == interval and E.ambient_domain == D.ambient_domain

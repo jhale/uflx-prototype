@@ -14,7 +14,7 @@ from uflx.binding import value_substitution
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import (
-    create_mesh,
+    coordinate_chart,
     density,
     domain_map,
     jacobian,
@@ -64,7 +64,7 @@ def test_affine_jacobian_from_vertices_and_explicit_derivative_rows():
         ),
         "x",
     )
-    mesh = create_mesh(x, value_space((3,)))
+    mesh = coordinate_chart(x)
     points, _ = basix.make_quadrature(triangle, 2)
     sample = evaluate_at_points(jacobian(mesh[1]), table(points), index("q"))
     kernel = jax.jit(trace(sample, x))
@@ -91,7 +91,7 @@ def test_mass_and_stiffness_extract_and_share_curved_geometry():
     V = function_space(T, p2)
     u, v, k = (function(V, name) for name in ("u", "v", "conductivity"))
     x = function(tensor_product(function_space(T, p2), value_space((2,))), "x")
-    mesh = create_mesh(x, value_space((2,)))
+    mesh = coordinate_chart(x)
     trial, test, conductivity = (push_forward(f, mesh, V.law) for f in (u, v, k))
     stiffness = conductivity * (gradient(test, mesh) @ gradient(trial, mesh))
     mass = conductivity * test * trial

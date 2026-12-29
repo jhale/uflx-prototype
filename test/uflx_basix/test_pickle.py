@@ -11,7 +11,7 @@ import basix
 
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import create_mesh, push_forward
+from uflx.geometry import coordinate_chart, push_forward
 from uflx.passes import lower
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
@@ -24,7 +24,7 @@ def test_pickled_poisson_form_in_spawned_process():
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     V = function_space(T, p1)
     x = function(tensor_product(function_space(T, p1), value_space((T.dimension,))), "x")
-    mesh = create_mesh(x, value_space((T.dimension,)))
+    mesh = coordinate_chart(x)
 
     u, v = function(V, "u"), function(V, "v")
     gu, gv = (gradient(push_forward(f, mesh, V.law), mesh) for f in (u, v))

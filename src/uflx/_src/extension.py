@@ -15,7 +15,6 @@ from .algorithms.reconstruction import map_values
 from .derivative_geometry import prepare_derivative_body
 from .geometry import facet_symbols
 from .indices import derived_index, derived_indices
-from .meshes import coefficient_space
 from .nodes.arguments import argument_leaves, map_argument
 from .nodes.domains import is_coordinate_domain, is_point_domain
 from .nodes.forms import entry_function
@@ -23,6 +22,7 @@ from .nodes.static import free_indices, is_statically_empty_sum
 from .nodes.structure import value_operands
 from .rules.applications import expand_application
 from .rules.normal_form import in_core_normal_form
+from .transformations import coefficient_space
 
 __all__ = [
     "argument_leaves",

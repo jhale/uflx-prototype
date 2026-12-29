@@ -15,11 +15,11 @@ from uflx.calculus import coordinate
 from uflx.geometry import (
     ambient_dimension,
     conormal,
+    coordinate_chart,
     coordinate_shape,
-    create_mesh,
     density,
     domain_map,
-    induced_mesh,
+    induced_chart,
     intrinsic_dimension,
     jacobian,
     pull_back,
@@ -28,7 +28,7 @@ from uflx.geometry import (
 from uflx.tensors import index, tensor
 from uflx_basix.cells import cell
 from uflx_basix.facets import (
-    interface_mesh,
+    interface_chart,
     interface_normals,
     interface_values,
     reference_facet_normal,
@@ -68,9 +68,9 @@ def test_local_inclusion_and_conormal_validation():
     K, F, T, D, A, _ = configuration()
     m = tensor((num(1), num(1)))
     with pytest.raises(ValueError, match="target"):
-        induced_mesh(D[0], domain_map(F, coordinate(F), F))
+        induced_chart(D[0], domain_map(F, coordinate(F), F))
     with pytest.raises(ValueError, match="proper"):
-        induced_mesh(D[0], domain_map(K, coordinate(K), K))
+        induced_chart(D[0], domain_map(K, coordinate(K), K))
     for normal, message in (
         (num(1), "wrong shape"),
         (coordinate(K), "wrong domain"),
@@ -94,11 +94,11 @@ def test_arbitrary_reference_positions_and_cuts():
     P = cell(basix.CellType.point)
     xi = tensor((num(0.25), num(0.5)))
     point = domain_map(P, xi, K)
-    positions = tuple(induced_mesh(c, point).coordinate_function for c in D)
+    positions = tuple(induced_chart(c, point).parameterisation for c in D)
     assert positions == tuple(pull_back(c.parameterisation, point) for c in D)
     assert positions[0] != positions[1]
     chart = tensor((coordinate(F)[0], num(0.25)))
-    cut = induced_mesh(D[1], domain_map(F, chart, K))
+    cut = induced_chart(D[1], domain_map(F, chart, K))
     assert cut.topology is F
     with pytest.raises(ValueError, match="invalid coordinate expression"):
         domain_map(F, num(1), K)
@@ -110,28 +110,30 @@ def test_nested_restriction_of_an_oriented_facet():
     K, _, _, D, _, _ = configuration()
     parent, inclusion, normal = subentity(D[0], dimension=1, local_entity=0, permutation=1)
     assert normal is reference_facet_normal(K, 0)
-    E = induced_mesh(parent, inclusion)
+    E = induced_chart(parent, inclusion)
     assert E.topology is inclusion.source
-    chart = domain_map(inclusion.source, E.coordinate_function, E.ambient_domain)
+    chart = domain_map(inclusion.source, E.parameterisation, E.ambient_domain)
     assert jacobian(E[0]) is jacobian(chart)
     assert density(E[0]) is density(chart)
     cell, end, _ = subentity(E, dimension=0, local_entity=0)
-    point = induced_mesh(cell, end)
-    assert lower(point.coordinate_function) is lower(pull_back(E.coordinate_function, end))
+    point = induced_chart(cell, end)
+    assert lower(point.parameterisation) is lower(pull_back(E.parameterisation, end))
 
 
 def test_subentity_of_one_cell_needs_no_slot():
     from uflx.calculus import integral
 
     K, _, _, D, _, _ = configuration()
-    M = create_mesh(coordinate(K))
+    M = coordinate_chart(coordinate(K))
     for parent in (K, M):
         assert subentity(parent, dimension=1, local_entity=0) == subentity(
             parent[0], dimension=1, local_entity=0
         )
     with pytest.raises(ValueError, match="select a parent cell"):
         subentity(D, dimension=1, local_entity=0)
-    A, B = (induced_mesh(M[0], subentity_inclusion(K, dimension=1, local_entity=i)) for i in (0, 1))
+    A, B = (
+        induced_chart(M[0], subentity_inclusion(K, dimension=1, local_entity=i)) for i in (0, 1)
+    )
     one = num(1)
     assert sum(integral(one, facet) for facet in (A, B)) is integral(one, A) + integral(one, B)
 
@@ -153,16 +155,16 @@ def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
     )
     grad_u = gradient(u, mesh)
     local = sum(
-        integral(restrict(grad_u, c, A) @ conormal(c, A, m), induced_mesh(c, A))
+        integral(restrict(grad_u, c, A) @ conormal(c, A, m), induced_chart(c, A))
         for c, A, m in facets
     )
     explicit = sum(
         integral(
             (
                 pull_back(pull_back(grad_u, mesh[slot]), A)
-                @ pull_back(conormal(c, A, m), induced_mesh(c, A)[0])
+                @ pull_back(conormal(c, A, m), induced_chart(c, A)[0])
             )
-            * density(induced_mesh(c, A)[0]),
+            * density(induced_chart(c, A)[0]),
             A.source,
         )
         for slot, (c, A, m) in zip((1, 0, 1), facets, strict=True)
@@ -177,8 +179,8 @@ def test_facet_as_physical_domain():
 
     K, _, _, D, _, _ = configuration()
     parent, A, _ = subentity(D[0], dimension=1, local_entity=0)
-    F = induced_mesh(parent, A)
-    E = create_mesh(pull_back(parent.parameterisation, A))
+    F = induced_chart(parent, A)
+    E = coordinate_chart(pull_back(parent.parameterisation, A))
     P = basix.ElementFamily.P
     element = basix.create_element(P, basix.CellType.interval, 1)
     p = function(function_space(F, element), "p")
@@ -193,7 +195,7 @@ def test_facet_as_physical_domain():
     with pytest.raises(ValueError):
         integral(pull_back(pull_back(u, parent), A), F)
     with pytest.raises(TypeError):
-        induced_mesh(K[0], A)
+        induced_chart(K[0], A)
 
 
 def test_interface_shares_geometry_but_preserves_each_parent_trace():
@@ -205,9 +207,9 @@ def test_interface_shares_geometry_but_preserves_each_parent_trace():
     plus = subentity(D[0], dimension=1, local_entity=0)
     minus = subentity(D[1], dimension=1, local_entity=1)
     interface = plus, minus
-    E = interface_mesh(interface)
+    E = interface_chart(interface)
     assert intrinsic_dimension(E) == 1 and ambient_dimension(E) == 2
-    assert E is interface_mesh((plus,)) and E is not interface_mesh((minus,))
+    assert E is interface_chart((plus,)) and E is not interface_chart((minus,))
     element = basix.create_element(basix.ElementFamily.P, basix.CellType.interval, 1)
     assert function_space(E, element).domain is E
     u = coordinate(D)
@@ -219,9 +221,9 @@ def test_interface_shares_geometry_but_preserves_each_parent_trace():
         assert value.domain is normal.domain is E
         assert lower(pull_back(value, E[0])) is lower(pull_back(pull_back(u, c), A))
         assert lower(pull_back(normal, E[0])) is lower(
-            pull_back(conormal(c, A, m), induced_mesh(c, A)[0])
+            pull_back(conormal(c, A, m), induced_chart(c, A)[0])
         )
-    assert integral(num(1), E) is integral(num(1), interface_mesh((plus,)))
+    assert integral(num(1), E) is integral(num(1), interface_chart((plus,)))
     product = D, E
     assert intrinsic_dimension(product) == 3 and ambient_dimension(product) == 4
 
@@ -232,7 +234,7 @@ def test_interface_rejects_incompatible_selections():
     edge = subentity(D[0], dimension=1, local_entity=0)
     point = subentity(D[0], dimension=0, local_entity=0)
     X = coordinate(K)
-    surface = create_mesh(tensor((X[0], X[1], num(0))))
+    surface = coordinate_chart(tensor((X[0], X[1], num(0))))
     other = subentity(surface, dimension=1, local_entity=0)
     for invalid in ((edge, point), (edge, other), ()):
         with pytest.raises(ValueError):

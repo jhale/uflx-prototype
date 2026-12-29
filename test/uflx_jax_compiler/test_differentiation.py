@@ -16,7 +16,7 @@ from uflx.arithmetic import conditional, conjugate, less_than, num
 from uflx.binding import value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import function, value_space
-from uflx.geometry import create_mesh, pull_back
+from uflx.geometry import coordinate_chart, pull_back
 from uflx.passes import apply_derivatives, apply_gradients, lower
 from uflx.tensors import determinant, tensor
 from uflx_extensions.external_operators import (
@@ -254,7 +254,7 @@ def test_second_spatial_derivative_on_a_curved_mesh():
     element = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     t = element.points[:, 0]
     coordinates = function(tensor_product(function_space(K, element), value_space((2,))), "x")
-    curve = create_mesh(coordinates, value_space((2,)))
+    curve = coordinate_chart(coordinates)
     x = coordinate(curve)[0]
     # grad(x) = (1, 2t) / (1 + 4t**2). Differentiate along the curve at t = 1/2.
     expression = lower(pull_back(gradient(gradient(x, curve), curve), curve[0]))

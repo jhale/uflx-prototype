@@ -19,7 +19,7 @@ from uflx.arithmetic import num
 from uflx.binding import occurs_in_values, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import create_mesh, domain_map, pull_back
+from uflx.geometry import coordinate_chart, domain_map, pull_back
 from uflx.nodes import Integral
 from uflx.passes import apply_derivatives, lower
 from uflx.tensors import tensor
@@ -96,7 +96,7 @@ def test_all_ordered_cell_pairs():
     line = value_space((1,))
     X = tensor_product(function_space(topology, p1, p1), line)
     x, h = function(X, "x"), function(X, "h")
-    M = create_mesh(x)
+    M = coordinate_chart(x)
     area = integral(num(1), (M, M))
     variation = lower(directional_derivative(area, x, h))
     # Lengths 1 and 2, only the second length varies. D[(1 + 2)^2] = 6.
@@ -139,7 +139,7 @@ def test_one_parameter_moves_both_a_mesh_and_an_observation():
     X = tensor_product(function_space(cell(interval), p1), value_space((1,)))
     x = function(X, "x")
     a = function(value_space(), "scale")
-    length = integral(num(1), create_mesh(a * x))
+    length = integral(num(1), coordinate_chart(a * x))
     sensor = pull_back(coordinate(line)[0], domain_map(point, tensor((a,)), line))
     energy = length * sensor
 

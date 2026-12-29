@@ -31,11 +31,8 @@ from .forms import Form, Function, Partial
 from .indices import AbstractExtent, Index
 from .literals import Boolean, Complex, Float, Integer, Zero
 from .logic import Conditional, LessThan
+from .mapped import MappedSpace
 from .maps import DomainMap, PullBack
-from .meshes import (
-    MappedSpace,
-    Mesh,
-)
 from .spaces import (
     AbstractSpace,
     ConjugateSpace,
@@ -84,7 +81,6 @@ __all__ = [
     "LessThan",
     "Logarithm",
     "MappedSpace",
-    "Mesh",
     "Partial",
     "Power",
     "Product",

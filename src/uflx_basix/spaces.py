@@ -146,14 +146,14 @@ def function_space(
 
 @overload
 def function_space(
-    domain: nodes.Domain | nodes.Mesh,
+    domain: nodes.Domain | nodes.DomainMap,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
 ) -> nodes.MappedSpace: ...
 
 
 def function_space(
-    domain: nodes.AbstractTopology | nodes.Domain | nodes.Mesh,
+    domain: nodes.AbstractTopology | nodes.Domain | nodes.DomainMap,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
 ) -> BasixSpace | nodes.MappedSpace:
@@ -176,7 +176,7 @@ def function_space(
         topology = domain.topology
 
     reference = function_space(topology, *elements, scalar_type=scalar_type)
-    if isinstance(domain, nodes.Mesh) and any(e.interpolation_nderivs for e in elements):
+    if isinstance(domain, nodes.DomainMap) and any(e.interpolation_nderivs for e in elements):
         raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
 
     return mapped_space(reference, domain, reference.law)
