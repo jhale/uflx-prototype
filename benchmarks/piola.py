@@ -34,7 +34,7 @@ def cases(dimension):
         restored = reference_value(physical, space)
         expressions[family.name] = pull_back(physical, mesh[0])
         expressions[operator.__name__] = pull_back(operator(physical, mesh), mesh[0])
-        expressions[f"{family.name} round trip"] = pull_back(restored, mesh.topology[0])
+        expressions[f"{family.name} round trip"] = pull_back(restored, mesh.source[0])
 
     return expressions
 

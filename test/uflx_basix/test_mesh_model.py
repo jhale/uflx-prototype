@@ -28,10 +28,10 @@ def test_mesh_identity_and_geometry_follow_coordinate_replacement():
         coordinate_chart(y),
     )
     assert isinstance(D, DomainMap) and D.is_chart
-    assert D.construction_arguments == (T, x, D.target)
+    assert D.construction_arguments == (T, x, D.target, True)
     assert coordinate_chart(x) is D
     line = domain("line", 1, 1)
-    chart = domain_map(T, x, line)
+    chart = coordinate_chart(x, line)
     assert chart.target is line and chart.expression is x
     assert cell_coordinates(chart[0]) is cell_coordinates(D[0])
     assert replace(D, {x: y}) is E
@@ -49,7 +49,8 @@ def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
     with pytest.raises(ValueError, match="no free indices"):
         coordinate_chart(coordinates)
     with pytest.raises(ValueError, match="no free indices"):
-        domain_map(T, coordinates, D.target)
+        coordinate_chart(coordinates, D.target)
+    assert domain_map(T, coordinates, D.target).free_indices == ((q, 2),)
     # A symbolic scalar parameter is fine; only an unbound family index is excluded.
     scale = function(space("scale", None, scalar_type="real"), "scale")
     symbolic = coordinate_chart(scale * D.expression)
@@ -93,8 +94,9 @@ def test_chart_and_coordinate_substitution_have_distinct_dependencies():
     K = reference_simplex(2)
     V = space("coordinates", K, value_shape=(2,), scalar_type="real")
     x, y = function(V, "x"), function(V, "y")
-    chart = domain_map(K, x, domain("Ω", 2, 2))
-    point_map = domain_map(K, x, value_space((2,)))
+    chart = coordinate_chart(x, domain("Ω", 2, 2))
+    point_map = domain_map(K, x, chart.target)
+    assert chart is not point_map
 
     assert not occurs_in_values(x, chart)
     assert occurs_in_values(x, point_map)
@@ -111,7 +113,7 @@ def test_chart_and_moving_point_can_share_a_named_target():
     K = reference_simplex(1)
     X = space("coordinates", K, value_shape=(2,), scalar_type="real")
     x = function(X, "x")
-    chart = domain_map(K, x, D)
+    chart = coordinate_chart(x, D)
 
     p = function(value_space((2,)), "p")
     q = function(value_space((2,)), "q")
@@ -150,3 +152,36 @@ def test_chart_coordinates_depend_on_the_selected_role():
         assert occurs_in_values(x, value)
         assert not occurs_in_metadata(x, value)
         assert substitute(value) is replace(value, {x: y})
+
+
+def test_composition_into_a_named_domain_does_not_declare_a_chart():
+    from uflx.calculus import coordinate
+    from uflx.forms import function_space
+    from uflx.geometry import compose, pull_back
+    from uflx.passes import lower
+
+    K = reference_simplex(2)
+    D = domain("Ω", 2, 2)
+    plane = value_space((2,))
+    inner = domain_map(K, coordinate(K), plane)
+    outer = domain_map(plane, coordinate(plane), D)
+    mapping = compose(outer, inner)
+    u = function(function_space("V", D, ()), "u")
+
+    assert mapping is domain_map(K, mapping.expression, D)
+    assert mapping is not coordinate_chart(mapping.expression, D)
+    assert lower(pull_back(pull_back(u, outer), inner)) is lower(pull_back(u, mapping))
+    assert lower(pull_back(u, mapping)) is pull_back(u, domain_map(K, coordinate(K), D))
+
+
+def test_named_chart_requires_a_matching_reference_topology():
+    import pytest
+
+    K = reference_simplex(1)
+    x = function(space("X", K, (2,), "real"), "x")
+    with pytest.raises(ValueError, match="dimensions differ"):
+        coordinate_chart(x, domain("Ω", 2, 2))
+    with pytest.raises(TypeError, match="named domain"):
+        coordinate_chart(x, value_space((2,)))
+    with pytest.raises(ValueError, match="coordinate expression"):
+        coordinate_chart(x, domain("Ω", 1, 3))

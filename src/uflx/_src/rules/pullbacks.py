@@ -13,7 +13,7 @@ from .. import nodes, protocols, types
 from ..algorithms.reconstruction import map_values
 from ..forms import apply_slots
 from ..geometry import jacobian
-from ..maps import domain_map, on_reference_cell, pull_back
+from ..maps import compose, domain_map, on_reference_cell, pull_back
 from ..nodes.static import field_terminal
 from ..transformations import coefficient_space, is_physical_cell
 from .coordinates import piola_law, transform_components
@@ -26,6 +26,12 @@ def expand_pullback(
     """Transport a selected read, sharing nested requests with the enclosing rewrite."""
     operand, m = node.expression, node.map
 
+    # The coordinate expression of a composed map is outside the field's value operands.
+    if isinstance(m, nodes.DomainMap):
+        x = expand(m.expression)
+        if x != m.expression:
+            return pull_back(operand, domain_map(m.source, x, m.target))
+
     match operand:
         case nodes.PullBack(_, nodes.DomainMap(is_chart=True) as chart) if isinstance(
             m, nodes.Inclusion
@@ -37,8 +43,6 @@ def expand_pullback(
             return apply_slots(expand(pull_back(form, m)), arguments)
         case _ if operand.domain is None:
             return operand
-        case nodes.PullBack(domain=tuple()):
-            return node
 
         case _ if isinstance(m, nodes.Inclusion) and isinstance(
             m.target, nodes.AbstractReferenceCell
@@ -48,7 +52,11 @@ def expand_pullback(
             return node
 
         case nodes.PullBack(g, nodes.DomainMap(is_chart=False) as phi):
-            return expand(pull_back(g, _compose(phi, m, expand)))
+            if phi.source != m.target or g.domain != phi.target:
+                # A factorwise read leaves the other product coordinates untouched.
+                return node
+
+            return pull_back(g, compose(phi, m))
 
         case protocols.SupportsPullback() if (local := operand.expand_pullback(m)) is not None:
             if isinstance(local, tuple):
@@ -88,16 +96,6 @@ def _chart_read(
             return transform_components(
                 pull_back(field, cell), read.law, jacobian(cell), inverse_map=True
             )
-
-
-def _compose(
-    phi: nodes.DomainMap,
-    m: nodes.DomainMap | nodes.Inclusion,
-    expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-) -> nodes.DomainMap:
-    """Compose phi after m. Value traversal skips the map parameterisation."""
-    parameters = expand(pull_back(phi.expression, m))
-    return domain_map(m.source, parameters, phi.target)
 
 
 def _transport(
@@ -140,10 +138,11 @@ def pullback_remains(node: nodes.PullBack) -> bool:
     match f:
         case nodes.Partial() | nodes.Form() | nodes.Coordinate():
             return False
-        case (
-            nodes.PullBack(domain=tuple()) | nodes.PullBack(_, nodes.Inclusion()) | nodes.Integral()
-        ):
+        case nodes.PullBack(_, nodes.Inclusion()) | nodes.Integral():
             return True
+
+        case nodes.PullBack(g, nodes.DomainMap(is_chart=False) as phi):
+            return phi.source != node.map.target or g.domain != phi.target
 
         case nodes.PullBack(_, nodes.DomainMap(is_chart=True)):
             return not on_cell or coefficient_space(f) is not None

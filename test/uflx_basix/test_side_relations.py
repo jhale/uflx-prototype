@@ -16,6 +16,7 @@ from uflx.geometry import (
     ambient_dimension,
     ambient_domain,
     cell_coordinates,
+    compose,
     conormal,
     coordinate_chart,
     coordinate_shape,
@@ -270,3 +271,28 @@ def test_reference_facet_in_the_parent_domain_and_its_image_chart():
         side[0]
     with pytest.raises(TypeError, match="spatial domain"):
         coordinate(side)
+
+
+@pytest.mark.parametrize("slot,orientation", [(0, 0), (1, 1)])
+def test_composed_coordinates_on_an_oriented_side(slot, orientation):
+    from uflx.forms import function, function_space, value_space
+    from uflx.passes import lower
+
+    K, F, T, M, _, _ = configuration()
+    c, edge, _ = subentity(M[slot], dimension=1, local_entity=0, permutation=orientation)
+    parent = compose(M, T[slot])
+    side = compose(parent, edge)
+    chart = induced_chart(c, edge)
+
+    assert parent.source is K and parent.expression is cell_coordinates(c)
+    assert side.source is F and side.target is M.target
+    assert side.expression is chart.expression
+    assert jacobian(side) is jacobian(chart[0])
+    assert density(side) is density(chart[0])
+
+    u = function(function_space("V", M.target, ()), "u")
+    t = function(value_space((1,)), "t")
+    sample = domain_map(value_space((0,)), t, F)
+    direct = pull_back(u, compose(parent, compose(edge, sample)))
+    staged = pull_back(pull_back(u, side), sample)
+    assert lower(direct) is lower(staged)

@@ -17,9 +17,14 @@ Use composition to preserve field components under a change of coordinates.
 For a vector field use covariant_piola to preserve circulation or
 contravariant_piola to preserve flux. Pass the law to mapped_space.
 
-Use domain_map(K, x, D) to parametrise a named domain D by a coordinate
-field x on K. Use coordinate_chart(x) when only its image matters.
-A chart or topology indexed by i gives the inclusion of its i-th cell.
+Use coordinate_chart(x, D) to parametrise a named domain D by a coordinate
+field x. Use coordinate_chart(x) when only its image matters. Index a chart
+or topology by i to select its i-th cell. For a physical cell C,
+cell_coordinates(C) gives its coordinate field on the reference cell.
+
+Use domain_map(K, x, D) to read fields on D at the points x on K. The map
+compose(outer, inner) applies inner first and preserves the outer target.
+
 For a physical cell C and reference inclusion A, induced_chart(C, A)
 composes their coordinates. Pass chart= to restrict and conormal to align
 several sides on a common integration domain.
@@ -39,6 +44,7 @@ from ._src.geometry import (
 )
 from ._src.maps import (
     cell_coordinates,
+    compose,
     coordinate_chart,
     domain_map,
     induced_chart,
@@ -63,6 +69,7 @@ __all__ = [
     "ambient_dimension",
     "ambient_domain",
     "cell_coordinates",
+    "compose",
     "composition",
     "conormal",
     "contravariant_piola",

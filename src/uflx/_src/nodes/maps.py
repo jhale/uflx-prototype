@@ -73,15 +73,7 @@ class DomainMap(Base):
     source: CoordinateDomain | AbstractTopology | tuple[types.SpatialDomain, ...]
     expression: AbstractExpression = operand()
     target: types.Argument[CoordinateDomain] | Domain
-
-    @property
-    def is_chart(self) -> bool:
-        """A parametrisation of a physical domain by reference cells."""
-        return (
-            isinstance(self.target, Domain)
-            and isinstance(self.source, AbstractTopology)
-            and self.source.dimension == self.target.dimension
-        )
+    is_chart: bool
 
     def __getitem__(self, slot: int) -> Inclusion:
         from ..maps import cell_map
@@ -98,6 +90,9 @@ class DomainMap(Base):
 
     @override
     def _validate(self) -> None:
+        if type(self.is_chart) is not bool:
+            raise TypeError("expected a Boolean chart flag")
+
         x = self.expression
         if not isinstance(x, AbstractExpression):
             raise TypeError("expected a coordinate expression")
@@ -109,7 +104,7 @@ class DomainMap(Base):
             raise ValueError("invalid coordinate expression")
 
         if self.is_chart:
-            _validate_chart(reference_topology(self), x)
+            _validate_chart(self)
             return
 
         source = self.source
@@ -124,15 +119,22 @@ class DomainMap(Base):
             raise ValueError("coordinate expression belongs to a different source domain")
 
 
-def _validate_chart(topology: AbstractTopology, x: AbstractExpression) -> None:
+def _validate_chart(chart: DomainMap) -> None:
     """A chart supplies one coordinate field for the entire topology."""
+    topology = reference_topology(chart)
+    if not isinstance(chart.target, Domain):
+        raise TypeError("a coordinate chart requires a named domain")
+
+    if topology.dimension != chart.target.dimension:
+        raise ValueError("chart and domain dimensions differ")
+
     if any(not isinstance(K, AbstractReferenceCell) for K in topology.cell_types):
         raise ValueError("chart cells must be reference cells")
 
-    if x.free_indices != ():
+    if chart.expression.free_indices != ():
         raise ValueError("chart coordinates must have no free indices")
 
-    if x.domain != topology:
+    if chart.expression.domain != topology:
         raise ValueError("chart coordinates must be defined on the reference topology")
 
 

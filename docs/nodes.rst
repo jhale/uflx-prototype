@@ -195,16 +195,33 @@ source is the reference cell at that slot. If ``M`` is a chart on ``T``,
 ``cell_coordinates(M[i])`` restricts the chart's coordinate expression
 to the selected reference cell.
 
-A ``DomainMap`` records a source, a coordinate expression and a target.
+A ``DomainMap`` records a source, a coordinate expression, a target and
+whether the map defines a chart. The same coordinates and endpoints can
+serve two distinct purposes.
 
-* A **chart** ``domain_map(K, x, D)`` parametrises a named domain ``D``
+* A **chart** ``coordinate_chart(x, D)`` parametrises a named domain ``D``
   by a coordinate field ``x`` on a reference topology ``K``. Use
   ``coordinate_chart(x)`` when the image needs no separate name.
-* A **coordinate substitution** gives the points at which to read a field.
+* A **coordinate substitution** ``domain_map(K, x, D)`` gives the points
+  at which to read a field on ``D``.
   For example, ``evaluate_at(u, p)`` on the same named domain ``D`` uses
   ``domain_map(value_space((0,)), p, D)``. Its source is a singleton and
   ``p`` has one entry per ambient coordinate. A free index may select the
   point from an array.
+
+For maps ``inner`` from A to B and ``outer`` from B to C, the composition
+``compose(outer, inner)`` is a coordinate substitution from A to C.
+Its expression is ``pull_back(outer.expression, inner)``. For a reference
+facet map ``F`` into the selected cell, the following two maps have the
+same coordinates. The first reads a field on the parent domain. The second
+defines a domain for integration on the facet.
+
+.. code-block:: python
+
+   parent = compose(M, T[i])
+   side = compose(parent, F)
+   facet = induced_chart(M[i], F)
+   assert side.expression is facet.expression
 
 Point and cell reads preserve components. A chart read can also transport
 components according to the field's transformation law.

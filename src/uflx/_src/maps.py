@@ -32,16 +32,14 @@ def domain_map(
     expression: nodes.AbstractExpression,
     target: types.Argument[nodes.CoordinateDomain] | nodes.Domain,
 ) -> nodes.DomainMap:
-    return nodes.DomainMap(source, expression, target)
+    """Give target coordinates on the source, including constant and indexed maps."""
+    return nodes.DomainMap(source, expression, target, False)
 
 
-def coordinate_chart(x: nodes.AbstractExpression) -> nodes.DomainMap:
-    """Use the image of a reference coordinate field as a parametrised domain.
-
-    For a named target D use domain_map(x.domain, x, D).
-    """
-    from .spaces import domain
-
+def coordinate_chart(
+    x: nodes.AbstractExpression, target: nodes.Domain | None = None
+) -> nodes.DomainMap:
+    """Parametrise a named domain, or the image of x, on its reference topology."""
     shape = x.value_shape
     if len(shape) != 1 or not isinstance(shape[0], int):
         raise ValueError("chart coordinates require a vector of fixed length")
@@ -50,7 +48,12 @@ def coordinate_chart(x: nodes.AbstractExpression) -> nodes.DomainMap:
     if not isinstance(source, nodes.AbstractTopology):
         raise TypeError("coordinate domain must be a reference topology")
 
-    return domain_map(source, x, domain("image", source.dimension, shape[0]))
+    if target is None:
+        from .spaces import domain
+
+        target = domain("image", source.dimension, shape[0])
+
+    return nodes.DomainMap(source, x, target, True)
 
 
 def pull_back(
@@ -58,6 +61,20 @@ def pull_back(
 ) -> nodes.PullBack:
     """Read a field on the source of a map."""
     return nodes.PullBack(expression, map, ((), 0), False)
+
+
+def compose(outer: nodes.DomainMap, inner: nodes.DomainMap | nodes.Inclusion) -> nodes.DomainMap:
+    """Compose A → B and B → C in mathematical order, outer after inner."""
+    if not isinstance(outer, nodes.DomainMap):
+        raise TypeError("the outer map must supply a coordinate expression")
+
+    if not isinstance(inner, nodes.Inclusion | nodes.DomainMap):
+        raise TypeError("expected an inner map or cell inclusion")
+
+    if inner.target != outer.source:
+        raise ValueError("the inner target must match the outer source")
+
+    return domain_map(inner.source, pull_back(outer.expression, inner), outer.target)
 
 
 def induced_chart(cell: nodes.Inclusion, inclusion: nodes.DomainMap) -> nodes.DomainMap:
@@ -115,14 +132,14 @@ def on_reference_cell(
 
     assert isinstance(cell.target, nodes.DomainMap)
     K = cell.source
-    if field.domain is K and not (
-        isinstance(field, nodes.PullBack)
-        and isinstance(field.map, nodes.DomainMap)
-        and field.map.is_chart
-    ):
-        return field
-
     if K.factors != () and field.domain == K.factors:
         return pull_back(field, domain_map(K, coordinate(K), K.factors))
 
-    return pull_back(field, reference_topology(cell.target)[cell.slot])
+    # A chart read still needs its slot to resolve the transformation law.
+    match field:
+        case nodes.PullBack(_, nodes.DomainMap(is_chart=True)):
+            return pull_back(field, reference_topology(cell.target)[cell.slot])
+        case _ if field.domain == K:
+            return field
+        case _:
+            return pull_back(field, reference_topology(cell.target)[cell.slot])

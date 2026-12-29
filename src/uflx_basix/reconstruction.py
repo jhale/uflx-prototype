@@ -21,7 +21,7 @@ from uflx.geometry import (
     piola_scale,
     transform_components,
 )
-from uflx.geometry import pull_back as compose
+from uflx.geometry import pull_back as pull_back_field
 from uflx.passes import apply_gradients, expand_applications
 from uflx.tensors import transpose
 from uflx_extensions.reference_geometry import (
@@ -305,7 +305,7 @@ def _facet_form(
 
     slots = _facet_arguments(opened.arguments, facet, bindings, intrinsic)
 
-    x = compose(sides[0].x, charts[0])
+    x = pull_back_field(sides[0].x, charts[0])
 
     # Reuse the first chart's area factor when its conormal is already needed.
     normal_values = {}
@@ -316,9 +316,9 @@ def _facet_form(
 
         area = reference_facet_area_vector(cells[i], sides[i].number)
         direction, scale = conormal_density(sides[i].x, area)
-        normal_values[n] = compose(direction, charts[i])
+        normal_values[n] = pull_back_field(direction, charts[i])
         if i == 0:
-            density = compose(scale, charts[i])
+            density = pull_back_field(scale, charts[i])
 
     def incidence(node):
         """Resolve side symbols while changing the domain of enclosing derivatives."""
@@ -326,7 +326,7 @@ def _facet_form(
             case nodes.Partial(op, (nodes.AbstractExpression() as field,)) if op in operators:
                 i = operators[op]
                 value = _reconstruct(field, facet.parents[i], sides[i].x, bindings[i])
-                return value if value.domain is None else compose(value, charts[i])
+                return value if value.domain is None else pull_back_field(value, charts[i])
             case nodes.Function():
                 return normal_values.get(node)
             case _:

@@ -8,7 +8,7 @@ from uflx.arithmetic import conditional, less_than
 from uflx.binding import occurs, occurs_in_values, value_substitution
 from uflx.calculus import coordinate, directional_derivative, evaluate_at, gradient
 from uflx.forms import dual_space, form, function, function_space, partial, value_space
-from uflx.geometry import domain, domain_map, pull_back
+from uflx.geometry import compose, domain, domain_map, pull_back
 from uflx.nodes import Integer, Zero
 from uflx.optimisation import lower_optimised
 from uflx.passes import apply_derivatives, expand_applications, lower
@@ -278,3 +278,58 @@ def test_point_on_embedded_domain_uses_ambient_coordinates():
 
     with pytest.raises(ValueError, match="invalid coordinate expression"):
         evaluate_at(w, function(value_space((1,)), "s"))
+
+
+def test_composed_maps_associate_before_and_after_differentiation():
+    x = coordinate(plane)
+    translate = domain_map(plane, x + a, plane)
+    shift = domain_map(plane, x + b, plane)
+    start = domain_map(point, h, plane)
+    left = compose(compose(translate, shift), start)
+    right = compose(translate, compose(shift, start))
+
+    assert left.source is point and left.target is plane
+    assert lower(left.expression) is lower(right.expression)
+    assert lower(pull_back(u, left)) is lower(pull_back(u, right)) is sample(u, h + b + a)
+
+    dl = directional_derivative(pull_back(u, left), h, a)
+    dr = directional_derivative(pull_back(u, right), h, a)
+    assert lower(dl) is lower(dr)
+    expected = sample(gradient(u, plane), h + b + a) @ a
+    assert lower_optimised(dl) is lower_optimised(expected)
+
+
+def test_composition_checks_endpoints_even_when_the_outer_map_is_constant():
+    line = value_space((1,))
+    constant = domain_map(line, b, plane)
+    projection = domain_map(plane, tensor((coordinate(plane)[0],)), line)
+    mapping = compose(constant, projection)
+    assert mapping.source is plane and mapping.target is plane
+    assert mapping.expression is pull_back(b, projection)
+    assert lower(mapping.expression) is b
+
+    with pytest.raises(ValueError, match="inner target"):
+        compose(constant, domain_map(point, a, plane))
+
+
+def test_composition_through_a_product_preserves_repeated_factor_order():
+    product = (plane, plane)
+    x, y = coordinate(plane), coordinate(product)
+    duplicate = domain_map(plane, tensor((x[0], x[1], x[1], x[0])), product)
+    second = domain_map(product, tensor((y[2], y[3])), plane)
+    flip = compose(second, duplicate)
+
+    assert lower_optimised(flip.expression) is tensor((x[1], x[0]))
+    assert lower(pull_back(u, flip)) is lower(pull_back(pull_back(u, second), duplicate))
+
+
+def test_factorwise_evaluations_keep_the_untouched_domains():
+    line = value_space((1,))
+    f = function(space("product", (plane, line), scalar_type="real"), "f")
+    t = function(line, "t")
+    first = sample(f, a)
+    second = pull_back(first, domain_map(point, t, line))
+
+    assert first.domain == (point, line)
+    assert second.domain == (point, point)
+    assert lower(second) is second

@@ -128,7 +128,7 @@ def core_examples():
         nodes.Curl(x, plane),
         nodes.Divergence(x, plane),
         nodes.Integral(one, plane),
-        nodes.PullBack(x, nodes.DomainMap(plane, x, plane), ((), 0), False),
+        nodes.PullBack(x, nodes.DomainMap(plane, x, plane, False), ((), 0), False),
     )
 
     class Cell(nodes.AbstractReferenceCell):

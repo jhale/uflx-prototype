@@ -21,7 +21,7 @@ def prepare_derivative_body(
 ) -> nodes.AbstractExpression:
     """Resolve pointwise laws and expose dependencies on geometry before differentiation."""
     from .passes.derivatives import apply_derivatives
-    from .passes.pullbacks import expand_selected_pull_backs, pull_backs_expanded
+    from .passes.pullbacks import expand_selected_pull_backs
 
     variables = argument_leaves(variable)
     varying_geometry = any(occurs_in_metadata(v, body) for v in variables)
@@ -34,9 +34,6 @@ def prepare_derivative_body(
 
     if varying_geometry:
         return _reference_body(body, variables)
-
-    if pull_backs_expanded(body):
-        return body
 
     # Only a moving read needs a spatial derivative. Fixed reads can
     # commute with D even if the field has no pull-back rule.
