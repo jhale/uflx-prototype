@@ -73,21 +73,20 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   the complex scalar functions `v` and `u` are both free.
   `a = form(e, conjugate(v), u)` binds them as arguments, declaring
   antilinearity in `v` and linearity in `u`. For a function `w` in the same
-  space as `u`, `partial(a, _, w)` leaves the slot for `v` open. Import
-  `Placeholder as _` from `functools`.
+  space as `u`, `partial(a, _P, w)` leaves the slot for `v` open. Import
+  `Placeholder as _P` from `functools`.
 - In both `form` and `partial`, each positional argument after the first
   represents one slot. `form(e, v, q)` declares two slots. `form(e, (v, q))`
   declares one mixed slot and `partial(a, (w, r))` supplies it.
   Omitted trailing slots stay open. Use `expand_applications` to substitute
   supplied arguments into explicit forms.
-- Index binders follow the same positional convention. Write
+- Index binders follow the same binding convention as forms. Write
   `index_sum(A[i, i], i)` for a trace.
   Use `component_tensor(A[i, j], j, i)` to transpose a matrix.
 - A single directional derivative system, covering variational calculus on
   forms, coupled problems, scalar parameter derivatives, vector/tensor
   derivatives, symmetry, complex derivatives, and shape calculus.
   `directional_derivative(e, u, h)` differentiates along `h` at `u`.
-  To evaluate elsewhere, write `directional_derivative(e, u, h, at=a)`.
 - Support for scalar and tensor-valued global or restricted constants, and
   differentiating with respect to them.
 - An implementation of more advanced functional analysis concepts such as
@@ -104,8 +103,7 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   after expansion. It assumes finite, defined operands and nonzero divisors
   and can change floating-point rounding.
 - A clear policy on language extensions, from simple passes through to full
-  language extensions. External operators and a complex derivative helper is
-  currently implemented as language extensions.
+  language extensions.
 
 ## Examples
 
@@ -118,11 +116,10 @@ See also [mixed spaces](examples/continuous_mixed_poisson.py),
 ## Implementation
 
 - `uflx` implements the full core language specification and lowers expressions
-  to the representation a typical downstream form compiler can consume. [Core
-  normal
-  form](https://fenics.github.io/uflx/language/evaluation/#the-core-normal-form)
+  to the representation a typical downstream tabulator can consume.
 - `uflx_basix` supplies finite elements, basis tabulations and oriented
-  reference facet maps. [Basix](https://github.com/fenics/basix)
+  reference facet maps using Basix that a typical downsteam form compiler can
+  consume.
 - `uflx_extensions` provides explicit quadrature, array literals, complex
   differentiation and external operators.
 
@@ -160,19 +157,17 @@ Out-of-scope:
 
 ## Historical statistics
 
-Measured on 23 December 2026 at commit `3d4e12bb1b` using Radon 6.0.1 on the
-five Python packages under `src/`.
+Measured on 30 December 2026 at commit `615b4f8a4f` using Radon 6.0.1 on the
+three Python packages under `src/`.
 
 ### Lines of code
 
 | Package | Source lines |
 |---|---:|
-| uflx | 5,616 |
-| uflx_basix | 933 |
-| uflx_dolfinx | 297 |
-| uflx_extensions | 766 |
-| uflx_jax_compiler | 1,809 |
-| Total | 9,421 |
+| uflx | 6,568 |
+| uflx_basix | 2,293 |
+| uflx_extensions | 919 |
+| Total | 9,780 |
 
 ### Complexity
 
@@ -183,18 +178,15 @@ and skips ellipsis-only stubs.
 
 Functions with cyclomatic complexity above 15 should be carefully considered.
 
-Note that `uflx_jax_compiler` makes heavy use of `match` when tracing, which
-unfairly scores its cyclomatic complexity.
-
-| Radon score | uflx | uflx_basix | uflx_dolfinx | uflx_extensions | uflx_jax_compiler | Total | Distribution |
-|---|---:|---:|---:|---:|---:|---:|:---|
-| 1–5 | 460 | 61 | 20 | 45 | 95 | 681 | <img src="docs/complexity-bar.svg" width="341" height="10" alt=""> |
-| 6–10 | 50 | 8 | 2 | 10 | 26 | 96 | <img src="docs/complexity-bar.svg" width="48" height="10" alt=""> |
-| 11–15 | 17 | 2 | 0 | 6 | 5 | 30 | <img src="docs/complexity-bar.svg" width="15" height="10" alt=""> |
-| 16–20 | 5 | 1 | 1 | 0 | 6 | 13 | <img src="docs/complexity-bar.svg" width="7" height="10" alt=""> |
-| 21–40 | 4 | 1 | 0 | 0 | 0 | 5 | <img src="docs/complexity-bar.svg" width="3" height="10" alt=""> |
-| 41+ | 0 | 0 | 0 | 0 | 1 | 1 | <img src="docs/complexity-bar.svg" width="1" height="10" alt=""> |
-| Total | 536 | 73 | 23 | 61 | 133 | 826 |  |
+| Radon score | uflx | uflx_basix | uflx_extensions | Total | Distribution |
+|---|---:|---:|---:|---:|:---|
+| 1–5 | 483 | 109 | 56 | 648 | <img src="docs/complexity-bar.svg" width="324" height="10" alt=""> |
+| 6–10 | 76 | 24 | 11 | 111 | <img src="docs/complexity-bar.svg" width="56" height="10" alt=""> |
+| 11–15 | 18 | 9 | 5 | 32 | <img src="docs/complexity-bar.svg" width="16" height="10" alt=""> |
+| 16–20 | 8 | 6 | 0 | 14 | <img src="docs/complexity-bar.svg" width="7" height="10" alt=""> |
+| 21–40 | 2 | 3 | 2 | 7 | <img src="docs/complexity-bar.svg" width="4" height="10" alt=""> |
+| 41+ | 0 | 0 | 0 | 0 |  |
+| Total | 587 | 151 | 74 | 812 |  |
 
 ## LLM statement
 
@@ -202,13 +194,8 @@ I used OpenAI Astra 6.1, OpenAI Astra 6.2, and Claude Opus 5.5.
 
 - `uflx` has been built carefully and most of the code has been reviewed,
   edited, and adjusted by hand. The majority of the complexity is in
-  `uflx._src.algorithms`. `uflx._src.rules` and `uflx._src.passes` are pretty easy to follow,
-  unlike the core language specification description.
-- `uflx_basix` is LLM-generated, with some manual work done to get
+- `uflx_basix` is largely LLM-generated, with some manual work done to get
   `interpolate` implemented elegantly. 
-- `uflx_jax_compiler` is LLM-generated with some passes to get the API looking
-  'JAX-like' and some basic performance work (vectorisation, precomputed basis
-  data, reference tensors, tensor contractions, hoisting of constant terms).
 - The tests. Don't look at the tests - there are lots of them, some of them are
   good, a lot are probably noise. None of them are written in a consistent or
   good style.

@@ -59,6 +59,7 @@ a_q = apply_quadrature(a_local, rule)
 L_q = apply_quadrature(L_local, rule)
 
 matrices, _ = tabulate(a_q)
+print(matrices)
 vectors, _ = tabulate(L_q)
 (A,) = matrices.values()
 (b,) = vectors.values()
