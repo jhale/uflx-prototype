@@ -39,7 +39,7 @@ from uflx.optimisation import (
     simplify,
 )
 from uflx.tensors import index_sum
-from uflx_extensions import literals, quadrature
+from uflx_extensions import literals
 
 from ._sampling import BasisTables as BasisTables
 from ._sampling import ProductEvaluation, sample_products, sum_sampler
@@ -386,36 +386,6 @@ def _orientations(
     return tuple(signs)
 
 
-def _quadrature_terms(
-    body: nodes.AbstractExpression,
-    rule: tuple[NDArray[np.float64], NDArray[np.float64]] | None,
-) -> tuple[nodes.IndexSum, ...]:
-    """Apply a common dense rule to nested integrals or group existing sums."""
-    if rule is not None:
-        if not isinstance(body, nodes.Integral):
-            raise ValueError("A direct rule requires a single reference integral")
-
-        cell = body.integration_domain
-        points, weights = rule
-
-        def integrate(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
-            if not isinstance(e, nodes.Integral) or is_point_domain(e.integration_domain):
-                return e
-
-            if e.integration_domain != cell:
-                raise ValueError("Nested integrals must use the same reference cell")
-
-            return quadrature.apply_quadrature(e, points, weights)
-
-        body = algorithms.bottom_up(body, integrate)
-
-    terms = group_reductions(body)
-    if any(is_statically_empty_sum(term) for term in terms):
-        raise ValueError("Expected nonempty quadrature arrays")
-
-    return terms
-
-
 def _table_binder(
     tables: dict[nodes.Function, literals.ArrayLiteral],
     reserved: set[nodes.Function],
@@ -439,7 +409,6 @@ def _table_binder(
 def tabulate(
     a: nodes.Form,
     *,
-    rule: tuple[NDArray[np.float64], NDArray[np.float64]] | None = None,
     factorise: bool = False,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
     cellwise: tuple[nodes.AbstractExpression, ...] | None = None,
@@ -448,16 +417,16 @@ def tabulate(
     dict[tuple[nodes.Function, ...], nodes.AbstractExpression],
     dict[nodes.Function, literals.ArrayLiteral],
 ]:
-    """Return one tensor per choice of argument leaves and their shared tables.
+    """Tabulate a sampled form into tensor blocks and shared tables.
 
     Keys select one function from each slot of ``a.opened.arguments`` in
     argument order. An ordinary form has the single key ``a.bound()`` and a
     functional has the key ``()``. Zero blocks retain their full tensor shape.
 
-    Supply a sampled reference form or a reference integral with a dense
-    ``rule=(points, weights)``. Field arguments select basis columns directly.
-    Arguments already expanded by ``discretise`` select columns of DOF arrays.
-    Contributions from different quadrature grids add within each block.
+    Use ``apply_quadrature`` to turn reference integrals into finite sums first.
+    Field arguments select basis columns directly. Arguments already expanded
+    by ``discretise`` select columns of DOF arrays. Contributions from different
+    quadrature grids add within each block.
 
     Free fields become ``dofs(field, factorise=factorise)`` unless overridden
     by ``coefficients``. For product bases, ``transform`` can represent a
@@ -490,7 +459,10 @@ def tabulate(
     if not has_fields:
         body = passes.expand_applications(body)
 
-    terms = _quadrature_terms(body, rule)
+    terms = group_reductions(body)
+    if any(is_statically_empty_sum(term) for term in terms):
+        raise ValueError("Expected nonempty quadrature arrays")
+
     if has_fields:
         check_multilinear(a)
 

@@ -22,6 +22,7 @@ from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space
+from uflx_extensions.quadrature import apply_quadrature
 
 triangle = basix.CellType.triangle
 K = cell(triangle)
@@ -48,10 +49,17 @@ L = form(integral(v, D), v)
 a_ref = pull_back(a, x)
 L_ref = pull_back(L, x)
 
+# Expand the fields in the reference basis.
+a_local = discretise(a_ref)
+L_local = discretise(L_ref)
+
 # Degree-two quadrature is exact on an affine triangle.
 rule = basix.make_quadrature(triangle, degree=2)
-matrices, _ = tabulate(discretise(a_ref), rule=rule)
-vectors, _ = tabulate(discretise(L_ref), rule=rule)
+a_q = apply_quadrature(a_local, rule)
+L_q = apply_quadrature(L_local, rule)
+
+matrices, _ = tabulate(a_q)
+vectors, _ = tabulate(L_q)
 (A,) = matrices.values()
 (b,) = vectors.values()
 print(A.value_shape, b.value_shape)

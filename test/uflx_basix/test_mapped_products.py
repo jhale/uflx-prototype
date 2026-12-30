@@ -15,6 +15,7 @@ from uflx_basix.discretisation import discretise, dofs, tabulate
 from uflx_basix.interpolation import interpolate
 from uflx_basix.reconstruction import Side, pull_back, reference_field
 from uflx_basix.spaces import function_space as basis_space
+from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.reference_geometry import flux
 
 
@@ -41,7 +42,9 @@ def test_product_trace():
     coefficient = reference_field(replace(c, spaces), K, side=0)
     assert dofs(coefficient).value_shape == (2, 3)
     rule = basix.make_quadrature(basix.CellType.interval, 4)
-    blocks, _ = tabulate(discretise(ref), rule=rule)
+    local = discretise(ref)
+    sampled = apply_quadrature(local, rule)
+    blocks, _ = tabulate(sampled)
     (expr,) = blocks.values()
     assert expr.value_shape == (2, 3)
     assert occurs_in_values(dofs(coefficient), expr)

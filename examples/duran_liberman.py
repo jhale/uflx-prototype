@@ -29,6 +29,7 @@ from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.interpolation import interpolate
 from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space as basis_space
+from uflx_extensions.quadrature import apply_quadrature
 
 D = domain("Ω", 2, 2)
 plane = value_space((2,))
@@ -73,5 +74,6 @@ a_h = replace(a, {W: Wh, V: Vh, S: Sh})
 a_ref = pull_back(a_h, x_ref)
 local = discretise(a_ref)
 rule = basix.make_quadrature(triangle, degree=2)
-blocks, tables = tabulate(local, rule=rule)
+sampled = apply_quadrature(local, rule)
+blocks, tables = tabulate(sampled)
 print([block.value_shape for block in blocks.values()])

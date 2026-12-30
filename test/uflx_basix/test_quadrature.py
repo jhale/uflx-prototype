@@ -454,8 +454,9 @@ def test_rectangular_zero_blocks(expand):
     if expand:
         a = discretise(a)
 
-    blocks, tables = tabulate(a, rule=basix.make_quadrature(K.cell_type, 4))
-    v, q, u, p = a.bound()
+    sampled = apply_quadrature(a, basix.make_quadrature(K.cell_type, 4))
+    blocks, tables = tabulate(sampled)
+    v, q, u, p = sampled.bound()
     assert list(blocks) == [(v, u), (v, p), (q, u), (q, p)]
     assert isinstance(blocks[v, u], nodes.Zero)
     assert isinstance(blocks[q, p], nodes.Zero)
@@ -468,7 +469,8 @@ def test_functional_has_one_empty_key():
     V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
     u = function(V, "u")
     a = form(integral(u * u, K))
-    blocks, tables = tabulate(a, rule=basix.make_quadrature(K.cell_type, 2))
+    sampled = apply_quadrature(a, basix.make_quadrature(K.cell_type, 2))
+    blocks, tables = tabulate(sampled)
     assert list(blocks) == [()]
     assert blocks[()].value_shape == ()
     assert form(value_substitution(tables)(blocks[()])).free_functions == (dofs(u),)
@@ -495,7 +497,7 @@ def test_table_names_do_not_capture_coefficients():
     v, u = function(V, "v"), function(V, "u")
     data = function(value_space((2,)), "weights")
     rule = basix.make_quadrature(K.cell_type, 2)
-    a = form(integral(u * v, K), v)
-    blocks, tables = tabulate(a, rule=rule, coefficients={u: data})
+    a = apply_quadrature(form(integral(u * v, K), v), rule)
+    blocks, tables = tabulate(a, coefficients={u: data})
     assert data not in tables
     assert form(value_substitution(tables)(blocks[a.bound()])).free_functions == (data,)

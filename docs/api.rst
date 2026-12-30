@@ -192,9 +192,17 @@ of its row and column spaces.
    velocity_pressure = fix(blocks[v, p])
 
 Tabulating a sampled field form selects basis columns directly. To inspect
-the DOF expansion first, use ``local = discretise(a)`` and then
-``blocks, tables = tabulate(local, rule=(points, weights))``. The keys
-always come from the form passed to ``tabulate``.
+the DOF expansion first, discretise the reference form before applying
+quadrature. The block keys always come from the form passed to ``tabulate``.
+
+.. code-block:: python
+
+   from uflx_basix.discretisation import discretise
+
+   local = discretise(a)
+   sampled = apply_quadrature(local, (points, weights))
+   blocks, tables = tabulate(sampled)
+   matrix = blocks[sampled.bound()]
 
 .. automodule:: uflx_basix.discretisation
    :members: discretise, dofs, tabulate
