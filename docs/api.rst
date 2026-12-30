@@ -198,21 +198,27 @@ the original form. The kernel is the same UFLx form as above.
    assert bindings.inputs[0].source is x
    print(bindings)
 
-To pass all tables at runtime, bind their keys alongside the coordinates.
-To pass only some, substitute the others and bind the remaining keys.
+To pass all tables at runtime, use ``tables.inputs``. Each input carries
+the array, its source and its tabulated value. To keep just one table
+open, substitute the others and pass ``tables.input(key)`` in the desired
+argument position.
 
 .. code-block:: python
 
-   bindings = bind_kernel(a, grouped, dofs(x), *tables, tables=tables)
+   bindings = bind_kernel(a, grouped, dofs(x), *tables.inputs)
    kernel = bindings.kernel
 
-Pass ``tables=tables`` to retain the sources and values of the table inputs.
-If you supplied custom arrays to ``discretise`` or ``tabulate_form``, pass
-the same ``coefficients`` mapping to ``bind_kernel`` to associate those
-arrays with the original fields.
+For a custom array ``data`` supplied to represent a coefficient ``k``, use
+``KernelInput(data, k)`` in the input list. The array enters the kernel,
+and the binding identifies ``k`` as its physical source. Ordinary DOF
+arrays already identify their source.
 
 For mixed slots ``(v, q)`` and ``(u, p)``, ``bindings.outputs``
 gives ``((v, u), (v, p), (q, u), (q, p))``, including zero blocks.
+Before flattening the slots, ``bind_kernel`` checks the grouping and the
+DOF array spaces against the physical form. For example, a P2/P1 pair
+on a triangle requires arrays of lengths six and three in that order.
+The check cannot distinguish fields with identical array spaces.
 
 With FFCx, pair physical sources with buffer layouts by position.
 

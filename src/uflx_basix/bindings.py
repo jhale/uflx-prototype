@@ -12,8 +12,17 @@ from uflx.passes import expand_applications
 from uflx.utilities import labels
 from uflx_extensions.literals import ArrayLiteral
 
-from .reconstruction import _facet_arguments, _slots
+from .reconstruction import _facet_arguments, _output_spaces, _slots
 from .tabulation import BasisTable
+
+
+@dataclass(frozen=True, slots=True)
+class KernelInput:
+    """One array before binding, its physical source and any tabulated value."""
+
+    array: nodes.Function
+    source: nodes.AbstractExpression | BasisTable
+    value: ArrayLiteral | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -32,14 +41,14 @@ class Tables(Mapping[nodes.Function, ArrayLiteral]):
     def __len__(self) -> int:
         return len(self._values)
 
+    def input(self, key: nodes.Function) -> KernelInput:
+        """Describe one runtime table together with its source and value."""
+        return KernelInput(key, self.sources[key], self[key])
 
-@dataclass(frozen=True, slots=True)
-class KernelInput:
-    """One array before binding, its physical source and any tabulated value."""
-
-    array: nodes.Function
-    source: nodes.AbstractExpression | BasisTable
-    value: ArrayLiteral | None = None
+    @property
+    def inputs(self) -> tuple[KernelInput, ...]:
+        """Return the runtime tables in tabulation order."""
+        return tuple(map(self.input, self))
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,12 +94,11 @@ class KernelBindings:
         return "\n".join(lines)
 
 
-def _output_slots(a: nodes.Form) -> tuple[tuple[nodes.Function, ...], ...]:
-    """Apply the pullback's incidence rule, retaining the original field at each leaf."""
-    body, arguments = a.opened
-    if not arguments:
-        return ()
-
+def _output_slots(
+    physical: nodes.Form, result: nodes.AbstractExpression
+) -> tuple[tuple[nodes.Function, ...], ...]:
+    """Check mixed grouping and array spaces before flattening each slot."""
+    body, arguments = physical.opened
     if not isinstance(body, nodes.Integral):
         body = expand_applications(body)
 
@@ -98,65 +106,53 @@ def _output_slots(a: nodes.Form) -> tuple[tuple[nodes.Function, ...], ...]:
     if isinstance(region, nodes.Domain) and region.parents:
         arguments = _facet_arguments(arguments, region, lambda side, field: field)
 
+    def matches(factorise: bool) -> bool:
+        groups = _output_spaces(arguments, factorise=factorise)
+        if isinstance(result, nodes.Form):
+            return groups == result.argument_spaces and physical.value_shape == result.value_shape
+
+        # A plain tensor can hold one unblocked result.
+        if any(isinstance(g, tuple) for g in groups):
+            return False
+
+        axes = tuple(n for g in groups for n in g.value_shape)
+        return not result.argument_spaces and result.value_shape == axes + physical.value_shape
+
+    if not matches(False) and not matches(True):
+        raise ValueError("Kernel output spaces do not match the physical form")
+
     return _slots(arguments)
 
 
-def _source(field: nodes.Function) -> nodes.Function:
-    """Reference fields name their physical field, optionally on a particular side."""
-    match field.label:
-        case ("reference", nodes.Function() as physical) | (
-            "reference",
-            nodes.Function() as physical,
-            int(),
-        ):
-            return physical
+def _input(arg: nodes.Function | KernelInput) -> KernelInput:
+    if isinstance(arg, KernelInput):
+        return arg
+
+    match arg.label:
+        case ("dofs", nodes.Function(label=("reference", nodes.Function() as field, *_))):
+            return KernelInput(arg, field)
+
+        case ("dofs", nodes.Function() as field):
+            return KernelInput(arg, field)
 
         case _:
-            return field
+            return KernelInput(arg, arg)
 
 
 def bind_kernel(
     a: nodes.Form,
     body: nodes.AbstractExpression,
-    *inputs: nodes.Function,
-    tables: Tables | None = None,
-    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
+    *inputs: nodes.Function | KernelInput,
 ) -> KernelBindings:
-    """Bind the chosen input arrays in order, and describe this particular call.
+    """Bind input arrays in calling order and check the output groups against form a.
 
-    a supplies the physical argument groups. body is its tabulated expression.
-    Pass tables for live table arguments and coefficients for renamed DOF arrays.
+    Pass DOF arrays directly, use KernelInput(data, field) for a custom array,
+    and unpack tables.inputs to supply tabulated values at runtime.
     """
-    sources = {}
-    for field, data in (coefficients or {}).items():
-        if isinstance(data, nodes.Function) and data in inputs:
-            if data in sources and sources[data] != _source(field):
-                raise ValueError("One array represents multiple physical coefficients")
-
-            sources[data] = _source(field)
-
-    def describe(array: nodes.Function) -> KernelInput:
-        if tables is not None and array in tables:
-            return KernelInput(array, tables.sources[array], tables[array])
-
-        if array in sources:
-            return KernelInput(array, sources[array])
-
-        match array.label:
-            case ("dofs", nodes.Function() as field):
-                return KernelInput(array, _source(field))
-
-            case _:
-                return KernelInput(array, array)
-
-    slots = _output_slots(a)
-    if isinstance(body, nodes.Form) and tuple(map(len, slots)) != tuple(
-        map(len, _slots(body.opened.arguments))
-    ):
-        raise ValueError("Expected the physical form's output slots")
-
-    kernel = form(body, *inputs)
+    slots = _output_slots(a, body)
+    args = tuple(map(_input, inputs))
+    kernel = form(body, *(arg.array for arg in args))
     if kernel.free_functions:
         raise ValueError("Missing a kernel input")
 
-    return KernelBindings(kernel, tuple(map(describe, inputs)), slots)
+    return KernelBindings(kernel, args, slots)

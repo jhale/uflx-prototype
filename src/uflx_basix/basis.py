@@ -16,6 +16,7 @@ from basix.finite_element import FiniteElement
 from typing_extensions import override
 
 from uflx import extension, nodes, types
+from uflx.forms import value_space
 
 from ._layout import split_value
 from .cells import BasixCell
@@ -77,10 +78,25 @@ def _factors(
     if isinstance(field.domain, nodes.Domain):
         raise ValueError("Pull back the form before discretising fields on a named domain")
 
-    if field.scalar_type != "real":
+    return _space_factors(field.space, factorise)
+
+
+def _dof_space(space: nodes.AbstractSpace, factorise: bool) -> nodes.ValueSpace:
+    """Derive the coefficient array space directly from the basis."""
+    if isinstance(space, nodes.ValueSpace):
+        return space
+
+    factors, shape = _space_factors(space, factorise)
+    return value_space((*(f.elements[0].dim for f in factors), *shape))
+
+
+def _space_factors(
+    space: nodes.AbstractSpace, factorise: bool
+) -> tuple[tuple[BasixSpace, ...], tuple[int, ...]]:
+    if space.scalar_type != "real":
         raise ValueError("Expected a real field")
 
-    leaves, value = split_value(field.space)
+    leaves, value = split_value(space)
     shape = () if value is None else tuple(map(_fixed, value.value_shape))
 
     if not bool(leaves) or not all(isinstance(s, BasixSpace) for s in leaves):

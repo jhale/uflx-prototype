@@ -43,20 +43,21 @@ from uflx_extensions import literals
 
 from ._sampling import BasisTables as BasisTables
 from ._sampling import ProductEvaluation, TableSource, sample_products, sum_sampler
-from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
+from .basis import BasixBasis, _dof_space, _factors, _fixed, _gradient_base, _product_components
 from .bindings import Tables
 from .cells import BasixCell
 from .reconstruction import _slots
 
 
-def _shape(field: nodes.Function, factorise: bool) -> tuple[int, ...]:
-    factors, shape = _factors(field, factorise)
-    return (*(f.element_data[0].native.dim for f in factors), *shape)
-
-
 def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
     """Return the array associated with a free finite element field."""
-    return function(value_space(_shape(field, factorise)), ("dofs", field))
+    if isinstance(field.domain, nodes.Domain):
+        raise ValueError("Pull back the form before discretising fields on a named domain")
+
+    if field.domain is None:
+        raise ValueError("Expected a field")
+
+    return function(_dof_space(field.space, factorise), ("dofs", field))
 
 
 def _coefficient(
@@ -274,7 +275,7 @@ def _discretise(
         expand(field, result, direct.get(field))
         return result
 
-    slots = tuple(map_argument(argument, entry) for entry in fields)
+    slots = map_argument(argument, fields)
     bound = {f for entry in fields for f in argument_leaves(entry)}
 
     if coefficients is not None:
@@ -282,7 +283,7 @@ def _discretise(
             raise ValueError("Use partial to supply a form argument")
 
         for field, data in coefficients.items():
-            shape = _shape(field, factorise)
+            shape = _dof_space(field.space, factorise).value_shape
             if data.value_shape != shape or data.domain is not None:
                 raise ValueError(f"Expected a coefficient array of shape {shape}")
 
@@ -423,7 +424,7 @@ def tabulate_form(
         form(body), factorise=factorise, coefficients=coefficients, cellwise=cellwise
     )
 
-    slots = tuple(map_argument(array, slot) for slot in arguments)
+    slots = map_argument(array, arguments)
     return form(values[()], *slots), tables
 
 

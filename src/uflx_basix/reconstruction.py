@@ -39,6 +39,7 @@ from uflx_extensions.reference_geometry import (
 )
 
 from ._layout import split_value
+from .basis import _dof_space
 from .cells import BasixCell
 from .facets import facet_trace, reference_facet_area_vector, subentity_inclusion
 from .interpolation import Interpolate, _interpolate_cell
@@ -248,6 +249,11 @@ def _restrict(value: nodes.AbstractExpression, side: Side) -> nodes.AbstractExpr
     )
 
 
+def _output_spaces(arguments, *, factorise: bool):
+    """Preserve every argument group while passing from fields to array spaces."""
+    return map_argument(lambda f: _dof_space(f.space, factorise), arguments)
+
+
 def _slots(
     arguments: tuple[types.Argument[nodes.Function | nodes.Conjugate], ...],
 ) -> tuple[tuple[nodes.Function, ...], ...]:
@@ -413,6 +419,6 @@ def pull_back(
         if fields is not None:
             return expression
 
-        slots = tuple(map_argument(bind, arg) for arg in arguments)
+        slots = map_argument(bind, arguments)
 
     return form(expression, *slots)

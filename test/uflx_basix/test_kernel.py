@@ -11,7 +11,7 @@ from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import coordinate_chart, domain, facet, traces
 from uflx.optimisation import extract_blocks
-from uflx_basix.bindings import bind_kernel
+from uflx_basix.bindings import KernelInput, bind_kernel
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs, tabulate_form
 from uflx_basix.reconstruction import Side, pull_back, reference_field
@@ -66,8 +66,7 @@ Form(v1, v2)
     └── BasixSpace(triangle P2)"""
     )
 
-    inputs = (dofs(x), *tables)
-    data = bind_kernel(a, grouped, *inputs, tables=tables)
+    data = bind_kernel(a, grouped, dofs(x), *tables.inputs)
     runtime = data.kernel
     assert data.outputs == bindings.outputs
     assert str(runtime).splitlines()[1] == "└── Form(v4, v5)"
@@ -89,8 +88,7 @@ Form(v1, v2)
     # Keep just the weights open and place them before the coordinates.
     weights, *bases = tables
     fixed = value_substitution({b: tables[b] for b in bases})(grouped)
-    inputs = (weights, dofs(x))
-    selected = bind_kernel(a, fixed, *inputs, tables=tables)
+    selected = bind_kernel(a, fixed, tables.input(weights), dofs(x))
     partial = selected.kernel
     assert not partial.free_functions
     assert selected.inputs == (data.inputs[1], coords)
@@ -149,7 +147,7 @@ def test_custom_array(triangle, direct):
 
     inputs = (data, dofs(x))
     fixed = value_substitution(tables)(grouped)
-    bindings = bind_kernel(a, fixed, *inputs, coefficients=coefficients)
+    bindings = bind_kernel(a, fixed, KernelInput(data, k), dofs(x))
     kernel = bindings.kernel
     assert kernel is form(fixed, *inputs)
     assert not kernel.free_functions
@@ -241,8 +239,7 @@ def test_factor_points(product_rule):
     reference = pull_back(a, x)
     local = discretise(reference, factorise=True)
     grouped, tables = tabulate_form(apply_quadrature(local, quadrature))
-    inputs = (dofs(x, factorise=True), *tables)
-    bindings = bind_kernel(a, grouped, *inputs, tables=tables)
+    bindings = bind_kernel(a, grouped, dofs(x, factorise=True), *tables.inputs)
     assert bindings.inputs[0].source is x
     assert bindings.inputs[0].array.value_shape == (2, 2, 2)
     bases = [t for t in tables if isinstance(tables.sources[t], BasisTable)]
@@ -253,3 +250,34 @@ def test_factor_points(product_rule):
         assert points.shape[1] == 1
         expected = source.element.tabulate(source.order, points)
         np.testing.assert_allclose(tables[table].values, expected, atol=1e-14)
+
+
+def test_mixed_output_order(triangle):
+    x, P, Q, rule = triangle
+    D = domain("mixed", 2, 2)
+    v = function(function_space(D, Q), "v")
+    q = function(function_space(D, P), "q")
+    a = form(integral(v + q, D), (v, q))
+    local = discretise(pull_back(a, x))
+    grouped, tables = tabulate_form(apply_quadrature(local, rule))
+    g = value_substitution(tables)(grouped)
+    ((v_h, q_h),) = g.opened.arguments
+    assert len(bind_kernel(a, g, dofs(x)).outputs) == 2
+    with pytest.raises(ValueError, match="output spaces"):
+        bind_kernel(a, form(g.opened.body, (q_h, v_h)), dofs(x))
+    with pytest.raises(ValueError, match="output spaces"):
+        bind_kernel(a, next(iter(extract_blocks(g).values())), dofs(x))
+
+
+def test_wrong_nesting(triangle):
+    x, P, _, rule = triangle
+    D = domain("nesting", 2, 2)
+    v, q, r = (function(function_space(D, P), n) for n in "vqr")
+    a = form(integral(v + q + r, D), ((v, q), r))
+    local = discretise(pull_back(a, x))
+    grouped, tables = tabulate_form(apply_quadrature(local, rule))
+    g = value_substitution(tables)(grouped)
+    u, w, z = g.bound()
+    assert len(bind_kernel(a, g, dofs(x)).outputs) == 3
+    with pytest.raises(ValueError, match="output spaces"):
+        bind_kernel(a, form(g.opened.body, (u, (w, z))), dofs(x))
