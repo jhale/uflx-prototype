@@ -56,6 +56,11 @@ def _snap(raw: NDArray[np.float64]) -> NDArray[np.float64]:
     return raw
 
 
+ProductEvaluation = Callable[
+    [nodes.Function, tuple[literals.ArrayLiteral, ...], tuple[int, ...]], nodes.AbstractExpression
+]
+
+
 class BasisTables:
     """Share Basix tables between early field sampling and argument tabulation.
 
@@ -118,12 +123,9 @@ class BasisTables:
     def product(
         self,
         node: nodes.AbstractExpression,
-        inputs: Mapping[nodes.Function, nodes.Function],
+        inputs: Mapping[nodes.Function, nodes.AbstractExpression],
         points: tuple[nodes.AbstractExpression, ...],
-        evaluate: Callable[
-            [nodes.Function, tuple[literals.ArrayLiteral, ...], tuple[int, ...]],
-            nodes.AbstractExpression,
-        ],
+        evaluate: ProductEvaluation,
     ) -> nodes.AbstractExpression | None:
         """Evaluate a field or its reference gradients, one component at a time.
 
@@ -146,14 +148,17 @@ class BasisTables:
             return None
 
         match value:
-            case nodes.ReferenceValue() if value.coefficient_space is not None:
-                field = value.expression
+            case nodes.ReferenceValue(expression=nodes.Function() as f) if (
+                value.coefficient_space is not None
+            ):
+                field = f
             case nodes.Function(mapped_space=None):
                 field = value
             case _:
                 return None
 
-        if field not in inputs:
+        data = inputs.get(field)
+        if not isinstance(data, nodes.Function):
             return None
 
         factors, _ = self._factors(field, True)
@@ -176,9 +181,48 @@ class BasisTables:
 
                 matrices.append(matrix)
 
-            entries.append(evaluate(inputs[field], tuple(matrices), component))
+            entries.append(evaluate(data, tuple(matrices), component))
 
         return pack_tensor(shape, tuple(entries))
+
+
+def sample_products(
+    term: nodes.IndexSum,
+    point: nodes.DomainMap,
+    inputs: Mapping[nodes.Function, nodes.AbstractExpression],
+    transform: ProductEvaluation,
+) -> tuple[nodes.IndexSum, BasisTables | None]:
+    """Represent separable field evaluations before expanding the argument bases."""
+    grid = quadrature.sampled_grid(point)
+    if grid is None or len(grid[0]) not in (2, 3):
+        return term, None
+
+    axes, points, _ = grid
+    tables = BasisTables(term)
+
+    @cache
+    def read(e: nodes.AbstractExpression, inside: bool = False) -> nodes.AbstractExpression:
+        match e:
+            case nodes.PullBack(_, mapping) if mapping == point:
+                return map_values(e, lambda child: read(child, True))
+            case nodes.Division(nodes.Absolute(det), nodes.Determinant() as denominator) if (
+                det == denominator
+            ):
+                # Match the discretised cell orientation before contracting fields.
+                return e
+            case _ if e.is_pointwise or isinstance(e, nodes.Integral):
+                return map_values(e, lambda child: read(child, inside))
+            case _ if inside and e.domain == point.target:
+                value = tables.product(
+                    e, inputs, points, lambda data, matrices, c: transform(data, matrices, c)[axes]
+                )
+                return value if value is not None else e
+            case _:
+                return e
+
+    result = read(term)
+    assert isinstance(result, nodes.IndexSum)
+    return result, tables
 
 
 def _selection(

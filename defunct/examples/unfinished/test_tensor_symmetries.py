@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
-"""Run with python -m pytest -n0 examples/unfinished/test_tensor_symmetries.py."""
+"""Test the elasticity basis and the generated C for a symmetric tensor."""
 
 import basix
-import jax
 import numpy as np
 import pytest
 
@@ -17,10 +16,12 @@ from uflx_basix.spaces import function_space
 from uflx_extensions.literals import array, table
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_extensions.symmetry import symmetry_basis
-from uflx_jax_compiler.interpreter import trace
 
 
 def test_elasticity_basis():
+    import jax
+    from uflx_jax_compiler.interpreter import trace
+
     B = symmetry_basis((3,) * 4, elasticity)
     assert B.shape == (21, 3, 3, 3, 3)
     assert np.count_nonzero(B) == 81
@@ -46,7 +47,7 @@ def test_elasticity_c(degree):
     ffcx = pytest.importorskip("ffcx")
     if not hasattr(ffcx, "compile_c"):
         pytest.skip("requires the UFLx version of FFCx")
-    from ffcx.tabulation import tabulate
+    from uflx_basix.discretisation import discretise_blocks, dofs
 
     cell = basix.CellType.tetrahedron
 
@@ -68,7 +69,9 @@ def test_elasticity_c(degree):
     def source(C):
         work = index_sum(G[i, j] * C[axes] * H[k, l], *axes)
         expr = lower_optimised(integral(work, mesh))
-        return ffcx.compile_c(tabulate(form(apply_quadrature(expr, *rule), v, u)))
+        sampled = form(apply_quadrature(expr, *rule), v, u)
+        (value,) = discretise_blocks(sampled).values()
+        return ffcx.compile_c(form(value, dofs(mesh.expression), dofs(c)))
 
     def gather(positions):
         if positions.ndim == 0:

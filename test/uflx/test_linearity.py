@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+"""Linear combinations of sums and independent argument slots."""
+
+import pytest
+
+from uflx.arithmetic import conditional, less_than, num, zero
+from uflx.forms import form, function, value_space
+from uflx.optimisation import check_multilinear, group_reductions
+from uflx.tensors import determinant, index, index_sum, tensor
+
+
+def test_mixed_slot():
+    u, p, v = (function(value_space(), name) for name in "upv")
+    check_multilinear(form(u * v + p * v, (u, p), v))
+    with pytest.raises(ValueError, match="multilinearity"):
+        check_multilinear(form(u * p, (u, p)))
+
+    with pytest.raises(ValueError, match="Unused"):
+        check_multilinear(form(u, u, v))
+
+
+def test_zero_branch():
+    u, k = (function(value_space(), name) for name in "uk")
+    predicate = less_than(k, num(0))
+    check_multilinear(form(conditional(predicate, u, num(0)), u))
+
+    with pytest.raises(ValueError, match="multilinearity"):
+        check_multilinear(form(conditional(predicate, u, num(1)), u))
+
+    with pytest.raises(ValueError, match="Nonlinear"):
+        check_multilinear(form(conditional(less_than(u, num(0)), u, num(0)), u))
+
+
+def test_determinant_rows():
+    u, v = (function(value_space((2,)), name) for name in "uv")
+    value = determinant(tensor((u, v)))
+    vanishing = determinant(tensor((zero((2,), (), (), "real"), v)))
+    check_multilinear(form(value + vanishing, u, v))
+
+    with pytest.raises(ValueError, match="multilinearity"):
+        check_multilinear(form(determinant(tensor((u, u + u))), u))
+
+
+def test_group_by_extent():
+    i, j = index("i"), index("j")
+    x, y = function(value_space((2,)), "x"), function(value_space((3,)), "y")
+    a, b = index_sum(x[i], i), index_sum(y[j], j)
+    first, second = group_reductions(a - b + a)
+    assert first.extents == (2,)
+    assert second == index_sum(-y[j], j)
+
+    for expression in (a * b, a / b, abs(a), a + num(1)):
+        with pytest.raises(ValueError, match="linear"):
+            group_reductions(expression)

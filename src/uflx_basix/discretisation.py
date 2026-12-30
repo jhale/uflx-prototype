@@ -5,7 +5,7 @@ Use one DOF axis per spatial factor. Mixed arguments keep their slot tree
 until tabulation, when each nonzero block becomes a tensor expression.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from functools import cache, reduce
 from itertools import product
 from operator import mul
@@ -22,6 +22,7 @@ from uflx._src.extension import (
     entry_function,
     in_core_normal_form,
     is_point_domain,
+    is_statically_empty_sum,
     map_argument,
     map_values,
     pack_tensor,
@@ -29,12 +30,19 @@ from uflx._src.extension import (
 from uflx.arithmetic import zero
 from uflx.binding import open_scope, value_substitution
 from uflx.forms import form, function, value_space
-from uflx.optimisation import lower_optimised, optimise, reduce_tensors, simplify
+from uflx.optimisation import (
+    check_multilinear,
+    group_reductions,
+    lower_optimised,
+    optimise,
+    reduce_tensors,
+    simplify,
+)
 from uflx.tensors import index_sum
 from uflx_extensions import literals, quadrature
 
 from ._sampling import BasisTables as BasisTables
-from ._sampling import sample_cell, sample_sum
+from ._sampling import ProductEvaluation, sample_cell, sample_products, sample_sum
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
 from .cells import BasixCell
 
@@ -47,6 +55,17 @@ def _shape(field: nodes.Function, factorise: bool) -> tuple[int, ...]:
 def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
     """Return the array associated with a free finite element field."""
     return function(value_space(_shape(field, factorise)), ("dofs", field))
+
+
+def _coefficient(
+    field: nodes.Function,
+    factorise: bool,
+    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
+) -> nodes.AbstractExpression:
+    if coefficients is not None and field in coefficients:
+        return coefficients[field]
+
+    return dofs(field, factorise=factorise)
 
 
 class _Weights(NamedTuple):
@@ -154,13 +173,19 @@ def _real_argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
     return field
 
 
-def _has_point_maps(body: nodes.AbstractExpression) -> bool:
-    return any(
-        isinstance(n, nodes.PullBack)
-        and isinstance(n.map, nodes.DomainMap)
-        and is_point_domain(n.map.source)
-        for n in algorithms.walk(body)
-    )
+def _point_maps(
+    body: nodes.AbstractExpression, *, validate: bool = False
+) -> Iterator[nodes.DomainMap]:
+    for node in algorithms.walk(body):
+        if (
+            isinstance(node, nodes.PullBack)
+            and isinstance(node.map, nodes.DomainMap)
+            and is_point_domain(node.map.source)
+        ):
+            if validate and not in_core_normal_form(node.expression):
+                raise ValueError("Expected a reference integrand in core normal form")
+
+            yield node.map
 
 
 def _discretise(
@@ -170,7 +195,7 @@ def _discretise(
     direct: Mapping[nodes.Function, tuple[nodes.Index, ...]],
 ) -> types.OpenForm:
     body, fields = opened
-    if not (isinstance(body, nodes.IndexSum) and _has_point_maps(body)):
+    if not isinstance(body, nodes.IndexSum) or next(_point_maps(body), None) is None:
         body = lower_optimised(body)
 
     replacements: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
@@ -249,24 +274,18 @@ def _discretise(
     slots = tuple(map_argument(argument, entry) for entry in fields)
     bound = {f for entry in fields for f in argument_leaves(entry)}
 
-    if coefficients is None:
-        coefficients = {}
+    if coefficients is not None:
+        if any(f in coefficients for f in bound):
+            raise ValueError("Use partial to supply a form argument")
 
-    if any(f in coefficients for f in bound):
-        raise ValueError("Use partial to supply a form argument")
-
-    for field, data in coefficients.items():
-        shape = _shape(field, factorise)
-        if data.value_shape != shape or data.domain is not None:
-            raise ValueError(f"Expected a coefficient array of shape {shape}")
+        for field, data in coefficients.items():
+            shape = _shape(field, factorise)
+            if data.value_shape != shape or data.domain is not None:
+                raise ValueError(f"Expected a coefficient array of shape {shape}")
 
     for node in algorithms.walk(body):
         if isinstance(node, nodes.Function) and node not in bound and node.domain is not None:
-            data = coefficients.get(node)
-            if data is None:
-                data = dofs(node, factorise=factorise)
-
-            expand(node, data)
+            expand(node, _coefficient(node, factorise, coefficients))
 
     substitute = value_substitution(replacements)
 
@@ -380,7 +399,7 @@ def tabulate_blocks(
             raise ValueError("A direct rule requires a single cell integral without grid overrides")
 
         # Interpolation samples its own points independently of the integration rule.
-        if _has_point_maps(body):
+        if next(_point_maps(body), None) is not None:
             body = quadrature.apply_quadrature(body, *rule)
 
     if rule is None or not isinstance(body, nodes.Integral):
@@ -389,7 +408,7 @@ def tabulate_blocks(
     else:
         expression = sample_cell(body, rule, bind)
         sampled, _ = expression.opened
-        constants = {}
+        constants: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
 
     slots = [tuple(entry_function(x) for x in argument_leaves(slot)) for slot in arguments]
     axes = {f: _output_axes(f) for slot in slots for f in slot}
@@ -411,19 +430,104 @@ def tabulate_blocks(
     return results, tables
 
 
+def _orientations(
+    a: nodes.Form,
+    factorise: bool,
+    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
+) -> tuple[nodes.AbstractExpression, ...]:
+    """The sign of a regular square chart's Jacobian is constant on the cell."""
+    denominators = {
+        e.denominator
+        for e in algorithms.walk(a.opened.body)
+        if isinstance(e, nodes.Division) and isinstance(e.denominator, nodes.Determinant)
+    }
+    if not bool(denominators):
+        return ()
+
+    charts = dict.fromkeys(
+        f.domain for f in (*a.bound(), *a.free_functions) if isinstance(f.domain, nodes.Chart)
+    )
+    signs = []
+
+    for chart in charts:
+        x = chart.expression
+        if not isinstance(x.domain, BasixCell) or x.value_shape != (x.domain.dimension,):
+            continue
+
+        det = tensors.determinant(calculus.gradient(x, x.domain))
+        if det in denominators:
+            sign = form(abs(det) / det)
+            local = discretise(sign, factorise=factorise, coefficients=coefficients)
+            signs.append(local.opened.body)
+
+    return tuple(signs)
+
+
 def discretise_blocks(
-    a: types.OpenForm,
+    a: nodes.Form,
     *,
     factorise: bool = False,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
-    cellwise: tuple[nodes.AbstractExpression, ...] = (),
-    basis_tables: BasisTables | None = None,
+    cellwise: tuple[nodes.AbstractExpression, ...] | None = None,
+    transform: ProductEvaluation | None = None,
 ) -> dict[tuple[nodes.Function, ...], nodes.AbstractExpression]:
-    """Tabulate a multilinear quadrature sum with fixed tables, keyed by its fields.
+    """Discretise a sampled multilinear form with fixed tables and direct basis columns.
 
-    The compiler supplies the open sum and its checked argument slots together.
-    Keep coefficient contractions but expose argument basis axes directly.
+    Each nonzero block selects one field per argument slot in the opened form.
+    Contributions from different quadrature grids add within each block.
+    Free fields become dofs(field, factorise=factorise), as in discretise.
+    Bind those arrays in the desired order with uflx.forms.form.
+
+    By default, preintegrate the orientation of regular square charts. Supply
+    cellwise to specify the invariants explicitly. For a factorised basis,
+    transform may construct a separable array expression from the input DOFs,
+    one matrix per axis and a component tuple.
     """
+    if bool(a.free_indices) or a.scalar_type != "real":
+        raise ValueError("Expected a real form with no free indices")
+
+    terms = group_reductions(a.opened.body)
+    if any(is_statically_empty_sum(term) for term in terms):
+        raise ValueError("Expected nonempty quadrature arrays")
+
+    check_multilinear(a)
+
+    if cellwise is None:
+        cellwise = _orientations(a, factorise, coefficients)
+
+    inputs: dict[nodes.Function, nodes.AbstractExpression] = {}
+    if factorise and transform is not None:
+        inputs = {
+            field: _coefficient(field, factorise, coefficients)
+            for field in a.free_functions
+            if field.domain is not None
+        }
+
+    results: dict[tuple[nodes.Function, ...], nodes.AbstractExpression] = {}
+
+    for term in terms:
+        points = set(_point_maps(term, validate=True))
+        tables = None
+        if bool(inputs) and transform is not None and len(points) == 1:
+            (point,) = points
+            term, tables = sample_products(term, point, inputs, transform)
+
+        grid = types.OpenForm(term, a.opened.arguments)
+        blocks = _discretise_grid(grid, factorise, coefficients, cellwise, tables)
+        for block, value in blocks.items():
+            results[block] = results[block] + value if block in results else value
+
+    return results
+
+
+def _discretise_grid(
+    a: types.OpenForm,
+    factorise: bool,
+    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
+    cellwise: tuple[nodes.AbstractExpression, ...],
+    basis_tables: BasisTables | None,
+) -> dict[tuple[nodes.Function, ...], nodes.AbstractExpression]:
+    """Expose the argument basis axes directly on one quadrature grid."""
     slots = [tuple(map(_real_argument, argument_leaves(slot))) for slot in a.arguments]
     fields = tuple(f for slot in slots for f in slot)
     if coefficients is not None and any(f in coefficients for f in fields):

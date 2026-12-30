@@ -79,6 +79,10 @@ structure of a symbolic result.
 * **Reduce arithmetic.** Start with :func:`~uflx.optimisation.reduce_tensors`
   to keep scalar arithmetic intact. Use :func:`~uflx.optimisation.simplify`
   for identities or :func:`~uflx.optimisation.optimise` when rounding may change.
+* **Check linearity.** Use :func:`~uflx.optimisation.check_multilinear` to
+  check the argument slots of a lowered form. Use
+  :func:`~uflx.optimisation.group_reductions` to combine finite sums with
+  the same bounds in a linear combination.
 * **Lower a form.** Choose :func:`~uflx.passes.lower` to preserve explicit
   arithmetic or :func:`~uflx.optimisation.lower_optimised` to optimise as well.
 
@@ -168,8 +172,23 @@ Each block is an expression. The ``tables`` dictionary pairs its shared
 basis and weight inputs with NumPy arrays. Use ``tabulate(sampled)`` for a
 single dense block when every argument is a single field.
 
+For fixed tables, apply the rule to the lowered reference form and call
+``discretise_blocks``. The keys now refer to the original argument fields.
+For example, if the only free fields are ``k`` and ``x``, bind their arrays
+in the desired order.
+
+.. code-block:: python
+
+   from uflx.forms import form
+   from uflx_basix.discretisation import discretise_blocks, dofs
+
+   sampled = apply_quadrature(a, (points, weights))
+   (v, q), u = sampled.opened.arguments
+   blocks = discretise_blocks(sampled)
+   velocity = form(blocks[v, u], dofs(k), dofs(x))
+
 .. automodule:: uflx_basix.discretisation
-   :members: discretise, dofs, tabulate, tabulate_blocks
+   :members: discretise, discretise_blocks, dofs, tabulate, tabulate_blocks
 
 ``uflx_basix.tabulation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~

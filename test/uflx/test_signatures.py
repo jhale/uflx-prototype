@@ -167,6 +167,8 @@ def test_graph_operations_have_distinct_public_and_internal_interfaces():
         "value_substitution",
     }
     assert set(optimisation.__all__) == {
+        "check_multilinear",
+        "group_reductions",
         "lower_optimised",
         "optimise",
         "reduce_tensors",

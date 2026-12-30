@@ -136,7 +136,7 @@ def test_direct_columns_match_discrete_form(factorise):
     else:
         sampled = apply_quadrature(body, *basix.make_quadrature(K.cell_type, 4))
     a = form(sampled, v, u)
-    result = discretise_blocks(a.opened, factorise=factorise)
+    result = discretise_blocks(a, factorise=factorise)
     expected, tables = tabulate(discretise(a, factorise=factorise))
     assert result == {
         a.bound(): value_substitution({t: array(x) for t, x in tables.items()})(expected)
@@ -150,7 +150,7 @@ def test_direct_mixed_columns():
     v, q, u, p = (function(V, name) for name in ("v", "q", "u", "p"))
     rule = basix.make_quadrature(K.cell_type, 2)
     a = form(apply_quadrature(integral(v * p - q * u, K), *rule), (v, q), (u, p))
-    actual = discretise_blocks(a.opened)
+    actual = discretise_blocks(a)
     v, q, u, p = a.bound()
     assert set(actual) == {(v, p), (q, u)}
     local = discretise(a)
@@ -402,3 +402,31 @@ def test_prism_grid():
             assert raw.shape[1:3] == (len(x), len(y))
             raw = raw.reshape(expected.shape)
         np.testing.assert_allclose(raw, expected, atol=1e-14)
+
+
+def test_fixed_tables_without_a_coordinate_field():
+    """Two free fields on a reference cell can be bound in either order."""
+    K = cell(basix.CellType.interval)
+    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
+    u, v, k = (function(V, name) for name in "uvk")
+    rule = basix.make_quadrature(K.cell_type, 3)
+    a = apply_quadrature(form(integral(k * u * v, K), v), rule)
+    (value,) = discretise_blocks(a).values()
+
+    assert set(form(value).free_functions) == {dofs(k), dofs(u)}
+    assert form(value, dofs(k), dofs(u)).free_functions == ()
+    assert form(value, dofs(u), dofs(k)).free_functions == ()
+
+
+def test_fixed_tables_across_grids():
+    K = cell(basix.CellType.interval)
+    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
+    v, u = function(V, "v"), function(V, "u")
+    mass = apply_quadrature(integral(u * v, K), *basix.make_quadrature(K.cell_type, 4))
+    load = apply_quadrature(integral(v, K), *basix.make_quadrature(K.cell_type, 1))
+
+    def block(body):
+        (value,) = discretise_blocks(form(body, v)).values()
+        return value
+
+    assert block(mass + load) == block(mass) + block(load)
