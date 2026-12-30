@@ -31,6 +31,11 @@ if TYPE_CHECKING:
 
 
 class AbstractExpression(Base, ABC):
+    def __str__(self) -> str:
+        from ..utilities import tree
+
+        return tree(self)
+
     is_terminal: ClassVar[bool]
     # Whether the result depends only on the operands' values at the current point.
     is_pointwise: ClassVar[bool]
