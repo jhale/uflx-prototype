@@ -19,7 +19,7 @@ from uflx.forms import (
 )
 from uflx.geometry import domain, facet, normals, traces
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import discretise, tabulate_blocks
+from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.reconstruction import Side, pull_back
 from uflx_basix.spaces import function_space as basis_space
 from uflx_extensions.quadrature import apply_quadrature
@@ -63,5 +63,5 @@ a_h = replace(a, {V: basis_space(D, DG)})
 a_ref = pull_back(a_h, sides)
 local = discretise(a_ref)
 sampled = apply_quadrature(local, rule)
-blocks, tables = tabulate_blocks(sampled)
+blocks, tables = tabulate(sampled)
 print([block.value_shape for block in blocks.values()])

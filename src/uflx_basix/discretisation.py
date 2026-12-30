@@ -5,7 +5,7 @@ Use one DOF axis per spatial factor. Mixed arguments keep their slot tree
 until tabulation, when each nonzero block becomes a tensor expression.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from functools import cache, reduce
 from itertools import product
 from operator import mul
@@ -42,7 +42,7 @@ from uflx.tensors import index_sum
 from uflx_extensions import literals, quadrature
 
 from ._sampling import BasisTables as BasisTables
-from ._sampling import ProductEvaluation, sample_cell, sample_products, sample_sum
+from ._sampling import ProductEvaluation, sample_products, sum_sampler
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
 from .cells import BasixCell
 
@@ -353,83 +353,6 @@ def _columns(
     )
 
 
-def tabulate_blocks(
-    a: nodes.Form,
-    *,
-    rule: tuple[NDArray[np.float64], NDArray[np.float64]] | None = None,
-    cellwise: tuple[nodes.AbstractExpression, ...] = (),
-    basis_tables: BasisTables | None = None,
-) -> tuple[
-    dict[tuple[nodes.Function, ...], nodes.AbstractExpression],
-    dict[nodes.Function, NDArray[np.float64]],
-]:
-    """Sample a discrete sum and expose one tensor per nonzero combination of slots.
-
-    For an unsampled discrete cell or facet integral, supply a fixed dense
-    rule as (points, weights) on the integration cell. Each facet trace
-    evaluates the parent basis at the corresponding oriented points.
-    Nested integrals on the same cell reuse the rule. Grid overrides
-    require a sampled sum.
-
-    For a subentity inclusion and dense rule, sample the parent basis
-    and its reference derivatives at the mapped points. The lowered form
-    already contains the change of measure.
-
-    Block keys use the DOF functions from ``a.opened.arguments``, in slot order.
-    The second result maps free table functions to basis and weight arrays. In the native
-    Basix layout, snap basis entries within 16 double-precision epsilons
-    of zero or signed unity to those values. Expressions in
-    cellwise must be constant across the cell. Evaluate each at the first
-    point when it occurs in the simplified block. Pass basis_tables to reuse
-    factor rows already sampled for free fields on this grid.
-    """
-    tables: dict[nodes.Function, NDArray[np.float64]] = {}
-
-    def bind(data: NDArray[np.float64], name: str) -> nodes.AbstractExpression:
-        if bool(tables) or name == "basis":
-            name = f"{name}{len(tables)}"
-
-        t = function(value_space(data.shape), name)
-        tables[t] = data
-        return t
-
-    body, arguments = a.opened
-    if rule is not None:
-        if not isinstance(body, nodes.Integral) or cellwise != () or basis_tables is not None:
-            raise ValueError("A direct rule requires a single cell integral without grid overrides")
-
-        # Interpolation samples its own points independently of the integration rule.
-        if next(_point_maps(body), None) is not None:
-            body = quadrature.apply_quadrature(body, *rule)
-
-    if rule is None or not isinstance(body, nodes.Integral):
-        expression = _quadrature_sum(body)
-        sampled, constants = sample_sum(expression, cellwise, basis_tables, bind)
-    else:
-        expression = sample_cell(body, rule, bind)
-        sampled, _ = expression.opened
-        constants: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
-
-    slots = [tuple(entry_function(x) for x in argument_leaves(slot)) for slot in arguments]
-    axes = {f: _output_axes(f) for slot in slots for f in slot}
-    results = {}
-
-    for block in product(*slots):
-        replacements = {
-            f: _columns(f, indices) if f in block else zero(f.value_shape, (), (), "real")
-            for f, indices in axes.items()
-        }
-
-        selected = value_substitution(replacements)(sampled)
-        outputs = tuple(i for f in block for i in axes[f])
-        value = _assemble(expression, selected, constants, outputs)
-
-        if value is not None:
-            results[block] = value
-
-    return results, tables
-
-
 def _orientations(
     a: nodes.Form,
     factorise: bool,
@@ -463,38 +386,125 @@ def _orientations(
     return tuple(signs)
 
 
-def discretise_blocks(
+def _quadrature_terms(
+    body: nodes.AbstractExpression,
+    rule: tuple[NDArray[np.float64], NDArray[np.float64]] | None,
+) -> tuple[nodes.IndexSum, ...]:
+    """Apply a common dense rule to nested integrals or group existing sums."""
+    if rule is not None:
+        if not isinstance(body, nodes.Integral):
+            raise ValueError("A direct rule requires a single reference integral")
+
+        cell = body.integration_domain
+        points, weights = rule
+
+        def integrate(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
+            if not isinstance(e, nodes.Integral) or is_point_domain(e.integration_domain):
+                return e
+
+            if e.integration_domain != cell:
+                raise ValueError("Nested integrals must use the same reference cell")
+
+            return quadrature.apply_quadrature(e, points, weights)
+
+        body = algorithms.bottom_up(body, integrate)
+
+    terms = group_reductions(body)
+    if any(is_statically_empty_sum(term) for term in terms):
+        raise ValueError("Expected nonempty quadrature arrays")
+
+    return terms
+
+
+def _table_binder(
+    tables: dict[nodes.Function, literals.ArrayLiteral],
+    reserved: set[nodes.Function],
+) -> Callable[[NDArray[np.float64], str], nodes.Function]:
+    """Name tables in first-use order without capturing user inputs."""
+
+    def bind(data: NDArray[np.float64], name: str) -> nodes.Function:
+        space = value_space(data.shape)
+        i = len(tables)
+        t = function(space, f"{name}{i}" if i > 0 or name == "basis" else name)
+        while t in reserved or t in tables:
+            i += 1
+            t = function(space, f"{name}{i}")
+
+        tables[t] = literals.array(data)
+        return t
+
+    return bind
+
+
+def tabulate(
     a: nodes.Form,
     *,
+    rule: tuple[NDArray[np.float64], NDArray[np.float64]] | None = None,
     factorise: bool = False,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
     cellwise: tuple[nodes.AbstractExpression, ...] | None = None,
     transform: ProductEvaluation | None = None,
-) -> dict[tuple[nodes.Function, ...], nodes.AbstractExpression]:
-    """Discretise a sampled multilinear form with fixed tables and direct basis columns.
+) -> tuple[
+    dict[tuple[nodes.Function, ...], nodes.AbstractExpression],
+    dict[nodes.Function, literals.ArrayLiteral],
+]:
+    """Return one tensor per choice of argument leaves and their shared tables.
 
-    Each nonzero block selects one field per argument slot in the opened form.
+    Keys select one function from each slot of ``a.opened.arguments`` in
+    argument order. An ordinary form has the single key ``a.bound()`` and a
+    functional has the key ``()``. Zero blocks retain their full tensor shape.
+
+    Supply a sampled reference form or a reference integral with a dense
+    ``rule=(points, weights)``. Field arguments select basis columns directly.
+    Arguments already expanded by ``discretise`` select columns of DOF arrays.
     Contributions from different quadrature grids add within each block.
-    Free fields become dofs(field, factorise=factorise), as in discretise.
-    Bind those arrays in the desired order with uflx.forms.form.
 
-    By default, preintegrate the orientation of regular square charts. Supply
-    cellwise to specify the invariants explicitly. For a factorised basis,
-    transform may construct a separable array expression from the input DOFs,
-    one matrix per axis and a component tuple.
+    Free fields become ``dofs(field, factorise=factorise)`` unless overridden
+    by ``coefficients``. For product bases, ``transform`` can represent a
+    separable evaluation with fixed factor matrices. By default, evaluate
+    regular square charts' orientation once per cell. Supply ``cellwise`` to
+    choose the invariants explicitly.
+
+    Apply ``value_substitution(tables)`` to fix weights and basis tables,
+    or bind their keys as inputs and supply each literal's ``values`` at runtime.
     """
     if bool(a.free_indices) or a.scalar_type != "real":
         raise ValueError("Expected a real form with no free indices")
 
-    terms = group_reductions(a.opened.body)
-    if any(is_statically_empty_sum(term) for term in terms):
-        raise ValueError("Expected nonempty quadrature arrays")
+    body, arguments = a.opened
+    slots = [tuple(entry_function(f) for f in argument_leaves(slot)) for slot in arguments]
+    arrays = {f: dofs(f, factorise=factorise) if f.domain is not None else f for f in a.bound()}
+    if coefficients is not None and any(f in coefficients for f in arrays):
+        raise ValueError("Use partial to supply a form argument")
 
-    check_multilinear(a)
+    # The Cartesian product includes the empty key for a functional.
+    blocks: dict[tuple[nodes.Function, ...], nodes.AbstractExpression] = {}
+    for key in product(*slots):
+        shape = tuple(n for f in key for n in arrays[f].value_shape) + a.value_shape
+        blocks[key] = zero(shape, (), (), "real")
+
+    if isinstance(body, nodes.Zero):
+        return blocks, {}
+
+    has_fields = any(f.domain is not None for f in (*arrays, *a.free_functions))
+    if not has_fields:
+        body = passes.expand_applications(body)
+
+    terms = _quadrature_terms(body, rule)
+    if has_fields:
+        check_multilinear(a)
 
     if cellwise is None:
-        cellwise = _orientations(a, factorise, coefficients)
+        cellwise = _orientations(a, factorise, coefficients) if has_fields else ()
 
+    reserved = set(a.free_functions)
+    if coefficients is not None:
+        for data in coefficients.values():
+            reserved.update(form(data).free_functions)
+
+    tables: dict[nodes.Function, literals.ArrayLiteral] = {}
+    bind = _table_binder(tables, reserved)
+    axes = {f: _output_axes(data) for f, data in arrays.items()}
     inputs: dict[nodes.Function, nodes.AbstractExpression] = {}
     if factorise and transform is not None:
         inputs = {
@@ -503,66 +513,86 @@ def discretise_blocks(
             if field.domain is not None
         }
 
-    results: dict[tuple[nodes.Function, ...], nodes.AbstractExpression] = {}
-
     for term in terms:
-        points = set(_point_maps(term, validate=True))
-        tables = None
-        if bool(inputs) and transform is not None and len(points) == 1:
-            (point,) = points
-            term, tables = sample_products(term, point, inputs, transform)
+        basis = None
+        if has_fields:
+            points = set(_point_maps(term, validate=True))
+            basis = BasisTables(term)
+            if bool(inputs) and transform is not None and len(points) == 1:
+                (point,) = points
+                term = sample_products(term, point, inputs, transform, basis)
 
-        grid = types.OpenForm(term, a.opened.arguments)
-        blocks = _discretise_grid(grid, factorise, coefficients, cellwise, tables)
-        for block, value in blocks.items():
-            results[block] = results[block] + value if block in results else value
+        sample = sum_sampler(term, cellwise, basis, bind)
+        contributions = _grid(term, slots, axes, sample, has_fields, factorise, coefficients)
+        for key, value in contributions.items():
+            previous = blocks[key]
+            blocks[key] = value if isinstance(previous, nodes.Zero) else previous + value
 
-    return results
+    return blocks, tables
 
 
-def _discretise_grid(
-    a: types.OpenForm,
+def _field_columns(
+    term: nodes.IndexSum,
+    block: tuple[nodes.Function, ...],
+    axes: dict[nodes.Function, tuple[nodes.Index, ...]],
     factorise: bool,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
-    cellwise: tuple[nodes.AbstractExpression, ...],
-    basis_tables: BasisTables | None,
-) -> dict[tuple[nodes.Function, ...], nodes.AbstractExpression]:
-    """Expose the argument basis axes directly on one quadrature grid."""
-    slots = [tuple(map(_real_argument, argument_leaves(slot))) for slot in a.arguments]
-    fields = tuple(f for slot in slots for f in slot)
-    if coefficients is not None and any(f in coefficients for f in fields):
-        raise ValueError("Use partial to supply a form argument")
+) -> nodes.IndexSum | None:
+    """Project inside the reduction so signs and constants stay inside the sum."""
+    inactive = {f: zero(f.value_shape, (), (), f.scalar_type) for f in axes if f not in block}
+    body: nodes.AbstractExpression = term
+    if bool(inactive):
+        summand, indices = term.opened
+        selected = simplify(value_substitution(inactive)(summand))
+        if isinstance(selected, nodes.Zero):
+            return None
 
-    if len(fields) > len(slots):
+        body = index_sum(selected, *indices)
+
+    arguments = tuple(f for f in block if f.domain is not None)
+    local = _discretise(types.OpenForm(body, arguments), factorise, coefficients, axes)
+    return _quadrature_sum(local.body)
+
+
+def _grid(
+    term: nodes.IndexSum,
+    slots: list[tuple[nodes.Function, ...]],
+    axes: dict[nodes.Function, tuple[nodes.Index, ...]],
+    sample: Callable[
+        [nodes.IndexSum],
+        tuple[nodes.AbstractExpression, dict[nodes.AbstractExpression, nodes.AbstractExpression]],
+    ],
+    has_fields: bool,
+    factorise: bool,
+    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
+) -> dict[tuple[nodes.Function, ...], nodes.AbstractExpression]:
+    """Select field columns before expansion and array columns after sampling."""
+    if len(axes) > len(slots):
         # A quadrature grid can cover only part of a mixed form.
-        present = set(algorithms.walk(a.body))
+        present = set(algorithms.walk(term))
         slots = [tuple(f for f in slot if f in present) for slot in slots]
 
-    axes = {f: _output_axes(dofs(f, factorise=factorise)) for slot in slots for f in slot}
+    shared = None if has_fields else sample(term)
     results = {}
-
     for block in product(*slots):
-        body = a.body
-        inactive = {f: zero(f.value_shape, (), (), f.scalar_type) for f in axes if f not in block}
-
-        if bool(inactive):
-            # Project inside the reduction so simplification cannot move a sign
-            # or a constant outside the quadrature sum.
-            summand, indices = _quadrature_sum(body).opened
-            selected = simplify(value_substitution(inactive)(summand))
-            if isinstance(selected, nodes.Zero):
+        if shared is None:
+            expression = _field_columns(term, block, axes, factorise, coefficients)
+            if expression is None:
                 continue
 
-            body = index_sum(selected, *indices)
+            sampled, constants = sample(expression)
+        else:
+            expression = term
+            sampled, constants = shared
 
-        local = _discretise(types.OpenForm(body, block), factorise, coefficients, axes)
-        expression = _quadrature_sum(local.body)
-        sampled, constants = sample_sum(
-            expression, cellwise, basis_tables, lambda data, _: literals.array(data)
-        )
+        columns = {
+            f: _columns(f, indices) if f in block else zero(f.value_shape, (), (), "real")
+            for f, indices in axes.items()
+            if f.domain is None
+        }
+        selected = value_substitution(columns)(sampled) if bool(columns) else sampled
         outputs = tuple(i for f in block for i in axes[f])
-        value = _assemble(expression, sampled, constants, outputs)
-
+        value = _assemble(expression, selected, constants, outputs)
         if value is not None:
             results[block] = value
 
@@ -601,21 +631,3 @@ def _assemble(
     integrand = tensors.component_tensor(value[extra], *outputs, *extra)
 
     return index_sum(integrand, *indices)
-
-
-def tabulate(
-    a: nodes.Form,
-    *,
-    rule: tuple[NDArray[np.float64], NDArray[np.float64]] | None = None,
-) -> tuple[nodes.AbstractExpression, dict[nodes.Function, NDArray[np.float64]]]:
-    """Expose the DOF axes of a sampled form or a cell integral with a fixed rule."""
-    if any(isinstance(slot, tuple) for slot in a.opened.arguments):
-        raise ValueError("Select a dense argument block before tabulation")
-
-    results, tables = tabulate_blocks(a, rule=rule)
-    if not bool(results):
-        shape = tuple(n for f in a.bound() for n in f.value_shape) + a.value_shape
-        return zero(shape, (), (), "real"), tables
-
-    (expr,) = results.values()
-    return expr, tables

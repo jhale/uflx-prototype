@@ -6,7 +6,6 @@
 """Physical-cell interpolation and its construction constraints."""
 
 import basix
-import numpy as np
 import pytest
 
 from uflx.algorithms import walk
@@ -115,8 +114,7 @@ def test_named_interpolation_uses_independent_points():
     local = discretise(ref)
     rule = basix.make_quadrature(triangle, 1)
     direct, tables = tabulate(local, rule=rule)
-    explicit, data = tabulate(apply_quadrature(local, rule))
-    assert direct == explicit
-    assert tables.keys() == data.keys()
-    for key in tables:
-        np.testing.assert_array_equal(tables[key], data[key])
+    sampled = apply_quadrature(local, rule)
+    explicit, data = tabulate(sampled)
+    assert direct[local.bound()] == explicit[sampled.bound()]
+    assert tables == data

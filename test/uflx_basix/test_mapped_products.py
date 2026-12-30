@@ -41,7 +41,8 @@ def test_product_trace():
     coefficient = reference_field(replace(c, spaces), K, side=0)
     assert dofs(coefficient).value_shape == (2, 3)
     rule = basix.make_quadrature(basix.CellType.interval, 4)
-    expr, _ = tabulate(discretise(ref), rule=rule)
+    blocks, _ = tabulate(discretise(ref), rule=rule)
+    (expr,) = blocks.values()
     assert expr.value_shape == (2, 3)
     assert occurs_in_values(dofs(coefficient), expr)
 

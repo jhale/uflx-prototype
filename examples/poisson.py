@@ -50,6 +50,8 @@ L_ref = pull_back(L, x)
 
 # Degree-two quadrature is exact on an affine triangle.
 rule = basix.make_quadrature(triangle, degree=2)
-A, _ = tabulate(discretise(a_ref), rule=rule)
-b, _ = tabulate(discretise(L_ref), rule=rule)
+matrices, _ = tabulate(discretise(a_ref), rule=rule)
+vectors, _ = tabulate(discretise(L_ref), rule=rule)
+(A,) = matrices.values()
+(b,) = vectors.values()
 print(A.value_shape, b.value_shape)

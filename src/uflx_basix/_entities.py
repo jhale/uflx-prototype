@@ -6,6 +6,11 @@ from operator import index
 
 import basix
 import numpy as np
+from basix import create_element
+from basix.cell import geometry
+from basix.finite_element import FiniteElement
+from numpy import arange, asarray
+from numpy.typing import NDArray
 
 from uflx import nodes
 
@@ -14,16 +19,21 @@ from .cells import cell as reference_cell
 
 
 @cache
-def _vertex_orders(cell_type, entity_type, num_vertices):
+def _vertex_orders(
+    cell_type: basix.CellType, entity_type: basix.CellType, num_vertices: int
+) -> NDArray[np.int32]:
     """Vertex order for each Basix subentity permutation on this entity type."""
     count = {1: 1, 2: 2, 3: 6, 4: 8}[num_vertices]
-    orders = np.tile(np.arange(num_vertices, dtype=np.int32), (count, 1))
+    orders: NDArray[np.int32] = np.tile(arange(num_vertices, dtype=np.int32), (count, 1))
 
     if count > 1:
-        p1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
+        p1: FiniteElement[np.float64] = create_element(basix.ElementFamily.P, cell_type, 1)
         for code in range(1, count):
-            # Inverse DOF permutation maps oriented quadrature points into the cell.
-            p1.permute_subentity_closure_inv(orders[code], code, entity_type)
+            # Basix permutes this row in place and leaves the input dtype unspecified.
+            row: NDArray[np.int32] = orders[code]
+            _ = p1.permute_subentity_closure_inv(  # pyrefly: ignore[partially-unknown-type]
+                row, code, entity_type
+            )
 
     orders.setflags(write=False)
 
@@ -42,7 +52,7 @@ def selection(
 
 def entity_vertices(
     K: BasixCell, dimension: int, local_entity: int | tuple[()], permutation: int | tuple[()]
-):
+) -> tuple[BasixCell, NDArray[np.float64]]:
     """Oriented vertices with leading entity and permutation axes."""
     dimension = index(dimension)
     if not 0 <= dimension < K.dimension:
@@ -72,13 +82,13 @@ def entity_vertices(
 
         orders = orders[[permutation]]
 
-    vertices = basix.cell.geometry(K.cell_type)
-    points = vertices[np.asarray(entities)[:, orders]]
+    vertices: NDArray[np.float64] = geometry(K.cell_type)
+    points = vertices[asarray(entities)[:, orders]]
 
     return reference_cell(entity_type), points
 
 
-def facet_points(vertices, points):
+def facet_points(vertices: NDArray[np.float64], points: NDArray[np.float64]) -> NDArray[np.float64]:
     """Apply each affine chart to all quadrature points."""
     origin = vertices[:, :, :1]
     tangents = vertices[:, :, 1 : points.shape[1] + 1] - origin

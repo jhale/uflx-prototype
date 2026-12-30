@@ -16,7 +16,7 @@ from uflx.arithmetic import num
 from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.tensors import index
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import dofs, tabulate_blocks
+from uflx_basix.discretisation import dofs, tabulate
 from uflx_basix.facets import facet_values, reference_facet_area_vector
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import weighted_sum
@@ -68,5 +68,5 @@ length = weighted_sum(ds, weights, q)
 penalty = num(10) / length
 integrand = penalty * (jump_u @ jump_v) - avg_u @ jump_v - avg_v @ jump_u
 a = form(weighted_sum(integrand * ds, weights, q), tuple(map(dofs, v)), tuple(map(dofs, u)))
-blocks, tables = tabulate_blocks(a)
+blocks, tables = tabulate(a)
 print([block.value_shape for block in blocks.values()])

@@ -191,14 +191,14 @@ def sample_products(
     point: nodes.DomainMap,
     inputs: Mapping[nodes.Function, nodes.AbstractExpression],
     transform: ProductEvaluation,
-) -> tuple[nodes.IndexSum, BasisTables | None]:
+    tables: BasisTables,
+) -> nodes.IndexSum:
     """Represent separable field evaluations before expanding the argument bases."""
     grid = quadrature.sampled_grid(point)
     if grid is None or len(grid[0]) not in (2, 3):
-        return term, None
+        return term
 
     axes, points, _ = grid
-    tables = BasisTables(term)
 
     @cache
     def read(e: nodes.AbstractExpression, inside: bool = False) -> nodes.AbstractExpression:
@@ -222,7 +222,7 @@ def sample_products(
 
     result = read(term)
     assert isinstance(result, nodes.IndexSum)
-    return result, tables
+    return result
 
 
 def _selection(
@@ -328,7 +328,7 @@ def sample_facet(
     if points.ndim != 2 or points.shape[1] != K.dimension - 1 or len(points) == 0:
         raise ValueError("Expected facet points of shape (n, tdim - 1)")
 
-    if np.iscomplexobj(points) or not np.isfinite(points).all():
+    if np.iscomplexobj(points) or not bool(np.isfinite(points).all()):
         raise ValueError("Expected finite real facet points")
 
     if q in dict(body.free_indices):
@@ -339,7 +339,7 @@ def sample_facet(
     _, vertices = entity_vertices(K, K.dimension - 1, entity, order)
     parent_points = facet_points(vertices, points)
 
-    def basis(element, order, offset):
+    def basis(element: _Element, order: int, offset: int | None) -> nodes.AbstractExpression:
         raw = tabulate_grid(element, order, (parent_points,), offset)
         return literals.array(np.moveaxis(_snap(raw), 0, 2))[row, orientation]
 
@@ -365,7 +365,7 @@ def facet_trace(
     entity, row = selection(local_facet)
     order, orientation = selection(permutation)
     _, vertices = entity_vertices(K, K.dimension - 1, entity, order)
-    grid = tuple(int(n) for n in vertices.shape[:2])
+    grid: tuple[int, ...] = vertices.shape[:2]
 
     def evaluate(e: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
         if e.domain is None:
@@ -388,11 +388,21 @@ def facet_trace(
     return algorithms.top_down(expression, evaluate)
 
 
-def _facet_basis(cell, points, bind):
+def _facet_basis(
+    cell: nodes.AbstractReferenceCell,
+    points: NDArray[np.float64],
+    bind: Callable[[NDArray[np.float64], str], nodes.AbstractExpression],
+) -> Callable[..., nodes.AbstractExpression]:
     """Tabulate all requested facet orientations once per point grid."""
 
     @cache
-    def oriented(parent, fixed, element, order, offset):
+    def oriented(
+        parent: cells.BasixCell,
+        fixed: tuple[int | tuple[()], int | tuple[()]],
+        element: _Element,
+        order: int,
+        offset: int | None,
+    ) -> nodes.AbstractExpression:
         facet, vertices = entity_vertices(parent, parent.dimension - 1, *fixed)
         if facet != cell:
             raise ValueError("Trace and integration rule must use the same reference facet")
@@ -425,65 +435,6 @@ def _sample_trace(
     result = sample_reference(body, parent, q, basis)
     axes = derived_indices("components", (application,), len(result.value_shape))
     return tensors.component_tensor(result[axes], f, p, *axes)
-
-
-def sample_cell(
-    integral: nodes.Integral,
-    rule: tuple[NDArray[np.float64], NDArray[np.float64]],
-    bind: Callable[[NDArray[np.float64], str], nodes.AbstractExpression],
-) -> nodes.IndexSum:
-    """Read cell and trace bases at a common point index per integral.
-
-    Nested measures reuse the rule and tables but bind an independent sum.
-    """
-    cell = integral.integration_domain
-    points, weights = rule
-
-    if not isinstance(cell, nodes.AbstractReferenceCell):
-        raise ValueError("Expected a reference cell integral")
-
-    if points.ndim != 2 or points.shape[1] != cell.dimension or weights.shape != (len(points),):
-        raise ValueError("Expected points (n, tdim) and weights (n,)")
-
-    if len(points) == 0 or not np.isfinite(points).all() or not np.isfinite(weights).all():
-        raise ValueError("Expected a nonempty finite quadrature rule")
-
-    if np.iscomplexobj(points) or np.iscomplexobj(weights):
-        raise ValueError("Expected real quadrature data")
-
-    w = bind(np.array(weights, dtype=np.float64), "weights")
-
-    @cache
-    def basis(element: _Element, order: int, offset: int | None) -> nodes.AbstractExpression:
-        return bind(_snap(tabulate_grid(element, order, (points,), offset)), "basis")
-
-    oriented = _facet_basis(cell, points, bind)
-
-    @cache
-    def integrate(e: nodes.Integral) -> nodes.IndexSum:
-        if e.integration_domain != cell:
-            raise ValueError("Nested integrals must use the same reference cell")
-
-        q = derived_index("uflx_basix.quadrature", e)
-
-        def evaluate(node: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
-            match node:
-                case nodes.Integral():
-                    return integrate(node)
-                case nodes.Partial(
-                    nodes.Function(
-                        label=("uflx_basix.facet", nodes.Form() as definition, tuple() as fixed)
-                    )
-                ):
-                    return _sample_trace(node, definition, fixed, q, oriented)
-                case _:
-                    return None
-
-        body = algorithms.top_down(e.expression, evaluate)
-        values = sample_reference(body, cell, q, basis)
-        return tensors.index_sum(w[q] * values, q)
-
-    return integrate(integral)
 
 
 def sample_reference(
@@ -630,13 +581,16 @@ def _is_weight(e: nodes.AbstractExpression) -> bool:
     )
 
 
-def sample_sum(
+def sum_sampler(
     expression: nodes.IndexSum,
     cellwise: tuple[nodes.AbstractExpression, ...],
     basis_tables: BasisTables | None,
     bind: Callable[[NDArray[np.float64], str], nodes.AbstractExpression],
-) -> tuple[nodes.AbstractExpression, dict[nodes.AbstractExpression, nodes.AbstractExpression]]:
-    """Return the sampled summand and cellwise substitutions using the given table binding."""
+) -> Callable[
+    [nodes.IndexSum],
+    tuple[nodes.AbstractExpression, dict[nodes.AbstractExpression, nodes.AbstractExpression]],
+]:
+    """Share basis and weight tables across all blocks on one quadrature grid."""
     map_points = cache(_map_points)
     sample = _basis_sampler(expression, basis_tables, map_points, bind)
 
@@ -653,101 +607,115 @@ def sample_sum(
         return geometry.domain_map(mapping.source, map_points(chart, points)[q], chart.target)
 
     @cache
-    def facet_basis(points, cell):
+    def facet_basis(
+        points: nodes.AbstractExpression, cell: nodes.AbstractReferenceCell
+    ) -> Callable[..., nodes.AbstractExpression]:
         return _facet_basis(cell, _literal(points), bind)
 
-    grids: set[nodes.DomainMap] = set()
-    summand, indices = expression.opened
-    point_axes = set(indices)
-
     @cache
-    def read(
-        e: nodes.AbstractExpression, mapping: nodes.DomainMap | None = None
-    ) -> nodes.AbstractExpression:
-        match e:
-            case nodes.Conjugate(x) | nodes.RealPart(x) if x.scalar_type == "real":
-                return read(x, mapping)
-            case nodes.PullBack(body, nodes.DomainMap() as chart) if (
-                _product_chart(chart) is not None
-            ):
-                return read(body, mapping)
-            case nodes.Integral(body, domain) if is_point_domain(domain):
-                return read(body, mapping)
+    def weight(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        return bind(_literal(e), "weights")
 
-            case nodes.IndexSum(opened=(nodes.Product(w, sample_at_point), (q,))) if (
-                mapping is not None and quadrature.sampled_quadrature(e) is not None
-            ):
-                # A nested measure has its own point map. Its weights belong
-                # outside both maps and can share the outer rule's table.
-                return tensors.index_sum(read(w) * read(sample_at_point, mapping), q)
+    def sample_sum(
+        expression: nodes.IndexSum,
+    ) -> tuple[nodes.AbstractExpression, dict[nodes.AbstractExpression, nodes.AbstractExpression]]:
+        # Opening a different block can introduce fresh quadrature indices.
+        grids: set[nodes.DomainMap] = set()
+        summand, indices = expression.opened
+        point_axes = set(indices)
 
-            case nodes.PullBack(body, nodes.DomainMap(source) as point) if is_point_domain(source):
-                # Nested interpolation can use a separate set of points.
-                if mapping is None:
-                    if set(dict(point.free_indices)) != point_axes:
-                        raise ValueError("Sum indices must match the sampling grid")
+        @cache
+        def read(
+            e: nodes.AbstractExpression, mapping: nodes.DomainMap | None = None
+        ) -> nodes.AbstractExpression:
+            match e:
+                case nodes.Conjugate(x) | nodes.RealPart(x) if x.scalar_type == "real":
+                    return read(x, mapping)
+                case nodes.PullBack(body, nodes.DomainMap() as chart) if (
+                    _product_chart(chart) is not None
+                ):
+                    return read(body, mapping)
+                case nodes.Integral(body, domain) if is_point_domain(domain):
+                    return read(body, mapping)
 
-                    grids.add(point)
+                case nodes.IndexSum(opened=(nodes.Product(w, sample_at_point), (q,))) if (
+                    mapping is not None and quadrature.sampled_quadrature(e) is not None
+                ):
+                    # A nested measure has its own point map. Its weights belong
+                    # outside both maps and can share the outer rule's table.
+                    return tensors.index_sum(read(w) * read(sample_at_point, mapping), q)
 
-                return read(body, point)
+                case nodes.PullBack(body, nodes.DomainMap(source) as point) if is_point_domain(
+                    source
+                ):
+                    # Nested interpolation can use a separate set of points.
+                    if mapping is None:
+                        if set(dict(point.free_indices)) != point_axes:
+                            raise ValueError("Sum indices must match the sampling grid")
 
-            case nodes.Partial(
-                nodes.Function(
-                    label=("uflx_basix.facet", nodes.Form() as definition, tuple() as fixed)
-                )
-            ):
-                grid = quadrature.sampled_points(mapping) if mapping is not None else None
-                if grid is None:
-                    raise ValueError("Expected a dense grid on the reference facet")
+                        grids.add(point)
 
-                points, q, cell = grid
-                return _sample_trace(e, definition, fixed, q, facet_basis(points, cell))
+                    return read(body, point)
 
-            case nodes.Function() | literals.ArrayLiteral():
+                case nodes.Partial(
+                    nodes.Function(
+                        label=("uflx_basix.facet", nodes.Form() as definition, tuple() as fixed)
+                    )
+                ):
+                    grid = quadrature.sampled_points(mapping) if mapping is not None else None
+                    if grid is None:
+                        raise ValueError("Expected a dense grid on the reference facet")
+
+                    points, q, cell = grid
+                    return _sample_trace(e, definition, fixed, q, facet_basis(points, cell))
+
+                case nodes.Function() | literals.ArrayLiteral():
+                    return e
+                case _ if mapping is None and _is_weight(e):
+                    return weight(e)
+                case _:
+                    pass
+
+            if e.is_pointwise:
+                return map_values(e, lambda child: read(child, mapping))
+
+            if isinstance(e, (nodes.Boolean, nodes.Integer, nodes.Float, nodes.Zero)):
                 return e
-            case _ if mapping is None and _is_weight(e):
-                return bind(_literal(e), "weights")
-            case _:
-                pass
 
-        if e.is_pointwise:
-            return map_values(e, lambda child: read(child, mapping))
+            axis = None
 
-        if isinstance(e, (nodes.Boolean, nodes.Integer, nodes.Float, nodes.Zero)):
-            return e
+            if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.DomainMap):
+                axis = _projection_axis(e.map)
+                if axis is None:
+                    parent = parent_grid(mapping, e.map)
+                    grids.add(parent)
+                    return read(e.expression, parent)
 
-        axis = None
+                e = e.expression
 
-        if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.DomainMap):
-            axis = _projection_axis(e.map)
-            if axis is None:
-                parent = parent_grid(mapping, e.map)
-                grids.add(parent)
-                return read(e.expression, parent)
+            order = 0
+            while isinstance(e, nodes.Gradient):
+                order += 1
+                e = e.expression
 
-            e = e.expression
+            if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.Inclusion):
+                e = e.expression
 
-        order = 0
-        while isinstance(e, nodes.Gradient):
-            order += 1
-            e = e.expression
+            if not isinstance(e, BasixBasis) or mapping is None:
+                raise ValueError(f"Expected a sampled reference basis, got {type(e).__name__}")
 
-        if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.Inclusion):
-            e = e.expression
+            return sample(mapping, e, order, axis)
 
-        if not isinstance(e, BasixBasis) or mapping is None:
-            raise ValueError(f"Expected a sampled reference basis, got {type(e).__name__}")
+        sampled = read(summand)
+        constants = {}
 
-        return sample(mapping, e, order, axis)
+        for invariant in cellwise:
+            for point in grids:
+                if point.target == invariant.domain:
+                    x = optimise(read(invariant, point))
+                    if bool(x.free_indices):
+                        constants[x] = value_substitution({q: 0 for q, _ in x.free_indices})(x)
 
-    sampled = read(summand)
-    constants = {}
+        return sampled, constants
 
-    for invariant in cellwise:
-        for point in grids:
-            if point.target == invariant.domain:
-                x = optimise(read(invariant, point))
-                if bool(x.free_indices):
-                    constants[x] = value_substitution({q: 0 for q, _ in x.free_indices})(x)
-
-    return sampled, constants
+    return sample_sum

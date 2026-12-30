@@ -16,7 +16,7 @@ from uflx.arithmetic import num
 from uflx.calculus import integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import discretise, tabulate_blocks
+from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.facets import facet_trace, reference_facet_area_vector
 from uflx_basix.reconstruction import Side
 from uflx_basix.spaces import function_space
@@ -81,5 +81,5 @@ a = sipg(v, u, F)
 local = discretise(a)
 
 rule = basix.make_quadrature(basix.CellType.interval, 4)
-blocks, tables = tabulate_blocks(local, rule=rule)
+blocks, tables = tabulate(local, rule=rule)
 print([block.value_shape for block in blocks.values()])

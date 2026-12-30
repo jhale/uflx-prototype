@@ -11,7 +11,7 @@ from uflx.calculus import divergence, integral
 from uflx.forms import form, function, function_space, tensor_product, value_space
 from uflx.geometry import domain
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import discretise, tabulate_blocks
+from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space as basis_space
 from uflx_extensions.quadrature import apply_quadrature
@@ -43,6 +43,6 @@ for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
     a_ref = pull_back(a_h, x)
     local = discretise(a_ref)
     sampled = apply_quadrature(local, rule)
-    blocks, tables = tabulate_blocks(sampled)
+    blocks, tables = tabulate(sampled)
 
     print(family.name, [block.value_shape for block in blocks.values()])

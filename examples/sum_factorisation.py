@@ -58,5 +58,6 @@ local = discretise(mass_ref)
 # %%
 rule = basix.make_quadrature(Ix.cell_type, degree=9)
 sampled = apply_quadrature(local, (rule, rule))
-expr, tables = tabulate(sampled)
+blocks, tables = tabulate(sampled)
+(expr,) = blocks.values()
 print(expr.value_shape)

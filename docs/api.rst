@@ -155,40 +155,49 @@ Basix integration
 ``uflx_basix.discretisation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-For a mixed form ``a`` with two test fields and one trial field, use the
-arguments of the sampled form to look up its nonzero blocks.
+For a sampled reference form, ``tabulate`` returns two dictionaries.
+The first contains a tensor for every choice of one function per argument
+slot. The second maps shared basis and weight inputs to UFLx array literals.
+
+For a Poisson matrix the only key is ``sampled.bound()``. For a functional
+with no arguments the only key is ``()``.
 
 .. code-block:: python
 
-   from uflx_basix.discretisation import discretise, tabulate_blocks
+   from uflx.binding import value_substitution
+   from uflx.forms import form
+   from uflx_basix.discretisation import dofs, tabulate
    from uflx_extensions.quadrature import apply_quadrature
 
-   sampled = apply_quadrature(discretise(a), (points, weights))
-   blocks, tables = tabulate_blocks(sampled)
-   (v, q), u = sampled.opened.arguments
-   velocity_block = blocks[v, u]
+   sampled = apply_quadrature(a, (points, weights))
+   blocks, tables = tabulate(sampled)
+   matrix = blocks[sampled.bound()]
+   fixed = form(value_substitution(tables)(matrix), dofs(x))
+   runtime = form(matrix, dofs(x), *tables)
 
-Each block is an expression. The ``tables`` dictionary pairs its shared
-basis and weight inputs with NumPy arrays. Use ``tabulate(sampled)`` for a
-single dense block when every argument is a single field.
+Here ``x`` is the only free field. For runtime tables, supply
+``table.values`` for each literal in ``tables.values()`` in order.
+These NumPy arrays are read-only.
 
-For fixed tables, apply the rule to the lowered reference form and call
-``discretise_blocks``. The keys now refer to the original argument fields.
-For example, if the only free fields are ``k`` and ``x``, bind their arrays
-in the desired order.
+A mixed form with two test and two trial fields gives four blocks in
+test-by-trial order. A missing coupling is a ``Zero`` with the full shape
+of its row and column spaces.
 
 .. code-block:: python
 
-   from uflx.forms import form
-   from uflx_basix.discretisation import discretise_blocks, dofs
+   blocks, tables = tabulate(sampled_mixed)
+   (v, q), (u, p) = sampled_mixed.opened.arguments
+   assert list(blocks) == [(v, u), (v, p), (q, u), (q, p)]
+   fix = value_substitution(tables)
+   velocity_pressure = fix(blocks[v, p])
 
-   sampled = apply_quadrature(a, (points, weights))
-   (v, q), u = sampled.opened.arguments
-   blocks = discretise_blocks(sampled)
-   velocity = form(blocks[v, u], dofs(k), dofs(x))
+Tabulating a sampled field form selects basis columns directly. To inspect
+the DOF expansion first, use ``local = discretise(a)`` and then
+``blocks, tables = tabulate(local, rule=(points, weights))``. The keys
+always come from the form passed to ``tabulate``.
 
 .. automodule:: uflx_basix.discretisation
-   :members: discretise, discretise_blocks, dofs, tabulate, tabulate_blocks
+   :members: discretise, dofs, tabulate
 
 ``uflx_basix.tabulation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -8,7 +8,8 @@ import basix
 import numpy as np
 import pytest
 
-from uflx.arithmetic import num
+from uflx import nodes
+from uflx.arithmetic import num, zero
 from uflx.binding import value_substitution
 from uflx.calculus import coordinate, evaluate_at, gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
@@ -21,15 +22,13 @@ from uflx_basix.cells import cell
 from uflx_basix.discretisation import (
     BasisTables,
     discretise,
-    discretise_blocks,
     dofs,
     tabulate,
-    tabulate_blocks,
 )
 from uflx_basix.facets import facet_values, subentity_inclusion
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import basis_table_requests, tabulate_grid
-from uflx_extensions.literals import array, table
+from uflx_extensions.literals import table
 from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
 from uflx_extensions.reference_geometry import grad
 
@@ -136,11 +135,14 @@ def test_direct_columns_match_discrete_form(factorise):
     else:
         sampled = apply_quadrature(body, *basix.make_quadrature(K.cell_type, 4))
     a = form(sampled, v, u)
-    result = discretise_blocks(a, factorise=factorise)
-    expected, tables = tabulate(discretise(a, factorise=factorise))
-    assert result == {
-        a.bound(): value_substitution({t: array(x) for t, x in tables.items()})(expected)
-    }
+    result, tables = tabulate(a, factorise=factorise)
+    local = discretise(a, factorise=factorise)
+    expected, data = tabulate(local)
+    assert list(result) == [a.bound()]
+    assert list(expected) == [local.bound()]
+    assert value_substitution(tables)(result[a.bound()]) == value_substitution(data)(
+        expected[local.bound()]
+    )
 
 
 def test_direct_mixed_columns():
@@ -150,14 +152,18 @@ def test_direct_mixed_columns():
     v, q, u, p = (function(V, name) for name in ("v", "q", "u", "p"))
     rule = basix.make_quadrature(K.cell_type, 2)
     a = form(apply_quadrature(integral(v * p - q * u, K), *rule), (v, q), (u, p))
-    actual = discretise_blocks(a)
+    actual, direct = tabulate(a)
     v, q, u, p = a.bound()
-    assert set(actual) == {(v, p), (q, u)}
+    assert list(actual) == [(v, u), (v, p), (q, u), (q, p)]
+    assert isinstance(actual[v, u], nodes.Zero)
+    assert isinstance(actual[q, p], nodes.Zero)
+    assert len(direct) == 2  # Both blocks share the weights and basis.
+    fix = value_substitution(direct)
     local = discretise(a)
     fields = dict(zip(local.bound(), a.bound(), strict=True))
-    expected, tables = tabulate_blocks(local)
-    substitute = value_substitution({t: array(x) for t, x in tables.items()})
-    assert actual == {
+    expected, tables = tabulate(local)
+    substitute = value_substitution(tables)
+    assert {key: fix(body) for key, body in actual.items()} == {
         tuple(fields[f] for f in block): substitute(body) for block, body in expected.items()
     }
 
@@ -275,7 +281,7 @@ def test_projected_basis_uses_only_its_coordinate(dense):
     assert (request.element, request.order) == (element, 1)
     assert not basis_table_requests(sampled.opened.body, include_product_factors=False)
     _, tables = tabulate(sampled)
-    (values,) = [data for data in tables.values() if data.ndim == 4]
+    (values,) = [data.values for data in tables.values() if len(data.value_shape) == 4]
     np.testing.assert_array_equal(values, element.tabulate(1, expected))
 
 
@@ -346,7 +352,7 @@ def test_edge_values_and_parent_derivatives_share_a_table(permutation):
     a = form(integral(value + derivative, edge.source))
     points = np.array([[0.2], [0.65]])
     _, tables = tabulate(apply_quadrature(a, (points, np.array([0.3, 0.7]))))
-    (values,) = [data for data in tables.values() if data.ndim == 4]
+    (values,) = [data.values for data in tables.values() if len(data.value_shape) == 4]
     parent = np.hstack((1 - points, points))
     if permutation:
         parent = parent[:, ::-1].copy()
@@ -375,7 +381,7 @@ def test_runtime_face_tables(parent, face, count):
     a = form(integral(trace[0, 0], inclusion.source))
     points = np.array([[0.1, 0.6], [0.25, 0.3]])
     _, tables = tabulate(apply_quadrature(a, (points, np.array([0.3, 0.7]))))
-    (values,) = [data for data in tables.values() if data.ndim == 6]
+    (values,) = [data.values for data in tables.values() if len(data.value_shape) == 6]
     faces = basix.topology(parent)[2]
     assert values.shape[:2] == (len(faces), count)
     p1 = basix.create_element(basix.ElementFamily.P, parent, 1)
@@ -411,7 +417,8 @@ def test_fixed_tables_without_a_coordinate_field():
     u, v, k = (function(V, name) for name in "uvk")
     rule = basix.make_quadrature(K.cell_type, 3)
     a = apply_quadrature(form(integral(k * u * v, K), v), rule)
-    (value,) = discretise_blocks(a).values()
+    blocks, tables = tabulate(a)
+    value = value_substitution(tables)(blocks[a.bound()])
 
     assert set(form(value).free_functions) == {dofs(k), dofs(u)}
     assert form(value, dofs(k), dofs(u)).free_functions == ()
@@ -426,7 +433,69 @@ def test_fixed_tables_across_grids():
     load = apply_quadrature(integral(v, K), *basix.make_quadrature(K.cell_type, 1))
 
     def block(body):
-        (value,) = discretise_blocks(form(body, v)).values()
-        return value
+        a = form(body, v)
+        blocks, tables = tabulate(a)
+        return value_substitution(tables)(blocks[a.bound()])
 
     assert block(mass + load) == block(mass) + block(load)
+
+
+@pytest.mark.parametrize("expand", [False, True])
+def test_rectangular_zero_blocks(expand):
+    K = cell(basix.CellType.triangle)
+
+    def field(name, degree):
+        element = basix.create_element(basix.ElementFamily.P, K.cell_type, degree)
+        return function(function_space(K, element), name)
+
+    v, q = field("v", 1), field("q", 2)
+    u, p = field("u", 2), field("p", 1)
+    a = form(integral(v * p + q * u, K), (v, q), (u, p))
+    if expand:
+        a = discretise(a)
+
+    blocks, tables = tabulate(a, rule=basix.make_quadrature(K.cell_type, 4))
+    v, q, u, p = a.bound()
+    assert list(blocks) == [(v, u), (v, p), (q, u), (q, p)]
+    assert isinstance(blocks[v, u], nodes.Zero)
+    assert isinstance(blocks[q, p], nodes.Zero)
+    assert [b.value_shape for b in blocks.values()] == [(3, 6), (3, 3), (6, 6), (6, 3)]
+    assert len(tables) == 3
+
+
+def test_functional_has_one_empty_key():
+    K = cell(basix.CellType.interval)
+    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
+    u = function(V, "u")
+    a = form(integral(u * u, K))
+    blocks, tables = tabulate(a, rule=basix.make_quadrature(K.cell_type, 2))
+    assert list(blocks) == [()]
+    assert blocks[()].value_shape == ()
+    assert form(value_substitution(tables)(blocks[()])).free_functions == (dofs(u),)
+
+
+def test_zero_form_preserves_dof_and_value_axes():
+    K = cell(basix.CellType.interval)
+    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
+    v, u = function(V, "v"), function(V, "u")
+    rule = basix.make_quadrature(K.cell_type, 2)
+    a = apply_quadrature(form(integral(num(0) * v * u, K), v, u), rule)
+    blocks, _ = tabulate(a)
+    assert blocks == {a.bound(): zero((2, 2), (), (), "real")}
+
+    vector = form(zero((3,), (), (), "real"), v, u)
+    blocks, tables = tabulate(vector)
+    assert blocks == {vector.bound(): zero((2, 2, 3), (), (), "real")}
+    assert tables == {}
+
+
+def test_table_names_do_not_capture_coefficients():
+    K = cell(basix.CellType.interval)
+    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
+    v, u = function(V, "v"), function(V, "u")
+    data = function(value_space((2,)), "weights")
+    rule = basix.make_quadrature(K.cell_type, 2)
+    a = form(integral(u * v, K), v)
+    blocks, tables = tabulate(a, rule=rule, coefficients={u: data})
+    assert data not in tables
+    assert form(value_substitution(tables)(blocks[a.bound()])).free_functions == (data,)

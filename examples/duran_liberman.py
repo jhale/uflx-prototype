@@ -25,7 +25,7 @@ from uflx.calculus import gradient, integral
 from uflx.forms import form, function, function_space, tensor_product, value_space
 from uflx.geometry import domain
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import discretise, tabulate_blocks
+from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.interpolation import interpolate
 from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space as basis_space
@@ -73,5 +73,5 @@ a_h = replace(a, {W: Wh, V: Vh, S: Sh})
 a_ref = pull_back(a_h, x_ref)
 local = discretise(a_ref)
 rule = basix.make_quadrature(triangle, degree=2)
-blocks, tables = tabulate_blocks(local, rule=rule)
+blocks, tables = tabulate(local, rule=rule)
 print([block.value_shape for block in blocks.values()])

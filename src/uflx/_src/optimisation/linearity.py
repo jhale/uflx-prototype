@@ -98,7 +98,8 @@ def check_multilinear(a: nodes.Form) -> None:
                 return _support(e, visit)
 
     used = visit(body)
-    if (0 if used is None else len(used)) != len(arguments):
+    # An identically zero form is linear in every slot.
+    if used is not None and len(used) != len(arguments):
         raise ValueError("Unused form argument")
 
 
