@@ -300,13 +300,16 @@ def construction_equal(left: types.Construction, right: types.Construction) -> b
     return True
 
 
-def construction_encoding(value: types.Construction) -> str:
+def construction_encoding(value: types.Construction) -> bytes:
     """Validate and encode construction data with exact scalar types and opaque node identities."""
     if isinstance(value, Base):
-        return f"#{value.digest:032x}"
+        return f"#{value.digest:032x}".encode()
 
     if type(value) is tuple:
-        return "(" + ",".join(map(construction_encoding, value)) + ")"
+        return b"(" + b",".join(map(construction_encoding, value)) + b")"
+
+    if type(value) is bytes:
+        return b"bytes:" + len(value).to_bytes(8) + value
 
     if type(value) is float:
         if not math.isfinite(value):
@@ -314,9 +317,9 @@ def construction_encoding(value: types.Construction) -> str:
     elif type(value) not in (bool, int, str):
         raise TypeError(f"invalid construction argument type: {type(value).__name__}")
 
-    return f"{type(value).__name__}:{value!r}"
+    return f"{type(value).__name__}:{value!r}".encode()
 
 
 def _digest_of(identifier: str, values: tuple[types.Construction, ...]) -> int:
-    data = construction_encoding((identifier, values)).encode()
+    data = construction_encoding((identifier, values))
     return int.from_bytes(hashlib.blake2b(data, digest_size=16).digest(), "big")

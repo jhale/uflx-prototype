@@ -29,7 +29,7 @@ class ArrayLiteral(extension.AbstractExpression):
     is_pointwise = False
     scalar_type = cast('Literal["real"]', "real")
     _value_shape: tuple[int, ...]
-    data: str
+    data: bytes | str
 
     @property
     def domain(self) -> None:
@@ -42,14 +42,20 @@ class ArrayLiteral(extension.AbstractExpression):
     @property
     def values(self) -> NDArray[np.float64]:
         """Read a fresh view backed by immutable bytes."""
-        return frombuffer(bytes.fromhex(self.data), dtype="<f8").reshape(self.value_shape)
+        # Older pickles contain a hexadecimal string.
+        buffer = bytes.fromhex(self.data) if isinstance(self.data, str) else self.data
+        return frombuffer(buffer, dtype="<f8").reshape(self.value_shape)
 
     @override
     def _validate(self) -> None:
         if any(type(n) is not int or n < 0 for n in self.value_shape):
             raise ValueError("expected nonnegative integer array extents")
 
-        if len(self.data) != 16 * prod(self.value_shape) or self.data != self.data.lower():
+        size = 8 * prod(self.value_shape)
+        if isinstance(self.data, str):
+            if len(self.data) != 2 * size or self.data != self.data.lower():
+                raise ValueError("expected a canonical hexadecimal float64 payload")
+        elif not isinstance(self.data, bytes) or len(self.data) != size:
             raise ValueError("expected a canonical float64 payload matching the shape")
 
         if not bool(isfinite(self.values).all()):
@@ -62,8 +68,8 @@ def array(values: ArrayLike) -> ArrayLiteral:
     if iscomplexobj(data):
         raise ValueError("expected a real array")
 
-    # UFLx construction data accepts strings. Fix byte order for portable identity.
-    return ArrayLiteral(data.shape, asarray(data, dtype="<f8").tobytes().hex())
+    # Fix byte order for portable identity.
+    return ArrayLiteral(data.shape, asarray(data, dtype="<f8").tobytes())
 
 
 def table(values: ArrayLike) -> nodes.AbstractExpression:

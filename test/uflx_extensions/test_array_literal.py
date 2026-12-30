@@ -17,6 +17,8 @@ def test_snapshot_identity():
     source = np.arange(24, dtype=float).reshape(4, 6)[:, ::2]
     expected = source.copy()
     literal = array(source)
+    assert literal.data == expected.astype("<f8").tobytes()
+    assert np.shares_memory(literal.values, literal.values)
     source.fill(0)
     assert literal is array(np.asfortranarray(expected))
     assert literal is array(expected.astype(">f8"))

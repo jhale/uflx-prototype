@@ -25,7 +25,7 @@ FieldDomain: TypeAlias = Argument[
 ]
 
 # Values stored on nodes and their index signatures.
-Construction: TypeAlias = nodes.Base | int | float | str | tuple["Construction", ...]
+Construction: TypeAlias = nodes.Base | int | float | str | bytes | tuple["Construction", ...]
 Extent: TypeAlias = int | nodes.AbstractExtent
 IndexEntry: TypeAlias = int | nodes.Index | nodes.AbstractExpression
 
