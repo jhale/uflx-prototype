@@ -28,12 +28,6 @@ DEPENDENCIES = {
         "uflx_extensions.runtime_arrays",
     },
     "uflx_extensions": {"uflx"},
-    "uflx_dolfinx": {
-        "uflx",
-        "uflx_basix",
-        "uflx_extensions.quadrature",
-        "uflx_extensions.runtime_arrays",
-    },
 }
 
 

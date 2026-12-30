@@ -23,16 +23,3 @@ jobs:
           sudo apt-get install -y --no-install-recommends libopenblas-dev
       - run: python -m pip install -e '.[lint]'
       - run: pyrefly check
-
-  dolfinx:
-    name: Pyrefly with DOLFINx
-    runs-on: ubuntu-latest
-    container: ghcr.io/fenics/dolfinx/dolfinx:nightly
-    steps:
-      - uses: actions/checkout@v6
-      # Pyrefly reads src directly. Keep the image's Python and matching native bindings.
-      - run: python3 -m pip install pyrefly ml_dtypes typing-extensions
-      - name: Check the adapter against the installed DOLFINx package
-        run: |
-          dolfinx_path=$(python3 -c 'from pathlib import Path; import dolfinx; print(Path(dolfinx.__file__).resolve().parent.parent)')
-          pyrefly check --search-path src --search-path "$dolfinx_path" 'src/uflx_dolfinx/**/*.py'

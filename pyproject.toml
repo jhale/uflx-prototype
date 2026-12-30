@@ -24,7 +24,6 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 uflx = ["py.typed"]
-uflx_dolfinx = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["test"]
@@ -58,11 +57,3 @@ preset = "all"
 project-includes = ["src/uflx", "src/uflx_extensions"]
 search-path = ["src"]
 python-version = "3.14"
-
-[[tool.pyrefly.sub-config]]
-matches = "src/uflx_dolfinx/**"
-preset = "default"
-
-[tool.pyrefly.sub-config.errors]
-implicit-any-parameter = true
-unannotated-return = true

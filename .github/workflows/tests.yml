@@ -27,7 +27,6 @@ jobs:
       - name: Run demos
         run: |
           for demo in examples/[!_]*.py; do
-            [[ ${demo##*/} == *dolfinx* ]] && continue
             echo "Running $demo"
             python "$demo"
           done

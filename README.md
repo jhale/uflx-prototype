@@ -115,8 +115,6 @@ See also [mixed spaces](examples/continuous_mixed_poisson.py),
 [interior facets](examples/continuous_dg_poisson.py) and
 [sum factorisation](examples/sum_factorisation.py).
 
-The retired JAX compiler and its dependent examples are in `defunct/`.
-
 ## Implementation
 
 - `uflx` implements the full core language specification and lowers expressions
@@ -125,9 +123,11 @@ The retired JAX compiler and its dependent examples are in `defunct/`.
   form](https://fenics.github.io/uflx/language/evaluation/#the-core-normal-form)
 - `uflx_basix` supplies finite elements, basis tabulations and oriented
   reference facet maps. [Basix](https://github.com/fenics/basix)
-- `uflx_dolfinx` exposes DOLFINx functions, constants and spaces to UFLx.
 - `uflx_extensions` provides explicit quadrature, array literals, complex
   differentiation and external operators.
+
+The retired DOLFINx adapter and JAX compiler are in `defunct/` along with
+their tests and examples.
 
 ## Filing issues
 
@@ -158,7 +158,7 @@ Out-of-scope:
   differential calculus constructions).
 
 
-## Statistics
+## Historical statistics
 
 Measured on 23 December 2026 at commit `3d4e12bb1b` using Radon 6.0.1 on the
 five Python packages under `src/`.
