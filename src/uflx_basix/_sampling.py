@@ -25,10 +25,17 @@ from uflx.optimisation import lower_optimised, optimise, reduce_tensors
 from uflx_extensions import literals, quadrature
 
 from . import cells
+from ._elements import element_data
 from ._entities import entity_vertices, facet_points, selection
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
 from .evaluation import _native_value
-from .tabulation import _product_chart, _projection_axis, basis_table_requests, tabulate_grid
+from .tabulation import (
+    BasisTable,
+    _product_chart,
+    _projection_axis,
+    basis_table_requests,
+    tabulate_grid,
+)
 
 
 def _literal(e: nodes.AbstractExpression) -> NDArray[np.float64]:
@@ -40,6 +47,8 @@ def _literal(e: nodes.AbstractExpression) -> NDArray[np.float64]:
 
 
 _Element = FiniteElement[np.float32] | FiniteElement[np.float64]
+TableSource = BasisTable | nodes.AbstractExpression
+_Bind = Callable[[NDArray[np.float64], str], nodes.Function]
 
 
 def _tabulate(
@@ -391,7 +400,8 @@ def facet_trace(
 def _facet_basis(
     cell: nodes.AbstractReferenceCell,
     points: NDArray[np.float64],
-    bind: Callable[[NDArray[np.float64], str], nodes.AbstractExpression],
+    bind: _Bind,
+    sources: dict[nodes.Function, TableSource],
 ) -> Callable[..., nodes.AbstractExpression]:
     """Tabulate all requested facet orientations once per point grid."""
 
@@ -409,7 +419,13 @@ def _facet_basis(
 
         grid = facet_points(vertices, points)
         raw = tabulate_grid(element, order, (grid,), offset)
-        return bind(np.moveaxis(_snap(raw), 0, 2), "basis")
+        table = bind(np.moveaxis(_snap(raw), 0, 2), "basis")
+        if offset is not None:
+            grid = grid[..., offset : offset + element.points.shape[1]]
+
+        sources[table] = BasisTable(literals.array(grid), element_data(element), order)
+
+        return table
 
     return oriented
 
@@ -493,7 +509,8 @@ def _basis_sampler(
     expression: nodes.IndexSum,
     basis_tables: BasisTables | None,
     map_points: Callable[[nodes.DomainMap, nodes.AbstractExpression], nodes.AbstractExpression],
-    bind: Callable[[NDArray[np.float64], str], nodes.AbstractExpression],
+    bind: _Bind,
+    sources: dict[nodes.Function, TableSource],
 ) -> Callable[[nodes.DomainMap, BasixBasis, int, int | None], nodes.AbstractExpression]:
     """Plan derivative orders once and share table rows across all uses in the sum."""
     # A Cartesian grid sampled before discretisation already knows the orders
@@ -510,7 +527,7 @@ def _basis_sampler(
         points: tuple[nodes.AbstractExpression, ...],
         axis: int | None,
         selector_count: int,
-    ) -> nodes.AbstractExpression:
+    ) -> nodes.Function:
         # Share the full tabulation across selectors, sides and quadrature indices.
         if basis_tables is not None and axis is not None and len(points) > 1:
             raw = basis_tables.factor(element, points[axis], order)
@@ -561,11 +578,20 @@ def _basis_sampler(
             orders[source, element] if basis_tables is None else basis_tables.order(element, order)
         )
         table = rows(element, highest, points, axis, len(selectors))
+        if table not in sources:
+            # A factor uses one grid or a slice of a dense point array.
+            if len(points) == 1:
+                source = points[0]
+                if axis is not None:
+                    source = literals.array(_literal(source)[..., axis : axis + dimension])
 
-        if bool(selectors):
-            table = table[selectors]
+            elif axis is not None:
+                source = points[axis]
 
-        return _basis_value(phi, table, axes, dimension, order)
+            sources[table] = BasisTable(source, phi.space.element_data[phi.cell_slot], highest)
+
+        data = table[selectors] if selectors else table
+        return _basis_value(phi, data, axes, dimension, order)
 
     return sample
 
@@ -585,14 +611,15 @@ def sum_sampler(
     expression: nodes.IndexSum,
     cellwise: tuple[nodes.AbstractExpression, ...],
     basis_tables: BasisTables | None,
-    bind: Callable[[NDArray[np.float64], str], nodes.AbstractExpression],
+    bind: _Bind,
+    sources: dict[nodes.Function, TableSource],
 ) -> Callable[
     [nodes.IndexSum],
     tuple[nodes.AbstractExpression, dict[nodes.AbstractExpression, nodes.AbstractExpression]],
 ]:
     """Share basis and weight tables across all blocks on one quadrature grid."""
     map_points = cache(_map_points)
-    sample = _basis_sampler(expression, basis_tables, map_points, bind)
+    sample = _basis_sampler(expression, basis_tables, map_points, bind, sources)
 
     @cache
     def parent_grid(mapping: nodes.DomainMap | None, chart: nodes.DomainMap) -> nodes.DomainMap:
@@ -610,11 +637,13 @@ def sum_sampler(
     def facet_basis(
         points: nodes.AbstractExpression, cell: nodes.AbstractReferenceCell
     ) -> Callable[..., nodes.AbstractExpression]:
-        return _facet_basis(cell, _literal(points), bind)
+        return _facet_basis(cell, _literal(points), bind, sources)
 
     @cache
     def weight(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
-        return bind(_literal(e), "weights")
+        table = bind(_literal(e), "weights")
+        sources[table] = e
+        return table
 
     def sample_sum(
         expression: nodes.IndexSum,

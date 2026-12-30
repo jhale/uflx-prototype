@@ -6,16 +6,19 @@
 """Inspect UFLx expressions."""
 
 from collections import Counter
+from collections.abc import Callable
+from functools import singledispatch
 from itertools import chain, count
+from typing import TypeVar
 
 from . import nodes
-from .algorithms.traversal import walk
+from .algorithms.traversal import walk, walk_graph
 from .nodes.base import construction_field
-from .nodes.structure import value_operands
+from .nodes.structure import nodes_in, value_operands
 
 
-def _labels(expression: nodes.AbstractExpression) -> dict[nodes.AbstractExpression, str]:
-    """Label each distinct node in declaration order."""
+def labels(expression: nodes.AbstractExpression) -> dict[nodes.AbstractExpression, str]:
+    """Return the labels used by the graph printer, including unused bound functions."""
     order = tuple(walk(expression))
 
     # Reserve free names before assigning names to opened binders.
@@ -116,16 +119,56 @@ def _labels(expression: nodes.AbstractExpression) -> dict[nodes.AbstractExpressi
 
         return name + (f"({', '.join(annotations)})" if annotations else "")
 
-    return {node: label(node) for node in order}
+    result = {node: label(node) for node in order}
+    for variable in bound:
+        if isinstance(variable, nodes.Function) and variable not in result:
+            result[variable] = inline(variable)
+
+    return result
 
 
-def tree(expression: nodes.AbstractExpression) -> str:
-    """Render value operands, numbering shared subtrees on first occurrence."""
-    labels = _labels(expression)
-    uses = Counter(child for node in labels for child in value_operands(node))
-    references: dict[nodes.AbstractExpression, int] = {}
+@singledispatch
+def space_label(space: nodes.AbstractSpace) -> str:
+    """Label a space node. Extensions can register their own leaf labels."""
+    match space:
+        case nodes.ValueSpace():
+            return f"ValueSpace({', '.join(map(str, space.value_shape))})"
+
+        case nodes.FunctionSpace(label=str(name)):
+            return f"FunctionSpace({name})"
+
+        case nodes.MappedSpace(target=nodes.Domain(label=str(name))):
+            return f"MappedSpace({name})"
+
+        case _:
+            return type(space).__name__
+
+
+def _subspaces(space: nodes.AbstractSpace) -> tuple[nodes.AbstractSpace, ...]:
+    return tuple(
+        s for s in nodes_in(space, space.construction_fields) if isinstance(s, nodes.AbstractSpace)
+    )
+
+
+def tree(expression: nodes.AbstractExpression | nodes.AbstractSpace) -> str:
+    """Render value operands or subspaces, numbering shared subtrees on first occurrence."""
+    if isinstance(expression, nodes.AbstractSpace):
+        names = {s: space_label(s) for s in walk_graph((expression,), _subspaces)}
+        return _render(expression, names, _subspaces)
+
+    return _render(expression, labels(expression), value_operands)
+
+
+_Node = TypeVar("_Node", bound=nodes.Base)
+
+
+def _render(
+    root: _Node, names: dict[_Node, str], operands: Callable[[_Node], tuple[_Node, ...]]
+) -> str:
+    uses = Counter(child for node in names for child in operands(node))
+    references: dict[_Node, int] = {}
     lines = []
-    pending = [(expression, "", "")]
+    pending = [(root, "", "")]
 
     while pending:
         node, prefix, branch = pending.pop()
@@ -133,8 +176,8 @@ def tree(expression: nodes.AbstractExpression) -> str:
             lines.append(f"{prefix}{branch}↳ #{references[node]}")
             continue
 
-        children = value_operands(node)
-        label = labels[node]
+        children = operands(node)
+        label = names[node]
         if children and uses[node] > 1:
             references[node] = len(references) + 1
             label += f" #{references[node]}"

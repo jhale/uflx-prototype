@@ -43,9 +43,12 @@ from uflx.tensors import index_sum
 from uflx_extensions import literals
 
 from ._sampling import BasisTables as BasisTables
-from ._sampling import ProductEvaluation, sample_products, sum_sampler
+from ._sampling import ProductEvaluation, TableSource, sample_products, sum_sampler
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
+from .bindings import KernelBindings, KernelInput, Tables
 from .cells import BasixCell
+from .reconstruction import reference_field
+from .tabulation import BasisTable
 
 
 def _shape(field: nodes.Function, factorise: bool) -> tuple[int, ...]:
@@ -369,6 +372,61 @@ def _orientations(
     return tuple(signs)
 
 
+def _slots(a: nodes.Form) -> tuple[tuple[nodes.Function, ...], ...]:
+    """Flatten the leaves of each slot in declaration order."""
+    return tuple(tuple(map(entry_function, argument_leaves(s))) for s in a.opened.arguments)
+
+
+def kernel_bindings(
+    kernel: nodes.Form,
+    *inputs: nodes.Function,
+    physical: nodes.Form,
+    geometry: nodes.Function,
+    tables: Tables | None = None,
+) -> KernelBindings:
+    """Describe a kernel using the same ordered inputs passed to form.
+
+    The physical form supplies the original output slots and free fields.
+    Include tables to identify any basis or weight arguments left open.
+    The caller determines the order, including for inputs with identical spaces.
+    """
+    if tuple(x.space for x in inputs) != tuple(x.space for x in kernel.bound()):
+        raise ValueError("Expected inputs in kernel binding order")
+
+    fields = {}
+    for field in physical.free_functions:
+        if field.domain is None or field == geometry:
+            continue
+
+        ref = field
+        if isinstance(field.domain, nodes.Domain):
+            if not isinstance(geometry.domain, BasixCell):
+                raise ValueError("Expected coordinates on a Basix cell")
+
+            ref = reference_field(field, geometry.domain)
+
+        fields[ref] = field
+
+    def describe(array: nodes.Function) -> KernelInput:
+        if tables is not None and array in tables:
+            source = tables.sources[array]
+            role = "basis" if isinstance(source, BasisTable) else "weights"
+            return KernelInput(array, role, source, tables[array])
+
+        # dofs retains the reference field even when its axes are factorised.
+        match array.label:
+            case ("dofs", nodes.Function() as field) if field == geometry:
+                return KernelInput(array, "geometry", geometry)
+
+            case ("dofs", nodes.Function() as field):
+                return KernelInput(array, "coefficient", fields.get(field, field))
+
+            case _:
+                return KernelInput(array, "parameter", array)
+
+    return KernelBindings(kernel, tuple(map(describe, inputs)), _slots(physical))
+
+
 def _table_binder(
     tables: dict[nodes.Function, literals.ArrayLiteral],
     reserved: set[nodes.Function],
@@ -395,11 +453,12 @@ def tabulate_form(
     factorise: bool = False,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
     cellwise: tuple[nodes.AbstractExpression, ...] | None = None,
-) -> tuple[nodes.Form, dict[nodes.Function, literals.ArrayLiteral]]:
+) -> tuple[nodes.Form, Tables]:
     """Tabulate a sampled form while retaining its ordered argument groups.
 
     Each field becomes a DOF array. Already discrete arguments retain their
     shapes. Bind the returned tables as inputs or fix them with value_substitution.
+    tables.sources maps each table to its basis request or weights.
     Use uflx.optimisation.extract_blocks when individual tensors are needed.
     """
     if coefficients is not None and any(f in coefficients for f in a.bound()):
@@ -427,10 +486,7 @@ def tabulate(
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
     cellwise: tuple[nodes.AbstractExpression, ...] | None = None,
     transform: ProductEvaluation | None = None,
-) -> tuple[
-    dict[tuple[nodes.Function, ...], nodes.AbstractExpression],
-    dict[nodes.Function, literals.ArrayLiteral],
-]:
+) -> tuple[dict[tuple[nodes.Function, ...], nodes.AbstractExpression], Tables]:
     """Tabulate a sampled form into tensor blocks and shared tables.
 
     Keys select one function from each slot of ``a.opened.arguments`` in
@@ -448,14 +504,15 @@ def tabulate(
     regular square charts' orientation once per cell. Supply ``cellwise`` to
     choose the invariants explicitly.
 
+    tables.sources maps each table to its basis request or weights.
     Apply ``value_substitution(tables)`` to fix weights and basis tables,
     or bind their keys as inputs and supply each literal's ``values`` at runtime.
     """
     if bool(a.free_indices) or a.scalar_type != "real":
         raise ValueError("Expected a real form with no free indices")
 
-    body, arguments = a.opened
-    slots = [tuple(entry_function(f) for f in argument_leaves(slot)) for slot in arguments]
+    body = a.opened.body
+    slots = _slots(a)
     arrays = {f: dofs(f, factorise=factorise) if f.domain is not None else f for f in a.bound()}
     if coefficients is not None and any(f in coefficients for f in arrays):
         raise ValueError("Use partial to supply a form argument")
@@ -467,7 +524,7 @@ def tabulate(
         blocks[key] = zero(shape, (), (), "real")
 
     if isinstance(body, nodes.Zero):
-        return blocks, {}
+        return blocks, Tables({}, {})
 
     has_fields = any(f.domain is not None for f in (*arrays, *a.free_functions))
     if not has_fields:
@@ -489,6 +546,7 @@ def tabulate(
             reserved.update(form(data).free_functions)
 
     tables: dict[nodes.Function, literals.ArrayLiteral] = {}
+    sources: dict[nodes.Function, TableSource] = {}
     bind = _table_binder(tables, reserved)
     axes = {f: _output_axes(data) for f, data in arrays.items()}
     inputs: dict[nodes.Function, nodes.AbstractExpression] = {}
@@ -508,13 +566,13 @@ def tabulate(
                 (point,) = points
                 term = sample_products(term, point, inputs, transform, basis)
 
-        sample = sum_sampler(term, cellwise, basis, bind)
+        sample = sum_sampler(term, cellwise, basis, bind, sources)
         contributions = _grid(term, slots, axes, sample, has_fields, factorise, coefficients)
         for key, value in contributions.items():
             previous = blocks[key]
             blocks[key] = value if isinstance(previous, nodes.Zero) else previous + value
 
-    return blocks, tables
+    return blocks, Tables(tables, sources)
 
 
 def _field_columns(
@@ -542,7 +600,7 @@ def _field_columns(
 
 def _grid(
     term: nodes.IndexSum,
-    slots: list[tuple[nodes.Function, ...]],
+    slots: tuple[tuple[nodes.Function, ...], ...],
     axes: dict[nodes.Function, tuple[nodes.Index, ...]],
     sample: Callable[
         [nodes.IndexSum],
@@ -556,7 +614,7 @@ def _grid(
     if len(axes) > len(slots):
         # A quadrature grid can cover only part of a mixed form.
         present = set(algorithms.walk(term))
-        slots = [tuple(f for f in slot if f in present) for slot in slots]
+        slots = tuple(tuple(f for f in slot if f in present) for slot in slots)
 
     shared = None if has_fields else sample(term)
     results = {}

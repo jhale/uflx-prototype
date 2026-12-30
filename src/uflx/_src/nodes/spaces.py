@@ -24,6 +24,11 @@ if TYPE_CHECKING:
 class AbstractSpace(Base, ABC):
     """A space of values, fields or maps, described by the type of its members."""
 
+    def __str__(self) -> str:
+        from ..utilities import tree
+
+        return tree(self)
+
     @property
     @abstractmethod
     def domain(self) -> types.FieldDomain | None: ...

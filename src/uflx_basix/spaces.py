@@ -22,6 +22,7 @@ from uflx.geometry import (
     covariant_piola,
     transformation_law,
 )
+from uflx.utilities import space_label
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import reference_space, split_value
@@ -124,6 +125,12 @@ class BasixSpace(extension.AbstractSpace):
     @property
     def scalar_type(self) -> types.NumericalScalarType:
         return self._scalar_type
+
+
+@space_label.register
+def _basix_label(space: BasixSpace) -> str:
+    elements = ", ".join(f"{e.cell_type.name} {e.family.name}{e.degree}" for e in space.elements)
+    return f"BasixSpace({elements})"
 
 
 def element_and_value(

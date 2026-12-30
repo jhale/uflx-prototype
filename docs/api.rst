@@ -51,6 +51,12 @@ Core language
    :members:
    :show-inheritance:
 
+``uflx.utilities``
+~~~~~~~~~~~~~~~~~~
+
+.. automodule:: uflx.utilities
+   :members: tree, labels, space_label
+
 Rewriting and lowering
 ----------------------
 
@@ -155,7 +161,61 @@ Basix integration
 ``uflx_basix.discretisation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-For a sampled reference form, ``tabulate`` returns two dictionaries.
+Build the kernel with ``form``. For a physical Poisson form ``a``, a coordinate
+field ``x`` and a quadrature rule, first tabulate the discrete form.
+
+.. code-block:: python
+
+   from uflx.binding import value_substitution
+   from uflx.forms import form
+   from uflx_basix.discretisation import discretise, dofs, kernel_bindings, tabulate_form
+   from uflx_basix.reconstruction import pull_back
+   from uflx_extensions.quadrature import apply_quadrature
+
+   local = discretise(pull_back(a, x))
+   sampled = apply_quadrature(local, rule)
+   grouped, tables = tabulate_form(sampled)
+
+The table mapping provides a literal for each array. Its ``sources`` mapping
+identifies the weight expression or the ``BasisTable`` with the element,
+sample points and derivative order. Substitute the literals to embed them.
+
+.. code-block:: python
+
+   inputs = (dofs(x),)
+   kernel = form(value_substitution(tables)(grouped), *inputs)
+   bindings = kernel_bindings(kernel, *inputs, physical=a, geometry=x)
+   print(kernel)
+   print(bindings)
+
+To pass all tables as arguments, bind their keys alongside the coordinates.
+To pass only some, substitute the others and bind the remaining keys.
+
+.. code-block:: python
+
+   inputs = (dofs(x), *tables)
+   kernel = form(grouped, *inputs)
+   bindings = kernel_bindings(kernel, *inputs, physical=a, geometry=x, tables=tables)
+
+Use the same input tuple for both calls. Binding removes the original
+names, so two inputs with the same space can only be distinguished by
+position. The bindings use the kernel graph's variable names and print the
+physical spaces. For mixed slots ``(v, q)`` and ``(u, p)``, ``bindings.outputs``
+gives ``((v, u), (v, p), (q, u), (q, p))``, including zero blocks.
+
+With FFCx, pair physical sources with buffer layouts by position.
+
+.. code-block:: python
+
+   import ffcx
+
+   signature = ffcx.prepare(kernel).signature
+   for buffer, binding in zip(signature.inputs, bindings.inputs, strict=True):
+       print(buffer.name, buffer.shape, binding.role)
+   for buffer, fields in zip(signature.outputs, bindings.outputs, strict=True):
+       print(buffer.name, buffer.shape, tuple(f.space for f in fields))
+
+For a sampled reference form, ``tabulate`` returns two mappings.
 The first contains a tensor for every choice of one function per argument
 slot. The second maps shared basis and weight inputs to UFLx array literals.
 
@@ -205,7 +265,10 @@ quadrature. The block keys always come from the form passed to ``tabulate``.
    matrix = blocks[sampled.bound()]
 
 .. automodule:: uflx_basix.discretisation
-   :members: discretise, dofs, tabulate
+   :members: discretise, dofs, tabulate, tabulate_form, kernel_bindings
+
+.. automodule:: uflx_basix.bindings
+   :members: KernelBindings, KernelInput, Tables
 
 ``uflx_basix.tabulation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~
