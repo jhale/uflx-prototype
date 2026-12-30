@@ -31,6 +31,14 @@ def test_snapshot_identity():
         literal.values.setflags(write=True)
 
 
+def test_array_labels():
+    a = array(np.ones((2, 3)))
+    b = array(np.zeros((2, 3)))
+    output = str((a + b) + a)
+    assert output.count("ArrayLiteral(C0, 2\N{MULTIPLICATION SIGN}3)") == 2
+    assert output.count("ArrayLiteral(C1, 2\N{MULTIPLICATION SIGN}3)") == 1
+
+
 @pytest.mark.parametrize("shape", [(), (2, 0), (3, 4, 5)])
 def test_shape(shape):
     a = array(np.ones(shape))

@@ -30,6 +30,7 @@ def _labels(expression: nodes.AbstractExpression) -> dict[nodes.AbstractExpressi
     arguments = (f"v{n}" for n in count())
     coefficients = (f"w{n}" for n in count())
     spaces = (f"V{n}" for n in count())
+    constants = (f"C{n}" for n in count())
     indices = chain("ijklmn", (f"i{n}" for n in count()))
     names: dict[nodes.Base, str] = {}
 
@@ -85,6 +86,11 @@ def _labels(expression: nodes.AbstractExpression) -> dict[nodes.AbstractExpressi
 
                 case nodes.Zero():
                     return "0"
+
+                case nodes.AbstractExpression(data=bytes() | str()):
+                    constant = next(name for name in constants if name not in used)
+                    shape = "\N{MULTIPLICATION SIGN}".join(map(str, node.value_shape)) or "()"
+                    return f"{type(node).__name__}({constant}, {shape})"
 
         name = type(node).__name__
         annotations = []
