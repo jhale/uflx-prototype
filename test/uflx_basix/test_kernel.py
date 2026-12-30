@@ -11,7 +11,7 @@ from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import coordinate_chart, domain, facet, traces
 from uflx.optimisation import extract_blocks
-from uflx_basix.bindings import Bindings
+from uflx_basix.bindings import bind_kernel
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs, tabulate_form
 from uflx_basix.reconstruction import Side, pull_back, reference_field
@@ -35,14 +35,15 @@ def test_poisson(triangle):
     V = function_space(D, Q)
     v, u = (function(V, name) for name in "vu")
     a = form(integral(gradient(v) @ gradient(u), D), v, u)
-    sources = Bindings()
-    reference = pull_back(a, x, bindings=sources)
-    local = discretise(reference, bindings=sources)
-    grouped, tables = tabulate_form(apply_quadrature(local, rule), bindings=sources)
+    reference = pull_back(a, x)
+    local = discretise(reference)
+    grouped, tables = tabulate_form(apply_quadrature(local, rule))
 
     inputs = (dofs(x),)
-    kernel = form(value_substitution(tables)(grouped), *inputs)
-    bindings = sources.for_kernel(kernel, *inputs)
+    fixed = value_substitution(tables)(grouped)
+    bindings = bind_kernel(a, fixed, *inputs)
+    kernel = bindings.kernel
+    assert kernel is form(fixed, *inputs)
     assert kernel.free_functions == ()
     (coords,) = bindings.inputs
     assert coords.source is x and coords.array == dofs(x)
@@ -66,8 +67,8 @@ Form(v1, v2)
     )
 
     inputs = (dofs(x), *tables)
-    runtime = form(grouped, *inputs)
-    data = sources.for_kernel(runtime, *inputs)
+    data = bind_kernel(a, grouped, *inputs, tables=tables)
+    runtime = data.kernel
     assert data.outputs == bindings.outputs
     assert str(runtime).splitlines()[1] == "└── Form(v4, v5)"
     assert f"  v3  {data.inputs[3].array}\n    BasisTable(" in str(data)
@@ -89,8 +90,8 @@ Form(v1, v2)
     weights, *bases = tables
     fixed = value_substitution({b: tables[b] for b in bases})(grouped)
     inputs = (weights, dofs(x))
-    partial = form(fixed, *inputs)
-    selected = sources.for_kernel(partial, *inputs)
+    selected = bind_kernel(a, fixed, *inputs, tables=tables)
+    partial = selected.kernel
     assert not partial.free_functions
     assert selected.inputs == (data.inputs[1], coords)
     assert "Form(v2, v3)" in str(selected)
@@ -104,14 +105,14 @@ def test_mixed_coefficients(triangle):
     q, p = (function(W, name) for name in "qp")
     scale = function(value_space(), "scale")
     a = form(integral(scale * k * (v * u + q * p), D), (v, q), (u, p))
-    sources = Bindings()
-    reference = pull_back(a, x, bindings=sources)
-    local = discretise(reference, bindings=sources)
-    grouped, tables = tabulate_form(apply_quadrature(local, rule), bindings=sources)
+    reference = pull_back(a, x)
+    local = discretise(reference)
+    grouped, tables = tabulate_form(apply_quadrature(local, rule))
     inputs = (dofs(reference_field(k, x.domain)), scale, dofs(x))
-    assert [sources.inputs[array].source for array in inputs] == [k, scale, x]
-    kernel = form(value_substitution(tables)(grouped), *inputs)
-    bindings = sources.for_kernel(kernel, *inputs)
+    fixed = value_substitution(tables)(grouped)
+    bindings = bind_kernel(a, fixed, *inputs)
+    kernel = bindings.kernel
+    assert kernel is form(fixed, *inputs)
     assert [line for line in str(bindings).splitlines() if line.startswith("  v")][:3] == [
         "  v0  k",
         "  v1  scale",
@@ -134,24 +135,23 @@ def test_custom_array(triangle, direct):
     V = function_space(D, P)
     v, k = (function(V, name) for name in "vk")
     a = form(integral(k * v, D), v)
-    sources = Bindings()
-    reference = pull_back(a, x, bindings=sources)
-    (field,) = sources.fields
-    assert sources.fields[field] is k
+    reference = pull_back(a, x)
+    field = reference_field(k, x.domain)
 
     data = function(value_space((P.dim,)), "data")
     coefficients = {field: data}
     if direct:
         sampled = apply_quadrature(reference, rule)
-        grouped, tables = tabulate_form(sampled, coefficients=coefficients, bindings=sources)
-        assert grouped == tabulate_form(sampled, coefficients=coefficients)[0]
+        grouped, tables = tabulate_form(sampled, coefficients=coefficients)
     else:
-        local = discretise(reference, coefficients=coefficients, bindings=sources)
-        grouped, tables = tabulate_form(apply_quadrature(local, rule), bindings=sources)
+        local = discretise(reference, coefficients=coefficients)
+        grouped, tables = tabulate_form(apply_quadrature(local, rule))
 
     inputs = (data, dofs(x))
-    kernel = form(value_substitution(tables)(grouped), *inputs)
-    bindings = sources.for_kernel(kernel, *inputs)
+    fixed = value_substitution(tables)(grouped)
+    bindings = bind_kernel(a, fixed, *inputs, coefficients=coefficients)
+    kernel = bindings.kernel
+    assert kernel is form(fixed, *inputs)
     assert not kernel.free_functions
     assert [i.source for i in bindings.inputs] == [k, x]
     assert bindings.outputs == (a.bound(),)
@@ -167,14 +167,16 @@ def test_facet_sources(triangle):
     left, right = traces(k * v, F)
     a = form(integral(left - right, F), v)
 
-    sources = Bindings()
-    reference = pull_back(a, (Side(x, 0, 0), Side(y, 1, 0)), bindings=sources)
-    discretise(reference, bindings=sources)
+    reference = pull_back(a, (Side(x, 0, 0), Side(y, 1, 0)))
+    rule = basix.make_quadrature(basix.CellType.interval, 4)
+    sampled = apply_quadrature(discretise(reference), rule)
+    grouped, tables = tabulate_form(sampled)
+    fixed = value_substitution(tables)(grouped)
+    arrays = tuple(dofs(reference_field(k, x.domain, side=i)) for i in range(2))
+    bindings = bind_kernel(a, fixed, *arrays, dofs(x), dofs(y))
     (argument,) = a.bound()
-    assert sources.slots == ((argument, argument),)
-    for side in (0, 1):
-        field = reference_field(k, x.domain, side=side)
-        assert sources.inputs[dofs(field)].source is k
+    assert bindings.slots == ((argument, argument),)
+    assert [i.source for i in bindings.inputs] == [k, k, x, y]
 
 
 def test_chart_functional(triangle):
@@ -182,18 +184,20 @@ def test_chart_functional(triangle):
     chart = coordinate_chart(x)
     k = function(function_space(chart, P), "k")
     a = form(integral(k * k, chart))
-    sources = Bindings()
-    local = discretise(a, bindings=sources)
-    grouped, tables = tabulate_form(apply_quadrature(local, rule), bindings=sources)
+    local = discretise(a)
+    grouped, tables = tabulate_form(apply_quadrature(local, rule))
     inputs = (dofs(x), dofs(k))
-    kernel = form(value_substitution(tables)(grouped.opened.body), *inputs)
-    bindings = sources.for_kernel(kernel, *inputs)
+    body = value_substitution(tables)(grouped.opened.body)
+    bindings = bind_kernel(a, body, *inputs)
+    kernel = bindings.kernel
     assert [i.source for i in bindings.inputs] == [x, k]
     assert bindings.outputs == ((),)
     assert not kernel.opened.body.argument_spaces
     assert not kernel.free_functions
-    with pytest.raises(ValueError, match="inputs"):
-        sources.for_kernel(kernel, *reversed(inputs))
+    reversed_call = bind_kernel(a, body, *reversed(inputs))
+    assert [i.source for i in reversed_call.inputs] == [k, x]
+    with pytest.raises(ValueError, match="Missing"):
+        bind_kernel(a, body, inputs[0])
 
 
 def test_binding_is_external(triangle):
@@ -205,13 +209,12 @@ def test_binding_is_external(triangle):
     def lower(name):
         f = function(V, name)
         a = form(integral(f * v, D), v)
-        sources = Bindings()
-        reference = pull_back(a, x, bindings=sources)
-        local = discretise(reference, bindings=sources)
-        grouped, tables = tabulate_form(apply_quadrature(local, rule), bindings=sources)
+        reference = pull_back(a, x)
+        local = discretise(reference)
+        grouped, tables = tabulate_form(apply_quadrature(local, rule))
         inputs = (dofs(x), dofs(reference_field(f, x.domain)))
-        kernel = form(value_substitution(tables)(grouped), *inputs)
-        return kernel, sources.for_kernel(kernel, *inputs)
+        info = bind_kernel(a, value_substitution(tables)(grouped), *inputs)
+        return info.kernel, info
 
     left, first = lower("left")
     right, second = lower("right")
@@ -235,13 +238,11 @@ def test_factor_points(product_rule):
     else:
         quadrature = basix.make_quadrature(K.cell_type, 2)
 
-    sources = Bindings()
-    reference = pull_back(a, x, bindings=sources)
-    local = discretise(reference, factorise=True, bindings=sources)
-    grouped, tables = tabulate_form(apply_quadrature(local, quadrature), bindings=sources)
+    reference = pull_back(a, x)
+    local = discretise(reference, factorise=True)
+    grouped, tables = tabulate_form(apply_quadrature(local, quadrature))
     inputs = (dofs(x, factorise=True), *tables)
-    kernel = form(grouped, *inputs)
-    bindings = sources.for_kernel(kernel, *inputs)
+    bindings = bind_kernel(a, grouped, *inputs, tables=tables)
     assert bindings.inputs[0].source is x
     assert bindings.inputs[0].array.value_shape == (2, 2, 2)
     bases = [t for t in tables if isinstance(tables.sources[t], BasisTable)]

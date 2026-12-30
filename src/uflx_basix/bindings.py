@@ -7,9 +7,12 @@ from itertools import chain, product
 from textwrap import indent
 
 from uflx import nodes
+from uflx.forms import form
+from uflx.passes import expand_applications
 from uflx.utilities import labels
 from uflx_extensions.literals import ArrayLiteral
 
+from .reconstruction import _facet_arguments, _slots
 from .tabulation import BasisTable
 
 
@@ -82,25 +85,78 @@ class KernelBindings:
         return "\n".join(lines)
 
 
-class Bindings:
-    """Record the sources of arrays during one form's lowering.
+def _output_slots(a: nodes.Form) -> tuple[tuple[nodes.Function, ...], ...]:
+    """Apply the pullback's incidence rule, retaining the original field at each leaf."""
+    body, arguments = a.opened
+    if not arguments:
+        return ()
 
-    Pass the same object to pull_back, discretise and tabulate_form.
-    Each stage records only the correspondences it creates.
+    if not isinstance(body, nodes.Integral):
+        body = expand_applications(body)
+
+    region = body.integration_domain if isinstance(body, nodes.Integral) else body.domain
+    if isinstance(region, nodes.Domain) and region.parents:
+        arguments = _facet_arguments(arguments, region, lambda side, field: field)
+
+    return _slots(arguments)
+
+
+def _source(field: nodes.Function) -> nodes.Function:
+    """Reference fields name their physical field, optionally on a particular side."""
+    match field.label:
+        case ("reference", nodes.Function() as physical) | (
+            "reference",
+            nodes.Function() as physical,
+            int(),
+        ):
+            return physical
+
+        case _:
+            return field
+
+
+def bind_kernel(
+    a: nodes.Form,
+    body: nodes.AbstractExpression,
+    *inputs: nodes.Function,
+    tables: Tables | None = None,
+    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
+) -> KernelBindings:
+    """Bind the chosen input arrays in order, and describe this particular call.
+
+    a supplies the physical argument groups. body is its tabulated expression.
+    Pass tables for live table arguments and coefficients for renamed DOF arrays.
     """
+    sources = {}
+    for field, data in (coefficients or {}).items():
+        if isinstance(data, nodes.Function) and data in inputs:
+            if data in sources and sources[data] != _source(field):
+                raise ValueError("One array represents multiple physical coefficients")
 
-    def __init__(self) -> None:
-        self.fields: dict[nodes.Function, nodes.Function] = {}
-        self.inputs: dict[nodes.Function, KernelInput] = {}
-        self.slots: tuple[tuple[nodes.Function, ...], ...] | None = None
+            sources[data] = _source(field)
 
-    def for_kernel(self, kernel: nodes.Form, *inputs: nodes.Function) -> KernelBindings:
-        """Select sources in the order used to construct the kernel with form."""
-        if self.slots is None:
-            raise ValueError("Expected bindings from lowering a form")
+    def describe(array: nodes.Function) -> KernelInput:
+        if tables is not None and array in tables:
+            return KernelInput(array, tables.sources[array], tables[array])
 
-        if tuple(x.space for x in inputs) != tuple(x.space for x in kernel.bound()):
-            raise ValueError("Expected inputs in kernel binding order")
+        if array in sources:
+            return KernelInput(array, sources[array])
 
-        ordered = tuple(self.inputs.get(x, KernelInput(x, x)) for x in inputs)
-        return KernelBindings(kernel, ordered, self.slots)
+        match array.label:
+            case ("dofs", nodes.Function() as field):
+                return KernelInput(array, _source(field))
+
+            case _:
+                return KernelInput(array, array)
+
+    slots = _output_slots(a)
+    if isinstance(body, nodes.Form) and tuple(map(len, slots)) != tuple(
+        map(len, _slots(body.opened.arguments))
+    ):
+        raise ValueError("Expected the physical form's output slots")
+
+    kernel = form(body, *inputs)
+    if kernel.free_functions:
+        raise ValueError("Missing a kernel input")
+
+    return KernelBindings(kernel, tuple(map(describe, inputs)), slots)

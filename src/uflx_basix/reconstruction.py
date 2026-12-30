@@ -39,7 +39,6 @@ from uflx_extensions.reference_geometry import (
 )
 
 from ._layout import split_value
-from .bindings import Bindings
 from .cells import BasixCell
 from .facets import facet_trace, reference_facet_area_vector, subentity_inclusion
 from .interpolation import Interpolate, _interpolate_cell
@@ -91,13 +90,7 @@ def reference_field(
         raise ValueError("Expected a Basix space on a named domain")
 
     reference = _reference_space(space, cell)
-    source = space.reference_space.domain
-    assert source is not None
-    label = ("reference", region, source, space.law, field.label)
-
-    if side is not None:
-        label = (*label, side)
-
+    label = ("reference", field) if side is None else ("reference", field, side)
     return function(reference, label)
 
 
@@ -140,7 +133,6 @@ def _bind(
     cell: BasixCell,
     fields: Mapping[nodes.Function, nodes.Function] | None = None,
     side: int | None = None,
-    sources: dict[nodes.Function, nodes.Function] | None = None,
 ) -> nodes.Function:
     if not isinstance(field, nodes.Function):
         raise ValueError("Expected a real field argument")
@@ -149,11 +141,7 @@ def _bind(
         raise ValueError("Field belongs to another domain")
 
     if fields is None:
-        reference = reference_field(field, cell, side=side)
-        if sources is not None:
-            sources[reference] = field
-
-        return reference
+        return reference_field(field, cell, side=side)
 
     if field not in fields:
         raise ValueError(f"Missing reference field for {field.label!r}")
@@ -267,7 +255,7 @@ def _slots(
     return tuple(tuple(map(entry_function, argument_leaves(s))) for s in arguments)
 
 
-def _facet_arguments(arguments, facet, bindings, intrinsic):
+def _facet_arguments(arguments, facet, bind):
     """Duplicate a mixed slot only on sides incident to its own domain."""
 
     def local_argument(arg):
@@ -277,11 +265,11 @@ def _facet_arguments(arguments, facet, bindings, intrinsic):
 
         (domain,) = domains
         if domain == facet:
-            return map_argument(intrinsic, arg)
+            return map_argument(partial(bind, None), arg)
 
         fields = tuple(
-            map_argument(bind, arg)
-            for parent, bind in zip(facet.parents, bindings, strict=True)
+            map_argument(partial(bind, i), arg)
+            for i, parent in enumerate(facet.parents)
             if parent == domain
         )
         if not fields:
@@ -296,7 +284,6 @@ def _facet_form(
     opened: types.OpenForm,
     facet: nodes.Domain,
     sides: tuple[Side, ...],
-    sources: dict[nodes.Function, nodes.Function] | None,
 ) -> types.OpenForm:
     operators = {op: i for i, op in enumerate(facet_symbols(facet))}
     if len(sides) != len(facet.parents):
@@ -314,12 +301,15 @@ def _facet_form(
         raise ValueError("All sides must share a reference facet")
 
     bindings = tuple(
-        cache(partial(_bind, region=parent, cell=K, side=i, sources=sources))
+        cache(partial(_bind, region=parent, cell=K, side=i))
         for i, (parent, K) in enumerate(zip(facet.parents, cells, strict=True))
     )
-    intrinsic = cache(partial(_bind, region=facet, cell=reference, sources=sources))
+    intrinsic = cache(partial(_bind, region=facet, cell=reference))
 
-    slots = _facet_arguments(opened.arguments, facet, bindings, intrinsic)
+    def select(side, field):
+        return intrinsic(field) if side is None else bindings[side](field)
+
+    slots = _facet_arguments(opened.arguments, facet, select)
 
     x = pull_back_field(sides[0].x, charts[0])
 
@@ -364,9 +354,7 @@ def _facet_form(
 
 
 @overload
-def pull_back(
-    a: nodes.Form, x: nodes.Function | tuple[Side, ...], *, bindings: Bindings | None = None
-) -> nodes.Form: ...
+def pull_back(a: nodes.Form, x: nodes.Function | tuple[Side, ...]) -> nodes.Form: ...
 
 
 @overload
@@ -381,8 +369,6 @@ def pull_back(
     a: nodes.AbstractExpression,
     x: nodes.Function | tuple[Side, ...],
     fields: Mapping[nodes.Function, nodes.Function] | None = None,
-    *,
-    bindings: Bindings | None = None,
 ) -> nodes.AbstractExpression:
     """Express a form or a field expression in reference coordinates.
 
@@ -392,7 +378,6 @@ def pull_back(
     with no spatial domain need no binding. The chart x parameterises the named domain.
 
     Forms determine their reference slots from their argument declarations.
-    Pass bindings to retain the physical source of each reference field.
     For a facet integral, supply the parent sides in trace component order.
     Parent arguments acquire one copy per matching incidence. Fields defined
     on the facet itself use the first chart and a single set of coefficients.
@@ -413,34 +398,21 @@ def pull_back(
     if not isinstance(region, nodes.Domain):
         raise ValueError("Expected a single physical domain")
 
-    sources = {} if bindings is not None else None
     if isinstance(x, tuple):
         if not region.parents:
             raise ValueError("Expected a facet domain")
 
-        expression, slots = _facet_form(types.OpenForm(body, arguments), region, x, sources)
+        expression, slots = _facet_form(types.OpenForm(body, arguments), region, x)
     else:
         if region.parents:
             raise ValueError("Expected coordinate charts for the facet sides")
 
         cell = _cell(x, region)
-        bind = cache(partial(_bind, region=region, cell=cell, fields=fields, sources=sources))
+        bind = cache(partial(_bind, region=region, cell=cell, fields=fields))
         expression = _reconstruct(body, region, x, bind)
         if fields is not None:
             return expression
 
         slots = tuple(map_argument(bind, arg) for arg in arguments)
-
-    if bindings is not None:
-        assert isinstance(a, nodes.Form) and sources is not None
-        # A fresh opening keeps substitution hygienic. Relate its slots to
-        # the public opening, including a copy for each incident side.
-        original = dict(
-            zip(map(entry_function, argument_leaves(arguments)), a.bound(), strict=True)
-        )
-        bindings.slots = tuple(
-            tuple(original[sources.pop(ref)] for ref in slot) for slot in _slots(slots)
-        )
-        bindings.fields.update(sources)
 
     return form(expression, *slots)

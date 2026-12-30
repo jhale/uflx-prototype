@@ -44,7 +44,7 @@ from uflx_extensions import literals
 from ._sampling import BasisTables as BasisTables
 from ._sampling import ProductEvaluation, TableSource, sample_products, sum_sampler
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
-from .bindings import Bindings, KernelInput, Tables
+from .bindings import Tables
 from .cells import BasixCell
 from .reconstruction import _slots
 
@@ -63,18 +63,11 @@ def _coefficient(
     field: nodes.Function,
     factorise: bool,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
-    bindings: Bindings | None = None,
 ) -> nodes.AbstractExpression:
     if coefficients is not None and field in coefficients:
-        data = coefficients[field]
-    else:
-        data = dofs(field, factorise=factorise)
+        return coefficients[field]
 
-    if bindings is not None and isinstance(data, nodes.Function):
-        source = bindings.fields.get(field, field)
-        bindings.inputs[data] = KernelInput(data, source)
-
-    return data
+    return dofs(field, factorise=factorise)
 
 
 class _Weights(NamedTuple):
@@ -156,7 +149,6 @@ def discretise(
     *,
     factorise: bool = False,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
-    bindings: Bindings | None = None,
 ) -> nodes.Form:
     """Replace each argument leaf by its DOF array, preserving the slot tree.
 
@@ -167,15 +159,12 @@ def discretise(
     With factorise=True, expose the DOF axes of native tensor products.
     Field arguments of trace functionals receive the same basis expansions.
     Already sampled forms retain their point maps and reduction axes.
-    Pass bindings to associate each free DOF array with its source field.
     """
     # Coefficient data may itself refer to DOFs from the cached opening.
     if coefficients is not None and any(f in coefficients for f in a.bound()):
         raise ValueError("Use partial to supply a form argument")
 
-    body, slots = _discretise(open_scope(a), factorise, coefficients, {}, bindings)
-    if bindings is not None and bindings.slots is None:
-        bindings.slots = _slots(a.opened.arguments)
+    body, slots = _discretise(open_scope(a), factorise, coefficients, {})
 
     return form(body, *slots)
 
@@ -207,7 +196,6 @@ def _discretise(
     factorise: bool,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
     direct: Mapping[nodes.Function, tuple[nodes.Index, ...]],
-    bindings: Bindings | None = None,
 ) -> types.OpenForm:
     body, fields = opened
     if not isinstance(body, nodes.IndexSum) or next(_point_maps(body), None) is None:
@@ -303,9 +291,7 @@ def _discretise(
             continue
 
         if node.domain is not None:
-            expand(node, _coefficient(node, factorise, coefficients, bindings))
-        elif bindings is not None:
-            bindings.inputs.setdefault(node, KernelInput(node, node))
+            expand(node, _coefficient(node, factorise, coefficients))
 
     substitute = value_substitution(replacements)
 
@@ -414,14 +400,12 @@ def tabulate_form(
     factorise: bool = False,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
     cellwise: tuple[nodes.AbstractExpression, ...] | None = None,
-    bindings: Bindings | None = None,
 ) -> tuple[nodes.Form, Tables]:
     """Tabulate a sampled form while retaining its ordered argument groups.
 
     Each field becomes a DOF array. Already discrete arguments retain their
     shapes. Bind the returned tables as inputs or fix them with value_substitution.
     tables.sources maps each table to its basis request or weights.
-    Pass bindings to record the sources and values of the returned tables.
     Use uflx.optimisation.extract_blocks when individual tensors are needed.
     """
     if coefficients is not None and any(f in coefficients for f in a.bound()):
@@ -433,28 +417,11 @@ def tabulate_form(
         field = _real_argument(entry)
         return dofs(field, factorise=factorise) if field.domain is not None else field
 
-    if bindings is not None:
-        if bindings.slots is None:
-            bindings.slots = _slots(a.opened.arguments)
-
-        # Sampled forms can still contain fields if discretise was skipped.
-        data = dict(coefficients or {})
-        for field in a.free_functions:
-            if field.domain is not None:
-                data[field] = _coefficient(field, factorise, coefficients, bindings)
-            else:
-                bindings.inputs.setdefault(field, KernelInput(field, field))
-
-        coefficients = data or None
-
     # Sampling the open body treats all arguments as coefficients. There is
     # just one scalar or tensor value per grid, independent of the slot sizes.
     values, tables = tabulate(
         form(body), factorise=factorise, coefficients=coefficients, cellwise=cellwise
     )
-    if bindings is not None:
-        for table, value in tables.items():
-            bindings.inputs[table] = KernelInput(table, tables.sources[table], value)
 
     slots = tuple(map_argument(array, slot) for slot in arguments)
     return form(values[()], *slots), tables

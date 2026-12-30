@@ -161,28 +161,22 @@ Basix integration
 ``uflx_basix.discretisation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Build the kernel with ``form``. For a physical Poisson form ``a``, a coordinate
-field ``x`` and a quadrature rule, first tabulate the discrete form.
+For a physical Poisson form ``a``, a coordinate field ``x`` and a quadrature
+rule, first tabulate the discrete form.
 
 .. code-block:: python
 
    from uflx.binding import value_substitution
    from uflx.forms import form
-   from uflx_basix.bindings import Bindings
+   from uflx_basix.bindings import bind_kernel
    from uflx_basix.discretisation import discretise, dofs, tabulate_form
    from uflx_basix.reconstruction import pull_back
    from uflx_extensions.quadrature import apply_quadrature
 
-   sources = Bindings()
-   reference = pull_back(a, x, bindings=sources)
-   local = discretise(reference, bindings=sources)
+   reference = pull_back(a, x)
+   local = discretise(reference)
    sampled = apply_quadrature(local, rule)
-   grouped, tables = tabulate_form(sampled, bindings=sources)
-
-Use one ``Bindings`` object per form. Pullback records which physical fields
-the reference fields came from. Discretisation associates their DOF arrays
-with those fields. Tabulation adds the table values and their sources.
-Omit ``bindings`` if you only need the lowered form.
+   grouped, tables = tabulate_form(sampled)
 
 The table mapping provides a literal for each array. Its ``sources`` mapping
 identifies the weight expression or the ``BasisTable`` with the element,
@@ -190,26 +184,32 @@ sample points and derivative order. Substitute the literals to embed them.
 
 .. code-block:: python
 
-   inputs = (dofs(x),)
-   kernel = form(value_substitution(tables)(grouped), *inputs)
-   bindings = sources.for_kernel(kernel, *inputs)
-   print(kernel)
+   fixed = value_substitution(tables)(grouped)
+   kernel = form(fixed, dofs(x))
+
+To keep the physical origins of the inputs and outputs, use ``bind_kernel``.
+It binds the inputs in the order supplied and takes the output groups from
+the original form. The kernel is the same UFLx form as above.
+
+.. code-block:: python
+
+   bindings = bind_kernel(a, fixed, dofs(x))
+   assert bindings.kernel is kernel
+   assert bindings.inputs[0].source is x
    print(bindings)
 
-To pass all tables as arguments, bind their keys alongside the coordinates.
+To pass all tables at runtime, bind their keys alongside the coordinates.
 To pass only some, substitute the others and bind the remaining keys.
 
 .. code-block:: python
 
-   inputs = (dofs(x), *tables)
-   kernel = form(grouped, *inputs)
-   bindings = sources.for_kernel(kernel, *inputs)
+   bindings = bind_kernel(a, grouped, dofs(x), *tables, tables=tables)
+   kernel = bindings.kernel
 
-Use the same input tuple for both calls. Binding removes the original
-names, so two inputs with the same space can only be distinguished by
-position. The bindings print each kernel variable alongside the source
-function and its space. For example, if the coordinate function is named
-``x``, the first input above prints as ``v0  x``.
+Pass ``tables=tables`` to retain the sources and values of the table inputs.
+If you supplied custom arrays to ``discretise`` or ``tabulate_form``, pass
+the same ``coefficients`` mapping to ``bind_kernel`` to associate those
+arrays with the original fields.
 
 For mixed slots ``(v, q)`` and ``(u, p)``, ``bindings.outputs``
 gives ``((v, u), (v, p), (q, u), (q, p))``, including zero blocks.
@@ -279,7 +279,7 @@ quadrature. The block keys always come from the form passed to ``tabulate``.
    :members: discretise, dofs, tabulate, tabulate_form
 
 .. automodule:: uflx_basix.bindings
-   :members: Bindings, KernelBindings, KernelInput, Tables
+   :members: bind_kernel, KernelBindings, KernelInput, Tables
 
 ``uflx_basix.tabulation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~
