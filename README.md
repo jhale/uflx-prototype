@@ -115,7 +115,7 @@ See also [mixed spaces](examples/continuous_mixed_poisson.py),
 [interior facets](examples/continuous_dg_poisson.py) and
 [sum factorisation](examples/sum_factorisation.py).
 
-The retired JAX compiler and its dependent examples are in [defunct/](defunct/).
+The retired JAX compiler and its dependent examples are in `defunct/`.
 
 ## Implementation
 
