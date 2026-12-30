@@ -188,24 +188,30 @@ sample points and derivative order. Substitute the literals to embed them.
    kernel = form(fixed, dofs(x))
 
 To keep the physical origins of the inputs and outputs, use ``bind_kernel``.
-It binds the inputs in the order supplied and takes the output groups from
-the original form. The kernel is the same UFLx form as above.
+It finds the free functions in the lowered body and takes the output groups
+from the original form. Here the only input is the coordinate array.
 
 .. code-block:: python
 
-   bindings = bind_kernel(a, fixed, dofs(x))
+   bindings = bind_kernel(a, fixed)
    assert bindings.kernel is kernel
    assert bindings.inputs[0].source is x
    print(bindings)
 
+Explicit inputs come first in the order supplied, even if unused. Any
+remaining inputs follow in order of first occurrence in the body. Rewriting
+the expression can change that order. To keep a fixed calling convention,
+list all inputs explicitly.
+
 To pass all tables at runtime, use ``tables.inputs``. Each input carries
-the array, its source and its tabulated value. To keep just one table
-open, substitute the others and pass ``tables.input(key)`` in the desired
-argument position.
+the array, its source and its tabulated value. The coordinate array now
+follows the tables. To keep just one table open, substitute the others
+and pass ``tables.input(key)`` in the desired argument position.
 
 .. code-block:: python
 
-   bindings = bind_kernel(a, grouped, dofs(x), *tables.inputs)
+   bindings = bind_kernel(a, grouped, *tables.inputs)
+   assert bindings.inputs[-1].source is x
    kernel = bindings.kernel
 
 For a custom array ``data`` supplied to represent a coefficient ``k``, use

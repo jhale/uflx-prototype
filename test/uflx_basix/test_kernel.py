@@ -41,7 +41,7 @@ def test_poisson(triangle):
 
     inputs = (dofs(x),)
     fixed = value_substitution(tables)(grouped)
-    bindings = bind_kernel(a, fixed, *inputs)
+    bindings = bind_kernel(a, fixed)
     kernel = bindings.kernel
     assert kernel is form(fixed, *inputs)
     assert kernel.free_functions == ()
@@ -88,7 +88,7 @@ Form(v1, v2)
     # Keep just the weights open and place them before the coordinates.
     weights, *bases = tables
     fixed = value_substitution({b: tables[b] for b in bases})(grouped)
-    selected = bind_kernel(a, fixed, tables.input(weights), dofs(x))
+    selected = bind_kernel(a, fixed, tables.input(weights))
     partial = selected.kernel
     assert not partial.free_functions
     assert selected.inputs == (data.inputs[1], coords)
@@ -106,8 +106,23 @@ def test_mixed_coefficients(triangle):
     reference = pull_back(a, x)
     local = discretise(reference)
     grouped, tables = tabulate_form(apply_quadrature(local, rule))
-    inputs = (dofs(reference_field(k, x.domain)), scale, dofs(x))
     fixed = value_substitution(tables)(grouped)
+    coeff = dofs(reference_field(k, x.domain))
+    automatic = bind_kernel(a, fixed)
+    assert automatic.kernel is form(fixed, scale, coeff, dofs(x))
+    assert [i.source for i in automatic.inputs] == [scale, k, x]
+    assert not automatic.kernel.free_functions
+
+    geometry_first = bind_kernel(a, fixed, dofs(x))
+    assert geometry_first.kernel is form(fixed, dofs(x), scale, coeff)
+    assert [i.source for i in geometry_first.inputs] == [x, scale, k]
+
+    runtime = bind_kernel(a, grouped, *tables.inputs)
+    assert runtime.inputs == tables.inputs + automatic.inputs
+    assert runtime.kernel is form(grouped, *tables, scale, coeff, dofs(x))
+    assert not runtime.kernel.free_functions
+
+    inputs = (coeff, scale, dofs(x))
     bindings = bind_kernel(a, fixed, *inputs)
     kernel = bindings.kernel
     assert kernel is form(fixed, *inputs)
@@ -147,12 +162,14 @@ def test_custom_array(triangle, direct):
 
     inputs = (data, dofs(x))
     fixed = value_substitution(tables)(grouped)
-    bindings = bind_kernel(a, fixed, KernelInput(data, k), dofs(x))
+    bindings = bind_kernel(a, fixed, KernelInput(data, k))
     kernel = bindings.kernel
     assert kernel is form(fixed, *inputs)
     assert not kernel.free_functions
     assert [i.source for i in bindings.inputs] == [k, x]
     assert bindings.outputs == (a.bound(),)
+    with pytest.raises(ValueError, match="binders must be distinct"):
+        bind_kernel(a, fixed, KernelInput(data, k), data)
 
 
 def test_facet_sources(triangle):
@@ -194,8 +211,8 @@ def test_chart_functional(triangle):
     assert not kernel.free_functions
     reversed_call = bind_kernel(a, body, *reversed(inputs))
     assert [i.source for i in reversed_call.inputs] == [k, x]
-    with pytest.raises(ValueError, match="Missing"):
-        bind_kernel(a, body, inputs[0])
+    assert bind_kernel(a, body, dofs(x)) == bindings
+    assert bind_kernel(a, body, dofs(k)) == reversed_call
 
 
 def test_binding_is_external(triangle):

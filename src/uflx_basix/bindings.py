@@ -144,15 +144,17 @@ def bind_kernel(
     body: nodes.AbstractExpression,
     *inputs: nodes.Function | KernelInput,
 ) -> KernelBindings:
-    """Bind input arrays in calling order and check the output groups against form a.
+    """Bind the kernel inputs and check the output groups against form a.
 
-    Pass DOF arrays directly, use KernelInput(data, field) for a custom array,
-    and unpack tables.inputs to supply tabulated values at runtime.
+    Explicit inputs come first, followed by the remaining free functions in
+    order of first occurrence in the body. Use KernelInput(data, field) for
+    a custom array and unpack tables.inputs for runtime table sources and values.
     """
     slots = _output_slots(a, body)
-    args = tuple(map(_input, inputs))
-    kernel = form(body, *(arg.array for arg in args))
-    if kernel.free_functions:
-        raise ValueError("Missing a kernel input")
+    explicit = tuple(map(_input, inputs))
+    supplied = {arg.array for arg in explicit}
+    scope = body if isinstance(body, nodes.Form) else form(body)
+    args = explicit + tuple(_input(f) for f in scope.free_functions if f not in supplied)
 
+    kernel = form(body, *(arg.array for arg in args))
     return KernelBindings(kernel, args, slots)
