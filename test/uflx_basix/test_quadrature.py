@@ -14,7 +14,7 @@ from uflx.binding import value_substitution
 from uflx.calculus import coordinate, evaluate_at, gradient, integral
 from uflx.forms import form, function, partial, tensor_product, value_space
 from uflx.geometry import domain_map, pull_back
-from uflx.optimisation import lower_optimised
+from uflx.optimisation import extract_blocks, lower_optimised
 from uflx.passes import expand_applications
 from uflx.tensors import index, tensor
 from uflx_basix.basis import BasixBasis
@@ -24,6 +24,7 @@ from uflx_basix.discretisation import (
     discretise,
     dofs,
     tabulate,
+    tabulate_form,
 )
 from uflx_basix.facets import facet_values, subentity_inclusion
 from uflx_basix.spaces import function_space
@@ -462,6 +463,15 @@ def test_rectangular_zero_blocks(expand):
     assert isinstance(blocks[q, p], nodes.Zero)
     assert [b.value_shape for b in blocks.values()] == [(3, 6), (3, 3), (6, 6), (6, 3)]
     assert len(tables) == 3
+
+    grouped, data = tabulate_form(sampled)
+    (row0, row1), (col0, col1) = grouped.opened.arguments
+    extracted = extract_blocks(grouped)
+    assert list(extracted) == [(row0, col0), (row0, col1), (row1, col0), (row1, col1)]
+    assert [b.value_shape for b in extracted.values()] == [b.value_shape for b in blocks.values()]
+    assert extracted[row0, col0] == blocks[v, u]
+    assert extracted[row1, col1] == blocks[q, p]
+    assert len(data) == 3
 
 
 def test_functional_has_one_empty_key():

@@ -2,16 +2,20 @@
 """Linearity in the slots of a form or the terms of a finite sum."""
 
 from collections.abc import Callable
-from functools import cache
+from functools import cache, reduce
+from itertools import product
+from operator import mul
 
 from .. import nodes, types
 from ..algorithms.completion import zero_like
 from ..binding.substitution import value_substitution
 from ..indices import derived_indices
+from ..literals import num
 from ..nodes.arguments import argument_leaves
+from ..nodes.forms import entry_function
 from ..nodes.structure import expressions_in
-from ..tensors import index_sum, repetition_axes
-from .simplification import simplify
+from ..tensors import component_tensor, identity, index_sum, repetition_axes
+from .simplification import optimise, simplify
 
 
 def _support(
@@ -70,7 +74,9 @@ def check_multilinear(a: nodes.Form) -> None:
     >>> check_multilinear(form(u * v + p * v, (u, p), v))
     """
     body, arguments = a.opened
-    slots = {f: i for i, slot in enumerate(arguments) for f in argument_leaves(slot)}
+    slots: dict[nodes.AbstractExpression, int] = {
+        f: i for i, slot in enumerate(arguments) for f in argument_leaves(slot)
+    }
 
     @cache
     def visit(e: nodes.AbstractExpression) -> set[int] | None:
@@ -101,6 +107,74 @@ def check_multilinear(a: nodes.Form) -> None:
     # An identically zero form is linear in every slot.
     if used is not None and len(used) != len(arguments):
         raise ValueError("Unused form argument")
+
+
+def basis_columns(
+    arg: nodes.AbstractExpression, axes: tuple[nodes.Index, ...]
+) -> nodes.AbstractExpression:
+    """Select one canonical basis per trailing axis without a flattened identity."""
+    if not axes:
+        return num(1)
+
+    inner = derived_indices("column", (arg,), len(axes))
+    factors = []
+    for n, i, j in zip(arg.value_shape[-len(axes) :], axes, inner, strict=True):
+        if not isinstance(n, int):
+            raise ValueError("Basis columns require fixed extents")
+        factors.append(identity(n)[i, j])
+
+    return component_tensor(reduce(mul, factors), *inner)
+
+
+def extract_blocks(a: nodes.Form) -> dict[tuple[nodes.Function, ...], nodes.AbstractExpression]:
+    """Expand a real multilinear array form into tensors in slot order.
+
+    Each key selects one leaf from each argument of a.opened. The selected
+    array axes precede the value axes. Missing blocks are shaped zeros.
+
+    **Simple** — Recover the matrix of a bilinear pairing.
+
+    >>> from uflx.forms import form, function, value_space
+    >>> from uflx.optimisation import extract_blocks
+    >>> v, u = (function(value_space((3,)), name) for name in "vu")
+    >>> a = form(v @ u, v, u)
+    >>> extract_blocks(a)[a.bound()].value_shape
+    (3, 3)
+
+    **Advanced** — The last mixed slot varies fastest, even for zero blocks.
+
+    >>> from uflx.forms import form, function, value_space
+    >>> from uflx.optimisation import extract_blocks
+    >>> v, u = (function(value_space((2,)), name) for name in "vu")
+    >>> q, p = (function(value_space((3,)), name) for name in "qp")
+    >>> a = form(v @ u + q @ p, (v, q), (u, p))
+    >>> [block.value_shape for block in extract_blocks(a).values()]
+    [(2, 2), (2, 3), (3, 2), (3, 3)]
+    """
+    body, arguments = a.opened
+    if a.free_indices or body.argument_spaces or a.scalar_type != "real":
+        raise ValueError("Expected a real array form without inherited slots or free indices")
+
+    fields = a.bound()
+    if any(not isinstance(f.space, nodes.ValueSpace) or f.scalar_type != "real" for f in fields):
+        raise ValueError("Expected real array arguments")
+
+    check_multilinear(a)
+    slots = [tuple(map(entry_function, argument_leaves(slot))) for slot in arguments]
+    axes = {f: derived_indices("output", (f,), len(f.value_shape)) for f in fields}
+    columns = {f: basis_columns(f, axes[f]) for f in fields}
+    zeros = {f: zero_like(f, ()) for f in fields}
+    components = derived_indices("result", (a,), len(a.value_shape))
+
+    blocks = {}
+    for key in product(*slots):
+        values = {f: columns[f] if f in key else zeros[f] for f in fields}
+        entry = value_substitution(values)(body)[components]
+        indices = tuple(i for f in key for i in axes[f]) + components
+        shape = tuple(n for f in key for n in f.value_shape) + a.value_shape
+        blocks[key] = optimise(component_tensor(entry, *repetition_axes(entry, indices, shape)))
+
+    return blocks
 
 
 def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexSum, ...]:
@@ -160,9 +234,11 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
         replacements = zeros.copy()
 
         for term in terms:
-            body, source = term.opened
-            names = {i: j for i, j in zip(source, axes, strict=True) if isinstance(i, nodes.Index)}
-            replacements[term] = value_substitution(names)(body)
+            opened: types.OpenAxes = term.opened
+            names = {
+                i: j for i, j in zip(opened.axes, axes, strict=True) if isinstance(i, nodes.Index)
+            }
+            replacements[term] = value_substitution(names)(opened.body)
 
         summand = simplify(value_substitution(replacements)(expression))
         if not isinstance(summand, nodes.Zero):

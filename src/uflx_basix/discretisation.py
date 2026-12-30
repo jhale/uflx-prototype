@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Discretise a real UFLx form by expanding its fields in a reference basis.
 
-Use one DOF axis per spatial factor. Mixed arguments keep their slot tree
-until tabulation, when each nonzero block becomes a tensor expression.
+Use one DOF axis per spatial factor. Use tabulate_form to keep mixed
+argument slots or tabulate to select basis columns and return blocks directly.
 """
 
 from collections.abc import Callable, Iterator, Mapping
@@ -18,6 +18,7 @@ from numpy.typing import NDArray
 from uflx import algorithms, calculus, geometry, nodes, passes, tensors, types
 from uflx._src.extension import (
     argument_leaves,
+    basis_columns,
     derived_indices,
     entry_function,
     in_core_normal_form,
@@ -219,7 +220,7 @@ def _discretise(
             weights = _Weights(data, axes)
         else:
             axes, components = output[: len(factors)], output[len(factors) :]
-            weights = _Weights(_columns(data, components) if components != () else None, ())
+            weights = _Weights(basis_columns(data, components) if components != () else None, ())
 
         if len(factors) == 1:
             basis = BasixBasis(factors[0], 0)
@@ -335,24 +336,6 @@ def _output_axes(data: nodes.Function) -> tuple[nodes.Index, ...]:
     return derived_indices("output", (data,), len(data.value_shape))
 
 
-def _columns(
-    arg: nodes.AbstractExpression, axes: tuple[nodes.Index, ...]
-) -> nodes.AbstractExpression:
-    """Apply one canonical basis per axis without a flattened product identity."""
-    inner = derived_indices("column", (arg,), len(axes))
-
-    return tensors.component_tensor(
-        reduce(
-            mul,
-            (
-                tensors.identity(_fixed(n))[i, j]
-                for n, i, j in zip(arg.value_shape[-len(axes) :], axes, inner, strict=True)
-            ),
-        ),
-        *inner,
-    )
-
-
 def _orientations(
     a: nodes.Form,
     factorise: bool,
@@ -404,6 +387,37 @@ def _table_binder(
         return t
 
     return bind
+
+
+def tabulate_form(
+    a: nodes.Form,
+    *,
+    factorise: bool = False,
+    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
+    cellwise: tuple[nodes.AbstractExpression, ...] | None = None,
+) -> tuple[nodes.Form, dict[nodes.Function, literals.ArrayLiteral]]:
+    """Tabulate a sampled form while retaining its ordered argument groups.
+
+    Each field becomes a DOF array. Already discrete arguments retain their
+    shapes. Bind the returned tables as inputs or fix them with value_substitution.
+    Use uflx.optimisation.extract_blocks when individual tensors are needed.
+    """
+    if coefficients is not None and any(f in coefficients for f in a.bound()):
+        raise ValueError("Use partial to supply a form argument")
+
+    body, arguments = open_scope(a)
+
+    def array(entry: nodes.Function | nodes.Conjugate) -> nodes.Function:
+        field = _real_argument(entry)
+        return dofs(field, factorise=factorise) if field.domain is not None else field
+
+    # Sampling the open body treats all arguments as coefficients. There is
+    # just one scalar or tensor value per grid, independent of the slot sizes.
+    values, tables = tabulate(
+        form(body), factorise=factorise, coefficients=coefficients, cellwise=cellwise
+    )
+    slots = tuple(map_argument(array, slot) for slot in arguments)
+    return form(values[()], *slots), tables
 
 
 def tabulate(
@@ -514,12 +528,12 @@ def _field_columns(
     inactive = {f: zero(f.value_shape, (), (), f.scalar_type) for f in axes if f not in block}
     body: nodes.AbstractExpression = term
     if bool(inactive):
-        summand, indices = term.opened
-        selected = simplify(value_substitution(inactive)(summand))
+        opened: types.OpenAxes = term.opened
+        selected = simplify(value_substitution(inactive)(opened.body))
         if isinstance(selected, nodes.Zero):
             return None
 
-        body = index_sum(selected, *indices)
+        body = index_sum(selected, *opened.axes)
 
     arguments = tuple(f for f in block if f.domain is not None)
     local = _discretise(types.OpenForm(body, arguments), factorise, coefficients, axes)
@@ -558,7 +572,7 @@ def _grid(
             sampled, constants = shared
 
         columns = {
-            f: _columns(f, indices) if f in block else zero(f.value_shape, (), (), "real")
+            f: basis_columns(f, indices) if f in block else zero(f.value_shape, (), (), "real")
             for f, indices in axes.items()
             if f.domain is None
         }

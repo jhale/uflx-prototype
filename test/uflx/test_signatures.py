@@ -168,6 +168,7 @@ def test_graph_operations_have_distinct_public_and_internal_interfaces():
     }
     assert set(optimisation.__all__) == {
         "check_multilinear",
+        "extract_blocks",
         "group_reductions",
         "lower_optimised",
         "optimise",

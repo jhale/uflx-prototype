@@ -5,7 +5,7 @@ import pytest
 
 from uflx.arithmetic import conditional, less_than, num, zero
 from uflx.forms import form, function, value_space
-from uflx.optimisation import check_multilinear, group_reductions
+from uflx.optimisation import check_multilinear, extract_blocks, group_reductions, simplify
 from uflx.tensors import determinant, index, index_sum, tensor
 
 
@@ -17,6 +17,20 @@ def test_mixed_slot():
 
     with pytest.raises(ValueError, match="Unused"):
         check_multilinear(form(u, u, v))
+
+
+def test_nested_blocks():
+    v, u = (function(value_space((2,)), name) for name in "vu")
+    p = function(value_space((3,)), "p")
+    r = function(value_space(), "r")
+    a = form(tensor((v @ u, r * u[0])), ((v, p), r), u)
+    v, p, r, u = a.bound()
+    blocks = extract_blocks(a)
+    assert list(blocks) == [(v, u), (p, u), (r, u)]
+    assert blocks[v, u].value_shape == (2, 2, 2)
+    assert blocks[p, u] == zero((3, 2, 2), (), (), "real")
+    assert blocks[r, u].value_shape == (2, 2)
+    assert simplify(blocks[r, u][0, 1]) == num(1)
 
 
 def test_zero_branch():
