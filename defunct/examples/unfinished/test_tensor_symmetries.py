@@ -42,10 +42,12 @@ def test_elasticity_basis():
 
 @pytest.mark.parametrize("degree", [1, 2])
 def test_elasticity_c(degree):
-    """Compare generated UFCx C with a direct gather using the experimental FFCx."""
+    """Compare generated C with a direct gather using the experimental FFCx."""
     ffcx = pytest.importorskip("ffcx")
     if not hasattr(ffcx, "compile_c"):
         pytest.skip("requires the UFLx version of FFCx")
+    from ffcx.tabulation import tabulate
+
     cell = basix.CellType.tetrahedron
 
     def element(d):
@@ -66,7 +68,7 @@ def test_elasticity_c(degree):
     def source(C):
         work = index_sum(G[i, j] * C[axes] * H[k, l], *axes)
         expr = lower_optimised(integral(work, mesh))
-        return ffcx.compile_c(form(apply_quadrature(expr, *rule), v, u))
+        return ffcx.compile_c(tabulate(form(apply_quadrature(expr, *rule), v, u)))
 
     def gather(positions):
         if positions.ndim == 0:

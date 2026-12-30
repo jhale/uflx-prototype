@@ -16,14 +16,12 @@ from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import coordinate_chart, push_forward
 from uflx.passes import lower
-from uflx.tensors import index, index_sum
 from uflx_basix.cells import cell as reference_cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature
 from uflx_jax_compiler._mlir_tools import require_mlir_tools
 from uflx_jax_compiler.emitc import generate_c, lowering_stages
 from uflx_jax_compiler.interpreter import trace
-from uflx_jax_compiler.ufcx import compile_ufcx_cell, emit_ufcx_tabulate_tensor
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -300,126 +298,6 @@ def test_heap_temporary_cleanup(tmp_path):
     result = np.empty(len(values))
     row_sums(values, result)
     np.testing.assert_allclose(result, kernel(values))
-
-
-@pytest.mark.parametrize("dtype", [np.float32, np.float64])
-def test_ufcx_tabulate_tensor(tmp_path, dtype):
-    def cell(x, w, c):
-        return x[:2, None] + w[None, :] * c[0]
-
-    x = np.array([1, 2, 0], dtype=dtype)
-    w = np.array([2, 4], dtype=dtype)
-    c = np.array([3], dtype=dtype)
-    exported = jax.export.export(jax.jit(cell))(x, w, c)
-    source = emit_ufcx_tabulate_tensor(exported, "tabulate")
-    kernel = compile_kernel(source, "tabulate", tmp_path)
-    kernel.argtypes = [np.ctypeslib.ndpointer(dtype=dtype)] * 4 + [ctypes.c_void_p] * 3
-    kernel.restype = None
-    result = np.array([9, 8, 7, 6], dtype=dtype)
-    inputs_before = [array.copy() for array in (w, c, x)]
-    expected = result + cell(x, w, c).ravel()
-    kernel(result, w, c, x, None, None, None)
-    np.testing.assert_allclose(result, expected)
-    for array, before in zip((w, c, x), inputs_before, strict=True):
-        np.testing.assert_array_equal(array, before)
-
-
-@pytest.mark.parametrize(
-    "contribution",
-    [lambda x: x[1::2], lambda x: x.max(), lambda x: (x[:, None] * x[None, :]).reshape(-1)],
-)
-def test_ufcx_adds_completed_contribution(tmp_path, contribution):
-    values = np.array([3.0, 5.0, 2.0, 4.0])
-    empty = np.empty(0)
-    exported = jax.export.export(jax.jit(lambda x, w, c: contribution(x)))(values, empty, empty)
-    source = emit_ufcx_tabulate_tensor(exported, "completed")
-    callback = compile_kernel(source, "completed", tmp_path)
-    callback.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 4 + [ctypes.c_void_p] * 3
-    callback.restype = None
-
-    expected = contribution(values)
-    result = np.full(expected.shape, 7.0)
-    callback(result, empty, empty, values, None, None, None)
-    np.testing.assert_array_equal(result, 7.0 + expected)
-    np.testing.assert_array_equal(values, [3, 5, 2, 4])
-
-
-def test_ufcx_accumulates_after_reduction(tmp_path):
-    values = np.array([-(2.0**54), 1.0])
-    empty = np.empty(0)
-    exported = jax.export.export(jax.jit(lambda x, w, c: x.sum()))(values, empty, empty)
-    source = emit_ufcx_tabulate_tensor(exported, "accumulate")
-    callback = compile_kernel(source, "accumulate", tmp_path)
-    callback.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 4 + [ctypes.c_void_p] * 3
-    callback.restype = None
-    # (A + x[0]) + x[1] gives one. Adding A after the reduction gives zero.
-    result = np.array(2.0**54)
-    callback(result, empty, empty, values, None, None, None)
-    assert result == 0
-
-
-def test_packed_symmetric_gradient_accumulation(tmp_path):
-    cell = basix.CellType.tetrahedron
-    topology = reference_cell(cell)
-    p1 = basix.create_element(basix.ElementFamily.P, cell, 1)
-    x = function(tensor_product(function_space(topology, p1), value_space((3,))), "x")
-    mesh = coordinate_chart(x)
-    V = tensor_product(function_space(mesh, p1), value_space((3,)))
-    u, v = (function(V, name) for name in ("u", "v"))
-    i, j = index("i"), index("j")
-
-    def strain(w):
-        g = gradient(w, mesh)
-        return num(0.5) * (g[i, j] + g[j, i])
-
-    expr = lower(integral(num(4) * index_sum(strain(v) * strain(u), i, j), mesh))
-    a = form(apply_quadrature(expr, *basix.make_quadrature(cell, 0)), v, u)
-    source = compile_ufcx_cell(a, x, dtype=np.float64, name="elastic")
-    kernel = compile_kernel(source, "elastic", tmp_path)
-    kernel.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 4 + [ctypes.c_void_p] * 3
-    kernel.restype = None
-
-    coords = np.array([[0.1, 0.2, 0], [1.2, 0, 0.3], [0, 0.9, 0], [-0.1, 0.3, 1.1]])
-    J = (coords[1:] - coords[0]).T
-    gradients = np.vstack((-np.ones(3), np.eye(3))) @ np.linalg.inv(J)
-    grad_u = np.einsum("ab,ic->iabc", np.eye(3), gradients)
-    eps = 0.5 * (grad_u + grad_u.swapaxes(-1, -2))
-    stiffness = 4 * abs(np.linalg.det(J)) / 6 * np.einsum("iabc,jdbc->iajd", eps, eps)
-    initial = np.arange(144, dtype=float).reshape(12, 12) / 17
-    result = initial.copy()
-    empty = np.empty(0)
-    for calls in (1, 2):
-        kernel(result, empty, empty, coords, None, None, None)
-        np.testing.assert_allclose(
-            result, initial + calls * stiffness.reshape(12, 12), rtol=1e-13, atol=1e-13
-        )
-
-
-def test_ufcx_curved_p2_accumulates_into_existing_matrix(tmp_path):
-    cell = basix.CellType.triangle
-    topology = reference_cell(cell)
-    p2 = basix.create_element(basix.ElementFamily.P, cell, 2)
-    x = function(tensor_product(function_space(topology, p2), value_space((2,))), "x")
-    mesh = coordinate_chart(x)
-    V = function_space(mesh, p2)
-    v, u = function(V, "v"), function(V, "u")
-    rule = basix.make_quadrature(cell, 4)
-    integrand = gradient(v, mesh) @ gradient(u, mesh)
-    a = form(apply_quadrature(lower(integral(integrand, mesh)), *rule), v, u)
-    source = compile_ufcx_cell(a, x, dtype=np.float64, name="stiffness")
-    callback = compile_kernel(source, "stiffness", tmp_path)
-    callback.argtypes = [np.ctypeslib.ndpointer(np.float64)] * 4 + [ctypes.c_void_p] * 3
-    callback.restype = None
-    coords = p2.points.copy()
-    coords[3, 0] += 0.05
-    packed = np.pad(coords, ((0, 0), (0, 1)))
-    initial = np.arange(36, dtype=np.float64).reshape(6, 6)
-    result = initial.copy()
-    empty = np.empty(0)
-    reference = np.asarray(jax.jit(trace(a, x))(coords))
-    for calls in (1, 2):
-        callback(result, empty, empty, packed, None, None, None)
-        np.testing.assert_allclose(result, initial + calls * reference, atol=1e-13)
 
 
 @pytest.mark.parametrize("geometry_degree", [1, 2])

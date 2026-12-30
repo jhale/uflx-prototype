@@ -29,7 +29,7 @@ from uflx_jax_compiler.interpreter import trace
         (basix.CellType.pyramid, 1, 5, (2, 1, 0)),
     ],
 )
-def test_reference_facet_maps_vertices_in_ufcx_order(cell_type, facet, code, order):
+def test_reference_facet_maps_vertices_in_basix_order(cell_type, facet, code, order):
     parent_cell = cell(cell_type)
     inclusion = subentity_inclusion(
         parent_cell,

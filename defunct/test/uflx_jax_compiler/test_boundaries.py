@@ -49,7 +49,6 @@ from uflx_jax_compiler.interpreter import trace
 
 assert callable(trace)
 assert 'uflx_jax_compiler.emitc' not in sys.modules
-assert 'uflx_jax_compiler.ufcx' not in sys.modules
 """
     subprocess.run([sys.executable, "-c", code], check=True)
 
@@ -59,7 +58,6 @@ def test_jax_evaluation_stays_independent_of_specializations_and_export():
         "uflx_jax_compiler._specializations",
         "uflx_jax_compiler.emitc",
         "uflx_jax_compiler.interpreter",
-        "uflx_jax_compiler.ufcx",
     )
     for path in (SOURCE / "uflx_jax_compiler" / "_evaluation").rglob("*.py"):
         for module in imported(path):

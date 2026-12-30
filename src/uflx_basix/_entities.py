@@ -15,7 +15,7 @@ from .cells import cell as reference_cell
 
 @cache
 def _vertex_orders(cell_type, entity_type, num_vertices):
-    """Vertex order for each UFCx quadrature permutation on this entity type."""
+    """Vertex order for each Basix subentity permutation on this entity type."""
     count = {1: 1, 2: 2, 3: 6, 4: 8}[num_vertices]
     orders = np.tile(np.arange(num_vertices, dtype=np.int32), (count, 1))
 
