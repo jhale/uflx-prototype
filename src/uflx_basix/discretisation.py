@@ -20,7 +20,6 @@ from uflx._src.extension import (
     argument_leaves,
     basis_columns,
     derived_indices,
-    entry_function,
     in_core_normal_form,
     is_point_domain,
     is_statically_empty_sum,
@@ -45,10 +44,9 @@ from uflx_extensions import literals
 from ._sampling import BasisTables as BasisTables
 from ._sampling import ProductEvaluation, TableSource, sample_products, sum_sampler
 from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
-from .bindings import KernelBindings, KernelInput, Tables
+from .bindings import Bindings, KernelInput, Tables
 from .cells import BasixCell
-from .reconstruction import reference_field
-from .tabulation import BasisTable
+from .reconstruction import _slots
 
 
 def _shape(field: nodes.Function, factorise: bool) -> tuple[int, ...]:
@@ -65,11 +63,18 @@ def _coefficient(
     field: nodes.Function,
     factorise: bool,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
+    bindings: Bindings | None = None,
 ) -> nodes.AbstractExpression:
     if coefficients is not None and field in coefficients:
-        return coefficients[field]
+        data = coefficients[field]
+    else:
+        data = dofs(field, factorise=factorise)
 
-    return dofs(field, factorise=factorise)
+    if bindings is not None and isinstance(data, nodes.Function):
+        source = bindings.fields.get(field, field)
+        bindings.inputs[data] = KernelInput(data, source)
+
+    return data
 
 
 class _Weights(NamedTuple):
@@ -151,6 +156,7 @@ def discretise(
     *,
     factorise: bool = False,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
+    bindings: Bindings | None = None,
 ) -> nodes.Form:
     """Replace each argument leaf by its DOF array, preserving the slot tree.
 
@@ -161,12 +167,16 @@ def discretise(
     With factorise=True, expose the DOF axes of native tensor products.
     Field arguments of trace functionals receive the same basis expansions.
     Already sampled forms retain their point maps and reduction axes.
+    Pass bindings to associate each free DOF array with its source field.
     """
     # Coefficient data may itself refer to DOFs from the cached opening.
     if coefficients is not None and any(f in coefficients for f in a.bound()):
         raise ValueError("Use partial to supply a form argument")
 
-    body, slots = _discretise(open_scope(a), factorise, coefficients, {})
+    body, slots = _discretise(open_scope(a), factorise, coefficients, {}, bindings)
+    if bindings is not None and bindings.slots is None:
+        bindings.slots = _slots(a.opened.arguments)
+
     return form(body, *slots)
 
 
@@ -197,6 +207,7 @@ def _discretise(
     factorise: bool,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
     direct: Mapping[nodes.Function, tuple[nodes.Index, ...]],
+    bindings: Bindings | None = None,
 ) -> types.OpenForm:
     body, fields = opened
     if not isinstance(body, nodes.IndexSum) or next(_point_maps(body), None) is None:
@@ -288,8 +299,13 @@ def _discretise(
                 raise ValueError(f"Expected a coefficient array of shape {shape}")
 
     for node in algorithms.walk(body):
-        if isinstance(node, nodes.Function) and node not in bound and node.domain is not None:
-            expand(node, _coefficient(node, factorise, coefficients))
+        if not isinstance(node, nodes.Function) or node in bound:
+            continue
+
+        if node.domain is not None:
+            expand(node, _coefficient(node, factorise, coefficients, bindings))
+        elif bindings is not None:
+            bindings.inputs.setdefault(node, KernelInput(node, node))
 
     substitute = value_substitution(replacements)
 
@@ -372,61 +388,6 @@ def _orientations(
     return tuple(signs)
 
 
-def _slots(a: nodes.Form) -> tuple[tuple[nodes.Function, ...], ...]:
-    """Flatten the leaves of each slot in declaration order."""
-    return tuple(tuple(map(entry_function, argument_leaves(s))) for s in a.opened.arguments)
-
-
-def kernel_bindings(
-    kernel: nodes.Form,
-    *inputs: nodes.Function,
-    physical: nodes.Form,
-    geometry: nodes.Function,
-    tables: Tables | None = None,
-) -> KernelBindings:
-    """Describe a kernel using the same ordered inputs passed to form.
-
-    The physical form supplies the original output slots and free fields.
-    Include tables to identify any basis or weight arguments left open.
-    The caller determines the order, including for inputs with identical spaces.
-    """
-    if tuple(x.space for x in inputs) != tuple(x.space for x in kernel.bound()):
-        raise ValueError("Expected inputs in kernel binding order")
-
-    fields = {}
-    for field in physical.free_functions:
-        if field.domain is None or field == geometry:
-            continue
-
-        ref = field
-        if isinstance(field.domain, nodes.Domain):
-            if not isinstance(geometry.domain, BasixCell):
-                raise ValueError("Expected coordinates on a Basix cell")
-
-            ref = reference_field(field, geometry.domain)
-
-        fields[ref] = field
-
-    def describe(array: nodes.Function) -> KernelInput:
-        if tables is not None and array in tables:
-            source = tables.sources[array]
-            role = "basis" if isinstance(source, BasisTable) else "weights"
-            return KernelInput(array, role, source, tables[array])
-
-        # dofs retains the reference field even when its axes are factorised.
-        match array.label:
-            case ("dofs", nodes.Function() as field) if field == geometry:
-                return KernelInput(array, "geometry", geometry)
-
-            case ("dofs", nodes.Function() as field):
-                return KernelInput(array, "coefficient", fields.get(field, field))
-
-            case _:
-                return KernelInput(array, "parameter", array)
-
-    return KernelBindings(kernel, tuple(map(describe, inputs)), _slots(physical))
-
-
 def _table_binder(
     tables: dict[nodes.Function, literals.ArrayLiteral],
     reserved: set[nodes.Function],
@@ -453,12 +414,14 @@ def tabulate_form(
     factorise: bool = False,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
     cellwise: tuple[nodes.AbstractExpression, ...] | None = None,
+    bindings: Bindings | None = None,
 ) -> tuple[nodes.Form, Tables]:
     """Tabulate a sampled form while retaining its ordered argument groups.
 
     Each field becomes a DOF array. Already discrete arguments retain their
     shapes. Bind the returned tables as inputs or fix them with value_substitution.
     tables.sources maps each table to its basis request or weights.
+    Pass bindings to record the sources and values of the returned tables.
     Use uflx.optimisation.extract_blocks when individual tensors are needed.
     """
     if coefficients is not None and any(f in coefficients for f in a.bound()):
@@ -470,11 +433,29 @@ def tabulate_form(
         field = _real_argument(entry)
         return dofs(field, factorise=factorise) if field.domain is not None else field
 
+    if bindings is not None:
+        if bindings.slots is None:
+            bindings.slots = _slots(a.opened.arguments)
+
+        # Sampled forms can still contain fields if discretise was skipped.
+        data = dict(coefficients or {})
+        for field in a.free_functions:
+            if field.domain is not None:
+                data[field] = _coefficient(field, factorise, coefficients, bindings)
+            else:
+                bindings.inputs.setdefault(field, KernelInput(field, field))
+
+        coefficients = data or None
+
     # Sampling the open body treats all arguments as coefficients. There is
     # just one scalar or tensor value per grid, independent of the slot sizes.
     values, tables = tabulate(
         form(body), factorise=factorise, coefficients=coefficients, cellwise=cellwise
     )
+    if bindings is not None:
+        for table, value in tables.items():
+            bindings.inputs[table] = KernelInput(table, tables.sources[table], value)
+
     slots = tuple(map_argument(array, slot) for slot in arguments)
     return form(values[()], *slots), tables
 
@@ -512,7 +493,7 @@ def tabulate(
         raise ValueError("Expected a real form with no free indices")
 
     body = a.opened.body
-    slots = _slots(a)
+    slots = _slots(a.opened.arguments)
     arrays = {f: dofs(f, factorise=factorise) if f.domain is not None else f for f in a.bound()}
     if coefficients is not None and any(f in coefficients for f in arrays):
         raise ValueError("Use partial to supply a form argument")

@@ -168,13 +168,21 @@ field ``x`` and a quadrature rule, first tabulate the discrete form.
 
    from uflx.binding import value_substitution
    from uflx.forms import form
-   from uflx_basix.discretisation import discretise, dofs, kernel_bindings, tabulate_form
+   from uflx_basix.bindings import Bindings
+   from uflx_basix.discretisation import discretise, dofs, tabulate_form
    from uflx_basix.reconstruction import pull_back
    from uflx_extensions.quadrature import apply_quadrature
 
-   local = discretise(pull_back(a, x))
+   sources = Bindings()
+   reference = pull_back(a, x, bindings=sources)
+   local = discretise(reference, bindings=sources)
    sampled = apply_quadrature(local, rule)
-   grouped, tables = tabulate_form(sampled)
+   grouped, tables = tabulate_form(sampled, bindings=sources)
+
+Use one ``Bindings`` object per form. Pullback records which physical fields
+the reference fields came from. Discretisation associates their DOF arrays
+with those fields. Tabulation adds the table values and their sources.
+Omit ``bindings`` if you only need the lowered form.
 
 The table mapping provides a literal for each array. Its ``sources`` mapping
 identifies the weight expression or the ``BasisTable`` with the element,
@@ -184,7 +192,7 @@ sample points and derivative order. Substitute the literals to embed them.
 
    inputs = (dofs(x),)
    kernel = form(value_substitution(tables)(grouped), *inputs)
-   bindings = kernel_bindings(kernel, *inputs, physical=a, geometry=x)
+   bindings = sources.for_kernel(kernel, *inputs)
    print(kernel)
    print(bindings)
 
@@ -195,12 +203,15 @@ To pass only some, substitute the others and bind the remaining keys.
 
    inputs = (dofs(x), *tables)
    kernel = form(grouped, *inputs)
-   bindings = kernel_bindings(kernel, *inputs, physical=a, geometry=x, tables=tables)
+   bindings = sources.for_kernel(kernel, *inputs)
 
 Use the same input tuple for both calls. Binding removes the original
 names, so two inputs with the same space can only be distinguished by
-position. The bindings use the kernel graph's variable names and print the
-physical spaces. For mixed slots ``(v, q)`` and ``(u, p)``, ``bindings.outputs``
+position. The bindings print each kernel variable alongside the source
+function and its space. For example, if the coordinate function is named
+``x``, the first input above prints as ``v0  x``.
+
+For mixed slots ``(v, q)`` and ``(u, p)``, ``bindings.outputs``
 gives ``((v, u), (v, p), (q, u), (q, p))``, including zero blocks.
 
 With FFCx, pair physical sources with buffer layouts by position.
@@ -211,7 +222,7 @@ With FFCx, pair physical sources with buffer layouts by position.
 
    signature = ffcx.prepare(kernel).signature
    for buffer, binding in zip(signature.inputs, bindings.inputs, strict=True):
-       print(buffer.name, buffer.shape, binding.role)
+       print(buffer.name, buffer.shape, binding.source)
    for buffer, fields in zip(signature.outputs, bindings.outputs, strict=True):
        print(buffer.name, buffer.shape, tuple(f.space for f in fields))
 
@@ -265,10 +276,10 @@ quadrature. The block keys always come from the form passed to ``tabulate``.
    matrix = blocks[sampled.bound()]
 
 .. automodule:: uflx_basix.discretisation
-   :members: discretise, dofs, tabulate, tabulate_form, kernel_bindings
+   :members: discretise, dofs, tabulate, tabulate_form
 
 .. automodule:: uflx_basix.bindings
-   :members: KernelBindings, KernelInput, Tables
+   :members: Bindings, KernelBindings, KernelInput, Tables
 
 ``uflx_basix.tabulation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~

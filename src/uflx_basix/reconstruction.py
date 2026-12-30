@@ -7,7 +7,13 @@ from functools import cache, partial
 from typing import overload
 
 from uflx import algorithms, nodes, types
-from uflx._src.extension import argument_leaves, facet_symbols, local_combination, map_argument
+from uflx._src.extension import (
+    argument_leaves,
+    entry_function,
+    facet_symbols,
+    local_combination,
+    map_argument,
+)
 from uflx.binding import occurs_in_values, open_scope
 from uflx.calculus import curl, gradient
 from uflx.forms import form, function, mapped_space, tensor_product
@@ -33,6 +39,7 @@ from uflx_extensions.reference_geometry import (
 )
 
 from ._layout import split_value
+from .bindings import Bindings
 from .cells import BasixCell
 from .facets import facet_trace, reference_facet_area_vector, subentity_inclusion
 from .interpolation import Interpolate, _interpolate_cell
@@ -133,6 +140,7 @@ def _bind(
     cell: BasixCell,
     fields: Mapping[nodes.Function, nodes.Function] | None = None,
     side: int | None = None,
+    sources: dict[nodes.Function, nodes.Function] | None = None,
 ) -> nodes.Function:
     if not isinstance(field, nodes.Function):
         raise ValueError("Expected a real field argument")
@@ -141,7 +149,11 @@ def _bind(
         raise ValueError("Field belongs to another domain")
 
     if fields is None:
-        return reference_field(field, cell, side=side)
+        reference = reference_field(field, cell, side=side)
+        if sources is not None:
+            sources[reference] = field
+
+        return reference
 
     if field not in fields:
         raise ValueError(f"Missing reference field for {field.label!r}")
@@ -248,6 +260,13 @@ def _restrict(value: nodes.AbstractExpression, side: Side) -> nodes.AbstractExpr
     )
 
 
+def _slots(
+    arguments: tuple[types.Argument[nodes.Function | nodes.Conjugate], ...],
+) -> tuple[tuple[nodes.Function, ...], ...]:
+    """Flatten the leaves of each slot in declaration order."""
+    return tuple(tuple(map(entry_function, argument_leaves(s))) for s in arguments)
+
+
 def _facet_arguments(arguments, facet, bindings, intrinsic):
     """Duplicate a mixed slot only on sides incident to its own domain."""
 
@@ -277,7 +296,8 @@ def _facet_form(
     opened: types.OpenForm,
     facet: nodes.Domain,
     sides: tuple[Side, ...],
-) -> nodes.Form:
+    sources: dict[nodes.Function, nodes.Function] | None,
+) -> types.OpenForm:
     operators = {op: i for i, op in enumerate(facet_symbols(facet))}
     if len(sides) != len(facet.parents):
         raise ValueError("Expected one coordinate chart per facet side")
@@ -294,10 +314,10 @@ def _facet_form(
         raise ValueError("All sides must share a reference facet")
 
     bindings = tuple(
-        cache(partial(_bind, region=parent, cell=K, side=i))
+        cache(partial(_bind, region=parent, cell=K, side=i, sources=sources))
         for i, (parent, K) in enumerate(zip(facet.parents, cells, strict=True))
     )
-    intrinsic = cache(partial(_bind, region=facet, cell=reference))
+    intrinsic = cache(partial(_bind, region=facet, cell=reference, sources=sources))
 
     slots = _facet_arguments(opened.arguments, facet, bindings, intrinsic)
 
@@ -319,7 +339,9 @@ def _facet_form(
     def incidence(node):
         """Resolve side symbols while changing the domain of enclosing derivatives."""
         match node:
-            case nodes.Partial(op, (nodes.AbstractExpression() as field,)) if op in operators:
+            case nodes.Partial(nodes.Function() as op, (nodes.AbstractExpression() as field,)) if (
+                op in operators
+            ):
                 i = operators[op]
                 value = _reconstruct(field, facet.parents[i], sides[i].x, bindings[i])
                 return value if value.domain is None else pull_back_field(value, charts[i])
@@ -338,11 +360,13 @@ def _facet_form(
         return None
 
     body = _reconstruct(opened.body, facet, x, intrinsic, density=density, incidence=incidence)
-    return form(algorithms.top_down(apply_gradients(body), sample), *slots)
+    return types.OpenForm(algorithms.top_down(apply_gradients(body), sample), slots)
 
 
 @overload
-def pull_back(a: nodes.Form, x: nodes.Function | tuple[Side, ...]) -> nodes.Form: ...
+def pull_back(
+    a: nodes.Form, x: nodes.Function | tuple[Side, ...], *, bindings: Bindings | None = None
+) -> nodes.Form: ...
 
 
 @overload
@@ -357,6 +381,8 @@ def pull_back(
     a: nodes.AbstractExpression,
     x: nodes.Function | tuple[Side, ...],
     fields: Mapping[nodes.Function, nodes.Function] | None = None,
+    *,
+    bindings: Bindings | None = None,
 ) -> nodes.AbstractExpression:
     """Express a form or a field expression in reference coordinates.
 
@@ -366,6 +392,7 @@ def pull_back(
     with no spatial domain need no binding. The chart x parameterises the named domain.
 
     Forms determine their reference slots from their argument declarations.
+    Pass bindings to retain the physical source of each reference field.
     For a facet integral, supply the parent sides in trace component order.
     Parent arguments acquire one copy per matching incidence. Fields defined
     on the facet itself use the first chart and a single set of coefficients.
@@ -386,20 +413,34 @@ def pull_back(
     if not isinstance(region, nodes.Domain):
         raise ValueError("Expected a single physical domain")
 
+    sources = {} if bindings is not None else None
     if isinstance(x, tuple):
         if not region.parents:
             raise ValueError("Expected a facet domain")
 
-        return _facet_form(types.OpenForm(body, arguments), region, x)
+        expression, slots = _facet_form(types.OpenForm(body, arguments), region, x, sources)
+    else:
+        if region.parents:
+            raise ValueError("Expected coordinate charts for the facet sides")
 
-    if region.parents:
-        raise ValueError("Expected coordinate charts for the facet sides")
+        cell = _cell(x, region)
+        bind = cache(partial(_bind, region=region, cell=cell, fields=fields, sources=sources))
+        expression = _reconstruct(body, region, x, bind)
+        if fields is not None:
+            return expression
 
-    cell = _cell(x, region)
-    bind = cache(partial(_bind, region=region, cell=cell, fields=fields))
-    result = _reconstruct(body, region, x, bind)
-    if fields is not None:
-        return result
+        slots = tuple(map_argument(bind, arg) for arg in arguments)
 
-    slots = tuple(map_argument(bind, arg) for arg in arguments)
-    return form(result, *slots)
+    if bindings is not None:
+        assert isinstance(a, nodes.Form) and sources is not None
+        # A fresh opening keeps substitution hygienic. Relate its slots to
+        # the public opening, including a copy for each incident side.
+        original = dict(
+            zip(map(entry_function, argument_leaves(arguments)), a.bound(), strict=True)
+        )
+        bindings.slots = tuple(
+            tuple(original[sources.pop(ref)] for ref in slot) for slot in _slots(slots)
+        )
+        bindings.fields.update(sources)
+
+    return form(expression, *slots)

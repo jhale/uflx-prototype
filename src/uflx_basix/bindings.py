@@ -5,7 +5,6 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from itertools import chain, product
 from textwrap import indent
-from typing import Literal
 
 from uflx import nodes
 from uflx.utilities import labels
@@ -36,7 +35,6 @@ class KernelInput:
     """One array before binding, its physical source and any tabulated value."""
 
     array: nodes.Function
-    role: Literal["geometry", "coefficient", "parameter", "weights", "basis"]
     source: nodes.AbstractExpression | BasisTable
     value: ArrayLiteral | None = None
 
@@ -58,16 +56,20 @@ class KernelBindings:
         names = labels(self.kernel)
         lines = [names[self.kernel]]
         for variable, arg in zip(self.kernel.bound(), self.inputs, strict=True):
-            lines.append(f"  {names[variable]}  {arg.role.capitalize()}")
+            name = names[variable]
             match arg.source:
                 case nodes.Function() as field:
+                    lines.append(f"  {name}  {field}")
                     lines.append(indent(str(field.space), "    "))
 
                 case BasisTable(element=e, order=order):
-                    lines.append(f"    {e.cell_type.name} {e.family.name}{e.degree}  order {order}")
+                    lines.append(f"  {name}  {arg.array}")
+                    element = f"{e.cell_type.name} {e.family.name}{e.degree}"
+                    lines.append(f"    BasisTable({element}, order={order})")
 
-                case _:
-                    lines.append(indent(str(arg.array.space), "    "))
+                case source:
+                    lines.append(f"  {name}  {arg.array}")
+                    lines.append(indent(str(source), "    "))
 
         body = self.kernel.opened.body
         if isinstance(body, nodes.Form):
@@ -78,3 +80,27 @@ class KernelBindings:
                 lines.append(indent(str(field.space), "    "))
 
         return "\n".join(lines)
+
+
+class Bindings:
+    """Record the sources of arrays during one form's lowering.
+
+    Pass the same object to pull_back, discretise and tabulate_form.
+    Each stage records only the correspondences it creates.
+    """
+
+    def __init__(self) -> None:
+        self.fields: dict[nodes.Function, nodes.Function] = {}
+        self.inputs: dict[nodes.Function, KernelInput] = {}
+        self.slots: tuple[tuple[nodes.Function, ...], ...] | None = None
+
+    def for_kernel(self, kernel: nodes.Form, *inputs: nodes.Function) -> KernelBindings:
+        """Select sources in the order used to construct the kernel with form."""
+        if self.slots is None:
+            raise ValueError("Expected bindings from lowering a form")
+
+        if tuple(x.space for x in inputs) != tuple(x.space for x in kernel.bound()):
+            raise ValueError("Expected inputs in kernel binding order")
+
+        ordered = tuple(self.inputs.get(x, KernelInput(x, x)) for x in inputs)
+        return KernelBindings(kernel, ordered, self.slots)
