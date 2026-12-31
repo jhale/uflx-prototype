@@ -15,8 +15,9 @@ import numpy as np
 from basix.finite_element import FiniteElement
 from typing_extensions import override
 
-from uflx import extension, nodes, types
+from uflx import extension, geometry, nodes, tensors, types
 from uflx.forms import value_space
+from uflx_extensions import literals, quadrature
 
 from ._layout import split_value
 from .cells import BasixCell
@@ -56,6 +57,34 @@ class BasixBasis(extension.AbstractExpression):
         return (self.element.dim, *self.element.value_shape)
 
 
+def _hermite_coefficients(
+    element: FiniteElement[np.float32] | FiniteElement[np.float64],
+    domain: nodes.ParametrisedDomain,
+    data: nodes.Function,
+) -> nodes.AbstractExpression:
+    """Convert physical vertex gradients to reference gradients by the chain rule."""
+    # Basix orders samples at each point as (value, dx, dy). Only vertices
+    # carry derivatives. The value at the mapped barycentre stays unchanged.
+    weights = element.interpolation_matrix.reshape(element.dim, len(element.points), 3)
+    gradients = weights[:, :, 1:].transpose(1, 2, 0)
+    vertices = np.flatnonzero(np.any(gradients, axis=(1, 2)))
+
+    components = tuple(tensors.index(("component", k)) for k in range(1, len(data.value_shape)))
+    d = data[..., *components]
+
+    # R selects one vertex gradient. Its transpose restores the same DOF slots.
+    i = tensors.index("vertex")
+    R = literals.array(gradients[vertices])[i]
+    J = quadrature.evaluate_at_points(geometry.jacobian(domain), element.points[vertices], i)
+    gradient = tensors.transpose(J) @ (R @ d)
+    derivatives = tensors.index_sum(tensors.transpose(R) @ gradient, i)
+
+    j = tensors.index("dof")
+    mask = literals.array(np.any(weights[:, :, 0], axis=1))
+    values = tensors.component_tensor(mask[j] * d[j], j)
+    return tensors.component_tensor(values + derivatives, *components)
+
+
 def derivative_rows(dimension: int, order: int) -> tuple[int, ...]:
     """Return Basix row indices in the order of a dense derivative tensor."""
     return tuple(
@@ -80,7 +109,15 @@ def _factors(
             "Choose a parametrised domain before discretising fields on a named domain"
         )
 
-    return _space_factors(field.space, factorise)
+    factors, shape = _space_factors(field.space, factorise)
+    if isinstance(field.domain, nodes.ParametrisedDomain) and any(
+        factor.elements[0].interpolation_nderivs > 0 for factor in factors
+    ):
+        raise NotImplementedError(
+            "Expand physical derivative DOFs with spaces.basis before lowering"
+        )
+
+    return factors, shape
 
 
 def _dof_space(space: nodes.AbstractSpace, factorise: bool) -> nodes.ValueSpace:

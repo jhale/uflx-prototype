@@ -12,9 +12,10 @@ from functools import cached_property
 from typing import overload
 
 import basix
+import numpy as np
 from basix.finite_element import FiniteElement
 
-from uflx import extension, nodes, types
+from uflx import extension, forms, geometry, nodes, tensors, types
 from uflx.forms import function, mapped_space, tensor_product
 from uflx.geometry import (
     composition,
@@ -77,7 +78,7 @@ class BasixSpace(extension.AbstractSpace):
         )
 
     @cached_property
-    def elements(self):
+    def elements(self) -> tuple[FiniteElement[np.float32] | FiniteElement[np.float64], ...]:
         return tuple(data.native for data in self.element_data)
 
     @property
@@ -148,6 +149,65 @@ def element_and_value(
     return base, value
 
 
+def _check_hermite_triangle(reference: BasixSpace, domain: nodes.ParametrisedDomain) -> None:
+    if (
+        len(reference.elements) != 1
+        or reference.elements[0].family != basix.ElementFamily.Hermite
+        or reference.elements[0].cell_type != basix.CellType.triangle
+        or domain.target.geometric_dimension != 2
+    ):
+        raise NotImplementedError("physical derivative DOFs require a planar Hermite triangle")
+
+
+def basis(space: nodes.AbstractSpace) -> nodes.Form:
+    """Return the linear form taking real local coefficients to a field on one cell.
+
+    The first coefficient axis follows Basix DOF ordering. A trailing value
+    factor supplies the remaining axes. For example, a scalar P2 triangle
+    with a two-component value factor takes an array of shape (6, 2).
+
+    On a parametrised cell the result includes the space's push-forward.
+    Cubic Hermite triangles take physical Cartesian derivatives at each
+    vertex. Apply the form before lowering to retain their geometry dependence.
+
+    >>> import basix
+    >>> from uflx import forms
+    >>> from uflx_basix import cells, spaces
+    >>> K = cells.cell(basix.CellType.triangle)
+    >>> P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
+    >>> V = spaces.function_space(K, P2)
+    >>> B = spaces.basis(V)
+    >>> d = forms.function(B.argument_spaces[0], "d")
+    >>> u = forms.partial(B, d)
+    >>> d.value_shape, u.value_shape
+    ((6,), ())
+    """
+    from .basis import BasixBasis, _dof_space, _hermite_coefficients
+
+    reference, _ = element_and_value(space)
+    if reference is None or not isinstance(reference.domain, BasixCell):
+        raise ValueError("Expected a Basix space on one cell")
+
+    B = BasixBasis(reference, 0)
+    d = function(_dof_space(space, factorise=False), ("basis", space))
+    coefficients: nodes.AbstractExpression = d
+
+    if isinstance(space.domain, nodes.ParametrisedDomain) and B.element.interpolation_nderivs > 0:
+        _check_hermite_triangle(reference, space.domain)
+        coefficients = _hermite_coefficients(B.element, space.domain, d)
+
+    i = tensors.index("dof")
+    field = tensors.index_sum(coefficients[i] * B[i], i)
+
+    if isinstance(space, nodes.MappedSpace):
+        if not isinstance(space.domain, nodes.ParametrisedDomain):
+            raise ValueError("Choose a parametrised domain before expanding a mapped basis")
+
+        field = geometry.push_forward(field, space.domain, space.law)
+
+    return forms.form(field, d)
+
+
 def cell_fields(field: nodes.Function) -> tuple[nodes.Function, ...]:
     """Return the separate coefficient fields of a local topology in cell order."""
     domain = field.domain
@@ -208,8 +268,8 @@ def function_space(
 
     reference = function_space(topology, *elements, scalar_type=scalar_type)
     if isinstance(domain, nodes.ParametrisedDomain) and any(
-        e.interpolation_nderivs for e in elements
+        e.interpolation_nderivs > 0 for e in reference.elements
     ):
-        raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
+        _check_hermite_triangle(reference, domain)
 
     return mapped_space(reference, domain, reference.law)
