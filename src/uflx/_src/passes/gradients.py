@@ -52,11 +52,7 @@ def _spatial_partial(
     component = gradient_component(f, P, j)
 
     match f:
-        case nodes.Partial(nodes.Integral() as I, (nodes.AbstractExpression() as field,)) if (
-            I.domain is not None
-        ):
-            result = integral_partial(I, field, j)
-        case nodes.Partial(form, arguments) if not isinstance(form, nodes.Integral):
+        case nodes.Partial(form, arguments):
             result = apply_slots(d(form), arguments)
 
         case _ if f.domain is None:
@@ -67,6 +63,8 @@ def _spatial_partial(
 
         case nodes.Coordinate() if intrinsic_dimension(P) == ambient_dimension(P):
             result = coordinate_partial(P, j)
+        case nodes.Integral():
+            result = integral_partial(f, j)
 
         case nodes.PullBack(g, nodes.DomainMap() as phi):
             target = pullback_target(g, phi)
@@ -106,9 +104,7 @@ def apply_gradients(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
         match node:
             case protocols.SupportsGradientExpansion() if piola_law(node) is None:
                 return node.expand_in_gradients()
-            case nodes.Gradient(nodes.Partial(form, arguments), p) if not isinstance(
-                form, nodes.Integral
-            ):
+            case nodes.Gradient(nodes.Partial(form, arguments), p):
                 return apply_slots(gradient(form, p), arguments)
             case nodes.Gradient(g, p) if not gradient_remains(g, p):
                 return gradient_from_partials(g, p, partial)

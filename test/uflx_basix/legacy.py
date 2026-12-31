@@ -8,16 +8,14 @@
 # is the push-forward of a function on the topology, so a user script has one name for each.
 import basix
 
-from uflx import calculus, forms
 from uflx._src.nodes import AbstractExpression, Base, Function
 from uflx.arithmetic import conjugate
-from uflx.calculus import divergence, gradient, reference_integral
+from uflx.calculus import divergence, gradient, integral, reference_integral
 from uflx.forms import form, function
 from uflx.geometry import ambient_dimension, conormal, induced_chart, restrict
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.spaces import function_space
 
-from ..testutil import integrate
 from ..uflx.spaces import space as field_space
 from .meshes import push_forward
 
@@ -154,16 +152,12 @@ class Measure:
         elif self.integral_type == "ds":
             region = mesh.boundary
         if region is None:
-            expression = integrate(integrand, integrand.domain if mesh is None else mesh.domain)
+            expression = integral(integrand, integrand.domain if mesh is None else mesh.domain)
         elif self.integral_type == "dx":
-            W = forms.function_space(
-                "W", mesh.domain, integrand.value_shape, scalar_type=integrand.scalar_type
-            )
-            I = calculus.integral_operator(W, mesh.domain)
-            expression = sum(reference_integral(I, integrand, c) for c in region)
+            expression = sum(reference_integral(integrand, c) for c in region)
         else:
             expression = sum(
-                integrate(trace_integrand(integrand, f), induced_chart(f[0], f[1])) for f in region
+                integral(trace_integrand(integrand, f), induced_chart(f[0], f[1])) for f in region
             )
         args = arguments(expression)
         if not args:

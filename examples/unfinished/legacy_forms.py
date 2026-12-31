@@ -8,7 +8,6 @@
 
 import basix
 
-from uflx import forms
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.binding import occurs_in_values
@@ -40,9 +39,7 @@ class CellMeasure:
         domain = expr.domain if self.domain is None else self.domain
         if domain is None:
             raise ValueError("dx needs an explicit domain for a domain-free integrand")
-        integrands = forms.function_space("W", domain, ())
-        I = integral(forms.dual_space(integrands))
-        return forms.partial(I, expr)
+        return integral(expr, domain)
 
 
 dx = CellMeasure()
@@ -71,8 +68,6 @@ if __name__ == "__main__":
     v = TestFunction(V)
     f = function(V, "f")
 
-    integrands = forms.function_space("W", domain, ())
-    I = integral(forms.dual_space(integrands))
-    assert Form(f * u[0] * v * dx) == form(forms.partial(I, f * u[0] * v), v, u)
-    assert Form(f * v * dx) == form(forms.partial(I, f * v), v)
-    assert 1 * dx(domain) == forms.partial(I, num(1))
+    assert Form(f * u[0] * v * dx) == form(integral(f * u[0] * v, domain), v, u)
+    assert Form(f * v * dx) == form(integral(f * v, domain), v)
+    assert 1 * dx(domain) == integral(num(1), domain)

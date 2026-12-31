@@ -9,17 +9,17 @@ from functools import Placeholder
 
 from uflx.arithmetic import num
 from uflx.binding import replace
+from uflx.calculus import integral
 from uflx.forms import form, function, partial
 from uflx.passes import expand_applications
 
-from ..testutil import integrate
 from .test_alpha_equivalence import geometry
 
 
 def test_rebinding_mesh_coordinates_preserves_the_form_fingerprint():
     x, y, c = geometry()
-    original = form(integrate(c, c.domain), x)
-    renamed = form(replace(integrate(c, c.domain), {x: y}), y)
+    original = form(integral(c, c.domain), x)
+    renamed = form(replace(integral(c, c.domain), {x: y}), y)
     assert original is renamed
     assert (
         expand_applications(partial(original, x)).digest
@@ -32,7 +32,7 @@ def test_inner_coordinate_binder_shadows_a_slot_on_its_mesh():
     p = function(c.space, "p")
 
     def nested(slot, coefficient):
-        term = integrate(coefficient, coefficient.domain)
+        term = integral(coefficient, coefficient.domain)
         # The zero form is linear in both slots and still contains the coefficient.
         return form(form(term - term, x), slot)
 

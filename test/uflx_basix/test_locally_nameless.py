@@ -10,12 +10,11 @@ import pytest
 
 from uflx._src.binding.scope import instantiate
 from uflx.binding import replace
-from uflx.calculus import gradient
+from uflx.calculus import gradient, integral
 from uflx.forms import form, function, partial
 from uflx.passes import expand_applications, lower
 from uflx_basix.spaces import function_space
 
-from ..testutil import integrate
 from .meshes import single_cell_mesh
 
 
@@ -24,7 +23,7 @@ def poisson():
     mesh = single_cell_mesh(triangle)
     V = function_space(mesh, basix.create_element(basix.ElementFamily.P, triangle, 2))
     u, v = function(V, "u"), function(V, "v")
-    body = integrate(gradient(u, mesh) @ gradient(v, mesh), mesh)
+    body = integral(gradient(u, mesh) @ gradient(v, mesh), mesh)
     return mesh, u, v, body
 
 
@@ -34,7 +33,7 @@ def test_stiffness_form(lower_first):
     f = form(lower(body) if lower_first else body, v, u)
     p, q = function(v.space, "p"), function(u.space, "q")
     result = instantiate(f, (p, q))
-    direct = integrate(gradient(q, mesh) @ gradient(p, mesh), mesh)
+    direct = integral(gradient(q, mesh) @ gradient(p, mesh), mesh)
     expected = lower(direct) if lower_first else direct
     assert expand_applications(partial(f, p, q)) is result
     assert result is expected

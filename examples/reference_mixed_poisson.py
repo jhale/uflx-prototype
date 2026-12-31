@@ -11,7 +11,7 @@
 
 import basix
 
-from uflx import calculus, forms
+from uflx import forms
 from uflx.forms import form, function, tensor_product, value_space
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
@@ -32,16 +32,14 @@ tau, v = function(V, "tau"), function(Q, "v")
 sigma, u = function(V, "sigma"), function(Q, "u")
 
 # The scalar fields are unchanged. Only the fluxes need a Piola transform.
-W = forms.function_space("W", K, ())
-dx = calculus.integral(forms.dual_space(W))
 body = integrate(
-    dx,
     flux(tau, x) @ flux(sigma, x) + div_flux(tau, x) * u + v * div_flux(sigma, x),
     x,
 )
 
 a = form(body, (tau, v), (sigma, u))
 local = discretise(a)
+W = forms.function_space("W", K, ())
 data = basix.make_quadrature(triangle, degree=8)
 rule = quadrature.discrete_integral(forms.dual_space(W), data)
 sampled = quadrature.apply_quadrature(local, rule)

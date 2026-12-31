@@ -25,18 +25,16 @@ tau, v = function(V, "tau"), function(Q, "v")
 sigma, u = function(V, "sigma"), function(Q, "u")
 
 body = tau @ sigma + divergence(tau) * u + v * divergence(sigma)
-W = function_space("W", D, ())
-dx = integral(forms.dual_space(W))
-a = form(forms.partial(dx, body), (tau, v), (sigma, u))
+a = form(integral(body, D), (tau, v), (sigma, u))
 
 triangle = basix.CellType.triangle
 P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 DG = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
 X = tensor_product(basis_space(cell(triangle), P2), value_space((2,)))
 x = function(X, "x")
-W_ref = replace(W, {D: x.domain})
+W = forms.function_space("W", x.domain, ())
 data = basix.make_quadrature(triangle, degree=8)
-rule = quadrature.discrete_integral(forms.dual_space(W_ref), data)
+rule = quadrature.discrete_integral(forms.dual_space(W), data)
 
 Qh = basis_space(D, DG)
 

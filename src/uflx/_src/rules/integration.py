@@ -12,46 +12,21 @@ from functools import reduce
 from .. import nodes, types
 from ..algorithms.rewriting import top_down
 from ..arithmetic import multiply, total
-from ..binding.substitution import replace
-from ..calculus import coordinate, gradient, integral_operator
-from ..forms import partial
+from ..calculus import coordinate, gradient, integral
 from ..geometry import cell_choices, coordinate_ranges, density
 from ..literals import zero
 from ..maps import cell_coordinates, domain_map, pull_back
 from ..nodes.arguments import argument_leaves, map_argument
 from ..nodes.domains import ambient_domain
-from ..spaces import function_space
 from ..tensors import inverse, tensor
 from .coordinates import coordinate_entries, coordinate_projection
 
 
-def reference_operator(I: nodes.Integral, reference: types.SpatialDomain) -> nodes.Integral:
-    """Transport a complete integral, retaining its declared integrand space."""
-    W = I.integrands
-    if I.domain is not None or W.domain is None:
-        raise ValueError("expected a complete integral")
-
-    if isinstance(W, nodes.FunctionSpace):
-        # A repeated physical factor can select different cells in each position.
-        local = function_space(W.label, reference, W.value_shape, scalar_type=W.scalar_type)
-    else:
-        domains = dict(zip(argument_leaves(W.domain), argument_leaves(reference), strict=True))
-        local = replace(W, domains)
-        assert isinstance(local, nodes.AbstractSpace)
-
-    return integral_operator(local, reference)
-
-
-def reference_integral(
-    I: nodes.Integral, f: nodes.AbstractExpression, cell: nodes.Inclusion
-) -> nodes.AbstractExpression:
+def reference_integral(f: nodes.AbstractExpression, cell: nodes.Inclusion) -> nodes.Integral:
     """Express one local mesh cell's integral on its reference cell."""
     D = cell.target
     if not isinstance(D, nodes.Chart):
         raise TypeError("reference integration requires a physical cell")
-
-    if I.integration_domain != D:
-        raise ValueError("cell and integral belong to different charts")
 
     ambient = ambient_domain(D)
     mapping = (
@@ -59,7 +34,7 @@ def reference_integral(
     )
 
     integrand = pull_back(f, mapping) * density(cell)
-    return partial(reference_operator(I, cell.source), integrand)
+    return integral(integrand, cell.source)
 
 
 def _source(chart: nodes.Inclusion | nodes.ValueSpace) -> nodes.CoordinateDomain:
@@ -122,10 +97,10 @@ def _sample_coordinates(
     return top_down(f, sample)
 
 
-def reference_product(I: nodes.Integral, f: nodes.AbstractExpression) -> nodes.AbstractExpression:
+def reference_product(
+    f: nodes.AbstractExpression, domain: tuple[types.SpatialDomain, ...]
+) -> nodes.AbstractExpression:
     """Pull a coordinate kernel and its measure back to a fixed product of cells."""
-    domain = I.integration_domain
-    assert isinstance(domain, tuple)
     x = coordinate(domain)
     pieces = []
 
@@ -133,7 +108,6 @@ def reference_product(I: nodes.Integral, f: nodes.AbstractExpression) -> nodes.A
         assert isinstance(charts, tuple)
         reference, point, weights = _product_geometry(charts)
         value = _sample_coordinates(f, x, point, reference)
-        local = reference_operator(I, reference)
-        pieces.append(partial(local, reduce(multiply, weights, value)))
+        pieces.append(integral(reduce(multiply, weights, value), reference))
 
     return total(pieces)

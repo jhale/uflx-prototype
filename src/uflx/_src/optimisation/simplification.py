@@ -132,9 +132,7 @@ def _repeat_sum(node: nodes.IndexSum) -> nodes.AbstractExpression:
 
 def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match template(node):
-        case nodes.Partial(nodes.Integral(_, region), (nodes.AbstractExpression() as value,)) if (
-            value.domain is None and is_point_domain(region)
-        ):
+        case nodes.Integral(value, region) if value.domain is None and is_point_domain(region):
             return value
         case nodes.Sum(a, b) if _zero(a):
             return b

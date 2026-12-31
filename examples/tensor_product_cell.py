@@ -34,9 +34,7 @@ W = function_space("W", B, ())
 V = mapped_space(tensor_product(U, W), D, composition)
 
 u, v = function(V, "u"), function(V, "v")
-integrands = function_space("integrands", D, ())
-dx = integral(forms.dual_space(integrands))
-mass = form(forms.partial(dx, v @ u), v, u)
+mass = form(integral(v @ u, D), v, u)
 
 # %% [markdown]
 # Choose a basis for each factor independently. The coordinate field x
@@ -64,7 +62,7 @@ local = discretise(mass_ref)
 # %%
 triangle_rule = basix.make_quadrature(triangle.cell_type, degree=2)
 interval_rule = basix.make_quadrature(interval.cell_type, degree=2)
-W_ref = replace(integrands, {D: prism})
+W_ref = forms.function_space("W_ref", prism, ())
 Q = quadrature.discrete_integral(forms.dual_space(W_ref), triangle_rule, interval_rule)
 sampled = quadrature.apply_quadrature(local, Q)
 blocks, tables = tabulate(sampled)

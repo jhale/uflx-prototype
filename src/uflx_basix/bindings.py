@@ -12,7 +12,7 @@ from uflx.passes import expand_applications
 from uflx.utilities import labels
 from uflx_extensions.literals import ArrayLiteral
 
-from .reconstruction import _facet_arguments, _output_spaces, _region
+from .reconstruction import _facet_arguments, _output_spaces
 from .tabulation import BasisTable
 
 
@@ -99,8 +99,11 @@ def _output_slots(
 ) -> tuple[tuple[nodes.Function, ...], ...]:
     """Check mixed grouping and array spaces before flattening each slot."""
     opened = physical.opened
-    body = expand_applications(opened.body)
-    region = _region(body)
+    body = opened.body
+    if not isinstance(body, nodes.Integral):
+        body = expand_applications(body)
+
+    region = body.integration_domain if isinstance(body, nodes.Integral) else body.domain
     if isinstance(region, nodes.Domain) and region.parents:
         arguments = _facet_arguments(opened.arguments, region, lambda side, field: field)
         opened = types.OpenForm(body, arguments)

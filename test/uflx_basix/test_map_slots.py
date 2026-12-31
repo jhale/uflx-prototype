@@ -13,14 +13,13 @@ from uflx._src.maps import cell_map
 from uflx._src.nodes import Integral, Sum
 from uflx.arithmetic import num
 from uflx.binding import replace
-from uflx.calculus import coordinate
+from uflx.calculus import coordinate, integral
 from uflx.forms import function, value_space
 from uflx.geometry import cell_coordinates, coordinate_chart, domain_map, pull_back
 from uflx.nodes import Base, Inclusion
 from uflx.passes import expand_integrals, expand_pull_backs
 from uflx.tensors import index, tensor
 
-from ..testutil import integrate
 from ..uflx.spaces import space
 from .cells import reference_simplex
 from .meshes import side_data, static_topology
@@ -120,9 +119,9 @@ def test_coordinate_map_families_keep_array_indices_but_mesh_expansion_has_no_ce
     x = function(space("coordinates", T, (2,), "real"), "x")
     D = coordinate_chart(x)
     f = tensor((num(2), num(7)))[i]
-    out = expand_integrals(integrate(f, D))
+    out = expand_integrals(integral(f, D))
     assert out.free_indices == ((i, 2),)
     assert isinstance(out, Sum)
     for slot, term in enumerate((out.first, out.second)):
-        assert isinstance(term.form, Integral)
-        assert term.arguments[0].first is pull_back(f, D[slot])
+        assert isinstance(term, Integral)
+        assert term.expression.first is pull_back(f, D[slot])

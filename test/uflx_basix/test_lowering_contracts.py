@@ -7,17 +7,16 @@
 
 from uflx._src.passes.contracts import core_normal_form, derivatives_expanded, reference_integration
 from uflx.arithmetic import num
-from uflx.calculus import directional_derivative
+from uflx.calculus import directional_derivative, integral
 from uflx.forms import function, value_space
 
-from ..testutil import integrate
 from ..uflx.library import runtime_array
 from ..uflx.spaces import space
 
 
 def test_later_compiler_capabilities_are_not_checked():
     # An abstract coordinate-domain integral need not have a Basix quadrature rule.
-    e = integrate(num(1), value_space((2,)))
+    e = integral(num(1), value_space((2,)))
     assert not reference_integration(e)
     assert not core_normal_form(e)
     assert not core_normal_form(runtime_array("external-data", (2,)))
@@ -39,7 +38,7 @@ def test_contract_stops_at_stored_geometry_and_reports_mesh_integrals():
     assert not derivatives_expanded(u)
     assert not core_normal_form(u)
     assert derivatives_expanded(coordinates)
-    e = integrate(u, geometry)
+    e = integral(u, geometry)
     assert not derivatives_expanded(e)
     assert reference_integration(e) == ((e, "mesh integral remains"),)
-    assert core_normal_form(e) == ((e, "Partial is outside core normal form"),)
+    assert core_normal_form(e) == ((e, "Integral is outside core normal form"),)

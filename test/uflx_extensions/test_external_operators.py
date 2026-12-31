@@ -107,10 +107,6 @@ def test_adjoint_pairs_components_before_integration():
     law = operation("vector_law", 1, lambda operands: output_type((2,), "real", D))
     field = external_operator(law, u)
     seed = tensor((num(1), num(2)))
-    I = calculus.integral(forms.dual_space(W))
     expected = vjp(field, u, seed)
-    paired = forms.form(forms.partial(I, expected.opened.body), *expected.opened.arguments)
-
-    for Z in (forms.tensor_product(W, value_space((2,))), forms.function_space("W", D, (2,))):
-        operator = calculus.integral_operator(Z, D)
-        assert vjp(forms.partial(operator, field), u, seed) == paired
+    paired = forms.form(calculus.integral(expected.opened.body, D), *expected.opened.arguments)
+    assert vjp(calculus.integral(field, D), u, seed) == paired

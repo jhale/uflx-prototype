@@ -6,7 +6,7 @@ import pytest
 
 from uflx import forms
 from uflx.binding import occurs_in_values, replace
-from uflx.calculus import coordinate
+from uflx.calculus import coordinate, integral
 from uflx.forms import form, function, function_space, mapped_space, tensor_product, value_space
 from uflx.geometry import composition, contravariant_piola, covariant_piola, domain, facet, traces
 from uflx.optimisation import lower_optimised
@@ -19,8 +19,6 @@ from uflx_basix.spaces import function_space as basis_space
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 from uflx_extensions.reference_geometry import flux
 
-from ..testutil import integrate
-
 
 def test_product_trace():
     A, B = domain("A", 1, 1), domain("B", 1, 1)
@@ -30,7 +28,7 @@ def test_product_trace():
     F = facet("boundary", D)
     u, c = function(V, "u"), function(V, "c")
     (trace,) = traces(u * c, F)
-    a = form(integrate(trace, F), u)
+    a = form(integral(trace, F), u)
 
     K = cell(basix.CellType.quadrilateral)
     P = basix.ElementFamily.P

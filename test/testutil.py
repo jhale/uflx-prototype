@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier:    MIT
 
-from uflx import calculus, forms, nodes
+from uflx import nodes
 from uflx._src.algorithms.traversal import walk_graph
 from uflx._src.nodes import (
     AbstractExpression,
@@ -19,6 +19,7 @@ from uflx._src.nodes import (
     Gradient,
     Indexed,
     IndexSum,
+    Integral,
     Partial,
     Product,
     PullBack,
@@ -30,13 +31,6 @@ from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.forms import form, function, partial
 from uflx.tensors import tensor
-
-
-def integrate(field, region):
-    """Build an applied operator with the test field's component type."""
-    source = field.domain if field.domain is not None else region
-    W = forms.function_space("W", source, field.value_shape, scalar_type=field.scalar_type)
-    return partial(calculus.integral_operator(W, region), field)
 
 
 def assert_reference_only(*roots):
@@ -124,7 +118,14 @@ def passed(n):
             return ("entries",)
         case Form() | ComponentTensor() | IndexSum() | DirectionalDerivative():
             return ("_body",)
-        case Indexed() | Gradient() | PullBack() | nodes.PushForward() | nodes.ReferenceValue():
+        case (
+            Indexed()
+            | Gradient()
+            | Integral()
+            | PullBack()
+            | nodes.PushForward()
+            | nodes.ReferenceValue()
+        ):
             return ("expression",)
         case Partial():
             return ("form", "arguments")

@@ -26,9 +26,9 @@ from uflx._src.extension import (
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import num
 from uflx.binding import occurs, occurs_in_values, open_scope, value_substitution
-from uflx.calculus import directional_derivative, integral_operator
+from uflx.calculus import directional_derivative, integral
 from uflx.extension import value as value_field
-from uflx.forms import form, function, function_space, partial
+from uflx.forms import form, function, partial
 from uflx.tensors import index_sum
 
 __all__ = [
@@ -391,23 +391,6 @@ def _residual_vjp(
     return result
 
 
-def _pairing_integral(I: nodes.Integral) -> nodes.Integral:
-    """The cotangent contracts the output components before integration."""
-    if I.value_shape == ():
-        return I
-
-    W = I.integrands
-    match W:
-        case nodes.TensorProductSpace(
-            (nodes.AbstractSpace(value_shape=()) as scalar, nodes.ValueSpace())
-        ):
-            return integral_operator(scalar, I.integration_domain)
-        case _:
-            label = W.label if isinstance(W, nodes.FunctionSpace) else "uflx.pairing"
-            scalar = function_space(label, cast(types.SpatialDomain, W.domain), ())
-            return integral_operator(scalar, I.integration_domain)
-
-
 def _pullback(
     expression: nodes.AbstractExpression,
     variable: nodes.Function,
@@ -449,10 +432,8 @@ def _pullback(
 
                 return reduce(add, contributions)
 
-            case nodes.Partial(nodes.Integral() as I, (nodes.AbstractExpression() as body,)) if (
-                cotangent.domain is None
-            ):
-                return partial(_pairing_integral(I), reverse(body, cotangent))
+            case nodes.Integral(body, domain) if cotangent.domain is None:
+                return integral(reverse(body, cotangent), domain)
             case nodes.Sum(left, right):
                 return reverse(left, cotangent) + reverse(right, cotangent)
             case nodes.Product(left, right):

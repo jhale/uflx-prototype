@@ -29,11 +29,7 @@ def _support(
         case nodes.Zero() | nodes.Integer(0) | nodes.Float(0.0):
             return None
         case nodes.Partial(
-            (
-                nodes.Integral()
-                | nodes.Function(space=nodes.DualSpace() | nodes.TensorProductSpace())
-            ) as op,
-            args,
+            nodes.Function(space=nodes.DualSpace() | nodes.TensorProductSpace()) as op, args
         ):
             # Each dual factor acts on one argument, jointly on its mixed components.
             groups = ((op,), *map(argument_leaves, args))

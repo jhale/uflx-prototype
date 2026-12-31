@@ -8,10 +8,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import cast
 
 from .. import nodes, protocols, types
-from ..calculus import gradient
-from ..forms import partial
+from ..calculus import gradient, integral
 from ..indices import derived_indices
 from ..literals import zero
 from ..nodes.domains import (
@@ -19,7 +19,6 @@ from ..nodes.domains import (
     coordinate_shape,
     factor_coordinate_range,
     intrinsic_dimension,
-    is_spatial_domain,
 )
 from ..nodes.static import field_terminal
 from ..tensors import component_tensor, indexed, pack_tensor, repetition_axes
@@ -62,25 +61,23 @@ def gradient_component(
     return gradient(f, P)[(..., *j)]
 
 
-def integral_partial(
-    I: nodes.Integral, f: nodes.AbstractExpression, j: tuple[nodes.Index, ...]
-) -> nodes.AbstractExpression:
+def integral_partial(f: nodes.Integral, j: tuple[nodes.Index, ...]) -> nodes.AbstractExpression:
     """Differentiate the integrand in the coordinates left free by integration."""
-    source = I.integrands.domain
-    assert is_spatial_domain(source) and I.domain is not None
+    source = cast("types.SpatialDomain", f.expression.domain)
+    grad = gradient(f.expression, source)
 
-    shape = coordinate_shape(I.domain)
-    bound = factor_coordinate_range(source, I.integration_domain)
-    remaining = tuple(k for k in range(ambient_dimension(source)) if k not in bound)
+    assert f.domain is not None
 
-    if f.domain is None or len(remaining) == 0:
+    shape = coordinate_shape(f.domain)
+    bound = factor_coordinate_range(source, f.integration_domain)
+    entries = tuple(grad[..., k] for k in range(ambient_dimension(source)) if k not in bound)
+
+    if len(entries) == 0:
         return zero(
             f.value_shape,
             (*f.free_indices, *zip(j, shape, strict=True)),
             f.argument_spaces,
-            I.scalar_type,
+            f.scalar_type,
         )
 
-    grad = gradient(f, source)
-    entries = tuple(grad[..., k] for k in remaining)
-    return partial(I, pack_tensor(shape, entries)[j])
+    return integral(pack_tensor(shape, entries)[j], f.integration_domain)

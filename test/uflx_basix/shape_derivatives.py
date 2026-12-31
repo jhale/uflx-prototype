@@ -7,14 +7,13 @@
 import basix
 
 from uflx.arithmetic import num
-from uflx.calculus import coordinate, gradient
+from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function
 from uflx.geometry import coordinate_chart, induced_chart
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 
-from ..testutil import integrate
 from .meshes import grouped_topology, push_forward, restrictions
 
 P, RT = basix.ElementFamily.P, basix.ElementFamily.RT
@@ -35,11 +34,11 @@ def functionals():
     w = push_forward(function(function_space(T, rt, rt), "w"), D)
     g, y = gradient(u, D), coordinate(D)
     return {
-        "area": integrate(num(1), D),
-        "energy": integrate(g[0] * g[0] + g[1] * g[1], D),
-        "field in the coordinates": integrate(y[0] * y[0] * y[1], D),
+        "area": integral(num(1), D),
+        "energy": integral(g[0] * g[0] + g[1] * g[1], D),
+        "field in the coordinates": integral(y[0] * y[0] * y[1], D),
         "perimeter": sum(
-            integrate(num(1), induced_chart(c, chart)) for c, chart, _ in restrictions(D, BOUNDARY)
+            integral(num(1), induced_chart(c, chart)) for c, chart, _ in restrictions(D, BOUNDARY)
         ),
-        "mass of a Raviart-Thomas function": integrate(w[0] * w[0] + w[1] * w[1], D),
+        "mass of a Raviart-Thomas function": integral(w[0] * w[0] + w[1] * w[1], D),
     }

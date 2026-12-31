@@ -10,15 +10,13 @@ from concurrent.futures import ProcessPoolExecutor
 import basix
 
 from uflx import forms
-from uflx.calculus import gradient
+from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import coordinate_chart, push_forward
 from uflx.passes import lower
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
-
-from ..testutil import integrate
 
 
 def test_pickled_poisson_form_in_spawned_process():
@@ -31,7 +29,7 @@ def test_pickled_poisson_form_in_spawned_process():
 
     u, v = function(V, "u"), function(V, "v")
     gu, gv = (gradient(push_forward(f, mesh, V.law), mesh) for f in (u, v))
-    a_ref = lower(integrate(gv @ gu, mesh))
+    a_ref = lower(integral(gv @ gu, mesh))
     rule = basix.make_quadrature(triangle, 0)
     W_star = forms.dual_space(forms.function_space("W", T, ()))
     a = form(apply_quadrature(a_ref, discrete_integral(W_star, rule)), v, u)

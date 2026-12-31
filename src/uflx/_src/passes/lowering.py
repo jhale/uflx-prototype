@@ -70,6 +70,7 @@ def checked_core(out: nodes.AbstractExpression) -> nodes.AbstractExpression:
             nodes.Divergence,
             nodes.Division,
             nodes.Gradient,
+            nodes.Integral,
             nodes.Product,
             nodes.PullBack,
             nodes.Sum,

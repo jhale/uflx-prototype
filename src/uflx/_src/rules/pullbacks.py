@@ -39,8 +39,6 @@ def expand_pullback(
 
         case nodes.Form(), _:
             return pointwise(operand, m)
-        case nodes.Partial(nodes.Integral()), _:
-            return operand if operand.domain is None else node
         case nodes.Partial(form, arguments), _:
             return apply_slots(expand(pull_back(form, m)), arguments)
         case _, _ if operand.domain is None:
@@ -60,6 +58,8 @@ def expand_pullback(
 
             return local
 
+        case nodes.Integral(), _:
+            return node
         case _ if field_terminal(operand):
             return node
         case _ if operand.is_pointwise:
@@ -124,11 +124,9 @@ def pullback_remains(node: nodes.PullBack) -> bool:
     on_cell = isinstance(node.map, nodes.Inclusion)
 
     match f:
-        case nodes.Partial(nodes.Integral()):
-            return True
         case nodes.Partial() | nodes.Form() | nodes.Coordinate():
             return False
-        case nodes.PullBack(_, nodes.Inclusion()):
+        case nodes.PullBack(_, nodes.Inclusion()) | nodes.Integral():
             return True
 
         case nodes.PullBack(_, nodes.DomainMap()):
