@@ -415,10 +415,9 @@ def test_physical_cell_agrees_with_chart_then_reference_cell(k, n, operator, var
 def test_named_flux_combination():
     import basix
 
+    from uflx import geometry
     from uflx.geometry import domain
     from uflx_basix.cells import cell
-    from uflx_basix.reconstruction import pull_back as reconstruct
-    from uflx_basix.reconstruction import reference_field
     from uflx_basix.spaces import function_space
     from uflx_extensions.reference_geometry import div_flux
 
@@ -428,6 +427,15 @@ def test_named_flux_combination():
     V = function_space(D, basix.create_element(basix.ElementFamily.RT, triangle, 2))
     q, r = function(V, "q"), function(V, "r")
     x = function(space("coordinates", K, value_shape=(2,), scalar_type="real"), "x")
-    a, b = reference_field(q, K), reference_field(r, K)
+    a, b = function(V.reference_space, "a"), function(V.reference_space, "b")
+    M = coordinate_chart(x, D)
+    choices = {
+        D: M,
+        q: geometry.push_forward(a, M, V.law),
+        r: geometry.push_forward(b, M, V.law),
+    }
     field = (q + r * num(2)) / num(3)
-    assert reconstruct(divergence(field), x, {q: a, r: b}) == div_flux((a + b * num(2)) / num(3), x)
+    reference = (a + b * num(2)) / num(3)
+    physical = replace(divergence(field), choices)
+    local = expand_pull_backs(pull_back(physical, M[0]))
+    assert apply_gradients(local) == apply_gradients(div_flux(reference, x))

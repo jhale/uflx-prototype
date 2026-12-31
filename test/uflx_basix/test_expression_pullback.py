@@ -4,16 +4,15 @@
 import basix
 import pytest
 
-from uflx import nodes
+from uflx import geometry, nodes, passes
 from uflx.algorithms import walk
-from uflx.binding import value_substitution
-from uflx.calculus import coordinate, divergence, gradient, integral
+from uflx.binding import replace, value_substitution
+from uflx.calculus import coordinate, curl, divergence, gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import domain
+from uflx.geometry import coordinate_chart, domain
 from uflx.optimisation import lower_optimised
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise
-from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space
 from uflx_extensions.reference_geometry import div_flux, flux, grad, integrate
 
@@ -35,17 +34,34 @@ def test_explicit_flux(surface):
     R = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
     q = function(function_space(D, R), "q")
     q_hat = function(function_space(K, R), "q_hat")
-    fields = {q: q_hat}
+    M = coordinate_chart(x, D)
+    q_M = geometry.push_forward(q_hat, M, q.space.law)
 
-    physical = pull_back(q, x, fields)
-    div = pull_back(divergence(q), x, fields)
+    physical = passes.expand_pull_backs(geometry.pull_back(q_M, M[0]))
+    div = passes.expand_pull_backs(geometry.pull_back(divergence(q_M), M[0]))
     assert physical.value_shape == (3,) and q_hat.value_shape == (2,)
     assert lower_optimised(physical) == lower_optimised(flux(q_hat, x))
-    assert div == div_flux(q_hat, x)
+    assert div == passes.apply_gradients(div_flux(q_hat, x))
     assert_reference_only(physical, div)
 
     r = function(q_hat.space, "r")
-    assert value_substitution({q_hat: r})(div) == div_flux(r, x)
+    assert value_substitution({q_hat: r})(div) == passes.apply_gradients(div_flux(r, x))
+
+
+@pytest.mark.parametrize("operator", [divergence, curl])
+def test_vector_derivative_by_composition(surface, operator):
+    """Without a commuting Piola law the derivative must use the chain rule."""
+    D, x, P = surface
+    vector = value_space((3,))
+    u = function(tensor_product(function_space(D, P), vector), "u")
+    a = function(tensor_product(function_space(x.domain, P), vector), "a")
+    M = coordinate_chart(x, D)
+    field = geometry.push_forward(a, M, u.space.law)
+    local = passes.lower(geometry.pull_back(operator(field), M[0]))
+
+    assert_reference_only(local)
+    assert passes.lower(grad(a, x)) in set(walk(local))
+    assert local.value_shape == operator(u).value_shape
 
 
 def test_explicit_poisson(surface):
@@ -55,13 +71,20 @@ def test_explicit_poisson(surface):
     c = function(value_space(), "c")
     energy = integral(c * (gradient(u) @ gradient(v)), D)
 
-    local = pull_back(energy, x, {u: a, v: b})
+    M = coordinate_chart(x, D)
+    choices = {
+        D: M,
+        u: geometry.push_forward(a, M, u.space.law),
+        v: geometry.push_forward(b, M, v.space.law),
+    }
+    physical = replace(energy, choices)
+    local = passes.expand_pull_backs(passes.expand_integrals(physical))
     assert local == integrate(c * (grad(a, x) @ grad(b, x)), x)
-    assert pull_back(coordinate(D), x, {}) == x
+    assert passes.expand_pull_backs(geometry.pull_back(coordinate(M), M[0])) == x
     assert_reference_only(local)
     expected = discretise(form(local, a, b))
     original = form(energy, u, v)
-    assert expected == discretise(pull_back(original, x))
+    assert expected == discretise(replace(original, {D: M}))
 
 
 def test_interpolation_binds_the_source():
@@ -75,12 +98,18 @@ def test_interpolation_binds_the_source():
     u = function(V, "u")
     a, b = (function(function_space(K, P), name) for name in ("a", "b"))
     interpolant = interpolate(u, V)
-    local = pull_back(interpolant, x, {u: a})
+    M = coordinate_chart(x, D)
+
+    def evaluate(field):
+        physical = replace(interpolant, {D: M, u: geometry.push_forward(field, M, V.law)})
+        return passes.expand_pull_backs(geometry.pull_back(physical, M[0]))
+
+    local = evaluate(a)
     assert a in set(walk(local)) and u not in set(walk(local))
     assert all(
         not isinstance(n, nodes.PullBack) or isinstance(n.map, nodes.DomainMap) for n in walk(local)
     )
-    assert value_substitution({a: b})(local) == pull_back(interpolant, x, {u: b})
+    assert value_substitution({a: b})(local) == evaluate(b)
 
 
 def test_surface_interpolant_preserves_flux_space():
@@ -98,4 +127,9 @@ def test_surface_interpolant_preserves_flux_space():
 
     # The interpolant is tangential and can supply a physical flux argument.
     applied = partial(form(divergence(q), q), projected)
-    assert pull_back(applied, x, {}) == pull_back(divergence(projected), x, {})
+    M = coordinate_chart(x, D)
+    left = replace(applied, {D: M})
+    right = replace(divergence(projected), {D: M})
+    assert passes.lower(geometry.pull_back(left, M[0])) == passes.lower(
+        geometry.pull_back(right, M[0])
+    )

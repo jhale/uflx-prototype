@@ -10,7 +10,7 @@ from operator import index
 import basix
 import numpy as np
 
-from uflx import nodes
+from uflx import forms, geometry, nodes
 from uflx.calculus import coordinate
 from uflx.geometry import (
     ambient_domain,
@@ -132,6 +132,41 @@ def interface_normals(sides: tuple[_Selection, ...]) -> tuple[nodes.PushForward,
     """Read all outward conormals on the same physical chart."""
     common = interface_chart(sides)
     return tuple(conormal(cell, chart, m, chart=common) for cell, chart, m in sides)
+
+
+def trace_bindings(
+    facet: nodes.Domain, sides: tuple[_Selection, ...]
+) -> dict[nodes.Base, nodes.Base]:
+    """Realise a named facet and its trace operators on oriented cells.
+
+    Use the mapping with binding.replace alongside the finite element choices.
+    Repeated parents select successive cells of the same chart. Supply normals
+    separately with interface_normals if the form uses them.
+    """
+    if len(sides) != len(facet.parents):
+        raise ValueError("Expected one oriented cell per facet side")
+
+    chart = interface_chart(sides)
+    choices: dict[nodes.Base, nodes.Base] = {facet: chart}
+    operators = geometry.trace_operators(facet)
+    for i, (parent, op, (cell, inclusion, _)) in enumerate(
+        zip(facet.parents, operators, sides, strict=True)
+    ):
+        mesh = cell.target
+        if not isinstance(mesh, nodes.Chart) or mesh.target != parent:
+            raise ValueError("Facet side belongs to another parent domain")
+
+        if choices.setdefault(parent, mesh) != mesh:
+            raise ValueError("Use one chart for each parent domain")
+
+        if cell.slot != facet.parents[:i].count(parent):
+            raise ValueError("Select each parent's cells in trace order")
+
+        g = forms.function(forms.function_space("scalar", mesh, ()), "g")
+        trace = restrict(g, cell, inclusion, chart=chart)
+        choices[op] = forms.form(trace, g)
+
+    return choices
 
 
 def reference_facet_normal(

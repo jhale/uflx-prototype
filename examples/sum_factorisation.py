@@ -18,10 +18,9 @@ from uflx import forms
 from uflx.binding import replace
 from uflx.calculus import integral
 from uflx.forms import form, function, function_space, mapped_space, tensor_product, value_space
-from uflx.geometry import composition, domain
+from uflx.geometry import composition, coordinate_chart, domain
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
-from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space as basis_space
 from uflx_extensions import quadrature
 
@@ -40,7 +39,7 @@ mass = form(integral(v * u, D), v, u)
 
 # %%
 quad = cell(basix.CellType.quadrilateral)
-Ix, _ = quad.factors
+Ix, Iy = quad.factors
 q1 = basix.create_element(basix.ElementFamily.P, quad.cell_type, 1)
 plane = value_space((2,))
 X = tensor_product(basis_space(quad, q1), plane)
@@ -48,9 +47,9 @@ x = function(X, "x")
 
 p4 = basix.create_element(basix.ElementFamily.P, Ix.cell_type, 4, basix.LagrangeVariant.gll_warped)
 
-mass_h = replace(mass, {U: basis_space(A, p4), W: basis_space(B, p4)})
-mass_ref = pull_back(mass_h, x)
-local = discretise(mass_ref)
+M = coordinate_chart(x, D)
+mass_h = replace(mass, {D: M, U: basis_space(Ix, p4), W: basis_space(Iy, p4)})
+local = discretise(mass_h)
 
 # %% [markdown]
 # The basis product has degree eight in each direction and the determinant

@@ -24,11 +24,10 @@ from uflx import forms
 from uflx.binding import replace
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, function_space, tensor_product, value_space
-from uflx.geometry import domain
+from uflx.geometry import coordinate_chart, domain
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.interpolation import interpolate
-from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space as basis_space
 from uflx_extensions import quadrature
 
@@ -67,13 +66,13 @@ P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 N1E = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 x_ref = function(tensor_product(basis_space(cell(triangle), P1), plane), "x")
-Wh = basis_space(D, P1)
-Vh = basis_space(D, P2)
-Sh = basis_space(D, N1E)
+M = coordinate_chart(x_ref, D)
+Wh = basis_space(M, P1)
+Vh = basis_space(M, P2)
+Sh = basis_space(M, N1E)
 
-a_h = replace(a, {W: Wh, V: Vh, S: Sh})
-a_ref = pull_back(a_h, x_ref)
-local = discretise(a_ref)
+a_h = replace(a, {D: M, W: Wh, V: Vh, S: Sh})
+local = discretise(a_h)
 W_ref = forms.function_space("W_ref", x_ref.domain, ())
 rule = basix.make_quadrature(triangle, degree=2)
 Q = quadrature.discrete_integral(forms.dual_space(W_ref), rule)

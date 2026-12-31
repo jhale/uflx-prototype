@@ -41,6 +41,7 @@ from ._src.geometry import (
     measure_density,
     normals,
     piola_scale,
+    trace_operators,
     traces,
 )
 from ._src.maps import (
@@ -102,6 +103,7 @@ __all__ = [
     "reference_topology",
     "reference_value",
     "restrict",
+    "trace_operators",
     "traces",
     "transform_components",
     "transformation_law",

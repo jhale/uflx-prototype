@@ -13,7 +13,6 @@ to the operations those packages use.
 from .algorithms.completion import promote
 from .algorithms.reconstruction import map_values
 from .derivative_geometry import prepare_derivative_body
-from .geometry import facet_symbols
 from .indices import derived_index, derived_indices
 from .nodes.arguments import argument_leaves, map_argument
 from .nodes.domains import is_coordinate_domain, is_point_domain
@@ -22,7 +21,6 @@ from .nodes.structure import value_operands
 from .optimisation.linearity import basis_columns, multilinear_body
 from .passes.applications import explicit_form
 from .rules.applications import expand_application
-from .rules.coordinates import local_combination
 from .rules.normal_form import allowed_in_core_normal_form, in_core_normal_form
 from .tensors import pack_tensor
 
@@ -34,13 +32,11 @@ __all__ = [
     "derived_indices",
     "expand_application",
     "explicit_form",
-    "facet_symbols",
     "free_indices",
     "in_core_normal_form",
     "is_coordinate_domain",
     "is_point_domain",
     "is_statically_empty_sum",
-    "local_combination",
     "map_argument",
     "map_values",
     "multilinear_body",

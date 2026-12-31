@@ -19,21 +19,22 @@ from uflx.forms import form, function, tensor_product, value_space
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.facets import facet_trace, reference_facet_area_vector
-from uflx_basix.reconstruction import Side
 from uflx_basix.spaces import function_space
 from uflx_extensions import quadrature
 from uflx_extensions.reference_geometry import conormal_density, grad
 from uflx_extensions.runtime_arrays import runtime_array
 
 
-def restrict(f, S):
-    return facet_trace(f, local_facet=S.number, permutation=S.orientation)
+def restrict(f, side):
+    _, number, orientation = side
+    return facet_trace(f, local_facet=number, permutation=orientation)
 
 
-def geometry(S):
-    N = reference_facet_area_vector(S.x.domain, S.number)
-    n, ds = conormal_density(S.x, N)
-    return restrict(n, S), restrict(ds, S)
+def geometry(side):
+    x, number, _ = side
+    N = reference_facet_area_vector(x.domain, number)
+    n, ds = conormal_density(x, N)
+    return restrict(n, side), restrict(ds, side)
 
 
 def jump(w, F):
@@ -55,7 +56,7 @@ def integrate(f, F):
 
 def sipg(v, u, F):
     def gradients(w):
-        return tuple(grad(wi, S.x) for wi, S in zip(w, F, strict=True))
+        return tuple(grad(wi, x) for wi, (x, _, _) in zip(w, F, strict=True))
 
     jump_u, jump_v = jump(u, F), jump(v, F)
     avg_u = average(gradients(u), F)
@@ -78,7 +79,7 @@ v = (function(V, "v+"), function(V, "v-"))
 facets = runtime_array("facets", shape=(2,), dtype=np.int32)
 orientations = runtime_array("orientations", shape=(2,), dtype=np.uint8)
 
-F = tuple(Side(x[i], facets[i], orientations[i]) for i in range(2))
+F = tuple((x[i], facets[i], orientations[i]) for i in range(2))
 a = sipg(v, u, F)
 local = discretise(a)
 

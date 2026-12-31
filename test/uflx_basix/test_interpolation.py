@@ -16,13 +16,12 @@ from uflx.binding import replace
 from uflx.calculus import coordinate, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.forms import function_space as named_space
-from uflx.geometry import domain, intrinsic_dimension
+from uflx.geometry import coordinate_chart, domain, intrinsic_dimension
 from uflx.nodes import Chart, PullBack, PushForward, ReferenceValue
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.interpolation import Interpolate, interpolate
-from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
@@ -102,18 +101,19 @@ def test_named_interpolation_uses_independent_points():
     N = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
     plane = value_space((2,))
     x = function(tensor_product(function_space(cell(triangle), P1), plane), "x")
-    Rh = tensor_product(function_space(D, P2), plane)
+    M = coordinate_chart(x, D)
+    Rh = tensor_product(function_space(M, P2), plane)
     with pytest.raises(ValueError, match="interpolation target"):
-        pull_back(replace(a, {R: Rh}), x)
+        replace(a, {D: M, R: Rh})
 
-    ref = pull_back(replace(a, {R: Rh, S: function_space(D, N)}), x)
+    a_h = replace(a, {D: M, R: Rh, S: function_space(M, N)})
+    local = discretise(a_h)
     assert not any(
         isinstance(node, Interpolate | PushForward | ReferenceValue)
         or (isinstance(node, PullBack) and isinstance(node.map, Chart))
-        for node in walk(ref)
+        for node in walk(local)
     )
 
-    local = discretise(ref)
     rule = basix.make_quadrature(triangle, 1)
     W_star = forms.dual_space(forms.function_space("W", x.domain, ()))
     sampled = apply_quadrature(local, discrete_integral(W_star, rule))

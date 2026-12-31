@@ -150,26 +150,13 @@ def _local_field(
         local = value.expand_pullback(cell)
         return local if isinstance(local, tuple) else None
 
-    return local_combination(
-        value,
-        lambda field: read(field, cell),
-        lambda scalar: pull_back(scalar, cell),
-    )
-
-
-def local_combination(
-    value: nodes.AbstractExpression,
-    read: Callable[[nodes.AbstractExpression], _Local | None],
-    evaluate: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
-) -> _Local | None:
-    """Factor a common transformation through linear combinations of fields."""
     match value:
         case nodes.Sum(a, b):
-            left = read(a)
+            left = read(a, cell)
             if left is None:
                 return None
 
-            right = read(b)
+            right = read(b, cell)
             if right is None or left[1] != right[1]:
                 return None
 
@@ -178,12 +165,12 @@ def local_combination(
         case nodes.Product(a, b) | nodes.Division(a, b):
             scalar_first = a.value_shape == ()
             scale, vector = (a, b) if scalar_first else (b, a)
-            local = read(vector)
+            local = read(vector, cell)
             if local is None:
                 return None
 
             ref, law = local
-            factor = scale if scale.domain is None else evaluate(scale)
+            factor = scale if scale.domain is None else pull_back(scale, cell)
             if isinstance(value, nodes.Division):
                 return ref / factor, law
 

@@ -51,13 +51,17 @@ class Interpolate(extension.AbstractExpression):
         return self.space.scalar_type
 
     @property
-    def _basix_reference_space(self) -> BasixSpace:
+    def _target(self) -> protocols.MappedFunctionSpace:
         if not isinstance(self.space, protocols.MappedFunctionSpace):
-            raise TypeError("Expected a mapped interpolation space")
+            raise ValueError("Expected a mapped Basix interpolation target")
 
-        reference, _ = element_and_value(self.space.reference_space)
-        if reference is None or self.space.law != reference.law:
-            raise ValueError("physical interpolation requires the Basix element mapping law")
+        return self.space
+
+    @property
+    def _basix_reference_space(self) -> BasixSpace:
+        reference, _ = element_and_value(self._target.reference_space)
+        if reference is None:
+            raise ValueError("Expected one Basix element for the interpolation target")
 
         return reference
 
@@ -93,12 +97,12 @@ class Interpolate(extension.AbstractExpression):
         if not isinstance(mapping, nodes.Inclusion) or mapping.target != self.domain:
             return None
 
-        return self.on_cell(mapping.slot), self._basix_reference_space.law
+        return self.on_cell(mapping.slot), self._target.law
 
     def on_cell(self, slot: int) -> nodes.AbstractExpression:
         mesh = self.space.domain
         if not isinstance(mesh, nodes.Chart):
-            raise TypeError("Use pull_back to select a chart on a named domain")
+            raise TypeError("Choose a coordinate chart for the interpolation target")
 
         physical_cell = mesh[slot]
         space = self._basix_reference_space[slot]
@@ -111,7 +115,7 @@ class Interpolate(extension.AbstractExpression):
         else:
             source = pull_back(source, physical_cell)
 
-        return _interpolate_cell(source, space, jacobian(physical_cell), space.law)
+        return _interpolate_cell(source, space, jacobian(physical_cell), self._target.law)
 
 
 def interpolate(f: nodes.AbstractExpression, V: nodes.AbstractSpace) -> Interpolate:

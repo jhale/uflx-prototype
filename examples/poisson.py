@@ -15,44 +15,41 @@ reference triangle, keeping the physical vertices as symbolic inputs.
 # %%
 import basix
 
-from uflx import forms
-from uflx.calculus import gradient, integral
-from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import domain
-from uflx_basix.cells import cell
-from uflx_basix.discretisation import discretise, tabulate
-from uflx_basix.reconstruction import pull_back
-from uflx_basix.spaces import function_space
+from uflx import binding, calculus, forms, geometry
+from uflx_basix import cells, discretisation, spaces
 from uflx_extensions import quadrature
 
-triangle = basix.CellType.triangle
-K = cell(triangle)
+# Write the weak problem on the physical domain.
+D = geometry.domain("Ω", 2, 2)
+V = forms.function_space("V", D, ())
+u = forms.function(V, "u")
+v = forms.function(V, "v")
 
-p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-plane = value_space((2,))
-V1 = function_space(K, p1)
-X = tensor_product(V1, plane)
-x = function(X, "x")
-D = domain("Ω", 2, 2)
-
-p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
-V = function_space(D, p2)
-u, v = function(V, "u"), function(V, "v")
+energy = calculus.gradient(u) @ calculus.gradient(v)
+a = forms.form(calculus.integral(energy, D), v, u)
+L = forms.form(calculus.integral(v, D), v)
 
 # %% [markdown]
-# Write the stiffness and load integrals on the physical mesh.
+# Choose the same affine chart and quadratic space for both forms.
 
 # %%
-a = form(integral(gradient(u) @ gradient(v), D), v, u)
-L = form(integral(v, D), v)
+triangle = basix.CellType.triangle
+K = cells.cell(triangle)
+p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
+p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 
-# Use the same chart for both forms.
-a_ref = pull_back(a, x)
-L_ref = pull_back(L, x)
+X = forms.tensor_product(spaces.function_space(K, p1), forms.value_space((2,)))
+x = forms.function(X, "x")
+M = geometry.coordinate_chart(x, D)
+Vh = spaces.function_space(M, p2)
 
-# Expand the fields in the reference basis.
-a_local = discretise(a_ref)
-L_local = discretise(L_ref)
+choices = {D: M, V: Vh}
+a_h = binding.replace(a, choices)
+L_h = binding.replace(L, choices)
+
+# Change variables and expand the fields in the reference basis.
+a_local = discretisation.discretise(a_h)
+L_local = discretisation.discretise(L_h)
 
 # Degree-two quadrature is exact on an affine triangle.
 rule = basix.make_quadrature(triangle, degree=2)
@@ -61,9 +58,8 @@ Q = quadrature.discrete_integral(forms.dual_space(W), rule)
 a_q = quadrature.apply_quadrature(a_local, Q)
 L_q = quadrature.apply_quadrature(L_local, Q)
 
-matrices, _ = tabulate(a_q)
-print(matrices)
-vectors, _ = tabulate(L_q)
-(A,) = matrices.values()
-(b,) = vectors.values()
+matrices, _ = discretisation.tabulate(a_q)
+vectors, _ = discretisation.tabulate(L_q)
+A = matrices[a_q.bound()]
+b = vectors[L_q.bound()]
 print(A.value_shape, b.value_shape)

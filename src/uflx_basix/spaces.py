@@ -15,7 +15,7 @@ import basix
 from basix.finite_element import FiniteElement
 
 from uflx import extension, nodes, types
-from uflx.forms import mapped_space
+from uflx.forms import function, mapped_space, tensor_product
 from uflx.geometry import (
     composition,
     contravariant_piola,
@@ -26,7 +26,7 @@ from uflx.utilities import space_label
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import reference_space, split_value
-from .cells import BasixCell, cell
+from .cells import BasixCell, BasixTopology, cell
 
 
 def as_basix_space(space: nodes.AbstractSpace) -> BasixSpace | None:
@@ -146,6 +146,25 @@ def element_and_value(
         return None, None
 
     return base, value
+
+
+def cell_fields(field: nodes.Function) -> tuple[nodes.Function, ...]:
+    """Return the separate coefficient fields of a local topology in cell order."""
+    domain = field.domain
+    topology = domain.source if isinstance(domain, nodes.Chart) else domain
+    if not isinstance(topology, BasixTopology):
+        return (field,)
+
+    basis, values = element_and_value(field.space)
+    if basis is None or basis.domain != topology:
+        raise ValueError("Expected one Basix element per cell")
+
+    fields = []
+    for i in range(len(topology.cell_types)):
+        space = basis[i] if values is None else tensor_product(basis[i], values)
+        fields.append(function(space, ("cell", field, i)))
+
+    return tuple(fields)
 
 
 @overload

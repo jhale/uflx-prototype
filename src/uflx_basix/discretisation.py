@@ -46,14 +46,15 @@ from uflx_extensions import literals
 from ._sampling import BasisTables as BasisTables
 from ._sampling import ProductEvaluation, TableSource, sample_products, sum_sampler
 from .basis import BasixBasis, _dof_space, _factors, _fixed, _gradient_base, _product_components
-from .bindings import Tables
+from .bindings import Tables, _cell_arguments
 from .cells import BasixCell
+from .spaces import cell_fields
 
 
 def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
     """Return the array associated with a free finite element field."""
     if isinstance(field.domain, nodes.Domain):
-        raise ValueError("Pull back the form before discretising fields on a named domain")
+        raise ValueError("Choose a coordinate chart before discretising fields on a named domain")
 
     if field.domain is None:
         raise ValueError("Expected a field")
@@ -154,10 +155,12 @@ def discretise(
 ) -> nodes.Form:
     """Replace each argument leaf by its DOF array, preserving the slot tree.
 
-    Pull back named-domain forms with uflx_basix.reconstruction.pull_back first.
+    Specialise named domains with binding.replace(a, {D: coordinate_chart(x, D)}).
     Keep reference integrals exact. Free Basix fields, including geometry,
     become tensor-valued functions identified by dofs(field). Supply coefficients
     to override individual arrays. Domain-independent parameters stay free.
+    On a topology of several cells, each argument group has one copy per cell.
+    Use spaces.cell_fields to identify individual coefficient arrays.
     With factorise=True, expose the DOF axes of native tensor products.
     Field arguments of trace functionals receive the same basis expansions.
     Already sampled forms retain their point maps and reduction axes.
@@ -211,6 +214,8 @@ def _discretise(
     body, fields = opened
     if not isinstance(body, nodes.IndexSum) or next(_point_maps(body), None) is None:
         body = lower_optimised(body)
+
+    fields = _cell_arguments(fields, cell_fields)
 
     replacements: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
     dense: dict[nodes.AbstractExpression, _DenseBasis] = {}
@@ -298,11 +303,23 @@ def _discretise(
                 raise ValueError(f"Expected a coefficient array of shape {shape}")
 
     for node in algorithms.walk(body):
-        if not isinstance(node, nodes.Function) or node in bound:
+        if not isinstance(node, nodes.Function) or node in bound or node.domain is None:
             continue
 
-        if node.domain is not None:
+        # A packed field appears under a cell inclusion. Match that whole read
+        # so a trace on cell i never expands the basis on a neighbouring cell.
+        local = cell_fields(node)
+        if len(local) == 1:
             expand(node, _coefficient(node, factorise, coefficients))
+            continue
+
+        value = node if node.mapped_space is None else geometry.reference_value(node)
+        for i, field in enumerate(local):
+            if field not in bound:
+                expand(field, _coefficient(field, factorise, coefficients))
+
+            read = geometry.pull_back(value, value.domain[i])
+            replacements[read] = replacements[field]
 
     substitute = value_substitution(replacements)
 

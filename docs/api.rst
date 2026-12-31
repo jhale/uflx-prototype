@@ -167,21 +167,32 @@ Basix integration
 ``uflx_basix.discretisation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-For a physical Poisson form ``a`` and a coordinate field ``x``, construct
-the quadrature functional on the reference cell where ``x`` is defined.
+Suppose the Poisson form ``a`` uses an abstract space ``V`` on the physical
+domain ``D``. The coordinate field ``x`` maps the reference triangle to one
+physical cell. Choose this chart and the finite element ``p2`` together.
+Substitution is simultaneous, so define the new space on ``M`` directly.
 
 .. code-block:: python
 
-   from uflx import forms
+   from uflx import binding, forms, geometry
    from uflx.binding import value_substitution
    from uflx.forms import form
+   from uflx_basix import spaces
    from uflx_basix.bindings import bind_kernel
    from uflx_basix.discretisation import discretise, dofs, tabulate_form
-   from uflx_basix.reconstruction import pull_back
    from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
-   reference = pull_back(a, x)
-   local = discretise(reference)
+   M = geometry.coordinate_chart(x, D)
+   Vh = spaces.function_space(M, p2)
+   a_h = binding.replace(a, {D: M, V: Vh})
+
+The form ``a_h`` still contains the physical integral. Discretisation changes
+variables and expands the fields in the reference basis. The integral is
+still exact until the quadrature functional ``Q`` is applied.
+
+.. code-block:: python
+
+   local = discretise(a_h)
    W = forms.function_space("W", x.domain, ())
    Q = discrete_integral(forms.dual_space(W), (points, weights))
    sampled = apply_quadrature(local, Q)
@@ -198,11 +209,12 @@ sample points and derivative order. Substitute the literals to embed them.
 
 To keep the physical origins of the inputs and outputs, use ``bind_kernel``.
 It finds the free functions in the lowered body and takes the output groups
-from the original form. Here the only input is the coordinate array.
+from the form with finite element spaces. Here the only input is the
+coordinate array.
 
 .. code-block:: python
 
-   bindings = bind_kernel(a, fixed)
+   bindings = bind_kernel(a_h, fixed)
    assert bindings.kernel is kernel
    assert bindings.inputs[0].source is x
    print(bindings)
@@ -219,18 +231,22 @@ and pass ``tables.input(key)`` in the desired argument position.
 
 .. code-block:: python
 
-   bindings = bind_kernel(a, grouped, *tables.inputs)
+   bindings = bind_kernel(a_h, grouped, *tables.inputs)
    assert bindings.inputs[-1].source is x
    kernel = bindings.kernel
 
 For a custom array ``data`` supplied to represent a coefficient ``k``, use
 ``KernelInput(data, k)`` in the input list. The array enters the kernel,
 and the binding identifies ``k`` as its physical source. Ordinary DOF
-arrays already identify their source.
+arrays already identify their source. If the original form already has
+finite element spaces on ``D``, only ``{D: M}`` is needed. Passing that original
+form to ``bind_kernel`` associates each charted coefficient with the matching
+field on ``D``.
 
-On a facet, the DOFs of a traced field also identify the parent cell.
-The binding records its position in the tuple of sides as ``input.side``.
-Use ``KernelInput(data, k, side=1)`` for a custom array on the second side.
+On a local topology with several cells, ``spaces.cell_fields(k)`` gives
+the coefficient fields in cell order. Each has its own DOF array. The
+binding of a traced coefficient records the cell as ``input.side``. Use
+``KernelInput(data, k, side=1)`` for a custom array on the second side.
 
 For mixed slots ``(v, q)`` and ``(u, p)``, ``bindings.outputs``
 gives ``((v, u), (v, p), (q, u), (q, p))``, including zero blocks.
@@ -268,7 +284,7 @@ with no arguments the only key is ``()``.
 
    W = forms.function_space("W", x.domain, ())
    Q = discrete_integral(forms.dual_space(W), (points, weights))
-   sampled = apply_quadrature(a, Q)
+   sampled = apply_quadrature(local, Q)
    blocks, tables = tabulate(sampled)
    matrix = blocks[sampled.bound()]
    fixed = form(value_substitution(tables)(matrix), dofs(x))
@@ -290,16 +306,16 @@ of its row and column spaces.
    fix = value_substitution(tables)
    velocity_pressure = fix(blocks[v, p])
 
-Tabulating a sampled field form selects basis columns directly. To inspect
-the DOF expansion first, discretise the reference form before applying
-quadrature. The block keys always come from the form passed to ``tabulate``.
+To select basis columns directly, change variables and sample the field
+form before expanding it into DOFs. The block keys always come from the
+form passed to ``tabulate``.
 
 .. code-block:: python
 
-   from uflx_basix.discretisation import discretise
+   from uflx import passes
 
-   local = discretise(a)
-   sampled = apply_quadrature(local, Q)
+   reference = passes.expand_pull_backs(passes.expand_integrals(a_h))
+   sampled = apply_quadrature(reference, Q)
    blocks, tables = tabulate(sampled)
    matrix = blocks[sampled.bound()]
 
@@ -308,6 +324,77 @@ quadrature. The block keys always come from the form passed to ``tabulate``.
 
 .. automodule:: uflx_basix.bindings
    :members: bind_kernel, KernelBindings, KernelInput, Tables
+
+Specialising an interior facet
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For a facet ``F = geometry.facet("F", D, D)``, the two occurrences of ``D``
+describe the two traces of one physical field. A local topology holds
+the two incident cells in trace order. It does not specify the size of
+the global mesh.
+
+.. code-block:: python
+
+   import basix
+   from uflx import binding, calculus, forms, geometry
+   from uflx_basix import cells, discretisation, facets, spaces
+
+   D = geometry.domain("Ω", 2, 2)
+   F = geometry.facet("F", D, D)
+   V = forms.function_space("V", D, ())
+   u = forms.function(V, "u")
+   v = forms.function(V, "v")
+   up, um = geometry.traces(u, F)
+   vp, vm = geometry.traces(v, F)
+   a = forms.form(calculus.integral((up - um) * (vp - vm), F), v, u)
+
+   triangle = basix.CellType.triangle
+   p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
+   dg = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
+   T = cells.create_topology(triangle, triangle)
+   X = forms.tensor_product(spaces.function_space(T, p1, p1), forms.value_space((2,)))
+   x = forms.function(X, "x")
+   M = geometry.coordinate_chart(x, D)
+
+   sides = (
+       facets.subentity(M[0], dimension=1, local_entity=2),
+       facets.subentity(M[1], dimension=1, local_entity=2, permutation=1),
+   )
+   choices = facets.trace_bindings(F, sides)
+   choices[V] = spaces.function_space(M, dg, dg)
+   a_h = binding.replace(a, choices)
+   local = discretisation.discretise(a_h)
+
+The mapping assigns each scalar trace operator an ordinary one-argument
+form that restricts its argument to the selected edge. The test and trial
+slots in ``a_h`` still hold one field each. In ``local``, each slot contains
+two DOF arrays, giving four possible blocks. The first side supplies the
+integration chart. For a form using the outward normals, also supply
+the two normal fields before calling ``binding.replace``.
+
+.. code-block:: python
+
+   normals = geometry.normals(F)
+   choices.update(zip(normals, facets.interface_normals(sides), strict=True))
+
+The example ``examples/continuous_dg_poisson.py`` binds the normal fields
+and integration functional explicitly to share the surface measure.
+
+Prescribing reference fields
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use ``geometry.pull_back(u, mapping)`` to evaluate ``u`` at mapped points.
+It preserves the physical components. To prescribe a reference field,
+transport it using the law of the physical space first. For example, given
+a Raviart–Thomas space ``V``, its reference field ``q_hat`` and a chart ``M``,
+
+.. code-block:: python
+
+   from uflx import calculus, geometry, passes
+
+   q = geometry.push_forward(q_hat, M, V.law)
+   div_q = calculus.divergence(q)
+   local = passes.expand_pull_backs(geometry.pull_back(div_q, M[0]))
 
 ``uflx_basix.tabulation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~

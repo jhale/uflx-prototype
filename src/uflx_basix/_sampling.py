@@ -253,6 +253,21 @@ def _map_points(
     """Map all reference points, retaining the chart's entity and orientation selectors."""
     X = _literal(points)
     x = reduce_tensors(chart.expression)
+
+    # Composition with a factor projection selects components of the affine map.
+    components = None
+    match x:
+        case nodes.Tensor((nodes.Indexed(parent, (int(),)), *_)):
+            if all(
+                isinstance(e, nodes.Indexed)
+                and e.expression == parent
+                and len(e.indices) == 1
+                and isinstance(e.indices[0], int)
+                for e in x.entries
+            ):
+                components = [e.indices[0] for e in x.entries]
+                x = parent
+
     tangents = []
 
     while isinstance(x, nodes.Sum):
@@ -276,6 +291,9 @@ def _map_points(
             raise ValueError("Expected a common selection for the reference chart")
 
         mapped = mapped + X[:, j, None] * _literal(direction)[..., None, :]
+
+    if components is not None:
+        mapped = mapped[..., components]
 
     bank = literals.array(mapped)
     return bank[selectors] if bool(selectors) else bank

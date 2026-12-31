@@ -10,10 +10,9 @@ from uflx import forms
 from uflx.binding import replace
 from uflx.calculus import divergence, integral
 from uflx.forms import form, function, function_space, tensor_product, value_space
-from uflx.geometry import domain
+from uflx.geometry import coordinate_chart, domain
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
-from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space as basis_space
 from uflx_extensions import quadrature
 
@@ -36,15 +35,15 @@ W = forms.function_space("W", x.domain, ())
 rule = basix.make_quadrature(triangle, degree=8)
 dx = quadrature.discrete_integral(forms.dual_space(W), rule)
 
-Qh = basis_space(D, DG)
+M = coordinate_chart(x, D)
+Qh = basis_space(M, DG)
 
 for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
     element = basix.create_element(family, triangle, 2)
-    Vh = basis_space(D, element)
+    Vh = basis_space(M, element)
 
-    a_h = replace(a, {V: Vh, Q: Qh})
-    a_ref = pull_back(a_h, x)
-    local = discretise(a_ref)
+    a_h = replace(a, {D: M, V: Vh, Q: Qh})
+    local = discretise(a_h)
     sampled = quadrature.apply_quadrature(local, dx)
     blocks, tables = tabulate(sampled)
 

@@ -22,7 +22,7 @@ from .spaces import dual_space, function_space, tensor_product
 from .tensors import component_tensor, determinant, gram, indexed, tensor
 
 
-def facet_symbols(facet: nodes.Domain) -> tuple[nodes.Function, ...]:
+def trace_operators(facet: nodes.Domain) -> tuple[nodes.Function, ...]:
     """One scalar restriction operator per incidence, including repeated parents."""
     if facet.parents == ():
         raise ValueError("Expected a facet with incident sides")
@@ -42,7 +42,7 @@ def traces(
     expression: nodes.AbstractExpression | tuple[nodes.AbstractExpression, ...], facet: nodes.Domain
 ) -> tuple[nodes.AbstractExpression, ...]:
     """Restrict one common field or one field per parent in incidence order."""
-    operators = facet_symbols(facet)
+    operators = trace_operators(facet)
     fields = expression if isinstance(expression, tuple) else (expression,) * len(operators)
     if len(fields) != len(operators):
         raise ValueError("Expected one field per facet side")

@@ -7,12 +7,14 @@ from itertools import chain, product
 from textwrap import indent
 
 from uflx import nodes, types
-from uflx.forms import form
+from uflx._src.extension import argument_leaves, map_argument
+from uflx.forms import form, function, mapped_space
 from uflx.passes import expand_applications
 from uflx.utilities import labels
 from uflx_extensions.literals import ArrayLiteral
 
-from .reconstruction import _facet_arguments, _output_spaces
+from .basis import _dof_space
+from .spaces import cell_fields
 from .tabulation import BasisTable
 
 
@@ -95,22 +97,41 @@ class KernelBindings:
         return "\n".join(lines)
 
 
+def _cell_arguments(arguments, split_field):
+    """Keep mixed slots together on each cell, splitting distinct domains separately."""
+
+    def split(arg):
+        fields = argument_leaves(arg)
+        if len({f.domain for f in fields}) > 1:
+            return tuple(split(member) for member in arg)
+
+        per_cell = {f: split_field(f) for f in fields}
+        count = len(per_cell[fields[0]])
+        if count == 1:
+            return arg
+
+        return tuple(map_argument(lambda f: per_cell[f][i], arg) for i in range(count))
+
+    return tuple(split(arg) for arg in arguments)
+
+
 def _output_slots(
-    physical: nodes.Form, result: nodes.AbstractExpression
+    physical: nodes.Form, result: nodes.AbstractExpression, parents: tuple[nodes.Domain, ...]
 ) -> tuple[tuple[nodes.Function, ...], ...]:
     """Check mixed grouping and array spaces before flattening each slot."""
     opened = physical.opened
-    body = opened.body
-    if not isinstance(body, nodes.Integral):
-        body = expand_applications(body)
 
-    region = body.integration_domain if isinstance(body, nodes.Integral) else body.domain
-    if isinstance(region, nodes.Domain) and region.parents:
-        arguments = _facet_arguments(opened.arguments, region, lambda side, field: field)
-        opened = types.OpenForm(body, arguments)
+    def sources(field):
+        count = parents.count(field.domain)
+        if count:
+            return (field,) * count
+
+        return cell_fields(field)
+
+    arguments = _cell_arguments(opened.arguments, sources)
 
     def matches(factorise: bool) -> bool:
-        groups = _output_spaces(opened.arguments, factorise=factorise)
+        groups = map_argument(lambda f: _dof_space(f.space, factorise), arguments)
         if isinstance(result, nodes.Form):
             return groups == result.argument_spaces and physical.value_shape == result.value_shape
 
@@ -124,25 +145,44 @@ def _output_slots(
     if not matches(False) and not matches(True):
         raise ValueError("Kernel output spaces do not match the physical form")
 
-    return opened.slots
+    return types.OpenForm(opened.body, arguments).slots
 
 
-def _input(arg: nodes.Function | KernelInput) -> KernelInput:
+def _input(
+    arg: nodes.Function | KernelInput, coefficients: dict[nodes.Function, int | None]
+) -> KernelInput:
     if isinstance(arg, KernelInput):
         return arg
 
     match arg.label:
-        case ("dofs", nodes.Function(label=("reference", nodes.Function() as field, int() as i))):
-            return KernelInput(arg, field, side=i)
+        case (
+            "dofs",
+            nodes.Function(label=("cell", nodes.Function() as field, int() as side)) as local,
+        ):
+            if not isinstance(field.domain, nodes.Chart):
+                return KernelInput(arg, local)
 
-        case ("dofs", nodes.Function(label=("reference", nodes.Function() as field))):
-            return KernelInput(arg, field)
-
+            reference = local.space
+        case ("dofs", nodes.Function(space=nodes.MappedSpace(reference)) as field):
+            side = None
         case ("dofs", nodes.Function() as field):
             return KernelInput(arg, field)
-
         case _:
             return KernelInput(arg, arg)
+
+    # Undo the chart choice only when the complete field belongs to the original form.
+    space = field.space
+    if (
+        field not in coefficients
+        and isinstance(space, nodes.MappedSpace)
+        and isinstance(space.target, nodes.Chart)
+    ):
+        original = mapped_space(reference, space.target.target, space.law)
+        candidate = function(original, field.label)
+        if candidate in coefficients:
+            field = candidate
+
+    return KernelInput(arg, field, side=side if side is not None else coefficients.get(field))
 
 
 def bind_kernel(
@@ -156,11 +196,25 @@ def bind_kernel(
     order of first occurrence in the body. Use KernelInput(data, field) for
     a custom array and unpack tables.inputs for runtime table sources and values.
     """
-    slots = _output_slots(a, body)
-    explicit = tuple(map(_input, inputs))
+    integrand = a.opened.body
+    if not isinstance(integrand, nodes.Integral):
+        integrand = expand_applications(integrand)
+
+    region = (
+        integrand.integration_domain if isinstance(integrand, nodes.Integral) else integrand.domain
+    )
+    parents = region.parents if isinstance(region, nodes.Domain) else ()
+    slots = _output_slots(a, body, parents)
+    coefficients = {
+        f: parents.index(f.domain) if parents.count(f.domain) == 1 else None
+        for f in a.free_functions
+    }
+    explicit = tuple(_input(arg, coefficients) for arg in inputs)
     supplied = {arg.array for arg in explicit}
     scope = body if isinstance(body, nodes.Form) else form(body)
-    args = explicit + tuple(_input(f) for f in scope.free_functions if f not in supplied)
+    args = explicit + tuple(
+        _input(f, coefficients) for f in scope.free_functions if f not in supplied
+    )
 
     kernel = form(body, *(arg.array for arg in args))
     return KernelBindings(kernel, args, slots)

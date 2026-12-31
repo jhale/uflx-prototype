@@ -4,17 +4,17 @@
 import basix
 import pytest
 
-from uflx import forms
+from uflx import forms, geometry, passes
 from uflx.binding import occurs_in_values, replace
 from uflx.calculus import coordinate, integral
 from uflx.forms import form, function, function_space, mapped_space, tensor_product, value_space
 from uflx.geometry import composition, contravariant_piola, covariant_piola, domain, facet, traces
 from uflx.optimisation import lower_optimised
 from uflx.tensors import tensor
+from uflx_basix import facets
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs, tabulate
 from uflx_basix.interpolation import interpolate
-from uflx_basix.reconstruction import Side, pull_back, reference_field
 from uflx_basix.spaces import function_space as basis_space
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 from uflx_extensions.reference_geometry import flux
@@ -35,17 +35,19 @@ def test_product_trace():
     Q1 = basix.create_element(P, K.cell_type, 1)
     x = function(tensor_product(basis_space(K, Q1), value_space((2,))), "x")
     P1, P2 = (basix.create_element(P, basix.CellType.interval, i) for i in (1, 2))
-    spaces = {U: basis_space(A, P1), W: basis_space(B, P2)}
-    a_h = replace(a, spaces)
-    assert a_h.argument_spaces[0].reference_space.factors == (spaces[U], spaces[W])
-
-    ref = pull_back(a_h, (Side(x, 0, 1),))
-    coefficient = reference_field(replace(c, spaces), K, side=0)
+    M = geometry.coordinate_chart(x, D)
+    side = facets.subentity(M, dimension=1, local_entity=0, permutation=1)
+    choices = facets.trace_bindings(F, (side,))
+    choices[U] = basis_space(K.factors[0], P1)
+    choices[W] = basis_space(K.factors[1], P2)
+    a_h = replace(a, choices)
+    assert a_h.argument_spaces[0].reference_space.factors == (choices[U], choices[W])
+    coefficient = replace(c, choices)
     assert dofs(coefficient).value_shape == (2, 3)
     edge = cell(basix.CellType.interval)
     W_star = forms.dual_space(forms.function_space("W", edge, ()))
     rule = discrete_integral(W_star, basix.make_quadrature(edge.cell_type, 4))
-    local = discretise(ref)
+    local = discretise(a_h)
     sampled = apply_quadrature(local, rule)
     blocks, _ = tabulate(sampled)
     (expr,) = blocks.values()
@@ -68,8 +70,12 @@ def test_transport_law_applies_to_whole_field():
     x = function(tensor_product(basis_space(K, Q1), value_space((3,))), "x")
     P1 = basix.create_element(basix.ElementFamily.P, basix.CellType.interval, 1)
     spaces = {U: basis_space(A, P1), W: basis_space(B, P1)}
-    ref = pull_back(replace(form(u, u), spaces), x)
-    w = reference_field(replace(u, spaces), K)
+    field = replace(u, spaces)
+    product = tensor_product(basis_space(K.factors[0], P1), basis_space(K.factors[1], P1))
+    w = function(tensor_product(mapped_space(product, K, composition), value_space((2,))), "w")
+    M = geometry.coordinate_chart(x, D)
+    physical = geometry.push_forward(w, M, field.space.law)
+    ref = form(geometry.pull_back(physical, M[0]), w)
     assert w.value_shape == (2,)
     assert lower_optimised(ref) == lower_optimised(form(flux(w, x), w))
 
@@ -109,7 +115,10 @@ def test_interpolation_uses_declared_law():
         result = interpolate(field, space)
         assert result.domain == D
         assert result.value_shape == field.value_shape
-        assert pull_back(form(result), x).value_shape == field.value_shape
+        M = geometry.coordinate_chart(x, D)
+        physical = replace(result, {D: M})
+        local = passes.expand_pull_backs(geometry.pull_back(physical, M[0]))
+        assert local.value_shape == field.value_shape
 
 
 def test_specialise_scalar_factor_before_or_after_adding_components():
