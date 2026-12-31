@@ -51,7 +51,7 @@ def test_discretise_physical_and_reference_forms(triangle):
     volume = integral(num(1), M)
     nested = form(integral(volume, x.domain))
     local = discretise(nested)
-    assert local.free_functions == (dofs(x),)
+    assert tuple(f for f in local.free_functions if f.domain is None) == (dofs(x),)
     assert local == discretise(_reference(nested))
 
 
@@ -317,7 +317,9 @@ def test_mixed_trace_operators(triangle):
     assert [f.value_shape for f in left] == [(P.dim,), (Q.dim,)]
     assert [f.value_shape for f in right] == [(Q.dim,), (P.dim,)]
     # Only the integration measure needs geometry in this value-only form.
-    assert local.free_functions == (dofs(spaces.cell_fields(M.expression)[0]),)
+    assert tuple(f for f in local.free_functions if f.domain is None) == (
+        dofs(spaces.cell_fields(M.expression)[0]),
+    )
     assert len(bind_kernel(a_h, local).outputs) == 4
 
     with pytest.raises(ValueError, match="trace order"):
@@ -350,7 +352,11 @@ def test_trace_sources_on_distinct_domains(triangle):
     substitutions = facets.trace_substitutions(F, sides)
     a_h = replace(a, substitutions)
     local = discretise(_reference(a_h))
-    inputs = bind_kernel(a, local).inputs
+    edge = cell(basix.CellType.interval)
+    W = forms.function_space("W", edge, ())
+    rule = discrete_integral(forms.dual_space(W), basix.make_quadrature(edge.cell_type, 4))
+    grouped, tables = sampling.sample(apply_quadrature(local, rule))
+    inputs = bind_kernel(a, value_substitution(tables)(grouped)).inputs
     assert {i.source: i.side for i in inputs} == {u: 0, v: 1, x: None, y: None}
 
 

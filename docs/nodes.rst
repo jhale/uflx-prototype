@@ -526,9 +526,6 @@ Basix nodes
 The Python API documents :class:`~uflx_basix.cells.BasixCell` and
 :class:`~uflx_basix.spaces.BasixSpace`.
 
-.. autoclass:: uflx_basix.basis.BasixBasis
-   :members:
-
 .. autoclass:: uflx_basix._elements.BuiltinElement
 
 .. autoclass:: uflx_basix._elements.CustomElement

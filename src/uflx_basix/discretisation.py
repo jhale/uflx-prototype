@@ -9,7 +9,7 @@ from uflx.binding import free_functions, open_scope, value_substitution
 from uflx.forms import form, function
 
 from . import spaces
-from .basis import _dof_space
+from .basis import _basis_data, _dof_space
 from .bindings import _cell_arguments
 from .spaces import cell_fields
 
@@ -97,15 +97,38 @@ def _expand_fields(
     """Apply each field's basis to its local arrays, leaving parameters alone."""
     replacements = {}
     for field in free_functions(body):
-        if field.domain is None or field in bases:
+        if field.domain is None or field in bases or _basis_data(field) is not None:
             continue
 
-        data = tuple(_coefficient(f, factorise, coefficients) for f in cell_fields(field))
-        argument = data[0] if len(data) == 1 else data
+        domain = field.domain
+        topology = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
+        if isinstance(topology, nodes.DisjointUnion):
+            # A field on a union has no single local basis. Its restrictions
+            # become individual fields once geometry lowering selects a cell.
+            continue
+
+        data = _coefficient(field, factorise, coefficients)
         B = spaces.basis(field.space, factorise=factorise)
-        replacements[field] = B.expand_application((argument,))
+        replacements[field] = B.expand_application((data,))
 
     return value_substitution(replacements)(body)
+
+
+def _select_cell(e: nodes.AbstractExpression) -> nodes.Function | None:
+    match e:
+        case nodes.PullBack(value, nodes.Inclusion(nodes.DisjointUnion(), slot)):
+            if isinstance(value, nodes.ReferenceValue) and value.coefficient_space is not None:
+                value = value.expression
+
+            if isinstance(value, nodes.Function):
+                return spaces._cell_field(value, slot)
+
+        case nodes.Function(
+            domain=nodes.DisjointUnion() | nodes.ParametrisedDomain(source=nodes.DisjointUnion())
+        ):
+            raise ValueError("Select a cell before discretising a field on a disjoint union")
+
+    return None
 
 
 def _lower_operand(e: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
@@ -136,6 +159,7 @@ def _lower_form(
 
     # Both the pull-back and the basis itself (e.g. Hermite vertex gradients)
     # can introduce coordinate fields that were absent from the original form.
+    local = algorithms.top_down(local, _select_cell)
     reference = _expand_fields(local, factorise, coefficients, bases)
     return algorithms.top_down(reference, _lower_operand) if sampled else passes.lower(reference)
 

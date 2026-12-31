@@ -23,7 +23,7 @@ from uflx.tensors import tensor
 from uflx_basix import interpolation, sampling
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import cell_space, function_space
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
 from .meshes import single_cell_mesh
@@ -166,15 +166,16 @@ def test_interpolation_uses_the_element_of_each_cell():
     M = parametrised_domain(function(X, "x"))
     R = named_space("R", M, ())
     V = function_space(M, P1, P2)
-    I = interpolation.operator(R, V)
-    f = coordinate(M)[0] ** num(2)
-    projected = forms.partial(I, f)
+    with pytest.raises(ValueError, match="Select a cell"):
+        interpolation.operator(R, V)
 
     for parent, element in zip(M, (P1, P2), strict=True):
         local = parametrised_domain(geometry.cell_coordinates(parent))
         source = named_space("R", local, ())
-        J = interpolation.operator(source, function_space(local, element))
-        expected = forms.partial(J, coordinate(local)[0] ** num(2))
-        assert optimisation.lower_optimised(geometry.pull_back(projected, parent)) == (
-            optimisation.lower_optimised(geometry.pull_back(expected, local[0]))
-        )
+        target = cell_space(V, parent.slot)
+        assert target == function_space(local, element)
+        I = interpolation.operator(source, target)
+        projected = forms.partial(I, coordinate(local)[0] ** num(2))
+        expression = optimisation.lower_optimised(geometry.pull_back(projected, local[0]))
+        (basis,) = (f for f in forms.form(expression).free_functions if f.domain == K)
+        assert basis.value_shape == (element.dim,)

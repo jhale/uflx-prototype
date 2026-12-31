@@ -9,67 +9,38 @@
 from collections.abc import Iterator
 from functools import reduce
 from itertools import product
-from operator import add, mul
-from typing import Literal, cast, final
+from operator import mul
+from typing import cast
 
 import basix
 import numpy as np
 from basix.finite_element import FiniteElement
-from typing_extensions import override
 
-from uflx import calculus, extension, geometry, nodes, tensors, types
-from uflx.arithmetic import zero
-from uflx.forms import function, value_space
+from uflx import calculus, geometry, nodes, tensors, types
+from uflx.forms import function, function_space, value_space
 from uflx_extensions import literals, quadrature
 
+from ._elements import BuiltinElement, CustomElement
 from ._layout import split_value
 from .cells import BasixCell
 from .spaces import BasixSpace, _check_hermite_triangle
 
 
-@final
-class BasixBasis(extension.AbstractExpression):
-    """The native basis of one cell, extended by zero on other cell slots."""
+def _basis_field(space: BasixSpace) -> nodes.Function:
+    """One reference field with a leading DOF axis, supplied by the native element."""
+    (data,) = space.element_data
+    element = data.native
+    W = function_space("Basis", space.domain, (element.dim, *element.value_shape))
+    return function(W, ("uflx_basix.basis", data))
 
-    identifier = "uflx_basix.BasixBasis"
-    is_pointwise = False
 
-    space: BasixSpace
-    cell_slot: int
-
-    scalar_type = cast('Literal["real"]', "real")
-
-    @override
-    def _validate(self) -> None:
-        if type(self.cell_slot) is not int:
-            raise TypeError("cell slot must be an integer")
-
-        if not 0 <= self.cell_slot < len(self.space.element_data):
-            raise ValueError("basis slot is outside the space")
-
-    @property
-    def domain(self) -> types.FieldDomain:
-        return self.space.domain
-
-    @property
-    def element(self) -> FiniteElement[np.float32] | FiniteElement[np.float64]:
-        return self.space.element_data[self.cell_slot].native
-
-    @property
-    def value_shape(self) -> tuple[int, ...]:
-        return (self.element.dim, *self.element.value_shape)
-
-    def expand_pullback(
-        self, mapping: nodes.DomainMap | nodes.Inclusion
-    ) -> nodes.AbstractExpression | None:
-        """Restrict the zero extension to the selected cell."""
-        if not isinstance(mapping, nodes.Inclusion) or mapping.target != self.domain:
+def _basis_data(e: nodes.AbstractExpression) -> BuiltinElement | CustomElement | None:
+    """Recover the native table provider of an automatically introduced field."""
+    match e:
+        case nodes.Function(label=("uflx_basix.basis", BuiltinElement() | CustomElement() as data)):
+            return data
+        case _:
             return None
-
-        if mapping.slot != self.cell_slot:
-            return zero(self.value_shape, (), (), self.scalar_type)
-
-        return BasixBasis(self.space[self.cell_slot], 0)
 
 
 def _projected_bases(
@@ -87,7 +58,7 @@ def _projected_bases(
         stop = start + factor.domain.dimension
         coordinates = tensors.tensor(tuple(x[k] for k in range(start, stop)))
         projection = geometry.domain_map(domain, coordinates, factor.domain)
-        columns.append(geometry.pull_back(BasixBasis(factor, 0), projection))
+        columns.append(geometry.pull_back(_basis_field(factor), projection))
         start = stop
 
     return tuple(columns)
@@ -108,33 +79,15 @@ def _cell_expansion(
         phi = reduce(mul, (c[i] for c, i in zip(columns, axes, strict=True)))
         return tensors.index_sum(d[axes] * phi, *axes), d
 
-    B = BasixBasis(factors[0], 0)
+    B = _basis_field(factors[0])
+    element = factors[0].elements[0]
     coefficients: nodes.AbstractExpression = d
-    if isinstance(domain, nodes.ParametrisedDomain) and B.element.interpolation_nderivs > 0:
+    if isinstance(domain, nodes.ParametrisedDomain) and element.interpolation_nderivs > 0:
         _check_hermite_triangle(factors[0], domain)
-        coefficients = _hermite_coefficients(B.element, domain, d)
+        coefficients = _hermite_coefficients(element, domain, d)
 
     i = tensors.index("dof")
     return tensors.index_sum(coefficients[i] * B[i], i), d
-
-
-def _packed_expansion(
-    base: BasixSpace, cells: tuple[nodes.AbstractSpace, ...], factorise: bool
-) -> tuple[nodes.AbstractExpression, tuple[nodes.Function, ...]]:
-    """Sum the cell expansions, each extended by zero off its own cell."""
-    i = tensors.index("dof")
-    arrays = []
-    terms = []
-
-    for slot, local in enumerate(cells):
-        if factorise and base.element_data[slot].tensor_factors:
-            raise NotImplementedError("Cannot factorise a packed basis")
-
-        d = function(_dof_space(local, False), ("basis", base, slot))
-        arrays.append(d)
-        terms.append(tensors.index_sum(d[i] * BasixBasis(base, slot)[i], i))
-
-    return reduce(add, terms), tuple(arrays)
 
 
 def _hermite_coefficients(

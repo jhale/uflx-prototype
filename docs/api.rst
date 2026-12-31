@@ -364,7 +364,9 @@ form written directly in physical coordinates. For a mixed slot, pass a
 tuple of bases in the same order as the fields.
 
 For Basix spaces, ``discretise(a)`` selects these bases automatically.
-It expands the free coefficients and coordinates as well.
+It expands the free coefficients and coordinates as well. Each reference
+basis is an ordinary field with a leading DOF axis. These fields remain
+free until ``sampling.sample`` supplies their values and derivatives.
 
 On a planar cubic Hermite triangle, each vertex gradient is a physical
 DOF. Its reference components depend on the Jacobian at that vertex,
@@ -376,8 +378,9 @@ For example, a product of P1 and P2 intervals takes a ``(2, 3)`` array.
 Use ``factorise=True`` to expose the axes of a native tensor-product element
 with Basix tensor-product DOF ordering on a single cell.
 
-On an interior facet each basis takes a pair of arrays, one per cell.
-Restricting to one side selects its expansion. For a mixed slot ``(u, v)``,
+On an interior facet, each trace selects its parent cell before basis expansion.
+To construct a basis or interpolation operator explicitly, first select the
+space with ``spaces.cell_space(V, slot)``. For a mixed slot ``(u, v)``,
 ``discretise`` groups the arrays by cell as ``((u0, v0), (u1, v1))``.
 The facet maps still determine evaluation points and orientation.
 

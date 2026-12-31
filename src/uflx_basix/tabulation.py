@@ -149,7 +149,7 @@ def basis_table_requests(
     Supply map_points to follow fixed reference inclusions at dense points.
     """
     from ._elements import element_data
-    from .basis import BasixBasis
+    from .basis import _basis_data
 
     def mapped(
         body: nodes.AbstractExpression, mapping: nodes.DomainMap, grid: _Grid | None, order: int
@@ -235,8 +235,10 @@ def basis_table_requests(
 
         points, cell = grid
         match node:
-            case BasixBasis(space, slot) if node.domain == cell.target and slot == cell.slot:
-                elements = (space.element_data[slot],)
+            case nodes.Function() if (
+                data := _basis_data(node)
+            ) is not None and node.domain == cell.target:
+                elements = (data,)
             case nodes.Function() if (
                 bases is not None and node in bases and node.domain == cell.target
             ):

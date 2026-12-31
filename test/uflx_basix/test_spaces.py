@@ -11,7 +11,6 @@ import pytest
 from uflx.domains import disjoint_union
 from uflx.forms import tensor_product, value_space
 from uflx.nodes import IndexSum
-from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell
 from uflx_basix.evaluation import evaluate_reference_field
 from uflx_basix.spaces import function_space
@@ -104,22 +103,6 @@ def test_indexing_a_topology_space_selects_a_reference_space_with_local_dofs():
     with pytest.raises(IndexError, match="slot"):
         V[-1]
     assert V[0][0] is V[0]
-
-
-@pytest.mark.parametrize(
-    "slot, error, message",
-    [
-        (-1, ValueError, "basis slot is outside the space"),
-        (1, ValueError, "basis slot is outside the space"),
-        (True, TypeError, "cell slot must be an integer"),
-    ],
-)
-def test_basis_rejects_invalid_slots_at_construction(slot, error, message):
-    interval = basix.CellType.interval
-    element = basix.create_element(basix.ElementFamily.P, interval, 1)
-    V = function_space(cell(interval), element)
-    with pytest.raises(error, match=message):
-        BasixBasis(V, slot)
 
 
 def interval_element(*points):

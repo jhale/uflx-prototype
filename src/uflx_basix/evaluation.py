@@ -30,7 +30,7 @@ from ._layout import (
     factor_leaves,
     take_entries,
 )
-from .basis import BasixBasis, derivative_rows
+from .basis import _basis_field, derivative_rows
 from .spaces import BasixSpace, as_basix_space
 
 
@@ -135,7 +135,7 @@ def evaluate_reference_field(
 
         if isinstance(factor, BasixSpace):
             grid, q = next(samples)
-            basis = evaluate_at_points(BasixBasis(factor, 0), grid, q)
+            basis = evaluate_at_points(_basis_field(factor), grid, q)
             terms.append((basis[dof, *axes], dof))
         elif len(axes) == 1:
             axes = (dof,)

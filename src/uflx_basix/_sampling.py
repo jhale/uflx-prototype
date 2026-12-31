@@ -28,7 +28,7 @@ from uflx_extensions import literals, quadrature
 from . import cells
 from ._elements import element_data
 from ._entities import entity_vertices, facet_points, selection
-from .basis import BasixBasis, _fixed, _gradient_base, _product_components, _space_factors
+from .basis import _basis_data, _fixed, _gradient_base, _product_components, _space_factors
 from .evaluation import _native_value
 from .tabulation import (
     BasisTable,
@@ -293,7 +293,7 @@ def _map_points(
 
 
 def _basis_value(
-    phi: BasixBasis | nodes.Function,
+    phi: nodes.Function,
     table: nodes.AbstractExpression,
     points: tuple[nodes.Index, ...],
     dimension: int,
@@ -489,9 +489,9 @@ def sample_reference(
             operand = node.expression
 
         base = _gradient_base(operand)
-        if isinstance(base, BasixBasis):
+        if (data := _basis_data(base)) is not None:
             order = len(operand.value_shape) - len(base.value_shape)
-            key = (base.element, offset)
+            key = (data.native, offset)
             orders[key] = max(order, orders.get(key, 0))
             uses[node] = (base, order, key)
 
@@ -523,9 +523,7 @@ def _basis_sampler(
     bind: _Bind,
     sources: dict[nodes.Function, TableSource],
     bases: Mapping[nodes.Function, _Element],
-) -> Callable[
-    [nodes.DomainMap, BasixBasis | nodes.Function, int, int | None], nodes.AbstractExpression
-]:
+) -> Callable[[nodes.DomainMap, nodes.Function, int, int | None], nodes.AbstractExpression]:
     """Plan derivative orders once and share table rows across all uses in the sum."""
     requests = basis_table_requests(expression, map_points=map_points, bases=bases)
     orders = {(r.point_source, r.element): r.order for r in requests}
@@ -551,7 +549,7 @@ def _basis_sampler(
 
     @cache
     def sample(
-        mapping: nodes.DomainMap, phi: BasixBasis | nodes.Function, order: int, axis: int | None
+        mapping: nodes.DomainMap, phi: nodes.Function, order: int, axis: int | None
     ) -> nodes.AbstractExpression:
         grid = sampled_grid(mapping)
         if grid is None:
@@ -568,9 +566,8 @@ def _basis_sampler(
             dense, selectors = _selection(points[0])
             points = (dense,)
 
-        if isinstance(phi, BasixBasis):
-            descriptor = phi.space.element_data[phi.cell_slot]
-        else:
+        descriptor = _basis_data(phi)
+        if descriptor is None:
             descriptor = element_data(bases[phi])
 
         element = descriptor.native
@@ -705,7 +702,7 @@ def sample_sum(
                 points, q, cell = grid
                 return _sample_trace(e, definition, fixed, q, facet_basis(points, cell))
 
-            case nodes.Function() if e not in bases:
+            case nodes.Function() if e not in bases and _basis_data(e) is None:
                 return e
             case literals.ArrayLiteral():
                 return e
@@ -740,7 +737,7 @@ def sample_sum(
             e = e.expression
 
         if mapping is None or not (
-            isinstance(e, BasixBasis) or (isinstance(e, nodes.Function) and e in bases)
+            isinstance(e, nodes.Function) and (e in bases or _basis_data(e) is not None)
         ):
             raise ValueError(f"Expected a sampled reference basis, got {type(e).__name__}")
 

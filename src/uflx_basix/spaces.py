@@ -15,7 +15,7 @@ import basix
 import numpy as np
 from basix.finite_element import FiniteElement
 
-from uflx import extension, forms, geometry, nodes, types
+from uflx import domains, extension, forms, geometry, nodes, types
 from uflx.forms import function, mapped_space, tensor_product
 from uflx.geometry import (
     composition,
@@ -159,17 +159,18 @@ def _check_hermite_triangle(reference: BasixSpace, domain: nodes.ParametrisedDom
         raise NotImplementedError("physical derivative DOFs require a planar Hermite triangle")
 
 
-def _cell_spaces(
-    space: nodes.AbstractSpace, topology: nodes.DisjointUnion
-) -> tuple[BasixSpace, tuple[nodes.AbstractSpace, ...]]:
+def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
+    """Restrict a finite element space to one cell, preserving its component law."""
+    if isinstance(space, nodes.MappedSpace) and isinstance(space.domain, nodes.ParametrisedDomain):
+        cell = space.domain[slot]
+        domain = domains.parametrised_domain(geometry.cell_coordinates(cell))
+        return mapped_space(cell_space(space.reference_space, slot), domain, space.law)
+
     base, values = element_and_value(space)
-    if base is None or base.domain != topology:
+    if base is None:
         raise ValueError("Expected one Basix element per cell")
 
-    return base, tuple(
-        base[i] if values is None else tensor_product(base[i], values)
-        for i in range(len(topology.cell_types))
-    )
+    return base[slot] if values is None else tensor_product(base[slot], values)
 
 
 def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Form:
@@ -181,7 +182,7 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Form:
 
     Spatial products take one axis per factor. With factorise=True this
     also applies to native elements with a Basix tensor product ordering.
-    A packed topology takes one tuple of coefficient arrays in cell order.
+    For a disjoint union, select a cell before constructing the basis.
 
     On a parametrised cell the result includes the space's push-forward.
     Cubic Hermite triangles take physical Cartesian derivatives at each
@@ -199,7 +200,7 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Form:
     >>> d.value_shape, u.value_shape
     ((6,), ())
     """
-    from .basis import _cell_expansion, _packed_expansion
+    from .basis import _cell_expansion
 
     domain = space.domain
     if isinstance(domain, nodes.Domain):
@@ -207,15 +208,19 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Form:
 
     reference = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
     if isinstance(reference, nodes.DisjointUnion):
-        base, cells = _cell_spaces(space, reference)
-        field, argument = _packed_expansion(base, cells, factorise)
-    else:
-        field, argument = _cell_expansion(space, factorise)
+        raise ValueError("Select a cell before constructing its basis")
+
+    field, argument = _cell_expansion(space, factorise)
 
     if isinstance(space, nodes.MappedSpace) and isinstance(domain, nodes.ParametrisedDomain):
         field = geometry.push_forward(field, domain, space.law)
 
     return forms.form(field, argument)
+
+
+def _cell_field(field: nodes.Function, slot: int) -> nodes.Function:
+    space = cell_space(reference_space(field.space), slot)
+    return function(space, ("cell", field, slot))
 
 
 def cell_fields(field: nodes.Function) -> tuple[nodes.Function, ...]:
@@ -225,8 +230,7 @@ def cell_fields(field: nodes.Function) -> tuple[nodes.Function, ...]:
     if not isinstance(topology, nodes.DisjointUnion):
         return (field,)
 
-    _, cells = _cell_spaces(field.space, topology)
-    return tuple(function(space, ("cell", field, i)) for i, space in enumerate(cells))
+    return tuple(_cell_field(field, i) for i in range(len(topology.cell_types)))
 
 
 @overload

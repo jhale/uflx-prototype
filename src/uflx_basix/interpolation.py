@@ -19,7 +19,8 @@ from . import spaces
 def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.Form:
     """Construct the interpolation operator from source to target on a parametrised domain.
 
-    Apply it with ``forms.partial(I, f)``. Each cell evaluates its own interpolation
+    Apply it with ``forms.partial(I, f)``. For a disjoint union, select the target
+    with ``spaces.cell_space(V, slot)`` first. The operator evaluates the interpolation
     functionals, independently of the quadrature used to integrate the resulting
     field. The source may also be a field on the ambient coordinate space.
     """
@@ -46,25 +47,25 @@ def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.
     if reference is None:
         raise ValueError("expected one Basix element per cell of the interpolation target")
 
+    if isinstance(domain.source, nodes.DisjointUnion):
+        raise ValueError("Select a cell before constructing the interpolation operator")
+
+    cell = domain[0]
+    (element,) = reference.elements
+    if element.interpolation_nderivs:
+        raise NotImplementedError("interpolation with derivative DOFs is not supported")
+
     f = forms.function(source, "f")
-    coefficients = []
-    for cell, element in zip(domain, reference.elements, strict=True):
-        if element.interpolation_nderivs:
-            raise NotImplementedError("interpolation with derivative DOFs is not supported")
+    if source.domain == ambient:
+        point = geometry.domain_map(cell.source, geometry.cell_coordinates(cell), ambient)
+        values = geometry.pull_back(f, point)
+    else:
+        values = geometry.pull_back(f, cell)
 
-        if source.domain == ambient:
-            point = geometry.domain_map(cell.source, geometry.cell_coordinates(cell), ambient)
-            values = geometry.pull_back(f, point)
-        else:
-            values = geometry.pull_back(f, cell)
-
-        local = geometry.transform_components(
-            values, target.law, geometry.jacobian(cell), inverse_map=True
-        )
-        coefficients.append(_dofs(local, element))
-
-    data = coefficients[0] if len(coefficients) == 1 else tuple(coefficients)
-    return forms.form(forms.partial(spaces.basis(target), data), f)
+    local = geometry.transform_components(
+        values, target.law, geometry.jacobian(cell), inverse_map=True
+    )
+    return forms.form(forms.partial(spaces.basis(target), _dofs(local, element)), f)
 
 
 def _dofs(

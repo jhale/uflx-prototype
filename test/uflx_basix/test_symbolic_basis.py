@@ -5,9 +5,8 @@ import basix
 import pytest
 
 from examples import symbolic_basis as p
-from uflx import algorithms, binding, calculus, forms, optimisation, tensors
+from uflx import binding, calculus, forms, optimisation, tensors
 from uflx_basix import discretisation, sampling, spaces, tabulation
-from uflx_basix.basis import BasixBasis
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
 
@@ -17,7 +16,6 @@ def prepare(a, E, Q=p.Q):
 
 
 def check(native, symbolic, field, element):
-    assert not any(isinstance(n, BasixBasis) for n in algorithms.walk(symbolic))
     assert field in symbolic.free_functions
     evaluated, tables = sampling.sample(symbolic, {field: element})
     blocks = optimisation.extract_blocks(evaluated)
@@ -40,9 +38,8 @@ def test_poisson(monkeypatch):
 
     # Native basis construction is deliberately disabled during the explicit path.
     def forbidden(*args, **kwargs):
-        pytest.fail("Constructed a BasixBasis node")
+        pytest.fail("Constructed an implicit basis")
 
-    monkeypatch.setattr(BasixBasis, "_validate", forbidden)
     monkeypatch.setattr(spaces, "basis", forbidden)
     grouped, group_tables = sampling.sample(p.sampled, {p.B: p.P2})
     assert tuple(group_tables) == tuple(tables)
@@ -148,7 +145,6 @@ def test_physical_poisson():
 
         sampled = prepare(a, E)
         if explicit:
-            assert not any(isinstance(n, BasixBasis) for n in algorithms.walk(sampled))
             assert set(sampled.free_functions) == {p.B, B1, X}
             evaluated, tables = sampling.sample(sampled, {p.B: p.P2, B1: P1})
             blocks = optimisation.extract_blocks(evaluated)

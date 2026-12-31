@@ -45,7 +45,7 @@ def test_composition_preserves_mixed_slots_and_free_parameters():
     C = forms.form(x, x)
     local = discretisation.compose(a, (B, C), B)
     assert local.argument_spaces == ((V, V), V)
-    assert local.free_functions == (c,)
+    assert tuple(f for f in local.free_functions if f.domain is None) == (c,)
     assert passes.expand_applications(local) == forms.form((c * x + y) * (c * z), (x, y), z)
 
     with pytest.raises(ValueError, match="one operator"):
@@ -81,7 +81,7 @@ def test_automatic_mixed_poisson_matches_reference_discretisation(triangle):
     local = discretisation.discretise(a)
     expected = discretisation.discretise(passes.lower(a))
     assert optimisation.optimise(local) == optimisation.optimise(expected)
-    assert local.free_functions == (discretisation.dofs(x),)
+    assert tuple(f for f in local.free_functions if f.domain is None) == (discretisation.dofs(x),)
 
 
 def test_hermite_expands_both_the_argument_and_the_coefficient(triangle):
@@ -94,7 +94,7 @@ def test_hermite_expands_both_the_argument_and_the_coefficient(triangle):
     local = discretisation.discretise(a)
 
     X, F = discretisation.dofs(x), discretisation.dofs(f)
-    assert set(local.free_functions) == {X, F, c}
+    assert {f for f in local.free_functions if f.domain is None} == {X, F, c}
     assert local.argument_spaces == (F.space,)
 
     # Holding the physical coefficients fixed must still vary the vertex Jacobians.
@@ -112,7 +112,7 @@ def test_functional_has_no_new_slots(triangle):
     a = forms.form(calculus.integral(num(1), M))
     local = discretisation.discretise(a)
     assert local.argument_spaces == ()
-    assert local.free_functions == (discretisation.dofs(x),)
+    assert tuple(f for f in local.free_functions if f.domain is None) == (discretisation.dofs(x),)
     assert optimisation.optimise(local) == optimisation.optimise(
         discretisation.discretise(passes.lower(a))
     )

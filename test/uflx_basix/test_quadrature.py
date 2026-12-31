@@ -19,7 +19,7 @@ from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index, tensor
 from uflx_basix import sampling
 from uflx_basix._sampling import factor_tables
-from uflx_basix.basis import BasixBasis
+from uflx_basix.basis import _basis_field
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs
 from uflx_basix.facets import facet_values, subentity_inclusion
@@ -394,7 +394,7 @@ def test_projected_basis_uses_only_its_coordinate(dense):
     K = cell(basix.CellType.quadrilateral)
     interval = K.factors[1]
     element = basix.create_element(basix.ElementFamily.P, interval.cell_type, 2)
-    phi = BasixBasis(function_space(interval, element), 0)
+    phi = _basis_field(function_space(interval, element))
     projection = domain_map(K, tensor((coordinate(K)[1],)), interval)
     dy = lower_optimised(gradient(pull_back(phi, projection), K)[0, 1])
     a = form(integral(dy, K))
@@ -477,7 +477,7 @@ def test_facet_form_keeps_geometry_free():
 def test_edge_values_and_parent_derivatives_share_a_table(permutation):
     K = cell(basix.CellType.triangle)
     element = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    phi = BasixBasis(function_space(K, element), 0)
+    phi = _basis_field(function_space(K, element))
     edge = subentity_inclusion(K, dimension=1, local_entity=0, permutation=permutation)
     value = pull_back(phi, edge)[0]
     derivative = pull_back(gradient(phi, K), edge)[0, 1]
@@ -505,7 +505,7 @@ def test_runtime_face_tables(parent, face, count):
 
     K = cell(parent)
     element = basix.create_element(basix.ElementFamily.P, parent, 2)
-    phi = BasixBasis(function_space(K, element), 0)
+    phi = _basis_field(function_space(K, element))
     facets = runtime_array("facet", (1,), dtype=np.int32)
     permutations = runtime_array("permutation", (1,), dtype=np.uint8)
     inclusion = subentity_inclusion(

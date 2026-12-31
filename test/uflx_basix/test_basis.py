@@ -113,7 +113,9 @@ def test_hermite_samples_geometry_at_vertices(quadratic_triangle, discontinuous)
     physical = discretisation.discretise(a)
     reference = discretisation.discretise(passes.lower(a))
     assert optimisation.optimise(physical) == optimisation.optimise(reference)
-    assert physical.free_functions == (discretisation.dofs(M.expression),)
+    assert tuple(f for f in physical.free_functions if f.domain is None) == (
+        discretisation.dofs(M.expression),
+    )
 
 
 def test_hermite_quadrature_before_discretisation(quadratic_triangle):
@@ -128,7 +130,9 @@ def test_hermite_quadrature_before_discretisation(quadratic_triangle):
     # in addition to the Jacobian already sampled at the quadrature point.
     sampled = quadrature.apply_quadrature(passes.lower(a), Q)
     local = discretisation.discretise(sampled)
-    assert local.free_functions == (discretisation.dofs(M.expression),)
+    assert tuple(f for f in local.free_functions if f.domain is None) == (
+        discretisation.dofs(M.expression),
+    )
 
     expected = quadrature.apply_quadrature(discretisation.discretise(a), Q)
     evaluated, tables = sampling.sample(expected)
@@ -147,15 +151,18 @@ def test_basis_restricts_to_the_selected_cell():
     topology = domains.disjoint_union(K, K)
     P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
     V = spaces.function_space(topology, P1, P2)
-    B = spaces.basis(V)
-    assert B.argument_spaces == ((forms.value_space((3,)), forms.value_space((6,))),)
+    u = forms.function(V, "u")
+    with pytest.raises(ValueError, match="Select a cell"):
+        spaces.basis(V)
 
-    data = forms.function(B.argument_spaces[0], "d")
-    u = forms.partial(B, data)
-    for i, d in enumerate(data):
+    with pytest.raises(ValueError, match="Select a cell"):
+        discretisation.discretise(forms.form(u))
+
+    for i, field in enumerate(spaces.cell_fields(u)):
         restricted = geometry.pull_back(u, topology[i])
-        local = forms.partial(spaces.basis(V[i]), d)
-        assert optimisation.lower_optimised(restricted) == optimisation.lower_optimised(local)
+        local = forms.partial(spaces.basis(V[i]), discretisation.dofs(field))
+        actual = discretisation.discretise(forms.form(restricted))
+        assert optimisation.optimise(actual.opened.body) == optimisation.lower_optimised(local)
 
 
 def test_basis_requires_a_map_for_physical_fields():
