@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier:    MIT
 
-"""Symbolic sampling and explicit quadrature on reference cells."""
+"""Integration functionals, point evaluation and reference-cell quadrature."""
 
 from collections.abc import Container
 from functools import reduce
@@ -16,14 +16,16 @@ from uflx import nodes, types
 from uflx._src.extension import (
     derived_index,
     derived_indices,
+    expand_application,
     is_point_domain,
     is_statically_empty_sum,
 )
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import multiply
 from uflx.calculus import evaluate_at
-from uflx.forms import value_space
+from uflx.forms import partial, value_space
 from uflx.geometry import domain_map
+from uflx.optimisation import check_multilinear
 from uflx.tensors import index_sum, tensor
 
 from .literals import as_real_array
@@ -55,7 +57,7 @@ def evaluate_at_points(
     points: nodes.DomainMap | _Array,
     q: nodes.Index | None = None,
 ) -> nodes.Integral:
-    """Sample with a map from the one-point domain into a reference cell.
+    """Sample with a map from the one-point domain into the field's domain.
 
     The target selects the sampled factor of a product. For a field on one
     reference cell, a coordinate array and row index construct the same map.
@@ -71,13 +73,10 @@ def evaluate_at_points(
 
         mapping = _point_map(expression.domain, points, q)
 
-    if not isinstance(mapping.target, nodes.AbstractReferenceCell):
-        raise ValueError("expected a point map into a reference cell")
-
     return evaluate_at(expression, mapping)
 
 
-def _weight(weights: _Array, q: nodes.Index, n: types.Extent | None) -> nodes.AbstractExpression:
+def _weight(weights: _Array, q: nodes.Index, n: types.Extent) -> nodes.AbstractExpression:
     w = as_real_array(weights)
     if w.value_shape != (n,):
         raise ValueError("expected weights of shape (n,) matching the samples' point index")
@@ -85,16 +84,10 @@ def _weight(weights: _Array, q: nodes.Index, n: types.Extent | None) -> nodes.Ab
     return w[q]
 
 
-def weighted_sum(
-    samples: nodes.AbstractExpression, weights: _Array, q: nodes.Index
-) -> nodes.AbstractExpression:
-    """Sum weights[q] times samples over q, preserving all other axes."""
-    w = _weight(weights, q, dict(samples.free_indices).get(q))
-    return index_sum(w * samples, q)
-
-
 @overload
-def apply_quadrature(integral: nodes.Form, points: _Rule | tuple[_Rule, ...]) -> nodes.Form: ...
+def apply_quadrature(
+    integral: nodes.Form, points: nodes.Form | _Rule | tuple[_Rule, ...]
+) -> nodes.Form: ...
 
 
 @overload
@@ -107,7 +100,7 @@ def apply_quadrature(
 
 @overload
 def apply_quadrature(
-    integral: nodes.Integral, points: tuple[_Rule, ...]
+    integral: nodes.Integral, points: nodes.Form | tuple[_Rule, ...]
 ) -> nodes.AbstractExpression: ...
 
 
@@ -116,7 +109,11 @@ def apply_quadrature(
     points: nodes.DomainMap | _Array | _Rule | tuple[_Rule, ...],
     weights: _Array | None = None,
 ) -> nodes.AbstractExpression:
-    """Apply a common dense or product rule to a form or sample a single reference integral.
+    """Apply an integration functional or a reference-cell rule to an integral or form.
+
+    Use ``apply_quadrature(a, Q)`` for a linear form on scalar fields. Its
+    argument space determines the domain, including for constant integrands.
+    To choose different functionals for separate terms, use ordinary form slots.
 
     Use ``apply_quadrature(local, (points, weights))`` to sample each reference
     integral in a form while preserving its argument slots.
@@ -126,85 +123,115 @@ def apply_quadrature(
     cell, ``apply_quadrature(a, (rule_x, rule_y))`` takes (points, weights) pairs
     in cell factor order. Each factor contributes one independent index to the sum.
     """
-    if isinstance(integral, nodes.Form) and weights is None:
-        if not isinstance(points, tuple):
-            raise TypeError("expected a (points, weights) pair for a form")
+    if not isinstance(integral, nodes.Integral | nodes.Form):
+        raise TypeError("expected a single Integral or a Form")
 
-        # A dense pair can itself contain tuples of two rows and two weights.
-        entries = cast(tuple[object, ...], points)
+    if weights is not None:
+        if not isinstance(integral, nodes.Integral):
+            raise TypeError("expected a single Integral with separate points and weights")
 
-        product_rule = bool(entries) and all(
-            isinstance(rule, tuple)
-            and len(cast(tuple[object, ...], rule)) == 2
-            and not isinstance(cast(tuple[object, ...], rule)[1], (int, float))
-            for rule in entries
-        )
+        domain = integral.integration_domain
+        if isinstance(points, nodes.DomainMap):
+            if points.target != domain:
+                raise ValueError("point map target does not match the integration domain")
 
-        def sample(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
-            if isinstance(e, nodes.Integral) and isinstance(
-                e.integration_domain, nodes.AbstractReferenceCell
-            ):
-                if product_rule:
-                    return apply_quadrature(e, cast(tuple[_Rule, ...], points))
+            mapping = points
+        else:
+            q = derived_index("uflx.quadrature", integral)
+            mapping = _point_map(domain, cast(_Array, points), q)
 
-                return apply_quadrature(e, *cast(_Rule, points))
-
-            return e
-
-        return bottom_up(integral, sample)
-
-    if not isinstance(integral, nodes.Integral):
-        raise TypeError("expected a single Integral")
-
-    cell = integral.integration_domain
-
-    if weights is None:
-        if not isinstance(points, tuple):
-            raise TypeError("expected a tuple of factor rules")
-
-        if not isinstance(cell, nodes.AbstractReferenceCell) or cell.factors == ():
-            raise ValueError("factor rules require a reference product cell")
-
-        rules = cast(tuple[_Rule, ...], points)
-        if len(rules) != len(cell.factors):
-            raise ValueError("supply one (points, weights) pair per reference factor")
-
-        axes = derived_indices("uflx.product_quadrature", (integral,), len(rules))
-        coordinates = []
-        weights_at_point = []
-
-        for factor, rule, q in zip(cell.factors, rules, axes, strict=True):
-            if not isinstance(rule, tuple) or len(rule) != 2:
-                raise ValueError("expected a (points, weights) pair for each factor")
-
-            rows = _point_rows(rule[0], factor.dimension)
-            coordinates.extend(rows[q, i] for i in range(factor.dimension))
-            weights_at_point.append(_weight(rule[1], q, rows.value_shape[0]))
-
-        mapping = domain_map(value_space((0,)), tensor(tuple(coordinates)), cell)
-        samples = evaluate_at_points(integral.expression, mapping)
-
-        return index_sum(reduce(multiply, weights_at_point) * samples, *axes)
-
-    if isinstance(points, nodes.DomainMap):
-        if points.target != cell:
-            raise ValueError("point map target does not match the integration domain")
-
-        if len(points.free_indices) != 1:
+        if len(mapping.free_indices) != 1:
             raise ValueError("a quadrature point map requires one free row index")
 
-        q, _ = points.free_indices[0]
+        ((q, n),) = mapping.free_indices
         if q in dict(integral.free_indices):
             raise ValueError("the quadrature row index is already free in the integrand")
 
-        mapping = points
-    else:
-        q = derived_index("uflx_basix.quadrature", integral)
-        # With explicit weights, even a tuple of pairs is an array of points.
-        mapping = _point_map(cell, cast(_Array, points), q)
+        return index_sum(_weight(weights, q, n) * evaluate_at(integral.expression, mapping), q)
 
+    pair = None
+    if isinstance(points, nodes.Form):
+        if (
+            points.domain is not None
+            or points.value_shape != ()
+            or points.scalar_type != "real"
+            or points.free_indices != ()
+            or points.arity != 1
+        ):
+            raise ValueError("expected a real scalar integration functional")
+
+        check_multilinear(points)
+    elif not isinstance(points, tuple):
+        raise TypeError("expected an integration functional or a tuple of quadrature data")
+    elif isinstance(integral, nodes.Form) and not _factor_rules(cast(tuple[object, ...], points)):
+        if len(points) != 2:
+            raise ValueError("expected a (points, weights) pair for a form")
+
+        pair = cast(_Rule, points)
+
+    def sample(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        if not isinstance(e, nodes.Integral) or is_point_domain(e.integration_domain):
+            return e
+
+        if isinstance(points, nodes.Form):
+            match points.argument_spaces:
+                case (
+                    nodes.AbstractSpace(
+                        value_shape=(), scalar_type="real", argument_spaces=()
+                    ) as W,
+                ):
+                    if W.domain != e.integration_domain:
+                        raise ValueError("functional does not match the integration domain")
+                case _:
+                    raise ValueError("expected a functional on real scalar fields")
+
+            return expand_application(partial(points, e.expression))
+
+        if pair is not None:
+            return apply_quadrature(e, *pair)
+
+        return _product_sum(e, cast(tuple[_Rule, ...], points))
+
+    if isinstance(integral, nodes.Form):
+        return bottom_up(integral, sample)
+
+    return sample(integral)
+
+
+def _factor_rules(entries: tuple[object, ...]) -> bool:
+    # A dense pair can itself contain tuples of two rows and two weights.
+    return bool(entries) and all(
+        isinstance(rule, tuple)
+        and len(cast(tuple[object, ...], rule)) == 2
+        and not isinstance(cast(tuple[object, ...], rule)[1], (int, float))
+        for rule in entries
+    )
+
+
+def _product_sum(integral: nodes.Integral, rules: tuple[_Rule, ...]) -> nodes.AbstractExpression:
+    cell = integral.integration_domain
+    if not isinstance(cell, nodes.AbstractReferenceCell) or cell.factors == ():
+        raise ValueError("factor rules require a reference product cell")
+
+    if len(rules) != len(cell.factors):
+        raise ValueError("supply one (points, weights) pair per reference factor")
+
+    axes = derived_indices("uflx.product_quadrature", (integral,), len(rules))
+    coordinates = []
+    weights_at_point = []
+
+    for factor, rule, q in zip(cell.factors, rules, axes, strict=True):
+        if not isinstance(rule, tuple) or len(rule) != 2:
+            raise ValueError("expected a (points, weights) pair for each factor")
+
+        rows = _point_rows(rule[0], factor.dimension)
+        coordinates.extend(rows[q, i] for i in range(factor.dimension))
+        weights_at_point.append(_weight(rule[1], q, rows.value_shape[0]))
+
+    mapping = domain_map(value_space((0,)), tensor(tuple(coordinates)), cell)
     samples = evaluate_at_points(integral.expression, mapping)
-    return weighted_sum(samples, weights, q)
+
+    return index_sum(reduce(multiply, weights_at_point) * samples, *axes)
 
 
 def keeps_quadrature_point(node: nodes.AbstractExpression) -> bool:

@@ -14,12 +14,12 @@ import numpy as np
 
 from uflx.arithmetic import num
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.tensors import index
+from uflx.tensors import index, index_sum
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import dofs, tabulate
 from uflx_basix.facets import facet_values, reference_facet_area_vector
 from uflx_basix.spaces import function_space
-from uflx_extensions.quadrature import weighted_sum
+from uflx_extensions.literals import table
 from uflx_extensions.reference_geometry import conormal_density, grad
 from uflx_extensions.runtime_arrays import runtime_array
 
@@ -64,9 +64,11 @@ def traces(fields):
 
 jump_u, avg_u = traces(u)
 jump_v, avg_v = traces(v)
-length = weighted_sum(ds, weights, q)
+w = table(weights)
+length = index_sum(w[q] * ds, q)
 penalty = num(10) / length
 integrand = penalty * (jump_u @ jump_v) - avg_u @ jump_v - avg_v @ jump_u
-a = form(weighted_sum(integrand * ds, weights, q), tuple(map(dofs, v)), tuple(map(dofs, u)))
+contribution = index_sum(w[q] * (integrand * ds), q)
+a = form(contribution, tuple(map(dofs, v)), tuple(map(dofs, u)))
 blocks, tables = tabulate(a)
 print([block.value_shape for block in blocks.values()])

@@ -29,12 +29,12 @@ def facet(label: types.Construction, parent: nodes.Domain, *others: nodes.Domain
 
 def function_space(
     label: types.Construction,
-    domain: nodes.Domain,
+    domain: types.SpatialDomain,
     shape: tuple[types.Extent, ...],
     *,
     scalar_type: types.NumericalScalarType = "real",
 ) -> nodes.FunctionSpace:
-    """Declare a space of fields without prescribing a basis."""
+    """Declare a space of fields on a spatial domain without prescribing a basis."""
     return nodes.FunctionSpace(label, domain, value_space(shape, scalar_type=scalar_type))
 
 

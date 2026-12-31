@@ -8,11 +8,11 @@ import basix
 import numpy as np
 import pytest
 
-from uflx import nodes
+from uflx import forms, nodes
 from uflx.arithmetic import num, zero
 from uflx.binding import value_substitution
 from uflx.calculus import coordinate, evaluate_at, gradient, integral
-from uflx.forms import form, function, partial, tensor_product, value_space
+from uflx.forms import dual_space, form, function, partial, tensor_product, value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.optimisation import extract_blocks, lower_optimised
 from uflx.passes import expand_applications
@@ -30,7 +30,7 @@ from uflx_basix.facets import facet_values, subentity_inclusion
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import basis_table_requests, tabulate_grid
 from uflx_extensions.literals import table
-from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points, weighted_sum
+from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points
 from uflx_extensions.reference_geometry import grad
 
 
@@ -41,6 +41,30 @@ def test_form_rule_samples_each_reference_integral():
     rule = basix.make_quadrature(K.cell_type, 2)
     sampled = apply_quadrature(form(a + b), rule)
     assert sampled.opened.body == apply_quadrature(a, *rule) + apply_quadrature(b, *rule)
+
+
+def test_selective_quadrature_on_one_reference_cell():
+    K = cell(basix.CellType.triangle)
+    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
+    v, u = function(V, "v"), function(V, "u")
+    W = forms.function_space("W", K, ())
+    dual = dual_space(W)
+    stiffness, mass = function(dual, "stiffness"), function(dual, "mass")
+    diffusion = gradient(v) @ gradient(u)
+    reaction = v * u
+    a = form(partial(stiffness, diffusion) + partial(mass, reaction), stiffness, mass, v, u)
+
+    g = function(W, "g")
+    I = form(integral(g, K), g)
+    rules = [basix.make_quadrature(K.cell_type, degree) for degree in (2, 4)]
+    Q2, Q4 = (apply_quadrature(I, rule) for rule in rules)
+    sampled = expand_applications(partial(a, Q2, Q4))
+    expected = apply_quadrature(integral(diffusion, K), *rules[0])
+    expected += apply_quadrature(integral(reaction, K), *rules[1])
+    assert sampled == form(expected, v, u)
+
+    blocks, _ = tabulate(sampled)
+    assert blocks[sampled.bound()].value_shape == (6, 6)
 
 
 def test_separate_points_and_weights_require_one_reference_integral():
@@ -85,14 +109,15 @@ def test_factor_rules_follow_reference_cell_order():
 
 def test_weights_must_match_the_sample_index():
     K = cell(basix.CellType.interval)
+    a = integral(coordinate(K)[0], K)
     q = index("q")
-    samples = evaluate_at_points(coordinate(K), [[0.5]], q)
+    points = domain_map(value_space((0,)), table([[0.5]])[q], K)
+
     with pytest.raises(ValueError, match="point index"):
-        weighted_sum(samples, [1.0, 2.0], q)
-    with pytest.raises(ValueError, match="point index"):
-        weighted_sum(samples, [1.0], index("another point index"))
+        apply_quadrature(a, points, [1.0, 2.0])
+
     with pytest.raises(ValueError, match="real arrays"):
-        weighted_sum(samples, [1j], q)
+        apply_quadrature(a, points, [1j])
 
 
 def test_point_map_selects_the_cell_and_carries_its_row_index():
@@ -259,6 +284,9 @@ def test_form_rule_distinguishes_two_dense_rows_from_interval_rules():
     rule = (((0.2,), (0.8,)), weights)
     grid = apply_quadrature(a, (rule, rule))
     assert grid.opened.body == apply_quadrature(a.opened.body, (rule, rule))
+    g = function(forms.function_space("W", K, ()), "g")
+    Q = apply_quadrature(form(integral(g, K), g), (rule, rule))
+    assert apply_quadrature(a, Q) == grid
 
 
 @pytest.mark.parametrize("dense", [False, True])

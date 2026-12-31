@@ -305,8 +305,52 @@ Extensions
 ``uflx_extensions.quadrature``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+Integration can be an argument of a form. For example, write the Poisson
+integrand once and leave the choice of integration open.
+
+.. code-block:: python
+
+   from uflx import calculus, forms, geometry, passes, tensors
+   from uflx_extensions import literals, quadrature
+
+   D = geometry.domain("Ω", 2, 2)
+   V = forms.function_space("V", D, ())
+   v = forms.function(V, "v")
+   u = forms.function(V, "u")
+
+   W = forms.function_space("W", D, ())
+   dx = forms.function(forms.dual_space(W), "dx")
+   f = calculus.gradient(v) @ calculus.gradient(u)
+   a = forms.form(forms.partial(dx, f), dx, v, u)
+
+Both exact integration and quadrature are ordinary linear forms on ``W``.
+For a midpoint approximation on the unit square, the point map has a
+zero-dimensional source and target ``D``. Its free index selects a row.
+
+.. code-block:: python
+
+   q = tensors.index("q")
+   rows = literals.table([[0.5, 0.5]])
+   points = geometry.domain_map(forms.value_space((0,)), rows[q], D)
+
+   g = forms.function(W, "g")
+   weights = literals.table([1.0])
+   samples = calculus.evaluate_at(g, points)
+
+   I = forms.form(calculus.integral(g, D), g)
+   Q = forms.form(tensors.index_sum(weights[q] * samples, q), g)
+
+   exact = passes.expand_applications(forms.partial(a, I))
+   sampled = passes.expand_applications(forms.partial(a, Q))
+
+The first application gives the usual integral. The second gives a finite
+sum of weighted point evaluations. Both leave ``v`` and ``u`` open. Two
+integration slots can take different functionals on the same domain.
+For an existing form of scalar integrals, ``quadrature.apply_quadrature(exact, Q)``
+gives the same sampled form. The domain must agree even for constant integrands.
+
 .. automodule:: uflx_extensions.quadrature
-   :members: apply_quadrature, evaluate_at_points, weighted_sum
+   :members: apply_quadrature, evaluate_at_points
 
 ``uflx_extensions.literals``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

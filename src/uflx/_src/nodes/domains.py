@@ -55,7 +55,7 @@ class FunctionSpace(AbstractSpace):
 
     identifier = "uflx.FunctionSpace"
     label: types.Construction = label()
-    _domain: Domain
+    _domain: types.SpatialDomain
     values: ValueSpace
 
     @property
@@ -63,7 +63,7 @@ class FunctionSpace(AbstractSpace):
         return ()
 
     @property
-    def domain(self) -> Domain:
+    def domain(self) -> types.SpatialDomain:
         return self._domain
 
     @property
@@ -76,8 +76,8 @@ class FunctionSpace(AbstractSpace):
 
     @override
     def _validate(self) -> None:
-        if not isinstance(self.domain, Domain) or not isinstance(self.values, ValueSpace):
-            raise TypeError("Expected a named domain and a value space")
+        if not is_spatial_domain(self.domain) or not isinstance(self.values, ValueSpace):
+            raise TypeError("Expected a spatial domain and a value space")
 
 
 class AbstractTopology(Base, ABC):
