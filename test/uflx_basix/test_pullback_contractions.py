@@ -9,9 +9,9 @@ from uflx._src.maps import cell_map
 from uflx._src.nodes import Inclusion
 from uflx.binding import replace
 from uflx.domains import parametrised_domain
-from uflx.forms import function
-from uflx.geometry import jacobian, reference_components, transformation_law
-from uflx.nodes import MappedSpace, Zero
+from uflx.forms import form, function, function_space
+from uflx.geometry import covariant_piola, jacobian, push_forward, reference_components
+from uflx.nodes import Zero
 from uflx.optimisation import simplify
 from uflx.tensors import index
 
@@ -41,7 +41,8 @@ def test_cell_construction_and_coordinate_replacement_keep_one_representation():
 
 def test_zero_reference_value_has_reference_shape():
     T, _, _, mesh = geometry()
-    V = MappedSpace(space("tangent", T, (1,)), mesh, transformation_law(("covariant",), 0))
+    w = function(space("tangent", T, (1,)), "w")
+    V = function_space("V", mesh, form(push_forward(w, mesh, covariant_piola), w))
     family = ((index("i"), 3),)
     physical = Zero((2,), family, (), "complex")
     assert simplify(reference_components(physical, V)) is Zero((1,), family, (), "complex")

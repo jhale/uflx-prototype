@@ -21,7 +21,7 @@ from uflx._src.extension import (
     pack_tensor,
 )
 from uflx.binding import open_scope, value_substitution
-from uflx.forms import dual_space, form, function, partial, tensor_product, value_space
+from uflx.forms import dual_space, form, function, partial, tensor_product, transport, value_space
 from uflx.optimisation import lower_optimised, optimise, reduce_tensors
 from uflx_extensions import literals, quadrature
 
@@ -135,7 +135,7 @@ def _product(
             value.coefficient_space is not None
         ):
             field = f
-        case nodes.Function(mapped_space=None):
+        case nodes.Function() if transport(value.space) is None:
             field = value
         case _:
             return None

@@ -11,9 +11,8 @@ from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import integral
 from uflx.domains import parametrised_domain
-from uflx.forms import form, function, partial
-from uflx.geometry import reference_value
-from uflx.nodes import MappedSpace
+from uflx.forms import form, function, function_space, partial
+from uflx.geometry import push_forward, reference_value
 from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index, tensor
 
@@ -164,8 +163,11 @@ def test_inner_parameter_space_must_be_independent_of_outer_binding(used):
 @pytest.mark.parametrize("rebuild_slot", [False, True])
 def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
     x, y, _ = geometry()
-    law = ((), 0)
-    cx, cy = (function(MappedSpace(x.space, parametrised_domain(z), law), "c") for z in (x, y))
+    w = function(x.space, "w")
+    M = parametrised_domain(x)
+    T = form(push_forward(w, M, ((), 0)), w)
+    cx = function(function_space("V", M, T), "c")
+    cy = replace(cx, {x: y})
     slot, coordinates = (cx, cy) if rebuild_slot else (cy, cx)
     mesh = parametrised_domain(reference_value(coordinates))
     p = function(space("pressure", mesh, scalar_type="real"), "p")

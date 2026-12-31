@@ -42,12 +42,12 @@ True
 """
 
 from ._src.forms import compose, form, function, partial
+from ._src.nodes.mapped import transport
 from ._src.spaces import (
     conjugate_space,
     dual_space,
     expansion,
     function_space,
-    mapped_space,
     tensor_product,
     value_space,
 )
@@ -60,8 +60,8 @@ __all__ = [
     "form",
     "function",
     "function_space",
-    "mapped_space",
     "partial",
     "tensor_product",
+    "transport",
     "value_space",
 ]

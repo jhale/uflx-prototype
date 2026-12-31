@@ -176,9 +176,32 @@ A disjoint union retains the per-cell descriptors in its label until a cell
 is selected. Call ``forms.expansion(spaces.cell_space(V, i))`` for cell i.
 Use ``spaces.elements(V)`` to recover the native elements in cell order.
 
-On a physical domain, ``spaces.function_space`` returns a ``MappedSpace``
-with the transformation law of the element. To choose an expansion
-independently of the space, use ``forms.compose`` with a unary form.
+On a physical domain the expansion maps a reference field to its
+push-forward. The component count is known before choosing coordinates.
+For example, transport a two-component flux to a surface in three dimensions.
+
+.. code-block:: python
+
+   import basix
+   from uflx import domains, forms, geometry
+   from uflx_basix import cells, spaces
+
+   K = cells.cell(basix.CellType.triangle)
+   RT = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
+   V_ref = spaces.function_space(K, RT)
+   D = domains.domain("surface", 2, 3)
+   V = spaces.function_space(D, RT)
+
+   w = forms.function(V_ref, "w")
+   T = forms.form(geometry.push_forward(w, D, geometry.contravariant_piola), w)
+   assert forms.expansion(V) is T
+   assert V_ref.value_shape == (2,)
+   assert V.value_shape == (3,)
+
+For a coordinate field ``x`` on ``K``, substitute
+``M = domains.parametrised_domain(x, D)`` for ``D`` using
+``binding.replace(V, {D: M})``. The local basis for this element is the
+composition of the push-forward with the reference basis.
 
 .. automodule:: uflx_basix.spaces
    :members:
@@ -508,9 +531,10 @@ field ``q_hat``,
 
 .. code-block:: python
 
-   from uflx import calculus, geometry, passes
+   from uflx import calculus, forms, geometry, passes
 
-   q = geometry.push_forward(q_hat, M, V.law)
+   T = forms.expansion(V)
+   q = forms.partial(T, q_hat)
    div_q = calculus.divergence(q)
    local = passes.expand_pull_backs(geometry.pull_back(div_q, M[0]))
 

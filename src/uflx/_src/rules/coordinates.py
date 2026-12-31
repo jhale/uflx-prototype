@@ -25,7 +25,7 @@ from ..nodes.domains import (
     factor_coordinate_range,
     replace_factor,
 )
-from ..nodes.mapped import component_shape
+from ..nodes.mapped import component_shape, transport
 from ..nodes.static import is_statically_zero
 from ..nodes.structure import value_operands
 from ..tensors import (
@@ -44,13 +44,11 @@ def _field_law(expression: nodes.AbstractExpression) -> types.TransformationLaw 
     match expression:
         case nodes.PushForward(law=law):
             return law
-        case nodes.Function(mapped_space=space) if space is not None:
-            return space.law
         case protocols.SupportsPullback() if isinstance(
             expression.domain, nodes.ParametrisedDomain
         ):
-            space = getattr(expression, "space", None)
-            return space.law if isinstance(space, nodes.MappedSpace) else None
+            data = transport(getattr(expression, "space", None))
+            return data[1] if data is not None else None
         case _:
             return None
 

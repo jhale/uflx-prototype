@@ -6,7 +6,7 @@ from collections.abc import Container, Mapping
 from uflx import algorithms, nodes, passes
 from uflx._src.extension import is_point_domain, map_argument
 from uflx.binding import free_functions, open_scope, value_substitution
-from uflx.forms import form, function
+from uflx.forms import form, function, transport
 
 from . import spaces
 from .basis import _dof_space
@@ -16,7 +16,7 @@ from .spaces import cell_fields
 
 def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
     """Return the array associated with a free finite element field."""
-    if isinstance(field.domain, nodes.Domain) and not isinstance(field.space, nodes.FunctionSpace):
+    if isinstance(field.domain, nodes.Domain) and transport(field.space) is not None:
         raise ValueError(
             "Choose a parametrised domain before discretising fields on a named domain"
         )

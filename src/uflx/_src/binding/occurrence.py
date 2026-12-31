@@ -14,7 +14,7 @@ from .. import nodes
 from ..algorithms.scheduler import resolve
 from ..algorithms.traversal import walk_graph
 from ..nodes.base import construction_field, template
-from ..nodes.mapped import mapped_representation
+from ..nodes.mapped import transport
 from ..nodes.structure import construction_nodes, nodes_in
 from ..types import Construction
 from .analysis import occurrence_cache
@@ -126,13 +126,13 @@ def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
             isinstance(current, nodes.ReferenceValue)
             and (space := current.coefficient_space) is not None
         ):
-            if occurs(target, space.reference_space):
+            if occurs(target, space):
                 return True
 
             continue
 
         signature = tuple(
-            mapped.reference_space if (mapped := mapped_representation(s)) is not None else s
+            mapped[0] if (mapped := transport(s)) is not None else s
             for s in binding_signature(current)
         )
 

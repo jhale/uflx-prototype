@@ -112,14 +112,14 @@ def _field_elements(
     if space is None:
         return ()
 
-    if isinstance(space, nodes.TensorProductSpace):
+    if isinstance(node, nodes.Function) and isinstance(space, nodes.TensorProductSpace):
         factors = (f for f in factor_leaves(space) if f.domain == cell.target)
     elif node.domain != cell.target:
         return ()
-    elif split and isinstance(space, nodes.MappedSpace):
-        factors = factor_leaves(space.reference_space)
+    elif split:
+        factors = factor_leaves(space)
     else:
-        factors = (space if isinstance(space, nodes.AbstractSpace) else space.reference_space,)
+        factors = (space,)
 
     elements = []
     for factor in factors:

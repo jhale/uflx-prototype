@@ -15,7 +15,7 @@ from uflx.arithmetic import num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import curl, directional_derivative, divergence, gradient
 from uflx.domains import disjoint_union, parametrised_domain
-from uflx.forms import form, function, mapped_space, value_space
+from uflx.forms import form, function, function_space, transport, value_space
 from uflx.geometry import (
     composition,
     covariant_piola,
@@ -217,7 +217,7 @@ def test_reference_read_cancels_only_matching_transport(k, n, variance, weight):
     cell = mesh.source[0]
 
     def read(law):
-        space = mapped_space(reference.space, mesh, law)
+        space = function_space("V", mesh, form(push_forward(reference, mesh, law), reference))
         return expand_pull_backs(pull_back(reference_components(u, space), cell))
 
     assert read(u.law) is reference
@@ -228,7 +228,7 @@ def test_reference_read_cancels_only_matching_transport(k, n, variance, weight):
 @pytest.mark.parametrize("variance, weight", [("covariant", 0), ("contravariant", 1)])
 def test_composition_and_reference_components_on_a_surface(variance, weight):
     mesh, u = mapped(2, 3, variance, weight)
-    V = mapped_space(u.expression.space, mesh, u.law)
+    V = function_space("V", mesh, form(u, u.expression))
     field = function(V, "v")
     physical = pull_back(field, mesh)
     reference = reference_value(field)
@@ -266,7 +266,7 @@ def test_composition_and_reference_components_on_a_surface(variance, weight):
 
 def test_reference_read_distinguishes_substitution_from_changing_the_parametrisation():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    V = mapped_space(u.expression.space, mesh, u.law)
+    V = function_space("V", mesh, form(u, u.expression))
     v = function(V, "v")
     x = mesh.expression
     y = function(x.space, "y")
@@ -282,9 +282,10 @@ def test_reference_read_distinguishes_substitution_from_changing_the_parametrisa
 
 def test_reference_read_preserves_the_original_law_for_another_mapped_function():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    V = mapped_space(u.expression.space, mesh, covariant_piola)
+    a = u.expression
+    V = function_space("V", mesh, form(push_forward(a, mesh, covariant_piola), a))
     v = function(V, "v")
-    w = function(mapped_space(u.expression.space, mesh, u.law), "w")
+    w = function(function_space("V", mesh, form(u, u.expression)), "w")
     cell = mesh.source[0]
     read = pull_back(reference_value(v), cell)
     expected = lower_optimised(pull_back(w, mesh[0]) @ jacobian(mesh[0]))
@@ -303,7 +304,8 @@ def test_reference_components_use_the_jacobian_of_the_selected_cell():
     T = disjoint_union(K, L)
     x = function(space("geometry", T, (3,), scalar_type="real"), "x")
     mesh = parametrised_domain(x)
-    V = mapped_space(space("tangent", T, (2,)), mesh, covariant_piola)
+    w = function(space("tangent", T, (2,)), "w")
+    V = function_space("V", mesh, form(push_forward(w, mesh, covariant_piola), w))
     u = function(space("ambient", mesh, (3,)), "u")
     reference = reference_components(u, V)
 
@@ -321,7 +323,8 @@ def test_point_read_of_reference_coefficients_preserves_the_evaluation_point():
     K = reference_simplex(2)
     x = function(space("coordinates", K, (3,), scalar_type="real"), "x")
     mesh = parametrised_domain(x)
-    V = mapped_space(space("tangent", K, (2,)), mesh, covariant_piola)
+    w = function(space("tangent", K, (2,)), "w")
+    V = function_space("V", mesh, form(push_forward(w, mesh, covariant_piola), w))
     f = function(V, "f")
     point = function(value_space((2,)), "p")
     mapping = domain_map(value_space((0,)), point, K)
@@ -333,7 +336,7 @@ def test_point_read_of_reference_coefficients_preserves_the_evaluation_point():
 
 def test_embedded_physical_round_trip_keeps_tangent_projection():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    target = mapped_space(u.expression.space, mesh, u.law)
+    target = function_space("V", mesh, form(u, u.expression))
     v = function(value_space((3,)), "ambient")
     projected = push_forward(reference_components(v, target), mesh, u.law)
     result = expand_pull_backs(pull_back(projected, mesh[0]))
@@ -343,19 +346,20 @@ def test_embedded_physical_round_trip_keeps_tangent_projection():
 
 def test_reference_transport_depends_on_law_and_mesh_only():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    source = mapped_space(u.expression.space, mesh, u.law)
-    other = mapped_space(space("other", mesh.source, value_shape=(2,)), mesh, u.law)
+    source = function_space("V", mesh, form(u, u.expression))
+    w = function(space("other", mesh.source, value_shape=(2,)), "w")
+    other = function_space("W", mesh, form(push_forward(w, mesh, u.law), w))
     field = function(source, "v")
 
     reference = reference_components(field, other)
     assert reference is reference_value(field)
-    assert reference.coefficient_space is source
+    assert reference.coefficient_space is u.expression.space
     assert reference.value_shape == (2,)
 
 
 def test_mapped_field_pullback_pairs_reference_read_with_component_law():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    V = mapped_space(u.expression.space, mesh, u.law)
+    V = function_space("V", mesh, form(u, u.expression))
     field = function(V, "v")
 
     reference = pull_back(reference_value(field), mesh.source[0])
@@ -415,12 +419,13 @@ def test_named_flux_combination():
     V = function_space(D, basix.create_element(basix.ElementFamily.RT, triangle, 2))
     q, r = function(V, "q"), function(V, "r")
     x = function(space("coordinates", K, value_shape=(2,), scalar_type="real"), "x")
-    a, b = function(V.reference_space, "a"), function(V.reference_space, "b")
+    reference, law = transport(V)
+    a, b = function(reference, "a"), function(reference, "b")
     M = parametrised_domain(x, D)
     substitutions = {
         D: M,
-        q: geometry.push_forward(a, M, V.law),
-        r: geometry.push_forward(b, M, V.law),
+        q: geometry.push_forward(a, M, law),
+        r: geometry.push_forward(b, M, law),
     }
     field = (q + r * num(2)) / num(3)
     reference = (a + b * num(2)) / num(3)

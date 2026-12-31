@@ -72,7 +72,8 @@ def test_hermite_chain_rule(quadratic_triangle):
     reference = tensors.index_sum(J[a, b] * physical, a)
     derivatives = tensors.index_sum(tensors.index_sum(R[i, b, j] * reference, b), i)
     coefficients = tensors.component_tensor(values[j] * d[j] + derivatives, j)
-    expected = forms.partial(spaces.basis(H.reference_space), coefficients)
+    H_ref, _ = forms.transport(H)
+    expected = forms.partial(spaces.basis(H_ref), coefficients)
     assert optimisation.lower_optimised(geometry.pull_back(u, M)) == optimisation.lower_optimised(
         expected
     )

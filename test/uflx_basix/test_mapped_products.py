@@ -8,7 +8,7 @@ from uflx import forms, geometry, optimisation, passes
 from uflx.binding import occurs_in_values, replace
 from uflx.calculus import coordinate, integral
 from uflx.domains import domain, facet, parametrised_domain
-from uflx.forms import form, function, function_space, mapped_space, tensor_product, value_space
+from uflx.forms import form, function, function_space, tensor_product, value_space
 from uflx.geometry import composition, contravariant_piola, covariant_piola, traces
 from uflx.optimisation import lower_optimised, optimise
 from uflx.tensors import tensor
@@ -24,7 +24,8 @@ def test_product_trace():
     A, B = domain("A", 1, 1), domain("B", 1, 1)
     U, W = function_space("U", A, value_space()), function_space("W", B, value_space())
     D = domain("D", 2, 2)
-    V = mapped_space(tensor_product(U, W), D, composition)
+    w = function(tensor_product(U, W), "w")
+    V = function_space("V", D, form(geometry.push_forward(w, D, composition), w))
     F = facet("boundary", D)
     u, c = function(V, "u"), function(V, "c")
     (trace,) = traces(u * c, F)
@@ -41,7 +42,9 @@ def test_product_trace():
     substitutions[U] = basis_space(K.factors[0], P1)
     substitutions[W] = basis_space(K.factors[1], P2)
     a_h = replace(a, substitutions)
-    assert a_h.argument_spaces[0].reference_space.factors == (substitutions[U], substitutions[W])
+    reference, law = forms.transport(a_h.argument_spaces[0])
+    assert law == composition
+    assert reference.factors == (substitutions[U], substitutions[W])
     coefficient = replace(c, substitutions)
     assert dofs(coefficient).value_shape == (2, 3)
     edge = cell(basix.CellType.interval)
@@ -64,7 +67,8 @@ def test_transport_law_applies_to_whole_field():
     source = tensor_product(U, W, value_space((2,)))
     D = domain("surface", 2, 3)
     law = contravariant_piola
-    V = mapped_space(source, D, law)
+    v = function(source, "v")
+    V = function_space("V", D, form(geometry.push_forward(v, D, law), v))
     assert V.value_shape == (3,)
     u = function(V, "u")
 
@@ -75,15 +79,18 @@ def test_transport_law_applies_to_whole_field():
     spaces = {U: basis_space(A, P1), W: basis_space(B, P1)}
     field = replace(u, spaces)
     product = tensor_product(basis_space(K.factors[0], P1), basis_space(K.factors[1], P1))
-    w = function(tensor_product(mapped_space(product, K, composition), value_space((2,))), "w")
+    p = function(product, "p")
+    W = function_space("W", K, form(geometry.push_forward(p, K, composition), p))
+    w = function(tensor_product(W, value_space((2,))), "w")
     M = parametrised_domain(x, D)
-    physical = geometry.push_forward(w, M, field.space.law)
+    _, field_law = forms.transport(field.space)
+    physical = geometry.push_forward(w, M, field_law)
     ref = form(geometry.pull_back(physical, M[0]), w)
     assert w.value_shape == (2,)
     assert lower_optimised(ref) == lower_optimised(form(flux(w, x), w))
 
     with pytest.raises(ValueError, match="dimensions"):
-        mapped_space(source, domain("volume", 3, 3), law)
+        geometry.push_forward(v, domain("volume", 3, 3), law)
 
 
 @pytest.mark.parametrize(
@@ -99,7 +106,8 @@ def test_named_basis_is_mapped_reference_basis(family, law):
     K = cell(basix.CellType.triangle)
     element = basix.create_element(family, K.cell_type, 1)
     reference = basis_space(K, element)
-    assert basis_space(D, element) == mapped_space(reference, D, law)
+    w = function(reference, "w")
+    assert forms.expansion(basis_space(D, element)) is form(geometry.push_forward(w, D, law), w)
 
 
 def test_interpolation_uses_declared_law():
@@ -113,7 +121,8 @@ def test_interpolation_uses_declared_law():
     # or a pair of scalar fields on the surface.
     X = coordinate(D)
     flux_space = basis_space(D, RT)
-    pair_space = mapped_space(basis_space(K, RT), D, composition)
+    w = function(basis_space(K, RT), "w")
+    pair_space = function_space("pair", D, form(geometry.push_forward(w, D, composition), w))
     for field, space in [(X, flux_space), (tensor((X[0], X[1])), pair_space)]:
         R = function_space("R", D, value_space(field.value_shape))
         I = function(tensor_product(space, forms.dual_space(R)), "I")

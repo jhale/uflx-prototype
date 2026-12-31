@@ -11,6 +11,7 @@ from typing import TypeGuard, overload
 from . import nodes, types
 from .nodes.arguments import argument_leaves, map_argument
 from .nodes.caching import cached
+from .nodes.mapped import transport
 
 
 def function_space(
@@ -62,19 +63,6 @@ def fixed_shape(space: nodes.ValueSpace) -> tuple[int, ...]:
     return shape
 
 
-def mapped_space(
-    reference_space: nodes.AbstractSpace,
-    target: nodes.ParametrisedDomain | nodes.Domain | nodes.AbstractReferenceCell,
-    law: types.TransformationLaw,
-) -> nodes.MappedSpace:
-    """Transport a space to a target with a prescribed component transformation.
-
-    For a named target the coordinate map is supplied when pulling back the form.
-    A product source retains its independent factors until discretisation.
-    """
-    return nodes.MappedSpace(reference_space, target, law)
-
-
 def tensor_product(
     left: nodes.AbstractSpace,
     /,
@@ -91,13 +79,24 @@ def tensor_product(
         return left
 
     if (
-        isinstance(left, nodes.MappedSpace)
+        isinstance(left, nodes.FunctionSpace)
         and isinstance(right, nodes.ValueSpace)
         and len(others) == 0
         and (left.value_shape == () or right.value_shape == ())
+        and (mapping := transport(left)) is not None
     ):
-        reference = nodes.TensorProductSpace((left.reference_space, right))
-        return mapped_space(reference, left.domain, left.law)
+        from .forms import form, function
+        from .transformations import push_forward
+
+        # Apply the law once to the whole field, including the new components.
+        reference, law = mapping
+        target = left.domain
+        assert isinstance(
+            target, nodes.Domain | nodes.ParametrisedDomain | nodes.AbstractReferenceCell
+        )
+        w = function(nodes.TensorProductSpace((reference, right)), "w")
+        T = form(push_forward(w, target, law), w)
+        return function_space(left.label, target, T)
 
     return nodes.TensorProductSpace((left, right, *others))
 

@@ -64,7 +64,8 @@ def test_explicit_flux(surface):
     q = function(function_space(D, R), "q")
     q_hat = function(function_space(K, R), "q_hat")
     M = parametrised_domain(x, D)
-    q_M = geometry.push_forward(q_hat, M, q.space.law)
+    T = replace(forms.expansion(q.space), {D: M})
+    q_M = forms.partial(T, q_hat)
 
     physical = passes.expand_pull_backs(geometry.pull_back(q_M, M[0]))
     div = passes.expand_pull_backs(geometry.pull_back(divergence(q_M), M[0]))
@@ -85,7 +86,8 @@ def test_vector_derivative_by_composition(surface, operator):
     u = function(tensor_product(function_space(D, P), vector), "u")
     a = function(tensor_product(function_space(x.domain, P), vector), "a")
     M = parametrised_domain(x, D)
-    field = geometry.push_forward(a, M, u.space.law)
+    T = replace(forms.expansion(u.space), {D: M})
+    field = forms.partial(T, a)
     local = passes.lower(geometry.pull_back(operator(field), M[0]))
 
     assert_reference_only(local)
@@ -101,11 +103,8 @@ def test_explicit_poisson(surface):
     energy = integral(c * (gradient(u) @ gradient(v)), D)
 
     M = parametrised_domain(x, D)
-    substitutions = {
-        D: M,
-        u: geometry.push_forward(a, M, u.space.law),
-        v: geometry.push_forward(b, M, v.space.law),
-    }
+    T = replace(forms.expansion(u.space), {D: M})
+    substitutions = {D: M, u: forms.partial(T, a), v: forms.partial(T, b)}
     physical = replace(energy, substitutions)
     local = passes.expand_pull_backs(passes.expand_integrals(physical))
     assert local == integrate(c * (grad(a, x) @ grad(b, x)), x)
@@ -130,7 +129,7 @@ def test_interpolation_binds_the_source():
     interpolant = forms.partial(interpolation.operator(V, V), u)
 
     def evaluate(field):
-        physical = replace(interpolant, {u: geometry.push_forward(field, M, V.law)})
+        physical = replace(interpolant, {u: forms.partial(forms.expansion(V), field)})
         return passes.expand_pull_backs(geometry.pull_back(physical, M[0]))
 
     local = evaluate(a)

@@ -121,7 +121,7 @@ def admissible(
 ) -> None:
     from ..rules.coordinates import check_mapped_value
     from .domains import ParametrisedDomain, ambient_dimension, intrinsic_dimension
-    from .mapped import mapped_representation
+    from .mapped import transport
     from .spaces import ValueSpace
 
     for space, member in argument_pairs(V, value):
@@ -143,6 +143,6 @@ def admissible(
         if isinstance(domain, ParametrisedDomain) and intrinsic_dimension(
             domain
         ) < ambient_dimension(domain):
-            mapped = mapped_representation(space)
-            if mapped is not None and mapped.law[0] != ():
-                check_mapped_value(member, mapped.law)
+            mapped = transport(space)
+            if mapped is not None and mapped[1][0] != ():
+                check_mapped_value(member, mapped[1])

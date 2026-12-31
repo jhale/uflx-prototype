@@ -104,10 +104,10 @@ def test_poisson(triangle):
     └── ValueSpace(2)
 Form(v1, v2)
   v1
-    MappedSpace(D)
+    FunctionSpace(on D)
     └── FunctionSpace(triangle P2)
   v2
-    MappedSpace(D)
+    FunctionSpace(on D)
     └── FunctionSpace(triangle P2)"""
     )
 
@@ -186,10 +186,15 @@ def test_mixed_coefficients(triangle):
     assert [isinstance(b, nodes.Zero) for b in blocks.values()] == [False, True, True, False]
 
 
-def test_coefficient_identity_on_parametrisation(triangle):
+@pytest.mark.parametrize("named", [False, True])
+def test_coefficient_identity_on_parametrisation(triangle, named):
     x, P, Q, rule = triangle
     D = domain("D", 2, 2)
-    k = function(function_space(D, P), "k")
+    V = function_space(D, P)
+    if named:
+        V = forms.function_space("conductivity", D, forms.expansion(V))
+
+    k = function(V, "k")
     h = function(function_space(D, Q), "k")
     a = form(integral(k * h, D))
     substitutions = {D: parametrised_domain(x, D)}

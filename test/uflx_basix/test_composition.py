@@ -129,9 +129,9 @@ def test_product_basis_preserves_factor_order_and_value_axes(physical):
     domain = domains.parametrised_domain(x) if physical else K
 
     U = forms.tensor_product(spaces.function_space(I, P1), spaces.function_space(I, P2))
-    V = forms.mapped_space(
-        forms.tensor_product(U, forms.value_space((2,))), domain, geometry.composition
-    )
+    w = forms.function(forms.tensor_product(U, forms.value_space((2,))), "w")
+    T = forms.form(geometry.push_forward(w, domain, geometry.composition), w)
+    V = forms.function_space("V", domain, T)
     v = forms.function(V, "v")
     a = forms.form(calculus.integral(calculus.gradient(v), domain), v)
 
@@ -179,9 +179,9 @@ def test_transport_as_a_field_expansion(family):
     M = domains.parametrised_domain(forms.function(X, "x"))
     element = basix.create_element(family, K.cell_type, 1)
     mapped = spaces.function_space(M, element)
-    V = mapped.reference_space
+    V, law = forms.transport(mapped)
     w = forms.function(V, "w")
-    transport = forms.form(geometry.push_forward(w, M, mapped.law), w)
+    transport = forms.form(geometry.push_forward(w, M, law), w)
     W = forms.function_space("W", M, transport)
     assert W.value_shape == mapped.value_shape
     assert forms.expansion(W).argument_spaces == (V,)
@@ -201,3 +201,32 @@ def test_discretise_leaves_declared_fields_alone():
     local = discretisation.discretise(a)
     assert local.argument_spaces == (V, R)
     assert local is forms.compose(a, forms.expansion(V), forms.expansion(P0))
+
+
+def test_transport_of_restricted_basis_before_choosing_coordinates():
+    K = cells.cell(basix.CellType.triangle)
+    P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    V = spaces.function_space(K, P1)
+    z = forms.function(forms.value_space((2,)), "z")
+    R = forms.form(tensors.tensor((num(0), z[0], z[1])), z)
+    E = forms.compose(forms.expansion(V), R)
+    W = forms.function_space("W", K, E)
+
+    D = domains.domain("surface", 2, 3)
+    w = forms.function(W, "w")
+    T = forms.form(geometry.push_forward(w, D, geometry.composition), w)
+    U = forms.function_space("U", D, T)
+    assert forms.transport(U) == (W, geometry.composition)
+
+    X = forms.tensor_product(V, forms.value_space((3,)))
+    M = domains.parametrised_domain(forms.function(X, "x"), D)
+    local = binding.replace(U, {D: M})
+    physical = binding.replace(forms.compose(T, E), {D: M})
+    assert spaces.basis(local) is physical
+    assert discretisation.dofs(forms.function(local, "u")).space == z.space
+
+    # The composed expansion already accepts arrays. Unwrapping its push-forward
+    # as though it took a field would discard the coefficient constraint.
+    direct = forms.function_space("direct", M, physical)
+    assert forms.transport(direct) is None
+    assert spaces.basis(direct) is physical

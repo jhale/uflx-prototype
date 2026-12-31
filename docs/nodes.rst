@@ -101,22 +101,16 @@ indices on the final result.
    d = directional_derivative(x * x, x, y, at=x)
    assert directional_derivative(*open_scope(d), d.direction, at=d.point) is d
 
-When reading a signature, the namespace tells you how a name is used.
-For example, consider the signature of ``geometry.reference_components``.
-
-.. code-block:: python
-
-   from uflx import nodes, protocols
-
-   def reference_components(
-       expression: nodes.AbstractExpression, space: protocols.MappedFunctionSpace
-   ) -> nodes.ReferenceValue: ...
+A physical field and a reference field can both belong to a
+``nodes.FunctionSpace``. The expansion of a transported space takes a
+reference field as its argument and returns its push-forward.
+``forms.transport(V)`` recovers the reference space and transformation law
+from that expansion.
 
 * ``uflx.nodes`` contains the symbolic class hierarchy. A concrete
-  ``nodes.MappedSpace`` inherits from ``nodes.AbstractSpace``.
-* ``uflx.protocols`` describes the members an implementation supplies.
-  Both ``nodes.MappedSpace`` and a compatible library space can satisfy
-  ``protocols.MappedFunctionSpace`` without inheriting from it.
+  ``nodes.FunctionSpace`` inherits from ``nodes.AbstractSpace``.
+* ``uflx.protocols`` describes optional operations. For example,
+  ``protocols.SupportsPullback`` describes the local pull-back rule.
 * ``uflx.types`` names annotations and supporting values. For example,
   ``types.Extent`` is an integer or a symbolic ``nodes.AbstractExtent``.
 

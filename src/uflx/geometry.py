@@ -25,8 +25,9 @@ Use reference_value(u) to read a mapped function's stored reference
 components. Use reference_components(e, V) to express a physical field e
 in the reference components of V. Its law can be composition to keep
 components, covariant_piola to preserve circulation, or contravariant_piola
-to preserve flux. Use push_forward(u_hat, M, V.law) to define a physical
-field from its reference components.
+to preserve flux. Use push_forward(u_hat, D, law) to define a physical
+field before choosing coordinates. Once D is parametrised, a pull-back
+can evaluate the transformation using the cell Jacobian.
 
 For a physical cell C and reference inclusion A, induced_domain(C, A)
 composes their coordinates. Pass domain= to restrict and conormal to align

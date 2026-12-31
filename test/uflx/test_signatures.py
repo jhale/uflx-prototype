@@ -213,10 +213,6 @@ def test_annotations_across_public_namespaces_resolve_at_runtime():
         get_type_hints(domains.disjoint_union)["return"]
         == nodes.AbstractReferenceCell | nodes.DisjointUnion
     )
-    assert (
-        get_type_hints(protocols.MappedFunctionSpace.domain.fget)["return"]
-        is nodes.ParametrisedDomain
-    )
 
 
 def test_extension_signatures_expose_callbacks_and_variance_choices():
@@ -229,9 +225,8 @@ def test_extension_signatures_expose_callbacks_and_variance_choices():
     assert law["variances"] == tuple[Literal["covariant", "contravariant"], ...]
 
 
-def test_value_space_does_not_satisfy_mapped_space_protocol():
-    space = nodes.ValueSpace((2,), "real")
-    assert not isinstance(space, protocols.MappedFunctionSpace)
+def test_values_have_no_transport():
+    assert forms.transport(forms.value_space((2,))) is None
 
 
 @pytest.mark.parametrize(

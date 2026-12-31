@@ -134,17 +134,22 @@ def space_label(space: nodes.AbstractSpace) -> str:
         case nodes.ValueSpace():
             return f"ValueSpace({', '.join(map(str, space.value_shape))})"
 
+        case nodes.FunctionSpace(label=(), domain=nodes.Domain(label=str(name))):
+            return f"FunctionSpace(on {name})"
+
         case nodes.FunctionSpace(label=str(name) | (str(name), _)):
             return f"FunctionSpace({name})"
-
-        case nodes.MappedSpace(target=nodes.Domain(label=str(name))):
-            return f"MappedSpace({name})"
 
         case _:
             return type(space).__name__
 
 
 def _subspaces(space: nodes.AbstractSpace) -> tuple[nodes.AbstractSpace, ...]:
+    from .nodes.mapped import transport
+
+    if (data := transport(space)) is not None:
+        return (data[0],)
+
     return tuple(
         s for s in nodes_in(space, space.construction_fields) if isinstance(s, nodes.AbstractSpace)
     )

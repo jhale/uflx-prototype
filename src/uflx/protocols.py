@@ -5,12 +5,9 @@
 # SPDX-License-Identifier:    MIT
 """Structural interfaces for UFLx extensions.
 
-A mapped space satisfies ``MappedFunctionSpace`` by exposing its mesh, reference space,
-transformation law and value shape. The ``Supports...`` protocols describe
-optional local rules. Implement the corresponding members directly.
+Implement the corresponding members directly to supply optional local rules.
 """
 
-from ._src.nodes.protocols import MappedFunctionSpace
 from ._src.protocols import (
     SupportsApplication,
     SupportsForwardDerivative,
@@ -20,7 +17,6 @@ from ._src.protocols import (
 )
 
 __all__ = [
-    "MappedFunctionSpace",
     "SupportsApplication",
     "SupportsForwardDerivative",
     "SupportsGradientExpansion",

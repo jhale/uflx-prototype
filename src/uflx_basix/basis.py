@@ -20,7 +20,7 @@ from uflx import calculus, geometry, nodes, tensors, types
 from uflx.forms import function, value_space
 from uflx_extensions import literals, quadrature
 
-from ._layout import split_value
+from ._layout import reference_space, split_value
 from .cells import BasixCell
 from .spaces import _check_hermite_triangle, _descriptors, _local_expansion
 from .spaces import function_space as element_space
@@ -128,7 +128,7 @@ def _dof_space(space: nodes.AbstractSpace, factorise: bool) -> nodes.ValueSpace:
     if isinstance(space, nodes.ValueSpace):
         return space
 
-    if (E := _local_expansion(space, factorise)) is not None:
+    if (E := _local_expansion(reference_space(space), factorise)) is not None:
         (C,) = E.argument_spaces
         if not isinstance(C, nodes.ValueSpace):
             raise ValueError("Local array expansion requires a value space")

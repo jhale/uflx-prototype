@@ -8,7 +8,8 @@ from textwrap import indent
 
 from uflx import nodes, types
 from uflx._src.extension import argument_leaves, map_argument
-from uflx.forms import form, function, mapped_space
+from uflx.binding import replace
+from uflx.forms import form, transport
 from uflx.passes import expand_applications
 from uflx.utilities import labels
 from uflx_extensions.literals import ArrayLiteral
@@ -161,23 +162,24 @@ def _input(
                 return KernelInput(arg, local)
 
             reference = local.space
-        case ("dofs", nodes.Function(space=nodes.MappedSpace(reference)) as field):
-            side = None
         case ("dofs", nodes.Function() as field):
-            return KernelInput(arg, field)
+            reference = side = None
         case _:
             return KernelInput(arg, arg)
 
     # Undo the parametrisation only when the complete field belongs to the original form.
-    space = field.space
     if (
         field not in coefficients
-        and isinstance(space, nodes.MappedSpace)
-        and isinstance(space.target, nodes.ParametrisedDomain)
+        and isinstance(field.domain, nodes.ParametrisedDomain)
+        and (mapping := transport(field.space)) is not None
     ):
-        original = mapped_space(reference, space.target.target, space.law)
-        candidate = function(original, field.label)
-        if candidate in coefficients:
+        substitutions: dict[nodes.Base, nodes.Base] = {field.domain: field.domain.target}
+        if reference is not None:
+            source, _ = mapping
+            substitutions[source] = reference
+
+        candidate = replace(field, substitutions)
+        if isinstance(candidate, nodes.Function) and candidate in coefficients:
             field = candidate
 
     return KernelInput(arg, field, side=side if side is not None else coefficients.get(field))

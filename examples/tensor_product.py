@@ -21,7 +21,9 @@ from uflx_extensions import quadrature
 D = domains.domain("Ω", 2, 2)
 I = domains.domain("I", 1, 1)
 U = forms.function_space("U", I, forms.value_space())
-V = forms.mapped_space(forms.tensor_product(U, U), D, geometry.composition)
+w = forms.function(forms.tensor_product(U, U), "w")
+T = forms.form(geometry.push_forward(w, D, geometry.composition), w)
+V = forms.function_space("V", D, T)
 
 u, v = forms.function(V, "u"), forms.function(V, "v")
 mass = forms.form(calculus.integral(v * u, D), v, u)

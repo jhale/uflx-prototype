@@ -8,13 +8,11 @@
 
 from __future__ import annotations
 
-from typing import overload
-
 import basix
 from basix.finite_element import FiniteElement
 
 from uflx import domains, forms, geometry, nodes, tensors, types
-from uflx.forms import function, mapped_space, tensor_product
+from uflx.forms import function, tensor_product
 from uflx.geometry import (
     composition,
     contravariant_piola,
@@ -149,10 +147,17 @@ def _check_hermite_triangle(
 
 def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
     """Restrict a finite element space to one cell, preserving its component law."""
-    if isinstance(space, nodes.MappedSpace) and isinstance(space.domain, nodes.ParametrisedDomain):
+    if (
+        isinstance(space, nodes.FunctionSpace)
+        and isinstance(space.domain, nodes.ParametrisedDomain)
+        and (data := forms.transport(space)) is not None
+    ):
+        reference, law = data
         cell = space.domain[slot]
         domain = domains.parametrised_domain(geometry.cell_coordinates(cell))
-        return mapped_space(cell_space(space.reference_space, slot), domain, space.law)
+        w = function(cell_space(reference, slot), "w")
+        T = forms.form(geometry.push_forward(w, domain, law), w)
+        return forms.function_space(space.label, domain, T)
 
     base, values = element_and_value(space)
     if base is None:
@@ -207,21 +212,29 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Form:
     """
     from .basis import _cell_expansion
 
-    if (E := _local_expansion(space, factorise)) is not None:
-        return E
-
     domain = space.domain
-    if isinstance(domain, nodes.Domain):
+    mapping = forms.transport(space)
+    if mapping is not None and isinstance(domain, nodes.Domain):
         raise ValueError("Choose a parametrised domain before expanding a mapped basis")
 
-    reference = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
-    if isinstance(reference, nodes.DisjointUnion):
+    topology = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
+    if isinstance(topology, nodes.DisjointUnion):
         raise ValueError("Select a cell before constructing its basis")
+
+    reference = reference_space(space)
+    if (E := _local_expansion(reference, factorise)) is not None:
+        if mapping is None:
+            return E
+
+        # Derivative DOFs need a geometry-dependent change of coefficients.
+        if not any(d.native.interpolation_nderivs for d in _descriptors(reference)):
+            assert isinstance(space, nodes.FunctionSpace)
+            return forms.compose(forms.expansion(space), E)
 
     field, argument = _cell_expansion(space, factorise)
 
-    if isinstance(space, nodes.MappedSpace) and isinstance(domain, nodes.ParametrisedDomain):
-        field = geometry.push_forward(field, domain, space.law)
+    if mapping is not None and isinstance(domain, nodes.ParametrisedDomain):
+        field = geometry.push_forward(field, domain, mapping[1])
 
     return forms.form(field, argument)
 
@@ -241,22 +254,6 @@ def cell_fields(field: nodes.Function) -> tuple[nodes.Function, ...]:
     return tuple(_cell_field(field, i) for i in range(len(topology.cell_types)))
 
 
-@overload
-def function_space(
-    domain: nodes.AbstractReferenceCell | nodes.DisjointUnion,
-    *elements: FiniteElement,
-    scalar_type: types.NumericalScalarType = "real",
-) -> nodes.FunctionSpace: ...
-
-
-@overload
-def function_space(
-    domain: nodes.Domain | nodes.ParametrisedDomain,
-    *elements: FiniteElement,
-    scalar_type: types.NumericalScalarType = "real",
-) -> nodes.MappedSpace: ...
-
-
 def function_space(
     domain: nodes.AbstractReferenceCell
     | nodes.DisjointUnion
@@ -264,7 +261,7 @@ def function_space(
     | nodes.ParametrisedDomain,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
-) -> nodes.FunctionSpace | nodes.MappedSpace:
+) -> nodes.FunctionSpace:
     """Declare a space on a named domain, reference topology or mesh.
 
     On a named domain, supply one element. Its map determines the physical
@@ -300,4 +297,6 @@ def function_space(
     ):
         _check_hermite_triangle(reference, domain)
 
-    return mapped_space(reference, domain, _law(elements[0].map_type))
+    w = function(reference, "w")
+    T = forms.form(geometry.push_forward(w, domain, _law(elements[0].map_type)), w)
+    return forms.function_space((), domain, T)

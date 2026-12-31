@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Literal, TypeGuard
 
 from . import nodes, types
-from .nodes import protocols
+from .nodes.mapped import transport
 
 
 def transformation_law(
@@ -44,33 +44,33 @@ def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
 
 def reference_value(field: nodes.Function) -> nodes.ReferenceValue:
     """Read a mapped function's components in its own reference space."""
-    if not isinstance(field, nodes.Function) or field.mapped_space is None:
+    if not isinstance(field, nodes.Function):
         raise TypeError("reference_value requires a mapped function")
 
-    return reference_components(field, field.mapped_space)
+    return reference_components(field, field.space)
 
 
 def reference_components(
-    expression: nodes.AbstractExpression, space: protocols.MappedFunctionSpace
+    expression: nodes.AbstractExpression, space: nodes.AbstractSpace
 ) -> nodes.ReferenceValue:
     """Express a physical field in the reference components of a mapped space."""
-    if not isinstance(space, nodes.AbstractSpace) or not isinstance(
-        space.domain, nodes.ParametrisedDomain
-    ):
+    data = transport(space)
+    if data is None or not isinstance(space.domain, nodes.ParametrisedDomain):
         raise TypeError("expected a mapped function space")
 
     if expression.value_shape != space.value_shape:
         raise ValueError("physical value shape differs from the mapped space")
 
-    return nodes.ReferenceValue(expression, space.domain, space.law)
+    _, law = data
+    return nodes.ReferenceValue(expression, space.domain, law)
 
 
 def push_forward(
     expression: nodes.AbstractExpression,
-    domain: nodes.ParametrisedDomain,
+    domain: nodes.ParametrisedDomain | nodes.Domain | nodes.AbstractReferenceCell,
     law: types.TransformationLaw,
 ) -> nodes.PushForward:
-    """Transport a reference field to the parametrised domain using the supplied law."""
+    """Transport a field with a prescribed law, optionally before choosing coordinates."""
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("push_forward requires an expression")
 

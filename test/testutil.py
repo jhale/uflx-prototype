@@ -43,7 +43,6 @@ def assert_reference_only(*roots):
         nodes.PullBack,
         nodes.PushForward,
         nodes.ReferenceValue,
-        nodes.MappedSpace,
     )
 
     for node in walk_graph(roots, lambda n: nodes_in(n, n.construction_fields)):

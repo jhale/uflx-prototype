@@ -24,11 +24,11 @@ def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.
     functionals, independently of the quadrature used to integrate the resulting
     field. The source may also be a field on the ambient coordinate space.
     """
-    if not isinstance(target, nodes.MappedSpace) or not isinstance(
-        target.domain, nodes.ParametrisedDomain
-    ):
+    mapping = forms.transport(target)
+    if mapping is None or not isinstance(target.domain, nodes.ParametrisedDomain):
         raise TypeError("expected a mapped Basix interpolation target on a parametrised domain")
 
+    reference_space, law = mapping
     domain = target.domain
     ambient = geometry.ambient_domain(domain)
     if source.domain not in (None, domain, ambient):
@@ -43,7 +43,7 @@ def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.
     if source.scalar_type != target.scalar_type:
         raise ValueError("input and target scalar types must match")
 
-    reference, _ = spaces.element_and_value(target.reference_space)
+    reference, _ = spaces.element_and_value(reference_space)
     if reference is None:
         raise ValueError("expected one Basix element per cell of the interpolation target")
 
@@ -62,9 +62,7 @@ def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.
     else:
         values = geometry.pull_back(f, cell)
 
-    local = geometry.transform_components(
-        values, target.law, geometry.jacobian(cell), inverse_map=True
-    )
+    local = geometry.transform_components(values, law, geometry.jacobian(cell), inverse_map=True)
     return forms.form(forms.partial(spaces.basis(target), _dofs(local, element)), f)
 
 

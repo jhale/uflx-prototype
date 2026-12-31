@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, final
 import numpy as np
 from typing_extensions import override
 
-from . import protocols, scalar_types
+from . import scalar_types
 from .arguments import argument_leaves, map_argument
 from .arithmetic import Conjugate
 from .base import binding, bound_body, label, template, value
@@ -58,29 +58,23 @@ class Function(AbstractExpression):
     space: AbstractSpace
     label: str | tuple[types.Construction, ...] = label()
 
-    @property
-    @cached
-    def mapped_space(self) -> protocols.MappedFunctionSpace | None:
-        from .mapped import mapped_representation
-
-        return mapped_representation(self.space)
-
     def expand_pullback(
         self, mapping: DomainMap | Inclusion
     ) -> tuple[AbstractExpression, types.TransformationLaw] | None:
         """Read the stored reference coefficients and return the field's component law."""
         from ..maps import pull_back
         from ..transformations import is_physical_cell, reference_value
+        from .mapped import transport
 
         if not is_physical_cell(mapping) or mapping.target != self.domain:
             return None
 
-        space = self.mapped_space
-        if space is None:
+        if transport(self.space) is None:
             return None
 
-        cell = space.domain.source[mapping.slot]
-        return pull_back(reference_value(self), cell), space.law
+        read = reference_value(self)
+        cell = read.physical_domain.source[mapping.slot]
+        return pull_back(read, cell), read.law
 
     @property
     @cached
