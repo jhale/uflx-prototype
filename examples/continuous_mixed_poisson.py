@@ -33,8 +33,8 @@ DG = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True
 X = tensor_product(basis_space(cell(triangle), P2), value_space((2,)))
 x = function(X, "x")
 W = forms.function_space("W", x.domain, ())
-data = basix.make_quadrature(triangle, degree=8)
-rule = quadrature.discrete_integral(forms.dual_space(W), data)
+rule = basix.make_quadrature(triangle, degree=8)
+dx = quadrature.discrete_integral(forms.dual_space(W), rule)
 
 Qh = basis_space(D, DG)
 
@@ -45,7 +45,7 @@ for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
     a_h = replace(a, {V: Vh, Q: Qh})
     a_ref = pull_back(a_h, x)
     local = discretise(a_ref)
-    sampled = quadrature.apply_quadrature(local, rule)
+    sampled = quadrature.apply_quadrature(local, dx)
     blocks, tables = tabulate(sampled)
 
     print(family.name, [block.value_shape for block in blocks.values()])

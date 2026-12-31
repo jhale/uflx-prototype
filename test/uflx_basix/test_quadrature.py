@@ -92,7 +92,7 @@ def test_selective_quadrature_on_one_reference_cell():
     v, u = function(V, "v"), function(V, "u")
     rules = [basix.make_quadrature(K.cell_type, degree) for degree in (2, 4)]
     W_star = forms.dual_space(forms.function_space("W", K, ()))
-    Q2, Q4 = (discrete_integral(W_star, data) for data in rules)
+    Q2, Q4 = (discrete_integral(W_star, rule) for rule in rules)
     stiffness, mass = function(W_star, "stiffness"), function(W_star, "mass")
     diffusion = gradient(v) @ gradient(u)
     reaction = v * u
@@ -110,18 +110,18 @@ def test_selective_quadrature_on_one_reference_cell():
 def test_application_accepts_only_forms_and_integrals_with_a_prepared_rule():
     K = cell(basix.CellType.interval)
     a = integral(coordinate(K)[0], K)
-    data = basix.make_quadrature(K.cell_type, 2)
+    rule = basix.make_quadrature(K.cell_type, 2)
     W_star = forms.dual_space(forms.function_space("W", K, ()))
-    Q = discrete_integral(W_star, data)
+    Q = discrete_integral(W_star, rule)
 
     with pytest.raises(TypeError, match="single Integral"):
         apply_quadrature(a + a, Q)
 
     with pytest.raises(TypeError, match="UFLx form"):
-        apply_quadrature(form(a), data)
+        apply_quadrature(form(a), rule)
 
     with pytest.raises(TypeError, match="dual space"):
-        discrete_integral(K, data)
+        discrete_integral(K, rule)
 
 
 def test_rule_shape_must_match_the_cell():
@@ -135,19 +135,19 @@ def test_rule_shape_must_match_the_cell():
 def test_rule_preserves_vector_values(product):
     K = cell(basix.CellType.quadrilateral)
     if product:
-        data = tuple(basix.make_quadrature(c.cell_type, 2) for c in K.factors)
+        rules = tuple(basix.make_quadrature(c.cell_type, 2) for c in K.factors)
     else:
-        data = (basix.make_quadrature(K.cell_type, 2),)
+        rules = (basix.make_quadrature(K.cell_type, 2),)
 
     x = coordinate(K)
     W_star = forms.dual_space(forms.function_space("W", K, ()))
-    Q = discrete_integral(W_star, *data)
+    Q = discrete_integral(W_star, *rules)
     sampled = apply_quadrature(integral(x, K), Q)
     i = index("i")
     component = apply_quadrature(integral(x[i], K), Q)
     assert sampled == component_tensor(component, i)
     assert sampled.value_shape == (2,)
-    assert len(component.extents) == len(data)
+    assert len(component.extents) == len(rules)
 
     with pytest.raises(ValueError, match="value shape"):
         partial(Q, x)

@@ -55,9 +55,9 @@ a_local = discretise(a_ref)
 L_local = discretise(L_ref)
 
 # Degree-two quadrature is exact on an affine triangle.
-data = basix.make_quadrature(triangle, degree=2)
+rule = basix.make_quadrature(triangle, degree=2)
 W = forms.function_space("W", K, ())
-Q = quadrature.discrete_integral(forms.dual_space(W), data)
+Q = quadrature.discrete_integral(forms.dual_space(W), rule)
 a_q = quadrature.apply_quadrature(a_local, Q)
 L_q = quadrature.apply_quadrature(L_local, Q)
 

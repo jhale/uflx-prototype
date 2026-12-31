@@ -27,8 +27,8 @@ def triangle():
     P, Q = (basix.create_element(basix.ElementFamily.P, K.cell_type, i) for i in (1, 2))
     X = tensor_product(function_space(K, P), value_space((2,)))
     W = forms.function_space("W", K, ())
-    data = basix.make_quadrature(K.cell_type, 4)
-    return function(X, "x"), P, Q, discrete_integral(forms.dual_space(W), data)
+    rule = basix.make_quadrature(K.cell_type, 4)
+    return function(X, "x"), P, Q, discrete_integral(forms.dual_space(W), rule)
 
 
 def test_poisson(triangle):

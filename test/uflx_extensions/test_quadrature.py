@@ -32,9 +32,9 @@ def test_rule_respects_the_declared_integrand_space():
     V = forms.function_space("V", D, ())
     dx = forms.function(forms.dual_space(W), "dx")
     volume = forms.form(forms.partial(dx, arithmetic.num(1)), dx)
-    data = ([[0.5]], [1.0])
+    rule = ([[0.5]], [1.0])
 
-    Q = quadrature.discrete_integral(dx.space, data)
+    Q = quadrature.discrete_integral(dx.space, rule)
     assert Q.argument_spaces == dx.argument_spaces == (W,)
     assert passes.expand_applications(forms.partial(volume, Q)) == passes.expand_applications(
         forms.partial(Q, arithmetic.num(1))
@@ -46,12 +46,12 @@ def test_rule_respects_the_declared_integrand_space():
     assert forms.form(exact).free_functions == ()
     assert passes.expand_applications(forms.partial(volume, I)) is exact
 
-    other = quadrature.discrete_integral(forms.dual_space(V), data)
+    other = quadrature.discrete_integral(forms.dual_space(V), rule)
     with pytest.raises(ValueError, match="argument spaces"):
         forms.partial(volume, other)
 
     with pytest.raises(TypeError, match="dual space"):
-        quadrature.discrete_integral(W, data)
+        quadrature.discrete_integral(W, rule)
 
 
 def test_rule_requires_real_scalar_fields():

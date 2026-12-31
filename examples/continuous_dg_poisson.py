@@ -80,8 +80,8 @@ local = discretisation.discretise(a_ref)
 interval = basix.CellType.interval
 edge = cells.cell(interval)
 W_ref = forms.function_space("W_ref", edge, ())
-data = basix.make_quadrature(interval, degree=4)
-Q = quadrature.discrete_integral(forms.dual_space(W_ref), data)
+rule = basix.make_quadrature(interval, degree=4)
+Q = quadrature.discrete_integral(forms.dual_space(W_ref), rule)
 
 sampled = quadrature.apply_quadrature(local, Q)
 blocks, tables = discretisation.tabulate(sampled)

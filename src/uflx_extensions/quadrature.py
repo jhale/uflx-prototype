@@ -99,15 +99,16 @@ def _integrand_space(Q: nodes.DualSpace | nodes.Form) -> nodes.AbstractSpace:
 
 def discrete_integral(
     W_star: nodes.DualSpace,
-    *data: tuple[_Array | nodes.DomainMap, _Array],
+    *rule: tuple[_Array | nodes.DomainMap, _Array],
 ) -> nodes.Form:
     """Return the linear form taking g to the weighted sum of its point values.
 
     W_star is the dual of the real scalar field space containing g.
 
-    A single pair gives a dense rule, even on a product cell. Pass separate
-    pairs in factor order to retain independent summation indices. The points
-    may also be a map from the singleton domain indexed by one row index.
+    Supply the rule as one (points, weights) pair for dense quadrature,
+    or one pair per factor in product order for independent summation indices.
+    For a dense rule the points may also be a map from the singleton domain
+    indexed by one row index.
     """
     if not isinstance(W_star, nodes.DualSpace):
         raise TypeError("expected the dual space of the integrands")
@@ -117,11 +118,11 @@ def discrete_integral(
     if not isinstance(domain, nodes.AbstractReferenceCell | nodes.Domain):
         raise TypeError("expected a named domain or reference cell")
 
-    if data == () or any(not isinstance(pair, tuple) or len(pair) != 2 for pair in data):
+    if rule == () or any(not isinstance(pair, tuple) or len(pair) != 2 for pair in rule):
         raise TypeError("expected one or more (points, weights) pairs")
 
-    if len(data) == 1:
-        rows, w = data[0]
+    if len(rule) == 1:
+        rows, w = rule[0]
         if isinstance(rows, nodes.DomainMap):
             if rows.target != domain:
                 raise ValueError("point map target does not match the integration domain")
@@ -140,14 +141,14 @@ def discrete_integral(
         if not isinstance(domain, nodes.AbstractReferenceCell) or domain.factors == ():
             raise ValueError("factor rules require a reference product cell")
 
-        if len(data) != len(domain.factors):
+        if len(rule) != len(domain.factors):
             raise ValueError("supply one (points, weights) pair per reference factor")
 
-        axes = derived_indices("uflx.product_quadrature", (domain,), len(data))
+        axes = derived_indices("uflx.product_quadrature", (domain,), len(rule))
         coordinates = []
         weights = []
 
-        for factor, (rows, w), q in zip(domain.factors, data, axes, strict=True):
+        for factor, (rows, w), q in zip(domain.factors, rule, axes, strict=True):
             if isinstance(rows, nodes.DomainMap):
                 raise TypeError("provide a coordinate array for each factor")
 
