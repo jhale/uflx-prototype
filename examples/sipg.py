@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: MIT
 # %% [markdown]
-"""# Symmetric interior penalty on an edge shared by two DG1 triangles
+"""# Interior penalty on a shared edge
 
-The two incidences of the same domain supply separate traces and normals.
-Both integrals are defined on the physical facet before choosing a mesh.
+The symmetric interior penalty method couples two triangles through
+their traces. Each triangle has three independent linear basis functions.
+The test and trial sides select four blocks of the facet matrix.
 """
 
 # %%
@@ -100,4 +101,9 @@ Q = quadrature.discrete_integral(forms.dual_space(W_ref), rule)
 
 sampled = quadrature.apply_quadrature(optimised, Q)
 blocks, tables = discretisation.tabulate(sampled)
-print([block.value_shape for block in blocks.values()])
+(vp, vm), (up, um) = sampled.opened.arguments
+print("Test side / trial side")
+print("  + / +", blocks[vp, up].value_shape)
+print("  + / -", blocks[vp, um].value_shape)
+print("  - / +", blocks[vm, up].value_shape)
+print("  - / -", blocks[vm, um].value_shape)

@@ -402,7 +402,7 @@ inner integral first and supplies the measure factor for each integral.
 If the form uses the first normal, the optional substitution
 ``binding.replace(integrals, facets.measure_substitution(sides))``
 can reuse its normalisation in the measure before expanding pullbacks.
-See ``examples/continuous_dg_poisson.py``.
+See :doc:`/examples/sipg`.
 
 Prescribing reference fields
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

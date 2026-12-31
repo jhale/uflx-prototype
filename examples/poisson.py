@@ -70,4 +70,5 @@ matrices, _ = discretisation.tabulate(a_q)
 vectors, _ = discretisation.tabulate(L_q)
 A = matrices[a_q.bound()]
 b = vectors[L_q.bound()]
-print(A.value_shape, b.value_shape)
+print("Cell stiffness matrix", A.value_shape)
+print("Cell load vector", b.value_shape)

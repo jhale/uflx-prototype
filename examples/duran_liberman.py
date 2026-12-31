@@ -7,8 +7,6 @@
 # %% [markdown]
 r"""# Durán-Liberman shear reduction
 
-Cell-local Durán-Liberman shear reduction on an affine physical triangle.
-
 We use the FEniCS-Shells convention $\nabla w - \theta$. The lowest-order Basix
 Nédélec element samples the tangential component at each edge midpoint. This
 uses midpoint quadrature for the edge integrals of a quadratic rotation.
@@ -20,26 +18,19 @@ shear energy.
 # %%
 import basix
 
-from uflx import forms, optimisation, passes
-from uflx.binding import replace
-from uflx.calculus import gradient, integral
-from uflx.forms import form, function, function_space, tensor_product, value_space
-from uflx.geometry import coordinate_chart, domain
-from uflx_basix.cells import cell
-from uflx_basix.discretisation import discretise, tabulate
-from uflx_basix.interpolation import interpolate
-from uflx_basix.spaces import function_space as basis_space
+from uflx import binding, calculus, forms, geometry, optimisation, passes
+from uflx_basix import cells, discretisation, interpolation, spaces
 from uflx_extensions import quadrature
 
-D = domain("Ω", 2, 2)
-plane = value_space((2,))
-W = function_space("W", D, ())
-V = function_space("V", D, ())
-R = tensor_product(V, plane)
-S = function_space("S", D, (2,))
+D = geometry.domain("Ω", 2, 2)
+plane = forms.value_space((2,))
+W = forms.function_space("W", D, ())
+V = forms.function_space("V", D, ())
+R = forms.tensor_product(V, plane)
+S = forms.function_space("S", D, (2,))
 
-w, theta = function(W, "w"), function(R, "theta")
-v, eta = function(W, "v"), function(R, "eta")
+w, theta = forms.function(W, "w"), forms.function(R, "theta")
+v, eta = forms.function(W, "v"), forms.function(R, "eta")
 
 # %% [markdown]
 # Write $\gamma(w,\theta) = \nabla w - I_{N1E}\theta$. Since $\gamma$ is linear,
@@ -49,11 +40,11 @@ v, eta = function(W, "v"), function(R, "eta")
 
 # %%
 def reduced_shear(w, theta):
-    return gradient(w) - interpolate(theta, S)
+    return calculus.gradient(w) - interpolation.interpolate(theta, S)
 
 
 shear = reduced_shear(v, eta) @ reduced_shear(w, theta)
-a = form(integral(shear, D), (v, eta), (w, theta))
+a = forms.form(calculus.integral(shear, D), (v, eta), (w, theta))
 
 # %% [markdown]
 # Choose P1 displacements, vector P2 rotations and a Nédélec interpolant.
@@ -65,19 +56,28 @@ triangle = basix.CellType.triangle
 P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 N1E = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
-x_ref = function(tensor_product(basis_space(cell(triangle), P1), plane), "x")
-M = coordinate_chart(x_ref, D)
-Wh = basis_space(M, P1)
-Vh = basis_space(M, P2)
-Sh = basis_space(M, N1E)
+X = forms.tensor_product(spaces.function_space(cells.cell(triangle), P1), plane)
+x_ref = forms.function(X, "x")
+M = geometry.coordinate_chart(x_ref, D)
+Wh = spaces.function_space(M, P1)
+Vh = spaces.function_space(M, P2)
+Sh = spaces.function_space(M, N1E)
 
-a_h = replace(a, {D: M, W: Wh, V: Vh, S: Sh})
+a_h = binding.replace(a, {D: M, W: Wh, V: Vh, S: Sh})
 a_ref = passes.lower(a_h)
-local = discretise(a_ref)
+local = discretisation.discretise(a_ref)
 optimised = optimisation.optimise(local)
+
 W_ref = forms.function_space("W_ref", x_ref.domain, ())
 rule = basix.make_quadrature(triangle, degree=2)
 Q = quadrature.discrete_integral(forms.dual_space(W_ref), rule)
 sampled = quadrature.apply_quadrature(optimised, Q)
-blocks, tables = tabulate(sampled)
-print([block.value_shape for block in blocks.values()])
+blocks, tables = discretisation.tabulate(sampled)
+
+# Interpolation changes the shear inside the integral. Each rotation
+# still has six P2 nodes with two components per node.
+(v_h, eta_h), (w_h, theta_h) = sampled.opened.arguments
+print("Displacement DOFs", w_h.value_shape)
+print("Rotation DOFs", theta_h.value_shape)
+print("Displacement-rotation block", blocks[v_h, theta_h].value_shape)
+print("Rotation-rotation block", blocks[eta_h, theta_h].value_shape)

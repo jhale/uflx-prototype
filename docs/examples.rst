@@ -1,19 +1,16 @@
 Examples
 ========
 
-Start with Poisson on a triangle to see how a form becomes a tabulated cell expression.
-Each example can be run from the repository root, for example with
-``python examples/poisson.py``.
+Run ``python examples/poisson.py`` from the repository root to follow a
+physical form through pullback, basis expansion, optimisation, quadrature
+and tabulation. Each of the other scripts uses the same steps to answer a
+different question.
 
 .. toctree::
    :maxdepth: 1
 
    /examples/poisson
-   /examples/continuous_mixed_poisson
-   /examples/continuous_dg_poisson
-   /examples/reference_mixed_poisson
-   /examples/reference_dg_poisson
-   /examples/deferred_dg_poisson
+   /examples/mixed_poisson
+   /examples/sipg
+   /examples/tensor_product
    /examples/duran_liberman
-   /examples/tensor_product_cell
-   /examples/sum_factorisation

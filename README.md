@@ -107,11 +107,15 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
 
 ## Examples
 
-[Poisson on a triangle](examples/poisson.py) follows the stiffness matrix
-and load vector from physical integrals to tabulated reference expressions.
-See also [mixed spaces](examples/continuous_mixed_poisson.py),
-[interior facets](examples/continuous_dg_poisson.py) and
-[sum factorisation](examples/sum_factorisation.py).
+Start with [Poisson on a triangle](examples/poisson.py) to follow the stiffness
+matrix and load vector from physical integrals to tabulated expressions.
+
+| Example | What to look for |
+|---|---|
+| [Mixed Poisson](examples/mixed_poisson.py) | Switch flux elements while keeping the scalar space and the weak form fixed. |
+| [Interior penalty](examples/sipg.py) | Follow the two traces on a shared edge into four matrix blocks. |
+| [Tensor products](examples/tensor_product.py) | See why a quadrilateral mass matrix has four DOF axes. |
+| [Durán–Liberman](examples/duran_liberman.py) | Interpolate rotations inside the shear energy of a plate. |
 
 ## Implementation
 

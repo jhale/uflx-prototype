@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+# %% [markdown]
+"""# Mixed Poisson with two flux elements
+
+Keep the scalar space fixed while switching the flux between Raviart-Thomas
+and Brezzi-Douglas-Marini elements. The scalar test and trial fields never
+multiply each other, so their block is zero for either choice.
+"""
+
+# %%
+
+import basix
+
+from uflx import binding, calculus, forms, geometry, optimisation, passes
+from uflx_basix import cells, discretisation, spaces
+from uflx_extensions import quadrature
+
+D = geometry.domain("Ω", 2, 2)
+V = forms.function_space("V", D, (2,))
+Q = forms.function_space("Q", D, ())
+
+tau, v = forms.function(V, "tau"), forms.function(Q, "v")
+sigma, u = forms.function(V, "sigma"), forms.function(Q, "u")
+
+body = tau @ sigma + calculus.divergence(tau) * u + v * calculus.divergence(sigma)
+a = forms.form(calculus.integral(body, D), (tau, v), (sigma, u))
+
+# %% [markdown]
+# Use the same curved triangle, discontinuous linear scalar space and
+# quadrature rule for both flux elements.
+
+# %%
+triangle = basix.CellType.triangle
+P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
+DG = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
+X = forms.tensor_product(spaces.function_space(cells.cell(triangle), P2), forms.value_space((2,)))
+x = forms.function(X, "x")
+W = forms.function_space("W", x.domain, ())
+rule = basix.make_quadrature(triangle, degree=8)
+dx = quadrature.discrete_integral(forms.dual_space(W), rule)
+
+M = geometry.coordinate_chart(x, D)
+Qh = spaces.function_space(M, DG)
+
+for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
+    element = basix.create_element(family, triangle, 2)
+    Vh = spaces.function_space(M, element)
+
+    a_h = binding.replace(a, {D: M, V: Vh, Q: Qh})
+    a_ref = passes.lower(a_h)
+    local = discretisation.discretise(a_ref)
+    optimised = optimisation.optimise(local)
+    sampled = quadrature.apply_quadrature(optimised, dx)
+    blocks, tables = discretisation.tabulate(sampled)
+
+    (tau_h, v_h), (sigma_h, u_h) = sampled.opened.arguments
+    scalar = blocks[v_h, u_h]
+    print(family.name)
+    print("  Flux mass", blocks[tau_h, sigma_h].value_shape)
+    print("  Divergence", blocks[v_h, sigma_h].value_shape)
+    print("  Transposed divergence", blocks[tau_h, u_h].value_shape)
+    print("  Scalar block", type(scalar).__name__, scalar.value_shape)
