@@ -339,9 +339,8 @@ parametrisation. Each argument can use a different basis, including a
 form written directly in physical coordinates. For a mixed slot, pass a
 tuple of bases in the same order as the fields.
 
-For single-cell Basix spaces the following call selects the bases, expands
-free fields and lowers the result to the reference cell. Start with the
-original physical form ``a``.
+For Basix spaces the following call selects the bases, expands free fields
+and lowers the physical form ``a`` to reference coordinates.
 
 .. code-block:: python
 
@@ -353,8 +352,17 @@ original physical form ``a``.
 On a planar cubic Hermite triangle, each vertex gradient is a physical
 DOF. Its reference components depend on the Jacobian at that vertex,
 independently of the quadrature points. Composing before pull-back keeps
-this dependence in the form. For several cells or separate spatial tensor
-factors, use the reference-form path above.
+this dependence in the form.
+
+Spatial products keep one coefficient axis per factor in declaration order.
+For example, a product of P1 and P2 intervals takes a ``(2, 3)`` array.
+Use ``factorise=True`` to expose the axes of a native tensor-product element
+with Basix tensor-product DOF ordering on a single cell.
+
+On an interior facet each basis takes a pair of arrays, one per cell.
+Restricting to one side selects its expansion. For a mixed slot ``(u, v)``,
+``by_composition`` groups the arrays by cell as ``((u0, v0), (u1, v1))``.
+The facet maps still determine evaluation points and orientation.
 
 .. automodule:: uflx_basix.discretisation
    :members: discretise, compose, by_composition, dofs, tabulate, tabulate_form

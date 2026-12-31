@@ -107,10 +107,8 @@ def _cell_arguments(arguments, split_field):
 
         per_cell = {f: split_field(f) for f in fields}
         count = len(per_cell[fields[0]])
-        if count == 1:
-            return arg
-
-        return tuple(map_argument(lambda f: per_cell[f][i], arg) for i in range(count))
+        slots = tuple(map_argument(lambda f: per_cell[f][i], arg) for i in range(count))
+        return slots[0] if count == 1 else slots
 
     return tuple(split(arg) for arg in arguments)
 

@@ -116,3 +116,26 @@ def test_functional_has_no_new_slots(triangle):
     assert optimisation.optimise(local) == optimisation.optimise(
         discretisation.discretise(passes.lower(a))
     )
+
+
+@pytest.mark.parametrize("physical", [False, True])
+def test_product_basis_preserves_factor_order_and_value_axes(physical):
+    I = cells.cell(basix.CellType.interval)
+    K = cells.cell((I, I))
+    P1, P2 = (basix.create_element(basix.ElementFamily.P, I.cell_type, k) for k in (1, 2))
+    Q1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    X = forms.tensor_product(spaces.function_space(K, Q1), forms.value_space((2,)))
+    x = forms.function(X, "x")
+    domain = geometry.parametrised_domain(x) if physical else K
+
+    U = forms.tensor_product(spaces.function_space(I, P1), spaces.function_space(I, P2))
+    V = forms.mapped_space(
+        forms.tensor_product(U, forms.value_space((2,))), domain, geometry.composition
+    )
+    v = forms.function(V, "v")
+    a = forms.form(calculus.integral(calculus.gradient(v), domain), v)
+
+    local = discretisation.by_composition(a)
+    assert local.argument_spaces == (forms.value_space((2, 3, 2)),)
+    expected = discretisation.discretise(passes.lower(a))
+    assert optimisation.optimise(local) == optimisation.optimise(expected)

@@ -15,7 +15,7 @@ import basix
 import numpy as np
 from basix.finite_element import FiniteElement
 
-from uflx import extension, forms, geometry, nodes, tensors, types
+from uflx import extension, forms, geometry, nodes, types
 from uflx.forms import function, mapped_space, tensor_product
 from uflx.geometry import (
     composition,
@@ -159,12 +159,29 @@ def _check_hermite_triangle(reference: BasixSpace, domain: nodes.ParametrisedDom
         raise NotImplementedError("physical derivative DOFs require a planar Hermite triangle")
 
 
-def basis(space: nodes.AbstractSpace) -> nodes.Form:
-    """Return the linear form taking real local coefficients to a field on one cell.
+def _cell_spaces(
+    space: nodes.AbstractSpace, topology: BasixTopology
+) -> tuple[BasixSpace, tuple[nodes.AbstractSpace, ...]]:
+    base, values = element_and_value(space)
+    if base is None or base.domain != topology:
+        raise ValueError("Expected one Basix element per cell")
+
+    return base, tuple(
+        base[i] if values is None else tensor_product(base[i], values)
+        for i in range(len(topology.cell_types))
+    )
+
+
+def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Form:
+    """Return the linear form taking real local coefficients to a field.
 
     The first coefficient axis follows Basix DOF ordering. A trailing value
     factor supplies the remaining axes. For example, a scalar P2 triangle
     with a two-component value factor takes an array of shape (6, 2).
+
+    Spatial products take one axis per factor. With factorise=True this
+    also applies to native elements with a Basix tensor product ordering.
+    A packed topology takes one tuple of coefficient arrays in cell order.
 
     On a parametrised cell the result includes the space's push-forward.
     Cubic Hermite triangles take physical Cartesian derivatives at each
@@ -182,30 +199,23 @@ def basis(space: nodes.AbstractSpace) -> nodes.Form:
     >>> d.value_shape, u.value_shape
     ((6,), ())
     """
-    from .basis import BasixBasis, _dof_space, _hermite_coefficients
+    from .basis import _cell_expansion, _packed_expansion
 
-    reference, _ = element_and_value(space)
-    if reference is None or not isinstance(reference.domain, BasixCell):
-        raise ValueError("Expected a Basix space on one cell")
+    domain = space.domain
+    if isinstance(domain, nodes.Domain):
+        raise ValueError("Choose a parametrised domain before expanding a mapped basis")
 
-    B = BasixBasis(reference, 0)
-    d = function(_dof_space(space, factorise=False), ("basis", space))
-    coefficients: nodes.AbstractExpression = d
+    reference = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
+    if isinstance(reference, BasixTopology):
+        base, cells = _cell_spaces(space, reference)
+        field, argument = _packed_expansion(base, cells, factorise)
+    else:
+        field, argument = _cell_expansion(space, factorise)
 
-    if isinstance(space.domain, nodes.ParametrisedDomain) and B.element.interpolation_nderivs > 0:
-        _check_hermite_triangle(reference, space.domain)
-        coefficients = _hermite_coefficients(B.element, space.domain, d)
+    if isinstance(space, nodes.MappedSpace) and isinstance(domain, nodes.ParametrisedDomain):
+        field = geometry.push_forward(field, domain, space.law)
 
-    i = tensors.index("dof")
-    field = tensors.index_sum(coefficients[i] * B[i], i)
-
-    if isinstance(space, nodes.MappedSpace):
-        if not isinstance(space.domain, nodes.ParametrisedDomain):
-            raise ValueError("Choose a parametrised domain before expanding a mapped basis")
-
-        field = geometry.push_forward(field, space.domain, space.law)
-
-    return forms.form(field, d)
+    return forms.form(field, argument)
 
 
 def cell_fields(field: nodes.Function) -> tuple[nodes.Function, ...]:
@@ -215,16 +225,8 @@ def cell_fields(field: nodes.Function) -> tuple[nodes.Function, ...]:
     if not isinstance(topology, BasixTopology):
         return (field,)
 
-    basis, values = element_and_value(field.space)
-    if basis is None or basis.domain != topology:
-        raise ValueError("Expected one Basix element per cell")
-
-    fields = []
-    for i in range(len(topology.cell_types)):
-        space = basis[i] if values is None else tensor_product(basis[i], values)
-        fields.append(function(space, ("cell", field, i)))
-
-    return tuple(fields)
+    _, cells = _cell_spaces(field.space, topology)
+    return tuple(function(space, ("cell", field, i)) for i, space in enumerate(cells))
 
 
 @overload

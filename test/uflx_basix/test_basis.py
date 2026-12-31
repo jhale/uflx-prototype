@@ -113,13 +113,26 @@ def test_hermite_samples_geometry_at_vertices(quadratic_triangle, discontinuous)
         discretisation.discretise(passes.lower(a))
 
 
-def test_basis_requires_one_cell_and_a_map_for_physical_fields():
+def test_basis_restricts_to_the_selected_cell():
     triangle = basix.CellType.triangle
     P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     topology = cells.create_topology(triangle, triangle)
-    with pytest.raises(ValueError, match="one cell"):
-        spaces.basis(spaces.function_space(topology, P1, P1))
+    P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
+    V = spaces.function_space(topology, P1, P2)
+    B = spaces.basis(V)
+    assert B.argument_spaces == ((forms.value_space((3,)), forms.value_space((6,))),)
 
+    data = forms.function(B.argument_spaces[0], "d")
+    u = forms.partial(B, data)
+    for i, d in enumerate(data):
+        restricted = geometry.pull_back(u, topology[i])
+        local = forms.partial(spaces.basis(V[i]), d)
+        assert optimisation.lower_optimised(restricted) == optimisation.lower_optimised(local)
+
+
+def test_basis_requires_a_map_for_physical_fields():
+    triangle = basix.CellType.triangle
+    P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     with pytest.raises(ValueError, match="parametrised domain"):
         spaces.basis(spaces.function_space(geometry.domain("D", 2, 2), P1))
 

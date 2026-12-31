@@ -7,7 +7,9 @@
 """Symbolic Basix basis functions and derivative table indexing."""
 
 from collections.abc import Iterator
+from functools import reduce
 from itertools import product
+from operator import add, mul
 from typing import Literal, cast, final
 
 import basix
@@ -15,13 +17,14 @@ import numpy as np
 from basix.finite_element import FiniteElement
 from typing_extensions import override
 
-from uflx import extension, geometry, nodes, tensors, types
-from uflx.forms import value_space
+from uflx import calculus, extension, geometry, nodes, tensors, types
+from uflx.arithmetic import zero
+from uflx.forms import function, value_space
 from uflx_extensions import literals, quadrature
 
 from ._layout import split_value
 from .cells import BasixCell
-from .spaces import BasixSpace
+from .spaces import BasixSpace, _check_hermite_triangle
 
 
 @final
@@ -55,6 +58,83 @@ class BasixBasis(extension.AbstractExpression):
     @property
     def value_shape(self) -> tuple[int, ...]:
         return (self.element.dim, *self.element.value_shape)
+
+    def expand_pullback(
+        self, mapping: nodes.DomainMap | nodes.Inclusion
+    ) -> nodes.AbstractExpression | None:
+        """Restrict the zero extension to the selected cell."""
+        if not isinstance(mapping, nodes.Inclusion) or mapping.target != self.domain:
+            return None
+
+        if mapping.slot != self.cell_slot:
+            return zero(self.value_shape, (), (), self.scalar_type)
+
+        return BasixBasis(self.space[self.cell_slot], 0)
+
+
+def _projected_bases(
+    factors: tuple[BasixSpace, ...], domain: types.SpatialDomain
+) -> tuple[nodes.PullBack, ...]:
+    """Pull each basis back along its coordinate projection, in DOF axis order."""
+    x = calculus.coordinate(domain)
+    columns = []
+    start = 0
+
+    for factor in factors:
+        if not isinstance(factor.domain, BasixCell):
+            raise ValueError("Expected reference cell factors")
+
+        stop = start + factor.domain.dimension
+        coordinates = tensors.tensor(tuple(x[k] for k in range(start, stop)))
+        projection = geometry.domain_map(domain, coordinates, factor.domain)
+        columns.append(geometry.pull_back(BasixBasis(factor, 0), projection))
+        start = stop
+
+    return tuple(columns)
+
+
+def _cell_expansion(
+    space: nodes.AbstractSpace, factorise: bool
+) -> tuple[nodes.AbstractExpression, nodes.Function]:
+    """Contract local coefficients with the basis on one reference cell."""
+    factors, _ = _space_factors(space, factorise)
+    d = function(_dof_space(space, factorise), ("basis", space))
+    domain = space.domain
+
+    if len(factors) > 1:
+        reference = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
+        columns = _projected_bases(factors, reference)
+        axes = tuple(tensors.index(("dof", k)) for k in range(len(columns)))
+        phi = reduce(mul, (c[i] for c, i in zip(columns, axes, strict=True)))
+        return tensors.index_sum(d[axes] * phi, *axes), d
+
+    B = BasixBasis(factors[0], 0)
+    coefficients: nodes.AbstractExpression = d
+    if isinstance(domain, nodes.ParametrisedDomain) and B.element.interpolation_nderivs > 0:
+        _check_hermite_triangle(factors[0], domain)
+        coefficients = _hermite_coefficients(B.element, domain, d)
+
+    i = tensors.index("dof")
+    return tensors.index_sum(coefficients[i] * B[i], i), d
+
+
+def _packed_expansion(
+    base: BasixSpace, cells: tuple[nodes.AbstractSpace, ...], factorise: bool
+) -> tuple[nodes.AbstractExpression, tuple[nodes.Function, ...]]:
+    """Sum the cell expansions, each extended by zero off its own cell."""
+    i = tensors.index("dof")
+    arrays = []
+    terms = []
+
+    for slot, local in enumerate(cells):
+        if factorise and base.element_data[slot].tensor_factors:
+            raise NotImplementedError("Cannot factorise a packed basis")
+
+        d = function(_dof_space(local, False), ("basis", base, slot))
+        arrays.append(d)
+        terms.append(tensors.index_sum(d[i] * BasixBasis(base, slot)[i], i))
+
+    return reduce(add, terms), tuple(arrays)
 
 
 def _hermite_coefficients(

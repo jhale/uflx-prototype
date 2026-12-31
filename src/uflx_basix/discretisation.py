@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Discretise and tabulate real finite element forms.
 
-Use discretise on a reference form, or try by_composition on a single
-physical cell. Use tabulate_form to keep mixed argument slots or tabulate
+Use discretise on a reference form, or try by_composition on a
+physical form. Use tabulate_form to keep mixed argument slots or tabulate
 to select basis columns and return blocks directly.
 """
 
@@ -43,7 +43,15 @@ from uflx_extensions import literals
 from . import spaces
 from ._sampling import BasisTables as BasisTables
 from ._sampling import ProductEvaluation, TableSource, sample_products, sum_sampler
-from .basis import BasixBasis, _dof_space, _factors, _fixed, _gradient_base, _product_components
+from .basis import (
+    BasixBasis,
+    _dof_space,
+    _factors,
+    _fixed,
+    _gradient_base,
+    _product_components,
+    _projected_bases,
+)
 from .bindings import Tables, _cell_arguments
 from .cells import BasixCell
 from .spaces import cell_fields
@@ -95,33 +103,50 @@ def compose(outer: nodes.Form, /, *operators: types.Argument[nodes.Form]) -> nod
     return form(body, *(d for _, d in pairs))
 
 
-def _expand_coefficients(a: nodes.Form) -> nodes.Form:
-    """Apply the basis of each free field to its own array, keeping parameters free."""
-    fields = {
-        f: spaces.basis(f.space).expand_application((dofs(f),))
-        for f in a.free_functions
-        if f.domain is not None
-    }
-    return cast(nodes.Form, value_substitution(fields)(a))
+def _expand_coefficients(
+    body: nodes.AbstractExpression, fields: tuple[nodes.Function, ...], factorise: bool
+) -> nodes.AbstractExpression:
+    """Apply the basis of each free field to its own arrays, keeping parameters free."""
+    replacements = {}
+    for field in fields:
+        if field.domain is None:
+            continue
+
+        data = tuple(dofs(f, factorise=factorise) for f in cell_fields(field))
+        argument = data[0] if len(data) == 1 else data
+        B = spaces.basis(field.space, factorise=factorise)
+        replacements[field] = B.expand_application((argument,))
+
+    return value_substitution(replacements)(body)
 
 
-def by_composition(a: nodes.Form) -> nodes.Form:
-    """Discretise a single-cell form by composing its slots with their local bases.
+def by_composition(a: nodes.Form, *, factorise: bool = False) -> nodes.Form:
+    """Discretise a form by composing its slots with their local bases.
 
-    Start with a physical cell integral or a reference form. The result is a lowered
-    reference form on arrays, ready for optimisation and quadrature.
-    Mixed slots retain their grouping. For explicitly chosen bases use
-    compose directly.
+    Start with a physical integral or a reference form. The result is a lowered
+    reference form on arrays, ready for optimisation and quadrature. Mixed
+    slots stay together on each cell. With factorise=True, expose the DOF
+    axes of native tensor products. For explicitly chosen bases use compose.
     """
-    operators = tuple(map_argument(spaces.basis, slot) for slot in a.argument_spaces)
-    local = _expand_coefficients(compose(a, *operators))
+    inputs = {}
 
-    # Fix physical DOFs before differentiating. Pull-back then exposes
-    # coordinates as ordinary reference fields, before expanding gradients.
+    def expand(space: nodes.AbstractSpace) -> nodes.AbstractExpression:
+        value, (data,) = open_scope(spaces.basis(space, factorise=factorise))
+        inputs[value] = data if isinstance(data, tuple) else (data,)
+        return value
+
+    values = tuple(map_argument(expand, slot) for slot in a.argument_spaces)
+    arguments = _cell_arguments(values, inputs.__getitem__)
+    body = a.expand_application(values)
+
+    # Keep the slots open through lowering. Fix physical DOFs before
+    # differentiating, then expand the coordinates exposed by pull-back.
+    local = _expand_coefficients(body, a.free_functions, factorise)
     physical = passes.apply_derivatives(local)
     reference = passes.expand_pull_backs(passes.expand_integrals(physical))
-    assert isinstance(reference, nodes.Form)
-    return cast(nodes.Form, passes.lower(_expand_coefficients(reference)))
+    fields = form(reference).free_functions
+    expanded = _expand_coefficients(reference, fields, factorise)
+    return form(passes.lower(expanded), *arguments)
 
 
 def _coefficient(
@@ -353,25 +378,11 @@ def _discretise(
             else:
                 raise ValueError("Expected a reference cell or its spatial factors")
 
-            x = calculus.coordinate(domain)
-            projected = []
-            dimensions = []
-            start = 0
-
-            for space in factors:
-                if not isinstance(space.domain, BasixCell):
-                    raise ValueError("Expected reference cell factors")
-
-                dimensions.append(space.domain.dimension)
-                stop = start + space.domain.dimension
-                coordinates = tensors.tensor(tuple(x[k] for k in range(start, stop)))
-                projection = geometry.domain_map(domain, coordinates, space.domain)
-                start = stop
-                projected.append(geometry.pull_back(BasixBasis(space, 0), projection))
-
+            projected = _projected_bases(factors, domain)
             phi = reduce(mul, (c[i] for c, i in zip(projected, axes, strict=True)))
             if all(len(c.value_shape) == 1 for c in projected):
-                products[value] = _ProductBasis(weights, axes, tuple(projected), tuple(dimensions))
+                dimensions = tuple(f.domain.dimension for f in factors)
+                products[value] = _ProductBasis(weights, axes, projected, dimensions)
 
         replacements[value] = weights.apply(phi)
 

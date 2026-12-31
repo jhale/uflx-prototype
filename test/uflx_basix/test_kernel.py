@@ -15,7 +15,7 @@ from uflx.optimisation import extract_blocks
 from uflx_basix import cells, facets, spaces
 from uflx_basix.bindings import KernelInput, bind_kernel
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import discretise, dofs, tabulate_form
+from uflx_basix.discretisation import by_composition, discretise, dofs, tabulate_form
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import BasisTable
 from uflx_extensions.literals import literal_values
@@ -262,6 +262,7 @@ def test_facet_sources(triangle):
     W = forms.function_space("W", edge, ())
     rule = discrete_integral(forms.dual_space(W), basix.make_quadrature(edge.cell_type, 4))
     local = discretise(_reference(a_h))
+    assert optimisation.optimise(by_composition(a_h)) == optimisation.optimise(local)
     sampled = apply_quadrature(local, rule)
     grouped, tables = tabulate_form(sampled)
     fixed = value_substitution(tables)(grouped)
@@ -309,6 +310,7 @@ def test_mixed_trace_operators(triangle):
     assert a_ref.argument_spaces == a_h.argument_spaces
 
     local = discretise(a_ref)
+    assert optimisation.optimise(by_composition(a_h)) == optimisation.optimise(local)
     ((left, right),) = local.opened.arguments
     assert [f.value_shape for f in left] == [(P.dim,), (Q.dim,)]
     assert [f.value_shape for f in right] == [(Q.dim,), (P.dim,)]
@@ -413,6 +415,9 @@ def test_factor_points(product_rule):
 
     a_h = replace(a, {D: parametrised_domain(x, D)})
     local = discretise(_reference(a_h), factorise=True)
+    assert optimisation.optimise(by_composition(a_h, factorise=True)) == optimisation.optimise(
+        local
+    )
     grouped, tables = tabulate_form(apply_quadrature(local, quadrature))
     bindings = bind_kernel(a, grouped, dofs(x, factorise=True), *tables.inputs)
     assert bindings.inputs[0].source is x
