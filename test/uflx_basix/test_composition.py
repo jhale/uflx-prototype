@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: MIT
+"""Discretise physical forms by composing the arguments with local bases."""
+
+import basix
+import pytest
+
+from uflx import binding, calculus, forms, geometry, optimisation, passes, tensors
+from uflx.arithmetic import num
+from uflx_basix import cells, discretisation, spaces
+from uflx_extensions.quadrature import apply_quadrature, discrete_integral
+
+
+def test_physical_polynomials_without_a_reference_cell():
+    D = geometry.domain("D", 2, 2)
+    V = forms.function_space("V", D, ())
+    v, u = forms.function(V, "v"), forms.function(V, "u")
+    a = forms.form(calculus.integral(v * u, D), v, u)
+
+    y = calculus.coordinate(D)
+    polynomials = tensors.tensor((num(1), y[0], y[1]))
+    d = forms.function(forms.value_space((3,)), "d")
+    B = forms.form(polynomials @ d, d)
+    local = discretisation.compose(a, B, B)
+
+    p, q = local.bound()
+    assert p != q
+    expected = calculus.integral((polynomials @ p) * (polynomials @ q), D)
+    assert passes.expand_applications(local) == forms.form(expected, p, q)
+
+    points = forms.function(forms.value_space((4, 2)), "points")
+    weights = forms.function(forms.value_space((4,)), "weights")
+    Q = discrete_integral(forms.dual_space(V), (points, weights))
+    sampled = apply_quadrature(optimisation.lower_optimised(local), Q)
+    arrays = optimisation.lower_optimised(sampled)
+    mass = optimisation.extract_blocks(arrays)[arrays.bound()]
+    assert mass.value_shape == (3, 3)
+    assert set(arrays.free_functions) == {points, weights}
+
+
+def test_composition_preserves_mixed_slots_and_free_parameters():
+    V = forms.value_space()
+    x, y, z, c = (forms.function(V, name) for name in "xyzc")
+    a = forms.form((x + y) * z, (x, y), z)
+    B = forms.form(c * x, x)
+    C = forms.form(x, x)
+    local = discretisation.compose(a, (B, C), B)
+    assert local.argument_spaces == ((V, V), V)
+    assert local.free_functions == (c,)
+    assert passes.expand_applications(local) == forms.form((c * x + y) * (c * z), (x, y), z)
+
+    with pytest.raises(ValueError, match="one operator"):
+        discretisation.compose(a, B)
+
+    with pytest.raises(ValueError, match="unary"):
+        discretisation.compose(a, (B, C), a)
+
+    with pytest.raises(ValueError, match="grouping"):
+        discretisation.compose(a, B, C)
+
+
+@pytest.fixture
+def triangle():
+    K = cells.cell(basix.CellType.triangle)
+    P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
+    X = forms.tensor_product(spaces.function_space(K, P2), forms.value_space((2,)))
+    x = forms.function(X, "x")
+    return K, x, geometry.parametrised_domain(x)
+
+
+def test_automatic_mixed_poisson_matches_reference_discretisation(triangle):
+    K, x, M = triangle
+    RT = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
+    DG = basix.create_element(basix.ElementFamily.P, K.cell_type, 0, discontinuous=True)
+    V = spaces.function_space(M, RT)
+    Q = spaces.function_space(M, DG)
+    tau, v = forms.function((V, Q), "test")
+    sigma, u = forms.function((V, Q), "trial")
+    body = tau @ sigma + v * calculus.divergence(sigma) + calculus.divergence(tau) * u
+    a = forms.form(calculus.integral(body, M), (tau, v), (sigma, u))
+
+    local = discretisation.by_composition(a)
+    expected = discretisation.discretise(passes.lower(a))
+    assert optimisation.optimise(local) == optimisation.optimise(expected)
+    assert local.free_functions == (discretisation.dofs(x),)
+
+
+def test_hermite_expands_both_the_argument_and_the_coefficient(triangle):
+    K, x, M = triangle
+    element = basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
+    V = spaces.function_space(M, element)
+    v, f = forms.function(V, "v"), forms.function(V, "f")
+    c = forms.function(forms.value_space(), "c")
+    a = forms.form(calculus.integral(c * v * f, M), v)
+    local = discretisation.by_composition(a)
+
+    X, F = discretisation.dofs(x), discretisation.dofs(f)
+    assert set(local.free_functions) == {X, F, c}
+    assert local.argument_spaces == (F.space,)
+
+    # Holding the physical coefficients fixed must still vary the vertex Jacobians.
+    B = spaces.basis(V)
+    p = forms.function(F.space, "p")
+    body = c * forms.partial(B, p) * forms.partial(B, F)
+    explicit = forms.form(calculus.integral(body, M), p)
+    coordinates = forms.partial(spaces.basis(x.space), X)
+    explicit = binding.replace(explicit, {x: coordinates, F: F})
+    assert optimisation.optimise(local) == optimisation.lower_optimised(explicit)
+
+
+def test_functional_has_no_new_slots(triangle):
+    _, x, M = triangle
+    a = forms.form(calculus.integral(num(1), M))
+    local = discretisation.by_composition(a)
+    assert local.argument_spaces == ()
+    assert local.free_functions == (discretisation.dofs(x),)
+    assert optimisation.optimise(local) == optimisation.optimise(
+        discretisation.discretise(passes.lower(a))
+    )

@@ -318,8 +318,46 @@ form passed to ``tabulate``.
    blocks, tables = tabulate(sampled)
    matrix = blocks[sampled.bound()]
 
+Discretisation by composition (experimental)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+On the Poisson triangle, the basis is a linear form :math:`B` taking six
+coefficients to a physical P2 field. Applying it to both arguments gives
+:math:`a_h(p, q) = a(B(p), B(q))`. The two arrays are independent.
+
+.. code-block:: python
+
+   from uflx_basix import discretisation, spaces
+
+   B = spaces.basis(V)
+   a_h = discretisation.compose(a, B, B)
+   p, q = a_h.bound()
+   assert p.value_shape == q.value_shape == (6,)
+
+The integral in ``a_h`` is still on the physical cell, with ``x`` in its
+parametrisation. Each argument can use a different basis, including a
+form written directly in physical coordinates. For a mixed slot, pass a
+tuple of bases in the same order as the fields.
+
+For single-cell Basix spaces the following call selects the bases, expands
+free fields and lowers the result to the reference cell. Start with the
+original physical form ``a``.
+
+.. code-block:: python
+
+   local = discretisation.by_composition(a)
+   optimised = optimisation.optimise(local)
+   sampled = apply_quadrature(optimised, Q)
+   blocks, tables = discretisation.tabulate(sampled)
+
+On a planar cubic Hermite triangle, each vertex gradient is a physical
+DOF. Its reference components depend on the Jacobian at that vertex,
+independently of the quadrature points. Composing before pull-back keeps
+this dependence in the form. For several cells or separate spatial tensor
+factors, use the reference-form path above.
+
 .. automodule:: uflx_basix.discretisation
-   :members: discretise, dofs, tabulate, tabulate_form
+   :members: discretise, compose, by_composition, dofs, tabulate, tabulate_form
 
 .. automodule:: uflx_basix.bindings
    :members: bind_kernel, KernelBindings, KernelInput, Tables

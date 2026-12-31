@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
-"""Discretise a real reference form by expanding its fields in a finite element basis.
+"""Discretise and tabulate real finite element forms.
 
-Use one DOF axis per spatial factor. Use tabulate_form to keep mixed
-argument slots or tabulate to select basis columns and return blocks directly.
+Use discretise on a reference form, or try by_composition on a single
+physical cell. Use tabulate_form to keep mixed argument slots or tabulate
+to select basis columns and return blocks directly.
 """
 
 from collections.abc import Callable, Iterator, Mapping
@@ -39,6 +40,7 @@ from uflx.optimisation import group_reductions, optimise, reduce_tensors, simpli
 from uflx.tensors import index_sum
 from uflx_extensions import literals
 
+from . import spaces
 from ._sampling import BasisTables as BasisTables
 from ._sampling import ProductEvaluation, TableSource, sample_products, sum_sampler
 from .basis import BasixBasis, _dof_space, _factors, _fixed, _gradient_base, _product_components
@@ -58,6 +60,68 @@ def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
         raise ValueError("Expected a field")
 
     return function(_dof_space(field.space, factorise), ("dofs", field))
+
+
+def compose(outer: nodes.Form, /, *operators: types.Argument[nodes.Form]) -> nodes.Form:
+    """Precompose each argument with a unary form, preserving mixed slots.
+
+    For instance, ``compose(a, B, B)`` takes independent inputs p and q and
+    evaluates a(B(p), B(q)). Supply a tuple of forms for a mixed slot.
+    """
+    if len(operators) != len(outer.argument_spaces):
+        raise ValueError("Expected one operator per argument slot")
+
+    if operators == ():
+        return outer
+
+    def opened(
+        op: types.Argument[nodes.Form],
+    ) -> tuple[
+        types.Argument[nodes.AbstractExpression], types.Argument[nodes.Function | nodes.Conjugate]
+    ]:
+        if isinstance(op, tuple):
+            parts = tuple(map(opened, op))
+            return tuple(v for v, _ in parts), tuple(d for _, d in parts)
+
+        if not isinstance(op, nodes.Form) or op.arity != 1 or len(op.argument_spaces) != 1:
+            raise ValueError("Expected a unary form")
+
+        # Open each occurrence separately, even when the same form is used twice.
+        value, (argument,) = open_scope(op)
+        return value, argument
+
+    pairs = tuple(map(opened, operators))
+    body = outer.expand_application(tuple(v for v, _ in pairs))
+    return form(body, *(d for _, d in pairs))
+
+
+def _expand_coefficients(a: nodes.Form) -> nodes.Form:
+    """Apply the basis of each free field to its own array, keeping parameters free."""
+    fields = {
+        f: spaces.basis(f.space).expand_application((dofs(f),))
+        for f in a.free_functions
+        if f.domain is not None
+    }
+    return cast(nodes.Form, value_substitution(fields)(a))
+
+
+def by_composition(a: nodes.Form) -> nodes.Form:
+    """Discretise a single-cell form by composing its slots with their local bases.
+
+    Start with a physical cell integral or a reference form. The result is a lowered
+    reference form on arrays, ready for optimisation and quadrature.
+    Mixed slots retain their grouping. For explicitly chosen bases use
+    compose directly.
+    """
+    operators = tuple(map_argument(spaces.basis, slot) for slot in a.argument_spaces)
+    local = _expand_coefficients(compose(a, *operators))
+
+    # Fix physical DOFs before differentiating. Pull-back then exposes
+    # coordinates as ordinary reference fields, before expanding gradients.
+    physical = passes.apply_derivatives(local)
+    reference = passes.expand_pull_backs(passes.expand_integrals(physical))
+    assert isinstance(reference, nodes.Form)
+    return cast(nodes.Form, passes.lower(_expand_coefficients(reference)))
 
 
 def _coefficient(
