@@ -74,10 +74,12 @@ ProductEvaluation = Callable[
 _Factor = Callable[[_Element, nodes.AbstractExpression, int], NDArray[np.float64]]
 
 
-def factor_tables(expression: nodes.IndexSum) -> _Factor:
+def factor_tables(
+    expression: nodes.IndexSum, bases: Mapping[nodes.Function, _Element] | None = None
+) -> _Factor:
     """Share the highest derivative table between all uses of a factor on one grid."""
     orders: dict[_Element, int] = {}
-    for request in basis_table_requests(expression):
+    for request in basis_table_requests(expression, bases=bases):
         for element in request.elements_with_factors():
             orders[element] = max(request.order, orders.get(element, 0))
 
@@ -291,14 +293,14 @@ def _map_points(
 
 
 def _basis_value(
-    phi: BasixBasis,
+    phi: BasixBasis | nodes.Function,
     table: nodes.AbstractExpression,
     points: tuple[nodes.Index, ...],
     dimension: int,
     order: int,
 ) -> nodes.AbstractExpression:
     i = derived_index("basis_dof", phi)
-    value = _native_value(table, points, i, phi.element.value_shape, dimension, order)
+    value = _native_value(table, points, i, phi.value_shape[1:], dimension, order)
     axes = derived_indices("basis_value", (value,), len(value.value_shape))
     return tensors.component_tensor(value[axes], i, *axes)
 
@@ -520,9 +522,12 @@ def _basis_sampler(
     map_points: Callable[[nodes.DomainMap, nodes.AbstractExpression], nodes.AbstractExpression],
     bind: _Bind,
     sources: dict[nodes.Function, TableSource],
-) -> Callable[[nodes.DomainMap, BasixBasis, int, int | None], nodes.AbstractExpression]:
+    bases: Mapping[nodes.Function, _Element],
+) -> Callable[
+    [nodes.DomainMap, BasixBasis | nodes.Function, int, int | None], nodes.AbstractExpression
+]:
     """Plan derivative orders once and share table rows across all uses in the sum."""
-    requests = basis_table_requests(expression, map_points=map_points)
+    requests = basis_table_requests(expression, map_points=map_points, bases=bases)
     orders = {(r.point_source, r.element): r.order for r in requests}
 
     @cache
@@ -546,7 +551,7 @@ def _basis_sampler(
 
     @cache
     def sample(
-        mapping: nodes.DomainMap, phi: BasixBasis, order: int, axis: int | None
+        mapping: nodes.DomainMap, phi: BasixBasis | nodes.Function, order: int, axis: int | None
     ) -> nodes.AbstractExpression:
         grid = sampled_grid(mapping)
         if grid is None:
@@ -563,7 +568,12 @@ def _basis_sampler(
             dense, selectors = _selection(points[0])
             points = (dense,)
 
-        element = phi.element
+        if isinstance(phi, BasixBasis):
+            descriptor = phi.space.element_data[phi.cell_slot]
+        else:
+            descriptor = element_data(bases[phi])
+
+        element = descriptor.native
         axes = qs
         dimension = dim
 
@@ -591,7 +601,7 @@ def _basis_sampler(
             elif axis is not None:
                 source = points[axis]
 
-            sources[table] = BasisTable(source, phi.space.element_data[phi.cell_slot], highest)
+            sources[table] = BasisTable(source, descriptor, highest)
 
         data = table[selectors] if selectors else table
         return _basis_value(phi, data, axes, dimension, order)
@@ -616,10 +626,11 @@ def sample_sum(
     factor: _Factor | None,
     bind: _Bind,
     sources: dict[nodes.Function, TableSource],
+    bases: Mapping[nodes.Function, _Element],
 ) -> tuple[nodes.AbstractExpression, dict[nodes.AbstractExpression, nodes.AbstractExpression]]:
     """Sample a whole grid once, sharing basis and weight tables across all blocks."""
     map_points = cache(_map_points)
-    sample = _basis_sampler(expression, factor, map_points, bind, sources)
+    sample = _basis_sampler(expression, factor, map_points, bind, sources, bases)
 
     @cache
     def parent_grid(mapping: nodes.DomainMap | None, inclusion: nodes.DomainMap) -> nodes.DomainMap:
@@ -694,7 +705,9 @@ def sample_sum(
                 points, q, cell = grid
                 return _sample_trace(e, definition, fixed, q, facet_basis(points, cell))
 
-            case nodes.Function() | literals.ArrayLiteral():
+            case nodes.Function() if e not in bases:
+                return e
+            case literals.ArrayLiteral():
                 return e
             case _ if mapping is None and _is_weight(e):
                 return weight(e)
@@ -726,7 +739,9 @@ def sample_sum(
         if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.Inclusion):
             e = e.expression
 
-        if not isinstance(e, BasixBasis) or mapping is None:
+        if mapping is None or not (
+            isinstance(e, BasixBasis) or (isinstance(e, nodes.Function) and e in bases)
+        ):
             raise ValueError(f"Expected a sampled reference basis, got {type(e).__name__}")
 
         return sample(mapping, e, order, axis)

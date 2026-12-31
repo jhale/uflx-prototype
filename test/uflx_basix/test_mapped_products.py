@@ -4,7 +4,7 @@
 import basix
 import pytest
 
-from uflx import forms, geometry, passes
+from uflx import forms, geometry, optimisation, passes
 from uflx.binding import occurs_in_values, replace
 from uflx.calculus import coordinate, integral
 from uflx.domains import domain, facet, parametrised_domain
@@ -12,9 +12,9 @@ from uflx.forms import form, function, function_space, mapped_space, tensor_prod
 from uflx.geometry import composition, contravariant_piola, covariant_piola, traces
 from uflx.optimisation import lower_optimised, optimise
 from uflx.tensors import tensor
-from uflx_basix import facets, interpolation
+from uflx_basix import facets, interpolation, sampling
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import discretise, dofs, tabulate
+from uflx_basix.discretisation import discretise, dofs
 from uflx_basix.spaces import function_space as basis_space
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 from uflx_extensions.reference_geometry import flux
@@ -51,7 +51,8 @@ def test_product_trace():
     local = discretise(a_ref)
     assert optimise(discretise(a_h)) == optimise(local)
     sampled = apply_quadrature(local, rule)
-    blocks, _ = tabulate(sampled)
+    evaluated, _ = sampling.sample(sampled)
+    blocks = optimisation.extract_blocks(evaluated)
     (expr,) = blocks.values()
     assert expr.value_shape == (2, 3)
     assert occurs_in_values(dofs(coefficient), expr)

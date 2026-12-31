@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
@@ -135,6 +135,7 @@ def basis_table_requests(
     expression: nodes.AbstractExpression,
     *,
     include_product_factors: bool = True,
+    bases: Mapping[nodes.Function, FiniteElement] | None = None,
     map_points: Callable[[nodes.DomainMap, nodes.AbstractExpression], nodes.AbstractExpression]
     | None = None,
 ) -> tuple[BasisTable, ...]:
@@ -147,6 +148,7 @@ def basis_table_requests(
     coordinates into the point sets of its reference factors.
     Supply map_points to follow fixed reference inclusions at dense points.
     """
+    from ._elements import element_data
     from .basis import BasixBasis
 
     def mapped(
@@ -235,6 +237,10 @@ def basis_table_requests(
         match node:
             case BasixBasis(space, slot) if node.domain == cell.target and slot == cell.slot:
                 elements = (space.element_data[slot],)
+            case nodes.Function() if (
+                bases is not None and node in bases and node.domain == cell.target
+            ):
+                elements = (element_data(bases[node]),)
             case nodes.Function() | nodes.ReferenceValue():
                 elements = _field_elements(node, cell, include_product_factors)
             case _:

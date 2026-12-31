@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+
+# %% [markdown]
+"""# A symbolic basis for Poisson
+
+Declare the basis as a field on the reference triangle. Choose the P2
+element only when tabulating the sampled form.
+"""
+
+# %%
+
+import basix
+
+from uflx import calculus, forms, optimisation
+from uflx_basix import cells, discretisation, sampling
+from uflx_extensions import quadrature
+
+K = cells.cell(basix.CellType.triangle)
+V = forms.function_space("V", K, ())
+u = forms.function(V, "u")
+v = forms.function(V, "v")
+
+energy = calculus.gradient(v) @ calculus.gradient(u)
+a = forms.form(calculus.integral(energy, K), v, u)
+
+# %% [markdown]
+# B is a field of six numbers. Its values and derivatives are still unknown.
+# %%
+W = forms.function_space("W", K, (6,))
+B = forms.function(W, "B")
+d = forms.function(forms.value_space((6,)), "d")
+E = forms.form(B @ d, d)
+local = discretisation.compose(a, E, E)
+assert local.free_functions == (B,)
+
+rule = basix.make_quadrature(K.cell_type, 4)
+Q = quadrature.discrete_integral(forms.dual_space(V), rule)
+sampled = quadrature.apply_quadrature(optimisation.lower_optimised(local), Q)
+assert sampled.free_functions == (B,)
+
+# %% [markdown]
+# Only now choose the numerical meaning of B.
+# %%
+P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
+evaluated, tables = sampling.sample(sampled, {B: P2})
+blocks = optimisation.extract_blocks(evaluated)
+A = blocks[evaluated.bound()]
+
+if __name__ == "__main__":
+    print("Expansion", E)
+    print("Free fields before tabulation", [f.label for f in sampled.free_functions])
+    print("Array inputs after tabulation", [(t.label, t.value_shape) for t in tables])
+    print("Element matrix", A.value_shape)

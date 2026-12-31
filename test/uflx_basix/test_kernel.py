@@ -13,10 +13,10 @@ from uflx.domains import disjoint_union, domain, facet, parametrised_domain
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import traces
 from uflx.optimisation import extract_blocks
-from uflx_basix import facets, spaces
+from uflx_basix import facets, sampling, spaces
 from uflx_basix.bindings import KernelInput, bind_kernel
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import discretise, dofs, tabulate_form
+from uflx_basix.discretisation import discretise, dofs
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import BasisTable
 from uflx_extensions.literals import literal_values
@@ -82,7 +82,7 @@ def test_poisson(triangle):
     substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
     local = discretise(_reference(a_h))
-    grouped, tables = tabulate_form(apply_quadrature(local, rule))
+    grouped, tables = sampling.sample(apply_quadrature(local, rule))
 
     inputs = (dofs(x),)
     fixed = value_substitution(tables)(grouped)
@@ -150,7 +150,7 @@ def test_mixed_coefficients(triangle):
     substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
     local = discretise(_reference(a_h))
-    grouped, tables = tabulate_form(apply_quadrature(local, rule))
+    grouped, tables = sampling.sample(apply_quadrature(local, rule))
     fixed = value_substitution(tables)(grouped)
     coeff = dofs(replace(k, substitutions))
     automatic = bind_kernel(a, fixed)
@@ -195,7 +195,7 @@ def test_coefficient_identity_on_parametrisation(triangle):
     substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
     local = discretise(_reference(a_h))
-    grouped, tables = tabulate_form(apply_quadrature(local, rule))
+    grouped, tables = sampling.sample(apply_quadrature(local, rule))
     fixed = value_substitution(tables)(grouped)
     k_h, h_h = replace(k, substitutions), replace(h, substitutions)
     inputs = (dofs(k_h), dofs(h_h))
@@ -225,10 +225,10 @@ def test_custom_array(triangle, direct):
     a_ref = _reference(a_h)
     if direct:
         sampled = apply_quadrature(a_ref, rule)
-        grouped, tables = tabulate_form(sampled, coefficients=coefficients)
+        grouped, tables = sampling.sample(sampled, coefficients=coefficients)
     else:
         local = discretise(a_ref, coefficients=coefficients)
-        grouped, tables = tabulate_form(apply_quadrature(local, rule))
+        grouped, tables = sampling.sample(apply_quadrature(local, rule))
 
     inputs = (data, dofs(x))
     fixed = value_substitution(tables)(grouped)
@@ -266,7 +266,7 @@ def test_facet_sources(triangle):
     local = discretise(_reference(a_h))
     assert optimisation.optimise(discretise(a_h)) == optimisation.optimise(local)
     sampled = apply_quadrature(local, rule)
-    grouped, tables = tabulate_form(sampled)
+    grouped, tables = sampling.sample(sampled)
     fixed = value_substitution(tables)(grouped)
     arrays = tuple(map(dofs, spaces.cell_fields(replace(k, substitutions))))
     bindings = bind_kernel(a, fixed, *arrays, dofs(x), dofs(y))
@@ -360,7 +360,7 @@ def test_parametrisation_functional(triangle):
     k = function(function_space(mesh, P), "k")
     a = form(integral(k * k, mesh))
     local = discretise(_reference(a))
-    grouped, tables = tabulate_form(apply_quadrature(local, rule))
+    grouped, tables = sampling.sample(apply_quadrature(local, rule))
     inputs = (dofs(x), dofs(k))
     body = value_substitution(tables)(grouped.opened.body)
     bindings = bind_kernel(a, body, *inputs)
@@ -387,7 +387,7 @@ def test_binding_is_external(triangle):
         substitutions = {D: parametrised_domain(x, D)}
         a_h = replace(a, substitutions)
         local = discretise(_reference(a_h))
-        grouped, tables = tabulate_form(apply_quadrature(local, rule))
+        grouped, tables = sampling.sample(apply_quadrature(local, rule))
         inputs = (dofs(x), dofs(replace(f, substitutions)))
         info = bind_kernel(a, value_substitution(tables)(grouped), *inputs)
         return info.kernel, info
@@ -418,7 +418,7 @@ def test_factor_points(product_rule):
     a_h = replace(a, {D: parametrised_domain(x, D)})
     local = discretise(_reference(a_h), factorise=True)
     assert optimisation.optimise(discretise(a_h, factorise=True)) == optimisation.optimise(local)
-    grouped, tables = tabulate_form(apply_quadrature(local, quadrature))
+    grouped, tables = sampling.sample(apply_quadrature(local, quadrature))
     bindings = bind_kernel(a, grouped, dofs(x, factorise=True), *tables.inputs)
     assert bindings.inputs[0].source is x
     assert bindings.inputs[0].array.value_shape == (2, 2, 2)
@@ -440,7 +440,7 @@ def test_mixed_output_order(triangle):
     a = form(integral(v + q, D), (v, q))
     a_h = replace(a, {D: parametrised_domain(x, D)})
     local = discretise(_reference(a_h))
-    grouped, tables = tabulate_form(apply_quadrature(local, rule))
+    grouped, tables = sampling.sample(apply_quadrature(local, rule))
     g = value_substitution(tables)(grouped)
     ((v_h, q_h),) = g.opened.arguments
     assert len(bind_kernel(a, g, dofs(x)).outputs) == 2
@@ -457,7 +457,7 @@ def test_wrong_nesting(triangle):
     a = form(integral(v + q + r, D), ((v, q), r))
     a_h = replace(a, {D: parametrised_domain(x, D)})
     local = discretise(_reference(a_h))
-    grouped, tables = tabulate_form(apply_quadrature(local, rule))
+    grouped, tables = sampling.sample(apply_quadrature(local, rule))
     g = value_substitution(tables)(grouped)
     u, w, z = g.bound()
     assert len(bind_kernel(a, g, dofs(x)).outputs) == 3

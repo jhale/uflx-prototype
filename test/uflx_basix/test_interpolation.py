@@ -20,9 +20,9 @@ from uflx.forms import function_space as named_space
 from uflx.geometry import intrinsic_dimension
 from uflx.nodes import PushForward, ReferenceValue
 from uflx.tensors import tensor
-from uflx_basix import interpolation
+from uflx_basix import interpolation, sampling
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import discretise, tabulate
+from uflx_basix.discretisation import discretise
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
@@ -131,8 +131,9 @@ def test_named_interpolation_uses_independent_points():
     rule = basix.make_quadrature(triangle, 1)
     W_star = forms.dual_space(forms.function_space("W", x.domain, ()))
     sampled = apply_quadrature(local, discrete_integral(W_star, rule))
-    blocks, tables = tabulate(sampled)
-    assert blocks[sampled.bound()].value_shape == (P2.dim, 2)
+    evaluated, tables = sampling.sample(sampled)
+    blocks = optimisation.extract_blocks(evaluated)
+    assert blocks[evaluated.bound()].value_shape == (P2.dim, 2)
 
     # Evaluate the input at edge midpoints and the interpolant at the cell quadrature point.
     for expected in (P2.tabulate(0, N.points), N.tabulate(0, rule[0])):

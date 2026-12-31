@@ -1,39 +1,16 @@
 # SPDX-License-Identifier: MIT
-"""Discretise and tabulate real finite element forms.
+"""Compose real finite element forms with local basis expansions."""
 
-Use discretise on a physical or reference form. Use tabulate_form to keep
-mixed argument slots or tabulate to return tensor blocks directly.
-"""
+from collections.abc import Container, Mapping
 
-from collections.abc import Callable, Iterator, Mapping
-from itertools import product
-
-import numpy as np
-from numpy.typing import NDArray
-
-from uflx import algorithms, calculus, nodes, passes, tensors, types
-from uflx._src.extension import (
-    allowed_in_core_normal_form,
-    argument_leaves,
-    array_blocks,
-    explicit_form,
-    is_point_domain,
-    is_statically_empty_sum,
-    map_argument,
-    map_values,
-    multilinear_body,
-)
-from uflx.arithmetic import zero
+from uflx import algorithms, nodes, passes, types
+from uflx._src.extension import is_point_domain, map_argument
 from uflx.binding import free_functions, open_scope, value_substitution
-from uflx.forms import form, function, value_space
-from uflx.optimisation import group_reductions
-from uflx_extensions import literals
+from uflx.forms import form, function
 
 from . import spaces
-from ._sampling import ProductEvaluation, TableSource, factor_tables, sample_products, sample_sum
 from .basis import _dof_space
-from .bindings import Tables, _cell_arguments
-from .cells import BasixCell
+from .bindings import _cell_arguments
 from .spaces import cell_fields
 
 
@@ -115,11 +92,12 @@ def _expand_fields(
     body: nodes.AbstractExpression,
     factorise: bool,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
+    bases: Container[nodes.Function],
 ) -> nodes.AbstractExpression:
     """Apply each field's basis to its local arrays, leaving parameters alone."""
     replacements = {}
     for field in free_functions(body):
-        if field.domain is None:
+        if field.domain is None or field in bases:
             continue
 
         data = tuple(_coefficient(f, factorise, coefficients) for f in cell_fields(field))
@@ -147,17 +125,18 @@ def _lower_form(
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
     *,
     sampled: bool,
+    bases: Container[nodes.Function],
 ) -> nodes.AbstractExpression:
     # Hold physical DOFs fixed when differentiating. A sampled form already
     # lives on the reference cell and must keep its quadrature axes.
-    local = _expand_fields(body, factorise, coefficients)
+    local = _expand_fields(body, factorise, coefficients, bases)
     if not sampled:
         physical = passes.apply_derivatives(local)
         local = passes.expand_pull_backs(passes.expand_integrals(physical))
 
     # Both the pull-back and the basis itself (e.g. Hermite vertex gradients)
     # can introduce coordinate fields that were absent from the original form.
-    reference = _expand_fields(local, factorise, coefficients)
+    reference = _expand_fields(local, factorise, coefficients, bases)
     return algorithms.top_down(reference, _lower_operand) if sampled else passes.lower(reference)
 
 
@@ -196,7 +175,7 @@ def discretise(
     sampled = not isinstance(body, nodes.Integral) and any(
         _point_map(e) is not None for e in algorithms.walk(body)
     )
-    local = _lower_form(body, factorise, coefficients, sampled=sampled)
+    local = _lower_form(body, factorise, coefficients, sampled=sampled, bases=())
     return form(local, *slots)
 
 
@@ -206,199 +185,3 @@ def _point_map(e: nodes.AbstractExpression) -> nodes.DomainMap | None:
             return mapping
         case _:
             return None
-
-
-def _point_maps(body: nodes.AbstractExpression) -> Iterator[nodes.DomainMap]:
-    for node in algorithms.walk(body):
-        if not isinstance(node, nodes.PullBack) or (mapping := _point_map(node)) is None:
-            continue
-
-        # Check the integrand, excluding the sampling maps of nested measures.
-        if any(
-            not allowed_in_core_normal_form(e) and _point_map(e) is None
-            for e in algorithms.walk(node.expression)
-        ):
-            raise ValueError("Expected a reference integrand in core normal form")
-
-        yield mapping
-
-
-def _orientations(
-    a: nodes.Form,
-    factorise: bool,
-    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
-) -> tuple[nodes.AbstractExpression, ...]:
-    """The sign of a regular square map's Jacobian is constant on the cell."""
-    denominators = {
-        e.denominator
-        for e in algorithms.walk(a.opened.body)
-        if isinstance(e, nodes.Division) and isinstance(e.denominator, nodes.Determinant)
-    }
-    if not bool(denominators):
-        return ()
-
-    domains = dict.fromkeys(
-        f.domain
-        for f in (*a.bound(), *a.free_functions)
-        if isinstance(f.domain, nodes.ParametrisedDomain)
-    )
-    signs = []
-
-    for domain in domains:
-        x = domain.expression
-        if not isinstance(x.domain, BasixCell) or x.value_shape != (x.domain.dimension,):
-            continue
-
-        det = tensors.determinant(calculus.gradient(x, x.domain))
-        if det in denominators:
-            sign = form(abs(det) / det)
-            local = discretise(sign, factorise=factorise, coefficients=coefficients)
-            signs.append(local.opened.body)
-
-    return tuple(signs)
-
-
-def _table_binder(
-    tables: dict[nodes.Function, literals.ArrayLiteral],
-    reserved: set[nodes.Function],
-) -> Callable[[NDArray[np.float64], str], nodes.Function]:
-    """Name tables in first-use order without capturing user inputs."""
-
-    def bind(data: NDArray[np.float64], name: str) -> nodes.Function:
-        space = value_space(data.shape)
-        i = len(tables)
-        t = function(space, f"{name}{i}" if i > 0 or name == "basis" else name)
-        while t in reserved or t in tables:
-            i += 1
-            t = function(space, f"{name}{i}")
-
-        tables[t] = literals.array(data)
-        return t
-
-    return bind
-
-
-def tabulate_form(
-    a: nodes.Form | nodes.Partial,
-    *,
-    factorise: bool = False,
-    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
-    cellwise: tuple[nodes.AbstractExpression, ...] | None = None,
-) -> tuple[nodes.Form, Tables]:
-    """Tabulate a sampled form while retaining its ordered argument groups.
-
-    Each field becomes a DOF array. Already discrete arguments retain their
-    shapes. Bind the returned tables as inputs or fix them with value_substitution.
-    tables.sources maps each table to its basis request or weights.
-    Use uflx.optimisation.extract_blocks when individual tensors are needed.
-    """
-    a = explicit_form(a)
-    _check_coefficients(a, factorise, coefficients)
-    body, arguments = open_scope(a)
-
-    # Sampling the open body treats all arguments as coefficients. There is
-    # just one scalar or tensor value per grid, independent of the slot sizes.
-    values, tables = tabulate(
-        form(body), factorise=factorise, coefficients=coefficients, cellwise=cellwise
-    )
-
-    slots = _arrays(_cell_arguments(arguments, cell_fields), factorise)
-    return form(values[()], *slots), tables
-
-
-def tabulate(
-    a: nodes.Form | nodes.Partial,
-    *,
-    factorise: bool = False,
-    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
-    cellwise: tuple[nodes.AbstractExpression, ...] | None = None,
-    transform: ProductEvaluation | None = None,
-) -> tuple[dict[tuple[nodes.Function, ...], nodes.AbstractExpression], Tables]:
-    """Tabulate a sampled form into tensor blocks and shared tables.
-
-    Keys select one function from each slot of ``a.opened.arguments`` in
-    argument order. An ordinary form has the single key ``a.bound()`` and a
-    functional has the key ``()``. Zero blocks retain their full tensor shape.
-
-    Supply a quadrature functional with ``partial`` or use ``apply_quadrature``
-    on reference integrals. Only the remaining arguments must be multilinear.
-    Sample each grid once. Extract array blocks inside the quadrature
-    sum so that different grids contribute separately to each block.
-
-    Free fields become ``dofs(field, factorise=factorise)`` unless overridden
-    by ``coefficients``. For product bases, ``transform`` can represent a
-    separable evaluation with fixed factor matrices. By default, evaluate
-    regular square maps' orientation once per cell. Supply ``cellwise`` to
-    choose the invariants explicitly.
-
-    tables.sources maps each table to its basis request or weights.
-    Apply ``value_substitution(tables)`` to fix weights and basis tables,
-    or bind their keys as inputs and supply each literal's ``values`` at runtime.
-    """
-    a = explicit_form(a)
-    if bool(a.free_indices) or a.scalar_type != "real":
-        raise ValueError("Expected a real form with no free indices")
-
-    _check_coefficients(a, factorise, coefficients)
-    body = multilinear_body(a)
-    arguments = _cell_arguments(a.opened.arguments, cell_fields)
-    slots = tuple(map(argument_leaves, arguments))
-    arrays = _arrays(slots, factorise)
-
-    blocks = {
-        key: zero(tuple(n for f in fields for n in f.value_shape) + a.value_shape, (), (), "real")
-        for key, fields in zip(product(*slots), product(*arrays), strict=True)
-    }
-    if isinstance(body, nodes.Zero):
-        return blocks, Tables({}, {})
-
-    terms = group_reductions(body)
-    has_fields = any(f.domain is not None for f in (*a.bound(), *a.free_functions))
-    if any(is_statically_empty_sum(term) for term in terms):
-        raise ValueError("Expected nonempty quadrature arrays")
-
-    if cellwise is None:
-        cellwise = _orientations(a, factorise, coefficients) if has_fields else ()
-
-    reserved = set(a.free_functions)
-    if coefficients is not None:
-        for data in coefficients.values():
-            reserved.update(free_functions(data))
-
-    tables: dict[nodes.Function, literals.ArrayLiteral] = {}
-    sources: dict[nodes.Function, TableSource] = {}
-    bind = _table_binder(tables, reserved)
-    inputs: dict[nodes.Function, nodes.AbstractExpression] = {}
-    if factorise and transform is not None:
-        inputs = {
-            field: _coefficient(field, factorise, coefficients)
-            for field in a.free_functions
-            if field.domain is not None
-        }
-
-    for term in terms:
-        factor = None
-        if has_fields:
-            points = set(_point_maps(term))
-            if bool(inputs) and transform is not None and len(points) == 1:
-                (point,) = points
-                factor = factor_tables(term)
-                term = sample_products(term, point, inputs, transform, factor)
-
-            term = _lower_form(term, factorise, coefficients, sampled=True)
-            assert isinstance(term, nodes.IndexSum)
-
-        sampled, constants = sample_sum(term, cellwise, factor, bind, sources)
-        entries = array_blocks(sampled, arrays)
-        for key, entry in zip(blocks, entries.values(), strict=True):
-            if isinstance(entry, nodes.Zero):
-                continue
-
-            if constants:
-                entry = value_substitution(constants)(entry)
-
-            value = map_values(term, lambda _: entry)
-            previous = blocks[key]
-            blocks[key] = value if isinstance(previous, nodes.Zero) else previous + value
-
-    return blocks, Tables(tables, sources)

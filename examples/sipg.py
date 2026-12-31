@@ -12,7 +12,7 @@ import basix
 import numpy as np
 
 from uflx import arithmetic, binding, calculus, domains, forms, geometry, optimisation, passes
-from uflx_basix import cells, discretisation, facets, spaces
+from uflx_basix import cells, discretisation, facets, sampling, spaces
 from uflx_extensions import quadrature, runtime_arrays
 
 D = domains.domain("Ω", 2, 2)
@@ -88,9 +88,10 @@ W = forms.function_space("W", interval, ())
 rule = basix.make_quadrature(interval.cell_type, degree=4)
 Q = quadrature.discrete_integral(forms.dual_space(W), rule)
 sampled = quadrature.apply_quadrature(optimised, Q)
-blocks, _ = discretisation.tabulate(sampled)
+evaluated, _ = sampling.sample(sampled)
+blocks = optimisation.extract_blocks(evaluated)
 
-(vp, vm), (up, um) = sampled.opened.arguments
+(vp, vm), (up, um) = evaluated.opened.arguments
 print("Test side / trial side")
 print("  + / +", blocks[vp, up].value_shape)
 print("  + / -", blocks[vp, um].value_shape)

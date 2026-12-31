@@ -114,3 +114,17 @@ def test_group_sums_inside_a_component_tensor():
     a, b = group_reductions(v)
     assert a == index_sum(component_tensor(x[i, q], i), q)
     assert b == index_sum(component_tensor(y[i, q], i), q)
+
+
+def test_extract_blocks_on_independent_grids():
+    v = function(value_space((2,)), "v")
+    q = function(value_space((3,)), "q")
+    i, j = index("i"), index("j")
+    left = index_sum(v[i], i)
+    right = index_sum(q[j], j)
+    a = form(left + right, (v, q))
+
+    blocks = extract_blocks(a)
+    for field, expected in zip(a.bound(), (form(left, v), form(right, q)), strict=True):
+        (value,) = extract_blocks(expected).values()
+        assert blocks[field,] == value

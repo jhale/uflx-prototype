@@ -179,11 +179,49 @@ def extract_blocks(
     if a.free_indices != () or body.argument_spaces != () or a.scalar_type != "real":
         raise ValueError("Expected a real array form without inherited slots or free indices")
 
-    blocks = array_blocks(body, a.opened.slots)
-    return {key: optimise(value) for key, value in blocks.items()}
+    # Selection commutes with finite sums. Keep each reduction outside
+    # its tensor so that independent grids remain separate contributions.
+    slots = a.opened.slots
+    reductions = _reductions(body) if len(slots) > 0 else []
+    if len(reductions) == 0:
+        blocks = _array_blocks(body, slots)
+        return {key: optimise(value) for key, value in blocks.items()}
+
+    result: dict[tuple[nodes.Function, ...], nodes.AbstractExpression] = {}
+    for term in reductions:
+        summand, axes = term.opened
+        for key, entry in _array_blocks(summand, slots).items():
+            if isinstance(entry, nodes.Zero):
+                _ = result.setdefault(key, zero(entry.value_shape, (), (), "real"))
+                continue
+
+            first, *rest = repetition_axes(entry, axes, term.extents)
+            value = index_sum(entry, first, *rest)
+            previous = result.get(key)
+            result[key] = (
+                value if previous is None or isinstance(previous, nodes.Zero) else previous + value
+            )
+
+    return result
 
 
-def array_blocks(
+def _reductions(body: nodes.AbstractExpression) -> list[nodes.IndexSum]:
+    """Collect additive reductions in order, falling back for a general expression."""
+    pending = [body]
+    terms = []
+    while len(pending) > 0:
+        match pending.pop():
+            case nodes.Sum(left, right):
+                pending.extend((right, left))
+            case nodes.IndexSum() as term:
+                terms.append(term)
+            case _:
+                return []
+
+    return terms
+
+
+def _array_blocks(
     body: nodes.AbstractExpression, slots: tuple[tuple[nodes.Function, ...], ...]
 ) -> dict[tuple[nodes.Function, ...], nodes.AbstractExpression]:
     """Select array columns of an open multilinear expression, preserving outer indices."""

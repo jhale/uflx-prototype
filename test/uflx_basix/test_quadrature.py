@@ -8,7 +8,7 @@ import basix
 import numpy as np
 import pytest
 
-from uflx import forms, nodes
+from uflx import forms, nodes, optimisation
 from uflx.arithmetic import num, zero
 from uflx.binding import value_substitution
 from uflx.calculus import coordinate, evaluate_at, gradient, integral
@@ -17,15 +17,11 @@ from uflx.geometry import domain_map, pull_back
 from uflx.optimisation import extract_blocks, lower_optimised
 from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index, tensor
+from uflx_basix import sampling
 from uflx_basix._sampling import factor_tables
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import (
-    discretise,
-    dofs,
-    tabulate,
-    tabulate_form,
-)
+from uflx_basix.discretisation import discretise, dofs
 from uflx_basix.facets import facet_values, subentity_inclusion
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import basis_table_requests, tabulate_grid
@@ -59,13 +55,11 @@ def test_nested_measure_leaves_two_linear_slots():
     assert apply_quadrature(exact, ds) == partial(ds, v * u / length)
     assert apply_quadrature(form(exact, v, u), Q) == expand_applications(sampled)
 
-    blocks, tables = tabulate(sampled)
-    matrix = blocks[expand_applications(sampled).bound()]
+    evaluated, tables = sampling.sample(sampled)
+    blocks = optimisation.extract_blocks(evaluated)
+    matrix = blocks[evaluated.bound()]
     assert matrix.value_shape == (2, 2)
     assert len(tables) == 2  # Both sums share the same weights.
-    grouped, shared = tabulate_form(sampled)
-    assert len(shared) == len(tables)
-    assert extract_blocks(grouped)[grouped.bound()].value_shape == (2, 2)
 
 
 def test_discrete_tensor_extraction_checks_array_arguments():
@@ -78,12 +72,9 @@ def test_discrete_tensor_extraction_checks_array_arguments():
     sampled = apply_quadrature(local, Q)
 
     # Keeping a nonlinear operator intact is valid. Extracting a vector is not.
-    grouped, _ = tabulate_form(sampled)
+    grouped, _ = sampling.sample(sampled)
     with pytest.raises(ValueError, match=r"multilinearity|Nonlinear"):
         extract_blocks(grouped)
-
-    with pytest.raises(ValueError, match=r"multilinearity|Nonlinear"):
-        tabulate(sampled)
 
 
 def test_selective_quadrature_on_one_reference_cell():
@@ -103,8 +94,9 @@ def test_selective_quadrature_on_one_reference_cell():
     expected += apply_quadrature(integral(reaction, K), Q4)
     assert sampled == form(expected, v, u)
 
-    blocks, _ = tabulate(sampled)
-    assert blocks[sampled.bound()].value_shape == (6, 6)
+    evaluated, _ = sampling.sample(sampled)
+    blocks = optimisation.extract_blocks(evaluated)
+    assert blocks[evaluated.bound()].value_shape == (6, 6)
 
 
 def test_application_accepts_only_forms_and_integrals_with_a_prepared_rule():
@@ -168,8 +160,9 @@ def test_supply_one_functional_for_scalar_and_vector_integrals():
     direct = form(apply_quadrature(vector, Q), v)
     assert expand_applications(sampled) == direct
 
-    blocks, tables = tabulate(sampled)
-    assert blocks[direct.bound()].value_shape == (2, 2)
+    evaluated, tables = sampling.sample(sampled)
+    blocks = optimisation.extract_blocks(evaluated)
+    assert blocks[evaluated.bound()].value_shape == (2, 2)
     assert len(tables) == 2
 
 
@@ -259,13 +252,15 @@ def test_sampling_before_discretisation(factorise):
             body, discrete_integral(W_star, basix.make_quadrature(K.cell_type, 4))
         )
     a = form(sampled, v, u)
-    result, tables = tabulate(a, factorise=factorise)
+    result_form, tables = sampling.sample(a, factorise=factorise)
+    result = optimisation.extract_blocks(result_form)
     local = discretise(a, factorise=factorise)
-    expected, data = tabulate(local)
-    assert list(result) == [a.bound()]
-    assert list(expected) == [local.bound()]
-    assert value_substitution(tables)(result[a.bound()]) == value_substitution(data)(
-        expected[local.bound()]
+    expected_form, data = sampling.sample(local)
+    expected = optimisation.extract_blocks(expected_form)
+    assert list(result) == [result_form.bound()]
+    assert list(expected) == [expected_form.bound()]
+    assert value_substitution(tables)(result[result_form.bound()]) == value_substitution(data)(
+        expected[expected_form.bound()]
     )
 
 
@@ -281,16 +276,18 @@ def test_sampled_mixed_form():
         (v, q),
         (u, p),
     )
-    actual, direct = tabulate(a)
-    v, q, u, p = a.bound()
+    actual_form, direct = sampling.sample(a)
+    actual = optimisation.extract_blocks(actual_form)
+    v, q, u, p = actual_form.bound()
     assert list(actual) == [(v, u), (v, p), (q, u), (q, p)]
     assert isinstance(actual[v, u], nodes.Zero)
     assert isinstance(actual[q, p], nodes.Zero)
     assert len(direct) == 2  # Both blocks share the weights and basis.
     fix = value_substitution(direct)
     local = discretise(a)
-    fields = dict(zip(local.bound(), a.bound(), strict=True))
-    expected, tables = tabulate(local)
+    expected_form, tables = sampling.sample(local)
+    expected = optimisation.extract_blocks(expected_form)
+    fields = dict(zip(expected_form.bound(), actual_form.bound(), strict=True))
     substitute = value_substitution(tables)
     assert {key: fix(body) for key, body in actual.items()} == {
         tuple(fields[f] for f in block): substitute(body) for block, body in expected.items()
@@ -315,7 +312,7 @@ def test_product_grid_reference_gradient():
         rows.append(tuple(m.values for m in matrices))
         return table(np.ones(tuple(m.value_shape[0] for m in matrices)))
 
-    tabulate(form(sampled), factorise=True, transform=evaluate)
+    sampling.sample(form(sampled), factorise=True, transform=evaluate)
     ((x, y),) = element.get_tensor_product_representation()
     for matrices, orders in zip(rows, ((1, 0), (0, 1)), strict=True):
         for matrix, axis, order in zip(matrices, (x, y), orders, strict=True):
@@ -415,7 +412,7 @@ def test_projected_basis_uses_only_its_coordinate(dense):
     (request,) = basis_table_requests(sampled.opened.body)
     assert (request.element, request.order) == (element, 1)
     assert not basis_table_requests(sampled.opened.body, include_product_factors=False)
-    _, tables = tabulate(sampled)
+    _, tables = sampling.sample(sampled)
     (values,) = [data.values for data in tables.values() if len(data.value_shape) == 4]
     np.testing.assert_array_equal(values, element.tabulate(1, expected))
 
@@ -488,7 +485,7 @@ def test_edge_values_and_parent_derivatives_share_a_table(permutation):
     points = np.array([[0.2], [0.65]])
     W_star = forms.dual_space(forms.function_space("W", edge.source, ()))
     Q = discrete_integral(W_star, (points, np.array([0.3, 0.7])))
-    _, tables = tabulate(apply_quadrature(a, Q))
+    _, tables = sampling.sample(apply_quadrature(a, Q))
     (values,) = [data.values for data in tables.values() if len(data.value_shape) == 4]
     parent = np.hstack((1 - points, points))
     if permutation:
@@ -519,7 +516,7 @@ def test_runtime_face_tables(parent, face, count):
     points = np.array([[0.1, 0.6], [0.25, 0.3]])
     W_star = forms.dual_space(forms.function_space("W", inclusion.source, ()))
     Q = discrete_integral(W_star, (points, np.array([0.3, 0.7])))
-    _, tables = tabulate(apply_quadrature(a, Q))
+    _, tables = sampling.sample(apply_quadrature(a, Q))
     (values,) = [data.values for data in tables.values() if len(data.value_shape) == 6]
     faces = basix.topology(parent)[2]
     assert values.shape[:2] == (len(faces), count)
@@ -557,8 +554,9 @@ def test_fixed_tables_without_a_coordinate_field():
     rule = basix.make_quadrature(K.cell_type, 3)
     W_star = forms.dual_space(forms.function_space("W", K, ()))
     a = apply_quadrature(form(integral(k * u * v, K), v), discrete_integral(W_star, rule))
-    blocks, tables = tabulate(a)
-    value = value_substitution(tables)(blocks[a.bound()])
+    evaluated, tables = sampling.sample(a)
+    blocks = optimisation.extract_blocks(evaluated)
+    value = value_substitution(tables)(blocks[evaluated.bound()])
 
     assert set(form(value).free_functions) == {dofs(k), dofs(u)}
     assert form(value, dofs(k), dofs(u)).free_functions == ()
@@ -579,8 +577,9 @@ def test_fixed_tables_across_grids():
 
     def block(body):
         a = form(body, v)
-        blocks, tables = tabulate(a)
-        return value_substitution(tables)(blocks[a.bound()])
+        evaluated, tables = sampling.sample(a)
+        blocks = optimisation.extract_blocks(evaluated)
+        return value_substitution(tables)(blocks[evaluated.bound()])
 
     assert block(mass + load) == block(mass) + block(load)
 
@@ -601,22 +600,14 @@ def test_rectangular_zero_blocks(expand):
 
     W_star = forms.dual_space(forms.function_space("W", K, ()))
     sampled = apply_quadrature(a, discrete_integral(W_star, basix.make_quadrature(K.cell_type, 4)))
-    blocks, tables = tabulate(sampled)
-    v, q, u, p = sampled.bound()
+    evaluated, tables = sampling.sample(sampled)
+    blocks = optimisation.extract_blocks(evaluated)
+    v, q, u, p = evaluated.bound()
     assert list(blocks) == [(v, u), (v, p), (q, u), (q, p)]
     assert isinstance(blocks[v, u], nodes.Zero)
     assert isinstance(blocks[q, p], nodes.Zero)
     assert [b.value_shape for b in blocks.values()] == [(3, 6), (3, 3), (6, 6), (6, 3)]
     assert len(tables) == 3
-
-    grouped, data = tabulate_form(sampled)
-    (row0, row1), (col0, col1) = grouped.opened.arguments
-    extracted = extract_blocks(grouped)
-    assert list(extracted) == [(row0, col0), (row0, col1), (row1, col0), (row1, col1)]
-    assert [b.value_shape for b in extracted.values()] == [b.value_shape for b in blocks.values()]
-    assert extracted[row0, col0] == blocks[v, u]
-    assert extracted[row1, col1] == blocks[q, p]
-    assert len(data) == 3
 
 
 def test_functional_has_one_empty_key():
@@ -626,7 +617,8 @@ def test_functional_has_one_empty_key():
     a = form(integral(u * u, K))
     W_star = forms.dual_space(forms.function_space("W", K, ()))
     sampled = apply_quadrature(a, discrete_integral(W_star, basix.make_quadrature(K.cell_type, 2)))
-    blocks, tables = tabulate(sampled)
+    evaluated, tables = sampling.sample(sampled)
+    blocks = optimisation.extract_blocks(evaluated)
     assert list(blocks) == [()]
     assert blocks[()].value_shape == ()
     assert form(value_substitution(tables)(blocks[()])).free_functions == (dofs(u),)
@@ -639,12 +631,14 @@ def test_zero_form_preserves_dof_and_value_axes():
     rule = basix.make_quadrature(K.cell_type, 2)
     W_star = forms.dual_space(forms.function_space("W", K, ()))
     a = apply_quadrature(form(integral(num(0) * v * u, K), v, u), discrete_integral(W_star, rule))
-    blocks, _ = tabulate(a)
-    assert blocks == {a.bound(): zero((2, 2), (), (), "real")}
+    evaluated, _ = sampling.sample(a)
+    blocks = optimisation.extract_blocks(evaluated)
+    assert blocks == {evaluated.bound(): zero((2, 2), (), (), "real")}
 
     vector = form(zero((3,), (), (), "real"), v, u)
-    blocks, tables = tabulate(vector)
-    assert blocks == {vector.bound(): zero((2, 2, 3), (), (), "real")}
+    evaluated, tables = sampling.sample(vector)
+    blocks = optimisation.extract_blocks(evaluated)
+    assert blocks == {evaluated.bound(): zero((2, 2, 3), (), (), "real")}
     assert tables == {}
 
 
@@ -656,6 +650,7 @@ def test_table_names_do_not_capture_coefficients():
     W_star = forms.dual_space(forms.function_space("W", K, ()))
     rule = discrete_integral(W_star, basix.make_quadrature(K.cell_type, 2))
     a = apply_quadrature(form(integral(u * v, K), v), rule)
-    blocks, tables = tabulate(a, coefficients={u: data})
+    evaluated, tables = sampling.sample(a, coefficients={u: data})
+    blocks = optimisation.extract_blocks(evaluated)
     assert data not in tables
-    assert form(value_substitution(tables)(blocks[a.bound()])).free_functions == (data,)
+    assert form(value_substitution(tables)(blocks[evaluated.bound()])).free_functions == (data,)

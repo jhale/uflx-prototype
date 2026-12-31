@@ -11,7 +11,7 @@ multiply each other, so their block is zero for either choice.
 import basix
 
 from uflx import binding, calculus, domains, forms, optimisation
-from uflx_basix import cells, discretisation, spaces
+from uflx_basix import cells, discretisation, sampling, spaces
 from uflx_extensions import quadrature
 
 D = domains.domain("Ω", 2, 2)
@@ -55,9 +55,10 @@ for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
     local = discretisation.discretise(a_h)
     optimised = optimisation.optimise(local)
     sampled = quadrature.apply_quadrature(optimised, dx)
-    blocks, _ = discretisation.tabulate(sampled)
+    evaluated, _ = sampling.sample(sampled)
+    blocks = optimisation.extract_blocks(evaluated)
 
-    (tau_h, v_h), (sigma_h, u_h) = sampled.opened.arguments
+    (tau_h, v_h), (sigma_h, u_h) = evaluated.opened.arguments
     scalar = blocks[v_h, u_h]
     print(family.name)
     print("  Flux mass", blocks[tau_h, sigma_h].value_shape)

@@ -9,6 +9,7 @@ tensors, continue with :ref:`Poisson tabulation <poisson-tabulation>`.
    :maxdepth: 1
 
    /examples/poisson
+   /examples/symbolic_basis
    /examples/mixed_poisson
    /examples/sipg
    /examples/tensor_product

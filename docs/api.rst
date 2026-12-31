@@ -207,7 +207,8 @@ result is a form whose arguments are local DOF arrays.
    from uflx.binding import value_substitution
    from uflx.forms import form
    from uflx_basix.bindings import bind_kernel
-   from uflx_basix.discretisation import discretise, dofs, tabulate_form
+   from uflx_basix import sampling
+   from uflx_basix.discretisation import discretise, dofs
    from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
    local = discretise(a)
@@ -224,7 +225,7 @@ integral until the quadrature functional ``Q`` is applied.
    rule = basix.make_quadrature(triangle, degree=2)
    Q = discrete_integral(forms.dual_space(W), rule)
    sampled = apply_quadrature(optimised, Q)
-   grouped, tables = tabulate_form(sampled)
+   grouped, tables = sampling.sample(sampled)
 
 The table mapping provides a literal for each array. Its ``sources`` mapping
 identifies the weight expression or the ``BasisTable`` with the element,
@@ -299,19 +300,17 @@ With FFCx, pair physical sources with buffer layouts by position.
    for buffer, fields in zip(signature.outputs, bindings.outputs, strict=True):
        print(buffer.name, buffer.shape, tuple(f.space for f in fields))
 
-To extract the tensors from the same sampled form, ``tabulate`` returns two mappings.
-The first contains a tensor for every choice of one function per argument
-slot. The second maps shared basis and weight inputs to UFLx array literals.
+Sampling preserves the argument groups and returns shared basis and weight
+tables. To obtain a tensor for each choice of one function per argument slot,
+apply ``optimisation.extract_blocks`` to the returned form.
 
-For a Poisson matrix the only key is ``sampled.bound()``. For a functional
+For a Poisson matrix the only key is ``grouped.bound()``. For a functional
 with no arguments the only key is ``()``.
 
 .. code-block:: python
 
-   from uflx_basix.discretisation import tabulate
-
-   blocks, tables = tabulate(sampled)
-   matrix = blocks[sampled.bound()]
+   blocks = optimisation.extract_blocks(grouped)
+   matrix = blocks[grouped.bound()]
    fixed = form(value_substitution(tables)(matrix), dofs(x))
    runtime = form(matrix, dofs(x), *tables)
 
@@ -325,21 +324,23 @@ of its row and column spaces.
 
 .. code-block:: python
 
-   blocks, tables = tabulate(sampled_mixed)
-   (v, q), (u, p) = sampled_mixed.opened.slots
+   evaluated, tables = sampling.sample(sampled_mixed)
+   blocks = optimisation.extract_blocks(evaluated)
+   (v, q), (u, p) = evaluated.opened.slots
    assert list(blocks) == [(v, u), (v, p), (q, u), (q, p)]
    fix = value_substitution(tables)
    velocity_pressure = fix(blocks[v, p])
 
 You can also apply quadrature to a reference form before discretising.
-In that case ``tabulate`` expands the fields on each grid. Block keys
-refer to the arguments of the form you pass in.
+In that case ``sampling.sample`` expands the fields on each grid. Block keys
+refer to the arguments of the returned array form.
 
 .. code-block:: python
 
    sampled = apply_quadrature(passes.lower(a), Q)
-   blocks, tables = tabulate(sampled)
-   matrix = blocks[sampled.bound()]
+   evaluated, tables = sampling.sample(sampled)
+   blocks = optimisation.extract_blocks(evaluated)
+   matrix = blocks[evaluated.bound()]
 
 Choosing a basis explicitly
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -381,7 +382,13 @@ Restricting to one side selects its expansion. For a mixed slot ``(u, v)``,
 The facet maps still determine evaluation points and orientation.
 
 .. automodule:: uflx_basix.discretisation
-   :members: discretise, compose, dofs, tabulate, tabulate_form
+   :members: discretise, compose, dofs
+
+``uflx_basix.sampling``
+~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: uflx_basix.sampling
+   :members: sample
 
 .. automodule:: uflx_basix.bindings
    :members: bind_kernel, KernelBindings, KernelInput, Tables
@@ -573,7 +580,7 @@ remains to be checked. Checking ``A`` itself raises a ``ValueError``.
 For an existing form of integrals, ``quadrature.apply_quadrature(exact, dx)``
 leaves ``dx`` free. Its space can be used directly in
 ``quadrature.discrete_integral(dx.space, (rows, weights))``.
-On a reference cell, ``tabulate`` accepts the partially applied form directly.
+On a reference cell, ``sampling.sample`` accepts the partially applied form directly.
 
 .. automodule:: uflx_extensions.quadrature
    :members: discrete_integral, apply_quadrature, evaluate_at_points
