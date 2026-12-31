@@ -28,7 +28,7 @@ def triangle():
     K = cell(basix.CellType.triangle)
     P, Q = (basix.create_element(basix.ElementFamily.P, K.cell_type, i) for i in (1, 2))
     X = tensor_product(function_space(K, P), value_space((2,)))
-    W = forms.function_space("W", K, ())
+    W = forms.function_space("W", K, forms.value_space())
     rule = basix.make_quadrature(K.cell_type, 4)
     return function(X, "x"), P, Q, discrete_integral(forms.dual_space(W), rule)
 
@@ -93,22 +93,22 @@ def test_poisson(triangle):
     (coords,) = bindings.inputs
     assert coords.source is x and coords.array == dofs(x)
     assert bindings.outputs == (a.bound(),)
-    assert str(x.space) == ("TensorProductSpace\n├── BasixSpace(triangle P1)\n└── ValueSpace(2)")
+    assert str(x.space) == ("TensorProductSpace\n├── FunctionSpace(triangle P1)\n└── ValueSpace(2)")
     assert str(kernel).splitlines()[:2] == ["Form(v0)", "└── Form(v1, v2)"]
     assert (
         str(bindings)
         == """Form(v0)
   v0  x
     TensorProductSpace
-    ├── BasixSpace(triangle P1)
+    ├── FunctionSpace(triangle P1)
     └── ValueSpace(2)
 Form(v1, v2)
   v1
     MappedSpace(D)
-    └── BasixSpace(triangle P2)
+    └── FunctionSpace(triangle P2)
   v2
     MappedSpace(D)
-    └── BasixSpace(triangle P2)"""
+    └── FunctionSpace(triangle P2)"""
     )
 
     data = bind_kernel(a, grouped, dofs(x), *tables.inputs)
@@ -261,7 +261,7 @@ def test_facet_sources(triangle):
     substitutions[V] = function_space(M, P, P)
     a_h = replace(a, substitutions)
     edge = cell(basix.CellType.interval)
-    W = forms.function_space("W", edge, ())
+    W = forms.function_space("W", edge, forms.value_space())
     rule = discrete_integral(forms.dual_space(W), basix.make_quadrature(edge.cell_type, 4))
     local = discretise(_reference(a_h))
     assert optimisation.optimise(discretise(a_h)) == optimisation.optimise(local)
@@ -288,8 +288,8 @@ def test_mixed_trace_operators(triangle):
     T = disjoint_union(x.domain, x.domain)
     D = domain("D", 2, 2)
     F = facet("F", D, D)
-    V = forms.function_space("V", D, ())
-    W = forms.function_space("W", D, ())
+    V = forms.function_space("V", D, forms.value_space())
+    W = forms.function_space("W", D, forms.value_space())
     u, v = function(V, "u"), function(W, "v")
     plus, minus = traces(u + v, F)
     a = form(integral(plus - minus, F), (u, v))
@@ -353,7 +353,7 @@ def test_trace_sources_on_distinct_domains(triangle):
     a_h = replace(a, substitutions)
     local = discretise(_reference(a_h))
     edge = cell(basix.CellType.interval)
-    W = forms.function_space("W", edge, ())
+    W = forms.function_space("W", edge, forms.value_space())
     rule = discrete_integral(forms.dual_space(W), basix.make_quadrature(edge.cell_type, 4))
     grouped, tables = sampling.sample(apply_quadrature(local, rule))
     inputs = bind_kernel(a, value_substitution(tables)(grouped)).inputs
@@ -414,7 +414,7 @@ def test_factor_points(product_rule):
     x = function(tensor_product(function_space(K, P), value_space((2,))), "x")
     v = function(function_space(D, P), "v")
     a = form(integral(v, D), v)
-    W = forms.function_space("W", K, ())
+    W = forms.function_space("W", K, forms.value_space())
     if product_rule:
         rule = basix.make_quadrature(basix.CellType.interval, 2)
         quadrature = discrete_integral(forms.dual_space(W), rule, rule)

@@ -46,8 +46,10 @@ def split_value(
     return factors, None
 
 
-def coefficient_shape(factors, as_basix_space):
-    """One local DOF axis per leaf, or None when a factor has no known basis."""
+def coefficient_shape(factors):
+    """One local DOF axis per leaf."""
+    from .spaces import elements
+
     sizes = []
     for factor in factors:
         if isinstance(factor, nodes.ValueSpace):
@@ -57,11 +59,7 @@ def coefficient_shape(factors, as_basix_space):
 
             sizes.append(prod(shape))
         else:
-            ref = as_basix_space(factor)
-            if ref is None:
-                return None
-
-            sizes.append(ref.num_dofs)
+            sizes.append(sum(e.dim for e in elements(factor)))
 
     return tuple(sizes)
 

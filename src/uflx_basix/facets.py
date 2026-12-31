@@ -175,7 +175,9 @@ def trace_substitutions(
         if cell.slot != facet.parents[:i].count(parent):
             raise ValueError("Select each parent's cells in trace order")
 
-        fields.append(forms.function(forms.function_space("scalar", mesh, ()), "g"))
+        fields.append(
+            forms.function(forms.function_space("scalar", mesh, forms.value_space()), "g")
+        )
 
     traces = interface_values(tuple(fields), sides)
     substitutions[facet] = traces[0].domain

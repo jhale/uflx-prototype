@@ -41,10 +41,11 @@ slots first, followed by their own declarations.
 True
 """
 
-from ._src.forms import form, function, partial
+from ._src.forms import compose, form, function, partial
 from ._src.spaces import (
     conjugate_space,
     dual_space,
+    expansion,
     function_space,
     mapped_space,
     tensor_product,
@@ -52,8 +53,10 @@ from ._src.spaces import (
 )
 
 __all__ = [
+    "compose",
     "conjugate_space",
     "dual_space",
+    "expansion",
     "form",
     "function",
     "function_space",

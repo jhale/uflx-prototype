@@ -12,12 +12,18 @@ from uflx._src.nodes import AbstractExpression, Base, Function
 from uflx.arithmetic import conjugate
 from uflx.calculus import divergence, gradient, integral, reference_integral
 from uflx.forms import form, function
-from uflx.geometry import ambient_dimension, conormal, induced_domain, restrict
+from uflx.geometry import (
+    ambient_dimension,
+    composition,
+    conormal,
+    induced_domain,
+    push_forward,
+    restrict,
+)
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.spaces import function_space
 
 from ..uflx.spaces import space as field_space
-from .meshes import push_forward
 
 
 class FunctionSpace:
@@ -36,9 +42,12 @@ class FunctionSpace:
         # The toy represents vector functions as tensors of scalar fields.
         D = self.mesh.domain
         if self.shape == ():
-            return push_forward(function(self.space, label), D)
+            return push_forward(function(self.space, label), D, composition)
         return tensor(
-            tuple(push_forward(function(self.space, (label, k)), D) for k in range(self.shape[0]))
+            tuple(
+                push_forward(function(self.space, (label, k)), D, composition)
+                for k in range(self.shape[0])
+            )
         )
 
 

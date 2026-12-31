@@ -15,13 +15,28 @@ from .nodes.caching import cached
 
 def function_space(
     label: types.Construction,
-    domain: types.SpatialDomain,
-    shape: tuple[types.Extent, ...],
-    *,
-    scalar_type: types.NumericalScalarType = "real",
+    domain: types.SpatialDomain | nodes.DisjointUnion,
+    definition: nodes.ValueSpace | nodes.Form,
 ) -> nodes.FunctionSpace:
-    """Declare a space of fields on a spatial domain without prescribing a basis."""
-    return nodes.FunctionSpace(label, domain, value_space(shape, scalar_type=scalar_type))
+    """Declare fields with given values or the image of a linear expansion.
+
+    The domain also specifies where a spatially constant expansion lives.
+    """
+    return nodes.FunctionSpace(label, domain, definition)
+
+
+def expansion(space: nodes.FunctionSpace) -> nodes.Form:
+    """Return the defining linear form, or the identity for a declared field space."""
+    from .forms import form, function
+
+    if not isinstance(space, nodes.FunctionSpace):
+        raise TypeError("Expected a function space")
+
+    if isinstance(space.definition, nodes.Form):
+        return space.definition
+
+    u = function(space, "u")
+    return form(u, u)
 
 
 def value_space(

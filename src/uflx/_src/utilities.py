@@ -134,7 +134,7 @@ def space_label(space: nodes.AbstractSpace) -> str:
         case nodes.ValueSpace():
             return f"ValueSpace({', '.join(map(str, space.value_shape))})"
 
-        case nodes.FunctionSpace(label=str(name)):
+        case nodes.FunctionSpace(label=str(name) | (str(name), _)):
             return f"FunctionSpace({name})"
 
         case nodes.MappedSpace(target=nodes.Domain(label=str(name))):

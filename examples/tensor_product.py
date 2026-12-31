@@ -20,7 +20,7 @@ from uflx_extensions import quadrature
 
 D = domains.domain("Ω", 2, 2)
 I = domains.domain("I", 1, 1)
-U = forms.function_space("U", I, ())
+U = forms.function_space("U", I, forms.value_space())
 V = forms.mapped_space(forms.tensor_product(U, U), D, geometry.composition)
 
 u, v = forms.function(V, "u"), forms.function(V, "v")
@@ -51,7 +51,7 @@ optimised = optimisation.optimise(local)
 
 # %%
 rule = basix.make_quadrature(interval.cell_type, degree=9)
-W = forms.function_space("W", K, ())
+W = forms.function_space("W", K, forms.value_space())
 Q = quadrature.discrete_integral(forms.dual_space(W), rule, rule)
 sampled = quadrature.apply_quadrature(optimised, Q)
 evaluated, _ = sampling.sample(sampled)

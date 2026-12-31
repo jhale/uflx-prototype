@@ -118,3 +118,38 @@ def partial(
     slots.extend([()] * (size - len(arguments)))
 
     return apply_slots(expression, tuple(slots))
+
+
+def compose(outer: nodes.Form, /, *operators: types.Argument[nodes.Form]) -> nodes.Form:
+    """Precompose each argument with a unary form, preserving mixed slots.
+
+    For instance, ``compose(a, B, B)`` takes independent inputs p and q and
+    evaluates a(B(p), B(q)). Supply a tuple of forms for a mixed slot.
+    """
+    from .binding.scope import open_scope
+
+    if len(operators) != len(outer.argument_spaces):
+        raise ValueError("Expected one operator per argument slot")
+
+    if operators == ():
+        return outer
+
+    def opened(
+        op: types.Argument[nodes.Form],
+    ) -> tuple[
+        types.Argument[nodes.AbstractExpression], types.Argument[nodes.Function | nodes.Conjugate]
+    ]:
+        if isinstance(op, tuple):
+            parts = tuple(map(opened, op))
+            return tuple(v for v, _ in parts), tuple(d for _, d in parts)
+
+        if not isinstance(op, nodes.Form) or op.arity != 1 or len(op.argument_spaces) != 1:
+            raise ValueError("Expected a unary form")
+
+        # Open each occurrence separately, even when the same form is used twice.
+        value, (argument,) = open_scope(op)
+        return value, argument
+
+    pairs = tuple(map(opened, operators))
+    body = outer.expand_application(tuple(v for v, _ in pairs))
+    return form(body, *(d for _, d in pairs))

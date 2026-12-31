@@ -38,10 +38,12 @@ def vertex_mesh(T, cells, vertices, *, label="x"):
         )
         X = function_space(T, *elements)
         x = function(tensor_product(X, value_space(shape)), label)
-        values = np.empty((X.num_dofs, *shape))
+        values = np.empty((sum(e.dim for e in elements), *shape))
+        offset = 0
         for j, row in enumerate(cells):
-            for vertex, (dof,) in zip(row, X.elements[j].entity_dofs[0], strict=True):
-                values[X.cell_dofs[j][dof]] = vertices[vertex]
+            for vertex, (dof,) in zip(row, elements[j].entity_dofs[0], strict=True):
+                values[offset + dof] = vertices[vertex]
+            offset += elements[j].dim
         values = values.ravel()
         bindings = {f"coefficients:{label}": values}
     else:
@@ -60,11 +62,6 @@ def vertex_mesh(T, cells, vertices, *, label="x"):
             }
         }
     return parametrised_domain(x), bindings
-
-
-def push_forward(f, domain, law=None):
-    """Use the toy function space's law when an example omits it."""
-    return geometry.push_forward(f, domain, f.space.law if law is None else law)
 
 
 def restrictions(domain, sides, selection):

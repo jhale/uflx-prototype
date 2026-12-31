@@ -11,7 +11,7 @@ def test_quadrature_is_weighted_point_evaluation():
     D = domains.domain("D", 1, 1)
     rows = literals.table([[0.25], [0.75]])
     weights = literals.table([0.3, 0.7])
-    W = forms.function_space("W", D, ())
+    W = forms.function_space("W", D, forms.value_space())
     Q = quadrature.discrete_integral(forms.dual_space(W), (rows, weights))
     assert Q.argument_spaces == (W,)
     g = forms.function(W, "g")
@@ -28,8 +28,8 @@ def test_quadrature_is_weighted_point_evaluation():
 
 def test_rule_respects_the_declared_integrand_space():
     D = domains.domain("D", 1, 1)
-    W = forms.function_space("W", D, ())
-    V = forms.function_space("V", D, ())
+    W = forms.function_space("W", D, forms.value_space())
+    V = forms.function_space("V", D, forms.value_space())
     dx = forms.function(forms.dual_space(W), "dx")
     volume = forms.form(forms.partial(dx, arithmetic.num(1)), dx)
     rule = ([[0.5]], [1.0])
@@ -56,9 +56,9 @@ def test_rule_respects_the_declared_integrand_space():
 
 def test_rule_requires_real_scalar_fields():
     D = domains.domain("D", 1, 1)
-    W = forms.function_space("W", D, ())
-    vector = forms.function_space("U", D, (2,))
-    complex_field = forms.function_space("Z", D, (), scalar_type="complex")
+    W = forms.function_space("W", D, forms.value_space())
+    vector = forms.function_space("U", D, forms.value_space((2,)))
+    complex_field = forms.function_space("Z", D, forms.value_space((), scalar_type="complex"))
 
     for space in (vector, complex_field, (W, W), forms.value_space()):
         with pytest.raises(ValueError, match="real scalar fields"):
@@ -67,9 +67,9 @@ def test_rule_requires_real_scalar_fields():
 
 def test_poisson_integration_slot():
     D = domains.domain("Ω", 2, 2)
-    V = forms.function_space("V", D, ())
+    V = forms.function_space("V", D, forms.value_space())
     v, u = forms.function(V, "v"), forms.function(V, "u")
-    W = forms.function_space("W", D, ())
+    W = forms.function_space("W", D, forms.value_space())
     dx = forms.function(forms.dual_space(W), "dx")
     f = calculus.gradient(v) @ calculus.gradient(u)
     a = forms.form(forms.partial(dx, f), dx, v, u)
@@ -110,7 +110,7 @@ def test_poisson_integration_slot():
 
 def test_nonlinear_measure_and_its_variation():
     F = domains.domain("F", 1, 2)
-    W = forms.function_space("W", F, ())
+    W = forms.function_space("W", F, forms.value_space())
     v, u = (forms.function(W, name) for name in "vu")
     ds, dt = (forms.function(forms.dual_space(W), name) for name in ("ds", "dt"))
     one = arithmetic.num(1)
@@ -133,13 +133,13 @@ def test_nonlinear_measure_and_its_variation():
 def test_constant_integrand_still_checks_the_domain():
     D = domains.domain("D", 1, 1)
     E = domains.domain("E", 1, 1)
-    W = forms.function_space("W", D, ())
+    W = forms.function_space("W", D, forms.value_space())
     dx = forms.function(forms.dual_space(W), "dx")
     one = arithmetic.num(1)
     volume = forms.form(forms.partial(dx, one), dx)
     q = tensors.index("q")
     points = geometry.domain_map(forms.value_space((0,)), literals.table([[0.5]])[q], E)
-    g = forms.function(forms.function_space("W", E, ()), "g")
+    g = forms.function(forms.function_space("W", E, forms.value_space()), "g")
     Q = forms.form(tensors.index_sum(calculus.evaluate_at(g, points), q), g)
 
     with pytest.raises(ValueError, match="argument spaces"):
@@ -165,7 +165,7 @@ def test_runtime_quadrature_binds_only_its_own_index():
     weights = forms.function(forms.value_space((n,)), "weights")
     q = tensors.index("q")
     points = geometry.domain_map(forms.value_space((0,)), rows[q], D)
-    W = forms.function_space("W", D, ())
+    W = forms.function_space("W", D, forms.value_space())
     W_star = forms.dual_space(W)
     g = forms.function(W, "g")
     Q = forms.form(tensors.index_sum(weights[q] * calculus.evaluate_at(g, points), q), g)
@@ -189,7 +189,7 @@ def test_runtime_quadrature_binds_only_its_own_index():
 
 def test_quadrature_requires_one_index_on_a_point_map():
     D = domains.domain("D", 1, 1)
-    W_star = forms.dual_space(forms.function_space("W", D, ()))
+    W_star = forms.dual_space(forms.function_space("W", D, forms.value_space()))
     point = forms.value_space((0,))
     rows = literals.table([[0.25], [0.75]])
     q = tensors.index("q")
@@ -204,7 +204,7 @@ def test_quadrature_requires_one_index_on_a_point_map():
 
 def test_reject_nonlinear_integration():
     D = domains.domain("Ω", 1, 1)
-    g = forms.function(forms.function_space("W", D, ()), "g")
+    g = forms.function(forms.function_space("W", D, forms.value_space()), "g")
     nonlinear = forms.form(calculus.integral(g * g, D), g)
     with pytest.raises(ValueError, match="multilinearity"):
         quadrature.apply_quadrature(calculus.integral(g, D), nonlinear)

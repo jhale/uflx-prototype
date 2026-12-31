@@ -253,7 +253,7 @@ def test_product_keeps_fixed_form_slot_and_direction_indices():
 
 def test_evaluation_binds_field_and_point_independently():
     D = domain("Ω", 2, 2)
-    V = function_space("V", D, ())
+    V = function_space("V", D, value_space())
     w, v = function(V, "w"), function(V, "v")
     evaluate = form(evaluate_at(w, a), w, a)
     value = partial(partial(evaluate, v), b)
@@ -269,7 +269,7 @@ def test_evaluation_binds_field_and_point_independently():
 
 def test_point_on_embedded_domain_uses_ambient_coordinates():
     D = domain("Γ", 1, 2)
-    w = function(function_space("W", D, (3,)), "w")
+    w = function(function_space("W", D, value_space((3,))), "w")
     points = function(value_space((4, 2)), "points")
     i = index("i")
     value = evaluate_at(w, points[i])

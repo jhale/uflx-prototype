@@ -31,7 +31,7 @@ from ._layout import (
     take_entries,
 )
 from .basis import _basis_field, derivative_rows
-from .spaces import BasixSpace, as_basix_space
+from .spaces import _descriptors
 
 
 def _native_value(
@@ -56,17 +56,13 @@ def _cell_factor(space):
     if isinstance(space, nodes.ValueSpace):
         return space
 
-    ref = as_basix_space(space)
-    if ref is None:
+    if not _descriptors(space):
         raise TypeError("expected a Basix field space or a value space")
 
-    if not isinstance(ref.domain, nodes.AbstractReferenceCell):
-        if len(ref.element_data) != 1:
-            raise ValueError("select a reference-cell space for each multi-cell factor")
+    if not isinstance(space.domain, nodes.AbstractReferenceCell):
+        raise ValueError("select a reference-cell space for each multi-cell factor")
 
-        return ref[0]
-
-    return ref
+    return space
 
 
 def evaluate_reference_field(
@@ -93,12 +89,12 @@ def evaluate_reference_field(
     """
     factors = tuple(map(_cell_factor, factor_leaves(space)))
     grids = tuple(as_real_array(grid) for grid in points)
-    spatial = sum(isinstance(factor, BasixSpace) for factor in factors)
+    spatial = sum(isinstance(factor, nodes.FunctionSpace) for factor in factors)
 
     if len(grids) != spatial:
         raise ValueError(f"expected {spatial} factor point sets, got {len(grids)}")
 
-    shape = coefficient_shape(factors, as_basix_space)
+    shape = coefficient_shape(factors)
 
     if not isinstance(coefficients, nodes.AbstractExpression):
         data = np.asarray(coefficients)
@@ -133,7 +129,7 @@ def evaluate_reference_field(
             "uflx_basix.field_component", (*operands, pos), len(factor.value_shape)
         )
 
-        if isinstance(factor, BasixSpace):
+        if isinstance(factor, nodes.FunctionSpace):
             grid, q = next(samples)
             basis = evaluate_at_points(_basis_field(factor), grid, q)
             terms.append((basis[dof, *axes], dof))

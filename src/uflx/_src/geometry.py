@@ -18,7 +18,7 @@ from .indices import derived_indices
 from .literals import num
 from .maps import physical_components, pull_back
 from .nodes import domains
-from .spaces import dual_space, function_space, tensor_product
+from .spaces import dual_space, function_space, tensor_product, value_space
 from .tensors import component_tensor, determinant, gram, indexed, tensor
 
 
@@ -27,10 +27,10 @@ def trace_operators(facet: nodes.Domain) -> tuple[nodes.Function, ...]:
     if facet.parents == ():
         raise ValueError("Expected a facet with incident sides")
 
-    values = function_space("uflx.facet.values", facet, ())
+    values = function_space("uflx.facet.values", facet, value_space())
     operators = []
     for i, parent in enumerate(facet.parents):
-        scalar = function_space("uflx.facet.scalar", parent, ())
+        scalar = function_space("uflx.facet.scalar", parent, value_space())
         dual = dual_space(scalar)
         assert isinstance(dual, nodes.AbstractSpace)
         operators.append(function(tensor_product(dual, values), ("T", i)))
@@ -60,7 +60,7 @@ def normals(facet: nodes.Domain) -> tuple[nodes.Function, ...]:
     if facet.parents == ():
         raise ValueError("Expected a facet with incident sides")
 
-    vectors = function_space("uflx.facet.vectors", facet, (facet.geometric_dimension,))
+    vectors = function_space("uflx.facet.vectors", facet, value_space((facet.geometric_dimension,)))
     return tuple(function(vectors, ("n", i)) for i in range(len(facet.parents)))
 
 

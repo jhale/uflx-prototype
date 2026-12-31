@@ -51,7 +51,7 @@ def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.
         raise ValueError("Select a cell before constructing the interpolation operator")
 
     cell = domain[0]
-    (element,) = reference.elements
+    (element,) = spaces.elements(reference)
     if element.interpolation_nderivs:
         raise NotImplementedError("interpolation with derivative DOFs is not supported")
 

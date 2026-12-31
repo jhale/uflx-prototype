@@ -36,13 +36,13 @@ def test_incompatible_inputs_are_rejected():
     V = function_space(mesh, P1)
 
     with pytest.raises(TypeError, match="mapped Basix"):
-        interpolation.operator(V, named_space("S", mesh, ()))
+        interpolation.operator(V, named_space("S", mesh, value_space()))
 
     with pytest.raises(ValueError, match="input domain"):
-        interpolation.operator(named_space("R", domain("other", 2, 2), ()), V)
+        interpolation.operator(named_space("R", domain("other", 2, 2), value_space()), V)
 
     with pytest.raises(ValueError, match="value shape"):
-        interpolation.operator(named_space("R", mesh, (2,)), V)
+        interpolation.operator(named_space("R", mesh, value_space((2,))), V)
 
     with pytest.raises(NotImplementedError, match="derivative DOFs"):
         H = function_space(mesh, basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3))
@@ -77,7 +77,7 @@ def interpolation_case(cell_type, family, degree, shape):
         return tensor(tuple(expression(shape[1:], offset * (i + 1)) for i in range(shape[0])))
 
     f = expression(V.value_shape)
-    R = named_space("R", mesh, V.value_shape)
+    R = named_space("R", mesh, value_space(V.value_shape))
     I = interpolation.operator(R, V)
     assert isinstance(I, nodes.Form)
     assert I.argument_spaces == (R,)
@@ -97,8 +97,8 @@ def test_named_interpolation_uses_independent_points():
     """Nédélec moments sample edge midpoints even with a one-point cell rule."""
     triangle = basix.CellType.triangle
     D = domain("plate", 2, 2)
-    R = named_space("R", D, (2,))
-    S = named_space("S", D, (2,))
+    R = named_space("R", D, value_space((2,)))
+    S = named_space("S", D, value_space((2,)))
     theta = function(R, "theta")
     I = function(tensor_product(S, forms.dual_space(R)), "I")
     projected = forms.partial(I, theta)
@@ -129,7 +129,7 @@ def test_named_interpolation_uses_independent_points():
     )
 
     rule = basix.make_quadrature(triangle, 1)
-    W_star = forms.dual_space(forms.function_space("W", x.domain, ()))
+    W_star = forms.dual_space(forms.function_space("W", x.domain, forms.value_space()))
     sampled = apply_quadrature(local, discrete_integral(W_star, rule))
     evaluated, tables = sampling.sample(sampled)
     blocks = optimisation.extract_blocks(evaluated)
@@ -146,8 +146,8 @@ def test_interpolation_of_ambient_coordinates():
     P1 = basix.create_element(basix.ElementFamily.P, M.source.cell_type, 1)
     V = function_space(M, P1)
     ambient = geometry.ambient_domain(M)
-    W = named_space("W", ambient, ())
-    R = named_space("R", M, ())
+    W = named_space("W", ambient, value_space())
+    R = named_space("R", M, value_space())
 
     def local(source):
         I = interpolation.operator(source, V)
@@ -164,14 +164,14 @@ def test_interpolation_uses_the_element_of_each_cell():
     P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     X = tensor_product(function_space(T, P1, P1), value_space((2,)))
     M = parametrised_domain(function(X, "x"))
-    R = named_space("R", M, ())
+    R = named_space("R", M, value_space())
     V = function_space(M, P1, P2)
     with pytest.raises(ValueError, match="Select a cell"):
         interpolation.operator(R, V)
 
     for parent, element in zip(M, (P1, P2), strict=True):
         local = parametrised_domain(geometry.cell_coordinates(parent))
-        source = named_space("R", local, ())
+        source = named_space("R", local, value_space())
         target = cell_space(V, parent.slot)
         assert target == function_space(local, element)
         I = interpolation.operator(source, target)

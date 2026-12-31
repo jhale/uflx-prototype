@@ -3,20 +3,20 @@
 
 from collections.abc import Container, Mapping
 
-from uflx import algorithms, nodes, passes, types
+from uflx import algorithms, nodes, passes
 from uflx._src.extension import is_point_domain, map_argument
 from uflx.binding import free_functions, open_scope, value_substitution
 from uflx.forms import form, function
 
 from . import spaces
-from .basis import _basis_data, _dof_space
+from .basis import _dof_space
 from .bindings import _cell_arguments
 from .spaces import cell_fields
 
 
 def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
     """Return the array associated with a free finite element field."""
-    if isinstance(field.domain, nodes.Domain):
+    if isinstance(field.domain, nodes.Domain) and not isinstance(field.space, nodes.FunctionSpace):
         raise ValueError(
             "Choose a parametrised domain before discretising fields on a named domain"
         )
@@ -25,39 +25,6 @@ def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
         raise ValueError("Expected a field")
 
     return function(_dof_space(field.space, factorise), ("dofs", field))
-
-
-def compose(outer: nodes.Form, /, *operators: types.Argument[nodes.Form]) -> nodes.Form:
-    """Precompose each argument with a unary form, preserving mixed slots.
-
-    For instance, ``compose(a, B, B)`` takes independent inputs p and q and
-    evaluates a(B(p), B(q)). Supply a tuple of forms for a mixed slot.
-    """
-    if len(operators) != len(outer.argument_spaces):
-        raise ValueError("Expected one operator per argument slot")
-
-    if operators == ():
-        return outer
-
-    def opened(
-        op: types.Argument[nodes.Form],
-    ) -> tuple[
-        types.Argument[nodes.AbstractExpression], types.Argument[nodes.Function | nodes.Conjugate]
-    ]:
-        if isinstance(op, tuple):
-            parts = tuple(map(opened, op))
-            return tuple(v for v, _ in parts), tuple(d for _, d in parts)
-
-        if not isinstance(op, nodes.Form) or op.arity != 1 or len(op.argument_spaces) != 1:
-            raise ValueError("Expected a unary form")
-
-        # Open each occurrence separately, even when the same form is used twice.
-        value, (argument,) = open_scope(op)
-        return value, argument
-
-    pairs = tuple(map(opened, operators))
-    body = outer.expand_application(tuple(v for v, _ in pairs))
-    return form(body, *(d for _, d in pairs))
 
 
 def _coefficient(
@@ -88,6 +55,15 @@ def _check_coefficients(
             raise ValueError(f"Expected a coefficient array of shape {shape}")
 
 
+def _has_coefficients(field: nodes.Function) -> bool:
+    """Arrays and fields declared only by their values stay as they are."""
+    match field.space:
+        case nodes.FunctionSpace(definition=nodes.ValueSpace()):
+            return False
+        case _:
+            return field.domain is not None
+
+
 def _expand_fields(
     body: nodes.AbstractExpression,
     factorise: bool,
@@ -97,7 +73,7 @@ def _expand_fields(
     """Apply each field's basis to its local arrays, leaving parameters alone."""
     replacements = {}
     for field in free_functions(body):
-        if field.domain is None or field in bases or _basis_data(field) is not None:
+        if field in bases or not _has_coefficients(field):
             continue
 
         domain = field.domain
@@ -171,7 +147,7 @@ def _arrays(arguments, factorise: bool):
         if not isinstance(field, nodes.Function):
             raise ValueError("Expected real function arguments")
 
-        return dofs(field, factorise=factorise) if field.domain is not None else field
+        return dofs(field, factorise=factorise) if _has_coefficients(field) else field
 
     return map_argument(array, arguments)
 
@@ -184,14 +160,15 @@ def discretise(
 ) -> nodes.Form:
     """Compose a physical or reference form with the bases of its fields.
 
-    Each argument becomes an array of local coefficients. Mixed slots stay
-    together on each cell. Free fields, including coordinates, become
-    dofs(field) unless overridden by coefficients. Domain-independent
-    parameters stay free. Use spaces.cell_fields for individual cell arrays.
+    Each expanded argument becomes an array of local coefficients. Mixed
+    slots stay together on each cell. Free fields with expansions, including
+    coordinates, become dofs(field) unless overridden by coefficients.
+    Arrays and fields declared only by their values keep their original
+    spaces. Use spaces.cell_fields for individual cell arrays.
 
     The result is a lowered reference form ready for optimisation and
     quadrature. With factorise=True, expose the axes of native tensor
-    products. Use compose directly to choose other bases.
+    products. Use forms.compose directly to choose other bases.
     """
     _check_coefficients(a, factorise, coefficients)
     body, arguments = open_scope(a)

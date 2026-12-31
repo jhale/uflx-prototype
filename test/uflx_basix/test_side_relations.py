@@ -317,7 +317,7 @@ def test_composed_coordinates_on_an_oriented_side(slot, orientation):
     assert jacobian(side) is jacobian(mesh[0])
     assert density(side) is density(mesh[0])
 
-    u = function(function_space("V", M.target, ()), "u")
+    u = function(function_space("V", M.target, value_space()), "u")
     t = function(value_space((1,)), "t")
     sample = domain_map(value_space((0,)), t, F)
     direct = pull_back(u, compose(parent, compose(edge, sample)))

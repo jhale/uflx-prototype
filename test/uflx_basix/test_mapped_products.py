@@ -22,7 +22,7 @@ from uflx_extensions.reference_geometry import flux
 
 def test_product_trace():
     A, B = domain("A", 1, 1), domain("B", 1, 1)
-    U, W = function_space("U", A, ()), function_space("W", B, ())
+    U, W = function_space("U", A, value_space()), function_space("W", B, value_space())
     D = domain("D", 2, 2)
     V = mapped_space(tensor_product(U, W), D, composition)
     F = facet("boundary", D)
@@ -45,7 +45,7 @@ def test_product_trace():
     coefficient = replace(c, substitutions)
     assert dofs(coefficient).value_shape == (2, 3)
     edge = cell(basix.CellType.interval)
-    W_star = forms.dual_space(forms.function_space("W", edge, ()))
+    W_star = forms.dual_space(forms.function_space("W", edge, forms.value_space()))
     rule = discrete_integral(W_star, basix.make_quadrature(edge.cell_type, 4))
     a_ref = passes.expand_pull_backs(passes.expand_integrals(a_h))
     local = discretise(a_ref)
@@ -60,7 +60,7 @@ def test_product_trace():
 
 def test_transport_law_applies_to_whole_field():
     A, B = domain("A", 1, 1), domain("B", 1, 1)
-    U, W = function_space("U", A, ()), function_space("W", B, ())
+    U, W = function_space("U", A, value_space()), function_space("W", B, value_space())
     source = tensor_product(U, W, value_space((2,)))
     D = domain("surface", 2, 3)
     law = contravariant_piola
@@ -115,7 +115,7 @@ def test_interpolation_uses_declared_law():
     flux_space = basis_space(D, RT)
     pair_space = mapped_space(basis_space(K, RT), D, composition)
     for field, space in [(X, flux_space), (tensor((X[0], X[1])), pair_space)]:
-        R = function_space("R", D, field.value_shape)
+        R = function_space("R", D, value_space(field.value_shape))
         I = function(tensor_product(space, forms.dual_space(R)), "I")
         result = forms.partial(I, field)
         assert result.domain == D
@@ -129,7 +129,7 @@ def test_interpolation_uses_declared_law():
 
 def test_specialise_scalar_factor_before_or_after_adding_components():
     D = domain("plate", 2, 2)
-    V = function_space("V", D, ())
+    V = function_space("V", D, value_space())
     plane = value_space((2,))
     P2 = basix.create_element(basix.ElementFamily.P, basix.CellType.triangle, 2)
     Vh = basis_space(D, P2)

@@ -102,7 +102,7 @@ def test_action_point_defaults_to_variable_and_is_keyword_only(action):
 
 def test_adjoint_pairs_components_before_integration():
     D = domains.domain("D", 2, 2)
-    W = forms.function_space("W", D, ())
+    W = forms.function_space("W", D, forms.value_space())
     u = function(W, "u")
     law = operation("vector_law", 1, lambda operands: output_type((2,), "real", D))
     field = external_operator(law, u)

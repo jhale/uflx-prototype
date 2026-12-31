@@ -34,8 +34,7 @@ def coordinates(degree, discontinuous=False):
 
 def p1_mesh():
     # The library gathers shared vertex coordinates into the two local cells.
-    X, x0, x1, x = coordinates(1)
-    assert X.cell_dofs == (range(3), range(3, 6))
+    _, x0, x1, x = coordinates(1)
     packed = VERTICES[[0, 1, 2, 0, 2, 3]]
     return parametrised_domain(x), {x0: packed[:, 0], x1: packed[:, 1]}
 

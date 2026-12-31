@@ -91,7 +91,7 @@ def test_hermite_samples_geometry_at_vertices(quadratic_triangle, discontinuous)
     u = forms.partial(B, d)
     local = optimisation.lower_optimised(forms.form(calculus.integral(u, M), d))
 
-    W = forms.function_space("W", K, ())
+    W = forms.function_space("W", K, forms.value_space())
     points, weights = basix.make_quadrature(K.cell_type, 1)
     Q = quadrature.discrete_integral(forms.dual_space(W), (points, weights))
     sampled = quadrature.apply_quadrature(local, Q)
@@ -123,7 +123,7 @@ def test_hermite_quadrature_before_discretisation(quadratic_triangle):
     element = basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
     v = forms.function(spaces.function_space(M, element), "v")
     a = forms.form(calculus.integral(v, M), v)
-    W = forms.function_space("W", K, ())
+    W = forms.function_space("W", K, forms.value_space())
     Q = quadrature.discrete_integral(forms.dual_space(W), basix.make_quadrature(K.cell_type, 1))
 
     # Expanding the Hermite basis introduces coordinate reads at the vertices,
@@ -160,7 +160,7 @@ def test_basis_restricts_to_the_selected_cell():
 
     for i, field in enumerate(spaces.cell_fields(u)):
         restricted = geometry.pull_back(u, topology[i])
-        local = forms.partial(spaces.basis(V[i]), discretisation.dofs(field))
+        local = forms.partial(spaces.basis(spaces.cell_space(V, i)), discretisation.dofs(field))
         actual = discretisation.discretise(forms.form(restricted))
         assert optimisation.optimise(actual.opened.body) == optimisation.lower_optimised(local)
 

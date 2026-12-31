@@ -20,6 +20,7 @@ from .spaces import AbstractSpace, ValueSpace
 
 if TYPE_CHECKING:
     from .. import types
+    from .forms import Form
     from .maps import Inclusion
 
 
@@ -51,33 +52,54 @@ class Domain(Base):
 
 @final
 class FunctionSpace(AbstractSpace):
-    """A named space of fields on a domain, before choosing a finite element."""
+    """Fields on a domain, specified by their values or a linear expansion."""
 
     identifier = "uflx.FunctionSpace"
     label: types.Construction = label()
-    _domain: types.SpatialDomain
-    values: ValueSpace
+    _domain: types.SpatialDomain | DisjointUnion
+    definition: ValueSpace | Form
 
     @property
     def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property
-    def domain(self) -> types.SpatialDomain:
+    def domain(self) -> types.SpatialDomain | DisjointUnion:
         return self._domain
 
     @property
     def value_shape(self) -> tuple[types.Extent, ...]:
-        return self.values.value_shape
+        return self.definition.value_shape
 
     @property
     def scalar_type(self) -> types.NumericalScalarType:
-        return self.values.scalar_type
+        return self.definition.scalar_type
 
     @override
     def _validate(self) -> None:
-        if not is_spatial_domain(self.domain) or not isinstance(self.values, ValueSpace):
-            raise TypeError("Expected a spatial domain and a value space")
+        from .forms import Form
+
+        if not isinstance(self.domain, DisjointUnion) and not is_spatial_domain(self.domain):
+            raise TypeError("Expected a field domain")
+
+        match self.definition:
+            case ValueSpace():
+                return
+            case Form() as E:
+                if E.arity != 1 or len(E.argument_spaces) != 1:
+                    raise ValueError("Expected a unary expansion")
+
+                if E.free_indices != ():
+                    raise ValueError("An expansion cannot have free indices")
+
+                if E.domain is not None and E.domain != self.domain:
+                    raise ValueError("Expansion and space must have the same domain")
+
+                from ..optimisation.linearity import check_multilinear
+
+                check_multilinear(E)
+            case _:
+                raise TypeError("Expected a value space or an expansion form")
 
 
 class AbstractReferenceCell(Base, ABC):

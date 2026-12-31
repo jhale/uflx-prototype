@@ -24,6 +24,7 @@ from uflx.geometry import (
     jacobian,
     piola_scale,
     pull_back,
+    push_forward,
     reference_components,
     reference_value,
     transformation_law,
@@ -35,7 +36,6 @@ from uflx.tensors import index, index_sum, inverse, transpose
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
-from .meshes import push_forward
 
 
 def mapped(k, n, variance, weight):

@@ -17,7 +17,7 @@ from uflx_extensions import quadrature, runtime_arrays
 
 D = domains.domain("Ω", 2, 2)
 F = domains.facet("F", D, D)
-V = forms.function_space("V", D, ())
+V = forms.function_space("V", D, forms.value_space())
 u = forms.function(V, "u")
 v = forms.function(V, "v")
 n_plus, n_minus = geometry.normals(F)
@@ -84,7 +84,7 @@ optimised = optimisation.optimise(local)
 
 # %%
 interval = substitutions[F].source
-W = forms.function_space("W", interval, ())
+W = forms.function_space("W", interval, forms.value_space())
 rule = basix.make_quadrature(interval.cell_type, degree=4)
 Q = quadrature.discrete_integral(forms.dual_space(W), rule)
 sampled = quadrature.apply_quadrature(optimised, Q)

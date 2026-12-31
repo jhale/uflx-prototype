@@ -106,7 +106,7 @@ def _field_elements(
 ) -> tuple[BuiltinElement | CustomElement, ...]:
     """Identify native elements of a field before expansion into basis functions."""
     from ._layout import factor_leaves
-    from .spaces import element_and_value
+    from .spaces import _descriptors, element_and_value
 
     space = node.coefficient_space if isinstance(node, nodes.ReferenceValue) else node.space
     if space is None:
@@ -126,7 +126,7 @@ def _field_elements(
         base, _ = element_and_value(factor)
         if base is not None:
             slot = cell.slot if isinstance(base.domain, nodes.DisjointUnion) else 0
-            elements.append(base.element_data[slot])
+            elements.append(_descriptors(base)[slot])
 
     return tuple(elements)
 
@@ -149,7 +149,7 @@ def basis_table_requests(
     Supply map_points to follow fixed reference inclusions at dense points.
     """
     from ._elements import element_data
-    from .basis import _basis_data
+    from .spaces import _basis_data
 
     def mapped(
         body: nodes.AbstractExpression, mapping: nodes.DomainMap, grid: _Grid | None, order: int

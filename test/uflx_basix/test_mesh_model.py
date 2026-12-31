@@ -164,7 +164,7 @@ def test_composition_into_a_named_domain_does_not_declare_a_parametrisation():
     inner = domain_map(K, coordinate(K), plane)
     outer = domain_map(plane, coordinate(plane), D)
     mapping = compose(outer, inner)
-    u = function(function_space("V", D, ()), "u")
+    u = function(function_space("V", D, value_space()), "u")
 
     assert mapping is domain_map(K, mapping.expression, D)
     assert mapping is not parametrised_domain(mapping.expression, D)

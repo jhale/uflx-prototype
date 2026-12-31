@@ -12,7 +12,7 @@ from uflx.calculus import integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import elements, function_space
 from uflx_extensions.runtime_arrays import runtime_extent
 
 from .meshes import single_cell_mesh
@@ -23,7 +23,7 @@ def test_value_factors_are_independent_of_element():
     T = cell(triangle)
     scalar = function_space(T, basix.create_element(basix.ElementFamily.P, triangle, 1))
     with pytest.raises(ValueError, match="numerical"):
-        function_space(T, scalar.elements[0], scalar_type="boolean")
+        function_space(T, elements(scalar)[0], scalar_type="boolean")
     for n in (0, runtime_extent("n"), 3):
         value = value_space((n,))
         assert tensor_product(scalar, value).factors == (scalar, value)

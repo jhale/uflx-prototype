@@ -17,34 +17,24 @@ import numpy as np
 from basix.finite_element import FiniteElement
 
 from uflx import calculus, geometry, nodes, tensors, types
-from uflx.forms import function, function_space, value_space
+from uflx.forms import function, value_space
 from uflx_extensions import literals, quadrature
 
-from ._elements import BuiltinElement, CustomElement
 from ._layout import split_value
 from .cells import BasixCell
-from .spaces import BasixSpace, _check_hermite_triangle
+from .spaces import _check_hermite_triangle, _descriptors, _local_expansion
+from .spaces import function_space as element_space
 
 
-def _basis_field(space: BasixSpace) -> nodes.Function:
+def _basis_field(space: nodes.FunctionSpace) -> nodes.Function:
     """One reference field with a leading DOF axis, supplied by the native element."""
-    (data,) = space.element_data
-    element = data.native
-    W = function_space("Basis", space.domain, (element.dim, *element.value_shape))
-    return function(W, ("uflx_basix.basis", data))
-
-
-def _basis_data(e: nodes.AbstractExpression) -> BuiltinElement | CustomElement | None:
-    """Recover the native table provider of an automatically introduced field."""
-    match e:
-        case nodes.Function(label=("uflx_basix.basis", BuiltinElement() | CustomElement() as data)):
-            return data
-        case _:
-            return None
+    assert isinstance(space.definition, nodes.Form)
+    (B,) = space.definition.free_functions
+    return B
 
 
 def _projected_bases(
-    factors: tuple[BasixSpace, ...], domain: types.SpatialDomain
+    factors: tuple[nodes.FunctionSpace, ...], domain: types.SpatialDomain
 ) -> tuple[nodes.PullBack, ...]:
     """Pull each basis back along its coordinate projection, in DOF axis order."""
     x = calculus.coordinate(domain)
@@ -80,7 +70,7 @@ def _cell_expansion(
         return tensors.index_sum(d[axes] * phi, *axes), d
 
     B = _basis_field(factors[0])
-    element = factors[0].elements[0]
+    element = _descriptors(factors[0])[0].native
     coefficients: nodes.AbstractExpression = d
     if isinstance(domain, nodes.ParametrisedDomain) and element.interpolation_nderivs > 0:
         _check_hermite_triangle(factors[0], domain)
@@ -138,23 +128,30 @@ def _dof_space(space: nodes.AbstractSpace, factorise: bool) -> nodes.ValueSpace:
     if isinstance(space, nodes.ValueSpace):
         return space
 
+    if (E := _local_expansion(space, factorise)) is not None:
+        (C,) = E.argument_spaces
+        if not isinstance(C, nodes.ValueSpace):
+            raise ValueError("Local array expansion requires a value space")
+
+        return C
+
     factors, shape = _space_factors(space, factorise)
-    return value_space((*(f.elements[0].dim for f in factors), *shape))
+    return value_space((*(_descriptors(f)[0].native.dim for f in factors), *shape))
 
 
 def _space_factors(
     space: nodes.AbstractSpace, factorise: bool
-) -> tuple[tuple[BasixSpace, ...], tuple[int, ...]]:
+) -> tuple[tuple[nodes.FunctionSpace, ...], tuple[int, ...]]:
     if space.scalar_type != "real":
         raise ValueError("Expected a real field")
 
     leaves, value = split_value(space)
     shape = () if value is None else tuple(map(_fixed, value.value_shape))
 
-    if not bool(leaves) or not all(isinstance(s, BasixSpace) for s in leaves):
+    if not bool(leaves) or not all(_descriptors(s) for s in leaves):
         raise ValueError("Expected Basix factors")
 
-    factors = cast(tuple[BasixSpace, ...], leaves)
+    factors = cast(tuple[nodes.FunctionSpace, ...], leaves)
     if sum(bool(s.value_shape) for s in factors) + bool(shape) > 1:
         raise ValueError("Expected at most one non-scalar factor")
 
@@ -162,16 +159,16 @@ def _space_factors(
         return factors, shape
 
     (space,) = factors
-    if len(space.element_data) != 1:
+    if len(_descriptors(space)) != 1:
         raise ValueError("Expected a real Basix field on one cell type")
 
-    if factorise and bool(elements := space.element_data[0].tensor_factors):
-        cell = space[0].domain
+    if factorise and bool(elements := _descriptors(space)[0].tensor_factors):
+        cell = space.domain
         if not isinstance(cell, BasixCell):
             raise ValueError("Expected a Basix cell")
 
         factors = tuple(
-            BasixSpace(c, (e,), space.scalar_type)
+            element_space(c, e.native, scalar_type=space.scalar_type)
             for c, e in zip(cell.factors, elements, strict=True)
         )
 

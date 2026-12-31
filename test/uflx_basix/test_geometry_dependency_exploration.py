@@ -28,7 +28,7 @@ def test_moving_points_and_fixed_reference_coefficients():
     mesh = domains.parametrised_domain(x, target)
     mapping = geometry.domain_map(K, x, target)
     u = function(function_space(mesh, p1), "u")
-    a = function(forms.function_space("W", target, ()), "a")
+    a = function(forms.function_space("W", target, forms.value_space()), "a")
 
     fixed = pull_back(u, mesh)
     moving = pull_back(a, mapping)

@@ -21,13 +21,13 @@ from uflx.optimisation import group_reductions, optimise
 from uflx_extensions import literals
 
 from ._sampling import ProductEvaluation, TableSource, factor_tables, sample_products, sample_sum
-from .basis import _basis_data
 from .bindings import Tables, _cell_arguments
 from .cells import BasixCell
 from .discretisation import (
     _arrays,
     _check_coefficients,
     _coefficient,
+    _has_coefficients,
     _lower_form,
     _point_map,
     discretise,
@@ -202,7 +202,7 @@ def sample(
         inputs = {
             field: _coefficient(field, factorise, coefficients)
             for field in a.free_functions
-            if field.domain is not None and field not in bases and _basis_data(field) is None
+            if field not in bases and _has_coefficients(field)
         }
 
     result = None

@@ -4,16 +4,20 @@
 #
 # SPDX-License-Identifier:    MIT
 
+import gc
+
 import basix
 import numpy as np
 import pytest
 
+from uflx import binding, forms, nodes
 from uflx.domains import disjoint_union
 from uflx.forms import tensor_product, value_space
 from uflx.nodes import IndexSum
+from uflx_basix._elements import element_data
 from uflx_basix.cells import cell
 from uflx_basix.evaluation import evaluate_reference_field
-from uflx_basix.spaces import function_space
+from uflx_basix.spaces import cell_space, elements, function_space
 
 
 def test_native_variant_precision_and_dof_order_are_part_of_the_space():
@@ -31,8 +35,9 @@ def test_native_variant_precision_and_dof_order_are_part_of_the_space():
     element = create(order)
     K = cell(element.cell_type)
     V = function_space(K, element)
+    assert isinstance(V, nodes.FunctionSpace)
     assert V.domain is K
-    assert V.elements[0] is element
+    assert elements(V)[0] is element
     same_space = function_space(K, create(order))
     assert same_space is V
     for different_element in (
@@ -42,6 +47,28 @@ def test_native_variant_precision_and_dof_order_are_part_of_the_space():
     ):
         different_space = function_space(K, different_element)
         assert different_space is not V
+
+
+def test_printed_name_does_not_prescribe_a_basis():
+    K = cell(basix.CellType.triangle)
+    p = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    domain = disjoint_union(K, K)
+    V = function_space(domain, p, p)
+    W = forms.function_space("triangle P1, triangle P1", domain, forms.value_space())
+    assert str(V) == str(W)
+    assert V != W
+    assert elements(V) == (p, p)
+    with pytest.raises(ValueError, match="finite element space"):
+        elements(W)
+
+
+def test_replaced_domain_must_still_match_the_element():
+    K = cell(basix.CellType.triangle)
+    Q = cell(basix.CellType.quadrilateral)
+    p = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    V = function_space(K, p)
+    with pytest.raises(ValueError, match="cell type"):
+        elements(binding.replace(V, {K: Q}))
 
 
 def test_topology_slots_are_distinct_even_for_repeated_cell_types():
@@ -65,9 +92,9 @@ def test_native_elements_follow_topology_slots():
     quad = basix.create_element(*args, dof_ordering=ordering)
     T = disjoint_union(cell(tri.cell_type), cell(quad.cell_type))
     V = function_space(T, tri, quad)
-    assert V.elements == (tri, quad)
-    assert V.elements[1].dof_ordering == quad.dof_ordering
-    assert V.cell_dofs == (range(tri.dim), range(tri.dim, tri.dim + quad.dim))
+    assert elements(V) == (tri, quad)
+    assert elements(V)[1].dof_ordering == quad.dof_ordering
+    assert elements(cell_space(V, 1)) == (quad,)
     with pytest.raises(ValueError, match="cell type"):
         function_space(T, quad, tri)
     with pytest.raises(ValueError, match="per cell slot"):
@@ -80,29 +107,27 @@ def test_native_elements_follow_topology_slots():
         )
 
 
-def test_indexing_a_topology_space_selects_a_reference_space_with_local_dofs():
+def test_cell_space_selects_a_reference_space_with_local_dofs():
     interval = basix.CellType.interval
     T = disjoint_union(cell(interval), cell(interval))
     p1, p2 = (basix.create_element(basix.ElementFamily.P, interval, degree) for degree in (1, 2))
     V = function_space(T, p1, p2, scalar_type="complex")
-    V_0, V_1 = V
 
-    for slot, (local, element) in enumerate(zip((V_0, V_1), (p1, p2), strict=True)):
+    for slot, element in enumerate((p1, p2)):
+        local = cell_space(V, slot)
         expected = function_space(cell(interval), element, scalar_type="complex")
-        assert local is V[slot] is expected
-        assert local.cell_dofs == (range(element.dim),)
+        assert local is expected
+        assert elements(local) == (element,)
 
-    with pytest.raises(ValueError, match="too many values to unpack"):
-        (_,) = V
     with pytest.raises(ValueError, match="per cell slot"):
         function_space(T, p1)
     with pytest.raises(ValueError, match="per cell slot"):
         function_space(T, p1, p1, p1)
-    with pytest.raises(IndexError, match="slot"):
-        V[2]
-    with pytest.raises(IndexError, match="slot"):
-        V[-1]
-    assert V[0][0] is V[0]
+    with pytest.raises(ValueError, match="slot"):
+        cell_space(V, 2)
+    with pytest.raises(ValueError, match="slot"):
+        cell_space(V, -1)
+    assert cell_space(cell_space(V, 0), 0) is cell_space(V, 0)
 
 
 def interval_element(*points):
@@ -139,10 +164,12 @@ def test_element_can_be_rebuilt_from_graph_data(custom):
 
     def construction():
         V = function_space(cell(element.cell_type), element)
-        data = V.element_data[0]
+        data = element_data(elements(V)[0])
         return type(data), data.construction_arguments
 
     cls, args = construction()
+    # Collect the discarded form and its cached openings before testing reconstruction.
+    gc.collect()
     rebuilt = cls(*args).native
     assert rebuilt is not element
     assert rebuilt.dtype == element.dtype and rebuilt.dof_ordering == element.dof_ordering

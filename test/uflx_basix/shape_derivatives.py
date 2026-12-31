@@ -10,12 +10,12 @@ from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.domains import disjoint_union, parametrised_domain
 from uflx.forms import function
-from uflx.geometry import induced_domain
+from uflx.geometry import composition, contravariant_piola, induced_domain, push_forward
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 
-from .meshes import boundary, push_forward, restrictions
+from .meshes import boundary, restrictions
 
 P, RT = basix.ElementFamily.P, basix.ElementFamily.RT
 K, I = cell(basix.CellType.triangle), cell(basix.CellType.interval)
@@ -31,8 +31,8 @@ D = parametrised_domain(tensor((x0, x1)))
 def functionals():
     p2 = basix.create_element(P, K.cell_type, 2)
     rt = basix.create_element(RT, K.cell_type, 1)
-    u = push_forward(function(function_space(T, p2, p2), "u"), D)
-    w = push_forward(function(function_space(T, rt, rt), "w"), D)
+    u = push_forward(function(function_space(T, p2, p2), "u"), D, composition)
+    w = push_forward(function(function_space(T, rt, rt), "w"), D, contravariant_piola)
     g, y = gradient(u, D), coordinate(D)
     return {
         "area": integral(num(1), D),

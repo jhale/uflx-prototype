@@ -11,7 +11,7 @@ from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
 
 def prepare(a, E, Q=p.Q):
-    local = discretisation.compose(a, E, E)
+    local = forms.compose(a, E, E)
     return apply_quadrature(optimisation.lower_optimised(local), Q)
 
 
@@ -78,11 +78,11 @@ def test_hessians():
 @pytest.mark.parametrize("family", [basix.ElementFamily.N1E, basix.ElementFamily.RT])
 def test_vector(family):
     element = basix.create_element(family, p.K.cell_type, 2)
-    U = forms.function_space("U", p.K, (2,))
+    U = forms.function_space("U", p.K, forms.value_space((2,)))
     u, v = (forms.function(U, k) for k in ("u", "v"))
     a = forms.form(calculus.integral(v @ u, p.K), v, u)
     d = forms.function(forms.value_space((element.dim,)), "d")
-    B = forms.function(forms.function_space("basis", p.K, (element.dim, 2)), "B")
+    B = forms.function(forms.function_space("basis", p.K, forms.value_space((element.dim, 2))), "B")
     i = tensors.index("i")
     E = forms.form(tensors.index_sum(d[i] * B[i], i), d)
     native = prepare(a, spaces.basis(spaces.function_space(p.K, element)))
@@ -122,7 +122,7 @@ def test_physical_poisson():
     from uflx import domains, geometry
 
     P1 = basix.create_element(basix.ElementFamily.P, p.K.cell_type, 1)
-    B1 = forms.function(forms.function_space("W1", p.K, (3,)), "B1")
+    B1 = forms.function(forms.function_space("W1", p.K, forms.value_space((3,))), "B1")
     X = forms.function(forms.value_space((3, 2)), "X")
 
     def assemble(explicit):
@@ -133,7 +133,7 @@ def test_physical_poisson():
             x = forms.partial(spaces.basis(S), X)
 
         M = domains.parametrised_domain(x)
-        V = forms.function_space("V", M, ())
+        V = forms.function_space("V", M, forms.value_space())
         v, u = (forms.function(V, name) for name in ("v", "u"))
         a = forms.form(calculus.integral(calculus.gradient(v) @ calculus.gradient(u), M), v, u)
 

@@ -28,8 +28,9 @@ from uflx_extensions import literals, quadrature
 from . import cells
 from ._elements import element_data
 from ._entities import entity_vertices, facet_points, selection
-from .basis import _basis_data, _fixed, _gradient_base, _product_components, _space_factors
+from .basis import _fixed, _gradient_base, _product_components, _space_factors
 from .evaluation import _native_value
+from .spaces import _basis_data, _descriptors
 from .tabulation import (
     BasisTable,
     _product_cell,
@@ -144,7 +145,7 @@ def _product(
         return None
 
     factors, _ = _space_factors(field.space, True)
-    elements = tuple(f.element_data[0].native for f in factors)
+    elements = tuple(_descriptors(f)[0].native for f in factors)
 
     if len(elements) != len(points) or any(bool(e.value_shape) for e in elements):
         return None

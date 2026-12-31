@@ -12,7 +12,7 @@ from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
 def test_physical_polynomials_without_a_reference_cell():
     D = domains.domain("D", 2, 2)
-    V = forms.function_space("V", D, ())
+    V = forms.function_space("V", D, forms.value_space())
     v, u = forms.function(V, "v"), forms.function(V, "u")
     a = forms.form(calculus.integral(v * u, D), v, u)
 
@@ -20,7 +20,7 @@ def test_physical_polynomials_without_a_reference_cell():
     polynomials = tensors.tensor((num(1), y[0], y[1]))
     d = forms.function(forms.value_space((3,)), "d")
     B = forms.form(polynomials @ d, d)
-    local = discretisation.compose(a, B, B)
+    local = forms.compose(a, B, B)
 
     p, q = local.bound()
     assert p != q
@@ -43,19 +43,19 @@ def test_composition_preserves_mixed_slots_and_free_parameters():
     a = forms.form((x + y) * z, (x, y), z)
     B = forms.form(c * x, x)
     C = forms.form(x, x)
-    local = discretisation.compose(a, (B, C), B)
+    local = forms.compose(a, (B, C), B)
     assert local.argument_spaces == ((V, V), V)
     assert tuple(f for f in local.free_functions if f.domain is None) == (c,)
     assert passes.expand_applications(local) == forms.form((c * x + y) * (c * z), (x, y), z)
 
     with pytest.raises(ValueError, match="one operator"):
-        discretisation.compose(a, B)
+        forms.compose(a, B)
 
     with pytest.raises(ValueError, match="unary"):
-        discretisation.compose(a, (B, C), a)
+        forms.compose(a, (B, C), a)
 
     with pytest.raises(ValueError, match="grouping"):
-        discretisation.compose(a, B, C)
+        forms.compose(a, B, C)
 
 
 @pytest.fixture
@@ -139,3 +139,65 @@ def test_product_basis_preserves_factor_order_and_value_axes(physical):
     assert local.argument_spaces == (forms.value_space((2, 3, 2)),)
     expected = discretisation.discretise(passes.lower(a))
     assert optimisation.optimise(local) == optimisation.optimise(expected)
+
+
+def test_restricted_expansion_uses_its_own_coefficients():
+    K = cells.cell(basix.CellType.triangle)
+    p = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    V = spaces.function_space(K, p)
+    E = forms.expansion(V)
+    assert E is spaces.basis(V)
+    z = forms.function(forms.value_space((2,)), "z")
+    R = forms.form(tensors.tensor((num(0), z[0], z[1])), z)
+    E0 = forms.compose(E, R)
+    V0 = forms.function_space("restricted", K, E0)
+
+    with pytest.raises(ValueError, match="finite element"):
+        spaces.elements(V0)
+
+    v, f = (forms.function(V0, name) for name in ("v", "f"))
+    a = forms.form(calculus.integral(f * v, K), v)
+    local = discretisation.discretise(a)
+    assert local.argument_spaces == (z.space,)
+    assert discretisation.dofs(f).space == z.space
+    assert set(local.free_functions) == {*E.free_functions, discretisation.dofs(f)}
+    assert local == passes.lower(
+        forms.form(
+            calculus.integral(forms.partial(E0, discretisation.dofs(f)) * forms.partial(E0, z), K),
+            z,
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "family", [basix.ElementFamily.P, basix.ElementFamily.RT, basix.ElementFamily.N1E]
+)
+def test_transport_as_a_field_expansion(family):
+    K = cells.cell(basix.CellType.triangle)
+    p = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    X = forms.tensor_product(spaces.function_space(K, p), forms.value_space((2,)))
+    M = domains.parametrised_domain(forms.function(X, "x"))
+    element = basix.create_element(family, K.cell_type, 1)
+    mapped = spaces.function_space(M, element)
+    V = mapped.reference_space
+    w = forms.function(V, "w")
+    transport = forms.form(geometry.push_forward(w, M, mapped.law), w)
+    W = forms.function_space("W", M, transport)
+    assert W.value_shape == mapped.value_shape
+    assert forms.expansion(W).argument_spaces == (V,)
+    assert forms.compose(forms.expansion(W), forms.expansion(V)) is spaces.basis(mapped)
+
+
+def test_discretise_leaves_declared_fields_alone():
+    D = domains.domain("D", 1, 1)
+    R = forms.value_space()
+    V = forms.function_space("V", D, R)
+    c = forms.function(R, "c")
+    P0 = forms.function_space("P0", D, forms.form(c, c))
+    u = forms.function(V, "u")
+    v = forms.function(P0, "v")
+    a = forms.form(calculus.integral(u * v, D), u, v)
+
+    local = discretisation.discretise(a)
+    assert local.argument_spaces == (V, R)
+    assert local is forms.compose(a, forms.expansion(V), forms.expansion(P0))

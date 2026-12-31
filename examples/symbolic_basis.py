@@ -16,7 +16,17 @@ from uflx_basix import cells, discretisation, sampling
 from uflx_extensions import quadrature
 
 K = cells.cell(basix.CellType.triangle)
-V = forms.function_space("V", K, ())
+
+# %% [markdown]
+# B is a field of six numbers. Its values and derivatives are still unknown.
+# %%
+C = forms.value_space((6,))
+W = forms.function_space("W", K, C)
+B = forms.function(W, "B")
+d = forms.function(C, "d")
+
+E = forms.form(B @ d, d)
+V = forms.function_space("V", K, E)
 u = forms.function(V, "u")
 v = forms.function(V, "v")
 
@@ -24,13 +34,10 @@ energy = calculus.gradient(v) @ calculus.gradient(u)
 a = forms.form(calculus.integral(energy, K), v, u)
 
 # %% [markdown]
-# B is a field of six numbers. Its values and derivatives are still unknown.
+# Expanding each argument introduces its own coefficient vector and shares B.
 # %%
-W = forms.function_space("W", K, (6,))
-B = forms.function(W, "B")
-d = forms.function(forms.value_space((6,)), "d")
-E = forms.form(B @ d, d)
-local = discretisation.compose(a, E, E)
+local = discretisation.discretise(a)
+assert local.argument_spaces == (C, C)
 assert local.free_functions == (B,)
 
 rule = basix.make_quadrature(K.cell_type, 4)

@@ -8,14 +8,12 @@
 
 from __future__ import annotations
 
-from functools import cached_property
 from typing import overload
 
 import basix
-import numpy as np
 from basix.finite_element import FiniteElement
 
-from uflx import domains, extension, forms, geometry, nodes, types
+from uflx import domains, forms, geometry, nodes, tensors, types
 from uflx.forms import function, mapped_space, tensor_product
 from uflx.geometry import (
     composition,
@@ -23,123 +21,110 @@ from uflx.geometry import (
     covariant_piola,
     transformation_law,
 )
-from uflx.utilities import space_label
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import reference_space, split_value
 from .cells import BasixCell, cell
 
 
-def as_basix_space(space: nodes.AbstractSpace) -> BasixSpace | None:
-    """Return the Basix reference space underlying a field's space, if any."""
-    space = reference_space(space)
-    return space if isinstance(space, BasixSpace) else None
+def _native_expansion(
+    domain: BasixCell, data: BuiltinElement | CustomElement, scalar_type: types.NumericalScalarType
+) -> nodes.Form:
+    """Contract the native basis with a single array of local coefficients."""
+    element = data.native
+    values = forms.value_space((element.dim, *element.value_shape))
+    W = forms.function_space("Basis", domain, values)
+    B = function(W, ("uflx_basix.basis", data))
+    d = function(forms.value_space((element.dim,), scalar_type=scalar_type), "d")
+    i = tensors.index("dof")
+    return forms.form(tensors.index_sum(d[i] * B[i], i), d)
 
 
-class BasixSpace(extension.AbstractSpace):
-    """A Basix finite element on a reference topology."""
+def _basis_data(e: nodes.AbstractExpression) -> BuiltinElement | CustomElement | None:
+    """Recover the native table provider of an automatically introduced field."""
+    match e:
+        case nodes.Function(label=("uflx_basix.basis", BuiltinElement() | CustomElement() as data)):
+            return data
+        case _:
+            return None
 
-    identifier = "uflx_basix.BasixSpace"
 
-    _domain: nodes.AbstractReferenceCell | nodes.DisjointUnion
-    element_data: tuple[BuiltinElement | CustomElement, ...]
-    _scalar_type: types.NumericalScalarType
+def _descriptors(space: nodes.AbstractSpace) -> tuple[BuiltinElement | CustomElement, ...]:
+    """Recognise native expansions without mistaking a change of basis for the original."""
+    match space:
+        case nodes.FunctionSpace(domain=BasixCell() as K, definition=nodes.Form() as E):
+            if len(E.free_functions) != 1:
+                return ()
 
-    argument_spaces = ()
+            data = _basis_data(E.free_functions[0])
+            if data is None or E != _native_expansion(K, data, space.scalar_type):
+                return ()
 
-    def _validate(self):
-        if self.scalar_type not in ("real", "complex"):
-            raise ValueError("numerical operand required")
-
-        cells = self.domain.cell_types
-        if not cells or len(self.element_data) != len(cells):
-            raise ValueError("supply one Basix element per cell slot")
-
-        first = self.elements[0]
-        for K, E in zip(cells, self.elements, strict=True):
-            if not isinstance(K, BasixCell) or K.cell_type != E.cell_type:
+            if K.cell_type.value != data.cell:
                 raise ValueError("element cell type must match its domain cell")
 
-            if E.value_shape != first.value_shape or E.map_type != first.map_type:
-                raise ValueError("elements must have a common value shape and map type")
+            return (data,)
 
-    def __getitem__(self, cell_slot: int) -> BasixSpace:
-        """Return the reference-cell space and local DOF layout for a topology slot."""
-        if type(cell_slot) is not int:
-            raise TypeError("cell slot must be an integer")
+        case nodes.FunctionSpace(
+            domain=nodes.DisjointUnion() as topology, label=(str(), tuple() as items)
+        ) if items and all(isinstance(d, BuiltinElement | CustomElement) for d in items):
+            _check_elements(topology, tuple(d.native for d in items))
+            return items
 
-        if not 0 <= cell_slot < len(self.element_data):
-            raise IndexError("cell slot is outside the space")
-
-        return type(self)(
-            self.domain.cell_types[cell_slot],
-            (self.element_data[cell_slot],),
-            self.scalar_type,
-        )
-
-    @cached_property
-    def elements(self) -> tuple[FiniteElement[np.float32] | FiniteElement[np.float64], ...]:
-        return tuple(data.native for data in self.element_data)
-
-    @property
-    def value_shape(self):
-        return tuple(self.elements[0].value_shape)
-
-    @property
-    def law(self):
-        # The transformation law of the map type of the element, as Basix names the six maps.
-        match self.elements[0].map_type:
-            case basix.MapType.identity:
-                return composition
-            case basix.MapType.covariantPiola:
-                return covariant_piola
-            case basix.MapType.contravariantPiola:
-                return contravariant_piola
-            case basix.MapType.doubleCovariantPiola:
-                return transformation_law(("covariant", "covariant"), 0)
-            case basix.MapType.doubleContravariantPiola:
-                return transformation_law(("contravariant", "contravariant"), 2)
-            case basix.MapType.L2Piola:
-                return transformation_law((), 1)
-
-        raise ValueError(f"no transformation law for {self.elements[0].map_type}")
-
-    @cached_property
-    def cell_dofs(self) -> tuple[range, ...]:
-        # Packed cell-local coefficients. Vertex labels never identify field DOFs.
-        rows, offset = [], 0
-        for E in self.elements:
-            size = E.dim
-            rows.append(range(offset, offset + size))
-            offset += size
-
-        return tuple(rows)
-
-    @property
-    def num_dofs(self):
-        return self.cell_dofs[-1].stop
-
-    @property
-    def domain(self) -> nodes.AbstractReferenceCell | nodes.DisjointUnion:
-        return self._domain
-
-    @property
-    def scalar_type(self) -> types.NumericalScalarType:
-        return self._scalar_type
+        case _:
+            return ()
 
 
-@space_label.register
-def _basix_label(space: BasixSpace) -> str:
-    elements = ", ".join(f"{e.cell_type.name} {e.family.name}{e.degree}" for e in space.elements)
-    return f"BasixSpace({elements})"
+def _check_elements(domain, elements):
+    if not elements or len(elements) != len(domain.cell_types):
+        raise ValueError("supply one Basix element per cell slot")
+
+    first = elements[0]
+    for K, element in zip(domain.cell_types, elements, strict=True):
+        if not isinstance(K, BasixCell) or K.cell_type != element.cell_type:
+            raise ValueError("element cell type must match its domain cell")
+
+        if element.value_shape != first.value_shape or element.map_type != first.map_type:
+            raise ValueError("elements must have a common value shape and map type")
+
+
+def elements(space: nodes.AbstractSpace) -> tuple[FiniteElement, ...]:
+    """Return the native elements of a reference or mapped space in cell order."""
+    data = _descriptors(reference_space(space))
+    if not data:
+        raise ValueError("Expected a finite element space")
+
+    return tuple(d.native for d in data)
+
+
+def _law(map_type: basix.MapType) -> types.TransformationLaw:
+    match map_type:
+        case basix.MapType.identity:
+            return composition
+        case basix.MapType.covariantPiola:
+            return covariant_piola
+        case basix.MapType.contravariantPiola:
+            return contravariant_piola
+        case basix.MapType.doubleCovariantPiola:
+            return transformation_law(("covariant", "covariant"), 0)
+        case basix.MapType.doubleContravariantPiola:
+            return transformation_law(("contravariant", "contravariant"), 2)
+        case basix.MapType.L2Piola:
+            return transformation_law((), 1)
+
+    raise ValueError(f"no transformation law for {map_type}")
 
 
 def element_and_value(
     space: nodes.AbstractSpace,
-) -> tuple[BasixSpace | None, nodes.ValueSpace | None]:
+) -> tuple[nodes.FunctionSpace | None, nodes.ValueSpace | None]:
     """Separate a native basis and an optional independent value factor."""
     factors, value = split_value(space)
-    if len(factors) != 1 or not isinstance(factors[0], BasixSpace):
+    if (
+        len(factors) != 1
+        or not isinstance(factors[0], nodes.FunctionSpace)
+        or not _descriptors(factors[0])
+    ):
         return None, None
 
     base = factors[0]
@@ -149,11 +134,14 @@ def element_and_value(
     return base, value
 
 
-def _check_hermite_triangle(reference: BasixSpace, domain: nodes.ParametrisedDomain) -> None:
+def _check_hermite_triangle(
+    reference: nodes.FunctionSpace, domain: nodes.ParametrisedDomain
+) -> None:
+    native = elements(reference)
     if (
-        len(reference.elements) != 1
-        or reference.elements[0].family != basix.ElementFamily.Hermite
-        or reference.elements[0].cell_type != basix.CellType.triangle
+        len(native) != 1
+        or native[0].family != basix.ElementFamily.Hermite
+        or native[0].cell_type != basix.CellType.triangle
         or domain.target.geometric_dimension != 2
     ):
         raise NotImplementedError("physical derivative DOFs require a planar Hermite triangle")
@@ -170,7 +158,24 @@ def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
     if base is None:
         raise ValueError("Expected one Basix element per cell")
 
-    return base[slot] if values is None else tensor_product(base[slot], values)
+    domain = base.domain
+    if not isinstance(domain, nodes.AbstractReferenceCell | nodes.DisjointUnion):
+        raise ValueError("Expected a reference topology")
+
+    local = function_space(domain[slot].source, elements(base)[slot], scalar_type=base.scalar_type)
+    return local if values is None else tensor_product(local, values)
+
+
+def _local_expansion(space: nodes.AbstractSpace, factorise: bool) -> nodes.Form | None:
+    """Use the declared expansion unless the caller requests native tensor factors."""
+    match space:
+        case nodes.FunctionSpace(definition=nodes.Form() as E):
+            if factorise and _descriptors(space):
+                return None
+
+            return E
+        case _:
+            return None
 
 
 def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Form:
@@ -201,6 +206,9 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Form:
     ((6,), ())
     """
     from .basis import _cell_expansion
+
+    if (E := _local_expansion(space, factorise)) is not None:
+        return E
 
     domain = space.domain
     if isinstance(domain, nodes.Domain):
@@ -238,7 +246,7 @@ def function_space(
     domain: nodes.AbstractReferenceCell | nodes.DisjointUnion,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
-) -> BasixSpace: ...
+) -> nodes.FunctionSpace: ...
 
 
 @overload
@@ -256,7 +264,7 @@ def function_space(
     | nodes.ParametrisedDomain,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
-) -> BasixSpace | nodes.MappedSpace:
+) -> nodes.FunctionSpace | nodes.MappedSpace:
     """Declare a space on a named domain, reference topology or mesh.
 
     On a named domain, supply one element. Its map determines the physical
@@ -264,8 +272,19 @@ def function_space(
     in slot order. These spaces retain the native reference value shape.
     """
     if isinstance(domain, nodes.AbstractReferenceCell | nodes.DisjointUnion):
+        if scalar_type not in ("real", "complex"):
+            raise ValueError("numerical operand required")
+
+        _check_elements(domain, elements)
+        name = ", ".join(f"{e.cell_type.name} {e.family.name}{e.degree}" for e in elements)
         data = tuple(element_data(element) for element in elements)
-        return BasixSpace(domain, data, scalar_type)
+        if isinstance(domain, BasixCell):
+            E = _native_expansion(domain, data[0], scalar_type)
+            return forms.function_space(name, domain, E)
+
+        # A union has one expansion per cell. Defer the choice to cell_space.
+        values = forms.value_space(tuple(elements[0].value_shape), scalar_type=scalar_type)
+        return forms.function_space((name, data), domain, values)
 
     if isinstance(domain, nodes.Domain):
         if len(elements) != 1:
@@ -277,8 +296,8 @@ def function_space(
 
     reference = function_space(topology, *elements, scalar_type=scalar_type)
     if isinstance(domain, nodes.ParametrisedDomain) and any(
-        e.interpolation_nderivs > 0 for e in reference.elements
+        e.interpolation_nderivs > 0 for e in elements
     ):
         _check_hermite_triangle(reference, domain)
 
-    return mapped_space(reference, domain, reference.law)
+    return mapped_space(reference, domain, _law(elements[0].map_type))

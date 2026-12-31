@@ -151,14 +151,14 @@ def test_surface_interpolant_preserves_flux_space():
     R = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
     V = function_space(D, R)
     q = function(V, "q")
-    W = forms.function_space("W", D, (3,))
+    W = forms.function_space("W", D, forms.value_space((3,)))
     I = function(tensor_product(V, forms.dual_space(W)), "I")
     projected = partial(I, coordinate(D))
 
     # The interpolant is tangential and can supply a physical flux argument.
     applied = partial(form(divergence(q), q), projected)
     M = parametrised_domain(x, D)
-    Wh = forms.function_space("W", M, (3,))
+    Wh = forms.function_space("W", M, forms.value_space((3,)))
     Ih = interpolation.operator(Wh, function_space(M, R))
     left = replace(applied, {D: M, I: Ih})
     right = replace(divergence(projected), {D: M, I: Ih})

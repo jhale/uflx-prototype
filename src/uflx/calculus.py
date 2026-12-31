@@ -25,7 +25,7 @@ For a fixed point, the resulting operator is linear in the field.
 >>> from uflx.forms import form, function, function_space, partial
 >>> from uflx.domains import domain
 >>> from uflx.passes import expand_applications
->>> V = function_space("V", domain("Ω", 2, 2), ())
+>>> V = function_space("V", domain("Ω", 2, 2), value_space())
 >>> u, v = function(V, "u"), function(V, "v")
 >>> p = function(value_space((2,)), "p")
 >>> delta = form(evaluate_at(u, p), u)

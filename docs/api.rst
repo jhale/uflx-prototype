@@ -28,6 +28,28 @@ Core language
 ``uflx.forms``
 ~~~~~~~~~~~~~~
 
+Declare a function space with a value space or a unary linear form. The
+domain is explicit even for a constant expansion. For instance, the same
+scalar identity defines constant functions on any interval.
+
+.. code-block:: python
+
+   from uflx import domains, forms
+
+   D = domains.domain("interval", 1, 1)
+   R = forms.value_space()
+   V = forms.function_space("V", D, R)
+   c = forms.function(R, "c")
+   E = forms.form(c, c)
+   P0 = forms.function_space("P0", D, E)
+
+   assert forms.expansion(V).argument_spaces == (V,)
+   assert forms.expansion(P0).argument_spaces == (R,)
+
+An expansion acts once. Its argument may itself be a field. Use
+``forms.compose(a, E, E)`` to apply the same expansion to two independent
+slots. A tuple of operators supplies the members of one mixed slot.
+
 For a form ``a``, ``a.opened.arguments`` retains the full argument tree.
 ``a.opened.slots`` lists the underlying functions within each explicit slot.
 For example, the declarations ``((v, q), r), u`` give two groups
@@ -146,6 +168,18 @@ Basix integration
 ``uflx_basix.spaces``
 ~~~~~~~~~~~~~~~~~~~~~
 
+On one reference cell, ``spaces.function_space`` defines a UFLx function
+space by its expansion. The basis field in that form carries the native
+element descriptor. Use ``forms.expansion(V)`` to obtain the form.
+
+A disjoint union retains the per-cell descriptors in its label until a cell
+is selected. Call ``forms.expansion(spaces.cell_space(V, i))`` for cell i.
+Use ``spaces.elements(V)`` to recover the native elements in cell order.
+
+On a physical domain, ``spaces.function_space`` returns a ``MappedSpace``
+with the transformation law of the element. To choose an expansion
+independently of the space, use ``forms.compose`` with a unary form.
+
 .. automodule:: uflx_basix.spaces
    :members:
    :undoc-members:
@@ -221,7 +255,7 @@ integral until the quadrature functional ``Q`` is applied.
 
 .. code-block:: python
 
-   W = forms.function_space("W", K, ())
+   W = forms.function_space("W", K, forms.value_space())
    rule = basix.make_quadrature(triangle, degree=2)
    Q = discrete_integral(forms.dual_space(W), rule)
    sampled = apply_quadrature(optimised, Q)
@@ -351,10 +385,11 @@ coefficients to a physical P2 field. Applying it to both arguments gives
 
 .. code-block:: python
 
-   from uflx_basix import discretisation, spaces
+   from uflx import forms
+   from uflx_basix import spaces
 
    B = spaces.basis(V)
-   a_h = discretisation.compose(a, B, B)
+   a_h = forms.compose(a, B, B)
    p, q = a_h.bound()
    assert p.value_shape == q.value_shape == (6,)
 
@@ -385,7 +420,7 @@ space with ``spaces.cell_space(V, slot)``. For a mixed slot ``(u, v)``,
 The facet maps still determine evaluation points and orientation.
 
 .. automodule:: uflx_basix.discretisation
-   :members: discretise, compose, dofs
+   :members: discretise, dofs
 
 ``uflx_basix.sampling``
 ~~~~~~~~~~~~~~~~~~~~~~~
@@ -412,7 +447,7 @@ the global mesh.
 
    D = domains.domain("Ω", 2, 2)
    F = domains.facet("F", D, D)
-   V = forms.function_space("V", D, ())
+   V = forms.function_space("V", D, forms.value_space())
    u = forms.function(V, "u")
    v = forms.function(V, "v")
    up, um = geometry.traces(u, F)
@@ -500,11 +535,11 @@ integrand once and leave the choice of integration open.
    from uflx_extensions import literals, quadrature
 
    D = domains.domain("Ω", 2, 2)
-   V = forms.function_space("V", D, ())
+   V = forms.function_space("V", D, forms.value_space())
    v = forms.function(V, "v")
    u = forms.function(V, "u")
 
-   W = forms.function_space("W", D, ())
+   W = forms.function_space("W", D, forms.value_space())
    W_star = forms.dual_space(W)
    dx = forms.function(W_star, "dx")
    f = calculus.gradient(v) @ calculus.gradient(u)
