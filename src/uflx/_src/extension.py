@@ -17,22 +17,23 @@ from .geometry import facet_symbols
 from .indices import derived_index, derived_indices
 from .nodes.arguments import argument_leaves, map_argument
 from .nodes.domains import is_coordinate_domain, is_point_domain
-from .nodes.forms import entry_function
 from .nodes.static import free_indices, is_statically_empty_sum
 from .nodes.structure import value_operands
-from .optimisation.linearity import basis_columns
+from .optimisation.linearity import basis_columns, multilinear_body
+from .passes.applications import explicit_form
 from .rules.applications import expand_application
 from .rules.coordinates import local_combination
-from .rules.normal_form import in_core_normal_form
+from .rules.normal_form import allowed_in_core_normal_form, in_core_normal_form
 from .tensors import pack_tensor
 
 __all__ = [
+    "allowed_in_core_normal_form",
     "argument_leaves",
     "basis_columns",
     "derived_index",
     "derived_indices",
-    "entry_function",
     "expand_application",
+    "explicit_form",
     "facet_symbols",
     "free_indices",
     "in_core_normal_form",
@@ -42,6 +43,7 @@ __all__ = [
     "local_combination",
     "map_argument",
     "map_values",
+    "multilinear_body",
     "pack_tensor",
     "prepare_derivative_body",
     "promote",

@@ -9,6 +9,7 @@ import basix
 import numpy as np
 import pytest
 
+from uflx import forms
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.binding import replace
@@ -23,7 +24,7 @@ from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.interpolation import Interpolate, interpolate
 from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space
-from uflx_extensions.quadrature import apply_quadrature
+from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
 from .meshes import single_cell_mesh
 
@@ -114,7 +115,8 @@ def test_named_interpolation_uses_independent_points():
 
     local = discretise(ref)
     rule = basix.make_quadrature(triangle, 1)
-    sampled = apply_quadrature(local, rule)
+    W_star = forms.dual_space(forms.function_space("W", x.domain, ()))
+    sampled = apply_quadrature(local, discrete_integral(W_star, rule))
     blocks, tables = tabulate(sampled)
     assert blocks[sampled.bound()].value_shape == (P2.dim, 2)
 

@@ -12,9 +12,9 @@ penalty and consistency terms.
 import basix
 import numpy as np
 
-from uflx import arithmetic, binding, calculus, forms, geometry, tensors
+from uflx import arithmetic, binding, calculus, forms, geometry, passes
 from uflx_basix import cells, discretisation, reconstruction, spaces
-from uflx_extensions import literals, quadrature, runtime_arrays
+from uflx_extensions import quadrature, runtime_arrays
 
 D = geometry.domain("Ω", 2, 2)
 F = geometry.facet("F", D, D)
@@ -37,14 +37,22 @@ jump_u, avg_u = traces(u)
 jump_v, avg_v = traces(v)
 
 # %% [markdown]
-# Both integrals are over the same physical facet.
+# One functional measures the physical facet and integrates the penalty.
+# The length in the denominator makes A nonlinear in ds.
 
 # %%
-length = calculus.integral(arithmetic.num(1), F)
+W = forms.function_space("W", F, ())
+ds = forms.function(forms.dual_space(W), "ds")
+length = forms.partial(ds, arithmetic.num(1))
 penalty = arithmetic.num(10) / length
 
 integrand = penalty * (jump_u @ jump_v) - avg_u @ jump_v - avg_v @ jump_u
-a = forms.form(calculus.integral(integrand, F), v, u)
+A = forms.form(forms.partial(ds, integrand), ds, v, u)
+
+# Supply exact integration on F. The remaining slots are the test and trial fields.
+g = forms.function(W, "g")
+I = forms.form(calculus.integral(g, F), g)
+a = passes.expand_applications(forms.partial(A, I))
 
 # %% [markdown]
 # The two triangles have independent coordinates, local edge numbers and
@@ -71,14 +79,9 @@ local = discretisation.discretise(a_ref)
 # %%
 interval = basix.CellType.interval
 edge = cells.cell(interval)
-rows, weights = basix.make_quadrature(interval, degree=4)
-q = tensors.index("q")
-point = forms.value_space((0,))
-points = geometry.domain_map(point, literals.table(rows)[q], edge)
-
-g = forms.function(forms.function_space("W", edge, ()), "g")
-samples = calculus.evaluate_at(g, points)
-Q = forms.form(tensors.index_sum(literals.table(weights)[q] * samples, q), g)
+W_ref = forms.function_space("W_ref", edge, ())
+data = basix.make_quadrature(interval, degree=4)
+Q = quadrature.discrete_integral(forms.dual_space(W_ref), data)
 
 sampled = quadrature.apply_quadrature(local, Q)
 blocks, tables = discretisation.tabulate(sampled)

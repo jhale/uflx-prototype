@@ -16,7 +16,7 @@ from uflx.forms import dual_space, form, function, partial, tensor_product, valu
 from uflx.geometry import domain_map, pull_back
 from uflx.optimisation import extract_blocks, lower_optimised
 from uflx.passes import expand_applications
-from uflx.tensors import index, tensor
+from uflx.tensors import component_tensor, index, tensor
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import (
@@ -30,7 +30,7 @@ from uflx_basix.facets import facet_values, subentity_inclusion
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import basis_table_requests, tabulate_grid
 from uflx_extensions.literals import table
-from uflx_extensions.quadrature import apply_quadrature, evaluate_at_points
+from uflx_extensions.quadrature import apply_quadrature, discrete_integral, evaluate_at_points
 from uflx_extensions.reference_geometry import grad
 
 
@@ -38,86 +38,177 @@ def test_form_rule_samples_each_reference_integral():
     K = cell(basix.CellType.interval)
     x = coordinate(K)[0]
     a, b = integral(x, K), integral(x * x, K)
-    rule = basix.make_quadrature(K.cell_type, 2)
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    rule = discrete_integral(W_star, basix.make_quadrature(K.cell_type, 2))
     sampled = apply_quadrature(form(a + b), rule)
-    assert sampled.opened.body == apply_quadrature(a, *rule) + apply_quadrature(b, *rule)
+    assert sampled.opened.body == apply_quadrature(a, rule) + apply_quadrature(b, rule)
+
+
+def test_nested_measure_leaves_two_linear_slots():
+    K = cell(basix.CellType.interval)
+    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
+    v, u = function(V, "v"), function(V, "u")
+    W = forms.function_space("W", K, ())
+    ds = function(dual_space(W), "ds")
+    length = partial(ds, num(1))
+    a = form(partial(ds, v * u / length), ds, v, u)
+    Q = discrete_integral(ds.space, basix.make_quadrature(K.cell_type, 2))
+    sampled = partial(a, Q)
+
+    exact = integral(v * u / integral(num(1), K), K)
+    assert apply_quadrature(exact, ds) == partial(ds, v * u / length)
+    assert apply_quadrature(form(exact, v, u), Q) == expand_applications(sampled)
+
+    blocks, tables = tabulate(sampled)
+    matrix = blocks[expand_applications(sampled).bound()]
+    assert matrix.value_shape == (2, 2)
+    assert len(tables) == 2  # Both sums share the same weights.
+    grouped, shared = tabulate_form(sampled)
+    assert len(shared) == len(tables)
+    assert extract_blocks(grouped)[grouped.bound()].value_shape == (2, 2)
+
+
+def test_discrete_tensor_extraction_checks_array_arguments():
+    K = cell(basix.CellType.interval)
+    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
+    u = function(V, "u")
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    Q = discrete_integral(W_star, basix.make_quadrature(K.cell_type, 2))
+    local = discretise(form(integral(u * u, K), u))
+    sampled = apply_quadrature(local, Q)
+
+    # Keeping a nonlinear operator intact is valid. Extracting a vector is not.
+    grouped, _ = tabulate_form(sampled)
+    with pytest.raises(ValueError, match=r"multilinearity|Nonlinear"):
+        extract_blocks(grouped)
+
+    with pytest.raises(ValueError, match=r"multilinearity|Nonlinear"):
+        tabulate(sampled)
 
 
 def test_selective_quadrature_on_one_reference_cell():
     K = cell(basix.CellType.triangle)
     V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
     v, u = function(V, "v"), function(V, "u")
-    W = forms.function_space("W", K, ())
-    dual = dual_space(W)
-    stiffness, mass = function(dual, "stiffness"), function(dual, "mass")
+    rules = [basix.make_quadrature(K.cell_type, degree) for degree in (2, 4)]
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    Q2, Q4 = (discrete_integral(W_star, data) for data in rules)
+    stiffness, mass = function(W_star, "stiffness"), function(W_star, "mass")
     diffusion = gradient(v) @ gradient(u)
     reaction = v * u
     a = form(partial(stiffness, diffusion) + partial(mass, reaction), stiffness, mass, v, u)
 
-    g = function(W, "g")
-    I = form(integral(g, K), g)
-    rules = [basix.make_quadrature(K.cell_type, degree) for degree in (2, 4)]
-    Q2, Q4 = (apply_quadrature(I, rule) for rule in rules)
     sampled = expand_applications(partial(a, Q2, Q4))
-    expected = apply_quadrature(integral(diffusion, K), *rules[0])
-    expected += apply_quadrature(integral(reaction, K), *rules[1])
+    expected = apply_quadrature(integral(diffusion, K), Q2)
+    expected += apply_quadrature(integral(reaction, K), Q4)
     assert sampled == form(expected, v, u)
 
     blocks, _ = tabulate(sampled)
     assert blocks[sampled.bound()].value_shape == (6, 6)
 
 
-def test_separate_points_and_weights_require_one_reference_integral():
+def test_application_accepts_only_forms_and_integrals_with_a_prepared_rule():
     K = cell(basix.CellType.interval)
     a = integral(coordinate(K)[0], K)
-    points, weights = basix.make_quadrature(K.cell_type, 2)
+    data = basix.make_quadrature(K.cell_type, 2)
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    Q = discrete_integral(W_star, data)
+
     with pytest.raises(TypeError, match="single Integral"):
-        apply_quadrature(a + a, points, weights)
-    with pytest.raises(TypeError, match="single Integral"):
-        apply_quadrature(form(a), points, weights)
-    with pytest.raises(ValueError, match="reference cell"):
-        apply_quadrature(integral(num(1), value_space((1,))), points, weights)
+        apply_quadrature(a + a, Q)
+
+    with pytest.raises(TypeError, match="UFLx form"):
+        apply_quadrature(form(a), data)
+
+    with pytest.raises(TypeError, match="dual space"):
+        discrete_integral(K, data)
 
 
 def test_rule_shape_must_match_the_cell():
-    expr = integral(num(1), cell(basix.CellType.triangle))
+    K = cell(basix.CellType.triangle)
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
     with pytest.raises(ValueError, match="shape"):
-        apply_quadrature(expr, [[0.5]], [1.0])
+        discrete_integral(W_star, ([[0.5]], [1.0]))
+
+
+@pytest.mark.parametrize("product", [False, True])
+def test_rule_preserves_vector_values(product):
+    K = cell(basix.CellType.quadrilateral)
+    if product:
+        data = tuple(basix.make_quadrature(c.cell_type, 2) for c in K.factors)
+    else:
+        data = (basix.make_quadrature(K.cell_type, 2),)
+
+    x = coordinate(K)
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    Q = discrete_integral(W_star, *data)
+    sampled = apply_quadrature(integral(x, K), Q)
+    i = index("i")
+    component = apply_quadrature(integral(x[i], K), Q)
+    assert sampled == component_tensor(component, i)
+    assert sampled.value_shape == (2,)
+    assert len(component.extents) == len(data)
+
+    with pytest.raises(ValueError, match="value shape"):
+        partial(Q, x)
+
+
+def test_supply_one_functional_for_scalar_and_vector_integrals():
+    K = cell(basix.CellType.interval)
+    V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
+    v = function(V, "v")
+    W = forms.function_space("W", K, ())
+    dx = function(dual_space(W), "dx")
+    length = integral(num(1), K)
+    vector = lower_optimised(integral(tensor((v, num(2) * v)) / length, K))
+    A = form(apply_quadrature(vector, dx), dx, v)
+
+    Q = discrete_integral(dx.space, basix.make_quadrature(K.cell_type, 2))
+    sampled = partial(A, Q)
+    direct = form(apply_quadrature(vector, Q), v)
+    assert expand_applications(sampled) == direct
+
+    blocks, tables = tabulate(sampled)
+    assert blocks[direct.bound()].value_shape == (2, 2)
+    assert len(tables) == 2
 
 
 def test_explicit_weights_select_a_single_rule_for_tuple_points():
     K = cell(basix.CellType.triangle)
-    a = integral(coordinate(K)[0], K)
     points = ((0.25, 0.5), (0.5, 0.25))
     weights = (0.25, 0.25)
-    assert apply_quadrature(a, points, weights) is apply_quadrature(a, table(points), weights)
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    assert discrete_integral(W_star, (points, weights)) is discrete_integral(
+        W_star, (table(points), weights)
+    )
 
 
 def test_factor_rules_follow_reference_cell_order():
     prism = cell(basix.CellType.prism)
-    a = integral(num(1), prism)
     triangle, interval = (basix.make_quadrature(K.cell_type, 2) for K in prism.factors)
+    W_star = forms.dual_space(forms.function_space("W", prism, ()))
     with pytest.raises(ValueError, match="per reference factor"):
-        apply_quadrature(a, (triangle,))
+        discrete_integral(W_star, triangle, interval, interval)
     with pytest.raises(ValueError, match="shape"):
-        apply_quadrature(a, (interval, triangle))
+        discrete_integral(W_star, interval, triangle)
     with pytest.raises(ValueError, match="point index"):
-        apply_quadrature(a, (triangle, (interval[0], [1.0])))
+        discrete_integral(W_star, triangle, (interval[0], [1.0]))
+    triangle_dual = forms.dual_space(forms.function_space("W", prism.factors[0], ()))
     with pytest.raises(ValueError, match="product cell"):
-        apply_quadrature(integral(num(1), prism.factors[0]), (triangle, interval))
+        discrete_integral(triangle_dual, triangle, interval)
 
 
 def test_weights_must_match_the_sample_index():
     K = cell(basix.CellType.interval)
-    a = integral(coordinate(K)[0], K)
     q = index("q")
     points = domain_map(value_space((0,)), table([[0.5]])[q], K)
 
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
     with pytest.raises(ValueError, match="point index"):
-        apply_quadrature(a, points, [1.0, 2.0])
+        discrete_integral(W_star, (points, [1.0, 2.0]))
 
     with pytest.raises(ValueError, match="real arrays"):
-        apply_quadrature(a, points, [1j])
+        discrete_integral(W_star, (points, [1j]))
 
 
 def test_point_map_selects_the_cell_and_carries_its_row_index():
@@ -130,8 +221,11 @@ def test_point_map_selects_the_cell_and_carries_its_row_index():
     assert evaluate_at(x, rows[q]) is evaluate_at_points(x, rows, q)
     with pytest.raises(ValueError, match="point map"):
         evaluate_at_points(x, domain_map(K, x, K))
-    with pytest.raises(ValueError, match="already free"):
-        apply_quadrature(integral(x[0] * rows[q, 0], K), mapping, [0.5, 0.5])
+    # Construction binds the row before application, so a caller can reuse q.
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    Q = discrete_integral(W_star, (mapping, [0.5, 0.5]))
+    result = apply_quadrature(integral(x[0] * rows[q, 0], K), Q)
+    assert result.free_indices == ((q, 2),)
 
 
 def test_product_grid_basis_requests():
@@ -139,7 +233,8 @@ def test_product_grid_basis_requests():
     element = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     u = function(function_space(K, element), "u")
     rule = basix.make_quadrature(basix.CellType.interval, 4)
-    a = apply_quadrature(integral(u + gradient(u, K)[0], K), (rule, rule))
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    a = apply_quadrature(integral(u + gradient(u, K)[0], K), discrete_integral(W_star, rule, rule))
     (request,) = basis_table_requests(a)
     assert request.element == element
     assert request.order == 1
@@ -155,11 +250,14 @@ def test_direct_columns_match_discrete_form(factorise):
     V = function_space(K, element)
     u, v = function(V, "u"), function(V, "v")
     body = integral(gradient(v, K) @ gradient(u, K), K)
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
     if factorise:
         rule = basix.make_quadrature(basix.CellType.interval, 4)
-        sampled = apply_quadrature(body, (rule, rule))
+        sampled = apply_quadrature(body, discrete_integral(W_star, rule, rule))
     else:
-        sampled = apply_quadrature(body, *basix.make_quadrature(K.cell_type, 4))
+        sampled = apply_quadrature(
+            body, discrete_integral(W_star, basix.make_quadrature(K.cell_type, 4))
+        )
     a = form(sampled, v, u)
     result, tables = tabulate(a, factorise=factorise)
     local = discretise(a, factorise=factorise)
@@ -177,7 +275,12 @@ def test_direct_mixed_columns():
     V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
     v, q, u, p = (function(V, name) for name in ("v", "q", "u", "p"))
     rule = basix.make_quadrature(K.cell_type, 2)
-    a = form(apply_quadrature(integral(v * p - q * u, K), *rule), (v, q), (u, p))
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    a = form(
+        apply_quadrature(integral(v * p - q * u, K), discrete_integral(W_star, rule)),
+        (v, q),
+        (u, p),
+    )
     actual, direct = tabulate(a)
     v, q, u, p = a.bound()
     assert list(actual) == [(v, u), (v, p), (q, u), (q, p)]
@@ -202,7 +305,8 @@ def test_product_grid_reference_gradient():
     u = function(function_space(K, element), "u")
     rule = basix.make_quadrature(basix.CellType.interval, 4)
     du = gradient(u, K)
-    sampled = apply_quadrature(integral(du[0], K), (rule, rule))
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    sampled = apply_quadrature(integral(du[0], K), discrete_integral(W_star, rule, rule))
     points = table(rule[0])
     data = dofs(u, factorise=True)
     rows = []
@@ -230,7 +334,10 @@ def test_product_grid_derivative_rows(monkeypatch):
     u = function(function_space(K, element), "u")
     rule = basix.make_quadrature(basix.CellType.interval, 4)
     hessian = gradient(gradient(u, K), K)
-    sampled = apply_quadrature(integral(u + hessian[0, 0], K), (rule, rule))
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    sampled = apply_quadrature(
+        integral(u + hessian[0, 0], K), discrete_integral(W_star, rule, rule)
+    )
     ((x, y),) = element.get_tensor_product_representation()
     assert dofs(u, factorise=True).value_shape == (3, 3)
 
@@ -279,14 +386,12 @@ def test_form_rule_distinguishes_two_dense_rows_from_interval_rules():
     a = form(integral(coordinate(K)[0], K))
     points = ((0.2, 0.4), (0.8, 0.6))
     weights = (0.5, 0.5)
-    dense = apply_quadrature(a, (points, weights))
-    assert dense.opened.body == apply_quadrature(a.opened.body, points, weights)
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    dense = discrete_integral(W_star, (points, weights))
     rule = (((0.2,), (0.8,)), weights)
-    grid = apply_quadrature(a, (rule, rule))
-    assert grid.opened.body == apply_quadrature(a.opened.body, (rule, rule))
-    g = function(forms.function_space("W", K, ()), "g")
-    Q = apply_quadrature(form(integral(g, K), g), (rule, rule))
-    assert apply_quadrature(a, Q) == grid
+    product = discrete_integral(W_star, rule, rule)
+    assert apply_quadrature(a, dense).opened.body.extents == (2,)
+    assert apply_quadrature(a, product).opened.body.extents == (2, 2)
 
 
 @pytest.mark.parametrize("dense", [False, True])
@@ -298,14 +403,17 @@ def test_projected_basis_uses_only_its_coordinate(dense):
     projection = domain_map(K, tensor((coordinate(K)[1],)), interval)
     dy = lower_optimised(gradient(pull_back(phi, projection), K)[0, 1])
     a = form(integral(dy, K))
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
     if dense:
         points = np.array([[0.2, 0.9], [0.7, 0.1]])
-        rule = (points, np.array([0.3, 0.7]))
+        Q = discrete_integral(W_star, (points, np.array([0.3, 0.7])))
         expected = points[:, 1:]
     else:
-        rule = tuple(basix.make_quadrature(interval.cell_type, d) for d in (4, 6))
-        expected = rule[1][0]
-    sampled = apply_quadrature(a, rule)
+        rules = tuple(basix.make_quadrature(interval.cell_type, d) for d in (4, 6))
+        Q = discrete_integral(W_star, *rules)
+        expected = rules[1][0]
+
+    sampled = apply_quadrature(a, Q)
     (request,) = basis_table_requests(sampled.opened.body)
     assert (request.element, request.order) == (element, 1)
     assert not basis_table_requests(sampled.opened.body, include_product_factors=False)
@@ -380,7 +488,9 @@ def test_edge_values_and_parent_derivatives_share_a_table(permutation):
     derivative = pull_back(gradient(phi, K), edge)[0, 1]
     a = form(integral(value + derivative, edge.source))
     points = np.array([[0.2], [0.65]])
-    _, tables = tabulate(apply_quadrature(a, (points, np.array([0.3, 0.7]))))
+    W_star = forms.dual_space(forms.function_space("W", edge.source, ()))
+    Q = discrete_integral(W_star, (points, np.array([0.3, 0.7])))
+    _, tables = tabulate(apply_quadrature(a, Q))
     (values,) = [data.values for data in tables.values() if len(data.value_shape) == 4]
     parent = np.hstack((1 - points, points))
     if permutation:
@@ -409,7 +519,9 @@ def test_runtime_face_tables(parent, face, count):
     trace = pull_back(gradient(phi, K), inclusion)
     a = form(integral(trace[0, 0], inclusion.source))
     points = np.array([[0.1, 0.6], [0.25, 0.3]])
-    _, tables = tabulate(apply_quadrature(a, (points, np.array([0.3, 0.7]))))
+    W_star = forms.dual_space(forms.function_space("W", inclusion.source, ()))
+    Q = discrete_integral(W_star, (points, np.array([0.3, 0.7])))
+    _, tables = tabulate(apply_quadrature(a, Q))
     (values,) = [data.values for data in tables.values() if len(data.value_shape) == 6]
     faces = basix.topology(parent)[2]
     assert values.shape[:2] == (len(faces), count)
@@ -445,7 +557,8 @@ def test_fixed_tables_without_a_coordinate_field():
     V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
     u, v, k = (function(V, name) for name in "uvk")
     rule = basix.make_quadrature(K.cell_type, 3)
-    a = apply_quadrature(form(integral(k * u * v, K), v), rule)
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    a = apply_quadrature(form(integral(k * u * v, K), v), discrete_integral(W_star, rule))
     blocks, tables = tabulate(a)
     value = value_substitution(tables)(blocks[a.bound()])
 
@@ -458,8 +571,13 @@ def test_fixed_tables_across_grids():
     K = cell(basix.CellType.interval)
     V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 2))
     v, u = function(V, "v"), function(V, "u")
-    mass = apply_quadrature(integral(u * v, K), *basix.make_quadrature(K.cell_type, 4))
-    load = apply_quadrature(integral(v, K), *basix.make_quadrature(K.cell_type, 1))
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    mass = apply_quadrature(
+        integral(u * v, K), discrete_integral(W_star, basix.make_quadrature(K.cell_type, 4))
+    )
+    load = apply_quadrature(
+        integral(v, K), discrete_integral(W_star, basix.make_quadrature(K.cell_type, 1))
+    )
 
     def block(body):
         a = form(body, v)
@@ -483,7 +601,8 @@ def test_rectangular_zero_blocks(expand):
     if expand:
         a = discretise(a)
 
-    sampled = apply_quadrature(a, basix.make_quadrature(K.cell_type, 4))
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    sampled = apply_quadrature(a, discrete_integral(W_star, basix.make_quadrature(K.cell_type, 4)))
     blocks, tables = tabulate(sampled)
     v, q, u, p = sampled.bound()
     assert list(blocks) == [(v, u), (v, p), (q, u), (q, p)]
@@ -507,7 +626,8 @@ def test_functional_has_one_empty_key():
     V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
     u = function(V, "u")
     a = form(integral(u * u, K))
-    sampled = apply_quadrature(a, basix.make_quadrature(K.cell_type, 2))
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    sampled = apply_quadrature(a, discrete_integral(W_star, basix.make_quadrature(K.cell_type, 2)))
     blocks, tables = tabulate(sampled)
     assert list(blocks) == [()]
     assert blocks[()].value_shape == ()
@@ -519,7 +639,8 @@ def test_zero_form_preserves_dof_and_value_axes():
     V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
     v, u = function(V, "v"), function(V, "u")
     rule = basix.make_quadrature(K.cell_type, 2)
-    a = apply_quadrature(form(integral(num(0) * v * u, K), v, u), rule)
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    a = apply_quadrature(form(integral(num(0) * v * u, K), v, u), discrete_integral(W_star, rule))
     blocks, _ = tabulate(a)
     assert blocks == {a.bound(): zero((2, 2), (), (), "real")}
 
@@ -534,7 +655,8 @@ def test_table_names_do_not_capture_coefficients():
     V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
     v, u = function(V, "v"), function(V, "u")
     data = function(value_space((2,)), "weights")
-    rule = basix.make_quadrature(K.cell_type, 2)
+    W_star = forms.dual_space(forms.function_space("W", K, ()))
+    rule = discrete_integral(W_star, basix.make_quadrature(K.cell_type, 2))
     a = apply_quadrature(form(integral(u * v, K), v), rule)
     blocks, tables = tabulate(a, coefficients={u: data})
     assert data not in tables

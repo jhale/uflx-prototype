@@ -5,7 +5,7 @@ import basix
 import numpy as np
 import pytest
 
-from uflx import nodes
+from uflx import forms, nodes
 from uflx.binding import value_substitution
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
@@ -18,7 +18,7 @@ from uflx_basix.reconstruction import Side, pull_back, reference_field
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import BasisTable
 from uflx_extensions.literals import literal_values
-from uflx_extensions.quadrature import apply_quadrature
+from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
 
 @pytest.fixture
@@ -26,7 +26,9 @@ def triangle():
     K = cell(basix.CellType.triangle)
     P, Q = (basix.create_element(basix.ElementFamily.P, K.cell_type, i) for i in (1, 2))
     X = tensor_product(function_space(K, P), value_space((2,)))
-    return function(X, "x"), P, Q, basix.make_quadrature(K.cell_type, 4)
+    W = forms.function_space("W", K, ())
+    data = basix.make_quadrature(K.cell_type, 4)
+    return function(X, "x"), P, Q, discrete_integral(forms.dual_space(W), data)
 
 
 def test_poisson(triangle):
@@ -75,15 +77,14 @@ Form(v1, v2)
     geometry, weights, *basis = data.inputs
     assert geometry == coords
     assert weights.source is tables.sources[weights.array]
-    np.testing.assert_array_equal(weights.value.values, rule[1])
+    points, w = basix.make_quadrature(x.domain.cell_type, 4)
+    np.testing.assert_array_equal(weights.value.values, w)
     assert [b.value for b in data.inputs[1:]] == list(tables.values())
     assert all(isinstance(b.source, BasisTable) for b in basis)
     assert {b.source.element for b in basis} == {P, Q}
     for b in basis:
         assert b.source.order == 1
-        np.testing.assert_allclose(
-            b.value.values, b.source.element.tabulate(1, rule[0]), atol=1e-14
-        )
+        np.testing.assert_allclose(b.value.values, b.source.element.tabulate(1, points), atol=1e-14)
 
     # Keep just the weights open and place them before the coordinates.
     weights, *bases = tables
@@ -183,7 +184,9 @@ def test_facet_sources(triangle):
     a = form(integral(left - right, F), v)
 
     reference = pull_back(a, (Side(x, 0, 0), Side(y, 1, 0)))
-    rule = basix.make_quadrature(basix.CellType.interval, 4)
+    edge = cell(basix.CellType.interval)
+    W = forms.function_space("W", edge, ())
+    rule = discrete_integral(forms.dual_space(W), basix.make_quadrature(edge.cell_type, 4))
     sampled = apply_quadrature(discretise(reference), rule)
     grouped, tables = tabulate_form(sampled)
     fixed = value_substitution(tables)(grouped)
@@ -247,11 +250,12 @@ def test_factor_points(product_rule):
     x = function(tensor_product(function_space(K, P), value_space((2,))), "x")
     v = function(function_space(D, P), "v")
     a = form(integral(v, D), v)
+    W = forms.function_space("W", K, ())
     if product_rule:
         rule = basix.make_quadrature(basix.CellType.interval, 2)
-        quadrature = (rule, rule)
+        quadrature = discrete_integral(forms.dual_space(W), rule, rule)
     else:
-        quadrature = basix.make_quadrature(K.cell_type, 2)
+        quadrature = discrete_integral(forms.dual_space(W), basix.make_quadrature(K.cell_type, 2))
 
     reference = pull_back(a, x)
     local = discretise(reference, factorise=True)

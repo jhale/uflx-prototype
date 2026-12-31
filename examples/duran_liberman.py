@@ -20,6 +20,7 @@ shear energy.
 # %%
 import basix
 
+from uflx import forms
 from uflx.binding import replace
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, function_space, tensor_product, value_space
@@ -29,7 +30,7 @@ from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.interpolation import interpolate
 from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space as basis_space
-from uflx_extensions.quadrature import apply_quadrature
+from uflx_extensions import quadrature
 
 D = domain("Ω", 2, 2)
 plane = value_space((2,))
@@ -73,7 +74,9 @@ Sh = basis_space(D, N1E)
 a_h = replace(a, {W: Wh, V: Vh, S: Sh})
 a_ref = pull_back(a_h, x_ref)
 local = discretise(a_ref)
-rule = basix.make_quadrature(triangle, degree=2)
-sampled = apply_quadrature(local, rule)
+W_ref = forms.function_space("W_ref", x_ref.domain, ())
+data = basix.make_quadrature(triangle, degree=2)
+rule = quadrature.discrete_integral(forms.dual_space(W_ref), data)
+sampled = quadrature.apply_quadrature(local, rule)
 blocks, tables = tabulate(sampled)
 print([block.value_shape for block in blocks.values()])

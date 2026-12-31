@@ -8,12 +8,13 @@ from operator import mul
 
 from .. import nodes, types
 from ..algorithms.completion import zero_like
+from ..algorithms.reconstruction import map_values
 from ..binding.substitution import value_substitution
 from ..indices import derived_indices
 from ..literals import num
 from ..nodes.arguments import argument_leaves
-from ..nodes.forms import entry_function
 from ..nodes.structure import expressions_in
+from ..passes.applications import expand_applications, explicit_form
 from ..tensors import component_tensor, identity, index_sum, repetition_axes
 from .simplification import optimise, simplify
 
@@ -27,16 +28,24 @@ def _support(
     match e:
         case nodes.Zero() | nodes.Integer(0) | nodes.Float(0.0):
             return None
+        case nodes.Partial(
+            nodes.Function(space=nodes.DualSpace() | nodes.TensorProductSpace()) as op, args
+        ):
+            # Each dual factor acts on one argument, jointly on its mixed components.
+            groups = ((op,), *map(argument_leaves, args))
+            fixed = ()
         case _:
-            pass
+            operands: dict[object, tuple[nodes.AbstractExpression, ...]] = {
+                field: expressions_in(e, (field,)) for field in e.value_fields
+            }
+            groups = tuple(
+                tuple(x for field in fields for x in operands.pop(field)) for fields in e.linear_in
+            )
+            fixed = tuple(operands.values())
 
-    operands: dict[object, tuple[nodes.AbstractExpression, ...]] = {
-        field: expressions_in(e, (field,)) for field in e.value_fields
-    }
     result: set[int] = set()
-
-    for fields in e.linear_in:
-        active = [visit(x) for field in fields for x in operands.pop(field)]
+    for group in groups:
+        active = [visit(x) for x in group]
         nonzero = [slots for slots in active if slots is not None]
         if not bool(nonzero):
             return None
@@ -47,17 +56,18 @@ def _support(
 
         result.update(first)
 
-    if any(visit(x) for group in operands.values() for x in group):
+    if any(visit(x) for group in fixed for x in group):
         raise ValueError(f"Nonlinear argument in {type(e).__name__}")
 
     return result
 
 
-def check_multilinear(a: nodes.Form) -> None:
-    """Require one linear dependence on each argument slot of a real form.
+def check_multilinear(a: nodes.Form | nodes.Partial) -> None:
+    """Require one linear dependence on each remaining slot of a real form.
 
     Alternative fields of a mixed argument occupy the same slot.
-    This structural check is conservative and assumes a lowered form.
+    Explicit applications are expanded first. A supplied parameter can
+    enter nonlinearly. The check is conservative for other unlowered operations.
 
     **Simple** — The two factors occupy distinct slots.
 
@@ -73,9 +83,18 @@ def check_multilinear(a: nodes.Form) -> None:
     >>> u, v, p = (function(value_space(), name) for name in "uvp")
     >>> check_multilinear(form(u * v + p * v, (u, p), v))
     """
-    body, arguments = a.opened
+    _ = multilinear_body(explicit_form(a))
+
+
+def multilinear_body(a: nodes.Form) -> nodes.AbstractExpression:
+    """Expand applications inside the existing opening before selecting columns."""
+    body = expand_applications(a.opened.body)
+    arguments = a.opened.slots
+    if arguments == ():
+        return body
+
     slots: dict[nodes.AbstractExpression, int] = {
-        f: i for i, slot in enumerate(arguments) for f in argument_leaves(slot)
+        f: i for i, slot in enumerate(arguments) for f in slot
     }
 
     @cache
@@ -108,12 +127,14 @@ def check_multilinear(a: nodes.Form) -> None:
     if used is not None and len(used) != len(arguments):
         raise ValueError("Unused form argument")
 
+    return body
+
 
 def basis_columns(
     arg: nodes.AbstractExpression, axes: tuple[nodes.Index, ...]
 ) -> nodes.AbstractExpression:
     """Select one canonical basis per trailing axis without a flattened identity."""
-    if not axes:
+    if axes == ():
         return num(1)
 
     inner = derived_indices("column", (arg,), len(axes))
@@ -126,7 +147,9 @@ def basis_columns(
     return component_tensor(reduce(mul, factors), *inner)
 
 
-def extract_blocks(a: nodes.Form) -> dict[tuple[nodes.Function, ...], nodes.AbstractExpression]:
+def extract_blocks(
+    a: nodes.Form | nodes.Partial,
+) -> dict[tuple[nodes.Function, ...], nodes.AbstractExpression]:
     """Expand a real multilinear array form into tensors in slot order.
 
     Each key selects one leaf from each argument of a.opened. The selected
@@ -151,23 +174,22 @@ def extract_blocks(a: nodes.Form) -> dict[tuple[nodes.Function, ...], nodes.Abst
     >>> [block.value_shape for block in extract_blocks(a).values()]
     [(2, 2), (2, 3), (3, 2), (3, 3)]
     """
-    body, arguments = a.opened
-    if a.free_indices or body.argument_spaces or a.scalar_type != "real":
+    a = explicit_form(a)
+    body = multilinear_body(a)
+    if a.free_indices != () or body.argument_spaces != () or a.scalar_type != "real":
         raise ValueError("Expected a real array form without inherited slots or free indices")
 
     fields = a.bound()
     if any(not isinstance(f.space, nodes.ValueSpace) or f.scalar_type != "real" for f in fields):
         raise ValueError("Expected real array arguments")
 
-    check_multilinear(a)
-    slots = [tuple(map(entry_function, argument_leaves(slot))) for slot in arguments]
     axes = {f: derived_indices("output", (f,), len(f.value_shape)) for f in fields}
     columns = {f: basis_columns(f, axes[f]) for f in fields}
     zeros = {f: zero_like(f, ()) for f in fields}
     components = derived_indices("result", (a,), len(a.value_shape))
 
     blocks = {}
-    for key in product(*slots):
+    for key in product(*a.opened.slots):
         values = {f: columns[f] if f in key else zeros[f] for f in fields}
         entry = value_substitution(values)(body)[components]
         indices = tuple(i for f in key for i in axes[f]) + components
@@ -210,6 +232,7 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
         return (expression,)
 
     groups: dict[tuple[types.Extent, ...], list[nodes.IndexSum]] = {}
+    outer: list[nodes.AbstractExpression] = []
 
     @cache
     def visit(e: nodes.AbstractExpression) -> set[int] | None:
@@ -218,7 +241,11 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
             # All the sums are alternatives for the same linear slot.
             return {0}
 
-        return _support(e, visit) if e.is_pointwise else set()
+        support = _support(e, visit) if e.is_pointwise else set()
+        if bool(support):
+            outer.append(e)
+
+        return support
 
     if not bool(visit(expression)):
         raise ValueError("Expected a linear combination of discrete sums")
@@ -240,7 +267,12 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
             }
             replacements[term] = value_substitution(names)(opened.body)
 
-        summand = simplify(value_substitution(replacements)(expression))
+        # Rebuild in the same opening used to collect the sums. A sum inside
+        # a component tensor can refer to the tensor's bound indices.
+        for node in outer:
+            replacements[node] = map_values(node, lambda child: replacements.get(child, child))
+
+        summand = simplify(replacements[expression])
         if not isinstance(summand, nodes.Zero):
             first, *rest = repetition_axes(summand, axes, shape)
             result.append(index_sum(summand, first, *rest))

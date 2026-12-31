@@ -9,7 +9,6 @@ from typing import overload
 from uflx import algorithms, nodes, types
 from uflx._src.extension import (
     argument_leaves,
-    entry_function,
     facet_symbols,
     local_combination,
     map_argument,
@@ -252,13 +251,6 @@ def _restrict(value: nodes.AbstractExpression, side: Side) -> nodes.AbstractExpr
 def _output_spaces(arguments, *, factorise: bool):
     """Preserve every argument group while passing from fields to array spaces."""
     return map_argument(lambda f: _dof_space(f.space, factorise), arguments)
-
-
-def _slots(
-    arguments: tuple[types.Argument[nodes.Function | nodes.Conjugate], ...],
-) -> tuple[tuple[nodes.Function, ...], ...]:
-    """Flatten the leaves of each slot in declaration order."""
-    return tuple(tuple(map(entry_function, argument_leaves(s))) for s in arguments)
 
 
 def _facet_arguments(arguments, facet, bind):

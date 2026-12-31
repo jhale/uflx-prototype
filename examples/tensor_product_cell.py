@@ -16,6 +16,7 @@ require an embedding into three components and a Piola transformation.
 # %%
 import basix
 
+from uflx import forms
 from uflx.binding import replace
 from uflx.calculus import integral
 from uflx.forms import form, function, function_space, mapped_space, tensor_product, value_space
@@ -24,7 +25,7 @@ from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space as basis_space
-from uflx_extensions.quadrature import apply_quadrature
+from uflx_extensions import quadrature
 
 D = domain("Ω", 3, 3)
 A, B = domain("A", 2, 2), domain("B", 1, 1)
@@ -61,7 +62,9 @@ local = discretise(mass_ref)
 # %%
 triangle_rule = basix.make_quadrature(triangle.cell_type, degree=2)
 interval_rule = basix.make_quadrature(interval.cell_type, degree=2)
-sampled = apply_quadrature(local, (triangle_rule, interval_rule))
+W_ref = forms.function_space("W_ref", prism, ())
+Q = quadrature.discrete_integral(forms.dual_space(W_ref), triangle_rule, interval_rule)
+sampled = quadrature.apply_quadrature(local, Q)
 blocks, tables = tabulate(sampled)
 (expr,) = blocks.values()
 print(expr.value_shape)

@@ -21,6 +21,12 @@ Core language
 ``uflx.forms``
 ~~~~~~~~~~~~~~
 
+For a form ``a``, ``a.opened.arguments`` retains the full argument tree.
+``a.opened.slots`` lists the underlying functions within each explicit slot.
+For example, the declarations ``((v, q), r), u`` give two groups
+``((v, q, r), (u,))`` in the opened form. ``a.bound()`` combines the groups
+into one tuple in declaration order.
+
 .. automodule:: uflx.forms
    :members:
    :undoc-members:
@@ -161,21 +167,24 @@ Basix integration
 ``uflx_basix.discretisation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-For a physical Poisson form ``a``, a coordinate field ``x`` and a quadrature
-rule, first tabulate the discrete form.
+For a physical Poisson form ``a`` and a coordinate field ``x``, construct
+the quadrature functional on the reference cell where ``x`` is defined.
 
 .. code-block:: python
 
+   from uflx import forms
    from uflx.binding import value_substitution
    from uflx.forms import form
    from uflx_basix.bindings import bind_kernel
    from uflx_basix.discretisation import discretise, dofs, tabulate_form
    from uflx_basix.reconstruction import pull_back
-   from uflx_extensions.quadrature import apply_quadrature
+   from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
    reference = pull_back(a, x)
    local = discretise(reference)
-   sampled = apply_quadrature(local, rule)
+   W = forms.function_space("W", x.domain, ())
+   Q = discrete_integral(forms.dual_space(W), (points, weights))
+   sampled = apply_quadrature(local, Q)
    grouped, tables = tabulate_form(sampled)
 
 The table mapping provides a literal for each array. Its ``sources`` mapping
@@ -247,12 +256,15 @@ with no arguments the only key is ``()``.
 
 .. code-block:: python
 
+   from uflx import forms
    from uflx.binding import value_substitution
    from uflx.forms import form
    from uflx_basix.discretisation import dofs, tabulate
-   from uflx_extensions.quadrature import apply_quadrature
+   from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
-   sampled = apply_quadrature(a, (points, weights))
+   W = forms.function_space("W", x.domain, ())
+   Q = discrete_integral(forms.dual_space(W), (points, weights))
+   sampled = apply_quadrature(a, Q)
    blocks, tables = tabulate(sampled)
    matrix = blocks[sampled.bound()]
    fixed = form(value_substitution(tables)(matrix), dofs(x))
@@ -269,7 +281,7 @@ of its row and column spaces.
 .. code-block:: python
 
    blocks, tables = tabulate(sampled_mixed)
-   (v, q), (u, p) = sampled_mixed.opened.arguments
+   (v, q), (u, p) = sampled_mixed.opened.slots
    assert list(blocks) == [(v, u), (v, p), (q, u), (q, p)]
    fix = value_substitution(tables)
    velocity_pressure = fix(blocks[v, p])
@@ -283,7 +295,7 @@ quadrature. The block keys always come from the form passed to ``tabulate``.
    from uflx_basix.discretisation import discretise
 
    local = discretise(a)
-   sampled = apply_quadrature(local, (points, weights))
+   sampled = apply_quadrature(local, Q)
    blocks, tables = tabulate(sampled)
    matrix = blocks[sampled.bound()]
 
@@ -319,26 +331,24 @@ integrand once and leave the choice of integration open.
    u = forms.function(V, "u")
 
    W = forms.function_space("W", D, ())
-   dx = forms.function(forms.dual_space(W), "dx")
+   W_star = forms.dual_space(W)
+   dx = forms.function(W_star, "dx")
    f = calculus.gradient(v) @ calculus.gradient(u)
    a = forms.form(forms.partial(dx, f), dx, v, u)
 
-Both exact integration and quadrature are ordinary linear forms on ``W``.
-For a midpoint approximation on the unit square, the point map has a
-zero-dimensional source and target ``D``. Its free index selects a row.
+The space ``W`` contains real scalar integrands on ``D``. Both exact
+integration and quadrature belong to its dual ``W_star``. Either can fill
+the slot declared by ``dx``. The midpoint rule on the unit square needs
+one point of weight one.
 
 .. code-block:: python
 
-   q = tensors.index("q")
    rows = literals.table([[0.5, 0.5]])
-   points = geometry.domain_map(forms.value_space((0,)), rows[q], D)
+   weights = literals.table([1.0])
+   Q = quadrature.discrete_integral(W_star, (rows, weights))
 
    g = forms.function(W, "g")
-   weights = literals.table([1.0])
-   samples = calculus.evaluate_at(g, points)
-
    I = forms.form(calculus.integral(g, D), g)
-   Q = forms.form(tensors.index_sum(weights[q] * samples, q), g)
 
    exact = passes.expand_applications(forms.partial(a, I))
    sampled = passes.expand_applications(forms.partial(a, Q))
@@ -346,11 +356,63 @@ zero-dimensional source and target ``D``. Its free index selects a row.
 The first application gives the usual integral. The second gives a finite
 sum of weighted point evaluations. Both leave ``v`` and ``u`` open. Two
 integration slots can take different functionals on the same domain.
-For an existing form of scalar integrals, ``quadrature.apply_quadrature(exact, Q)``
-gives the same sampled form. The domain must agree even for constant integrands.
+
+The rule is an ordinary UFLx form. Its point map has a zero-dimensional
+source and target ``D``. Its free index selects a row.
+
+.. code-block:: python
+
+   q = tensors.index("q")
+   points = geometry.domain_map(forms.value_space((0,)), rows[q], D)
+   samples = calculus.evaluate_at(g, points)
+   assert Q == forms.form(tensors.index_sum(weights[q] * samples, q), g)
+
+For an existing form of integrals, apply the same rule to the whole form.
+
+.. code-block:: python
+
+   assert quadrature.apply_quadrature(exact, Q) == sampled
+
+Each integral must have the rule's domain, even for constant integrands.
+Point evaluations are left intact. For a tensor field ``F``, the same
+scalar functional acts on each component ``F[i, j]``.
+When ``W`` is defined on a product cell, use
+``quadrature.discrete_integral(W_star, rule_x, rule_y)`` to keep one summation
+index per factor. Each factor supplies a pair of points and weights.
+
+Nonlinear dependence on an integration argument
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An integration functional is linear in its integrand. A form that takes
+the functional as an argument can depend on it nonlinearly. For example,
+divide a mass integral by the measure of the domain. This is the same
+normalisation that occurs in a DG penalty when the facet length is itself
+an integral.
+
+.. code-block:: python
+
+   from uflx import arithmetic, optimisation
+
+   volume = forms.partial(dx, arithmetic.num(1))
+   body = forms.partial(dx, v * u / volume)
+   A = forms.form(body, dx, v, u)
+
+   sampled = forms.partial(A, Q)
+   optimisation.check_multilinear(sampled)
+   expanded = passes.expand_applications(sampled)
+
+Here ``Q`` is the form on ``W`` defined above. ``sampled`` is a symbolic
+application with two open slots. ``expanded`` is an explicit two-argument
+form. The check succeeds because only the dependence on ``v`` and ``u``
+remains to be checked. Checking ``A`` itself raises a ``ValueError``.
+
+For an existing form of integrals, ``quadrature.apply_quadrature(exact, dx)``
+leaves ``dx`` free. Its space can be used directly in
+``quadrature.discrete_integral(dx.space, (rows, weights))``.
+On a reference cell, ``tabulate`` accepts the partially applied form directly.
 
 .. automodule:: uflx_extensions.quadrature
-   :members: apply_quadrature, evaluate_at_points
+   :members: discrete_integral, apply_quadrature, evaluate_at_points
 
 ``uflx_extensions.literals``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -62,6 +62,7 @@ def test_conjugation_and_unused_family():
     C = space("complex", None, scalar_type="complex")
     a, b = function(C, "a"), function(C, "b")
     f = form(a, conjugate(a))
+    assert f.opened.slots == (f.bound(),)
     assert expand_applications(partial(f, b)) is conjugate(b)
     i = index("i")
     value = tensor((x, y))[i]
@@ -78,6 +79,7 @@ def test_renaming_a_bound_argument_preserves_the_free_coefficient():
 def test_nested_forms_take_inherited_arguments_first():
     f = form(form(x / y, y), x)
     assert f.argument_spaces == (V, V)
+    assert f.opened.slots == (f.bound(),)
     assert f.free_functions == ()
     assert expand_applications(partial(f, x, y)) is y / x
     assert expand_applications(partial(f, z, w)) is w / z
@@ -195,6 +197,14 @@ def test_one_mixed_slot_and_two_separate_slots():
     separate = form(x * y, x, y)
     assert separate.argument_spaces == (V, V)
     assert expand_applications(partial(separate, z, w)) is z * w
+
+
+def test_open_slots_flatten_each_argument_independently():
+    f = form((x + y + z) * w, ((x, y), z), w)
+    ((a, b), c), d = f.opened.arguments
+    assert f.opened.slots == ((a, b, c), (d,))
+    assert f.bound() == (a, b, c, d)
+    assert form(x).opened.slots == ()
 
 
 def test_partial_preserves_product_argument_grouping():

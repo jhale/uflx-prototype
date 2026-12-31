@@ -15,6 +15,7 @@ reference triangle, keeping the physical vertices as symbolic inputs.
 # %%
 import basix
 
+from uflx import forms
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import domain
@@ -22,7 +23,7 @@ from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space
-from uflx_extensions.quadrature import apply_quadrature
+from uflx_extensions import quadrature
 
 triangle = basix.CellType.triangle
 K = cell(triangle)
@@ -54,9 +55,11 @@ a_local = discretise(a_ref)
 L_local = discretise(L_ref)
 
 # Degree-two quadrature is exact on an affine triangle.
-rule = basix.make_quadrature(triangle, degree=2)
-a_q = apply_quadrature(a_local, rule)
-L_q = apply_quadrature(L_local, rule)
+data = basix.make_quadrature(triangle, degree=2)
+W = forms.function_space("W", K, ())
+Q = quadrature.discrete_integral(forms.dual_space(W), data)
+a_q = quadrature.apply_quadrature(a_local, Q)
+L_q = quadrature.apply_quadrature(L_local, Q)
 
 matrices, _ = tabulate(a_q)
 print(matrices)

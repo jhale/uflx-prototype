@@ -6,13 +6,13 @@ from dataclasses import dataclass
 from itertools import chain, product
 from textwrap import indent
 
-from uflx import nodes
+from uflx import nodes, types
 from uflx.forms import form
 from uflx.passes import expand_applications
 from uflx.utilities import labels
 from uflx_extensions.literals import ArrayLiteral
 
-from .reconstruction import _facet_arguments, _output_spaces, _slots
+from .reconstruction import _facet_arguments, _output_spaces
 from .tabulation import BasisTable
 
 
@@ -98,16 +98,18 @@ def _output_slots(
     physical: nodes.Form, result: nodes.AbstractExpression
 ) -> tuple[tuple[nodes.Function, ...], ...]:
     """Check mixed grouping and array spaces before flattening each slot."""
-    body, arguments = physical.opened
+    opened = physical.opened
+    body = opened.body
     if not isinstance(body, nodes.Integral):
         body = expand_applications(body)
 
     region = body.integration_domain if isinstance(body, nodes.Integral) else body.domain
     if isinstance(region, nodes.Domain) and region.parents:
-        arguments = _facet_arguments(arguments, region, lambda side, field: field)
+        arguments = _facet_arguments(opened.arguments, region, lambda side, field: field)
+        opened = types.OpenForm(body, arguments)
 
     def matches(factorise: bool) -> bool:
-        groups = _output_spaces(arguments, factorise=factorise)
+        groups = _output_spaces(opened.arguments, factorise=factorise)
         if isinstance(result, nodes.Form):
             return groups == result.argument_spaces and physical.value_shape == result.value_shape
 
@@ -121,7 +123,7 @@ def _output_slots(
     if not matches(False) and not matches(True):
         raise ValueError("Kernel output spaces do not match the physical form")
 
-    return _slots(arguments)
+    return opened.slots
 
 
 def _input(arg: nodes.Function | KernelInput) -> KernelInput:

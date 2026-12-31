@@ -11,11 +11,12 @@
 
 import basix
 
+from uflx import forms
 from uflx.forms import form, function, tensor_product, value_space
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.spaces import function_space
-from uflx_extensions.quadrature import apply_quadrature
+from uflx_extensions import quadrature
 from uflx_extensions.reference_geometry import div_flux, flux, integrate
 
 triangle = basix.CellType.triangle
@@ -38,7 +39,9 @@ body = integrate(
 
 a = form(body, (tau, v), (sigma, u))
 local = discretise(a)
-rule = basix.make_quadrature(triangle, degree=8)
-sampled = apply_quadrature(local, rule)
+W = forms.function_space("W", K, ())
+data = basix.make_quadrature(triangle, degree=8)
+rule = quadrature.discrete_integral(forms.dual_space(W), data)
+sampled = quadrature.apply_quadrature(local, rule)
 blocks, tables = tabulate(sampled)
 print([block.value_shape for block in blocks.values()])

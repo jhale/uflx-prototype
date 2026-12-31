@@ -7,6 +7,58 @@ from uflx import arithmetic, calculus, forms, geometry, optimisation, passes, te
 from uflx_extensions import literals, quadrature, runtime_arrays
 
 
+def test_quadrature_is_weighted_point_evaluation():
+    D = geometry.domain("D", 1, 1)
+    rows = literals.table([[0.25], [0.75]])
+    weights = literals.table([0.3, 0.7])
+    W = forms.function_space("W", D, ())
+    Q = quadrature.discrete_integral(forms.dual_space(W), (rows, weights))
+    assert Q.argument_spaces == (W,)
+    g = forms.function(W, "g")
+
+    q = tensors.index("q")
+    values = tensors.component_tensor(calculus.evaluate_at(g, rows[q]), q)
+    S = forms.form(values, g)
+    optimisation.check_multilinear(S)
+    assert S.value_shape == (2,)
+
+    weighted = forms.form(weights @ forms.partial(S, g), g)
+    assert optimisation.lower_optimised(weighted) == optimisation.lower_optimised(Q)
+
+
+def test_rule_respects_the_declared_integrand_space():
+    D = geometry.domain("D", 1, 1)
+    W = forms.function_space("W", D, ())
+    V = forms.function_space("V", D, ())
+    dx = forms.function(forms.dual_space(W), "dx")
+    volume = forms.form(forms.partial(dx, arithmetic.num(1)), dx)
+    data = ([[0.5]], [1.0])
+
+    Q = quadrature.discrete_integral(dx.space, data)
+    assert Q.argument_spaces == dx.argument_spaces == (W,)
+    assert passes.expand_applications(forms.partial(volume, Q)) == passes.expand_applications(
+        forms.partial(Q, arithmetic.num(1))
+    )
+
+    other = quadrature.discrete_integral(forms.dual_space(V), data)
+    with pytest.raises(ValueError, match="argument spaces"):
+        forms.partial(volume, other)
+
+    with pytest.raises(TypeError, match="dual space"):
+        quadrature.discrete_integral(W, data)
+
+
+def test_rule_requires_real_scalar_fields():
+    D = geometry.domain("D", 1, 1)
+    W = forms.function_space("W", D, ())
+    vector = forms.function_space("U", D, (2,))
+    complex_field = forms.function_space("Z", D, (), scalar_type="complex")
+
+    for space in (vector, complex_field, (W, W), forms.value_space()):
+        with pytest.raises(ValueError, match="real scalar fields"):
+            quadrature.discrete_integral(forms.dual_space(space), ([[0.5]], [1.0]))
+
+
 def test_poisson_integration_slot():
     D = geometry.domain("Ω", 2, 2)
     V = forms.function_space("V", D, ())
@@ -15,6 +67,7 @@ def test_poisson_integration_slot():
     dx = forms.function(forms.dual_space(W), "dx")
     f = calculus.gradient(v) @ calculus.gradient(u)
     a = forms.form(forms.partial(dx, f), dx, v, u)
+    optimisation.check_multilinear(a)
 
     q = tensors.index("q")
     rows = literals.table([[0.25, 0.25], [0.75, 0.75]])
@@ -32,8 +85,11 @@ def test_poisson_integration_slot():
     assert passes.expand_applications(forms.partial(a, I)) == exact
     assert passes.expand_applications(forms.partial(a, Q)) == sampled
     assert quadrature.apply_quadrature(exact, Q) == sampled
+    assert quadrature.apply_quadrature(exact, dx) == forms.form(forms.partial(dx, f), v, u)
     assert quadrature.apply_quadrature(sampled, Q) == sampled
-    assert quadrature.apply_quadrature(calculus.integral(f, D), points, w) == total
+    rule = quadrature.discrete_integral(dx.space, (points, w))
+    assert rule == Q
+    assert quadrature.apply_quadrature(calculus.integral(f, D), rule) == total
 
     du = calculus.gradient(u)
     energy = forms.form(forms.partial(dx, arithmetic.num(0.5) * (du @ du)), dx)
@@ -42,6 +98,28 @@ def test_poisson_integration_slot():
         variation = calculus.directional_derivative(potential, u, v)
         pairing = forms.partial(a, measure, v, u)
         assert optimisation.lower_optimised(variation) == optimisation.lower_optimised(pairing)
+
+
+def test_nonlinear_measure_and_its_variation():
+    F = geometry.domain("F", 1, 2)
+    W = forms.function_space("W", F, ())
+    v, u = (forms.function(W, name) for name in "vu")
+    ds, dt = (forms.function(forms.dual_space(W), name) for name in ("ds", "dt"))
+    one = arithmetic.num(1)
+    length = forms.partial(ds, one)
+    f = v * u / length
+    body = forms.partial(ds, f)
+    a = forms.form(body, ds, v, u)
+
+    with pytest.raises(ValueError, match="Nonlinear argument in Division"):
+        optimisation.check_multilinear(a)
+
+    optimisation.check_multilinear(forms.form(body, v, u))
+    variation = passes.apply_derivatives(calculus.directional_derivative(body, ds, dt))
+    change = -(f * forms.partial(dt, one)) / length
+    expected = forms.partial(dt, f) + forms.partial(ds, change)
+    assert optimisation.simplify(variation) == optimisation.simplify(expected)
+    optimisation.check_multilinear(forms.form(variation, dt, v, u))
 
 
 def test_constant_integrand_still_checks_the_domain():
@@ -63,9 +141,12 @@ def test_constant_integrand_still_checks_the_domain():
         quadrature.apply_quadrature(calculus.integral(one, D), Q)
 
     with pytest.raises(ValueError, match="integration domain"):
-        quadrature.apply_quadrature(calculus.integral(one, D), points, [1.0])
+        quadrature.apply_quadrature(calculus.integral(one, E), dx)
 
-    with pytest.raises(ValueError, match="reference cell"):
+    with pytest.raises(ValueError, match="integration domain"):
+        quadrature.discrete_integral(dx.space, (points, [1.0]))
+
+    with pytest.raises(TypeError, match="UFLx form"):
         quadrature.apply_quadrature(forms.form(calculus.integral(one, D)), ([[0.5]], [1.0]))
 
 
@@ -76,8 +157,12 @@ def test_runtime_quadrature_binds_only_its_own_index():
     weights = forms.function(forms.value_space((n,)), "weights")
     q = tensors.index("q")
     points = geometry.domain_map(forms.value_space((0,)), rows[q], D)
-    g = forms.function(forms.function_space("W", D, ()), "g")
+    W = forms.function_space("W", D, ())
+    W_star = forms.dual_space(W)
+    g = forms.function(W, "g")
     Q = forms.form(tensors.index_sum(weights[q] * calculus.evaluate_at(g, points), q), g)
+    rule = quadrature.discrete_integral(W_star, (rows, weights))
+    assert rule.opened.body.extents == (n,)
     assert set(Q.free_functions) == {rows, weights}
     assert Q.free_indices == ()
 
@@ -88,25 +173,25 @@ def test_runtime_quadrature_binds_only_its_own_index():
     assert result.free_indices == ((q, 3),)
     assert result.extents == (n,)
     assert quadrature.apply_quadrature(calculus.integral(f, D), Q) == result
+    assert quadrature.apply_quadrature(calculus.integral(f, D), rule) == result
 
     with pytest.raises(ValueError, match="point index"):
-        quadrature.apply_quadrature(calculus.integral(g, D), points, [1.0])
+        quadrature.discrete_integral(W_star, (points, [1.0]))
 
 
 def test_quadrature_requires_one_index_on_a_point_map():
     D = geometry.domain("D", 1, 1)
+    W_star = forms.dual_space(forms.function_space("W", D, ()))
     point = forms.value_space((0,))
     rows = literals.table([[0.25], [0.75]])
     q = tensors.index("q")
 
-    a = calculus.integral(arithmetic.num(1), D)
-
     with pytest.raises(ValueError, match="one free row index"):
-        quadrature.apply_quadrature(a, geometry.domain_map(point, rows[0], D), [1.0])
+        quadrature.discrete_integral(W_star, (geometry.domain_map(point, rows[0], D), [1.0]))
 
     with pytest.raises(ValueError, match="singleton"):
         line = forms.value_space((1,))
-        quadrature.apply_quadrature(a, geometry.domain_map(line, rows[q], D), [0.5, 0.5])
+        quadrature.discrete_integral(W_star, (geometry.domain_map(line, rows[q], D), [0.5, 0.5]))
 
 
 def test_reject_nonlinear_integration():

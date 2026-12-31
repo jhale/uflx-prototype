@@ -10,6 +10,8 @@ from __future__ import annotations
 from typing import Literal, NamedTuple, TypeAlias, TypeVar
 
 from . import nodes
+from .nodes.arguments import argument_leaves
+from .nodes.forms import entry_function
 from .nodes.scalar_types import ExpressionScalarType as ExpressionScalarType
 from .nodes.scalar_types import NumericalScalarType as NumericalScalarType
 from .nodes.structure import ArgumentBlock as ArgumentBlock
@@ -40,6 +42,11 @@ class OpenForm(NamedTuple):
 
     body: nodes.AbstractExpression
     arguments: tuple[Argument[nodes.Function | nodes.Conjugate], ...]
+
+    @property
+    def slots(self) -> tuple[tuple[nodes.Function, ...], ...]:
+        """Return the underlying functions in declaration order within each explicit slot."""
+        return tuple(tuple(map(entry_function, argument_leaves(slot))) for slot in self.arguments)
 
 
 class OpenAxes(NamedTuple):

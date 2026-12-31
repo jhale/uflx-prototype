@@ -4,6 +4,7 @@
 import basix
 import pytest
 
+from uflx import forms
 from uflx.binding import occurs_in_values, replace
 from uflx.calculus import coordinate, integral
 from uflx.forms import form, function, function_space, mapped_space, tensor_product, value_space
@@ -15,7 +16,7 @@ from uflx_basix.discretisation import discretise, dofs, tabulate
 from uflx_basix.interpolation import interpolate
 from uflx_basix.reconstruction import Side, pull_back, reference_field
 from uflx_basix.spaces import function_space as basis_space
-from uflx_extensions.quadrature import apply_quadrature
+from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 from uflx_extensions.reference_geometry import flux
 
 
@@ -41,7 +42,9 @@ def test_product_trace():
     ref = pull_back(a_h, (Side(x, 0, 1),))
     coefficient = reference_field(replace(c, spaces), K, side=0)
     assert dofs(coefficient).value_shape == (2, 3)
-    rule = basix.make_quadrature(basix.CellType.interval, 4)
+    edge = cell(basix.CellType.interval)
+    W_star = forms.dual_space(forms.function_space("W", edge, ()))
+    rule = discrete_integral(W_star, basix.make_quadrature(edge.cell_type, 4))
     local = discretise(ref)
     sampled = apply_quadrature(local, rule)
     blocks, _ = tabulate(sampled)

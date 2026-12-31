@@ -14,6 +14,7 @@ interval factors determine the local basis ordering on the quadrilateral.
 # %%
 import basix
 
+from uflx import forms
 from uflx.binding import replace
 from uflx.calculus import integral
 from uflx.forms import form, function, function_space, mapped_space, tensor_product, value_space
@@ -22,7 +23,7 @@ from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
 from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space as basis_space
-from uflx_extensions.quadrature import apply_quadrature
+from uflx_extensions import quadrature
 
 D = domain("Ω", 2, 2)
 A, B = domain("A", 1, 1), domain("B", 1, 1)
@@ -57,7 +58,9 @@ local = discretise(mass_ref)
 
 # %%
 rule = basix.make_quadrature(Ix.cell_type, degree=9)
-sampled = apply_quadrature(local, (rule, rule))
+W_ref = forms.function_space("W_ref", quad, ())
+Q = quadrature.discrete_integral(forms.dual_space(W_ref), rule, rule)
+sampled = quadrature.apply_quadrature(local, Q)
 blocks, tables = tabulate(sampled)
 (expr,) = blocks.values()
 print(expr.value_shape)

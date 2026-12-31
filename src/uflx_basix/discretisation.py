@@ -17,21 +17,23 @@ from numpy.typing import NDArray
 
 from uflx import algorithms, calculus, geometry, nodes, passes, tensors, types
 from uflx._src.extension import (
+    allowed_in_core_normal_form,
     argument_leaves,
     basis_columns,
     derived_indices,
+    explicit_form,
     in_core_normal_form,
     is_point_domain,
     is_statically_empty_sum,
     map_argument,
     map_values,
+    multilinear_body,
     pack_tensor,
 )
 from uflx.arithmetic import zero
 from uflx.binding import open_scope, value_substitution
 from uflx.forms import form, function, value_space
 from uflx.optimisation import (
-    check_multilinear,
     group_reductions,
     lower_optimised,
     optimise,
@@ -46,7 +48,6 @@ from ._sampling import ProductEvaluation, TableSource, sample_products, sum_samp
 from .basis import BasixBasis, _dof_space, _factors, _fixed, _gradient_base, _product_components
 from .bindings import Tables
 from .cells import BasixCell
-from .reconstruction import _slots
 
 
 def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
@@ -180,16 +181,25 @@ def _real_argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
 def _point_maps(
     body: nodes.AbstractExpression, *, validate: bool = False
 ) -> Iterator[nodes.DomainMap]:
-    for node in algorithms.walk(body):
-        if (
-            isinstance(node, nodes.PullBack)
-            and isinstance(node.map, nodes.DomainMap)
-            and is_point_domain(node.map.source)
-        ):
-            if validate and not in_core_normal_form(node.expression):
-                raise ValueError("Expected a reference integrand in core normal form")
+    def point_map(e: nodes.AbstractExpression) -> nodes.DomainMap | None:
+        match e:
+            case nodes.PullBack(_, nodes.DomainMap(source) as mapping) if is_point_domain(source):
+                return mapping
+            case _:
+                return None
 
-            yield node.map
+    for node in algorithms.walk(body):
+        if not isinstance(node, nodes.PullBack) or (mapping := point_map(node)) is None:
+            continue
+
+        # Check the integrand, excluding the sampling maps of nested measures.
+        if validate and any(
+            not allowed_in_core_normal_form(e) and point_map(e) is None
+            for e in algorithms.walk(node.expression)
+        ):
+            raise ValueError("Expected a reference integrand in core normal form")
+
+        yield mapping
 
 
 def _discretise(
@@ -275,7 +285,7 @@ def _discretise(
         expand(field, result, direct.get(field))
         return result
 
-    slots = map_argument(argument, fields)
+    slots = tuple(map_argument(argument, field) for field in fields)
     bound = {f for entry in fields for f in argument_leaves(entry)}
 
     if coefficients is not None:
@@ -396,7 +406,7 @@ def _table_binder(
 
 
 def tabulate_form(
-    a: nodes.Form,
+    a: nodes.Form | nodes.Partial,
     *,
     factorise: bool = False,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
@@ -409,6 +419,7 @@ def tabulate_form(
     tables.sources maps each table to its basis request or weights.
     Use uflx.optimisation.extract_blocks when individual tensors are needed.
     """
+    a = explicit_form(a)
     if coefficients is not None and any(f in coefficients for f in a.bound()):
         raise ValueError("Use partial to supply a form argument")
 
@@ -429,7 +440,7 @@ def tabulate_form(
 
 
 def tabulate(
-    a: nodes.Form,
+    a: nodes.Form | nodes.Partial,
     *,
     factorise: bool = False,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
@@ -442,7 +453,8 @@ def tabulate(
     argument order. An ordinary form has the single key ``a.bound()`` and a
     functional has the key ``()``. Zero blocks retain their full tensor shape.
 
-    Use ``apply_quadrature`` to turn reference integrals into finite sums first.
+    Supply a quadrature functional with ``partial`` or use ``apply_quadrature``
+    on reference integrals. Only the remaining arguments must be multilinear.
     Field arguments select basis columns directly. Arguments already expanded
     by ``discretise`` select columns of DOF arrays. Contributions from different
     quadrature grids add within each block.
@@ -457,11 +469,12 @@ def tabulate(
     Apply ``value_substitution(tables)`` to fix weights and basis tables,
     or bind their keys as inputs and supply each literal's ``values`` at runtime.
     """
+    a = explicit_form(a)
     if bool(a.free_indices) or a.scalar_type != "real":
         raise ValueError("Expected a real form with no free indices")
 
-    body = a.opened.body
-    slots = _slots(a.opened.arguments)
+    body = multilinear_body(a)
+    slots = a.opened.slots
     arrays = {f: dofs(f, factorise=factorise) if f.domain is not None else f for f in a.bound()}
     if coefficients is not None and any(f in coefficients for f in arrays):
         raise ValueError("Use partial to supply a form argument")
@@ -476,15 +489,9 @@ def tabulate(
         return blocks, Tables({}, {})
 
     has_fields = any(f.domain is not None for f in (*arrays, *a.free_functions))
-    if not has_fields:
-        body = passes.expand_applications(body)
-
     terms = group_reductions(body)
     if any(is_statically_empty_sum(term) for term in terms):
         raise ValueError("Expected nonempty quadrature arrays")
-
-    if has_fields:
-        check_multilinear(a)
 
     if cellwise is None:
         cellwise = _orientations(a, factorise, coefficients) if has_fields else ()

@@ -4,9 +4,46 @@
 import pytest
 
 from uflx.arithmetic import conditional, less_than, num, zero
-from uflx.forms import form, function, value_space
+from uflx.forms import dual_space, form, function, partial, tensor_product, value_space
 from uflx.optimisation import check_multilinear, extract_blocks, group_reductions, simplify
-from uflx.tensors import determinant, index, index_sum, tensor
+from uflx.tensors import component_tensor, determinant, index, index_sum, tensor
+
+
+def test_nonlinear_parameter_before_tensor_extraction():
+    x, y = (function(value_space((2,)), name) for name in "xy")
+    k = function(value_space(), "k")
+    square = form(k * k, k)
+    a = form(partial(square, k) * (x @ y), k, x, y)
+
+    with pytest.raises(ValueError, match="multilinearity"):
+        extract_blocks(a)
+
+    c = function(value_space(), "c")
+    supplied = partial(a, c)
+    check_multilinear(supplied)
+    expected = form(c * c * (x @ y), x, y)
+    assert extract_blocks(supplied) == extract_blocks(expected)
+
+    # Expanding an application inside an explicit form keeps its original block keys.
+    nested = form(partial(square, c) * (x @ y), x, y)
+    assert extract_blocks(nested)[nested.bound()] == extract_blocks(expected)[expected.bound()]
+
+
+def test_dual_pairing_groups_mixed_components():
+    V = value_space()
+    u, v, p = (function(V, name) for name in "uvp")
+    op = function(dual_space((V, V)), "op")
+    pair = partial(op, (u, p))
+    check_multilinear(form(pair, op, (u, p)))
+
+    with pytest.raises(ValueError, match="multilinearity"):
+        check_multilinear(form(pair, op, u, p))
+
+    # Distinct dual factors each take one independent argument.
+    B = function(tensor_product(dual_space(V), dual_space(V)), "B")
+    check_multilinear(form(partial(B, u, v), B, u, v))
+    with pytest.raises(ValueError, match="multilinearity"):
+        check_multilinear(form(partial(B, u, u), u))
 
 
 def test_mixed_slot():
@@ -66,3 +103,14 @@ def test_group_by_extent():
     for expression in (a * b, a / b, abs(a), a + num(1)):
         with pytest.raises(ValueError, match="linear"):
             group_reductions(expression)
+
+
+def test_group_sums_inside_a_component_tensor():
+    i, q = index("i"), index("q")
+    x = function(value_space((2, 3)), "x")
+    y = function(value_space((2, 4)), "y")
+    v = component_tensor(index_sum(x[i, q], q) + index_sum(y[i, q], q), i)
+
+    a, b = group_reductions(v)
+    assert a == index_sum(component_tensor(x[i, q], i), q)
+    assert b == index_sum(component_tensor(y[i, q], i), q)
