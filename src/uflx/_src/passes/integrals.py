@@ -29,13 +29,16 @@ def expand_reference_integrals(
         if not requires_reference_integration(node, varying=varying):
             return node
 
-        domain = node.integration_domain
+        assert isinstance(node, nodes.Partial) and isinstance(node.form, nodes.Integral)
+        I = node.form
+        (integrand,) = node.arguments
+        assert isinstance(integrand, nodes.AbstractExpression)
+        domain = I.integration_domain
         if isinstance(domain, nodes.Chart):
-            return total(reference_integral(node.expression, cell) for cell in domain)
+            return total(reference_integral(I, integrand, cell) for cell in domain)
 
         # Differentiate in physical coordinates before sampling on the product cell.
-        assert isinstance(domain, tuple)
-        return reference_product(apply_gradients(node.expression), domain)
+        return reference_product(I, apply_gradients(integrand))
 
     if not contains_operation(f, nodes.Integral):
         return f

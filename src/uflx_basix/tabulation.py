@@ -228,23 +228,28 @@ def basis_table_requests(
                 follow_map(expr, mapping, context)
                 continue
 
-            case nodes.Integral(expr, nodes.AbstractReferenceCell() as cell):
+            case nodes.Partial(
+                nodes.Integral(_, nodes.AbstractReferenceCell() as cell),
+                (nodes.AbstractExpression() as expr,),
+            ):
                 if node.domain is not None and context is not None:
                     # The integral keeps the outer factor's point while sampling this one.
                     pending.append((expr, context))
 
-                context = _SamplingContext(node, cell)
+                pending.append((expr, _SamplingContext(node, cell)))
+                continue
 
-            case nodes.Integral():
-                if node.domain is None or (
-                    context is not None and context.domain == node.integration_domain
-                ):
+            case nodes.Partial(nodes.Integral(_, region), (nodes.AbstractExpression() as expr,)):
+                if node.domain is None or (context is not None and context.domain == region):
                     context = None
+
+                pending.append((expr, context))
+                continue
 
             case _:
                 pass
 
-        if context is not None and not isinstance(node, nodes.Integral):
+        if context is not None:
             match node:
                 case nodes.Function() | nodes.ReferenceValue():
                     record_field(node, context)

@@ -347,11 +347,11 @@ one point of weight one.
    weights = literals.table([1.0])
    Q = quadrature.discrete_integral(W_star, (rows, weights))
 
-   g = forms.function(W, "g")
-   I = forms.form(calculus.integral(g, D), g)
+   I = calculus.integral(W_star)
 
    exact = passes.expand_applications(forms.partial(a, I))
    sampled = passes.expand_applications(forms.partial(a, Q))
+   assert exact == forms.form(forms.partial(I, f), v, u)
 
 The first application gives the usual integral. The second gives a finite
 sum of weighted point evaluations. Both leave ``v`` and ``u`` open. Two
@@ -364,6 +364,7 @@ source and target ``D``. Its free index selects a row.
 
    q = tensors.index("q")
    points = geometry.domain_map(forms.value_space((0,)), rows[q], D)
+   g = forms.function(W, "g")
    samples = calculus.evaluate_at(g, points)
    assert Q == forms.form(tensors.index_sum(weights[q] * samples, q), g)
 
@@ -373,7 +374,9 @@ For an existing form of integrals, apply the same rule to the whole form.
 
    assert quadrature.apply_quadrature(exact, Q) == sampled
 
-Each integral must have the rule's domain, even for constant integrands.
+The rule must have the same scalar integrand space as the continuous
+functional, even for constant integrands. When pulling a form back to a
+reference cell ``K``, transport the space with ``binding.replace(W, {D: K})``.
 Point evaluations are left intact. For a tensor field ``F``, the same
 scalar functional acts on each component ``F[i, j]``.
 When ``W`` is defined on a product cell, use

@@ -50,8 +50,7 @@ integrand = penalty * (jump_u @ jump_v) - avg_u @ jump_v - avg_v @ jump_u
 A = forms.form(forms.partial(ds, integrand), ds, v, u)
 
 # Supply exact integration on F. The remaining slots are the test and trial fields.
-g = forms.function(W, "g")
-I = forms.form(calculus.integral(g, F), g)
+I = calculus.integral(ds.space)
 a = passes.expand_applications(forms.partial(A, I))
 
 # %% [markdown]
@@ -79,7 +78,7 @@ local = discretisation.discretise(a_ref)
 # %%
 interval = basix.CellType.interval
 edge = cells.cell(interval)
-W_ref = forms.function_space("W_ref", edge, ())
+W_ref = binding.replace(W, {F: edge})
 data = basix.make_quadrature(interval, degree=4)
 Q = quadrature.discrete_integral(forms.dual_space(W_ref), data)
 

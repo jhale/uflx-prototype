@@ -8,13 +8,13 @@
 import basix
 import pytest
 
-from uflx.calculus import integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs
 from uflx_basix.spaces import function_space
 from uflx_extensions.runtime_arrays import runtime_extent
 
+from ..testutil import integrate
 from .meshes import single_cell_mesh
 
 
@@ -56,7 +56,7 @@ def test_vector_basis_preserves_product_order():
     for factors, shape in [((rt, p), (3, 2)), ((p, rt), (2, 3))]:
         V = tensor_product(*factors)
         u, v = function(V, "u"), function(V, "v")
-        mass = form(integral(v @ u, V.domain), v, u)
+        mass = form(integrate(v @ u, V.domain), v, u)
         local = discretise(mass)
         assert [arg.value_shape for arg in local.bound()] == [shape, shape]
 

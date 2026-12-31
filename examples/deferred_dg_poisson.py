@@ -48,22 +48,18 @@ def average(fields, F):
     return (restrict(fields[0], plus) + restrict(fields[1], minus)) / num(2)
 
 
-def integrate(f, F):
-    _, ds = geometry(F[0])
-    return integral(f * ds, cell(basix.CellType.interval))
-
-
-def sipg(v, u, F):
+def sipg(v, u, F, ds):
     def gradients(w):
         return tuple(grad(wi, S.x) for wi, S in zip(w, F, strict=True))
 
     jump_u, jump_v = jump(u, F), jump(v, F)
     avg_u = average(gradients(u), F)
     avg_v = average(gradients(v), F)
-    penalty = num(10) / integrate(num(1), F)
+    _, density = geometry(F[0])
+    penalty = num(10) / forms.partial(ds, density)
     integrand = penalty * (jump_u @ jump_v) - avg_u @ jump_v - avg_v @ jump_u
 
-    return form(integrate(integrand, F), v, u)
+    return form(forms.partial(ds, integrand * density), v, u)
 
 
 triangle = basix.CellType.triangle
@@ -79,11 +75,12 @@ facets = runtime_array("facets", shape=(2,), dtype=np.int32)
 orientations = runtime_array("orientations", shape=(2,), dtype=np.uint8)
 
 F = tuple(Side(x[i], facets[i], orientations[i]) for i in range(2))
-a = sipg(v, u, F)
-local = discretise(a)
-
 edge = cell(basix.CellType.interval)
 W = forms.function_space("W", edge, ())
+ds = integral(forms.dual_space(W))
+a = sipg(v, u, F, ds)
+local = discretise(a)
+
 data = basix.make_quadrature(edge.cell_type, 4)
 rule = quadrature.discrete_integral(forms.dual_space(W), data)
 sampled = quadrature.apply_quadrature(local, rule)

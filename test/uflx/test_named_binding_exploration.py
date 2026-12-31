@@ -13,12 +13,13 @@ from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx._src.nodes import Partial
 from uflx.arithmetic import conjugate, num
 from uflx.binding import occurs, occurs_in_values, replace
-from uflx.calculus import directional_derivative, integral
+from uflx.calculus import directional_derivative
 from uflx.forms import dual_space, form, function, partial, value_space
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Zero
 from uflx.passes import expand_applications
 
+from ..testutil import integrate
 from .spaces import space
 
 V = space("binding-probe", None, scalar_type="real")
@@ -228,7 +229,7 @@ def test_geometry_occurrence_and_capture():
     assert occurs_in_values(x, e)
     assert occurs(x, form(e, y))
     assert not occurs(x, form(e, x))
-    replacement = form(integral(e, value_space((1,))), y)
+    replacement = form(integrate(e, value_space((1,))), y)
     dual = function(dual_space(y.space), "dual")
     # A higher-order argument can carry the retained name only in its map data.
     staged = expand_applications(partial(form(partial(dual, y), dual, x), replacement))

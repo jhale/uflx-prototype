@@ -378,10 +378,10 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
     import basix
 
     from uflx.binding import open_scope
-    from uflx.calculus import integral
     from uflx_basix.discretisation import discretise, dofs
     from uflx_basix.spaces import function_space
 
+    from ..testutil import integrate
     from .meshes import single_cell_mesh
 
     mesh = single_cell_mesh(basix.CellType.triangle)
@@ -389,7 +389,7 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
         mesh, basix.create_element(basix.ElementFamily.RT, basix.CellType.triangle, 1)
     )
     v, w, f = (function(V, name) for name in ("v", "w", "f"))
-    local, ((a, b),) = open_scope(discretise(form(integral(v @ f, mesh), (v, w))))
+    local, ((a, b),) = open_scope(discretise(form(integrate(v @ f, mesh), (v, w))))
     assert a.space == b.space == dofs(f).space
     assert a in set(walk(local)) and b not in set(walk(local))
     assert dofs(f) in set(walk(local))

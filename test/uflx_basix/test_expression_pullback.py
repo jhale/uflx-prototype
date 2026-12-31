@@ -4,10 +4,10 @@
 import basix
 import pytest
 
-from uflx import nodes
+from uflx import binding, calculus, forms, nodes
 from uflx.algorithms import walk
 from uflx.binding import value_substitution
-from uflx.calculus import coordinate, divergence, gradient, integral
+from uflx.calculus import coordinate, divergence, gradient
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import domain
 from uflx.optimisation import lower_optimised
@@ -53,10 +53,14 @@ def test_explicit_poisson(surface):
     u, v = (function(function_space(D, P), label) for label in ("u", "v"))
     a, b = (function(function_space(x.domain, P), label) for label in ("a", "b"))
     c = function(value_space(), "c")
-    energy = integral(c * (gradient(u) @ gradient(v)), D)
+    W = forms.function_space("energy", D, ())
+    I = calculus.integral(forms.dual_space(W))
+    energy = forms.partial(I, c * (gradient(u) @ gradient(v)))
 
     local = pull_back(energy, x, {u: a, v: b})
-    assert local == integrate(c * (grad(a, x) @ grad(b, x)), x)
+    W_ref = binding.replace(W, {D: x.domain})
+    I_ref = calculus.integral(forms.dual_space(W_ref))
+    assert local == integrate(I_ref, c * (grad(a, x) @ grad(b, x)), x)
     assert pull_back(coordinate(D), x, {}) == x
     assert_reference_only(local)
     expected = discretise(form(local, a, b))

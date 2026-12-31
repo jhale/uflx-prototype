@@ -17,6 +17,7 @@ from uflx._src.extension import (
     derived_index,
     derived_indices,
     expand_application,
+    integrand_space,
     is_point_domain,
     is_statically_empty_sum,
     multilinear_body,
@@ -55,7 +56,7 @@ def evaluate_at_points(
     expression: nodes.AbstractExpression,
     points: nodes.DomainMap | _Array,
     q: nodes.Index | None = None,
-) -> nodes.Integral:
+) -> nodes.Partial:
     """Sample with a map from the one-point domain into the field's domain.
 
     The target selects the sampled factor of a product. For a field on one
@@ -86,17 +87,6 @@ def _weight(weights: _Array, q: nodes.Index, n: types.Extent) -> nodes.AbstractE
     return w[q]
 
 
-def _integrand_space(Q: nodes.DualSpace | nodes.Form) -> nodes.AbstractSpace:
-    """Read the scalar field space shared by a dual space and its functionals."""
-    match Q.argument_spaces:
-        case (
-            nodes.AbstractSpace(argument_spaces=(), value_shape=(), scalar_type="real") as W,
-        ) if W.domain is not None:
-            return W
-        case _:
-            raise ValueError("expected a space of real scalar fields")
-
-
 def discrete_integral(
     W_star: nodes.DualSpace,
     *data: tuple[_Array | nodes.DomainMap, _Array],
@@ -112,7 +102,7 @@ def discrete_integral(
     if not isinstance(W_star, nodes.DualSpace):
         raise TypeError("expected the dual space of the integrands")
 
-    W = _integrand_space(W_star)
+    W = integrand_space(W_star)
     domain = W.domain
     if not isinstance(domain, nodes.AbstractReferenceCell | nodes.Domain):
         raise TypeError("expected a named domain or reference cell")
@@ -168,29 +158,32 @@ def apply_quadrature(a: nodes.Form, Q: nodes.Form | nodes.Function) -> nodes.For
 
 @overload
 def apply_quadrature(
-    a: nodes.Integral, Q: nodes.Form | nodes.Function
+    a: nodes.AbstractExpression, Q: nodes.Form | nodes.Function
 ) -> nodes.AbstractExpression: ...
 
 
 def apply_quadrature(
-    a: nodes.Integral | nodes.Form, Q: nodes.Form | nodes.Function
+    a: nodes.AbstractExpression, Q: nodes.Form | nodes.Function
 ) -> nodes.AbstractExpression:
     """Apply the same integration functional to every integral in a.
 
     An explicit linear form supplies the samples immediately. A symbolic
-    dual function leaves the choice of functional open. Its input domain
-    must coincide with the integration domain even for constant integrands.
+    dual function leaves the choice of functional open. Scalar integrals
+    must share its integrand space, even for constant integrands.
     The scalar functional acts componentwise on vector and tensor integrands.
     Integrals over singleton domains represent point evaluations and stay intact.
     """
-    if not isinstance(a, nodes.Integral | nodes.Form):
-        raise TypeError("expected a single Integral or a Form")
+    if not (
+        isinstance(a, nodes.Form)
+        or (isinstance(a, nodes.Partial) and isinstance(a.form, nodes.Integral))
+    ):
+        raise TypeError("expected a single Integral application or a Form")
 
     match Q:
         case nodes.Function(space=nodes.DualSpace() as W_star):
-            domain = _integrand_space(W_star).domain
+            W = integrand_space(W_star)
         case nodes.Form(arity=1, domain=None, free_indices=(), value_shape=(), scalar_type="real"):
-            domain = _integrand_space(Q).domain
+            W = integrand_space(Q)
             body = multilinear_body(Q)
             if body is not Q.opened.body:
                 Q = form(body, *Q.opened.arguments)
@@ -201,14 +194,27 @@ def apply_quadrature(
             raise TypeError("expected a UFLx form or a symbolic dual function")
 
     def sample(e: nodes.AbstractExpression) -> nodes.AbstractExpression:
-        if not isinstance(e, nodes.Integral) or is_point_domain(e.integration_domain):
+        if not isinstance(e, nodes.Partial) or not isinstance(e.form, nodes.Integral):
             return e
 
-        if e.integration_domain != domain:
+        I = e.form
+        if is_point_domain(I.integration_domain):
+            return e
+
+        if I.integration_domain != W.domain or I.domain is not None:
             raise ValueError("functional does not match the integration domain")
 
+        (field,) = e.arguments
+        assert isinstance(field, nodes.AbstractExpression)
+
+        if I.value_shape == ():
+            if I.integrands != W:
+                raise ValueError("functional and integral have different argument spaces")
+
+            return expand_application(partial(Q, field))
+
         axes = derived_indices("uflx.integrand", (e, Q), len(e.value_shape))
-        value = expand_application(partial(Q, e.expression[axes]))
+        value = expand_application(partial(Q, field[axes]))
         return component_tensor(value, *axes)
 
     return bottom_up(a, sample)
@@ -217,7 +223,11 @@ def apply_quadrature(
 def keeps_quadrature_point(node: nodes.AbstractExpression) -> bool:
     return (
         node.is_pointwise
-        or (isinstance(node, nodes.Integral) and node.domain is not None)
+        or (
+            isinstance(node, nodes.Partial)
+            and isinstance(node.form, nodes.Integral)
+            and node.domain is not None
+        )
         or isinstance(node, (nodes.Form, nodes.Gradient, nodes.Divergence, nodes.Curl))
         or isinstance(node, nodes.ReferenceValue | nodes.PushForward)
         or (isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.Chart))
@@ -333,9 +343,9 @@ def sampled_quadrature(
                 sample, components = sample.expression, sample.indices
 
             match sample:
-                case nodes.Integral(
-                    nodes.PullBack(_, nodes.DomainMap() as mapping) as pullback,
-                    domain,
+                case nodes.Partial(
+                    nodes.Integral(_, domain),
+                    (nodes.PullBack(_, nodes.DomainMap() as mapping) as pullback,),
                 ) if is_point_domain(domain):
                     source = sampled_points(mapping)
                     if (

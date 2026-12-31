@@ -7,8 +7,6 @@
 
 from __future__ import annotations
 
-from typing import TypeGuard
-
 from .. import nodes
 from ..algorithms.traversal import canonical_values
 from ..binding.occurrence import occurs
@@ -21,12 +19,16 @@ from .pullbacks import pullback_remains
 
 def requires_reference_integration(
     e: nodes.AbstractExpression, *, varying: tuple[nodes.Function, ...] = ()
-) -> TypeGuard[nodes.Integral]:
+) -> bool:
     """Expand complete mesh integrals and products whose geometry varies."""
-    if not isinstance(e, nodes.Integral) or e.domain is not None:
+    if (
+        not isinstance(e, nodes.Partial)
+        or not isinstance(e.form, nodes.Integral)
+        or e.domain is not None
+    ):
         return False
 
-    match e.integration_domain:
+    match e.form.integration_domain:
         case nodes.Chart():
             return True
         case tuple() as factors:
@@ -77,7 +79,7 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             return piola_law(e) is not None
         case nodes.Gradient(f, p):
             return gradient_remains(f, p)
-        case nodes.Integral():
+        case nodes.Partial(nodes.Integral()):
             return not requires_reference_integration(e)
         case nodes.PullBack():
             return pullback_remains(e)

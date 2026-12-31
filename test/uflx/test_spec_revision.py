@@ -15,12 +15,13 @@ from uflx._src.nodes import Base, Function, Index, Indexed
 from uflx._src.tensors import indexed
 from uflx.arithmetic import add, conditional, divide, less_than, multiply, power
 from uflx.binding import replace
-from uflx.calculus import coordinate, gradient, integral
+from uflx.calculus import coordinate, gradient
 from uflx.extension import unconjugated_space
 from uflx.forms import conjugate_space, dual_space, form, function, value_space
 from uflx.nodes import Float, Integer
 from uflx.tensors import component_tensor, index_sum, tensor
 
+from ..testutil import integrate
 from .spaces import space
 
 
@@ -94,8 +95,8 @@ def test_common_operand_domain(build):
 def test_calculus_domain_is_the_result_domain():
     P = value_space((2,))
     X = coordinate(P)
-    e = integral(X, P)
-    assert e.domain is None and e.integration_domain is P
+    e = integrate(X, P)
+    assert e.domain is None and e.form.integration_domain is P
     assert gradient(Integer(1), P).domain is P
     with pytest.raises(ValueError):
         gradient(X, value_space((3,)))

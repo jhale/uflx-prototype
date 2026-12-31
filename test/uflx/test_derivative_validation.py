@@ -9,12 +9,13 @@ import pytest
 
 from uflx._src.nodes import ConjugateSpace
 from uflx.arithmetic import conjugate, num
-from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
+from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient
 from uflx.forms import dual_space, form, function, partial, value_space
 from uflx.nodes import AbstractExtent, Function
 from uflx.passes import apply_derivatives, lower
 from uflx.tensors import broadcast_to, determinant, identity, index, tensor
 
+from ..testutil import integrate
 from .spaces import space
 
 
@@ -98,8 +99,8 @@ def test_pointwise_parameter_domains_and_nested_derivatives():
     with pytest.raises(ValueError, match="domains differ"):
         directional_derivative(W, F, coordinate(value_space((2,)))[0] * I, at=t * I)
     r = function(q.space, "r")
-    nonlocal_law = directional_derivative(integral(r * r, line), r, num(1), at=q)
-    for law in (integral(q * q, line), gradient(q, line), nonlocal_law):
+    nonlocal_law = directional_derivative(integrate(r * r, line), r, num(1), at=q)
+    for law in (integrate(q * q, line), gradient(q, line), nonlocal_law):
         d = directional_derivative(law, q, num(1), at=t)
         assert d.domain is line
         for expand in (apply_derivatives, lower):
@@ -120,7 +121,7 @@ def test_pointwise_law_rejects_parameter_dependent_dimensions_and_nonlocal_appli
     t = coordinate(line)[0]
     varying_shape = directional_derivative(broadcast_to(q, (ParameterExtent(q),)), q, num(1), at=t)
     nonlocal_application = directional_derivative(
-        partial(form(integral(r, line), r), q), q, num(1), at=t
+        partial(form(integrate(r, line), r), q), q, num(1), at=t
     )
     with pytest.raises(ValueError, match="shape or index"):
         apply_derivatives(varying_shape)

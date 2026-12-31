@@ -11,7 +11,7 @@ from typing import TypeAlias, TypeVar, overload
 
 from . import nodes, types
 from .binding.scope import open_scope
-from .forms import form, function, partial
+from .forms import apply_slots, form, function, partial
 from .indices import derived_index, derived_indices
 from .nodes.arguments import map_argument
 from .nodes.domains import (
@@ -21,6 +21,7 @@ from .nodes.domains import (
     is_point_domain,
     is_spatial_domain,
 )
+from .nodes.scalar_types import numerical_type
 from .tensors import index_sum, permutation_tensor
 from .transformations import push_forward, transformation_law
 
@@ -35,14 +36,14 @@ def coordinate(domain: types.SpatialDomain) -> nodes.Coordinate:
 
 def evaluate_at(
     expression: nodes.AbstractExpression, point: nodes.AbstractExpression | nodes.DomainMap
-) -> nodes.Integral:
+) -> nodes.Partial:
     """Evaluate a field at one point, retaining any free point indices.
 
     A point map can select a single factor of a product domain. Integration
     over its singleton source removes that factor from the result.
     """
     from .maps import domain_map, pull_back
-    from .spaces import value_space
+    from .spaces import function_space, value_space
 
     if isinstance(point, nodes.DomainMap):
         mapping = point
@@ -56,7 +57,12 @@ def evaluate_at(
     if not is_point_domain(mapping.source):
         raise ValueError("expected a point map from a singleton domain")
 
-    return integral(pull_back(expression, mapping), mapping.source)
+    field = pull_back(expression, mapping)
+    assert is_spatial_domain(field.domain)
+    W = function_space(
+        "uflx.point", field.domain, field.value_shape, scalar_type=numerical_type(field.scalar_type)
+    )
+    return apply_slots(integral_operator(W, mapping.source), (field,))
 
 
 def _differentiate(
@@ -195,12 +201,32 @@ def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
     return form(partial(derivative, test), direction, test)
 
 
-def integral(
-    expression: nodes.AbstractExpression,
-    integration_domain: types.SpatialDomain,
+def integral_operator(
+    integrands: nodes.AbstractSpace, region: types.SpatialDomain
 ) -> nodes.Integral:
-    """Integrate over a domain. A subentity denotes its physical mesh."""
-    return nodes.Integral(expression, integration_domain)
+    """Integrate fields componentwise over a specified factor or the full domain."""
+    return nodes.Integral(integrands, region)
+
+
+def integrand_space(functional: nodes.DualSpace | nodes.Form) -> nodes.AbstractSpace:
+    """Read the real scalar field space of an integration functional."""
+    match functional.argument_spaces:
+        case (
+            nodes.AbstractSpace(argument_spaces=(), value_shape=(), scalar_type="real") as W,
+        ) if is_spatial_domain(W.domain):
+            return W
+        case _:
+            raise ValueError("expected a space of real scalar fields")
+
+
+def integral(W_star: nodes.DualSpace) -> nodes.Integral:
+    """Return the continuous integration functional in the declared dual space."""
+    if not isinstance(W_star, nodes.DualSpace):
+        raise TypeError("expected the dual space of the integrands")
+
+    W = integrand_space(W_star)
+    assert is_spatial_domain(W.domain)
+    return integral_operator(W, W.domain)
 
 
 def expand_divergence(

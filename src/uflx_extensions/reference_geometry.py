@@ -13,7 +13,8 @@ Its Jacobian is assumed to have full column rank throughout the cell.
 from uflx import nodes
 from uflx._src.extension import derived_indices
 from uflx.arithmetic import square_root
-from uflx.calculus import divergence, gradient, integral
+from uflx.calculus import divergence, gradient
+from uflx.forms import partial
 from uflx.geometry import measure_density, piola_scale
 from uflx.tensors import component_tensor, index_sum, inverse, transpose
 
@@ -71,6 +72,7 @@ def div_flux(q: nodes.AbstractExpression, x: nodes.AbstractExpression) -> nodes.
 
 
 def integrate(
+    I: nodes.Integral,
     f: nodes.AbstractExpression,
     x: nodes.AbstractExpression,
     *,
@@ -78,6 +80,7 @@ def integrate(
 ) -> nodes.AbstractExpression:
     """Integrate physical values expressed in reference coordinates.
 
+    I acts on the reference cell of x.
     Supply the positive measure density when it is already available, for
     example from transforming the parent cell's reference area vector.
     """
@@ -85,7 +88,10 @@ def integrate(
     if density is None:
         density = measure_density(gradient(x))
 
-    return integral(f * density, cell)
+    if I.integration_domain != cell:
+        raise ValueError("expected integration on the coordinate field's reference cell")
+
+    return partial(I, f * density)
 
 
 def conormal_density(

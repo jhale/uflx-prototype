@@ -12,6 +12,7 @@ from uflx._src.extension import (
     facet_symbols,
     local_combination,
     map_argument,
+    reference_operator,
 )
 from uflx.binding import occurs_in_values, open_scope
 from uflx.calculus import curl, gradient
@@ -228,15 +229,23 @@ def _reconstruct(
                 return flux(curl(source), x)
             case nodes.Gradient(f):
                 return grad(algorithms.top_down(f, reconstruct), x)
-            case nodes.Integral(f, domain):
-                if domain != region:
+            case nodes.Partial(nodes.Integral() as I, (nodes.AbstractExpression() as f,)):
+                if I.integration_domain != region:
                     raise ValueError("Integral belongs to another domain")
 
-                return integrate(algorithms.top_down(f, reconstruct), x, density=density)
+                local = reference_operator(I, x.domain)
+                return integrate(local, algorithms.top_down(f, reconstruct), x, density=density)
             case _:
                 return None
 
     return algorithms.top_down(body, reconstruct)
+
+
+def _region(body: nodes.AbstractExpression) -> types.FieldDomain | None:
+    if isinstance(body, nodes.Partial) and isinstance(body.form, nodes.Integral):
+        return body.form.integration_domain
+
+    return body.domain
 
 
 def _restrict(value: nodes.AbstractExpression, side: Side) -> nodes.AbstractExpression:
@@ -392,7 +401,7 @@ def pull_back(
         body, arguments = a, ()
 
     body = expand_applications(body)
-    region = body.integration_domain if isinstance(body, nodes.Integral) else body.domain
+    region = _region(body)
     if not isinstance(region, nodes.Domain):
         raise ValueError("Expected a single physical domain")
 

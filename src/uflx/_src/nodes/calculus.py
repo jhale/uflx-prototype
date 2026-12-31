@@ -27,6 +27,7 @@ from .domains import (
 from .expressions import AbstractExpression
 from .maps import DomainMap, Inclusion
 from .scalar_types import numerical_type
+from .spaces import AbstractSpace
 from .structure import ArgumentBlock
 
 if TYPE_CHECKING:
@@ -133,7 +134,7 @@ class DirectionalDerivative(AbstractExpression):
 
 @cached
 def _numerical_scalar_type(
-    e: Gradient | Divergence | Curl | Integral,
+    e: Gradient | Divergence | Curl,
 ) -> scalar_types.NumericalScalarType:
     return numerical_type(e.expression.scalar_type)
 
@@ -293,42 +294,53 @@ class Curl(AbstractExpression):
 
 @final
 class Integral(AbstractExpression):
+    """Integrate a field over its whole domain or one product factor."""
+
     identifier = "uflx.Integral"
     is_pointwise = False
-    expression: AbstractExpression = value()
+    integrands: AbstractSpace
     integration_domain: types.SpatialDomain
-    linear_in = ((expression,),)
 
     @property
-    @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return self.expression.value_shape
+    @override
+    def argument_spaces(self) -> tuple[AbstractSpace]:
+        return (self.integrands,)
 
-    scalar_type = property(_numerical_scalar_type)
+    @property
+    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+        return self.integrands.value_shape
+
+    @property
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
+        return self.integrands.scalar_type
 
     @property
     @cached
     def domain(self) -> types.FieldDomain | None:
-        source, region = self.expression.domain, self.integration_domain
-        if source is None or source == region:
+        source, region = self.integrands.domain, self.integration_domain
+        if source == region or (isinstance(region, Chart) and source == ambient_domain(region)):
             return None
 
-        if isinstance(region, Chart) and source == ambient_domain(region):
-            return None
-
+        assert source is not None
         return replace_factor(source, region, None)
 
     @override
     def _validate(self) -> None:
-        _validate_calculus(self)
+        if not isinstance(self.integrands, AbstractSpace) or self.integrands.argument_spaces != ():
+            raise TypeError("expected a space of fields")
+
+        if not is_spatial_domain(self.integrands.domain) or not is_spatial_domain(
+            self.integration_domain
+        ):
+            raise TypeError("integration requires a spatial domain")
 
 
-def _validate_calculus(e: Coordinate | Gradient | Divergence | Curl | Integral) -> None:
-    P = e.integration_domain if isinstance(e, Integral) else e.domain
+def _validate_calculus(e: Coordinate | Gradient | Divergence | Curl) -> None:
+    P = e.domain
     if not is_spatial_domain(P):
         raise TypeError("spatial calculus requires a spatial domain")
 
-    if isinstance(e, Coordinate | Integral):
+    if isinstance(e, Coordinate):
         return
 
     f = e.expression

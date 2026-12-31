@@ -7,7 +7,7 @@ import pytest
 
 from uflx import forms, nodes
 from uflx.binding import value_substitution
-from uflx.calculus import gradient, integral
+from uflx.calculus import gradient
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import coordinate_chart, domain, facet, traces
 from uflx.optimisation import extract_blocks
@@ -19,6 +19,8 @@ from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import BasisTable
 from uflx_extensions.literals import literal_values
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
+
+from ..testutil import integrate
 
 
 @pytest.fixture
@@ -36,7 +38,7 @@ def test_poisson(triangle):
     D = domain("D", 2, 2)
     V = function_space(D, Q)
     v, u = (function(V, name) for name in "vu")
-    a = form(integral(gradient(v) @ gradient(u), D), v, u)
+    a = form(integrate(gradient(v) @ gradient(u), D), v, u)
     reference = pull_back(a, x)
     local = discretise(reference)
     grouped, tables = tabulate_form(apply_quadrature(local, rule))
@@ -103,7 +105,7 @@ def test_mixed_coefficients(triangle):
     v, u, k = (function(V, name) for name in "vuk")
     q, p = (function(W, name) for name in "qp")
     scale = function(value_space(), "scale")
-    a = form(integral(scale * k * (v * u + q * p), D), (v, q), (u, p))
+    a = form(integrate(scale * k * (v * u + q * p), D), (v, q), (u, p))
     reference = pull_back(a, x)
     local = discretise(reference)
     grouped, tables = tabulate_form(apply_quadrature(local, rule))
@@ -148,7 +150,7 @@ def test_custom_array(triangle, direct):
     D = domain("D", 2, 2)
     V = function_space(D, P)
     v, k = (function(V, name) for name in "vk")
-    a = form(integral(k * v, D), v)
+    a = form(integrate(k * v, D), v)
     reference = pull_back(a, x)
     field = reference_field(k, x.domain)
 
@@ -181,7 +183,7 @@ def test_facet_sources(triangle):
     V = function_space(D, P)
     v, k = (function(V, name) for name in "vk")
     left, right = traces(k * v, F)
-    a = form(integral(left - right, F), v)
+    a = form(integrate(left - right, F), v)
 
     reference = pull_back(a, (Side(x, 0, 0), Side(y, 1, 0)))
     edge = cell(basix.CellType.interval)
@@ -201,7 +203,7 @@ def test_chart_functional(triangle):
     x, P, _, rule = triangle
     chart = coordinate_chart(x)
     k = function(function_space(chart, P), "k")
-    a = form(integral(k * k, chart))
+    a = form(integrate(k * k, chart))
     local = discretise(a)
     grouped, tables = tabulate_form(apply_quadrature(local, rule))
     inputs = (dofs(x), dofs(k))
@@ -226,7 +228,7 @@ def test_binding_is_external(triangle):
 
     def lower(name):
         f = function(V, name)
-        a = form(integral(f * v, D), v)
+        a = form(integrate(f * v, D), v)
         reference = pull_back(a, x)
         local = discretise(reference)
         grouped, tables = tabulate_form(apply_quadrature(local, rule))
@@ -249,7 +251,7 @@ def test_factor_points(product_rule):
     P = basix.create_element(*args, dof_ordering=basix.finite_element.tp_dof_ordering(*args))
     x = function(tensor_product(function_space(K, P), value_space((2,))), "x")
     v = function(function_space(D, P), "v")
-    a = form(integral(v, D), v)
+    a = form(integrate(v, D), v)
     W = forms.function_space("W", K, ())
     if product_rule:
         rule = basix.make_quadrature(basix.CellType.interval, 2)
@@ -278,7 +280,7 @@ def test_mixed_output_order(triangle):
     D = domain("mixed", 2, 2)
     v = function(function_space(D, Q), "v")
     q = function(function_space(D, P), "q")
-    a = form(integral(v + q, D), (v, q))
+    a = form(integrate(v + q, D), (v, q))
     local = discretise(pull_back(a, x))
     grouped, tables = tabulate_form(apply_quadrature(local, rule))
     g = value_substitution(tables)(grouped)
@@ -294,7 +296,7 @@ def test_wrong_nesting(triangle):
     x, P, _, rule = triangle
     D = domain("nesting", 2, 2)
     v, q, r = (function(function_space(D, P), n) for n in "vqr")
-    a = form(integral(v + q + r, D), ((v, q), r))
+    a = form(integrate(v + q + r, D), ((v, q), r))
     local = discretise(pull_back(a, x))
     grouped, tables = tabulate_form(apply_quadrature(local, rule))
     g = value_substitution(tables)(grouped)

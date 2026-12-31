@@ -4,10 +4,12 @@
 import pytest
 
 from uflx.binding import replace
-from uflx.calculus import coordinate, curl, gradient, integral
+from uflx.calculus import coordinate, curl, gradient
 from uflx.forms import form, function, function_space, value_space
 from uflx.geometry import ambient_dimension, domain, facet, intrinsic_dimension, normals, traces
 from uflx.passes import lower
+
+from ..testutil import integrate
 
 
 def test_specialise_domain_preserves_parameter():
@@ -20,7 +22,7 @@ def test_specialise_domain_preserves_parameter():
     V = function_space("V", fluid, (3,))
     u = function(V, "u")
     p = function(value_space((3,)), "p")
-    a = form(integral(u @ p, fluid), u)
+    a = form(integrate(u @ p, fluid), u)
     b = replace(a, {fluid: solid})
     assert b != a
     assert b.argument_spaces == (function_space("V", solid, (3,)),)
@@ -57,7 +59,7 @@ def test_facet_identity_and_substitution():
         n, k = normals(boundary)
         assert p != m and n != k
         assert all(x.domain == boundary and x.value_shape == (3,) for x in (p, m, n, k))
-        return form(integral(p @ n + m @ k, boundary), u)
+        return form(integrate(p @ n + m @ k, boundary), u)
 
     assert replace(flux(D, F), {D: E}) == flux(E, G)
 

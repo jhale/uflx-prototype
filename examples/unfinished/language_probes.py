@@ -7,11 +7,12 @@ numerical backend is involved. Successful lowering checks representability only.
 
 import basix
 
+from uflx import forms
 from uflx.arithmetic import logarithm, num
 from uflx.binding import occurs_in_values
 from uflx.calculus import coordinate, directional_derivative, gradient, integral, linearize
 from uflx.forms import form, function, partial, tensor_product, value_space
-from uflx.geometry import coordinate_chart, density, domain_map, pull_back
+from uflx.geometry import cell_coordinates, coordinate_chart, density, domain_map, pull_back
 from uflx.passes import apply_derivatives, lower
 from uflx.tensors import determinant, identity, index, index_sum, tensor
 from uflx_basix.cells import cell
@@ -36,7 +37,9 @@ def surface_adjoint():
     M, x, h = surface()
     V = function_space(M, P2)
     u, v, p = (function(V, label) for label in ("u", "v", "p"))
-    residual = form(integral(gradient(u, M) @ gradient(v, M), M), v)
+    integrands = forms.function_space("W", M, ())
+    dx = integral(forms.dual_space(integrands))
+    residual = form(forms.partial(dx, gradient(u, M) @ gradient(v, M)), v)
     variation = directional_derivative(residual, x, h)
 
     # Hold the reference coefficients of the mapped adjoint fixed.
@@ -53,7 +56,9 @@ def pair_interaction():
     pair = (M, M)
     z = coordinate(pair)
     separation = tensor(tuple(z[i] - z[i + 3] for i in range(3)))
-    energy = integral(num(1) / (num(1) + separation @ separation), pair)
+    integrands = forms.function_space("W", pair, ())
+    dx = integral(forms.dual_space(integrands))
+    energy = forms.partial(dx, num(1) / (num(1) + separation @ separation))
     lower(energy)
 
     # On this one-cell mesh, write both factors on the fixed reference
@@ -66,10 +71,12 @@ def pair_interaction():
         return domain_map(reference, tensor((points[i], points[i + 1])), chart.source)
 
     left, right = projection(0), projection(2)
-    position = chart.expression
+    position = cell_coordinates(chart)
     delta = pull_back(position, left) - pull_back(position, right)
     measure = pull_back(density(chart), left) * pull_back(density(chart), right)
-    fixed = integral(measure / (num(1) + delta @ delta), reference)
+    integrands = forms.function_space("W", reference, ())
+    dx = integral(forms.dual_space(integrands))
+    fixed = forms.partial(dx, measure / (num(1) + delta @ delta))
     assert occurs_in_values(h, lower(directional_derivative(fixed, x, h)))
     return lambda: directional_derivative(energy, x, h)
 
@@ -82,10 +89,12 @@ def moving_observation():
     a, h = function(plane, "a"), function(plane, "h")
     location = domain_map(point, a, K)
     value = pull_back(u, location)
-    objective = integral(value * value / num(2), point)
+    integrands = forms.function_space("W", point, ())
+    dx = integral(forms.dual_space(integrands))
+    objective = forms.partial(dx, value * value / num(2))
 
     # Chain rule within this cell, away from cell crossings.
-    explicit = integral(value * (pull_back(gradient(u, K), location) @ h), point)
+    explicit = forms.partial(dx, value * (pull_back(gradient(u, K), location) @ h))
     assert occurs_in_values(h, lower(explicit))
     return lambda: directional_derivative(objective, a, h)
 
@@ -100,7 +109,9 @@ def mixed_newton():
     J = determinant(F)
     i, j = index("i"), index("j")
     shear = index_sum(F[i, j] * F[i, j], i, j) / num(2) - logarithm(J)
-    energy = integral(shear - p * (J - num(1)), K)
+    integrands = forms.function_space("W", K, ())
+    dx = integral(forms.dual_space(integrands))
+    energy = forms.partial(dx, shear - p * (J - num(1)))
     residual = form(directional_derivative(energy, (u, p), (v, q)), (v, q))
 
     # The existing derivative has the test slot first. Apply it before binding

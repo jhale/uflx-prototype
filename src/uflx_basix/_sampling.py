@@ -219,7 +219,7 @@ def sample_products(
             ):
                 # Match the discretised cell orientation before contracting fields.
                 return e
-            case _ if e.is_pointwise or isinstance(e, nodes.Integral):
+            case nodes.Partial(nodes.Integral()) | nodes.AbstractExpression(is_pointwise=True):
                 return map_values(e, lambda child: read(child, inside))
             case _ if inside and e.domain == point.target:
                 value = tables.product(
@@ -664,7 +664,9 @@ def sum_sampler(
                     _product_chart(chart) is not None
                 ):
                     return read(body, mapping)
-                case nodes.Integral(body, domain) if is_point_domain(domain):
+                case nodes.Partial(
+                    nodes.Integral(_, domain), (nodes.AbstractExpression() as body,)
+                ) if is_point_domain(domain):
                     return read(body, mapping)
 
                 case nodes.IndexSum(opened=(nodes.Product(w, sample_at_point), (q,))) if (

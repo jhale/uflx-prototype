@@ -23,12 +23,12 @@ D, _, _, GEOMETRY = square(K)
 
 
 def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
-    from uflx.calculus import integral
     from uflx.forms import function
     from uflx.optimisation import lower_optimised
     from uflx.passes import lower
     from uflx.tensors import index, index_sum
 
+    from ..testutil import integrate
     from ..uflx.spaces import space
 
     V = space("displacement", D, (2,), "real")
@@ -37,7 +37,7 @@ def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
     symmetric = B[i, j] + B[j, i]
     full = index_sum((A[i, j] + A[j, i]) * symmetric, i, j)
     reduced = num(2.0) * index_sum(A[i, j] * symmetric, i, j)
-    original, expected = integral(full, D), integral(reduced, D)
+    original, expected = integrate(full, D), integrate(reduced, D)
     assert lower(original) is not lower(expected)
     result = lower_optimised(original)
     assert result is lower_optimised(expected)

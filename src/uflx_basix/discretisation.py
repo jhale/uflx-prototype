@@ -306,7 +306,7 @@ def _discretise(
 
     substitute = value_substitution(replacements)
 
-    if isinstance(body, nodes.Integral):
+    if isinstance(body, nodes.Partial) and isinstance(body.form, nodes.Integral):
         return types.OpenForm(lower_optimised(substitute(body)), slots)
 
     # Keep the original point maps and reduction axes. Lower only the
@@ -315,7 +315,7 @@ def _discretise(
     def lower_operand(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         if (
             node.is_pointwise
-            or isinstance(node, nodes.Integral)
+            or (isinstance(node, nodes.Partial) and isinstance(node.form, nodes.Integral))
             or (isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.DomainMap))
         ):
             return map_values(node, lower_operand)

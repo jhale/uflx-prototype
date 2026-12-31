@@ -10,11 +10,12 @@ import pytest
 from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx.arithmetic import num
 from uflx.binding import occurs, replace
-from uflx.calculus import coordinate, directional_derivative, gradient, integral
+from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import form, function, partial
 from uflx.passes import apply_derivatives, expand_applications, lower
 from uflx_basix.spaces import function_space
 
+from ..testutil import integrate
 from ..uflx.spaces import space
 from .shape_derivatives import D, functionals, p1, v0, v1, x0, x1
 
@@ -70,7 +71,7 @@ def test_dependent_inherited_slots_are_also_rejected():
 def test_application_preserves_a_shape_derivatives_slot_space():
     V = function_space(D, p1, p1)
     u, v, p = (function(V, label) for label in ("u", "v", "p"))
-    residual = form(integral(gradient(u, D) @ gradient(v, D), D), v)
+    residual = form(integrate(gradient(u, D) @ gradient(v, D), D), v)
     variation = directional_derivative(residual, x0, v0)
     action = partial(variation, p)
     assert expand_applications(action) is action
@@ -89,20 +90,24 @@ def test_shape_derivative_exposes_the_mesh_at_its_point():
 def test_only_complete_products_with_varying_geometry_expand():
     from uflx._src.passes.integrals import expand_reference_integrals
     from uflx.algorithms import walk
-    from uflx.nodes import Integral
+    from uflx.nodes import Integral, Partial
     from uflx.passes import expand_integrals
 
     domain = (D, D)
-    complete = integral(coordinate(domain)[0], domain)
+    complete = integrate(coordinate(domain)[0], domain)
     assert expand_integrals(complete) is complete
     assert expand_reference_integrals(complete, varying=(v0,)) is complete
 
     expanded = expand_reference_integrals(complete, varying=(x0,))
-    pieces = [node for node in walk(expanded) if isinstance(node, Integral)]
+    pieces = [
+        node
+        for node in walk(expanded)
+        if isinstance(node, Partial) and isinstance(node.form, Integral)
+    ]
     # The two cells of D give four ordered choices, even with repeated factors.
     assert len(pieces) == 4
-    assert all(piece.integration_domain == (D[0].source, D[0].source) for piece in pieces)
+    assert all(piece.form.integration_domain == (D[0].source, D[0].source) for piece in pieces)
 
     outer = D[0].source
-    partial_product = integral(coordinate((domain, outer))[0], domain)
+    partial_product = integrate(coordinate((domain, outer))[0], domain)
     assert expand_reference_integrals(partial_product, varying=(x0,)) is partial_product

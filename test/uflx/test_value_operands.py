@@ -25,6 +25,7 @@ TERMINALS = {
     nodes.Zero,
     nodes.Function,
     nodes.Coordinate,
+    nodes.Integral,
 }
 
 # SB02-SB04 give the declarations and the fields where each declaration is in scope.
@@ -133,7 +134,7 @@ def core_examples():
         nodes.Gradient(one, plane),
         nodes.Curl(x, plane),
         nodes.Divergence(x, plane),
-        nodes.Integral(one, plane),
+        nodes.Integral(space("W", plane, scalar_type="real"), plane),
         nodes.PullBack(x, nodes.DomainMap(plane, x, plane)),
     )
 

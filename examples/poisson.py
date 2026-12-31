@@ -15,7 +15,7 @@ reference triangle, keeping the physical vertices as symbolic inputs.
 # %%
 import basix
 
-from uflx import forms
+from uflx import binding, forms
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import domain
@@ -43,8 +43,11 @@ u, v = function(V, "u"), function(V, "v")
 # Write the stiffness and load integrals on the physical mesh.
 
 # %%
-a = form(integral(gradient(u) @ gradient(v), D), v, u)
-L = form(integral(v, D), v)
+W = forms.function_space("W", D, ())
+dx = integral(forms.dual_space(W))
+
+a = form(forms.partial(dx, gradient(u) @ gradient(v)), v, u)
+L = form(forms.partial(dx, v), v)
 
 # Use the same chart for both forms.
 a_ref = pull_back(a, x)
@@ -56,8 +59,8 @@ L_local = discretise(L_ref)
 
 # Degree-two quadrature is exact on an affine triangle.
 data = basix.make_quadrature(triangle, degree=2)
-W = forms.function_space("W", K, ())
-Q = quadrature.discrete_integral(forms.dual_space(W), data)
+W_ref = binding.replace(W, {D: K})
+Q = quadrature.discrete_integral(forms.dual_space(W_ref), data)
 a_q = quadrature.apply_quadrature(a_local, Q)
 L_q = quadrature.apply_quadrature(L_local, Q)
 

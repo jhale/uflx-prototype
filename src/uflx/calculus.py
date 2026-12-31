@@ -19,6 +19,25 @@ On an interface, ``traces(gradient(w), F)`` takes the traces of the
 cell gradients. Reversing the order with ``gradient(traces(w, F))``
 takes the tangential gradients of the traces.
 
+Integration is a linear operator. Apply it to a field with ``partial``.
+For a scalar integral the dual space specifies the entire domain.
+
+>>> from uflx.forms import dual_space, function, function_space, partial
+>>> W = function_space("W", D, ())
+>>> dx = integral(dual_space(W))
+>>> f = function(W, "f")
+>>> partial(dx, f).domain is None
+True
+
+To integrate just one factor or to integrate a tensor componentwise,
+specify the space of fields and the region of integration.
+
+>>> Z = function_space("Z", (D, E), (2,))
+>>> z = function(Z, "z")
+>>> result = partial(integral_operator(Z, D), z)
+>>> result.domain == E and result.value_shape == (2,)
+True
+
 Bind the field, the point or both to make evaluation an ordinary form.
 For a fixed point, the resulting operator is linear in the field.
 
@@ -52,6 +71,7 @@ from ._src.calculus import (
     evaluate_at,
     gradient,
     integral,
+    integral_operator,
     linearize,
 )
 from ._src.rules.integration import reference_integral
@@ -64,6 +84,7 @@ __all__ = [
     "evaluate_at",
     "gradient",
     "integral",
+    "integral_operator",
     "linearize",
     "reference_integral",
 ]

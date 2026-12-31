@@ -54,7 +54,9 @@ def reduced_shear(w, theta):
 
 
 shear = reduced_shear(v, eta) @ reduced_shear(w, theta)
-a = form(integral(shear, D), (v, eta), (w, theta))
+integrands = function_space("integrands", D, ())
+dx = integral(forms.dual_space(integrands))
+a = form(forms.partial(dx, shear), (v, eta), (w, theta))
 
 # %% [markdown]
 # Choose P1 displacements, vector P2 rotations and a Nédélec interpolant.
@@ -74,7 +76,7 @@ Sh = basis_space(D, N1E)
 a_h = replace(a, {W: Wh, V: Vh, S: Sh})
 a_ref = pull_back(a_h, x_ref)
 local = discretise(a_ref)
-W_ref = forms.function_space("W_ref", x_ref.domain, ())
+W_ref = replace(integrands, {D: x_ref.domain})
 data = basix.make_quadrature(triangle, degree=2)
 rule = quadrature.discrete_integral(forms.dual_space(W_ref), data)
 sampled = quadrature.apply_quadrature(local, rule)

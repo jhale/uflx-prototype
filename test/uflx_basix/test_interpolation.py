@@ -13,7 +13,7 @@ from uflx import forms
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.binding import replace
-from uflx.calculus import coordinate, integral
+from uflx.calculus import coordinate
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.forms import function_space as named_space
 from uflx.geometry import domain, intrinsic_dimension
@@ -26,6 +26,7 @@ from uflx_basix.reconstruction import pull_back
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
+from ..testutil import integrate
 from .meshes import single_cell_mesh
 
 
@@ -89,7 +90,7 @@ def test_named_interpolation_uses_independent_points():
     theta = function(R, "theta")
     projected = interpolate(theta, S)
     assert projected.domain == D and projected.value_shape == (2,)
-    a = form(integral(projected[0], D), theta)
+    a = form(integrate(projected[0], D), theta)
 
     with pytest.raises(ValueError, match="input domain"):
         interpolate(coordinate(domain("other", 2, 2)), S)

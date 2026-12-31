@@ -124,7 +124,7 @@ def test_nested_restriction_of_an_oriented_facet():
 
 
 def test_subentity_of_one_cell_needs_no_slot():
-    from uflx.calculus import integral
+    from ..testutil import integrate
 
     K, _, _, D, _, _ = configuration()
     M = coordinate_chart(coordinate(K))
@@ -138,15 +138,17 @@ def test_subentity_of_one_cell_needs_no_slot():
         induced_chart(M[0], subentity_inclusion(K, dimension=1, local_entity=i)) for i in (0, 1)
     )
     one = num(1)
-    assert sum(integral(one, facet) for facet in (A, B)) is integral(one, A) + integral(one, B)
+    assert sum(integrate(one, facet) for facet in (A, B)) is integrate(one, A) + integrate(one, B)
 
 
 def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
     """Compare physical fluxes with explicit reference integrals."""
-    from uflx.calculus import gradient, integral
+    from uflx.calculus import gradient
     from uflx.forms import function
     from uflx.passes import lower
     from uflx_basix.spaces import function_space
+
+    from ..testutil import integrate
 
     K, _, _, mesh, _, _ = configuration()
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
@@ -158,11 +160,11 @@ def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
     )
     grad_u = gradient(u, mesh)
     local = sum(
-        integral(restrict(grad_u, c, A) @ conormal(c, A, m), induced_chart(c, A))
+        integrate(restrict(grad_u, c, A) @ conormal(c, A, m), induced_chart(c, A))
         for c, A, m in facets
     )
     explicit = sum(
-        integral(
+        integrate(
             (
                 pull_back(pull_back(grad_u, mesh[slot]), A)
                 @ pull_back(conormal(c, A, m), induced_chart(c, A)[0])
@@ -176,9 +178,11 @@ def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
 
 
 def test_facet_as_physical_domain():
-    from uflx.calculus import gradient, integral
+    from uflx.calculus import gradient
     from uflx.forms import function
     from uflx_basix.spaces import function_space
+
+    from ..testutil import integrate
 
     K, _, _, D, _, _ = configuration()
     parent, A, _ = subentity(D[0], dimension=1, local_entity=0)
@@ -194,17 +198,18 @@ def test_facet_as_physical_domain():
     assert gradient(p, F) is gradient(p, E)
     u = coordinate(D)[0]
     mismatch = restrict(u, parent, A) - p
-    assert integral(mismatch, F) is integral(mismatch, E)
+    assert integrate(mismatch, F) is integrate(mismatch, E)
     with pytest.raises(ValueError):
-        integral(pull_back(pull_back(u, parent), A), F)
+        integrate(pull_back(pull_back(u, parent), A), F)
     with pytest.raises(TypeError):
         induced_chart(K[0], A)
 
 
 def test_interface_shares_geometry_but_preserves_each_parent_trace():
-    from uflx.calculus import integral
     from uflx.passes import lower
     from uflx_basix.spaces import function_space
+
+    from ..testutil import integrate
 
     _, _, _, D, _, _ = configuration()
     plus = subentity(D[0], dimension=1, local_entity=0)
@@ -226,7 +231,7 @@ def test_interface_shares_geometry_but_preserves_each_parent_trace():
         assert lower(pull_back(normal, E[0])) is lower(
             pull_back(conormal(c, A, m), induced_chart(c, A)[0])
         )
-    assert integral(num(1), E) is integral(num(1), interface_chart((plus,)))
+    assert integrate(num(1), E) is integrate(num(1), interface_chart((plus,)))
     product = D, E
     assert intrinsic_dimension(product) == 3 and ambient_dimension(product) == 4
 
