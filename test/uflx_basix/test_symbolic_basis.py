@@ -16,14 +16,14 @@ def prepare(a, E, Q=p.Q):
 
 
 def check(native, symbolic, field, element):
-    assert field in symbolic.free_functions
+    assert field in symbolic.free_variables
     evaluated, tables = sampling.sample(symbolic, {field: element})
     blocks = optimisation.extract_blocks(evaluated)
     ref_form, expected = sampling.sample(native)
     ref = optimisation.extract_blocks(ref_form)
     (A,) = blocks.values()
     (matrix,) = ref.values()
-    assert field not in forms.form(A).free_functions
+    assert field not in forms.operator(A).free_variables
     assert A == matrix
     assert dict(tables) == dict(expected)
     assert tables.sources == expected.sources
@@ -43,24 +43,24 @@ def test_poisson(monkeypatch):
     monkeypatch.setattr(spaces, "basis", forbidden)
     grouped, group_tables = sampling.sample(p.sampled, {p.B: p.P2})
     assert tuple(group_tables) == tuple(tables)
-    assert set(grouped.free_functions) == set(tables)
+    assert set(grouped.free_variables) == set(tables)
 
 
 def test_same_space():
     Vh = spaces.function_space(p.K, p.P2)
     W = forms.tensor_product(Vh, forms.value_space((6,)))
-    B = forms.function(W, "basis1")
-    f = forms.function(W, "f")
-    E = forms.form(B @ p.d, p.d)
+    B = forms.variable(W, "basis1")
+    f = forms.variable(W, "f")
+    E = forms.operator(B @ p.d, p.d)
     integrand = f[0] * (p.v * p.u + p.energy)
-    a = forms.form(calculus.integral(integrand, p.K), p.v, p.u)
+    a = forms.operator(calculus.integral(integrand, p.K), p.v, p.u)
     native = prepare(a, spaces.basis(Vh))
     symbolic = prepare(a, E)
-    assert set(symbolic.free_functions) == {f, B}
+    assert set(symbolic.free_variables) == {f, B}
     A, tables = check(native, symbolic, B, p.P2)
     assert len(tables) == 2
     fixed = binding.value_substitution(tables)(A)
-    assert forms.form(fixed).free_functions == (discretisation.dofs(f),)
+    assert forms.operator(fixed).free_variables == (discretisation.dofs(f),)
 
 
 def test_hessians():
@@ -68,7 +68,7 @@ def test_hessians():
     Hv = calculus.gradient(calculus.gradient(p.v))
     Hu = calculus.gradient(calculus.gradient(p.u))
     h = tensors.index_sum(Hv[i, j] * Hu[i, j], i, j)
-    a = forms.form(calculus.integral(h + p.v * p.u, p.K), p.v, p.u)
+    a = forms.operator(calculus.integral(h + p.v * p.u, p.K), p.v, p.u)
     native = prepare(a, spaces.basis(spaces.function_space(p.K, p.P2)))
     symbolic = prepare(a, p.E)
     _, tables = check(native, symbolic, p.B, p.P2)
@@ -79,12 +79,12 @@ def test_hessians():
 def test_vector(family):
     element = basix.create_element(family, p.K.cell_type, 2)
     U = forms.function_space("U", p.K, forms.value_space((2,)))
-    u, v = (forms.function(U, k) for k in ("u", "v"))
-    a = forms.form(calculus.integral(v @ u, p.K), v, u)
-    d = forms.function(forms.value_space((element.dim,)), "d")
-    B = forms.function(forms.function_space("basis", p.K, forms.value_space((element.dim, 2))), "B")
+    u, v = (forms.variable(U, k) for k in ("u", "v"))
+    a = forms.operator(calculus.integral(v @ u, p.K), v, u)
+    d = forms.variable(forms.value_space((element.dim,)), "d")
+    B = forms.variable(forms.function_space("basis", p.K, forms.value_space((element.dim, 2))), "B")
     i = tensors.index("i")
-    E = forms.form(tensors.index_sum(d[i] * B[i], i), d)
+    E = forms.operator(tensors.index_sum(d[i] * B[i], i), d)
     native = prepare(a, spaces.basis(spaces.function_space(p.K, element)))
     check(native, prepare(a, E), B, element)
 
@@ -96,7 +96,7 @@ def test_two_grids():
         a = prepare(p.a, E)
         b = prepare(p.a, E, Q2)
         v, u = a.bound()
-        return forms.form(a.opened.body + b.expand_application((v, u)), v, u)
+        return forms.operator(a.opened.body + b.expand_application((v, u)), v, u)
 
     native = both(spaces.basis(spaces.function_space(p.K, p.P2)))
     actual = both(p.E)
@@ -122,30 +122,30 @@ def test_physical_poisson():
     from uflx import domains, geometry
 
     P1 = basix.create_element(basix.ElementFamily.P, p.K.cell_type, 1)
-    B1 = forms.function(forms.function_space("W1", p.K, forms.value_space((3,))), "B1")
-    X = forms.function(forms.value_space((3, 2)), "X")
+    B1 = forms.variable(forms.function_space("W1", p.K, forms.value_space((3,))), "B1")
+    X = forms.variable(forms.value_space((3, 2)), "X")
 
     def assemble(explicit):
         if explicit:
             x = tensors.transpose(X) @ B1
         else:
             S = forms.tensor_product(spaces.function_space(p.K, P1), forms.value_space((2,)))
-            x = forms.partial(spaces.basis(S), X)
+            x = forms.apply(spaces.basis(S), X)
 
         M = domains.parametrised_domain(x)
         V = forms.function_space("V", M, forms.value_space())
-        v, u = (forms.function(V, name) for name in ("v", "u"))
-        a = forms.form(calculus.integral(calculus.gradient(v) @ calculus.gradient(u), M), v, u)
+        v, u = (forms.variable(V, name) for name in ("v", "u"))
+        a = forms.operator(calculus.integral(calculus.gradient(v) @ calculus.gradient(u), M), v, u)
 
         if explicit:
             field = geometry.push_forward(p.d @ p.B, M, geometry.composition)
-            E = forms.form(field, p.d)
+            E = forms.operator(field, p.d)
         else:
             E = spaces.basis(spaces.function_space(M, p.P2))
 
         sampled = prepare(a, E)
         if explicit:
-            assert set(sampled.free_functions) == {p.B, B1, X}
+            assert set(sampled.free_variables) == {p.B, B1, X}
             evaluated, tables = sampling.sample(sampled, {p.B: p.P2, B1: P1})
             blocks = optimisation.extract_blocks(evaluated)
         else:
@@ -153,7 +153,7 @@ def test_physical_poisson():
             blocks = optimisation.extract_blocks(evaluated)
 
         A = binding.value_substitution(tables)(blocks[evaluated.bound()])
-        assert forms.form(A).free_functions == (X,)
+        assert forms.operator(A).free_variables == (X,)
         return A, dict(tables)
 
     symbolic = assemble(True)

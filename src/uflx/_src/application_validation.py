@@ -40,14 +40,14 @@ def _requires_geometry_check(roots: tuple[nodes.AbstractExpression, ...]) -> boo
     return coordinates != () and any(
         occurs(slot, coordinates)
         for n in visited
-        if isinstance(n, nodes.Form)
+        if isinstance(n, nodes.Operator)
         for slot in n.bound()
     )
 
 
-def validate_indexed_application(node: nodes.Partial) -> None:
+def validate_indexed_application(node: nodes.Application) -> None:
     """Use ordinary application and domain validation when a family could change geometry."""
-    f, args = node.form, node.arguments
+    f, args = node.operator, node.arguments
     if f.is_terminal:
         return
 
@@ -57,7 +57,7 @@ def validate_indexed_application(node: nodes.Partial) -> None:
     if symbolic_forms == () and all(v.free_indices == () for v in values):
         return
 
-    # Nested Partial constructors share the traversal that established the risk.
+    # Nested Application constructors share the traversal that established the risk.
     request = _checking.get()
     if request is None:
         if not _requires_geometry_check((f, *symbolic_forms)):

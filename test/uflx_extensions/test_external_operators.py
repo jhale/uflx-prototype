@@ -9,7 +9,7 @@ import pytest
 from uflx import calculus, domains, forms
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative
-from uflx.forms import function, value_space
+from uflx.forms import value_space, variable
 from uflx.passes import apply_derivatives
 from uflx.tensors import index, tensor
 from uflx_extensions.external_operators import (
@@ -72,7 +72,7 @@ def test_pullback_index_selects_operand_type_and_validates_seed():
 
 def test_jvp_operator_receives_points_then_directions():
     V = space("R", None, scalar_type="real")
-    x, y, a, b, h, k = (function(V, name) for name in "xyabhk")
+    x, y, a, b, h, k = (variable(V, name) for name in "xyabhk")
     energy = external_operator(Energy(), x, y)
     derivative = directional_derivative(energy, (x, y), (h, k), at=(a, b))
     action = apply_derivatives(derivative)
@@ -93,7 +93,7 @@ def test_operator_inherits_free_indices_from_its_operands():
 
 @pytest.mark.parametrize("action", [jvp, vjp])
 def test_action_point_defaults_to_variable_and_is_keyword_only(action):
-    u, a, h = (function(value_space(), name) for name in "uah")
+    u, a, h = (variable(value_space(), name) for name in "uah")
     assert action(u * u, u, h) is action(u * u, u, h, at=u)
     assert action(u * u, u, h, at=a) is not action(u * u, u, h)
     with pytest.raises(TypeError):
@@ -103,10 +103,10 @@ def test_action_point_defaults_to_variable_and_is_keyword_only(action):
 def test_adjoint_pairs_components_before_integration():
     D = domains.domain("D", 2, 2)
     W = forms.function_space("W", D, forms.value_space())
-    u = function(W, "u")
+    u = variable(W, "u")
     law = operation("vector_law", 1, lambda operands: output_type((2,), "real", D))
     field = external_operator(law, u)
     seed = tensor((num(1), num(2)))
     expected = vjp(field, u, seed)
-    paired = forms.form(calculus.integral(expected.opened.body, D), *expected.opened.arguments)
+    paired = forms.operator(calculus.integral(expected.opened.body, D), *expected.opened.arguments)
     assert vjp(calculus.integral(field, D), u, seed) == paired

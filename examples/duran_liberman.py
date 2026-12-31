@@ -24,19 +24,19 @@ W = forms.function_space("W", D, forms.value_space())
 V = forms.function_space("V", D, forms.value_space())
 R = forms.tensor_product(V, plane)
 S = forms.function_space("S", D, forms.value_space((2,)))
-I = forms.function(forms.tensor_product(S, forms.dual_space(R)), "I")
+I = forms.variable(forms.tensor_product(S, forms.dual_space(R)), "I")
 
-w, v = forms.function(W, "w"), forms.function(W, "v")
-theta, eta = forms.function(R, "theta"), forms.function(R, "eta")
+w, v = forms.variable(W, "w"), forms.variable(W, "v")
+theta, eta = forms.variable(R, "theta"), forms.variable(R, "eta")
 
 # %% [markdown]
 # Pair the reduced shears of the test and trial fields, using the
 # FEniCS-Shells convention $\gamma(w,\theta) = \nabla w - I_{N1E}\theta$.
 
 # %%
-test_shear = calculus.gradient(v) - forms.partial(I, eta)
-trial_shear = calculus.gradient(w) - forms.partial(I, theta)
-a = forms.form(calculus.integral(test_shear @ trial_shear, D), (v, eta), (w, theta))
+test_shear = calculus.gradient(v) - forms.apply(I, eta)
+trial_shear = calculus.gradient(w) - forms.apply(I, theta)
+a = forms.operator(calculus.integral(test_shear @ trial_shear, D), (v, eta), (w, theta))
 
 # %% [markdown]
 # Use P1 displacements and vector P2 rotations. The interpolation points
@@ -50,7 +50,7 @@ p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 n1e = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 
 X = forms.tensor_product(spaces.function_space(K, p1), plane)
-x = forms.function(X, "x")
+x = forms.variable(X, "x")
 M = domains.parametrised_domain(x, D)
 Wh = spaces.function_space(M, p1)
 Vh = spaces.function_space(M, p2)

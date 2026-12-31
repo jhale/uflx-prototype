@@ -52,7 +52,7 @@ def _spatial_partial(
     component = gradient_component(f, P, j)
 
     match f:
-        case nodes.Partial(form, arguments):
+        case nodes.Application(form, arguments):
             result = apply_slots(d(form), arguments)
 
         case _ if f.domain is None:
@@ -77,7 +77,7 @@ def _spatial_partial(
             x.domain is not None for x in argument_leaves((f.point, f.direction))
         ):
             raise TypeError("cannot commute through dependent operands of DirectionalDerivative")
-        case nodes.Form() | nodes.DirectionalDerivative():
+        case nodes.Operator() | nodes.DirectionalDerivative():
             result = map_values(f, d, (f.scope[0],))
         case _ if f.is_pointwise:
             result = derivative_of_node(
@@ -92,7 +92,7 @@ def _spatial_partial(
 def apply_gradients(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Expand spatial differential operators, visiting inner gradients first."""
     if not any(
-        isinstance(n, nodes.Partial | protocols.SupportsGradientExpansion)
+        isinstance(n, nodes.Application | protocols.SupportsGradientExpansion)
         or (isinstance(n, nodes.Gradient) and not gradient_remains(n.expression, n.domain))
         for n in canonical_values(f)
     ):
@@ -104,7 +104,7 @@ def apply_gradients(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
         match node:
             case protocols.SupportsGradientExpansion() if piola_law(node) is None:
                 return node.expand_in_gradients()
-            case nodes.Gradient(nodes.Partial(form, arguments), p):
+            case nodes.Gradient(nodes.Application(form, arguments), p):
                 return apply_slots(gradient(form, p), arguments)
             case nodes.Gradient(g, p) if not gradient_remains(g, p):
                 return gradient_from_partials(g, p, partial)

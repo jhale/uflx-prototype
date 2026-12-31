@@ -9,7 +9,7 @@ from textwrap import indent
 from uflx import nodes, types
 from uflx._src.extension import argument_leaves, map_argument
 from uflx.binding import replace
-from uflx.forms import form, transport
+from uflx.forms import operator, transport
 from uflx.passes import expand_applications
 from uflx.utilities import labels
 from uflx_extensions.literals import ArrayLiteral
@@ -23,29 +23,29 @@ from .tabulation import BasisTable
 class KernelInput:
     """One array, its physical source, optional table value and facet side."""
 
-    array: nodes.Function
+    array: nodes.Variable
     source: nodes.AbstractExpression | BasisTable
     value: ArrayLiteral | None = None
     side: int | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class Tables(Mapping[nodes.Function, ArrayLiteral]):
+class Tables(Mapping[nodes.Variable, ArrayLiteral]):
     """Tabulated values in binding order, with the source of each array."""
 
-    _values: Mapping[nodes.Function, ArrayLiteral]
-    sources: Mapping[nodes.Function, BasisTable | nodes.AbstractExpression]
+    _values: Mapping[nodes.Variable, ArrayLiteral]
+    sources: Mapping[nodes.Variable, BasisTable | nodes.AbstractExpression]
 
-    def __getitem__(self, key: nodes.Function) -> ArrayLiteral:
+    def __getitem__(self, key: nodes.Variable) -> ArrayLiteral:
         return self._values[key]
 
-    def __iter__(self) -> Iterator[nodes.Function]:
+    def __iter__(self) -> Iterator[nodes.Variable]:
         return iter(self._values)
 
     def __len__(self) -> int:
         return len(self._values)
 
-    def input(self, key: nodes.Function) -> KernelInput:
+    def input(self, key: nodes.Variable) -> KernelInput:
         """Describe one runtime table together with its source and value."""
         return KernelInput(key, self.sources[key], self[key])
 
@@ -59,12 +59,12 @@ class Tables(Mapping[nodes.Function, ArrayLiteral]):
 class KernelBindings:
     """Physical inputs and output field selections in array calling order."""
 
-    kernel: nodes.Form
+    kernel: nodes.Operator
     inputs: tuple[KernelInput, ...]
-    slots: tuple[tuple[nodes.Function, ...], ...]
+    slots: tuple[tuple[nodes.Variable, ...], ...]
 
     @property
-    def outputs(self) -> tuple[tuple[nodes.Function, ...], ...]:
+    def outputs(self) -> tuple[tuple[nodes.Variable, ...], ...]:
         """Select one physical field from each slot, including zero blocks."""
         return tuple(product(*self.slots))
 
@@ -74,7 +74,7 @@ class KernelBindings:
         for variable, arg in zip(self.kernel.bound(), self.inputs, strict=True):
             name = names[variable]
             match arg.source:
-                case nodes.Function() as field:
+                case nodes.Variable() as field:
                     lines.append(f"  {name}  {field}")
                     lines.append(indent(str(field.space), "    "))
 
@@ -88,7 +88,7 @@ class KernelBindings:
                     lines.append(indent(str(source), "    "))
 
         body = self.kernel.opened.body
-        if isinstance(body, nodes.Form):
+        if isinstance(body, nodes.Operator):
             lines.append(names[body])
             fields = chain.from_iterable(self.slots)
             for variable, field in zip(body.bound(), fields, strict=True):
@@ -115,8 +115,8 @@ def _cell_arguments(arguments, split_field):
 
 
 def _output_slots(
-    physical: nodes.Form, result: nodes.AbstractExpression, parents: tuple[nodes.Domain, ...]
-) -> tuple[tuple[nodes.Function, ...], ...]:
+    physical: nodes.Operator, result: nodes.AbstractExpression, parents: tuple[nodes.Domain, ...]
+) -> tuple[tuple[nodes.Variable, ...], ...]:
     """Check mixed grouping and array spaces before flattening each slot."""
     opened = physical.opened
 
@@ -131,7 +131,7 @@ def _output_slots(
 
     def matches(factorise: bool) -> bool:
         groups = map_argument(lambda f: _dof_space(f.space, factorise), arguments)
-        if isinstance(result, nodes.Form):
+        if isinstance(result, nodes.Operator):
             return groups == result.argument_spaces and physical.value_shape == result.value_shape
 
         # A plain tensor can hold one unblocked result.
@@ -144,11 +144,11 @@ def _output_slots(
     if not matches(False) and not matches(True):
         raise ValueError("Kernel output spaces do not match the physical form")
 
-    return types.OpenForm(opened.body, arguments).slots
+    return types.OpenOperator(opened.body, arguments).slots
 
 
 def _input(
-    arg: nodes.Function | KernelInput, coefficients: dict[nodes.Function, int | None]
+    arg: nodes.Variable | KernelInput, coefficients: dict[nodes.Variable, int | None]
 ) -> KernelInput:
     if isinstance(arg, KernelInput):
         return arg
@@ -156,13 +156,13 @@ def _input(
     match arg.label:
         case (
             "dofs",
-            nodes.Function(label=("cell", nodes.Function() as field, int() as side)) as local,
+            nodes.Variable(label=("cell", nodes.Variable() as field, int() as side)) as local,
         ):
             if not isinstance(field.domain, nodes.ParametrisedDomain):
                 return KernelInput(arg, local)
 
             reference = local.space
-        case ("dofs", nodes.Function() as field):
+        case ("dofs", nodes.Variable() as field):
             reference = side = None
         case _:
             return KernelInput(arg, arg)
@@ -179,20 +179,20 @@ def _input(
             substitutions[source] = reference
 
         candidate = replace(field, substitutions)
-        if isinstance(candidate, nodes.Function) and candidate in coefficients:
+        if isinstance(candidate, nodes.Variable) and candidate in coefficients:
             field = candidate
 
     return KernelInput(arg, field, side=side if side is not None else coefficients.get(field))
 
 
 def bind_kernel(
-    a: nodes.Form,
+    a: nodes.Operator,
     body: nodes.AbstractExpression,
-    *inputs: nodes.Function | KernelInput,
+    *inputs: nodes.Variable | KernelInput,
 ) -> KernelBindings:
     """Bind the kernel inputs and check the output groups against form a.
 
-    Explicit inputs come first, followed by the remaining free functions in
+    Explicit inputs come first, followed by the remaining free variables in
     order of first occurrence in the body. Use KernelInput(data, field) for
     a custom array and unpack tables.inputs for runtime table sources and values.
     """
@@ -207,14 +207,14 @@ def bind_kernel(
     slots = _output_slots(a, body, parents)
     coefficients = {
         f: parents.index(f.domain) if parents.count(f.domain) == 1 else None
-        for f in a.free_functions
+        for f in a.free_variables
     }
     explicit = tuple(_input(arg, coefficients) for arg in inputs)
     supplied = {arg.array for arg in explicit}
-    scope = body if isinstance(body, nodes.Form) else form(body)
+    scope = body if isinstance(body, nodes.Operator) else operator(body)
     args = explicit + tuple(
-        _input(f, coefficients) for f in scope.free_functions if f not in supplied
+        _input(f, coefficients) for f in scope.free_variables if f not in supplied
     )
 
-    kernel = form(body, *(arg.array for arg in args))
+    kernel = operator(body, *(arg.array for arg in args))
     return KernelBindings(kernel, args, slots)

@@ -115,12 +115,12 @@ def test_tensor_body_keeps_value_axes_first():
 
 
 def test_componentwise_operator_application():
-    from uflx.forms import dual_space, function, partial, tensor_product, value_space
+    from uflx.forms import apply, dual_space, tensor_product, value_space, variable
 
-    T = function(tensor_product(dual_space(value_space()), value_space((2,))), "T")
+    T = variable(tensor_product(dual_space(value_space()), value_space((2,))), "T")
     A = runtime_array("A", (3, 4))
     i, j, side = map(index, "ijs")
-    entry = partial(T, A[i, j])
+    entry = apply(T, A[i, j])
     result = component_tensor(entry, i, j)
 
     assert result is component_tensor(entry[side], side, i, j)

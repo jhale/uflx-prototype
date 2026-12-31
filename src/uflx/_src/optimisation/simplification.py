@@ -565,11 +565,11 @@ def reduce_tensors(expression: nodes.AbstractExpression) -> nodes.AbstractExpres
 
     **Advanced** — Select a row of a matrix before summing its entries.
 
-    >>> from uflx.forms import function
+    >>> from uflx.forms import variable
     >>> from uflx.forms import value_space
     >>> from uflx.optimisation import reduce_tensors
     >>> from uflx.tensors import component_tensor, index, index_sum
-    >>> A = function(value_space((2, 3)), "A")
+    >>> A = variable(value_space((2, 3)), "A")
     >>> i, j = index("i"), index("j")
     >>> rows = component_tensor(index_sum(A[i, j], j), i)
     >>> reduce_tensors(rows[1]) == index_sum(A[1, j], j)
@@ -594,11 +594,11 @@ def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
     **Advanced** — Collapse an indexed sum against a row of the identity matrix.
 
-    >>> from uflx.forms import function
+    >>> from uflx.forms import variable
     >>> from uflx.forms import value_space
     >>> from uflx.optimisation import simplify
     >>> from uflx.tensors import identity, index, index_sum
-    >>> v = function(value_space((3,)), "v")
+    >>> v = variable(value_space((3,)), "v")
     >>> i = index("i")
     >>> expr = index_sum(identity(3)[1, i] * v[i], i)
     >>> simplify(expr) == v[1]
@@ -619,10 +619,10 @@ def optimise(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     **Simple** — Combine two copies of a scalar.
 
     >>> from uflx.arithmetic import num
-    >>> from uflx.forms import function
+    >>> from uflx.forms import variable
     >>> from uflx.forms import value_space
     >>> from uflx.optimisation import optimise
-    >>> x = function(value_space(), "x")
+    >>> x = variable(value_space(), "x")
     >>> optimise(x + x) == num(2.0) * x
     True
 

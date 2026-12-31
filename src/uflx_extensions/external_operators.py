@@ -28,7 +28,7 @@ from uflx.arithmetic import num
 from uflx.binding import occurs, occurs_in_values, open_scope, value_substitution
 from uflx.calculus import directional_derivative, integral
 from uflx.extension import value as value_field
-from uflx.forms import form, function, partial
+from uflx.forms import apply, operator, variable
 from uflx.tensors import index_sum
 
 __all__ = [
@@ -261,16 +261,16 @@ def external_operator(
 
 
 def _select_pullback(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    if isinstance(node, nodes.Partial) and node.argument_spaces != ():
+    if isinstance(node, nodes.Application) and node.argument_spaces != ():
         # Expose the residual seed without first expanding the derivative body.
         node = expand_application(node)
 
-    if not isinstance(node, nodes.Form):
+    if not isinstance(node, nodes.Operator):
         return node
 
     match node.opened:
         case (
-            nodes.Partial(
+            nodes.Application(
                 nodes.DirectionalDerivative() as derivative, (nodes.AbstractExpression() as seed,)
             ),
             (slot,),
@@ -282,9 +282,9 @@ def _select_pullback(node: nodes.AbstractExpression) -> nodes.AbstractExpression
 
     match derivative:
         case nodes.DirectionalDerivative(
-            opened=(nodes.Form() as residual, nodes.Function() as wrt),
+            opened=(nodes.Operator() as residual, nodes.Variable() as wrt),
             point=nodes.AbstractExpression() as point,
-            direction=nodes.Function() as h,
+            direction=nodes.Variable() as h,
         ) if h == slot:
             if any(occurs(h, value) for value in (seed, residual, point)):
                 return node
@@ -308,18 +308,18 @@ def apply_external_derivatives(f: nodes.AbstractExpression) -> nodes.AbstractExp
 
 @overload
 def jvp(
-    expression: nodes.Form,
-    wrt: nodes.Function,
+    expression: nodes.Operator,
+    wrt: nodes.Variable,
     direction: nodes.AbstractExpression,
     *,
     at: nodes.AbstractExpression | None = None,
-) -> nodes.Form: ...
+) -> nodes.Operator: ...
 
 
 @overload
 def jvp(
     expression: nodes.AbstractExpression,
-    wrt: nodes.Function,
+    wrt: nodes.Variable,
     direction: nodes.AbstractExpression,
     *,
     at: nodes.AbstractExpression | None = None,
@@ -328,15 +328,15 @@ def jvp(
 
 def jvp(
     expression: nodes.AbstractExpression,
-    wrt: nodes.Function,
+    wrt: nodes.Variable,
     direction: nodes.AbstractExpression,
     *,
     at: nodes.AbstractExpression | None = None,
 ) -> nodes.AbstractExpression:
     """Push direction through expression at wrt or the supplied point, preserving open slots."""
-    if isinstance(expression, nodes.Form):
+    if isinstance(expression, nodes.Operator):
         residual = open_scope(expression)
-        return form(jvp(residual.body, wrt, direction, at=at), *residual.arguments)
+        return operator(jvp(residual.body, wrt, direction, at=at), *residual.arguments)
 
     return apply_external_derivatives(directional_derivative(expression, wrt, direction, at=at))
 
@@ -355,15 +355,15 @@ def _pair(
 
 
 def _residual_vjp(
-    residual: nodes.Form,
-    variable: nodes.Function,
+    residual: nodes.Operator,
+    variable: nodes.Variable,
     point: nodes.AbstractExpression,
-    direction: nodes.Function,
+    direction: nodes.Variable,
     seed: nodes.AbstractExpression,
-) -> nodes.Form:
+) -> nodes.Operator:
     """Differentiate with the test slot open, then supply its value."""
     view = open_scope(residual)
-    if len(view.arguments) != 1 or not isinstance(view.arguments[0], nodes.Function):
+    if len(view.arguments) != 1 or not isinstance(view.arguments[0], nodes.Variable):
         raise ValueError("expected a residual with one test function")
 
     test = view.arguments[0]
@@ -385,17 +385,17 @@ def _residual_vjp(
         raise ValueError("direction already occurs in the residual")
 
     body = _pullback(view.body, variable, point, direction, num(1))
-    adjoint = form(body, direction, test)
-    result = expand_application(partial(adjoint, Placeholder, seed))
-    assert isinstance(result, nodes.Form)
+    adjoint = operator(body, direction, test)
+    result = expand_application(apply(adjoint, Placeholder, seed))
+    assert isinstance(result, nodes.Operator)
     return result
 
 
 def _pullback(
     expression: nodes.AbstractExpression,
-    variable: nodes.Function,
+    variable: nodes.Variable,
     point: nodes.AbstractExpression,
-    direction: nodes.Function,
+    direction: nodes.Variable,
     seed: nodes.AbstractExpression,
 ) -> nodes.AbstractExpression:
     """Pair the fixed seed with the variation, propagating cotangents to active operands."""
@@ -471,11 +471,11 @@ def _pullback(
 
 def vjp(
     residual: nodes.AbstractExpression,
-    wrt: nodes.Function,
+    wrt: nodes.Variable,
     seed: nodes.AbstractExpression,
     *,
     at: nodes.AbstractExpression | None = None,
-) -> nodes.Form:
+) -> nodes.Operator:
     """Pull a fixed seed through a real expression or one-slot residual at the given point.
 
     The evaluation point defaults to wrt. For an expression F, the resulting
@@ -483,14 +483,14 @@ def vjp(
     residual, seed supplies the test-slot value.
     """
     point = wrt if at is None else at
-    if isinstance(residual, nodes.Form) and residual.argument_spaces != ():
-        direction = function(wrt.space, ("uflx.extensions.vjp", residual, wrt, point, seed))
+    if isinstance(residual, nodes.Operator) and residual.argument_spaces != ():
+        direction = variable(wrt.space, ("uflx.extensions.vjp", residual, wrt, point, seed))
         adjoint = _residual_vjp(residual, wrt, point, direction, seed)
         result = apply_external_derivatives(adjoint)
-        assert isinstance(result, nodes.Form)
+        assert isinstance(result, nodes.Operator)
         return result
 
-    objective = residual.opened.body if isinstance(residual, nodes.Form) else residual
+    objective = residual.opened.body if isinstance(residual, nodes.Operator) else residual
     if len(objective.free_indices) > 0 or len(objective.argument_spaces) > 0:
         raise ValueError("expected an expression without free indices or argument slots")
 
@@ -500,5 +500,5 @@ def vjp(
     if any(x.scalar_type != "real" for x in (objective, wrt, seed)):
         raise ValueError("external adjoint action requires real values")
 
-    direction = function(wrt.space, ("uflx.extensions.vjp", objective, wrt, point, seed))
-    return form(_pullback(objective, wrt, point, direction, seed), direction)
+    direction = variable(wrt.space, ("uflx.extensions.vjp", objective, wrt, point, seed))
+    return operator(_pullback(objective, wrt, point, direction, seed), direction)

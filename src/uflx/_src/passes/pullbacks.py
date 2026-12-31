@@ -54,7 +54,7 @@ def expand_selected_pull_backs(
 
         return expand_pullback(node, expand)
 
-    if not contains_operation(f, nodes.PullBack, nodes.ReferenceValue, nodes.Partial):
+    if not contains_operation(f, nodes.PullBack, nodes.ReferenceValue, nodes.Application):
         return f
 
     expand = value_rewriter(rule)

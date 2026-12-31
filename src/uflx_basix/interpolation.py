@@ -3,7 +3,7 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Interpolation as a linear form from a source space to a finite element field."""
+"""Interpolation as a linear operator from a source space to a finite element field."""
 
 import numpy as np
 from basix.finite_element import FiniteElement
@@ -16,10 +16,10 @@ from uflx_extensions.quadrature import evaluate_at_points
 from . import spaces
 
 
-def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.Form:
+def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.Operator:
     """Construct the interpolation operator from source to target on a parametrised domain.
 
-    Apply it with ``forms.partial(I, f)``. For a disjoint union, select the target
+    Apply it with ``forms.apply(I, f)``. For a disjoint union, select the target
     with ``spaces.cell_space(V, slot)`` first. The operator evaluates the interpolation
     functionals, independently of the quadrature used to integrate the resulting
     field. The source may also be a field on the ambient coordinate space.
@@ -55,7 +55,7 @@ def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.
     if element.interpolation_nderivs:
         raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
-    f = forms.function(source, "f")
+    f = forms.variable(source, "f")
     if source.domain == ambient:
         point = geometry.domain_map(cell.source, geometry.cell_coordinates(cell), ambient)
         values = geometry.pull_back(f, point)
@@ -63,7 +63,7 @@ def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.
         values = geometry.pull_back(f, cell)
 
     local = geometry.transform_components(values, law, geometry.jacobian(cell), inverse_map=True)
-    return forms.form(forms.partial(spaces.basis(target), _dofs(local, element)), f)
+    return forms.operator(forms.apply(spaces.basis(target), _dofs(local, element)), f)
 
 
 def _dofs(

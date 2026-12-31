@@ -20,7 +20,7 @@ from .spaces import AbstractSpace, ValueSpace
 
 if TYPE_CHECKING:
     from .. import types
-    from .forms import Form
+    from .forms import Operator
     from .maps import Inclusion
 
 
@@ -57,7 +57,7 @@ class FunctionSpace(AbstractSpace):
     identifier = "uflx.FunctionSpace"
     label: types.Construction = label()
     _domain: types.SpatialDomain | DisjointUnion
-    definition: ValueSpace | Form
+    definition: ValueSpace | Operator
 
     @property
     def argument_spaces(self) -> tuple[()]:
@@ -77,7 +77,7 @@ class FunctionSpace(AbstractSpace):
 
     @override
     def _validate(self) -> None:
-        from .forms import Form
+        from .forms import Operator
 
         if not isinstance(self.domain, DisjointUnion) and not is_spatial_domain(self.domain):
             raise TypeError("Expected a field domain")
@@ -85,7 +85,7 @@ class FunctionSpace(AbstractSpace):
         match self.definition:
             case ValueSpace():
                 return
-            case Form() as E:
+            case Operator() as E:
                 if E.arity != 1 or len(E.argument_spaces) != 1:
                     raise ValueError("Expected a unary expansion")
 
@@ -99,7 +99,7 @@ class FunctionSpace(AbstractSpace):
 
                 check_multilinear(E)
             case _:
-                raise TypeError("Expected a value space or an expansion form")
+                raise TypeError("Expected a value space or an expansion operator")
 
 
 class AbstractReferenceCell(Base, ABC):

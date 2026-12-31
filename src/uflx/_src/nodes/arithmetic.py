@@ -213,7 +213,7 @@ class Conjugate(AbstractExpression):
     ) -> Conjugate:
         from ..algorithms.completion import promote
         from ..arithmetic import conjugate
-        from ..forms import partial
+        from ..forms import apply
 
         def conjugate_argument(
             space: types.Argument[AbstractSpace], value: types.Argument[AbstractExpression]
@@ -231,7 +231,7 @@ class Conjugate(AbstractExpression):
             for space, value in zip(self.argument_spaces, arguments, strict=True)
         )
 
-        return conjugate(partial(self.operand, *arguments))
+        return conjugate(apply(self.operand, *arguments))
 
     @property
     @cached

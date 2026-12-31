@@ -28,7 +28,27 @@ Core language
 ``uflx.forms``
 ~~~~~~~~~~~~~~
 
-Declare a function space with a value space or a unary linear form. The
+A variable names a member of a space. An operator binds variables in an
+expression. Use ``apply`` to supply some or all arguments. For example,
+fix the first argument of a product and then supply the second.
+
+.. code-block:: python
+
+   from uflx import forms, nodes, passes
+
+   R = forms.value_space()
+   x = forms.variable(R, "x")
+   y = forms.variable(R, "y")
+   product = forms.operator(x * y, x, y)
+
+   times_x = forms.apply(product, x)
+   result = forms.apply(times_x, x)
+   assert isinstance(result, nodes.Application)
+   assert result.operator is product
+   assert result.arguments == (x, x)
+   assert passes.expand_applications(result) is x * x
+
+Declare a function space with a value space or a unary linear operator. The
 domain is explicit even for a constant expansion. For instance, the same
 scalar identity defines constant functions on any interval.
 
@@ -39,8 +59,8 @@ scalar identity defines constant functions on any interval.
    D = domains.domain("interval", 1, 1)
    R = forms.value_space()
    V = forms.function_space("V", D, R)
-   c = forms.function(R, "c")
-   E = forms.form(c, c)
+   c = forms.variable(R, "c")
+   E = forms.operator(c, c)
    P0 = forms.function_space("P0", D, E)
 
    assert forms.expansion(V).argument_spaces == (V,)
@@ -50,10 +70,10 @@ An expansion acts once. Its argument may itself be a field. Use
 ``forms.compose(a, E, E)`` to apply the same expansion to two independent
 slots. A tuple of operators supplies the members of one mixed slot.
 
-For a form ``a``, ``a.opened.arguments`` retains the full argument tree.
-``a.opened.slots`` lists the underlying functions within each explicit slot.
+For an operator ``a``, ``a.opened.arguments`` retains the full argument tree.
+``a.opened.slots`` lists the underlying variables within each explicit slot.
 For example, the declarations ``((v, q), r), u`` give two groups
-``((v, q, r), (u,))`` in the opened form. ``a.bound()`` combines the groups
+``((v, q, r), (u,))`` in the opened operator. ``a.bound()`` combines the groups
 into one tuple in declaration order.
 
 .. automodule:: uflx.forms
@@ -192,8 +212,8 @@ For example, transport a two-component flux to a surface in three dimensions.
    D = domains.domain("surface", 2, 3)
    V = spaces.function_space(D, RT)
 
-   w = forms.function(V_ref, "w")
-   T = forms.form(geometry.push_forward(w, D, geometry.contravariant_piola), w)
+   w = forms.variable(V_ref, "w")
+   T = forms.operator(geometry.push_forward(w, D, geometry.contravariant_piola), w)
    assert forms.expansion(V) is T
    assert V_ref.value_shape == (2,)
    assert V.value_shape == (3,)
@@ -225,7 +245,7 @@ composition of the push-forward with the reference basis.
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Given a source space ``R`` and a target finite element space ``S`` on a
-parametrised domain, construct the linear form once and apply it to each
+parametrised domain, construct the linear operator once and apply it to each
 field that needs interpolating.
 
 .. code-block:: python
@@ -234,8 +254,8 @@ field that needs interpolating.
    from uflx_basix import interpolation
 
    I = interpolation.operator(R, S)
-   theta = forms.function(R, "theta")
-   projected = forms.partial(I, theta)
+   theta = forms.variable(R, "theta")
+   projected = forms.apply(I, theta)
 
 The target element supplies its own interpolation points and functionals.
 For instance, the lowest-order Nédélec element on a triangle uses the
@@ -262,7 +282,7 @@ result is a form whose arguments are local DOF arrays.
 
    from uflx import forms, optimisation, passes
    from uflx.binding import value_substitution
-   from uflx.forms import form
+   from uflx.forms import operator
    from uflx_basix.bindings import bind_kernel
    from uflx_basix import sampling
    from uflx_basix.discretisation import discretise, dofs
@@ -291,10 +311,10 @@ sample points and derivative order. Substitute the literals to embed them.
 .. code-block:: python
 
    fixed = value_substitution(tables)(grouped)
-   kernel = form(fixed, dofs(x))
+   kernel = operator(fixed, dofs(x))
 
 To keep the physical origins of the inputs and outputs, use ``bind_kernel``.
-It finds the free functions in the lowered body and takes the output groups
+It finds the free variables in the lowered body and takes the output groups
 from the form with finite element spaces. Here the only input is the
 coordinate array.
 
@@ -368,8 +388,8 @@ with no arguments the only key is ``()``.
 
    blocks = optimisation.extract_blocks(grouped)
    matrix = blocks[grouped.bound()]
-   fixed = form(value_substitution(tables)(matrix), dofs(x))
-   runtime = form(matrix, dofs(x), *tables)
+   fixed = operator(value_substitution(tables)(matrix), dofs(x))
+   runtime = operator(matrix, dofs(x), *tables)
 
 Here ``x`` is the only free field. For runtime tables, supply
 ``table.values`` for each literal in ``tables.values()`` in order.
@@ -402,7 +422,7 @@ refer to the arguments of the returned array form.
 Choosing a basis explicitly
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-On the Poisson triangle, the basis is a linear form :math:`B` taking six
+On the Poisson triangle, the basis is a linear operator :math:`B` taking six
 coefficients to a physical P2 field. Applying it to both arguments gives
 :math:`a_h(p, q) = a(B(p), B(q))`. The two arrays are independent.
 
@@ -471,11 +491,11 @@ the global mesh.
    D = domains.domain("Ω", 2, 2)
    F = domains.facet("F", D, D)
    V = forms.function_space("V", D, forms.value_space())
-   u = forms.function(V, "u")
-   v = forms.function(V, "v")
+   u = forms.variable(V, "u")
+   v = forms.variable(V, "v")
    up, um = geometry.traces(u, F)
    vp, vm = geometry.traces(v, F)
-   a = forms.form(calculus.integral((up - um) * (vp - vm), F), v, u)
+   a = forms.operator(calculus.integral((up - um) * (vp - vm), F), v, u)
 
    triangle = basix.CellType.triangle
    p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
@@ -483,7 +503,7 @@ the global mesh.
    K = cells.cell(triangle)
    T = domains.disjoint_union(K, K)
    X = forms.tensor_product(spaces.function_space(T, p1, p1), forms.value_space((2,)))
-   x = forms.function(X, "x")
+   x = forms.variable(X, "x")
    M = domains.parametrised_domain(x, D)
 
    sides = (
@@ -534,7 +554,7 @@ field ``q_hat``,
    from uflx import calculus, forms, geometry, passes
 
    T = forms.expansion(V)
-   q = forms.partial(T, q_hat)
+   q = forms.apply(T, q_hat)
    div_q = calculus.divergence(q)
    local = passes.expand_pull_backs(geometry.pull_back(div_q, M[0]))
 
@@ -560,14 +580,14 @@ integrand once and leave the choice of integration open.
 
    D = domains.domain("Ω", 2, 2)
    V = forms.function_space("V", D, forms.value_space())
-   v = forms.function(V, "v")
-   u = forms.function(V, "u")
+   v = forms.variable(V, "v")
+   u = forms.variable(V, "u")
 
    W = forms.function_space("W", D, forms.value_space())
    W_star = forms.dual_space(W)
-   dx = forms.function(W_star, "dx")
+   dx = forms.variable(W_star, "dx")
    f = calculus.gradient(v) @ calculus.gradient(u)
-   a = forms.form(forms.partial(dx, f), dx, v, u)
+   a = forms.operator(forms.apply(dx, f), dx, v, u)
 
 The space ``W`` contains real scalar integrands on ``D``. Both exact
 integration and quadrature belong to its dual ``W_star``. Either can fill
@@ -580,17 +600,17 @@ one point of weight one.
    weights = literals.table([1.0])
    Q = quadrature.discrete_integral(W_star, (rows, weights))
 
-   g = forms.function(W, "g")
-   I = forms.form(calculus.integral(g, D), g)
+   g = forms.variable(W, "g")
+   I = forms.operator(calculus.integral(g, D), g)
 
-   exact = passes.expand_applications(forms.partial(a, I))
-   sampled = passes.expand_applications(forms.partial(a, Q))
+   exact = passes.expand_applications(forms.apply(a, I))
+   sampled = passes.expand_applications(forms.apply(a, Q))
 
 The first application gives the usual integral. The second gives a finite
 sum of weighted point evaluations. Both leave ``v`` and ``u`` open. Two
 integration slots can take different functionals on the same domain.
 
-The rule is an ordinary UFLx form. Its point map has a zero-dimensional
+The rule is an ordinary UFLx operator. Its point map has a zero-dimensional
 source and target ``D``. Its free index selects a row.
 
 .. code-block:: python
@@ -598,7 +618,7 @@ source and target ``D``. Its free index selects a row.
    q = tensors.index("q")
    points = geometry.domain_map(forms.value_space((0,)), rows[q], D)
    samples = calculus.evaluate_at(g, points)
-   assert Q == forms.form(tensors.index_sum(weights[q] * samples, q), g)
+   assert Q == forms.operator(tensors.index_sum(weights[q] * samples, q), g)
 
 For an existing form of integrals, apply the same rule to the whole form.
 
@@ -626,11 +646,11 @@ an integral.
 
    from uflx import arithmetic, optimisation
 
-   volume = forms.partial(dx, arithmetic.num(1))
-   body = forms.partial(dx, v * u / volume)
-   A = forms.form(body, dx, v, u)
+   volume = forms.apply(dx, arithmetic.num(1))
+   body = forms.apply(dx, v * u / volume)
+   A = forms.operator(body, dx, v, u)
 
-   sampled = forms.partial(A, Q)
+   sampled = forms.apply(A, Q)
    optimisation.check_multilinear(sampled)
    expanded = passes.expand_applications(sampled)
 
@@ -664,16 +684,16 @@ body. For a symmetric matrix, swapping the two axes preserves the sign.
 
 .. code-block:: python
 
-   from uflx.forms import form, function, value_space
+   from uflx.forms import operator, variable, value_space
    from uflx.tensors import index, index_sum
    from uflx_extensions.literals import table
    from uflx_extensions.symmetry import symmetry_basis
 
    B = table(symmetry_basis((3, 3), [((1, 0), 1)]))
-   c = function(value_space((6,)), "c")
+   c = variable(value_space((6,)), "c")
    a = index("a")
    A = index_sum(c[a] * B[a], a)
-   f = form(A[0, 1], c)
+   f = operator(A[0, 1], c)
 
 Use ``table`` for small integer bases so the optimiser can contract their
 entries exactly. For larger bases, ``array`` stores the data in one node.

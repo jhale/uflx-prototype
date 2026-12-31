@@ -15,7 +15,7 @@ from uflx.arithmetic import num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import curl, directional_derivative, divergence, gradient
 from uflx.domains import disjoint_union, parametrised_domain
-from uflx.forms import form, function, function_space, transport, value_space
+from uflx.forms import function_space, operator, transport, value_space, variable
 from uflx.geometry import (
     composition,
     covariant_piola,
@@ -40,9 +40,9 @@ from .cells import reference_simplex
 
 def mapped(k, n, variance, weight):
     K = reference_simplex(k)
-    x = function(space("piola-coordinates", K, value_shape=(n,), scalar_type="real"), "x")
+    x = variable(space("piola-coordinates", K, value_shape=(n,), scalar_type="real"), "x")
     D = parametrised_domain(x)
-    f = function(space("piola-field", K, value_shape=(k,)), "f")
+    f = variable(space("piola-field", K, value_shape=(k,)), "f")
     return D, push_forward(f, D, transformation_law((variance,), weight))
 
 
@@ -130,7 +130,7 @@ def test_gradient_of_composite_divergence():
 
 def test_gradient_pairing_and_index_dependent_scale():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    p = function(space("scalar", mesh.source, value_shape=()), "p")
+    p = variable(space("scalar", mesh.source, value_shape=()), "p")
     h = push_forward(p, mesh, transformation_law((), 0))
     cell = mesh[0]
     dp = gradient(pull_back(p, mesh.source[0]), cell.source)
@@ -147,32 +147,32 @@ def test_gradient_pairing_and_index_dependent_scale():
 
 
 @pytest.mark.parametrize(
-    ("operator", "variance", "weight"),
+    ("derivative_op", "variance", "weight"),
     [(divergence, "contravariant", 1), (curl, "covariant", 0)],
 )
-def test_composite_field_reaches_cell_before_differentiation(operator, variance, weight):
+def test_composite_field_reaches_cell_before_differentiation(derivative_op, variance, weight):
     mesh, u = mapped(2, 3, variance, weight)
     cell = mesh[0]
     field = u + u * num(2)
     ref = pull_back(u.expression, mesh.source[0])
     expected = push_forward(
-        operator(ref + ref * num(2), cell.source), mesh, transformation_law((), 1)
+        derivative_op(ref + ref * num(2), cell.source), mesh, transformation_law((), 1)
     )
-    assert lower(pull_back(operator(field, mesh), cell)) == lower(pull_back(expected, cell))
+    assert lower(pull_back(derivative_op(field, mesh), cell)) == lower(pull_back(expected, cell))
 
 
 @pytest.mark.parametrize("k,n", [(2, 2), (2, 3), (3, 3)])
 @pytest.mark.parametrize(
-    "operator,variance,weight", [(divergence, "contravariant", 1), (curl, "covariant", 0)]
+    "derivative_op,variance,weight", [(divergence, "contravariant", 1), (curl, "covariant", 0)]
 )
 @pytest.mark.parametrize("same_space", [False, True])
-def test_piola_products_preserve_form_slots(k, n, operator, variance, weight, same_space):
+def test_piola_products_preserve_form_slots(k, n, derivative_op, variance, weight, same_space):
     mesh, u = mapped(k, n, variance, weight)
     cell = mesh[0]
-    p = function(value_space(), "p")
-    scalar = form(p, p)
+    p = variable(value_space(), "p")
+    scalar = operator(p, p)
     field = u.expression
-    vector = form(field * p, p) if same_space else form(field, field)
+    vector = operator(field * p, p) if same_space else operator(field, field)
     mapped_vector = push_forward(vector, mesh, u.law)
     reference = pull_back(mapped_vector.expression, mesh.source[0])
 
@@ -181,20 +181,20 @@ def test_piola_products_preserve_form_slots(k, n, operator, variance, weight, sa
         (scalar * mapped_vector, scalar * reference),
         (mapped_vector * scalar, reference * scalar),
     ):
-        read = pull_back(operator(physical, mesh), cell)
+        read = pull_back(derivative_op(physical, mesh), cell)
         result = expand_pull_backs(read)
         assert result.argument_spaces == read.argument_spaces
-        local_result, _ = operator(physical, mesh).expand_pullback(cell)
-        assert local_result is operator(local, cell.source).expand_in_gradients()
+        local_result, _ = derivative_op(physical, mesh).expand_pullback(cell)
+        assert local_result is derivative_op(local, cell.source).expand_in_gradients()
 
 
 @pytest.mark.parametrize("scale_first", [False, True])
 def test_dual_pairing_keeps_equal_slots_in_source_order(scale_first):
     mesh, u = mapped(2, 3, "contravariant", 1)
     cell = mesh[0]
-    p = function(value_space(), "p")
-    scale = form(p, p)
-    vector = push_forward(form(u.expression * p, p), mesh, u.law)
+    p = variable(value_space(), "p")
+    scale = operator(p, p)
+    vector = push_forward(operator(u.expression * p, p), mesh, u.law)
     dual = push_forward(u.expression, mesh, transformation_law(("covariant",), 0))
 
     def scaled(v):
@@ -217,7 +217,7 @@ def test_reference_read_cancels_only_matching_transport(k, n, variance, weight):
     cell = mesh.source[0]
 
     def read(law):
-        space = function_space("V", mesh, form(push_forward(reference, mesh, law), reference))
+        space = function_space("V", mesh, operator(push_forward(reference, mesh, law), reference))
         return expand_pull_backs(pull_back(reference_components(u, space), cell))
 
     assert read(u.law) is reference
@@ -228,8 +228,8 @@ def test_reference_read_cancels_only_matching_transport(k, n, variance, weight):
 @pytest.mark.parametrize("variance, weight", [("covariant", 0), ("contravariant", 1)])
 def test_composition_and_reference_components_on_a_surface(variance, weight):
     mesh, u = mapped(2, 3, variance, weight)
-    V = function_space("V", mesh, form(u, u.expression))
-    field = function(V, "v")
+    V = function_space("V", mesh, operator(u, u.expression))
+    field = variable(V, "v")
     physical = pull_back(field, mesh)
     reference = reference_value(field)
     assert isinstance(physical, ReferenceValue)
@@ -247,7 +247,7 @@ def test_composition_and_reference_components_on_a_surface(variance, weight):
 
     # The stored coefficients supply reference components. Substituting an
     # arbitrary physical field must instead evaluate the change of components.
-    ambient = function(space("ambient", mesh, (3,)), "a")
+    ambient = variable(space("ambient", mesh, (3,)), "a")
     a = pull_back(ambient, mesh[0])
     a_hat = value_substitution({field: ambient})(v_hat)
     assert bottom_up(v_hat, lambda node: ambient if node is field else node) is a_hat
@@ -266,10 +266,10 @@ def test_composition_and_reference_components_on_a_surface(variance, weight):
 
 def test_reference_read_distinguishes_substitution_from_changing_the_parametrisation():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    V = function_space("V", mesh, form(u, u.expression))
-    v = function(V, "v")
+    V = function_space("V", mesh, operator(u, u.expression))
+    v = variable(V, "v")
     x = mesh.expression
-    y = function(x.space, "y")
+    y = variable(x.space, "y")
     w = replace(v, {x: y})
     read = reference_value(v)
 
@@ -283,9 +283,9 @@ def test_reference_read_distinguishes_substitution_from_changing_the_parametrisa
 def test_reference_read_preserves_the_original_law_for_another_mapped_function():
     mesh, u = mapped(2, 3, "contravariant", 1)
     a = u.expression
-    V = function_space("V", mesh, form(push_forward(a, mesh, covariant_piola), a))
-    v = function(V, "v")
-    w = function(function_space("V", mesh, form(u, u.expression)), "w")
+    V = function_space("V", mesh, operator(push_forward(a, mesh, covariant_piola), a))
+    v = variable(V, "v")
+    w = variable(function_space("V", mesh, operator(u, u.expression)), "w")
     cell = mesh.source[0]
     read = pull_back(reference_value(v), cell)
     expected = lower_optimised(pull_back(w, mesh[0]) @ jacobian(mesh[0]))
@@ -302,11 +302,11 @@ def test_reference_components_use_the_jacobian_of_the_selected_cell():
 
     K, L = cell(basix.CellType.triangle), cell(basix.CellType.quadrilateral)
     T = disjoint_union(K, L)
-    x = function(space("geometry", T, (3,), scalar_type="real"), "x")
+    x = variable(space("geometry", T, (3,), scalar_type="real"), "x")
     mesh = parametrised_domain(x)
-    w = function(space("tangent", T, (2,)), "w")
-    V = function_space("V", mesh, form(push_forward(w, mesh, covariant_piola), w))
-    u = function(space("ambient", mesh, (3,)), "u")
+    w = variable(space("tangent", T, (2,)), "w")
+    V = function_space("V", mesh, operator(push_forward(w, mesh, covariant_piola), w))
+    u = variable(space("ambient", mesh, (3,)), "u")
     reference = reference_components(u, V)
 
     for i in (0, 1):
@@ -316,17 +316,17 @@ def test_reference_components_use_the_jacobian_of_the_selected_cell():
 
 def test_reference_value_requires_a_mapped_function():
     with pytest.raises(TypeError, match="mapped function"):
-        reference_value(function(value_space(), "c"))
+        reference_value(variable(value_space(), "c"))
 
 
 def test_point_read_of_reference_coefficients_preserves_the_evaluation_point():
     K = reference_simplex(2)
-    x = function(space("coordinates", K, (3,), scalar_type="real"), "x")
+    x = variable(space("coordinates", K, (3,), scalar_type="real"), "x")
     mesh = parametrised_domain(x)
-    w = function(space("tangent", K, (2,)), "w")
-    V = function_space("V", mesh, form(push_forward(w, mesh, covariant_piola), w))
-    f = function(V, "f")
-    point = function(value_space((2,)), "p")
+    w = variable(space("tangent", K, (2,)), "w")
+    V = function_space("V", mesh, operator(push_forward(w, mesh, covariant_piola), w))
+    f = variable(V, "f")
+    point = variable(value_space((2,)), "p")
     mapping = domain_map(value_space((0,)), point, K)
 
     sample = pull_back(reference_value(f), mapping)
@@ -336,8 +336,8 @@ def test_point_read_of_reference_coefficients_preserves_the_evaluation_point():
 
 def test_embedded_physical_round_trip_keeps_tangent_projection():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    target = function_space("V", mesh, form(u, u.expression))
-    v = function(value_space((3,)), "ambient")
+    target = function_space("V", mesh, operator(u, u.expression))
+    v = variable(value_space((3,)), "ambient")
     projected = push_forward(reference_components(v, target), mesh, u.law)
     result = expand_pull_backs(pull_back(projected, mesh[0]))
     assert result is not v
@@ -346,10 +346,10 @@ def test_embedded_physical_round_trip_keeps_tangent_projection():
 
 def test_reference_transport_depends_on_law_and_mesh_only():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    source = function_space("V", mesh, form(u, u.expression))
-    w = function(space("other", mesh.source, value_shape=(2,)), "w")
-    other = function_space("W", mesh, form(push_forward(w, mesh, u.law), w))
-    field = function(source, "v")
+    source = function_space("V", mesh, operator(u, u.expression))
+    w = variable(space("other", mesh.source, value_shape=(2,)), "w")
+    other = function_space("W", mesh, operator(push_forward(w, mesh, u.law), w))
+    field = variable(source, "v")
 
     reference = reference_components(field, other)
     assert reference is reference_value(field)
@@ -359,8 +359,8 @@ def test_reference_transport_depends_on_law_and_mesh_only():
 
 def test_mapped_field_pullback_pairs_reference_read_with_component_law():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    V = function_space("V", mesh, form(u, u.expression))
-    field = function(V, "v")
+    V = function_space("V", mesh, operator(u, u.expression))
+    field = variable(V, "v")
 
     reference = pull_back(reference_value(field), mesh.source[0])
     assert field.expand_pullback(mesh[0]) == (reference, u.law)
@@ -380,8 +380,8 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
     V = function_space(
         mesh, basix.create_element(basix.ElementFamily.RT, basix.CellType.triangle, 1)
     )
-    v, w, f = (function(V, name) for name in ("v", "w", "f"))
-    physical = form(integral(v @ f, mesh), (v, w))
+    v, w, f = (variable(V, name) for name in ("v", "w", "f"))
+    physical = operator(integral(v @ f, mesh), (v, w))
     reference = expand_pull_backs(expand_integrals(physical))
     local, ((a, b),) = open_scope(discretise(reference))
     assert a.space == b.space == dofs(f).space
@@ -392,13 +392,13 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
 
 @pytest.mark.parametrize("k,n", [(2, 2), (2, 3), (3, 3)])
 @pytest.mark.parametrize(
-    "operator,variance,weight", [(curl, "covariant", 0), (divergence, "contravariant", 1)]
+    "derivative_op,variance,weight", [(curl, "covariant", 0), (divergence, "contravariant", 1)]
 )
 def test_physical_cell_agrees_with_parametrisation_then_reference_cell(
-    k, n, operator, variance, weight
+    k, n, derivative_op, variance, weight
 ):
     mesh, field = mapped(k, n, variance, weight)
-    for value in (field, operator(field, mesh)):
+    for value in (field, derivative_op(field, mesh)):
         direct = pull_back(value, mesh[0])
         staged = pull_back(pull_back(value, mesh), mesh.source[0])
         assert lower(direct) is lower(staged)
@@ -417,10 +417,10 @@ def test_named_flux_combination():
     K = cell(triangle)
     D = domain("Ω", 2, 2)
     V = function_space(D, basix.create_element(basix.ElementFamily.RT, triangle, 2))
-    q, r = function(V, "q"), function(V, "r")
-    x = function(space("coordinates", K, value_shape=(2,), scalar_type="real"), "x")
+    q, r = variable(V, "q"), variable(V, "r")
+    x = variable(space("coordinates", K, value_shape=(2,), scalar_type="real"), "x")
     reference, law = transport(V)
-    a, b = function(reference, "a"), function(reference, "b")
+    a, b = variable(reference, "a"), variable(reference, "b")
     M = parametrised_domain(x, D)
     substitutions = {
         D: M,

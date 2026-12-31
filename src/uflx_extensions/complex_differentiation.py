@@ -17,7 +17,7 @@ __all__ = ["complex_derivative_parts"]
 
 def complex_derivative_parts(
     f: nodes.AbstractExpression,
-    x: types.Argument[nodes.Function],
+    x: types.Argument[nodes.Variable],
     direction: types.Argument[nodes.AbstractExpression],
     *,
     at: types.Argument[nodes.AbstractExpression] | None = None,

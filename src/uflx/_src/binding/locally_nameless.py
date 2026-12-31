@@ -6,7 +6,7 @@
 """Canonicalise binders inside ordinary UFLx graphs.
 
 An address is the height of a binder above its innermost scope and a slot.
-Wrapping a closed form leaves all its addresses unchanged. The same
+Wrapping a closed operator leaves all its addresses unchanged. The same
 address labels a declaration and its uses, even under another binder. Thus
 ordinary index validation can still associate a use with its declared axis.
 """
@@ -19,7 +19,7 @@ from typing import TypeAlias, TypeVar, cast, final
 from .. import nodes
 from ..algorithms.reconstruction import map_construction, rebuild_fields
 from ..algorithms.scheduler import resolve
-from ..forms import function
+from ..forms import variable
 from ..indices import index
 from ..nodes.base import Base, construction_field, template
 from ..nodes.structure import construction_nodes
@@ -81,11 +81,11 @@ def _inner_bindings(
             local.append((name, index(label)))
             continue
 
-        # A function's space can depend on an outer coordinate field.
+        # A variable's space can depend on an outer coordinate field.
         yield name.space, outer
         space = done[name.space, outer]
         assert isinstance(space, nodes.AbstractSpace)
-        local.append((name, function(space, label)))
+        local.append((name, variable(space, label)))
 
     return inherited + tuple(local)
 

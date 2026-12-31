@@ -12,7 +12,7 @@ from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx.arithmetic import num
 from uflx.binding import occurs, replace, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import form, function, partial
+from uflx.forms import apply, operator, variable
 from uflx.geometry import pull_back
 from uflx.passes import apply_derivatives, expand_applications, lower
 from uflx_basix.spaces import function_space
@@ -23,12 +23,12 @@ from .shape_derivatives import D, K, functionals, p1, v0, v1, x0, x1
 
 def test_moving_points_and_fixed_reference_coefficients():
     X = forms.tensor_product(function_space(K, p1), forms.value_space((2,)))
-    x, h = function(X, "x"), function(X, "h")
+    x, h = variable(X, "x"), variable(X, "h")
     target = domains.domain("Ω", 2, 2)
     mesh = domains.parametrised_domain(x, target)
     mapping = geometry.domain_map(K, x, target)
-    u = function(function_space(mesh, p1), "u")
-    a = function(forms.function_space("W", target, forms.value_space()), "a")
+    u = variable(function_space(mesh, p1), "u")
+    a = variable(forms.function_space("W", target, forms.value_space()), "a")
 
     fixed = pull_back(u, mesh)
     moving = pull_back(a, mapping)
@@ -54,9 +54,9 @@ def test_moving_points_and_fixed_reference_coefficients():
 
 def test_single_cell_reference_reads_expose_geometry():
     X = forms.tensor_product(function_space(K, p1), forms.value_space((2,)))
-    x, h = function(X, "x"), function(X, "h")
+    x, h = variable(X, "x"), variable(X, "h")
     mesh = domains.parametrised_domain(x)
-    u = function(function_space(mesh, p1), "u")
+    u = variable(function_space(mesh, p1), "u")
 
     def variation(field):
         return lower(directional_derivative(pull_back(field, mesh), x, h))
@@ -68,7 +68,7 @@ def test_single_cell_reference_reads_expose_geometry():
 
 
 def test_reference_read_on_several_cells_needs_a_slot_for_geometry():
-    u = function(function_space(D, p1, p1), "u")
+    u = variable(function_space(D, p1, p1), "u")
     read = pull_back(gradient(u), D)
     assert lower(read) is read
     with pytest.raises(ValueError, match="unresolved geometry"):
@@ -88,24 +88,24 @@ def test_geometry_dependence_is_detected_even_with_value_dependence():
 
 
 def test_unknown_geometry_dependent_space_is_rejected():
-    u = function(space("unknown-physical", D, scalar_type="real"), "u")
+    u = variable(space("unknown-physical", D, scalar_type="real"), "u")
     with pytest.raises(ValueError, match="unresolved geometry or space dependence"):
         apply_derivatives(directional_derivative(u, x0, v0, at=x0))
     # An unused declaration still carries its parameter-space dependency.
-    assert occurs(x0, form(num(1), u))
+    assert occurs(x0, operator(num(1), u))
 
 
 def test_ordinary_coefficient_derivative_preserves_geometry():
     V = space("physical-coefficient", D, scalar_type="real")
-    u, w = function(V, "u"), function(V, "w")
+    u, w = variable(V, "u"), variable(V, "w")
     assert not occurs_in_metadata(u, u * u)
     assert apply_derivatives(directional_derivative(u * u, u, w, at=u)) is w * u + u * w
 
 
 def test_dependent_binder_spaces_are_explicitly_unsupported():
-    u = function(space("dependent-parameter", D, scalar_type="real"), "u")
+    u = variable(space("dependent-parameter", D, scalar_type="real"), "u")
     with pytest.raises(ValueError, match="argument space depends"):
-        form(u, x0, u)
+        operator(u, x0, u)
     with pytest.raises(ValueError, match="variable spaces must be independent"):
         directional_derivative(u, (x0, u), (v0, u), at=(x0, u))
 
@@ -125,19 +125,19 @@ def test_nested_hidden_geometry_derivative_is_resolved_inside_out():
 
 
 def test_dependent_inherited_slots_are_also_rejected():
-    u = function(space("dependent-inner-parameter", D, scalar_type="real"), "u")
+    u = variable(space("dependent-inner-parameter", D, scalar_type="real"), "u")
     with pytest.raises(ValueError, match="argument space depends"):
-        form(form(u, u), x0)
+        operator(operator(u, u), x0)
 
 
 def test_application_preserves_a_shape_derivatives_slot_space():
     V = function_space(D, p1, p1)
-    u, v, p = (function(V, label) for label in ("u", "v", "p"))
-    residual = form(integral(gradient(u, D) @ gradient(v, D), D), v)
+    u, v, p = (variable(V, label) for label in ("u", "v", "p"))
+    residual = operator(integral(gradient(u, D) @ gradient(v, D), D), v)
     variation = directional_derivative(residual, x0, v0)
-    action = partial(variation, p)
+    action = apply(variation, p)
     assert expand_applications(action) is action
-    staged = partial(apply_derivatives(variation), p)
+    staged = apply(apply_derivatives(variation), p)
     assert lower(action) is lower(staged)
 
 

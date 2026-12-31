@@ -23,7 +23,7 @@ from ..algorithms.scheduler import resolve
 from ..nodes.base import Base, template
 from ..nodes.structure import nodes_in
 
-Name = nodes.Function | nodes.Index
+Name = nodes.Variable | nodes.Index
 
 
 @dataclass(frozen=True, slots=True)

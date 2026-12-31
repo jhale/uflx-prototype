@@ -12,7 +12,7 @@ from uflx.algorithms import bottom_up, rewrite
 from uflx.arithmetic import num
 from uflx.binding import occurs, replace, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient
-from uflx.forms import form, function, partial, value_space
+from uflx.forms import apply, operator, value_space, variable
 from uflx.geometry import domain_map, pull_back
 from uflx.passes import apply_derivatives, apply_gradients, expand_applications, expand_pull_backs
 from uflx.tensors import component_tensor, index, index_sum, tensor
@@ -20,16 +20,16 @@ from uflx.tensors import component_tensor, index, index_sum, tensor
 from .spaces import space
 
 V = space("shared-binding", None, scalar_type="real")
-u, v, w, a = (function(V, name) for name in ("u", "v", "w", "a"))
+u, v, w, a = (variable(V, name) for name in ("u", "v", "w", "a"))
 i, j, k = (index(name) for name in ("i", "j", "k"))
 vector = tensor((num(2), num(3)))
 
 
-@pytest.fixture(params=["form", "tensor", "sum", "derivative"])
+@pytest.fixture(params=["operator", "tensor", "sum", "derivative"])
 def binder(request):
     match request.param:
-        case "form":
-            return form(u * w, u), form(v * w, v), u
+        case "operator":
+            return operator(u * w, u), operator(v * w, v), u
         case "tensor":
             return component_tensor(vector[i] * w, i), component_tensor(vector[j] * w, j), i
         case "sum":
@@ -135,8 +135,8 @@ def test_derivative_body_keeps_a_free_coefficient():
 
 
 def test_function_and_index_scopes_nest_without_a_special_rule():
-    node = form(index_sum(u * vector[i], i), u)
-    renamed = form(index_sum(v * vector[j], j), v)
+    node = operator(index_sum(u * vector[i], i), u)
+    renamed = operator(index_sum(v * vector[j], j), v)
     assert node is renamed
     inserted = replace(node, {vector: tensor((u, w))})
     assert occurs(u, inserted)
@@ -144,8 +144,8 @@ def test_function_and_index_scopes_nest_without_a_special_rule():
 
 
 def test_alpha_comparison_distinguishes_shadowing_of_shared_leaves():
-    left = form(form(u, v), u)
-    right = form(form(u, u), v)
+    left = operator(operator(u, v), u)
+    right = operator(operator(u, u), v)
     assert left is not right
     left = component_tensor(component_tensor(vector[i] * vector[j], j)[0], i)
     right = component_tensor(component_tensor(vector[i] * vector[j], i)[0], j)
@@ -153,9 +153,9 @@ def test_alpha_comparison_distinguishes_shadowing_of_shared_leaves():
 
 
 def test_alpha_comparison_preserves_signatures_and_free_identity():
-    other = function(space("other-binding", None, scalar_type="real"), "v")
-    assert form(u, u) is not form(other, other)
-    assert form(u * w, u) is not form(v * a, v)
+    other = variable(space("other-binding", None, scalar_type="real"), "v")
+    assert operator(u, u) is not operator(other, other)
+    assert operator(u * w, u) is not operator(v * a, v)
     assert index_sum(vector[i], i) is not index_sum(tensor((num(2), num(3), num(4)))[j], j)
 
 
@@ -163,13 +163,13 @@ def test_alpha_comparison_handles_a_shared_dag():
     left, right = u, v
     for _ in range(24):
         left, right = left + left, right + right
-    assert form(left, u) is form(right, v)
+    assert operator(left, u) is operator(right, v)
 
 
 @pytest.mark.parametrize("bind", [component_tensor, index_sum])
 def test_linear_rules_preserve_a_free_index_in_the_argument_or_direction(bind):
-    f = bind(form(vector[i] * u, u), i)
-    applied = expand_applications(partial(f, vector[i]))
+    f = bind(operator(vector[i] * u, u), i)
+    applied = expand_applications(apply(f, vector[i]))
     assert applied is bind(vector[j] * vector[i], j)
 
     def vary(bound):
@@ -182,13 +182,13 @@ def test_linear_rules_preserve_a_free_index_in_the_argument_or_direction(bind):
 
 @pytest.mark.parametrize("bind", [component_tensor, index_sum])
 def test_application_and_pullback_keep_an_inspected_index_free(bind):
-    f = bind(form(vector[i] * u, u), i)
+    f = bind(operator(vector[i] * u, u), i)
     (saved,) = f.opened.indices
-    applied = expand_applications(partial(f, vector[saved]))
+    applied = expand_applications(apply(f, vector[saved]))
     assert applied is bind(vector[j] * vector[saved], j)
 
     line = value_space((1,))
-    field = function(space("field", line, scalar_type="real"), "f")
+    field = variable(space("field", line, scalar_type="real"), "f")
     g = bind(vector[i] * field, i)
     (saved,) = g.opened.indices
     mapping = domain_map(line, coordinate(line) * vector[saved], line)
@@ -198,7 +198,7 @@ def test_application_and_pullback_keep_an_inspected_index_free(bind):
 
 def test_spatial_partial_under_a_derivative_requires_fixed_point_and_direction():
     P = value_space((1,))
-    f = function(space("field", P, scalar_type="real"), "f")
+    f = variable(space("field", P, scalar_type="real"), "f")
     fixed = directional_derivative(f * f, f, w, at=v)
     assert apply_gradients(gradient(fixed, P)).value_shape == (1,)
     for point, direction in ((f, w), (v, f)):

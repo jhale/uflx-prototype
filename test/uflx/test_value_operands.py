@@ -22,7 +22,7 @@ TERMINALS = {
     nodes.Float,
     nodes.Complex,
     nodes.Zero,
-    nodes.Function,
+    nodes.Variable,
     nodes.Coordinate,
 }
 
@@ -30,7 +30,7 @@ TERMINALS = {
 BINDERS = {
     nodes.ComponentTensor: (("_axes",), ("_body", "_axes")),
     nodes.IndexSum: (("_axes",), ("_body", "_axes")),
-    nodes.Form: (("_arguments",), ("_body", "_arguments")),
+    nodes.Operator: (("_arguments",), ("_body", "_arguments")),
     nodes.DirectionalDerivative: (("_variable",), ("_body", "_variable")),
 }
 CORE_EXPRESSIONS = {
@@ -95,9 +95,9 @@ def core_examples():
     plane = value_space((2,))
     x = nodes.Coordinate(plane)
     V = space("V", None, scalar_type="real")
-    u = nodes.Function(V, ("u", two))
-    v = nodes.Function(V, "v")
-    form = nodes.Form(u + v, ((u, v),))
+    u = nodes.Variable(V, ("u", two))
+    v = nodes.Variable(V, "v")
+    form = nodes.Operator(u + v, ((u, v),))
     predicate = nodes.LessThan(one, two)
 
     yield from (
@@ -127,7 +127,7 @@ def core_examples():
         predicate,
         nodes.Conditional(predicate, one, two),
         form,
-        nodes.Partial(form, ((two, one),)),
+        nodes.Application(form, ((two, one),)),
         nodes.DirectionalDerivative(u + v, (u, v), (two, one), (one, two)),
         nodes.Gradient(one, plane),
         nodes.Curl(x, plane),
@@ -150,7 +150,7 @@ def core_examples():
 
     triangle = Cell(2)
     topology = triangle
-    coords = nodes.Function(space("coords", topology, (2,), "real"), "coords")
+    coords = nodes.Variable(space("coords", topology, (2,), "real"), "coords")
     mesh = parametrised_domain(coords)
     law = ((), 0)
     yield nodes.PushForward(one, mesh, law)

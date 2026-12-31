@@ -14,7 +14,7 @@ from ..indices import derived_indices
 from ..literals import num, zero
 from ..nodes.arguments import argument_leaves
 from ..nodes.structure import expressions_in
-from ..passes.applications import expand_applications, explicit_form
+from ..passes.applications import expand_applications, explicit_operator
 from ..tensors import component_tensor, identity, index_sum, repetition_axes
 from .simplification import optimise, simplify
 
@@ -28,8 +28,8 @@ def _support(
     match e:
         case nodes.Zero() | nodes.Integer(0) | nodes.Float(0.0):
             return None
-        case nodes.Partial(
-            nodes.Function(space=nodes.DualSpace() | nodes.TensorProductSpace()) as op, args
+        case nodes.Application(
+            nodes.Variable(space=nodes.DualSpace() | nodes.TensorProductSpace()) as op, args
         ):
             # Each dual factor acts on one argument, jointly on its mixed components.
             groups = ((op,), *map(argument_leaves, args))
@@ -62,7 +62,7 @@ def _support(
     return result
 
 
-def check_multilinear(a: nodes.Form | nodes.Partial) -> None:
+def check_multilinear(a: nodes.Operator | nodes.Application) -> None:
     """Require one linear dependence on each remaining slot of a real form.
 
     Alternative fields of a mixed argument occupy the same slot.
@@ -71,22 +71,22 @@ def check_multilinear(a: nodes.Form | nodes.Partial) -> None:
 
     **Simple** — The two factors occupy distinct slots.
 
-    >>> from uflx.forms import form, function, value_space
+    >>> from uflx.forms import operator, variable, value_space
     >>> from uflx.optimisation import check_multilinear
-    >>> u, v = (function(value_space(), name) for name in "uv")
-    >>> check_multilinear(form(u * v, u, v))
+    >>> u, v = (variable(value_space(), name) for name in "uv")
+    >>> check_multilinear(operator(u * v, u, v))
 
     **Advanced** — Each term uses one member of a mixed argument.
 
-    >>> from uflx.forms import form, function, value_space
+    >>> from uflx.forms import operator, variable, value_space
     >>> from uflx.optimisation import check_multilinear
-    >>> u, v, p = (function(value_space(), name) for name in "uvp")
-    >>> check_multilinear(form(u * v + p * v, (u, p), v))
+    >>> u, v, p = (variable(value_space(), name) for name in "uvp")
+    >>> check_multilinear(operator(u * v + p * v, (u, p), v))
     """
-    _ = multilinear_body(explicit_form(a))
+    _ = multilinear_body(explicit_operator(a))
 
 
-def multilinear_body(a: nodes.Form) -> nodes.AbstractExpression:
+def multilinear_body(a: nodes.Operator) -> nodes.AbstractExpression:
     """Expand applications inside the existing opening before selecting columns."""
     body = expand_applications(a.opened.body)
     arguments = a.opened.slots
@@ -125,7 +125,7 @@ def multilinear_body(a: nodes.Form) -> nodes.AbstractExpression:
     used = visit(body)
     # An identically zero form is linear in every slot.
     if used is not None and len(used) != len(arguments):
-        raise ValueError("Unused form argument")
+        raise ValueError("Unused operator argument")
 
     return body
 
@@ -148,8 +148,8 @@ def basis_columns(
 
 
 def extract_blocks(
-    a: nodes.Form | nodes.Partial,
-) -> dict[tuple[nodes.Function, ...], nodes.AbstractExpression]:
+    a: nodes.Operator | nodes.Application,
+) -> dict[tuple[nodes.Variable, ...], nodes.AbstractExpression]:
     """Expand a real multilinear array form into tensors in slot order.
 
     Each key selects one leaf from each argument of a.opened. The selected
@@ -157,24 +157,24 @@ def extract_blocks(
 
     **Simple** — Recover the matrix of a bilinear pairing.
 
-    >>> from uflx.forms import form, function, value_space
+    >>> from uflx.forms import operator, variable, value_space
     >>> from uflx.optimisation import extract_blocks
-    >>> v, u = (function(value_space((3,)), name) for name in "vu")
-    >>> a = form(v @ u, v, u)
+    >>> v, u = (variable(value_space((3,)), name) for name in "vu")
+    >>> a = operator(v @ u, v, u)
     >>> extract_blocks(a)[a.bound()].value_shape
     (3, 3)
 
     **Advanced** — The last mixed slot varies fastest, even for zero blocks.
 
-    >>> from uflx.forms import form, function, value_space
+    >>> from uflx.forms import operator, variable, value_space
     >>> from uflx.optimisation import extract_blocks
-    >>> v, u = (function(value_space((2,)), name) for name in "vu")
-    >>> q, p = (function(value_space((3,)), name) for name in "qp")
-    >>> a = form(v @ u + q @ p, (v, q), (u, p))
+    >>> v, u = (variable(value_space((2,)), name) for name in "vu")
+    >>> q, p = (variable(value_space((3,)), name) for name in "qp")
+    >>> a = operator(v @ u + q @ p, (v, q), (u, p))
     >>> [block.value_shape for block in extract_blocks(a).values()]
     [(2, 2), (2, 3), (3, 2), (3, 3)]
     """
-    a = explicit_form(a)
+    a = explicit_operator(a)
     body = multilinear_body(a)
     if a.free_indices != () or body.argument_spaces != () or a.scalar_type != "real":
         raise ValueError("Expected a real array form without inherited slots or free indices")
@@ -187,7 +187,7 @@ def extract_blocks(
         blocks = _array_blocks(body, slots)
         return {key: optimise(value) for key, value in blocks.items()}
 
-    result: dict[tuple[nodes.Function, ...], nodes.AbstractExpression] = {}
+    result: dict[tuple[nodes.Variable, ...], nodes.AbstractExpression] = {}
     for term in reductions:
         summand, axes = term.opened
         for key, entry in _array_blocks(summand, slots).items():
@@ -222,8 +222,8 @@ def _reductions(body: nodes.AbstractExpression) -> list[nodes.IndexSum]:
 
 
 def _array_blocks(
-    body: nodes.AbstractExpression, slots: tuple[tuple[nodes.Function, ...], ...]
-) -> dict[tuple[nodes.Function, ...], nodes.AbstractExpression]:
+    body: nodes.AbstractExpression, slots: tuple[tuple[nodes.Variable, ...], ...]
+) -> dict[tuple[nodes.Variable, ...], nodes.AbstractExpression]:
     """Select array columns of an open multilinear expression, preserving outer indices."""
     fields = tuple(f for slot in slots for f in slot)
     if any(not isinstance(f.space, nodes.ValueSpace) or f.scalar_type != "real" for f in fields):
@@ -234,7 +234,7 @@ def _array_blocks(
     zeros = {f: zero_like(f, ()) for f in fields}
     components = derived_indices("result", (body,), len(body.value_shape))
 
-    blocks: dict[tuple[nodes.Function, ...], nodes.AbstractExpression] = {}
+    blocks: dict[tuple[nodes.Variable, ...], nodes.AbstractExpression] = {}
     for key in product(*slots):
         values = {f: columns[f] if f in key else zeros[f] for f in fields}
         selected = optimise(value_substitution(values)(body))
@@ -259,10 +259,10 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
 
     **Simple** — Add the summands under one shared index.
 
-    >>> from uflx.forms import function, value_space
+    >>> from uflx.forms import variable, value_space
     >>> from uflx.optimisation import group_reductions
     >>> from uflx.tensors import index, index_sum
-    >>> x, y = (function(value_space((3,)), name) for name in "xy")
+    >>> x, y = (variable(value_space((3,)), name) for name in "xy")
     >>> i, j = index("i"), index("j")
     >>> (total,) = group_reductions(index_sum(x[i], i) + index_sum(y[j], j))
     >>> total == index_sum(x[i] + y[i], i)
@@ -270,10 +270,10 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
 
     **Advanced** — Distinct bounds give separate contributions.
 
-    >>> from uflx.forms import function, value_space
+    >>> from uflx.forms import variable, value_space
     >>> from uflx.optimisation import group_reductions
     >>> from uflx.tensors import index, index_sum
-    >>> x, y = function(value_space((2,)), "x"), function(value_space((3,)), "y")
+    >>> x, y = variable(value_space((2,)), "x"), variable(value_space((3,)), "y")
     >>> i = index("i")
     >>> terms = group_reductions(index_sum(x[i], i) - index_sum(y[i], i))
     >>> [term.extents for term in terms]

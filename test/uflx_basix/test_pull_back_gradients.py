@@ -25,7 +25,7 @@ D, _, _, GEOMETRY = square(K)
 
 def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
     from uflx.calculus import integral
-    from uflx.forms import function
+    from uflx.forms import variable
     from uflx.optimisation import lower_optimised
     from uflx.passes import lower
     from uflx.tensors import index, index_sum
@@ -33,7 +33,7 @@ def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
     from ..uflx.spaces import space
 
     V = space("displacement", D, (2,), "real")
-    A, B = (gradient(function(V, name), D) for name in ("u", "v"))
+    A, B = (gradient(variable(V, name), D) for name in ("u", "v"))
     i, j = index("i"), index("j")
     symmetric = B[i, j] + B[j, i]
     full = index_sum((A[i, j] + A[j, i]) * symmetric, i, j)
@@ -47,7 +47,7 @@ def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
 
 def test_gradient_transport_uses_only_the_selected_reference_cell():
     from uflx.domains import parametrised_domain
-    from uflx.forms import function
+    from uflx.forms import variable
     from uflx.nodes import Gradient
     from uflx.passes import expand_pull_backs
 
@@ -55,9 +55,9 @@ def test_gradient_transport_uses_only_the_selected_reference_cell():
 
     cells = (K, cell(basix.CellType.quadrilateral))
     topology = disjoint_union(*cells)
-    X = function(space("coordinates", topology, (2,), "real"), "X")
+    X = variable(space("coordinates", topology, (2,), "real"), "X")
     mesh = parametrised_domain(X)
-    u = function(space("scalar", mesh, (), "real"), "u")
+    u = variable(space("scalar", mesh, (), "real"), "u")
 
     for slot, reference in enumerate(cells):
         mapping = mesh[slot]
@@ -115,14 +115,14 @@ def test_constant_gradient_preserves_embedding_shape():
 
 
 def test_constant_form_gradient_preserves_free_indices_and_argument_spaces():
-    from uflx.forms import form, function
+    from uflx.forms import operator, variable
     from uflx.nodes import Zero
     from uflx.passes import expand_pull_backs
     from uflx.tensors import index
 
     V = ValueSpace((4,), "complex")
-    u, i = function(V, "u"), index("i")
-    slope = gradient(form(u[i], u), D)
+    u, i = variable(V, "u"), index("i")
+    slope = gradient(operator(u[i], u), D)
     assert expand_pull_backs(pull_back(slope, D[0])) is Zero(
         (ambient_dimension(D),), ((i, 4),), (V,), "complex"
     )

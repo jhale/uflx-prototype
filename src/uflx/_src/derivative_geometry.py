@@ -15,9 +15,9 @@ from .nodes.arguments import argument_leaves
 
 def prepare_derivative_body(
     body: nodes.AbstractExpression,
-    variable: types.Argument[nodes.Function],
+    variable: types.Argument[nodes.Variable],
     *,
-    field_parameters: frozenset[nodes.Function] = frozenset(),
+    field_parameters: frozenset[nodes.Variable] = frozenset(),
 ) -> nodes.AbstractExpression:
     """Resolve pointwise laws and expose dependencies on geometry before differentiation."""
     from .passes.derivatives import apply_derivatives
@@ -43,7 +43,7 @@ def prepare_derivative_body(
 
 
 def _reference_body(
-    body: nodes.AbstractExpression, variables: tuple[nodes.Function, ...]
+    body: nodes.AbstractExpression, variables: tuple[nodes.Variable, ...]
 ) -> nodes.AbstractExpression:
     """Expose moving geometry as value operands on fixed reference domains."""
     from .passes.integrals import expand_reference_integrals
@@ -62,15 +62,15 @@ def _reference_body(
 
 
 def _require_pointwise_dependence(
-    body: nodes.AbstractExpression, parameters: frozenset[nodes.Function]
+    body: nodes.AbstractExpression, parameters: frozenset[nodes.Variable]
 ) -> None:
     """A field may replace a parameter only where the law uses its point value."""
 
     from .nodes.structure import nodes_in, value_operands
 
     def children(
-        state: tuple[nodes.AbstractExpression, frozenset[nodes.Function]],
-    ) -> tuple[tuple[nodes.AbstractExpression, frozenset[nodes.Function]], ...]:
+        state: tuple[nodes.AbstractExpression, frozenset[nodes.Variable]],
+    ) -> tuple[tuple[nodes.AbstractExpression, frozenset[nodes.Variable]], ...]:
         node, active = state
 
         if node.is_pointwise:
@@ -86,7 +86,7 @@ def _require_pointwise_dependence(
         if node in active or not any(occurs(p, node) for p in active):
             return ()
 
-        if isinstance(node, nodes.Form) and not any(
+        if isinstance(node, nodes.Operator) and not any(
             occurs(p, node.argument_spaces) for p in active
         ):
             return ((node.opened.body, active.difference(node.bound())),)

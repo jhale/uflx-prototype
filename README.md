@@ -69,18 +69,18 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
   contraction engines.
 - Minimal use of operator overloading `+` `@` etc., except in universally
   well-understood algebraic settings.
-- Explicit argument binding for form construction. In `e = conjugate(v) * u`,
+- Explicit argument binding for operators. In `e = conjugate(v) * u`,
   the complex scalar functions `v` and `u` are both free.
-  `a = form(e, conjugate(v), u)` binds them as arguments, declaring
+  `a = operator(e, conjugate(v), u)` binds them as arguments, declaring
   antilinearity in `v` and linearity in `u`. For a function `w` in the same
-  space as `u`, `partial(a, _P, w)` leaves the slot for `v` open. Import
+  space as `u`, `apply(a, _P, w)` leaves the slot for `v` open. Import
   `Placeholder as _P` from `functools`.
-- In both `form` and `partial`, each positional argument after the first
-  represents one slot. `form(e, v, q)` declares two slots. `form(e, (v, q))`
-  declares one mixed slot and `partial(a, (w, r))` supplies it.
+- In both `operator` and `apply`, each positional argument after the first
+  represents one slot. `operator(e, v, q)` declares two slots. `operator(e, (v, q))`
+  declares one mixed slot and `apply(a, (w, r))` supplies it.
   Omitted trailing slots stay open. Use `expand_applications` to substitute
-  supplied arguments into explicit forms.
-- Index binders follow the same binding convention as forms. Write
+  supplied arguments into explicit operators.
+- Index binders follow the same binding convention as operators. Write
   `index_sum(A[i, i], i)` for a trace.
   Use `component_tensor(A[i, j], j, i)` to transpose a matrix.
 - A single directional derivative system, covering variational calculus on

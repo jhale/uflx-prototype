@@ -19,11 +19,11 @@ from .. import nodes, types
 from ..algorithms.completion import complete_family, promote
 from ..algorithms.reconstruction import map_construction
 from ..arithmetic import conjugate
-from ..forms import form, function
+from ..forms import operator, variable
 from ..indices import index
 from ..nodes.arguments import argument_pairs
 from ..nodes.base import construction_field, template
-from ..nodes.forms import entry_function, entry_space
+from ..nodes.forms import entry_space, entry_variable
 from ..nodes.validation import admissible, free_indices_for_entry, merge_indices
 from ..types import Construction
 
@@ -36,7 +36,7 @@ def binding_signature(node: nodes.Base) -> tuple[Construction, ...]:
     if isinstance(node, nodes.ComponentTensor | nodes.IndexSum):
         return node.extents
 
-    return tuple(name.space for name in template(node).bound() if isinstance(name, nodes.Function))
+    return tuple(name.space for name in template(node).bound() if isinstance(name, nodes.Variable))
 
 
 _Inputs: TypeAlias = tuple[types.Argument[nodes.AbstractExpression] | nodes.Index | int, ...]
@@ -52,11 +52,11 @@ class Local(nodes.Base):
     position: int
 
 
-_Opening: TypeAlias = types.OpenForm | types.OpenAxes | types.OpenDerivative
+_Opening: TypeAlias = types.OpenOperator | types.OpenAxes | types.OpenDerivative
 
 
 @overload
-def open_scope(binder: nodes.Form) -> types.OpenForm: ...
+def open_scope(binder: nodes.Operator) -> types.OpenOperator: ...
 
 
 @overload
@@ -71,31 +71,31 @@ def open_scope(binder: types.Binder) -> _Opening:
     """Return a body and its declarations with fresh names for each call.
 
     Use the node's cached ``opened`` view for inspection. Pass both fields
-    of a fresh view to ``form``, ``index_sum`` or ``component_tensor`` to close it.
+    of a fresh view to ``operator``, ``index_sum`` or ``component_tensor`` to close it.
     For ``directional_derivative``, also pass the original point and direction.
     Both lie outside the variable's scope.
 
-    **Simple** — Inspect a form using the same name in the declaration and body.
+    **Simple** — Inspect an operator using the same name in the declaration and body.
 
     >>> from uflx.binding import open_scope
-    >>> from uflx.forms import form, function
+    >>> from uflx.forms import operator, variable
     >>> from uflx.forms import value_space
-    >>> x = function(value_space(), "x")
-    >>> view = open_scope(form(x * x, x))
+    >>> x = variable(value_space(), "x")
+    >>> view = open_scope(operator(x * x, x))
     >>> (v,) = view.arguments
     >>> view.body is v * v
     True
 
-    **Advanced** — Put a name from one opening back into the original form.
+    **Advanced** — Put a name from one opening back into the original operator.
 
     >>> from uflx.binding import open_scope, value_substitution
-    >>> from uflx.forms import form, function, partial
+    >>> from uflx.forms import apply, operator, variable
     >>> from uflx.forms import value_space
-    >>> x, y = (function(value_space(), c) for c in "xy")
-    >>> f = form(x * y, x)
+    >>> x, y = (variable(value_space(), c) for c in "xy")
+    >>> f = operator(x * y, x)
     >>> (v,) = open_scope(f).arguments
     >>> from uflx.passes import expand_applications
-    >>> expand_applications(partial(value_substitution({y: v})(f), x)) is x * v
+    >>> expand_applications(apply(value_substitution({y: v})(f), x)) is x * v
     True
     """
     fields = open_fields(binder)
@@ -117,7 +117,7 @@ def open_fields(binder: nodes.Base) -> tuple[Construction, ...]:
 
     for i, name in enumerate(closed.bound()):
         label = (Local(frame, i),)
-        names[name] = index(label) if isinstance(name, nodes.Index) else function(name.space, label)
+        names[name] = index(label) if isinstance(name, nodes.Index) else variable(name.space, label)
 
     return tuple(
         map_construction(construction_field(closed, field), lambda n: fill_slots(n, names))
@@ -125,7 +125,7 @@ def open_fields(binder: nodes.Base) -> tuple[Construction, ...]:
     )
 
 
-def evaluate_metadata(node: _T, points: Mapping[nodes.Function, nodes.AbstractExpression]) -> _T:
+def evaluate_metadata(node: _T, points: Mapping[nodes.Variable, nodes.AbstractExpression]) -> _T:
     """Evaluate mesh-dependent spaces and domains left intact by value substitution."""
     from .occurrence import occurs
     from .substitution import fill_slots
@@ -138,14 +138,14 @@ def instantiate(
     binder: types.Binder,
     values: _Inputs,
 ) -> nodes.AbstractExpression:
-    """Supply values simultaneously. An empty tuple keeps a whole form argument open."""
+    """Supply values simultaneously. An empty tuple keeps a whole operator argument open."""
     from .substitution import fill_slots
 
     # Family completion can construct new binders around a partial result.
-    # Keep retained arguments as ordinary names until the final form is closed.
-    if isinstance(binder, nodes.Form):
+    # Keep retained arguments as ordinary names until the final operator is closed.
+    if isinstance(binder, nodes.Operator):
         view = open_scope(binder) if () in values else binder.canonical
-        return _apply_form(view, values)
+        return _apply_operator(view, values)
 
     scope = template(binder)
     names = scope.bound()
@@ -165,7 +165,7 @@ def instantiate(
             replacements[name] = value
         else:
             if not isinstance(value, nodes.AbstractExpression):
-                raise TypeError("expected a function value")
+                raise TypeError("expected a value for a bound variable")
 
             admissible(name.space, value, pointwise_parameters=True)
             replacements[name] = promote(name, value)
@@ -175,16 +175,16 @@ def instantiate(
     return body
 
 
-def _apply_form(scope: types.OpenForm, values: _Inputs) -> nodes.AbstractExpression:
-    """Match grouped arguments before filling the underlying function slots."""
+def _apply_operator(scope: types.OpenOperator, values: _Inputs) -> nodes.AbstractExpression:
+    """Match grouped arguments before filling the underlying variable slots."""
     from .substitution import fill_slots
 
     if len(values) != len(scope.arguments):
-        raise ValueError("expected one value per form argument")
+        raise ValueError("expected one value per operator argument")
 
     indices = scope.body.free_indices
     remaining = []
-    replacements: dict[nodes.Function, nodes.AbstractExpression] = {}
+    replacements: dict[nodes.Variable, nodes.AbstractExpression] = {}
 
     for entry, value in zip(scope.arguments, values, strict=True):
         if value == ():
@@ -192,12 +192,12 @@ def _apply_form(scope: types.OpenForm, values: _Inputs) -> nodes.AbstractExpress
             continue
 
         if isinstance(value, nodes.Index | int):
-            raise TypeError("expected a function value")
+            raise TypeError("expected a value for a bound variable")
 
         admissible(entry_space(entry), value)
 
         for member, supplied in argument_pairs(entry, value):
-            name = entry_function(member)
+            name = entry_variable(member)
             supplied = promote(name, supplied)
             indices = merge_indices(indices, supplied.free_indices)
             replacements[name] = (
@@ -210,6 +210,6 @@ def _apply_form(scope: types.OpenForm, values: _Inputs) -> nodes.AbstractExpress
     body = complete_family(indices, body)
 
     if len(remaining) != 0:
-        return form(body, *remaining)
+        return operator(body, *remaining)
 
     return body

@@ -8,28 +8,28 @@ from uflx import nodes
 from uflx._src.algorithms.traversal import walk_graph
 from uflx._src.nodes import (
     AbstractExpression,
+    Application,
     ComponentTensor,
     Conjugate,
     ConjugateSpace,
     DirectionalDerivative,
     Division,
     DualSpace,
-    Form,
-    Function,
     Gradient,
     Indexed,
     IndexSum,
     Integral,
-    Partial,
+    Operator,
     Product,
     PullBack,
     Sum,
     Tensor,
+    Variable,
 )
 from uflx._src.nodes.structure import nodes_in
 from uflx.algorithms import walk
 from uflx.arithmetic import num
-from uflx.forms import form, function, partial
+from uflx.forms import apply, operator, variable
 from uflx.tensors import tensor
 
 
@@ -68,28 +68,28 @@ def assert_clean(counts):
         assert counts["rejected"] == counts["lazy"] > 0, counts
 
 
-def form_with_fixed_argument(operator, position, value):
+def form_with_fixed_argument(op, position, value):
     """Generate a form over the remaining slots of a random operator."""
     arguments = []
     declarations = []
     members = value if isinstance(value, tuple) else (value,)
-    label = ("test.fixed", operator.digest, position, tuple(v.digest for v in members))
-    for slot, space in enumerate(operator.argument_spaces):
+    label = ("test.fixed", op.digest, position, tuple(v.digest for v in members))
+    for slot, space in enumerate(op.argument_spaces):
         if slot == position:
             arguments.append(value)
             continue
         if isinstance(space, tuple):
-            entry = tuple(function(V, (*label, slot, i)) for i, V in enumerate(space))
+            entry = tuple(variable(V, (*label, slot, i)) for i, V in enumerate(space))
         else:
-            entry = function(space, (*label, slot))
+            entry = variable(space, (*label, slot))
         declarations.append(entry)
         arguments.append(entry)
-    body = partial(operator, *arguments)
-    return form(body, *declarations) if declarations else body
+    body = apply(op, *arguments)
+    return operator(body, *declarations) if declarations else body
 
 
 def pairing(action):
-    return isinstance(action.form, Function) and isinstance(action.form.space, DualSpace)
+    return isinstance(action.operator, Variable) and isinstance(action.operator.space, DualSpace)
 
 
 def keeps_static_type(e, out):
@@ -115,7 +115,7 @@ def passed(n):
             return ("operand",)
         case Tensor():
             return ("entries",)
-        case Form() | ComponentTensor() | IndexSum() | DirectionalDerivative():
+        case Operator() | ComponentTensor() | IndexSum() | DirectionalDerivative():
             return ("_body",)
         case (
             Indexed()
@@ -126,8 +126,8 @@ def passed(n):
             | nodes.ReferenceValue()
         ):
             return ("expression",)
-        case Partial():
-            return ("form", "arguments")
+        case Application():
+            return ("operator", "arguments")
     return ()
 
 
@@ -147,7 +147,7 @@ def node_error(n):
             return f"Sum of {a.argument_spaces} and {b.argument_spaces}"
         case Tensor(entries) if len({x.argument_spaces for x in entries}) > 1:
             return f"Tensor of {[x.argument_spaces for x in entries]}"
-        case Partial(f, arguments):
+        case Application(f, arguments):
             if len(arguments) != len(f.argument_spaces):
                 return "application arity differs from its form"
             for space, value in zip(f.argument_spaces, arguments, strict=True):

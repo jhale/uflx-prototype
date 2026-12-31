@@ -18,8 +18,8 @@ from uflx_extensions import quadrature, runtime_arrays
 D = domains.domain("Ω", 2, 2)
 F = domains.facet("F", D, D)
 V = forms.function_space("V", D, forms.value_space())
-u = forms.function(V, "u")
-v = forms.function(V, "v")
+u = forms.variable(V, "u")
+v = forms.variable(V, "v")
 n_plus, n_minus = geometry.normals(F)
 
 
@@ -39,7 +39,7 @@ jump_v, avg_v = traces(v)
 length = calculus.integral(arithmetic.num(1), F)
 penalty = arithmetic.num(10) / length
 integrand = penalty * (jump_u @ jump_v) - avg_u @ jump_v - avg_v @ jump_u
-a = forms.form(calculus.integral(integrand, F), v, u)
+a = forms.operator(calculus.integral(integrand, F), v, u)
 
 # %% [markdown]
 # The two triangles have independent coordinates, local edge numbers and
@@ -53,7 +53,7 @@ p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 dg1 = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
 
 X = forms.tensor_product(spaces.function_space(T, p1, p1), forms.value_space((2,)))
-x = forms.function(X, "x")
+x = forms.variable(X, "x")
 M = domains.parametrised_domain(x, D)
 
 edges = runtime_arrays.runtime_array("facets", (2,), dtype=np.int32)

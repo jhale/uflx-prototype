@@ -64,7 +64,7 @@ def reference_integration(
 ) -> tuple[tuple[nodes.AbstractExpression, str], ...]:
     """Check the derivative-free boundary after mesh integral expansion.
 
-    Full mesh integrals and directional derivatives must be expanded. Partial
+    Full mesh integrals and directional derivatives must be expanded. Application
     integrals over mesh factors, actions, gradients and pull-backs are permitted. No quadrature rule
     or basis tabulation capability is required. This is a cumulative recipe
     boundary, not the postcondition of integral expansion on arbitrary input.

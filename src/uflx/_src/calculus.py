@@ -11,7 +11,7 @@ from typing import TypeAlias, TypeVar, overload
 
 from . import nodes, types
 from .binding.scope import open_scope
-from .forms import form, function, partial
+from .forms import apply, operator, variable
 from .indices import derived_index, derived_indices
 from .nodes.arguments import map_argument
 from .nodes.domains import (
@@ -159,7 +159,7 @@ def curl(
 
 def directional_derivative(
     expression: nodes.AbstractExpression,
-    variable: types.Argument[nodes.Function],
+    variable: types.Argument[nodes.Variable],
     direction: types.Argument[nodes.AbstractExpression],
     *,
     at: types.Argument[nodes.AbstractExpression] | None = None,
@@ -169,30 +169,30 @@ def directional_derivative(
     return nodes.DirectionalDerivative(expression, variable, point, direction)
 
 
-def linearize(residual: nodes.Form, wrt: nodes.Function) -> nodes.Form:
+def linearize(residual: nodes.Operator, wrt: nodes.Variable) -> nodes.Operator:
     """Return B(h, v) = D R(u; v)[h] with the derivative left unexpanded.
 
     The differentiation variable must be real. For a complex variable use
     complex_derivative_parts to obtain its linear and antilinear contributions.
-    B.opened.arguments gives the perturbation and test slots, in order. Use partial
+    B.opened.arguments gives the perturbation and test slots, in order. Use apply
     to fill either or both slots.
     """
     if wrt.scalar_type != "real":
         raise ValueError("linearize requires a real variable; use complex_derivative_parts")
 
     view = open_scope(residual)
-    if len(view.arguments) != 1 or not isinstance(view.arguments[0], nodes.Function):
+    if len(view.arguments) != 1 or not isinstance(view.arguments[0], nodes.Variable):
         raise ValueError("expected a residual with one test function")
 
     if view.body.argument_spaces != () or residual.value_shape != ():
         raise ValueError("expected a scalar residual with one test slot")
 
     test = view.arguments[0]
-    direction = function(wrt.space, ("uflx.linearize", residual, wrt))
+    direction = variable(wrt.space, ("uflx.linearize", residual, wrt))
     derivative = directional_derivative(residual, wrt, direction)
 
     # Keep the test value outside the derivative, including when it depends on wrt.
-    return form(partial(derivative, test), direction, test)
+    return operator(apply(derivative, test), direction, test)
 
 
 def integral(

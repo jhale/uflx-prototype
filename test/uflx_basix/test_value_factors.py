@@ -9,7 +9,7 @@ import basix
 import pytest
 
 from uflx.calculus import integral
-from uflx.forms import form, function, tensor_product, transport, value_space
+from uflx.forms import operator, tensor_product, transport, value_space, variable
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs
 from uflx_basix.spaces import elements, function_space
@@ -57,11 +57,11 @@ def test_vector_basis_preserves_product_order():
 
     for factors, shape in [((rt, p), (3, 2)), ((p, rt), (2, 3))]:
         V = tensor_product(*factors)
-        u, v = function(V, "u"), function(V, "v")
-        mass = form(integral(v @ u, V.domain), v, u)
+        u, v = variable(V, "u"), variable(V, "v")
+        mass = operator(integral(v @ u, V.domain), v, u)
         local = discretise(mass)
         assert [arg.value_shape for arg in local.bound()] == [shape, shape]
 
     for other in (rt, value_space((2,))):
         with pytest.raises(ValueError, match="at most one non-scalar factor"):
-            dofs(function(tensor_product(rt, other), "w"))
+            dofs(variable(tensor_product(rt, other), "w"))

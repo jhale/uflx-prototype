@@ -22,28 +22,28 @@ K = cells.cell(basix.CellType.triangle)
 # %%
 C = forms.value_space((6,))
 W = forms.function_space("W", K, C)
-B = forms.function(W, "B")
-d = forms.function(C, "d")
+B = forms.variable(W, "B")
+d = forms.variable(C, "d")
 
-E = forms.form(B @ d, d)
+E = forms.operator(B @ d, d)
 V = forms.function_space("V", K, E)
-u = forms.function(V, "u")
-v = forms.function(V, "v")
+u = forms.variable(V, "u")
+v = forms.variable(V, "v")
 
 energy = calculus.gradient(v) @ calculus.gradient(u)
-a = forms.form(calculus.integral(energy, K), v, u)
+a = forms.operator(calculus.integral(energy, K), v, u)
 
 # %% [markdown]
 # Expanding each argument introduces its own coefficient vector and shares B.
 # %%
 local = discretisation.discretise(a)
 assert local.argument_spaces == (C, C)
-assert local.free_functions == (B,)
+assert local.free_variables == (B,)
 
 rule = basix.make_quadrature(K.cell_type, 4)
 Q = quadrature.discrete_integral(forms.dual_space(V), rule)
 sampled = quadrature.apply_quadrature(optimisation.lower_optimised(local), Q)
-assert sampled.free_functions == (B,)
+assert sampled.free_variables == (B,)
 
 # %% [markdown]
 # Only now choose the numerical meaning of B.
@@ -55,6 +55,6 @@ A = blocks[evaluated.bound()]
 
 if __name__ == "__main__":
     print("Expansion", E)
-    print("Free fields before tabulation", [f.label for f in sampled.free_functions])
+    print("Free fields before tabulation", [f.label for f in sampled.free_variables])
     print("Array inputs after tabulation", [(t.label, t.value_shape) for t in tables])
     print("Element matrix", A.value_shape)

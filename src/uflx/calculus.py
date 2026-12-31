@@ -22,27 +22,27 @@ takes the tangential gradients of the traces.
 Bind the field, the point or both to make evaluation an ordinary form.
 For a fixed point, the resulting operator is linear in the field.
 
->>> from uflx.forms import form, function, function_space, partial
+>>> from uflx.forms import operator, variable, function_space, apply
 >>> from uflx.domains import domain
 >>> from uflx.passes import expand_applications
 >>> V = function_space("V", domain("Ω", 2, 2), value_space())
->>> u, v = function(V, "u"), function(V, "v")
->>> p = function(value_space((2,)), "p")
->>> delta = form(evaluate_at(u, p), u)
->>> expand_applications(partial(delta, v)) is evaluate_at(v, p)
+>>> u, v = variable(V, "u"), variable(V, "v")
+>>> p = variable(value_space((2,)), "p")
+>>> delta = operator(evaluate_at(u, p), u)
+>>> expand_applications(apply(delta, v)) is evaluate_at(v, p)
 True
 
-Likewise, bind the integrand to pass integration itself as a form argument.
+Likewise, bind the integrand to pass integration itself as an operator argument.
 
->>> I = form(integral(u, V.domain), u)
->>> expand_applications(partial(I, v)) is integral(v, V.domain)
+>>> I = operator(integral(u, V.domain), u)
+>>> expand_applications(apply(I, v)) is integral(v, V.domain)
 True
 
 For directional derivatives, use a direction as the third positional argument. The evaluation point
 defaults to the variable. Use ``at`` to specify another point.
 
->>> from uflx.forms import function
->>> x, a, h = (function(value_space(), label) for label in "xah")
+>>> from uflx.forms import variable
+>>> x, a, h = (variable(value_space(), label) for label in "xah")
 >>> d = directional_derivative(x * x, x, h, at=a)
 >>> d.point is a and d.direction is h
 True

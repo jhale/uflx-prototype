@@ -24,7 +24,7 @@ from .domains import (
     intrinsic_dimension,
 )
 from .expressions import AbstractExpression
-from .forms import Form, Function
+from .forms import Operator, Variable
 from .spaces import AbstractSpace, unconjugated_space
 
 if TYPE_CHECKING:
@@ -72,11 +72,11 @@ def transport(space: object) -> tuple[AbstractSpace, types.TransformationLaw] | 
     coefficients. An expansion containing a push-forward can also change basis.
     """
     space = unconjugated_space(space)
-    if not isinstance(space, FunctionSpace) or not isinstance(space.definition, Form):
+    if not isinstance(space, FunctionSpace) or not isinstance(space.definition, Operator):
         return None
 
     match space.definition.opened:
-        case PushForward(Function(space=reference) as w, _, law), (argument,) if (
+        case PushForward(Variable(space=reference) as w, _, law), (argument,) if (
             w is argument and reference.domain is not None
         ):
             return reference, law
@@ -100,7 +100,7 @@ class ReferenceValue(AbstractExpression):
     @cached
     def coefficient_space(self) -> AbstractSpace | None:
         """A function already stores reference coefficients in its own representation."""
-        if not isinstance(self.expression, Function):
+        if not isinstance(self.expression, Variable):
             return None
 
         match transport(self.expression.space):

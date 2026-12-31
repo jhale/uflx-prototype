@@ -14,7 +14,7 @@ from uflx._src.nodes import AbstractSpace
 from uflx._src.passes.applications import applications_expanded
 from uflx._src.passes.contracts import core_normal_form
 from uflx.calculus import gradient
-from uflx.forms import dual_space, function, partial, value_space
+from uflx.forms import apply, dual_space, value_space, variable
 from uflx.passes import expand_applications, lower
 
 from .spaces import space
@@ -41,9 +41,9 @@ class OperatorSpace(AbstractSpace):
 def test_partial_applications_of_transformed_operators_remain_and_are_accepted():
     P = value_space((1,))
     V = space("operator-input", P, scalar_type="real")
-    A = function(OperatorSpace(P, (V, V)), "operator")
-    u, v = function(V, "u"), function(V, "v")
-    e = partial(gradient(A, P), v, u)
+    A = variable(OperatorSpace(P, (V, V)), "operator")
+    u, v = variable(V, "u"), variable(V, "v")
+    e = apply(gradient(A, P), v, u)
     assert expand_applications(e) is e
     assert applications_expanded(e)
     assert not core_normal_form(e)
@@ -54,11 +54,11 @@ def test_dual_of_a_real_operator_accepts_the_original_operator_signature():
     P = value_space((1,))
     V = space("complex-input", P, scalar_type="complex")
     S = OperatorSpace(P, (V,))
-    A = function(S, "A")
+    A = variable(S, "A")
     for slot, value in ((S, A), ((S, S), (A, A))):
-        ell = function(dual_space(slot), "ell")
+        ell = variable(dual_space(slot), "ell")
         assert ell.argument_spaces == (slot,)
-        assert partial(ell, value).argument_spaces == ()
+        assert apply(ell, value).argument_spaces == ()
 
 
 def test_sum_of_integrals_and_cartesian_product():
@@ -79,7 +79,7 @@ def test_integration_over_one_factor(shape):
     X = domains.domain("X", 1, 1)
     Y = domains.domain("Y", 1, 1)
     W = forms.function_space("W", (X, Y), forms.value_space(shape))
-    z = function(W, "z")
+    z = variable(W, "z")
     value = calculus.integral(z, X)
     assert value.domain == Y and value.value_shape == shape
     assert value.argument_spaces == ()
@@ -101,10 +101,10 @@ def test_integration_domain_and_constant_fields():
     assert value.integration_domain is X and value.domain is None
     assert optimisation.lower_optimised(gradient(value, Y)) == arithmetic.zero((1,), (), (), "real")
 
-    z = function(forms.function_space("W", (X, Y), forms.value_space()), "z")
+    z = variable(forms.function_space("W", (X, Y), forms.value_space()), "z")
     with pytest.raises(ValueError, match="domain"):
         calculus.integral(z, domains.domain("Z", 1, 1))
 
-    repeated = function(forms.function_space("W", (X, X), forms.value_space()), "repeated")
+    repeated = variable(forms.function_space("W", (X, X), forms.value_space()), "repeated")
     with pytest.raises(ValueError, match="more than once"):
         calculus.integral(repeated, X)

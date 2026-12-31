@@ -3,45 +3,44 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Functions, function spaces, form arguments and application.
+"""Variables, function spaces, operators and applications.
 
-Bind functions in an existing expression. Only free coefficients keep
-their names. Supply arguments by position, starting at zero.
+A variable names a member of a space. An operator binds variables in
+an expression. Applying it supplies values for some or all of its slots.
 
->>> from uflx.forms import form, function, partial
->>> from uflx.forms import value_space
->>> x, y, w = (function(value_space(), name) for name in "xyw")
->>> f = form(x * y, x, y)
+>>> from uflx.forms import apply, operator, value_space, variable
 >>> V = value_space()
->>> f is form(y * x, y, x)
+>>> x, y, w = (variable(V, name) for name in "xyw")
+>>> f = operator(x * y, x, y)
+>>> f is operator(y * x, y, x)
 True
->>> form(x * w, x).free_functions == (w,)
+>>> operator(x * w, x).free_variables == (w,)
 True
 
 Use Python's Placeholder to skip a slot. Omitted trailing slots stay open.
 A second call fills the remaining slots from left to right. Expansion
-substitutes the supplied expressions into explicit forms.
+substitutes the supplied expressions into explicit operators.
 
 >>> from functools import Placeholder as _
 >>> from uflx.passes import expand_applications
->>> g = partial(f, _, y)
+>>> g = apply(f, _, y)
 >>> g.argument_spaces == (V,)
 True
->>> partial(g, w) is partial(f, w, y)
+>>> apply(g, w) is apply(f, w, y)
 True
->>> expand_applications(partial(g, w)) is w * y
+>>> expand_applications(apply(g, w)) is w * y
 True
 
-Each tuple supplies one mixed argument. Nested forms expose inherited
+Each tuple supplies one mixed argument. Nested operators expose inherited
 slots first, followed by their own declarations.
 
->>> outer = form(form(x * y + w, w), (x, y))
->>> inner = partial(outer, _, (y, x))
->>> expand_applications(partial(inner, w)) is y * x + w
+>>> outer = operator(operator(x * y + w, w), (x, y))
+>>> inner = apply(outer, _, (y, x))
+>>> expand_applications(apply(inner, w)) is y * x + w
 True
 """
 
-from ._src.forms import compose, form, function, partial
+from ._src.forms import apply, compose, operator, variable
 from ._src.nodes.mapped import transport
 from ._src.spaces import (
     conjugate_space,
@@ -53,15 +52,15 @@ from ._src.spaces import (
 )
 
 __all__ = [
+    "apply",
     "compose",
     "conjugate_space",
     "dual_space",
     "expansion",
-    "form",
-    "function",
     "function_space",
-    "partial",
+    "operator",
     "tensor_product",
     "transport",
     "value_space",
+    "variable",
 ]

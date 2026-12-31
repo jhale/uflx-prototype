@@ -31,7 +31,7 @@ from .structure import ArgumentBlock
 
 if TYPE_CHECKING:
     from .. import types
-    from .forms import Function
+    from .forms import Variable
     from .indices import AbstractExtent
 
 
@@ -43,7 +43,7 @@ class DirectionalDerivative(AbstractExpression):
     identifier = "uflx.DirectionalDerivative"
     is_pointwise = False
     _body: AbstractExpression = bound_body()
-    _variable: types.Argument[Function] = binding()
+    _variable: types.Argument[Variable] = binding()
     point: types.Argument[AbstractExpression] = value()
     direction: types.Argument[AbstractExpression] = value()
 
@@ -60,7 +60,7 @@ class DirectionalDerivative(AbstractExpression):
         return template(self).opened
 
     @override
-    def bound(self) -> tuple[Function, ...]:
+    def bound(self) -> tuple[Variable, ...]:
         return argument_leaves(self.opened.variable)
 
     def _at_point(self, metadata: _Metadata) -> _Metadata:
@@ -90,8 +90,8 @@ class DirectionalDerivative(AbstractExpression):
         return numerical_type(self._body.scalar_type)
 
     def field_arguments(
-        self, variables: types.Argument[Function]
-    ) -> tuple[tuple[Function, AbstractExpression], ...]:
+        self, variables: types.Argument[Variable]
+    ) -> tuple[tuple[Variable, AbstractExpression], ...]:
         """Spatial points and directions supplied to domain-independent variables."""
         return tuple(
             (variable, value)

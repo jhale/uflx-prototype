@@ -16,7 +16,7 @@ from uflx._src.passes.contracts import (
     reference_integration,
 )
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import form, function, value_space
+from uflx.forms import operator, value_space, variable
 from uflx.passes import apply_derivatives, lower
 from uflx.tensors import tensor
 
@@ -24,7 +24,7 @@ from .spaces import space
 
 
 def test_reports_shared_nodes_once_and_does_not_lower():
-    u, h = (function(space("contract", None), name) for name in ("u", "h"))
+    u, h = (variable(space("contract", None), name) for name in ("u", "h"))
     d = directional_derivative(u * u, u, h, at=u)
     e = tensor((d, d))
     assert derivatives_expanded(e) == ((d, "directional derivative remains"),)
@@ -33,7 +33,7 @@ def test_reports_shared_nodes_once_and_does_not_lower():
 
 
 def test_reports_multiple_failures_in_stable_order():
-    u, h = (function(space("contract-order", None), name) for name in ("u", "h"))
+    u, h = (variable(space("contract-order", None), name) for name in ("u", "h"))
     first = directional_derivative(u, u, h, at=u)
     second = directional_derivative(u * u, u, h, at=u)
     e = tensor((first, second, first))
@@ -43,7 +43,7 @@ def test_reports_multiple_failures_in_stable_order():
 
 def test_nonexpanded_gradient_is_allowed_at_earlier_boundaries():
     P = value_space((2,))
-    u = function(space("gradient-contract", P), "u")
+    u = variable(space("gradient-contract", P), "u")
     e = gradient(u * u, P)
     assert not derivatives_expanded(e)
     assert not reference_integration(e)
@@ -54,8 +54,8 @@ def test_nonexpanded_gradient_is_allowed_at_earlier_boundaries():
 
 def test_lowered_form_needs_no_named_opening(monkeypatch):
     P = value_space((2,))
-    u = function(space("retained-gradient", P), "u")
-    f = form(gradient(u, P), u)
+    u = variable(space("retained-gradient", P), "u")
+    f = operator(gradient(u, P), u)
 
     def unexpected(*args):
         pytest.fail("checking a retained gradient should leave its form closed")
@@ -68,8 +68,8 @@ def test_lowered_form_needs_no_named_opening(monkeypatch):
 
 def test_diagnostics_use_the_opened_body():
     P = value_space((2,))
-    u = function(space("expand-gradient", P), "u")
-    f = form(gradient(u * u, P), u)
+    u = variable(space("expand-gradient", P), "u")
+    f = operator(gradient(u * u, P), u)
     ((offender, reason),) = core_normal_form(f)
     assert offender is f.opened.body
     assert reason == "Gradient is outside core normal form"

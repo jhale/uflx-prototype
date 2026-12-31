@@ -12,7 +12,7 @@ import pytest
 
 from uflx.binding import replace
 from uflx.domains import disjoint_union, parametrised_domain
-from uflx.forms import function
+from uflx.forms import variable
 from uflx.geometry import cell_coordinates
 from uflx.nodes import Zero
 from uflx.tensors import index
@@ -38,7 +38,7 @@ def test_mesh_cells_retain_selection_after_geometry_substitution():
     K = reference_simplex(1)
     T = disjoint_union(K, K)
     V = space("coordinates", T, (1,), "real")
-    x, y = function(V, "x"), function(V, "y")
+    x, y = variable(V, "x"), variable(V, "y")
     D, E = (
         parametrised_domain(x),
         parametrised_domain(y),

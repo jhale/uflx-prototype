@@ -10,7 +10,7 @@ from uflx.arithmetic import num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import gradient, integral
 from uflx.domains import disjoint_union, domain, facet, parametrised_domain
-from uflx.forms import form, function, tensor_product, value_space
+from uflx.forms import operator, tensor_product, value_space, variable
 from uflx.geometry import traces
 from uflx.optimisation import extract_blocks
 from uflx_basix import facets, sampling, spaces
@@ -30,7 +30,7 @@ def triangle():
     X = tensor_product(function_space(K, P), value_space((2,)))
     W = forms.function_space("W", K, forms.value_space())
     rule = basix.make_quadrature(K.cell_type, 4)
-    return function(X, "x"), P, Q, discrete_integral(forms.dual_space(W), rule)
+    return variable(X, "x"), P, Q, discrete_integral(forms.dual_space(W), rule)
 
 
 def _reference(a):
@@ -41,34 +41,34 @@ def test_discretise_physical_and_reference_forms(triangle):
     x, P, _, _ = triangle
     M = parametrised_domain(x)
     V = function_space(M, P)
-    u = function(V, "u")
-    a = form(integral(u, M), u)
+    u = variable(V, "u")
+    a = operator(integral(u, M), u)
 
     assert discretise(a) == discretise(passes.expand_integrals(a)) == discretise(_reference(a))
-    assert discretise(form(u, u)) == spaces.basis(V)
+    assert discretise(operator(u, u)) == spaces.basis(V)
 
     # A nested integral of a constant still needs the physical measure.
     volume = integral(num(1), M)
-    nested = form(integral(volume, x.domain))
+    nested = operator(integral(volume, x.domain))
     local = discretise(nested)
-    assert tuple(f for f in local.free_functions if f.domain is None) == (dofs(x),)
+    assert tuple(f for f in local.free_variables if f.domain is None) == (dofs(x),)
     assert local == discretise(_reference(nested))
 
 
-@pytest.mark.parametrize("operator", [integral, gradient])
-def test_discretise_preserves_addition(triangle, operator):
+@pytest.mark.parametrize("operation", [integral, gradient])
+def test_discretise_preserves_addition(triangle, operation):
     """Expand both occurrences of u and leave collecting them to the optimiser."""
     x, P, _, _ = triangle
     K = x.domain
-    u = function(function_space(K, P), "u")
-    local = discretise(form(operator(u + u, K), u))
+    u = variable(function_space(K, P), "u")
+    local = discretise(operator(operation(u + u, K), u))
 
     sums = [node for node in algorithms.walk(local) if isinstance(node, nodes.Sum)]
     assert sums
     assert all(s.first == s.second and isinstance(s.first, nodes.IndexSum) for s in sums)
 
     optimised = optimisation.optimise(local)
-    doubled = discretise(form(operator(num(2.0) * u, K), u))
+    doubled = discretise(operator(operation(num(2.0) * u, K), u))
     assert optimised != local
     assert optimised == optimisation.optimise(doubled)
 
@@ -77,8 +77,8 @@ def test_poisson(triangle):
     x, P, Q, rule = triangle
     D = domain("D", 2, 2)
     V = function_space(D, Q)
-    v, u = (function(V, name) for name in "vu")
-    a = form(integral(gradient(v) @ gradient(u), D), v, u)
+    v, u = (variable(V, name) for name in "vu")
+    a = operator(integral(gradient(v) @ gradient(u), D), v, u)
     substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
     local = discretise(_reference(a_h))
@@ -88,21 +88,21 @@ def test_poisson(triangle):
     fixed = value_substitution(tables)(grouped)
     bindings = bind_kernel(a, fixed)
     kernel = bindings.kernel
-    assert kernel is form(fixed, *inputs)
-    assert kernel.free_functions == ()
+    assert kernel is operator(fixed, *inputs)
+    assert kernel.free_variables == ()
     (coords,) = bindings.inputs
     assert coords.source is x and coords.array == dofs(x)
     assert bindings.outputs == (a.bound(),)
     assert str(x.space) == ("TensorProductSpace\n├── FunctionSpace(triangle P1)\n└── ValueSpace(2)")
-    assert str(kernel).splitlines()[:2] == ["Form(v0)", "└── Form(v1, v2)"]
+    assert str(kernel).splitlines()[:2] == ["Operator(v0)", "└── Operator(v1, v2)"]
     assert (
         str(bindings)
-        == """Form(v0)
+        == """Operator(v0)
   v0  x
     TensorProductSpace
     ├── FunctionSpace(triangle P1)
     └── ValueSpace(2)
-Form(v1, v2)
+Operator(v1, v2)
   v1
     FunctionSpace(on D)
     └── FunctionSpace(triangle P2)
@@ -114,9 +114,9 @@ Form(v1, v2)
     data = bind_kernel(a, grouped, dofs(x), *tables.inputs)
     runtime = data.kernel
     assert data.outputs == bindings.outputs
-    assert str(runtime).splitlines()[1] == "└── Form(v4, v5)"
+    assert str(runtime).splitlines()[1] == "└── Operator(v4, v5)"
     assert f"  v3  {data.inputs[3].array}\n    BasisTable(" in str(data)
-    assert "Form(v4, v5)\n  v4\n" in str(data)
+    assert "Operator(v4, v5)\n  v4\n" in str(data)
     geometry, weights, *basis = data.inputs
     assert geometry == coords
     assert weights.source is tables.sources[weights.array]
@@ -134,19 +134,19 @@ Form(v1, v2)
     fixed = value_substitution({b: tables[b] for b in bases})(grouped)
     selected = bind_kernel(a, fixed, tables.input(weights))
     partial = selected.kernel
-    assert not partial.free_functions
+    assert not partial.free_variables
     assert selected.inputs == (data.inputs[1], coords)
-    assert "Form(v2, v3)" in str(selected)
+    assert "Operator(v2, v3)" in str(selected)
 
 
 def test_mixed_coefficients(triangle):
     x, P, Q, rule = triangle
     D = domain("D", 2, 2)
     V, W = function_space(D, Q), function_space(D, P)
-    v, u, k = (function(V, name) for name in "vuk")
-    q, p = (function(W, name) for name in "qp")
-    scale = function(value_space(), "scale")
-    a = form(integral(scale * k * (v * u + q * p), D), (v, q), (u, p))
+    v, u, k = (variable(V, name) for name in "vuk")
+    q, p = (variable(W, name) for name in "qp")
+    scale = variable(value_space(), "scale")
+    a = operator(integral(scale * k * (v * u + q * p), D), (v, q), (u, p))
     substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
     local = discretise(_reference(a_h))
@@ -154,33 +154,33 @@ def test_mixed_coefficients(triangle):
     fixed = value_substitution(tables)(grouped)
     coeff = dofs(replace(k, substitutions))
     automatic = bind_kernel(a, fixed)
-    assert automatic.kernel is form(fixed, scale, coeff, dofs(x))
+    assert automatic.kernel is operator(fixed, scale, coeff, dofs(x))
     assert [i.source for i in automatic.inputs] == [scale, k, x]
-    assert not automatic.kernel.free_functions
+    assert not automatic.kernel.free_variables
 
     geometry_first = bind_kernel(a, fixed, dofs(x))
-    assert geometry_first.kernel is form(fixed, dofs(x), scale, coeff)
+    assert geometry_first.kernel is operator(fixed, dofs(x), scale, coeff)
     assert [i.source for i in geometry_first.inputs] == [x, scale, k]
 
     runtime = bind_kernel(a, grouped, *tables.inputs)
     assert runtime.inputs == tables.inputs + automatic.inputs
-    assert runtime.kernel is form(grouped, *tables, scale, coeff, dofs(x))
-    assert not runtime.kernel.free_functions
+    assert runtime.kernel is operator(grouped, *tables, scale, coeff, dofs(x))
+    assert not runtime.kernel.free_variables
 
     inputs = (coeff, scale, dofs(x))
     bindings = bind_kernel(a, fixed, *inputs)
     kernel = bindings.kernel
-    assert kernel is form(fixed, *inputs)
+    assert kernel is operator(fixed, *inputs)
     assert [line for line in str(bindings).splitlines() if line.startswith("  v")][:3] == [
         "  v0  k",
         "  v1  scale",
         "  v2  x",
     ]
     assert [i.source for i in bindings.inputs] == [k, scale, x]
-    assert kernel.free_functions == ()
+    assert kernel.free_variables == ()
     (v, q), (u, p) = a.opened.arguments
     assert bindings.outputs == ((v, u), (v, p), (q, u), (q, p))
-    assert "Form((v3, v4), (v5, v6))" in str(bindings)
+    assert "Operator((v3, v4), (v5, v6))" in str(bindings)
     blocks = extract_blocks(kernel.opened.body)
     assert [b.value_shape for b in blocks.values()] == [(6, 6), (6, 3), (3, 6), (3, 3)]
     assert [isinstance(b, nodes.Zero) for b in blocks.values()] == [False, True, True, False]
@@ -194,9 +194,9 @@ def test_coefficient_identity_on_parametrisation(triangle, named):
     if named:
         V = forms.function_space("conductivity", D, forms.expansion(V))
 
-    k = function(V, "k")
-    h = function(function_space(D, Q), "k")
-    a = form(integral(k * h, D))
+    k = variable(V, "k")
+    h = variable(function_space(D, Q), "k")
+    a = operator(integral(k * h, D))
     substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
     local = discretise(_reference(a_h))
@@ -219,13 +219,13 @@ def test_custom_array(triangle, direct):
     x, P, _, rule = triangle
     D = domain("D", 2, 2)
     V = function_space(D, P)
-    v, k = (function(V, name) for name in "vk")
-    a = form(integral(k * v, D), v)
+    v, k = (variable(V, name) for name in "vk")
+    a = operator(integral(k * v, D), v)
     substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
     field = replace(k, substitutions)
 
-    data = function(value_space((P.dim,)), "data")
+    data = variable(value_space((P.dim,)), "data")
     coefficients = {field: data}
     a_ref = _reference(a_h)
     if direct:
@@ -239,8 +239,8 @@ def test_custom_array(triangle, direct):
     fixed = value_substitution(tables)(grouped)
     bindings = bind_kernel(a, fixed, KernelInput(data, k))
     kernel = bindings.kernel
-    assert kernel is form(fixed, *inputs)
-    assert not kernel.free_functions
+    assert kernel is operator(fixed, *inputs)
+    assert not kernel.free_variables
     assert [i.source for i in bindings.inputs] == [k, x]
     assert bindings.outputs == (a.bound(),)
     with pytest.raises(ValueError, match="binders must be distinct"):
@@ -253,12 +253,12 @@ def test_facet_sources(triangle):
     D = domain("D", 2, 2)
     F = facet("F", D, D)
     V = function_space(D, P)
-    v, k = (function(V, name) for name in "vk")
+    v, k = (variable(V, name) for name in "vk")
     left, right = traces(k * v, F)
-    a = form(integral(left - right, F), v)
+    a = operator(integral(left - right, F), v)
 
     X = tensor_product(function_space(T, P, P), value_space((2,)))
-    coordinates = function(X, "x")
+    coordinates = variable(X, "x")
     x, y = spaces.cell_fields(coordinates)
     M = parametrised_domain(coordinates, D)
     sides = tuple(facets.subentity(M[i], dimension=1, local_entity=i) for i in range(2))
@@ -295,12 +295,12 @@ def test_mixed_trace_operators(triangle):
     F = facet("F", D, D)
     V = forms.function_space("V", D, forms.value_space())
     W = forms.function_space("W", D, forms.value_space())
-    u, v = function(V, "u"), function(W, "v")
+    u, v = variable(V, "u"), variable(W, "v")
     plus, minus = traces(u + v, F)
-    a = form(integral(plus - minus, F), (u, v))
+    a = operator(integral(plus - minus, F), (u, v))
 
     X = tensor_product(function_space(T, P, P), value_space((2,)))
-    M = parametrised_domain(function(X, "x"), D)
+    M = parametrised_domain(variable(X, "x"), D)
     sides = tuple(facets.subentity(M[i], dimension=1, local_entity=0) for i in range(2))
     substitutions = facets.trace_substitutions(F, sides)
     substitutions[V] = function_space(M, P, Q)
@@ -308,8 +308,8 @@ def test_mixed_trace_operators(triangle):
     a_h = replace(a, substitutions)
     assert len(a_h.bound()) == 2
 
-    for operator in geometry.trace_operators(F):
-        assert isinstance(substitutions[operator], nodes.Form)
+    for operation in geometry.trace_operators(F):
+        assert isinstance(substitutions[operation], nodes.Operator)
 
     integrals = passes.expand_integrals(a_h)
     a_ref = passes.expand_pull_backs(integrals)
@@ -322,7 +322,7 @@ def test_mixed_trace_operators(triangle):
     assert [f.value_shape for f in left] == [(P.dim,), (Q.dim,)]
     assert [f.value_shape for f in right] == [(Q.dim,), (P.dim,)]
     # Only the integration measure needs geometry in this value-only form.
-    assert tuple(f for f in local.free_functions if f.domain is None) == (
+    assert tuple(f for f in local.free_variables if f.domain is None) == (
         dofs(spaces.cell_fields(M.expression)[0]),
     )
     assert len(bind_kernel(a_h, local).outputs) == 4
@@ -342,13 +342,13 @@ def test_mixed_trace_operators(triangle):
 
 def test_trace_sources_on_distinct_domains(triangle):
     x, P, _, _ = triangle
-    y = function(x.space, "y")
+    y = variable(x.space, "y")
     A, B = domain("A", 2, 2), domain("B", 2, 2)
     F = facet("F", A, B)
-    u = function(function_space(A, P), "u")
-    v = function(function_space(B, P), "v")
+    u = variable(function_space(A, P), "u")
+    v = variable(function_space(B, P), "v")
     left, right = traces((gradient(u), gradient(v)), F)
-    a = form(integral(left @ right, F))
+    a = operator(integral(left @ right, F))
 
     sides = (
         facets.subentity(parametrised_domain(x, A), dimension=1, local_entity=0),
@@ -368,8 +368,8 @@ def test_trace_sources_on_distinct_domains(triangle):
 def test_parametrisation_functional(triangle):
     x, P, _, rule = triangle
     mesh = parametrised_domain(x)
-    k = function(function_space(mesh, P), "k")
-    a = form(integral(k * k, mesh))
+    k = variable(function_space(mesh, P), "k")
+    a = operator(integral(k * k, mesh))
     local = discretise(_reference(a))
     grouped, tables = sampling.sample(apply_quadrature(local, rule))
     inputs = (dofs(x), dofs(k))
@@ -379,7 +379,7 @@ def test_parametrisation_functional(triangle):
     assert [i.source for i in bindings.inputs] == [x, k]
     assert bindings.outputs == ((),)
     assert not kernel.opened.body.argument_spaces
-    assert not kernel.free_functions
+    assert not kernel.free_variables
     reversed_call = bind_kernel(a, body, *reversed(inputs))
     assert [i.source for i in reversed_call.inputs] == [k, x]
     assert bind_kernel(a, body, dofs(x)) == bindings
@@ -390,11 +390,11 @@ def test_binding_is_external(triangle):
     x, P, _, rule = triangle
     D = domain("D", 2, 2)
     V = function_space(D, P)
-    v = function(V, "v")
+    v = variable(V, "v")
 
     def lower(name):
-        f = function(V, name)
-        a = form(integral(f * v, D), v)
+        f = variable(V, name)
+        a = operator(integral(f * v, D), v)
         substitutions = {D: parametrised_domain(x, D)}
         a_h = replace(a, substitutions)
         local = discretise(_reference(a_h))
@@ -416,9 +416,9 @@ def test_factor_points(product_rule):
     D = domain("D", 2, 2)
     args = basix.ElementFamily.P, K.cell_type, 1, basix.LagrangeVariant.equispaced
     P = basix.create_element(*args, dof_ordering=basix.finite_element.tp_dof_ordering(*args))
-    x = function(tensor_product(function_space(K, P), value_space((2,))), "x")
-    v = function(function_space(D, P), "v")
-    a = form(integral(v, D), v)
+    x = variable(tensor_product(function_space(K, P), value_space((2,))), "x")
+    v = variable(function_space(D, P), "v")
+    a = operator(integral(v, D), v)
     W = forms.function_space("W", K, forms.value_space())
     if product_rule:
         rule = basix.make_quadrature(basix.CellType.interval, 2)
@@ -446,9 +446,9 @@ def test_factor_points(product_rule):
 def test_mixed_output_order(triangle):
     x, P, Q, rule = triangle
     D = domain("mixed", 2, 2)
-    v = function(function_space(D, Q), "v")
-    q = function(function_space(D, P), "q")
-    a = form(integral(v + q, D), (v, q))
+    v = variable(function_space(D, Q), "v")
+    q = variable(function_space(D, P), "q")
+    a = operator(integral(v + q, D), (v, q))
     a_h = replace(a, {D: parametrised_domain(x, D)})
     local = discretise(_reference(a_h))
     grouped, tables = sampling.sample(apply_quadrature(local, rule))
@@ -456,7 +456,7 @@ def test_mixed_output_order(triangle):
     ((v_h, q_h),) = g.opened.arguments
     assert len(bind_kernel(a, g, dofs(x)).outputs) == 2
     with pytest.raises(ValueError, match="output spaces"):
-        bind_kernel(a, form(g.opened.body, (q_h, v_h)), dofs(x))
+        bind_kernel(a, operator(g.opened.body, (q_h, v_h)), dofs(x))
     with pytest.raises(ValueError, match="output spaces"):
         bind_kernel(a, next(iter(extract_blocks(g).values())), dofs(x))
 
@@ -464,8 +464,8 @@ def test_mixed_output_order(triangle):
 def test_wrong_nesting(triangle):
     x, P, _, rule = triangle
     D = domain("nesting", 2, 2)
-    v, q, r = (function(function_space(D, P), n) for n in "vqr")
-    a = form(integral(v + q + r, D), ((v, q), r))
+    v, q, r = (variable(function_space(D, P), n) for n in "vqr")
+    a = operator(integral(v + q + r, D), ((v, q), r))
     a_h = replace(a, {D: parametrised_domain(x, D)})
     local = discretise(_reference(a_h))
     grouped, tables = sampling.sample(apply_quadrature(local, rule))
@@ -473,4 +473,4 @@ def test_wrong_nesting(triangle):
     u, w, z = g.bound()
     assert len(bind_kernel(a, g, dofs(x)).outputs) == 3
     with pytest.raises(ValueError, match="output spaces"):
-        bind_kernel(a, form(g.opened.body, (u, (w, z))), dofs(x))
+        bind_kernel(a, operator(g.opened.body, (u, (w, z))), dofs(x))

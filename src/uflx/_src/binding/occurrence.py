@@ -21,29 +21,29 @@ from .analysis import occurrence_cache
 from .scope import binding_signature
 
 
-def free_functions(expression: nodes.AbstractExpression) -> tuple[nodes.Function, ...]:
-    """Collect unbound functions in value order, excluding labels and types.
+def free_variables(expression: nodes.AbstractExpression) -> tuple[nodes.Variable, ...]:
+    """Collect unbound variables in value order, excluding labels and types.
 
-    **Simple** — Repeated uses of the same function give one entry.
+    **Simple** — Repeated uses of the same variable give one entry.
 
-    >>> from uflx.binding import free_functions
-    >>> from uflx.forms import function, value_space
-    >>> u = function(value_space(), "u")
-    >>> free_functions(u * u) == (u,)
+    >>> from uflx.binding import free_variables
+    >>> from uflx.forms import variable, value_space
+    >>> u = variable(value_space(), "u")
+    >>> free_variables(u * u) == (u,)
     True
 
     **Advanced** — Binding the test function leaves the coefficient free.
 
-    >>> from uflx.binding import free_functions
-    >>> from uflx.forms import form, function, value_space
-    >>> v, c = (function(value_space(), name) for name in ("v", "c"))
-    >>> free_functions(form(c * v, v)) == (c,)
+    >>> from uflx.binding import free_variables
+    >>> from uflx.forms import operator, variable, value_space
+    >>> v, c = (variable(value_space(), name) for name in ("v", "c"))
+    >>> free_variables(operator(c * v, v)) == (c,)
     True
     """
     return tuple(
         n
         for n in walk_graph((expression,), lambda n: nodes_in(n, n.operand_fields))
-        if isinstance(n, nodes.Function) and occurs_in_values(n, expression)
+        if isinstance(n, nodes.Variable) and occurs_in_values(n, expression)
     )
 
 
@@ -56,20 +56,20 @@ def occurs(target: nodes.Base, node: Construction) -> bool:
     **Simple** — Check whether an expression uses a coefficient.
 
     >>> from uflx.binding import occurs
-    >>> from uflx.forms import function
+    >>> from uflx.forms import variable
     >>> from uflx.forms import value_space
-    >>> u = function(value_space(), "u")
+    >>> u = variable(value_space(), "u")
     >>> occurs(u, u * u)
     True
 
     **Advanced** — Distinguish a bound argument from its space and a free coefficient.
 
     >>> from uflx.binding import occurs
-    >>> from uflx.forms import form, function
+    >>> from uflx.forms import operator, variable
     >>> from uflx.forms import value_space
     >>> V = value_space()
-    >>> u, v = function(V, "u"), function(V, "v")
-    >>> f = form(u * v, v)
+    >>> u, v = variable(V, "u"), variable(V, "v")
+    >>> f = operator(u * v, v)
     >>> occurs(v, f), occurs(V, f), occurs(u, f)
     (False, True, True)
     """
@@ -82,13 +82,13 @@ def occurs_in_values(target: nodes.Base, node: Construction) -> bool:
     Follow values and evaluation points while holding spaces and domains
     fixed. Use ``occurs`` to include those spaces and domains in the search.
 
-    **Simple** — Distinguish a function from its space.
+    **Simple** — Distinguish a variable from its space.
 
     >>> from uflx.binding import occurs_in_values
-    >>> from uflx.forms import function
+    >>> from uflx.forms import variable
     >>> from uflx.forms import value_space
     >>> V = value_space()
-    >>> u = function(V, "u")
+    >>> u = variable(V, "u")
     >>> occurs_in_values(u, u * u), occurs_in_values(V, u * u)
     (True, False)
 
@@ -96,11 +96,11 @@ def occurs_in_values(target: nodes.Base, node: Construction) -> bool:
 
     >>> from uflx.binding import occurs_in_values
     >>> from uflx.calculus import coordinate
-    >>> from uflx.forms import function
+    >>> from uflx.forms import variable
     >>> from uflx.geometry import domain_map, pull_back
     >>> from uflx.forms import value_space
     >>> point, plane = value_space((0,)), value_space((2,))
-    >>> position = function(value_space((2,)), "position")
+    >>> position = variable(value_space((2,)), "position")
     >>> sample = pull_back(coordinate(plane), domain_map(point, position, plane))
     >>> occurs_in_values(position, sample)
     True

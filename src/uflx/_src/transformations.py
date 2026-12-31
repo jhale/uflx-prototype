@@ -42,9 +42,9 @@ def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
     )
 
 
-def reference_value(field: nodes.Function) -> nodes.ReferenceValue:
+def reference_value(field: nodes.Variable) -> nodes.ReferenceValue:
     """Read a mapped function's components in its own reference space."""
-    if not isinstance(field, nodes.Function):
+    if not isinstance(field, nodes.Variable):
         raise TypeError("reference_value requires a mapped function")
 
     return reference_components(field, field.space)

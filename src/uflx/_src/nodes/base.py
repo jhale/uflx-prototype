@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, ClassVar, TypeVar, cast, dataclass_transform
 
 if TYPE_CHECKING:
     from .. import types
-    from .forms import Function
+    from .forms import Variable
     from .indices import Index
 
 
@@ -220,7 +220,7 @@ class Base(metaclass=_Interned):
     def _validate(self) -> None:
         pass
 
-    def bound(self) -> tuple[Index | Function, ...]:
+    def bound(self) -> tuple[Index | Variable, ...]:
         return ()
 
 

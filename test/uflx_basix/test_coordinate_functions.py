@@ -10,7 +10,7 @@ import numpy as np
 from uflx._src.maps import cell_map
 from uflx._src.transformations import is_physical_cell
 from uflx.domains import disjoint_union, parametrised_domain
-from uflx.forms import function
+from uflx.forms import variable
 from uflx.geometry import cell_coordinates, induced_domain, pull_back
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
@@ -28,7 +28,7 @@ VERTICES = np.array([(0, 0), (1, 0), (1, 1), (0, 1)], dtype=float)
 def coordinates(degree, discontinuous=False):
     element = basix.create_element(P, K.cell_type, degree, discontinuous=discontinuous)
     X = function_space(T, element, element)
-    x0, x1 = function(X, "x0"), function(X, "x1")
+    x0, x1 = variable(X, "x0"), variable(X, "x1")
     return X, x0, x1, tensor((x0, x1))
 
 

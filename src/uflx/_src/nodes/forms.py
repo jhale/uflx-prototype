@@ -28,31 +28,33 @@ if TYPE_CHECKING:
     from .maps import DomainMap, Inclusion
 
 
-def entry_function(m: Function | Conjugate) -> Function:
-    """Return the function v underlying a form argument v or conjugate(v)."""
+def entry_variable(m: Variable | Conjugate) -> Variable:
+    """Return the variable v underlying an operator argument v or conjugate(v)."""
     f = m.operand if isinstance(m, Conjugate) else m
-    if not isinstance(f, Function):
-        raise ValueError("form arguments must be functions or their conjugates")
+    if not isinstance(f, Variable):
+        raise ValueError("operator arguments must be variables or their conjugates")
 
     return f
 
 
 def entry_space(
-    entry: types.Argument[Function | Conjugate],
+    entry: types.Argument[Variable | Conjugate],
 ) -> types.Argument[AbstractSpace]:
     # The space of v, the conjugate of the space for conjugate(v), and a tuple for a tuple entry.
     from ..spaces import conjugated
 
-    def space(m: Function | Conjugate) -> AbstractSpace:
-        V = entry_function(m).space
+    def space(m: Variable | Conjugate) -> AbstractSpace:
+        V = entry_variable(m).space
         return conjugated(V) if isinstance(m, Conjugate) else V
 
     return map_argument(space, entry)
 
 
 @final
-class Function(AbstractExpression):
-    identifier = "uflx.Function"
+class Variable(AbstractExpression):
+    """A named member of a space, including a field, array or functional."""
+
+    identifier = "uflx.Variable"
     is_pointwise = False
 
     space: AbstractSpace
@@ -99,37 +101,39 @@ class Function(AbstractExpression):
 
 
 @final
-class Form(AbstractExpression):
-    identifier = "uflx.Form"
+class Operator(AbstractExpression):
+    """An expression with explicit argument bindings, which may be nonlinear."""
+
+    identifier = "uflx.Operator"
     is_pointwise = False
     _body: AbstractExpression = bound_body()
-    _arguments: tuple[types.Argument[Function | Conjugate], ...] = binding()
+    _arguments: tuple[types.Argument[Variable | Conjugate], ...] = binding()
     linear_in = ((_body,),)
 
     @property
     @cached
-    def opened(self) -> types.OpenForm:
-        """The body and declarations used by read-only traversal of this form."""
+    def opened(self) -> types.OpenOperator:
+        """The body and declarations used by read-only traversal of this operator."""
         from .. import types
 
-        return types.OpenForm._make(self.scope_values())
+        return types.OpenOperator._make(self.scope_values())
 
     @property
-    def canonical(self) -> types.OpenForm:
+    def canonical(self) -> types.OpenOperator:
         """Inspect the stored scope. Its slots are meaningful only within this binder."""
         return template(self).opened
 
     @override
-    def bound(self) -> tuple[Function, ...]:
-        return tuple(map(entry_function, argument_leaves(self.opened.arguments)))
+    def bound(self) -> tuple[Variable, ...]:
+        return tuple(map(entry_variable, argument_leaves(self.opened.arguments)))
 
     @property
     @cached
-    def free_functions(self) -> tuple[Function, ...]:
-        """Free function operands in first-occurrence order, excluding labels and types."""
-        from ..binding.occurrence import free_functions
+    def free_variables(self) -> tuple[Variable, ...]:
+        """Free variable operands in first-occurrence order, excluding labels and types."""
+        from ..binding.occurrence import free_variables
 
-        return free_functions(self)
+        return free_variables(self)
 
     @property
     def arity(self) -> int:
@@ -139,7 +143,7 @@ class Form(AbstractExpression):
     def bind_arguments(
         self, arguments: tuple[types.Argument[AbstractExpression], ...]
     ) -> tuple[AbstractExpression, tuple[types.Argument[AbstractExpression], ...]]:
-        """Supply this form's explicit slots and return its inherited arguments."""
+        """Supply this operator's explicit slots and return its inherited arguments."""
         from ..binding.scope import instantiate
 
         if len(arguments) != len(self.argument_spaces):
@@ -155,10 +159,10 @@ class Form(AbstractExpression):
     def expand_application(
         self, arguments: tuple[types.Argument[AbstractExpression], ...]
     ) -> AbstractExpression:
-        from ..forms import partial
+        from ..forms import apply
 
         body, values = self.bind_arguments(arguments)
-        return partial(body, *values)
+        return apply(body, *values)
 
     @property
     @cached
@@ -196,22 +200,22 @@ class Form(AbstractExpression):
 
         binders = self.bound()
         if len(set(binders)) != len(binders):
-            raise ValueError("form binders must be distinct")
+            raise ValueError("operator binders must be distinct")
 
         if any(occurs(name, self.argument_spaces) for name in binders):
-            raise ValueError("a form argument space depends on a bound function")
+            raise ValueError("an operator argument space depends on a bound variable")
 
         if domain is not None and any(occurs(name, domain) for name in binders):
-            raise ValueError("the form's output domain depends on a bound function")
+            raise ValueError("the operator's output domain depends on a bound variable")
 
 
 @final
-class Partial(AbstractExpression):
+class Application(AbstractExpression):
     """Symbolic application. Each empty tuple represents one open argument slot."""
 
-    identifier = "uflx.Partial"
+    identifier = "uflx.Application"
     is_pointwise = False
-    form: AbstractExpression = value()
+    operator: AbstractExpression = value()
     arguments: tuple[types.Argument[AbstractExpression], ...] = value()
 
     def forward_derivative(
@@ -220,15 +224,15 @@ class Partial(AbstractExpression):
         d: Callable[[AbstractExpression], AbstractExpression],
         depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
-        """Vary the form and each dependent argument slot in turn."""
+        """Vary the operator and each dependent argument slot in turn."""
         from ..arithmetic import total
         from ..forms import apply_slots
 
         points = tuple(map_argument(at, slot) for slot in self.arguments)
         terms = []
 
-        if depends(self.form):
-            terms.append(apply_slots(d(self.form), points))
+        if depends(self.operator):
+            terms.append(apply_slots(d(self.operator), points))
 
         for i, slot in enumerate(self.arguments):
             if not any(map(depends, argument_leaves(slot))):
@@ -236,7 +240,7 @@ class Partial(AbstractExpression):
 
             arguments = list(points)
             arguments[i] = map_argument(d, slot)
-            terms.append(apply_slots(at(self.form), tuple(arguments)))
+            terms.append(apply_slots(at(self.operator), tuple(arguments)))
 
         # The pass has already returned a typed zero for an independent application.
         return total(terms)
@@ -245,9 +249,9 @@ class Partial(AbstractExpression):
     @override
     @cached
     def dtype(self) -> np.dtype | None:
-        body, arguments = self.form, self.arguments
+        body, arguments = self.operator, self.arguments
 
-        while isinstance(body, Form) and any(
+        while isinstance(body, Operator) and any(
             arg.dtype is not None for arg in argument_leaves(arguments)
         ):
             if () in arguments:
@@ -262,7 +266,7 @@ class Partial(AbstractExpression):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return self.form.value_shape
+        return self.operator.value_shape
 
     @property
     @override
@@ -270,31 +274,31 @@ class Partial(AbstractExpression):
     def argument_spaces(self) -> tuple[types.Argument[AbstractSpace], ...]:
         return tuple(
             space
-            for space, arg in zip(self.form.argument_spaces, self.arguments, strict=True)
+            for space, arg in zip(self.operator.argument_spaces, self.arguments, strict=True)
             if arg == ()
         )
 
     @property
     @cached
     def scalar_type(self) -> scalar_types.NumericalScalarType:
-        return numerical_type(self.form.scalar_type)
+        return numerical_type(self.operator.scalar_type)
 
     @property
     @cached
     def domain(self) -> types.FieldDomain | None:
-        return self.form.domain
+        return self.operator.domain
 
     @override
     def _validate(self) -> None:
         from ..application_validation import validate_indexed_application
         from .validation import admissible
 
-        if len(self.arguments) != len(self.form.argument_spaces) or all(
+        if len(self.arguments) != len(self.operator.argument_spaces) or all(
             arg == () for arg in self.arguments
         ):
             raise ValueError("expected one entry per slot and at least one supplied value")
 
-        for space, argument in zip(self.form.argument_spaces, self.arguments, strict=True):
+        for space, argument in zip(self.operator.argument_spaces, self.arguments, strict=True):
             if argument != ():
                 admissible(space, argument)
 

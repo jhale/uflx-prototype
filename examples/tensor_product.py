@@ -21,12 +21,12 @@ from uflx_extensions import quadrature
 D = domains.domain("Ω", 2, 2)
 I = domains.domain("I", 1, 1)
 U = forms.function_space("U", I, forms.value_space())
-w = forms.function(forms.tensor_product(U, U), "w")
-T = forms.form(geometry.push_forward(w, D, geometry.composition), w)
+w = forms.variable(forms.tensor_product(U, U), "w")
+T = forms.operator(geometry.push_forward(w, D, geometry.composition), w)
 V = forms.function_space("V", D, T)
 
-u, v = forms.function(V, "u"), forms.function(V, "v")
-mass = forms.form(calculus.integral(v * u, D), v, u)
+u, v = forms.variable(V, "u"), forms.variable(V, "v")
+mass = forms.operator(calculus.integral(v * u, D), v, u)
 
 # %% [markdown]
 # The bilinear coordinate field maps the square to the physical cell.
@@ -40,7 +40,7 @@ p4 = basix.create_element(
 )
 
 X = forms.tensor_product(spaces.function_space(K, q1), forms.value_space((2,)))
-x = forms.function(X, "x")
+x = forms.variable(X, "x")
 M = domains.parametrised_domain(x, D)
 mass_h = binding.replace(mass, {D: M, U: spaces.function_space(interval, p4)})
 

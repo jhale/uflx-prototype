@@ -8,7 +8,7 @@ from uflx import forms, geometry, optimisation, passes
 from uflx.binding import occurs_in_values, replace
 from uflx.calculus import coordinate, integral
 from uflx.domains import domain, facet, parametrised_domain
-from uflx.forms import form, function, function_space, tensor_product, value_space
+from uflx.forms import function_space, operator, tensor_product, value_space, variable
 from uflx.geometry import composition, contravariant_piola, covariant_piola, traces
 from uflx.optimisation import lower_optimised, optimise
 from uflx.tensors import tensor
@@ -24,17 +24,17 @@ def test_product_trace():
     A, B = domain("A", 1, 1), domain("B", 1, 1)
     U, W = function_space("U", A, value_space()), function_space("W", B, value_space())
     D = domain("D", 2, 2)
-    w = function(tensor_product(U, W), "w")
-    V = function_space("V", D, form(geometry.push_forward(w, D, composition), w))
+    w = variable(tensor_product(U, W), "w")
+    V = function_space("V", D, operator(geometry.push_forward(w, D, composition), w))
     F = facet("boundary", D)
-    u, c = function(V, "u"), function(V, "c")
+    u, c = variable(V, "u"), variable(V, "c")
     (trace,) = traces(u * c, F)
-    a = form(integral(trace, F), u)
+    a = operator(integral(trace, F), u)
 
     K = cell(basix.CellType.quadrilateral)
     P = basix.ElementFamily.P
     Q1 = basix.create_element(P, K.cell_type, 1)
-    x = function(tensor_product(basis_space(K, Q1), value_space((2,))), "x")
+    x = variable(tensor_product(basis_space(K, Q1), value_space((2,))), "x")
     P1, P2 = (basix.create_element(P, basix.CellType.interval, i) for i in (1, 2))
     M = parametrised_domain(x, D)
     side = facets.subentity(M, dimension=1, local_entity=0, permutation=1)
@@ -67,27 +67,27 @@ def test_transport_law_applies_to_whole_field():
     source = tensor_product(U, W, value_space((2,)))
     D = domain("surface", 2, 3)
     law = contravariant_piola
-    v = function(source, "v")
-    V = function_space("V", D, form(geometry.push_forward(v, D, law), v))
+    v = variable(source, "v")
+    V = function_space("V", D, operator(geometry.push_forward(v, D, law), v))
     assert V.value_shape == (3,)
-    u = function(V, "u")
+    u = variable(V, "u")
 
     K = cell(basix.CellType.quadrilateral)
     Q1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    x = function(tensor_product(basis_space(K, Q1), value_space((3,))), "x")
+    x = variable(tensor_product(basis_space(K, Q1), value_space((3,))), "x")
     P1 = basix.create_element(basix.ElementFamily.P, basix.CellType.interval, 1)
     spaces = {U: basis_space(A, P1), W: basis_space(B, P1)}
     field = replace(u, spaces)
     product = tensor_product(basis_space(K.factors[0], P1), basis_space(K.factors[1], P1))
-    p = function(product, "p")
-    W = function_space("W", K, form(geometry.push_forward(p, K, composition), p))
-    w = function(tensor_product(W, value_space((2,))), "w")
+    p = variable(product, "p")
+    W = function_space("W", K, operator(geometry.push_forward(p, K, composition), p))
+    w = variable(tensor_product(W, value_space((2,))), "w")
     M = parametrised_domain(x, D)
     _, field_law = forms.transport(field.space)
     physical = geometry.push_forward(w, M, field_law)
-    ref = form(geometry.pull_back(physical, M[0]), w)
+    ref = operator(geometry.pull_back(physical, M[0]), w)
     assert w.value_shape == (2,)
-    assert lower_optimised(ref) == lower_optimised(form(flux(w, x), w))
+    assert lower_optimised(ref) == lower_optimised(operator(flux(w, x), w))
 
     with pytest.raises(ValueError, match="dimensions"):
         geometry.push_forward(v, domain("volume", 3, 3), law)
@@ -106,8 +106,8 @@ def test_named_basis_is_mapped_reference_basis(family, law):
     K = cell(basix.CellType.triangle)
     element = basix.create_element(family, K.cell_type, 1)
     reference = basis_space(K, element)
-    w = function(reference, "w")
-    assert forms.expansion(basis_space(D, element)) is form(geometry.push_forward(w, D, law), w)
+    w = variable(reference, "w")
+    assert forms.expansion(basis_space(D, element)) is operator(geometry.push_forward(w, D, law), w)
 
 
 def test_interpolation_uses_declared_law():
@@ -115,18 +115,18 @@ def test_interpolation_uses_declared_law():
     K = cell(basix.CellType.triangle)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     RT = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
-    x = function(tensor_product(basis_space(K, P1), value_space((3,))), "x")
+    x = variable(tensor_product(basis_space(K, P1), value_space((3,))), "x")
 
     # The same two reference components can represent a tangential flux
     # or a pair of scalar fields on the surface.
     X = coordinate(D)
     flux_space = basis_space(D, RT)
-    w = function(basis_space(K, RT), "w")
-    pair_space = function_space("pair", D, form(geometry.push_forward(w, D, composition), w))
+    w = variable(basis_space(K, RT), "w")
+    pair_space = function_space("pair", D, operator(geometry.push_forward(w, D, composition), w))
     for field, space in [(X, flux_space), (tensor((X[0], X[1])), pair_space)]:
         R = function_space("R", D, value_space(field.value_shape))
-        I = function(tensor_product(space, forms.dual_space(R)), "I")
-        result = forms.partial(I, field)
+        I = variable(tensor_product(space, forms.dual_space(R)), "I")
+        result = forms.apply(I, field)
         assert result.domain == D
         assert result.value_shape == field.value_shape
         M = parametrised_domain(x, D)

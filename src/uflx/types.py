@@ -17,7 +17,7 @@ from ._src.types import (
     NumericalScalarType,
     OpenAxes,
     OpenDerivative,
-    OpenForm,
+    OpenOperator,
     SpatialDomain,
     TransformationLaw,
 )
@@ -34,7 +34,7 @@ __all__ = [
     "NumericalScalarType",
     "OpenAxes",
     "OpenDerivative",
-    "OpenForm",
+    "OpenOperator",
     "SpatialDomain",
     "TransformationLaw",
 ]

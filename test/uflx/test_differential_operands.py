@@ -8,7 +8,7 @@ from uflx.arithmetic import conditional, less_than
 from uflx.binding import occurs, occurs_in_values, value_substitution
 from uflx.calculus import coordinate, directional_derivative, evaluate_at, gradient
 from uflx.domains import domain
-from uflx.forms import dual_space, form, function, function_space, partial, value_space
+from uflx.forms import apply, dual_space, function_space, operator, value_space, variable
 from uflx.geometry import compose, domain_map, pull_back
 from uflx.nodes import Integer, Zero
 from uflx.optimisation import lower_optimised
@@ -19,9 +19,9 @@ from .spaces import space
 
 point = value_space((0,))
 plane = value_space((2,))
-a, b, h = (function(value_space((2,)), name) for name in "abh")
+a, b, h = (variable(value_space((2,)), name) for name in "abh")
 V = space("field", plane, scalar_type="real")
-u, q = (function(V, name) for name in "uq")
+u, q = (variable(V, name) for name in "uq")
 
 
 def sample(field, position):
@@ -41,7 +41,7 @@ def test_operand_walk_includes_the_position_but_preserves_types_and_labels():
     assert occurs_in_metadata(plane, e) and not occurs_in_values(plane, e)
     assert value_substitution({a: b})(e) is sample(u, b)
     assert value_substitution({plane: point})(e) is e
-    labelled = function(V, ("field", a))
+    labelled = variable(V, ("field", a))
     assert not occurs_in_values(a, sample(labelled, b))
     assert value_substitution({a: b})(sample(labelled, a)) is sample(labelled, b)
 
@@ -54,7 +54,7 @@ def test_one_substitution_updates_field_and_position_simultaneously():
 
 def test_bound_position_is_protected_but_the_derivative_point_is_free():
     e = sample(u, a)
-    bound = form(e, a)
+    bound = operator(e, a)
     assert not occurs_in_values(a, bound)
     assert value_substitution({a: b})(bound) is bound
     d = directional_derivative(e, a, h, at=a)
@@ -95,8 +95,8 @@ def test_coordinate_sample_and_composition_reduce_before_differentiating():
 @pytest.mark.parametrize("shape", [(), (2,), (2, 3), (2, 1, 2)])
 def test_moving_point_contracts_only_coordinate_axes(shape):
     domain = value_space(shape)
-    x, y, direction = (function(domain, name) for name in ("x", "y", "direction"))
-    field = function(space("vector", domain, (4,), "real"), "field")
+    x, y, direction = (variable(domain, name) for name in ("x", "y", "direction"))
+    field = variable(space("vector", domain, (4,), "real"), "field")
     sample = pull_back(field, domain_map(point, x, domain))
     result = lower(directional_derivative(sample, x, direction, at=y))
 
@@ -109,7 +109,7 @@ def test_moving_point_contracts_only_coordinate_axes(shape):
 
 def test_simultaneous_variation_at_an_explicit_point():
     e = sample(u, a)
-    v = function(V, "v")
+    v = variable(V, "v")
     d = directional_derivative(e, (u, a), (q, h), at=(v, b))
     expected = sample(q, b) + sample(gradient(v, plane), b) @ h
     assert lower(d) is lower(expected)
@@ -118,9 +118,9 @@ def test_simultaneous_variation_at_an_explicit_point():
 
 def test_vary_an_indexed_observation_before_or_after_binding_the_field():
     W = space("vector", plane, (2,), "real")
-    w, v = (function(W, name) for name in "wv")
+    w, v = (variable(W, name) for name in "wv")
     i, j = index("i"), index("j")
-    observation = form(sample(w[i], a), w)
+    observation = operator(sample(w[i], a), w)
     variation = directional_derivative(observation, a, h, at=b)
 
     assert nodes_in(w[i], w[i].operand_fields) == (w, i)
@@ -129,14 +129,14 @@ def test_vary_an_indexed_observation_before_or_after_binding_the_field():
     assert variation.free_indices == ((i, 2),)
     G = sample(gradient(v, plane), b)
     expected = lower(index_sum(G[..., j] * h[j], j)[i])
-    assert lower(partial(variation, v)) is expected
-    applied = partial(observation, v)
+    assert lower(apply(variation, v)) is expected
+    applied = apply(observation, v)
     assert lower(directional_derivative(applied, a, h, at=b)) is expected
 
 
 def test_position_substitution_avoids_capture_in_an_enclosing_form():
     # b is a vector argument. The supplied point b must remain free.
-    original = form(sample(u, a) * b[0], b)
+    original = operator(sample(u, a) * b[0], b)
     result = value_substitution({a: b})(original)
     (fresh,) = result.opened.arguments
     assert fresh != b
@@ -145,7 +145,7 @@ def test_position_substitution_avoids_capture_in_an_enclosing_form():
 
 
 def test_tensor_field_preserves_value_axes_and_direction_family():
-    f = function(space("matrix", plane, (2, 3), "real"), "f")
+    f = variable(space("matrix", plane, (2, 3), "real"), "f")
     i = index("i")
     directions = tensor((h, b))
     direction = tensor((directions[i, 0], directions[i, 1]))
@@ -156,7 +156,7 @@ def test_tensor_field_preserves_value_axes_and_direction_family():
 
 def test_factorwise_evaluation_has_zero_velocity_on_the_other_factor():
     line = value_space((1,))
-    f = function(space("product", (plane, line), scalar_type="real"), "f")
+    f = variable(space("product", (plane, line), scalar_type="real"), "f")
     assert occurs_in_values(a, sample(f, a))
     assert value_substitution({a: b})(sample(f, a)) is sample(f, b)
     velocity = tensor((h[0], h[1], Zero((), (), (), "real")))
@@ -175,37 +175,37 @@ def test_moving_predicate_is_evaluated_at_the_point_without_a_tangent():
 
 def test_application_supplies_only_the_branches_and_numerator():
     predicate = less_than(sample(u, a), Integer(0))
-    f = form(sample(u, a), u)
+    f = operator(sample(u, a), u)
     g = conditional(predicate, f, f / Integer(2))
     value = sample(q, a)
-    assert expand_applications(partial(g, q)) is conditional(predicate, value, value / Integer(2))
+    assert expand_applications(apply(g, q)) is conditional(predicate, value, value / Integer(2))
 
 
 def test_repeated_functional_on_velocity_pressure_pairs():
     velocity = space("velocity", None, (2,), "real")
     pressure = space("pressure", None, scalar_type="real")
     X = (velocity, pressure)
-    F, G, H = (function(dual_space(X), name) for name in "FGH")
-    left = (function(velocity, "v"), function(pressure, "p"))
-    right = (function(velocity, "w"), function(pressure, "r"))
+    F, G, H = (variable(dual_space(X), name) for name in "FGH")
+    left = (variable(velocity, "v"), variable(pressure, "p"))
+    right = (variable(velocity, "w"), variable(pressure, "r"))
 
     def vary(e):
         return directional_derivative(e, F, H, at=G)
 
     assert (F + F).argument_spaces == (X,)
     assert (F * F).argument_spaces == (X, X)
-    dl, dr = partial(H, left), partial(H, right)
-    assert apply_derivatives(partial(vary(F + F), left)) is dl + dl
-    expected = dl * partial(G, right) + partial(G, left) * dr
-    assert apply_derivatives(partial(vary(F * F), left, right)) is expected
-    assert apply_derivatives(vary(partial(F * F, left, right))) is expected
+    dl, dr = apply(H, left), apply(H, right)
+    assert apply_derivatives(apply(vary(F + F), left)) is dl + dl
+    expected = dl * apply(G, right) + apply(G, left) * dr
+    assert apply_derivatives(apply(vary(F * F), left, right)) is expected
+    assert apply_derivatives(vary(apply(F * F, left, right))) is expected
 
 
 def test_vary_coefficient_and_functional_before_or_after_supplying_a_fixed_test_function():
     S = space("scalar", None, scalar_type="real")
-    x, y, d, v = (function(S, name) for name in "xydv")
-    F, G, H = (function(dual_space(S), name) for name in "FGH")
-    g, k = partial(G, v), partial(H, v)
+    x, y, d, v = (variable(S, name) for name in "xydv")
+    F, G, H = (variable(dual_space(S), name) for name in "FGH")
+    g, k = apply(G, v), apply(H, v)
 
     def vary(e):
         return directional_derivative(e, (x, F), (d, H), at=(y, G))
@@ -213,8 +213,8 @@ def test_vary_coefficient_and_functional_before_or_after_supplying_a_fixed_test_
     # x supplies no form slots, but varies in both the product and the quotient.
     expr = conditional(less_than(x, Integer(0)), x * F, F / x)
     expected = conditional(less_than(y, Integer(0)), d * g + y * k, (k - (g / y) * d) / y)
-    assert apply_derivatives(partial(vary(expr), v)) is expected
-    assert apply_derivatives(vary(partial(expr, v))) is expected
+    assert apply_derivatives(apply(vary(expr), v)) is expected
+    assert apply_derivatives(vary(apply(expr, v))) is expected
 
 
 def test_zero_family_exposes_indices_and_preserves_argument_spaces():
@@ -228,7 +228,7 @@ def test_zero_family_exposes_indices_and_preserves_argument_spaces():
 
 
 def test_product_checks_dependence_before_evaluating_equal_factors():
-    x, y, d = (function(value_space(), name) for name in "xyd")
+    x, y, d = (variable(value_space(), name) for name in "xyd")
 
     def vary(e):
         return apply_derivatives(directional_derivative(e, x, d, at=y))
@@ -240,8 +240,8 @@ def test_product_checks_dependence_before_evaluating_equal_factors():
 
 def test_product_keeps_fixed_form_slot_and_direction_indices():
     s = space("scalar-slot", None, scalar_type="real")
-    f = function(dual_space(s), "functional")
-    x, y = (function(s, name) for name in "xy")
+    f = variable(dual_space(s), "functional")
+    x, y = (variable(s, name) for name in "xy")
     i = index("direction")
     direction = tensor((x, y))[i]
     result = apply_derivatives(directional_derivative(x * f, x, direction))
@@ -254,23 +254,23 @@ def test_product_keeps_fixed_form_slot_and_direction_indices():
 def test_evaluation_binds_field_and_point_independently():
     D = domain("Ω", 2, 2)
     V = function_space("V", D, value_space())
-    w, v = function(V, "w"), function(V, "v")
-    evaluate = form(evaluate_at(w, a), w, a)
-    value = partial(partial(evaluate, v), b)
+    w, v = variable(V, "w"), variable(V, "v")
+    evaluate = operator(evaluate_at(w, a), w, a)
+    value = apply(apply(evaluate, v), b)
     assert value.domain is None
     assert expand_applications(value) is evaluate_at(v, b)
     assert lower_optimised(evaluate_at(coordinate(D), b)) is b
 
-    delta = form(evaluate_at(w, b), w)
-    assert expand_applications(partial(delta, v)) is evaluate_at(v, b)
+    delta = operator(evaluate_at(w, b), w)
+    assert expand_applications(apply(delta, v)) is evaluate_at(v, b)
     assert lower(directional_derivative(value, v, w)) is lower(evaluate_at(w, b))
     assert lower(directional_derivative(value, b, h)) is lower(evaluate_at(gradient(v) @ h, b))
 
 
 def test_point_on_embedded_domain_uses_ambient_coordinates():
     D = domain("Γ", 1, 2)
-    w = function(function_space("W", D, value_space((3,))), "w")
-    points = function(value_space((4, 2)), "points")
+    w = variable(function_space("W", D, value_space((3,))), "w")
+    points = variable(value_space((4, 2)), "points")
     i = index("i")
     value = evaluate_at(w, points[i])
     assert value.free_indices == ((i, 4),)
@@ -278,7 +278,7 @@ def test_point_on_embedded_domain_uses_ambient_coordinates():
     assert value.domain is None
 
     with pytest.raises(ValueError, match="invalid coordinate expression"):
-        evaluate_at(w, function(value_space((1,)), "s"))
+        evaluate_at(w, variable(value_space((1,)), "s"))
 
 
 def test_composed_maps_associate_before_and_after_differentiation():
@@ -326,8 +326,8 @@ def test_composition_through_a_product_preserves_repeated_factor_order():
 
 def test_factorwise_evaluations_keep_the_untouched_domains():
     line = value_space((1,))
-    f = function(space("product", (plane, line), scalar_type="real"), "f")
-    t = function(line, "t")
+    f = variable(space("product", (plane, line), scalar_type="real"), "f")
+    t = variable(line, "t")
     first = sample(f, a)
     second = pull_back(first, domain_map(point, t, line))
 

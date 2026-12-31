@@ -46,7 +46,7 @@ def walk(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
     """Yield each distinct value node once, starting with the root.
 
     Visit a node before its operands and follow them in declaration order.
-    A form's body is visited even when it contains bound variables. Use
+    An operator's body is visited even when it contains bound variables. Use
     ``occurs_in_values`` to check whether a variable is free.
 
     **Simple** — Inspect the order of a sum with a shared operand.
@@ -57,15 +57,15 @@ def walk(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
     >>> [type(n).__name__ for n in walk(a + a)]
     ['Sum', 'Integer']
 
-    **Advanced** — List the functions used in a form, including its bound argument.
+    **Advanced** — List the variables used in an operator, including its bound argument.
 
     >>> from uflx.algorithms import walk
-    >>> from uflx.forms import form, function
+    >>> from uflx.forms import operator, variable
     >>> from uflx.forms import value_space
-    >>> from uflx.nodes import Function
-    >>> x, y = (function(value_space(), name) for name in ("x", "y"))
-    >>> f = form(x * x + y, x)
-    >>> [n for n in walk(f) if isinstance(n, Function)] == [f.opened.arguments[0], y]
+    >>> from uflx.nodes import Variable
+    >>> x, y = (variable(value_space(), name) for name in ("x", "y"))
+    >>> f = operator(x * x + y, x)
+    >>> [n for n in walk(f) if isinstance(n, Variable)] == [f.opened.arguments[0], y]
     True
     """
     return walk_graph((e,), value_operands)

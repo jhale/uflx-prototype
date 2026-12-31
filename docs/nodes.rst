@@ -4,8 +4,8 @@ Node reference
 The interpreter represents expressions as graphs of immutable nodes. The
 public :doc:`Python API <api>` builds those graphs. Use this reference when
 inspecting an expression, writing a rewrite rule or implementing a language
-extension. For example, :func:`uflx.forms.form` creates a
-:class:`~uflx.nodes.Form` node whose fields hold the expression and its
+extension. For example, :func:`uflx.forms.operator` creates a
+:class:`~uflx.nodes.Operator` node whose fields hold the expression and its
 argument bindings. Concrete node signatures list the construction fields in
 positional order.
 
@@ -31,8 +31,8 @@ opening together.
    * - Node
      - Opening
      - Fields
-   * - Form
-     - :class:`uflx.types.OpenForm`
+   * - Operator
+     - :class:`uflx.types.OpenOperator`
      - ``body, arguments``
    * - IndexSum
      - :class:`uflx.types.OpenAxes`
@@ -76,19 +76,19 @@ indices on the final result.
 
    from uflx.binding import open_scope
    from uflx.calculus import directional_derivative
-   from uflx.forms import form, function, value_space
+   from uflx.forms import operator, variable, value_space
    from uflx.tensors import component_tensor, index, index_sum, tensor
 
-   x, y = (function(value_space(), name) for name in "xy")
-   f = form(x * x, x)
-   assert f is form(y * y, y)
-   assert form(x * y, x) is not form(x * y, y)
+   x, y = (variable(value_space(), name) for name in "xy")
+   f = operator(x * x, x)
+   assert f is operator(y * y, y)
+   assert operator(x * y, x) is not operator(x * y, y)
    assert type(f)(*f.construction_arguments) is f
 
    view = open_scope(f)
    (v,) = view.arguments
    assert view.body is v * v
-   assert form(view.body, *view.arguments) is f
+   assert operator(view.body, *view.arguments) is f
 
    a, i = tensor((x, y)), index("i")
    s = index_sum(a[i], i, 3)
@@ -121,12 +121,12 @@ runtime extents are valid parameters but cannot supply coordinates.
 .. code-block:: python
 
    from uflx.calculus import coordinate, gradient
-   from uflx.forms import function, value_space
+   from uflx.forms import variable, value_space
    from uflx.geometry import coordinate_shape
 
    R3 = value_space((3,))
    x = coordinate(R3)
-   u = function(R3, "u")
+   u = variable(R3, "u")
    assert x.domain is u.space
    assert u.domain is None
    assert coordinate_shape(R3) == (3,)
@@ -147,14 +147,14 @@ of the immediate value operands in declaration order. Repeated operands
 contribute a result at each position.
 
 The field helpers in ``uflx.extension`` mark required constructor arguments.
-For example, ``Form`` declares its body and its bound names together.
+For example, ``Operator`` declares its body and its bound names together.
 
 .. code-block:: python
 
    from uflx.extension import AbstractExpression, binding, bound_body
 
    _body: AbstractExpression = bound_body()
-   _arguments: tuple[types.Argument[Function | Conjugate], ...] = binding()
+   _arguments: tuple[types.Argument[Variable | Conjugate], ...] = binding()
    linear_in = ((_body,),)
 
 ``operand()``, ``value()`` and ``bound_body()`` add a field to ``operand_fields``.
@@ -270,7 +270,7 @@ the declarations themselves. A directional derivative therefore binds its
 variable in the body while leaving the point and direction free.
 
 Each binder defines ``bound()`` to return its names in declaration order.
-Forms and directional derivatives flatten grouped arguments into functions.
+Operators and directional derivatives flatten grouped arguments into variables.
 Index sums and component tensors return indices, excluding any explicit
 repetition extents.
 
@@ -324,8 +324,8 @@ By default, ``AbstractExpression`` collects the free indices of its value
 operands in order of first occurrence and checks that their extents agree.
 Index binders override ``free_indices`` to remove the indices they bind.
 
-Multilinearity and form arguments
----------------------------------
+Multilinearity and operator arguments
+-------------------------------------
 
 Suppose ``F`` takes a single argument. In ``F + F`` the two occurrences
 share that argument. In ``F * F`` they take independent arguments. Both
@@ -363,8 +363,8 @@ contain ``a``.
 
 The declaration describes the operation on its immediate fields.
 Linearity in a bound argument also depends on how that argument occurs
-in the body. For example, ``form(u * v, u, v)`` is linear in each of
-its two arguments. In ``form(u * v, (u, v))`` the pair is a single
+in the body. For example, ``operator(u * v, u, v)`` is linear in each of
+its two arguments. In ``operator(u * v, (u, v))`` the pair is a single
 argument. Doubling the pair multiplies the product by four.
 
 Each block contributes one copy of its operands' argument spaces. Within
@@ -378,7 +378,7 @@ independent block contributes zero and can be skipped. Dependence is
 tested on the original operands before substituting the point. At
 :math:`(a,b)` in direction :math:`(h,k)`, the one block of ``Sum`` gives
 :math:`h+k`. The two blocks of ``Product`` give :math:`hb+ak`. A coefficient
-with no form arguments still varies. For example, in :math:`xF` the
+with no argument slots still varies. For example, in :math:`xF` the
 coefficient :math:`x` contributes no argument slots but contributes
 :math:`(Dx)F` to the derivative.
 
@@ -484,14 +484,14 @@ body with arguments, keeping the point and direction fixed.
 Structural application freshens bound names and supplies all selected fields
 in one rebuild.
 
-An explicit ``Form`` extends the same bindings with a block for its named
-arguments. In ``form(F * G, w)``, where ``F`` and ``G`` each take one
+An explicit ``Operator`` extends the same bindings with a block for its named
+arguments. In ``operator(F * G, w)``, where ``F`` and ``G`` each take one
 argument, the body receives the first two positions and the declaration of
 ``w`` receives the third. The same positions select spaces during
-validation and values during application. Use ``partial(f, _, _, c)`` with
+validation and values during application. Use ``apply(f, _, _, c)`` with
 ``from functools import Placeholder as _`` to supply only the outer slot.
 
-To apply this form to ``(a, b, c)``, first substitute ``c`` for the bound
+To apply this operator to ``(a, b, c)``, first substitute ``c`` for the bound
 ``w`` in the body. Then supply ``(a, b)`` to that body. A free occurrence
 of ``w`` inside ``a`` or ``b`` therefore stays free.
 

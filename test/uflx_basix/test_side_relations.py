@@ -143,13 +143,13 @@ def test_subentity_of_one_cell_needs_no_slot():
 def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
     """Compare physical fluxes with explicit reference integrals."""
     from uflx.calculus import gradient, integral
-    from uflx.forms import function
+    from uflx.forms import variable
     from uflx.passes import lower
     from uflx_basix.spaces import function_space
 
     K, _, _, mesh, _, _ = configuration()
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    u = function(function_space(mesh, p2, p2), "u")
+    u = variable(function_space(mesh, p2, p2), "u")
     facets = (
         subentity(mesh[1], dimension=1, local_entity=2, permutation=1),
         subentity(mesh[0], dimension=1, local_entity=1),
@@ -176,7 +176,7 @@ def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
 
 def test_facet_as_physical_domain():
     from uflx.calculus import gradient, integral
-    from uflx.forms import function
+    from uflx.forms import variable
     from uflx_basix.spaces import function_space
 
     K, _, _, D, _, _ = configuration()
@@ -185,7 +185,7 @@ def test_facet_as_physical_domain():
     E = parametrised_domain(pull_back(cell_coordinates(parent), A))
     P = basix.ElementFamily.P
     element = basix.create_element(P, basix.CellType.interval, 1)
-    p = function(function_space(F, element), "p")
+    p = variable(function_space(F, element), "p")
     assert F is E
     assert intrinsic_dimension(F) == 1 and ambient_dimension(F) == 2
     assert coordinate_shape(F) == (2,)
@@ -302,7 +302,7 @@ def test_reference_facet_in_the_parent_domain_and_its_image_parametrisation():
 
 @pytest.mark.parametrize("slot,orientation", [(0, 0), (1, 1)])
 def test_composed_coordinates_on_an_oriented_side(slot, orientation):
-    from uflx.forms import function, function_space, value_space
+    from uflx.forms import function_space, value_space, variable
     from uflx.passes import lower
 
     K, F, T, M, _, _ = configuration()
@@ -317,8 +317,8 @@ def test_composed_coordinates_on_an_oriented_side(slot, orientation):
     assert jacobian(side) is jacobian(mesh[0])
     assert density(side) is density(mesh[0])
 
-    u = function(function_space("V", M.target, value_space()), "u")
-    t = function(value_space((1,)), "t")
+    u = variable(function_space("V", M.target, value_space()), "u")
+    t = variable(value_space((1,)), "t")
     sample = domain_map(value_space((0,)), t, F)
     direct = pull_back(u, compose(parent, compose(edge, sample)))
     staged = pull_back(pull_back(u, side), sample)

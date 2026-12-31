@@ -20,7 +20,7 @@ from .nodes.domains import is_coordinate_domain, is_point_domain
 from .nodes.static import free_indices, is_statically_empty_sum
 from .nodes.structure import value_operands
 from .optimisation.linearity import multilinear_body
-from .passes.applications import explicit_form
+from .passes.applications import explicit_operator
 from .rules.applications import expand_application
 from .rules.normal_form import allowed_in_core_normal_form
 from .tensors import pack_tensor
@@ -31,7 +31,7 @@ __all__ = [
     "derived_index",
     "derived_indices",
     "expand_application",
-    "explicit_form",
+    "explicit_operator",
     "free_indices",
     "is_coordinate_domain",
     "is_point_domain",

@@ -141,10 +141,10 @@ def replace(e: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
     **Advanced** — Rebuild a vector expression in a larger space.
 
     >>> from uflx.binding import replace
-    >>> from uflx.forms import function
+    >>> from uflx.forms import variable
     >>> from uflx.forms import value_space
     >>> plane, space = value_space((2,)), value_space((3,))
-    >>> u = function(plane, "u")
+    >>> u = variable(plane, "u")
     >>> replace(u + u, {plane: space}).value_shape
     (3,)
     """
@@ -183,23 +183,23 @@ def value_substitution(mapping: Mapping[_K, Construction]) -> Callable[[nodes.Ba
     **Simple** — Select the same component of two vectors.
 
     >>> from uflx.binding import value_substitution
-    >>> from uflx.forms import function, value_space
+    >>> from uflx.forms import variable, value_space
     >>> from uflx.tensors import index
-    >>> u, v = (function(value_space((3,)), label) for label in "uv")
+    >>> u, v = (variable(value_space((3,)), label) for label in "uv")
     >>> i = index("i")
     >>> select = value_substitution({i: 1})
     >>> select(u[i]) == u[1] and select(v[i]) == v[1]
     True
 
-    **Advanced** — Insert a free coefficient with the same name as a form argument.
+    **Advanced** — Insert a free coefficient with the same name as an operator argument.
 
     >>> from uflx.binding import value_substitution
-    >>> from uflx.forms import form, function
+    >>> from uflx.forms import operator, variable
     >>> from uflx.forms import value_space
-    >>> x, y, z = (function(value_space(), name) for name in "xyz")
-    >>> f = form(x * y, y)
+    >>> x, y, z = (variable(value_space(), name) for name in "xyz")
+    >>> f = operator(x * y, y)
     >>> result = value_substitution({x: y})(f)
-    >>> result is form(y * z, z)
+    >>> result is operator(y * z, z)
     True
     """
     # Equal heights preserve enclosing slot addresses. Walking the template then

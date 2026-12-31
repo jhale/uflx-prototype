@@ -20,7 +20,7 @@ from uflx.algorithms import analyse, bottom_up, rewrite, top_down, walk
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import form, function, partial, value_space
+from uflx.forms import apply, operator, value_space, variable
 from uflx.nodes import Tensor, Zero
 from uflx.passes import apply_gradients, lower
 from uflx.tensors import tensor
@@ -31,13 +31,13 @@ from .spaces import space
 def test_deep_form_preserves_shape_domain_and_inherited_slot():
     domain = value_space((2,))
     V = space("deep-form", domain, value_shape=(2,), scalar_type="real")
-    x, y = function(V, "x"), function(V, "y")
-    f = form(x, x)
+    x, y = variable(V, "x"), variable(V, "y")
+    f = operator(x, x)
     for _ in range(1200):
-        f = form(f)
+        f = operator(f)
     assert f.value_shape == (2,)
     assert f.domain is domain
-    assert lower(partial(f, y)) is y
+    assert lower(apply(f, y)) is y
 
 
 def test_mapping_nested_operands_reuses_unchanged_tuples():
@@ -60,7 +60,7 @@ def test_mapping_nested_operands_reuses_unchanged_tuples():
 
 def test_deep_shared_graph_lowering_and_scoped_replacement():
     V = space("deep", None, scalar_type="real")
-    x, y = function(V, "x"), function(V, "y")
+    x, y = variable(V, "x"), variable(V, "y")
     original, expected = x, y
     for _ in range(1000):
         original = original / original - original
@@ -69,7 +69,7 @@ def test_deep_shared_graph_lowering_and_scoped_replacement():
     assert bottom_up(original, lambda e: y if e is x else e) is expected
     assert replace(original, {x: y}) is expected
 
-    replaced = replace(form(original + y, y), {x: y})
+    replaced = replace(operator(original + y, y), {x: y})
     (fresh,) = replaced.opened.arguments
     assert fresh is not y
     assert replaced.opened.body is expected + fresh
@@ -77,17 +77,17 @@ def test_deep_shared_graph_lowering_and_scoped_replacement():
 
 def test_partial_reuses_shared_body_across_unrelated_binders():
     V = space("shared", None, scalar_type="real")
-    x, v = function(V, "x"), function(V, "v")
-    slots = tuple(function(V, name) for name in "abcd")
-    fresh_slots = tuple(function(V, name) for name in "ABCD")
+    x, v = variable(V, "x"), variable(V, "v")
+    slots = tuple(variable(V, name) for name in "abcd")
+    fresh_slots = tuple(variable(V, name) for name in "ABCD")
 
     def nest(body, slots):
         for u in slots:
-            body = form(body * u, u) + form(body * v, v)
+            body = operator(body * u, u) + operator(body * v, v)
         return body
 
     shared = x * x
-    outer = form(nest(shared, slots), x, *slots)
+    outer = operator(nest(shared, slots), x, *slots)
     # Substituting x = a+b+c+d must leave all four names free.
     a, b, c, d = slots
     value = a + b + c + d
@@ -108,7 +108,7 @@ def test_partial_reuses_shared_body_across_unrelated_binders():
 def test_lower_derivative_of_deep_sum_preserves_grouping(spatial):
     domain = value_space((2,))
     V = space("deep-sum", domain, scalar_type="real")
-    w, h = function(V, "w"), function(V, "h")
+    w, h = variable(V, "w"), variable(V, "h")
     expression = w
     for _ in range(1200):
         expression = expression + w
@@ -231,7 +231,7 @@ def test_failed_rewrite_can_retry_the_same_root():
 
 def test_retained_gradient_is_not_reconstructed_on_each_visit():
     P = value_space((2,))
-    u = function(space("field", P, value_shape=(2,)), "u")
+    u = variable(space("field", P, value_shape=(2,)), "u")
     for e in (gradient(u, P), gradient(gradient(u, P), P)):
         assert apply_gradients(e) is e
         assert rewrite(e, lambda n: n) is e
@@ -266,8 +266,8 @@ def test_spatial_growth_without_a_cycle_raises(monkeypatch):
 
 def test_derivative_of_wide_tensor_replays_once(monkeypatch):
     V = space("wide", None, scalar_type="real")
-    x, h = function(V, "x"), function(V, "h")
-    entries = (x, *(function(V, str(i)) for i in range(63)))
+    x, h = variable(V, "x"), variable(V, "h")
+    entries = (x, *(variable(V, str(i)) for i in range(63)))
     wide = tensor(entries)
     variation = directional_derivative(wide, x, h)
     starts = 0
@@ -383,8 +383,8 @@ def test_rewrite_checks_replacement_shape_while_bottom_up_accepts_it():
 
 def test_walk_and_analyse_follow_values_and_skip_unused_declarations():
     V = space("unused", None, scalar_type="real")
-    x, y = function(V, "x"), function(V, "y")
-    root = form(x, y)
+    x, y = variable(V, "x"), variable(V, "y")
+    root = operator(x, y)
     assert list(walk(root)) == [root, x]
     assert analyse(root, lambda _, children: len(children)) == {x: 0, root: 1}
 
@@ -398,12 +398,12 @@ def test_analyse_keeps_results_local_to_each_call():
 
 
 def test_field_direction_through_deep_forms():
-    x = function(value_space(), "x")
-    h = function(space("field", value_space((2,)), scalar_type="real"), "h")
+    x = variable(value_space(), "x")
+    h = variable(space("field", value_space((2,)), scalar_type="real"), "h")
     body, expected = x, h
 
     for _ in range(1200):
-        body, expected = form(body), form(expected)
+        body, expected = operator(body), operator(expected)
 
     assert derivatives.apply_derivatives(directional_derivative(body, x, h)) == expected
 
@@ -429,8 +429,8 @@ def test_top_down_prunes_and_reuses_shared_replacements():
 
 
 def test_lowering_inactive_passes_leave_binders_closed():
-    x = function(value_space(), "x")
-    expression = form(x * x, x)
+    x = variable(value_space(), "x")
+    expression = operator(x * x, x)
 
     with patch.object(type(expression), "fresh_arguments", side_effect=AssertionError):
         assert lower(expression) is expression
@@ -458,7 +458,7 @@ def test_spatial_lowering_resolves_derivatives_introduced_by_pullback():
     from uflx.passes import expand_pull_backs
 
     line = value_space((1,))
-    x = function(value_space(), "x")
+    x = variable(value_space(), "x")
 
     class TangentField(AbstractExpression):
         identifier = "test.TangentField"

@@ -11,7 +11,7 @@ import pytest
 from uflx._src.binding.scope import instantiate
 from uflx.binding import replace
 from uflx.calculus import gradient, integral
-from uflx.forms import form, function, partial
+from uflx.forms import apply, operator, variable
 from uflx.passes import expand_applications, lower
 from uflx_basix.spaces import function_space
 
@@ -22,7 +22,7 @@ def poisson():
     triangle = basix.CellType.triangle
     mesh = single_cell_mesh(triangle)
     V = function_space(mesh, basix.create_element(basix.ElementFamily.P, triangle, 2))
-    u, v = function(V, "u"), function(V, "v")
+    u, v = variable(V, "u"), variable(V, "v")
     body = integral(gradient(u, mesh) @ gradient(v, mesh), mesh)
     return mesh, u, v, body
 
@@ -30,12 +30,12 @@ def poisson():
 @pytest.mark.parametrize("lower_first", [False, True])
 def test_stiffness_form(lower_first):
     mesh, u, v, body = poisson()
-    f = form(lower(body) if lower_first else body, v, u)
-    p, q = function(v.space, "p"), function(u.space, "q")
+    f = operator(lower(body) if lower_first else body, v, u)
+    p, q = variable(v.space, "p"), variable(u.space, "q")
     result = instantiate(f, (p, q))
     direct = integral(gradient(q, mesh) @ gradient(p, mesh), mesh)
     expected = lower(direct) if lower_first else direct
-    assert expand_applications(partial(f, p, q)) is result
+    assert expand_applications(apply(f, p, q)) is result
     assert result is expected
     assert lower(result) is lower(expected)
 
@@ -43,24 +43,24 @@ def test_stiffness_form(lower_first):
 def test_binding_coordinates_also_closes_the_dependent_spaces():
     mesh, _, _, body = poisson()
     x = mesh.expression
-    y = function(x.space, "moved")
-    f = form(body, x)
+    y = variable(x.space, "moved")
+    f = operator(body, x)
     assert instantiate(f, (x,)) is body
     moved = instantiate(f, (y,))
     expected = replace(body, {x: y})
-    assert expand_applications(partial(f, y)) is moved
+    assert expand_applications(apply(f, y)) is moved
     assert moved is expected
     assert lower(moved) is lower(expected)
 
 
 def test_poisson_form_and_incremental_application():
     _, u, v, body = poisson()
-    f = form(body, v, u)
+    f = operator(body, v, u)
     assert f.argument_spaces == (v.space, u.space)
-    assert f.free_functions == ()
-    p, q = function(v.space, "p"), function(u.space, "q")
-    g = expand_applications(partial(f, p))
+    assert f.free_variables == ()
+    p, q = variable(v.space, "p"), variable(u.space, "q")
+    g = expand_applications(apply(f, p))
     assert g.argument_spaces == (u.space,)
-    actual = expand_applications(partial(g, q))
-    expected = expand_applications(partial(f, p, q))
+    actual = expand_applications(apply(g, q))
+    expected = expand_applications(apply(f, p, q))
     assert lower(actual) is lower(expected)

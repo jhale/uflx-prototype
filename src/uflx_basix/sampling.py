@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Sample reference fields on quadrature grids while preserving form arguments."""
+"""Sample reference fields on quadrature grids while preserving operator arguments."""
 
 from collections.abc import Callable, Iterator, Mapping
 
@@ -10,13 +10,13 @@ from numpy.typing import NDArray
 from uflx import algorithms, calculus, nodes, passes, tensors
 from uflx._src.extension import (
     allowed_in_core_normal_form,
-    explicit_form,
+    explicit_operator,
     is_statically_empty_sum,
     map_values,
 )
 from uflx.arithmetic import zero
-from uflx.binding import free_functions, open_scope, value_substitution
-from uflx.forms import form, function, value_space
+from uflx.binding import free_variables, open_scope, value_substitution
+from uflx.forms import operator, value_space, variable
 from uflx.optimisation import group_reductions, optimise
 from uflx_extensions import literals
 
@@ -66,9 +66,9 @@ def _cellwise_terms(e: nodes.AbstractExpression) -> tuple[nodes.AbstractExpressi
 
 
 def _orientations(
-    a: nodes.Form,
+    a: nodes.Operator,
     factorise: bool,
-    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
+    coefficients: Mapping[nodes.Variable, nodes.AbstractExpression] | None,
 ) -> tuple[nodes.AbstractExpression, ...]:
     """The sign of a regular square map's Jacobian is constant on the cell."""
     denominators = {
@@ -81,7 +81,7 @@ def _orientations(
 
     domains = dict.fromkeys(
         f.domain
-        for f in (*a.bound(), *a.free_functions)
+        for f in (*a.bound(), *a.free_variables)
         if isinstance(f.domain, nodes.ParametrisedDomain)
     )
     signs = []
@@ -93,7 +93,7 @@ def _orientations(
 
         det = tensors.determinant(calculus.gradient(x, x.domain))
         if det in denominators:
-            sign = form(abs(det) / det)
+            sign = operator(abs(det) / det)
             local = discretise(sign, factorise=factorise, coefficients=coefficients)
             signs.append(local.opened.body)
 
@@ -101,18 +101,18 @@ def _orientations(
 
 
 def _table_binder(
-    tables: dict[nodes.Function, literals.ArrayLiteral],
-    reserved: set[nodes.Function],
-) -> Callable[[NDArray[np.float64], str], nodes.Function]:
+    tables: dict[nodes.Variable, literals.ArrayLiteral],
+    reserved: set[nodes.Variable],
+) -> Callable[[NDArray[np.float64], str], nodes.Variable]:
     """Name tables in first-use order without capturing user inputs."""
 
-    def bind(data: NDArray[np.float64], name: str) -> nodes.Function:
+    def bind(data: NDArray[np.float64], name: str) -> nodes.Variable:
         space = value_space(data.shape)
         i = len(tables)
-        t = function(space, f"{name}{i}" if i > 0 or name == "basis" else name)
+        t = variable(space, f"{name}{i}" if i > 0 or name == "basis" else name)
         while t in reserved or t in tables:
             i += 1
-            t = function(space, f"{name}{i}")
+            t = variable(space, f"{name}{i}")
 
         tables[t] = literals.array(data)
         return t
@@ -121,14 +121,14 @@ def _table_binder(
 
 
 def sample(
-    a: nodes.Form | nodes.Partial,
-    bases: Mapping[nodes.Function, FiniteElement] | None = None,
+    a: nodes.Operator | nodes.Application,
+    bases: Mapping[nodes.Variable, FiniteElement] | None = None,
     *,
     factorise: bool = False,
-    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
+    coefficients: Mapping[nodes.Variable, nodes.AbstractExpression] | None = None,
     cellwise: tuple[nodes.AbstractExpression, ...] | None = None,
     transform: ProductEvaluation | None = None,
-) -> tuple[nodes.Form, Tables]:
+) -> tuple[nodes.Operator, Tables]:
     """Evaluate reference fields at the points of a quadrature form.
 
     The result retains the original argument groups with fields replaced
@@ -140,7 +140,7 @@ def sample(
     followed by the element value shape. Other fields retain their usual
     coefficient arrays, even when they belong to the same function space.
 
-    Supply a quadrature functional with ``partial`` or use ``apply_quadrature``
+    Supply a quadrature functional with ``apply`` or use ``apply_quadrature``
     on reference integrals. Sampling also accepts nonlinear forms. Only
     block extraction requires multilinearity in the remaining arguments.
 
@@ -154,7 +154,7 @@ def sample(
     Apply ``value_substitution(tables)`` to fix weights and basis tables,
     or bind their keys as inputs and supply each literal's ``values`` at runtime.
     """
-    a = explicit_form(a)
+    a = explicit_operator(a)
     if bool(a.free_indices) or a.scalar_type != "real":
         raise ValueError("Expected a real form with no free indices")
 
@@ -162,7 +162,7 @@ def sample(
         bases = {}
 
     for field, element in bases.items():
-        if field not in a.free_functions:
+        if field not in a.free_variables:
             raise ValueError("Expected a free basis field")
 
         if coefficients is not None and field in coefficients:
@@ -179,29 +179,29 @@ def sample(
     body = passes.expand_applications(body)
     arrays = _arrays(_cell_arguments(arguments, cell_fields), factorise)
     if isinstance(body, nodes.Zero):
-        return form(body, *arrays), Tables({}, {})
+        return operator(body, *arrays), Tables({}, {})
 
     terms = group_reductions(body)
-    has_fields = any(f.domain is not None for f in (*a.bound(), *a.free_functions))
+    has_fields = any(f.domain is not None for f in (*a.bound(), *a.free_variables))
     if any(is_statically_empty_sum(term) for term in terms):
         raise ValueError("Expected nonempty quadrature arrays")
 
     if cellwise is None:
         cellwise = _orientations(a, factorise, coefficients) if has_fields else ()
 
-    reserved = set(free_functions(body))
+    reserved = set(free_variables(body))
     if coefficients is not None:
         for data in coefficients.values():
-            reserved.update(free_functions(data))
+            reserved.update(free_variables(data))
 
-    tables: dict[nodes.Function, literals.ArrayLiteral] = {}
-    sources: dict[nodes.Function, TableSource] = {}
+    tables: dict[nodes.Variable, literals.ArrayLiteral] = {}
+    sources: dict[nodes.Variable, TableSource] = {}
     bind = _table_binder(tables, reserved)
-    inputs: dict[nodes.Function, nodes.AbstractExpression] = {}
+    inputs: dict[nodes.Variable, nodes.AbstractExpression] = {}
     if factorise and transform is not None:
         inputs = {
             field: _coefficient(field, factorise, coefficients)
-            for field in a.free_functions
+            for field in a.free_variables
             if field not in bases and _has_coefficients(field)
         }
 
@@ -232,4 +232,4 @@ def sample(
     if result is None:
         result = zero(body.value_shape, (), (), body.scalar_type)
 
-    return form(result, *arrays), Tables(tables, sources)
+    return operator(result, *arrays), Tables(tables, sources)

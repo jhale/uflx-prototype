@@ -17,7 +17,7 @@ from .nodes.mapped import transport
 def function_space(
     label: types.Construction,
     domain: types.SpatialDomain | nodes.DisjointUnion,
-    definition: nodes.ValueSpace | nodes.Form,
+    definition: nodes.ValueSpace | nodes.Operator,
 ) -> nodes.FunctionSpace:
     """Declare fields with given values or the image of a linear expansion.
 
@@ -26,18 +26,18 @@ def function_space(
     return nodes.FunctionSpace(label, domain, definition)
 
 
-def expansion(space: nodes.FunctionSpace) -> nodes.Form:
-    """Return the defining linear form, or the identity for a declared field space."""
-    from .forms import form, function
+def expansion(space: nodes.FunctionSpace) -> nodes.Operator:
+    """Return the defining linear operator, or the identity for a declared field space."""
+    from .forms import operator, variable
 
     if not isinstance(space, nodes.FunctionSpace):
         raise TypeError("Expected a function space")
 
-    if isinstance(space.definition, nodes.Form):
+    if isinstance(space.definition, nodes.Operator):
         return space.definition
 
-    u = function(space, "u")
-    return form(u, u)
+    u = variable(space, "u")
+    return operator(u, u)
 
 
 def value_space(
@@ -85,7 +85,7 @@ def tensor_product(
         and (left.value_shape == () or right.value_shape == ())
         and (mapping := transport(left)) is not None
     ):
-        from .forms import form, function
+        from .forms import operator, variable
         from .transformations import push_forward
 
         # Apply the law once to the whole field, including the new components.
@@ -94,8 +94,8 @@ def tensor_product(
         assert isinstance(
             target, nodes.Domain | nodes.ParametrisedDomain | nodes.AbstractReferenceCell
         )
-        w = function(nodes.TensorProductSpace((reference, right)), "w")
-        T = form(push_forward(w, target, law), w)
+        w = variable(nodes.TensorProductSpace((reference, right)), "w")
+        T = operator(push_forward(w, target, law), w)
         return function_space(left.label, target, T)
 
     return nodes.TensorProductSpace((left, right, *others))

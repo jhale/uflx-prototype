@@ -17,7 +17,7 @@ import numpy as np
 from basix.finite_element import FiniteElement
 
 from uflx import calculus, geometry, nodes, tensors, types
-from uflx.forms import function, value_space
+from uflx.forms import value_space, variable
 from uflx_extensions import literals, quadrature
 
 from ._layout import reference_space, split_value
@@ -26,10 +26,10 @@ from .spaces import _check_hermite_triangle, _descriptors, _local_expansion
 from .spaces import function_space as element_space
 
 
-def _basis_field(space: nodes.FunctionSpace) -> nodes.Function:
+def _basis_field(space: nodes.FunctionSpace) -> nodes.Variable:
     """One reference field with a leading DOF axis, supplied by the native element."""
-    assert isinstance(space.definition, nodes.Form)
-    (B,) = space.definition.free_functions
+    assert isinstance(space.definition, nodes.Operator)
+    (B,) = space.definition.free_variables
     return B
 
 
@@ -56,10 +56,10 @@ def _projected_bases(
 
 def _cell_expansion(
     space: nodes.AbstractSpace, factorise: bool
-) -> tuple[nodes.AbstractExpression, nodes.Function]:
+) -> tuple[nodes.AbstractExpression, nodes.Variable]:
     """Contract local coefficients with the basis on one reference cell."""
     factors, _ = _space_factors(space, factorise)
-    d = function(_dof_space(space, factorise), ("basis", space))
+    d = variable(_dof_space(space, factorise), ("basis", space))
     domain = space.domain
 
     if len(factors) > 1:
@@ -83,7 +83,7 @@ def _cell_expansion(
 def _hermite_coefficients(
     element: FiniteElement[np.float32] | FiniteElement[np.float64],
     domain: nodes.ParametrisedDomain,
-    data: nodes.Function,
+    data: nodes.Variable,
 ) -> nodes.AbstractExpression:
     """Convert physical vertex gradients to reference gradients by the chain rule."""
     # Basix orders samples at each point as (value, dx, dy). Only vertices

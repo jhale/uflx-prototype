@@ -14,22 +14,22 @@ import pytest
 from uflx._src.binding import locally_nameless
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import directional_derivative
-from uflx.forms import form, function
-from uflx.nodes import ComponentTensor, DirectionalDerivative, Form, IndexSum
+from uflx.forms import operator, variable
+from uflx.nodes import ComponentTensor, DirectionalDerivative, IndexSum, Operator
 from uflx.tensors import component_tensor, index, index_sum, tensor
 
 from .spaces import space
 
 
-@pytest.mark.parametrize("kind", ["form", "tensor", "sum", "derivative"])
+@pytest.mark.parametrize("kind", ["operator", "tensor", "sum", "derivative"])
 def test_class_and_factory_share_identity(kind):
     V = space("hash-real", None, scalar_type="real")
-    u, v, w = (function(V, s) for s in ("u", "v", "w"))
+    u, v, w = (variable(V, s) for s in ("u", "v", "w"))
     i, j = index("i"), index("j")
     a = tensor((num(2), num(3)))
     match kind:
-        case "form":
-            left, right = Form(u * w, (u,)), form(v * w, v)
+        case "operator":
+            left, right = Operator(u * w, (u,)), operator(v * w, v)
         case "tensor":
             left, right = ComponentTensor(a[i], (i,)), component_tensor(a[j], j)
         case "sum":
@@ -42,17 +42,19 @@ def test_class_and_factory_share_identity(kind):
 
 def test_shadowing_grouping_conjugation_and_free_identity():
     V = space("hash-complex", None, scalar_type="complex")
-    u, v, w, p = (function(V, s) for s in ("u", "v", "w", "p"))
-    left = form(form(u, v) + form(u, u), u)
-    right = form(form(w, p) + form(p, p), w)
+    u, v, w, p = (variable(V, s) for s in ("u", "v", "w", "p"))
+    left = operator(operator(u, v) + operator(u, u), u)
+    right = operator(operator(w, p) + operator(p, p), w)
     assert left is right
-    assert form(u * conjugate(v), u, conjugate(v)) is form(w * conjugate(p), w, conjugate(p))
+    assert operator(u * conjugate(v), u, conjugate(v)) is operator(
+        w * conjugate(p), w, conjugate(p)
+    )
     pairs = [
-        (left, form(form(p, p) + form(p, p), w)),
-        (form(u * v, u), form(w * p, w)),
-        (form(u * v, (u, v)), form(u * v, u, v)),
-        (form(u * v, u, conjugate(v)), form(u * v, u, v)),
-        (form(u * v, u, v), form(u * v, v, u)),
+        (left, operator(operator(p, p) + operator(p, p), w)),
+        (operator(u * v, u), operator(w * p, w)),
+        (operator(u * v, (u, v)), operator(u * v, u, v)),
+        (operator(u * v, u, conjugate(v)), operator(u * v, u, v)),
+        (operator(u * v, u, v), operator(u * v, v, u)),
     ]
     for a, b in pairs:
         assert a is not b
@@ -62,21 +64,21 @@ def test_shadowing_grouping_conjugation_and_free_identity():
 @pytest.mark.parametrize("labels", [(1, 1.0), (0.0, -0.0)])
 def test_opaque_labels_preserve_numeric_types(labels):
     V = space("hash-labels", None, scalar_type="real")
-    a, b = (function(V, ("label", label)) for label in labels)
+    a, b = (variable(V, ("label", label)) for label in labels)
     assert a.digest != b.digest
-    assert form(a, a) is form(b, b)
-    left = function(V, ("label", Form(a, (a,))))
-    right = function(V, ("label", Form(b, (b,))))
+    assert operator(a, a) is operator(b, b)
+    left = variable(V, ("label", Operator(a, (a,))))
+    right = variable(V, ("label", Operator(b, (b,))))
     assert left is right
 
 
 def test_deep_dag_and_cache_reuse(monkeypatch):
     V = space("hash-deep", None, scalar_type="real")
-    u, v = function(V, "u"), function(V, "v")
+    u, v = variable(V, "u"), variable(V, "v")
     a, b = u, v
     for _ in range(2000):
         a, b = a + a, b + b
-    a, b = form(a, u), form(b, v)
+    a, b = operator(a, u), operator(b, v)
     limit = sys.getrecursionlimit()
     assert a is b
     first = a.digest
@@ -91,7 +93,7 @@ def test_deep_dag_and_cache_reuse(monkeypatch):
 
 def test_dependency_and_irrelevant_scope_scaling(monkeypatch):
     V = space("hash-scaling", None, scalar_type="real")
-    u, v = function(V, "u"), function(V, "v")
+    u, v = variable(V, "u"), variable(V, "v")
 
     created = 0
     original_node = locally_nameless._close_fields
@@ -107,7 +109,7 @@ def test_dependency_and_irrelevant_scope_scaling(monkeypatch):
         before = created
         body = num(1) if scoped else u
         for k in range(count):
-            body = form(body, u) + form(body, v) if scoped else body + function(V, str(k))
+            body = operator(body, u) + operator(body, v) if scoped else body + variable(V, str(k))
         _ = body.digest
         return created - before
 
@@ -118,10 +120,10 @@ def test_dependency_and_irrelevant_scope_scaling(monkeypatch):
 
 def test_cross_process_determinism():
     code = """
-from uflx.forms import form, function
+from uflx.forms import operator, variable
 from test.uflx.spaces import space
-v = function(space('hash', None, scalar_type='real'), 'v')
-print(form(v * v, v).digest)
+v = variable(space('hash', None, scalar_type='real'), 'v')
+print(operator(v * v, v).digest)
 """
     outputs = set()
     for seed in ("1", "42", "random"):
@@ -139,20 +141,20 @@ print(form(v * v, v).digest)
 @pytest.mark.parametrize("kind", ["simple", "swap", "group", "conjugate", "shadow"])
 def test_form_fingerprints_ignore_parameter_names(kind):
     V = space("hash-rebind", None, scalar_type="complex")
-    u, v, w, p = (function(V, name) for name in ("u", "v", "w", "p"))
+    u, v, w, p = (variable(V, name) for name in ("u", "v", "w", "p"))
     match kind:
         case "simple":
-            left, right = form(u * u + w, u), form(v * v + w, v)
+            left, right = operator(u * u + w, u), operator(v * v + w, v)
         case "swap":
-            left, right = form(u + num(2) * v, u, v), form(v + num(2) * u, v, u)
+            left, right = operator(u + num(2) * v, u, v), operator(v + num(2) * u, v, u)
         case "group":
-            left, right = form(u + num(2) * v, (u, v)), form(w + num(2) * p, (w, p))
+            left, right = operator(u + num(2) * v, (u, v)), operator(w + num(2) * p, (w, p))
         case "conjugate":
-            left = form(u * conjugate(v), u, conjugate(v))
-            right = form(w * conjugate(p), w, conjugate(p))
+            left = operator(u * conjugate(v), u, conjugate(v))
+            right = operator(w * conjugate(p), w, conjugate(p))
         case "shadow":
-            left = form(form(u, w) + form(u, u), u)
-            right = form(form(v, w) + form(u, u), v)
+            left = operator(operator(u, w) + operator(u, u), u)
+            right = operator(operator(v, w) + operator(u, u), v)
     assert left is right
 
 
@@ -166,10 +168,10 @@ def test_rebind_index_fingerprints(constructor):
 
 def test_rebinding_preserves_the_hash_with_a_labelled_free_coefficient():
     V = space("hash-rebind-label", None, scalar_type="real")
-    u, v = function(V, "u"), function(V, "v")
-    c = function(V, ("library.coefficient", u))
-    original = form(c, u)
-    renamed = form(c, v)
+    u, v = variable(V, "u"), variable(V, "v")
+    c = variable(V, ("library.coefficient", u))
+    original = operator(c, u)
+    renamed = operator(c, v)
     assert original is renamed
-    other = function(V, ("library.coefficient", v))
-    assert original.digest != form(other, v).digest
+    other = variable(V, ("library.coefficient", v))
+    assert original.digest != operator(other, v).digest

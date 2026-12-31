@@ -10,7 +10,7 @@ from uflx.arithmetic import less_than, num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
 from uflx.domains import domain, parametrised_domain
-from uflx.forms import form, function, tensor_product, value_space
+from uflx.forms import operator, tensor_product, value_space, variable
 from uflx.optimisation import lower_optimised
 from uflx_basix import interpolation
 from uflx_basix.cells import cell
@@ -25,7 +25,7 @@ from ..testutil import assert_reference_only
 def surface():
     K = cell(basix.CellType.triangle)
     P = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    x = function(tensor_product(function_space(K, P), value_space((3,))), "x")
+    x = variable(tensor_product(function_space(K, P), value_space((3,))), "x")
     D = domain("surface", 2, 3)
     return D, x, P
 
@@ -33,7 +33,7 @@ def surface():
 def test_composition_preserves_boolean_fields(surface):
     D, x, P = surface
     M = parametrised_domain(x, D)
-    u = function(function_space(M, P), "u")
+    u = variable(function_space(M, P), "u")
     condition = less_than(u, num(1))
     read = geometry.pull_back(condition, M)
     assert read.scalar_type == "boolean"
@@ -45,8 +45,8 @@ def test_surface_motion_changes_physical_components(surface, family):
     D, x, _ = surface
     M = parametrised_domain(x, D)
     element = basix.create_element(family, x.domain.cell_type, 1)
-    q = function(function_space(M, element), "q")
-    h = function(x.space, "h")
+    q = variable(function_space(M, element), "q")
+    h = variable(x.space, "h")
 
     def variation(read):
         return passes.lower(directional_derivative(read, x, h))
@@ -61,11 +61,11 @@ def test_explicit_flux(surface):
     D, x, _ = surface
     K = x.domain
     R = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
-    q = function(function_space(D, R), "q")
-    q_hat = function(function_space(K, R), "q_hat")
+    q = variable(function_space(D, R), "q")
+    q_hat = variable(function_space(K, R), "q_hat")
     M = parametrised_domain(x, D)
     T = replace(forms.expansion(q.space), {D: M})
-    q_M = forms.partial(T, q_hat)
+    q_M = forms.apply(T, q_hat)
 
     physical = passes.expand_pull_backs(geometry.pull_back(q_M, M[0]))
     div = passes.expand_pull_backs(geometry.pull_back(divergence(q_M), M[0]))
@@ -74,44 +74,44 @@ def test_explicit_flux(surface):
     assert div == passes.apply_gradients(div_flux(q_hat, x))
     assert_reference_only(physical, div)
 
-    r = function(q_hat.space, "r")
+    r = variable(q_hat.space, "r")
     assert value_substitution({q_hat: r})(div) == passes.apply_gradients(div_flux(r, x))
 
 
-@pytest.mark.parametrize("operator", [divergence, curl])
-def test_vector_derivative_by_composition(surface, operator):
+@pytest.mark.parametrize("derivative_op", [divergence, curl])
+def test_vector_derivative_by_composition(surface, derivative_op):
     """Without a commuting Piola law the derivative must use the chain rule."""
     D, x, P = surface
     vector = value_space((3,))
-    u = function(tensor_product(function_space(D, P), vector), "u")
-    a = function(tensor_product(function_space(x.domain, P), vector), "a")
+    u = variable(tensor_product(function_space(D, P), vector), "u")
+    a = variable(tensor_product(function_space(x.domain, P), vector), "a")
     M = parametrised_domain(x, D)
     T = replace(forms.expansion(u.space), {D: M})
-    field = forms.partial(T, a)
-    local = passes.lower(geometry.pull_back(operator(field), M[0]))
+    field = forms.apply(T, a)
+    local = passes.lower(geometry.pull_back(derivative_op(field), M[0]))
 
     assert_reference_only(local)
     assert passes.lower(grad(a, x)) in set(walk(local))
-    assert local.value_shape == operator(u).value_shape
+    assert local.value_shape == derivative_op(u).value_shape
 
 
 def test_explicit_poisson(surface):
     D, x, P = surface
-    u, v = (function(function_space(D, P), label) for label in ("u", "v"))
-    a, b = (function(function_space(x.domain, P), label) for label in ("a", "b"))
-    c = function(value_space(), "c")
+    u, v = (variable(function_space(D, P), label) for label in ("u", "v"))
+    a, b = (variable(function_space(x.domain, P), label) for label in ("a", "b"))
+    c = variable(value_space(), "c")
     energy = integral(c * (gradient(u) @ gradient(v)), D)
 
     M = parametrised_domain(x, D)
     T = replace(forms.expansion(u.space), {D: M})
-    substitutions = {D: M, u: forms.partial(T, a), v: forms.partial(T, b)}
+    substitutions = {D: M, u: forms.apply(T, a), v: forms.apply(T, b)}
     physical = replace(energy, substitutions)
     local = passes.expand_pull_backs(passes.expand_integrals(physical))
     assert local == integrate(c * (grad(a, x) @ grad(b, x)), x)
     assert passes.expand_pull_backs(geometry.pull_back(coordinate(M), M[0])) == x
     assert_reference_only(local)
-    expected = discretise(form(local, a, b))
-    original = form(energy, u, v)
+    expected = discretise(operator(local, a, b))
+    original = operator(energy, u, v)
     a_h = replace(original, {D: M})
     a_ref = passes.expand_pull_backs(passes.expand_integrals(a_h))
     assert expected == discretise(a_ref)
@@ -120,16 +120,16 @@ def test_explicit_poisson(surface):
 def test_interpolation_binds_the_source():
     K = cell(basix.CellType.triangle)
     P = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    x = function(tensor_product(function_space(K, P), value_space((2,))), "x")
+    x = variable(tensor_product(function_space(K, P), value_space((2,))), "x")
     D = domain("Ω", 2, 2)
     M = parametrised_domain(x, D)
     V = function_space(M, P)
-    u = function(V, "u")
-    a, b = (function(function_space(K, P), name) for name in ("a", "b"))
-    interpolant = forms.partial(interpolation.operator(V, V), u)
+    u = variable(V, "u")
+    a, b = (variable(function_space(K, P), name) for name in ("a", "b"))
+    interpolant = forms.apply(interpolation.operator(V, V), u)
 
     def evaluate(field):
-        physical = replace(interpolant, {u: forms.partial(forms.expansion(V), field)})
+        physical = replace(interpolant, {u: forms.apply(forms.expansion(V), field)})
         return passes.expand_pull_backs(geometry.pull_back(physical, M[0]))
 
     local = evaluate(a)
@@ -141,21 +141,21 @@ def test_interpolation_binds_the_source():
 
 
 def test_surface_interpolant_preserves_flux_space():
-    from uflx.forms import partial
+    from uflx.forms import apply
 
     K = cell(basix.CellType.triangle)
     P = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    x = function(tensor_product(function_space(K, P), value_space((3,))), "x")
+    x = variable(tensor_product(function_space(K, P), value_space((3,))), "x")
     D = domain("Γ", 2, 3)
     R = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
     V = function_space(D, R)
-    q = function(V, "q")
+    q = variable(V, "q")
     W = forms.function_space("W", D, forms.value_space((3,)))
-    I = function(tensor_product(V, forms.dual_space(W)), "I")
-    projected = partial(I, coordinate(D))
+    I = variable(tensor_product(V, forms.dual_space(W)), "I")
+    projected = apply(I, coordinate(D))
 
     # The interpolant is tangential and can supply a physical flux argument.
-    applied = partial(form(divergence(q), q), projected)
+    applied = apply(operator(divergence(q), q), projected)
     M = parametrised_domain(x, D)
     Wh = forms.function_space("W", M, forms.value_space((3,)))
     Ih = interpolation.operator(Wh, function_space(M, R))
@@ -165,6 +165,6 @@ def test_surface_interpolant_preserves_flux_space():
         geometry.pull_back(right, M[0])
     )
 
-    t = function(Wh, "t")
+    t = variable(Wh, "t")
     with pytest.raises(ValueError, match="tangen"):
-        replace(applied, {D: M, I: form(t, t)})
+        replace(applied, {D: M, I: operator(t, t)})

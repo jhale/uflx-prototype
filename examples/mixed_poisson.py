@@ -18,11 +18,11 @@ D = domains.domain("Ω", 2, 2)
 V = forms.function_space("V", D, forms.value_space((2,)))
 Q = forms.function_space("Q", D, forms.value_space())
 
-tau, sigma = forms.function(V, "tau"), forms.function(V, "sigma")
-v, u = forms.function(Q, "v"), forms.function(Q, "u")
+tau, sigma = forms.variable(V, "tau"), forms.variable(V, "sigma")
+v, u = forms.variable(Q, "v"), forms.variable(Q, "u")
 
 body = tau @ sigma + calculus.divergence(tau) * u + v * calculus.divergence(sigma)
-a = forms.form(calculus.integral(body, D), (tau, v), (sigma, u))
+a = forms.operator(calculus.integral(body, D), (tau, v), (sigma, u))
 
 # %% [markdown]
 # Use the same curved triangle, discontinuous linear scalar space and
@@ -35,7 +35,7 @@ p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 dg1 = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
 
 X = forms.tensor_product(spaces.function_space(K, p2), forms.value_space((2,)))
-x = forms.function(X, "x")
+x = forms.variable(X, "x")
 M = domains.parametrised_domain(x, D)
 Qh = spaces.function_space(M, dg1)
 

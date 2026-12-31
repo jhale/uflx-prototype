@@ -21,7 +21,7 @@ def expand_integrals(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 
 def expand_reference_integrals(
-    f: nodes.AbstractExpression, *, varying: tuple[nodes.Function, ...]
+    f: nodes.AbstractExpression, *, varying: tuple[nodes.Variable, ...]
 ) -> nodes.AbstractExpression:
     """Expand full mesh integrals and expose product geometry when it varies."""
 

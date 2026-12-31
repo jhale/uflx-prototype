@@ -7,7 +7,7 @@
 import pytest
 
 from uflx.calculus import directional_derivative
-from uflx.forms import function
+from uflx.forms import variable
 from uflx.nodes import Complex, Integer
 from uflx_extensions.complex_differentiation import complex_derivative_parts
 
@@ -17,7 +17,7 @@ from ..uflx.spaces import space
 @pytest.mark.parametrize("grouped", [False, True])
 def test_projection_expands_into_core_derivatives(grouped):
     V = space("C", None, scalar_type="complex")
-    x, y, a, b, h, k = (function(V, name) for name in "xyabhk")
+    x, y, a, b, h, k = (variable(V, name) for name in "xyabhk")
     i = Complex(Integer(0), Integer(1))
     variables, points, direction = ((x, y), (a, b), (h, k)) if grouped else (x, a, h)
     body = x * y
@@ -36,6 +36,6 @@ def test_projection_expands_into_core_derivatives(grouped):
 
 
 def test_projection_requires_complex_variables():
-    r = function(space("R", None, scalar_type="real"), "r")
+    r = variable(space("R", None, scalar_type="real"), "r")
     with pytest.raises(ValueError, match="complex variable"):
         complex_derivative_parts(r * r, r, r)

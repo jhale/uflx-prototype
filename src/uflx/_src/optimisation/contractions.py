@@ -40,7 +40,7 @@ def _contracted_pair(
     bound = set(node.canonical.indices)
 
     def independent(x: nodes.AbstractExpression) -> bool:
-        # Moving form arguments could permute slots.
+        # Moving operator arguments could permute slots.
         return x.argument_spaces == () and bound.isdisjoint(dict(x.free_indices))
 
     pair = []

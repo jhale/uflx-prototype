@@ -161,7 +161,7 @@ def test_facade_imports_match_its_declared_exports(module):
 def test_graph_operations_have_distinct_public_and_internal_interfaces():
     assert set(algorithms.__all__) == {"walk", "analyse", "bottom_up", "rewrite", "top_down"}
     assert set(binding.__all__) == {
-        "free_functions",
+        "free_variables",
         "occurs",
         "open_scope",
         "occurs_in_values",
@@ -200,10 +200,10 @@ def test_nodes_types_and_protocols_have_disjoint_exports():
 
 
 def test_annotations_across_public_namespaces_resolve_at_runtime():
-    assert get_type_hints(forms.form)["return"] is nodes.Form
-    assert get_type_hints(get_overloads(forms.function)[0])["return"] is nodes.Function
-    single, grouped = get_args(get_type_hints(forms.function)["return"])
-    assert single is nodes.Function
+    assert get_type_hints(forms.operator)["return"] is nodes.Operator
+    assert get_type_hints(get_overloads(forms.variable)[0])["return"] is nodes.Variable
+    single, grouped = get_args(get_type_hints(forms.variable)["return"])
+    assert single is nodes.Variable
     assert get_origin(grouped) is tuple
     assert (
         get_type_hints(nodes.AbstractExpression.scalar_type.fget)["return"]
@@ -232,13 +232,13 @@ def test_values_have_no_transport():
 @pytest.mark.parametrize(
     "source",
     [
-        "from ._src.forms import form; __all__ = ['form', 'form']",
-        "from ._src.forms import form; __all__ = []",
-        "from ._src.forms import form; __all__ = ['form', 'function']",
-        "from ._src.forms import *; __all__ = ['form']",
+        "from ._src.forms import operator; __all__ = ['operator', 'operator']",
+        "from ._src.forms import operator; __all__ = []",
+        "from ._src.forms import operator; __all__ = ['operator', 'variable']",
+        "from ._src.forms import *; __all__ = ['operator']",
         (
-            "from ._src.forms import form; from ._src.forms import function as form; "
-            "__all__ = ['form']"
+            "from ._src.forms import operator; from ._src.forms import variable as operator; "
+            "__all__ = ['operator']"
         ),
     ],
 )

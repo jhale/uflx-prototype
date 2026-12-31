@@ -12,7 +12,7 @@ from uflx._src.nodes import Zero
 from uflx.algorithms import rewrite
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
-from uflx.forms import function
+from uflx.forms import variable
 from uflx.passes import apply_derivatives
 from uflx.tensors import component_tensor, index, index_sum, tensor
 
@@ -21,7 +21,7 @@ from .spaces import space
 
 @pytest.mark.parametrize("kind", ["real", "complex"])
 def test_derivative_restores_only_externally_visible_point_indices(kind):
-    u = function(space("family-point", None, scalar_type=kind), "u")
+    u = variable(space("family-point", None, scalar_type=kind), "u")
     k = index("k")
     a = tensor((num(2), num(3)))[k]
     derivative = directional_derivative(u, u, num(1), at=a)

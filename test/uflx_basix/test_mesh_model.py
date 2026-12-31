@@ -9,7 +9,7 @@ from uflx._src.nodes import DomainMap, Inclusion, ParametrisedDomain
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.domains import disjoint_union, domain, parametrised_domain
-from uflx.forms import function, value_space
+from uflx.forms import value_space, variable
 from uflx.geometry import cell_coordinates, domain_map, jacobian
 from uflx.tensors import index
 
@@ -22,7 +22,7 @@ from .meshes import vertex_mesh
 def test_mesh_identity_and_geometry_follow_coordinate_replacement():
     K = reference_simplex(1)
     V = space("coordinate", K, value_shape=(1,), scalar_type="real")
-    x, y = function(V, "x"), function(V, "y")
+    x, y = variable(V, "x"), variable(V, "y")
     D, E = (
         parametrised_domain(x),
         parametrised_domain(y),
@@ -51,7 +51,7 @@ def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
         parametrised_domain(coordinates, D.target)
     assert domain_map(K, coordinates, D.target).free_indices == ((q, 2),)
     # A symbolic scalar parameter is fine; only an unbound family index is excluded.
-    scale = function(space("scale", None, scalar_type="real"), "scale")
+    scale = variable(space("scale", None, scalar_type="real"), "scale")
     symbolic = parametrised_domain(scale * D.expression)
     assert replace(symbolic, {scale: num(2)}) is parametrised_domain(num(2) * D.expression)
     with pytest.raises(ValueError, match="no free indices"):
@@ -79,7 +79,7 @@ def test_vertex_mesh_is_not_a_point_domain():
     point = reference_simplex(0)
     topology = disjoint_union(point, point)
     coordinates = space("vertices", topology, value_shape=(3,), scalar_type="real")
-    mesh = parametrised_domain(function(coordinates, "x"))
+    mesh = parametrised_domain(variable(coordinates, "x"))
     assert intrinsic_dimension(mesh) == intrinsic_dimension(point) == 0
     assert coordinate_shape(mesh) == (3,)
     assert is_point_domain(point)
@@ -91,7 +91,7 @@ def test_parametrisation_and_coordinate_substitution_have_distinct_dependencies(
 
     K = reference_simplex(2)
     V = space("coordinates", K, value_shape=(2,), scalar_type="real")
-    x, y = function(V, "x"), function(V, "y")
+    x, y = variable(V, "x"), variable(V, "y")
     mesh = parametrised_domain(x, domain("Ω", 2, 2))
     point_map = domain_map(K, x, mesh.target)
     assert mesh is not point_map
@@ -110,11 +110,11 @@ def test_parametrisation_and_moving_point_can_share_a_named_target():
     D = domain("Ω", 1, 2)
     K = reference_simplex(1)
     X = space("coordinates", K, value_shape=(2,), scalar_type="real")
-    x = function(X, "x")
+    x = variable(X, "x")
     mesh = parametrised_domain(x, D)
 
-    p = function(value_space((2,)), "p")
-    q = function(value_space((2,)), "q")
+    p = variable(value_space((2,)), "p")
+    q = variable(value_space((2,)), "q")
     point = domain_map(value_space((0,)), p, D)
 
     assert isinstance(mesh, ParametrisedDomain)
@@ -132,7 +132,7 @@ def test_parametrisation_coordinates_depend_on_the_selected_role():
     K = reference_simplex(2)
     T = disjoint_union(K, K)
     V = space("coordinates", T, value_shape=(3,), scalar_type="real")
-    x, y = function(V, "x"), function(V, "y")
+    x, y = variable(V, "x"), variable(V, "y")
     M = parametrised_domain(x)
     cell = M[1]
     local = cell_coordinates(cell)
@@ -164,7 +164,7 @@ def test_composition_into_a_named_domain_does_not_declare_a_parametrisation():
     inner = domain_map(K, coordinate(K), plane)
     outer = domain_map(plane, coordinate(plane), D)
     mapping = compose(outer, inner)
-    u = function(function_space("V", D, value_space()), "u")
+    u = variable(function_space("V", D, value_space()), "u")
 
     assert mapping is domain_map(K, mapping.expression, D)
     assert mapping is not parametrised_domain(mapping.expression, D)
@@ -176,7 +176,7 @@ def test_named_parametrisation_requires_a_matching_reference_topology():
     import pytest
 
     K = reference_simplex(1)
-    x = function(space("X", K, (2,), "real"), "x")
+    x = variable(space("X", K, (2,), "real"), "x")
     with pytest.raises(ValueError, match="dimensions differ"):
         parametrised_domain(x, domain("Ω", 2, 2))
     with pytest.raises(TypeError, match="named domain"):

@@ -15,8 +15,8 @@ from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
 from uflx.domains import disjoint_union, domain, parametrised_domain
-from uflx.forms import form, function, tensor_product, value_space
 from uflx.forms import function_space as named_space
+from uflx.forms import operator, tensor_product, value_space, variable
 from uflx.geometry import intrinsic_dimension
 from uflx.nodes import PushForward, ReferenceValue
 from uflx.tensors import tensor
@@ -79,10 +79,10 @@ def interpolation_case(cell_type, family, degree, shape):
     f = expression(V.value_shape)
     R = named_space("R", mesh, value_space(V.value_shape))
     I = interpolation.operator(R, V)
-    assert isinstance(I, nodes.Form)
+    assert isinstance(I, nodes.Operator)
     assert I.argument_spaces == (R,)
     optimisation.check_multilinear(I)
-    result = forms.partial(I, f)
+    result = forms.apply(I, f)
     return V, f, result
 
 
@@ -99,33 +99,33 @@ def test_named_interpolation_uses_independent_points():
     D = domain("plate", 2, 2)
     R = named_space("R", D, value_space((2,)))
     S = named_space("S", D, value_space((2,)))
-    theta = function(R, "theta")
-    I = function(tensor_product(S, forms.dual_space(R)), "I")
-    projected = forms.partial(I, theta)
+    theta = variable(R, "theta")
+    I = variable(tensor_product(S, forms.dual_space(R)), "I")
+    projected = forms.apply(I, theta)
     assert projected.domain == D and projected.value_shape == (2,)
-    a = form(integral(projected[0], D), theta)
+    a = operator(integral(projected[0], D), theta)
 
     with pytest.raises(ValueError, match="domain"):
-        forms.partial(I, coordinate(domain("other", 2, 2)))
+        forms.apply(I, coordinate(domain("other", 2, 2)))
 
     with pytest.raises(ValueError, match="value shape"):
-        forms.partial(I, num(1))
+        forms.apply(I, num(1))
 
     P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
     N = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
     plane = value_space((2,))
-    x = function(tensor_product(function_space(cell(triangle), P1), plane), "x")
+    x = variable(tensor_product(function_space(cell(triangle), P1), plane), "x")
     M = parametrised_domain(x, D)
     Rh = tensor_product(function_space(M, P2), plane)
     Ih = interpolation.operator(Rh, function_space(M, N))
 
     a_h = replace(a, {D: M, R: Rh, I: Ih})
-    assert I not in a_h.free_functions
+    assert I not in a_h.free_variables
     a_ref = passes.expand_pull_backs(passes.expand_integrals(a_h))
     local = discretise(a_ref)
     assert not any(
-        isinstance(node, nodes.Partial | PushForward | ReferenceValue) for node in walk(local)
+        isinstance(node, nodes.Application | PushForward | ReferenceValue) for node in walk(local)
     )
 
     rule = basix.make_quadrature(triangle, 1)
@@ -152,7 +152,7 @@ def test_interpolation_of_ambient_coordinates():
     def local(source):
         I = interpolation.operator(source, V)
         f = coordinate(source.domain)[0]
-        return optimisation.lower_optimised(geometry.pull_back(forms.partial(I, f), M[0]))
+        return optimisation.lower_optimised(geometry.pull_back(forms.apply(I, f), M[0]))
 
     assert local(W) == local(R)
 
@@ -163,7 +163,7 @@ def test_interpolation_uses_the_element_of_each_cell():
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     X = tensor_product(function_space(T, P1, P1), value_space((2,)))
-    M = parametrised_domain(function(X, "x"))
+    M = parametrised_domain(variable(X, "x"))
     R = named_space("R", M, value_space())
     V = function_space(M, P1, P2)
     with pytest.raises(ValueError, match="Select a cell"):
@@ -175,7 +175,7 @@ def test_interpolation_uses_the_element_of_each_cell():
         target = cell_space(V, parent.slot)
         assert target == function_space(local, element)
         I = interpolation.operator(source, target)
-        projected = forms.partial(I, coordinate(local)[0] ** num(2))
+        projected = forms.apply(I, coordinate(local)[0] ** num(2))
         expression = optimisation.lower_optimised(geometry.pull_back(projected, local[0]))
-        (basis,) = (f for f in forms.form(expression).free_functions if f.domain == K)
+        (basis,) = (f for f in forms.operator(expression).free_variables if f.domain == K)
         assert basis.value_shape == (element.dim,)

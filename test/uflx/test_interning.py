@@ -17,7 +17,7 @@ from typing import ClassVar
 import pytest
 
 from uflx._src.algorithms.reconstruction import map_values, rebuild_fields
-from uflx._src.nodes import Base, Complex, Float, Function, Index, Indexed, Integer, Sum, Tensor
+from uflx._src.nodes import Base, Complex, Float, Index, Indexed, Integer, Sum, Tensor, Variable
 from uflx._src.nodes.base import _digest_of
 from uflx.arithmetic import boolean, complex_literal, num
 from uflx.binding import occurs
@@ -29,8 +29,8 @@ V = space("V", None)
 
 
 def test_equal_constructions_are_one_object():
-    u = Function(V, "u")
-    assert Sum(Integer(1), u) is Sum(Integer(1), Function(space("V", None), "u"))
+    u = Variable(V, "u")
+    assert Sum(Integer(1), u) is Sum(Integer(1), Variable(space("V", None), "u"))
     X = Tensor((Integer(1), Integer(2)))
     assert Index(("matmul", X, u, 0)) is Index(("matmul", Tensor((Integer(1), Integer(2))), u, 0))
     assert space("V", None) is space("V", None)
@@ -56,20 +56,20 @@ def test_literals_take_exact_types():
 
 
 def test_rebuilding_returns_the_same_object():
-    e = Sum(Integer(1), Function(V, "u"))
+    e = Sum(Integer(1), Variable(V, "u"))
     assert rebuild_fields(e, {}) is e
     assert map_values(e, lambda x: x) is e
 
 
 def test_pickle_preserves_interning_with_cached_occurrences():
-    u = Function(V, "u")
+    u = Variable(V, "u")
     expr = Sum(u, u)
     assert occurs(u, expr)
     assert pickle.loads(pickle.dumps(expr)) is expr
 
 
 def test_unused_nodes_are_freed():
-    ref = weakref.ref(Function(V, ("unused", 12345)))
+    ref = weakref.ref(Variable(V, ("unused", 12345)))
     gc.collect()
     assert ref() is None
 
@@ -78,8 +78,8 @@ def test_hash_is_the_same_in_every_process():
     code = (
         "from test.uflx.spaces import space\n"
         "from uflx._src.nodes import "
-        "Float, Function, Indexed, Integer, Sum, Tensor\n"
-        "u = Function(space('V', None), ('label', 'with', 'strings'))\n"
+        "Float, Variable, Indexed, Integer, Sum, Tensor\n"
+        "u = Variable(space('V', None), ('label', 'with', 'strings'))\n"
         "print(hash(Sum(Indexed(Tensor((u, Float(2.5))), (1,)), u)))\n"
     )
     hashes = set()
@@ -92,7 +92,7 @@ def test_hash_is_the_same_in_every_process():
 
 
 def test_hash_does_not_depend_on_where_the_class_is():
-    e = Sum(Integer(1), Function(V, "u"))
+    e = Sum(Integer(1), Variable(V, "u"))
     digest = _digest_of(Sum.identifier, e.construction_arguments)
     module, qualname = Sum.__module__, Sum.__qualname__
     try:
@@ -119,7 +119,7 @@ def test_indexed_expressions_are_interned():
 def test_labels_that_read_alike_are_distinct():
     # The text of the encoding delimits strings, tuples and numbers, so none run together.
     labels = [("a,b",), ("a", "b"), "1", (1,), ((1,),), "(1)", "None", "#0"]
-    functions = [Function(V, label) for label in labels]
+    functions = [Variable(V, label) for label in labels]
     assert len({id(f) for f in functions}) == len(labels)
 
 

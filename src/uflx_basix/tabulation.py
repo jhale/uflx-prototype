@@ -102,7 +102,7 @@ def _outside(node: nodes.AbstractExpression) -> _Request:
 
 
 def _field_elements(
-    node: nodes.Function | nodes.ReferenceValue, cell: nodes.Inclusion, split: bool
+    node: nodes.Variable | nodes.ReferenceValue, cell: nodes.Inclusion, split: bool
 ) -> tuple[BuiltinElement | CustomElement, ...]:
     """Identify native elements of a field before expansion into basis functions."""
     from ._layout import factor_leaves
@@ -112,7 +112,7 @@ def _field_elements(
     if space is None:
         return ()
 
-    if isinstance(node, nodes.Function) and isinstance(space, nodes.TensorProductSpace):
+    if isinstance(node, nodes.Variable) and isinstance(space, nodes.TensorProductSpace):
         factors = (f for f in factor_leaves(space) if f.domain == cell.target)
     elif node.domain != cell.target:
         return ()
@@ -135,7 +135,7 @@ def basis_table_requests(
     expression: nodes.AbstractExpression,
     *,
     include_product_factors: bool = True,
-    bases: Mapping[nodes.Function, FiniteElement] | None = None,
+    bases: Mapping[nodes.Variable, FiniteElement] | None = None,
     map_points: Callable[[nodes.DomainMap, nodes.AbstractExpression], nodes.AbstractExpression]
     | None = None,
 ) -> tuple[BasisTable, ...]:
@@ -235,15 +235,15 @@ def basis_table_requests(
 
         points, cell = grid
         match node:
-            case nodes.Function() if (
+            case nodes.Variable() if (
                 data := _basis_data(node)
             ) is not None and node.domain == cell.target:
                 elements = (data,)
-            case nodes.Function() if (
+            case nodes.Variable() if (
                 bases is not None and node in bases and node.domain == cell.target
             ):
                 elements = (element_data(bases[node]),)
-            case nodes.Function() | nodes.ReferenceValue():
+            case nodes.Variable() | nodes.ReferenceValue():
                 elements = _field_elements(node, cell, include_product_factors)
             case _:
                 continue

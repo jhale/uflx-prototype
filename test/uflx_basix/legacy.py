@@ -8,10 +8,10 @@
 # is the push-forward of a function on the topology, so a user script has one name for each.
 import basix
 
-from uflx._src.nodes import AbstractExpression, Base, Function
+from uflx._src.nodes import AbstractExpression, Base, Variable
 from uflx.arithmetic import conjugate
 from uflx.calculus import divergence, gradient, integral, reference_integral
-from uflx.forms import form, function
+from uflx.forms import operator, variable
 from uflx.geometry import (
     ambient_dimension,
     composition,
@@ -38,14 +38,14 @@ class FunctionSpace:
         )
         self.space = function_space(topology, *elements)
 
-    def function(self, label):
+    def variable(self, label):
         # The toy represents vector functions as tensors of scalar fields.
         D = self.mesh.domain
         if self.shape == ():
-            return push_forward(function(self.space, label), D, composition)
+            return push_forward(variable(self.space, label), D, composition)
         return tensor(
             tuple(
-                push_forward(function(self.space, (label, k)), D, composition)
+                push_forward(variable(self.space, (label, k)), D, composition)
                 for k in range(self.shape[0])
             )
         )
@@ -56,29 +56,29 @@ def VectorFunctionSpace(mesh, family, degree):
 
 
 def TestFunction(V):
-    return V.function(("argument", 0))
+    return V.variable(("argument", 0))
 
 
 def TrialFunction(V):
-    return V.function(("argument", 1))
+    return V.variable(("argument", 1))
 
 
 def Coefficient(V, name):
-    return V.function(name)
+    return V.variable(name)
 
 
 def Constant(name, shape=()):
-    return function(field_space(name, None, shape, "real"), name)
+    return variable(field_space(name, None, shape, "real"), name)
 
 
 def FacetNormal(mesh):
     # A placeholder on the mesh, which restrict replaces by the normal of the facets.
     n = ambient_dimension(mesh.domain)
-    return function(field_space("facet normal", mesh.domain, (n,), "real"), "facet normal")
+    return variable(field_space("facet normal", mesh.domain, (n,), "real"), "facet normal")
 
 
 def is_facet_normal(obj):
-    return isinstance(obj, Function) and obj.label == "facet normal"
+    return isinstance(obj, Variable) and obj.label == "facet normal"
 
 
 def grad(f):
@@ -111,7 +111,7 @@ def arguments(expression):
     found = {}
 
     def visit(obj):
-        if isinstance(obj, Function) and isinstance(obj.label, tuple):
+        if isinstance(obj, Variable) and isinstance(obj.label, tuple):
             if obj.label[0] == "argument":
                 found[obj.label[1]] = obj
         if isinstance(obj, tuple):
@@ -171,4 +171,4 @@ class Measure:
         args = arguments(expression)
         if not args:
             return expression
-        return form(expression, conjugate(args[0]), *args[1:])
+        return operator(expression, conjugate(args[0]), *args[1:])

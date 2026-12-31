@@ -13,7 +13,7 @@ from typing import cast
 from . import nodes, types
 from .arithmetic import square_root
 from .calculus import gradient
-from .forms import function, partial
+from .forms import apply, variable
 from .indices import derived_indices
 from .literals import num
 from .maps import physical_components, pull_back
@@ -22,7 +22,7 @@ from .spaces import dual_space, function_space, tensor_product, value_space
 from .tensors import component_tensor, determinant, gram, indexed, tensor
 
 
-def trace_operators(facet: nodes.Domain) -> tuple[nodes.Function, ...]:
+def trace_operators(facet: nodes.Domain) -> tuple[nodes.Variable, ...]:
     """One scalar restriction operator per incidence, including repeated parents."""
     if facet.parents == ():
         raise ValueError("Expected a facet with incident sides")
@@ -33,7 +33,7 @@ def trace_operators(facet: nodes.Domain) -> tuple[nodes.Function, ...]:
         scalar = function_space("uflx.facet.scalar", parent, value_space())
         dual = dual_space(scalar)
         assert isinstance(dual, nodes.AbstractSpace)
-        operators.append(function(tensor_product(dual, values), ("T", i)))
+        operators.append(variable(tensor_product(dual, values), ("T", i)))
 
     return tuple(operators)
 
@@ -50,18 +50,18 @@ def traces(
     result = []
     for op, field in zip(operators, fields, strict=True):
         axes = derived_indices("trace", (field,), len(field.value_shape))
-        result.append(component_tensor(partial(op, field[axes]), *axes))
+        result.append(component_tensor(apply(op, field[axes]), *axes))
 
     return tuple(result)
 
 
-def normals(facet: nodes.Domain) -> tuple[nodes.Function, ...]:
+def normals(facet: nodes.Domain) -> tuple[nodes.Variable, ...]:
     """Return the outward unit conormal of each incident side in ambient coordinates."""
     if facet.parents == ():
         raise ValueError("Expected a facet with incident sides")
 
     vectors = function_space("uflx.facet.vectors", facet, value_space((facet.geometric_dimension,)))
-    return tuple(function(vectors, ("n", i)) for i in range(len(facet.parents)))
+    return tuple(variable(vectors, ("n", i)) for i in range(len(facet.parents)))
 
 
 def cell_choices(

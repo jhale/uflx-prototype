@@ -33,9 +33,9 @@ def expand_pullback(
         case nodes.ReferenceValue(), _:
             return node
 
-        case nodes.Form(), _:
+        case nodes.Operator(), _:
             return pointwise(operand, m)
-        case nodes.Partial(form, arguments), _:
+        case nodes.Application(form, arguments), _:
             return apply_slots(expand(pull_back(form, m)), arguments)
         case _, _ if operand.domain is None:
             return operand
@@ -124,7 +124,7 @@ def pullback_remains(node: nodes.PullBack | nodes.ReferenceValue) -> bool:
     on_cell = isinstance(node.map, nodes.Inclusion)
 
     match f:
-        case nodes.Partial() | nodes.Form() | nodes.Coordinate():
+        case nodes.Application() | nodes.Operator() | nodes.Coordinate():
             return False
         case nodes.PullBack(_, nodes.Inclusion()) | nodes.Integral():
             return True
@@ -136,7 +136,7 @@ def pullback_remains(node: nodes.PullBack | nodes.ReferenceValue) -> bool:
             return not on_cell or f.coefficient_space is not None
         case nodes.PushForward() | nodes.Gradient():
             return not on_cell
-        case nodes.Function():
+        case nodes.Variable():
             return not on_cell or transport(f.space) is None
         case nodes.Divergence() | nodes.Curl():
             return not on_cell and piola_law(f) is not None

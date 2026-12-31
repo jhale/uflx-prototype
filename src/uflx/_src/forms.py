@@ -15,82 +15,89 @@ from .nodes.validation import product_scalar_type
 from .types import Construction
 
 _Space: TypeAlias = nodes.AbstractSpace | tuple["_Space", ...]
-_Function: TypeAlias = nodes.Function | tuple["_Function", ...]
+_Variable: TypeAlias = nodes.Variable | tuple["_Variable", ...]
 
 
 @overload
-def function(
+def variable(
     space: nodes.AbstractSpace, label: str | tuple[Construction, ...]
-) -> nodes.Function: ...
+) -> nodes.Variable: ...
 
 
 @overload
-def function(
+def variable(
     space: tuple[nodes.AbstractSpace, ...], label: str | tuple[Construction, ...]
-) -> tuple[nodes.Function, ...]: ...
+) -> tuple[nodes.Variable, ...]: ...
 
 
 @overload
-def function(
+def variable(
     space: _Space,
     label: str | tuple[Construction, ...],
-) -> _Function: ...
+) -> _Variable: ...
 
 
-def function(space: _Space, label: str | tuple[Construction, ...]) -> _Function:
-    """Name a function or a tuple of functions with the same grouping as the spaces.
+def variable(space: _Space, label: str | tuple[Construction, ...]) -> _Variable:
+    """Name a variable or a tuple of variables with the same grouping as the spaces.
 
     Each tuple needs at least two members and all leaves must share a scalar type.
-    A leaf at zero-based path p has label ``("uflx.function", label, p)``.
+    A leaf at zero-based path p has label ``("uflx.variable", label, p)``.
     """
     if not isinstance(space, tuple):
-        return nodes.Function(space, label)
+        return nodes.Variable(space, label)
 
     _ = product_scalar_type(space)
 
-    def visit(member: _Space, path: tuple[int, ...]) -> _Function:
+    def visit(member: _Space, path: tuple[int, ...]) -> _Variable:
         if isinstance(member, tuple):
             return tuple(visit(child, (*path, i)) for i, child in enumerate(member))
 
-        return nodes.Function(member, ("uflx.function", label, path))
+        return nodes.Variable(member, ("uflx.variable", label, path))
 
     return visit(space, ())
 
 
-_Parameter: TypeAlias = nodes.Function | nodes.Conjugate | tuple["_Parameter", ...]
+_Parameter: TypeAlias = nodes.Variable | nodes.Conjugate | tuple["_Parameter", ...]
 
 
-def form(expression: nodes.AbstractExpression, /, *arguments: _Parameter) -> nodes.Form:
-    """Bind one slot per argument. A tuple declares a single mixed slot."""
+def operator(expression: nodes.AbstractExpression, /, *arguments: _Parameter) -> nodes.Operator:
+    """Bind the given variables in an expression, with one slot per argument.
+
+    A tuple declares one mixed slot. Slots inherited from the expression
+    come first. The body determines the result and may depend nonlinearly
+    on the arguments.
+    """
     if not isinstance(expression, nodes.AbstractExpression):
-        raise TypeError("expected a form expression")
+        raise TypeError("expected an expression for the operator body")
 
-    return nodes.Form(expression, arguments)
+    return nodes.Operator(expression, arguments)
 
 
 def apply_slots(
     expression: nodes.AbstractExpression,
     slots: tuple[types.Argument[nodes.AbstractExpression], ...],
-) -> nodes.Partial:
+) -> nodes.Application:
     """Apply a complete slot vector, with () marking an unfilled slot."""
-    if isinstance(expression, nodes.Partial):
+    if isinstance(expression, nodes.Application):
         supplied = iter(slots)
-        return nodes.Partial(
-            expression.form, tuple(next(supplied) if a == () else a for a in expression.arguments)
+        return nodes.Application(
+            expression.operator,
+            tuple(next(supplied) if a == () else a for a in expression.arguments),
         )
 
-    return nodes.Partial(expression, slots)
+    return nodes.Application(expression, slots)
 
 
-def partial(
+def apply(
     expression: nodes.AbstractExpression,
     /,
     *arguments: types.Argument[nodes.AbstractExpression] | _PlaceholderType,
 ) -> nodes.AbstractExpression:
     """Supply slots in argument_spaces order, leaving placeholders and trailing slots open.
 
-    A tuple supplies one mixed slot. Further calls fill the open slots in order.
-    Use expand_applications to substitute into explicit forms.
+    A tuple supplies one mixed slot. Further calls fill open slots in order
+    in a single Application node. With no supplied values, return the original
+    expression. Use expand_applications to substitute into explicit operators.
     """
     size = len(expression.argument_spaces)
     if len(arguments) > size:
@@ -120,11 +127,11 @@ def partial(
     return apply_slots(expression, tuple(slots))
 
 
-def compose(outer: nodes.Form, /, *operators: types.Argument[nodes.Form]) -> nodes.Form:
-    """Precompose each argument with a unary form, preserving mixed slots.
+def compose(outer: nodes.Operator, /, *operators: types.Argument[nodes.Operator]) -> nodes.Operator:
+    """Precompose each argument with a unary operator, preserving mixed slots.
 
     For instance, ``compose(a, B, B)`` takes independent inputs p and q and
-    evaluates a(B(p), B(q)). Supply a tuple of forms for a mixed slot.
+    evaluates a(B(p), B(q)). Supply a tuple of operators for a mixed slot.
     """
     from .binding.scope import open_scope
 
@@ -135,21 +142,21 @@ def compose(outer: nodes.Form, /, *operators: types.Argument[nodes.Form]) -> nod
         return outer
 
     def opened(
-        op: types.Argument[nodes.Form],
+        op: types.Argument[nodes.Operator],
     ) -> tuple[
-        types.Argument[nodes.AbstractExpression], types.Argument[nodes.Function | nodes.Conjugate]
+        types.Argument[nodes.AbstractExpression], types.Argument[nodes.Variable | nodes.Conjugate]
     ]:
         if isinstance(op, tuple):
             parts = tuple(map(opened, op))
             return tuple(v for v, _ in parts), tuple(d for _, d in parts)
 
-        if not isinstance(op, nodes.Form) or op.arity != 1 or len(op.argument_spaces) != 1:
-            raise ValueError("Expected a unary form")
+        if not isinstance(op, nodes.Operator) or op.arity != 1 or len(op.argument_spaces) != 1:
+            raise ValueError("Expected a unary operator")
 
-        # Open each occurrence separately, even when the same form is used twice.
+        # Open each occurrence separately, even when the same operator is used twice.
         value, (argument,) = open_scope(op)
         return value, argument
 
     pairs = tuple(map(opened, operators))
     body = outer.expand_application(tuple(v for v, _ in pairs))
-    return form(body, *(d for _, d in pairs))
+    return operator(body, *(d for _, d in pairs))

@@ -81,7 +81,7 @@ def _tangential(
             return axis == -1 or isinstance(value.expression, nodes.Coordinate)
 
     match value:
-        case nodes.Partial(form=nodes.Form()):
+        case nodes.Application(operator=nodes.Operator()):
             from .applications import expand_application
 
             return check(expand_application(value), axis)

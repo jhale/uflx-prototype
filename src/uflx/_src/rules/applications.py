@@ -3,7 +3,7 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Application of explicit forms and composite operators."""
+"""Application of explicit and composite operators."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from typing import TypeGuard
 from .. import nodes, protocols, types
 from ..algorithms.reconstruction import map_value_fields
 from ..binding.occurrence import occurs
-from ..forms import form, function, partial
+from ..forms import apply, operator, variable
 from ..nodes.static import field_terminal
 from ..nodes.structure import bind
 
@@ -25,13 +25,13 @@ def application_retained(f: nodes.AbstractExpression) -> bool:
     if isinstance(f, nodes.DirectionalDerivative):
         return any(occurs(v, f.opened.body.argument_spaces) for v in f.bound())
 
-    return isinstance(f, nodes.Function | nodes.Gradient | nodes.PullBack) or field_terminal(f)
+    return isinstance(f, nodes.Variable | nodes.Gradient | nodes.PullBack) or field_terminal(f)
 
 
-def requires_application(node: nodes.AbstractExpression) -> TypeGuard[nodes.Partial]:
+def requires_application(node: nodes.AbstractExpression) -> TypeGuard[nodes.Application]:
     """Open slots require binders even when the complete application is retained."""
-    return isinstance(node, nodes.Partial) and (
-        () in node.arguments or not application_retained(node.form)
+    return isinstance(node, nodes.Application) and (
+        () in node.arguments or not application_retained(node.operator)
     )
 
 
@@ -40,17 +40,17 @@ def expand_application(node: nodes.AbstractExpression) -> nodes.AbstractExpressi
         return node
 
     if () in node.arguments:
-        return _open_partial(node)
+        return _open_application(node)
 
-    return apply_arguments(node.form, node.arguments)
+    return apply_arguments(node.operator, node.arguments)
 
 
-def _open_partial(node: nodes.Partial) -> nodes.AbstractExpression:
+def _open_application(node: nodes.Application) -> nodes.AbstractExpression:
     """Expose the remaining slots as binders when lowering a partial application."""
     from ..binding.scope import instantiate
 
-    f = node.form
-    if isinstance(f, nodes.Form):
+    f = node.operator
+    if isinstance(f, nodes.Operator):
         inherited = len(node.arguments) - f.arity
         if all(arg == () for arg in node.arguments[:inherited]):
             return instantiate(f, node.arguments[inherited:])
@@ -59,18 +59,18 @@ def _open_partial(node: nodes.Partial) -> nodes.AbstractExpression:
     # inherited from the body is supplied or the operator has no declarations.
     args, names = complete_slots(node)
 
-    return form(partial(f, *args), *names)
+    return operator(apply(f, *args), *names)
 
 
 def complete_slots(
-    node: nodes.Partial,
+    node: nodes.Application,
 ) -> tuple[
     tuple[types.Argument[nodes.AbstractExpression], ...],
-    tuple[types.Argument[nodes.Function], ...],
+    tuple[types.Argument[nodes.Variable], ...],
 ]:
     """Fill open positions with distinct temporary parameters of their declared spaces."""
     names = tuple(
-        function(space, ("partial", node.form, node.arguments, i))
+        variable(space, ("apply", node.operator, node.arguments, i))
         for i, space in enumerate(node.argument_spaces)
     )
     holes = iter(names)
@@ -94,6 +94,6 @@ def apply_arguments(
     return map_value_fields(
         f,
         values.keys(),
-        lambda field, child: partial(child, *values[field]),
+        lambda field, child: apply(child, *values[field]),
         arguments=f.fresh_arguments(),
     )

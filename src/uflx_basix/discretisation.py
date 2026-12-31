@@ -5,8 +5,8 @@ from collections.abc import Container, Mapping
 
 from uflx import algorithms, nodes, passes
 from uflx._src.extension import is_point_domain, map_argument
-from uflx.binding import free_functions, open_scope, value_substitution
-from uflx.forms import form, function, transport
+from uflx.binding import free_variables, open_scope, value_substitution
+from uflx.forms import operator, transport, variable
 
 from . import spaces
 from .basis import _dof_space
@@ -14,7 +14,7 @@ from .bindings import _cell_arguments
 from .spaces import cell_fields
 
 
-def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
+def dofs(field: nodes.Variable, *, factorise: bool = False) -> nodes.Variable:
     """Return the array associated with a free finite element field."""
     if isinstance(field.domain, nodes.Domain) and transport(field.space) is not None:
         raise ValueError(
@@ -24,13 +24,13 @@ def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
     if field.domain is None:
         raise ValueError("Expected a field")
 
-    return function(_dof_space(field.space, factorise), ("dofs", field))
+    return variable(_dof_space(field.space, factorise), ("dofs", field))
 
 
 def _coefficient(
-    field: nodes.Function,
+    field: nodes.Variable,
     factorise: bool,
-    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
+    coefficients: Mapping[nodes.Variable, nodes.AbstractExpression] | None,
 ) -> nodes.AbstractExpression:
     if coefficients is not None and field in coefficients:
         return coefficients[field]
@@ -39,15 +39,15 @@ def _coefficient(
 
 
 def _check_coefficients(
-    a: nodes.Form,
+    a: nodes.Operator,
     factorise: bool,
-    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
+    coefficients: Mapping[nodes.Variable, nodes.AbstractExpression] | None,
 ) -> None:
     if coefficients is None:
         return
 
     if any(f in coefficients for f in a.bound()):
-        raise ValueError("Use partial to supply a form argument")
+        raise ValueError("Use apply to supply an operator argument")
 
     for field, data in coefficients.items():
         shape = _dof_space(field.space, factorise).value_shape
@@ -55,7 +55,7 @@ def _check_coefficients(
             raise ValueError(f"Expected a coefficient array of shape {shape}")
 
 
-def _has_coefficients(field: nodes.Function) -> bool:
+def _has_coefficients(field: nodes.Variable) -> bool:
     """Arrays and fields declared only by their values stay as they are."""
     match field.space:
         case nodes.FunctionSpace(definition=nodes.ValueSpace()):
@@ -67,12 +67,12 @@ def _has_coefficients(field: nodes.Function) -> bool:
 def _expand_fields(
     body: nodes.AbstractExpression,
     factorise: bool,
-    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
-    bases: Container[nodes.Function],
+    coefficients: Mapping[nodes.Variable, nodes.AbstractExpression] | None,
+    bases: Container[nodes.Variable],
 ) -> nodes.AbstractExpression:
     """Apply each field's basis to its local arrays, leaving parameters alone."""
     replacements = {}
-    for field in free_functions(body):
+    for field in free_variables(body):
         if field in bases or not _has_coefficients(field):
             continue
 
@@ -90,16 +90,16 @@ def _expand_fields(
     return value_substitution(replacements)(body)
 
 
-def _select_cell(e: nodes.AbstractExpression) -> nodes.Function | None:
+def _select_cell(e: nodes.AbstractExpression) -> nodes.Variable | None:
     match e:
         case nodes.PullBack(value, nodes.Inclusion(nodes.DisjointUnion(), slot)):
             if isinstance(value, nodes.ReferenceValue) and value.coefficient_space is not None:
                 value = value.expression
 
-            if isinstance(value, nodes.Function):
+            if isinstance(value, nodes.Variable):
                 return spaces._cell_field(value, slot)
 
-        case nodes.Function(
+        case nodes.Variable(
             domain=nodes.DisjointUnion() | nodes.ParametrisedDomain(source=nodes.DisjointUnion())
         ):
             raise ValueError("Select a cell before discretising a field on a disjoint union")
@@ -121,10 +121,10 @@ def _lower_operand(e: nodes.AbstractExpression) -> nodes.AbstractExpression | No
 def _lower_form(
     body: nodes.AbstractExpression,
     factorise: bool,
-    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
+    coefficients: Mapping[nodes.Variable, nodes.AbstractExpression] | None,
     *,
     sampled: bool,
-    bases: Container[nodes.Function],
+    bases: Container[nodes.Variable],
 ) -> nodes.AbstractExpression:
     # Hold physical DOFs fixed when differentiating. A sampled form already
     # lives on the reference cell and must keep its quadrature axes.
@@ -143,9 +143,9 @@ def _lower_form(
 def _arrays(arguments, factorise: bool):
     """Keep the mixed argument groups on each cell in declaration order."""
 
-    def array(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
-        if not isinstance(field, nodes.Function):
-            raise ValueError("Expected real function arguments")
+    def array(field: nodes.Variable | nodes.Conjugate) -> nodes.Variable:
+        if not isinstance(field, nodes.Variable):
+            raise ValueError("Expected real variable arguments")
 
         return dofs(field, factorise=factorise) if _has_coefficients(field) else field
 
@@ -153,11 +153,11 @@ def _arrays(arguments, factorise: bool):
 
 
 def discretise(
-    a: nodes.Form,
+    a: nodes.Operator,
     *,
     factorise: bool = False,
-    coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
-) -> nodes.Form:
+    coefficients: Mapping[nodes.Variable, nodes.AbstractExpression] | None = None,
+) -> nodes.Operator:
     """Compose a physical or reference form with the bases of its fields.
 
     Each expanded argument becomes an array of local coefficients. Mixed
@@ -177,7 +177,7 @@ def discretise(
         _point_map(e) is not None for e in algorithms.walk(body)
     )
     local = _lower_form(body, factorise, coefficients, sampled=sampled, bases=())
-    return form(local, *slots)
+    return operator(local, *slots)
 
 
 def _point_map(e: nodes.AbstractExpression) -> nodes.DomainMap | None:

@@ -20,7 +20,7 @@ from .pullbacks import pullback_remains
 
 
 def requires_reference_integration(
-    e: nodes.AbstractExpression, *, varying: tuple[nodes.Function, ...] = ()
+    e: nodes.AbstractExpression, *, varying: tuple[nodes.Variable, ...] = ()
 ) -> TypeGuard[nodes.Integral]:
     """Expand complete mesh integrals and products whose geometry varies."""
     if not isinstance(e, nodes.Integral) or e.domain is not None:
@@ -60,9 +60,9 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             | nodes.Inverse()
             | nodes.Determinant()
             | nodes.Coordinate()
-            | nodes.Function()
+            | nodes.Variable()
             | nodes.PushForward()
-            | nodes.Form()
+            | nodes.Operator()
         ):
             return True
 
@@ -80,7 +80,7 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             return not requires_reference_integration(e)
         case nodes.PullBack() | nodes.ReferenceValue():
             return pullback_remains(e)
-        case nodes.Partial():
+        case nodes.Application():
             return not requires_application(e)
         case _:
             return False

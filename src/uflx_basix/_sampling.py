@@ -21,7 +21,7 @@ from uflx._src.extension import (
     pack_tensor,
 )
 from uflx.binding import open_scope, value_substitution
-from uflx.forms import dual_space, form, function, partial, tensor_product, transport, value_space
+from uflx.forms import apply, dual_space, operator, tensor_product, transport, value_space, variable
 from uflx.optimisation import lower_optimised, optimise, reduce_tensors
 from uflx_extensions import literals, quadrature
 
@@ -50,7 +50,7 @@ def _literal(e: nodes.AbstractExpression) -> NDArray[np.float64]:
 
 _Element = FiniteElement[np.float32] | FiniteElement[np.float64]
 TableSource = BasisTable | nodes.AbstractExpression
-_Bind = Callable[[NDArray[np.float64], str], nodes.Function]
+_Bind = Callable[[NDArray[np.float64], str], nodes.Variable]
 
 
 def _tabulate(
@@ -68,7 +68,7 @@ def _snap(raw: NDArray[np.float64]) -> NDArray[np.float64]:
 
 
 ProductEvaluation = Callable[
-    [nodes.Function, tuple[literals.ArrayLiteral, ...], tuple[int, ...]], nodes.AbstractExpression
+    [nodes.Variable, tuple[literals.ArrayLiteral, ...], tuple[int, ...]], nodes.AbstractExpression
 ]
 
 
@@ -76,7 +76,7 @@ _Factor = Callable[[_Element, nodes.AbstractExpression, int], NDArray[np.float64
 
 
 def factor_tables(
-    expression: nodes.IndexSum, bases: Mapping[nodes.Function, _Element] | None = None
+    expression: nodes.IndexSum, bases: Mapping[nodes.Variable, _Element] | None = None
 ) -> _Factor:
     """Share the highest derivative table between all uses of a factor on one grid."""
     orders: dict[_Element, int] = {}
@@ -106,7 +106,7 @@ def _product(
         [_Element, nodes.AbstractExpression, tuple[int, ...]], literals.ArrayLiteral | None
     ],
     node: nodes.AbstractExpression,
-    inputs: Mapping[nodes.Function, nodes.AbstractExpression],
+    inputs: Mapping[nodes.Variable, nodes.AbstractExpression],
     points: tuple[nodes.AbstractExpression, ...],
     evaluate: ProductEvaluation,
 ) -> nodes.AbstractExpression | None:
@@ -119,7 +119,7 @@ def _product(
     base = _gradient_base(node)
 
     # Coordinates already live on the reference cell after geometry lowering.
-    if isinstance(base, nodes.Function) and isinstance(base.domain, cells.BasixCell):
+    if isinstance(base, nodes.Variable) and isinstance(base.domain, cells.BasixCell):
         value = base
     elif (
         isinstance(base, nodes.PullBack)
@@ -131,17 +131,17 @@ def _product(
         return None
 
     match value:
-        case nodes.ReferenceValue(expression=nodes.Function() as f) if (
+        case nodes.ReferenceValue(expression=nodes.Variable() as f) if (
             value.coefficient_space is not None
         ):
             field = f
-        case nodes.Function() if transport(value.space) is None:
+        case nodes.Variable() if transport(value.space) is None:
             field = value
         case _:
             return None
 
     data = inputs.get(field)
-    if not isinstance(data, nodes.Function):
+    if not isinstance(data, nodes.Variable):
         return None
 
     factors, _ = _space_factors(field.space, True)
@@ -172,7 +172,7 @@ def _product(
 def sample_products(
     term: nodes.IndexSum,
     point: nodes.DomainMap,
-    inputs: Mapping[nodes.Function, nodes.AbstractExpression],
+    inputs: Mapping[nodes.Variable, nodes.AbstractExpression],
     transform: ProductEvaluation,
     factor: _Factor,
 ) -> nodes.IndexSum:
@@ -294,7 +294,7 @@ def _map_points(
 
 
 def _basis_value(
-    phi: nodes.Function,
+    phi: nodes.Variable,
     table: nodes.AbstractExpression,
     points: tuple[nodes.Index, ...],
     dimension: int,
@@ -320,8 +320,8 @@ def facet_values(
     Use the same q on adjacent cells to combine matching traces.
 
     For a form, preserve its slots as DOF arguments. For example, sampling
-    form(u, u) gives a restriction operator T at point q. Apply it to any
-    coefficient array in the same basis with partial(T, coefficients).
+    operator(u, u) gives a restriction operator T at point q. Apply it to any
+    coefficient array in the same basis with apply(T, coefficients).
     """
     K = expression.domain
     if not isinstance(K, cells.BasixCell) or K.dimension == 0:
@@ -329,11 +329,11 @@ def facet_values(
 
     from .discretisation import discretise
 
-    a = expression if isinstance(expression, nodes.Form) else form(expression)
+    a = expression if isinstance(expression, nodes.Operator) else operator(expression)
     body, arguments = open_scope(discretise(a))
     values = sample_facet(body, K, points, q, local_facet=local_facet, permutation=permutation)
 
-    return form(values, *arguments) if isinstance(expression, nodes.Form) else values
+    return operator(values, *arguments) if isinstance(expression, nodes.Operator) else values
 
 
 def sample_facet(
@@ -396,15 +396,15 @@ def facet_trace(
             return None
 
         w = _gradient_base(e)
-        if not isinstance(w, nodes.Function) or w.domain != K:
+        if not isinstance(w, nodes.Variable) or w.domain != K:
             raise ValueError(f"Expected a reference field or gradient, got {type(e).__name__}")
 
         dual = dual_space(w.space)
         assert isinstance(dual, nodes.AbstractSpace)
         space = tensor_product(dual, value_space((*grid, *e.value_shape)))
         # The closed definition is shared by all fields in the same space.
-        op = function(space, ("uflx_basix.facet", form(e, w), (entity, order)))
-        return partial(op, w)[row, orientation]
+        op = variable(space, ("uflx_basix.facet", operator(e, w), (entity, order)))
+        return apply(op, w)[row, orientation]
 
     return algorithms.top_down(expression, evaluate)
 
@@ -413,7 +413,7 @@ def _facet_basis(
     cell: nodes.AbstractReferenceCell,
     points: NDArray[np.float64],
     bind: _Bind,
-    sources: dict[nodes.Function, TableSource],
+    sources: dict[nodes.Variable, TableSource],
 ) -> Callable[..., nodes.AbstractExpression]:
     """Tabulate all requested facet orientations once per point grid."""
 
@@ -443,8 +443,8 @@ def _facet_basis(
 
 
 def _sample_trace(
-    application: nodes.Partial,
-    definition: nodes.Form,
+    application: nodes.Application,
+    definition: nodes.Operator,
     fixed: tuple[types.Construction, ...],
     q: nodes.Index,
     oriented: Callable[..., nodes.AbstractExpression],
@@ -459,7 +459,7 @@ def _sample_trace(
     def basis(element: _Element, order: int, offset: int | None) -> nodes.AbstractExpression:
         return oriented(parent, fixed, element, order, offset)[f, p]
 
-    body = lower_optimised(partial(definition, *application.arguments))
+    body = lower_optimised(apply(definition, *application.arguments))
     result = sample_reference(body, parent, q, basis)
     axes = derived_indices("components", (application,), len(result.value_shape))
     return tensors.component_tensor(result[axes], f, p, *axes)
@@ -522,9 +522,9 @@ def _basis_sampler(
     factor: _Factor | None,
     map_points: Callable[[nodes.DomainMap, nodes.AbstractExpression], nodes.AbstractExpression],
     bind: _Bind,
-    sources: dict[nodes.Function, TableSource],
-    bases: Mapping[nodes.Function, _Element],
-) -> Callable[[nodes.DomainMap, nodes.Function, int, int | None], nodes.AbstractExpression]:
+    sources: dict[nodes.Variable, TableSource],
+    bases: Mapping[nodes.Variable, _Element],
+) -> Callable[[nodes.DomainMap, nodes.Variable, int, int | None], nodes.AbstractExpression]:
     """Plan derivative orders once and share table rows across all uses in the sum."""
     requests = basis_table_requests(expression, map_points=map_points, bases=bases)
     orders = {(r.point_source, r.element): r.order for r in requests}
@@ -536,7 +536,7 @@ def _basis_sampler(
         points: tuple[nodes.AbstractExpression, ...],
         axis: int | None,
         selector_count: int,
-    ) -> nodes.Function:
+    ) -> nodes.Variable:
         # Share the full tabulation across selectors, sides and quadrature indices.
         if factor is not None and axis is not None and len(points) > 1:
             raw = factor(element, points[axis], order)
@@ -550,7 +550,7 @@ def _basis_sampler(
 
     @cache
     def sample(
-        mapping: nodes.DomainMap, phi: nodes.Function, order: int, axis: int | None
+        mapping: nodes.DomainMap, phi: nodes.Variable, order: int, axis: int | None
     ) -> nodes.AbstractExpression:
         grid = sampled_grid(mapping)
         if grid is None:
@@ -614,7 +614,7 @@ def _is_weight(e: nodes.AbstractExpression) -> bool:
         and bool(e.value_shape)
         and not bool(e.free_indices)
         and e.domain is None
-        and not any(isinstance(n, nodes.Function) for n in algorithms.walk(e))
+        and not any(isinstance(n, nodes.Variable) for n in algorithms.walk(e))
     )
 
 
@@ -623,8 +623,8 @@ def sample_sum(
     cellwise: tuple[nodes.AbstractExpression, ...],
     factor: _Factor | None,
     bind: _Bind,
-    sources: dict[nodes.Function, TableSource],
-    bases: Mapping[nodes.Function, _Element],
+    sources: dict[nodes.Variable, TableSource],
+    bases: Mapping[nodes.Variable, _Element],
 ) -> tuple[nodes.AbstractExpression, dict[nodes.AbstractExpression, nodes.AbstractExpression]]:
     """Sample a whole grid once, sharing basis and weight tables across all blocks."""
     map_points = cache(_map_points)
@@ -691,9 +691,9 @@ def sample_sum(
 
                 return read(body, point)
 
-            case nodes.Partial(
-                nodes.Function(
-                    label=("uflx_basix.facet", nodes.Form() as definition, tuple() as fixed)
+            case nodes.Application(
+                nodes.Variable(
+                    label=("uflx_basix.facet", nodes.Operator() as definition, tuple() as fixed)
                 )
             ):
                 grid = quadrature.sampled_points(mapping) if mapping is not None else None
@@ -703,7 +703,7 @@ def sample_sum(
                 points, q, cell = grid
                 return _sample_trace(e, definition, fixed, q, facet_basis(points, cell))
 
-            case nodes.Function() if e not in bases and _basis_data(e) is None:
+            case nodes.Variable() if e not in bases and _basis_data(e) is None:
                 return e
             case literals.ArrayLiteral():
                 return e
@@ -738,7 +738,7 @@ def sample_sum(
             e = e.expression
 
         if mapping is None or not (
-            isinstance(e, nodes.Function) and (e in bases or _basis_data(e) is not None)
+            isinstance(e, nodes.Variable) and (e in bases or _basis_data(e) is not None)
         ):
             raise ValueError(f"Expected a sampled reference basis, got {type(e).__name__}")
 

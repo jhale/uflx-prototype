@@ -16,7 +16,7 @@ from . import nodes, types
 
 @runtime_checkable
 class SupportsApplication(Protocol):
-    """A local rule for applying a form to all its argument slots."""
+    """A local rule for applying an operator to all its argument slots."""
 
     def expand_application(
         self, arguments: tuple[types.Argument[nodes.AbstractExpression], ...], /

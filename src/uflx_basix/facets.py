@@ -176,13 +176,13 @@ def trace_substitutions(
             raise ValueError("Select each parent's cells in trace order")
 
         fields.append(
-            forms.function(forms.function_space("scalar", mesh, forms.value_space()), "g")
+            forms.variable(forms.function_space("scalar", mesh, forms.value_space()), "g")
         )
 
     traces = interface_values(tuple(fields), sides)
     substitutions[facet] = traces[0].domain
     for op, trace, g in zip(operators, traces, fields, strict=True):
-        substitutions[op] = forms.form(trace, g)
+        substitutions[op] = forms.operator(trace, g)
 
     return substitutions
 

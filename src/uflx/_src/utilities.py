@@ -18,14 +18,14 @@ from .nodes.structure import nodes_in, value_operands
 
 
 def labels(expression: nodes.AbstractExpression) -> dict[nodes.AbstractExpression, str]:
-    """Return the labels used by the graph printer, including unused bound functions."""
+    """Return the labels used by the graph printer, including unused bound variables."""
     order = tuple(walk(expression))
 
     # Reserve free names before assigning names to opened binders.
     used = {
         node.label
         for node in order
-        if isinstance(node, nodes.Function) and isinstance(node.label, str)
+        if isinstance(node, nodes.Variable) and isinstance(node.label, str)
     }
     used.update(i.label for i, _ in expression.free_indices if isinstance(i.label, str))
 
@@ -42,10 +42,10 @@ def labels(expression: nodes.AbstractExpression) -> dict[nodes.AbstractExpressio
             case tuple():
                 return "(" + ", ".join(map(inline, item)) + ")"
 
-            case nodes.Function(label=str(name)) | nodes.Index(label=str(name)):
+            case nodes.Variable(label=str(name)) | nodes.Index(label=str(name)):
                 return name
 
-            case nodes.Function():
+            case nodes.Variable():
                 candidates = arguments if item in bound else coefficients
 
             case nodes.Index():
@@ -78,7 +78,7 @@ def labels(expression: nodes.AbstractExpression) -> dict[nodes.AbstractExpressio
     def label(node: nodes.AbstractExpression) -> str:
         if node.is_terminal:
             match node:
-                case nodes.Function():
+                case nodes.Variable():
                     return inline(node)
 
                 case nodes.Integer() | nodes.Float() | nodes.Boolean():
@@ -121,7 +121,7 @@ def labels(expression: nodes.AbstractExpression) -> dict[nodes.AbstractExpressio
 
     result = {node: label(node) for node in order}
     for variable in bound:
-        if isinstance(variable, nodes.Function) and variable not in result:
+        if isinstance(variable, nodes.Variable) and variable not in result:
             result[variable] = inline(variable)
 
     return result

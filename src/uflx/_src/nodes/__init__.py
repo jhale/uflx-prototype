@@ -28,7 +28,7 @@ from .domains import (
     is_coordinate_domain,
 )
 from .expressions import AbstractExpression
-from .forms import Form, Function, Partial
+from .forms import Application, Operator, Variable
 from .indices import AbstractExtent, Index
 from .literals import Boolean, Complex, Float, Integer, Zero
 from .logic import Conditional, LessThan
@@ -49,6 +49,7 @@ __all__ = [
     "AbstractExtent",
     "AbstractReferenceCell",
     "AbstractSpace",
+    "Application",
     "Base",
     "Boolean",
     "Complex",
@@ -68,8 +69,6 @@ __all__ = [
     "DomainMap",
     "DualSpace",
     "Float",
-    "Form",
-    "Function",
     "FunctionSpace",
     "Gradient",
     "ImaginaryPart",
@@ -82,8 +81,8 @@ __all__ = [
     "Inverse",
     "LessThan",
     "Logarithm",
+    "Operator",
     "ParametrisedDomain",
-    "Partial",
     "Power",
     "Product",
     "PullBack",
@@ -95,6 +94,7 @@ __all__ = [
     "Tensor",
     "TensorProductSpace",
     "ValueSpace",
+    "Variable",
     "Zero",
     "is_coordinate_domain",
 ]

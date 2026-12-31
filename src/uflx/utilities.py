@@ -5,10 +5,10 @@
 # SPDX-License-Identifier:    MIT
 """Inspect UFLx expressions and spaces.
 
->>> from uflx.forms import form, function, value_space
->>> u, w = (function(value_space(), name) for name in ("u", "w"))
->>> print(form(u * w, u))
-Form(v0)
+>>> from uflx.forms import operator, variable, value_space
+>>> u, w = (variable(value_space(), name) for name in ("u", "w"))
+>>> print(operator(u * w, u))
+Operator(v0)
 └── Product
     ├── v0
     └── w
@@ -19,7 +19,7 @@ TensorProductSpace
 ├── ValueSpace(2)
 └── ValueSpace(3)
 
->>> a = form(function(value_space(), "v0"), u)
+>>> a = operator(variable(value_space(), "v0"), u)
 >>> labels(a)[a.bound()[0]]
 'v1'
 """

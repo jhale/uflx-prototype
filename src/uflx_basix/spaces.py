@@ -12,7 +12,7 @@ import basix
 from basix.finite_element import FiniteElement
 
 from uflx import domains, forms, geometry, nodes, tensors, types
-from uflx.forms import function, tensor_product
+from uflx.forms import tensor_product, variable
 from uflx.geometry import (
     composition,
     contravariant_piola,
@@ -27,21 +27,21 @@ from .cells import BasixCell, cell
 
 def _native_expansion(
     domain: BasixCell, data: BuiltinElement | CustomElement, scalar_type: types.NumericalScalarType
-) -> nodes.Form:
+) -> nodes.Operator:
     """Contract the native basis with a single array of local coefficients."""
     element = data.native
     values = forms.value_space((element.dim, *element.value_shape))
     W = forms.function_space("Basis", domain, values)
-    B = function(W, ("uflx_basix.basis", data))
-    d = function(forms.value_space((element.dim,), scalar_type=scalar_type), "d")
+    B = variable(W, ("uflx_basix.basis", data))
+    d = variable(forms.value_space((element.dim,), scalar_type=scalar_type), "d")
     i = tensors.index("dof")
-    return forms.form(tensors.index_sum(d[i] * B[i], i), d)
+    return forms.operator(tensors.index_sum(d[i] * B[i], i), d)
 
 
 def _basis_data(e: nodes.AbstractExpression) -> BuiltinElement | CustomElement | None:
     """Recover the native table provider of an automatically introduced field."""
     match e:
-        case nodes.Function(label=("uflx_basix.basis", BuiltinElement() | CustomElement() as data)):
+        case nodes.Variable(label=("uflx_basix.basis", BuiltinElement() | CustomElement() as data)):
             return data
         case _:
             return None
@@ -50,11 +50,11 @@ def _basis_data(e: nodes.AbstractExpression) -> BuiltinElement | CustomElement |
 def _descriptors(space: nodes.AbstractSpace) -> tuple[BuiltinElement | CustomElement, ...]:
     """Recognise native expansions without mistaking a change of basis for the original."""
     match space:
-        case nodes.FunctionSpace(domain=BasixCell() as K, definition=nodes.Form() as E):
-            if len(E.free_functions) != 1:
+        case nodes.FunctionSpace(domain=BasixCell() as K, definition=nodes.Operator() as E):
+            if len(E.free_variables) != 1:
                 return ()
 
-            data = _basis_data(E.free_functions[0])
+            data = _basis_data(E.free_variables[0])
             if data is None or E != _native_expansion(K, data, space.scalar_type):
                 return ()
 
@@ -155,8 +155,8 @@ def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
         reference, law = data
         cell = space.domain[slot]
         domain = domains.parametrised_domain(geometry.cell_coordinates(cell))
-        w = function(cell_space(reference, slot), "w")
-        T = forms.form(geometry.push_forward(w, domain, law), w)
+        w = variable(cell_space(reference, slot), "w")
+        T = forms.operator(geometry.push_forward(w, domain, law), w)
         return forms.function_space(space.label, domain, T)
 
     base, values = element_and_value(space)
@@ -171,10 +171,10 @@ def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
     return local if values is None else tensor_product(local, values)
 
 
-def _local_expansion(space: nodes.AbstractSpace, factorise: bool) -> nodes.Form | None:
+def _local_expansion(space: nodes.AbstractSpace, factorise: bool) -> nodes.Operator | None:
     """Use the declared expansion unless the caller requests native tensor factors."""
     match space:
-        case nodes.FunctionSpace(definition=nodes.Form() as E):
+        case nodes.FunctionSpace(definition=nodes.Operator() as E):
             if factorise and _descriptors(space):
                 return None
 
@@ -183,8 +183,8 @@ def _local_expansion(space: nodes.AbstractSpace, factorise: bool) -> nodes.Form 
             return None
 
 
-def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Form:
-    """Return the linear form taking real local coefficients to a field.
+def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Operator:
+    """Return the linear operator taking real local coefficients to a field.
 
     The first coefficient axis follows Basix DOF ordering. A trailing value
     factor supplies the remaining axes. For example, a scalar P2 triangle
@@ -196,7 +196,7 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Form:
 
     On a parametrised cell the result includes the space's push-forward.
     Cubic Hermite triangles take physical Cartesian derivatives at each
-    vertex. Apply the form before lowering to retain their geometry dependence.
+    vertex. Apply the operator before lowering to retain their geometry dependence.
 
     >>> import basix
     >>> from uflx import forms
@@ -205,8 +205,8 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Form:
     >>> P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     >>> V = spaces.function_space(K, P2)
     >>> B = spaces.basis(V)
-    >>> d = forms.function(B.argument_spaces[0], "d")
-    >>> u = forms.partial(B, d)
+    >>> d = forms.variable(B.argument_spaces[0], "d")
+    >>> u = forms.apply(B, d)
     >>> d.value_shape, u.value_shape
     ((6,), ())
     """
@@ -236,15 +236,15 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Form:
     if mapping is not None and isinstance(domain, nodes.ParametrisedDomain):
         field = geometry.push_forward(field, domain, mapping[1])
 
-    return forms.form(field, argument)
+    return forms.operator(field, argument)
 
 
-def _cell_field(field: nodes.Function, slot: int) -> nodes.Function:
+def _cell_field(field: nodes.Variable, slot: int) -> nodes.Variable:
     space = cell_space(reference_space(field.space), slot)
-    return function(space, ("cell", field, slot))
+    return variable(space, ("cell", field, slot))
 
 
-def cell_fields(field: nodes.Function) -> tuple[nodes.Function, ...]:
+def cell_fields(field: nodes.Variable) -> tuple[nodes.Variable, ...]:
     """Return the separate coefficient fields of a local topology in cell order."""
     domain = field.domain
     topology = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
@@ -297,6 +297,6 @@ def function_space(
     ):
         _check_hermite_triangle(reference, domain)
 
-    w = function(reference, "w")
-    T = forms.form(geometry.push_forward(w, domain, _law(elements[0].map_type)), w)
+    w = variable(reference, "w")
+    T = forms.operator(geometry.push_forward(w, domain, _law(elements[0].map_type)), w)
     return forms.function_space((), domain, T)

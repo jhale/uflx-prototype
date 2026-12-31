@@ -6,7 +6,7 @@ import pytest
 from uflx.binding import replace
 from uflx.calculus import coordinate, curl, gradient, integral
 from uflx.domains import domain, facet
-from uflx.forms import form, function, function_space, value_space
+from uflx.forms import function_space, operator, value_space, variable
 from uflx.geometry import ambient_dimension, intrinsic_dimension, normals, traces
 from uflx.passes import lower
 
@@ -19,13 +19,13 @@ def test_specialise_domain_preserves_parameter():
     assert coordinate(fluid).value_shape == (3,)
 
     V = function_space("V", fluid, value_space((3,)))
-    u = function(V, "u")
-    p = function(value_space((3,)), "p")
-    a = form(integral(u @ p, fluid), u)
+    u = variable(V, "u")
+    p = variable(value_space((3,)), "p")
+    a = operator(integral(u @ p, fluid), u)
     b = replace(a, {fluid: solid})
     assert b != a
     assert b.argument_spaces == (function_space("V", solid, value_space((3,))),)
-    assert b.free_functions == (p,)
+    assert b.free_variables == (p,)
     assert gradient(u).value_shape == (3, 3)
 
 
@@ -53,12 +53,12 @@ def test_facet_identity_and_substitution():
     assert ambient_dimension(F) == 3
 
     def flux(parent, boundary):
-        u = function(function_space("V", parent, value_space()), "u")
+        u = variable(function_space("V", parent, value_space()), "u")
         p, m = traces(gradient(u), boundary)
         n, k = normals(boundary)
         assert p != m and n != k
         assert all(x.domain == boundary and x.value_shape == (3,) for x in (p, m, n, k))
-        return form(integral(p @ n + m @ k, boundary), u)
+        return operator(integral(p @ n + m @ k, boundary), u)
 
     assert replace(flux(D, F), {D: E}) == flux(E, G)
 
@@ -68,7 +68,7 @@ def test_trace_preserves_tensor_axes_and_free_indices():
 
     D = domain("D", 2, 2)
     F = facet("F", D, D)
-    w = function(function_space("W", D, value_space((2, 3))), "w")
+    w = variable(function_space("W", D, value_space((2, 3))), "w")
     i = index("i")
     for v in (w, w[i], w[i, 0]):
         for t in traces(v, F):
@@ -86,12 +86,12 @@ def test_facet_validation():
     with pytest.raises(ValueError, match="Expected a facet"):
         normals(D)
 
-    u = function(function_space("V", E, value_space()), "u")
+    u = variable(function_space("V", E, value_space()), "u")
     with pytest.raises(ValueError, match="domain"):
         traces(u, facet("F", D))
 
     F = facet("F", D, E)
-    v = function(function_space("V", D, value_space()), "v")
+    v = variable(function_space("V", D, value_space()), "v")
     p, m = traces((v, u), F)
     assert p.domain == m.domain == F
 
@@ -104,10 +104,10 @@ def test_facet_validation():
 
 def test_surface_curl_awaits_orientation():
     D = domain("surface", 2, 3)
-    u = function(function_space("V", D, value_space((3,))), "u")
+    u = variable(function_space("V", D, value_space((3,))), "u")
     rotation = curl(u)
     assert rotation.value_shape == ()
     assert lower(rotation) == rotation
 
     with pytest.raises(ValueError, match="ambient vector"):
-        curl(function(function_space("W", D, value_space((2,))), "w"))
+        curl(variable(function_space("W", D, value_space((2,))), "w"))

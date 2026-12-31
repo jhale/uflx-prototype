@@ -11,13 +11,13 @@ from collections import namedtuple
 
 import pytest
 
-from uflx._src.nodes import Base, Function, Index, Indexed
+from uflx._src.nodes import Base, Index, Indexed, Variable
 from uflx._src.tensors import indexed
 from uflx.arithmetic import add, conditional, divide, less_than, multiply, power
 from uflx.binding import replace
 from uflx.calculus import coordinate, gradient, integral
 from uflx.extension import unconjugated_space
-from uflx.forms import conjugate_space, dual_space, form, function, value_space
+from uflx.forms import conjugate_space, dual_space, operator, value_space, variable
 from uflx.nodes import Float, Integer
 from uflx.tensors import component_tensor, index_sum, tensor
 
@@ -80,8 +80,8 @@ def test_empty_index_factories_and_nonempty_nodes():
 )
 def test_common_operand_domain(build):
     domain = value_space((2,))
-    f = function(space("V", domain, scalar_type="real"), "f")
-    g = function(space("W", value_space((3,)), scalar_type="real"), "g")
+    f = variable(space("V", domain, scalar_type="real"), "f")
+    g = variable(space("W", value_space((3,)), scalar_type="real"), "g")
     literal = Integer(1)
     assert build(literal, literal).domain is None
     assert build(literal, f).domain is domain
@@ -112,17 +112,17 @@ def test_space_factories_and_substitution_keep_canonical_forms():
     assert dual_space(dual_space(V)) is V
     assert dual_space(dual_space((V, V))) == (V, V)
     assert replace(conjugate_space(V), {V: R}) is R
-    u = function(V, "u")
-    assert replace(u, {V: R}) is function(R, "u")
+    u = variable(V, "u")
+    assert replace(u, {V: R}) is variable(R, "u")
 
 
 def test_replacement_is_simultaneous_and_dictionary_order_independent():
     V = space("R", None, scalar_type="real")
-    u, v, w = (function(V, name) for name in ("u", "v", "w"))
+    u, v, w = (variable(V, name) for name in ("u", "v", "w"))
     assert replace(u, {u: v, v: w}) is v
     assert replace(u + v, {u + v: w, u: Integer(1)}) is w
-    e = form(u + w, v)
+    e = operator(u + w, v)
     a = replace(e, {u: v, w: Integer(1)})
     b = replace(e, {w: Integer(1), u: v})
     assert a is b
-    assert isinstance(a.opened.arguments[0], Function) and a.opened.arguments[0] is not v
+    assert isinstance(a.opened.arguments[0], Variable) and a.opened.arguments[0] is not v

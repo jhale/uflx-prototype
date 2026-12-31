@@ -9,7 +9,7 @@ from uflx._src.passes.derivatives import apply_derivatives
 from uflx._src.passes.gradients import apply_gradients
 from uflx.arithmetic import multiply, num
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import function
+from uflx.forms import variable
 from uflx.nodes import Integer
 
 from ..testutil import keeps_static_type
@@ -18,7 +18,7 @@ from .integrals import D, K
 from .integrals import u as on_D
 
 V = space("V", None)
-u, h = function(V, "u"), function(V, "h")
+u, h = variable(V, "u"), variable(V, "h")
 
 
 def test_a_zero_preserves_complex_type_but_may_lose_support():

@@ -18,14 +18,14 @@ from uflx._src.nodes import (
     Base,
     Conjugate,
     ConjugateSpace,
-    Form,
-    Function,
+    Operator,
     Product,
     RealPart,
+    Variable,
 )
 from uflx.calculus import coordinate, directional_derivative
 from uflx.extension import binding, bound_body, label, operand, value
-from uflx.forms import conjugate_space, dual_space, form, function, partial, value_space
+from uflx.forms import apply, conjugate_space, dual_space, operator, value_space, variable
 from uflx.geometry import domain_map, reference_topology
 from uflx.passes import apply_derivatives, expand_applications
 
@@ -35,7 +35,7 @@ EXPRESSIONS = (
     "Integer Float Complex Zero Sum Product Division Power Absolute Conjugate RealPart "
     "ImaginaryPart SquareRoot Logarithm Tensor Indexed ComponentTensor IndexSum Inverse "
     "Coordinate Gradient DirectionalDerivative Integral PullBack PushForward ReferenceValue "
-    "Function Form Partial "
+    "Variable Operator Application "
 ).split()
 OTHERS = [
     "Index",
@@ -58,10 +58,10 @@ def test_the_classes_follow_the_hierarchy_of_the_specification():
 
 def test_a_curried_form_has_the_argument_spaces_of_its_expression_first():
     V, W = space("V", None), space("W", None)
-    u, v, w = Function(V, "u"), Function(V, "v"), Function(W, "w")
-    inner = Form(Product(u, v), (v,))
+    u, v, w = Variable(V, "u"), Variable(V, "v"), Variable(W, "w")
+    inner = Operator(Product(u, v), (v,))
     assert inner.argument_spaces == (V,)
-    assert Form(Product(inner, w), (Conjugate(w),)).argument_spaces == (V, ConjugateSpace(W))
+    assert Operator(Product(inner, w), (Conjugate(w),)).argument_spaces == (V, ConjugateSpace(W))
     assert Conjugate(inner).argument_spaces == (ConjugateSpace(V),)
     assert RealPart(u).argument_spaces == ()
 
@@ -69,12 +69,14 @@ def test_a_curried_form_has_the_argument_spaces_of_its_expression_first():
 def test_conjugating_an_argument_space_twice_gives_it_back():
     V, R = space("V", None), space("R", None, scalar_type="real")
     assert conjugate_space(R) is R
-    assert Conjugate(Conjugate(Form(Function(V, "v"), (Function(V, "v"),)))).argument_spaces == (V,)
+    assert Conjugate(
+        Conjugate(Operator(Variable(V, "v"), (Variable(V, "v"),)))
+    ).argument_spaces == (V,)
 
 
 def test_a_dual_space_has_the_conjugate_argument_space():
     V, Q = space("V", None), space("Q", None)
-    l = Function(dual_space(V), "l")
+    l = Variable(dual_space(V), "l")
     assert l.argument_spaces == (ConjugateSpace(V),) and l.value_shape == ()
     assert dual_space((V, Q)).argument_spaces == ((ConjugateSpace(V), ConjugateSpace(Q)),)
     assert dual_space(dual_space(V)) is V
@@ -157,7 +159,7 @@ def test_binders_derive_scope_and_value_fields_from_their_declarations():
         identifier = "test.Extension"
         is_pointwise = False
         tag: str = label()
-        variable: Function = binding()
+        variable: Variable = binding()
 
     body, tag, variable = fields(Extension)
     assert Body.value_fields == Extension.value_fields == Extension.operand_fields == (body,)
@@ -176,7 +178,7 @@ def test_binders_require_exactly_one_explicit_body(marker):
             is_pointwise = False
             expression: AbstractExpression = marker()
             _body: AbstractExpression = marker()
-            variable: Function = binding()
+            variable: Variable = binding()
 
 
 def test_binders_require_a_declaration():
@@ -189,10 +191,10 @@ def test_binders_require_a_declaration():
 
 
 def test_scope_includes_only_the_body_and_declarations():
-    body, arguments = fields(Form)
-    assert Form.scope == (body, arguments)
-    assert Form.binding_fields == (arguments,)
-    assert Form.operand_fields == Form.value_fields == (body,)
+    body, arguments = fields(Operator)
+    assert Operator.scope == (body, arguments)
+    assert Operator.binding_fields == (arguments,)
+    assert Operator.operand_fields == Operator.value_fields == (body,)
     D = nodes.DirectionalDerivative
     expression, variable, point, direction = fields(D)
     assert D.scope == (expression, variable)
@@ -206,7 +208,7 @@ def test_linear_in_is_available_before_constructing_an_expression():
     assert nodes.Sum.linear_in == (fields(nodes.Sum),)
     _, yes, no = fields(nodes.Conditional)
     assert nodes.Conditional.linear_in == ((yes, no),)
-    for cls in (Form, nodes.Indexed):
+    for cls in (Operator, nodes.Indexed):
         assert cls.linear_in == ((fields(cls)[0],),)
     assert nodes.PullBack.linear_in == nodes.DirectionalDerivative.linear_in == ()
 
@@ -282,7 +284,7 @@ def test_linearity_can_only_reference_local_value_fields(role):
         "__annotations__": {
             "expression": AbstractExpression,
             "index": nodes.Index,
-            "bound": Function,
+            "bound": Variable,
         },
         **fields,
         "linear_in": ((invalid,),),
@@ -316,16 +318,16 @@ def test_joint_linearity_shares_arguments_and_varies_both_operands():
         scalar_type = "real"
 
     V = space("V", None, scalar_type="real")
-    u, v = function(V, "u"), function(V, "v")
-    F = form(u, u)
+    u, v = variable(V, "u"), variable(V, "v")
+    F = operator(u, u)
     assert PairSum(F, F).argument_spaces == (V,)
-    assert expand_applications(partial(PairSum(F, F), v)) is PairSum(v, v)
+    assert expand_applications(apply(PairSum(F, F), v)) is PairSum(v, v)
     assert apply_derivatives(directional_derivative(PairSum(u, u), u, v)) is PairSum(v, v)
-    grouped = form(u * v, (u, v))
+    grouped = operator(u * v, (u, v))
     pair = PairSum(grouped, grouped)
-    assert expand_applications(partial(pair, (v, u))) is PairSum(v * u, v * u)
+    assert expand_applications(apply(pair, (v, u))) is PairSum(v * u, v * u)
     with pytest.raises(ValueError, match="argument spaces"):
-        PairSum(form(u * v, u, v), grouped)
+        PairSum(operator(u * v, u, v), grouped)
     with pytest.raises(ValueError, match="argument spaces"):
         PairSum(F, v)
 
@@ -340,8 +342,8 @@ def test_sharing_arguments_alone_does_not_supply_a_derivative():
         scalar_type = "real"
 
     V = space("V", None, scalar_type="real")
-    u, v = function(V, "u"), function(V, "v")
-    assert expand_applications(partial(Read(form(u, u)), v)) is Read(v)
+    u, v = variable(V, "u"), variable(V, "v")
+    assert expand_applications(apply(Read(operator(u, u)), v)) is Read(v)
     with pytest.raises(TypeError, match="no derivative rule for Read"):
         apply_derivatives(directional_derivative(Read(u), u, v))
 
@@ -383,19 +385,19 @@ def test_application_rejects_an_extension_with_unexplained_slots():
         scalar_type = "real"
         argument_spaces = (W,)
 
-    u, w = function(V, "u"), function(W, "w")
-    for expression in (u, form(u, u), form(w, w)):
+    u, w = variable(V, "u"), variable(W, "w")
+    for expression in (u, operator(u, u), operator(w, w)):
         with pytest.raises(TypeError, match="no application rule for ChangeSpace"):
-            expand_applications(partial(ChangeSpace(expression), w))
+            expand_applications(apply(ChangeSpace(expression), w))
 
 
 def test_same_result_signature_can_share_or_split_arguments():
     V = space("V", None, scalar_type="real")
-    u, v, w = (function(V, name) for name in "uvw")
-    F, G = form(u, u), form(u * v, u, v)
+    u, v, w = (variable(V, name) for name in "uvw")
+    F, G = operator(u, u), operator(u * v, u, v)
     assert (G + G).argument_spaces == (F * F).argument_spaces == (V, V)
-    assert expand_applications(partial(G + G, v, w)) is v * w + v * w
-    assert expand_applications(partial(F * F, v, w)) is v * w
+    assert expand_applications(apply(G + G, v, w)) is v * w + v * w
+    assert expand_applications(apply(F * F, v, w)) is v * w
 
 
 def test_binding_composition_orders_occurrences_even_when_all_operands_coincide():
@@ -418,14 +420,14 @@ def test_binding_composition_orders_occurrences_even_when_all_operands_coincide(
             return ((second,), (first, third))
 
     V = space("V", None, scalar_type="real")
-    u, v, w = (function(V, name) for name in "uvw")
-    F = form(u, u)
+    u, v, w = (variable(V, name) for name in "uvw")
+    F = operator(u, u)
     expr = Pair(F, F, F, "split")
     assert expr.argument_spaces == (V, V)
-    assert expand_applications(partial(expr, v, w)) is Pair(w, v, w, "split")
+    assert expand_applications(apply(expr, v, w)) is Pair(w, v, w, "split")
     diagonal = Pair(F, F, F, "diagonal")
     assert diagonal.argument_spaces == (V,)
-    assert expand_applications(partial(diagonal, v)) is Pair(v, v, v, "diagonal")
+    assert expand_applications(apply(diagonal, v)) is Pair(v, v, v, "diagonal")
 
     # The same occurrence grouping determines which operands vary together.
     split = Pair(u, u, u, "split")
@@ -494,7 +496,7 @@ def test_value_space_as_coordinate_domain():
     from uflx.geometry import ambient_dimension, intrinsic_dimension
 
     R = value_space((3,))
-    u = function(R, "u")
+    u = variable(R, "u")
     x = coordinate(R)
     assert x.domain is u.space is R
     assert u.domain is None and (x + u).domain is R
@@ -509,7 +511,7 @@ def test_coordinate_shape_and_dimension(shape, dimension):
 
     V = value_space(shape)
     D = value_space((dimension,))
-    a, x = function(V, "a"), coordinate(D)
+    a, x = variable(V, "a"), coordinate(D)
     assert a.space is V and x.domain is D
     assert is_coordinate_domain(V)
     assert coordinate(V).value_shape == coordinate_shape(V) == shape
@@ -561,14 +563,14 @@ def test_nodes_are_immutable_and_take_their_arguments():
         rebuild_fields(e, {nodes.Sum.field_named("first"): 3})
     assert rebuild_fields(e, {e.field_named("value"): 2}) is nodes.Integer(2)
     assert nodes.Sum.argument_names == ("first", "second")
-    assert nodes.Form.argument_names == ("body", "arguments")
+    assert nodes.Operator.argument_names == ("body", "arguments")
 
 
 @pytest.mark.parametrize("shape", [(), (0,), (2,), (2, 3)])
 def test_complex_value_space(shape):
     real = value_space(shape)
     V = value_space(shape, scalar_type="complex")
-    z = function(V, "z")
+    z = variable(V, "z")
     assert real is value_space(shape, scalar_type="real")
     assert real is not V
     assert V.value_shape == real.value_shape

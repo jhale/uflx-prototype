@@ -42,7 +42,9 @@ def already_lowered(f: nodes.AbstractExpression) -> bool:
     Leave these decisions to the spatial passes.
     """
     for node in canonical_values(f):
-        if isinstance(node, (nodes.PullBack, nodes.Partial, protocols.SupportsGradientExpansion)):
+        if isinstance(
+            node, (nodes.PullBack, nodes.Application, protocols.SupportsGradientExpansion)
+        ):
             return False
 
         if not allowed_in_core_normal_form(node):
@@ -64,7 +66,7 @@ def checked_core(out: nodes.AbstractExpression) -> nodes.AbstractExpression:
     if violations != ():
         reasons = "; ".join(dict.fromkeys(reason for _, reason in violations))
         reducible = (
-            nodes.Partial,
+            nodes.Application,
             nodes.Curl,
             nodes.DirectionalDerivative,
             nodes.Divergence,

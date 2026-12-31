@@ -11,7 +11,7 @@ from typing import Literal, NamedTuple, TypeAlias, TypeVar
 
 from . import nodes
 from .nodes.arguments import argument_leaves
-from .nodes.forms import entry_function
+from .nodes.forms import entry_variable
 from .nodes.scalar_types import ExpressionScalarType as ExpressionScalarType
 from .nodes.scalar_types import NumericalScalarType as NumericalScalarType
 from .nodes.structure import ArgumentBlock as ArgumentBlock
@@ -33,20 +33,20 @@ IndexEntry: TypeAlias = int | nodes.Index | nodes.AbstractExpression
 
 
 Binder: TypeAlias = (
-    nodes.Form | nodes.ComponentTensor | nodes.IndexSum | nodes.DirectionalDerivative
+    nodes.Operator | nodes.ComponentTensor | nodes.IndexSum | nodes.DirectionalDerivative
 )
 
 
-class OpenForm(NamedTuple):
-    """The body and grouped arguments of one opening of a form."""
+class OpenOperator(NamedTuple):
+    """The body and grouped arguments of one opening of an operator."""
 
     body: nodes.AbstractExpression
-    arguments: tuple[Argument[nodes.Function | nodes.Conjugate], ...]
+    arguments: tuple[Argument[nodes.Variable | nodes.Conjugate], ...]
 
     @property
-    def slots(self) -> tuple[tuple[nodes.Function, ...], ...]:
-        """Return the underlying functions in declaration order within each explicit slot."""
-        return tuple(tuple(map(entry_function, argument_leaves(slot))) for slot in self.arguments)
+    def slots(self) -> tuple[tuple[nodes.Variable, ...], ...]:
+        """Return the underlying variables in declaration order within each explicit slot."""
+        return tuple(tuple(map(entry_variable, argument_leaves(slot))) for slot in self.arguments)
 
 
 class OpenAxes(NamedTuple):
@@ -65,4 +65,4 @@ class OpenDerivative(NamedTuple):
     """The differentiated body and its variable. The point and direction stay outside."""
 
     body: nodes.AbstractExpression
-    variable: Argument[nodes.Function]
+    variable: Argument[nodes.Variable]

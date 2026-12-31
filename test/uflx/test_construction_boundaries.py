@@ -43,7 +43,7 @@ BUILDERS = {
         facet="Domain",
         parametrised_domain="ParametrisedDomain",
     ),
-    "forms": dict(function="Function", form="Form", apply_slots="Partial"),
+    "forms": dict(variable="Variable", operator="Operator", apply_slots="Application"),
     "indices": dict(index="Index"),
     "literals": dict(boolean="Boolean", complex_literal="Complex", zero="Zero"),
     "maps": dict(
