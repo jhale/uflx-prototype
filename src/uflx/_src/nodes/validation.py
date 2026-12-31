@@ -139,6 +139,11 @@ def admissible(
         ):
             raise ValueError("argument domain does not match")
 
+        if space.argument_spaces != ():
+            from ..linearity import check_multilinear
+
+            check_multilinear(member)
+
         domain = space.domain
         if isinstance(domain, ParametrisedDomain) and intrinsic_dimension(
             domain

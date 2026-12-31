@@ -24,7 +24,7 @@ W = forms.function_space("W", D, forms.value_space())
 V = forms.function_space("V", D, forms.value_space())
 R = forms.tensor_product(V, plane)
 S = forms.function_space("S", D, forms.value_space((2,)))
-I = forms.variable(forms.tensor_product(S, forms.dual_space(R)), "I")
+I = forms.variable(forms.linear_map_space(R, S), "I")
 
 w, v = forms.variable(W, "w"), forms.variable(W, "v")
 theta, eta = forms.variable(R, "theta"), forms.variable(R, "eta")

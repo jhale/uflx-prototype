@@ -100,7 +100,7 @@ def test_named_interpolation_uses_independent_points():
     R = named_space("R", D, value_space((2,)))
     S = named_space("S", D, value_space((2,)))
     theta = variable(R, "theta")
-    I = variable(tensor_product(S, forms.dual_space(R)), "I")
+    I = variable(forms.linear_map_space(R, S), "I")
     projected = forms.apply(I, theta)
     assert projected.domain == D and projected.value_shape == (2,)
     a = operator(integral(projected[0], D), theta)

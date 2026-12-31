@@ -14,7 +14,6 @@ from uflx._src.nodes import (
     ConjugateSpace,
     DirectionalDerivative,
     Division,
-    DualSpace,
     Gradient,
     Indexed,
     IndexSum,
@@ -24,7 +23,6 @@ from uflx._src.nodes import (
     PullBack,
     Sum,
     Tensor,
-    Variable,
 )
 from uflx._src.nodes.structure import nodes_in
 from uflx.algorithms import walk
@@ -86,10 +84,6 @@ def form_with_fixed_argument(op, position, value):
         arguments.append(entry)
     body = apply(op, *arguments)
     return operator(body, *declarations) if declarations else body
-
-
-def pairing(action):
-    return isinstance(action.operator, Variable) and isinstance(action.operator.space, DualSpace)
 
 
 def keeps_static_type(e, out):

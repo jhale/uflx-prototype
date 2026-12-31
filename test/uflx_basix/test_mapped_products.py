@@ -125,7 +125,7 @@ def test_interpolation_uses_declared_law():
     pair_space = function_space("pair", D, operator(geometry.push_forward(w, D, composition), w))
     for field, space in [(X, flux_space), (tensor((X[0], X[1])), pair_space)]:
         R = function_space("R", D, value_space(field.value_shape))
-        I = variable(tensor_product(space, forms.dual_space(R)), "I")
+        I = variable(forms.linear_map_space(R, space), "I")
         result = forms.apply(I, field)
         assert result.domain == D
         assert result.value_shape == field.value_shape

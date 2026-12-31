@@ -151,7 +151,7 @@ def test_surface_interpolant_preserves_flux_space():
     V = function_space(D, R)
     q = variable(V, "q")
     W = forms.function_space("W", D, forms.value_space((3,)))
-    I = variable(tensor_product(V, forms.dual_space(W)), "I")
+    I = variable(forms.linear_map_space(W, V), "I")
     projected = apply(I, coordinate(D))
 
     # The interpolant is tangential and can supply a physical flux argument.

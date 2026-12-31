@@ -47,6 +47,7 @@ from ._src.spaces import (
     dual_space,
     expansion,
     function_space,
+    linear_map_space,
     tensor_product,
     value_space,
 )
@@ -58,6 +59,7 @@ __all__ = [
     "dual_space",
     "expansion",
     "function_space",
+    "linear_map_space",
     "operator",
     "tensor_product",
     "transport",

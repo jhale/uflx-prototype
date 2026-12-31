@@ -95,7 +95,7 @@ class FunctionSpace(AbstractSpace):
                 if E.domain is not None and E.domain != self.domain:
                     raise ValueError("Expansion and space must have the same domain")
 
-                from ..optimisation.linearity import check_multilinear
+                from ..linearity import check_multilinear
 
                 check_multilinear(E)
             case _:

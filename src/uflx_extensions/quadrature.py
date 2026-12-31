@@ -86,8 +86,11 @@ def _weight(weights: _Array, q: nodes.Index, n: types.Extent) -> nodes.AbstractE
     return w[q]
 
 
-def _integrand_space(Q: nodes.DualSpace | nodes.Operator) -> nodes.AbstractSpace:
+def _integrand_space(Q: nodes.LinearMapSpace | nodes.Operator) -> nodes.AbstractSpace:
     """Read the scalar field space shared by a dual space and its functionals."""
+    if isinstance(Q, nodes.LinearMapSpace) and Q.target != value_space():
+        raise ValueError("expected a functional on real scalar fields with real scalar output")
+
     match Q.argument_spaces:
         case (
             nodes.AbstractSpace(argument_spaces=(), value_shape=(), scalar_type="real") as W,
@@ -98,7 +101,7 @@ def _integrand_space(Q: nodes.DualSpace | nodes.Operator) -> nodes.AbstractSpace
 
 
 def discrete_integral(
-    W_star: nodes.DualSpace,
+    W_star: nodes.LinearMapSpace,
     *rule: tuple[_Array | nodes.DomainMap, _Array],
 ) -> nodes.Operator:
     """Return the linear form taking g to the weighted sum of its point values.
@@ -110,7 +113,7 @@ def discrete_integral(
     For a dense rule the points may also be a map from the singleton domain
     indexed by one row index.
     """
-    if not isinstance(W_star, nodes.DualSpace):
+    if not isinstance(W_star, nodes.LinearMapSpace):
         raise TypeError("expected the dual space of the integrands")
 
     W = _integrand_space(W_star)
@@ -185,10 +188,10 @@ def apply_quadrature(
     Integrals over singleton domains represent point evaluations and stay intact.
     """
     if not isinstance(a, nodes.Integral | nodes.Operator):
-        raise TypeError("expected a single Integral or a Operator")
+        raise TypeError("expected a single Integral or an Operator")
 
     match Q:
-        case nodes.Variable(space=nodes.DualSpace() as W_star):
+        case nodes.Variable(space=nodes.LinearMapSpace() as W_star):
             domain = _integrand_space(W_star).domain
         case nodes.Operator(
             arity=1, domain=None, free_indices=(), value_shape=(), scalar_type="real"

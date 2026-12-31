@@ -119,10 +119,30 @@ def conjugate_space(space: nodes.AbstractSpace) -> nodes.AbstractSpace:
     return nodes.ConjugateSpace(space)
 
 
+def linear_map_space(
+    source: types.Argument[nodes.AbstractSpace], target: nodes.AbstractSpace
+) -> nodes.LinearMapSpace:
+    """Declare linear maps from source to target. A tuple is one mixed input."""
+    return nodes.LinearMapSpace(source, target)
+
+
 def dual_space(
     space: types.Argument[nodes.AbstractSpace],
 ) -> types.Argument[nodes.AbstractSpace]:
-    return space.space if isinstance(space, nodes.DualSpace) else nodes.DualSpace(space)
+    """Return the space of scalar functionals, identifying the double dual with its source.
+
+    Over complex scalars the dual consists of antilinear functionals, represented
+    as linear maps on the conjugate space.
+    """
+    from .nodes.validation import product_scalar_type
+
+    scalar = product_scalar_type(space)
+    target = value_space(scalar_type=scalar)
+    if isinstance(space, nodes.LinearMapSpace) and space.target == target:
+        return conjugated(space.source) if scalar == "complex" else space.source
+
+    source = conjugated(space) if scalar == "complex" else space
+    return linear_map_space(source, target)
 
 
 @overload

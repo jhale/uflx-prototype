@@ -40,7 +40,7 @@ EXPRESSIONS = (
 OTHERS = [
     "Index",
     "ConjugateSpace",
-    "DualSpace",
+    "LinearMapSpace",
     "ValueSpace",
     "ParametrisedDomain",
     "DomainMap",

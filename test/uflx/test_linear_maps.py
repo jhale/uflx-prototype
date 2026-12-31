@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: MIT
+"""Symbolic linear maps and their explicit realisations."""
+
+import pytest
+
+from uflx import arithmetic, binding, calculus, domains, forms, optimisation, passes
+
+
+def test_field_to_array_map():
+    D = domains.domain("D", 2, 2)
+    V = forms.function_space("V", D, forms.value_space())
+    W = forms.value_space((3,))
+    T = forms.variable(forms.linear_map_space(V, W), "T")
+    v, h = (forms.variable(V, name) for name in "vh")
+    y = forms.apply(T, v)
+    assert y.domain is None
+    assert y.value_shape == (3,)
+    assert y.argument_spaces == ()
+    assert passes.apply_derivatives(calculus.directional_derivative(y, v, h)) is forms.apply(T, h)
+
+    with pytest.raises(ValueError, match="scalar type"):
+        forms.linear_map_space(V, forms.value_space(scalar_type="complex"))
+
+
+def test_mixed_source_and_map_valued_target():
+    R = forms.value_space()
+    V = forms.value_space((2,))
+    W = forms.linear_map_space((R, V), forms.linear_map_space(V, R))
+    T = forms.variable(W, "T")
+    x, y = (forms.variable(V, name) for name in "xy")
+    s = forms.variable(R, "s")
+    assert T.argument_spaces == (V, (R, V))
+    pair = forms.apply(T, x, (s, y))
+    optimisation.check_multilinear(forms.operator(pair, T, x, (s, y)))
+    assert forms.dual_space((R, V)) is forms.linear_map_space((R, V), R)
+    assert forms.dual_space(forms.dual_space((R, V))) == (R, V)
+
+
+def test_only_open_slots_must_be_linear():
+    R = forms.value_space()
+    x, h, t, c = (forms.variable(R, name) for name in "xhtc")
+    L = forms.variable(forms.dual_space(R), "L")
+    y = forms.apply(L, x)
+    evaluate = forms.operator(y, L)
+    square = forms.operator(t * t, t)
+    assert passes.expand_applications(forms.apply(square, x)) is x * x
+
+    with pytest.raises(ValueError, match="multilinearity"):
+        forms.apply(evaluate, square)
+
+    with pytest.raises(ValueError, match="multilinearity"):
+        binding.replace(y, {L: square})
+
+    with pytest.raises(ValueError, match="multilinearity"):
+        binding.value_substitution({L: square})(y)
+
+    F = forms.operator(c * c * t, c, t)
+    scale = forms.apply(F, c)
+    result = passes.expand_applications(forms.apply(evaluate, scale))
+    assert result is c * c * x
+    dy = passes.apply_derivatives(calculus.directional_derivative(y, x, h))
+    before = passes.expand_applications(binding.replace(dy, {L: scale}))
+    after = passes.apply_derivatives(calculus.directional_derivative(result, x, h))
+    assert before is after is c * c * h
+
+
+def test_complex_linear_maps_and_antiduals():
+    C = forms.value_space(scalar_type="complex")
+    maps = forms.linear_map_space(C, C)
+    dual = forms.dual_space(C)
+    assert dual is forms.linear_map_space(forms.conjugate_space(C), C)
+    assert forms.dual_space(dual) is C
+    assert forms.dual_space(maps) is forms.conjugate_space(C)
+
+    z = forms.variable(C, "z")
+    A = forms.variable(maps, "A")
+    evaluate = forms.operator(forms.apply(A, z), A)
+    identity = forms.operator(z, z)
+    assert passes.expand_applications(forms.apply(evaluate, identity)) is z
+
+    for body in (arithmetic.conjugate(z), arithmetic.real_part(z), arithmetic.imaginary_part(z)):
+        with pytest.raises(ValueError, match="complex linear"):
+            forms.apply(evaluate, forms.operator(body, z))

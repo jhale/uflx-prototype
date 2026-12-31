@@ -60,7 +60,7 @@ BUILDERS = {
         value_space="ValueSpace",
         tensor_product="TensorProductSpace",
         conjugate_space="ConjugateSpace",
-        dual_space="DualSpace",
+        linear_map_space="LinearMapSpace",
     ),
     "tensors": dict(
         tensor="Tensor",

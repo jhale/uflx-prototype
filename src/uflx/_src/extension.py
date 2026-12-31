@@ -15,11 +15,11 @@ from .algorithms.reconstruction import map_values
 from .algorithms.traversal import walk_graph
 from .derivative_geometry import prepare_derivative_body
 from .indices import derived_index, derived_indices
+from .linearity import multilinear_body
 from .nodes.arguments import argument_leaves, map_argument
 from .nodes.domains import is_coordinate_domain, is_point_domain
 from .nodes.static import free_indices, is_statically_empty_sum
 from .nodes.structure import value_operands
-from .optimisation.linearity import multilinear_body
 from .passes.applications import explicit_operator
 from .rules.applications import expand_application
 from .rules.normal_form import allowed_in_core_normal_form

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
-"""Linearity in the slots of a form or the terms of a finite sum."""
+"""Extract array blocks and combine linear sums over shared axes."""
 
-from collections.abc import Callable
 from functools import cache, reduce
 from itertools import product
 from operator import mul
@@ -11,123 +10,11 @@ from ..algorithms.completion import zero_like
 from ..algorithms.reconstruction import map_values
 from ..binding.substitution import value_substitution
 from ..indices import derived_indices
+from ..linearity import linear_support, multilinear_body
 from ..literals import num, zero
-from ..nodes.arguments import argument_leaves
-from ..nodes.structure import expressions_in
-from ..passes.applications import expand_applications, explicit_operator
+from ..passes.applications import explicit_operator
 from ..tensors import component_tensor, identity, index_sum, repetition_axes
 from .simplification import optimise, simplify
-
-
-def _support(
-    e: nodes.AbstractExpression, visit: Callable[[nodes.AbstractExpression], set[int] | None]
-) -> set[int] | None:
-    """Operands in one linear block share slots. Different blocks must be disjoint."""
-    # None denotes an identically zero operand. An empty set denotes a
-    # coefficient, which need not vanish when the arguments are zero.
-    match e:
-        case nodes.Zero() | nodes.Integer(0) | nodes.Float(0.0):
-            return None
-        case nodes.Application(
-            nodes.Variable(space=nodes.DualSpace() | nodes.TensorProductSpace()) as op, args
-        ):
-            # Each dual factor acts on one argument, jointly on its mixed components.
-            groups = ((op,), *map(argument_leaves, args))
-            fixed = ()
-        case _:
-            operands: dict[object, tuple[nodes.AbstractExpression, ...]] = {
-                field: expressions_in(e, (field,)) for field in e.value_fields
-            }
-            groups = tuple(
-                tuple(x for field in fields for x in operands.pop(field)) for fields in e.linear_in
-            )
-            fixed = tuple(operands.values())
-
-    result: set[int] = set()
-    for group in groups:
-        active = [visit(x) for x in group]
-        nonzero = [slots for slots in active if slots is not None]
-        if not bool(nonzero):
-            return None
-
-        first, *rest = nonzero
-        if not result.isdisjoint(first) or any(slots != first for slots in rest):
-            raise ValueError(f"Cannot establish multilinearity through {type(e).__name__}")
-
-        result.update(first)
-
-    if any(visit(x) for group in fixed for x in group):
-        raise ValueError(f"Nonlinear argument in {type(e).__name__}")
-
-    return result
-
-
-def check_multilinear(a: nodes.Operator | nodes.Application) -> None:
-    """Require one linear dependence on each remaining slot of a real form.
-
-    Alternative fields of a mixed argument occupy the same slot.
-    Explicit applications are expanded first. A supplied parameter can
-    enter nonlinearly. The check is conservative for other unlowered operations.
-
-    **Simple** — The two factors occupy distinct slots.
-
-    >>> from uflx.forms import operator, variable, value_space
-    >>> from uflx.optimisation import check_multilinear
-    >>> u, v = (variable(value_space(), name) for name in "uv")
-    >>> check_multilinear(operator(u * v, u, v))
-
-    **Advanced** — Each term uses one member of a mixed argument.
-
-    >>> from uflx.forms import operator, variable, value_space
-    >>> from uflx.optimisation import check_multilinear
-    >>> u, v, p = (variable(value_space(), name) for name in "uvp")
-    >>> check_multilinear(operator(u * v + p * v, (u, p), v))
-    """
-    _ = multilinear_body(explicit_operator(a))
-
-
-def multilinear_body(a: nodes.Operator) -> nodes.AbstractExpression:
-    """Expand applications inside the existing opening before selecting columns."""
-    body = expand_applications(a.opened.body)
-    arguments = a.opened.slots
-    if arguments == ():
-        return body
-
-    slots: dict[nodes.AbstractExpression, int] = {
-        f: i for i, slot in enumerate(arguments) for f in slot
-    }
-
-    @cache
-    def visit(e: nodes.AbstractExpression) -> set[int] | None:
-        if e in slots:
-            return {slots[e]}
-
-        match e:
-            case nodes.PullBack(x, _):
-                return visit(x)
-            case nodes.Determinant(nodes.Tensor(rows)):
-                # A directional derivative replaces one row at a time.
-                used: set[int] = set()
-                for row in rows:
-                    active = visit(row)
-                    if active is None:
-                        return None
-
-                    if not used.isdisjoint(active):
-                        raise ValueError("Cannot establish multilinearity through determinant rows")
-
-                    used.update(active)
-
-                return used
-            case _:
-                return _support(e, visit)
-
-    used = visit(body)
-    # An identically zero form is linear in every slot.
-    if used is not None and len(used) != len(arguments):
-        raise ValueError("Unused operator argument")
-
-    return body
 
 
 def basis_columns(
@@ -292,7 +179,7 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
             # All the sums are alternatives for the same linear slot.
             return {0}
 
-        support = _support(e, visit) if e.is_pointwise else set()
+        support = linear_support(e, visit) if e.is_pointwise else set()
         if bool(support):
             outer.append(e)
 

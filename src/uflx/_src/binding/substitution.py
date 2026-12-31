@@ -81,6 +81,18 @@ def _substitution(
     if len(mapping) == 0:
         return lambda root: root
 
+    # Replacing a symbolic map can change both spaces during discretisation.
+    # Its action must still be linear, even after it has been differentiated.
+    if fields != "lexical":
+        for key, replacement in mapping.items():
+            if not isinstance(key, nodes.Variable) or key.argument_spaces == ():
+                continue
+
+            if isinstance(replacement, nodes.AbstractExpression):
+                from ..linearity import check_multilinear
+
+                check_multilinear(replacement)
+
     # Inserted values are complete, even if they contain another replacement key.
     done: dict[nodes.Base, Construction] = dict(mapping.items())
     indices = (

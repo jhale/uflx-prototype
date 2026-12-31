@@ -37,7 +37,7 @@ from .maps import DomainMap, Inclusion, PullBack
 from .spaces import (
     AbstractSpace,
     ConjugateSpace,
-    DualSpace,
+    LinearMapSpace,
     TensorProductSpace,
     ValueSpace,
 )
@@ -67,7 +67,6 @@ __all__ = [
     "Division",
     "Domain",
     "DomainMap",
-    "DualSpace",
     "Float",
     "FunctionSpace",
     "Gradient",
@@ -80,6 +79,7 @@ __all__ = [
     "Integral",
     "Inverse",
     "LessThan",
+    "LinearMapSpace",
     "Logarithm",
     "Operator",
     "ParametrisedDomain",

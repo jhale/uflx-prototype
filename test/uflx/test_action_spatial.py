@@ -41,7 +41,8 @@ class OperatorSpace(AbstractSpace):
 def test_partial_applications_of_transformed_operators_remain_and_are_accepted():
     P = value_space((1,))
     V = space("operator-input", P, scalar_type="real")
-    A = variable(OperatorSpace(P, (V, V)), "operator")
+    maps = forms.linear_map_space(V, V)
+    A = variable(forms.linear_map_space(V, maps), "operator")
     u, v = variable(V, "u"), variable(V, "v")
     e = apply(gradient(A, P), v, u)
     assert expand_applications(e) is e

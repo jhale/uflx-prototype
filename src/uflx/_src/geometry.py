@@ -18,7 +18,7 @@ from .indices import derived_indices
 from .literals import num
 from .maps import physical_components, pull_back
 from .nodes import domains
-from .spaces import dual_space, function_space, tensor_product, value_space
+from .spaces import function_space, linear_map_space, value_space
 from .tensors import component_tensor, determinant, gram, indexed, tensor
 
 
@@ -31,9 +31,7 @@ def trace_operators(facet: nodes.Domain) -> tuple[nodes.Variable, ...]:
     operators = []
     for i, parent in enumerate(facet.parents):
         scalar = function_space("uflx.facet.scalar", parent, value_space())
-        dual = dual_space(scalar)
-        assert isinstance(dual, nodes.AbstractSpace)
-        operators.append(variable(tensor_product(dual, values), ("T", i)))
+        operators.append(variable(linear_map_space(scalar, values), ("T", i)))
 
     return tuple(operators)
 

@@ -48,6 +48,34 @@ fix the first argument of a product and then supply the second.
    assert result.arguments == (x, x)
    assert passes.expand_applications(result) is x * x
 
+Use ``linear_map_space(V, W)`` to declare a linear map from V to W before
+choosing its formula. For example, a map from three inputs to two outputs
+can later be realised by multiplication with a matrix.
+
+.. code-block:: python
+
+   from uflx import forms, passes
+
+   V = forms.value_space((3,))
+   W = forms.value_space((2,))
+   T = forms.variable(forms.linear_map_space(V, W), "T")
+   x = forms.variable(V, "x")
+   evaluate = forms.operator(forms.apply(T, x), T)
+
+   A = forms.variable(forms.value_space((2, 3)), "A")
+   multiply = forms.operator(A @ x, x)
+   assert passes.expand_applications(forms.apply(evaluate, multiply)) is A @ x
+
+The source and target share a scalar type. A tuple source describes one
+mixed argument. For a map-valued target its arguments come first, just as
+for nested explicit operators. UFLx checks linearity in every open slot
+when supplying an explicit operator. A fixed parameter can enter nonlinearly.
+
+For a real field space V, ``dual_space(V)`` is
+``linear_map_space(V, value_space())``. Over complex scalars UFLx uses the
+antidual, so the source is the conjugate space. UFLx identifies the
+double dual with the original space.
+
 Declare a function space with a value space or a unary linear operator. The
 domain is explicit even for a constant expansion. For instance, the same
 scalar identity defines constant functions on any interval.

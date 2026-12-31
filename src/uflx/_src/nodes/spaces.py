@@ -163,33 +163,40 @@ def unconjugated_space(space: _T) -> _T | AbstractSpace:
 
 
 @final
-class DualSpace(AbstractSpace):
-    identifier = "uflx.DualSpace"
-    domain, value_shape = None, ()
-    # The antilinear forms on a space, or on the product of a tuple of spaces.
-    space: types.Argument[AbstractSpace]
+class LinearMapSpace(AbstractSpace):
+    """Linear maps from one (possibly mixed) source to a target space."""
+
+    identifier = "uflx.LinearMapSpace"
+    source: types.Argument[AbstractSpace]
+    target: AbstractSpace
 
     @property
-    @cached
-    def scalar_type(self) -> scalar_types.NumericalScalarType:
-        from .validation import product_scalar_type
+    def domain(self) -> types.FieldDomain | None:
+        return self.target.domain
 
-        return product_scalar_type(self.space)
+    @property
+    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+        return self.target.value_shape
+
+    @property
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
+        return self.target.scalar_type
 
     @property
     @cached
     def argument_spaces(self) -> tuple[types.Argument[AbstractSpace], ...]:
-        # The free functions import the nodes, so the import is local.
-        from ..spaces import conjugated
-
-        return (self.space if self.scalar_type == "real" else conjugated(self.space),)
+        # As for an explicit operator, inherited slots come first.
+        return (*self.target.argument_spaces, self.source)
 
     @override
     def _validate(self) -> None:
-        if isinstance(self.space, DualSpace):
-            raise ValueError("dual space is not canonical")
+        from .arguments import argument_leaves
+        from .validation import product_scalar_type
 
-        if isinstance(self.space, tuple):
-            from .validation import product_scalar_type
+        if not isinstance(self.target, AbstractSpace) or not all(
+            isinstance(s, AbstractSpace) for s in argument_leaves(self.source)
+        ):
+            raise TypeError("expected a source space or product and a target space")
 
-            _ = product_scalar_type(self.space)
+        if product_scalar_type(self.source) != self.target.scalar_type:
+            raise ValueError("source and target must have the same scalar type")

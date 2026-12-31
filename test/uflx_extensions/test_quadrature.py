@@ -208,3 +208,17 @@ def test_reject_nonlinear_integration():
     nonlinear = forms.operator(calculus.integral(g * g, D), g)
     with pytest.raises(ValueError, match="multilinearity"):
         quadrature.apply_quadrature(calculus.integral(g, D), nonlinear)
+
+
+def test_quadrature_requires_scalar_output():
+    D = domains.domain("D", 1, 1)
+    W = forms.function_space("W", D, forms.value_space())
+    for target in (W, forms.value_space((2,))):
+        maps = forms.linear_map_space(W, target)
+        Q = forms.variable(maps, "Q")
+
+        with pytest.raises(ValueError, match="scalar output"):
+            quadrature.discrete_integral(maps, ([[0.5]], [1.0]))
+
+        with pytest.raises(ValueError, match="scalar output"):
+            quadrature.apply_quadrature(calculus.integral(forms.variable(W, "g"), D), Q)

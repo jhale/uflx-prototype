@@ -12,13 +12,12 @@ from uflx._src.passes.contracts import core_normal_form
 from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
-from uflx.forms import apply, operator, value_space, variable
+from uflx.forms import apply, linear_map_space, operator, value_space, variable
 from uflx.geometry import domain_map, pull_back
 from uflx.passes import expand_applications, expand_pull_backs
 from uflx.tensors import index, tensor
 
 from ..uflx.spaces import space
-from ..uflx.test_action_spatial import OperatorSpace
 from .cells import reference_simplex
 
 
@@ -41,7 +40,7 @@ def test_side_pullback_transforms_output_before_deferral_and_keeps_tuple_family(
     D, E, _, _ = square(cell(basix.CellType.triangle))
     ((parent, inclusion, _),) = restrictions(D, E, "+")
     V = space("tuple-input", D, scalar_type="real")
-    A = variable(OperatorSpace(D, ((V, V),)), "tuple-operator")
+    A = variable(linear_map_space((V, V), V), "tuple-operator")
     u, v = variable(V, "u"), variable(V, "v")
     k = index("argument-family")
     g = (tensor((u, v))[k], v)

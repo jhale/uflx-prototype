@@ -235,7 +235,7 @@ def test_geometry_occurrence_and_capture():
     assert occurs_in_values(x, e)
     assert occurs(x, operator(e, y))
     assert not occurs(x, operator(e, x))
-    replacement = operator(integral(e, value_space((1,))), y)
+    replacement = operator(integral(e * y[0], value_space((1,))), y)
     dual = variable(dual_space(y.space), "dual")
     # A higher-order argument can carry the retained name only in its map data.
     staged = expand_applications(apply(operator(apply(dual, y), dual, x), replacement))
