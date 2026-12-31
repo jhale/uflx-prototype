@@ -29,7 +29,7 @@ from uflx.geometry import (
 )
 from uflx.nodes import Chart, PushForward, ReferenceValue
 from uflx.optimisation import lower_optimised
-from uflx.passes import apply_gradients, expand_pull_backs, lower
+from uflx.passes import apply_gradients, expand_integrals, expand_pull_backs, lower
 from uflx.tensors import index, index_sum, inverse, transpose
 
 from ..uflx.spaces import space
@@ -389,7 +389,9 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
         mesh, basix.create_element(basix.ElementFamily.RT, basix.CellType.triangle, 1)
     )
     v, w, f = (function(V, name) for name in ("v", "w", "f"))
-    local, ((a, b),) = open_scope(discretise(form(integral(v @ f, mesh), (v, w))))
+    physical = form(integral(v @ f, mesh), (v, w))
+    reference = expand_pull_backs(expand_integrals(physical))
+    local, ((a, b),) = open_scope(discretise(reference))
     assert a.space == b.space == dofs(f).space
     assert a in set(walk(local)) and b not in set(walk(local))
     assert dofs(f) in set(walk(local))

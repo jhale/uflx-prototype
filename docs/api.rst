@@ -174,7 +174,7 @@ Substitution is simultaneous, so define the new space on ``M`` directly.
 
 .. code-block:: python
 
-   from uflx import binding, forms, geometry
+   from uflx import binding, forms, geometry, optimisation, passes
    from uflx.binding import value_substitution
    from uflx.forms import form
    from uflx_basix import spaces
@@ -186,16 +186,28 @@ Substitution is simultaneous, so define the new space on ``M`` directly.
    Vh = spaces.function_space(M, p2)
    a_h = binding.replace(a, {D: M, V: Vh})
 
-The form ``a_h`` still contains the physical integral. Discretisation changes
-variables and expands the fields in the reference basis. The integral is
-still exact until the quadrature functional ``Q`` is applied.
+The form ``a_h`` still contains the physical integral. ``passes.lower``
+changes variables to the reference cell and expands the pullbacks and
+spatial derivatives. ``discretise`` requires a reference form. It expands
+the fields in the finite element basis and replaces each argument with
+its DOF array.
 
 .. code-block:: python
 
-   local = discretise(a_h)
+   a_ref = passes.lower(a_h)
+   local = discretise(a_ref)
+   optimised = optimisation.optimise(local)
+
+The last step is optional. It can combine repeated terms such as
+:math:`u + u` into :math:`2u` after basis expansion. To inspect or sample the
+original arithmetic, use ``local`` directly. Both forms retain the exact
+integral until the quadrature functional ``Q`` is applied.
+
+.. code-block:: python
+
    W = forms.function_space("W", x.domain, ())
    Q = discrete_integral(forms.dual_space(W), (points, weights))
-   sampled = apply_quadrature(local, Q)
+   sampled = apply_quadrature(optimised, Q)
    grouped, tables = tabulate_form(sampled)
 
 The table mapping provides a literal for each array. Its ``sources`` mapping
@@ -336,7 +348,7 @@ the global mesh.
 .. code-block:: python
 
    import basix
-   from uflx import binding, calculus, forms, geometry
+   from uflx import binding, calculus, forms, geometry, passes
    from uflx_basix import cells, discretisation, facets, spaces
 
    D = geometry.domain("Ω", 2, 2)
@@ -363,7 +375,9 @@ the global mesh.
    substitutions = facets.trace_substitutions(F, sides)
    substitutions[V] = spaces.function_space(M, dg, dg)
    a_h = binding.replace(a, substitutions)
-   local = discretisation.discretise(a_h)
+   integrals = passes.expand_integrals(a_h)
+   a_ref = passes.expand_pull_backs(integrals)
+   local = discretisation.discretise(a_ref)
 
 Each selection contains the parent cell, the oriented reference inclusion
 and the outward reference area vector. The length of that vector accounts
@@ -379,14 +393,16 @@ the two normal fields before calling ``binding.replace``.
 .. code-block:: python
 
    n_plus, n_minus = geometry.normals(F)
-   normals, density = facets.interface_geometry(sides)
-   substitutions[n_plus], substitutions[n_minus] = normals
+   substitutions[n_plus], substitutions[n_minus] = facets.interface_normals(sides)
 
-The unit normals live on the common physical chart. The first side supplies
-``density`` on the reference interval. Integrating a physical field over
-the edge already accounts for the change of measure. Use ``density`` when
-writing the integral on the reference interval explicitly, as in
-``examples/continuous_dg_poisson.py``.
+The unit normals live on the common physical chart. Write both the
+edge length and the outer integral with ``calculus.integral(..., F)``.
+After substitution, ``passes.expand_integrals`` changes variables in the
+inner integral first and supplies the measure factor for each integral.
+If the form uses the first normal, the optional substitution
+``binding.replace(integrals, facets.measure_substitution(sides))``
+can reuse its normalisation in the measure before expanding pullbacks.
+See ``examples/continuous_dg_poisson.py``.
 
 Prescribing reference fields
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

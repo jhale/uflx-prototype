@@ -3,8 +3,7 @@
 """# Symmetric interior penalty on an edge shared by two DG1 triangles
 
 The two incidences of the same domain supply separate traces and normals.
-One integration functional measures the common edge and integrates the
-penalty and consistency terms.
+Both integrals are defined on the physical facet before choosing a mesh.
 """
 
 # %%
@@ -12,7 +11,7 @@ penalty and consistency terms.
 import basix
 import numpy as np
 
-from uflx import arithmetic, binding, calculus, forms, geometry
+from uflx import arithmetic, binding, calculus, forms, geometry, optimisation, passes
 from uflx_basix import cells, discretisation, facets, spaces
 from uflx_extensions import quadrature, runtime_arrays
 
@@ -37,17 +36,14 @@ jump_u, avg_u = traces(u)
 jump_v, avg_v = traces(v)
 
 # %% [markdown]
-# One functional measures the physical facet and integrates the penalty.
-# The length in the denominator makes A nonlinear in ds.
+# Scale the penalty by the reciprocal of the physical edge length.
 
 # %%
-W = forms.function_space("W", F, ())
-ds = forms.function(forms.dual_space(W), "ds")
-length = forms.partial(ds, arithmetic.num(1))
+length = calculus.integral(arithmetic.num(1), F)
 penalty = arithmetic.num(10) / length
 
 integrand = penalty * (jump_u @ jump_v) - avg_u @ jump_v - avg_v @ jump_u
-a = forms.form(forms.partial(ds, integrand), v, u)
+a = forms.form(calculus.integral(integrand, F), v, u)
 
 # %% [markdown]
 # The two triangles have independent coordinates, local edge numbers and
@@ -70,35 +66,38 @@ sides = tuple(
     for i in range(2)
 )
 
-substitutions = facets.trace_substitutions(F, sides)
-substitutions[V] = Vh
-edge = substitutions[F]
-
 # %% [markdown]
-# The outward normals live on the physical edge. The plus side supplies
-# the shared measure density on the reference interval.
+# Supply the finite element space, the two traces and the outward normals.
 
 # %%
-normals, density = facets.interface_geometry(sides)
-substitutions[n_plus], substitutions[n_minus] = normals
-
-g = forms.function(binding.replace(W, substitutions), "g")
-weighted = geometry.pull_back(g, edge[0]) * density
-substitutions[ds] = forms.form(calculus.integral(weighted, edge.source), g)
-
+substitutions = facets.trace_substitutions(F, sides)
+substitutions[V] = Vh
+substitutions[n_plus], substitutions[n_minus] = facets.interface_normals(sides)
 a_h = binding.replace(a, substitutions)
-local = discretisation.discretise(a_h)
+
+# %% [markdown]
+# Change variables in both integrals. The optional measure substitution
+# reuses the length computed when normalising the plus conormal.
+
+# %%
+integrals = passes.expand_integrals(a_h)
+integrals = binding.replace(integrals, facets.measure_substitution(sides))
+a_ref = passes.expand_pull_backs(integrals)
+
+# Expand the reference fields in their finite element bases.
+local = discretisation.discretise(a_ref)
+optimised = optimisation.optimise(local)
 
 # %% [markdown]
 # One point on the reference interval selects corresponding points on both
 # triangles. The same quadrature integrates the penalty and the edge length.
 
 # %%
-interval = basix.CellType.interval
-W_ref = forms.function_space("W_ref", edge.source, ())
-rule = basix.make_quadrature(interval, degree=4)
+interval = substitutions[F].source
+W_ref = forms.function_space("W_ref", interval, ())
+rule = basix.make_quadrature(interval.cell_type, degree=4)
 Q = quadrature.discrete_integral(forms.dual_space(W_ref), rule)
 
-sampled = quadrature.apply_quadrature(local, Q)
+sampled = quadrature.apply_quadrature(optimised, Q)
 blocks, tables = discretisation.tabulate(sampled)
 print([block.value_shape for block in blocks.values()])

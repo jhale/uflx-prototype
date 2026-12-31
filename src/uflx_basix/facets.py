@@ -123,28 +123,30 @@ def interface_values(
     )
 
 
-def interface_geometry(
-    sides: tuple[_Selection, ...],
-) -> tuple[tuple[nodes.PushForward, ...], nodes.PullBack]:
-    """Return outward unit conormals and the common surface measure density.
-
-    Each normal lives on the physical interface chart. The first side
-    supplies the positive density on the reference facet for integration.
-    """
+def interface_normals(sides: tuple[_Selection, ...]) -> tuple[nodes.PushForward, ...]:
+    """Return each side's outward unit conormal on the common physical chart."""
     common = interface_chart(sides)
+    return tuple(
+        geometry.conormal(cell, inclusion, area, chart=common) for cell, inclusion, area in sides
+    )
 
-    def transport(side: _Selection) -> tuple[nodes.PushForward, nodes.PullBack]:
-        cell, inclusion, area = side
-        if area is None:
-            raise ValueError("Interface geometry requires facets")
 
-        direction, scale = conormal_density(geometry.cell_coordinates(cell), area)
-        normal = geometry.pull_back(direction, inclusion)
-        density = geometry.pull_back(scale, inclusion)
-        return geometry.push_forward(normal, common, geometry.composition), density
+def measure_substitution(
+    sides: tuple[_Selection, ...],
+) -> dict[nodes.AbstractExpression, nodes.AbstractExpression]:
+    """Reuse the first conormal's length in the interface measure.
 
-    normals, densities = zip(*map(transport, sides), strict=True)
-    return normals, densities[0]
+    Apply after passes.expand_integrals when the form already uses the
+    first normal. The surface Jacobian equals the parent measure density
+    times the length of the transformed reference area vector.
+    """
+    chart = interface_chart(sides)
+    cell, inclusion, area = sides[0]
+    if area is None:
+        raise ValueError("The interface measure requires a physical facet")
+
+    _, scale = conormal_density(geometry.cell_coordinates(cell), area)
+    return {geometry.density(chart[0]): geometry.pull_back(scale, inclusion)}
 
 
 def trace_substitutions(
@@ -154,7 +156,7 @@ def trace_substitutions(
 
     Use the mapping with binding.replace alongside the finite element spaces.
     Repeated parents select successive cells of the same chart. For forms
-    using normals, supply them separately with interface_geometry.
+    using normals, supply them separately with interface_normals.
     """
     if len(sides) != len(facet.parents):
         raise ValueError("Expected one oriented cell per facet side")

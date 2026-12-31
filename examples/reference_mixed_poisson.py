@@ -11,7 +11,7 @@
 
 import basix
 
-from uflx import forms
+from uflx import forms, optimisation
 from uflx.forms import form, function, tensor_product, value_space
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
@@ -39,9 +39,10 @@ body = integrate(
 
 a = form(body, (tau, v), (sigma, u))
 local = discretise(a)
+optimised = optimisation.optimise(local)
 W = forms.function_space("W", K, ())
 rule = basix.make_quadrature(triangle, degree=8)
 dx = quadrature.discrete_integral(forms.dual_space(W), rule)
-sampled = quadrature.apply_quadrature(local, dx)
+sampled = quadrature.apply_quadrature(optimised, dx)
 blocks, tables = tabulate(sampled)
 print([block.value_shape for block in blocks.values()])

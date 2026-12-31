@@ -32,8 +32,9 @@ from uflx.tensors import index, tensor
 from uflx_basix.cells import cell
 from uflx_basix.facets import (
     interface_chart,
-    interface_geometry,
+    interface_normals,
     interface_values,
+    measure_substitution,
     reference_facet_area_vector,
     subentity,
     subentity_inclusion,
@@ -218,9 +219,7 @@ def test_interface_shares_geometry_but_preserves_each_parent_trace():
     u = coordinate(D)
     traces = interface_values(u, interface)
     assert traces == interface_values((u, u), interface)
-    normals, scale = interface_geometry(interface)
-    assert scale.domain is E.source
-    assert scale is interface_geometry((plus,))[1]
+    normals = interface_normals(interface)
     for (c, A, m), value, normal in zip(interface, traces, normals, strict=True):
         assert value.domain is normal.domain is E
         assert lower(pull_back(value, E[0])) is lower(pull_back(pull_back(u, c), A))
@@ -242,13 +241,40 @@ def test_interface_rejects_incompatible_selections():
     other = subentity(surface, dimension=1, local_entity=0)
     for invalid in ((edge, point), (edge, other), ()):
         with pytest.raises(ValueError):
-            interface_geometry(invalid)
-    with pytest.raises(ValueError, match="requires facets"):
-        interface_geometry((point,))
+            interface_normals(invalid)
+    with pytest.raises(ValueError, match="physical facet"):
+        interface_normals((point,))
+    with pytest.raises(ValueError, match="physical facet"):
+        measure_substitution((point,))
     with pytest.raises(TypeError):
         interface_values(coordinate(D), (edge, D))
     with pytest.raises(ValueError):
         interface_values((coordinate(D),), (edge, edge))
+
+
+def test_nested_facet_integrals_share_the_first_conormal_measure():
+    from uflx.calculus import integral
+    from uflx.passes import expand_integrals
+    from uflx_extensions.reference_geometry import conormal_density
+
+    _, _, _, mesh, _, _ = configuration()
+    plus = subentity(mesh[0], dimension=1, local_entity=0, permutation=1)
+    minus = subentity(mesh[1], dimension=1, local_entity=1)
+    sides = plus, minus
+    edge = interface_chart(sides)
+    n, _ = interface_normals(sides)
+
+    length = integral(num(1), edge)
+    physical = integral(n / length, edge)
+    integrals = expand_integrals(physical)
+    assert replace(integrals, measure_substitution(sides[::-1])) is integrals
+
+    cell, inclusion, area = plus
+    _, scale = conormal_density(cell_coordinates(cell), area)
+    weight = pull_back(scale, inclusion)
+    h = integral(pull_back(num(1), edge[0]) * weight, edge.source)
+    expected = integral(pull_back(n / h, edge[0]) * weight, edge.source)
+    assert replace(integrals, measure_substitution(sides)) is expected
 
 
 def test_reference_facet_in_the_parent_domain_and_its_image_chart():

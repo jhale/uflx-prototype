@@ -6,7 +6,7 @@
 
 import basix
 
-from uflx import forms
+from uflx import forms, optimisation, passes
 from uflx.binding import replace
 from uflx.calculus import divergence, integral
 from uflx.forms import form, function, function_space, tensor_product, value_space
@@ -43,8 +43,10 @@ for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
     Vh = basis_space(M, element)
 
     a_h = replace(a, {D: M, V: Vh, Q: Qh})
-    local = discretise(a_h)
-    sampled = quadrature.apply_quadrature(local, dx)
+    a_ref = passes.lower(a_h)
+    local = discretise(a_ref)
+    optimised = optimisation.optimise(local)
+    sampled = quadrature.apply_quadrature(optimised, dx)
     blocks, tables = tabulate(sampled)
 
     print(family.name, [block.value_shape for block in blocks.values()])

@@ -12,7 +12,7 @@
 import basix
 import numpy as np
 
-from uflx import forms
+from uflx import forms, optimisation
 from uflx.arithmetic import num
 from uflx.calculus import integral
 from uflx.forms import form, function, tensor_product, value_space
@@ -82,11 +82,12 @@ orientations = runtime_array("orientations", shape=(2,), dtype=np.uint8)
 F = tuple((x[i], facets[i], orientations[i]) for i in range(2))
 a = sipg(v, u, F)
 local = discretise(a)
+optimised = optimisation.optimise(local)
 
 edge = cell(basix.CellType.interval)
 W = forms.function_space("W", edge, ())
 rule = basix.make_quadrature(edge.cell_type, 4)
 Q = quadrature.discrete_integral(forms.dual_space(W), rule)
-sampled = quadrature.apply_quadrature(local, Q)
+sampled = quadrature.apply_quadrature(optimised, Q)
 blocks, tables = tabulate(sampled)
 print([block.value_shape for block in blocks.values()])

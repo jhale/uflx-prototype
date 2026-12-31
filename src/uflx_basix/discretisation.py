@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Discretise a real UFLx form by expanding its fields in a reference basis.
+"""Discretise a real reference form by expanding its fields in a finite element basis.
 
 Use one DOF axis per spatial factor. Use tabulate_form to keep mixed
 argument slots or tabulate to select basis columns and return blocks directly.
@@ -29,17 +29,13 @@ from uflx._src.extension import (
     map_values,
     multilinear_body,
     pack_tensor,
+    value_operands,
+    walk_graph,
 )
 from uflx.arithmetic import zero
 from uflx.binding import open_scope, value_substitution
 from uflx.forms import form, function, value_space
-from uflx.optimisation import (
-    group_reductions,
-    lower_optimised,
-    optimise,
-    reduce_tensors,
-    simplify,
-)
+from uflx.optimisation import group_reductions, optimise, reduce_tensors, simplify
 from uflx.tensors import index_sum
 from uflx_extensions import literals
 
@@ -153,10 +149,14 @@ def discretise(
     factorise: bool = False,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None = None,
 ) -> nodes.Form:
-    """Replace each argument leaf by its DOF array, preserving the slot tree.
+    """Expand a reference form in basis functions, preserving its argument slots.
 
-    Specialise named domains with binding.replace(a, {D: coordinate_chart(x, D)}).
-    Keep reference integrals exact. Free Basix fields, including geometry,
+    Use passes.lower on a specialised physical form first. Discretisation
+    expands derivatives of the inserted basis functions and preserves the
+    scalar arithmetic. Apply optimisation.optimise to the result to simplify it.
+
+    Each argument leaf becomes a DOF array.
+    Reference integrals stay exact. Free Basix fields, including geometry,
     become tensor-valued functions identified by dofs(field). Supply coefficients
     to override individual arrays. Domain-independent parameters stay free.
     On a topology of several cells, each argument group has one copy per cell.
@@ -181,9 +181,36 @@ def _real_argument(field: nodes.Function | nodes.Conjugate) -> nodes.Function:
     return field
 
 
-def _point_maps(
-    body: nodes.AbstractExpression, *, validate: bool = False
-) -> Iterator[nodes.DomainMap]:
+def _reference_fields(body: nodes.AbstractExpression) -> tuple[nodes.Function, ...]:
+    """Collect fields while checking that all evaluations are on reference domains."""
+
+    def operands(node: nodes.AbstractExpression) -> tuple[nodes.AbstractExpression, ...]:
+        # A reference coefficient identifies its physical field without evaluating it.
+        if isinstance(node, nodes.ReferenceValue) and node.coefficient_space is not None:
+            return ()
+
+        return value_operands(node)
+
+    fields = []
+    for node in walk_graph((body,), operands):
+        domain = node.integration_domain if isinstance(node, nodes.Integral) else node.domain
+        if domain is not None and any(
+            isinstance(d, nodes.Chart | nodes.Domain) for d in argument_leaves(domain)
+        ):
+            raise ValueError(
+                "Expected a reference form. Pull back physical integrals and fields "
+                "before discretise using passes.expand_integrals and passes.expand_pull_backs "
+                "or passes.lower."
+            )
+
+        field = node.expression if isinstance(node, nodes.ReferenceValue) else node
+        if isinstance(field, nodes.Function) and field.domain is not None:
+            fields.append(field)
+
+    return tuple(fields)
+
+
+def _point_maps(body: nodes.AbstractExpression) -> Iterator[nodes.DomainMap]:
     def point_map(e: nodes.AbstractExpression) -> nodes.DomainMap | None:
         match e:
             case nodes.PullBack(_, nodes.DomainMap(source) as mapping) if is_point_domain(source):
@@ -196,7 +223,7 @@ def _point_maps(
             continue
 
         # Check the integrand, excluding the sampling maps of nested measures.
-        if validate and any(
+        if any(
             not allowed_in_core_normal_form(e) and point_map(e) is None
             for e in algorithms.walk(node.expression)
         ):
@@ -211,11 +238,9 @@ def _discretise(
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
     direct: Mapping[nodes.Function, tuple[nodes.Index, ...]],
 ) -> types.OpenForm:
-    body, fields = opened
-    if not isinstance(body, nodes.IndexSum) or next(_point_maps(body), None) is None:
-        body = lower_optimised(body)
-
-    fields = _cell_arguments(fields, cell_fields)
+    body, arguments = opened
+    fields = _reference_fields(body)
+    arguments = _cell_arguments(arguments, cell_fields)
 
     replacements: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
     dense: dict[nodes.AbstractExpression, _DenseBasis] = {}
@@ -290,8 +315,8 @@ def _discretise(
         expand(field, result, direct.get(field))
         return result
 
-    slots = tuple(map_argument(argument, field) for field in fields)
-    bound = {f for entry in fields for f in argument_leaves(entry)}
+    slots = tuple(map_argument(argument, entry) for entry in arguments)
+    bound = {f for entry in arguments for f in argument_leaves(entry)}
 
     if coefficients is not None:
         if any(f in coefficients for f in bound):
@@ -302,29 +327,29 @@ def _discretise(
             if data.value_shape != shape or data.domain is not None:
                 raise ValueError(f"Expected a coefficient array of shape {shape}")
 
-    for node in algorithms.walk(body):
-        if not isinstance(node, nodes.Function) or node in bound or node.domain is None:
+    for field in fields:
+        if field in bound:
             continue
 
         # A packed field appears under a cell inclusion. Match that whole read
         # so a trace on cell i never expands the basis on a neighbouring cell.
-        local = cell_fields(node)
+        local = cell_fields(field)
         if len(local) == 1:
-            expand(node, _coefficient(node, factorise, coefficients))
+            expand(field, _coefficient(field, factorise, coefficients))
             continue
 
-        value = node if node.mapped_space is None else geometry.reference_value(node)
-        for i, field in enumerate(local):
-            if field not in bound:
-                expand(field, _coefficient(field, factorise, coefficients))
+        value = field if field.mapped_space is None else geometry.reference_value(field)
+        for i, cell_field in enumerate(local):
+            if cell_field not in bound:
+                expand(cell_field, _coefficient(cell_field, factorise, coefficients))
 
             read = geometry.pull_back(value, value.domain[i])
-            replacements[read] = replacements[field]
+            replacements[read] = replacements[cell_field]
 
     substitute = value_substitution(replacements)
 
     if isinstance(body, nodes.Integral):
-        return types.OpenForm(lower_optimised(substitute(body)), slots)
+        return types.OpenForm(passes.lower(substitute(body)), slots)
 
     # Keep the original point maps and reduction axes. Lower only the
     # reference operands inserted at those points.
@@ -352,7 +377,7 @@ def _discretise(
             if shape[-1] == sum(basis.dimensions):
                 return basis.derivative(shape, len(base.value_shape))
 
-        value = lower_optimised(substitute(node))
+        value = passes.lower(substitute(node))
 
         if not bool(shape):
             return value
@@ -533,7 +558,7 @@ def tabulate(
     for term in terms:
         basis = None
         if has_fields:
-            points = set(_point_maps(term, validate=True))
+            points = set(_point_maps(term))
             basis = BasisTables(term)
             if bool(inputs) and transform is not None and len(points) == 1:
                 (point,) = points

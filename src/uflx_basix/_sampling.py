@@ -140,7 +140,7 @@ class BasisTables:
 
         The callback receives DOFs, one point-by-DOF matrix per axis and the
         selected component. Unsupported fields and constant axes return None
-        so discretise can simplify the explicit sum.
+        so discretise can expand the field as an explicit sum.
         """
         base = _gradient_base(node)
 

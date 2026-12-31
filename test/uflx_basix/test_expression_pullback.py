@@ -84,7 +84,9 @@ def test_explicit_poisson(surface):
     assert_reference_only(local)
     expected = discretise(form(local, a, b))
     original = form(energy, u, v)
-    assert expected == discretise(replace(original, {D: M}))
+    a_h = replace(original, {D: M})
+    a_ref = passes.expand_pull_backs(passes.expand_integrals(a_h))
+    assert expected == discretise(a_ref)
 
 
 def test_interpolation_binds_the_source():

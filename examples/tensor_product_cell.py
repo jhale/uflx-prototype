@@ -16,7 +16,7 @@ require an embedding into three components and a Piola transformation.
 # %%
 import basix
 
-from uflx import forms
+from uflx import forms, optimisation, passes
 from uflx.binding import replace
 from uflx.calculus import integral
 from uflx.forms import form, function, function_space, mapped_space, tensor_product, value_space
@@ -52,7 +52,9 @@ dg = basix.create_element(basix.ElementFamily.P, interval.cell_type, 1, disconti
 
 M = coordinate_chart(x, D)
 mass_h = replace(mass, {D: M, U: basis_space(triangle, rt), W: basis_space(interval, dg)})
-local = discretise(mass_h)
+mass_ref = passes.lower(mass_h)
+local = discretise(mass_ref)
+optimised = optimisation.optimise(local)
 
 # %% [markdown]
 # On this affine prism, degree two on each factor integrates the products
@@ -63,7 +65,7 @@ triangle_rule = basix.make_quadrature(triangle.cell_type, degree=2)
 interval_rule = basix.make_quadrature(interval.cell_type, degree=2)
 W_ref = forms.function_space("W_ref", prism, ())
 Q = quadrature.discrete_integral(forms.dual_space(W_ref), triangle_rule, interval_rule)
-sampled = quadrature.apply_quadrature(local, Q)
+sampled = quadrature.apply_quadrature(optimised, Q)
 blocks, tables = tabulate(sampled)
 (expr,) = blocks.values()
 print(expr.value_shape)

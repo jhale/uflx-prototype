@@ -15,7 +15,7 @@ reference triangle, keeping the physical vertices as symbolic inputs.
 # %%
 import basix
 
-from uflx import binding, calculus, forms, geometry
+from uflx import binding, calculus, forms, geometry, optimisation, passes
 from uflx_basix import cells, discretisation, spaces
 from uflx_extensions import quadrature
 
@@ -47,16 +47,24 @@ substitutions = {D: M, V: Vh}
 a_h = binding.replace(a, substitutions)
 L_h = binding.replace(L, substitutions)
 
-# Change variables and expand the fields in the reference basis.
-a_local = discretisation.discretise(a_h)
-L_local = discretisation.discretise(L_h)
+# Change variables while the arguments are still fields.
+a_ref = passes.lower(a_h)
+L_ref = passes.lower(L_h)
+
+# Expand the reference fields in their finite element bases.
+a_local = discretisation.discretise(a_ref)
+L_local = discretisation.discretise(L_ref)
+
+# Simplify the scalar arithmetic after inserting the basis functions.
+a_optimised = optimisation.optimise(a_local)
+L_optimised = optimisation.optimise(L_local)
 
 # Degree-two quadrature is exact on an affine triangle.
 rule = basix.make_quadrature(triangle, degree=2)
 W = forms.function_space("W", K, ())
 Q = quadrature.discrete_integral(forms.dual_space(W), rule)
-a_q = quadrature.apply_quadrature(a_local, Q)
-L_q = quadrature.apply_quadrature(L_local, Q)
+a_q = quadrature.apply_quadrature(a_optimised, Q)
+L_q = quadrature.apply_quadrature(L_optimised, Q)
 
 matrices, _ = discretisation.tabulate(a_q)
 vectors, _ = discretisation.tabulate(L_q)

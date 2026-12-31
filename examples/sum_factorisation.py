@@ -14,7 +14,7 @@ interval factors determine the local basis ordering on the quadrilateral.
 # %%
 import basix
 
-from uflx import forms
+from uflx import forms, optimisation, passes
 from uflx.binding import replace
 from uflx.calculus import integral
 from uflx.forms import form, function, function_space, mapped_space, tensor_product, value_space
@@ -49,7 +49,9 @@ p4 = basix.create_element(basix.ElementFamily.P, Ix.cell_type, 4, basix.Lagrange
 
 M = coordinate_chart(x, D)
 mass_h = replace(mass, {D: M, U: basis_space(Ix, p4), W: basis_space(Iy, p4)})
-local = discretise(mass_h)
+mass_ref = passes.lower(mass_h)
+local = discretise(mass_ref)
+optimised = optimisation.optimise(local)
 
 # %% [markdown]
 # The basis product has degree eight in each direction and the determinant
@@ -59,7 +61,7 @@ local = discretise(mass_h)
 rule = basix.make_quadrature(Ix.cell_type, degree=9)
 W_ref = forms.function_space("W_ref", quad, ())
 Q = quadrature.discrete_integral(forms.dual_space(W_ref), rule, rule)
-sampled = quadrature.apply_quadrature(local, Q)
+sampled = quadrature.apply_quadrature(optimised, Q)
 blocks, tables = tabulate(sampled)
 (expr,) = blocks.values()
 print(expr.value_shape)

@@ -9,7 +9,7 @@ import basix
 import numpy as np
 import pytest
 
-from uflx import forms
+from uflx import forms, passes
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.binding import replace
@@ -107,7 +107,8 @@ def test_named_interpolation_uses_independent_points():
         replace(a, {D: M, R: Rh})
 
     a_h = replace(a, {D: M, R: Rh, S: function_space(M, N)})
-    local = discretise(a_h)
+    a_ref = passes.expand_pull_backs(passes.expand_integrals(a_h))
+    local = discretise(a_ref)
     assert not any(
         isinstance(node, Interpolate | PushForward | ReferenceValue)
         or (isinstance(node, PullBack) and isinstance(node.map, Chart))

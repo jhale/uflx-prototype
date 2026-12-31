@@ -12,6 +12,7 @@ to the operations those packages use.
 
 from .algorithms.completion import promote
 from .algorithms.reconstruction import map_values
+from .algorithms.traversal import walk_graph
 from .derivative_geometry import prepare_derivative_body
 from .indices import derived_index, derived_indices
 from .nodes.arguments import argument_leaves, map_argument
@@ -44,4 +45,5 @@ __all__ = [
     "prepare_derivative_body",
     "promote",
     "value_operands",
+    "walk_graph",
 ]
