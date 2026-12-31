@@ -5,8 +5,9 @@ import pytest
 
 from uflx.binding import replace
 from uflx.calculus import coordinate, curl, gradient, integral
+from uflx.domains import domain, facet
 from uflx.forms import form, function, function_space, value_space
-from uflx.geometry import ambient_dimension, domain, facet, intrinsic_dimension, normals, traces
+from uflx.geometry import ambient_dimension, intrinsic_dimension, normals, traces
 from uflx.passes import lower
 
 

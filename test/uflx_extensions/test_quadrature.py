@@ -3,12 +3,12 @@
 
 import pytest
 
-from uflx import arithmetic, calculus, forms, geometry, optimisation, passes, tensors
+from uflx import arithmetic, calculus, domains, forms, geometry, optimisation, passes, tensors
 from uflx_extensions import literals, quadrature, runtime_arrays
 
 
 def test_quadrature_is_weighted_point_evaluation():
-    D = geometry.domain("D", 1, 1)
+    D = domains.domain("D", 1, 1)
     rows = literals.table([[0.25], [0.75]])
     weights = literals.table([0.3, 0.7])
     W = forms.function_space("W", D, ())
@@ -27,7 +27,7 @@ def test_quadrature_is_weighted_point_evaluation():
 
 
 def test_rule_respects_the_declared_integrand_space():
-    D = geometry.domain("D", 1, 1)
+    D = domains.domain("D", 1, 1)
     W = forms.function_space("W", D, ())
     V = forms.function_space("V", D, ())
     dx = forms.function(forms.dual_space(W), "dx")
@@ -55,7 +55,7 @@ def test_rule_respects_the_declared_integrand_space():
 
 
 def test_rule_requires_real_scalar_fields():
-    D = geometry.domain("D", 1, 1)
+    D = domains.domain("D", 1, 1)
     W = forms.function_space("W", D, ())
     vector = forms.function_space("U", D, (2,))
     complex_field = forms.function_space("Z", D, (), scalar_type="complex")
@@ -66,7 +66,7 @@ def test_rule_requires_real_scalar_fields():
 
 
 def test_poisson_integration_slot():
-    D = geometry.domain("Ω", 2, 2)
+    D = domains.domain("Ω", 2, 2)
     V = forms.function_space("V", D, ())
     v, u = forms.function(V, "v"), forms.function(V, "u")
     W = forms.function_space("W", D, ())
@@ -109,7 +109,7 @@ def test_poisson_integration_slot():
 
 
 def test_nonlinear_measure_and_its_variation():
-    F = geometry.domain("F", 1, 2)
+    F = domains.domain("F", 1, 2)
     W = forms.function_space("W", F, ())
     v, u = (forms.function(W, name) for name in "vu")
     ds, dt = (forms.function(forms.dual_space(W), name) for name in ("ds", "dt"))
@@ -131,8 +131,8 @@ def test_nonlinear_measure_and_its_variation():
 
 
 def test_constant_integrand_still_checks_the_domain():
-    D = geometry.domain("D", 1, 1)
-    E = geometry.domain("E", 1, 1)
+    D = domains.domain("D", 1, 1)
+    E = domains.domain("E", 1, 1)
     W = forms.function_space("W", D, ())
     dx = forms.function(forms.dual_space(W), "dx")
     one = arithmetic.num(1)
@@ -159,7 +159,7 @@ def test_constant_integrand_still_checks_the_domain():
 
 
 def test_runtime_quadrature_binds_only_its_own_index():
-    D = geometry.domain("Ω", 2, 2)
+    D = domains.domain("Ω", 2, 2)
     n = runtime_arrays.runtime_extent("n")
     rows = forms.function(forms.value_space((n, 2)), "rows")
     weights = forms.function(forms.value_space((n,)), "weights")
@@ -188,7 +188,7 @@ def test_runtime_quadrature_binds_only_its_own_index():
 
 
 def test_quadrature_requires_one_index_on_a_point_map():
-    D = geometry.domain("D", 1, 1)
+    D = domains.domain("D", 1, 1)
     W_star = forms.dual_space(forms.function_space("W", D, ()))
     point = forms.value_space((0,))
     rows = literals.table([[0.25], [0.75]])
@@ -203,7 +203,7 @@ def test_quadrature_requires_one_index_on_a_point_map():
 
 
 def test_reject_nonlinear_integration():
-    D = geometry.domain("Ω", 1, 1)
+    D = domains.domain("Ω", 1, 1)
     g = forms.function(forms.function_space("W", D, ()), "g")
     nonlinear = forms.form(calculus.integral(g * g, D), g)
     with pytest.raises(ValueError, match="multilinearity"):

@@ -11,8 +11,8 @@ import pytest
 
 from uflx._src import nodes
 from uflx._src.nodes.structure import value_operands
+from uflx.domains import parametrised_domain
 from uflx.forms import value_space
-from uflx.geometry import parametrised_domain
 
 from .spaces import space
 

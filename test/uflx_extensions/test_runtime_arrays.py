@@ -4,8 +4,8 @@
 import pytest
 
 from uflx.calculus import coordinate
+from uflx.domains import parametrised_domain
 from uflx.forms import form, function, value_space
-from uflx.geometry import parametrised_domain
 from uflx.tensors import index, value_basis
 from uflx_extensions.runtime_arrays import runtime_extent
 

@@ -9,8 +9,8 @@ from uflx.algorithms import walk
 from uflx.arithmetic import less_than, num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
+from uflx.domains import domain, parametrised_domain
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import domain, parametrised_domain
 from uflx.optimisation import lower_optimised
 from uflx_basix import interpolation
 from uflx_basix.cells import cell

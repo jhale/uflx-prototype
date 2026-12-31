@@ -11,8 +11,9 @@ import basix
 
 from uflx import forms
 from uflx.calculus import gradient, integral
+from uflx.domains import parametrised_domain
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import parametrised_domain, push_forward
+from uflx.geometry import push_forward
 from uflx.passes import lower
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space

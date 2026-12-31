@@ -12,7 +12,8 @@ from uflx._src.nodes import Inverse
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import gradient
-from uflx.geometry import ambient_dimension, disjoint_union, pull_back
+from uflx.domains import disjoint_union
+from uflx.geometry import ambient_dimension, pull_back
 from uflx.nodes import ValueSpace
 from uflx_basix.cells import cell
 
@@ -45,8 +46,8 @@ def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
 
 
 def test_gradient_transport_uses_only_the_selected_reference_cell():
+    from uflx.domains import parametrised_domain
     from uflx.forms import function
-    from uflx.geometry import parametrised_domain
     from uflx.nodes import Gradient
     from uflx.passes import expand_pull_backs
 
@@ -98,7 +99,7 @@ def test_extension_can_request_transport_only_on_the_matching_mesh_cell():
 
 def test_constant_gradient_preserves_embedding_shape():
     from uflx._src.nodes import Zero
-    from uflx.geometry import parametrised_domain
+    from uflx.domains import parametrised_domain
     from uflx.passes import expand_pull_backs
     from uflx.tensors import tensor
 

@@ -8,10 +8,10 @@
 import basix
 import numpy as np
 
-import uflx.geometry as geometry
+from uflx import geometry
 from uflx.calculus import coordinate
+from uflx.domains import disjoint_union, parametrised_domain
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import parametrised_domain
 from uflx_basix.cells import BasixCell, cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
@@ -91,6 +91,6 @@ def square(K):
         if K == cell(basix.CellType.triangle)
         else reference_simplex(1)
     )
-    T = geometry.disjoint_union(K, K)
+    T = disjoint_union(K, K)
     D, bindings = vertex_mesh(T, ((0, 1, 2), (0, 2, 3)), [(0, 0), (1, 0), (1, 1), (0, 1)])
     return D, diagonal(T, I), boundary(T, I), bindings

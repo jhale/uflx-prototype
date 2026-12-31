@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from uflx import arithmetic, calculus, forms, geometry, optimisation, tensors, types
+from uflx import arithmetic, calculus, domains, forms, geometry, optimisation, tensors, types
 from uflx._src.nodes import AbstractSpace
 from uflx._src.passes.applications import applications_expanded
 from uflx._src.passes.contracts import core_normal_form
@@ -76,8 +76,8 @@ def test_sum_of_integrals_and_cartesian_product():
 
 @pytest.mark.parametrize("shape", [(), (2,)])
 def test_integration_over_one_factor(shape):
-    X = geometry.domain("X", 1, 1)
-    Y = geometry.domain("Y", 1, 1)
+    X = domains.domain("X", 1, 1)
+    Y = domains.domain("Y", 1, 1)
     W = forms.function_space("W", (X, Y), shape)
     z = function(W, "z")
     value = calculus.integral(z, X)
@@ -95,15 +95,15 @@ def test_integration_over_one_factor(shape):
 
 
 def test_integration_domain_and_constant_fields():
-    X = geometry.domain("X", 1, 1)
-    Y = geometry.domain("Y", 1, 1)
+    X = domains.domain("X", 1, 1)
+    Y = domains.domain("Y", 1, 1)
     value = calculus.integral(arithmetic.num(1), X)
     assert value.integration_domain is X and value.domain is None
     assert optimisation.lower_optimised(gradient(value, Y)) == arithmetic.zero((1,), (), (), "real")
 
     z = function(forms.function_space("W", (X, Y), ()), "z")
     with pytest.raises(ValueError, match="domain"):
-        calculus.integral(z, geometry.domain("Z", 1, 1))
+        calculus.integral(z, domains.domain("Z", 1, 1))
 
     repeated = function(forms.function_space("W", (X, X), ()), "repeated")
     with pytest.raises(ValueError, match="more than once"):

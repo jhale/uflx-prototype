@@ -8,8 +8,8 @@ import basix
 import numpy as np
 import pytest
 
+from uflx.domains import disjoint_union
 from uflx.forms import tensor_product, value_space
-from uflx.geometry import disjoint_union
 from uflx.nodes import IndexSum
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell

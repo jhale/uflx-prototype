@@ -14,9 +14,10 @@ from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
+from uflx.domains import disjoint_union, domain, parametrised_domain
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.forms import function_space as named_space
-from uflx.geometry import domain, intrinsic_dimension, parametrised_domain
+from uflx.geometry import intrinsic_dimension
 from uflx.nodes import PushForward, ReferenceValue
 from uflx.tensors import tensor
 from uflx_basix import interpolation
@@ -157,7 +158,7 @@ def test_interpolation_of_ambient_coordinates():
 
 def test_interpolation_uses_the_element_of_each_cell():
     K = cell(basix.CellType.triangle)
-    T = geometry.disjoint_union(K, K)
+    T = disjoint_union(K, K)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     X = tensor_product(function_space(T, P1, P1), value_space((2,)))

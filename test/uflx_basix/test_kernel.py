@@ -9,8 +9,9 @@ from uflx import algorithms, forms, geometry, nodes, optimisation, passes
 from uflx.arithmetic import num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import gradient, integral
+from uflx.domains import disjoint_union, domain, facet, parametrised_domain
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import domain, facet, parametrised_domain, traces
+from uflx.geometry import traces
 from uflx.optimisation import extract_blocks
 from uflx_basix import facets, spaces
 from uflx_basix.bindings import KernelInput, bind_kernel
@@ -243,7 +244,7 @@ def test_custom_array(triangle, direct):
 
 def test_facet_sources(triangle):
     x, P, _, _ = triangle
-    T = geometry.disjoint_union(x.domain, x.domain)
+    T = disjoint_union(x.domain, x.domain)
     D = domain("D", 2, 2)
     F = facet("F", D, D)
     V = function_space(D, P)
@@ -284,7 +285,7 @@ def test_facet_sources(triangle):
 def test_mixed_trace_operators(triangle):
     """Two incidence maps of the same domain give independent mixed slots."""
     x, P, Q, _ = triangle
-    T = geometry.disjoint_union(x.domain, x.domain)
+    T = disjoint_union(x.domain, x.domain)
     D = domain("D", 2, 2)
     F = facet("F", D, D)
     V = forms.function_space("V", D, ())

@@ -9,14 +9,9 @@ import numpy as np
 
 from uflx._src.maps import cell_map
 from uflx._src.transformations import is_physical_cell
+from uflx.domains import disjoint_union, parametrised_domain
 from uflx.forms import function
-from uflx.geometry import (
-    cell_coordinates,
-    disjoint_union,
-    induced_domain,
-    parametrised_domain,
-    pull_back,
-)
+from uflx.geometry import cell_coordinates, induced_domain, pull_back
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space

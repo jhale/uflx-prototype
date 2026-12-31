@@ -10,8 +10,9 @@ import pytest
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import integral
+from uflx.domains import parametrised_domain
 from uflx.forms import form, function, partial
-from uflx.geometry import parametrised_domain, reference_value
+from uflx.geometry import reference_value
 from uflx.nodes import MappedSpace
 from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index, tensor

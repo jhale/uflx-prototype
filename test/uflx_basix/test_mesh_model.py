@@ -8,15 +8,9 @@
 from uflx._src.nodes import DomainMap, Inclusion, ParametrisedDomain
 from uflx.arithmetic import num
 from uflx.binding import replace
+from uflx.domains import disjoint_union, domain, parametrised_domain
 from uflx.forms import function, value_space
-from uflx.geometry import (
-    cell_coordinates,
-    disjoint_union,
-    domain,
-    domain_map,
-    jacobian,
-    parametrised_domain,
-)
+from uflx.geometry import cell_coordinates, domain_map, jacobian
 from uflx.tensors import index
 
 from ..testutil import table

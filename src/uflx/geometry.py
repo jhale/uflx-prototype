@@ -3,20 +3,18 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Domains, geometric maps and transformations between domains.
+"""Geometric maps, traces and transformations between domains.
 
-On a named domain D, use facet("B", D) for a boundary or facet("F", D, D)
-for an interior facet. Integrate directly over the resulting domain. For a
-field u on D, traces(u, F) and normals(F) follow the declared side order.
+For a field u on D, traces(u, F) and normals(F) follow the side order
+declared by domains.facet.
 For distinct parents use traces((u, v), F), one field per incident side.
 The trace of gradient(u) retains the full parent derivative. Applying gradient
 to a trace differentiates along the facet, in ambient coordinates. A field
 defined on F itself can be used directly, without a trace.
 
-Use M = parametrised_domain(x, D) to parametrise a named domain D by a
-coordinate field x. Use parametrised_domain(x) when only its image matters.
-Index M or its reference topology by i to select the i-th cell. For a
-physical cell C, cell_coordinates(C) gives its coordinates on the reference cell.
+For M = domains.parametrised_domain(x, D), index M or its reference
+topology by i to select the i-th cell. For a physical cell C,
+cell_coordinates(C) gives its coordinates on the reference cell.
 
 For a field u on M, pull_back(u, M) reads its physical components on the
 reference topology. For a field a on D, pull_back(a, domain_map(K, x, D))
@@ -48,10 +46,8 @@ from ._src.geometry import (
 from ._src.maps import (
     cell_coordinates,
     compose,
-    disjoint_union,
     domain_map,
     induced_domain,
-    parametrised_domain,
     pull_back,
     restrict,
 )
@@ -64,7 +60,6 @@ from ._src.nodes.domains import (
 )
 from ._src.nodes.mapped import mapped_shape
 from ._src.rules.coordinates import transform_components
-from ._src.spaces import domain, facet
 from ._src.transformations import (
     composition,
     contravariant_piola,
@@ -87,18 +82,14 @@ __all__ = [
     "coordinate_shape",
     "covariant_piola",
     "density",
-    "disjoint_union",
-    "domain",
     "domain_map",
     "dual_law",
-    "facet",
     "induced_domain",
     "intrinsic_dimension",
     "jacobian",
     "mapped_shape",
     "measure_density",
     "normals",
-    "parametrised_domain",
     "piola_scale",
     "pull_back",
     "push_forward",

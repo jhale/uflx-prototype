@@ -4,14 +4,14 @@
 import basix
 import pytest
 
-from uflx import binding, calculus, forms, geometry, optimisation, passes, tensors
+from uflx import binding, calculus, domains, forms, geometry, optimisation, passes, tensors
 from uflx.arithmetic import num
 from uflx_basix import cells, discretisation, spaces
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
 
 def test_physical_polynomials_without_a_reference_cell():
-    D = geometry.domain("D", 2, 2)
+    D = domains.domain("D", 2, 2)
     V = forms.function_space("V", D, ())
     v, u = forms.function(V, "v"), forms.function(V, "u")
     a = forms.form(calculus.integral(v * u, D), v, u)
@@ -64,7 +64,7 @@ def triangle():
     P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     X = forms.tensor_product(spaces.function_space(K, P2), forms.value_space((2,)))
     x = forms.function(X, "x")
-    return K, x, geometry.parametrised_domain(x)
+    return K, x, domains.parametrised_domain(x)
 
 
 def test_automatic_mixed_poisson_matches_reference_discretisation(triangle):
@@ -126,7 +126,7 @@ def test_product_basis_preserves_factor_order_and_value_axes(physical):
     Q1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     X = forms.tensor_product(spaces.function_space(K, Q1), forms.value_space((2,)))
     x = forms.function(X, "x")
-    domain = geometry.parametrised_domain(x) if physical else K
+    domain = domains.parametrised_domain(x) if physical else K
 
     U = forms.tensor_product(spaces.function_space(I, P1), spaces.function_space(I, P2))
     V = forms.mapped_space(

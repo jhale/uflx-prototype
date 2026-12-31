@@ -25,7 +25,7 @@ def test_later_compiler_capabilities_are_not_checked():
 def test_contract_stops_at_stored_geometry_and_reports_mesh_integrals():
     import basix
 
-    from uflx.geometry import parametrised_domain
+    from uflx.domains import parametrised_domain
     from uflx_basix.cells import cell
 
     from .meshes import square

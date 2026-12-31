@@ -7,8 +7,9 @@ import pytest
 from uflx import forms, geometry, passes
 from uflx.binding import occurs_in_values, replace
 from uflx.calculus import coordinate, integral
+from uflx.domains import domain, facet, parametrised_domain
 from uflx.forms import form, function, function_space, mapped_space, tensor_product, value_space
-from uflx.geometry import composition, contravariant_piola, covariant_piola, domain, facet, traces
+from uflx.geometry import composition, contravariant_piola, covariant_piola, traces
 from uflx.optimisation import lower_optimised, optimise
 from uflx.tensors import tensor
 from uflx_basix import facets, interpolation
@@ -34,7 +35,7 @@ def test_product_trace():
     Q1 = basix.create_element(P, K.cell_type, 1)
     x = function(tensor_product(basis_space(K, Q1), value_space((2,))), "x")
     P1, P2 = (basix.create_element(P, basix.CellType.interval, i) for i in (1, 2))
-    M = geometry.parametrised_domain(x, D)
+    M = parametrised_domain(x, D)
     side = facets.subentity(M, dimension=1, local_entity=0, permutation=1)
     substitutions = facets.trace_substitutions(F, (side,))
     substitutions[U] = basis_space(K.factors[0], P1)
@@ -74,7 +75,7 @@ def test_transport_law_applies_to_whole_field():
     field = replace(u, spaces)
     product = tensor_product(basis_space(K.factors[0], P1), basis_space(K.factors[1], P1))
     w = function(tensor_product(mapped_space(product, K, composition), value_space((2,))), "w")
-    M = geometry.parametrised_domain(x, D)
+    M = parametrised_domain(x, D)
     physical = geometry.push_forward(w, M, field.space.law)
     ref = form(geometry.pull_back(physical, M[0]), w)
     assert w.value_shape == (2,)
@@ -118,7 +119,7 @@ def test_interpolation_uses_declared_law():
         result = forms.partial(I, field)
         assert result.domain == D
         assert result.value_shape == field.value_shape
-        M = geometry.parametrised_domain(x, D)
+        M = parametrised_domain(x, D)
         Ih = interpolation.operator(replace(R, {D: M}), replace(space, {D: M}))
         physical = replace(result, {D: M, I: Ih})
         local = passes.expand_pull_backs(geometry.pull_back(physical, M[0]))

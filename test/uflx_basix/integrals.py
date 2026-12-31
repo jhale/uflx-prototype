@@ -4,8 +4,8 @@
 #
 # SPDX-License-Identifier:    MIT
 
+from uflx.domains import disjoint_union
 from uflx.forms import function
-from uflx.geometry import disjoint_union
 from uflx.tensors import index
 
 from ..uflx.spaces import space

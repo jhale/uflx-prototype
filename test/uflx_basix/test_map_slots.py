@@ -14,14 +14,9 @@ from uflx._src.nodes import Integral, Sum
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
+from uflx.domains import disjoint_union, parametrised_domain
 from uflx.forms import function, value_space
-from uflx.geometry import (
-    cell_coordinates,
-    disjoint_union,
-    domain_map,
-    parametrised_domain,
-    pull_back,
-)
+from uflx.geometry import cell_coordinates, domain_map, pull_back
 from uflx.nodes import Base, Inclusion
 from uflx.passes import expand_integrals, expand_pull_backs
 from uflx.tensors import index, tensor

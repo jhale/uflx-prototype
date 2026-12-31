@@ -11,8 +11,9 @@ import numpy as np
 import pytest
 
 from uflx.binding import replace
+from uflx.domains import disjoint_union, parametrised_domain
 from uflx.forms import function
-from uflx.geometry import cell_coordinates, disjoint_union, parametrised_domain
+from uflx.geometry import cell_coordinates
 from uflx.nodes import Zero
 from uflx.tensors import index
 from uflx_extensions.runtime_arrays import runtime_array

@@ -14,12 +14,12 @@ Use the same degree-four space on each interval. Its tensor square gives
 # %%
 import basix
 
-from uflx import binding, calculus, forms, geometry, optimisation
+from uflx import binding, calculus, domains, forms, geometry, optimisation
 from uflx_basix import cells, discretisation, spaces
 from uflx_extensions import quadrature
 
-D = geometry.domain("Ω", 2, 2)
-I = geometry.domain("I", 1, 1)
+D = domains.domain("Ω", 2, 2)
+I = domains.domain("I", 1, 1)
 U = forms.function_space("U", I, ())
 V = forms.mapped_space(forms.tensor_product(U, U), D, geometry.composition)
 
@@ -39,7 +39,7 @@ p4 = basix.create_element(
 
 X = forms.tensor_product(spaces.function_space(K, q1), forms.value_space((2,)))
 x = forms.function(X, "x")
-M = geometry.parametrised_domain(x, D)
+M = domains.parametrised_domain(x, D)
 mass_h = binding.replace(mass, {D: M, U: spaces.function_space(interval, p4)})
 
 local = discretisation.discretise(mass_h)

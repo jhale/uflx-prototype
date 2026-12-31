@@ -14,7 +14,7 @@ equation with a unit source.
 # %%
 import basix
 
-from uflx import forms, geometry
+from uflx import domains, forms
 from uflx.calculus import gradient, integral
 from uflx_basix import cells, spaces
 
@@ -25,7 +25,7 @@ p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 K = cells.cell(triangle)
 X = forms.tensor_product(spaces.function_space(K, p1), forms.value_space((2,)))
 x = forms.function(X, "x")
-domain = geometry.parametrised_domain(x)
+domain = domains.parametrised_domain(x)
 
 # %% [markdown]
 # The order of the arguments to `form` makes `v` the test function

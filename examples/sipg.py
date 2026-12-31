@@ -11,12 +11,12 @@ The test and trial sides select four blocks of the facet matrix.
 import basix
 import numpy as np
 
-from uflx import arithmetic, binding, calculus, forms, geometry, optimisation, passes
+from uflx import arithmetic, binding, calculus, domains, forms, geometry, optimisation, passes
 from uflx_basix import cells, discretisation, facets, spaces
 from uflx_extensions import quadrature, runtime_arrays
 
-D = geometry.domain("Ω", 2, 2)
-F = geometry.facet("F", D, D)
+D = domains.domain("Ω", 2, 2)
+F = domains.facet("F", D, D)
 V = forms.function_space("V", D, ())
 u = forms.function(V, "u")
 v = forms.function(V, "v")
@@ -48,13 +48,13 @@ a = forms.form(calculus.integral(integrand, F), v, u)
 # %%
 triangle = basix.CellType.triangle
 K = cells.cell(triangle)
-T = geometry.disjoint_union(K, K)
+T = domains.disjoint_union(K, K)
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 dg1 = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
 
 X = forms.tensor_product(spaces.function_space(T, p1, p1), forms.value_space((2,)))
 x = forms.function(X, "x")
-M = geometry.parametrised_domain(x, D)
+M = domains.parametrised_domain(x, D)
 
 edges = runtime_arrays.runtime_array("facets", (2,), dtype=np.int32)
 flips = runtime_arrays.runtime_array("orientations", (2,), dtype=np.uint8)

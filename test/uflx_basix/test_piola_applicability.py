@@ -14,15 +14,14 @@ from uflx.algorithms import bottom_up, top_down, walk
 from uflx.arithmetic import num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import curl, directional_derivative, divergence, gradient
+from uflx.domains import disjoint_union, parametrised_domain
 from uflx.forms import form, function, mapped_space, value_space
 from uflx.geometry import (
     composition,
     covariant_piola,
-    disjoint_union,
     domain_map,
     dual_law,
     jacobian,
-    parametrised_domain,
     piola_scale,
     pull_back,
     reference_components,
@@ -405,7 +404,7 @@ def test_named_flux_combination():
     import basix
 
     from uflx import geometry
-    from uflx.geometry import domain
+    from uflx.domains import domain
     from uflx_basix.cells import cell
     from uflx_basix.spaces import function_space
     from uflx_extensions.reference_geometry import div_flux

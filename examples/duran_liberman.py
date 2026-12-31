@@ -14,11 +14,11 @@ Nédélec space. Basix samples its tangential component at each edge midpoint.
 # %%
 import basix
 
-from uflx import binding, calculus, forms, geometry, optimisation
+from uflx import binding, calculus, domains, forms, optimisation
 from uflx_basix import cells, discretisation, interpolation, spaces
 from uflx_extensions import quadrature
 
-D = geometry.domain("Ω", 2, 2)
+D = domains.domain("Ω", 2, 2)
 plane = forms.value_space((2,))
 W = forms.function_space("W", D, ())
 V = forms.function_space("V", D, ())
@@ -51,7 +51,7 @@ n1e = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 
 X = forms.tensor_product(spaces.function_space(K, p1), plane)
 x = forms.function(X, "x")
-M = geometry.parametrised_domain(x, D)
+M = domains.parametrised_domain(x, D)
 Wh = spaces.function_space(M, p1)
 Vh = spaces.function_space(M, p2)
 Rh = forms.tensor_product(Vh, plane)

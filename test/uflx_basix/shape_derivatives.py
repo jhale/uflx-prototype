@@ -8,8 +8,9 @@ import basix
 
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
+from uflx.domains import disjoint_union, parametrised_domain
 from uflx.forms import function
-from uflx.geometry import disjoint_union, induced_domain, parametrised_domain
+from uflx.geometry import induced_domain
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space

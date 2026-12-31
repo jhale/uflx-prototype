@@ -20,6 +20,7 @@ from uflx import (
     arithmetic,
     binding,
     calculus,
+    domains,
     extension,
     forms,
     geometry,
@@ -32,7 +33,7 @@ from uflx import (
 )
 from uflx._src import extension as internal_extension
 
-LANGUAGE_MODULES = (arithmetic, calculus, forms, geometry, passes, tensors)
+LANGUAGE_MODULES = (arithmetic, calculus, domains, forms, geometry, passes, tensors)
 
 
 def specification_path() -> Path:
@@ -209,7 +210,7 @@ def test_annotations_across_public_namespaces_resolve_at_runtime():
         == types.ExpressionScalarType
     )
     assert (
-        get_type_hints(geometry.disjoint_union)["return"]
+        get_type_hints(domains.disjoint_union)["return"]
         == nodes.AbstractReferenceCell | nodes.DisjointUnion
     )
     assert (

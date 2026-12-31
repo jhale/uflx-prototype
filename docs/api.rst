@@ -18,6 +18,13 @@ Core language
    :members:
    :undoc-members:
 
+``uflx.domains``
+~~~~~~~~~~~~~~~~
+
+.. automodule:: uflx.domains
+   :members:
+   :undoc-members:
+
 ``uflx.forms``
 ~~~~~~~~~~~~~~
 
@@ -382,7 +389,7 @@ The facet maps still determine evaluation points and orientation.
 Specialising an interior facet
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-For a facet ``F = geometry.facet("F", D, D)``, the two occurrences of ``D``
+For a facet ``F = domains.facet("F", D, D)``, the two occurrences of ``D``
 describe the two traces of one physical field. A local topology holds
 the two incident cells in trace order. It does not specify the size of
 the global mesh.
@@ -390,11 +397,11 @@ the global mesh.
 .. code-block:: python
 
    import basix
-   from uflx import binding, calculus, forms, geometry
+   from uflx import binding, calculus, domains, forms, geometry
    from uflx_basix import cells, discretisation, facets, spaces
 
-   D = geometry.domain("Ω", 2, 2)
-   F = geometry.facet("F", D, D)
+   D = domains.domain("Ω", 2, 2)
+   F = domains.facet("F", D, D)
    V = forms.function_space("V", D, ())
    u = forms.function(V, "u")
    v = forms.function(V, "v")
@@ -406,10 +413,10 @@ the global mesh.
    p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
    dg = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
    K = cells.cell(triangle)
-   T = geometry.disjoint_union(K, K)
+   T = domains.disjoint_union(K, K)
    X = forms.tensor_product(spaces.function_space(T, p1, p1), forms.value_space((2,)))
    x = forms.function(X, "x")
-   M = geometry.parametrised_domain(x, D)
+   M = domains.parametrised_domain(x, D)
 
    sides = (
        facets.subentity(M[0], dimension=1, local_entity=2),
@@ -479,10 +486,10 @@ integrand once and leave the choice of integration open.
 
 .. code-block:: python
 
-   from uflx import calculus, forms, geometry, passes, tensors
+   from uflx import calculus, domains, forms, geometry, passes, tensors
    from uflx_extensions import literals, quadrature
 
-   D = geometry.domain("Ω", 2, 2)
+   D = domains.domain("Ω", 2, 2)
    V = forms.function_space("V", D, ())
    v = forms.function(V, "v")
    u = forms.function(V, "u")

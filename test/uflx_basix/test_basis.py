@@ -7,7 +7,7 @@ import pytest
 
 import uflx_extensions.literals as literals
 import uflx_extensions.quadrature as quadrature
-from uflx import binding, calculus, forms, geometry, optimisation, passes, tensors
+from uflx import binding, calculus, domains, forms, geometry, optimisation, passes, tensors
 from uflx_basix import cells, discretisation, spaces
 
 
@@ -29,7 +29,7 @@ def test_basis_agrees_with_discretisation(family, degree, shape):
     coordinates = forms.partial(spaces.basis(X), discretisation.dofs(x))
     element = basix.create_element(family, K.cell_type, degree)
 
-    for domain in (K, geometry.parametrised_domain(x)):
+    for domain in (K, domains.parametrised_domain(x)):
         V = forms.tensor_product(spaces.function_space(domain, element), forms.value_space(shape))
         B = spaces.basis(V)
         assert B.domain == domain
@@ -52,7 +52,7 @@ def quadratic_triangle():
     P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     X = forms.tensor_product(spaces.function_space(K, P2), forms.value_space((2,)))
     x = forms.function(X, "x")
-    return K, P2, geometry.parametrised_domain(x)
+    return K, P2, domains.parametrised_domain(x)
 
 
 def test_hermite_chain_rule(quadratic_triangle):
@@ -141,7 +141,7 @@ def test_basis_restricts_to_the_selected_cell():
     triangle = basix.CellType.triangle
     P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     K = cells.cell(triangle)
-    topology = geometry.disjoint_union(K, K)
+    topology = domains.disjoint_union(K, K)
     P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
     V = spaces.function_space(topology, P1, P2)
     B = spaces.basis(V)
@@ -159,11 +159,11 @@ def test_basis_requires_a_map_for_physical_fields():
     triangle = basix.CellType.triangle
     P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     with pytest.raises(ValueError, match="parametrised domain"):
-        spaces.basis(spaces.function_space(geometry.domain("D", 2, 2), P1))
+        spaces.basis(spaces.function_space(domains.domain("D", 2, 2), P1))
 
     K = cells.cell(triangle)
     X = forms.tensor_product(spaces.function_space(K, P1), forms.value_space((3,)))
-    surface = geometry.parametrised_domain(forms.function(X, "x"))
+    surface = domains.parametrised_domain(forms.function(X, "x"))
     hermite = basix.create_element(basix.ElementFamily.Hermite, triangle, 3)
     with pytest.raises(NotImplementedError, match="planar Hermite triangle"):
         spaces.function_space(surface, hermite)

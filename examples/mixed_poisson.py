@@ -10,11 +10,11 @@ multiply each other, so their block is zero for either choice.
 # %%
 import basix
 
-from uflx import binding, calculus, forms, geometry, optimisation
+from uflx import binding, calculus, domains, forms, optimisation
 from uflx_basix import cells, discretisation, spaces
 from uflx_extensions import quadrature
 
-D = geometry.domain("Ω", 2, 2)
+D = domains.domain("Ω", 2, 2)
 V = forms.function_space("V", D, (2,))
 Q = forms.function_space("Q", D, ())
 
@@ -36,7 +36,7 @@ dg1 = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=Tru
 
 X = forms.tensor_product(spaces.function_space(K, p2), forms.value_space((2,)))
 x = forms.function(X, "x")
-M = geometry.parametrised_domain(x, D)
+M = domains.parametrised_domain(x, D)
 Qh = spaces.function_space(M, dg1)
 
 W = forms.function_space("W", K, ())

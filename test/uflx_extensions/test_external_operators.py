@@ -6,7 +6,7 @@
 
 import pytest
 
-from uflx import calculus, forms, geometry
+from uflx import calculus, domains, forms
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative
 from uflx.forms import function, value_space
@@ -101,7 +101,7 @@ def test_action_point_defaults_to_variable_and_is_keyword_only(action):
 
 
 def test_adjoint_pairs_components_before_integration():
-    D = geometry.domain("D", 2, 2)
+    D = domains.domain("D", 2, 2)
     W = forms.function_space("W", D, ())
     u = function(W, "u")
     law = operation("vector_law", 1, lambda operands: output_type((2,), "real", D))

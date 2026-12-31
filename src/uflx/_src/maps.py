@@ -7,29 +7,9 @@
 from __future__ import annotations
 
 from . import nodes, types
+from .domains import parametrised_domain
 from .nodes.domains import ambient_domain
 from .transformations import composition, push_forward
-
-
-def disjoint_union(
-    *cells: nodes.AbstractReferenceCell,
-) -> nodes.AbstractReferenceCell | nodes.DisjointUnion:
-    """Join reference cells in order, keeping repeated copies distinct.
-
-    All cells must have the same dimension. A single cell represents itself.
-    For T = disjoint_union(K, K), the inclusions T[0] and T[1] select the
-    two copies. Their vertices and facet orientations are independent.
-    """
-    if len(cells) == 0:
-        raise ValueError("expected at least one cell")
-
-    if len(cells) == 1:
-        if not isinstance(cells[0], nodes.AbstractReferenceCell):
-            raise TypeError("expected a reference cell")
-
-        return cells[0]
-
-    return nodes.DisjointUnion(cells)
 
 
 def cell_map(
@@ -58,30 +38,6 @@ def domain_map(
 ) -> nodes.DomainMap:
     """Give target coordinates on the source, including constant and indexed maps."""
     return nodes.DomainMap(source, expression, target)
-
-
-def parametrised_domain(
-    x: nodes.AbstractExpression, target: nodes.Domain | None = None
-) -> nodes.ParametrisedDomain:
-    """Parametrise a named domain or use the image of x as the physical domain.
-
-    The coordinate field must be regular on each cell. UFLx checks the
-    dimensions symbolically and assumes full rank of the cell Jacobian.
-    """
-    shape = x.value_shape
-    if len(shape) != 1 or not isinstance(shape[0], int):
-        raise ValueError("domain coordinates require a vector of fixed length")
-
-    source = x.domain
-    if not isinstance(source, nodes.AbstractReferenceCell | nodes.DisjointUnion):
-        raise TypeError("coordinate domain must be a reference topology")
-
-    if target is None:
-        from .spaces import domain
-
-        target = domain("image", source.dimension, shape[0])
-
-    return nodes.ParametrisedDomain(x, target)
 
 
 def pull_back(

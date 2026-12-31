@@ -12,6 +12,7 @@ from uflx._src.nodes import DisjointUnion, DomainMap, ParametrisedDomain
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate
+from uflx.domains import disjoint_union, parametrised_domain
 from uflx.geometry import (
     ambient_dimension,
     ambient_domain,
@@ -20,12 +21,10 @@ from uflx.geometry import (
     conormal,
     coordinate_shape,
     density,
-    disjoint_union,
     domain_map,
     induced_domain,
     intrinsic_dimension,
     jacobian,
-    parametrised_domain,
     pull_back,
     restrict,
 )

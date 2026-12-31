@@ -7,7 +7,7 @@
 
 import pytest
 
-from uflx import forms, geometry, nodes
+from uflx import domains, forms, geometry, nodes
 from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx.arithmetic import num
 from uflx.binding import occurs, replace, value_substitution
@@ -24,8 +24,8 @@ from .shape_derivatives import D, K, functionals, p1, v0, v1, x0, x1
 def test_moving_points_and_fixed_reference_coefficients():
     X = forms.tensor_product(function_space(K, p1), forms.value_space((2,)))
     x, h = function(X, "x"), function(X, "h")
-    target = geometry.domain("Ω", 2, 2)
-    mesh = geometry.parametrised_domain(x, target)
+    target = domains.domain("Ω", 2, 2)
+    mesh = domains.parametrised_domain(x, target)
     mapping = geometry.domain_map(K, x, target)
     u = function(function_space(mesh, p1), "u")
     a = function(forms.function_space("W", target, ()), "a")
@@ -55,7 +55,7 @@ def test_moving_points_and_fixed_reference_coefficients():
 def test_single_cell_reference_reads_expose_geometry():
     X = forms.tensor_product(function_space(K, p1), forms.value_space((2,)))
     x, h = function(X, "x"), function(X, "h")
-    mesh = geometry.parametrised_domain(x)
+    mesh = domains.parametrised_domain(x)
     u = function(function_space(mesh, p1), "u")
 
     def variation(field):

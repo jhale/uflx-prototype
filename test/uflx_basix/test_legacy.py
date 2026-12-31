@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import basix
 
 from uflx._src.nodes import Conjugate
-from uflx.geometry import disjoint_union
+from uflx.domains import disjoint_union
 from uflx_basix.cells import cell
 
 from .legacy import (

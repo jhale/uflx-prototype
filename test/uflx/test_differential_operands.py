@@ -7,8 +7,9 @@ from uflx._src.nodes.structure import nodes_in, value_operands
 from uflx.arithmetic import conditional, less_than
 from uflx.binding import occurs, occurs_in_values, value_substitution
 from uflx.calculus import coordinate, directional_derivative, evaluate_at, gradient
+from uflx.domains import domain
 from uflx.forms import dual_space, form, function, function_space, partial, value_space
-from uflx.geometry import compose, domain, domain_map, pull_back
+from uflx.geometry import compose, domain_map, pull_back
 from uflx.nodes import Integer, Zero
 from uflx.optimisation import lower_optimised
 from uflx.passes import apply_derivatives, expand_applications, lower

@@ -37,14 +37,18 @@ BUILDERS = {
     "calculus": dict(
         coordinate="Coordinate", directional_derivative="DirectionalDerivative", integral="Integral"
     ),
+    "domains": dict(
+        disjoint_union="DisjointUnion",
+        domain="Domain",
+        facet="Domain",
+        parametrised_domain="ParametrisedDomain",
+    ),
     "forms": dict(function="Function", form="Form", apply_slots="Partial"),
     "indices": dict(index="Index"),
     "literals": dict(boolean="Boolean", complex_literal="Complex", zero="Zero"),
     "maps": dict(
-        disjoint_union="DisjointUnion",
         cell_map="Inclusion",
         domain_map="DomainMap",
-        parametrised_domain="ParametrisedDomain",
         pull_back="PullBack",
     ),
     "transformations": dict(
@@ -52,8 +56,6 @@ BUILDERS = {
         push_forward="PushForward",
     ),
     "spaces": dict(
-        domain="Domain",
-        facet="Domain",
         function_space="FunctionSpace",
         value_space="ValueSpace",
         mapped_space="MappedSpace",

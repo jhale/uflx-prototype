@@ -181,12 +181,12 @@ storage. For example, ``Zero.field_named("free_indices").name`` is
 
 A parametrised domain records the geometry of a physical field space.
 For a coordinate field ``x`` on a reference topology ``T``, write
-``M = parametrised_domain(x, D)`` to parametrise a named domain ``D``.
-Use ``parametrised_domain(x)`` when only the image of ``x`` matters.
+``M = domains.parametrised_domain(x, D)`` to parametrise a named domain ``D``.
+Use ``domains.parametrised_domain(x)`` when only the image of ``x`` matters.
 In either case ``M.source`` is ``T``.
 
 For one cell, use its reference cell ``K`` directly. For a pair of
-triangles sharing a facet, ``T = geometry.disjoint_union(K, K)`` gives
+triangles sharing a facet, ``T = domains.disjoint_union(K, K)`` gives
 two distinct inclusions ``T[0]`` and ``T[1]`` with the same source ``K``.
 The union records the order of the cells. Separate facet maps specify
 which edges meet and how they are oriented.
