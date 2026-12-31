@@ -18,11 +18,12 @@ from .tabulation import BasisTable
 
 @dataclass(frozen=True, slots=True)
 class KernelInput:
-    """One array before binding, its physical source and any tabulated value."""
+    """One array, its physical source, optional table value and facet side."""
 
     array: nodes.Function
     source: nodes.AbstractExpression | BasisTable
     value: ArrayLiteral | None = None
+    side: int | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -131,7 +132,10 @@ def _input(arg: nodes.Function | KernelInput) -> KernelInput:
         return arg
 
     match arg.label:
-        case ("dofs", nodes.Function(label=("reference", nodes.Function() as field, *_))):
+        case ("dofs", nodes.Function(label=("reference", nodes.Function() as field, int() as i))):
+            return KernelInput(arg, field, side=i)
+
+        case ("dofs", nodes.Function(label=("reference", nodes.Function() as field))):
             return KernelInput(arg, field)
 
         case ("dofs", nodes.Function() as field):

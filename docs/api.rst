@@ -228,6 +228,10 @@ For a custom array ``data`` supplied to represent a coefficient ``k``, use
 and the binding identifies ``k`` as its physical source. Ordinary DOF
 arrays already identify their source.
 
+On a facet, the DOFs of a traced field also identify the parent cell.
+The binding records its position in the tuple of sides as ``input.side``.
+Use ``KernelInput(data, k, side=1)`` for a custom array on the second side.
+
 For mixed slots ``(v, q)`` and ``(u, p)``, ``bindings.outputs``
 gives ``((v, u), (v, p), (q, u), (q, p))``, including zero blocks.
 Before flattening the slots, ``bind_kernel`` checks the grouping and the

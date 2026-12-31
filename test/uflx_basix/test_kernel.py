@@ -195,6 +195,13 @@ def test_facet_sources(triangle):
     (argument,) = a.bound()
     assert bindings.slots == ((argument, argument),)
     assert [i.source for i in bindings.inputs] == [k, k, x, y]
+    assert [i.side for i in bindings.inputs] == [0, 1, None, None]
+
+    automatic = bind_kernel(a, fixed)
+    assert {i.array: i.side for i in automatic.inputs if i.source is k} == {
+        arrays[0]: 0,
+        arrays[1]: 1,
+    }
 
 
 def test_chart_functional(triangle):
