@@ -16,7 +16,7 @@ from .base import value
 from .caching import cached
 from .domains import (
     AbstractReferenceCell,
-    AbstractTopology,
+    DisjointUnion,
     Domain,
     ParametrisedDomain,
     ambient_dimension,
@@ -161,7 +161,7 @@ class ReferenceValue(AbstractExpression):
         return None
 
     @property
-    def domain(self) -> AbstractTopology:
+    def domain(self) -> AbstractReferenceCell | DisjointUnion:
         return self.physical_domain.source
 
     @property

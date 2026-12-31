@@ -16,12 +16,10 @@ from uflx.tensors import index
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
-from .meshes import grouped_topology
 
 
 def geometry():
-    K = reference_simplex(1)
-    T = grouped_topology((K,), (((0, 1),),), ())
+    T = reference_simplex(1)
     V = space("canonical-coordinates", T, value_shape=(2,), scalar_type="real")
     x, y = function(V, "x"), function(V, "y")
     return T, x, y, parametrised_domain(x)

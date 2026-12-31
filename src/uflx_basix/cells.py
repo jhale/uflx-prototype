@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier:    MIT
 
-"""Basix reference cells and local topologies."""
+"""Basix reference cells."""
 
 from typing import final
 
@@ -72,26 +72,6 @@ class BasixCell(extension.AbstractReferenceCell):
         return table(basix.cell.geometry(self.cell_type))
 
 
-@final
-class BasixTopology(extension.AbstractTopology):
-    """Multiple cells sharing a packed coefficient layout."""
-
-    identifier = "uflx_basix.BasixTopology"
-
-    _cell_types: tuple[BasixCell, ...]
-
-    @property
-    def cell_types(self) -> tuple[BasixCell, ...]:
-        return self._cell_types
-
-    def _validate(self):
-        if len(self.cell_types) < 2:
-            raise ValueError("a packed topology requires at least two cells")
-
-        if any(K.dimension != self.dimension for K in self.cell_types[1:]):
-            raise ValueError("topology cells must have the same dimension")
-
-
 def cell(
     cell_type: basix.CellType | tuple[BasixCell, ...],
     label: str | tuple[Construction, ...] = (),
@@ -104,12 +84,3 @@ def cell(
         return cell(tuple(cell(f) for f in _PRODUCT_FACTORS[cell_type]), label)
 
     return BasixCell(cell_type.value, label)
-
-
-def create_topology(*cell_types: basix.CellType | BasixCell) -> BasixTopology | BasixCell:
-    """Use a single cell directly, or group multiple cells in slot order."""
-    if not cell_types:
-        raise ValueError("a topology requires at least one cell")
-
-    cells = tuple(K if isinstance(K, BasixCell) else cell(K) for K in cell_types)
-    return cells[0] if len(cells) == 1 else BasixTopology(cells)

@@ -4,7 +4,7 @@
 import basix
 import pytest
 
-from uflx import geometry, nodes, passes
+from uflx import forms, geometry, nodes, passes
 from uflx.algorithms import walk
 from uflx.arithmetic import less_than, num
 from uflx.binding import replace, value_substitution
@@ -12,6 +12,7 @@ from uflx.calculus import coordinate, curl, directional_derivative, divergence, 
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import domain, parametrised_domain
 from uflx.optimisation import lower_optimised
+from uflx_basix import interpolation
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise
 from uflx_basix.spaces import function_space
@@ -118,20 +119,18 @@ def test_explicit_poisson(surface):
 
 
 def test_interpolation_binds_the_source():
-    from uflx_basix.interpolation import interpolate
-
     K = cell(basix.CellType.triangle)
     P = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     x = function(tensor_product(function_space(K, P), value_space((2,))), "x")
     D = domain("Ω", 2, 2)
-    V = function_space(D, P)
+    M = parametrised_domain(x, D)
+    V = function_space(M, P)
     u = function(V, "u")
     a, b = (function(function_space(K, P), name) for name in ("a", "b"))
-    interpolant = interpolate(u, V)
-    M = parametrised_domain(x, D)
+    interpolant = forms.partial(interpolation.operator(V, V), u)
 
     def evaluate(field):
-        physical = replace(interpolant, {D: M, u: geometry.push_forward(field, M, V.law)})
+        physical = replace(interpolant, {u: geometry.push_forward(field, M, V.law)})
         return passes.expand_pull_backs(geometry.pull_back(physical, M[0]))
 
     local = evaluate(a)
@@ -144,7 +143,6 @@ def test_interpolation_binds_the_source():
 
 def test_surface_interpolant_preserves_flux_space():
     from uflx.forms import partial
-    from uflx_basix.interpolation import interpolate
 
     K = cell(basix.CellType.triangle)
     P = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
@@ -153,13 +151,21 @@ def test_surface_interpolant_preserves_flux_space():
     R = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
     V = function_space(D, R)
     q = function(V, "q")
-    projected = interpolate(coordinate(D), V)
+    W = forms.function_space("W", D, (3,))
+    I = function(tensor_product(V, forms.dual_space(W)), "I")
+    projected = partial(I, coordinate(D))
 
     # The interpolant is tangential and can supply a physical flux argument.
     applied = partial(form(divergence(q), q), projected)
     M = parametrised_domain(x, D)
-    left = replace(applied, {D: M})
-    right = replace(divergence(projected), {D: M})
+    Wh = forms.function_space("W", M, (3,))
+    Ih = interpolation.operator(Wh, function_space(M, R))
+    left = replace(applied, {D: M, I: Ih})
+    right = replace(divergence(projected), {D: M, I: Ih})
     assert passes.lower(geometry.pull_back(left, M[0])) == passes.lower(
         geometry.pull_back(right, M[0])
     )
+
+    t = function(Wh, "t")
+    with pytest.raises(ValueError, match="tangen"):
+        replace(applied, {D: M, I: form(t, t)})

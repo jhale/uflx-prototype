@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import basix
 
 from uflx._src.nodes import Conjugate
+from uflx.geometry import disjoint_union
 from uflx_basix.cells import cell
 
 from .legacy import (
@@ -24,12 +25,12 @@ from .legacy import (
     grad,
     inner,
 )
-from .meshes import grouped_topology, restrictions, vertex_mesh
+from .meshes import boundary, restrictions, vertex_mesh
 
 K, I = cell(basix.CellType.triangle), cell(basix.CellType.interval)
-T = grouped_topology((K,), (((0, 1, 2), (0, 2, 3)),), ())
-BOUNDARY = grouped_topology((I,), (((0, 1), (1, 2), (2, 3), (0, 3)),), ((("inside", T, 0),),))
-D, GEOMETRY = vertex_mesh(T, [(0, 0), (1, 0), (1.1, 0.9), (-0.1, 1)])
+T = disjoint_union(K, K)
+BOUNDARY = boundary(T, I)
+D, GEOMETRY = vertex_mesh(T, ((0, 1, 2), (0, 2, 3)), [(0, 0), (1, 0), (1.1, 0.9), (-0.1, 1)])
 
 
 def demo():

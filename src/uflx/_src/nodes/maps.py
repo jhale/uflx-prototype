@@ -17,8 +17,8 @@ from .base import Base, operand, value
 from .caching import cached
 from .domains import (
     AbstractReferenceCell,
-    AbstractTopology,
     CoordinateDomain,
+    DisjointUnion,
     Domain,
     ParametrisedDomain,
     is_coordinate_domain,
@@ -40,7 +40,7 @@ class Inclusion(Base):
 
     identifier = "uflx.Inclusion"
 
-    target: AbstractTopology | ParametrisedDomain
+    target: AbstractReferenceCell | DisjointUnion | ParametrisedDomain
     slot: int
 
     @property
@@ -70,7 +70,7 @@ class DomainMap(Base):
 
     identifier = "uflx.DomainMap"
 
-    source: CoordinateDomain | AbstractTopology | tuple[types.SpatialDomain, ...]
+    source: CoordinateDomain | DisjointUnion | tuple[types.SpatialDomain, ...]
     expression: AbstractExpression = operand()
     target: types.Argument[CoordinateDomain] | Domain
 
@@ -83,7 +83,7 @@ class DomainMap(Base):
         validate_coordinates(self.expression, self.target)
         source = self.source
         if not (
-            isinstance(source, AbstractTopology)
+            isinstance(source, DisjointUnion)
             or is_coordinate_domain(source)
             or (isinstance(source, tuple) and is_spatial_domain(source))
         ):

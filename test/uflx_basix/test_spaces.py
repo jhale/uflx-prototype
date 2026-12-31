@@ -9,9 +9,10 @@ import numpy as np
 import pytest
 
 from uflx.forms import tensor_product, value_space
+from uflx.geometry import disjoint_union
 from uflx.nodes import IndexSum
 from uflx_basix.basis import BasixBasis
-from uflx_basix.cells import cell, create_topology
+from uflx_basix.cells import cell
 from uflx_basix.evaluation import evaluate_reference_field
 from uflx_basix.spaces import function_space
 
@@ -46,15 +47,15 @@ def test_native_variant_precision_and_dof_order_are_part_of_the_space():
 
 def test_topology_slots_are_distinct_even_for_repeated_cell_types():
     triangle = basix.CellType.triangle
-    assert create_topology(triangle) is cell(triangle)
-    T = create_topology(triangle, triangle)
-    assert create_topology(triangle, triangle) is T
+    assert disjoint_union(cell(triangle)) is cell(triangle)
+    T = disjoint_union(cell(triangle), cell(triangle))
+    assert disjoint_union(cell(triangle), cell(triangle)) is T
     assert T.cell_types == (cell(triangle), cell(triangle))
     assert T[0] is not T[1]
     with pytest.raises(ValueError, match="at least one cell"):
-        create_topology()
+        disjoint_union()
     with pytest.raises(ValueError, match="same dimension"):
-        create_topology(triangle, basix.CellType.interval)
+        disjoint_union(cell(triangle), cell(basix.CellType.interval))
 
 
 def test_native_elements_follow_topology_slots():
@@ -63,7 +64,7 @@ def test_native_elements_follow_topology_slots():
     ordering = basix.finite_element.tp_dof_ordering(*args)
     assert ordering is not None
     quad = basix.create_element(*args, dof_ordering=ordering)
-    T = create_topology(tri.cell_type, quad.cell_type)
+    T = disjoint_union(cell(tri.cell_type), cell(quad.cell_type))
     V = function_space(T, tri, quad)
     assert V.elements == (tri, quad)
     assert V.elements[1].dof_ordering == quad.dof_ordering
@@ -82,7 +83,7 @@ def test_native_elements_follow_topology_slots():
 
 def test_indexing_a_topology_space_selects_a_reference_space_with_local_dofs():
     interval = basix.CellType.interval
-    T = create_topology(interval, interval)
+    T = disjoint_union(cell(interval), cell(interval))
     p1, p2 = (basix.create_element(basix.ElementFamily.P, interval, degree) for degree in (1, 2))
     V = function_space(T, p1, p2, scalar_type="complex")
     V_0, V_1 = V

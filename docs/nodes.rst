@@ -102,15 +102,15 @@ indices on the final result.
    assert directional_derivative(*open_scope(d), d.direction, at=d.point) is d
 
 When reading a signature, the namespace tells you how a name is used.
-For example, consider the signature of Basix interpolation.
+For example, consider the signature of ``geometry.reference_components``.
 
 .. code-block:: python
 
    from uflx import nodes, protocols
 
-   def interpolate(
-       f: nodes.AbstractExpression, V: protocols.MappedFunctionSpace
-   ) -> nodes.AbstractExpression: ...
+   def reference_components(
+       expression: nodes.AbstractExpression, space: protocols.MappedFunctionSpace
+   ) -> nodes.ReferenceValue: ...
 
 * ``uflx.nodes`` contains the symbolic class hierarchy. A concrete
   ``nodes.MappedSpace`` inherits from ``nodes.AbstractSpace``.
@@ -184,6 +184,12 @@ For a coordinate field ``x`` on a reference topology ``T``, write
 ``M = parametrised_domain(x, D)`` to parametrise a named domain ``D``.
 Use ``parametrised_domain(x)`` when only the image of ``x`` matters.
 In either case ``M.source`` is ``T``.
+
+For one cell, use its reference cell ``K`` directly. For a pair of
+triangles sharing a facet, ``T = geometry.disjoint_union(K, K)`` gives
+two distinct inclusions ``T[0]`` and ``T[1]`` with the same source ``K``.
+The union records the order of the cells. Separate facet maps specify
+which edges meet and how they are oriented.
 
 A ``PullBack`` declares the field to evaluate and the map that specifies
 where to evaluate it.
@@ -517,8 +523,7 @@ Core nodes
 Basix nodes
 -----------
 
-The Python API documents :class:`~uflx_basix.cells.BasixCell`,
-:class:`~uflx_basix.cells.BasixTopology`, and
+The Python API documents :class:`~uflx_basix.cells.BasixCell` and
 :class:`~uflx_basix.spaces.BasixSpace`.
 
 .. autoclass:: uflx_basix.basis.BasixBasis

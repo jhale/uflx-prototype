@@ -20,8 +20,8 @@ from .base import Base
 from .calculus import Coordinate, Curl, DirectionalDerivative, Divergence, Gradient, Integral
 from .domains import (
     AbstractReferenceCell,
-    AbstractTopology,
     CoordinateDomain,
+    DisjointUnion,
     Domain,
     FunctionSpace,
     ParametrisedDomain,
@@ -49,7 +49,6 @@ __all__ = [
     "AbstractExtent",
     "AbstractReferenceCell",
     "AbstractSpace",
-    "AbstractTopology",
     "Base",
     "Boolean",
     "Complex",
@@ -62,6 +61,7 @@ __all__ = [
     "Curl",
     "Determinant",
     "DirectionalDerivative",
+    "DisjointUnion",
     "Divergence",
     "Division",
     "Domain",

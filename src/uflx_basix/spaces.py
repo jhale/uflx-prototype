@@ -27,7 +27,7 @@ from uflx.utilities import space_label
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import reference_space, split_value
-from .cells import BasixCell, BasixTopology, cell
+from .cells import BasixCell, cell
 
 
 def as_basix_space(space: nodes.AbstractSpace) -> BasixSpace | None:
@@ -41,7 +41,7 @@ class BasixSpace(extension.AbstractSpace):
 
     identifier = "uflx_basix.BasixSpace"
 
-    _domain: nodes.AbstractTopology
+    _domain: nodes.AbstractReferenceCell | nodes.DisjointUnion
     element_data: tuple[BuiltinElement | CustomElement, ...]
     _scalar_type: types.NumericalScalarType
 
@@ -120,7 +120,7 @@ class BasixSpace(extension.AbstractSpace):
         return self.cell_dofs[-1].stop
 
     @property
-    def domain(self) -> nodes.AbstractTopology:
+    def domain(self) -> nodes.AbstractReferenceCell | nodes.DisjointUnion:
         return self._domain
 
     @property
@@ -160,7 +160,7 @@ def _check_hermite_triangle(reference: BasixSpace, domain: nodes.ParametrisedDom
 
 
 def _cell_spaces(
-    space: nodes.AbstractSpace, topology: BasixTopology
+    space: nodes.AbstractSpace, topology: nodes.DisjointUnion
 ) -> tuple[BasixSpace, tuple[nodes.AbstractSpace, ...]]:
     base, values = element_and_value(space)
     if base is None or base.domain != topology:
@@ -206,7 +206,7 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Form:
         raise ValueError("Choose a parametrised domain before expanding a mapped basis")
 
     reference = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
-    if isinstance(reference, BasixTopology):
+    if isinstance(reference, nodes.DisjointUnion):
         base, cells = _cell_spaces(space, reference)
         field, argument = _packed_expansion(base, cells, factorise)
     else:
@@ -222,7 +222,7 @@ def cell_fields(field: nodes.Function) -> tuple[nodes.Function, ...]:
     """Return the separate coefficient fields of a local topology in cell order."""
     domain = field.domain
     topology = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
-    if not isinstance(topology, BasixTopology):
+    if not isinstance(topology, nodes.DisjointUnion):
         return (field,)
 
     _, cells = _cell_spaces(field.space, topology)
@@ -231,7 +231,7 @@ def cell_fields(field: nodes.Function) -> tuple[nodes.Function, ...]:
 
 @overload
 def function_space(
-    domain: nodes.AbstractTopology,
+    domain: nodes.AbstractReferenceCell | nodes.DisjointUnion,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
 ) -> BasixSpace: ...
@@ -246,7 +246,10 @@ def function_space(
 
 
 def function_space(
-    domain: nodes.AbstractTopology | nodes.Domain | nodes.ParametrisedDomain,
+    domain: nodes.AbstractReferenceCell
+    | nodes.DisjointUnion
+    | nodes.Domain
+    | nodes.ParametrisedDomain,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
 ) -> BasixSpace | nodes.MappedSpace:
@@ -256,7 +259,7 @@ def function_space(
     value shape. On a reference topology, supply one element per cell slot
     in slot order. These spaces retain the native reference value shape.
     """
-    if isinstance(domain, nodes.AbstractTopology):
+    if isinstance(domain, nodes.AbstractReferenceCell | nodes.DisjointUnion):
         data = tuple(element_data(element) for element in elements)
         return BasixSpace(domain, data, scalar_type)
 

@@ -7,23 +7,23 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from numpy import asarray, ascontiguousarray
 
-from uflx import calculus, nodes, types
+from uflx import calculus, nodes
 from uflx._src.extension import (
     argument_leaves,
     is_statically_empty_sum,
     value_operands,
+    walk_graph,
 )
 from uflx_extensions.quadrature import (
     keeps_quadrature_point,
     sampled_grid,
-    sampled_quadrature,
 )
 
 if TYPE_CHECKING:
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from ._elements import BuiltinElement, CustomElement
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class BasisTable:
     """A Basix tabulation for an explicit points operand or an integral with a runtime rule."""
 
@@ -50,14 +50,6 @@ class BasisTable:
     ) -> tuple[FiniteElement[np.float32] | FiniteElement[np.float64], ...]:
         """Include spatial factors when planning tables for a split basis."""
         return (self.element, *(f.native for f in self._element_data.tensor_factors))
-
-
-@dataclass(frozen=True, slots=True)
-class _SamplingContext:
-    point_source: nodes.AbstractExpression
-    domain: nodes.ParametrisedDomain | types.CoordinateDomain | nodes.AbstractTopology
-    slot: int = 0
-    order: int = 0
 
 
 def _product_cell(mapping: nodes.DomainMap) -> nodes.AbstractReferenceCell | None:
@@ -100,6 +92,45 @@ def _projection_axis(mapping: nodes.DomainMap) -> int | None:
     return None
 
 
+# A grid consists of its point source and the inclusion selecting the active cell.
+_Grid = tuple[nodes.AbstractExpression, nodes.Inclusion]
+_Request = tuple[nodes.AbstractExpression, _Grid | None, int]
+
+
+def _outside(node: nodes.AbstractExpression) -> _Request:
+    return node, None, 0
+
+
+def _field_elements(
+    node: nodes.Function | nodes.ReferenceValue, cell: nodes.Inclusion, split: bool
+) -> tuple[BuiltinElement | CustomElement, ...]:
+    """Identify native elements of a field before expansion into basis functions."""
+    from ._layout import factor_leaves
+    from .spaces import element_and_value
+
+    space = node.coefficient_space if isinstance(node, nodes.ReferenceValue) else node.space
+    if space is None:
+        return ()
+
+    if isinstance(space, nodes.TensorProductSpace):
+        factors = (f for f in factor_leaves(space) if f.domain == cell.target)
+    elif node.domain != cell.target:
+        return ()
+    elif split and isinstance(space, nodes.MappedSpace):
+        factors = factor_leaves(space.reference_space)
+    else:
+        factors = (space if isinstance(space, nodes.AbstractSpace) else space.reference_space,)
+
+    elements = []
+    for factor in factors:
+        base, _ = element_and_value(factor)
+        if base is not None:
+            slot = cell.slot if isinstance(base.domain, nodes.DisjointUnion) else 0
+            elements.append(base.element_data[slot])
+
+    return tuple(elements)
+
+
 def basis_table_requests(
     expression: nodes.AbstractExpression,
     *,
@@ -116,170 +147,104 @@ def basis_table_requests(
     coordinates into the point sets of its reference factors.
     Supply map_points to follow fixed reference inclusions at dense points.
     """
-    from ._layout import factor_leaves
     from .basis import BasixBasis
-    from .spaces import element_and_value
 
-    orders: dict[tuple[nodes.AbstractExpression, BuiltinElement | CustomElement], int] = {}
+    def mapped(
+        body: nodes.AbstractExpression, mapping: nodes.DomainMap, grid: _Grid | None, order: int
+    ) -> Sequence[_Request]:
+        source, target = mapping.source, mapping.target
+        if isinstance(target, nodes.AbstractReferenceCell) and (sample := sampled_grid(mapping)):
+            # A nested point evaluation has its own grid. In a product the
+            # remaining factors still depend on the outer quadrature point.
+            points = sample[2]
+            requests: list[_Request] = [(body, (points, target[0]), 0), _outside(points)]
+            if grid is not None and isinstance(body.domain, tuple):
+                requests.append((body, grid, order))
 
-    # Outside an integral, locate integral nodes. Inside, follow only paths
-    # known to keep the reference quadrature coordinate.
-    pending: list[tuple[nodes.AbstractExpression, _SamplingContext | None]] = [(expression, None)]
-    seen = set()
+            return requests
 
-    def record_field(
-        node: nodes.Function | nodes.ReferenceValue, context: _SamplingContext
-    ) -> None:
-        """Record the highest derivative needed for each active spatial factor."""
-        space = node.coefficient_space if isinstance(node, nodes.ReferenceValue) else node.space
-        if space is None:
-            return
+        if grid is None:
+            return (_outside(body),)
 
-        if isinstance(space, nodes.TensorProductSpace):
-            spaces = (f for f in factor_leaves(space) if f.domain == context.domain)
-        elif node.domain != context.domain:
-            return
-        elif include_product_factors and isinstance(space, nodes.MappedSpace):
-            spaces = factor_leaves(space.reference_space)
-        else:
-            field_space = space
-            if not isinstance(field_space, nodes.AbstractSpace):
-                field_space = field_space.reference_space
-
-            spaces = (field_space,)
-
-        for factor in spaces:
-            if (space := element_and_value(factor)[0]) is not None:
-                # Only topology spaces follow the parent cell slot. Each
-                # reference factor carries its own single cell element.
-                slot = 0 if isinstance(space.domain, nodes.AbstractReferenceCell) else context.slot
-                key = (context.point_source, space.element_data[slot])
-                orders[key] = max(context.order, orders.get(key, 0))
-
-    def follow_map(
-        expr: nodes.AbstractExpression, mapping: nodes.DomainMap, context: _SamplingContext | None
-    ) -> None:
-        """Follow factor projections, subentity inclusions and explicit sampling maps."""
+        points, cell = grid
         if (
-            context is not None
-            and include_product_factors
-            and isinstance(mapping.target, nodes.AbstractReferenceCell)
+            include_product_factors
+            and isinstance(target, nodes.AbstractReferenceCell)
             and _projection_axis(mapping) is not None
-            and (
-                context.domain == mapping.source
-                or (isinstance(mapping.source, tuple) and context.domain == mapping.target)
-            )
+            and (source == cell.target or (isinstance(source, tuple) and target == cell.target))
         ):
-            pending.append((expr, replace(context, domain=mapping.target)))
-            return
+            return ((body, (points, target[0]), order),)
 
-        if context is not None and context.domain == mapping.source:
-            if include_product_factors and (cell := _product_cell(mapping)) is not None:
-                for factor in cell.factors:
-                    pending.append((expr, replace(context, domain=factor)))
+        if source != cell.target:
+            return ((body, grid, order),) if isinstance(body.domain, tuple) else (_outside(body),)
 
-                return
-
-            if (
-                map_points is not None
-                and isinstance(mapping.source, nodes.AbstractReferenceCell)
-                and isinstance(mapping.target, nodes.AbstractReferenceCell)
-            ):
-                points = map_points(mapping, context.point_source)
-                pending.append((expr, replace(context, domain=mapping.target, point_source=points)))
-                return
-
-            pending.append((mapping.expression, context))
-            context = None
-
-        pending.append((expr, context if isinstance(expr.domain, tuple) else None))
+        if include_product_factors and (K := _product_cell(mapping)) is not None:
+            return tuple((body, (points, k[0]), order) for k in reversed(K.factors))
 
         if (
-            isinstance(mapping.target, nodes.AbstractReferenceCell)
-            and (source := sampled_grid(mapping)) is not None
+            map_points is not None
+            and isinstance(source, nodes.AbstractReferenceCell)
+            and isinstance(target, nodes.AbstractReferenceCell)
         ):
-            _, _, points = source
-            pending.extend(((points, None), (expr, _SamplingContext(points, mapping.target))))
+            return ((body, (map_points(mapping, points), target[0]), order),)
 
-    while len(pending) > 0:
-        state = pending.pop()
-        if state in seen:
-            continue
+        return _outside(body), (mapping.expression, grid, order)
 
-        seen.add(state)
-
-        node, context = state
+    def children(request: _Request) -> Sequence[_Request]:
+        node, grid, order = request
         if is_statically_empty_sum(node):
-            continue
-
-        sampled = sampled_quadrature(node)
-        if sampled is not None:
-            expr, cell, points, weights = sampled
-            if node.domain is not None and context is not None:
-                pending.append((expr, context))
-
-            pending.extend(
-                ((weights, None), (points, None), (expr, _SamplingContext(points, cell)))
-            )
-            continue
+            return ()
 
         match node:
-            case nodes.PullBack(expr, nodes.DomainMap() as mapping):
-                follow_map(expr, mapping, context)
+            case nodes.Integral(body, nodes.AbstractReferenceCell() as K):
+                integral = (body, (node, K[0]), 0)
+                if grid is not None and node.domain is not None:
+                    return integral, (body, grid, order)
+
+                return (integral,)
+
+            case nodes.Integral(body, domain):
+                if node.domain is None or grid is None or domain == grid[1].target:
+                    return (_outside(body),)
+
+            case nodes.PullBack(body, nodes.DomainMap() as mapping):
+                return mapped(body, mapping, grid, order)
+
+            case _ if grid is None or not keeps_quadrature_point(node):
+                return tuple(map(_outside, value_operands(node)))
+
+            case nodes.PullBack(body, nodes.Inclusion() as inclusion):
+                points, cell = grid
+                if cell.target == inclusion.source:
+                    return ((body, (points, inclusion), order),)
+
+                return (_outside(body),)
+
+            case nodes.Gradient() | nodes.Divergence() | nodes.Curl():
+                if grid[1].target in argument_leaves(node.domain):
+                    return ((node.expression, grid, order + 1),)
+
+        return tuple((child, grid, order) for child in value_operands(node))
+
+    orders: dict[tuple[nodes.AbstractExpression, BuiltinElement | CustomElement], int] = {}
+    for node, grid, order in walk_graph((_outside(expression),), children):
+        if grid is None:
+            continue
+
+        points, cell = grid
+        match node:
+            case BasixBasis(space, slot) if node.domain == cell.target and slot == cell.slot:
+                elements = (space.element_data[slot],)
+            case nodes.Function() | nodes.ReferenceValue():
+                elements = _field_elements(node, cell, include_product_factors)
+            case _:
                 continue
 
-            case nodes.Integral(expr, nodes.AbstractReferenceCell() as cell):
-                if node.domain is not None and context is not None:
-                    # The integral keeps the outer factor's point while sampling this one.
-                    pending.append((expr, context))
+        for element in elements:
+            key = (points, element)
+            orders[key] = max(order, orders.get(key, 0))
 
-                context = _SamplingContext(node, cell)
-
-            case nodes.Integral():
-                if node.domain is None or (
-                    context is not None and context.domain == node.integration_domain
-                ):
-                    context = None
-
-            case _:
-                pass
-
-        if context is not None and not isinstance(node, nodes.Integral):
-            match node:
-                case nodes.Function() | nodes.ReferenceValue():
-                    record_field(node, context)
-                    continue
-
-                case BasixBasis(space, slot):
-                    if node.domain == context.domain and slot == context.slot:
-                        key = (context.point_source, space.element_data[slot])
-                        orders[key] = max(context.order, orders.get(key, 0))
-
-                    continue
-
-                case _ if not keeps_quadrature_point(node):
-                    context = None
-
-                case nodes.PullBack(_, nodes.Inclusion() as mapping):
-                    context = (
-                        replace(context, domain=mapping.target, slot=mapping.slot)
-                        if mapping.source == context.domain
-                        else None
-                    )
-
-                case nodes.Gradient() | nodes.Divergence() | nodes.Curl() if (
-                    context.domain in argument_leaves(node.domain)
-                ):
-                    context = replace(context, order=context.order + 1)
-
-                case _:
-                    pass
-
-        pending.extend((child, context) for child in reversed(value_operands(node)))
-
-    return tuple(
-        BasisTable(point_source, data, order) for (point_source, data), order in orders.items()
-    )
+    return tuple(BasisTable(points, data, order) for (points, data), order in orders.items())
 
 
 def tabulate_grid(

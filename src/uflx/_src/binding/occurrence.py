@@ -12,12 +12,39 @@ from dataclasses import Field
 
 from .. import nodes
 from ..algorithms.scheduler import resolve
+from ..algorithms.traversal import walk_graph
 from ..nodes.base import construction_field, template
 from ..nodes.mapped import mapped_representation
 from ..nodes.structure import construction_nodes, nodes_in
 from ..types import Construction
 from .analysis import occurrence_cache
 from .scope import binding_signature
+
+
+def free_functions(expression: nodes.AbstractExpression) -> tuple[nodes.Function, ...]:
+    """Collect unbound functions in value order, excluding labels and types.
+
+    **Simple** — Repeated uses of the same function give one entry.
+
+    >>> from uflx.binding import free_functions
+    >>> from uflx.forms import function, value_space
+    >>> u = function(value_space(), "u")
+    >>> free_functions(u * u) == (u,)
+    True
+
+    **Advanced** — Binding the test function leaves the coefficient free.
+
+    >>> from uflx.binding import free_functions
+    >>> from uflx.forms import form, function, value_space
+    >>> v, c = (function(value_space(), name) for name in ("v", "c"))
+    >>> free_functions(form(c * v, v)) == (c,)
+    True
+    """
+    return tuple(
+        n
+        for n in walk_graph((expression,), lambda n: nodes_in(n, n.operand_fields))
+        if isinstance(n, nodes.Function) and occurs_in_values(n, expression)
+    )
 
 
 def occurs(target: nodes.Base, node: Construction) -> bool:

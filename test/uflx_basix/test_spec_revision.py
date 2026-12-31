@@ -12,14 +12,13 @@ import pytest
 
 from uflx.binding import replace
 from uflx.forms import function
-from uflx.geometry import cell_coordinates, parametrised_domain
+from uflx.geometry import cell_coordinates, disjoint_union, parametrised_domain
 from uflx.nodes import Zero
 from uflx.tensors import index
 from uflx_extensions.runtime_arrays import runtime_array
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
-from .meshes import grouped_topology
 
 
 def test_gathered_indices_follow_direct_indices_in_static_order():
@@ -35,7 +34,8 @@ def test_gathered_indices_follow_direct_indices_in_static_order():
 
 
 def test_mesh_cells_retain_selection_after_geometry_substitution():
-    T = grouped_topology((reference_simplex(1),), (((0, 1), (2, 3)),), ())
+    K = reference_simplex(1)
+    T = disjoint_union(K, K)
     V = space("coordinates", T, (1,), "real")
     x, y = function(V, "x"), function(V, "y")
     D, E = (

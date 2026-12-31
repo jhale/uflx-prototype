@@ -18,6 +18,7 @@ from uflx.forms import form, function, mapped_space, value_space
 from uflx.geometry import (
     composition,
     covariant_piola,
+    disjoint_union,
     domain_map,
     dual_law,
     jacobian,
@@ -35,15 +36,14 @@ from uflx.tensors import index, index_sum, inverse, transpose
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
-from .meshes import grouped_topology, push_forward
+from .meshes import push_forward
 
 
 def mapped(k, n, variance, weight):
     K = reference_simplex(k)
-    T = grouped_topology((K,), ((tuple(range(k + 1)),),), ())
-    x = function(space("piola-coordinates", T, value_shape=(n,), scalar_type="real"), "x")
+    x = function(space("piola-coordinates", K, value_shape=(n,), scalar_type="real"), "x")
     D = parametrised_domain(x)
-    f = function(space("piola-field", T, value_shape=(k,)), "f")
+    f = function(space("piola-field", K, value_shape=(k,)), "f")
     return D, push_forward(f, D, transformation_law((variance,), weight))
 
 
@@ -221,13 +221,9 @@ def test_reference_read_cancels_only_matching_transport(k, n, variance, weight):
         space = mapped_space(reference.space, mesh, law)
         return expand_pull_backs(pull_back(reference_components(u, space), cell))
 
-    assert read(u.law) is pull_back(u.expression, mesh.source[0])
-    assert read(transformation_law((variance,), weight + 1)) is not pull_back(
-        u.expression, mesh.source[0]
-    )
-    assert read(transformation_law(dual_law(u.law)[0], weight)) is not pull_back(
-        u.expression, mesh.source[0]
-    )
+    assert read(u.law) is reference
+    assert read(transformation_law((variance,), weight + 1)) is not reference
+    assert read(transformation_law(dual_law(u.law)[0], weight)) is not reference
 
 
 @pytest.mark.parametrize("variance, weight", [("covariant", 0), ("contravariant", 1)])
@@ -304,10 +300,8 @@ def test_reference_components_use_the_jacobian_of_the_selected_cell():
 
     from uflx_basix.cells import cell
 
-    from .meshes import static_topology
-
     K, L = cell(basix.CellType.triangle), cell(basix.CellType.quadrilateral)
-    T = static_topology((K, L), ((0, 1, 2), (1, 3, 4, 2)))
+    T = disjoint_union(K, L)
     x = function(space("geometry", T, (3,), scalar_type="real"), "x")
     mesh = parametrised_domain(x)
     V = mapped_space(space("tangent", T, (2,)), mesh, covariant_piola)

@@ -12,7 +12,7 @@ from uflx._src.nodes import Inverse
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.calculus import gradient
-from uflx.geometry import ambient_dimension, pull_back
+from uflx.geometry import ambient_dimension, disjoint_union, pull_back
 from uflx.nodes import ValueSpace
 from uflx_basix.cells import cell
 
@@ -51,10 +51,9 @@ def test_gradient_transport_uses_only_the_selected_reference_cell():
     from uflx.passes import expand_pull_backs
 
     from ..uflx.spaces import space
-    from .meshes import static_topology
 
     cells = (K, cell(basix.CellType.quadrilateral))
-    topology = static_topology(cells, ((0, 1, 2), (1, 3, 4, 2)))
+    topology = disjoint_union(*cells)
     X = function(space("coordinates", topology, (2,), "real"), "X")
     mesh = parametrised_domain(X)
     u = function(space("scalar", mesh, (), "real"), "u")

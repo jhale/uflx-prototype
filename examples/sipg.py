@@ -47,7 +47,8 @@ a = forms.form(calculus.integral(integrand, F), v, u)
 
 # %%
 triangle = basix.CellType.triangle
-T = cells.create_topology(triangle, triangle)
+K = cells.cell(triangle)
+T = geometry.disjoint_union(K, K)
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 dg1 = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
 
@@ -68,15 +69,13 @@ substitutions[n_plus], substitutions[n_minus] = facets.interface_normals(sides)
 a_h = binding.replace(a, substitutions)
 
 # %% [markdown]
-# Split the change of variables into two steps so the edge measure can
-# reuse the length computed when normalising the plus conormal.
+# Expand the integrals first so the edge measure can reuse the length
+# computed when normalising the plus conormal.
 
 # %%
 integrals = passes.expand_integrals(a_h)
 integrals = binding.replace(integrals, facets.measure_substitution(sides))
-a_ref = passes.expand_pull_backs(integrals)
-
-local = discretisation.discretise(a_ref)
+local = discretisation.discretise(integrals)
 optimised = optimisation.optimise(local)
 
 # %% [markdown]

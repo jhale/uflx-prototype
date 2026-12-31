@@ -80,37 +80,23 @@ class FunctionSpace(AbstractSpace):
             raise TypeError("Expected a spatial domain and a value space")
 
 
-class AbstractTopology(Base, ABC):
-    # A fixed local cell configuration, without physical coordinates.
-    @property
-    @abstractmethod
-    def cell_types(self) -> tuple[AbstractReferenceCell, ...]: ...
-
-    @property
-    def dimension(self) -> int:
-        return self.cell_types[0].dimension
-
-    def __getitem__(self, cell_slot: int) -> Inclusion:
-        from ..maps import cell_map
-
-        return cell_map(self, cell_slot)
-
-    def __iter__(self) -> Iterator[Inclusion]:
-        for slot in range(len(self.cell_types)):
-            yield self[slot]
-
-
-class AbstractReferenceCell(AbstractTopology, ABC):
+class AbstractReferenceCell(Base, ABC):
     """A reference cell with intrinsic coordinates."""
 
     @property
-    @override
     def cell_types(self) -> tuple[AbstractReferenceCell]:
         return (self,)
 
+    def __getitem__(self, slot: int) -> Inclusion:
+        from ..maps import cell_map
+
+        return cell_map(self, slot)
+
+    def __iter__(self) -> Iterator[Inclusion]:
+        yield self[0]
+
     @property
     @abstractmethod
-    @override
     def dimension(self) -> int: ...
 
     @property
@@ -124,6 +110,38 @@ class AbstractReferenceCell(AbstractTopology, ABC):
 
 
 @final
+class DisjointUnion(Base):
+    """An ordered disjoint union of reference cells of equal dimension."""
+
+    identifier = "uflx.DisjointUnion"
+    cell_types: tuple[AbstractReferenceCell, ...]
+
+    @override
+    def _validate(self) -> None:
+        if not isinstance(self.cell_types, tuple) or len(self.cell_types) < 2:
+            raise ValueError("a disjoint union requires at least two cells")
+
+        if not all(isinstance(K, AbstractReferenceCell) for K in self.cell_types):
+            raise TypeError("expected reference cells")
+
+        if any(K.dimension != self.dimension for K in self.cell_types[1:]):
+            raise ValueError("reference cells must have the same dimension")
+
+    @property
+    def dimension(self) -> int:
+        return self.cell_types[0].dimension
+
+    def __getitem__(self, slot: int) -> Inclusion:
+        from ..maps import cell_map
+
+        return cell_map(self, slot)
+
+    def __iter__(self) -> Iterator[Inclusion]:
+        for slot in range(len(self.cell_types)):
+            yield self[slot]
+
+
+@final
 class ParametrisedDomain(Base):
     """A physical domain parametrised by a coordinate field on a reference topology."""
 
@@ -134,9 +152,9 @@ class ParametrisedDomain(Base):
 
     @property
     @cached
-    def source(self) -> AbstractTopology:
+    def source(self) -> AbstractReferenceCell | DisjointUnion:
         domain = self.expression.domain
-        if not isinstance(domain, AbstractTopology):
+        if not isinstance(domain, AbstractReferenceCell | DisjointUnion):
             raise TypeError("coordinate domain must be a reference topology")
 
         return domain
@@ -159,9 +177,6 @@ class ParametrisedDomain(Base):
 
         if self.source.dimension != self.target.dimension:
             raise ValueError("reference and target dimensions differ")
-
-        if any(not isinstance(K, AbstractReferenceCell) for K in self.source.cell_types):
-            raise ValueError("the parametrisation must use reference cells")
 
         if self.expression.free_indices != ():
             raise ValueError("domain coordinates must have no free indices")
@@ -234,10 +249,12 @@ def replace_factor(
     return result
 
 
-def reference_topology(domain: AbstractTopology | ParametrisedDomain) -> AbstractTopology:
+def reference_topology(
+    domain: AbstractReferenceCell | DisjointUnion | ParametrisedDomain,
+) -> AbstractReferenceCell | DisjointUnion:
     """Return the reference cells used to index a topology or a parametrised domain."""
     match domain:
-        case AbstractTopology():
+        case AbstractReferenceCell() | DisjointUnion():
             return domain
         case ParametrisedDomain():
             return domain.source
@@ -259,7 +276,7 @@ def intrinsic_dimension(domain: types.FieldDomain) -> int:
     if isinstance(domain, Domain):
         return domain.dimension
 
-    if isinstance(domain, AbstractTopology | ParametrisedDomain):
+    if isinstance(domain, AbstractReferenceCell | DisjointUnion | ParametrisedDomain):
         return reference_topology(domain).dimension
 
     raise TypeError("expected a spatial domain")
@@ -308,7 +325,7 @@ def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
     if isinstance(domain, ParametrisedDomain):
         return coordinate_shape(domain.target)
 
-    if isinstance(domain, AbstractTopology):
+    if isinstance(domain, AbstractReferenceCell | DisjointUnion):
         return (domain.dimension,)
 
     raise TypeError("expected a spatial domain")

@@ -160,6 +160,23 @@ Basix integration
 ``uflx_basix.interpolation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+Given a source space ``R`` and a target finite element space ``S`` on a
+parametrised domain, construct the linear form once and apply it to each
+field that needs interpolating.
+
+.. code-block:: python
+
+   from uflx import forms
+   from uflx_basix import interpolation
+
+   I = interpolation.operator(R, S)
+   theta = forms.function(R, "theta")
+   projected = forms.partial(I, theta)
+
+The target element supplies its own interpolation points and functionals.
+For instance, the lowest-order Nédélec element on a triangle uses the
+three edge midpoints, even if an integral uses a single quadrature point.
+
 .. automodule:: uflx_basix.interpolation
    :members:
    :undoc-members:
@@ -173,9 +190,9 @@ Continue from :doc:`/examples/poisson`. The coordinate field ``x`` maps
 the reference triangle ``K`` to the physical cell. The bilinear form ``a``
 uses the P2 space on that cell.
 
-``passes.lower`` changes variables to the reference cell and expands
-the pullbacks and spatial derivatives. ``discretise`` expands the fields
-in the finite element basis and replaces each argument with its DOF array.
+``discretise`` composes each field with its finite element basis, changes
+variables to the reference cell and expands spatial derivatives. The
+result is a form whose arguments are local DOF arrays.
 
 .. code-block:: python
 
@@ -186,8 +203,7 @@ in the finite element basis and replaces each argument with its DOF array.
    from uflx_basix.discretisation import discretise, dofs, tabulate_form
    from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
-   a_ref = passes.lower(a)
-   local = discretise(a_ref)
+   local = discretise(a)
    optimised = optimisation.optimise(local)
 
 The last step is optional. It can combine repeated terms such as
@@ -308,18 +324,18 @@ of its row and column spaces.
    fix = value_substitution(tables)
    velocity_pressure = fix(blocks[v, p])
 
-To select basis columns directly, change variables and sample the field
-form before expanding it into DOFs. The block keys always come from the
-form passed to ``tabulate``.
+You can also apply quadrature to a reference form before discretising.
+In that case ``tabulate`` expands the fields on each grid. Block keys
+refer to the arguments of the form you pass in.
 
 .. code-block:: python
 
-   sampled = apply_quadrature(a_ref, Q)
+   sampled = apply_quadrature(passes.lower(a), Q)
    blocks, tables = tabulate(sampled)
    matrix = blocks[sampled.bound()]
 
-Discretisation by composition (experimental)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Choosing a basis explicitly
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 On the Poisson triangle, the basis is a linear form :math:`B` taking six
 coefficients to a physical P2 field. Applying it to both arguments gives
@@ -339,15 +355,8 @@ parametrisation. Each argument can use a different basis, including a
 form written directly in physical coordinates. For a mixed slot, pass a
 tuple of bases in the same order as the fields.
 
-For Basix spaces the following call selects the bases, expands free fields
-and lowers the physical form ``a`` to reference coordinates.
-
-.. code-block:: python
-
-   local = discretisation.by_composition(a)
-   optimised = optimisation.optimise(local)
-   sampled = apply_quadrature(optimised, Q)
-   blocks, tables = discretisation.tabulate(sampled)
+For Basix spaces, ``discretise(a)`` selects these bases automatically.
+It expands the free coefficients and coordinates as well.
 
 On a planar cubic Hermite triangle, each vertex gradient is a physical
 DOF. Its reference components depend on the Jacobian at that vertex,
@@ -361,11 +370,11 @@ with Basix tensor-product DOF ordering on a single cell.
 
 On an interior facet each basis takes a pair of arrays, one per cell.
 Restricting to one side selects its expansion. For a mixed slot ``(u, v)``,
-``by_composition`` groups the arrays by cell as ``((u0, v0), (u1, v1))``.
+``discretise`` groups the arrays by cell as ``((u0, v0), (u1, v1))``.
 The facet maps still determine evaluation points and orientation.
 
 .. automodule:: uflx_basix.discretisation
-   :members: discretise, compose, by_composition, dofs, tabulate, tabulate_form
+   :members: discretise, compose, dofs, tabulate, tabulate_form
 
 .. automodule:: uflx_basix.bindings
    :members: bind_kernel, KernelBindings, KernelInput, Tables
@@ -381,7 +390,7 @@ the global mesh.
 .. code-block:: python
 
    import basix
-   from uflx import binding, calculus, forms, geometry, passes
+   from uflx import binding, calculus, forms, geometry
    from uflx_basix import cells, discretisation, facets, spaces
 
    D = geometry.domain("Ω", 2, 2)
@@ -396,7 +405,8 @@ the global mesh.
    triangle = basix.CellType.triangle
    p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
    dg = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
-   T = cells.create_topology(triangle, triangle)
+   K = cells.cell(triangle)
+   T = geometry.disjoint_union(K, K)
    X = forms.tensor_product(spaces.function_space(T, p1, p1), forms.value_space((2,)))
    x = forms.function(X, "x")
    M = geometry.parametrised_domain(x, D)
@@ -408,9 +418,7 @@ the global mesh.
    substitutions = facets.trace_substitutions(F, sides)
    substitutions[V] = spaces.function_space(M, dg, dg)
    a_h = binding.replace(a, substitutions)
-   integrals = passes.expand_integrals(a_h)
-   a_ref = passes.expand_pull_backs(integrals)
-   local = discretisation.discretise(a_ref)
+   local = discretisation.discretise(a_h)
 
 Each selection contains the parent cell, the oriented reference inclusion
 and the outward reference area vector. The length of that vector accounts
@@ -430,11 +438,11 @@ the two normal fields before calling ``binding.replace``.
 
 The unit normals live on the common physical facet. Write both the
 edge length and the outer integral with ``calculus.integral(..., F)``.
-After substitution, ``passes.expand_integrals`` changes variables in the
-inner integral first and supplies the measure factor for each integral.
-If the form uses the first normal, the optional substitution
-``binding.replace(integrals, facets.measure_substitution(sides))``
-can reuse its normalisation in the measure before expanding pullbacks.
+During discretisation, ``passes.expand_integrals`` changes variables in
+the inner integral first and supplies the measure factor for each integral.
+To reuse the normalisation of the first normal in the measure, apply
+``passes.expand_integrals(a_h)`` explicitly, substitute
+``facets.measure_substitution(sides)``, then call ``discretise`` on the result.
 See :doc:`/examples/sipg`.
 
 Prescribing reference fields

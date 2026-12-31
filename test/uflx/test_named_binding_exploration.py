@@ -12,7 +12,7 @@ import pytest
 from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx._src.nodes import Partial
 from uflx.arithmetic import conjugate, num
-from uflx.binding import occurs, occurs_in_values, replace
+from uflx.binding import free_functions, occurs, occurs_in_values, replace
 from uflx.calculus import directional_derivative, integral
 from uflx.forms import dual_space, form, function, partial, value_space
 from uflx.geometry import domain_map, pull_back
@@ -39,6 +39,13 @@ def test_free_input_can_share_the_name_of_a_remaining_argument():
     assert occurs(v, staged)
     assert staged is expand_applications(partial(form(u * p, u, p), v))
     assert expand_applications(partial(staged, w)) is v * w
+
+
+def test_free_functions_of_an_open_expression():
+    expr = partial(form(u * v, u), w) + v
+    assert free_functions(expr) == (v, w)
+    assert free_functions(expr) == form(expr).free_functions
+    assert free_functions(form(expr, v)) == (w,)
 
 
 def test_slot_order_is_independent_of_names_and_rejects_duplicates():

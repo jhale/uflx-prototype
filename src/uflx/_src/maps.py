@@ -11,8 +11,29 @@ from .nodes.domains import ambient_domain
 from .transformations import composition, push_forward
 
 
+def disjoint_union(
+    *cells: nodes.AbstractReferenceCell,
+) -> nodes.AbstractReferenceCell | nodes.DisjointUnion:
+    """Join reference cells in order, keeping repeated copies distinct.
+
+    All cells must have the same dimension. A single cell represents itself.
+    For T = disjoint_union(K, K), the inclusions T[0] and T[1] select the
+    two copies. Their vertices and facet orientations are independent.
+    """
+    if len(cells) == 0:
+        raise ValueError("expected at least one cell")
+
+    if len(cells) == 1:
+        if not isinstance(cells[0], nodes.AbstractReferenceCell):
+            raise TypeError("expected a reference cell")
+
+        return cells[0]
+
+    return nodes.DisjointUnion(cells)
+
+
 def cell_map(
-    target: nodes.AbstractTopology | nodes.ParametrisedDomain, slot: int
+    target: nodes.AbstractReferenceCell | nodes.DisjointUnion | nodes.ParametrisedDomain, slot: int
 ) -> nodes.Inclusion:
     """Select one fixed cell of a topology or parametrised domain."""
     return nodes.Inclusion(target, slot)
@@ -31,7 +52,7 @@ def cell_coordinates(cell: nodes.Inclusion) -> nodes.AbstractExpression:
 
 
 def domain_map(
-    source: nodes.CoordinateDomain | nodes.AbstractTopology | tuple[types.SpatialDomain, ...],
+    source: nodes.CoordinateDomain | nodes.DisjointUnion | tuple[types.SpatialDomain, ...],
     expression: nodes.AbstractExpression,
     target: types.Argument[nodes.CoordinateDomain] | nodes.Domain,
 ) -> nodes.DomainMap:
@@ -52,7 +73,7 @@ def parametrised_domain(
         raise ValueError("domain coordinates require a vector of fixed length")
 
     source = x.domain
-    if not isinstance(source, nodes.AbstractTopology):
+    if not isinstance(source, nodes.AbstractReferenceCell | nodes.DisjointUnion):
         raise TypeError("coordinate domain must be a reference topology")
 
     if target is None:

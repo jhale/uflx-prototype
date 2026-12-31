@@ -83,6 +83,11 @@ def _tangential(
             return axis == -1 or isinstance(value.expression, nodes.Coordinate)
 
     match value:
+        case nodes.Partial(form=nodes.Form()):
+            from .applications import expand_application
+
+            return check(expand_application(value), axis)
+
         case nodes.ComponentTensor(opened=(body, axes)):
             entry = axes[axis] if isinstance(axis, int) else axis
             return isinstance(entry, nodes.Index) and check(body, entry)

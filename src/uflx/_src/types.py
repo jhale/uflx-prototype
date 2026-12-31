@@ -23,7 +23,7 @@ TransformationLaw: TypeAlias = tuple[tuple[Literal["covariant", "contravariant"]
 CoordinateDomain: TypeAlias = nodes.CoordinateDomain
 SpatialDomain: TypeAlias = Argument[CoordinateDomain | nodes.Domain | nodes.ParametrisedDomain]
 FieldDomain: TypeAlias = Argument[
-    CoordinateDomain | nodes.Domain | nodes.ParametrisedDomain | nodes.AbstractTopology
+    CoordinateDomain | nodes.Domain | nodes.ParametrisedDomain | nodes.DisjointUnion
 ]
 
 # Values stored on nodes and their index signatures.

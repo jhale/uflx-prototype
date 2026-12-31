@@ -9,17 +9,17 @@ import basix
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function
-from uflx.geometry import induced_domain, parametrised_domain
+from uflx.geometry import disjoint_union, induced_domain, parametrised_domain
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 
-from .meshes import grouped_topology, push_forward, restrictions
+from .meshes import boundary, push_forward, restrictions
 
 P, RT = basix.ElementFamily.P, basix.ElementFamily.RT
 K, I = cell(basix.CellType.triangle), cell(basix.CellType.interval)
-T = grouped_topology((K,), (((0, 1, 2), (0, 2, 3)),), ())
-BOUNDARY = grouped_topology((I,), (((0, 1), (1, 2), (2, 3), (0, 3)),), ((("inside", T, 0),),))
+T = disjoint_union(K, K)
+BOUNDARY = boundary(T, I)
 p1 = basix.create_element(P, K.cell_type, 1)
 X = function_space(T, p1, p1)
 x0, x1 = function(X, "x0"), function(X, "x1")
@@ -39,7 +39,7 @@ def functionals():
         "field in the coordinates": integral(y[0] * y[0] * y[1], D),
         "perimeter": sum(
             integral(num(1), induced_domain(c, inclusion))
-            for c, inclusion, _ in restrictions(D, BOUNDARY)
+            for c, inclusion, _ in restrictions(D, BOUNDARY, "inside")
         ),
         "mass of a Raviart-Thomas function": integral(w[0] * w[0] + w[1] * w[1], D),
     }

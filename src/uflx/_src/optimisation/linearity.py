@@ -11,7 +11,7 @@ from ..algorithms.completion import zero_like
 from ..algorithms.reconstruction import map_values
 from ..binding.substitution import value_substitution
 from ..indices import derived_indices
-from ..literals import num
+from ..literals import num, zero
 from ..nodes.arguments import argument_leaves
 from ..nodes.structure import expressions_in
 from ..passes.applications import expand_applications, explicit_form
@@ -179,22 +179,35 @@ def extract_blocks(
     if a.free_indices != () or body.argument_spaces != () or a.scalar_type != "real":
         raise ValueError("Expected a real array form without inherited slots or free indices")
 
-    fields = a.bound()
+    blocks = array_blocks(body, a.opened.slots)
+    return {key: optimise(value) for key, value in blocks.items()}
+
+
+def array_blocks(
+    body: nodes.AbstractExpression, slots: tuple[tuple[nodes.Function, ...], ...]
+) -> dict[tuple[nodes.Function, ...], nodes.AbstractExpression]:
+    """Select array columns of an open multilinear expression, preserving outer indices."""
+    fields = tuple(f for slot in slots for f in slot)
     if any(not isinstance(f.space, nodes.ValueSpace) or f.scalar_type != "real" for f in fields):
         raise ValueError("Expected real array arguments")
 
     axes = {f: derived_indices("output", (f,), len(f.value_shape)) for f in fields}
     columns = {f: basis_columns(f, axes[f]) for f in fields}
     zeros = {f: zero_like(f, ()) for f in fields}
-    components = derived_indices("result", (a,), len(a.value_shape))
+    components = derived_indices("result", (body,), len(body.value_shape))
 
-    blocks = {}
-    for key in product(*a.opened.slots):
+    blocks: dict[tuple[nodes.Function, ...], nodes.AbstractExpression] = {}
+    for key in product(*slots):
         values = {f: columns[f] if f in key else zeros[f] for f in fields}
-        entry = value_substitution(values)(body)[components]
+        selected = optimise(value_substitution(values)(body))
         indices = tuple(i for f in key for i in axes[f]) + components
-        shape = tuple(n for f in key for n in f.value_shape) + a.value_shape
-        blocks[key] = optimise(component_tensor(entry, *repetition_axes(entry, indices, shape)))
+        shape = tuple(n for f in key for n in f.value_shape) + body.value_shape
+        if isinstance(selected, nodes.Zero):
+            blocks[key] = zero(shape, body.free_indices, (), "real")
+            continue
+
+        entry = selected[components]
+        blocks[key] = component_tensor(entry, *repetition_axes(entry, indices, shape))
 
     return blocks
 

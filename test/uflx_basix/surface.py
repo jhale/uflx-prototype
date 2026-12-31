@@ -14,6 +14,9 @@ R3 = value_space((3,))
 
 # A surface folded along its diagonal: two triangles that are not coplanar.
 M, GEOMETRY = vertex_mesh(
-    SQUARE, ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.5), (0.0, 1.0, 1.0)), label="fold"
+    SQUARE,
+    ((0, 1, 2), (0, 2, 3)),
+    ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.5), (0.0, 1.0, 1.0)),
+    label="fold",
 )
 FOLD = M.expression

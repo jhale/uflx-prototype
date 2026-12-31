@@ -48,6 +48,7 @@ from ._src.geometry import (
 from ._src.maps import (
     cell_coordinates,
     compose,
+    disjoint_union,
     domain_map,
     induced_domain,
     parametrised_domain,
@@ -86,6 +87,7 @@ __all__ = [
     "coordinate_shape",
     "covariant_piola",
     "density",
+    "disjoint_union",
     "domain",
     "domain_map",
     "dual_law",

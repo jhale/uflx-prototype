@@ -78,7 +78,7 @@ def test_automatic_mixed_poisson_matches_reference_discretisation(triangle):
     body = tau @ sigma + v * calculus.divergence(sigma) + calculus.divergence(tau) * u
     a = forms.form(calculus.integral(body, M), (tau, v), (sigma, u))
 
-    local = discretisation.by_composition(a)
+    local = discretisation.discretise(a)
     expected = discretisation.discretise(passes.lower(a))
     assert optimisation.optimise(local) == optimisation.optimise(expected)
     assert local.free_functions == (discretisation.dofs(x),)
@@ -91,7 +91,7 @@ def test_hermite_expands_both_the_argument_and_the_coefficient(triangle):
     v, f = forms.function(V, "v"), forms.function(V, "f")
     c = forms.function(forms.value_space(), "c")
     a = forms.form(calculus.integral(c * v * f, M), v)
-    local = discretisation.by_composition(a)
+    local = discretisation.discretise(a)
 
     X, F = discretisation.dofs(x), discretisation.dofs(f)
     assert set(local.free_functions) == {X, F, c}
@@ -110,7 +110,7 @@ def test_hermite_expands_both_the_argument_and_the_coefficient(triangle):
 def test_functional_has_no_new_slots(triangle):
     _, x, M = triangle
     a = forms.form(calculus.integral(num(1), M))
-    local = discretisation.by_composition(a)
+    local = discretisation.discretise(a)
     assert local.argument_spaces == ()
     assert local.free_functions == (discretisation.dofs(x),)
     assert optimisation.optimise(local) == optimisation.optimise(
@@ -135,7 +135,7 @@ def test_product_basis_preserves_factor_order_and_value_axes(physical):
     v = forms.function(V, "v")
     a = forms.form(calculus.integral(calculus.gradient(v), domain), v)
 
-    local = discretisation.by_composition(a)
+    local = discretisation.discretise(a)
     assert local.argument_spaces == (forms.value_space((2, 3, 2)),)
     expected = discretisation.discretise(passes.lower(a))
     assert optimisation.optimise(local) == optimisation.optimise(expected)

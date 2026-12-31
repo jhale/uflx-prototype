@@ -3,6 +3,7 @@
 
 from collections.abc import Callable, Mapping
 from functools import cache
+from itertools import product
 from math import comb
 
 import basix
@@ -27,7 +28,7 @@ from uflx_extensions import literals, quadrature
 from . import cells
 from ._elements import element_data
 from ._entities import entity_vertices, facet_points, selection
-from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_components
+from .basis import BasixBasis, _fixed, _gradient_base, _product_components, _space_factors
 from .evaluation import _native_value
 from .tabulation import (
     BasisTable,
@@ -70,129 +71,99 @@ ProductEvaluation = Callable[
 ]
 
 
-class BasisTables:
-    """Share Basix tables between early field sampling and argument tabulation.
+_Factor = Callable[[_Element, nodes.AbstractExpression, int], NDArray[np.float64]]
 
-    Construct once per Cartesian quadrature sum, before replacing any fields.
-    The highest requested derivative includes all lower orders.
-    """
 
-    def __init__(self, expression: nodes.IndexSum) -> None:
-        self._orders: dict[_Element, int] = {}
-        for request in basis_table_requests(expression):
-            for native in request.elements_with_factors():
-                self._orders[native] = max(request.order, self._orders.get(native, 0))
+def factor_tables(expression: nodes.IndexSum) -> _Factor:
+    """Share the highest derivative table between all uses of a factor on one grid."""
+    orders: dict[_Element, int] = {}
+    for request in basis_table_requests(expression):
+        for element in request.elements_with_factors():
+            orders[element] = max(request.order, orders.get(element, 0))
 
-        self._rows = cache(_tabulate)
-        self._factors = cache(_factors)
-        self._matrices: dict[
-            tuple[_Element, nodes.AbstractExpression, int], literals.ArrayLiteral
-        ] = {}
-
-    def order(self, element: _Element, required: int) -> int:
-        """Include all uses of the same element on this grid in one tabulation."""
-        return max(required, self._orders.get(element, 0))
+    tabulate = cache(_tabulate)
 
     def factor(
-        self, element: _Element, points: nodes.AbstractExpression, order: int
+        element: _Element, points: nodes.AbstractExpression, order: int
     ) -> NDArray[np.float64]:
-        """Return rows up to the requested order, sharing equal point sets across axes."""
         if order < 0:
             raise ValueError("Expected a nonnegative derivative order")
 
-        highest = self.order(element, order)
-
-        # Basix stores one row per multi-index up to this total order.
+        highest = max(order, orders.get(element, 0))
         rows = comb(_fixed(points.value_shape[-1]) + order, order)
-        values = self._rows(element, highest, (points,), None)[:rows]
+        values = tabulate(element, highest, (points,), None)[:rows]
         values.flags.writeable = False
-
         return values
 
-    def _matrix(
-        self, element: _Element, point: nodes.AbstractExpression, directions: tuple[int, ...]
-    ) -> literals.ArrayLiteral | None:
-        """Leave constant axes for simplification of the explicit sum."""
-        order = len(directions)
-        row = basix.index(*(directions.count(d) for d in range(_fixed(point.value_shape[-1]))))
-        key = element, point, row
+    return factor
 
-        if key not in self._matrices:
-            if order >= element.degree:
-                return None
 
-            values = self.factor(element, point, order)[row, :, :, 0]
-            if bool(np.equal(values, values[:1, :]).all()):
-                return None
+def _product(
+    matrix: Callable[
+        [_Element, nodes.AbstractExpression, tuple[int, ...]], literals.ArrayLiteral | None
+    ],
+    node: nodes.AbstractExpression,
+    inputs: Mapping[nodes.Function, nodes.AbstractExpression],
+    points: tuple[nodes.AbstractExpression, ...],
+    evaluate: ProductEvaluation,
+) -> nodes.AbstractExpression | None:
+    """Evaluate a field or its reference gradients, one component at a time.
 
-            self._matrices[key] = literals.array(values)
+    The callback receives DOFs, one point-by-DOF matrix per axis and the
+    selected component. Unsupported fields and constant axes return None
+    so discretise can expand the field as an explicit sum.
+    """
+    base = _gradient_base(node)
 
-        return self._matrices[key]
+    # Coordinates already live on the reference cell after geometry lowering.
+    if isinstance(base, nodes.Function) and isinstance(base.domain, cells.BasixCell):
+        value = base
+    elif (
+        isinstance(base, nodes.PullBack)
+        and isinstance(base.map, nodes.Inclusion)
+        and base.map.slot == 0
+    ):
+        value = base.expression
+    else:
+        return None
 
-    def product(
-        self,
-        node: nodes.AbstractExpression,
-        inputs: Mapping[nodes.Function, nodes.AbstractExpression],
-        points: tuple[nodes.AbstractExpression, ...],
-        evaluate: ProductEvaluation,
-    ) -> nodes.AbstractExpression | None:
-        """Evaluate a field or its reference gradients, one component at a time.
-
-        The callback receives DOFs, one point-by-DOF matrix per axis and the
-        selected component. Unsupported fields and constant axes return None
-        so discretise can expand the field as an explicit sum.
-        """
-        base = _gradient_base(node)
-
-        # Coordinates already live on the reference cell after geometry lowering.
-        if isinstance(base, nodes.Function) and isinstance(base.domain, cells.BasixCell):
-            value = base
-        elif (
-            isinstance(base, nodes.PullBack)
-            and isinstance(base.map, nodes.Inclusion)
-            and base.map.slot == 0
+    match value:
+        case nodes.ReferenceValue(expression=nodes.Function() as f) if (
+            value.coefficient_space is not None
         ):
-            value = base.expression
-        else:
+            field = f
+        case nodes.Function(mapped_space=None):
+            field = value
+        case _:
             return None
 
-        match value:
-            case nodes.ReferenceValue(expression=nodes.Function() as f) if (
-                value.coefficient_space is not None
-            ):
-                field = f
-            case nodes.Function(mapped_space=None):
-                field = value
-            case _:
+    data = inputs.get(field)
+    if not isinstance(data, nodes.Function):
+        return None
+
+    factors, _ = _space_factors(field.space, True)
+    elements = tuple(f.element_data[0].native for f in factors)
+
+    if len(elements) != len(points) or any(bool(e.value_shape) for e in elements):
+        return None
+
+    shape = tuple(map(_fixed, node.value_shape))
+    rank = len(base.value_shape)
+    entries = []
+    dimensions = tuple(_fixed(point.value_shape[-1]) for point in points)
+
+    for component, derivatives in _product_components(shape, rank, dimensions):
+        matrices = []
+        for element, point, directions in zip(elements, points, derivatives, strict=True):
+            data_matrix = matrix(element, point, directions)
+            if data_matrix is None:
                 return None
 
-        data = inputs.get(field)
-        if not isinstance(data, nodes.Function):
-            return None
+            matrices.append(data_matrix)
 
-        factors, _ = self._factors(field, True)
-        elements = tuple(f.element_data[0].native for f in factors)
+        entries.append(evaluate(data, tuple(matrices), component))
 
-        if len(elements) != len(points) or any(bool(e.value_shape) for e in elements):
-            return None
-
-        shape = tuple(map(_fixed, node.value_shape))
-        rank = len(base.value_shape)
-        entries = []
-        dimensions = tuple(_fixed(point.value_shape[-1]) for point in points)
-
-        for component, derivatives in _product_components(shape, rank, dimensions):
-            matrices = []
-            for element, point, directions in zip(elements, points, derivatives, strict=True):
-                matrix = self._matrix(element, point, directions)
-                if matrix is None:
-                    return None
-
-                matrices.append(matrix)
-
-            entries.append(evaluate(data, tuple(matrices), component))
-
-        return pack_tensor(shape, tuple(entries))
+    return pack_tensor(shape, tuple(entries))
 
 
 def sample_products(
@@ -200,7 +171,7 @@ def sample_products(
     point: nodes.DomainMap,
     inputs: Mapping[nodes.Function, nodes.AbstractExpression],
     transform: ProductEvaluation,
-    tables: BasisTables,
+    factor: _Factor,
 ) -> nodes.IndexSum:
     """Represent separable field evaluations before expanding the argument bases."""
     grid = quadrature.sampled_grid(point)
@@ -208,6 +179,22 @@ def sample_products(
         return term
 
     axes, points, _ = grid
+
+    @cache
+    def matrix(
+        element: _Element, points: nodes.AbstractExpression, directions: tuple[int, ...]
+    ) -> literals.ArrayLiteral | None:
+        # Leave constant axes to simplification of the explicit sum.
+        order = len(directions)
+        if order >= element.degree:
+            return None
+
+        row = basix.index(*(directions.count(d) for d in range(_fixed(points.value_shape[-1]))))
+        values = factor(element, points, order)[row, :, :, 0]
+        if bool(np.equal(values, values[:1, :]).all()):
+            return None
+
+        return literals.array(values)
 
     @cache
     def read(e: nodes.AbstractExpression, inside: bool = False) -> nodes.AbstractExpression:
@@ -222,8 +209,12 @@ def sample_products(
             case _ if e.is_pointwise or isinstance(e, nodes.Integral):
                 return map_values(e, lambda child: read(child, inside))
             case _ if inside and e.domain == point.target:
-                value = tables.product(
-                    e, inputs, points, lambda data, matrices, c: transform(data, matrices, c)[axes]
+                value = _product(
+                    matrix,
+                    e,
+                    inputs,
+                    points,
+                    lambda data, matrices, c: transform(data, matrices, c)[axes],
                 )
                 return value if value is not None else e
             case _:
@@ -525,18 +516,14 @@ def sample_reference(
 
 def _basis_sampler(
     expression: nodes.IndexSum,
-    basis_tables: BasisTables | None,
+    factor: _Factor | None,
     map_points: Callable[[nodes.DomainMap, nodes.AbstractExpression], nodes.AbstractExpression],
     bind: _Bind,
     sources: dict[nodes.Function, TableSource],
 ) -> Callable[[nodes.DomainMap, BasixBasis, int, int | None], nodes.AbstractExpression]:
     """Plan derivative orders once and share table rows across all uses in the sum."""
-    # A Cartesian grid sampled before discretisation already knows the orders
-    # needed by fields and arguments. Scan the discrete expression otherwise.
-    orders: dict[tuple[nodes.AbstractExpression, _Element], int] = {}
-    if basis_tables is None:
-        requests = basis_table_requests(expression, map_points=map_points)
-        orders = {(r.point_source, r.element): r.order for r in requests}
+    requests = basis_table_requests(expression, map_points=map_points)
+    orders = {(r.point_source, r.element): r.order for r in requests}
 
     @cache
     def rows(
@@ -547,8 +534,8 @@ def _basis_sampler(
         selector_count: int,
     ) -> nodes.Function:
         # Share the full tabulation across selectors, sides and quadrature indices.
-        if basis_tables is not None and axis is not None and len(points) > 1:
-            raw = basis_tables.factor(element, points[axis], order)
+        if factor is not None and axis is not None and len(points) > 1:
+            raw = factor(element, points[axis], order)
         else:
             raw = _tabulate(element, order, points, axis)
 
@@ -592,9 +579,7 @@ def _basis_sampler(
             # Equal point sets share storage, but keep distinct free indices.
             axis = points.index(points[axis])
 
-        highest = (
-            orders[source, element] if basis_tables is None else basis_tables.order(element, order)
-        )
+        highest = orders[source, element]
         table = rows(element, highest, points, axis, len(selectors))
         if table not in sources:
             # A factor uses one grid or a slice of a dense point array.
@@ -625,19 +610,16 @@ def _is_weight(e: nodes.AbstractExpression) -> bool:
     )
 
 
-def sum_sampler(
+def sample_sum(
     expression: nodes.IndexSum,
     cellwise: tuple[nodes.AbstractExpression, ...],
-    basis_tables: BasisTables | None,
+    factor: _Factor | None,
     bind: _Bind,
     sources: dict[nodes.Function, TableSource],
-) -> Callable[
-    [nodes.IndexSum],
-    tuple[nodes.AbstractExpression, dict[nodes.AbstractExpression, nodes.AbstractExpression]],
-]:
-    """Share basis and weight tables across all blocks on one quadrature grid."""
+) -> tuple[nodes.AbstractExpression, dict[nodes.AbstractExpression, nodes.AbstractExpression]]:
+    """Sample a whole grid once, sharing basis and weight tables across all blocks."""
     map_points = cache(_map_points)
-    sample = _basis_sampler(expression, basis_tables, map_points, bind, sources)
+    sample = _basis_sampler(expression, factor, map_points, bind, sources)
 
     @cache
     def parent_grid(mapping: nodes.DomainMap | None, inclusion: nodes.DomainMap) -> nodes.DomainMap:
@@ -665,106 +647,104 @@ def sum_sampler(
         sources[table] = e
         return table
 
-    def sample_sum(
-        expression: nodes.IndexSum,
-    ) -> tuple[nodes.AbstractExpression, dict[nodes.AbstractExpression, nodes.AbstractExpression]]:
-        # Opening a different block can introduce fresh quadrature indices.
-        grids: set[nodes.DomainMap] = set()
-        summand, indices = expression.opened
-        point_axes = set(indices)
+    grids: set[nodes.DomainMap] = set()
+    summand, indices = expression.opened
+    point_axes = set(indices)
 
-        @cache
-        def read(
-            e: nodes.AbstractExpression, mapping: nodes.DomainMap | None = None
-        ) -> nodes.AbstractExpression:
-            match e:
-                case nodes.Conjugate(x) | nodes.RealPart(x) if x.scalar_type == "real":
-                    return read(x, mapping)
-                case nodes.PullBack(body, nodes.DomainMap() as inclusion) if (
-                    _product_cell(inclusion) is not None
-                ):
-                    return read(body, mapping)
-                case nodes.Integral(body, domain) if is_point_domain(domain):
-                    return read(body, mapping)
+    @cache
+    def read(
+        e: nodes.AbstractExpression, mapping: nodes.DomainMap | None = None
+    ) -> nodes.AbstractExpression:
+        match e:
+            case nodes.Conjugate(x) | nodes.RealPart(x) if x.scalar_type == "real":
+                return read(x, mapping)
+            case nodes.PullBack(body, nodes.DomainMap() as inclusion) if (
+                _product_cell(inclusion) is not None
+            ):
+                return read(body, mapping)
+            case nodes.Integral(body, domain) if is_point_domain(domain):
+                return read(body, mapping)
 
-                case nodes.IndexSum(opened=(nodes.Product(w, sample_at_point), (q,))) if (
-                    mapping is not None and quadrature.sampled_quadrature(e) is not None
-                ):
-                    # A nested measure has its own point map. Its weights belong
-                    # outside both maps and can share the outer rule's table.
-                    return tensors.index_sum(read(w) * read(sample_at_point, mapping), q)
+            case nodes.IndexSum(opened=(nodes.Product(w, sample_at_point), (q,))) if (
+                mapping is not None and quadrature.sampled_quadrature(e) is not None
+            ):
+                # A nested measure has its own point map. Its weights belong
+                # outside both maps and can share the outer rule's table.
+                return tensors.index_sum(read(w) * read(sample_at_point, mapping), q)
 
-                case nodes.PullBack(body, nodes.DomainMap(source) as point) if is_point_domain(
-                    source
-                ):
-                    # Nested interpolation can use a separate set of points.
-                    if mapping is None:
-                        if set(dict(point.free_indices)) != point_axes:
-                            raise ValueError("Sum indices must match the sampling grid")
+            case nodes.PullBack(body, nodes.DomainMap(source) as point) if is_point_domain(source):
+                # Nested interpolation can use a separate set of points.
+                if mapping is None:
+                    if set(dict(point.free_indices)) != point_axes:
+                        raise ValueError("Sum indices must match the sampling grid")
 
-                        grids.add(point)
+                    grids.add(point)
 
-                    return read(body, point)
+                return read(body, point)
 
-                case nodes.Partial(
-                    nodes.Function(
-                        label=("uflx_basix.facet", nodes.Form() as definition, tuple() as fixed)
-                    )
-                ):
-                    grid = quadrature.sampled_points(mapping) if mapping is not None else None
-                    if grid is None:
-                        raise ValueError("Expected a dense grid on the reference facet")
+            case nodes.Partial(
+                nodes.Function(
+                    label=("uflx_basix.facet", nodes.Form() as definition, tuple() as fixed)
+                )
+            ):
+                grid = quadrature.sampled_points(mapping) if mapping is not None else None
+                if grid is None:
+                    raise ValueError("Expected a dense grid on the reference facet")
 
-                    points, q, cell = grid
-                    return _sample_trace(e, definition, fixed, q, facet_basis(points, cell))
+                points, q, cell = grid
+                return _sample_trace(e, definition, fixed, q, facet_basis(points, cell))
 
-                case nodes.Function() | literals.ArrayLiteral():
-                    return e
-                case _ if mapping is None and _is_weight(e):
-                    return weight(e)
-                case _:
-                    pass
-
-            if e.is_pointwise:
-                return map_values(e, lambda child: read(child, mapping))
-
-            if isinstance(e, (nodes.Boolean, nodes.Integer, nodes.Float, nodes.Zero)):
+            case nodes.Function() | literals.ArrayLiteral():
                 return e
+            case _ if mapping is None and _is_weight(e):
+                return weight(e)
+            case _:
+                pass
 
-            axis = None
+        if e.is_pointwise:
+            return map_values(e, lambda child: read(child, mapping))
 
-            if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.DomainMap):
-                axis = _projection_axis(e.map)
-                if axis is None:
-                    parent = parent_grid(mapping, e.map)
-                    grids.add(parent)
-                    return read(e.expression, parent)
+        if isinstance(e, (nodes.Boolean, nodes.Integer, nodes.Float, nodes.Zero)):
+            return e
 
-                e = e.expression
+        axis = None
 
-            order = 0
-            while isinstance(e, nodes.Gradient):
-                order += 1
-                e = e.expression
+        if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.DomainMap):
+            axis = _projection_axis(e.map)
+            if axis is None:
+                parent = parent_grid(mapping, e.map)
+                grids.add(parent)
+                return read(e.expression, parent)
 
-            if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.Inclusion):
-                e = e.expression
+            e = e.expression
 
-            if not isinstance(e, BasixBasis) or mapping is None:
-                raise ValueError(f"Expected a sampled reference basis, got {type(e).__name__}")
+        order = 0
+        while isinstance(e, nodes.Gradient):
+            order += 1
+            e = e.expression
 
-            return sample(mapping, e, order, axis)
+        if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.Inclusion):
+            e = e.expression
 
-        sampled = read(summand)
-        constants = {}
+        if not isinstance(e, BasixBasis) or mapping is None:
+            raise ValueError(f"Expected a sampled reference basis, got {type(e).__name__}")
 
-        for invariant in cellwise:
-            for point in grids:
-                if point.target == invariant.domain:
-                    x = optimise(read(invariant, point))
-                    if bool(x.free_indices):
-                        constants[x] = value_substitution({q: 0 for q, _ in x.free_indices})(x)
+        return sample(mapping, e, order, axis)
 
-        return sampled, constants
+    sampled = read(summand)
+    if sampled.value_shape:
+        # Keep physical value components explicit, independent of the DOF axes.
+        shape = tuple(map(_fixed, sampled.value_shape))
+        entries = tuple(reduce_tensors(sampled[k]) for k in product(*map(range, shape)))
+        sampled = pack_tensor(shape, entries)
 
-    return sample_sum
+    constants = {}
+
+    for invariant in cellwise:
+        for point in grids:
+            if point.target == invariant.domain:
+                x = optimise(read(invariant, point))
+                if bool(x.free_indices):
+                    constants[x] = value_substitution({q: 0 for q, _ in x.free_indices})(x)
+
+    return sampled, constants

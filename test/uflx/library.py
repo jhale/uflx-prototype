@@ -7,7 +7,7 @@
 
 from typing import final
 
-from uflx.nodes import AbstractExpression, AbstractExtent, AbstractTopology
+from uflx.nodes import AbstractExpression, AbstractExtent
 
 
 @final
@@ -34,40 +34,9 @@ class RuntimeArray(AbstractExpression):
         return self._value_shape
 
 
-@final
-class StaticTopology(AbstractTopology):
-    identifier = "toy.StaticTopology"
-    # Vertex labels are library connectivity, not core side or orientation data.
-    _cell_types: tuple
-    cells: tuple
-
-    @property
-    def cell_types(self):
-        return self._cell_types
-
-
-@final
-class TabulatedTopology(AbstractTopology):
-    identifier = "toy.TabulatedTopology"
-    label: str
-    _cell_types: tuple
-
-    @property
-    def cell_types(self):
-        return self._cell_types
-
-
 def runtime_extent(label):
     return RuntimeExtent(label)
 
 
 def runtime_array(label, value_shape):
     return RuntimeArray(label, tuple(value_shape))
-
-
-def static_topology(cell_types, cells):
-    return StaticTopology(tuple(cell_types), tuple(cells))
-
-
-def tabulated_topology(label, cell_types):
-    return TabulatedTopology(label, tuple(cell_types))

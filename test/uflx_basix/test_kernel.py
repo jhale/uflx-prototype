@@ -12,10 +12,10 @@ from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.geometry import domain, facet, parametrised_domain, traces
 from uflx.optimisation import extract_blocks
-from uflx_basix import cells, facets, spaces
+from uflx_basix import facets, spaces
 from uflx_basix.bindings import KernelInput, bind_kernel
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import by_composition, discretise, dofs, tabulate_form
+from uflx_basix.discretisation import discretise, dofs, tabulate_form
 from uflx_basix.spaces import function_space
 from uflx_basix.tabulation import BasisTable
 from uflx_extensions.literals import literal_values
@@ -36,21 +36,22 @@ def _reference(a):
     return passes.expand_pull_backs(passes.expand_integrals(a))
 
 
-def test_discretise_requires_reference_form(triangle):
+def test_discretise_physical_and_reference_forms(triangle):
     x, P, _, _ = triangle
     M = parametrised_domain(x)
-    u = function(function_space(M, P), "u")
+    V = function_space(M, P)
+    u = function(V, "u")
     a = form(integral(u, M), u)
 
-    for physical in (a, passes.expand_integrals(a), form(u, u)):
-        with pytest.raises(ValueError, match="Expected a reference form"):
-            discretise(physical)
+    assert discretise(a) == discretise(passes.expand_integrals(a)) == discretise(_reference(a))
+    assert discretise(form(u, u)) == spaces.basis(V)
 
-    # A nested integral of a constant still has a physical measure.
+    # A nested integral of a constant still needs the physical measure.
     volume = integral(num(1), M)
     nested = form(integral(volume, x.domain))
-    with pytest.raises(ValueError, match="Expected a reference form"):
-        discretise(nested)
+    local = discretise(nested)
+    assert local.free_functions == (dofs(x),)
+    assert local == discretise(_reference(nested))
 
 
 @pytest.mark.parametrize("operator", [integral, gradient])
@@ -242,7 +243,7 @@ def test_custom_array(triangle, direct):
 
 def test_facet_sources(triangle):
     x, P, _, _ = triangle
-    T = cells.create_topology(x.domain, x.domain)
+    T = geometry.disjoint_union(x.domain, x.domain)
     D = domain("D", 2, 2)
     F = facet("F", D, D)
     V = function_space(D, P)
@@ -262,7 +263,7 @@ def test_facet_sources(triangle):
     W = forms.function_space("W", edge, ())
     rule = discrete_integral(forms.dual_space(W), basix.make_quadrature(edge.cell_type, 4))
     local = discretise(_reference(a_h))
-    assert optimisation.optimise(by_composition(a_h)) == optimisation.optimise(local)
+    assert optimisation.optimise(discretise(a_h)) == optimisation.optimise(local)
     sampled = apply_quadrature(local, rule)
     grouped, tables = tabulate_form(sampled)
     fixed = value_substitution(tables)(grouped)
@@ -283,7 +284,7 @@ def test_facet_sources(triangle):
 def test_mixed_trace_operators(triangle):
     """Two incidence maps of the same domain give independent mixed slots."""
     x, P, Q, _ = triangle
-    T = cells.create_topology(x.domain, x.domain)
+    T = geometry.disjoint_union(x.domain, x.domain)
     D = domain("D", 2, 2)
     F = facet("F", D, D)
     V = forms.function_space("V", D, ())
@@ -310,7 +311,7 @@ def test_mixed_trace_operators(triangle):
     assert a_ref.argument_spaces == a_h.argument_spaces
 
     local = discretise(a_ref)
-    assert optimisation.optimise(by_composition(a_h)) == optimisation.optimise(local)
+    assert optimisation.optimise(discretise(a_h)) == optimisation.optimise(local)
     ((left, right),) = local.opened.arguments
     assert [f.value_shape for f in left] == [(P.dim,), (Q.dim,)]
     assert [f.value_shape for f in right] == [(Q.dim,), (P.dim,)]
@@ -415,9 +416,7 @@ def test_factor_points(product_rule):
 
     a_h = replace(a, {D: parametrised_domain(x, D)})
     local = discretise(_reference(a_h), factorise=True)
-    assert optimisation.optimise(by_composition(a_h, factorise=True)) == optimisation.optimise(
-        local
-    )
+    assert optimisation.optimise(discretise(a_h, factorise=True)) == optimisation.optimise(local)
     grouped, tables = tabulate_form(apply_quadrature(local, quadrature))
     bindings = bind_kernel(a, grouped, dofs(x, factorise=True), *tables.inputs)
     assert bindings.inputs[0].source is x

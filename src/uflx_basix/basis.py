@@ -180,26 +180,6 @@ def _fixed(n: types.Extent) -> int:
     return n
 
 
-def _factors(
-    field: nodes.Function, factorise: bool
-) -> tuple[tuple[BasixSpace, ...], tuple[int, ...]]:
-    """Reference basis in the field's own DOF order."""
-    if isinstance(field.domain, nodes.Domain):
-        raise ValueError(
-            "Choose a parametrised domain before discretising fields on a named domain"
-        )
-
-    factors, shape = _space_factors(field.space, factorise)
-    if isinstance(field.domain, nodes.ParametrisedDomain) and any(
-        factor.elements[0].interpolation_nderivs > 0 for factor in factors
-    ):
-        raise NotImplementedError(
-            "Expand physical derivative DOFs with spaces.basis before lowering"
-        )
-
-    return factors, shape
-
-
 def _dof_space(space: nodes.AbstractSpace, factorise: bool) -> nodes.ValueSpace:
     """Derive the coefficient array space directly from the basis."""
     if isinstance(space, nodes.ValueSpace):

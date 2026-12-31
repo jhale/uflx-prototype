@@ -14,7 +14,6 @@ from uflx._src.nodes.structure import value_operands
 from uflx.forms import value_space
 from uflx.geometry import parametrised_domain
 
-from .library import static_topology
 from .spaces import space
 
 TERMINALS = {
@@ -150,7 +149,7 @@ def core_examples():
             return self.dimension + 1
 
     triangle = Cell(2)
-    topology = static_topology((triangle,), ((0, 1, 2),))
+    topology = triangle
     coords = nodes.Function(space("coords", topology, (2,), "real"), "coords")
     mesh = parametrised_domain(coords)
     law = ((), 0)

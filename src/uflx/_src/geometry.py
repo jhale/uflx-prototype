@@ -71,7 +71,7 @@ def cell_choices(
     match domain:
         case tuple():
             yield from product(*(cell_choices(factor) for factor in domain))
-        case nodes.ParametrisedDomain() | nodes.AbstractTopology():
+        case nodes.ParametrisedDomain() | nodes.AbstractReferenceCell() | nodes.DisjointUnion():
             yield from domain
         case nodes.ValueSpace():
             yield domain

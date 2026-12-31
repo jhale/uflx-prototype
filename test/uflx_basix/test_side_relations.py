@@ -8,7 +8,7 @@
 import basix
 import pytest
 
-from uflx._src.nodes import AbstractTopology, DomainMap, ParametrisedDomain
+from uflx._src.nodes import DisjointUnion, DomainMap, ParametrisedDomain
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate
@@ -20,6 +20,7 @@ from uflx.geometry import (
     conormal,
     coordinate_shape,
     density,
+    disjoint_union,
     domain_map,
     induced_domain,
     intrinsic_dimension,
@@ -40,16 +41,15 @@ from uflx_basix.facets import (
     subentity_inclusion,
 )
 
-from ..uflx.library import StaticTopology
 from .meshes import vertex_mesh
 
 
 def configuration():
     K = cell(basix.CellType.triangle)
     F = cell(basix.CellType.interval)
-    T = StaticTopology((K, K), ((0, 1, 2), (1, 3, 2)))
+    T = disjoint_union(K, K)
 
-    D, _ = vertex_mesh(T, ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)))
+    D, _ = vertex_mesh(T, ((0, 1, 2), (1, 3, 2)), ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)))
     A0 = subentity_inclusion(K, dimension=1, local_entity=0)  # vertices (1, 2)
     A1 = subentity_inclusion(K, dimension=1, local_entity=1)  # vertices (0, 2)
     _, mapping, _ = subentity(T[1], dimension=1, local_entity=1)
@@ -57,15 +57,14 @@ def configuration():
     return K, F, T, D, A0, A1
 
 
-def test_topology_requires_only_reference_cells():
-    class Cells(AbstractTopology):
-        identifier = "test.only_cells"
-        cell_types = (cell(basix.CellType.triangle),)
-
-    T = Cells()
-    assert T.dimension == 2
+def test_disjoint_union_keeps_copies_distinct():
+    K = cell(basix.CellType.triangle)
+    T = disjoint_union(K, K)
+    assert isinstance(T, DisjointUnion)
+    assert T.dimension == K.dimension
+    assert T[0].source is T[1].source is K
+    assert T[0] != T[1]
     assert not hasattr(T, "sides") and not hasattr(T, "side_data")
-    assert T[0].source == T.cell_types[0]
 
 
 def test_local_inclusion_and_conormal_validation():

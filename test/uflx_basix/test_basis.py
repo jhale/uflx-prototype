@@ -109,14 +109,39 @@ def test_hermite_samples_geometry_at_vertices(quadratic_triangle, discontinuous)
 
     v = forms.function(H, "v")
     a = forms.form(calculus.integral(v, M), v)
-    with pytest.raises(NotImplementedError, match=r"spaces\.basis"):
-        discretisation.discretise(passes.lower(a))
+    physical = discretisation.discretise(a)
+    reference = discretisation.discretise(passes.lower(a))
+    assert optimisation.optimise(physical) == optimisation.optimise(reference)
+    assert physical.free_functions == (discretisation.dofs(M.expression),)
+
+
+def test_hermite_quadrature_before_discretisation(quadratic_triangle):
+    K, _, M = quadratic_triangle
+    element = basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
+    v = forms.function(spaces.function_space(M, element), "v")
+    a = forms.form(calculus.integral(v, M), v)
+    W = forms.function_space("W", K, ())
+    Q = quadrature.discrete_integral(forms.dual_space(W), basix.make_quadrature(K.cell_type, 1))
+
+    # Expanding the Hermite basis introduces coordinate reads at the vertices,
+    # in addition to the Jacobian already sampled at the quadrature point.
+    sampled = quadrature.apply_quadrature(passes.lower(a), Q)
+    local = discretisation.discretise(sampled)
+    assert local.free_functions == (discretisation.dofs(M.expression),)
+
+    expected = quadrature.apply_quadrature(discretisation.discretise(a), Q)
+    blocks, tables = discretisation.tabulate(expected)
+    load = binding.value_substitution(tables)(blocks[expected.bound()])
+    for f in (sampled, local):
+        blocks, tables = discretisation.tabulate(f)
+        assert binding.value_substitution(tables)(blocks[f.bound()]) == load
 
 
 def test_basis_restricts_to_the_selected_cell():
     triangle = basix.CellType.triangle
     P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-    topology = cells.create_topology(triangle, triangle)
+    K = cells.cell(triangle)
+    topology = geometry.disjoint_union(K, K)
     P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
     V = spaces.function_space(topology, P1, P2)
     B = spaces.basis(V)

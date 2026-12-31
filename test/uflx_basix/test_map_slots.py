@@ -15,14 +15,20 @@ from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
 from uflx.forms import function, value_space
-from uflx.geometry import cell_coordinates, domain_map, parametrised_domain, pull_back
+from uflx.geometry import (
+    cell_coordinates,
+    disjoint_union,
+    domain_map,
+    parametrised_domain,
+    pull_back,
+)
 from uflx.nodes import Base, Inclusion
 from uflx.passes import expand_integrals, expand_pull_backs
 from uflx.tensors import index, tensor
 
+from ..uflx.sides import side
 from ..uflx.spaces import space
 from .cells import reference_simplex
-from .meshes import side_data, static_topology
 
 
 class PlainCell(Base):
@@ -33,8 +39,8 @@ class PlainCell(Base):
 
 def configuration():
     K, F = reference_simplex(2), reference_simplex(1)
-    T = static_topology((K, K), ((0, 1, 2), (1, 3, 2)), ())
-    S = static_topology((F,), ((1, 2),), ((("+", T, 0), ("-", T, 1)),))
+    T = disjoint_union(K, K)
+    S = side(T, F, (0, (1, 2)))
     return K, F, T, S
 
 
@@ -89,18 +95,17 @@ def test_cell_selection_rejects_array_indices_and_nonreference_cells():
     with pytest.raises(TypeError):
         cell_map(T, 0, 0)
     cell = PlainCell()
-    plain = static_topology((cell,), ((0, 1, 2),), ())
-    assert plain.dimension == 2 and plain.cell_types[0] is cell
-    assert type(plain)(*plain.construction_arguments) is plain
-    with pytest.raises(ValueError, match="reference cell"):
-        plain[0]
+    with pytest.raises(TypeError, match="reference cell"):
+        disjoint_union(cell)
+    with pytest.raises(TypeError, match="reference cells"):
+        disjoint_union(T.cell_types[0], cell)
 
 
 def test_local_restrictions_on_topological_and_physical_cells():
     _K, F, T, S = configuration()
     x = function(space("coordinates", T, (2,), "real"), "x")
     D = parametrised_domain(x)
-    A, _ = side_data(S, 0, "+")
+    ((_, A, _),) = S
     for parent in (T, D):
         assert A.source is F
         u = function(space("field", parent), "u")

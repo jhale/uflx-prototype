@@ -18,12 +18,11 @@ from uflx.tensors import component_tensor, index, tensor
 
 from ..uflx.spaces import space
 from .cells import reference_simplex
-from .meshes import grouped_topology
 
 
 def geometry():
     K = reference_simplex(1)
-    topology = grouped_topology((K,), (((0, 1),),), ())
+    topology = K
     X = space("alpha-coordinates", topology, value_shape=(1,), scalar_type="real")
     x, y = function(X, "x"), function(X, "y")
     V = space("alpha-physical", parametrised_domain(x), scalar_type="real")

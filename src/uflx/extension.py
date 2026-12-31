@@ -10,7 +10,6 @@ from ._src.nodes import (
     AbstractExtent,
     AbstractReferenceCell,
     AbstractSpace,
-    AbstractTopology,
     Base,
 )
 from ._src.nodes.base import binding, bound_body, label, operand, value
@@ -23,7 +22,6 @@ __all__ = [
     "AbstractExtent",
     "AbstractReferenceCell",
     "AbstractSpace",
-    "AbstractTopology",
     "Base",
     "binding",
     "bound_body",

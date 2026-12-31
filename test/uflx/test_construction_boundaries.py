@@ -41,6 +41,7 @@ BUILDERS = {
     "indices": dict(index="Index"),
     "literals": dict(boolean="Boolean", complex_literal="Complex", zero="Zero"),
     "maps": dict(
+        disjoint_union="DisjointUnion",
         cell_map="Inclusion",
         domain_map="DomainMap",
         parametrised_domain="ParametrisedDomain",

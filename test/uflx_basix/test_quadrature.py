@@ -17,10 +17,10 @@ from uflx.geometry import domain_map, pull_back
 from uflx.optimisation import extract_blocks, lower_optimised
 from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index, tensor
+from uflx_basix._sampling import factor_tables
 from uflx_basix.basis import BasixBasis
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import (
-    BasisTables,
     discretise,
     dofs,
     tabulate,
@@ -242,8 +242,8 @@ def test_product_grid_basis_requests():
 
 
 @pytest.mark.parametrize("factorise", [False, True])
-def test_direct_columns_match_discrete_form(factorise):
-    """Selecting basis columns early must preserve the discrete tensor and slot order."""
+def test_sampling_before_discretisation(factorise):
+    """Both orders of sampling and discretisation preserve the tensor and slot order."""
     K = cell(basix.CellType.quadrilateral)
     args = basix.ElementFamily.P, K.cell_type, 2, basix.LagrangeVariant.equispaced
     element = basix.create_element(*args, dof_ordering=basix.finite_element.tp_dof_ordering(*args))
@@ -269,7 +269,7 @@ def test_direct_columns_match_discrete_form(factorise):
     )
 
 
-def test_direct_mixed_columns():
+def test_sampled_mixed_form():
     """Only the two signed off-diagonal blocks contribute."""
     K = cell(basix.CellType.triangle)
     V = function_space(K, basix.create_element(basix.ElementFamily.P, K.cell_type, 1))
@@ -307,17 +307,15 @@ def test_product_grid_reference_gradient():
     du = gradient(u, K)
     W_star = forms.dual_space(forms.function_space("W", K, ()))
     sampled = apply_quadrature(integral(du[0], K), discrete_integral(W_star, rule, rule))
-    points = table(rule[0])
     data = dofs(u, factorise=True)
     rows = []
 
     def evaluate(field, matrices, component):
         assert field is data and component == ()
         rows.append(tuple(m.values for m in matrices))
-        return num(1)
+        return table(np.ones(tuple(m.value_shape[0] for m in matrices)))
 
-    result = BasisTables(sampled).product(du, {u: data}, (points, points), evaluate)
-    assert result is not None and result.value_shape == (2,)
+    tabulate(form(sampled), factorise=True, transform=evaluate)
     ((x, y),) = element.get_tensor_product_representation()
     for matrices, orders in zip(rows, ((1, 0), (0, 1)), strict=True):
         for matrix, axis, order in zip(matrices, (x, y), orders, strict=True):
@@ -349,15 +347,15 @@ def test_product_grid_derivative_rows(monkeypatch):
         "get_tensor_product_representation",
         repeated_factorisation,
     )
-    tables = BasisTables(sampled)
+    factor = factor_tables(sampled)
     points = table(rule[0])
-    values = tables.factor(x, points, 0)
-    derivatives = tables.factor(y, points, 2)
+    values = factor(x, points, 0)
+    derivatives = factor(y, points, 2)
     assert np.shares_memory(values, derivatives)
     assert not values.flags.writeable
     np.testing.assert_array_equal(values, derivatives[:1])
     np.testing.assert_allclose(derivatives, x.tabulate(2, rule[0]), atol=4e-15)
-    reverse = tables.factor(x, table(rule[0][::-1]), 1)
+    reverse = factor(x, table(rule[0][::-1]), 1)
     np.testing.assert_array_equal(reverse, derivatives[:2, ::-1])
 
 

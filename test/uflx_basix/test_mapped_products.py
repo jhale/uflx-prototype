@@ -11,10 +11,9 @@ from uflx.forms import form, function, function_space, mapped_space, tensor_prod
 from uflx.geometry import composition, contravariant_piola, covariant_piola, domain, facet, traces
 from uflx.optimisation import lower_optimised, optimise
 from uflx.tensors import tensor
-from uflx_basix import facets
+from uflx_basix import facets, interpolation
 from uflx_basix.cells import cell
-from uflx_basix.discretisation import by_composition, discretise, dofs, tabulate
-from uflx_basix.interpolation import interpolate
+from uflx_basix.discretisation import discretise, dofs, tabulate
 from uflx_basix.spaces import function_space as basis_space
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 from uflx_extensions.reference_geometry import flux
@@ -49,7 +48,7 @@ def test_product_trace():
     rule = discrete_integral(W_star, basix.make_quadrature(edge.cell_type, 4))
     a_ref = passes.expand_pull_backs(passes.expand_integrals(a_h))
     local = discretise(a_ref)
-    assert optimise(by_composition(a_h)) == optimise(local)
+    assert optimise(discretise(a_h)) == optimise(local)
     sampled = apply_quadrature(local, rule)
     blocks, _ = tabulate(sampled)
     (expr,) = blocks.values()
@@ -114,11 +113,14 @@ def test_interpolation_uses_declared_law():
     flux_space = basis_space(D, RT)
     pair_space = mapped_space(basis_space(K, RT), D, composition)
     for field, space in [(X, flux_space), (tensor((X[0], X[1])), pair_space)]:
-        result = interpolate(field, space)
+        R = function_space("R", D, field.value_shape)
+        I = function(tensor_product(space, forms.dual_space(R)), "I")
+        result = forms.partial(I, field)
         assert result.domain == D
         assert result.value_shape == field.value_shape
         M = geometry.parametrised_domain(x, D)
-        physical = replace(result, {D: M})
+        Ih = interpolation.operator(replace(R, {D: M}), replace(space, {D: M}))
+        physical = replace(result, {D: M, I: Ih})
         local = passes.expand_pull_backs(geometry.pull_back(physical, M[0]))
         assert local.value_shape == field.value_shape
 

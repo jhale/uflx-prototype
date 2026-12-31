@@ -133,15 +133,9 @@ class Form(AbstractExpression):
     @cached
     def free_functions(self) -> tuple[Function, ...]:
         """Free function operands in first-occurrence order, excluding labels and types."""
-        from ..algorithms.traversal import walk_graph
-        from ..binding.occurrence import occurs_in_values
-        from .structure import nodes_in
+        from ..binding.occurrence import free_functions
 
-        return tuple(
-            n
-            for n in walk_graph((self,), lambda n: nodes_in(n, n.operand_fields))
-            if isinstance(n, Function) and occurs_in_values(n, self)
-        )
+        return free_functions(self)
 
     @property
     def arity(self) -> int:

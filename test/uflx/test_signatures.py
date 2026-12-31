@@ -160,6 +160,7 @@ def test_facade_imports_match_its_declared_exports(module):
 def test_graph_operations_have_distinct_public_and_internal_interfaces():
     assert set(algorithms.__all__) == {"walk", "analyse", "bottom_up", "rewrite", "top_down"}
     assert set(binding.__all__) == {
+        "free_functions",
         "occurs",
         "open_scope",
         "occurs_in_values",
@@ -208,8 +209,8 @@ def test_annotations_across_public_namespaces_resolve_at_runtime():
         == types.ExpressionScalarType
     )
     assert (
-        get_type_hints(nodes.AbstractTopology.cell_types.fget)["return"]
-        == tuple[nodes.AbstractReferenceCell, ...]
+        get_type_hints(geometry.disjoint_union)["return"]
+        == nodes.AbstractReferenceCell | nodes.DisjointUnion
     )
     assert (
         get_type_hints(protocols.MappedFunctionSpace.domain.fget)["return"]

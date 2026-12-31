@@ -9,19 +9,25 @@ from uflx._src.nodes import DomainMap, Inclusion, ParametrisedDomain
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.forms import function, value_space
-from uflx.geometry import cell_coordinates, domain, domain_map, jacobian, parametrised_domain
+from uflx.geometry import (
+    cell_coordinates,
+    disjoint_union,
+    domain,
+    domain_map,
+    jacobian,
+    parametrised_domain,
+)
 from uflx.tensors import index
 
 from ..testutil import table
 from ..uflx.spaces import space
 from .cells import reference_simplex
-from .meshes import grouped_topology, vertex_mesh
+from .meshes import vertex_mesh
 
 
 def test_mesh_identity_and_geometry_follow_coordinate_replacement():
     K = reference_simplex(1)
-    T = grouped_topology((K,), (((0, 1),),), ())
-    V = space("coordinate", T, value_shape=(1,), scalar_type="real")
+    V = space("coordinate", K, value_shape=(1,), scalar_type="real")
     x, y = function(V, "x"), function(V, "y")
     D, E = (
         parametrised_domain(x),
@@ -42,15 +48,14 @@ def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
     import pytest
 
     K = reference_simplex(1)
-    T = grouped_topology((K,), (((0, 1),),), ())
-    D, _ = vertex_mesh(T, [(0,), (1,)])
+    D, _ = vertex_mesh(K, ((0, 1),), [(0,), (1,)])
     q = index("configuration")
     coordinates = table([2, 3])[q] * D.expression
     with pytest.raises(ValueError, match="no free indices"):
         parametrised_domain(coordinates)
     with pytest.raises(ValueError, match="no free indices"):
         parametrised_domain(coordinates, D.target)
-    assert domain_map(T, coordinates, D.target).free_indices == ((q, 2),)
+    assert domain_map(K, coordinates, D.target).free_indices == ((q, 2),)
     # A symbolic scalar parameter is fine; only an unbound family index is excluded.
     scale = function(space("scale", None, scalar_type="real"), "scale")
     symbolic = parametrised_domain(scale * D.expression)
@@ -63,8 +68,7 @@ def test_embedded_mesh_and_grouped_ambient_domains():
     from uflx.geometry import ambient_dimension, ambient_domain, intrinsic_dimension
 
     K = reference_simplex(1)
-    T = grouped_topology((K,), (((0, 1),),), ())
-    curve, _ = vertex_mesh(T, [(0, 0), (1, 1)])
+    curve, _ = vertex_mesh(K, ((0, 1),), [(0, 0), (1, 1)])
     plane = value_space((2,))
     point = value_space((0,))
     domain = (curve, (K, point))
@@ -79,7 +83,7 @@ def test_vertex_mesh_is_not_a_point_domain():
     from uflx.geometry import coordinate_shape, intrinsic_dimension
 
     point = reference_simplex(0)
-    topology = grouped_topology((point, point), (((0,),), ((1,),)), ())
+    topology = disjoint_union(point, point)
     coordinates = space("vertices", topology, value_shape=(3,), scalar_type="real")
     mesh = parametrised_domain(function(coordinates, "x"))
     assert intrinsic_dimension(mesh) == intrinsic_dimension(point) == 0
@@ -132,7 +136,7 @@ def test_parametrisation_coordinates_depend_on_the_selected_role():
     from uflx.geometry import ambient_domain
 
     K = reference_simplex(2)
-    T = grouped_topology((K,), (((0, 1, 2), (1, 3, 2)),), ())
+    T = disjoint_union(K, K)
     V = space("coordinates", T, value_shape=(3,), scalar_type="real")
     x, y = function(V, "x"), function(V, "y")
     M = parametrised_domain(x)

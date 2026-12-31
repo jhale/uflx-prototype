@@ -22,11 +22,12 @@ and value_substitution to operate on mathematical operands while preserving
 labels and types.
 """
 
-from ._src.binding.occurrence import occurs, occurs_in_values
+from ._src.binding.occurrence import free_functions, occurs, occurs_in_values
 from ._src.binding.scope import open_scope
 from ._src.binding.substitution import replace, value_substitution
 
 __all__ = [
+    "free_functions",
     "occurs",
     "occurs_in_values",
     "open_scope",

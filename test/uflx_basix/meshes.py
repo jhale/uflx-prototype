@@ -16,6 +16,7 @@ from uflx_basix.cells import BasixCell, cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
 
+from ..uflx.sides import side
 from ..uflx.spaces import space as field_space
 from .cells import reference_simplex
 
@@ -27,7 +28,7 @@ def single_cell_mesh(cell_type):
     return parametrised_domain(x)
 
 
-def vertex_mesh(T, vertices, *, label="x"):
+def vertex_mesh(T, cells, vertices, *, label="x"):
     """Build a first-order coordinate coefficient and its cell-local bindings."""
     vertices = np.asarray(vertices, dtype=float)
     shape = (vertices.shape[1],)
@@ -38,7 +39,7 @@ def vertex_mesh(T, vertices, *, label="x"):
         X = function_space(T, *elements)
         x = function(tensor_product(X, value_space(shape)), label)
         values = np.empty((X.num_dofs, *shape))
-        for j, row in enumerate(T.cells):
+        for j, row in enumerate(cells):
             for vertex, (dof,) in zip(row, X.elements[j].entity_dofs[0], strict=True):
                 values[X.cell_dofs[j][dof]] = vertices[vertex]
         values = values.ravel()
@@ -55,7 +56,7 @@ def vertex_mesh(T, vertices, *, label="x"):
         bindings = {
             x: {
                 j: coordinates(cell, row)
-                for j, (cell, row) in enumerate(zip(T.cell_types, T.cells, strict=True))
+                for j, (cell, row) in enumerate(zip(T.cell_types, cells, strict=True))
             }
         }
     return parametrised_domain(x), bindings
@@ -66,138 +67,30 @@ def push_forward(f, domain, law=None):
     return geometry.push_forward(f, domain, f.space.law if law is None else law)
 
 
-# Named selections belong to these legacy test fixtures, not to topology nodes.
-_fixture_sides = {}
-
-
-def restrictions(domain, topology, selection=None):
-    """Bind the chosen parent cells to their physical or reference geometry."""
-    named = _fixture_sides[topology]
-    entries = named[selection] if selection is not None else next(iter(named.values()))
+def restrictions(domain, sides, selection):
+    """Bind a fixture's explicit facet selections to their parent domain."""
+    entries = sides[selection]
     if any(parent.target != geometry.reference_topology(domain) for parent, _, _ in entries):
         raise ValueError("fixture side has a different parent")
     return tuple((domain[parent.slot], inclusion, normal) for parent, inclusion, normal in entries)
 
 
-def side_data(source, slot, name):
-    _, inclusion, normal = _fixture_sides[source][name][slot]
-    return inclusion, normal
+def diagonal(T, I):
+    """The diagonal of a square with triangles (0, 1, 2) and (0, 2, 3)."""
+    return {"+": side(T, I, (0, (0, 2))), "-": side(T, I, (1, (0, 1)))}
 
 
-def static_topology(cell_types, cells, sides=()):
-    from ..uflx.library import static_topology as construct
-    from ..uflx.sides import static_restrictions
-
-    source = construct(cell_types, cells)
-    if sides:
-        _fixture_sides[source] = {
-            name: static_restrictions(
-                parent,
-                source,
-                *(next(j for n, T, j in entries if n == name and T == parent) for entries in sides),
-            )
-            for name, parent, _ in sides[0]
-        }
-    return source
-
-
-def tabulated_topology(label, cell_types, sides, positions):
-    from ..uflx.library import tabulated_topology as construct
-    from ..uflx.sides import tabulated_restrictions
-
-    source = construct(label, cell_types)
-    _fixture_sides[source] = {
-        name: tabulated_restrictions(
-            parent,
-            source,
-            *(
-                next(
-                    (j, row[k]) for k, (n, T, j) in enumerate(entries) if n == name and T == parent
-                )
-                for entries, row in zip(sides, positions, strict=True)
-            ),
-        )
-        for name, parent, _ in sides[0]
-    }
-    return source
-
-
-def grouped_topology(cell_types, cells, sides):
-    """Build fixed local slots from vertex groups used by whole-mesh test fixtures."""
-    types, rows, declarations = [], [], []
-    for group, (K, group_cells) in enumerate(zip(cell_types, cells, strict=True)):
-        for vertices in group_cells:
-            types.append(K)
-            rows.append(tuple(vertices))
-            chosen = []
-            for name, parent, _ in sides[group] if sides else ():
-                candidates = [
-                    j for j, cell in enumerate(parent.cells) if set(vertices) <= set(cell)
-                ]
-                rank = sum(U is parent for _, U, _ in chosen)
-                chosen.append((name, parent, candidates[min(rank, len(candidates) - 1)]))
-            declarations.append(tuple(chosen))
-    return static_topology(types, rows, tuple(declarations) if sides else ())
+def boundary(T, I):
+    """The four exterior edges of the same pair of triangles."""
+    return {"inside": side(T, I, (0, (0, 1)), (0, (1, 2)), (1, (1, 2)), (1, (0, 2)))}
 
 
 def square(K):
-    # The square of two triangles on the reference cell K, with its diagonal and boundary.
     I = (
         cell(basix.CellType.interval)
         if K == cell(basix.CellType.triangle)
         else reference_simplex(1)
     )
-    T = grouped_topology((K,), (((0, 1, 2), (0, 2, 3)),), ())
-    D, bindings = vertex_mesh(T, [(0, 0), (1, 0), (1, 1), (0, 1)])
-    diagonal = grouped_topology((I,), (((0, 2),),), ((("+", T, 0), ("-", T, 0)),))
-    boundary = grouped_topology((I,), (((0, 1), (1, 2), (2, 3), (3, 0)),), ((("inside", T, 0),),))
-    return (
-        D,
-        diagonal,
-        boundary,
-        bindings,
-    )
-
-
-def quadrilaterals():
-    # The unit square as two quadrilaterals split at x = 1/2, with bilinear cell maps.
-    Q, I = cell(basix.CellType.quadrilateral), cell(basix.CellType.interval)
-    T = grouped_topology((Q,), (((0, 1, 3, 4), (1, 2, 4, 5)),), ())
-    D, bindings = vertex_mesh(T, [(0, 0), (0.5, 0), (1, 0), (0, 1), (0.5, 1), (1, 1)])
-    interior = grouped_topology((I,), (((1, 4),),), ((("+", T, 0), ("-", T, 0)),))
-    boundary = grouped_topology(
-        (I,), (((0, 1), (1, 2), (2, 5), (5, 4), (4, 3), (3, 0)),), ((("inside", T, 0),),)
-    )
-    return (
-        D,
-        interior,
-        boundary,
-        bindings,
-    )
-
-
-def mixed():
-    # The unit square as two triangles left of x = 1/2 and one quadrilateral right of it.
-    Tri, Q, I = (
-        cell(t)
-        for t in (basix.CellType.triangle, basix.CellType.quadrilateral, basix.CellType.interval)
-    )
-    T = grouped_topology((Tri, Q), (((0, 1, 4), (0, 4, 3)), ((1, 2, 4, 5),)), ())
-    D, bindings = vertex_mesh(T, [(0, 0), (0.5, 0), (1, 0), (0, 1), (0.5, 1), (1, 1)])
-    # A group of facets between two triangles, and one between a triangle and a quadrilateral.
-    interior = grouped_topology(
-        (I, I),
-        (((0, 4),), ((1, 4),)),
-        ((("+", T, 0), ("-", T, 0)), (("+", T, 0), ("-", T, 1))),
-    )
-    boundary = grouped_topology(
-        (I, I),
-        (((0, 1), (4, 3), (3, 0)), ((1, 2), (2, 5), (5, 4))),
-        ((("inside", T, 0),), (("inside", T, 1),)),
-    )
-    return (
-        D,
-        interior,
-        boundary,
-        bindings,
-    )
+    T = geometry.disjoint_union(K, K)
+    D, bindings = vertex_mesh(T, ((0, 1, 2), (0, 2, 3)), [(0, 0), (1, 0), (1, 1), (0, 1)])
+    return D, diagonal(T, I), boundary(T, I), bindings

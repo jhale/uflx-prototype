@@ -14,7 +14,7 @@ Nédélec space. Basix samples its tangential component at each edge midpoint.
 # %%
 import basix
 
-from uflx import binding, calculus, forms, geometry, optimisation, passes
+from uflx import binding, calculus, forms, geometry, optimisation
 from uflx_basix import cells, discretisation, interpolation, spaces
 from uflx_extensions import quadrature
 
@@ -24,6 +24,7 @@ W = forms.function_space("W", D, ())
 V = forms.function_space("V", D, ())
 R = forms.tensor_product(V, plane)
 S = forms.function_space("S", D, (2,))
+I = forms.function(forms.tensor_product(S, forms.dual_space(R)), "I")
 
 w, v = forms.function(W, "w"), forms.function(W, "v")
 theta, eta = forms.function(R, "theta"), forms.function(R, "eta")
@@ -33,8 +34,8 @@ theta, eta = forms.function(R, "theta"), forms.function(R, "eta")
 # FEniCS-Shells convention $\gamma(w,\theta) = \nabla w - I_{N1E}\theta$.
 
 # %%
-test_shear = calculus.gradient(v) - interpolation.interpolate(eta, S)
-trial_shear = calculus.gradient(w) - interpolation.interpolate(theta, S)
+test_shear = calculus.gradient(v) - forms.partial(I, eta)
+trial_shear = calculus.gradient(w) - forms.partial(I, theta)
 a = forms.form(calculus.integral(test_shear @ trial_shear, D), (v, eta), (w, theta))
 
 # %% [markdown]
@@ -51,16 +52,14 @@ n1e = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 X = forms.tensor_product(spaces.function_space(K, p1), plane)
 x = forms.function(X, "x")
 M = geometry.parametrised_domain(x, D)
-substitutions = {
-    D: M,
-    W: spaces.function_space(M, p1),
-    V: spaces.function_space(M, p2),
-    S: spaces.function_space(M, n1e),
-}
+Wh = spaces.function_space(M, p1)
+Vh = spaces.function_space(M, p2)
+Rh = forms.tensor_product(Vh, plane)
+Sh = spaces.function_space(M, n1e)
+Ih = interpolation.operator(Rh, Sh)
 
-a_h = binding.replace(a, substitutions)
-a_ref = passes.lower(a_h)
-local = discretisation.discretise(a_ref)
+a_h = binding.replace(a, {D: M, W: Wh, V: Vh, I: Ih})
+local = discretisation.discretise(a_h)
 optimised = optimisation.optimise(local)
 
 W_ref = forms.function_space("W_ref", K, ())

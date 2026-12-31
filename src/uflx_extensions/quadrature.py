@@ -224,7 +224,7 @@ def keeps_quadrature_point(node: nodes.AbstractExpression) -> bool:
         or (
             isinstance(node, nodes.PullBack)
             and isinstance(node.map, nodes.Inclusion)
-            and isinstance(node.map.target, nodes.AbstractTopology)
+            and isinstance(node.map.target, nodes.AbstractReferenceCell | nodes.DisjointUnion)
         )
     )
 

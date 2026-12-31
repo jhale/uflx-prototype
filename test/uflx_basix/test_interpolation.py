@@ -9,7 +9,7 @@ import basix
 import numpy as np
 import pytest
 
-from uflx import forms, passes
+from uflx import forms, geometry, nodes, optimisation, passes
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.binding import replace
@@ -19,9 +19,9 @@ from uflx.forms import function_space as named_space
 from uflx.geometry import domain, intrinsic_dimension, parametrised_domain
 from uflx.nodes import PushForward, ReferenceValue
 from uflx.tensors import tensor
+from uflx_basix import interpolation
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
-from uflx_basix.interpolation import Interpolate, interpolate
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
@@ -33,11 +33,19 @@ def test_incompatible_inputs_are_rejected():
     K = mesh[0].source
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     V = function_space(mesh, P1)
+
+    with pytest.raises(TypeError, match="mapped Basix"):
+        interpolation.operator(V, named_space("S", mesh, ()))
+
+    with pytest.raises(ValueError, match="input domain"):
+        interpolation.operator(named_space("R", domain("other", 2, 2), ()), V)
+
     with pytest.raises(ValueError, match="value shape"):
-        interpolate(coordinate(mesh), V)
+        interpolation.operator(named_space("R", mesh, (2,)), V)
+
     with pytest.raises(NotImplementedError, match="derivative DOFs"):
         H = function_space(mesh, basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3))
-        interpolate(num(1), H)
+        interpolation.operator(V, H)
 
 
 interpolation_cases = pytest.mark.parametrize(
@@ -68,7 +76,12 @@ def interpolation_case(cell_type, family, degree, shape):
         return tensor(tuple(expression(shape[1:], offset * (i + 1)) for i in range(shape[0])))
 
     f = expression(V.value_shape)
-    result = interpolate(f, V)
+    R = named_space("R", mesh, V.value_shape)
+    I = interpolation.operator(R, V)
+    assert isinstance(I, nodes.Form)
+    assert I.argument_spaces == (R,)
+    optimisation.check_multilinear(I)
+    result = forms.partial(I, f)
     return V, f, result
 
 
@@ -86,15 +99,16 @@ def test_named_interpolation_uses_independent_points():
     R = named_space("R", D, (2,))
     S = named_space("S", D, (2,))
     theta = function(R, "theta")
-    projected = interpolate(theta, S)
+    I = function(tensor_product(S, forms.dual_space(R)), "I")
+    projected = forms.partial(I, theta)
     assert projected.domain == D and projected.value_shape == (2,)
     a = form(integral(projected[0], D), theta)
 
-    with pytest.raises(ValueError, match="input domain"):
-        interpolate(coordinate(domain("other", 2, 2)), S)
+    with pytest.raises(ValueError, match="domain"):
+        forms.partial(I, coordinate(domain("other", 2, 2)))
 
     with pytest.raises(ValueError, match="value shape"):
-        interpolate(num(1), S)
+        forms.partial(I, num(1))
 
     P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
@@ -103,14 +117,14 @@ def test_named_interpolation_uses_independent_points():
     x = function(tensor_product(function_space(cell(triangle), P1), plane), "x")
     M = parametrised_domain(x, D)
     Rh = tensor_product(function_space(M, P2), plane)
-    with pytest.raises(ValueError, match="interpolation target"):
-        replace(a, {D: M, R: Rh})
+    Ih = interpolation.operator(Rh, function_space(M, N))
 
-    a_h = replace(a, {D: M, R: Rh, S: function_space(M, N)})
+    a_h = replace(a, {D: M, R: Rh, I: Ih})
+    assert I not in a_h.free_functions
     a_ref = passes.expand_pull_backs(passes.expand_integrals(a_h))
     local = discretise(a_ref)
     assert not any(
-        isinstance(node, Interpolate | PushForward | ReferenceValue) for node in walk(local)
+        isinstance(node, nodes.Partial | PushForward | ReferenceValue) for node in walk(local)
     )
 
     rule = basix.make_quadrature(triangle, 1)
@@ -123,3 +137,42 @@ def test_named_interpolation_uses_independent_points():
     for expected in (P2.tabulate(0, N.points), N.tabulate(0, rule[0])):
         (values,) = (t.values for t in tables.values() if t.value_shape == expected.shape)
         np.testing.assert_allclose(values, expected, atol=1e-14)
+
+
+def test_interpolation_of_ambient_coordinates():
+    M = single_cell_mesh(basix.CellType.triangle)
+    P1 = basix.create_element(basix.ElementFamily.P, M.source.cell_type, 1)
+    V = function_space(M, P1)
+    ambient = geometry.ambient_domain(M)
+    W = named_space("W", ambient, ())
+    R = named_space("R", M, ())
+
+    def local(source):
+        I = interpolation.operator(source, V)
+        f = coordinate(source.domain)[0]
+        return optimisation.lower_optimised(geometry.pull_back(forms.partial(I, f), M[0]))
+
+    assert local(W) == local(R)
+
+
+def test_interpolation_uses_the_element_of_each_cell():
+    K = cell(basix.CellType.triangle)
+    T = geometry.disjoint_union(K, K)
+    P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+    P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
+    X = tensor_product(function_space(T, P1, P1), value_space((2,)))
+    M = parametrised_domain(function(X, "x"))
+    R = named_space("R", M, ())
+    V = function_space(M, P1, P2)
+    I = interpolation.operator(R, V)
+    f = coordinate(M)[0] ** num(2)
+    projected = forms.partial(I, f)
+
+    for parent, element in zip(M, (P1, P2), strict=True):
+        local = parametrised_domain(geometry.cell_coordinates(parent))
+        source = named_space("R", local, ())
+        J = interpolation.operator(source, function_space(local, element))
+        expected = forms.partial(J, coordinate(local)[0] ** num(2))
+        assert optimisation.lower_optimised(geometry.pull_back(projected, parent)) == (
+            optimisation.lower_optimised(geometry.pull_back(expected, local[0]))
+        )

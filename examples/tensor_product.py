@@ -14,7 +14,7 @@ Use the same degree-four space on each interval. Its tensor square gives
 # %%
 import basix
 
-from uflx import binding, calculus, forms, geometry, optimisation, passes
+from uflx import binding, calculus, forms, geometry, optimisation
 from uflx_basix import cells, discretisation, spaces
 from uflx_extensions import quadrature
 
@@ -42,8 +42,7 @@ x = forms.function(X, "x")
 M = geometry.parametrised_domain(x, D)
 mass_h = binding.replace(mass, {D: M, U: spaces.function_space(interval, p4)})
 
-mass_ref = passes.lower(mass_h)
-local = discretisation.discretise(mass_ref)
+local = discretisation.discretise(mass_h)
 optimised = optimisation.optimise(local)
 
 # %% [markdown]
