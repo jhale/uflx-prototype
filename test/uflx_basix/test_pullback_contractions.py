@@ -9,7 +9,7 @@ from uflx._src.maps import cell_map
 from uflx._src.nodes import Inclusion
 from uflx.binding import replace
 from uflx.forms import function
-from uflx.geometry import coordinate_chart, jacobian, reference_components, transformation_law
+from uflx.geometry import jacobian, parametrised_domain, reference_components, transformation_law
 from uflx.nodes import MappedSpace, Zero
 from uflx.optimisation import simplify
 from uflx.tensors import index
@@ -24,7 +24,7 @@ def geometry():
     T = grouped_topology((K,), (((0, 1),),), ())
     V = space("canonical-coordinates", T, value_shape=(2,), scalar_type="real")
     x, y = function(V, "x"), function(V, "y")
-    return T, x, y, coordinate_chart(x)
+    return T, x, y, parametrised_domain(x)
 
 
 def test_cell_construction_and_coordinate_replacement_keep_one_representation():
@@ -35,7 +35,7 @@ def test_cell_construction_and_coordinate_replacement_keep_one_representation():
     assert manual is C
     assert manual.target is D and manual.slot == 0
     assert jacobian(manual) is jacobian(C)
-    E = coordinate_chart(y)
+    E = parametrised_domain(y)
     assert replace(C, {x: y}) is E[0]
     assert replace(jacobian(C), {x: y}) is jacobian(E[0])
 

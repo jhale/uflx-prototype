@@ -6,10 +6,11 @@ import pytest
 
 from uflx import geometry, nodes, passes
 from uflx.algorithms import walk
+from uflx.arithmetic import less_than, num
 from uflx.binding import replace, value_substitution
-from uflx.calculus import coordinate, curl, divergence, gradient, integral
+from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import coordinate_chart, domain
+from uflx.geometry import domain, parametrised_domain
 from uflx.optimisation import lower_optimised
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise
@@ -28,13 +29,40 @@ def surface():
     return D, x, P
 
 
+def test_composition_preserves_boolean_fields(surface):
+    D, x, P = surface
+    M = parametrised_domain(x, D)
+    u = function(function_space(M, P), "u")
+    condition = less_than(u, num(1))
+    read = geometry.pull_back(condition, M)
+    assert read.scalar_type == "boolean"
+    assert passes.lower(read) is passes.lower(geometry.pull_back(condition, M[0]))
+
+
+@pytest.mark.parametrize("family", [basix.ElementFamily.RT, basix.ElementFamily.N1E])
+def test_surface_motion_changes_physical_components(surface, family):
+    D, x, _ = surface
+    M = parametrised_domain(x, D)
+    element = basix.create_element(family, x.domain.cell_type, 1)
+    q = function(function_space(M, element), "q")
+    h = function(x.space, "h")
+
+    def variation(read):
+        return passes.lower(directional_derivative(read, x, h))
+
+    physical = variation(geometry.pull_back(q, M))
+    assert physical is variation(geometry.pull_back(q, M[0]))
+    assert not isinstance(physical, nodes.Zero)
+    assert isinstance(variation(geometry.reference_value(q)), nodes.Zero)
+
+
 def test_explicit_flux(surface):
     D, x, _ = surface
     K = x.domain
     R = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
     q = function(function_space(D, R), "q")
     q_hat = function(function_space(K, R), "q_hat")
-    M = coordinate_chart(x, D)
+    M = parametrised_domain(x, D)
     q_M = geometry.push_forward(q_hat, M, q.space.law)
 
     physical = passes.expand_pull_backs(geometry.pull_back(q_M, M[0]))
@@ -55,7 +83,7 @@ def test_vector_derivative_by_composition(surface, operator):
     vector = value_space((3,))
     u = function(tensor_product(function_space(D, P), vector), "u")
     a = function(tensor_product(function_space(x.domain, P), vector), "a")
-    M = coordinate_chart(x, D)
+    M = parametrised_domain(x, D)
     field = geometry.push_forward(a, M, u.space.law)
     local = passes.lower(geometry.pull_back(operator(field), M[0]))
 
@@ -71,7 +99,7 @@ def test_explicit_poisson(surface):
     c = function(value_space(), "c")
     energy = integral(c * (gradient(u) @ gradient(v)), D)
 
-    M = coordinate_chart(x, D)
+    M = parametrised_domain(x, D)
     substitutions = {
         D: M,
         u: geometry.push_forward(a, M, u.space.law),
@@ -100,7 +128,7 @@ def test_interpolation_binds_the_source():
     u = function(V, "u")
     a, b = (function(function_space(K, P), name) for name in ("a", "b"))
     interpolant = interpolate(u, V)
-    M = coordinate_chart(x, D)
+    M = parametrised_domain(x, D)
 
     def evaluate(field):
         physical = replace(interpolant, {D: M, u: geometry.push_forward(field, M, V.law)})
@@ -129,7 +157,7 @@ def test_surface_interpolant_preserves_flux_space():
 
     # The interpolant is tangential and can supply a physical flux argument.
     applied = partial(form(divergence(q), q), projected)
-    M = coordinate_chart(x, D)
+    M = parametrised_domain(x, D)
     left = replace(applied, {D: M})
     right = replace(divergence(projected), {D: M})
     assert passes.lower(geometry.pull_back(left, M[0])) == passes.lower(

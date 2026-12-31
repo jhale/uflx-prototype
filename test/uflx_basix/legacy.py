@@ -12,7 +12,7 @@ from uflx._src.nodes import AbstractExpression, Base, Function
 from uflx.arithmetic import conjugate
 from uflx.calculus import divergence, gradient, integral, reference_integral
 from uflx.forms import form, function
-from uflx.geometry import ambient_dimension, conormal, induced_chart, restrict
+from uflx.geometry import ambient_dimension, conormal, induced_domain, restrict
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.spaces import function_space
 
@@ -157,7 +157,7 @@ class Measure:
             expression = sum(reference_integral(integrand, c) for c in region)
         else:
             expression = sum(
-                integral(trace_integrand(integrand, f), induced_chart(f[0], f[1])) for f in region
+                integral(trace_integrand(integrand, f), induced_domain(f[0], f[1])) for f in region
             )
         args = arguments(expression)
         if not args:

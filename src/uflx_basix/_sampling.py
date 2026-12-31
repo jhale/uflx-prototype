@@ -31,7 +31,7 @@ from .basis import BasixBasis, _factors, _fixed, _gradient_base, _product_compon
 from .evaluation import _native_value
 from .tabulation import (
     BasisTable,
-    _product_chart,
+    _product_cell,
     _projection_axis,
     basis_table_requests,
     tabulate_grid,
@@ -248,11 +248,11 @@ def _selection(
 
 
 def _map_points(
-    chart: nodes.DomainMap, points: nodes.AbstractExpression
+    inclusion: nodes.DomainMap, points: nodes.AbstractExpression
 ) -> nodes.AbstractExpression:
-    """Map all reference points, retaining the chart's entity and orientation selectors."""
+    """Map all reference points, retaining the map's entity and orientation selectors."""
     X = _literal(points)
-    x = reduce_tensors(chart.expression)
+    x = reduce_tensors(inclusion.expression)
 
     # Composition with a factor projection selects components of the affine map.
     components = None
@@ -273,7 +273,7 @@ def _map_points(
     while isinstance(x, nodes.Sum):
         match x.second:
             case nodes.Product(tangent, nodes.Indexed(nodes.Coordinate(domain), (int(j),))) if (
-                domain == chart.source
+                domain == inclusion.source
             ):
                 tangents.append((j, tangent))
             case _:
@@ -288,7 +288,7 @@ def _map_points(
     for j, tangent in reversed(tangents):
         direction, indices = _selection(tangent)
         if indices != selectors:
-            raise ValueError("Expected a common selection for the reference chart")
+            raise ValueError("Expected a common selection for the reference map")
 
         mapped = mapped + X[:, j, None] * _literal(direction)[..., None, :]
 
@@ -640,8 +640,8 @@ def sum_sampler(
     sample = _basis_sampler(expression, basis_tables, map_points, bind, sources)
 
     @cache
-    def parent_grid(mapping: nodes.DomainMap | None, chart: nodes.DomainMap) -> nodes.DomainMap:
-        if mapping is None or mapping.target != chart.source:
+    def parent_grid(mapping: nodes.DomainMap | None, inclusion: nodes.DomainMap) -> nodes.DomainMap:
+        if mapping is None or mapping.target != inclusion.source:
             raise ValueError("Expected a sampled reference inclusion")
 
         grid = quadrature.sampled_points(mapping)
@@ -649,7 +649,9 @@ def sum_sampler(
             raise NotImplementedError("Expected a dense grid on the reference inclusion")
 
         points, q, _ = grid
-        return geometry.domain_map(mapping.source, map_points(chart, points)[q], chart.target)
+        return geometry.domain_map(
+            mapping.source, map_points(inclusion, points)[q], inclusion.target
+        )
 
     @cache
     def facet_basis(
@@ -678,8 +680,8 @@ def sum_sampler(
             match e:
                 case nodes.Conjugate(x) | nodes.RealPart(x) if x.scalar_type == "real":
                     return read(x, mapping)
-                case nodes.PullBack(body, nodes.DomainMap() as chart) if (
-                    _product_chart(chart) is not None
+                case nodes.PullBack(body, nodes.DomainMap() as inclusion) if (
+                    _product_cell(inclusion) is not None
                 ):
                     return read(body, mapping)
                 case nodes.Integral(body, domain) if is_point_domain(domain):

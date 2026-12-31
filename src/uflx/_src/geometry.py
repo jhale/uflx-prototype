@@ -71,7 +71,7 @@ def cell_choices(
     match domain:
         case tuple():
             yield from product(*(cell_choices(factor) for factor in domain))
-        case nodes.Chart() | nodes.AbstractTopology():
+        case nodes.ParametrisedDomain() | nodes.AbstractTopology():
             yield from domain
         case nodes.ValueSpace():
             yield domain
@@ -88,7 +88,7 @@ def coordinate_ranges(factors: tuple[types.FieldDomain, ...]) -> Iterator[range]
         start = stop
 
 
-def jacobian(map: nodes.DomainMap | nodes.Inclusion | nodes.Chart) -> nodes.Gradient:
+def jacobian(map: nodes.DomainMap | nodes.Inclusion | nodes.ParametrisedDomain) -> nodes.Gradient:
     """Differentiate the parameterisation with respect to its source coordinates."""
     from .maps import cell_coordinates
 
@@ -100,7 +100,9 @@ def jacobian(map: nodes.DomainMap | nodes.Inclusion | nodes.Chart) -> nodes.Grad
     return gradient(x, source)
 
 
-def density(map: nodes.DomainMap | nodes.Inclusion | nodes.Chart) -> nodes.AbstractExpression:
+def density(
+    map: nodes.DomainMap | nodes.Inclusion | nodes.ParametrisedDomain,
+) -> nodes.AbstractExpression:
     """Return the local measure scaling, including for embedded domains."""
     J = jacobian(map)
     matrix: nodes.AbstractExpression
@@ -146,7 +148,7 @@ def conormal(
     inclusion: nodes.DomainMap,
     reference_normal: nodes.AbstractExpression | None,
     *,
-    chart: nodes.Chart | None = None,
+    domain: nodes.ParametrisedDomain | None = None,
 ) -> nodes.PushForward:
     """Transform an outward reference normal or area vector to a unit conormal."""
     from .tensors import inverse
@@ -154,7 +156,7 @@ def conormal(
     source = inclusion.source
     if (
         reference_normal is None
-        or not isinstance(cell.target, nodes.Chart)
+        or not isinstance(cell.target, nodes.ParametrisedDomain)
         or not isinstance(source, nodes.AbstractReferenceCell)
         or source.dimension + 1 != cell.source.dimension
     ):
@@ -174,4 +176,4 @@ def conormal(
 
     inverse_jacobian = pull_back(inverse(jacobian(cell)), inclusion)
     normal = reference_normal @ inverse_jacobian
-    return physical_components(normal / square_root(normal @ normal), cell, inclusion, chart)
+    return physical_components(normal / square_root(normal @ normal), cell, inclusion, domain)

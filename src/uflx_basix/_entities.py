@@ -89,7 +89,7 @@ def entity_vertices(
 
 
 def facet_points(vertices: NDArray[np.float64], points: NDArray[np.float64]) -> NDArray[np.float64]:
-    """Apply each affine chart to all quadrature points."""
+    """Apply each affine map to all quadrature points."""
     origin = vertices[:, :, :1]
     tangents = vertices[:, :, 1 : points.shape[1] + 1] - origin
     return origin + points @ tangents

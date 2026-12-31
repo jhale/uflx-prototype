@@ -25,7 +25,7 @@ from .coordinates import coordinate_entries, coordinate_projection
 def reference_integral(f: nodes.AbstractExpression, cell: nodes.Inclusion) -> nodes.Integral:
     """Express one local mesh cell's integral on its reference cell."""
     D = cell.target
-    if not isinstance(D, nodes.Chart):
+    if not isinstance(D, nodes.ParametrisedDomain):
         raise TypeError("reference integration requires a physical cell")
 
     ambient = ambient_domain(D)
@@ -37,29 +37,29 @@ def reference_integral(f: nodes.AbstractExpression, cell: nodes.Inclusion) -> no
     return integral(integrand, cell.source)
 
 
-def _source(chart: nodes.Inclusion | nodes.ValueSpace) -> nodes.CoordinateDomain:
-    return chart.source if isinstance(chart, nodes.Inclusion) else chart
+def _source(cell: nodes.Inclusion | nodes.ValueSpace) -> nodes.CoordinateDomain:
+    return cell.source if isinstance(cell, nodes.Inclusion) else cell
 
 
 def _product_geometry(
-    charts: tuple[types.Argument[nodes.Inclusion | nodes.ValueSpace], ...],
+    cells: tuple[types.Argument[nodes.Inclusion | nodes.ValueSpace], ...],
 ) -> tuple[
     tuple[types.SpatialDomain, ...], nodes.AbstractExpression, tuple[nodes.AbstractExpression, ...]
 ]:
     """Build the physical point and separate measure factors on a product cell."""
-    reference = tuple(map_argument(_source, chart) for chart in charts)
+    reference = tuple(map_argument(_source, cell) for cell in cells)
     position: list[nodes.AbstractExpression] = []
     weights: list[nodes.AbstractExpression] = []
     x = coordinate(reference)
     spans = coordinate_ranges(argument_leaves(reference))
 
-    for chart, span in zip(argument_leaves(charts), spans, strict=True):
-        match chart:
-            case nodes.Inclusion(target=nodes.Chart() as mesh):
-                projection = coordinate_projection(reference, chart.source, span)
-                value = pull_back(cell_coordinates(chart), projection)
+    for cell, span in zip(argument_leaves(cells), spans, strict=True):
+        match cell:
+            case nodes.Inclusion(target=nodes.ParametrisedDomain() as mesh):
+                projection = coordinate_projection(reference, cell.source, span)
+                value = pull_back(cell_coordinates(cell), projection)
                 position.extend(coordinate_entries(value, mesh))
-                weights.append(pull_back(density(chart), projection))
+                weights.append(pull_back(density(cell), projection))
             case _:
                 # Reference factors already occupy their packed coordinate range.
                 position.extend(x[i] for i in span)
@@ -104,9 +104,9 @@ def reference_product(
     x = coordinate(domain)
     pieces = []
 
-    for charts in cell_choices(domain):
-        assert isinstance(charts, tuple)
-        reference, point, weights = _product_geometry(charts)
+    for cells in cell_choices(domain):
+        assert isinstance(cells, tuple)
+        reference, point, weights = _product_geometry(cells)
         value = _sample_coordinates(f, x, point, reference)
         pieces.append(integral(reduce(multiply, weights, value), reference))
 

@@ -50,7 +50,9 @@ from .spaces import cell_fields
 def dofs(field: nodes.Function, *, factorise: bool = False) -> nodes.Function:
     """Return the array associated with a free finite element field."""
     if isinstance(field.domain, nodes.Domain):
-        raise ValueError("Choose a coordinate chart before discretising fields on a named domain")
+        raise ValueError(
+            "Choose a parametrised domain before discretising fields on a named domain"
+        )
 
     if field.domain is None:
         raise ValueError("Expected a field")
@@ -195,7 +197,7 @@ def _reference_fields(body: nodes.AbstractExpression) -> tuple[nodes.Function, .
     for node in walk_graph((body,), operands):
         domain = node.integration_domain if isinstance(node, nodes.Integral) else node.domain
         if domain is not None and any(
-            isinstance(d, nodes.Chart | nodes.Domain) for d in argument_leaves(domain)
+            isinstance(d, nodes.ParametrisedDomain | nodes.Domain) for d in argument_leaves(domain)
         ):
             raise ValueError(
                 "Expected a reference form. Pull back physical integrals and fields "
@@ -399,7 +401,7 @@ def _orientations(
     factorise: bool,
     coefficients: Mapping[nodes.Function, nodes.AbstractExpression] | None,
 ) -> tuple[nodes.AbstractExpression, ...]:
-    """The sign of a regular square chart's Jacobian is constant on the cell."""
+    """The sign of a regular square map's Jacobian is constant on the cell."""
     denominators = {
         e.denominator
         for e in algorithms.walk(a.opened.body)
@@ -408,13 +410,15 @@ def _orientations(
     if not bool(denominators):
         return ()
 
-    charts = dict.fromkeys(
-        f.domain for f in (*a.bound(), *a.free_functions) if isinstance(f.domain, nodes.Chart)
+    domains = dict.fromkeys(
+        f.domain
+        for f in (*a.bound(), *a.free_functions)
+        if isinstance(f.domain, nodes.ParametrisedDomain)
     )
     signs = []
 
-    for chart in charts:
-        x = chart.expression
+    for domain in domains:
+        x = domain.expression
         if not isinstance(x.domain, BasixCell) or x.value_shape != (x.domain.dimension,):
             continue
 
@@ -504,7 +508,7 @@ def tabulate(
     Free fields become ``dofs(field, factorise=factorise)`` unless overridden
     by ``coefficients``. For product bases, ``transform`` can represent a
     separable evaluation with fixed factor matrices. By default, evaluate
-    regular square charts' orientation once per cell. Supply ``cellwise`` to
+    regular square maps' orientation once per cell. Supply ``cellwise`` to
     choose the invariants explicitly.
 
     tables.sources maps each table to its basis request or weights.

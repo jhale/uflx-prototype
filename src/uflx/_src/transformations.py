@@ -54,7 +54,9 @@ def reference_components(
     expression: nodes.AbstractExpression, space: protocols.MappedFunctionSpace
 ) -> nodes.ReferenceValue:
     """Express a physical field in the reference components of a mapped space."""
-    if not isinstance(space, nodes.AbstractSpace) or not isinstance(space.domain, nodes.Chart):
+    if not isinstance(space, nodes.AbstractSpace) or not isinstance(
+        space.domain, nodes.ParametrisedDomain
+    ):
         raise TypeError("expected a mapped function space")
 
     if expression.value_shape != space.value_shape:
@@ -65,16 +67,16 @@ def reference_components(
 
 def push_forward(
     expression: nodes.AbstractExpression,
-    chart: nodes.Chart,
+    domain: nodes.ParametrisedDomain,
     law: types.TransformationLaw,
 ) -> nodes.PushForward:
-    """Transport a reference field to the physical chart using the supplied law."""
+    """Transport a reference field to the parametrised domain using the supplied law."""
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("push_forward requires an expression")
 
-    return nodes.PushForward(expression, chart, law)
+    return nodes.PushForward(expression, domain, law)
 
 
 def is_physical_cell(m: nodes.DomainMap | nodes.Inclusion) -> TypeGuard[nodes.Inclusion]:
-    """Whether a map selects a cell of a physical chart."""
-    return isinstance(m, nodes.Inclusion) and isinstance(m.target, nodes.Chart)
+    """Whether a map selects a cell of a parametrised domain."""
+    return isinstance(m, nodes.Inclusion) and isinstance(m.target, nodes.ParametrisedDomain)

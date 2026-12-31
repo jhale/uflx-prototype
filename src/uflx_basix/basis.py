@@ -76,7 +76,9 @@ def _factors(
 ) -> tuple[tuple[BasixSpace, ...], tuple[int, ...]]:
     """Reference basis in the field's own DOF order."""
     if isinstance(field.domain, nodes.Domain):
-        raise ValueError("Choose a coordinate chart before discretising fields on a named domain")
+        raise ValueError(
+            "Choose a parametrised domain before discretising fields on a named domain"
+        )
 
     return _space_factors(field.space, factorise)
 

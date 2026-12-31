@@ -124,10 +124,10 @@ class AbstractReferenceCell(AbstractTopology, ABC):
 
 
 @final
-class Chart(Base):
+class ParametrisedDomain(Base):
     """A physical domain parametrised by a coordinate field on a reference topology."""
 
-    identifier = "uflx.Chart"
+    identifier = "uflx.ParametrisedDomain"
 
     expression: AbstractExpression
     target: Domain
@@ -153,18 +153,18 @@ class Chart(Base):
     @override
     def _validate(self) -> None:
         if not isinstance(self.target, Domain):
-            raise TypeError("a coordinate chart requires a named domain")
+            raise TypeError("a parametrised domain requires a named domain")
 
         validate_coordinates(self.expression, self.target)
 
         if self.source.dimension != self.target.dimension:
-            raise ValueError("chart and domain dimensions differ")
+            raise ValueError("reference and target dimensions differ")
 
         if any(not isinstance(K, AbstractReferenceCell) for K in self.source.cell_types):
-            raise ValueError("chart cells must be reference cells")
+            raise ValueError("the parametrisation must use reference cells")
 
         if self.expression.free_indices != ():
-            raise ValueError("chart coordinates must have no free indices")
+            raise ValueError("domain coordinates must have no free indices")
 
 
 CoordinateDomain = AbstractReferenceCell | ValueSpace
@@ -190,7 +190,7 @@ def is_spatial_domain(domain: types.FieldDomain | None) -> TypeGuard[types.Spati
     if isinstance(domain, tuple):
         return len(domain) >= 2 and all(is_spatial_domain(d) for d in domain)
 
-    return isinstance(domain, Domain | Chart) or is_coordinate_domain(domain)
+    return isinstance(domain, Domain | ParametrisedDomain) or is_coordinate_domain(domain)
 
 
 def is_point_domain(domain: object) -> TypeGuard[CoordinateDomain]:
@@ -234,15 +234,15 @@ def replace_factor(
     return result
 
 
-def reference_topology(domain: AbstractTopology | Chart) -> AbstractTopology:
-    """Return the reference cells used to index a topology or a physical chart."""
+def reference_topology(domain: AbstractTopology | ParametrisedDomain) -> AbstractTopology:
+    """Return the reference cells used to index a topology or a parametrised domain."""
     match domain:
         case AbstractTopology():
             return domain
-        case Chart():
+        case ParametrisedDomain():
             return domain.source
         case _:
-            raise TypeError("expected a topology or a coordinate chart")
+            raise TypeError("expected a topology or a parametrised domain")
 
 
 def intrinsic_dimension(domain: types.FieldDomain) -> int:
@@ -259,7 +259,7 @@ def intrinsic_dimension(domain: types.FieldDomain) -> int:
     if isinstance(domain, Domain):
         return domain.dimension
 
-    if isinstance(domain, AbstractTopology | Chart):
+    if isinstance(domain, AbstractTopology | ParametrisedDomain):
         return reference_topology(domain).dimension
 
     raise TypeError("expected a spatial domain")
@@ -278,7 +278,7 @@ def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDoma
 
         return value_space((domain.geometric_dimension,))
 
-    if isinstance(domain, Chart):
+    if isinstance(domain, ParametrisedDomain):
         return ambient_domain(domain.target)
 
     if is_coordinate_domain(domain):
@@ -305,7 +305,7 @@ def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
     if isinstance(domain, Domain):
         return (domain.geometric_dimension,)
 
-    if isinstance(domain, Chart):
+    if isinstance(domain, ParametrisedDomain):
         return coordinate_shape(domain.target)
 
     if isinstance(domain, AbstractTopology):

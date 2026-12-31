@@ -46,7 +46,7 @@ def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
 
 def test_gradient_transport_uses_only_the_selected_reference_cell():
     from uflx.forms import function
-    from uflx.geometry import coordinate_chart
+    from uflx.geometry import parametrised_domain
     from uflx.nodes import Gradient
     from uflx.passes import expand_pull_backs
 
@@ -55,8 +55,8 @@ def test_gradient_transport_uses_only_the_selected_reference_cell():
 
     cells = (K, cell(basix.CellType.quadrilateral))
     topology = static_topology(cells, ((0, 1, 2), (1, 3, 4, 2)))
-    X = function(space("chart", topology, (2,), "real"), "X")
-    mesh = coordinate_chart(X)
+    X = function(space("coordinates", topology, (2,), "real"), "X")
+    mesh = parametrised_domain(X)
     u = function(space("scalar", mesh, (), "real"), "u")
 
     for slot, reference in enumerate(cells):
@@ -99,11 +99,11 @@ def test_extension_can_request_transport_only_on_the_matching_mesh_cell():
 
 def test_constant_gradient_preserves_embedding_shape():
     from uflx._src.nodes import Zero
-    from uflx.geometry import coordinate_chart
+    from uflx.geometry import parametrised_domain
     from uflx.passes import expand_pull_backs
     from uflx.tensors import tensor
 
-    embedded = coordinate_chart(
+    embedded = parametrised_domain(
         tensor((D.expression[0], D.expression[1], num(0))),
     )
     original = pull_back(gradient(num(2j), embedded), embedded[0])

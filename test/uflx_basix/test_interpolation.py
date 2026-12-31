@@ -16,8 +16,8 @@ from uflx.binding import replace
 from uflx.calculus import coordinate, integral
 from uflx.forms import form, function, tensor_product, value_space
 from uflx.forms import function_space as named_space
-from uflx.geometry import coordinate_chart, domain, intrinsic_dimension
-from uflx.nodes import Chart, PullBack, PushForward, ReferenceValue
+from uflx.geometry import domain, intrinsic_dimension, parametrised_domain
+from uflx.nodes import PushForward, ReferenceValue
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, tabulate
@@ -101,7 +101,7 @@ def test_named_interpolation_uses_independent_points():
     N = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
     plane = value_space((2,))
     x = function(tensor_product(function_space(cell(triangle), P1), plane), "x")
-    M = coordinate_chart(x, D)
+    M = parametrised_domain(x, D)
     Rh = tensor_product(function_space(M, P2), plane)
     with pytest.raises(ValueError, match="interpolation target"):
         replace(a, {D: M, R: Rh})
@@ -110,9 +110,7 @@ def test_named_interpolation_uses_independent_points():
     a_ref = passes.expand_pull_backs(passes.expand_integrals(a_h))
     local = discretise(a_ref)
     assert not any(
-        isinstance(node, Interpolate | PushForward | ReferenceValue)
-        or (isinstance(node, PullBack) and isinstance(node.map, Chart))
-        for node in walk(local)
+        isinstance(node, Interpolate | PushForward | ReferenceValue) for node in walk(local)
     )
 
     rule = basix.make_quadrature(triangle, 1)

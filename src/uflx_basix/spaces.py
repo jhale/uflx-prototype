@@ -151,7 +151,7 @@ def element_and_value(
 def cell_fields(field: nodes.Function) -> tuple[nodes.Function, ...]:
     """Return the separate coefficient fields of a local topology in cell order."""
     domain = field.domain
-    topology = domain.source if isinstance(domain, nodes.Chart) else domain
+    topology = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
     if not isinstance(topology, BasixTopology):
         return (field,)
 
@@ -177,14 +177,14 @@ def function_space(
 
 @overload
 def function_space(
-    domain: nodes.Domain | nodes.Chart,
+    domain: nodes.Domain | nodes.ParametrisedDomain,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
 ) -> nodes.MappedSpace: ...
 
 
 def function_space(
-    domain: nodes.AbstractTopology | nodes.Domain | nodes.Chart,
+    domain: nodes.AbstractTopology | nodes.Domain | nodes.ParametrisedDomain,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
 ) -> BasixSpace | nodes.MappedSpace:
@@ -207,7 +207,9 @@ def function_space(
         topology = domain.source
 
     reference = function_space(topology, *elements, scalar_type=scalar_type)
-    if isinstance(domain, nodes.Chart) and any(e.interpolation_nderivs for e in elements):
+    if isinstance(domain, nodes.ParametrisedDomain) and any(
+        e.interpolation_nderivs for e in elements
+    ):
         raise NotImplementedError("physical spaces with derivative DOFs are not implemented")
 
     return mapped_space(reference, domain, reference.law)

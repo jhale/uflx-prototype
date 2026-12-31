@@ -42,7 +42,7 @@ OTHERS = [
     "ConjugateSpace",
     "DualSpace",
     "ValueSpace",
-    "Chart",
+    "ParametrisedDomain",
     "DomainMap",
     "Inclusion",
 ]

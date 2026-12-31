@@ -21,9 +21,9 @@ Argument: TypeAlias = _Leaf | tuple["Argument[_Leaf]", ...]
 
 TransformationLaw: TypeAlias = tuple[tuple[Literal["covariant", "contravariant"], ...], int]
 CoordinateDomain: TypeAlias = nodes.CoordinateDomain
-SpatialDomain: TypeAlias = Argument[CoordinateDomain | nodes.Domain | nodes.Chart]
+SpatialDomain: TypeAlias = Argument[CoordinateDomain | nodes.Domain | nodes.ParametrisedDomain]
 FieldDomain: TypeAlias = Argument[
-    CoordinateDomain | nodes.Domain | nodes.Chart | nodes.AbstractTopology
+    CoordinateDomain | nodes.Domain | nodes.ParametrisedDomain | nodes.AbstractTopology
 ]
 
 # Values stored on nodes and their index signatures.

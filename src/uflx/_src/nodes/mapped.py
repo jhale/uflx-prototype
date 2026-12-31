@@ -17,8 +17,8 @@ from .caching import cached
 from .domains import (
     AbstractReferenceCell,
     AbstractTopology,
-    Chart,
     Domain,
+    ParametrisedDomain,
     ambient_dimension,
     intrinsic_dimension,
 )
@@ -35,12 +35,12 @@ if TYPE_CHECKING:
 def mapped_shape(
     law: types.TransformationLaw,
     shape: tuple[int | AbstractExtent, ...],
-    chart: Chart | Domain | AbstractReferenceCell,
+    domain: ParametrisedDomain | Domain | AbstractReferenceCell,
     *,
     inverse_map: bool = False,
 ) -> tuple[int | AbstractExtent, ...]:
     """Change the trailing axis extents between reference and physical coordinates."""
-    source, target = intrinsic_dimension(chart), ambient_dimension(chart)
+    source, target = intrinsic_dimension(domain), ambient_dimension(domain)
     if inverse_map:
         source, target = target, source
 
@@ -53,7 +53,7 @@ def component_shape(
     source: int | AbstractExtent,
     target: int | AbstractExtent,
 ) -> tuple[int | AbstractExtent, ...]:
-    """Transform the trailing axes using the dimensions of the chart."""
+    """Transform the trailing axes using the dimensions of the parametrised domain."""
     from ..transformations import transformation_law
 
     variances, _ = transformation_law(*law)
@@ -65,10 +65,12 @@ def component_shape(
 
 
 def mapped_representation(space: object) -> protocols.MappedFunctionSpace | None:
-    """Conjugation preserves the real chart transformation and coefficient layout."""
+    """Conjugation preserves the real coordinate transformation and coefficient layout."""
 
     space = unconjugated_space(space)
-    if isinstance(space, protocols.MappedFunctionSpace) and isinstance(space.domain, Chart):
+    if isinstance(space, protocols.MappedFunctionSpace) and isinstance(
+        space.domain, ParametrisedDomain
+    ):
         return space
 
     return None
@@ -81,11 +83,11 @@ class MappedSpace(AbstractSpace):
     identifier = "uflx.MappedSpace"
 
     reference_space: AbstractSpace
-    target: Chart | Domain | AbstractReferenceCell
+    target: ParametrisedDomain | Domain | AbstractReferenceCell
     law: types.TransformationLaw
 
     @property
-    def domain(self) -> Chart | Domain | AbstractReferenceCell:
+    def domain(self) -> ParametrisedDomain | Domain | AbstractReferenceCell:
         return self.target
 
     @property
@@ -125,9 +127,9 @@ class MappedSpace(AbstractSpace):
 
         elif isinstance(domain, tuple):
             if any(cell.source.factors != domain for cell in self.target):
-                raise ValueError("reference factors must match every chart cell in order")
+                raise ValueError("reference factors must match every reference cell in order")
         elif domain != self.target.source:
-            raise ValueError("a mapped field space requires a space on the chart topology")
+            raise ValueError("a mapped field space requires a space on the reference topology")
 
         if self.argument_spaces != ():
             raise ValueError("a mapped field space cannot have argument spaces")
@@ -137,13 +139,13 @@ class MappedSpace(AbstractSpace):
 
 @final
 class ReferenceValue(AbstractExpression):
-    """The components of a physical field in the reference element's coordinates."""
+    """Read a physical field on the reference topology with the specified component law."""
 
     identifier = "uflx.ReferenceValue"
     is_pointwise = False
 
     expression: AbstractExpression = value()
-    chart: Chart
+    physical_domain: ParametrisedDomain
     law: types.TransformationLaw
     linear_in = ((expression,),)
 
@@ -153,28 +155,39 @@ class ReferenceValue(AbstractExpression):
         """A function already stores reference coefficients in its own representation."""
         if isinstance(self.expression, Function):
             space = self.expression.mapped_space
-            if space is not None and space.domain == self.chart and space.law == self.law:
+            if space is not None and space.domain == self.physical_domain and space.law == self.law:
                 return space
 
         return None
 
     @property
     def domain(self) -> AbstractTopology:
-        return self.chart.source
+        return self.physical_domain.source
 
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return mapped_shape(self.law, self.expression.value_shape, self.chart, inverse_map=True)
+        return mapped_shape(
+            self.law, self.expression.value_shape, self.physical_domain, inverse_map=True
+        )
 
     @property
-    def scalar_type(self) -> scalar_types.NumericalScalarType:
+    def scalar_type(self) -> scalar_types.ExpressionScalarType:
+        from ..transformations import composition
+
+        if self.law == composition:
+            return self.expression.scalar_type
+
         return scalar_types.numerical_type(self.expression.scalar_type)
 
     @override
     def _validate(self) -> None:
-        if not isinstance(self.chart, Chart) or self.expression.domain not in (None, self.chart):
-            raise ValueError("reference value requires a field on the chart")
+        domain = self.physical_domain
+        if not isinstance(domain, ParametrisedDomain) or self.expression.domain not in (
+            None,
+            domain,
+        ):
+            raise ValueError("reference value requires a field on the parametrised domain")
 
         _ = self.value_shape
 
@@ -187,18 +200,18 @@ class PushForward(AbstractExpression):
     is_pointwise = False
 
     expression: AbstractExpression = value()
-    chart: Chart
+    physical_domain: ParametrisedDomain
     law: types.TransformationLaw
     linear_in = ((expression,),)
 
     @property
-    def domain(self) -> Chart:
-        return self.chart
+    def domain(self) -> ParametrisedDomain:
+        return self.physical_domain
 
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return mapped_shape(self.law, self.expression.value_shape, self.chart)
+        return mapped_shape(self.law, self.expression.value_shape, self.physical_domain)
 
     @property
     def scalar_type(self) -> scalar_types.NumericalScalarType:
@@ -208,12 +221,12 @@ class PushForward(AbstractExpression):
     def _validate(self) -> None:
         from ..maps import on_reference_cell
 
-        if not isinstance(self.chart, Chart):
-            raise TypeError("push_forward requires a chart")
+        if not isinstance(self.physical_domain, ParametrisedDomain):
+            raise TypeError("push_forward requires a parametrised domain")
 
         _ = self.value_shape
-        if self.expression.domain not in (None, self.chart.source):
-            for cell in self.chart:
+        if self.expression.domain not in (None, self.physical_domain.source):
+            for cell in self.physical_domain:
                 _ = on_reference_cell(self.expression, cell)
 
     def expand_pullback(
@@ -222,7 +235,7 @@ class PushForward(AbstractExpression):
         from ..maps import on_reference_cell
         from ..transformations import is_physical_cell
 
-        if not is_physical_cell(mapping) or mapping.target != self.chart:
+        if not is_physical_cell(mapping) or mapping.target != self.physical_domain:
             return None
 
         return on_reference_cell(self.expression, mapping), self.law

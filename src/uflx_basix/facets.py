@@ -41,15 +41,15 @@ def subentity_inclusion(
     order, permutation = selection(permutation)
     F, points = entity_vertices(K, dimension, entity, order)
 
-    # The first vertex is the origin; the next dimension vertices span the chart.
+    # The first vertex is the origin; the next dimension vertices span the facet.
     origins = points[:, :, 0]
-    chart = table(origins)[row, permutation]
+    coordinates = table(origins)[row, permutation]
 
     for d in range(dimension):
         tangents = points[:, :, d + 1] - origins
-        chart = chart + table(tangents)[row, permutation] * coordinate(F)[d]
+        coordinates = coordinates + table(tangents)[row, permutation] * coordinate(F)[d]
 
-    return geometry.domain_map(F, chart, K)
+    return geometry.domain_map(F, coordinates, K)
 
 
 # A facet also carries its outward reference area vector.
@@ -57,7 +57,7 @@ _Selection = tuple[nodes.Inclusion, nodes.DomainMap, nodes.AbstractExpression | 
 
 
 def subentity(
-    cell: BasixCell | nodes.Chart | nodes.Inclusion,
+    cell: BasixCell | nodes.ParametrisedDomain | nodes.Inclusion,
     *,
     dimension: int,
     local_entity: int | nodes.AbstractExpression,
@@ -67,7 +67,7 @@ def subentity(
 
     The vector includes the reference facet's measure scaling. The third
     entry is None for subentities of higher codimension. For a multi-cell
-    mesh, select a cell first. Use geometry.induced_chart(cell, inclusion)
+    mesh, select a cell first. Use geometry.induced_domain(cell, inclusion)
     for integration, nested selections and intrinsic fields.
     """
     if not isinstance(cell, nodes.Inclusion):
@@ -88,8 +88,8 @@ def subentity(
     return cell, inclusion, area
 
 
-def interface_chart(sides: tuple[_Selection, ...]) -> nodes.Chart:
-    """Choose the first of a nonempty sequence of aligned physical charts."""
+def interface_domain(sides: tuple[_Selection, ...]) -> nodes.ParametrisedDomain:
+    """Choose the first of a nonempty sequence of aligned parametrised domains."""
     if sides == ():
         raise ValueError("Expected at least one side")
 
@@ -98,11 +98,11 @@ def interface_chart(sides: tuple[_Selection, ...]) -> nodes.Chart:
             raise TypeError("Expected an oriented cell selection")
 
     cell, inclusion, _ = sides[0]
-    common = geometry.induced_chart(cell, inclusion)
-    for parent, chart, _ in sides[1:]:
+    common = geometry.induced_domain(cell, inclusion)
+    for parent, inclusion, _ in sides[1:]:
         if (
-            chart.source != common.source
-            or not isinstance(parent.target, nodes.Chart)
+            inclusion.source != common.source
+            or not isinstance(parent.target, nodes.ParametrisedDomain)
             or geometry.ambient_domain(parent.target) != geometry.ambient_domain(common)
         ):
             raise ValueError("Interface sides must share reference and ambient domains")
@@ -115,19 +115,19 @@ def interface_values(
     sides: tuple[_Selection, ...],
 ) -> tuple[nodes.PushForward, ...]:
     """Restrict a common expression or one expression per incident cell."""
-    common = interface_chart(sides)
+    common = interface_domain(sides)
     fields = expression if isinstance(expression, tuple) else (expression,) * len(sides)
     return tuple(
-        geometry.restrict(field, cell, inclusion, chart=common)
+        geometry.restrict(field, cell, inclusion, domain=common)
         for field, (cell, inclusion, _) in zip(fields, sides, strict=True)
     )
 
 
 def interface_normals(sides: tuple[_Selection, ...]) -> tuple[nodes.PushForward, ...]:
-    """Return each side's outward unit conormal on the common physical chart."""
-    common = interface_chart(sides)
+    """Return each side's outward unit conormal on the common domain."""
+    common = interface_domain(sides)
     return tuple(
-        geometry.conormal(cell, inclusion, area, chart=common) for cell, inclusion, area in sides
+        geometry.conormal(cell, inclusion, area, domain=common) for cell, inclusion, area in sides
     )
 
 
@@ -140,13 +140,13 @@ def measure_substitution(
     first normal. The surface Jacobian equals the parent measure density
     times the length of the transformed reference area vector.
     """
-    chart = interface_chart(sides)
+    domain = interface_domain(sides)
     cell, inclusion, area = sides[0]
     if area is None:
         raise ValueError("The interface measure requires a physical facet")
 
     _, scale = conormal_density(geometry.cell_coordinates(cell), area)
-    return {geometry.density(chart[0]): geometry.pull_back(scale, inclusion)}
+    return {geometry.density(domain[0]): geometry.pull_back(scale, inclusion)}
 
 
 def trace_substitutions(
@@ -155,7 +155,7 @@ def trace_substitutions(
     """Realise a named facet and its trace operators on oriented cells.
 
     Use the mapping with binding.replace alongside the finite element spaces.
-    Repeated parents select successive cells of the same chart. For forms
+    Repeated parents select successive cells of the same parametrised domain. For forms
     using normals, supply them separately with interface_normals.
     """
     if len(sides) != len(facet.parents):
@@ -166,11 +166,11 @@ def trace_substitutions(
     fields = []
     for i, (parent, (cell, _, _)) in enumerate(zip(facet.parents, sides, strict=True)):
         mesh = cell.target
-        if not isinstance(mesh, nodes.Chart) or mesh.target != parent:
+        if not isinstance(mesh, nodes.ParametrisedDomain) or mesh.target != parent:
             raise ValueError("Facet side belongs to another parent domain")
 
         if substitutions.setdefault(parent, mesh) != mesh:
-            raise ValueError("Use one chart for each parent domain")
+            raise ValueError("Use one parametrisation for each parent domain")
 
         if cell.slot != facet.parents[:i].count(parent):
             raise ValueError("Select each parent's cells in trace order")
@@ -198,7 +198,7 @@ def reference_facet_normal(
 def reference_facet_area_vector(
     K: BasixCell, local_facet: int | nodes.AbstractExpression
 ) -> nodes.AbstractExpression:
-    """Outward normal scaled by the density of the reference facet chart."""
+    """Outward normal scaled by the density of the reference facet map."""
     if K.dimension <= 1:
         return reference_facet_normal(K, local_facet)
 

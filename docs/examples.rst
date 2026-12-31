@@ -1,10 +1,9 @@
 Examples
 ========
 
-Run ``python examples/poisson.py`` from the repository root to follow a
-physical form through pullback, basis expansion, optimisation, quadrature
-and tabulation. Each of the other scripts uses the same steps to answer a
-different question.
+Run ``python examples/poisson.py`` from the repository root to see the
+bilinear and linear forms on a triangle. To turn the forms into cell
+tensors, continue with :ref:`Poisson tabulation <poisson-tabulation>`.
 
 .. toctree::
    :maxdepth: 1

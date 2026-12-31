@@ -107,8 +107,8 @@ python -m sphinx -W -b html -c docs -d build/doctrees . build/docs
 
 ## Examples
 
-Start with [Poisson on a triangle](examples/poisson.py) to follow the stiffness
-matrix and load vector from physical integrals to tabulated expressions.
+Start with [Poisson on a triangle](examples/poisson.py) to define a quadratic
+finite element space and write the bilinear and linear forms.
 
 | Example | What to look for |
 |---|---|

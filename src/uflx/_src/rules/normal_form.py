@@ -27,7 +27,7 @@ def requires_reference_integration(
         return False
 
     match e.integration_domain:
-        case nodes.Chart():
+        case nodes.ParametrisedDomain():
             return True
         case tuple() as factors:
             return any(occurs(v, factors) for v in varying)
@@ -62,7 +62,6 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             | nodes.Coordinate()
             | nodes.Function()
             | nodes.PushForward()
-            | nodes.ReferenceValue()
             | nodes.Form()
         ):
             return True
@@ -79,7 +78,7 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             return gradient_remains(f, p)
         case nodes.Integral():
             return not requires_reference_integration(e)
-        case nodes.PullBack():
+        case nodes.PullBack() | nodes.ReferenceValue():
             return pullback_remains(e)
         case nodes.Partial():
             return not requires_application(e)

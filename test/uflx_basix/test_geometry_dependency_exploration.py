@@ -7,16 +7,79 @@
 
 import pytest
 
+from uflx import forms, geometry, nodes
 from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx.arithmetic import num
-from uflx.binding import occurs, replace
+from uflx.binding import occurs, replace, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
 from uflx.forms import form, function, partial
+from uflx.geometry import pull_back
 from uflx.passes import apply_derivatives, expand_applications, lower
 from uflx_basix.spaces import function_space
 
 from ..uflx.spaces import space
-from .shape_derivatives import D, functionals, p1, v0, v1, x0, x1
+from .shape_derivatives import D, K, functionals, p1, v0, v1, x0, x1
+
+
+def test_moving_points_and_fixed_reference_coefficients():
+    X = forms.tensor_product(function_space(K, p1), forms.value_space((2,)))
+    x, h = function(X, "x"), function(X, "h")
+    target = geometry.domain("Ω", 2, 2)
+    mesh = geometry.parametrised_domain(x, target)
+    mapping = geometry.domain_map(K, x, target)
+    u = function(function_space(mesh, p1), "u")
+    a = function(forms.function_space("W", target, ()), "a")
+
+    fixed = pull_back(u, mesh)
+    moving = pull_back(a, mapping)
+    assert fixed is geometry.reference_value(u)
+    assert isinstance(moving, nodes.PullBack)
+
+    with pytest.raises(TypeError, match="coordinate map or cell inclusion"):
+        nodes.PullBack(u, mesh)
+
+    with pytest.raises(ValueError, match="parametrised domain"):
+        pull_back(a, mesh)
+
+    with pytest.raises(ValueError, match="pull-back target"):
+        pull_back(u, mapping)
+
+    substitute = value_substitution({x: h})
+    assert substitute(fixed) is fixed
+    assert substitute(moving) is pull_back(a, geometry.domain_map(K, h, target))
+
+    assert isinstance(lower(directional_derivative(fixed, x, h)), nodes.Zero)
+    assert lower(directional_derivative(moving, x, h)) is lower(pull_back(gradient(a), mapping) @ h)
+
+
+def test_single_cell_reference_reads_expose_geometry():
+    X = forms.tensor_product(function_space(K, p1), forms.value_space((2,)))
+    x, h = function(X, "x"), function(X, "h")
+    mesh = geometry.parametrised_domain(x)
+    u = function(function_space(mesh, p1), "u")
+
+    def variation(field):
+        return lower(directional_derivative(pull_back(field, mesh), x, h))
+
+    assert isinstance(variation(u * u), nodes.Zero)
+    assert variation(coordinate(mesh)) is h
+    local = pull_back(gradient(u), mesh[0])
+    assert variation(gradient(u)) is lower(directional_derivative(local, x, h))
+
+
+def test_reference_read_on_several_cells_needs_a_slot_for_geometry():
+    u = function(function_space(D, p1, p1), "u")
+    read = pull_back(gradient(u), D)
+    assert lower(read) is read
+    with pytest.raises(ValueError, match="unresolved geometry"):
+        lower(directional_derivative(read, x0, v0))
+
+    for i in (0, 1):
+        staged = pull_back(read, D.source[i])
+        direct = pull_back(gradient(u), D[i])
+        assert lower(directional_derivative(staged, x0, v0)) is lower(
+            directional_derivative(direct, x0, v0)
+        )
 
 
 def test_geometry_dependence_is_detected_even_with_value_dependence():

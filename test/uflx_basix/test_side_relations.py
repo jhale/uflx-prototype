@@ -8,7 +8,7 @@
 import basix
 import pytest
 
-from uflx._src.nodes import AbstractTopology, Chart, DomainMap
+from uflx._src.nodes import AbstractTopology, DomainMap, ParametrisedDomain
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate
@@ -18,20 +18,20 @@ from uflx.geometry import (
     cell_coordinates,
     compose,
     conormal,
-    coordinate_chart,
     coordinate_shape,
     density,
     domain_map,
-    induced_chart,
+    induced_domain,
     intrinsic_dimension,
     jacobian,
+    parametrised_domain,
     pull_back,
     restrict,
 )
 from uflx.tensors import index, tensor
 from uflx_basix.cells import cell
 from uflx_basix.facets import (
-    interface_chart,
+    interface_domain,
     interface_normals,
     interface_values,
     measure_substitution,
@@ -52,8 +52,8 @@ def configuration():
     D, _ = vertex_mesh(T, ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)))
     A0 = subentity_inclusion(K, dimension=1, local_entity=0)  # vertices (1, 2)
     A1 = subentity_inclusion(K, dimension=1, local_entity=1)  # vertices (0, 2)
-    _, chart, _ = subentity(T[1], dimension=1, local_entity=1)
-    assert chart is A1
+    _, mapping, _ = subentity(T[1], dimension=1, local_entity=1)
+    assert mapping is A1
     return K, F, T, D, A0, A1
 
 
@@ -72,9 +72,9 @@ def test_local_inclusion_and_conormal_validation():
     K, F, T, D, A, _ = configuration()
     m = tensor((num(1), num(1)))
     with pytest.raises(ValueError, match="target"):
-        induced_chart(D[0], domain_map(F, coordinate(F), F))
+        induced_domain(D[0], domain_map(F, coordinate(F), F))
     with pytest.raises(ValueError, match="proper"):
-        induced_chart(D[0], domain_map(K, coordinate(K), K))
+        induced_domain(D[0], domain_map(K, coordinate(K), K))
     for normal, message in (
         (num(1), "wrong shape"),
         (coordinate(K), "wrong domain"),
@@ -98,11 +98,11 @@ def test_arbitrary_reference_positions_and_cuts():
     P = cell(basix.CellType.point)
     xi = tensor((num(0.25), num(0.5)))
     point = domain_map(P, xi, K)
-    positions = tuple(induced_chart(c, point).expression for c in D)
+    positions = tuple(induced_domain(c, point).expression for c in D)
     assert positions == tuple(pull_back(cell_coordinates(c), point) for c in D)
     assert positions[0] != positions[1]
-    chart = tensor((coordinate(F)[0], num(0.25)))
-    cut = induced_chart(D[1], domain_map(F, chart, K))
+    mapping = tensor((coordinate(F)[0], num(0.25)))
+    cut = induced_domain(D[1], domain_map(F, mapping, K))
     assert cut.source is F
     with pytest.raises(ValueError, match="invalid coordinate expression"):
         domain_map(F, num(1), K)
@@ -114,13 +114,13 @@ def test_nested_restriction_of_an_oriented_facet():
     K, _, _, D, _, _ = configuration()
     parent, inclusion, area = subentity(D[0], dimension=1, local_entity=0, permutation=1)
     assert area is reference_facet_area_vector(K, 0)
-    E = induced_chart(parent, inclusion)
+    E = induced_domain(parent, inclusion)
     assert E.source is inclusion.source
-    chart = domain_map(inclusion.source, E.expression, ambient_domain(E))
-    assert jacobian(E[0]) is jacobian(chart)
-    assert density(E[0]) is density(chart)
+    mapping = domain_map(inclusion.source, E.expression, ambient_domain(E))
+    assert jacobian(E[0]) is jacobian(mapping)
+    assert density(E[0]) is density(mapping)
     cell, end, _ = subentity(E, dimension=0, local_entity=0)
-    point = induced_chart(cell, end)
+    point = induced_domain(cell, end)
     assert lower(point.expression) is lower(pull_back(E.expression, end))
 
 
@@ -128,7 +128,7 @@ def test_subentity_of_one_cell_needs_no_slot():
     from uflx.calculus import integral
 
     K, _, _, D, _, _ = configuration()
-    M = coordinate_chart(coordinate(K))
+    M = parametrised_domain(coordinate(K))
     for parent in (K, M):
         assert subentity(parent, dimension=1, local_entity=0) == subentity(
             parent[0], dimension=1, local_entity=0
@@ -136,7 +136,7 @@ def test_subentity_of_one_cell_needs_no_slot():
     with pytest.raises(ValueError, match="select a parent cell"):
         subentity(D, dimension=1, local_entity=0)
     A, B = (
-        induced_chart(M[0], subentity_inclusion(K, dimension=1, local_entity=i)) for i in (0, 1)
+        induced_domain(M[0], subentity_inclusion(K, dimension=1, local_entity=i)) for i in (0, 1)
     )
     one = num(1)
     assert sum(integral(one, facet) for facet in (A, B)) is integral(one, A) + integral(one, B)
@@ -159,16 +159,16 @@ def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
     )
     grad_u = gradient(u, mesh)
     local = sum(
-        integral(restrict(grad_u, c, A) @ conormal(c, A, m), induced_chart(c, A))
+        integral(restrict(grad_u, c, A) @ conormal(c, A, m), induced_domain(c, A))
         for c, A, m in facets
     )
     explicit = sum(
         integral(
             (
                 pull_back(pull_back(grad_u, mesh[slot]), A)
-                @ pull_back(conormal(c, A, m), induced_chart(c, A)[0])
+                @ pull_back(conormal(c, A, m), induced_domain(c, A)[0])
             )
-            * density(induced_chart(c, A)[0]),
+            * density(induced_domain(c, A)[0]),
             A.source,
         )
         for slot, (c, A, m) in zip((1, 0, 1), facets, strict=True)
@@ -183,8 +183,8 @@ def test_facet_as_physical_domain():
 
     K, _, _, D, _, _ = configuration()
     parent, A, _ = subentity(D[0], dimension=1, local_entity=0)
-    F = induced_chart(parent, A)
-    E = coordinate_chart(pull_back(cell_coordinates(parent), A))
+    F = induced_domain(parent, A)
+    E = parametrised_domain(pull_back(cell_coordinates(parent), A))
     P = basix.ElementFamily.P
     element = basix.create_element(P, basix.CellType.interval, 1)
     p = function(function_space(F, element), "p")
@@ -199,7 +199,7 @@ def test_facet_as_physical_domain():
     with pytest.raises(ValueError):
         integral(pull_back(pull_back(u, parent), A), F)
     with pytest.raises(TypeError):
-        induced_chart(K[0], A)
+        induced_domain(K[0], A)
 
 
 def test_interface_shares_geometry_but_preserves_each_parent_trace():
@@ -211,9 +211,9 @@ def test_interface_shares_geometry_but_preserves_each_parent_trace():
     plus = subentity(D[0], dimension=1, local_entity=0)
     minus = subentity(D[1], dimension=1, local_entity=1)
     interface = plus, minus
-    E = interface_chart(interface)
+    E = interface_domain(interface)
     assert intrinsic_dimension(E) == 1 and ambient_dimension(E) == 2
-    assert E is interface_chart((plus,)) and E is not interface_chart((minus,))
+    assert E is interface_domain((plus,)) and E is not interface_domain((minus,))
     element = basix.create_element(basix.ElementFamily.P, basix.CellType.interval, 1)
     assert function_space(E, element).domain is E
     u = coordinate(D)
@@ -224,9 +224,9 @@ def test_interface_shares_geometry_but_preserves_each_parent_trace():
         assert value.domain is normal.domain is E
         assert lower(pull_back(value, E[0])) is lower(pull_back(pull_back(u, c), A))
         assert lower(pull_back(normal, E[0])) is lower(
-            pull_back(conormal(c, A, m), induced_chart(c, A)[0])
+            pull_back(conormal(c, A, m), induced_domain(c, A)[0])
         )
-    assert integral(num(1), E) is integral(num(1), interface_chart((plus,)))
+    assert integral(num(1), E) is integral(num(1), interface_domain((plus,)))
     product = D, E
     assert intrinsic_dimension(product) == 3 and ambient_dimension(product) == 4
 
@@ -237,7 +237,7 @@ def test_interface_rejects_incompatible_selections():
     edge = subentity(D[0], dimension=1, local_entity=0)
     point = subentity(D[0], dimension=0, local_entity=0)
     X = coordinate(K)
-    surface = coordinate_chart(tensor((X[0], X[1], num(0))))
+    surface = parametrised_domain(tensor((X[0], X[1], num(0))))
     other = subentity(surface, dimension=1, local_entity=0)
     for invalid in ((edge, point), (edge, other), ()):
         with pytest.raises(ValueError):
@@ -261,7 +261,7 @@ def test_nested_facet_integrals_share_the_first_conormal_measure():
     plus = subentity(mesh[0], dimension=1, local_entity=0, permutation=1)
     minus = subentity(mesh[1], dimension=1, local_entity=1)
     sides = plus, minus
-    edge = interface_chart(sides)
+    edge = interface_domain(sides)
     n, _ = interface_normals(sides)
 
     length = integral(num(1), edge)
@@ -277,7 +277,7 @@ def test_nested_facet_integrals_share_the_first_conormal_measure():
     assert replace(integrals, measure_substitution(sides)) is expected
 
 
-def test_reference_facet_in_the_parent_domain_and_its_image_chart():
+def test_reference_facet_in_the_parent_domain_and_its_image_parametrisation():
     from uflx.binding import occurs_in_values
     from uflx.geometry import reference_topology
     from uflx.passes import expand_pull_backs
@@ -285,12 +285,12 @@ def test_reference_facet_in_the_parent_domain_and_its_image_chart():
     _, F, T, M, A, _ = configuration()
     xf = pull_back(cell_coordinates(M[1]), A)
     side = domain_map(F, xf, M.target)
-    image = induced_chart(M[1], A)
+    image = induced_domain(M[1], A)
 
     assert reference_topology(M) is T
     assert side.target is M.target
     assert isinstance(side, DomainMap)
-    assert isinstance(image, Chart) and image.source is F
+    assert isinstance(image, ParametrisedDomain) and image.source is F
     assert image.expression is side.expression
     assert occurs_in_values(M.expression, side)
     assert not occurs_in_values(M.expression, image)
@@ -311,13 +311,13 @@ def test_composed_coordinates_on_an_oriented_side(slot, orientation):
     c, edge, _ = subentity(M[slot], dimension=1, local_entity=0, permutation=orientation)
     parent = compose(M, T[slot])
     side = compose(parent, edge)
-    chart = induced_chart(c, edge)
+    mesh = induced_domain(c, edge)
 
     assert parent.source is K and parent.expression is cell_coordinates(c)
     assert side.source is F and side.target is M.target
-    assert side.expression is chart.expression
-    assert jacobian(side) is jacobian(chart[0])
-    assert density(side) is density(chart[0])
+    assert side.expression is mesh.expression
+    assert jacobian(side) is jacobian(mesh[0])
+    assert density(side) is density(mesh[0])
 
     u = function(function_space("V", M.target, ()), "u")
     t = function(value_space((1,)), "t")

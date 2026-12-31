@@ -15,8 +15,8 @@ from .arguments import argument_leaves, argument_pairs, map_argument
 from .base import Base, binding, bound_body, template, value
 from .caching import cached
 from .domains import (
-    Chart,
     Domain,
+    ParametrisedDomain,
     ambient_dimension,
     ambient_domain,
     coordinate_shape,
@@ -313,7 +313,7 @@ class Integral(AbstractExpression):
         if source is None or source == region:
             return None
 
-        if isinstance(region, Chart) and source == ambient_domain(region):
+        if isinstance(region, ParametrisedDomain) and source == ambient_domain(region):
             return None
 
         return replace_factor(source, region, None)
@@ -350,5 +350,5 @@ def _validate_calculus(e: Coordinate | Gradient | Divergence | Curl | Integral) 
         if intrinsic_dimension(P) not in (2, 3) or dim not in (2, 3) or f.value_shape != (dim,):
             raise ValueError("curl requires an ambient vector on a 2D or 3D domain")
 
-        if intrinsic_dimension(P) != dim and not isinstance(P, Chart | Domain):
+        if intrinsic_dimension(P) != dim and not isinstance(P, ParametrisedDomain | Domain):
             raise ValueError("surface curl requires a named domain or oriented mesh")

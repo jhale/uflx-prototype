@@ -53,7 +53,7 @@ dg1 = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=Tru
 
 X = forms.tensor_product(spaces.function_space(T, p1, p1), forms.value_space((2,)))
 x = forms.function(X, "x")
-M = geometry.coordinate_chart(x, D)
+M = geometry.parametrised_domain(x, D)
 
 edges = runtime_arrays.runtime_array("facets", (2,), dtype=np.int32)
 flips = runtime_arrays.runtime_array("orientations", (2,), dtype=np.uint8)

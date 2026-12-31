@@ -55,13 +55,13 @@ class BasisTable:
 @dataclass(frozen=True, slots=True)
 class _SamplingContext:
     point_source: nodes.AbstractExpression
-    domain: nodes.Chart | types.CoordinateDomain | nodes.AbstractTopology
+    domain: nodes.ParametrisedDomain | types.CoordinateDomain | nodes.AbstractTopology
     slot: int = 0
     order: int = 0
 
 
-def _product_chart(mapping: nodes.DomainMap) -> nodes.AbstractReferenceCell | None:
-    """A product chart groups the same coordinates into factor domains."""
+def _product_cell(mapping: nodes.DomainMap) -> nodes.AbstractReferenceCell | None:
+    """A product map groups the same coordinates into factor domains."""
     if (
         isinstance(mapping.source, nodes.AbstractReferenceCell)
         and mapping.target == mapping.source.factors
@@ -174,7 +174,7 @@ def basis_table_requests(
             return
 
         if context is not None and context.domain == mapping.source:
-            if include_product_factors and (cell := _product_chart(mapping)) is not None:
+            if include_product_factors and (cell := _product_cell(mapping)) is not None:
                 for factor in cell.factors:
                     pending.append((expr, replace(context, domain=factor)))
 

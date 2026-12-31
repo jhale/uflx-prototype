@@ -164,37 +164,29 @@ Basix integration
    :members:
    :undoc-members:
 
+.. _poisson-tabulation:
+
 ``uflx_basix.discretisation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Suppose the Poisson form ``a`` uses an abstract space ``V`` on the physical
-domain ``D``. The coordinate field ``x`` maps the reference triangle to one
-physical cell. Choose this chart and the finite element ``p2`` together.
-Substitution is simultaneous, so define the new space on ``M`` directly.
+Continue from :doc:`/examples/poisson`. The coordinate field ``x`` maps
+the reference triangle ``K`` to the physical cell. The bilinear form ``a``
+uses the P2 space on that cell.
+
+``passes.lower`` changes variables to the reference cell and expands
+the pullbacks and spatial derivatives. ``discretise`` expands the fields
+in the finite element basis and replaces each argument with its DOF array.
 
 .. code-block:: python
 
-   from uflx import binding, forms, geometry, optimisation, passes
+   from uflx import forms, optimisation, passes
    from uflx.binding import value_substitution
    from uflx.forms import form
-   from uflx_basix import spaces
    from uflx_basix.bindings import bind_kernel
    from uflx_basix.discretisation import discretise, dofs, tabulate_form
    from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
-   M = geometry.coordinate_chart(x, D)
-   Vh = spaces.function_space(M, p2)
-   a_h = binding.replace(a, {D: M, V: Vh})
-
-The form ``a_h`` still contains the physical integral. ``passes.lower``
-changes variables to the reference cell and expands the pullbacks and
-spatial derivatives. ``discretise`` requires a reference form. It expands
-the fields in the finite element basis and replaces each argument with
-its DOF array.
-
-.. code-block:: python
-
-   a_ref = passes.lower(a_h)
+   a_ref = passes.lower(a)
    local = discretise(a_ref)
    optimised = optimisation.optimise(local)
 
@@ -205,8 +197,9 @@ integral until the quadrature functional ``Q`` is applied.
 
 .. code-block:: python
 
-   W = forms.function_space("W", x.domain, ())
-   Q = discrete_integral(forms.dual_space(W), (points, weights))
+   W = forms.function_space("W", K, ())
+   rule = basix.make_quadrature(triangle, degree=2)
+   Q = discrete_integral(forms.dual_space(W), rule)
    sampled = apply_quadrature(optimised, Q)
    grouped, tables = tabulate_form(sampled)
 
@@ -226,7 +219,7 @@ coordinate array.
 
 .. code-block:: python
 
-   bindings = bind_kernel(a_h, fixed)
+   bindings = bind_kernel(a, fixed)
    assert bindings.kernel is kernel
    assert bindings.inputs[0].source is x
    print(bindings)
@@ -243,17 +236,21 @@ and pass ``tables.input(key)`` in the desired argument position.
 
 .. code-block:: python
 
-   bindings = bind_kernel(a_h, grouped, *tables.inputs)
+   bindings = bind_kernel(a, grouped, *tables.inputs)
    assert bindings.inputs[-1].source is x
    kernel = bindings.kernel
 
 For a custom array ``data`` supplied to represent a coefficient ``k``, use
 ``KernelInput(data, k)`` in the input list. The array enters the kernel,
 and the binding identifies ``k`` as its physical source. Ordinary DOF
-arrays already identify their source. If the original form already has
-finite element spaces on ``D``, only ``{D: M}`` is needed. Passing that original
-form to ``bind_kernel`` associates each charted coefficient with the matching
-field on ``D``.
+arrays already identify their source.
+
+For forms that leave the element choice open, :doc:`/examples/mixed_poisson`
+shows how to substitute a parametrised domain ``M`` and finite element
+spaces together before lowering. If the original form already has finite
+element spaces on a named domain ``D``, only ``{D: M}`` is needed. Passing
+that original form to ``bind_kernel`` associates each coefficient on ``M``
+with the matching field on ``D``.
 
 On a local topology with several cells, ``spaces.cell_fields(k)`` gives
 the coefficient fields in cell order. Each has its own DOF array. The
@@ -279,7 +276,7 @@ With FFCx, pair physical sources with buffer layouts by position.
    for buffer, fields in zip(signature.outputs, bindings.outputs, strict=True):
        print(buffer.name, buffer.shape, tuple(f.space for f in fields))
 
-For a sampled reference form, ``tabulate`` returns two mappings.
+To extract the tensors from the same sampled form, ``tabulate`` returns two mappings.
 The first contains a tensor for every choice of one function per argument
 slot. The second maps shared basis and weight inputs to UFLx array literals.
 
@@ -288,15 +285,8 @@ with no arguments the only key is ``()``.
 
 .. code-block:: python
 
-   from uflx import forms
-   from uflx.binding import value_substitution
-   from uflx.forms import form
-   from uflx_basix.discretisation import dofs, tabulate
-   from uflx_extensions.quadrature import apply_quadrature, discrete_integral
+   from uflx_basix.discretisation import tabulate
 
-   W = forms.function_space("W", x.domain, ())
-   Q = discrete_integral(forms.dual_space(W), (points, weights))
-   sampled = apply_quadrature(local, Q)
    blocks, tables = tabulate(sampled)
    matrix = blocks[sampled.bound()]
    fixed = form(value_substitution(tables)(matrix), dofs(x))
@@ -324,10 +314,7 @@ form passed to ``tabulate``.
 
 .. code-block:: python
 
-   from uflx import passes
-
-   reference = passes.expand_pull_backs(passes.expand_integrals(a_h))
-   sampled = apply_quadrature(reference, Q)
+   sampled = apply_quadrature(a_ref, Q)
    blocks, tables = tabulate(sampled)
    matrix = blocks[sampled.bound()]
 
@@ -366,7 +353,7 @@ the global mesh.
    T = cells.create_topology(triangle, triangle)
    X = forms.tensor_product(spaces.function_space(T, p1, p1), forms.value_space((2,)))
    x = forms.function(X, "x")
-   M = geometry.coordinate_chart(x, D)
+   M = geometry.parametrised_domain(x, D)
 
    sides = (
        facets.subentity(M[0], dimension=1, local_entity=2),
@@ -387,7 +374,7 @@ The substitutions assign each scalar trace operator an ordinary one-argument
 form that restricts its argument to the selected edge. The test and trial
 slots in ``a_h`` still hold one field each. In ``local``, each slot contains
 two DOF arrays, giving four possible blocks. The first side supplies the
-integration chart. For a form using the outward normals, also supply
+integration domain. For a form using the outward normals, also supply
 the two normal fields before calling ``binding.replace``.
 
 .. code-block:: python
@@ -395,7 +382,7 @@ the two normal fields before calling ``binding.replace``.
    n_plus, n_minus = geometry.normals(F)
    substitutions[n_plus], substitutions[n_minus] = facets.interface_normals(sides)
 
-The unit normals live on the common physical chart. Write both the
+The unit normals live on the common physical facet. Write both the
 edge length and the outer integral with ``calculus.integral(..., F)``.
 After substitution, ``passes.expand_integrals`` changes variables in the
 inner integral first and supplies the measure factor for each integral.
@@ -410,7 +397,8 @@ Prescribing reference fields
 Use ``geometry.pull_back(u, mapping)`` to evaluate ``u`` at mapped points.
 It preserves the physical components. To prescribe a reference field,
 transport it using the law of the physical space first. For example, given
-a Raviart–Thomas space ``V``, its reference field ``q_hat`` and a chart ``M``,
+a Raviart–Thomas space ``V`` on a parametrised domain ``M`` and a reference
+field ``q_hat``,
 
 .. code-block:: python
 

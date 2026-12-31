@@ -10,7 +10,7 @@ from uflx.arithmetic import num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import gradient, integral
 from uflx.forms import form, function, tensor_product, value_space
-from uflx.geometry import coordinate_chart, domain, facet, traces
+from uflx.geometry import domain, facet, parametrised_domain, traces
 from uflx.optimisation import extract_blocks
 from uflx_basix import cells, facets, spaces
 from uflx_basix.bindings import KernelInput, bind_kernel
@@ -38,7 +38,7 @@ def _reference(a):
 
 def test_discretise_requires_reference_form(triangle):
     x, P, _, _ = triangle
-    M = coordinate_chart(x)
+    M = parametrised_domain(x)
     u = function(function_space(M, P), "u")
     a = form(integral(u, M), u)
 
@@ -77,7 +77,7 @@ def test_poisson(triangle):
     V = function_space(D, Q)
     v, u = (function(V, name) for name in "vu")
     a = form(integral(gradient(v) @ gradient(u), D), v, u)
-    substitutions = {D: coordinate_chart(x, D)}
+    substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
     local = discretise(_reference(a_h))
     grouped, tables = tabulate_form(apply_quadrature(local, rule))
@@ -145,7 +145,7 @@ def test_mixed_coefficients(triangle):
     q, p = (function(W, name) for name in "qp")
     scale = function(value_space(), "scale")
     a = form(integral(scale * k * (v * u + q * p), D), (v, q), (u, p))
-    substitutions = {D: coordinate_chart(x, D)}
+    substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
     local = discretise(_reference(a_h))
     grouped, tables = tabulate_form(apply_quadrature(local, rule))
@@ -184,13 +184,13 @@ def test_mixed_coefficients(triangle):
     assert [isinstance(b, nodes.Zero) for b in blocks.values()] == [False, True, True, False]
 
 
-def test_coefficient_identity_on_chart(triangle):
+def test_coefficient_identity_on_parametrisation(triangle):
     x, P, Q, rule = triangle
     D = domain("D", 2, 2)
     k = function(function_space(D, P), "k")
     h = function(function_space(D, Q), "k")
     a = form(integral(k * h, D))
-    substitutions = {D: coordinate_chart(x, D)}
+    substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
     local = discretise(_reference(a_h))
     grouped, tables = tabulate_form(apply_quadrature(local, rule))
@@ -214,7 +214,7 @@ def test_custom_array(triangle, direct):
     V = function_space(D, P)
     v, k = (function(V, name) for name in "vk")
     a = form(integral(k * v, D), v)
-    substitutions = {D: coordinate_chart(x, D)}
+    substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
     field = replace(k, substitutions)
 
@@ -253,7 +253,7 @@ def test_facet_sources(triangle):
     X = tensor_product(function_space(T, P, P), value_space((2,)))
     coordinates = function(X, "x")
     x, y = spaces.cell_fields(coordinates)
-    M = coordinate_chart(coordinates, D)
+    M = parametrised_domain(coordinates, D)
     sides = tuple(facets.subentity(M[i], dimension=1, local_entity=i) for i in range(2))
     substitutions = facets.trace_substitutions(F, sides)
     substitutions[V] = function_space(M, P, P)
@@ -292,7 +292,7 @@ def test_mixed_trace_operators(triangle):
     a = form(integral(plus - minus, F), (u, v))
 
     X = tensor_product(function_space(T, P, P), value_space((2,)))
-    M = coordinate_chart(function(X, "x"), D)
+    M = parametrised_domain(function(X, "x"), D)
     sides = tuple(facets.subentity(M[i], dimension=1, local_entity=0) for i in range(2))
     substitutions = facets.trace_substitutions(F, sides)
     substitutions[V] = function_space(M, P, Q)
@@ -340,8 +340,8 @@ def test_trace_sources_on_distinct_domains(triangle):
     a = form(integral(left @ right, F))
 
     sides = (
-        facets.subentity(coordinate_chart(x, A), dimension=1, local_entity=0),
-        facets.subentity(coordinate_chart(y, B), dimension=1, local_entity=1, permutation=1),
+        facets.subentity(parametrised_domain(x, A), dimension=1, local_entity=0),
+        facets.subentity(parametrised_domain(y, B), dimension=1, local_entity=1, permutation=1),
     )
     substitutions = facets.trace_substitutions(F, sides)
     a_h = replace(a, substitutions)
@@ -350,11 +350,11 @@ def test_trace_sources_on_distinct_domains(triangle):
     assert {i.source: i.side for i in inputs} == {u: 0, v: 1, x: None, y: None}
 
 
-def test_chart_functional(triangle):
+def test_parametrisation_functional(triangle):
     x, P, _, rule = triangle
-    chart = coordinate_chart(x)
-    k = function(function_space(chart, P), "k")
-    a = form(integral(k * k, chart))
+    mesh = parametrised_domain(x)
+    k = function(function_space(mesh, P), "k")
+    a = form(integral(k * k, mesh))
     local = discretise(_reference(a))
     grouped, tables = tabulate_form(apply_quadrature(local, rule))
     inputs = (dofs(x), dofs(k))
@@ -380,7 +380,7 @@ def test_binding_is_external(triangle):
     def lower(name):
         f = function(V, name)
         a = form(integral(f * v, D), v)
-        substitutions = {D: coordinate_chart(x, D)}
+        substitutions = {D: parametrised_domain(x, D)}
         a_h = replace(a, substitutions)
         local = discretise(_reference(a_h))
         grouped, tables = tabulate_form(apply_quadrature(local, rule))
@@ -411,7 +411,7 @@ def test_factor_points(product_rule):
     else:
         quadrature = discrete_integral(forms.dual_space(W), basix.make_quadrature(K.cell_type, 2))
 
-    a_h = replace(a, {D: coordinate_chart(x, D)})
+    a_h = replace(a, {D: parametrised_domain(x, D)})
     local = discretise(_reference(a_h), factorise=True)
     grouped, tables = tabulate_form(apply_quadrature(local, quadrature))
     bindings = bind_kernel(a, grouped, dofs(x, factorise=True), *tables.inputs)
@@ -433,7 +433,7 @@ def test_mixed_output_order(triangle):
     v = function(function_space(D, Q), "v")
     q = function(function_space(D, P), "q")
     a = form(integral(v + q, D), (v, q))
-    a_h = replace(a, {D: coordinate_chart(x, D)})
+    a_h = replace(a, {D: parametrised_domain(x, D)})
     local = discretise(_reference(a_h))
     grouped, tables = tabulate_form(apply_quadrature(local, rule))
     g = value_substitution(tables)(grouped)
@@ -450,7 +450,7 @@ def test_wrong_nesting(triangle):
     D = domain("nesting", 2, 2)
     v, q, r = (function(function_space(D, P), n) for n in "vqr")
     a = form(integral(v + q + r, D), ((v, q), r))
-    a_h = replace(a, {D: coordinate_chart(x, D)})
+    a_h = replace(a, {D: parametrised_domain(x, D)})
     local = discretise(_reference(a_h))
     grouped, tables = tabulate_form(apply_quadrature(local, rule))
     g = value_substitution(tables)(grouped)

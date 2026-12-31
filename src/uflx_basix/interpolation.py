@@ -29,7 +29,7 @@ from .spaces import BasixSpace, element_and_value
 
 @final
 class Interpolate(extension.AbstractExpression):
-    """Defer interpolation until a chart or a cell slot is selected."""
+    """Defer interpolation until a parametrised domain or a cell slot is selected."""
 
     identifier = "uflx_basix.Interpolate"
     is_pointwise = False
@@ -77,7 +77,7 @@ class Interpolate(extension.AbstractExpression):
             case nodes.Domain():
                 if self.expression.domain not in (None, domain):
                     raise ValueError("input domain must match the interpolation target")
-            case nodes.Chart():
+            case nodes.ParametrisedDomain():
                 if self.expression.domain not in (None, domain, ambient_domain(domain)):
                     raise ValueError(
                         "input domain must match the target mesh or its ambient domain"
@@ -101,8 +101,8 @@ class Interpolate(extension.AbstractExpression):
 
     def on_cell(self, slot: int) -> nodes.AbstractExpression:
         mesh = self.space.domain
-        if not isinstance(mesh, nodes.Chart):
-            raise TypeError("Choose a coordinate chart for the interpolation target")
+        if not isinstance(mesh, nodes.ParametrisedDomain):
+            raise TypeError("Choose a parametrised domain for the interpolation target")
 
         physical_cell = mesh[slot]
         space = self._basix_reference_space[slot]

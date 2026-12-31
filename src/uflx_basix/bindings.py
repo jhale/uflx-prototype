@@ -159,7 +159,7 @@ def _input(
             "dofs",
             nodes.Function(label=("cell", nodes.Function() as field, int() as side)) as local,
         ):
-            if not isinstance(field.domain, nodes.Chart):
+            if not isinstance(field.domain, nodes.ParametrisedDomain):
                 return KernelInput(arg, local)
 
             reference = local.space
@@ -170,12 +170,12 @@ def _input(
         case _:
             return KernelInput(arg, arg)
 
-    # Undo the chart choice only when the complete field belongs to the original form.
+    # Undo the parametrisation only when the complete field belongs to the original form.
     space = field.space
     if (
         field not in coefficients
         and isinstance(space, nodes.MappedSpace)
-        and isinstance(space.target, nodes.Chart)
+        and isinstance(space.target, nodes.ParametrisedDomain)
     ):
         original = mapped_space(reference, space.target.target, space.law)
         candidate = function(original, field.label)

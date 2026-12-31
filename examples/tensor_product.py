@@ -39,7 +39,7 @@ p4 = basix.create_element(
 
 X = forms.tensor_product(spaces.function_space(K, q1), forms.value_space((2,)))
 x = forms.function(X, "x")
-M = geometry.coordinate_chart(x, D)
+M = geometry.parametrised_domain(x, D)
 mass_h = binding.replace(mass, {D: M, U: spaces.function_space(interval, p4)})
 
 mass_ref = passes.lower(mass_h)

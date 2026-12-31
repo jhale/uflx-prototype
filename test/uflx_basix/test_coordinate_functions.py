@@ -10,7 +10,7 @@ import numpy as np
 from uflx._src.maps import cell_map
 from uflx._src.transformations import is_physical_cell
 from uflx.forms import function
-from uflx.geometry import cell_coordinates, coordinate_chart, induced_chart, pull_back
+from uflx.geometry import cell_coordinates, induced_domain, parametrised_domain, pull_back
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
@@ -36,7 +36,7 @@ def p1_mesh():
     X, x0, x1, x = coordinates(1)
     assert X.cell_dofs == (range(3), range(3, 6))
     packed = VERTICES[np.asarray(T.cells).ravel()]
-    return coordinate_chart(x), {x0: packed[:, 0], x1: packed[:, 1]}
+    return parametrised_domain(x), {x0: packed[:, 0], x1: packed[:, 1]}
 
 
 def test_a_mesh_from_a_coordinate_function_has_the_topology_and_the_cells_of_the_draft():
@@ -52,8 +52,8 @@ def test_a_side_domain_is_the_mesh_of_the_trace_of_the_coordinate_function():
     D, _ = p1_mesh()
     I = cell(basix.CellType.interval)
     S = grouped_topology((I,), (((0, 2),),), ((("+", T, 0), ("-", T, 0)),))
-    ((parent, chart, _),) = restrictions(D, S)
-    E = induced_chart(parent, chart)
+    ((parent, mapping, _),) = restrictions(D, S)
+    E = induced_domain(parent, mapping)
     assert E.source == I
     ((slot, inclusion, _),) = restrictions(T, S)
     assert E.expression == pull_back(pull_back(D.expression, slot), inclusion)

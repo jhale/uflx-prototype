@@ -46,7 +46,9 @@ def _field_law(expression: nodes.AbstractExpression) -> types.TransformationLaw 
             return law
         case nodes.Function(mapped_space=space) if space is not None:
             return space.law
-        case protocols.SupportsPullback() if isinstance(expression.domain, nodes.Chart):
+        case protocols.SupportsPullback() if isinstance(
+            expression.domain, nodes.ParametrisedDomain
+        ):
             space = getattr(expression, "space", None)
             return space.law if isinstance(space, nodes.MappedSpace) else None
         case _:

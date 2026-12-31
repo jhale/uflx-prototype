@@ -5,7 +5,7 @@ import pytest
 
 from uflx.calculus import coordinate
 from uflx.forms import form, function, value_space
-from uflx.geometry import coordinate_chart
+from uflx.geometry import parametrised_domain
 from uflx.tensors import index, value_basis
 from uflx_extensions.runtime_arrays import runtime_extent
 
@@ -29,7 +29,7 @@ def test_symbolic_values_require_fixed_extents_for_geometry_and_basis() -> None:
     with pytest.raises(TypeError):
         _ = coordinate(space)
     with pytest.raises(ValueError, match="fixed length"):
-        _ = coordinate_chart(function(value_space((n,)), "position"))
+        _ = parametrised_domain(function(value_space((n,)), "position"))
     with pytest.raises(ValueError, match="fixed extents"):
         _ = value_basis(space)
 

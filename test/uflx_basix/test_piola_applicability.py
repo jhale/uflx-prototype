@@ -7,7 +7,7 @@
 
 import pytest
 
-from uflx._src.nodes import Curl, Divergence, Gradient, PullBack
+from uflx._src.nodes import Curl, Divergence, Gradient
 from uflx._src.rules.coordinates import dual_pairing, piola_law
 from uflx._src.rules.normal_form import allowed_in_core_normal_form
 from uflx.algorithms import bottom_up, top_down, walk
@@ -16,18 +16,19 @@ from uflx.binding import replace, value_substitution
 from uflx.calculus import curl, directional_derivative, divergence, gradient
 from uflx.forms import form, function, mapped_space, value_space
 from uflx.geometry import (
-    coordinate_chart,
+    composition,
     covariant_piola,
     domain_map,
     dual_law,
     jacobian,
+    parametrised_domain,
     piola_scale,
     pull_back,
     reference_components,
     reference_value,
     transformation_law,
 )
-from uflx.nodes import Chart, PushForward, ReferenceValue
+from uflx.nodes import PushForward, ReferenceValue
 from uflx.optimisation import lower_optimised
 from uflx.passes import apply_gradients, expand_integrals, expand_pull_backs, lower
 from uflx.tensors import index, index_sum, inverse, transpose
@@ -41,7 +42,7 @@ def mapped(k, n, variance, weight):
     K = reference_simplex(k)
     T = grouped_topology((K,), ((tuple(range(k + 1)),),), ())
     x = function(space("piola-coordinates", T, value_shape=(n,), scalar_type="real"), "x")
-    D = coordinate_chart(x)
+    D = parametrised_domain(x)
     f = function(space("piola-field", T, value_shape=(k,)), "f")
     return D, push_forward(f, D, transformation_law((variance,), weight))
 
@@ -55,10 +56,7 @@ def test_divergence_identity_and_noncell_reads_agree_across_passes(k, n):
     assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, D[0]))
     assert all(
-        not isinstance(node, Divergence)
-        and not isinstance(node, PushForward | ReferenceValue)
-        and not (isinstance(node, PullBack) and isinstance(node.map, Chart))
-        for node in walk(out)
+        not isinstance(node, Divergence | PushForward | ReferenceValue) for node in walk(out)
     )
     # The identity must not differentiate the geometric Jacobian.
     assert all(not isinstance(node, Gradient) or node.expression is not f for node in walk(out))
@@ -73,12 +71,7 @@ def test_curl_identity_uses_intrinsic_dimension(k, n):
     assert apply_gradients(e) is e
     assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, D[0]))
-    assert all(
-        not isinstance(node, Curl)
-        and not isinstance(node, PushForward | ReferenceValue)
-        and not (isinstance(node, PullBack) and isinstance(node.map, Chart))
-        for node in walk(out)
-    )
+    assert all(not isinstance(node, Curl | PushForward | ReferenceValue) for node in walk(out))
 
 
 def test_wrong_mapping_laws_do_not_trigger_identities():
@@ -244,6 +237,8 @@ def test_composition_and_reference_components_on_a_surface(variance, weight):
     field = function(V, "v")
     physical = pull_back(field, mesh)
     reference = reference_value(field)
+    assert isinstance(physical, ReferenceValue)
+    assert physical.law == composition
     assert physical.domain is reference.domain is mesh.source
     assert physical.value_shape == field.value_shape == (3,)
     assert reference.value_shape == (2,)
@@ -274,7 +269,7 @@ def test_composition_and_reference_components_on_a_surface(variance, weight):
     assert lower_optimised(a_hat) is lower_optimised(expected_a_hat)
 
 
-def test_reference_read_distinguishes_substitution_from_changing_the_chart():
+def test_reference_read_distinguishes_substitution_from_changing_the_parametrisation():
     mesh, u = mapped(2, 3, "contravariant", 1)
     V = mapped_space(u.expression.space, mesh, u.law)
     v = function(V, "v")
@@ -286,7 +281,7 @@ def test_reference_read_distinguishes_substitution_from_changing_the_chart():
     assert replace(read, {x: y}) is reference_value(w)
     assert replace(read, {x: y, v: w}) is reference_value(w)
 
-    with pytest.raises(ValueError, match="chart"):
+    with pytest.raises(ValueError, match="parametrised domain"):
         value_substitution({v: w})(read)
 
 
@@ -314,7 +309,7 @@ def test_reference_components_use_the_jacobian_of_the_selected_cell():
     K, L = cell(basix.CellType.triangle), cell(basix.CellType.quadrilateral)
     T = static_topology((K, L), ((0, 1, 2), (1, 3, 4, 2)))
     x = function(space("geometry", T, (3,), scalar_type="real"), "x")
-    mesh = coordinate_chart(x)
+    mesh = parametrised_domain(x)
     V = mapped_space(space("tangent", T, (2,)), mesh, covariant_piola)
     u = function(space("ambient", mesh, (3,)), "u")
     reference = reference_components(u, V)
@@ -332,7 +327,7 @@ def test_reference_value_requires_a_mapped_function():
 def test_point_read_of_reference_coefficients_preserves_the_evaluation_point():
     K = reference_simplex(2)
     x = function(space("coordinates", K, (3,), scalar_type="real"), "x")
-    mesh = coordinate_chart(x)
+    mesh = parametrised_domain(x)
     V = mapped_space(space("tangent", K, (2,)), mesh, covariant_piola)
     f = function(V, "f")
     point = function(value_space((2,)), "p")
@@ -395,18 +390,16 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
     assert a.space == b.space == dofs(f).space
     assert a in set(walk(local)) and b not in set(walk(local))
     assert dofs(f) in set(walk(local))
-    assert not any(
-        isinstance(n, PushForward | ReferenceValue)
-        or (isinstance(n, PullBack) and isinstance(n.map, Chart))
-        for n in walk(local)
-    )
+    assert not any(isinstance(n, PushForward | ReferenceValue) for n in walk(local))
 
 
 @pytest.mark.parametrize("k,n", [(2, 2), (2, 3), (3, 3)])
 @pytest.mark.parametrize(
     "operator,variance,weight", [(curl, "covariant", 0), (divergence, "contravariant", 1)]
 )
-def test_physical_cell_agrees_with_chart_then_reference_cell(k, n, operator, variance, weight):
+def test_physical_cell_agrees_with_parametrisation_then_reference_cell(
+    k, n, operator, variance, weight
+):
     mesh, field = mapped(k, n, variance, weight)
     for value in (field, operator(field, mesh)):
         direct = pull_back(value, mesh[0])
@@ -430,7 +423,7 @@ def test_named_flux_combination():
     q, r = function(V, "q"), function(V, "r")
     x = function(space("coordinates", K, value_shape=(2,), scalar_type="real"), "x")
     a, b = function(V.reference_space, "a"), function(V.reference_space, "b")
-    M = coordinate_chart(x, D)
+    M = parametrised_domain(x, D)
     substitutions = {
         D: M,
         q: geometry.push_forward(a, M, V.law),

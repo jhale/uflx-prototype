@@ -18,9 +18,9 @@ from .caching import cached
 from .domains import (
     AbstractReferenceCell,
     AbstractTopology,
-    Chart,
     CoordinateDomain,
     Domain,
+    ParametrisedDomain,
     is_coordinate_domain,
     is_spatial_domain,
     reference_topology,
@@ -36,11 +36,11 @@ if TYPE_CHECKING:
 
 @final
 class Inclusion(Base):
-    """The fixed inclusion of one cell in a topology or physical chart."""
+    """The fixed inclusion of one cell in a topology or parametrised domain."""
 
     identifier = "uflx.Inclusion"
 
-    target: AbstractTopology | Chart
+    target: AbstractTopology | ParametrisedDomain
     slot: int
 
     @property
@@ -101,7 +101,7 @@ class PullBack(AbstractExpression):
     is_pointwise = False
 
     expression: AbstractExpression = value()
-    map: DomainMap | Inclusion | Chart = operand()
+    map: DomainMap | Inclusion = operand()
 
     def forward_derivative(
         self,
@@ -166,14 +166,12 @@ class PullBack(AbstractExpression):
 
     @override
     def _validate(self) -> None:
-        if not isinstance(self.map, DomainMap | Inclusion | Chart):
-            raise TypeError("expected a coordinate map, cell inclusion or chart")
+        if not isinstance(self.map, DomainMap | Inclusion):
+            raise TypeError("expected a coordinate map or cell inclusion")
 
-        # A physical field lives on the chart itself, including its parametrisation.
-        target = self.map if isinstance(self.map, Chart) else self.map.target
         if isinstance(self.map, DomainMap) and isinstance(self.expression.domain, tuple):
             _ = self.domain
-        elif self.expression.domain not in (None, target):
+        elif self.expression.domain not in (None, self.map.target):
             raise ValueError("pull-back target differs from expression domain")
 
         _ = self.free_indices

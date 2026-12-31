@@ -39,18 +39,18 @@ def test_side_pullback_transforms_output_before_deferral_and_keeps_tuple_family(
     from .meshes import restrictions, square
 
     D, E, _, _ = square(cell(basix.CellType.triangle))
-    ((parent, chart, _),) = restrictions(D, E, "+")
+    ((parent, inclusion, _),) = restrictions(D, E, "+")
     V = space("tuple-input", D, scalar_type="real")
     A = function(OperatorSpace(D, ((V, V),)), "tuple-operator")
     u, v = function(V, "u"), function(V, "v")
     k = index("argument-family")
     g = (tensor((u, v))[k], v)
-    original = pull_back(pull_back(partial(A, g), parent), chart)
+    original = pull_back(pull_back(partial(A, g), parent), inclusion)
     assert not pull_backs_expanded(original)
     out = expand_pull_backs(original)
     assert isinstance(out, Partial)
     assert out.arguments[0] == g
-    assert out.form is pull_back(pull_back(A, parent), chart)
+    assert out.form is pull_back(pull_back(A, parent), inclusion)
     assert out.free_indices == original.free_indices
     assert pull_backs_expanded(out) and not core_normal_form(out)
     assert expand_applications(out) is out

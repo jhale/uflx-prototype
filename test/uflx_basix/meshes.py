@@ -11,7 +11,7 @@ import numpy as np
 import uflx.geometry as geometry
 from uflx.calculus import coordinate
 from uflx.forms import function, tensor_product, value_space
-from uflx.geometry import coordinate_chart
+from uflx.geometry import parametrised_domain
 from uflx_basix.cells import BasixCell, cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
@@ -24,7 +24,7 @@ def single_cell_mesh(cell_type):
     T = cell(cell_type)
     P1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
     x = function(tensor_product(function_space(T, P1), value_space((T.dimension,))), "x")
-    return coordinate_chart(x)
+    return parametrised_domain(x)
 
 
 def vertex_mesh(T, vertices, *, label="x"):
@@ -47,18 +47,18 @@ def vertex_mesh(T, vertices, *, label="x"):
         # ReferenceSimplex fixtures supply an affine field on each reference cell.
         x = function(field_space("geometry", T, shape, scalar_type="real"), label)
 
-        def chart(cell, row):
+        def coordinates(cell, row):
             origin = vertices[row[0]]
             edges = vertices[list(row[1:])] - origin
             return table(origin) + table(edges.T) @ coordinate(cell)
 
         bindings = {
             x: {
-                j: chart(cell, row)
+                j: coordinates(cell, row)
                 for j, (cell, row) in enumerate(zip(T.cell_types, T.cells, strict=True))
             }
         }
-    return coordinate_chart(x), bindings
+    return parametrised_domain(x), bindings
 
 
 def push_forward(f, domain, law=None):
@@ -76,12 +76,12 @@ def restrictions(domain, topology, selection=None):
     entries = named[selection] if selection is not None else next(iter(named.values()))
     if any(parent.target != geometry.reference_topology(domain) for parent, _, _ in entries):
         raise ValueError("fixture side has a different parent")
-    return tuple((domain[parent.slot], chart, normal) for parent, chart, normal in entries)
+    return tuple((domain[parent.slot], inclusion, normal) for parent, inclusion, normal in entries)
 
 
 def side_data(source, slot, name):
-    _, chart, normal = _fixture_sides[source][name][slot]
-    return chart, normal
+    _, inclusion, normal = _fixture_sides[source][name][slot]
+    return inclusion, normal
 
 
 def static_topology(cell_types, cells, sides=()):

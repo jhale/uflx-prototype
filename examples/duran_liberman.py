@@ -50,7 +50,7 @@ n1e = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 
 X = forms.tensor_product(spaces.function_space(K, p1), plane)
 x = forms.function(X, "x")
-M = geometry.coordinate_chart(x, D)
+M = geometry.parametrised_domain(x, D)
 substitutions = {
     D: M,
     W: spaces.function_space(M, p1),

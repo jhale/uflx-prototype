@@ -15,7 +15,7 @@ from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
 from uflx.forms import function, value_space
-from uflx.geometry import cell_coordinates, coordinate_chart, domain_map, pull_back
+from uflx.geometry import cell_coordinates, domain_map, parametrised_domain, pull_back
 from uflx.nodes import Base, Inclusion
 from uflx.passes import expand_integrals, expand_pull_backs
 from uflx.tensors import index, tensor
@@ -43,8 +43,8 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
     V = space("coordinates", T, (2,), "real")
     x, y = function(V, "x"), function(V, "y")
     D, E = (
-        coordinate_chart(x),
-        coordinate_chart(y),
+        parametrised_domain(x),
+        parametrised_domain(y),
     )
     C = D[1]
     assert isinstance(C, Inclusion)
@@ -62,7 +62,7 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
     assert T[0].source is T[1].source is K
     assert T[0].construction_arguments == (T, 0)
     assert cell_coordinates(D[0]) is not cell_coordinates(D[1])
-    with pytest.raises(TypeError, match="physical chart"):
+    with pytest.raises(TypeError, match="parametrised domain"):
         cell_coordinates(T[0])
 
 
@@ -71,7 +71,7 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
 def test_cell_slot_bounds(select, slot):
     _, _, T, _ = configuration()
     x = function(space("coordinates", T, (2,), "real"), "x")
-    for parent in (T, coordinate_chart(x)):
+    for parent in (T, parametrised_domain(x)):
         with pytest.raises(ValueError, match="invalid cell slot"):
             select(parent, slot)
 
@@ -79,7 +79,7 @@ def test_cell_slot_bounds(select, slot):
 def test_cell_selection_rejects_array_indices_and_nonreference_cells():
     _, _, T, _ = configuration()
     x = function(space("coordinates", T, (2,), "real"), "x")
-    for parent in (T, coordinate_chart(x)):
+    for parent in (T, parametrised_domain(x)):
         for slot in (index("cell"), slice(None), (0,), True):
             with pytest.raises(TypeError):
                 parent[slot]
@@ -99,7 +99,7 @@ def test_cell_selection_rejects_array_indices_and_nonreference_cells():
 def test_local_restrictions_on_topological_and_physical_cells():
     _K, F, T, S = configuration()
     x = function(space("coordinates", T, (2,), "real"), "x")
-    D = coordinate_chart(x)
+    D = parametrised_domain(x)
     A, _ = side_data(S, 0, "+")
     for parent in (T, D):
         assert A.source is F
@@ -117,7 +117,7 @@ def test_coordinate_map_families_keep_array_indices_but_mesh_expansion_has_no_ce
     A = domain_map(K, psi, value_space((2,)))
     assert A.free_indices == ((i, 2),)
     x = function(space("coordinates", T, (2,), "real"), "x")
-    D = coordinate_chart(x)
+    D = parametrised_domain(x)
     f = tensor((num(2), num(7)))[i]
     out = expand_integrals(integral(f, D))
     assert out.free_indices == ((i, 2),)

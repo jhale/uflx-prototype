@@ -25,7 +25,7 @@ def test_later_compiler_capabilities_are_not_checked():
 def test_contract_stops_at_stored_geometry_and_reports_mesh_integrals():
     import basix
 
-    from uflx.geometry import coordinate_chart
+    from uflx.geometry import parametrised_domain
     from uflx_basix.cells import cell
 
     from .meshes import square
@@ -33,7 +33,7 @@ def test_contract_stops_at_stored_geometry_and_reports_mesh_integrals():
     D = square(cell(basix.CellType.triangle))[0]
     q = function(space("coordinates", D.source, value_shape=(2,), scalar_type="real"), "q")
     coordinates = directional_derivative(q, q, q, at=D.expression)
-    geometry = coordinate_chart(coordinates)
+    geometry = parametrised_domain(coordinates)
     u = function(space("geometry-contract", geometry), "u")
     assert not derivatives_expanded(u)
     assert not core_normal_form(u)

@@ -26,14 +26,9 @@ def expand_pullback(
     """Evaluate a field at a mapped point or on a selected cell."""
     operand, m = node.expression, node.map
 
-    if isinstance(m, nodes.Chart):
-        return node
-
     match operand, m:
-        case nodes.PullBack(field, nodes.Chart() as chart), nodes.Inclusion(slot=i):
-            return pull_back(field, chart[i])
         case nodes.ReferenceValue(coefficient_space=None) as read, nodes.Inclusion(slot=i):
-            return _reference_value(read, read.chart[i])
+            return reference_on_cell(read, read.physical_domain[i])
         case nodes.ReferenceValue(), _:
             return node
 
@@ -74,11 +69,13 @@ def _composable(read: nodes.PullBack, inner: nodes.Inclusion | nodes.DomainMap) 
     return read.map.source == inner.target and read.expression.domain == read.map.target
 
 
-def _reference_value(read: nodes.ReferenceValue, cell: nodes.Inclusion) -> nodes.AbstractExpression:
+def reference_on_cell(
+    read: nodes.ReferenceValue, cell: nodes.Inclusion
+) -> nodes.AbstractExpression:
     """Convert the physical components on this cell to reference components."""
     # On an embedded cell KJ is the identity, while JK is a projector.
     match read.expression:
-        case nodes.PushForward(source, read.chart, read.law):
+        case nodes.PushForward(source, read.physical_domain, read.law):
             return on_reference_cell(source, cell)
 
         case _:
@@ -112,10 +109,12 @@ def pointwise(
     )
 
 
-def pullback_remains(node: nodes.PullBack) -> bool:
+def pullback_remains(node: nodes.PullBack | nodes.ReferenceValue) -> bool:
     """Whether the core representation permits this pull-back as a retained read."""
-    if isinstance(node.map, nodes.Chart):
-        return True
+    if isinstance(node, nodes.ReferenceValue):
+        return node.coefficient_space is not None or not isinstance(
+            node.domain, nodes.AbstractReferenceCell
+        )
 
     f = node.expression
     if f.domain is None:
@@ -134,7 +133,7 @@ def pullback_remains(node: nodes.PullBack) -> bool:
 
         case nodes.ReferenceValue():
             return not on_cell or f.coefficient_space is not None
-        case nodes.PullBack(_, nodes.Chart()) | nodes.PushForward() | nodes.Gradient():
+        case nodes.PushForward() | nodes.Gradient():
             return not on_cell
         case nodes.Function():
             return not on_cell or f.mapped_space is None

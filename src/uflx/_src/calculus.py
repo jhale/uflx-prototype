@@ -213,11 +213,15 @@ def expand_divergence(
 
 def expand_curl(f: nodes.AbstractExpression, P: types.SpatialDomain) -> nodes.AbstractExpression:
     if isinstance(P, nodes.Domain) and P.dimension < P.geometric_dimension:
-        # The ordered tangents are only known when a chart is supplied.
+        # The ordered tangents are only known when a parametrised domain is supplied.
         return curl(f, P)
 
     j, k = derived_indices("uflx.curl", (f, P), 2)
-    if isinstance(P, nodes.Chart) and intrinsic_dimension(P) == 2 and ambient_dimension(P) == 3:
+    if (
+        isinstance(P, nodes.ParametrisedDomain)
+        and intrinsic_dimension(P) == 2
+        and ambient_dimension(P) == 3
+    ):
         # J ε Jᵀ / area contracts the ambient gradient against the oriented tangent plane.
         law = transformation_law(("contravariant", "contravariant"), 1)
         epsilon = push_forward(permutation_tensor(2), P, law)

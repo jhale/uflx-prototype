@@ -179,52 +179,54 @@ Use ``argument_names`` to inspect the public constructor names. A field's
 storage. For example, ``Zero.field_named("free_indices").name`` is
 ``"_free_indices"``.
 
-For example, ``PullBack`` declares the field to evaluate and the map that
-specifies where to evaluate it.
+A parametrised domain records the geometry of a physical field space.
+For a coordinate field ``x`` on a reference topology ``T``, write
+``M = parametrised_domain(x, D)`` to parametrise a named domain ``D``.
+Use ``parametrised_domain(x)`` when only the image of ``x`` matters.
+In either case ``M.source`` is ``T``.
+
+A ``PullBack`` declares the field to evaluate and the map that specifies
+where to evaluate it.
 
 .. code-block:: python
 
    expression: AbstractExpression = value()
-   map: DomainMap | Inclusion | Chart = operand()
+   map: DomainMap | Inclusion = operand()
 
-The map determines how to interpret the read.
+* An ``Inclusion`` selects a fixed cell. ``T[i]`` reads a reference field
+  and ``M[i]`` reads a physical field. Both have the same reference cell as
+  source. Use ``cell_coordinates(M[i])`` for the coordinate field on that cell.
+* A ``DomainMap`` gives evaluation points. For example,
+  ``pull_back(a, domain_map(K, x, D))`` evaluates a field on ``D`` at the
+  points ``x`` on ``K``. An explicit source allows constant maps, and a
+  free index can select a point from an array. In particular,
+  ``evaluate_at(a, p)`` uses ``domain_map(value_space((0,)), p, D)``
+  with a singleton source.
 
-* A ``Chart`` defines a physical domain. Construct one with
-  ``M = coordinate_chart(x, D)`` to parametrise the named domain ``D`` or
-  with ``coordinate_chart(x)`` for the image of ``x``. The reference topology
-  ``T = M.source`` is the domain of the coordinate field ``x``.
-* An ``Inclusion`` selects a fixed slot of a topology or chart.
-  ``T[i]`` reads a reference field and ``M[i]`` reads a physical field.
-  Both have the same reference cell as source. Use
-  ``cell_coordinates(M[i])`` for the coordinate field on that cell.
-* A ``DomainMap`` gives evaluation points. The substitution
-  ``domain_map(K, x, D)`` reads a field on ``D`` at points ``x`` on ``K``.
-  An explicit source allows constant maps, and a free index can select
-  a point from an array. For example, ``evaluate_at(u, p)`` for a field on
-  ``D`` uses ``domain_map(value_space((0,)), p, D)`` with a singleton source.
-
-Chart coordinates are part of the field space. They are stored as ordinary
-construction fields. A substitution declares its coordinate expression as
-an ``operand()``, so value substitution can move an evaluation point while
-keeping the field space fixed. Structural replacement can change both.
+The same coordinate field can play either role. A ``ParametrisedDomain``
+stores its coordinates as a construction field. A ``DomainMap`` declares
+the coordinates as an ``operand()``. Value substitution can therefore move
+an evaluation point while keeping a field space fixed. Structural
+replacement can change both.
 
 For maps ``inner`` from A to B and ``outer`` from B to C, the composition
 ``compose(outer, inner)`` is a coordinate substitution from A to C.
 Its expression is ``pull_back(outer.expression, inner)``. On a multi-cell
 topology ``T``, let ``F`` map a reference facet into the selected cell.
 The same coordinates let us read a parent field on the facet and define
-a chart for integration there.
+a domain for integration there.
 
 .. code-block:: python
 
    parent = compose(M, T[i])
    side = compose(parent, F)
-   facet = induced_chart(M[i], F)
+   facet = induced_domain(M[i], F)
    assert side.expression is facet.expression
 
-A pull-back is composition. For a field ``u`` on the chart ``M``, the value
-of ``pull_back(u, M)`` at a reference point is :math:`u(x(\xi))`.
-Selecting a cell before or after composition gives the same value.
+For a field ``u`` on ``M``, the operation ``pull_back(u, M)`` gives a
+``ReferenceValue`` on ``T`` with the law ``composition``. Its value at a
+reference point is :math:`u(x(\xi))`. Selecting a cell before or after
+composition gives the same value.
 
 .. code-block:: python
 
@@ -247,9 +249,16 @@ cell Jacobian.
 
 ``reference_value(v)`` reads a mapped function's stored reference components.
 Use ``reference_components(e, V)`` to convert an arbitrary physical expression.
-Both operations record the chart and transformation law. Substituting a
-different field leaves both in place. UFLx applies the conversion once
-it knows the cell.
+Both operations record the physical domain and transformation law.
+Substituting a different field leaves both in place. UFLx applies the
+conversion once it knows the cell. If the reference topology is itself
+a reference cell, no explicit selection is needed.
+
+For a scalar Lagrange field with fixed coefficients, ``pull_back(u, M)``
+and ``reference_value(u)`` give the same read. Moving the coordinates
+leaves this read unchanged. A physical gradient also depends on the cell
+Jacobian, so its pull-back can vary under the same motion.
+
 ``PushForward`` uses the same law in the other direction, defining a physical
 field from its reference components. On a surface, converting an arbitrary
 physical vector to reference components and back projects it onto the
@@ -433,8 +442,8 @@ The forward rule receives the callbacks positionally. A rule can leave a
 callback unused, for example ``forward_derivative(self, at, d, _depends)``.
 
 Implement ``expand_pullback(self, mapping)`` for a local pullback rule.
-The mapping is a ``DomainMap`` or an ``Inclusion``. The core handles chart
-transport when a cell is selected.
+The mapping is a ``DomainMap`` or an ``Inclusion``. The core applies the
+component law when a cell is selected.
 Return a replacement expression or ``None`` to try the shared rules. The
 pass expands any new pullbacks in the replacement.
 

@@ -21,10 +21,10 @@ from .calculus import Coordinate, Curl, DirectionalDerivative, Divergence, Gradi
 from .domains import (
     AbstractReferenceCell,
     AbstractTopology,
-    Chart,
     CoordinateDomain,
     Domain,
     FunctionSpace,
+    ParametrisedDomain,
     is_coordinate_domain,
 )
 from .expressions import AbstractExpression
@@ -52,7 +52,6 @@ __all__ = [
     "AbstractTopology",
     "Base",
     "Boolean",
-    "Chart",
     "Complex",
     "ComponentTensor",
     "Conditional",
@@ -84,6 +83,7 @@ __all__ = [
     "LessThan",
     "Logarithm",
     "MappedSpace",
+    "ParametrisedDomain",
     "Partial",
     "Power",
     "Product",

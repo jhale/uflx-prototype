@@ -9,7 +9,7 @@ import basix
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import function
-from uflx.geometry import coordinate_chart, induced_chart
+from uflx.geometry import induced_domain, parametrised_domain
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
@@ -24,7 +24,7 @@ p1 = basix.create_element(P, K.cell_type, 1)
 X = function_space(T, p1, p1)
 x0, x1 = function(X, "x0"), function(X, "x1")
 v0, v1 = function(X, "v0"), function(X, "v1")
-D = coordinate_chart(tensor((x0, x1)))
+D = parametrised_domain(tensor((x0, x1)))
 
 
 def functionals():
@@ -38,7 +38,8 @@ def functionals():
         "energy": integral(g[0] * g[0] + g[1] * g[1], D),
         "field in the coordinates": integral(y[0] * y[0] * y[1], D),
         "perimeter": sum(
-            integral(num(1), induced_chart(c, chart)) for c, chart, _ in restrictions(D, BOUNDARY)
+            integral(num(1), induced_domain(c, inclusion))
+            for c, inclusion, _ in restrictions(D, BOUNDARY)
         ),
         "mass of a Raviart-Thomas function": integral(w[0] * w[0] + w[1] * w[1], D),
     }

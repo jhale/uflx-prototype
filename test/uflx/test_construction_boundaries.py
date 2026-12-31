@@ -43,7 +43,7 @@ BUILDERS = {
     "maps": dict(
         cell_map="Inclusion",
         domain_map="DomainMap",
-        coordinate_chart="Chart",
+        parametrised_domain="ParametrisedDomain",
         pull_back="PullBack",
     ),
     "transformations": dict(
@@ -74,6 +74,7 @@ ALLOWED = {
     for module, builders in BUILDERS.items()
     for function, node in builders.items()
 }
+ALLOWED.add(("uflx._src.maps", "pull_back", "ReferenceValue"))
 ALLOWED.update(("uflx._src.literals", "num", name) for name in ("Integer", "Float"))
 
 
