@@ -32,9 +32,9 @@ from uflx.tensors import index, tensor
 from uflx_basix.cells import cell
 from uflx_basix.facets import (
     interface_chart,
-    interface_normals,
+    interface_geometry,
     interface_values,
-    reference_facet_normal,
+    reference_facet_area_vector,
     subentity,
     subentity_inclusion,
 )
@@ -111,8 +111,8 @@ def test_nested_restriction_of_an_oriented_facet():
     from uflx.passes import lower
 
     K, _, _, D, _, _ = configuration()
-    parent, inclusion, normal = subentity(D[0], dimension=1, local_entity=0, permutation=1)
-    assert normal is reference_facet_normal(K, 0)
+    parent, inclusion, area = subentity(D[0], dimension=1, local_entity=0, permutation=1)
+    assert area is reference_facet_area_vector(K, 0)
     E = induced_chart(parent, inclusion)
     assert E.source is inclusion.source
     chart = domain_map(inclusion.source, E.expression, ambient_domain(E))
@@ -218,9 +218,10 @@ def test_interface_shares_geometry_but_preserves_each_parent_trace():
     u = coordinate(D)
     traces = interface_values(u, interface)
     assert traces == interface_values((u, u), interface)
-    for (c, A, m), value, normal in zip(
-        interface, traces, interface_normals(interface), strict=True
-    ):
+    normals, scale = interface_geometry(interface)
+    assert scale.domain is E.source
+    assert scale is interface_geometry((plus,))[1]
+    for (c, A, m), value, normal in zip(interface, traces, normals, strict=True):
         assert value.domain is normal.domain is E
         assert lower(pull_back(value, E[0])) is lower(pull_back(pull_back(u, c), A))
         assert lower(pull_back(normal, E[0])) is lower(
@@ -241,7 +242,9 @@ def test_interface_rejects_incompatible_selections():
     other = subentity(surface, dimension=1, local_entity=0)
     for invalid in ((edge, point), (edge, other), ()):
         with pytest.raises(ValueError):
-            interface_normals(invalid)
+            interface_geometry(invalid)
+    with pytest.raises(ValueError, match="requires facets"):
+        interface_geometry((point,))
     with pytest.raises(TypeError):
         interface_values(coordinate(D), (edge, D))
     with pytest.raises(ValueError):

@@ -72,12 +72,12 @@ def test_explicit_poisson(surface):
     energy = integral(c * (gradient(u) @ gradient(v)), D)
 
     M = coordinate_chart(x, D)
-    choices = {
+    substitutions = {
         D: M,
         u: geometry.push_forward(a, M, u.space.law),
         v: geometry.push_forward(b, M, v.space.law),
     }
-    physical = replace(energy, choices)
+    physical = replace(energy, substitutions)
     local = passes.expand_pull_backs(passes.expand_integrals(physical))
     assert local == integrate(c * (grad(a, x) @ grad(b, x)), x)
     assert passes.expand_pull_backs(geometry.pull_back(coordinate(M), M[0])) == x

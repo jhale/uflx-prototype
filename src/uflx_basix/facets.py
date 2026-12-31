@@ -3,7 +3,7 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Reference subentity inclusions and outward facet normals from Basix."""
+"""Oriented subentity inclusions, traces and facet geometry from Basix."""
 
 from operator import index
 
@@ -12,15 +12,8 @@ import numpy as np
 
 from uflx import forms, geometry, nodes
 from uflx.calculus import coordinate
-from uflx.geometry import (
-    ambient_domain,
-    conormal,
-    domain_map,
-    induced_chart,
-    reference_topology,
-    restrict,
-)
 from uflx_extensions.literals import table
+from uflx_extensions.reference_geometry import conormal_density
 
 from ._entities import entity_vertices, selection
 from ._sampling import facet_trace as facet_trace
@@ -56,10 +49,10 @@ def subentity_inclusion(
         tangents = points[:, :, d + 1] - origins
         chart = chart + table(tangents)[row, permutation] * coordinate(F)[d]
 
-    return domain_map(F, chart, K)
+    return geometry.domain_map(F, chart, K)
 
 
-# Oriented cell selections are unpacked into the two maps and, on facets, a normal.
+# A facet also carries its outward reference area vector.
 _Selection = tuple[nodes.Inclusion, nodes.DomainMap, nodes.AbstractExpression | None]
 
 
@@ -70,13 +63,15 @@ def subentity(
     local_entity: int | nodes.AbstractExpression,
     permutation: int | nodes.AbstractExpression = 0,
 ) -> _Selection:
-    """Return the parent cell, reference inclusion and optional outward normal.
+    """Return the parent cell, reference inclusion and outward reference area vector.
 
-    For a multi-cell mesh, select a cell first. Use induced_chart(cell, inclusion)
+    The vector includes the reference facet's measure scaling. The third
+    entry is None for subentities of higher codimension. For a multi-cell
+    mesh, select a cell first. Use geometry.induced_chart(cell, inclusion)
     for integration, nested selections and intrinsic fields.
     """
     if not isinstance(cell, nodes.Inclusion):
-        if len(reference_topology(cell).cell_types) != 1:
+        if len(geometry.reference_topology(cell).cell_types) != 1:
             raise ValueError("select a parent cell before taking a subentity")
 
         cell = cell[0]
@@ -88,9 +83,9 @@ def subentity(
     inclusion = subentity_inclusion(
         K, dimension=dimension, local_entity=local_entity, permutation=permutation
     )
-    normal = reference_facet_normal(K, local_entity) if dimension == K.dimension - 1 else None
+    area = reference_facet_area_vector(K, local_entity) if dimension == K.dimension - 1 else None
 
-    return cell, inclusion, normal
+    return cell, inclusion, area
 
 
 def interface_chart(sides: tuple[_Selection, ...]) -> nodes.Chart:
@@ -103,12 +98,12 @@ def interface_chart(sides: tuple[_Selection, ...]) -> nodes.Chart:
             raise TypeError("Expected an oriented cell selection")
 
     cell, inclusion, _ = sides[0]
-    common = induced_chart(cell, inclusion)
+    common = geometry.induced_chart(cell, inclusion)
     for parent, chart, _ in sides[1:]:
         if (
             chart.source != common.source
             or not isinstance(parent.target, nodes.Chart)
-            or ambient_domain(parent.target) != ambient_domain(common)
+            or geometry.ambient_domain(parent.target) != geometry.ambient_domain(common)
         ):
             raise ValueError("Interface sides must share reference and ambient domains")
 
@@ -123,50 +118,69 @@ def interface_values(
     common = interface_chart(sides)
     fields = expression if isinstance(expression, tuple) else (expression,) * len(sides)
     return tuple(
-        restrict(field, cell, inclusion, chart=common)
+        geometry.restrict(field, cell, inclusion, chart=common)
         for field, (cell, inclusion, _) in zip(fields, sides, strict=True)
     )
 
 
-def interface_normals(sides: tuple[_Selection, ...]) -> tuple[nodes.PushForward, ...]:
-    """Read all outward conormals on the same physical chart."""
+def interface_geometry(
+    sides: tuple[_Selection, ...],
+) -> tuple[tuple[nodes.PushForward, ...], nodes.PullBack]:
+    """Return outward unit conormals and the common surface measure density.
+
+    Each normal lives on the physical interface chart. The first side
+    supplies the positive density on the reference facet for integration.
+    """
     common = interface_chart(sides)
-    return tuple(conormal(cell, chart, m, chart=common) for cell, chart, m in sides)
+
+    def transport(side: _Selection) -> tuple[nodes.PushForward, nodes.PullBack]:
+        cell, inclusion, area = side
+        if area is None:
+            raise ValueError("Interface geometry requires facets")
+
+        direction, scale = conormal_density(geometry.cell_coordinates(cell), area)
+        normal = geometry.pull_back(direction, inclusion)
+        density = geometry.pull_back(scale, inclusion)
+        return geometry.push_forward(normal, common, geometry.composition), density
+
+    normals, densities = zip(*map(transport, sides), strict=True)
+    return normals, densities[0]
 
 
-def trace_bindings(
+def trace_substitutions(
     facet: nodes.Domain, sides: tuple[_Selection, ...]
 ) -> dict[nodes.Base, nodes.Base]:
     """Realise a named facet and its trace operators on oriented cells.
 
-    Use the mapping with binding.replace alongside the finite element choices.
-    Repeated parents select successive cells of the same chart. Supply normals
-    separately with interface_normals if the form uses them.
+    Use the mapping with binding.replace alongside the finite element spaces.
+    Repeated parents select successive cells of the same chart. For forms
+    using normals, supply them separately with interface_geometry.
     """
     if len(sides) != len(facet.parents):
         raise ValueError("Expected one oriented cell per facet side")
 
-    chart = interface_chart(sides)
-    choices: dict[nodes.Base, nodes.Base] = {facet: chart}
     operators = geometry.trace_operators(facet)
-    for i, (parent, op, (cell, inclusion, _)) in enumerate(
-        zip(facet.parents, operators, sides, strict=True)
-    ):
+    substitutions: dict[nodes.Base, nodes.Base] = {}
+    fields = []
+    for i, (parent, (cell, _, _)) in enumerate(zip(facet.parents, sides, strict=True)):
         mesh = cell.target
         if not isinstance(mesh, nodes.Chart) or mesh.target != parent:
             raise ValueError("Facet side belongs to another parent domain")
 
-        if choices.setdefault(parent, mesh) != mesh:
+        if substitutions.setdefault(parent, mesh) != mesh:
             raise ValueError("Use one chart for each parent domain")
 
         if cell.slot != facet.parents[:i].count(parent):
             raise ValueError("Select each parent's cells in trace order")
 
-        g = forms.function(forms.function_space("scalar", mesh, ()), "g")
-        trace = restrict(g, cell, inclusion, chart=chart)
-        choices[op] = forms.form(trace, g)
+        fields.append(forms.function(forms.function_space("scalar", mesh, ()), "g"))
 
-    return choices
+    traces = interface_values(tuple(fields), sides)
+    substitutions[facet] = traces[0].domain
+    for op, trace, g in zip(operators, traces, fields, strict=True):
+        substitutions[op] = forms.form(trace, g)
+
+    return substitutions
 
 
 def reference_facet_normal(

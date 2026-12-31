@@ -148,8 +148,8 @@ def conormal(
     *,
     chart: nodes.Chart | None = None,
 ) -> nodes.PushForward:
-    """Transform an outward reference normal and normalise it on the induced chart."""
-    from .tensors import inverse, transpose
+    """Transform an outward reference normal or area vector to a unit conormal."""
+    from .tensors import inverse
 
     source = inclusion.source
     if (
@@ -173,5 +173,5 @@ def conormal(
         raise ValueError("reference conormal must have no free indices")
 
     inverse_jacobian = pull_back(inverse(jacobian(cell)), inclusion)
-    normal = transpose(inverse_jacobian) @ reference_normal
+    normal = reference_normal @ inverse_jacobian
     return physical_components(normal / square_root(normal @ normal), cell, inclusion, chart)

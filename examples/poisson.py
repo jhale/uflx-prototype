@@ -43,9 +43,9 @@ x = forms.function(X, "x")
 M = geometry.coordinate_chart(x, D)
 Vh = spaces.function_space(M, p2)
 
-choices = {D: M, V: Vh}
-a_h = binding.replace(a, choices)
-L_h = binding.replace(L, choices)
+substitutions = {D: M, V: Vh}
+a_h = binding.replace(a, substitutions)
+L_h = binding.replace(L, substitutions)
 
 # Change variables and expand the fields in the reference basis.
 a_local = discretisation.discretise(a_h)

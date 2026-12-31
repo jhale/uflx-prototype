@@ -429,13 +429,13 @@ def test_named_flux_combination():
     x = function(space("coordinates", K, value_shape=(2,), scalar_type="real"), "x")
     a, b = function(V.reference_space, "a"), function(V.reference_space, "b")
     M = coordinate_chart(x, D)
-    choices = {
+    substitutions = {
         D: M,
         q: geometry.push_forward(a, M, V.law),
         r: geometry.push_forward(b, M, V.law),
     }
     field = (q + r * num(2)) / num(3)
     reference = (a + b * num(2)) / num(3)
-    physical = replace(divergence(field), choices)
+    physical = replace(divergence(field), substitutions)
     local = expand_pull_backs(pull_back(physical, M[0]))
     assert apply_gradients(local) == apply_gradients(div_flux(reference, x))

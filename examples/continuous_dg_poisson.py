@@ -14,7 +14,7 @@ import numpy as np
 
 from uflx import arithmetic, binding, calculus, forms, geometry
 from uflx_basix import cells, discretisation, facets, spaces
-from uflx_extensions import quadrature, reference_geometry, runtime_arrays
+from uflx_extensions import quadrature, runtime_arrays
 
 D = geometry.domain("Ω", 2, 2)
 F = geometry.facet("F", D, D)
@@ -70,30 +70,23 @@ sides = tuple(
     for i in range(2)
 )
 
-choices = facets.trace_bindings(F, sides)
-choices[V] = Vh
-edge = choices[F]
+substitutions = facets.trace_substitutions(F, sides)
+substitutions[V] = Vh
+edge = substitutions[F]
 
 # %% [markdown]
-# Transport the reference area vectors. Their directions give the two
-# outward normals. The plus side supplies the common integration measure.
+# The outward normals live on the physical edge. The plus side supplies
+# the shared measure density on the reference interval.
 
 # %%
-for i, normal in enumerate((n_plus, n_minus)):
-    parent, inclusion, _ = sides[i]
-    area = facets.reference_facet_area_vector(parent.source, edges[i])
-    direction, scale = reference_geometry.conormal_density(geometry.cell_coordinates(parent), area)
-    n = geometry.pull_back(direction, inclusion)
-    choices[normal] = geometry.push_forward(n, edge, geometry.composition)
+normals, density = facets.interface_geometry(sides)
+substitutions[n_plus], substitutions[n_minus] = normals
 
-    if i == 0:
-        density = geometry.pull_back(scale, inclusion)
-
-g = forms.function(forms.function_space("W", edge, ()), "g")
+g = forms.function(binding.replace(W, substitutions), "g")
 weighted = geometry.pull_back(g, edge[0]) * density
-choices[ds] = forms.form(calculus.integral(weighted, edge.source), g)
+substitutions[ds] = forms.form(calculus.integral(weighted, edge.source), g)
 
-a_h = binding.replace(a, choices)
+a_h = binding.replace(a, substitutions)
 local = discretisation.discretise(a_h)
 
 # %% [markdown]

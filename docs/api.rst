@@ -360,12 +360,16 @@ the global mesh.
        facets.subentity(M[0], dimension=1, local_entity=2),
        facets.subentity(M[1], dimension=1, local_entity=2, permutation=1),
    )
-   choices = facets.trace_bindings(F, sides)
-   choices[V] = spaces.function_space(M, dg, dg)
-   a_h = binding.replace(a, choices)
+   substitutions = facets.trace_substitutions(F, sides)
+   substitutions[V] = spaces.function_space(M, dg, dg)
+   a_h = binding.replace(a, substitutions)
    local = discretisation.discretise(a_h)
 
-The mapping assigns each scalar trace operator an ordinary one-argument
+Each selection contains the parent cell, the oriented reference inclusion
+and the outward reference area vector. The length of that vector accounts
+for the measure of the selected edge of the reference triangle.
+
+The substitutions assign each scalar trace operator an ordinary one-argument
 form that restricts its argument to the selected edge. The test and trial
 slots in ``a_h`` still hold one field each. In ``local``, each slot contains
 two DOF arrays, giving four possible blocks. The first side supplies the
@@ -374,11 +378,15 @@ the two normal fields before calling ``binding.replace``.
 
 .. code-block:: python
 
-   normals = geometry.normals(F)
-   choices.update(zip(normals, facets.interface_normals(sides), strict=True))
+   n_plus, n_minus = geometry.normals(F)
+   normals, density = facets.interface_geometry(sides)
+   substitutions[n_plus], substitutions[n_minus] = normals
 
-The example ``examples/continuous_dg_poisson.py`` binds the normal fields
-and integration functional explicitly to share the surface measure.
+The unit normals live on the common physical chart. The first side supplies
+``density`` on the reference interval. Integrating a physical field over
+the edge already accounts for the change of measure. Use ``density`` when
+writing the integral on the reference interval explicitly, as in
+``examples/continuous_dg_poisson.py``.
 
 Prescribing reference fields
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
