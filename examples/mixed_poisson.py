@@ -8,7 +8,6 @@ multiply each other, so their block is zero for either choice.
 """
 
 # %%
-
 import basix
 
 from uflx import binding, calculus, forms, geometry, optimisation, passes
@@ -19,8 +18,8 @@ D = geometry.domain("Ω", 2, 2)
 V = forms.function_space("V", D, (2,))
 Q = forms.function_space("Q", D, ())
 
-tau, v = forms.function(V, "tau"), forms.function(Q, "v")
-sigma, u = forms.function(V, "sigma"), forms.function(Q, "u")
+tau, sigma = forms.function(V, "tau"), forms.function(V, "sigma")
+v, u = forms.function(Q, "v"), forms.function(Q, "u")
 
 body = tau @ sigma + calculus.divergence(tau) * u + v * calculus.divergence(sigma)
 a = forms.form(calculus.integral(body, D), (tau, v), (sigma, u))
@@ -31,27 +30,33 @@ a = forms.form(calculus.integral(body, D), (tau, v), (sigma, u))
 
 # %%
 triangle = basix.CellType.triangle
-P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
-DG = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
-X = forms.tensor_product(spaces.function_space(cells.cell(triangle), P2), forms.value_space((2,)))
+K = cells.cell(triangle)
+p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
+dg1 = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
+
+X = forms.tensor_product(spaces.function_space(K, p2), forms.value_space((2,)))
 x = forms.function(X, "x")
-W = forms.function_space("W", x.domain, ())
+M = geometry.coordinate_chart(x, D)
+Qh = spaces.function_space(M, dg1)
+
+W = forms.function_space("W", K, ())
 rule = basix.make_quadrature(triangle, degree=8)
 dx = quadrature.discrete_integral(forms.dual_space(W), rule)
 
-M = geometry.coordinate_chart(x, D)
-Qh = spaces.function_space(M, DG)
+# %% [markdown]
+# The test field selects the block row and the trial field selects the column.
 
+# %%
 for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
     element = basix.create_element(family, triangle, 2)
     Vh = spaces.function_space(M, element)
-
     a_h = binding.replace(a, {D: M, V: Vh, Q: Qh})
+
     a_ref = passes.lower(a_h)
     local = discretisation.discretise(a_ref)
     optimised = optimisation.optimise(local)
     sampled = quadrature.apply_quadrature(optimised, dx)
-    blocks, tables = discretisation.tabulate(sampled)
+    blocks, _ = discretisation.tabulate(sampled)
 
     (tau_h, v_h), (sigma_h, u_h) = sampled.opened.arguments
     scalar = blocks[v_h, u_h]

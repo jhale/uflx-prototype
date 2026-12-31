@@ -7,8 +7,8 @@
 # %% [markdown]
 """# Tensor-product mass matrix on a physical quadrilateral
 
-Use a bilinear geometry map and a Q4 basis with 25 functions. The two
-interval factors determine the local basis ordering on the quadrilateral.
+Use the same degree-four space on each interval. Its tensor square gives
+25 basis functions on the reference quadrilateral.
 """
 
 # %%
@@ -19,32 +19,29 @@ from uflx_basix import cells, discretisation, spaces
 from uflx_extensions import quadrature
 
 D = geometry.domain("Ω", 2, 2)
-A, B = geometry.domain("A", 1, 1), geometry.domain("B", 1, 1)
-U = forms.function_space("U", A, ())
-W = forms.function_space("W", B, ())
-V = forms.mapped_space(forms.tensor_product(U, W), D, geometry.composition)
+I = geometry.domain("I", 1, 1)
+U = forms.function_space("U", I, ())
+V = forms.mapped_space(forms.tensor_product(U, U), D, geometry.composition)
 
 u, v = forms.function(V, "u"), forms.function(V, "v")
 mass = forms.form(calculus.integral(v * u, D), v, u)
 
 # %% [markdown]
-# Choose a basis for each factor independently. The coordinate field x
-# supplies the map from the product cell to the physical domain.
+# The bilinear coordinate field maps the square to the physical cell.
 
 # %%
-quad = cells.cell(basix.CellType.quadrilateral)
-Ix, Iy = quad.factors
-q1 = basix.create_element(basix.ElementFamily.P, quad.cell_type, 1)
-plane = forms.value_space((2,))
-X = forms.tensor_product(spaces.function_space(quad, q1), plane)
+interval = cells.cell(basix.CellType.interval)
+K = cells.cell((interval, interval))
+q1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
+p4 = basix.create_element(
+    basix.ElementFamily.P, interval.cell_type, 4, basix.LagrangeVariant.gll_warped
+)
+
+X = forms.tensor_product(spaces.function_space(K, q1), forms.value_space((2,)))
 x = forms.function(X, "x")
-
-p4 = basix.create_element(basix.ElementFamily.P, Ix.cell_type, 4, basix.LagrangeVariant.gll_warped)
-
 M = geometry.coordinate_chart(x, D)
-Uh = spaces.function_space(Ix, p4)
-Wh = spaces.function_space(Iy, p4)
-mass_h = binding.replace(mass, {D: M, U: Uh, W: Wh})
+mass_h = binding.replace(mass, {D: M, U: spaces.function_space(interval, p4)})
+
 mass_ref = passes.lower(mass_h)
 local = discretisation.discretise(mass_ref)
 optimised = optimisation.optimise(local)
@@ -54,11 +51,11 @@ optimised = optimisation.optimise(local)
 # adds at most one. Reuse the same rule on two independent interval axes.
 
 # %%
-rule = basix.make_quadrature(Ix.cell_type, degree=9)
-W_ref = forms.function_space("W_ref", quad, ())
-Q = quadrature.discrete_integral(forms.dual_space(W_ref), rule, rule)
+rule = basix.make_quadrature(interval.cell_type, degree=9)
+W = forms.function_space("W", K, ())
+Q = quadrature.discrete_integral(forms.dual_space(W), rule, rule)
 sampled = quadrature.apply_quadrature(optimised, Q)
-blocks, tables = discretisation.tabulate(sampled)
+blocks, _ = discretisation.tabulate(sampled)
 
 # Each argument keeps one DOF axis per interval. The four axes of the
 # mass matrix are the two test axes followed by the two trial axes.
