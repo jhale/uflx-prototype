@@ -88,3 +88,83 @@ def test_embedded_restriction_retains_the_tangential_gradient():
     x = forms.variable("x", plane)
     u = calculus.restrict(forms.operator(x[0] * x[1], x), edge)
     assert isinstance(passes.apply_gradients(calculus.gradient(u)), nodes.Gradient)
+
+
+@pytest.mark.parametrize("shape", [(), (2,), (2, 3)])
+def test_composition_with_identity_recovers_field(shape):
+    D = domains.domain("D", 1, spaces.euclidean_space(2))
+    values = spaces.euclidean_space(*shape)
+    u = forms.variable("u", spaces.function_space("U", D, values))
+    x = forms.variable("x", values)
+    identity = forms.operator(x, x)
+    assert forms.compose(identity, u) is u
+
+
+def test_restriction_cancels_only_independent_evaluation_on_the_same_domain():
+    plane = spaces.euclidean_space(2)
+    D = domains.domain("D", 2, plane)
+    E = domains.domain("E", 2, plane)
+    u = forms.variable("u", spaces.function_space("U", D, spaces.euclidean_space()))
+    x = forms.variable("x", plane)
+    p = forms.variable("p", plane)
+    explicit = forms.operator(forms.apply(u, x), x)
+
+    assert calculus.restrict(explicit, D) is u
+    other = calculus.restrict(explicit, E)
+    assert other.domain is E
+    assert passes.expand_applications(forms.apply(other, p)) == forms.apply(u, p)
+
+    dependent = forms.operator(forms.apply(u * x[0], x), x)
+    field = calculus.restrict(dependent, D)
+    assert binding.free_variables(field) == (u,)
+    assert passes.expand_applications(forms.apply(field, p)) == forms.apply(u, p) * p[0]
+
+
+def test_composing_with_restricted_map_keeps_its_domain():
+    from uflx import tensors
+
+    line = spaces.euclidean_space(1)
+    K = domains.domain("K", 1, line)
+    t = forms.variable("t", line)
+    x = forms.variable("x", spaces.euclidean_space(2))
+    z = t[0]
+    curve = forms.operator(tensors.tensor((z, z * z)), t)
+    product = forms.operator(x[0] * x[1], x)
+    F = calculus.restrict(curve, K)
+
+    h = forms.compose(product, F)
+    assert h.domain is K and h.argument_spaces == ()
+    assert h is calculus.restrict(forms.compose(product, curve), K)
+    assert forms.compose(curve, calculus.coordinate(K)) is F
+
+    cubic = calculus.restrict(forms.operator(z * (z * z), t), K)
+    assert optimisation.lower_optimised(forms.apply(h, t)) == z * (z * z)
+    assert optimisation.lower_optimised(calculus.gradient(h)) == optimisation.lower_optimised(
+        calculus.gradient(cubic)
+    )
+
+
+def test_symbolic_and_partial_composition_keep_independent_slots():
+    from functools import Placeholder
+
+    plane = spaces.euclidean_space(2)
+    K = domains.domain("K", 1, plane)
+    F = forms.variable("F", spaces.function_space("X", K, plane))
+    x, y = (forms.variable(name, plane) for name in ("x", "y"))
+    A = forms.variable("A", spaces.linear_map_space(plane, plane))
+    composed = forms.compose(A, F)
+    assert composed.domain is K and composed.argument_spaces == ()
+    assert passes.expand_applications(forms.apply(composed, x)) == forms.apply(A, forms.apply(F, x))
+    assert passes.apply_gradients(calculus.gradient(composed)) == calculus.gradient(composed)
+
+    product = forms.operator(x[0] * y[1], x, y)
+    partial = forms.apply(product, Placeholder, y)
+    h = forms.compose(partial, F)
+    assert h.domain is K and h.argument_spaces == ()
+    assert passes.expand_applications(forms.apply(h, x)) == forms.apply(F, x)[0] * y[1]
+
+    independent = forms.compose(product, F, F)
+    assert independent.domain is None and independent.argument_spaces == (plane, plane)
+    assert passes.expand_applications(forms.apply(independent, x, y)) == (
+        forms.apply(F, x)[0] * forms.apply(F, y)[1]
+    )

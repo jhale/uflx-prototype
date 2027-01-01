@@ -333,6 +333,19 @@ Evaluation at a point gives :math:`u(F(p))`.
    chain = parent_gradient @ calculus.gradient(F)
    assert optimisation.lower_optimised(calculus.gradient(field)) is optimisation.lower_optimised(chain)
 
+An ordinary function of ambient coordinates can also be composed with a
+field. The result lives on the inner field's domain. Composing with its
+coordinate map is equivalent to restricting the function to that domain.
+
+.. code-block:: python
+
+   x = forms.variable("x", plane)
+   product = forms.operator(x[0] * x[1], x)
+   h = forms.compose(product, F)
+   assert h.domain == K
+   assert h.argument_spaces == ()
+   assert forms.compose(product, calculus.coordinate(K)) == calculus.restrict(product, K)
+
 For a curve in the plane, the parent gradient has two components.
 The derivative along the curve has one component, obtained by contracting
 the parent gradient with the tangent. Composition itself leaves the field's
@@ -879,8 +892,7 @@ sum of weighted point evaluations. Both leave ``v`` and ``u`` open. Two
 integration slots can take different functionals on the same domain.
 
 The rule is an ordinary UFLx operator. The free index selects a row of
-coordinates. Applying a field to a domain-free point gives a single value,
-equivalent to ``calculus.evaluate_at(g, rows[q])``.
+coordinates. Use ``forms.apply(g, rows[q])`` to evaluate the field at that point.
 
 Composing a field with coordinates ``x`` defined on a reference cell gives a
 field on that cell. This evaluates the field without scaling it. To transform

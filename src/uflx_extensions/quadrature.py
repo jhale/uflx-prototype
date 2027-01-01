@@ -23,7 +23,6 @@ from uflx._src.extension import (
 )
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import multiply, zero
-from uflx.calculus import evaluate_at
 from uflx.forms import apply, operator, variable
 from uflx.geometry import ambient_dimension, coordinate_shape
 from uflx.passes import expand_applications
@@ -50,11 +49,11 @@ def evaluate_at_points(
     if not isinstance(q, nodes.Index):
         raise TypeError("expected an index for the point rows")
 
-    if expression.domain is None:
+    if expression.domain is None or expression.argument_spaces != ():
         raise ValueError("point evaluation needs a field")
 
     rows = _point_rows(points, ambient_dimension(expression.domain))
-    return evaluate_at(expression, reshape(rows[q], coordinate_shape(expression.domain)))
+    return apply(expression, reshape(rows[q], coordinate_shape(expression.domain)))
 
 
 def _weight(weights: _Array, q: nodes.Index, n: types.Extent) -> nodes.AbstractExpression:
@@ -130,7 +129,7 @@ def discrete_integral(
         weight = reduce(multiply, weights)
 
     g = variable(("quadrature", domain, point, weight), W)
-    return operator(index_sum(weight * evaluate_at(g, point), *axes), g)
+    return operator(index_sum(weight * apply(g, point), *axes), g)
 
 
 @overload

@@ -6,7 +6,7 @@ from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx._src.nodes.structure import nodes_in, value_operands
 from uflx.arithmetic import conditional, less_than
 from uflx.binding import occurs, occurs_in_values, value_substitution
-from uflx.calculus import coordinate, directional_derivative, evaluate_at, gradient
+from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.domains import domain
 from uflx.forms import apply, compose, operator, variable
 from uflx.nodes import Integer, Zero
@@ -258,16 +258,16 @@ def test_evaluation_binds_field_and_point_independently():
     D = domain("Ω", 2, euclidean_space(2))
     V = function_space("V", D, euclidean_space())
     w, v = variable("w", V), variable("v", V)
-    evaluate = operator(evaluate_at(w, a), w, a)
+    evaluate = operator(apply(w, a), w, a)
     value = apply(apply(evaluate, v), b)
     assert value.domain is None
-    assert expand_applications(value) is evaluate_at(v, b)
-    assert lower_optimised(evaluate_at(coordinate(D), b)) is b
+    assert expand_applications(value) is apply(v, b)
+    assert lower_optimised(apply(coordinate(D), b)) is b
 
-    delta = operator(evaluate_at(w, b), w)
-    assert expand_applications(apply(delta, v)) is evaluate_at(v, b)
-    assert lower(directional_derivative(value, v, w)) is lower(evaluate_at(w, b))
-    assert lower(directional_derivative(value, b, h)) is lower(evaluate_at(gradient(v) @ h, b))
+    delta = operator(apply(w, b), w)
+    assert expand_applications(apply(delta, v)) is apply(v, b)
+    assert lower(directional_derivative(value, v, w)) is lower(apply(w, b))
+    assert lower(directional_derivative(value, b, h)) is lower(apply(gradient(v) @ h, b))
 
 
 def test_point_on_embedded_domain_uses_ambient_coordinates():
@@ -275,13 +275,13 @@ def test_point_on_embedded_domain_uses_ambient_coordinates():
     w = variable("w", function_space("W", D, euclidean_space(3)))
     points = variable("points", euclidean_space(4, 2))
     i = index("i")
-    value = evaluate_at(w, points[i])
+    value = apply(w, points[i])
     assert value.free_indices == ((i, 4),)
     assert value.value_shape == (3,)
     assert value.domain is None
 
     with pytest.raises(ValueError, match="invalid coordinate expression"):
-        evaluate_at(w, variable("s", euclidean_space(1)))
+        apply(w, variable("s", euclidean_space(1)))
 
 
 def test_composed_maps_associate_before_and_after_differentiation():

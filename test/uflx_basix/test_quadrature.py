@@ -11,7 +11,7 @@ import pytest
 from uflx import nodes, optimisation, spaces
 from uflx.arithmetic import num, zero
 from uflx.binding import value_substitution
-from uflx.calculus import coordinate, evaluate_at, gradient, integral
+from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import apply, operator, variable
 from uflx.geometry import Coordinates, pull_back
 from uflx.optimisation import extract_blocks, lower_optimised
@@ -215,7 +215,7 @@ def test_point_map_selects_the_cell_and_carries_its_row_index():
     x = coordinate(K)
     grid = evaluate_at_points(x, mapping)
     assert grid is evaluate_at_points(x, rows, q)
-    assert lower_optimised(grid) is lower_optimised(evaluate_at(x, rows[q]))
+    assert lower_optimised(grid) is lower_optimised(apply(x, rows[q]))
     with pytest.raises(ValueError, match="point map"):
         evaluate_at_points(x, Coordinates(K, x, K))
     # Construction binds the row before application, so a caller can reuse q.
@@ -429,12 +429,12 @@ def test_evaluate_restriction_at_facet_point(permutation):
     edge = subentity_inclusion(K, dimension=1, local_entity=0, permutation=permutation)
     s = variable("s", euclidean_space(1))
     x = variable("x", euclidean_space(2))
-    point = lower_optimised(evaluate_at(edge.expression, s))
+    point = lower_optimised(apply(edge.expression, s))
 
     for field in (u, gradient(u)):
-        evaluate = operator(evaluate_at(field, x), x)
+        evaluate = operator(apply(field, x), x)
         direct = expand_applications(apply(evaluate, point))
-        restricted = lower_optimised(evaluate_at(pull_back(field, edge), s))
+        restricted = lower_optimised(apply(pull_back(field, edge), s))
         assert restricted is lower_optimised(direct)
 
 

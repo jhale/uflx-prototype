@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TypeGuard
 
 from .. import nodes, protocols, types
 from ..algorithms.reconstruction import map_value_fields, map_values
@@ -32,56 +31,52 @@ def application_retained(f: nodes.AbstractExpression) -> bool:
     return isinstance(f, nodes.Variable | nodes.Gradient) or field_terminal(f)
 
 
-def requires_application(node: nodes.AbstractExpression) -> TypeGuard[nodes.Application]:
-    """Open slots require binders even when the complete application is retained."""
+def _expansion(node: nodes.AbstractExpression) -> Callable[[], nodes.AbstractExpression] | None:
+    """Select a rewrite without opening binders or constructing a replacement."""
     if not isinstance(node, nodes.Application):
-        return False
+        return None
 
-    if (point := node.point) is not None:
-        field = node.operator
-        if (
-            isinstance(point, nodes.Restriction)
-            and point.is_identity
-            and point.domain == field.domain
-        ):
-            return True
+    field = node.operator
+    point = node.point
+    if point is None:
+        if () in node.arguments:
+            return lambda: _open_application(node)
 
-        if isinstance(field, nodes.Application) and field.point is not None:
-            return True
+        if application_retained(field):
+            return None
 
-        if isinstance(field, nodes.Restriction):
-            # Keep compositions intact until the inner field supplies a point.
-            return field.is_identity or point.domain is None
+        return lambda: apply_arguments(field, node.arguments)
 
-        return field.domain is None or field.is_pointwise
-
-    return () in node.arguments or not application_retained(node.operator)
-
-
-def _evaluate(
-    field: nodes.AbstractExpression, point: nodes.AbstractExpression
-) -> nodes.AbstractExpression:
-    """Distribute evaluation through pointwise algebra, leaving opaque fields applied."""
     if field.domain is None or (
         isinstance(point, nodes.Restriction) and point.is_identity and point.domain == field.domain
     ):
-        return field
+        return lambda: field
 
     if isinstance(field, nodes.Restriction):
-        return point if field.is_identity else apply(field.operator, point)
+        if field.is_identity:
+            return lambda: point
+
+        # A coordinate field supplies a point only when it is itself sampled.
+        if point.domain is None:
+            return lambda: apply(field.operator, point)
+
+        return None
 
     def sample(child: nodes.AbstractExpression) -> nodes.AbstractExpression:
         return child if child.domain is None else apply(child, point)
 
     # (f ∘ F)(p) = f(F(p)). Only the spatial argument is evaluated.
-    if isinstance(field, nodes.Application) and field.point is not None:
-        return apply(field.operator, sample(field.point))
+    if isinstance(field, nodes.Application) and (inner := field.point) is not None:
+        return lambda: apply(field.operator, sample(inner))
 
-    return map_values(
-        field,
-        sample,
-        arguments=field.fresh_arguments(),
-    )
+    if field.is_pointwise:
+        return lambda: map_values(field, sample, arguments=field.fresh_arguments())
+
+    return None
+
+
+def requires_application(node: nodes.AbstractExpression) -> bool:
+    return _expansion(node) is not None
 
 
 def evaluation_derivative(
@@ -125,16 +120,8 @@ def evaluation_motion(
 
 
 def expand_application(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    if not requires_application(node):
-        return node
-
-    if (point := node.point) is not None:
-        return _evaluate(node.operator, point)
-
-    if () in node.arguments:
-        return _open_application(node)
-
-    return apply_arguments(node.operator, node.arguments)
+    expand = _expansion(node)
+    return node if expand is None else expand()
 
 
 def _open_application(node: nodes.Application) -> nodes.AbstractExpression:

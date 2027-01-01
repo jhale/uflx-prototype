@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import TypeAlias, TypeVar, overload
 
 from . import nodes, types
+from .binding.occurrence import occurs
 from .binding.scope import open_scope
 from .forms import apply, compose, explicit_operator, operator, variable
 from .indices import derived_index, derived_indices
@@ -46,7 +47,16 @@ def restrict(
 
     source = expression.domain
     if source is None:
-        return nodes.Restriction(explicit_operator(expression), domain)
+        op = explicit_operator(expression)
+
+        # Restricting x ↦ u(x) recovers u only on its original domain.
+        match op.opened:
+            case (nodes.Application(operator=u, point=point), (nodes.Variable() as x,)) if (
+                point is x and u.domain == domain and not occurs(x, u)
+            ):
+                return u
+            case _:
+                return nodes.Restriction(op, domain)
 
     if expression.argument_spaces != ():
         raise ValueError("Expected a field without open arguments")
@@ -61,16 +71,6 @@ def restrict(
         return nodes.Restriction(expression.operator, domain)
 
     return compose(expression, coordinate(domain))
-
-
-def evaluate_at(
-    expression: nodes.AbstractExpression, point: nodes.AbstractExpression
-) -> nodes.AbstractExpression:
-    """Evaluate a field at one point, retaining any free point indices."""
-    if expression.domain is None or expression.argument_spaces != () or point.domain is not None:
-        raise ValueError("expected a field and a single point")
-
-    return apply(expression, point)
 
 
 def _differentiate(

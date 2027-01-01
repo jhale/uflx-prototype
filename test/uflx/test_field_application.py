@@ -31,10 +31,9 @@ def test_sample_composition_and_substitution():
     assert sample.operator is u
     assert sample.arguments == (b,)
     assert sample.argument_spaces == ()
-    assert sample is calculus.evaluate_at(u, b)
     composed = forms.apply(forms.compose(u, F), b)
     position = passes.expand_applications(forms.apply(F, b))
-    assert passes.expand_applications(composed) is calculus.evaluate_at(u, position)
+    assert passes.expand_applications(composed) is forms.apply(u, position)
 
     constant = binding.replace(sample, {u: num(1)})
     assert passes.expand_applications(constant) is num(1)

@@ -29,8 +29,8 @@ For a fixed point, the resulting operator is linear in the field.
 >>> V = function_space("V", domain("Ω", 2, euclidean_space(2)), euclidean_space())
 >>> u, v = variable("u", V), variable("v", V)
 >>> p = variable("p", euclidean_space(2))
->>> delta = operator(evaluate_at(u, p), u)
->>> expand_applications(apply(delta, v)) is evaluate_at(v, p)
+>>> delta = operator(apply(u, p), u)
+>>> expand_applications(apply(delta, v)) is apply(v, p)
 True
 
 Restrict a function of ambient coordinates to a domain. A parent field
@@ -38,7 +38,7 @@ can also be restricted to a facet. Use traces for distinct one-sided values.
 
 >>> f = operator(p[0] * p[1], p)
 >>> w = restrict(f, V.domain)
->>> expand_applications(evaluate_at(w, p)) == p[0] * p[1]
+>>> expand_applications(apply(w, p)) == p[0] * p[1]
 True
 
 Likewise, bind the integrand to pass integration itself as an operator argument.
@@ -64,7 +64,6 @@ from ._src.calculus import (
     curl,
     directional_derivative,
     divergence,
-    evaluate_at,
     gradient,
     integral,
     linearize,
@@ -76,7 +75,6 @@ __all__ = [
     "curl",
     "directional_derivative",
     "divergence",
-    "evaluate_at",
     "gradient",
     "integral",
     "linearize",

@@ -149,7 +149,7 @@ def inverse_operator(
 
     B = as_operator(_inverse_coefficients(A, source, target), coordinates)
     if isinstance(Y, nodes.Image):
-        B = compose(B, _coordinates(Y))
+        B = _precompose(B, (_coordinates(Y),))
 
     if isinstance(X, nodes.Image):
         y = variable(("uflx.inverse", A), Y)
@@ -224,6 +224,9 @@ def explicit_operator(op: nodes.AbstractExpression) -> nodes.Operator:
     if isinstance(op, nodes.Operator):
         return op
 
+    if isinstance(op, nodes.Restriction):
+        return op.operator
+
     if op.argument_spaces == () and op.domain is not None:
         from .nodes.domains import coordinate_shape
         from .spaces import euclidean_space
@@ -238,43 +241,43 @@ def explicit_operator(op: nodes.AbstractExpression) -> nodes.Operator:
     return operator(apply(op, x), x, target=map_target(op))
 
 
-@overload
-def compose(
-    outer: nodes.Operator, /, *operators: types.Argument[nodes.AbstractExpression]
-) -> nodes.Operator: ...
-
-
-@overload
 def compose(
     outer: nodes.AbstractExpression, /, *operators: types.Argument[nodes.AbstractExpression]
-) -> nodes.Operator | nodes.Application: ...
+) -> nodes.AbstractExpression:
+    """Compose with a field on its domain or precompose independent operator slots.
 
-
-def compose(
-    outer: nodes.AbstractExpression, /, *operators: types.Argument[nodes.AbstractExpression]
-) -> nodes.Operator | nodes.Application:
-    """Compose fields in spatial coordinates or precompose the slots of an operator.
-
-    For fields u and F, compose(u, F) represents X ↦ u(F(X)) on F's domain.
+    For a field F on K, compose(f, F) represents X ↦ f(F(X)) on K.
     For an operator a, compose(a, B, B) takes independent inputs p and q and
     evaluates a(B(p), B(q)). Supply a tuple of operators for a mixed slot.
     """
+    from .calculus import restrict
+
+    match operators:
+        case (nodes.AbstractExpression(argument_spaces=()) as field,):
+            domain = field.domain
+            if outer.argument_spaces == () and outer.domain is not None:
+                if domain is None:
+                    raise ValueError("Expected a coordinate field for composition")
+
+                return apply(outer, field)
+
+        case _:
+            domain = None
+
+    result = _precompose(explicit_operator(outer), operators)
+    if domain is not None and outer.domain is None:
+        # f ∘ (g restricted to K) = (f ∘ g) restricted to K.
+        return restrict(result, domain)
+
+    return result
+
+
+def _precompose(
+    outer: nodes.Operator, operators: tuple[types.Argument[nodes.AbstractExpression], ...]
+) -> nodes.Operator:
+    """Bind the input of each inner operator independently."""
     from .binding.scope import open_scope
 
-    if (
-        not isinstance(outer, nodes.Operator)
-        and outer.argument_spaces == ()
-        and outer.domain is not None
-        and len(operators) == 1
-    ):
-        inner = operators[0]
-        if isinstance(inner, nodes.AbstractExpression) and inner.argument_spaces == ():
-            if inner.domain is None:
-                raise ValueError("Expected a coordinate field for composition")
-
-            return apply_slots(outer, (inner,))
-
-    outer = explicit_operator(outer)
     if len(operators) != len(outer.argument_spaces):
         raise ValueError("Expected one operator per argument slot")
 

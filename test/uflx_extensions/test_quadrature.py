@@ -26,7 +26,7 @@ def test_quadrature_is_weighted_point_evaluation():
     g = forms.variable("g", W)
 
     q = tensors.index("q")
-    values = tensors.component_tensor(calculus.evaluate_at(g, rows[q]), q)
+    values = tensors.component_tensor(forms.apply(g, rows[q]), q)
     S = forms.operator(values, g)
     optimisation.check_multilinear(S)
     assert S.value_shape == (2,)
@@ -90,7 +90,7 @@ def test_poisson_integration_slot():
     w = literals.table([0.5, 0.5])
     g = forms.variable("g", W)
     I = forms.operator(calculus.integral(g, D), g)
-    Q = forms.operator(tensors.index_sum(w[q] * calculus.evaluate_at(g, points), q), g)
+    Q = forms.operator(tensors.index_sum(w[q] * forms.apply(g, points), q), g)
     assert I.argument_spaces == Q.argument_spaces == dx.argument_spaces
 
     exact = forms.operator(calculus.integral(f, D), v, u)
@@ -151,7 +151,7 @@ def test_constant_integrand_still_checks_the_domain():
     q = tensors.index("q")
     points = literals.table([[0.5]])[q]
     g = forms.variable("g", spaces.function_space("W", E, spaces.euclidean_space()))
-    Q = forms.operator(tensors.index_sum(calculus.evaluate_at(g, points), q), g)
+    Q = forms.operator(tensors.index_sum(forms.apply(g, points), q), g)
 
     with pytest.raises(ValueError, match="argument spaces"):
         forms.apply(volume, Q)
@@ -176,7 +176,7 @@ def test_runtime_quadrature_binds_only_its_own_index():
     W = spaces.function_space("W", D, spaces.euclidean_space())
     W_star = spaces.dual_space(W)
     g = forms.variable("g", W)
-    Q = forms.operator(tensors.index_sum(weights[q] * calculus.evaluate_at(g, points), q), g)
+    Q = forms.operator(tensors.index_sum(weights[q] * forms.apply(g, points), q), g)
     rule = quadrature.discrete_integral(W_star, (rows, weights))
     assert rule.opened.body.extents == (n,)
     assert set(Q.free_variables) == {rows, weights}
