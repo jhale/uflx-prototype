@@ -105,8 +105,8 @@ indices on the final result.
 A ``nodes.FunctionSpace`` records a field domain and a pointwise value
 space. A ``nodes.Image`` records a linear expansion. Its values may be
 domain-independent tensors or fields. For example, the expansion of a
-transported space reads a reference field along the inverse parametrisation using
-``geometry.pull_back``.
+transported space uses ``geometry.transport(w, D, law)`` to express a physical
+field in terms of a reference field ``w``.
 ``spaces.transport(V)`` recovers the reference space and transformation law
 from that expansion.
 
@@ -190,13 +190,13 @@ two distinct inclusions ``T[0]`` and ``T[1]`` with the same source ``K``.
 The union records the order of the cells. Separate facet maps specify
 which edges meet and how they are oriented.
 
-A ``PullBack`` declares the field to evaluate and the map that specifies
-where to evaluate it.
+A ``PullBack`` records a field and either a map for evaluating it or the
+physical domain to which it is transported.
 
 .. code-block:: python
 
    expression: AbstractExpression = value()
-   map: AbstractExpression | Inclusion | InverseMap = operand()
+   map: AbstractExpression | Inclusion | Domain = operand()
 
 * An ``Inclusion`` selects a fixed cell. ``T[i]`` reads a reference field
   and ``M[i]`` reads a physical field. Both have the same reference cell as
@@ -205,7 +205,9 @@ where to evaluate it.
   ``pull_back(a, x)`` reads a field on ``D`` at points ``x`` on ``K``.
   Use ``source=K`` for a constant map on ``K``, or ``target=D`` to select
   one factor of a product. The endpoints remain fixed under substitution.
-* An ``InverseMap`` denotes the local inverse of a parametrisation.
+* For ``geometry.transport(w, D, law)``, the operand is the physical domain
+  ``D``. Reading the result on a cell selects the reference field and
+  applies the component law using that cell's Jacobian.
 
 A physical cell inclusion carries the coordinates used to select the cell.
 Replacing those coordinates in the pull-back leaves the field space fixed.

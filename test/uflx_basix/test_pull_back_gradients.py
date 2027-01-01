@@ -129,13 +129,11 @@ def test_constant_form_gradient_preserves_free_indices_and_argument_spaces():
 
 def test_reference_constant_with_piola_mapping_is_not_a_physical_constant():
     from uflx._src.nodes import Zero
-    from uflx.geometry import inverse, pull_back, transformation_law
+    from uflx.geometry import pull_back, transformation_law, transport
     from uflx.passes import expand_pull_backs
     from uflx.tensors import tensor
 
-    mapped = pull_back(
-        tensor((num(1), num(2))), inverse(D.target), transformation_law(("covariant",), 0)
-    )
+    mapped = transport(tensor((num(1), num(2))), D.target, transformation_law(("covariant",), 0))
     result = expand_pull_backs(pull_back(gradient(mapped, D.target), D[0]))
     assert not isinstance(result, Zero)
     assert any(isinstance(n, Inverse) for n in walk(result))

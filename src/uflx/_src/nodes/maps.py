@@ -130,27 +130,18 @@ class Coordinates:
 
 
 @final
-class InverseMap(Base):
-    """Local inverse of a physical domain's parametrisation."""
-
-    identifier = "uflx.InverseMap"
-    source: Domain
-
-    @override
-    def _validate(self) -> None:
-        if not isinstance(self.source, Domain):
-            raise TypeError("Expected a physical domain")
-
-
-@final
 class PullBack(AbstractExpression):
-    """Read a field along a coordinate map, cell inclusion or inverse parametrisation."""
+    """Read a field at coordinates or on a cell, or transport it to a physical domain.
+
+    A domain records where reference components live after transport.
+    Its coordinates are supplied by the enclosing cell read.
+    """
 
     identifier = "uflx.PullBack"
     is_pointwise = False
 
     expression: AbstractExpression = value()
-    map: AbstractExpression | Inclusion | InverseMap = operand()
+    map: AbstractExpression | Inclusion | Domain = operand()
     law: types.TransformationLaw
     endpoints: (
         tuple[()]
@@ -162,7 +153,7 @@ class PullBack(AbstractExpression):
 
     @property
     @cached
-    def mapping(self) -> Coordinates | Inclusion | InverseMap:
+    def mapping(self) -> Coordinates | Inclusion | Domain:
         """Group the coordinates and their domains for geometric rules."""
         if isinstance(self.map, AbstractExpression):
             if len(self.endpoints) != 2:
@@ -205,8 +196,8 @@ class PullBack(AbstractExpression):
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         from .mapped import mapped_shape
 
-        if isinstance(self.map, InverseMap):
-            return mapped_shape(self.law, self.expression.value_shape, self.map.source)
+        if isinstance(self.map, Domain):
+            return mapped_shape(self.law, self.expression.value_shape, self.map)
 
         return self.expression.value_shape
 
@@ -224,7 +215,7 @@ class PullBack(AbstractExpression):
     @property
     @cached
     def scalar_type(self) -> scalar_types.ExpressionScalarType:
-        if isinstance(self.map, InverseMap):
+        if isinstance(self.map, Domain):
             return scalar_types.numerical_type(self.expression.scalar_type)
 
         return self.expression.scalar_type
@@ -244,7 +235,7 @@ class PullBack(AbstractExpression):
 
             return replace_factor(target, mapping.target, mapping.source)
 
-        return mapping.source
+        return mapping if isinstance(mapping, Domain) else mapping.source
 
     @override
     def _validate(self) -> None:
@@ -252,16 +243,16 @@ class PullBack(AbstractExpression):
         from .mapped import validate_reference_field
 
         mapping = self.mapping
-        if isinstance(mapping, InverseMap):
-            validate_reference_field(self.expression, mapping.source)
+        if isinstance(mapping, Domain):
+            validate_reference_field(self.expression, mapping)
             _ = self.value_shape
             return
 
         if not isinstance(mapping, Coordinates | Inclusion):
-            raise TypeError("expected a coordinate map, cell inclusion or inverse parametrisation")
+            raise TypeError("expected a coordinate map, cell inclusion or physical domain")
 
         if self.law != composition:
-            raise ValueError("component transformations require an inverse parametrisation")
+            raise ValueError("component transformations require a physical domain")
 
         if isinstance(mapping, Coordinates) and isinstance(self.expression.domain, tuple):
             _ = self.domain

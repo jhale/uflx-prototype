@@ -27,7 +27,7 @@ def expand_pullback(
     """Evaluate a field at a mapped point or on a selected cell."""
     operand, m = node.expression, node.mapping
 
-    if isinstance(m, nodes.InverseMap):
+    if isinstance(m, nodes.Domain):
         return node
 
     match operand, m:
@@ -42,7 +42,7 @@ def expand_pullback(
 
         case nodes.PullBack(g, mapping=Coordinates() as phi), _ if _composable(g, phi, m):
             return pull_back(g, compose(phi, m))
-        case nodes.PullBack(reference, nodes.InverseMap(), law), _ if is_physical_cell(m):
+        case nodes.PullBack(reference, nodes.Domain(), law), _ if is_physical_cell(m):
             return _transport(on_reference_cell(reference, m), law, m, expand)
 
         case nodes.PullBack(), _:
@@ -103,7 +103,7 @@ def pointwise(
 
 def pullback_remains(node: nodes.PullBack) -> bool:
     """Whether the core representation permits this pull-back as a retained read."""
-    if isinstance(node.mapping, nodes.InverseMap):
+    if isinstance(node.mapping, nodes.Domain):
         return True
 
     f = node.expression
@@ -121,7 +121,7 @@ def pullback_remains(node: nodes.PullBack) -> bool:
         case nodes.PullBack(g, mapping=Coordinates() as phi):
             return not _composable(g, phi, node.mapping)
 
-        case nodes.PullBack(_, nodes.InverseMap()) | nodes.Gradient():
+        case nodes.PullBack(_, nodes.Domain()) | nodes.Gradient():
             return not on_cell
         case nodes.Divergence() | nodes.Curl():
             return not on_cell and piola_law(f) is not None

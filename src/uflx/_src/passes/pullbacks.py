@@ -24,7 +24,7 @@ def expand_pull_backs(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 def expand_selected_pull_backs(
     f: nodes.AbstractExpression,
-    select: Callable[[nodes.AbstractExpression | nodes.Inclusion | nodes.InverseMap], bool],
+    select: Callable[[nodes.AbstractExpression | nodes.Inclusion], bool],
 ) -> nodes.AbstractExpression:
     """Expand reads along the selected maps, including those exposed by composition."""
 
@@ -49,7 +49,7 @@ def substitute_fields(
 
 def _expand(
     f: nodes.AbstractExpression,
-    select: Callable[[nodes.AbstractExpression | nodes.Inclusion | nodes.InverseMap], bool],
+    select: Callable[[nodes.AbstractExpression | nodes.Inclusion], bool],
     resolve: Callable[[nodes.AbstractExpression, nodes.Inclusion], nodes.AbstractExpression | None]
     | None,
 ) -> nodes.AbstractExpression:
@@ -57,10 +57,10 @@ def _expand(
         if not isinstance(node, nodes.PullBack):
             return expand_application(node)
 
-        mapping = node.mapping
-        if isinstance(mapping, nodes.InverseMap) or not select(node.map):
+        if isinstance(node.map, nodes.Domain) or not select(node.map):
             return node
 
+        mapping = node.mapping
         if (
             resolve is not None
             and isinstance(mapping, nodes.Inclusion)

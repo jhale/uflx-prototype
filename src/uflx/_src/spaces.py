@@ -62,13 +62,13 @@ def expansion(space: nodes.FunctionSpace | nodes.Image) -> nodes.Operator:
 
 
 def transport(space: object) -> tuple[nodes.AbstractSpace, types.TransformationLaw] | None:
-    """Return the reference space and law for a direct transport by an inverse parametrisation."""
+    """Return the reference space and law for a field transported to a physical domain."""
     space = unconjugated_space(space)
     if not isinstance(space, nodes.Image):
         return None
 
     match space.expansion.opened:
-        case nodes.PullBack(nodes.Variable(space=reference) as w, nodes.InverseMap(), law), (
+        case nodes.PullBack(nodes.Variable(space=reference) as w, nodes.Domain(), law), (
             argument,
         ) if w is argument and reference.domain is not None:
             return reference, law
@@ -135,14 +135,14 @@ def tensor_product_space(
         and (mapping := transport(left)) is not None
     ):
         from .forms import operator, variable
-        from .maps import inverse, pull_back
+        from .maps import transport as transport_field
 
         # Apply the law once to the whole field, including the new components.
         reference, law = mapping
         target = left.domain
         assert isinstance(target, nodes.Domain)
         w = variable("w", nodes.TensorProductSpace((reference, right)))
-        T = operator(pull_back(w, inverse(target), law), w)
+        T = operator(transport_field(w, target, law), w)
         return image(T)
 
     return nodes.TensorProductSpace((left, right, *others))

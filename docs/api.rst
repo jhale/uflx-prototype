@@ -402,7 +402,7 @@ On a cell with parametrisation :math:`F`, pulling a scalar field
 :math:`\hat u` back along its inverse gives :math:`u = \hat u \circ F^{-1}`.
 Reading this field on the cell recovers :math:`\hat u` directly, even for curved
 cells. For vector fields the component law determines how the Jacobian
-transforms the values. The same inverse map can be used with different laws.
+transforms the values. The law can be chosen before the cell coordinates are known.
 
 The component count is known before choosing coordinates.
 For example, transport a two-component flux to a surface in three dimensions.
@@ -420,8 +420,8 @@ For example, transport a two-component flux to a surface in three dimensions.
    V = basix_spaces.function_space(D, RT)
 
    w = forms.variable("w", V_ref)
-   mapping = geometry.inverse(D)
-   T = forms.operator(geometry.pull_back(w, mapping, geometry.contravariant_piola), w)
+   flux = geometry.transport(w, D, geometry.contravariant_piola)
+   T = forms.operator(flux, w)
    assert spaces.expansion(V) is T
    assert V_ref.value_shape == (2,)
    assert V.value_shape == (3,)

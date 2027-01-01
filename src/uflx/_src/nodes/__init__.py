@@ -31,7 +31,7 @@ from .forms import Application, Operator, Variable
 from .indices import AbstractExtent, Index
 from .literals import Boolean, Complex, Float, Integer, Zero
 from .logic import Conditional, LessThan
-from .maps import Inclusion, InverseMap, PullBack
+from .maps import Inclusion, PullBack
 from .spaces import (
     AbstractSpace,
     ConjugateSpace,
@@ -78,7 +78,6 @@ __all__ = [
     "Integer",
     "Integral",
     "Inverse",
-    "InverseMap",
     "LessThan",
     "LinearMapSpace",
     "Logarithm",

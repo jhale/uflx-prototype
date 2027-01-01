@@ -44,7 +44,6 @@ OTHERS = [
     "LinearMapSpace",
     "EuclideanSpace",
     "Domain",
-    "InverseMap",
     "Inclusion",
 ]
 

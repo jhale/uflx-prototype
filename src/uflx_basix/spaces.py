@@ -161,7 +161,7 @@ def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
         reference, law = data
         domain = space.domain
         w = variable("w", cell_space(reference, slot))
-        T = forms.operator(geometry.pull_back(w, geometry.inverse(domain), law), w)
+        T = forms.operator(geometry.transport(w, domain, law), w)
         return spaces.image(T)
 
     base, values = element_and_value(space)
@@ -325,7 +325,7 @@ def function_space(
 
     w = variable("w", reference)
     law = _law(elements[0].map_type)
-    T = forms.operator(geometry.pull_back(w, geometry.inverse(domain), law), w)
+    T = forms.operator(geometry.transport(w, domain, law), w)
     return spaces.image(T)
 
 

@@ -14,9 +14,8 @@ from uflx.geometry import (
     composition,
     contravariant_piola,
     induced_map,
-    inverse,
     parametrisation,
-    pull_back,
+    transport,
 )
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
@@ -38,8 +37,8 @@ D = parametrisation(tensor((x0, x1)))
 def functionals():
     p2 = basix.create_element(P, K.cell_type, 2)
     rt = basix.create_element(RT, K.cell_type, 1)
-    u = pull_back(variable("u", function_space(T, p2, p2)), inverse(D.target), composition)
-    w = pull_back(variable("w", function_space(T, rt, rt)), inverse(D.target), contravariant_piola)
+    u = transport(variable("u", function_space(T, p2, p2)), D.target, composition)
+    w = transport(variable("w", function_space(T, rt, rt)), D.target, contravariant_piola)
     g, y = gradient(u, D.target), coordinate(D.target)
     return {
         "area": reference_integral(num(1), D),

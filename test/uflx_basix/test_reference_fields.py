@@ -11,9 +11,11 @@ from uflx_basix import cells, discretisation, facets
 from uflx_basix import spaces as fe
 
 
-def assert_no_inverse_map(a):
+def assert_no_transport(a):
     graph = walk_graph((a,), lambda n: tuple(construction_nodes(n.construction_arguments)))
-    assert not any(isinstance(node, nodes.InverseMap) for node in graph)
+    assert not any(
+        isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.Domain) for node in graph
+    )
 
 
 triangle = basix.CellType.triangle
@@ -47,7 +49,7 @@ def test_reference_derivatives(family, diff):
 
     assert changed.argument_spaces == (W,)
     assert result.argument_spaces == (reference,)
-    assert_no_inverse_map(result)
+    assert_no_transport(result)
 
     physical = fe.function_space(D, element)
     transported = forms.compose(binding.replace(a, {W: physical}), spaces.expansion(physical))
@@ -70,7 +72,7 @@ def test_coefficient_and_argument():
     result = discretisation.reference_fields(changed, {V: H})
     assert result.argument_spaces == (H,)
     assert {c.space for c in result.free_variables} == {x.space, H}
-    assert_no_inverse_map(result)
+    assert_no_transport(result)
 
 
 def test_oriented_traces():
@@ -92,7 +94,7 @@ def test_oriented_traces():
 
     changed = discretisation.on_facet(a, sides)
     reference = discretisation.reference_fields(changed, {V: fe.function_space(T, P, P)})
-    assert_no_inverse_map(reference)
+    assert_no_transport(reference)
     local = discretisation.discretise(passes.lower(reference))
     assert len(local.argument_spaces[0]) == 2
 
@@ -110,12 +112,12 @@ def test_interpolation():
 
     reduced = discretisation.interpolate(geometry.change_variables(a, x), targets)
     reference = discretisation.reference_fields(reduced, {W: spaces.tensor_product_space(H, plane)})
-    assert_no_inverse_map(reference)
+    assert_no_transport(reference)
     assert set(reference.free_variables) == {x, *fe.basis(targets[I]).free_variables}
 
 
 def test_physical_hermite_dofs():
     element = basix.create_element(basix.ElementFamily.Hermite, triangle, 3)
     basis = fe.hermite_basis(fe.function_space(K, element), geometry.cell_map(D, 0, x))
-    assert_no_inverse_map(basis)
+    assert_no_transport(basis)
     assert basis.argument_spaces == (spaces.euclidean_space(10),)

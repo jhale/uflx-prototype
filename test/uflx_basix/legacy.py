@@ -17,9 +17,8 @@ from uflx.geometry import (
     composition,
     conormal,
     induced_map,
-    inverse,
-    pull_back,
     restrict,
+    transport,
 )
 from uflx.tensors import index, index_sum, tensor
 from uflx_basix.spaces import function_space
@@ -43,10 +42,10 @@ class FunctionSpace:
         # The toy represents vector functions as tensors of scalar fields.
         D = self.mesh.domain.target
         if self.shape == ():
-            return pull_back(variable(label, self.space), inverse(D), composition)
+            return transport(variable(label, self.space), D, composition)
         return tensor(
             tuple(
-                pull_back(variable((label, k), self.space), inverse(D), composition)
+                transport(variable((label, k), self.space), D, composition)
                 for k in range(self.shape[0])
             )
         )

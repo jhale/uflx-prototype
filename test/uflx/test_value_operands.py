@@ -150,7 +150,7 @@ def core_examples():
     coords = nodes.Variable("coords", space("coords", topology, (2,), "real"))
     mesh = parametrisation(coords)
     law = ((), 0)
-    yield nodes.PullBack(one, nodes.InverseMap(mesh.target), law, ())
+    yield nodes.PullBack(one, mesh.target, law, ())
     yield nodes.PullBack(coords, topology[0], law, ())
     yield nodes.PullBack(nodes.Coordinate(mesh.target), mesh[0], law, ())
 

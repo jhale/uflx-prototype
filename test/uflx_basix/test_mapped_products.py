@@ -27,7 +27,7 @@ def test_product_trace(lower):
     U, W = function_space("U", A, euclidean_space()), function_space("W", B, euclidean_space())
     D = domain("D", 2, spaces.euclidean_space(2))
     w = variable("w", tensor_product_space(U, W))
-    V = image(operator(geometry.pull_back(w, geometry.inverse(D), composition), w))
+    V = image(operator(geometry.transport(w, D, composition), w))
     F = facet("boundary", D)
     u, c = variable("u", V), variable("c", V)
     (trace,) = traces(u * c, F)
@@ -72,7 +72,7 @@ def test_transport_law_applies_to_whole_field():
     D = domain("surface", 2, spaces.euclidean_space(3))
     law = contravariant_piola
     v = variable("v", source)
-    V = image(operator(geometry.pull_back(v, geometry.inverse(D), law), v))
+    V = image(operator(geometry.transport(v, D, law), v))
     assert V.value_shape == (3,)
     u = variable("u", V)
 
@@ -89,7 +89,7 @@ def test_transport_law_applies_to_whole_field():
     w = variable("w", tensor_product_space(W, euclidean_space(2)))
     M = parametrisation(x, D)
     _, field_law = spaces.transport(field.space)
-    physical = geometry.pull_back(w, geometry.inverse(M.target), field_law)
+    physical = geometry.transport(w, M.target, field_law)
     ref = operator(geometry.pull_back(physical, M[0]), w)
     assert w.value_shape == (2,)
     assert dofs(w).value_shape == (2, 2, 2)
@@ -97,7 +97,7 @@ def test_transport_law_applies_to_whole_field():
     assert lower_optimised(ref) == lower_optimised(operator(flux(w, x), w))
 
     with pytest.raises(ValueError, match="dimensions"):
-        geometry.pull_back(v, geometry.inverse(domain("volume", 3, spaces.euclidean_space(3))), law)
+        geometry.transport(v, domain("volume", 3, spaces.euclidean_space(3)), law)
 
 
 @pytest.mark.parametrize(
@@ -114,9 +114,7 @@ def test_named_basis_is_mapped_reference_basis(family, law):
     element = basix.create_element(family, K.cell_type, 1)
     reference = basis_space(K, element)
     w = variable("w", reference)
-    assert spaces.expansion(basis_space(D, element)) is operator(
-        geometry.pull_back(w, geometry.inverse(D), law), w
-    )
+    assert spaces.expansion(basis_space(D, element)) is operator(geometry.transport(w, D, law), w)
 
 
 def test_interpolation_uses_declared_law():
@@ -131,7 +129,7 @@ def test_interpolation_uses_declared_law():
     X = coordinate(D)
     flux_space = basis_space(D, RT)
     w = variable("w", basis_space(K, RT))
-    pair_space = image(operator(geometry.pull_back(w, geometry.inverse(D), composition), w))
+    pair_space = image(operator(geometry.transport(w, D, composition), w))
     for field, space in [(X, flux_space), (tensor((X[0], X[1])), pair_space)]:
         R = function_space("R", D, euclidean_space(*field.value_shape))
         I = variable("I", spaces.linear_map_space(R, space))

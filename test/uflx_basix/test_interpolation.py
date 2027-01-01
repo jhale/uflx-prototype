@@ -134,7 +134,7 @@ def test_named_interpolation_uses_independent_points():
     local = discretise(a_ref)
     assert not any(
         isinstance(node, nodes.Application)
-        or (isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.InverseMap))
+        or (isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.Domain))
         for node in walk(local)
     )
 

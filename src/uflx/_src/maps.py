@@ -55,27 +55,30 @@ def cell_coordinates(cell: nodes.Inclusion) -> nodes.AbstractExpression:
     return pull_back(x, cell.topology[cell.slot])
 
 
-def inverse(domain: nodes.Domain) -> nodes.InverseMap:
-    """Refer to the local inverse of a parametrisation, without solving for a point.
+def transport(
+    expression: nodes.AbstractExpression,
+    domain: nodes.Domain,
+    law: types.TransformationLaw,
+) -> nodes.PullBack:
+    """Define a physical field by its reference components and transformation law.
 
-    The coordinate field is supplied when changing variables or selecting a cell.
+    Reading the field on a cell supplies the Jacobian for the component
+    transformation. With the composition law the components are unchanged.
     """
-    return nodes.InverseMap(domain)
+    if not isinstance(domain, nodes.Domain):
+        raise TypeError("Expected a physical domain")
+
+    return nodes.PullBack(expression, domain, law, ())
 
 
 def pull_back(
     expression: nodes.AbstractExpression,
-    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion | nodes.InverseMap,
-    law: types.TransformationLaw = composition,
+    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion,
     *,
     source: types.FieldDomain | None = None,
     target: types.FieldDomain | None = None,
 ) -> nodes.PullBack:
-    """Read a field along a map, preserving components under ordinary composition.
-
-    Along an inverse parametrisation the law specifies how to transform
-    reference components when the physical cell is selected.
-    """
+    """Read a field along coordinates or a cell inclusion, preserving its components."""
     if isinstance(map, nodes.AbstractExpression):
         from .spaces import euclidean_space
 
@@ -95,15 +98,18 @@ def pull_back(
         ):
             raise TypeError("expected a coordinate domain as source")
 
-        return nodes.PullBack(expression, map, law, (source, target))
+        return nodes.PullBack(expression, map, composition, (source, target))
 
     if source is not None or target is not None:
         raise TypeError("source and target apply only to coordinate expressions")
 
     if isinstance(map, Coordinates):
-        return nodes.PullBack(expression, map.expression, law, (map.source, map.target))
+        return nodes.PullBack(expression, map.expression, composition, (map.source, map.target))
 
-    return nodes.PullBack(expression, map, law, ())
+    if not isinstance(map, nodes.Inclusion):
+        raise TypeError("Expected a coordinate map or cell inclusion")
+
+    return nodes.PullBack(expression, map, composition, ())
 
 
 def compose(outer: Coordinates, inner: Coordinates | nodes.Inclusion) -> Coordinates:
@@ -163,7 +169,7 @@ def physical_components(
     ):
         raise ValueError("interface sides must share reference and ambient domains")
 
-    return pull_back(value, inverse(domain), composition)
+    return transport(value, domain, composition)
 
 
 def restrict(

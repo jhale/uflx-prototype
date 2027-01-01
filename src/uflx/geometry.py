@@ -20,7 +20,7 @@ For repeated cell selections, M = parametrisation(x, D) groups x and D
 outside the graph. M[i] is cell_map(D, i, x). Only the selected cell
 carries geometry into the graph.
 
-Use pull_back(u_hat, inverse(D), law) to define a physical field from reference
+Use transport(u_hat, D, law) to define a physical field from reference
 components. The law can be composition to keep components, covariant_piola
 to preserve circulation, or contravariant_piola to preserve flux.
 For an operator on transported spaces, use forms.compose with the space
@@ -49,10 +49,10 @@ from ._src.maps import (
     compose,
     induced_coordinates,
     induced_map,
-    inverse,
     parametrisation,
     pull_back,
     restrict,
+    transport,
 )
 from ._src.nodes.domains import (
     ambient_dimension,
@@ -90,7 +90,6 @@ __all__ = [
     "induced_coordinates",
     "induced_map",
     "intrinsic_dimension",
-    "inverse",
     "jacobian",
     "mapped_shape",
     "measure_density",
@@ -104,4 +103,5 @@ __all__ = [
     "traces",
     "transform_components",
     "transformation_law",
+    "transport",
 ]

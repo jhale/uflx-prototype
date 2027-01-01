@@ -44,7 +44,7 @@ from ..transformations import is_physical_cell, transformation_law
 
 def _field_law(expression: nodes.AbstractExpression) -> types.TransformationLaw | None:
     match expression:
-        case nodes.PullBack(_, nodes.InverseMap(), law):
+        case nodes.PullBack(_, nodes.Domain(), law):
             return law
         case nodes.Application(nodes.Variable(space=nodes.LinearMapSpace(target=target)), _):
             data = transport(target)
@@ -152,7 +152,7 @@ def _local_field(
         return None
 
     match value:
-        case nodes.PullBack(reference, nodes.InverseMap(), law):
+        case nodes.PullBack(reference, nodes.Domain(), law):
             return on_reference_cell(reference, cell), law
         case nodes.Gradient() if len(value.value_shape) == 1:
             local = value.expand_pullback(cell)
@@ -206,7 +206,7 @@ def piola_law(expression: nodes.AbstractExpression) -> types.TransformationLaw |
         field = expression.expression
         if (
             isinstance(field, nodes.PullBack)
-            and isinstance(field.map, nodes.InverseMap)
+            and isinstance(field.map, nodes.Domain)
             and field.domain == expression.domain
         ):
             return _operator_law(expression, field.law)

@@ -13,7 +13,7 @@ from . import nodes, types
 from .binding.scope import open_scope
 from .forms import apply, operator, variable
 from .indices import derived_index, derived_indices
-from .maps import inverse, pull_back
+from .maps import pull_back, transport
 from .nodes.arguments import map_argument
 from .nodes.domains import (
     ambient_dimension,
@@ -211,7 +211,7 @@ def expand_curl(f: nodes.AbstractExpression, P: types.SpatialDomain) -> nodes.Ab
     if isinstance(P, nodes.Domain) and intrinsic_dimension(P) == 2 and ambient_dimension(P) == 3:
         # J ε Jᵀ / area contracts the ambient gradient against the oriented tangent plane.
         law = transformation_law(("contravariant", "contravariant"), 1)
-        epsilon = pull_back(permutation_tensor(2), inverse(P), law)
+        epsilon = transport(permutation_tensor(2), P, law)
     else:
         epsilon = permutation_tensor(ambient_dimension(P))
 

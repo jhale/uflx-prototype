@@ -145,7 +145,7 @@ def test_physical_poisson():
         a = forms.operator(reference_integral(calculus.gradient(v) @ calculus.gradient(u), M), v, u)
 
         if explicit:
-            field = geometry.pull_back(p.d @ p.B, geometry.inverse(M.target), geometry.composition)
+            field = geometry.transport(p.d @ p.B, M.target, geometry.composition)
             E = forms.operator(field, p.d)
         else:
             E = basix_spaces.basis(basix_spaces.function_space(M.target, p.P2))
