@@ -192,7 +192,11 @@ def test_product_basis_preserves_factor_order_and_value_axes(physical):
         basix_spaces.function_space(I, P1), basix_spaces.function_space(I, P2)
     )
     w = forms.variable("w", spaces.tensor_product_space(U, spaces.euclidean_space(2)))
-    T = forms.operator(geometry.push_forward(w, domain, geometry.composition), w)
+    if physical:
+        T = forms.operator(geometry.push_forward(w, domain, geometry.composition), w)
+    else:
+        phi = geometry.domain_map(K, calculus.coordinate(K), K.factors)
+        T = forms.operator(geometry.pull_back(w, phi), w)
     V = spaces.function_space("V", domain, T)
     v = forms.variable("v", V)
     a = forms.operator(calculus.integral(calculus.gradient(v), domain), v)
@@ -204,6 +208,26 @@ def test_product_basis_preserves_factor_order_and_value_axes(physical):
     coordinates = forms.apply(basix_spaces.basis(X), discretisation.dofs(x))
     expected = binding.replace(explicit, {x: coordinates})
     assert optimisation.optimise(local) == optimisation.lower_optimised(expected)
+
+
+def test_prism_coordinates_are_an_ordinary_pull_back():
+    triangle = cells.cell(basix.CellType.triangle)
+    interval = cells.cell(basix.CellType.interval)
+    K = cells.cell((triangle, interval))
+    P = basix.ElementFamily.P
+    U = basix_spaces.function_space(triangle, basix.create_element(P, triangle.cell_type, 1))
+    W = basix_spaces.function_space(interval, basix.create_element(P, interval.cell_type, 2))
+    p = forms.variable("p", spaces.tensor_product_space(U, W))
+    phi = geometry.domain_map(K, calculus.coordinate(K), K.factors)
+    T = forms.operator(geometry.pull_back(p, phi), p)
+    V = spaces.function_space("V", K, T)
+
+    B = basix_spaces.basis(V)
+    assert B == forms.compose(T, basix_spaces.basis(p.space))
+    assert B.argument_spaces == (spaces.euclidean_space(3, 3),)
+
+    with pytest.raises(TypeError, match="physical domain"):
+        geometry.push_forward(p, K, geometry.composition)
 
 
 def test_restricted_expansion_uses_its_own_coefficients():

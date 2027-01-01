@@ -12,6 +12,7 @@ import basix
 from basix.finite_element import FiniteElement
 
 from uflx import domains, forms, geometry, nodes, spaces, tensors, types
+from uflx.extension import unconjugated_space
 from uflx.forms import variable
 from uflx.geometry import (
     composition,
@@ -172,16 +173,47 @@ def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
     return local if values is None else tensor_product_space(local, values)
 
 
-def _local_expansion(space: nodes.AbstractSpace, factorise: bool) -> nodes.Operator | None:
-    """Use the declared expansion unless the caller requests native tensor factors."""
+def _local_expansion(
+    space: nodes.AbstractSpace, factorise: bool
+) -> tuple[nodes.Operator, nodes.AbstractSpace] | None:
+    """Follow one field expansion unless native tensor factors were requested."""
+    space = unconjugated_space(space)
     match space:
         case nodes.FunctionSpace(definition=nodes.Operator() as E):
             if factorise and _descriptors(space):
                 return None
 
-            return E
+        case nodes.TensorProductSpace(
+            factors=(nodes.FunctionSpace() as field, nodes.EuclideanSpace() as values)
+        ) if not field.value_shape and not _descriptors(field):
+            step = _local_expansion(field, factorise)
+            return None if step is None else _componentwise(*step, values)
+
         case _:
             return None
+
+    (source,) = E.argument_spaces
+    if isinstance(source, tuple):
+        raise ValueError("Expected one coefficient space per field")
+
+    return E, source
+
+
+def _componentwise(
+    E: nodes.Operator, source: nodes.AbstractSpace, values: nodes.EuclideanSpace
+) -> tuple[nodes.Operator, nodes.AbstractSpace]:
+    """Apply a scalar expansion independently to each value component."""
+    if isinstance(source, nodes.EuclideanSpace):
+        blocked = spaces.euclidean_space(
+            *source.value_shape, *values.value_shape, scalar_type=source.scalar_type
+        )
+    else:
+        blocked = tensor_product_space(source, values)
+
+    w = variable("w", blocked)
+    axes = tuple(tensors.index(("component", i)) for i in range(len(values.value_shape)))
+    component = E.expand_application((w[..., *axes],))
+    return forms.operator(tensors.component_tensor(component, *axes), w), blocked
 
 
 def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Operator:
@@ -194,6 +226,9 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Opera
     Spatial products take one axis per factor. With factorise=True this
     also applies to native elements with a Basix tensor product ordering.
     For a disjoint union, select a cell before constructing the basis.
+
+    A field defined in terms of another field inherits its coefficients.
+    Compose the declared expansions until the argument is a coefficient array.
 
     On a parametrised cell the result includes the space's push-forward.
     Cubic Hermite triangles take physical Cartesian derivatives at each
@@ -211,45 +246,35 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Opera
     >>> d.value_shape, u.value_shape
     ((6,), ())
     """
-    domain = space.domain
-    mapping = spaces.transport(space)
-    if mapping is not None and isinstance(domain, nodes.Domain):
-        raise ValueError("Choose a parametrised domain before expanding a mapped basis")
-
-    E = _reference_basis(space, factorise)
-    if mapping is None:
-        return E
-
-    if E.domain == mapping[0].domain:
-        assert isinstance(space, nodes.FunctionSpace)
-        return forms.compose(spaces.expansion(space), E)
-
-    # Product bases are already projected onto the single reference cell.
-    if isinstance(domain, nodes.ParametrisedDomain):
-        field = geometry.push_forward(E.opened.body, domain, mapping[1])
-        return forms.operator(field, *E.bound())
-
-    return E
-
-
-def _reference_basis(space: nodes.AbstractSpace, factorise: bool) -> nodes.Operator:
-    """Map local DOFs to reference values, including the Hermite change of DOFs."""
-    from .basis import _cell_expansion
+    from .basis import _cell_expansion, _hermite_transform
 
     domain = space.domain
     topology = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
     if isinstance(topology, nodes.DisjointUnion):
         raise ValueError("Select a cell before constructing its basis")
 
-    reference = reference_space(space)
-    if (E := _local_expansion(reference, factorise)) is not None:
-        if reference == space or not any(
-            d.native.interpolation_nderivs for d in _descriptors(reference)
-        ):
-            return E
+    step = _local_expansion(space, factorise)
+    if step is None:
+        return _cell_expansion(space, factorise)
 
-    field, argument = _cell_expansion(space, factorise)
-    return forms.operator(field, argument)
+    E, source = step
+    if isinstance(source, nodes.EuclideanSpace):
+        return E
+
+    if isinstance(domain, nodes.Domain) and spaces.transport(space) is not None:
+        raise ValueError("Choose a parametrised domain before expanding a mapped basis")
+
+    B = basis(source, factorise=factorise)
+    if isinstance(domain, nodes.ParametrisedDomain) and source.domain == domain.source:
+        base, _ = element_and_value(source)
+        if base is not None and any(d.native.interpolation_nderivs for d in _descriptors(base)):
+            _check_hermite_triangle(base, domain)
+            (coefficients,) = B.argument_spaces
+            assert isinstance(coefficients, nodes.EuclideanSpace)
+            C = _hermite_transform(elements(base)[0], domain, coefficients)
+            B = forms.compose(B, C)
+
+    return forms.compose(E, B)
 
 
 def _cell_field(field: nodes.Variable, slot: int) -> nodes.Variable:

@@ -551,6 +551,11 @@ parametrisation. Each argument can use a different basis, including a
 form written directly in physical coordinates. For a mixed slot, pass a
 tuple of bases in the same order as the fields.
 
+If a space is defined by a linear operator :math:`E` on another field
+space with basis :math:`B`, its basis is :math:`E \circ B`. The two
+spaces share the same coefficient array. This works through any number
+of such definitions.
+
 On the reference cell, ``discretise(a_ref)`` selects the local bases automatically.
 It temporarily binds free fields to compose them just like the arguments.
 It supplies their coefficient arrays and leaves the original arguments open.
@@ -561,7 +566,10 @@ On a planar cubic Hermite triangle, each vertex gradient is a physical
 DOF. Its reference components depend on the Jacobian at that vertex,
 independently of the quadrature points. To keep physical gradients as
 inputs, compose with ``basix_spaces.basis(V)`` before lowering or taking
-a geometry derivative. The full basis includes the vertex Jacobians.
+a geometry derivative. The full basis is
+:math:`P \circ B \circ C`, where :math:`C` converts each vertex gradient
+by :math:`J^T`, :math:`B` evaluates the reference basis and :math:`P`
+transports the field to the physical cell.
 Composing with ``spaces.expansion(V)`` alone selects reference gradients
 as inputs.
 

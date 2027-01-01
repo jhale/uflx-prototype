@@ -16,14 +16,14 @@ import basix
 import numpy as np
 from basix.finite_element import FiniteElement
 
-from uflx import calculus, geometry, nodes, tensors, types
+from uflx import calculus, forms, geometry, nodes, tensors, types
 from uflx.forms import variable
 from uflx.spaces import euclidean_space
 from uflx_extensions import literals, quadrature
 
-from ._layout import reference_space, split_value
+from ._layout import split_value
 from .cells import BasixCell
-from .spaces import _check_hermite_triangle, _descriptors, _local_expansion
+from .spaces import _descriptors, _local_expansion
 from .spaces import function_space as element_space
 
 
@@ -55,38 +55,34 @@ def _projected_bases(
     return tuple(columns)
 
 
-def _cell_expansion(
-    space: nodes.AbstractSpace, factorise: bool
-) -> tuple[nodes.AbstractExpression, nodes.Variable]:
-    """Contract local coefficients with the basis on one reference cell."""
-    factors, _ = _space_factors(space, factorise)
-    d = variable(("basis", space), _dof_space(space, factorise))
+def _cell_expansion(space: nodes.AbstractSpace, factorise: bool) -> nodes.Operator:
+    """Contract local coefficients with native basis functions in factor order."""
+    factors, shape = _space_factors(space, factorise)
+    d = variable("d", _coefficient_space(factors, shape))
+
+    if len(factors) == 1:
+        i = tensors.index("dof")
+        B = _basis_field(factors[0])
+        return forms.operator(tensors.index_sum(d[i] * B[i], i), d)
+
     domain = space.domain
+    if domain is None or isinstance(domain, nodes.DisjointUnion):
+        raise ValueError("Expected one product cell")
 
-    if len(factors) > 1:
-        reference = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
-        columns = _projected_bases(factors, reference)
-        axes = tuple(tensors.index(("dof", k)) for k in range(len(columns)))
-        phi = reduce(mul, (c[i] for c, i in zip(columns, axes, strict=True)))
-        return tensors.index_sum(d[axes] * phi, *axes), d
-
-    B = _basis_field(factors[0])
-    element = _descriptors(factors[0])[0].native
-    coefficients: nodes.AbstractExpression = d
-    if isinstance(domain, nodes.ParametrisedDomain) and element.interpolation_nderivs > 0:
-        _check_hermite_triangle(factors[0], domain)
-        coefficients = _hermite_coefficients(element, domain, d)
-
-    i = tensors.index("dof")
-    return tensors.index_sum(coefficients[i] * B[i], i), d
+    columns = _projected_bases(factors, domain)
+    axes = tuple(tensors.index(("dof", k)) for k in range(len(columns)))
+    phi = reduce(mul, (c[i] for c, i in zip(columns, axes, strict=True)))
+    return forms.operator(tensors.index_sum(d[axes] * phi, *axes), d)
 
 
-def _hermite_coefficients(
+def _hermite_transform(
     element: FiniteElement[np.float32] | FiniteElement[np.float64],
     domain: nodes.ParametrisedDomain,
-    data: nodes.Variable,
-) -> nodes.AbstractExpression:
-    """Convert physical vertex gradients to reference gradients by the chain rule."""
+    coefficients: nodes.EuclideanSpace,
+) -> nodes.Operator:
+    """Map physical vertex gradients to reference gradients by the chain rule."""
+    data = variable("d", coefficients)
+
     # Basix orders samples at each point as (value, dx, dy). Only vertices
     # carry derivatives. The value at the mapped barycentre stays unchanged.
     weights = element.interpolation_matrix.reshape(element.dim, len(element.points), 3)
@@ -106,7 +102,7 @@ def _hermite_coefficients(
     j = tensors.index("dof")
     mask = literals.array(np.any(weights[:, :, 0], axis=1))
     values = tensors.component_tensor(mask[j] * d[j], j)
-    return tensors.component_tensor(values + derivatives, *components)
+    return forms.operator(tensors.component_tensor(values + derivatives, *components), data)
 
 
 def derivative_rows(dimension: int, order: int) -> tuple[int, ...]:
@@ -129,14 +125,16 @@ def _dof_space(space: nodes.AbstractSpace, factorise: bool) -> nodes.EuclideanSp
     if isinstance(space, nodes.EuclideanSpace):
         return space
 
-    if (E := _local_expansion(reference_space(space), factorise)) is not None:
-        (C,) = E.argument_spaces
-        if not isinstance(C, nodes.EuclideanSpace):
-            raise ValueError("Local array expansion requires a Euclidean space")
+    if (step := _local_expansion(space, factorise)) is not None:
+        _, source = step
+        return _dof_space(source, factorise)
 
-        return C
+    return _coefficient_space(*_space_factors(space, factorise))
 
-    factors, shape = _space_factors(space, factorise)
+
+def _coefficient_space(
+    factors: tuple[nodes.FunctionSpace, ...], shape: tuple[int, ...]
+) -> nodes.EuclideanSpace:
     return euclidean_space(*(_descriptors(f)[0].native.dim for f in factors), *shape)
 
 

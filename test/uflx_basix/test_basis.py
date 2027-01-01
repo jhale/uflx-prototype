@@ -194,3 +194,23 @@ def test_basis_requires_a_map_for_physical_fields():
     hermite = basix.create_element(basix.ElementFamily.Hermite, triangle, 3)
     with pytest.raises(NotImplementedError, match="planar Hermite triangle"):
         basix_spaces.function_space(surface, hermite)
+
+
+def test_chained_expansion_transforms_hermite_dofs_once(quadratic_triangle):
+    K, _, M = quadratic_triangle
+    element = basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
+    H = basix_spaces.function_space(M, element)
+    h = forms.variable("h", H)
+    scale = forms.operator(-h, h)
+    V = spaces.function_space("V", M, scale)
+    v = forms.variable("v", V)
+
+    assert discretisation.dofs(v).value_shape == (10,)
+    assert basix_spaces.basis(V) == forms.compose(scale, basix_spaces.basis(H))
+
+
+def test_conjugate_field_keeps_its_coefficient_space(quadratic_triangle):
+    K, P2, _ = quadratic_triangle
+    V = basix_spaces.function_space(K, P2, scalar_type="complex")
+    u = forms.variable("u", spaces.conjugate_space(V))
+    assert discretisation.dofs(u).space == spaces.euclidean_space(6, scalar_type="complex")

@@ -69,12 +69,12 @@ class PushForward(AbstractExpression):
     is_pointwise = False
 
     expression: AbstractExpression = value()
-    physical_domain: ParametrisedDomain | Domain | AbstractReferenceCell
+    physical_domain: ParametrisedDomain | Domain
     law: types.TransformationLaw
     linear_in = ((expression,),)
 
     @property
-    def domain(self) -> ParametrisedDomain | Domain | AbstractReferenceCell:
+    def domain(self) -> ParametrisedDomain | Domain:
         return self.physical_domain
 
     @property
@@ -104,20 +104,13 @@ class PushForward(AbstractExpression):
                 if source is None or intrinsic_dimension(source) != target.dimension:
                     raise ValueError("Source and target dimensions must agree")
 
-            case AbstractReferenceCell():
-                if not isinstance(source, tuple) or source != target.factors:
-                    raise ValueError("Expected the ordered factors of the reference cell")
-
-                if self.law != ((), 0):
-                    raise ValueError("Identifying product coordinates preserves components")
-
             case ParametrisedDomain():
                 if source not in (None, target.source):
                     for cell in target:
                         _ = on_reference_cell(self.expression, cell)
 
             case _:
-                raise TypeError("Expected a domain or a reference cell")
+                raise TypeError("Expected a physical domain")
 
         _ = self.value_shape
 

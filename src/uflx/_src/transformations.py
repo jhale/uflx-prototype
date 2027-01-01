@@ -43,7 +43,7 @@ def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
 
 def push_forward(
     expression: nodes.AbstractExpression,
-    domain: nodes.ParametrisedDomain | nodes.Domain | nodes.AbstractReferenceCell,
+    domain: nodes.ParametrisedDomain | nodes.Domain,
     law: types.TransformationLaw,
 ) -> nodes.PushForward:
     """Transport a field with a prescribed law, optionally before choosing coordinates."""

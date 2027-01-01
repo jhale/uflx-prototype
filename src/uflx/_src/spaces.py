@@ -125,9 +125,7 @@ def tensor_product_space(
         # Apply the law once to the whole field, including the new components.
         reference, law = mapping
         target = left.domain
-        assert isinstance(
-            target, nodes.Domain | nodes.ParametrisedDomain | nodes.AbstractReferenceCell
-        )
+        assert isinstance(target, nodes.Domain | nodes.ParametrisedDomain)
         w = variable("w", nodes.TensorProductSpace((reference, right)))
         T = operator(push_forward(w, target, law), w)
         return function_space(left.label, target, T)

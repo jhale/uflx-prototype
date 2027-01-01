@@ -84,13 +84,16 @@ def test_transport_law_applies_to_whole_field():
     field = replace(u, substitutions)
     product = tensor_product_space(basis_space(K.factors[0], P1), basis_space(K.factors[1], P1))
     p = variable("p", product)
-    W = function_space("W", K, operator(geometry.push_forward(p, K, composition), p))
+    phi = geometry.domain_map(K, coordinate(K), K.factors)
+    W = function_space("W", K, operator(geometry.pull_back(p, phi), p))
     w = variable("w", tensor_product_space(W, euclidean_space(2)))
     M = parametrised_domain(x, D)
     _, field_law = spaces.transport(field.space)
     physical = geometry.push_forward(w, M, field_law)
     ref = operator(geometry.pull_back(physical, M[0]), w)
     assert w.value_shape == (2,)
+    assert dofs(w).value_shape == (2, 2, 2)
+    assert discretise(lower_optimised(ref)).argument_spaces == (dofs(w).space,)
     assert lower_optimised(ref) == lower_optimised(operator(flux(w, x), w))
 
     with pytest.raises(ValueError, match="dimensions"):
