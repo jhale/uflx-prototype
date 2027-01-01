@@ -15,7 +15,7 @@ from .. import nodes, types
 from ..algorithms.scheduler import resolve_requests
 from ..arithmetic import divide, multiply
 from ..calculus import coordinate
-from ..geometry import piola_scale
+from ..geometry import jacobian, piola_scale
 from ..indices import derived_index, derived_indices
 from ..literals import num, zero
 from ..maps import on_reference_cell, pull_back
@@ -219,23 +219,71 @@ def piola_pullback(
     mapping: Coordinates | nodes.Inclusion,
 ) -> nodes.AbstractExpression | _Local:
     """Commute divergence or curl with transport when the field has the required law."""
-    from ..calculus import curl, divergence
-
     if not is_physical_cell(mapping) or mapping.target != operator.domain:
         return pull_back(operator, mapping)
 
     local = resolve_requests(_local_field)(operator.expression, mapping)
+    result = _commute(operator, mapping, local)
+    return result if result is not None else pull_back(operator, mapping)
+
+
+def _commute(
+    operator: nodes.Divergence | nodes.Curl, cell: nodes.Inclusion, local: _Local | None
+) -> _Local | None:
+    from ..calculus import curl, divergence
+
     if local is None:
-        return pull_back(operator, mapping)
+        return None
 
     field, law = local
     result_law = _operator_law(operator, law)
     if result_law is None:
-        return pull_back(operator, mapping)
+        return None
 
     differentiate = divergence if isinstance(operator, nodes.Divergence) else curl
-    reference = differentiate(field, mapping.source)
+    reference = differentiate(field, cell.source)
     return reference.expand_in_gradients(), result_law
+
+
+def field_resolver(
+    fields: dict[nodes.Variable, tuple[nodes.Variable, types.TransformationLaw]],
+) -> Callable[[nodes.AbstractExpression, nodes.Inclusion], nodes.AbstractExpression | None]:
+    """Resolve physical values and commuting derivatives using the same field laws."""
+
+    def local_field(
+        read: Callable[[nodes.AbstractExpression, nodes.Inclusion], _Local | None],
+        value: nodes.AbstractExpression,
+        cell: nodes.Inclusion,
+    ) -> _Local | None:
+        if isinstance(value, nodes.Variable) and value in fields:
+            h, law = fields[value]
+            if value.domain != cell.target or h.domain not in (cell.topology, cell.source.factors):
+                raise ValueError("Field and cell must share physical and reference domains")
+
+            return on_reference_cell(h, cell), law
+
+        return _local_field(read, value, cell)
+
+    read = resolve_requests(local_field)
+
+    def resolve(
+        f: nodes.AbstractExpression, cell: nodes.Inclusion
+    ) -> nodes.AbstractExpression | None:
+        if isinstance(f, nodes.Variable) and f in fields:
+            local = read(f, cell)
+            assert local is not None
+        elif isinstance(f, nodes.Divergence | nodes.Curl):
+            local = _commute(f, cell, read(f.expression, cell))
+            if local is None:
+                # Without a commuting Piola identity use the ordinary chain rule.
+                return pull_back(f.expand_in_gradients(), cell)
+        else:
+            return None
+
+        h, law = local
+        return transform_components(h, law, jacobian(cell))
+
+    return resolve
 
 
 def dual_pairing(value: nodes.IndexSum, cell: nodes.Inclusion) -> _Local | None:

@@ -10,7 +10,7 @@ multiply each other, so their block is zero for either choice.
 # %%
 import basix
 
-from uflx import binding, calculus, domains, forms, geometry, optimisation, spaces
+from uflx import calculus, domains, forms, geometry, optimisation, spaces
 from uflx_basix import cells, discretisation, sampling
 from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature
@@ -38,7 +38,8 @@ dg1 = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=Tru
 
 X = spaces.tensor_product_space(basix_spaces.function_space(K, p2), plane)
 x = forms.variable("x", X)
-Qh = basix_spaces.function_space(D, dg1)
+changed = geometry.change_variables(a, x)
+Qh = basix_spaces.function_space(K, dg1)
 
 W = spaces.function_space("W", K, spaces.euclidean_space())
 rule = basix.make_quadrature(triangle, degree=8)
@@ -50,13 +51,9 @@ dx = quadrature.discrete_integral(spaces.dual_space(W), rule)
 # %%
 for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
     element = basix.create_element(family, triangle, 2)
-    Vh = basix_spaces.function_space(D, element)
-    a_h = binding.replace(a, {V: Vh, Q: Qh})
-
-    # Transport both mixed slots from the reference triangle.
-    P = (spaces.expansion(Vh), spaces.expansion(Qh))
-    transported = forms.compose(a_h, P, P)
-    a_ref = optimisation.lower_optimised(geometry.change_variables(transported, x))
+    Vh = basix_spaces.function_space(K, element)
+    reference = discretisation.reference_fields(changed, {V: Vh, Q: Qh})
+    a_ref = optimisation.lower_optimised(reference)
     local = discretisation.discretise(a_ref)
     optimised = optimisation.optimise(local)
     sampled = quadrature.apply_quadrature(optimised, dx)

@@ -14,18 +14,14 @@ Use the same degree-four space on each interval. Its tensor square gives
 # %%
 import basix
 
-from uflx import binding, calculus, domains, forms, geometry, optimisation, spaces
+from uflx import calculus, domains, forms, geometry, optimisation, spaces
 from uflx_basix import cells, discretisation, sampling
 from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature
 
 plane = spaces.euclidean_space(2)
 D = domains.domain("Ω", 2, plane)
-I = domains.domain("I", 1, spaces.euclidean_space(1))
-U = spaces.function_space("U", I, spaces.euclidean_space())
-w = forms.variable("w", spaces.tensor_product_space(U, U))
-T = forms.operator(geometry.pull_back(w, geometry.inverse(D), geometry.composition), w)
-V = spaces.image(T)
+V = spaces.function_space("V", D, spaces.euclidean_space())
 
 u, v = forms.variable("u", V), forms.variable("v", V)
 mass = forms.operator(calculus.integral(v * u, D), v, u)
@@ -43,12 +39,10 @@ p4 = basix.create_element(
 
 X = spaces.tensor_product_space(basix_spaces.function_space(K, q1), plane)
 x = forms.variable("x", X)
-substitutions = {U: basix_spaces.function_space(interval, p4)}
-mass_h = binding.replace(mass, substitutions)
-
-P = binding.replace(T, substitutions)
-transported = forms.compose(mass_h, P, P)
-mass_ref = optimisation.lower_optimised(geometry.change_variables(transported, x))
+U = basix_spaces.function_space(interval, p4)
+Vh = spaces.tensor_product_space(U, U)
+changed = geometry.change_variables(mass, x)
+mass_ref = optimisation.lower_optimised(discretisation.reference_fields(changed, {V: Vh}))
 local = discretisation.discretise(mass_ref)
 optimised = optimisation.optimise(local)
 

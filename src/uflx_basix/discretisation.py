@@ -3,15 +3,122 @@
 
 from collections.abc import Container, Mapping
 
-from uflx import algorithms, forms, nodes, passes
-from uflx._src.extension import argument_leaves, is_point_domain, map_argument
+from uflx import algorithms, binding, forms, geometry, nodes, passes, types
+from uflx._src.extension import (
+    argument_leaves,
+    is_point_domain,
+    map_argument,
+    resolve_reads,
+    substitute_fields,
+)
 from uflx.binding import free_variables, open_scope
 from uflx.geometry import Coordinates
+from uflx_extensions.reference_geometry import conormal_density
 
-from . import spaces
+from . import facets, interpolation, spaces
 from .basis import _dof_space
 from .bindings import _cell_arguments
 from .spaces import cell_fields
+
+
+def on_facet(a: nodes.Operator, sides: tuple[facets._Selection, ...]) -> nodes.Operator:
+    """Use the common facet coordinates and realise traces on the oriented parent cells."""
+    body = a.opened.body
+    if not isinstance(body, nodes.Integral):
+        raise ValueError("Expected a facet integral")
+
+    F = body.integration_domain
+    if not isinstance(F, nodes.Domain) or not F.parents:
+        raise ValueError("Expected a named facet with incident domains")
+
+    facets._check_sides(F, sides)
+    edge = facets.interface_coordinates(sides)
+
+    facet = geometry.cell_map(F, 0, edge)
+    reads: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
+    for T, n, (cell, inclusion, area) in zip(
+        geometry.trace_operators(F), geometry.normals(F), sides, strict=True
+    ):
+        if area is None:
+            raise ValueError("Expected a physical facet")
+
+        (source,) = T.argument_spaces
+        assert isinstance(source, nodes.AbstractSpace)
+        g = forms.variable("g", source)
+        trace = geometry.pull_back(geometry.pull_back(g, cell), inclusion)
+        reads[T] = forms.operator(trace, g)
+
+        normal, _ = conormal_density(geometry.cell_coordinates(cell), area)
+        reads[n] = geometry.pull_back(normal, inclusion)
+
+    changed = geometry.change_variables(a, edge)
+    changed = binding.replace(changed, facets.measure_substitution(sides))
+    result = resolve_reads(changed, lambda f, cell: reads.get(f) if cell == facet else None)
+    assert isinstance(result, nodes.Operator)
+    return result
+
+
+def interpolate(
+    a: nodes.Operator, targets: Mapping[nodes.Variable, nodes.AbstractSpace]
+) -> nodes.Operator:
+    """Realise each named interpolation operator on its target reference element."""
+
+    def resolve(
+        symbol: nodes.AbstractExpression, cell: nodes.Inclusion
+    ) -> nodes.AbstractExpression | None:
+        if isinstance(symbol, nodes.Variable) and symbol in targets:
+            return interpolation._on_cell(symbol, targets[symbol], cell)
+
+        return None
+
+    result = resolve_reads(a, resolve)
+    if any(binding.occurs_in_values(symbol, result) for symbol in targets):
+        raise ValueError("Interpolation requires a physical cell read")
+
+    assert isinstance(result, nodes.Operator)
+    return result
+
+
+def reference_fields(
+    a: nodes.Operator, reference_spaces: Mapping[nodes.AbstractSpace, nodes.AbstractSpace]
+) -> nodes.Operator:
+    """Express arguments and matching coefficients in the given reference spaces.
+
+    Change variables first. Keep derivative DOFs in reference coordinates
+    unless a physical basis is explicitly composed with this operator.
+    """
+    body, args = binding.open_scope(a)
+    fields: dict[nodes.Variable, tuple[nodes.Variable, types.TransformationLaw]] = {}
+
+    def bind(w: nodes.Variable | nodes.Conjugate) -> nodes.Variable:
+        if not isinstance(w, nodes.Variable) or not isinstance(w.domain, nodes.Domain):
+            raise ValueError("Expected a physical field argument")
+
+        if w.space not in reference_spaces:
+            raise ValueError("Expected a reference space for each argument")
+
+        H = reference_spaces[w.space]
+        law = spaces._reference_law(H)
+        if (
+            H.scalar_type != w.scalar_type
+            or geometry.mapped_shape(law, H.value_shape, w.domain) != w.value_shape
+        ):
+            raise ValueError("Reference element has incompatible physical value type")
+
+        h = forms.variable(("reference", w), H)
+        fields[w] = h, law
+        return h
+
+    slots = tuple(map_argument(bind, w) for w in args)
+    for coefficient in a.free_variables:
+        if coefficient.space in reference_spaces:
+            bind(coefficient)
+
+    result = substitute_fields(body, fields)
+    if any(binding.occurs_in_values(w, result) for w in fields):
+        raise ValueError("Unresolved physical field. Change variables before substituting fields.")
+
+    return forms.operator(result, *slots)
 
 
 def dofs(field: nodes.Variable, *, factorise: bool = False) -> nodes.Variable:

@@ -13,7 +13,6 @@ import numpy as np
 
 from uflx import (
     arithmetic,
-    binding,
     calculus,
     domains,
     forms,
@@ -75,24 +74,10 @@ sides = tuple(
     for i in range(2)
 )
 
-substitutions = facets.trace_substitutions(F, sides)
-Vh = basix_spaces.function_space(D, dg1, dg1)
-substitutions[V] = Vh
-substitutions[n_plus], substitutions[n_minus] = (
-    geometry.conormal(*side, domain=F) for side in sides
-)
-a_h = binding.replace(a, substitutions)
-
-# %% [markdown]
-# Expand the integrals first so the edge measure can reuse the length
-# computed when normalising the plus conormal.
-
-# %%
-P = spaces.expansion(Vh)
-edge = facets.interface_coordinates(sides)
-integrals = geometry.change_variables(forms.compose(a_h, P, P), edge)
-integrals = binding.replace(integrals, facets.measure_substitution(sides))
-a_ref = optimisation.lower_optimised(integrals)
+changed = discretisation.on_facet(a, sides)
+Vh = basix_spaces.function_space(T, dg1, dg1)
+reference = discretisation.reference_fields(changed, {V: Vh})
+a_ref = optimisation.lower_optimised(reference)
 local = discretisation.discretise(a_ref)
 optimised = optimisation.optimise(local)
 
@@ -101,7 +86,7 @@ optimised = optimisation.optimise(local)
 # triangles. Use the same rule for the outer integral and the edge length.
 
 # %%
-interval = edge.domain
+interval = facets.interface_coordinates(sides).domain
 W = spaces.function_space("W", interval, spaces.euclidean_space())
 rule = basix.make_quadrature(interval.cell_type, degree=4)
 Q = quadrature.discrete_integral(spaces.dual_space(W), rule)

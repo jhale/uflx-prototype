@@ -16,7 +16,7 @@ import basix
 
 from uflx import domains, forms, geometry, spaces
 from uflx.calculus import gradient, integral
-from uflx_basix import cells
+from uflx_basix import cells, discretisation
 from uflx_basix import spaces as basix_spaces
 
 triangle = basix.CellType.triangle
@@ -30,7 +30,7 @@ D = domains.domain("Ω", 2, plane)
 # and `u` the trial function.
 
 # %%
-V = basix_spaces.function_space(D, p2)
+V = spaces.function_space("V", D, spaces.euclidean_space())
 u = forms.variable("u", V)
 v = forms.variable("v", V)
 
@@ -46,9 +46,9 @@ p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 X = spaces.tensor_product_space(basix_spaces.function_space(K, p1), plane)
 x = forms.variable("x", X)
 
-P = spaces.expansion(V)
-a_ref = geometry.change_variables(forms.compose(a, P, P), x)
-L_ref = geometry.change_variables(forms.compose(L, P), x)
+V_hat = basix_spaces.function_space(K, p2)
+a_ref = discretisation.reference_fields(geometry.change_variables(a, x), {V: V_hat})
+L_ref = discretisation.reference_fields(geometry.change_variables(L, x), {V: V_hat})
 
 if __name__ == "__main__":
     print(a)

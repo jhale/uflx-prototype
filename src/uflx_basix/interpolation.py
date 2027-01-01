@@ -8,7 +8,7 @@
 import numpy as np
 from basix.finite_element import FiniteElement
 
-from uflx import forms, geometry, nodes, spaces
+from uflx import forms, geometry, nodes, spaces, types
 from uflx.tensors import component_tensor, index, index_sum
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import evaluate_at_points
@@ -32,6 +32,38 @@ def operator(
 
     reference_space, law = mapping
     domain = target.domain
+    f, data = _coefficients(source, reference_space, domain, target.value_shape, law, cell)
+    return forms.operator(forms.apply(basix_spaces.basis(target), data), f)
+
+
+def _on_cell(
+    symbol: nodes.Variable, target: nodes.AbstractSpace, cell: nodes.Inclusion
+) -> nodes.Operator:
+    """Interpolate reference components and return physical components on the cell."""
+    if not isinstance(symbol.domain, nodes.Domain) or symbol.domain != cell.target:
+        raise ValueError("Interpolation requires a matching cell")
+
+    (source,) = symbol.argument_spaces
+    if not isinstance(source, nodes.AbstractSpace):
+        raise ValueError("Expected a single interpolation source")
+
+    law = basix_spaces._reference_law(target)
+    if geometry.mapped_shape(law, target.value_shape, symbol.domain) != symbol.value_shape:
+        raise ValueError("Interpolation target has incompatible physical shape")
+
+    f, data = _coefficients(source, target, symbol.domain, symbol.value_shape, law, cell)
+    local = forms.apply(basix_spaces.basis(target), data)
+    return forms.operator(geometry.transform_components(local, law, geometry.jacobian(cell)), f)
+
+
+def _coefficients(
+    source: nodes.AbstractSpace,
+    reference_space: nodes.AbstractSpace,
+    domain: nodes.Domain,
+    shape: tuple[types.Extent, ...],
+    law: types.TransformationLaw,
+    cell: nodes.Inclusion,
+) -> tuple[nodes.Variable, nodes.AbstractExpression]:
     ambient = geometry.ambient_domain(domain)
     if source.domain not in (None, domain, ambient):
         raise ValueError("input domain must match the target or its ambient domain")
@@ -39,10 +71,10 @@ def operator(
     if source.argument_spaces:
         raise ValueError("expected a field without argument slots")
 
-    if source.value_shape != target.value_shape:
+    if source.value_shape != shape:
         raise ValueError("input and physical target value shapes must match")
 
-    if source.scalar_type != target.scalar_type:
+    if source.scalar_type != reference_space.scalar_type:
         raise ValueError("input and target scalar types must match")
 
     reference, _ = basix_spaces.element_and_value(reference_space)
@@ -66,7 +98,7 @@ def operator(
         values = geometry.pull_back(f, cell)
 
     local = geometry.transform_components(values, law, geometry.jacobian(cell), inverse_map=True)
-    return forms.operator(forms.apply(basix_spaces.basis(target), _dofs(local, element)), f)
+    return f, _dofs(local, element)
 
 
 def _dofs(

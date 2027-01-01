@@ -21,6 +21,7 @@ from .nodes.domains import is_coordinate_domain, is_point_domain
 from .nodes.static import free_indices, is_statically_empty_sum
 from .nodes.structure import value_operands
 from .passes.applications import explicit_operator
+from .passes.pullbacks import resolve_reads, substitute_fields
 from .rules.applications import expand_application
 from .rules.normal_form import allowed_in_core_normal_form
 from .tensors import pack_tensor
@@ -42,6 +43,8 @@ __all__ = [
     "pack_tensor",
     "prepare_derivative_body",
     "promote",
+    "resolve_reads",
+    "substitute_fields",
     "value_operands",
     "walk_graph",
 ]

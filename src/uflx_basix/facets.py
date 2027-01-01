@@ -158,6 +158,23 @@ def measure_substitution(
     return {geometry.density(x): geometry.pull_back(scale, inclusion)}
 
 
+def _check_sides(facet: nodes.Domain, sides: tuple[_Selection, ...]) -> None:
+    if len(sides) != len(facet.parents):
+        raise ValueError("Expected one oriented cell per facet side")
+
+    coordinates = {}
+    for i, (parent, side) in enumerate(zip(facet.parents, sides, strict=True)):
+        cell, _, _ = side
+        if cell.target != parent:
+            raise ValueError("Facet side belongs to another parent domain")
+
+        if coordinates.setdefault(parent, cell.coordinates) != cell.coordinates:
+            raise ValueError("Use one parametrisation for each parent domain")
+
+        if cell.slot != facet.parents[:i].count(parent):
+            raise ValueError("Select each parent's cells in trace order")
+
+
 def trace_substitutions(
     facet: nodes.Domain, sides: tuple[_Selection, ...]
 ) -> dict[nodes.Base, nodes.Base]:
@@ -168,23 +185,11 @@ def trace_substitutions(
     With explicit cell maps the facet stays abstract. Supply its coordinates
     to change_variables and use conormal on each side for physical normals.
     """
-    if len(sides) != len(facet.parents):
-        raise ValueError("Expected one oriented cell per facet side")
-
-    operators = geometry.trace_operators(facet)
+    _check_sides(facet, sides)
     substitutions: dict[nodes.Base, nodes.Base] = {}
-    coordinates = {}
-    for i, (parent, op, side) in enumerate(zip(facet.parents, operators, sides, strict=True)):
-        cell, inclusion, _ = side
-        if cell.target != parent:
-            raise ValueError("Facet side belongs to another parent domain")
-
-        if coordinates.setdefault(parent, cell.coordinates) != cell.coordinates:
-            raise ValueError("Use one parametrisation for each parent domain")
-
-        if cell.slot != facet.parents[:i].count(parent):
-            raise ValueError("Select each parent's cells in trace order")
-
+    for parent, op, (cell, inclusion, _) in zip(
+        facet.parents, geometry.trace_operators(facet), sides, strict=True
+    ):
         g = forms.variable("g", spaces.function_space("scalar", parent, spaces.euclidean_space()))
         trace = geometry.restrict(g, cell, inclusion, domain=facet)
         substitutions[op] = forms.operator(trace, g)

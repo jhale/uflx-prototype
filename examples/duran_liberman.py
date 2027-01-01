@@ -14,8 +14,8 @@ Nédélec space. Basix samples its tangential component at each edge midpoint.
 # %%
 import basix
 
-from uflx import binding, calculus, domains, forms, geometry, optimisation, spaces
-from uflx_basix import cells, discretisation, interpolation, sampling
+from uflx import calculus, domains, forms, geometry, optimisation, spaces
+from uflx_basix import cells, discretisation, sampling
 from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature
 
@@ -52,16 +52,14 @@ n1e = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 
 X = spaces.tensor_product_space(basix_spaces.function_space(K, p1), plane)
 x = forms.variable("x", X)
-Wh = basix_spaces.function_space(D, p1)
-Vh = basix_spaces.function_space(D, p2)
-Rh = spaces.tensor_product_space(Vh, plane)
-Sh = basix_spaces.function_space(D, n1e)
-Ih = interpolation.operator(Rh, Sh, geometry.cell_map(D, 0, x))
+Wh = basix_spaces.function_space(K, p1)
+Rh = spaces.tensor_product_space(basix_spaces.function_space(K, p2), plane)
+Sh = basix_spaces.function_space(K, n1e)
 
-a_h = binding.replace(a, {W: Wh, V: Vh, I: Ih})
-P = (spaces.expansion(Wh), spaces.expansion(Rh))
-transported = forms.compose(a_h, P, P)
-a_ref = optimisation.lower_optimised(geometry.change_variables(transported, x))
+changed = geometry.change_variables(a, x)
+reduced = discretisation.interpolate(changed, {I: Sh})
+reference = discretisation.reference_fields(reduced, {W: Wh, R: Rh})
+a_ref = optimisation.lower_optimised(reference)
 local = discretisation.discretise(a_ref)
 optimised = optimisation.optimise(local)
 

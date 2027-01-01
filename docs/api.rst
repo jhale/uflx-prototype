@@ -460,7 +460,17 @@ measure. Nested integrals on the same domain use the same coordinates.
 ``uflx_basix.interpolation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Given a source space ``R`` and a target finite element space ``S`` on a
+For an integral containing a symbolic interpolation operator ``I``,
+change variables and supply its reference target ``Sh`` before choosing
+the spaces of the test and trial fields. See :doc:`/examples/duran_liberman`.
+
+.. code-block:: python
+
+   changed = geometry.change_variables(a, x)
+   reduced = discretisation.interpolate(changed, {I: Sh})
+   reference = discretisation.reference_fields(reduced, {W: Wh, R: Rh})
+
+For a standalone operator with source space ``R`` and target finite element space ``S`` on a
 domain ``D``, specify the cell whose interpolation points are used.
 
 .. code-block:: python
@@ -488,14 +498,13 @@ three edge midpoints, even if an integral uses a single quadrature point.
 
 Continue from :doc:`/examples/poisson`. The coordinate field ``x`` maps
 the reference triangle ``K`` to the physical cell. The bilinear form ``a``
-uses the P2 space on that cell.
+takes two scalar fields on the physical domain.
 
-The expansion :math:`P` of the physical space maps a reference P2 field
-to a physical one. Compose both arguments with :math:`P` to obtain
-:math:`(\hat v, \hat u) \mapsto a(P\hat v, P\hat u)`. The integral still
-lives on the physical triangle. Call ``geometry.change_variables`` to change the
-integration domain and ``lower_optimised`` to expand the physical derivatives. Use ``passes.lower``
-instead to skip algebraic optimisation.
+First change variables in the integral. The arguments still belong to
+the physical space ``V``. Then ``reference_fields`` expresses both fields
+in the P2 space ``V_hat`` on ``K``. The element determines how the field
+components transform. Use ``lower_optimised`` to expand the physical
+derivatives or ``passes.lower`` to skip algebraic optimisation.
 
 On the reference triangle, ``discretise`` composes the fields with their
 basis expansions. Its arguments are local DOF arrays.
@@ -507,12 +516,12 @@ basis expansions. Its arguments are local DOF arrays.
    from uflx.forms import operator
    from uflx_basix.bindings import bind_kernel
    from uflx_basix import sampling
-   from uflx_basix.discretisation import discretise, dofs
+   from uflx_basix.discretisation import discretise, dofs, reference_fields
    from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
-   P = spaces.expansion(V)
-   transported = forms.compose(a, P, P)
-   a_ref = optimisation.lower_optimised(geometry.change_variables(transported, x))
+   changed = geometry.change_variables(a, x)
+   reference = reference_fields(changed, {V: V_hat})
+   a_ref = optimisation.lower_optimised(reference)
    local = discretise(a_ref)
    optimised = optimisation.optimise(local)
 
@@ -538,14 +547,14 @@ sample points and derivative order. Substitute the literals to embed them.
    fixed = value_substitution(tables)(grouped)
    kernel = operator(fixed, dofs(x))
 
-To keep the physical origins of the inputs and outputs, use ``bind_kernel``.
+Use ``bind_kernel`` to record input sources and reference argument groups.
 It finds the free variables in the lowered body and takes the output groups
 from the form with finite element spaces. Here the only input is the
 coordinate array.
 
 .. code-block:: python
 
-   bindings = bind_kernel(a, fixed)
+   bindings = bind_kernel(a_ref, fixed)
    assert bindings.kernel is kernel
    assert bindings.inputs[0].source is x
    print(bindings)
@@ -562,7 +571,7 @@ and pass ``tables.input(key)`` in the desired argument position.
 
 .. code-block:: python
 
-   bindings = bind_kernel(a, grouped, *tables.inputs)
+   bindings = bind_kernel(a_ref, grouped, *tables.inputs)
    assert bindings.inputs[-1].source is x
    kernel = bindings.kernel
 
@@ -571,17 +580,12 @@ For a custom array ``data`` supplied to represent a coefficient ``k``, use
 and the binding identifies ``k`` as its physical source. Ordinary DOF
 arrays already identify their source.
 
-For forms that leave the element choice open, :doc:`/examples/mixed_poisson`
-shows how to substitute finite element spaces on the same domain ``D``.
-Compose the slots with their expansions and call
-``geometry.change_variables(transported, x)`` before lowering.
-
-For a physical coefficient ``k``, bind it as an extra slot with
-``forms.operator(a, k)``. Compose that slot too, run the same lowering
-and discretisation steps, then supply ``dofs(k)`` with ``forms.apply``.
-This keeps the coefficient's physical identity even if two fields share
-a reference space. Passing the original form to ``bind_kernel`` associates
-the coefficient array with its field on ``D``.
+In :doc:`/examples/mixed_poisson`, one change of variables serves both
+flux elements. Supply one entry per physical space to ``reference_fields``.
+The same mapping applies to free coefficients in those spaces. The
+resulting reference variables retain distinct labels even if they share
+a reference space. To record a physical coefficient as the source of an
+array, supply an explicit ``KernelInput``.
 
 On a local topology with several cells, ``basix_spaces.cell_fields(k)`` gives
 the coefficient fields in cell order. Each has its own DOF array. The
@@ -591,11 +595,11 @@ binding of a traced coefficient records the cell as ``input.side``. Use
 For mixed slots ``(v, q)`` and ``(u, p)``, ``bindings.outputs``
 gives ``((v, u), (v, p), (q, u), (q, p))``, including zero blocks.
 Before flattening the slots, ``bind_kernel`` checks the grouping and the
-DOF array spaces against the physical form. For example, a P2/P1 pair
+DOF array spaces against the supplied finite element form. For example, a P2/P1 pair
 on a triangle requires arrays of lengths six and three in that order.
 The check cannot distinguish fields with identical array spaces.
 
-With FFCx, pair physical sources with buffer layouts by position.
+With FFCx, pair input sources with buffer layouts by position.
 
 .. code-block:: python
 
@@ -667,21 +671,20 @@ Choosing a basis explicitly
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 On the Poisson triangle, the basis is a linear operator :math:`B` taking six
-coefficients to a physical P2 field. Applying it to both arguments gives
-:math:`a_h(p, q) = a(B(p), B(q))`. The two arrays are independent.
+coefficients to a reference P2 field. Applying it to both arguments
+gives two independent arrays.
 
 .. code-block:: python
 
    from uflx import forms
    from uflx_basix import spaces as basix_spaces
 
-   B = basix_spaces.basis(V)
-   a_h = forms.compose(a, B, B)
+   B = basix_spaces.basis(V_hat)
+   a_h = forms.compose(a_ref, B, B)
    p, q = a_h.bound()
    assert p.value_shape == q.value_shape == (6,)
 
-The integral in ``a_h`` is still on ``D``. Supply ``x`` when changing variables. Each argument can use a different basis, including a
-form written directly in physical coordinates. For a mixed slot, pass a
+Each argument can use a different basis. For a mixed slot, pass a
 tuple of bases in the same order as the fields.
 
 If a space is defined by a linear operator :math:`E` on another field
@@ -698,13 +701,11 @@ fields remain free until ``sampling.sample`` supplies their values and derivativ
 On a planar cubic Hermite triangle, each vertex gradient is a physical
 DOF. Its reference components depend on the Jacobian at that vertex,
 independently of the quadrature points. To keep physical gradients as
-inputs, compose with ``basix_spaces.basis(V, cell=M[0])`` before lowering or taking
-a geometry derivative. The full basis is
-:math:`P \circ B \circ C`, where :math:`C` converts each vertex gradient
-by :math:`J^T`, :math:`B` evaluates the reference basis and :math:`P`
-transports the field to the physical cell.
-Composing with ``spaces.expansion(V)`` alone selects reference gradients
-as inputs.
+inputs, compose the reference form with
+``basix_spaces.hermite_basis(H, geometry.cell_map(D, 0, x))`` for the
+reference Hermite space ``H``. This operator converts gradients by
+:math:`J^T` at each vertex before applying the reference basis.
+Use it before lowering or taking a geometry derivative.
 
 Spatial products keep one coefficient axis per factor in declaration order.
 For example, a product of P1 and P2 intervals takes a ``(2, 3)`` array.
@@ -718,7 +719,7 @@ space with ``basix_spaces.cell_space(V, slot)``. For a mixed slot ``(u, v)``,
 The facet maps still determine evaluation points and orientation.
 
 .. automodule:: uflx_basix.discretisation
-   :members: discretise, dofs
+   :members: reference_fields, on_facet, interpolate, discretise, dofs
 
 ``uflx_basix.sampling``
 ~~~~~~~~~~~~~~~~~~~~~~~
@@ -765,13 +766,9 @@ the global mesh.
        facets.subentity(M[0], dimension=1, local_entity=2),
        facets.subentity(M[1], dimension=1, local_entity=2, permutation=1),
    )
-   substitutions = facets.trace_substitutions(F, sides)
-   Vh = basix_spaces.function_space(D, dg, dg)
-   substitutions[V] = Vh
-   a_h = binding.replace(a, substitutions)
-   P = spaces.expansion(Vh)
-   transported = forms.compose(a_h, P, P)
-   reference = geometry.change_variables(transported, facets.interface_coordinates(sides))
+   changed = discretisation.on_facet(a, sides)
+   Vh = basix_spaces.function_space(T, dg, dg)
+   reference = discretisation.reference_fields(changed, {V: Vh})
    a_ref = optimisation.lower_optimised(reference)
    local = discretisation.discretise(a_ref)
 
@@ -779,26 +776,13 @@ Each selection contains the parent cell, the oriented reference inclusion
 and the outward reference area vector. The length of that vector accounts
 for the measure of the selected edge of the reference triangle.
 
-The substitutions assign each scalar trace operator an ordinary one-argument
-form that restricts its argument to the selected edge. The test and trial
-slots in ``a_h`` still hold one field each. In ``local``, each slot contains
-two DOF arrays, giving four possible blocks. The first side supplies the
-integration domain. For a form using the outward normals, also supply
-the two normal fields before calling ``binding.replace``.
+``on_facet`` selects the oriented traces and supplies the outward normals
+requested by ``geometry.normals(F)``. It changes variables in nested
+integrals such as the edge length before the outer integral. The first
+side supplies the common integration domain and the measure.
 
-.. code-block:: python
-
-   n_plus, n_minus = geometry.normals(F)
-   substitutions[n_plus], substitutions[n_minus] = (
-       geometry.conormal(*side, domain=F) for side in sides
-   )
-
-The unit normals live on the common physical facet. Write both the
-edge length and the outer integral with ``calculus.integral(..., F)``.
-The call to ``geometry.change_variables`` changes variables in the inner
-integral first and supplies the measure factor for each integral.
-To reuse the normalisation of the first normal in the measure, substitute
-``facets.measure_substitution(sides)`` into ``reference`` before lowering.
+The test and trial slots in ``changed`` still hold one field each.
+In ``local``, each slot contains two DOF arrays, giving four possible blocks.
 See :doc:`/examples/sipg`.
 
 Prescribing reference fields

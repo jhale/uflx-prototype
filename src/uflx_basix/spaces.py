@@ -251,7 +251,7 @@ def basis(
     >>> d.value_shape, u.value_shape
     ((6,), ())
     """
-    from .basis import _cell_expansion, _hermite_transform
+    from .basis import _cell_expansion
 
     domain = space.domain
     topology = reference_space(space).domain
@@ -273,11 +273,7 @@ def basis(
             if cell is None or cell.target != domain or cell.source != source.domain:
                 raise ValueError("Derivative DOFs require the physical cell")
 
-            _check_hermite_triangle(base, domain)
-            (coefficients,) = B.argument_spaces
-            assert isinstance(coefficients, nodes.EuclideanSpace)
-            C = _hermite_transform(elements(base)[0], cell, coefficients)
-            B = forms.compose(B, C)
+            B = _physical_derivatives(B, base, cell)
 
     return forms.compose(E, B)
 
@@ -331,3 +327,38 @@ def function_space(
     law = _law(elements[0].map_type)
     T = forms.operator(geometry.pull_back(w, geometry.inverse(domain), law), w)
     return spaces.image(T)
+
+
+def _reference_law(space: nodes.AbstractSpace) -> types.TransformationLaw:
+    """Get the component law shared by the cells of a reference space."""
+    factors, _ = split_value(space)
+    laws = {_law(e.map_type) for factor in factors for e in elements(factor)}
+    if len(laws) != 1 or (len(factors) > 1 and laws != {composition}):
+        raise ValueError("Expected a common reference field transformation")
+
+    return laws.pop()
+
+
+def hermite_basis(H: nodes.AbstractSpace, cell: nodes.Inclusion) -> nodes.Operator:
+    """Expand physical vertex values and gradients into a reference field."""
+    if not isinstance(cell.target, nodes.Domain) or cell.source != H.domain:
+        raise ValueError("Derivative DOFs require a matching physical cell")
+
+    base, value = element_and_value(H)
+    if base is None or value is not None:
+        raise ValueError("Expected a scalar Hermite reference element")
+
+    return _physical_derivatives(basis(H), base, cell)
+
+
+def _physical_derivatives(
+    B: nodes.Operator, base: nodes.Image | nodes.FunctionSpace, cell: nodes.Inclusion
+) -> nodes.Operator:
+    from .basis import _hermite_transform
+
+    assert isinstance(cell.target, nodes.Domain)
+    _check_hermite_triangle(base, cell.target)
+    (coefficients,) = B.argument_spaces
+    assert isinstance(coefficients, nodes.EuclideanSpace)
+    C = _hermite_transform(elements(base)[0], cell, coefficients)
+    return forms.compose(B, C)
