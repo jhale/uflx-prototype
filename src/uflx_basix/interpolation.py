@@ -8,7 +8,7 @@
 import numpy as np
 from basix.finite_element import FiniteElement
 
-from uflx import domains, forms, geometry, nodes, spaces
+from uflx import forms, geometry, nodes, spaces
 from uflx.tensors import component_tensor, index, index_sum
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import evaluate_at_points
@@ -16,8 +16,10 @@ from uflx_extensions.quadrature import evaluate_at_points
 from . import spaces as basix_spaces
 
 
-def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.Operator:
-    """Construct the interpolation operator from source to target on a parametrised domain.
+def operator(
+    source: nodes.AbstractSpace, target: nodes.AbstractSpace, cell: nodes.Inclusion
+) -> nodes.Operator:
+    """Construct the interpolation operator from source to target on a physical cell.
 
     Apply it with ``forms.apply(I, f)``. For a disjoint union, select the target
     with ``basix_spaces.cell_space(V, slot)`` first. The operator evaluates the interpolation
@@ -25,8 +27,8 @@ def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.
     field. The source may also be a field on the ambient coordinate space.
     """
     mapping = spaces.transport(target)
-    if mapping is None or not domains.is_parametrised(target.domain):
-        raise TypeError("expected a mapped Basix interpolation target on a parametrised domain")
+    if mapping is None or not isinstance(target.domain, nodes.Domain):
+        raise TypeError("expected a mapped Basix interpolation target on a physical cell")
 
     reference_space, law = mapping
     domain = target.domain
@@ -47,10 +49,12 @@ def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.
     if reference is None:
         raise ValueError("expected one Basix element per cell of the interpolation target")
 
-    if isinstance(domain.source, nodes.DisjointUnion):
+    if isinstance(reference.domain, nodes.DisjointUnion):
         raise ValueError("Select a cell before constructing the interpolation operator")
 
-    cell = domain[0]
+    if cell.target != domain or cell.source != reference.domain:
+        raise ValueError("cell must match the target domain and reference element")
+
     (element,) = basix_spaces.elements(reference)
     if element.interpolation_nderivs:
         raise NotImplementedError("interpolation with derivative DOFs is not supported")

@@ -12,6 +12,10 @@ The trace of gradient(u) retains the full parent derivative. Applying gradient
 to a trace differentiates along the facet, in ambient coordinates. A field
 defined on F itself can be used directly, without a trace.
 
+Use cell_map(D, i, x) to select cell i of a coordinate field x on a
+reference topology. Use change_variables(a, x) for an integral on D or
+an operator binding that integral. D and its field spaces stay fixed.
+
 For M = domains.parametrised_domain(x, D), index M or its reference
 topology by i to select the i-th cell. For a physical cell C,
 cell_coordinates(C) gives its coordinates on the reference cell.
@@ -45,7 +49,9 @@ from ._src.geometry import (
 )
 from ._src.maps import (
     cell_coordinates,
+    cell_map,
     compose,
+    induced_coordinates,
     induced_domain,
     inverse,
     pull_back,
@@ -74,6 +80,7 @@ __all__ = [
     "ambient_dimension",
     "ambient_domain",
     "cell_coordinates",
+    "cell_map",
     "change_variables",
     "compose",
     "composition",
@@ -83,6 +90,7 @@ __all__ = [
     "covariant_piola",
     "density",
     "dual_law",
+    "induced_coordinates",
     "induced_domain",
     "intrinsic_dimension",
     "inverse",

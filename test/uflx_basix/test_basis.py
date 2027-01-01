@@ -180,18 +180,20 @@ def test_basis_restricts_to_the_selected_cell():
         assert optimisation.optimise(actual.opened.body) == optimisation.lower_optimised(local)
 
 
-def test_basis_requires_a_map_for_physical_fields():
+def test_only_derivative_dofs_require_geometry_before_expanding_the_basis():
     triangle = basix.CellType.triangle
     P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
+    D = domains.domain("D", 2, spaces.euclidean_space(2))
+    V = basix_spaces.function_space(D, P1)
+    assert basix_spaces.basis(V).domain == D
+
+    hermite = basix.create_element(basix.ElementFamily.Hermite, triangle, 3)
     with pytest.raises(ValueError, match="parametrised domain"):
-        basix_spaces.basis(
-            basix_spaces.function_space(domains.domain("D", 2, spaces.euclidean_space(2)), P1)
-        )
+        basix_spaces.basis(basix_spaces.function_space(D, hermite))
 
     K = cells.cell(triangle)
     X = spaces.tensor_product_space(basix_spaces.function_space(K, P1), spaces.euclidean_space(3))
     surface = domains.parametrised_domain(forms.variable("x", X))
-    hermite = basix.create_element(basix.ElementFamily.Hermite, triangle, 3)
     with pytest.raises(NotImplementedError, match="planar Hermite triangle"):
         basix_spaces.function_space(surface, hermite)
 

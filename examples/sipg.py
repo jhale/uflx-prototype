@@ -19,7 +19,6 @@ from uflx import (
     forms,
     geometry,
     optimisation,
-    passes,
     spaces,
 )
 from uflx_basix import cells, discretisation, facets, sampling
@@ -66,19 +65,22 @@ dg1 = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=Tru
 
 X = spaces.tensor_product_space(basix_spaces.function_space(T, p1, p1), plane)
 x = forms.variable("x", X)
-M = domains.parametrised_domain(x, D)
 
 edges = runtime_arrays.runtime_array("facets", (2,), dtype=np.int32)
 flips = runtime_arrays.runtime_array("orientations", (2,), dtype=np.uint8)
 sides = tuple(
-    facets.subentity(M[i], dimension=1, local_entity=edges[i], permutation=flips[i])
+    facets.subentity(
+        geometry.cell_map(D, i, x), dimension=1, local_entity=edges[i], permutation=flips[i]
+    )
     for i in range(2)
 )
 
 substitutions = facets.trace_substitutions(F, sides)
-Vh = basix_spaces.function_space(M, dg1, dg1)
+Vh = basix_spaces.function_space(D, dg1, dg1)
 substitutions[V] = Vh
-substitutions[n_plus], substitutions[n_minus] = facets.interface_normals(sides)
+substitutions[n_plus], substitutions[n_minus] = (
+    geometry.conormal(*side, domain=F) for side in sides
+)
 a_h = binding.replace(a, substitutions)
 
 # %% [markdown]
@@ -87,7 +89,8 @@ a_h = binding.replace(a, substitutions)
 
 # %%
 P = spaces.expansion(Vh)
-integrals = passes.expand_integrals(forms.compose(a_h, P, P))
+edge = facets.interface_coordinates(sides)
+integrals = geometry.change_variables(forms.compose(a_h, P, P), edge)
 integrals = binding.replace(integrals, facets.measure_substitution(sides))
 a_ref = optimisation.lower_optimised(integrals)
 local = discretisation.discretise(a_ref)
@@ -98,7 +101,7 @@ optimised = optimisation.optimise(local)
 # triangles. Use the same rule for the outer integral and the edge length.
 
 # %%
-interval = substitutions[F].source
+interval = edge.domain
 W = spaces.function_space("W", interval, spaces.euclidean_space())
 rule = basix.make_quadrature(interval.cell_type, degree=4)
 Q = quadrature.discrete_integral(spaces.dual_space(W), rule)

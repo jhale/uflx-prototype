@@ -8,30 +8,33 @@ from __future__ import annotations
 
 from . import nodes, types
 from .domains import parametrised_domain
-from .nodes.domains import ambient_domain, is_coordinate_target, is_spatial_domain
+from .nodes.domains import is_coordinate_target, is_spatial_domain
 from .nodes.maps import Coordinates
 from .transformations import composition
 
 
 def cell_map(
-    target: nodes.AbstractReferenceCell | nodes.DisjointUnion | nodes.Domain, slot: int
+    target: nodes.AbstractReferenceCell | nodes.DisjointUnion | nodes.Domain,
+    slot: int,
+    coordinates: nodes.AbstractExpression | tuple[()] = (),
 ) -> nodes.Inclusion:
-    """Select one fixed cell of a topology or parametrised domain."""
-    return nodes.Inclusion(target, slot)
+    """Select one reference cell or specify its placement in a physical domain."""
+    return nodes.Inclusion(target, slot, coordinates)
 
 
 def cell_coordinates(cell: nodes.Inclusion) -> nodes.AbstractExpression:
     """Restrict the coordinate field to the selected reference cell."""
-    domain = cell.target
-    if not isinstance(domain, nodes.Domain) or not isinstance(
-        domain.coordinates, nodes.AbstractExpression
-    ):
+    if not isinstance(cell.target, nodes.Domain):
         raise TypeError("cell coordinates require a parametrised domain")
 
-    if domain.source == cell.source:
-        return domain.coordinates
+    x = cell.coordinates if cell.coordinates != () else cell.target.coordinates
+    if not isinstance(x, nodes.AbstractExpression):
+        raise TypeError("cell coordinates require a parametrised domain")
 
-    return pull_back(domain.coordinates, domain.source[cell.slot])
+    if cell.topology == cell.source:
+        return x
+
+    return pull_back(x, cell.topology[cell.slot])
 
 
 def inverse(domain: nodes.Domain) -> nodes.InverseMap:
@@ -103,7 +106,7 @@ def compose(outer: Coordinates | nodes.Domain, inner: Coordinates | nodes.Inclus
     return Coordinates(inner.source, pull_back(outer.expression, inner), outer.target)
 
 
-def induced_domain(cell: nodes.Inclusion, inclusion: Coordinates) -> nodes.Domain:
+def induced_coordinates(cell: nodes.Inclusion, inclusion: Coordinates) -> nodes.AbstractExpression:
     """Compose the cell coordinates with a proper reference inclusion."""
     if inclusion.target != cell.source:
         raise ValueError("inclusion must target the parent reference cell")
@@ -114,10 +117,15 @@ def induced_domain(cell: nodes.Inclusion, inclusion: Coordinates) -> nodes.Domai
     if inclusion.source.dimension >= cell.source.dimension:
         raise ValueError("expected a proper subentity")
 
-    if not nodes.is_parametrised(cell.target):
+    if not isinstance(cell.target, nodes.Domain):
         raise TypeError("geometry requires a physical parent")
 
-    return parametrised_domain(pull_back(cell_coordinates(cell), inclusion))
+    return pull_back(cell_coordinates(cell), inclusion)
+
+
+def induced_domain(cell: nodes.Inclusion, inclusion: Coordinates) -> nodes.Domain:
+    """Use the image of a reference subentity as an integration domain."""
+    return parametrised_domain(induced_coordinates(cell, inclusion))
 
 
 def physical_components(
@@ -127,10 +135,17 @@ def physical_components(
     domain: nodes.Domain | None,
 ) -> nodes.PullBack:
     """Align restrictions from different parents on a common domain."""
-    induced = induced_domain(cell, inclusion)
     if domain is None:
-        domain = induced
-    elif induced.source != domain.source or ambient_domain(induced) != ambient_domain(domain):
+        domain = induced_domain(cell, inclusion)
+    elif (
+        not isinstance(cell.target, nodes.Domain)
+        or inclusion.target != cell.source
+        or not isinstance(inclusion.source, nodes.AbstractReferenceCell)
+        or inclusion.source.dimension >= cell.source.dimension
+        or domain.dimension != inclusion.source.dimension
+        or (nodes.is_parametrised(domain) and domain.source != inclusion.source)
+        or cell.target.ambient != domain.ambient
+    ):
         raise ValueError("interface sides must share reference and ambient domains")
 
     return pull_back(value, inverse(domain), composition)
@@ -154,13 +169,12 @@ def on_reference_cell(
     """Select a topology slot or identify a product with its reference cell."""
     from .calculus import coordinate
 
-    assert nodes.is_parametrised(cell.target)
     K = cell.source
     if K.factors != () and field.domain == K.factors:
         return pull_back(field, coordinate(K))
 
     # A field already local to one cell of a larger topology needs no selection.
-    if field.domain == K and cell.target.source != K:
+    if field.domain == K and cell.topology != K:
         return field
 
-    return pull_back(field, cell.target.source[cell.slot])
+    return pull_back(field, cell.topology[cell.slot])

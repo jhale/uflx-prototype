@@ -265,17 +265,13 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Opera
     if isinstance(source, nodes.EuclideanSpace):
         return E
 
-    if (
-        isinstance(domain, nodes.Domain)
-        and not domains.is_parametrised(domain)
-        and spaces.transport(space) is not None
-    ):
-        raise ValueError("Choose a parametrised domain before expanding a mapped basis")
-
     B = basis(source, factorise=factorise)
-    if domains.is_parametrised(domain) and source.domain == domain.source:
+    if isinstance(domain, nodes.Domain) and spaces.transport(space) is not None:
         base, _ = element_and_value(source)
         if base is not None and any(d.native.interpolation_nderivs for d in _descriptors(base)):
+            if not domains.is_parametrised(domain):
+                raise ValueError("Derivative DOFs require a parametrised domain")
+
             _check_hermite_triangle(base, domain)
             (coefficients,) = B.argument_spaces
             assert isinstance(coefficients, nodes.EuclideanSpace)
@@ -307,8 +303,8 @@ def function_space(
 ) -> nodes.Image | nodes.FunctionSpace:
     """Declare a space on a named domain, reference topology or mesh.
 
-    On a named domain, supply one element. Its map determines the physical
-    value shape. On a reference topology, supply one element per cell slot
+    On a named domain, supply one element per reference cell. The map
+    determines the physical value shape. On a reference topology, supply one element per cell slot
     in slot order. These spaces retain the native reference value shape.
     """
     if isinstance(domain, nodes.AbstractReferenceCell | nodes.DisjointUnion):
@@ -327,10 +323,7 @@ def function_space(
         return spaces.function_space((name, data), domain, values)
 
     if not domains.is_parametrised(domain):
-        if len(elements) != 1:
-            raise ValueError("Supply one element for a named domain")
-
-        topology = cell(elements[0].cell_type)
+        topology = domains.disjoint_union(*(cell(e.cell_type) for e in elements))
     else:
         topology = domain.source
 

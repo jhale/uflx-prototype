@@ -44,4 +44,4 @@ def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
 
 def is_physical_cell(m: Coordinates | nodes.Inclusion) -> TypeGuard[nodes.Inclusion]:
     """Whether a map selects a cell of a parametrised domain."""
-    return isinstance(m, nodes.Inclusion) and nodes.is_parametrised(m.target)
+    return isinstance(m, nodes.Inclusion) and isinstance(m.target, nodes.Domain)

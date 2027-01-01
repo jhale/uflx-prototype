@@ -54,7 +54,7 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
     assert C is not D[0]
     assert T[1] is cell_map(T, 1)
     assert T[1] is not D[1]
-    assert C.construction_arguments == (D, 1)
+    assert C.construction_arguments == (D, 1, ())
     assert C.target is D and C.target.source is T and C.source is K
     assert C.free_indices == ()
     assert cell_coordinates(C) is pull_back(x, T[1])
@@ -62,7 +62,7 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
     assert expand_pull_backs(pull_back(coordinate(D), C)) is cell_coordinates(C)
     assert T[0] is not T[1]
     assert T[0].source is T[1].source is K
-    assert T[0].construction_arguments == (T, 0)
+    assert T[0].construction_arguments == (T, 0, ())
     assert cell_coordinates(D[0]) is not cell_coordinates(D[1])
     with pytest.raises(TypeError, match="parametrised domain"):
         cell_coordinates(T[0])

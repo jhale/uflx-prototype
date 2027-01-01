@@ -36,19 +36,21 @@ def test_incompatible_inputs_are_rejected():
     V = function_space(mesh, P1)
 
     with pytest.raises(TypeError, match="mapped Basix"):
-        interpolation.operator(V, named_space("S", mesh, euclidean_space()))
+        interpolation.operator(V, named_space("S", mesh, euclidean_space()), mesh[0])
 
     with pytest.raises(ValueError, match="input domain"):
         interpolation.operator(
-            named_space("R", domain("other", 2, spaces.euclidean_space(2)), euclidean_space()), V
+            named_space("R", domain("other", 2, spaces.euclidean_space(2)), euclidean_space()),
+            V,
+            mesh[0],
         )
 
     with pytest.raises(ValueError, match="value shape"):
-        interpolation.operator(named_space("R", mesh, euclidean_space(2)), V)
+        interpolation.operator(named_space("R", mesh, euclidean_space(2)), V, mesh[0])
 
     with pytest.raises(NotImplementedError, match="derivative DOFs"):
         H = function_space(mesh, basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3))
-        interpolation.operator(V, H)
+        interpolation.operator(V, H, mesh[0])
 
 
 interpolation_cases = pytest.mark.parametrize(
@@ -80,7 +82,7 @@ def interpolation_case(cell_type, family, degree, shape):
 
     f = expression(V.value_shape)
     R = named_space("R", mesh, euclidean_space(*V.value_shape))
-    I = interpolation.operator(R, V)
+    I = interpolation.operator(R, V, mesh[0])
     assert isinstance(I, nodes.Operator)
     assert I.argument_spaces == (R,)
     optimisation.check_multilinear(I)
@@ -120,7 +122,7 @@ def test_named_interpolation_uses_independent_points():
     x = variable("x", tensor_product_space(function_space(cell(triangle), P1), plane))
     M = parametrised_domain(x, D)
     Rh = tensor_product_space(function_space(M, P2), plane)
-    Ih = interpolation.operator(Rh, function_space(M, N))
+    Ih = interpolation.operator(Rh, function_space(M, N), M[0])
 
     a_h = replace(a, {D: M, R: Rh, I: Ih})
     assert I not in a_h.free_variables
@@ -156,7 +158,7 @@ def test_interpolation_of_ambient_coordinates():
     R = named_space("R", M, euclidean_space())
 
     def local(source):
-        I = interpolation.operator(source, V)
+        I = interpolation.operator(source, V, M[0])
         f = coordinate(source.domain)[0]
         return optimisation.lower_optimised(geometry.pull_back(forms.apply(I, f), M[0]))
 
@@ -173,14 +175,14 @@ def test_interpolation_uses_the_element_of_each_cell():
     R = named_space("R", M, euclidean_space())
     V = function_space(M, P1, P2)
     with pytest.raises(ValueError, match="Select a cell"):
-        interpolation.operator(R, V)
+        interpolation.operator(R, V, M[0])
 
     for parent, element in zip(M, (P1, P2), strict=True):
         local = parametrised_domain(geometry.cell_coordinates(parent))
         source = named_space("R", local, euclidean_space())
         target = cell_space(V, parent.slot)
         assert target == function_space(local, element)
-        I = interpolation.operator(source, target)
+        I = interpolation.operator(source, target, local[0])
         projected = forms.apply(I, coordinate(local)[0] ** num(2))
         expression = optimisation.lower_optimised(geometry.pull_back(projected, local[0]))
         (basis,) = (f for f in forms.operator(expression).free_variables if f.domain == K)

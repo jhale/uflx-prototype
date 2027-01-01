@@ -139,7 +139,7 @@ def test_interpolation_uses_declared_law():
         assert result.domain == D
         assert result.value_shape == field.value_shape
         M = parametrised_domain(x, D)
-        Ih = interpolation.operator(replace(R, {D: M}), replace(space, {D: M}))
+        Ih = interpolation.operator(replace(R, {D: M}), replace(space, {D: M}), M[0])
         physical = replace(result, {D: M, I: Ih})
         local = passes.expand_pull_backs(geometry.pull_back(physical, M[0]))
         assert local.value_shape == field.value_shape

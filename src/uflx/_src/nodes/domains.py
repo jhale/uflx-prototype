@@ -40,11 +40,7 @@ class Domain(Base):
         if not isinstance(self.coordinates, AbstractExpression):
             raise TypeError("domain has no parametrisation")
 
-        source = self.coordinates.domain
-        if not isinstance(source, AbstractReferenceCell | DisjointUnion):
-            raise TypeError("coordinate domain must be a reference topology")
-
-        return source
+        return parametrisation_source(self.coordinates, self)
 
     @property
     @cached
@@ -84,18 +80,8 @@ class Domain(Base):
             if parent.dimension != self.dimension + 1 or parent.ambient != self.ambient:
                 raise ValueError("Facet and parent dimensions are incompatible")
 
-        if self.coordinates == ():
-            return
-
-        if not isinstance(self.coordinates, AbstractExpression):
-            raise TypeError("expected a coordinate expression")
-
-        validate_coordinates(self.coordinates, self)
-        if self.source.dimension != self.dimension:
-            raise ValueError("reference and target dimensions differ")
-
-        if self.coordinates.free_indices != ():
-            raise ValueError("domain coordinates must have no free indices")
+        if self.coordinates != ():
+            _ = self.source
 
 
 @final
@@ -392,3 +378,21 @@ def validate_coordinates(
         or x.value_shape != coordinate_shape(target)
     ):
         raise ValueError("invalid coordinate expression")
+
+
+def parametrisation_source(
+    x: AbstractExpression, target: Domain
+) -> AbstractReferenceCell | DisjointUnion:
+    """Check the reference topology and dimensions of a physical coordinate field."""
+    source = x.domain
+    if not isinstance(source, AbstractReferenceCell | DisjointUnion):
+        raise TypeError("coordinate domain must be a reference topology")
+
+    validate_coordinates(x, target)
+    if source.dimension != target.dimension:
+        raise ValueError("reference and target dimensions differ")
+
+    if x.free_indices != ():
+        raise ValueError("domain coordinates must have no free indices")
+
+    return source

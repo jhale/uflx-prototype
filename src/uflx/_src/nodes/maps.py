@@ -23,6 +23,7 @@ from .domains import (
     Domain,
     is_coordinate_domain,
     is_spatial_domain,
+    parametrisation_source,
     reference_topology,
     replace_factor,
     validate_coordinates,
@@ -42,11 +43,29 @@ class Inclusion(Base):
 
     target: AbstractReferenceCell | DisjointUnion | Domain
     slot: int
+    coordinates: AbstractExpression | tuple[()]
+
+    @property
+    @cached
+    def topology(self) -> AbstractReferenceCell | DisjointUnion:
+        if self.coordinates == ():
+            return reference_topology(self.target)
+
+        if not isinstance(self.target, Domain):
+            raise TypeError("reference cells have intrinsic coordinates")
+
+        if self.target.coordinates != ():
+            raise ValueError("cell coordinates already supplied")
+
+        if not isinstance(self.coordinates, AbstractExpression):
+            raise TypeError("expected a coordinate expression")
+
+        return parametrisation_source(self.coordinates, self.target)
 
     @property
     @cached
     def source(self) -> AbstractReferenceCell:
-        return reference_topology(self.target).cell_types[self.slot]
+        return self.topology.cell_types[self.slot]
 
     @property
     def free_indices(self) -> tuple[()]:
@@ -57,7 +76,7 @@ class Inclusion(Base):
         if type(self.slot) is not int:
             raise TypeError("cell slot must be an integer")
 
-        if not 0 <= self.slot < len(reference_topology(self.target).cell_types):
+        if not 0 <= self.slot < len(self.topology.cell_types):
             raise ValueError("invalid cell slot")
 
         if not isinstance(self.source, AbstractReferenceCell):

@@ -14,7 +14,7 @@ Nédélec space. Basix samples its tangential component at each edge midpoint.
 # %%
 import basix
 
-from uflx import binding, calculus, domains, forms, optimisation, spaces
+from uflx import binding, calculus, domains, forms, geometry, optimisation, spaces
 from uflx_basix import cells, discretisation, interpolation, sampling
 from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature
@@ -52,16 +52,16 @@ n1e = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 
 X = spaces.tensor_product_space(basix_spaces.function_space(K, p1), plane)
 x = forms.variable("x", X)
-M = domains.parametrised_domain(x, D)
-Wh = basix_spaces.function_space(M, p1)
-Vh = basix_spaces.function_space(M, p2)
+Wh = basix_spaces.function_space(D, p1)
+Vh = basix_spaces.function_space(D, p2)
 Rh = spaces.tensor_product_space(Vh, plane)
-Sh = basix_spaces.function_space(M, n1e)
-Ih = interpolation.operator(Rh, Sh)
+Sh = basix_spaces.function_space(D, n1e)
+Ih = interpolation.operator(Rh, Sh, geometry.cell_map(D, 0, x))
 
-a_h = binding.replace(a, {D: M, W: Wh, V: Vh, I: Ih})
+a_h = binding.replace(a, {W: Wh, V: Vh, I: Ih})
 P = (spaces.expansion(Wh), spaces.expansion(Rh))
-a_ref = optimisation.lower_optimised(forms.compose(a_h, P, P))
+transported = forms.compose(a_h, P, P)
+a_ref = optimisation.lower_optimised(geometry.change_variables(transported, x))
 local = discretisation.discretise(a_ref)
 optimised = optimisation.optimise(local)
 

@@ -426,10 +426,18 @@ For example, transport a two-component flux to a surface in three dimensions.
    assert V_ref.value_shape == (2,)
    assert V.value_shape == (3,)
 
-For a coordinate field ``x`` on ``K``, substitute
-``M = domains.parametrised_domain(x, D)`` for ``D`` using
-``binding.replace(V, {D: M})``. The local basis for this element is the
-composition of T with the reference basis.
+The expansion ``T`` can be composed with a form on ``D`` before
+choosing any coordinates. For a bilinear form ``a`` on ``V`` with one
+integral, use the same transported form on different cells.
+
+.. code-block:: python
+
+   transported = forms.compose(a, T, T)
+   reference = geometry.change_variables(transported, x)
+
+Here ``x`` maps the reference cell into ``D``. The change of variables
+supplies the Jacobian for the component transformation and scales the
+measure. Nested integrals on the same domain use the same coordinates.
 
 .. automodule:: uflx_basix.spaces
    :members:
@@ -453,15 +461,15 @@ composition of T with the reference basis.
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Given a source space ``R`` and a target finite element space ``S`` on a
-parametrised domain, construct the linear operator once and apply it to each
-field that needs interpolating.
+domain ``D``, specify the cell whose interpolation points are used.
 
 .. code-block:: python
 
-   from uflx import forms
+   from uflx import forms, geometry
    from uflx_basix import interpolation
 
-   I = interpolation.operator(R, S)
+   cell = geometry.cell_map(D, 0, x)
+   I = interpolation.operator(R, S, cell)
    theta = forms.variable("theta", R)
    projected = forms.apply(I, theta)
 

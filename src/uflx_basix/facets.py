@@ -89,8 +89,8 @@ def subentity(
     return cell, inclusion, area
 
 
-def interface_domain(sides: tuple[_Selection, ...]) -> nodes.Domain:
-    """Choose the first of a nonempty sequence of aligned parametrised domains."""
+def interface_coordinates(sides: tuple[_Selection, ...]) -> nodes.AbstractExpression:
+    """Use the first side to parametrise the shared interface."""
     if sides == ():
         raise ValueError("Expected at least one side")
 
@@ -99,16 +99,21 @@ def interface_domain(sides: tuple[_Selection, ...]) -> nodes.Domain:
             raise TypeError("Expected an oriented cell selection")
 
     cell, inclusion, _ = sides[0]
-    common = geometry.induced_domain(cell, inclusion)
+    common = geometry.induced_coordinates(cell, inclusion)
     for parent, inclusion, _ in sides[1:]:
         if (
-            inclusion.source != common.source
-            or not domains.is_parametrised(parent.target)
-            or geometry.ambient_domain(parent.target) != geometry.ambient_domain(common)
+            inclusion.source != common.domain
+            or not isinstance(parent.target, nodes.Domain)
+            or parent.target.ambient.value_shape != common.value_shape
         ):
             raise ValueError("Interface sides must share reference and ambient domains")
 
     return common
+
+
+def interface_domain(sides: tuple[_Selection, ...]) -> nodes.Domain:
+    """Use the common interface coordinates to define a physical domain."""
+    return domains.parametrised_domain(interface_coordinates(sides))
 
 
 def interface_values(
@@ -141,13 +146,13 @@ def measure_substitution(
     first normal. The surface Jacobian equals the parent measure density
     times the length of the transformed reference area vector.
     """
-    domain = interface_domain(sides)
+    x = interface_coordinates(sides)
     cell, inclusion, area = sides[0]
     if area is None:
         raise ValueError("The interface measure requires a physical facet")
 
     _, scale = conormal_density(geometry.cell_coordinates(cell), area)
-    return {geometry.density(domain[0]): geometry.pull_back(scale, inclusion)}
+    return {geometry.density(x): geometry.pull_back(scale, inclusion)}
 
 
 def trace_substitutions(
@@ -156,22 +161,28 @@ def trace_substitutions(
     """Realise a named facet and its trace operators on oriented cells.
 
     Use the mapping with binding.replace alongside the finite element spaces.
-    Repeated parents select successive cells of the same parametrised domain. For forms
-    using normals, supply them separately with interface_normals.
+    Repeated parents select successive cells of one coordinate field.
+    With explicit cell maps the facet stays abstract. Supply its coordinates
+    to change_variables and use conormal on each side for physical normals.
     """
     if len(sides) != len(facet.parents):
         raise ValueError("Expected one oriented cell per facet side")
 
     operators = geometry.trace_operators(facet)
     substitutions: dict[nodes.Base, nodes.Base] = {}
+    placements = {}
     fields = []
     for i, (parent, (cell, _, _)) in enumerate(zip(facet.parents, sides, strict=True)):
         mesh = cell.target
-        if not domains.is_parametrised(mesh) or mesh.unparametrised != parent:
+        if not isinstance(mesh, nodes.Domain) or mesh.unparametrised != parent:
             raise ValueError("Facet side belongs to another parent domain")
 
-        if substitutions.setdefault(parent, mesh) != mesh:
+        placement = (mesh, cell.coordinates)
+        if placements.setdefault(parent, placement) != placement:
             raise ValueError("Use one parametrisation for each parent domain")
+
+        if mesh != parent:
+            substitutions[parent] = mesh
 
         if cell.slot != facet.parents[:i].count(parent):
             raise ValueError("Select each parent's cells in trace order")
@@ -180,9 +191,12 @@ def trace_substitutions(
             forms.variable("g", spaces.function_space("scalar", mesh, spaces.euclidean_space()))
         )
 
-    traces = interface_values(tuple(fields), sides)
-    substitutions[facet] = traces[0].domain
-    for op, trace, g in zip(operators, traces, fields, strict=True):
+    common = interface_domain(sides) if substitutions else facet
+    if common != facet:
+        substitutions[facet] = common
+
+    for op, g, (cell, inclusion, _) in zip(operators, fields, sides, strict=True):
+        trace = geometry.restrict(g, cell, inclusion, domain=common)
         substitutions[op] = forms.operator(trace, g)
 
     return substitutions

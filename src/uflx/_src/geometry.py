@@ -87,22 +87,53 @@ def coordinate_ranges(factors: tuple[types.FieldDomain, ...]) -> Iterator[range]
         start = stop
 
 
-def change_variables(a: nodes.Integral, coordinates: nodes.AbstractExpression) -> nodes.Integral:
-    """Transform a single integral by a coordinate field on a reference domain."""
+def change_variables(
+    a: nodes.AbstractExpression, coordinates: nodes.AbstractExpression
+) -> nodes.AbstractExpression:
+    """Change variables in an integral and nested integrals over the same region."""
+    from .algorithms.rewriting import bottom_up
+    from .arithmetic import total
     from .calculus import integral
+    from .maps import cell_map
     from .nodes.domains import intrinsic_dimension, is_coordinate_target, validate_coordinates
+    from .rules.integration import reference_integral
+
+    body = a.opened.body if isinstance(a, nodes.Operator) else a
+    if not isinstance(body, nodes.Integral):
+        raise TypeError("expected an integral or an operator binding an integral")
 
     source = coordinates.domain
-    target = a.integration_domain
-    if not nodes.is_coordinate_domain(source) or not is_coordinate_target(target):
+    target = body.integration_domain
+    if not (
+        nodes.is_coordinate_domain(source) or isinstance(source, nodes.DisjointUnion)
+    ) or not is_coordinate_target(target):
         raise ValueError("expected reference coordinates and a named or coordinate target")
 
     if intrinsic_dimension(source) != intrinsic_dimension(target):
         raise ValueError("source and target dimensions must agree")
 
     validate_coordinates(coordinates, target)
-    value = pull_back(a.expression, coordinates, target=target)
-    return integral(value * density(coordinates), source)
+    if isinstance(source, nodes.AbstractReferenceCell | nodes.DisjointUnion) and isinstance(
+        target, nodes.Domain
+    ):
+        cells = tuple(cell_map(target, i, coordinates) for i in range(len(source.cell_types)))
+    elif isinstance(source, nodes.DisjointUnion):
+        raise TypeError("multiple cells require a named target")
+    else:
+        cells = ()
+
+    def transform(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        if not isinstance(node, nodes.Integral) or node.integration_domain != target:
+            return node
+
+        if cells != ():
+            return total(reference_integral(node.expression, cell) for cell in cells)
+
+        value = pull_back(node.expression, coordinates, target=target)
+        assert nodes.is_coordinate_domain(source)
+        return integral(value * density(coordinates), source)
+
+    return bottom_up(a, transform)
 
 
 def jacobian(
@@ -182,7 +213,7 @@ def conormal(
     source = inclusion.source
     if (
         reference_normal is None
-        or not nodes.is_parametrised(cell.target)
+        or not isinstance(cell.target, nodes.Domain)
         or not isinstance(source, nodes.AbstractReferenceCell)
         or source.dimension + 1 != cell.source.dimension
     ):

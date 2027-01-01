@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from .domains import (
     AbstractReferenceCell,
+    DisjointUnion,
     Domain,
     ambient_dimension,
     intrinsic_dimension,
@@ -63,7 +64,7 @@ def validate_reference_field(expression: AbstractExpression, domain: Domain) -> 
         case Domain(coordinates=()):
             factors = source if isinstance(source, tuple) else (source,)
             if not all(
-                isinstance(d, AbstractReferenceCell)
+                isinstance(d, AbstractReferenceCell | DisjointUnion)
                 or (isinstance(d, Domain) and d.dimension == ambient_dimension(d))
                 for d in factors
             ):

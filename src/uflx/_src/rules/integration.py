@@ -25,7 +25,7 @@ from .coordinates import coordinate_entries, coordinate_projection
 def reference_integral(f: nodes.AbstractExpression, cell: nodes.Inclusion) -> nodes.Integral:
     """Express one local mesh cell's integral on its reference cell."""
     D = cell.target
-    if not nodes.is_parametrised(D):
+    if not isinstance(D, nodes.Domain):
         raise TypeError("reference integration requires a physical cell")
 
     ambient = ambient_domain(D)

@@ -130,7 +130,7 @@ def test_interpolation_binds_the_source():
     V = function_space(M, P)
     u = variable("u", V)
     a, b = (variable(name, function_space(K, P)) for name in ("a", "b"))
-    interpolant = forms.apply(interpolation.operator(V, V), u)
+    interpolant = forms.apply(interpolation.operator(V, V, M[0]), u)
 
     def evaluate(field):
         physical = replace(interpolant, {u: forms.apply(spaces.expansion(V), field)})
@@ -163,7 +163,7 @@ def test_surface_interpolant_preserves_flux_space():
     applied = apply(operator(divergence(q), q), projected)
     M = parametrised_domain(x, D)
     Wh = spaces.function_space("W", M, spaces.euclidean_space(3))
-    Ih = interpolation.operator(Wh, function_space(M, R))
+    Ih = interpolation.operator(Wh, function_space(M, R), M[0])
     left = replace(applied, {D: M, I: Ih})
     right = replace(divergence(projected), {D: M, I: Ih})
     assert passes.lower(geometry.pull_back(left, M[0])) == passes.lower(

@@ -43,12 +43,12 @@ p4 = basix.create_element(
 
 X = spaces.tensor_product_space(basix_spaces.function_space(K, q1), plane)
 x = forms.variable("x", X)
-M = domains.parametrised_domain(x, D)
-substitutions = {D: M, U: basix_spaces.function_space(interval, p4)}
+substitutions = {U: basix_spaces.function_space(interval, p4)}
 mass_h = binding.replace(mass, substitutions)
 
 P = binding.replace(T, substitutions)
-mass_ref = optimisation.lower_optimised(forms.compose(mass_h, P, P))
+transported = forms.compose(mass_h, P, P)
+mass_ref = optimisation.lower_optimised(geometry.change_variables(transported, x))
 local = discretisation.discretise(mass_ref)
 optimised = optimisation.optimise(local)
 
