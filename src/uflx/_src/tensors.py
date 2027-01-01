@@ -16,7 +16,7 @@ from .indices import derived_indices
 from .literals import num, zero
 from .nodes.caching import cached
 from .nodes.scalar_types import numerical_type
-from .spaces import fixed_shape, value_space
+from .spaces import euclidean_space, fixed_shape
 
 if TYPE_CHECKING:
     from types import EllipsisType
@@ -169,7 +169,7 @@ def inverse(matrix: nodes.AbstractExpression) -> nodes.Inverse:
 
 
 @cached
-def value_basis(space: nodes.ValueSpace) -> nodes.AbstractExpression:
+def value_basis(space: nodes.EuclideanSpace) -> nodes.AbstractExpression:
     """Canonical basis with a leading axis in row-major component order."""
     values = fixed_shape(space)
     size = prod(values)
@@ -188,7 +188,7 @@ def value_basis(space: nodes.ValueSpace) -> nodes.AbstractExpression:
 
 def identity(n: int) -> nodes.AbstractExpression:
     """Construct the n-by-n identity tensor, including the empty (0, 0) tensor."""
-    return value_basis(value_space((n,)))
+    return value_basis(euclidean_space(n))
 
 
 def permutation_tensor(n: int) -> nodes.AbstractExpression:

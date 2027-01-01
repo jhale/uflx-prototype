@@ -8,7 +8,7 @@
 import pytest
 
 from uflx.arithmetic import num
-from uflx.forms import value_space
+from uflx.forms import euclidean_space
 from uflx.optimisation import simplify
 from uflx.tensors import identity, tensor, value_basis
 
@@ -16,10 +16,10 @@ from .library import runtime_array
 
 
 def test_value_basis():
-    assert value_basis(value_space()) is tensor((num(1),))
-    assert value_basis(value_space((3,))) is identity(3)
-    assert value_basis(value_space((2, 0))).value_shape == (0, 2, 0)
-    E = value_basis(value_space((2, 3)))
+    assert value_basis(euclidean_space()) is tensor((num(1),))
+    assert value_basis(euclidean_space(3)) is identity(3)
+    assert value_basis(euclidean_space(2, 0)).value_shape == (0, 2, 0)
+    E = value_basis(euclidean_space(2, 3))
     assert E.value_shape == (6, 2, 3)
     assert simplify(E[4, 1, 1]) is num(1)
     assert simplify(E[4, 0, 1]) is num(0)

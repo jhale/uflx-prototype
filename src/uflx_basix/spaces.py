@@ -30,10 +30,10 @@ def _native_expansion(
 ) -> nodes.Operator:
     """Contract the native basis with a single array of local coefficients."""
     element = data.native
-    values = forms.value_space((element.dim, *element.value_shape))
+    values = forms.euclidean_space(element.dim, *element.value_shape)
     W = forms.function_space("Basis", domain, values)
     B = variable(W, ("uflx_basix.basis", data))
-    d = variable(forms.value_space((element.dim,), scalar_type=scalar_type), "d")
+    d = variable(forms.euclidean_space(element.dim, scalar_type=scalar_type), "d")
     i = tensors.index("dof")
     return forms.operator(tensors.index_sum(d[i] * B[i], i), d)
 
@@ -115,7 +115,7 @@ def _law(map_type: basix.MapType) -> types.TransformationLaw:
 
 def element_and_value(
     space: nodes.AbstractSpace,
-) -> tuple[nodes.FunctionSpace | None, nodes.ValueSpace | None]:
+) -> tuple[nodes.FunctionSpace | None, nodes.EuclideanSpace | None]:
     """Separate a native basis and an optional independent value factor."""
     factors, value = split_value(space)
     if (
@@ -280,7 +280,7 @@ def function_space(
             return forms.function_space(name, domain, E)
 
         # A union has one expansion per cell. Defer the choice to cell_space.
-        values = forms.value_space(tuple(elements[0].value_shape), scalar_type=scalar_type)
+        values = forms.euclidean_space(*elements[0].value_shape, scalar_type=scalar_type)
         return forms.function_space((name, data), domain, values)
 
     if isinstance(domain, nodes.Domain):

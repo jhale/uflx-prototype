@@ -8,7 +8,7 @@ from uflx import forms, geometry, optimisation, passes
 from uflx.binding import occurs_in_values, replace
 from uflx.calculus import coordinate, integral
 from uflx.domains import domain, facet, parametrised_domain
-from uflx.forms import function_space, operator, tensor_product, value_space, variable
+from uflx.forms import euclidean_space, function_space, operator, tensor_product, variable
 from uflx.geometry import composition, contravariant_piola, covariant_piola, traces
 from uflx.optimisation import lower_optimised, optimise
 from uflx.tensors import tensor
@@ -22,7 +22,7 @@ from uflx_extensions.reference_geometry import flux
 
 def test_product_trace():
     A, B = domain("A", 1, 1), domain("B", 1, 1)
-    U, W = function_space("U", A, value_space()), function_space("W", B, value_space())
+    U, W = function_space("U", A, euclidean_space()), function_space("W", B, euclidean_space())
     D = domain("D", 2, 2)
     w = variable(tensor_product(U, W), "w")
     V = function_space("V", D, operator(geometry.push_forward(w, D, composition), w))
@@ -34,7 +34,7 @@ def test_product_trace():
     K = cell(basix.CellType.quadrilateral)
     P = basix.ElementFamily.P
     Q1 = basix.create_element(P, K.cell_type, 1)
-    x = variable(tensor_product(basis_space(K, Q1), value_space((2,))), "x")
+    x = variable(tensor_product(basis_space(K, Q1), euclidean_space(2)), "x")
     P1, P2 = (basix.create_element(P, basix.CellType.interval, i) for i in (1, 2))
     M = parametrised_domain(x, D)
     side = facets.subentity(M, dimension=1, local_entity=0, permutation=1)
@@ -48,7 +48,7 @@ def test_product_trace():
     coefficient = replace(c, substitutions)
     assert dofs(coefficient).value_shape == (2, 3)
     edge = cell(basix.CellType.interval)
-    W_star = forms.dual_space(forms.function_space("W", edge, forms.value_space()))
+    W_star = forms.dual_space(forms.function_space("W", edge, forms.euclidean_space()))
     rule = discrete_integral(W_star, basix.make_quadrature(edge.cell_type, 4))
     a_ref = passes.expand_pull_backs(passes.expand_integrals(a_h))
     local = discretise(a_ref)
@@ -63,8 +63,8 @@ def test_product_trace():
 
 def test_transport_law_applies_to_whole_field():
     A, B = domain("A", 1, 1), domain("B", 1, 1)
-    U, W = function_space("U", A, value_space()), function_space("W", B, value_space())
-    source = tensor_product(U, W, value_space((2,)))
+    U, W = function_space("U", A, euclidean_space()), function_space("W", B, euclidean_space())
+    source = tensor_product(U, W, euclidean_space(2))
     D = domain("surface", 2, 3)
     law = contravariant_piola
     v = variable(source, "v")
@@ -74,14 +74,14 @@ def test_transport_law_applies_to_whole_field():
 
     K = cell(basix.CellType.quadrilateral)
     Q1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    x = variable(tensor_product(basis_space(K, Q1), value_space((3,))), "x")
+    x = variable(tensor_product(basis_space(K, Q1), euclidean_space(3)), "x")
     P1 = basix.create_element(basix.ElementFamily.P, basix.CellType.interval, 1)
     spaces = {U: basis_space(A, P1), W: basis_space(B, P1)}
     field = replace(u, spaces)
     product = tensor_product(basis_space(K.factors[0], P1), basis_space(K.factors[1], P1))
     p = variable(product, "p")
     W = function_space("W", K, operator(geometry.push_forward(p, K, composition), p))
-    w = variable(tensor_product(W, value_space((2,))), "w")
+    w = variable(tensor_product(W, euclidean_space(2)), "w")
     M = parametrised_domain(x, D)
     _, field_law = forms.transport(field.space)
     physical = geometry.push_forward(w, M, field_law)
@@ -115,7 +115,7 @@ def test_interpolation_uses_declared_law():
     K = cell(basix.CellType.triangle)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     RT = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
-    x = variable(tensor_product(basis_space(K, P1), value_space((3,))), "x")
+    x = variable(tensor_product(basis_space(K, P1), euclidean_space(3)), "x")
 
     # The same two reference components can represent a tangential flux
     # or a pair of scalar fields on the surface.
@@ -124,7 +124,7 @@ def test_interpolation_uses_declared_law():
     w = variable(basis_space(K, RT), "w")
     pair_space = function_space("pair", D, operator(geometry.push_forward(w, D, composition), w))
     for field, space in [(X, flux_space), (tensor((X[0], X[1])), pair_space)]:
-        R = function_space("R", D, value_space(field.value_shape))
+        R = function_space("R", D, euclidean_space(*field.value_shape))
         I = variable(forms.linear_map_space(R, space), "I")
         result = forms.apply(I, field)
         assert result.domain == D
@@ -138,8 +138,8 @@ def test_interpolation_uses_declared_law():
 
 def test_specialise_scalar_factor_before_or_after_adding_components():
     D = domain("plate", 2, 2)
-    V = function_space("V", D, value_space())
-    plane = value_space((2,))
+    V = function_space("V", D, euclidean_space())
+    plane = euclidean_space(2)
     P2 = basix.create_element(basix.ElementFamily.P, basix.CellType.triangle, 2)
     Vh = basis_space(D, P2)
     assert replace(tensor_product(V, plane), {V: Vh}) == tensor_product(Vh, plane)

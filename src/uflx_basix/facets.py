@@ -176,7 +176,7 @@ def trace_substitutions(
             raise ValueError("Select each parent's cells in trace order")
 
         fields.append(
-            forms.variable(forms.function_space("scalar", mesh, forms.value_space()), "g")
+            forms.variable(forms.function_space("scalar", mesh, forms.euclidean_space()), "g")
         )
 
     traces = interface_values(tuple(fields), sides)

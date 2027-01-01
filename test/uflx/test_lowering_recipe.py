@@ -7,7 +7,7 @@
 
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative, gradient
-from uflx.forms import value_space, variable
+from uflx.forms import euclidean_space, variable
 from uflx.optimisation import lower_optimised
 from uflx.passes import lower
 
@@ -21,13 +21,13 @@ def test_lowering_is_idempotent():
 
 
 def test_reference_lowering_preserves_singularities():
-    x = variable(value_space(), "x")
+    x = variable(euclidean_space(), "x")
     for expression in (num(0) / x, num(0) * (num(1) / x)):
         assert lower(expression) is expression
 
 
 def test_optimised_lowering_simplifies_components_introduced_by_expansion():
-    plane = value_space((2,))
+    plane = euclidean_space(2)
     V = space("vector", plane, (2,), "real")
     u, v = variable(V, "u"), variable(V, "v")
     identity = gradient(coordinate(plane), plane)
@@ -40,7 +40,7 @@ def test_optimised_lowering_simplifies_components_introduced_by_expansion():
 def test_optimised_energy_derivatives():
     from uflx.tensors import index, index_sum
 
-    V = value_space((2,))
+    V = euclidean_space(2)
     u, v, h = (variable(V, name) for name in "uvh")
     i = index("i")
     dot = lambda a, b: index_sum(a[i] * b[i], i)
@@ -52,7 +52,7 @@ def test_optimised_energy_derivatives():
 
 
 def test_lowered_arithmetic_still_receives_algebraic_optimisation():
-    x = variable(value_space(), "x")
+    x = variable(euclidean_space(), "x")
     expression = x + x
     assert lower(expression) is expression
     assert lower_optimised(expression) == num(2.0) * x

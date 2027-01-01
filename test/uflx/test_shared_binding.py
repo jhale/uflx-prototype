@@ -12,7 +12,7 @@ from uflx.algorithms import bottom_up, rewrite
 from uflx.arithmetic import num
 from uflx.binding import occurs, replace, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient
-from uflx.forms import apply, operator, value_space, variable
+from uflx.forms import apply, euclidean_space, operator, variable
 from uflx.geometry import domain_map, pull_back
 from uflx.passes import apply_derivatives, apply_gradients, expand_applications, expand_pull_backs
 from uflx.tensors import component_tensor, index, index_sum, tensor
@@ -187,7 +187,7 @@ def test_application_and_pullback_keep_an_inspected_index_free(bind):
     applied = expand_applications(apply(f, vector[saved]))
     assert applied is bind(vector[j] * vector[saved], j)
 
-    line = value_space((1,))
+    line = euclidean_space(1)
     field = variable(space("field", line, scalar_type="real"), "f")
     g = bind(vector[i] * field, i)
     (saved,) = g.opened.indices
@@ -197,7 +197,7 @@ def test_application_and_pullback_keep_an_inspected_index_free(bind):
 
 
 def test_spatial_partial_under_a_derivative_requires_fixed_point_and_direction():
-    P = value_space((1,))
+    P = euclidean_space(1)
     f = variable(space("field", P, scalar_type="real"), "f")
     fixed = directional_derivative(f * f, f, w, at=v)
     assert apply_gradients(gradient(fixed, P)).value_shape == (1,)

@@ -89,10 +89,10 @@ class TensorProductSpace(AbstractSpace):
 
 
 @final
-class ValueSpace(AbstractSpace):
+class EuclideanSpace(AbstractSpace):
     """Domain-independent scalar, vector or tensor values."""
 
-    identifier = "uflx.ValueSpace"
+    identifier = "uflx.EuclideanSpace"
     domain, argument_spaces = None, ()
 
     _value_shape: tuple[int | AbstractExtent, ...]

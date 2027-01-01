@@ -23,12 +23,12 @@ p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 
 K = cells.cell(triangle)
-X = forms.tensor_product(spaces.function_space(K, p1), forms.value_space((2,)))
+X = forms.tensor_product(spaces.function_space(K, p1), forms.euclidean_space(2))
 x = forms.variable(X, "x")
 domain = domains.parametrised_domain(x)
 
 # %% [markdown]
-# The order of the arguments to `form` makes `v` the test function
+# The order of the arguments to `forms.operator` makes `v` the test function
 # and `u` the trial function.
 
 # %%

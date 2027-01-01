@@ -9,7 +9,7 @@ import pytest
 from uflx import calculus, domains, forms
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative
-from uflx.forms import value_space, variable
+from uflx.forms import euclidean_space, variable
 from uflx.passes import apply_derivatives
 from uflx.tensors import index, tensor
 from uflx_extensions.external_operators import (
@@ -38,7 +38,7 @@ def test_operation_signature():
 
     law = operation("square", 1, preserve)
     assert law is operation("square", arity=1, output_type=preserve)
-    domain = value_space((2,))
+    domain = euclidean_space(2)
     x = coordinate(domain)
     assert external_operator(law, x).output_type == ((2,), "real", domain)
     norm = operation("norm", 1, norm_type)
@@ -52,7 +52,7 @@ def test_operation_signature():
 
 
 def test_pullback_index_selects_operand_type_and_validates_seed():
-    domain = value_space((2,))
+    domain = euclidean_space(2)
     x = coordinate(domain)
     scale = num(2)
     law = operation("scaled_norm", 2, lambda operands: output_type((), "real", domain))
@@ -67,7 +67,7 @@ def test_pullback_index_selects_operand_type_and_validates_seed():
     with pytest.raises(ValueError, match="scalar type"):
         external_operator(pullback[1], scale, x, num(1j))
     with pytest.raises(ValueError, match="domain"):
-        external_operator(pullback[1], scale, x, coordinate(value_space((1,)))[0])
+        external_operator(pullback[1], scale, x, coordinate(euclidean_space(1))[0])
 
 
 def test_jvp_operator_receives_points_then_directions():
@@ -93,7 +93,7 @@ def test_operator_inherits_free_indices_from_its_operands():
 
 @pytest.mark.parametrize("action", [jvp, vjp])
 def test_action_point_defaults_to_variable_and_is_keyword_only(action):
-    u, a, h = (variable(value_space(), name) for name in "uah")
+    u, a, h = (variable(euclidean_space(), name) for name in "uah")
     assert action(u * u, u, h) is action(u * u, u, h, at=u)
     assert action(u * u, u, h, at=a) is not action(u * u, u, h)
     with pytest.raises(TypeError):
@@ -102,7 +102,7 @@ def test_action_point_defaults_to_variable_and_is_keyword_only(action):
 
 def test_adjoint_pairs_components_before_integration():
     D = domains.domain("D", 2, 2)
-    W = forms.function_space("W", D, forms.value_space())
+    W = forms.function_space("W", D, forms.euclidean_space())
     u = variable(W, "u")
     law = operation("vector_law", 1, lambda operands: output_type((2,), "real", D))
     field = external_operator(law, u)

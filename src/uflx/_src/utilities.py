@@ -51,8 +51,8 @@ def labels(expression: nodes.AbstractExpression) -> dict[nodes.AbstractExpressio
             case nodes.Index():
                 candidates = indices
 
-            case nodes.ValueSpace():
-                return "ValueSpace"
+            case nodes.EuclideanSpace():
+                return "EuclideanSpace"
 
             case nodes.AbstractSpace():
                 candidates = spaces
@@ -131,8 +131,8 @@ def labels(expression: nodes.AbstractExpression) -> dict[nodes.AbstractExpressio
 def space_label(space: nodes.AbstractSpace) -> str:
     """Label a space node. Extensions can register their own leaf labels."""
     match space:
-        case nodes.ValueSpace():
-            return f"ValueSpace({', '.join(map(str, space.value_shape))})"
+        case nodes.EuclideanSpace():
+            return f"EuclideanSpace({', '.join(map(str, space.value_shape))})"
 
         case nodes.FunctionSpace(label=(), domain=nodes.Domain(label=str(name))):
             return f"FunctionSpace(on {name})"

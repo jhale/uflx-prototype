@@ -10,7 +10,7 @@ from uflx._src.extension import is_coordinate_domain
 from uflx._src.maps import cell_map
 from uflx._src.nodes import Coordinate, Indexed
 from uflx._src.passes import pullbacks
-from uflx.forms import value_space
+from uflx.forms import euclidean_space
 from uflx.geometry import cell_coordinates, pull_back
 from uflx_extensions.runtime_arrays import runtime_array
 
@@ -37,7 +37,7 @@ def test_a_reference_cell_is_a_coordinate_domain_and_a_topology():
     assert is_coordinate_domain(K) and K.cell_types == (K,)
     assert K.dimension == 2 and K.num_vertices == 3 and K.vertices.value_shape == (3, 2)
     assert reference_simplex(0).vertices.value_shape == (1, 0)
-    assert K != value_space((2,)) and reference_simplex(0) != value_space((0,))
+    assert K != euclidean_space(2) and reference_simplex(0) != euclidean_space(0)
 
 
 def test_cell_maps_select_local_slots_of_the_mesh():

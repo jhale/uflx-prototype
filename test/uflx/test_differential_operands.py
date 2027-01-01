@@ -8,7 +8,7 @@ from uflx.arithmetic import conditional, less_than
 from uflx.binding import occurs, occurs_in_values, value_substitution
 from uflx.calculus import coordinate, directional_derivative, evaluate_at, gradient
 from uflx.domains import domain
-from uflx.forms import apply, dual_space, function_space, operator, value_space, variable
+from uflx.forms import apply, dual_space, euclidean_space, function_space, operator, variable
 from uflx.geometry import compose, domain_map, pull_back
 from uflx.nodes import Integer, Zero
 from uflx.optimisation import lower_optimised
@@ -17,9 +17,9 @@ from uflx.tensors import index, index_sum, tensor
 
 from .spaces import space
 
-point = value_space((0,))
-plane = value_space((2,))
-a, b, h = (variable(value_space((2,)), name) for name in "abh")
+point = euclidean_space(0)
+plane = euclidean_space(2)
+a, b, h = (variable(euclidean_space(2), name) for name in "abh")
 V = space("field", plane, scalar_type="real")
 u, q = (variable(V, name) for name in "uq")
 
@@ -94,7 +94,7 @@ def test_coordinate_sample_and_composition_reduce_before_differentiating():
 
 @pytest.mark.parametrize("shape", [(), (2,), (2, 3), (2, 1, 2)])
 def test_moving_point_contracts_only_coordinate_axes(shape):
-    domain = value_space(shape)
+    domain = euclidean_space(*shape)
     x, y, direction = (variable(domain, name) for name in ("x", "y", "direction"))
     field = variable(space("vector", domain, (4,), "real"), "field")
     sample = pull_back(field, domain_map(point, x, domain))
@@ -155,7 +155,7 @@ def test_tensor_field_preserves_value_axes_and_direction_family():
 
 
 def test_factorwise_evaluation_has_zero_velocity_on_the_other_factor():
-    line = value_space((1,))
+    line = euclidean_space(1)
     f = variable(space("product", (plane, line), scalar_type="real"), "f")
     assert occurs_in_values(a, sample(f, a))
     assert value_substitution({a: b})(sample(f, a)) is sample(f, b)
@@ -219,16 +219,16 @@ def test_vary_coefficient_and_functional_before_or_after_supplying_a_fixed_test_
 
 def test_zero_family_exposes_indices_and_preserves_argument_spaces():
     i = index("i")
-    vectors = value_space((2,))
+    vectors = euclidean_space(2)
     z = Zero((), ((i, 2),), (vectors,), "real")
     assert occurs_in_values(i, z)
     assert value_substitution({i: 0})(z) is Zero((), (), (vectors,), "real")
     assert not occurs_in_values(vectors, z)
-    assert value_substitution({vectors: value_space((0,))})(z) is z
+    assert value_substitution({vectors: euclidean_space(0)})(z) is z
 
 
 def test_product_checks_dependence_before_evaluating_equal_factors():
-    x, y, d = (variable(value_space(), name) for name in "xyd")
+    x, y, d = (variable(euclidean_space(), name) for name in "xyd")
 
     def vary(e):
         return apply_derivatives(directional_derivative(e, x, d, at=y))
@@ -253,7 +253,7 @@ def test_product_keeps_fixed_form_slot_and_direction_indices():
 
 def test_evaluation_binds_field_and_point_independently():
     D = domain("Ω", 2, 2)
-    V = function_space("V", D, value_space())
+    V = function_space("V", D, euclidean_space())
     w, v = variable(V, "w"), variable(V, "v")
     evaluate = operator(evaluate_at(w, a), w, a)
     value = apply(apply(evaluate, v), b)
@@ -269,8 +269,8 @@ def test_evaluation_binds_field_and_point_independently():
 
 def test_point_on_embedded_domain_uses_ambient_coordinates():
     D = domain("Γ", 1, 2)
-    w = variable(function_space("W", D, value_space((3,))), "w")
-    points = variable(value_space((4, 2)), "points")
+    w = variable(function_space("W", D, euclidean_space(3)), "w")
+    points = variable(euclidean_space(4, 2), "points")
     i = index("i")
     value = evaluate_at(w, points[i])
     assert value.free_indices == ((i, 4),)
@@ -278,7 +278,7 @@ def test_point_on_embedded_domain_uses_ambient_coordinates():
     assert value.domain is None
 
     with pytest.raises(ValueError, match="invalid coordinate expression"):
-        evaluate_at(w, variable(value_space((1,)), "s"))
+        evaluate_at(w, variable(euclidean_space(1), "s"))
 
 
 def test_composed_maps_associate_before_and_after_differentiation():
@@ -301,7 +301,7 @@ def test_composed_maps_associate_before_and_after_differentiation():
 
 
 def test_composition_checks_endpoints_even_when_the_outer_map_is_constant():
-    line = value_space((1,))
+    line = euclidean_space(1)
     constant = domain_map(line, b, plane)
     projection = domain_map(plane, tensor((coordinate(plane)[0],)), line)
     mapping = compose(constant, projection)
@@ -325,7 +325,7 @@ def test_composition_through_a_product_preserves_repeated_factor_order():
 
 
 def test_factorwise_evaluations_keep_the_untouched_domains():
-    line = value_space((1,))
+    line = euclidean_space(1)
     f = variable(space("product", (plane, line), scalar_type="real"), "f")
     t = variable(line, "t")
     first = sample(f, a)

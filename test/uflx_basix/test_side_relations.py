@@ -302,7 +302,7 @@ def test_reference_facet_in_the_parent_domain_and_its_image_parametrisation():
 
 @pytest.mark.parametrize("slot,orientation", [(0, 0), (1, 1)])
 def test_composed_coordinates_on_an_oriented_side(slot, orientation):
-    from uflx.forms import function_space, value_space, variable
+    from uflx.forms import euclidean_space, function_space, variable
     from uflx.passes import lower
 
     K, F, T, M, _, _ = configuration()
@@ -317,9 +317,9 @@ def test_composed_coordinates_on_an_oriented_side(slot, orientation):
     assert jacobian(side) is jacobian(mesh[0])
     assert density(side) is density(mesh[0])
 
-    u = variable(function_space("V", M.target, value_space()), "u")
-    t = variable(value_space((1,)), "t")
-    sample = domain_map(value_space((0,)), t, F)
+    u = variable(function_space("V", M.target, euclidean_space()), "u")
+    t = variable(euclidean_space(1), "t")
+    sample = domain_map(euclidean_space(0), t, F)
     direct = pull_back(u, compose(parent, compose(edge, sample)))
     staged = pull_back(pull_back(u, side), sample)
     assert lower(direct) is lower(staged)

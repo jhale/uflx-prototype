@@ -9,7 +9,7 @@ from uflx._src.nodes import DomainMap, Inclusion, ParametrisedDomain
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.domains import disjoint_union, domain, parametrised_domain
-from uflx.forms import value_space, variable
+from uflx.forms import euclidean_space, variable
 from uflx.geometry import cell_coordinates, domain_map, jacobian
 from uflx.tensors import index
 
@@ -63,8 +63,8 @@ def test_embedded_mesh_and_grouped_ambient_domains():
 
     K = reference_simplex(1)
     curve, _ = vertex_mesh(K, ((0, 1),), [(0, 0), (1, 1)])
-    plane = value_space((2,))
-    point = value_space((0,))
+    plane = euclidean_space(2)
+    point = euclidean_space(0)
     domain = (curve, (K, point))
     assert intrinsic_dimension(curve) == 1 and ambient_dimension(curve) == 2
     assert intrinsic_dimension(domain) == 2 and ambient_dimension(domain) == 3
@@ -113,9 +113,9 @@ def test_parametrisation_and_moving_point_can_share_a_named_target():
     x = variable(X, "x")
     mesh = parametrised_domain(x, D)
 
-    p = variable(value_space((2,)), "p")
-    q = variable(value_space((2,)), "q")
-    point = domain_map(value_space((0,)), p, D)
+    p = variable(euclidean_space(2), "p")
+    q = variable(euclidean_space(2), "q")
+    point = domain_map(euclidean_space(0), p, D)
 
     assert isinstance(mesh, ParametrisedDomain)
     assert isinstance(point, DomainMap)
@@ -160,11 +160,11 @@ def test_composition_into_a_named_domain_does_not_declare_a_parametrisation():
 
     K = reference_simplex(2)
     D = domain("Ω", 2, 2)
-    plane = value_space((2,))
+    plane = euclidean_space(2)
     inner = domain_map(K, coordinate(K), plane)
     outer = domain_map(plane, coordinate(plane), D)
     mapping = compose(outer, inner)
-    u = variable(function_space("V", D, value_space()), "u")
+    u = variable(function_space("V", D, euclidean_space()), "u")
 
     assert mapping is domain_map(K, mapping.expression, D)
     assert mapping is not parametrised_domain(mapping.expression, D)
@@ -180,6 +180,6 @@ def test_named_parametrisation_requires_a_matching_reference_topology():
     with pytest.raises(ValueError, match="dimensions differ"):
         parametrised_domain(x, domain("Ω", 2, 2))
     with pytest.raises(TypeError, match="named domain"):
-        parametrised_domain(x, value_space((2,)))
+        parametrised_domain(x, euclidean_space(2))
     with pytest.raises(ValueError, match="coordinate expression"):
         parametrised_domain(x, domain("Ω", 1, 3))

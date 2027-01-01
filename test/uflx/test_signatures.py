@@ -226,7 +226,7 @@ def test_extension_signatures_expose_callbacks_and_variance_choices():
 
 
 def test_values_have_no_transport():
-    assert forms.transport(forms.value_space((2,))) is None
+    assert forms.transport(forms.euclidean_space(2)) is None
 
 
 @pytest.mark.parametrize(

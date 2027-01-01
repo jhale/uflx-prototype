@@ -28,6 +28,26 @@ Core language
 ``uflx.forms``
 ~~~~~~~~~~~~~~
 
+Pass one extent per axis to ``euclidean_space``. With no arguments you get
+the scalar space. A single zero gives the zero-dimensional space, whose
+only point is used for point evaluation.
+
+.. code-block:: python
+
+   from uflx import forms
+
+   R = forms.euclidean_space()
+   R3 = forms.euclidean_space(3)
+   M = forms.euclidean_space(3, 3)
+   C3 = forms.euclidean_space(3, scalar_type="complex")
+   point = forms.euclidean_space(0)
+
+   shape = (3, 3)
+   assert forms.euclidean_space(*shape) is M
+
+Real spaces of fixed shape can serve as coordinate domains. Complex
+spaces and spaces with runtime extents can supply parameters and field values.
+
 A variable names a member of a space. An operator binds variables in an
 expression. Use ``apply`` to supply some or all arguments. For example,
 fix the first argument of a product and then supply the second.
@@ -36,7 +56,7 @@ fix the first argument of a product and then supply the second.
 
    from uflx import forms, nodes, passes
 
-   R = forms.value_space()
+   R = forms.euclidean_space()
    x = forms.variable(R, "x")
    y = forms.variable(R, "y")
    product = forms.operator(x * y, x, y)
@@ -56,13 +76,13 @@ can later be realised by multiplication with a matrix.
 
    from uflx import forms, passes
 
-   V = forms.value_space((3,))
-   W = forms.value_space((2,))
+   V = forms.euclidean_space(3)
+   W = forms.euclidean_space(2)
    T = forms.variable(forms.linear_map_space(V, W), "T")
    x = forms.variable(V, "x")
    evaluate = forms.operator(forms.apply(T, x), T)
 
-   A = forms.variable(forms.value_space((2, 3)), "A")
+   A = forms.variable(forms.euclidean_space(2, 3), "A")
    multiply = forms.operator(A @ x, x)
    assert passes.expand_applications(forms.apply(evaluate, multiply)) is A @ x
 
@@ -72,11 +92,11 @@ for nested explicit operators. UFLx checks linearity in every open slot
 when supplying an explicit operator. A fixed parameter can enter nonlinearly.
 
 For a real field space V, ``dual_space(V)`` is
-``linear_map_space(V, value_space())``. Over complex scalars UFLx uses the
+``linear_map_space(V, euclidean_space())``. Over complex scalars UFLx uses the
 antidual, so the source is the conjugate space. UFLx identifies the
 double dual with the original space.
 
-Declare a function space with a value space or a unary linear operator. The
+Declare a function space with a Euclidean space or a unary linear operator. The
 domain is explicit even for a constant expansion. For instance, the same
 scalar identity defines constant functions on any interval.
 
@@ -85,7 +105,7 @@ scalar identity defines constant functions on any interval.
    from uflx import domains, forms
 
    D = domains.domain("interval", 1, 1)
-   R = forms.value_space()
+   R = forms.euclidean_space()
    V = forms.function_space("V", D, R)
    c = forms.variable(R, "c")
    E = forms.operator(c, c)
@@ -326,7 +346,7 @@ integral until the quadrature functional ``Q`` is applied.
 
 .. code-block:: python
 
-   W = forms.function_space("W", K, forms.value_space())
+   W = forms.function_space("W", K, forms.euclidean_space())
    rule = basix.make_quadrature(triangle, degree=2)
    Q = discrete_integral(forms.dual_space(W), rule)
    sampled = apply_quadrature(optimised, Q)
@@ -518,7 +538,7 @@ the global mesh.
 
    D = domains.domain("Ω", 2, 2)
    F = domains.facet("F", D, D)
-   V = forms.function_space("V", D, forms.value_space())
+   V = forms.function_space("V", D, forms.euclidean_space())
    u = forms.variable(V, "u")
    v = forms.variable(V, "v")
    up, um = geometry.traces(u, F)
@@ -530,7 +550,7 @@ the global mesh.
    dg = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
    K = cells.cell(triangle)
    T = domains.disjoint_union(K, K)
-   X = forms.tensor_product(spaces.function_space(T, p1, p1), forms.value_space((2,)))
+   X = forms.tensor_product(spaces.function_space(T, p1, p1), forms.euclidean_space(2))
    x = forms.variable(X, "x")
    M = domains.parametrised_domain(x, D)
 
@@ -607,11 +627,11 @@ integrand once and leave the choice of integration open.
    from uflx_extensions import literals, quadrature
 
    D = domains.domain("Ω", 2, 2)
-   V = forms.function_space("V", D, forms.value_space())
+   V = forms.function_space("V", D, forms.euclidean_space())
    v = forms.variable(V, "v")
    u = forms.variable(V, "u")
 
-   W = forms.function_space("W", D, forms.value_space())
+   W = forms.function_space("W", D, forms.euclidean_space())
    W_star = forms.dual_space(W)
    dx = forms.variable(W_star, "dx")
    f = calculus.gradient(v) @ calculus.gradient(u)
@@ -644,7 +664,7 @@ source and target ``D``. Its free index selects a row.
 .. code-block:: python
 
    q = tensors.index("q")
-   points = geometry.domain_map(forms.value_space((0,)), rows[q], D)
+   points = geometry.domain_map(forms.euclidean_space(0), rows[q], D)
    samples = calculus.evaluate_at(g, points)
    assert Q == forms.operator(tensors.index_sum(weights[q] * samples, q), g)
 
@@ -712,13 +732,13 @@ body. For a symmetric matrix, swapping the two axes preserves the sign.
 
 .. code-block:: python
 
-   from uflx.forms import operator, variable, value_space
+   from uflx.forms import operator, variable, euclidean_space
    from uflx.tensors import index, index_sum
    from uflx_extensions.literals import table
    from uflx_extensions.symmetry import symmetry_basis
 
    B = table(symmetry_basis((3, 3), [((1, 0), 1)]))
-   c = variable(value_space((6,)), "c")
+   c = variable(euclidean_space(6), "c")
    a = index("a")
    A = index_sum(c[a] * B[a], a)
    f = operator(A[0, 1], c)

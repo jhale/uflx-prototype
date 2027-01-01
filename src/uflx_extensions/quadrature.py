@@ -24,7 +24,7 @@ from uflx._src.extension import (
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import multiply
 from uflx.calculus import evaluate_at
-from uflx.forms import apply, operator, value_space, variable
+from uflx.forms import apply, euclidean_space, operator, variable
 from uflx.geometry import ambient_dimension, domain_map
 from uflx.tensors import component_tensor, index_sum, tensor
 
@@ -48,7 +48,7 @@ def _point_map(
         raise TypeError("expected an index for the point rows")
 
     rows = _point_rows(points, ambient_dimension(domain))
-    return domain_map(value_space((0,)), rows[q], domain)
+    return domain_map(euclidean_space(0), rows[q], domain)
 
 
 def evaluate_at_points(
@@ -88,7 +88,7 @@ def _weight(weights: _Array, q: nodes.Index, n: types.Extent) -> nodes.AbstractE
 
 def _integrand_space(Q: nodes.LinearMapSpace | nodes.Operator) -> nodes.AbstractSpace:
     """Read the scalar field space shared by a dual space and its functionals."""
-    if isinstance(Q, nodes.LinearMapSpace) and Q.target != value_space():
+    if isinstance(Q, nodes.LinearMapSpace) and Q.target != euclidean_space():
         raise ValueError("expected a functional on real scalar fields with real scalar output")
 
     match Q.argument_spaces:
@@ -159,7 +159,7 @@ def discrete_integral(
             coordinates.extend(table[q, i] for i in range(factor.dimension))
             weights.append(_weight(w, q, table.value_shape[0]))
 
-        mapping = domain_map(value_space((0,)), tensor(tuple(coordinates)), domain)
+        mapping = domain_map(euclidean_space(0), tensor(tuple(coordinates)), domain)
         weight = reduce(multiply, weights)
 
     g = variable(W, ("quadrature", mapping, weight))

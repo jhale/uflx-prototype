@@ -79,8 +79,8 @@ def open_scope(binder: types.Binder) -> _Opening:
 
     >>> from uflx.binding import open_scope
     >>> from uflx.forms import operator, variable
-    >>> from uflx.forms import value_space
-    >>> x = variable(value_space(), "x")
+    >>> from uflx.forms import euclidean_space
+    >>> x = variable(euclidean_space(), "x")
     >>> view = open_scope(operator(x * x, x))
     >>> (v,) = view.arguments
     >>> view.body is v * v
@@ -90,8 +90,8 @@ def open_scope(binder: types.Binder) -> _Opening:
 
     >>> from uflx.binding import open_scope, value_substitution
     >>> from uflx.forms import apply, operator, variable
-    >>> from uflx.forms import value_space
-    >>> x, y = (variable(value_space(), c) for c in "xy")
+    >>> from uflx.forms import euclidean_space
+    >>> x, y = (variable(euclidean_space(), c) for c in "xy")
     >>> f = operator(x * y, x)
     >>> (v,) = open_scope(f).arguments
     >>> from uflx.passes import expand_applications

@@ -10,7 +10,7 @@ from uflx.arithmetic import num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import gradient, integral
 from uflx.domains import disjoint_union, domain, facet, parametrised_domain
-from uflx.forms import operator, tensor_product, value_space, variable
+from uflx.forms import euclidean_space, operator, tensor_product, variable
 from uflx.geometry import traces
 from uflx.optimisation import extract_blocks
 from uflx_basix import facets, sampling, spaces
@@ -27,8 +27,8 @@ from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 def triangle():
     K = cell(basix.CellType.triangle)
     P, Q = (basix.create_element(basix.ElementFamily.P, K.cell_type, i) for i in (1, 2))
-    X = tensor_product(function_space(K, P), value_space((2,)))
-    W = forms.function_space("W", K, forms.value_space())
+    X = tensor_product(function_space(K, P), euclidean_space(2))
+    W = forms.function_space("W", K, forms.euclidean_space())
     rule = basix.make_quadrature(K.cell_type, 4)
     return variable(X, "x"), P, Q, discrete_integral(forms.dual_space(W), rule)
 
@@ -93,7 +93,9 @@ def test_poisson(triangle):
     (coords,) = bindings.inputs
     assert coords.source is x and coords.array == dofs(x)
     assert bindings.outputs == (a.bound(),)
-    assert str(x.space) == ("TensorProductSpace\n├── FunctionSpace(triangle P1)\n└── ValueSpace(2)")
+    assert str(x.space) == (
+        "TensorProductSpace\n├── FunctionSpace(triangle P1)\n└── EuclideanSpace(2)"
+    )
     assert str(kernel).splitlines()[:2] == ["Operator(v0)", "└── Operator(v1, v2)"]
     assert (
         str(bindings)
@@ -101,7 +103,7 @@ def test_poisson(triangle):
   v0  x
     TensorProductSpace
     ├── FunctionSpace(triangle P1)
-    └── ValueSpace(2)
+    └── EuclideanSpace(2)
 Operator(v1, v2)
   v1
     FunctionSpace(on D)
@@ -145,7 +147,7 @@ def test_mixed_coefficients(triangle):
     V, W = function_space(D, Q), function_space(D, P)
     v, u, k = (variable(V, name) for name in "vuk")
     q, p = (variable(W, name) for name in "qp")
-    scale = variable(value_space(), "scale")
+    scale = variable(euclidean_space(), "scale")
     a = operator(integral(scale * k * (v * u + q * p), D), (v, q), (u, p))
     substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
@@ -225,7 +227,7 @@ def test_custom_array(triangle, direct):
     a_h = replace(a, substitutions)
     field = replace(k, substitutions)
 
-    data = variable(value_space((P.dim,)), "data")
+    data = variable(euclidean_space(P.dim), "data")
     coefficients = {field: data}
     a_ref = _reference(a_h)
     if direct:
@@ -257,7 +259,7 @@ def test_facet_sources(triangle):
     left, right = traces(k * v, F)
     a = operator(integral(left - right, F), v)
 
-    X = tensor_product(function_space(T, P, P), value_space((2,)))
+    X = tensor_product(function_space(T, P, P), euclidean_space(2))
     coordinates = variable(X, "x")
     x, y = spaces.cell_fields(coordinates)
     M = parametrised_domain(coordinates, D)
@@ -266,7 +268,7 @@ def test_facet_sources(triangle):
     substitutions[V] = function_space(M, P, P)
     a_h = replace(a, substitutions)
     edge = cell(basix.CellType.interval)
-    W = forms.function_space("W", edge, forms.value_space())
+    W = forms.function_space("W", edge, forms.euclidean_space())
     rule = discrete_integral(forms.dual_space(W), basix.make_quadrature(edge.cell_type, 4))
     local = discretise(_reference(a_h))
     assert optimisation.optimise(discretise(a_h)) == optimisation.optimise(local)
@@ -293,13 +295,13 @@ def test_mixed_trace_operators(triangle):
     T = disjoint_union(x.domain, x.domain)
     D = domain("D", 2, 2)
     F = facet("F", D, D)
-    V = forms.function_space("V", D, forms.value_space())
-    W = forms.function_space("W", D, forms.value_space())
+    V = forms.function_space("V", D, forms.euclidean_space())
+    W = forms.function_space("W", D, forms.euclidean_space())
     u, v = variable(V, "u"), variable(W, "v")
     plus, minus = traces(u + v, F)
     a = operator(integral(plus - minus, F), (u, v))
 
-    X = tensor_product(function_space(T, P, P), value_space((2,)))
+    X = tensor_product(function_space(T, P, P), euclidean_space(2))
     M = parametrised_domain(variable(X, "x"), D)
     sides = tuple(facets.subentity(M[i], dimension=1, local_entity=0) for i in range(2))
     substitutions = facets.trace_substitutions(F, sides)
@@ -358,7 +360,7 @@ def test_trace_sources_on_distinct_domains(triangle):
     a_h = replace(a, substitutions)
     local = discretise(_reference(a_h))
     edge = cell(basix.CellType.interval)
-    W = forms.function_space("W", edge, forms.value_space())
+    W = forms.function_space("W", edge, forms.euclidean_space())
     rule = discrete_integral(forms.dual_space(W), basix.make_quadrature(edge.cell_type, 4))
     grouped, tables = sampling.sample(apply_quadrature(local, rule))
     inputs = bind_kernel(a, value_substitution(tables)(grouped)).inputs
@@ -416,10 +418,10 @@ def test_factor_points(product_rule):
     D = domain("D", 2, 2)
     args = basix.ElementFamily.P, K.cell_type, 1, basix.LagrangeVariant.equispaced
     P = basix.create_element(*args, dof_ordering=basix.finite_element.tp_dof_ordering(*args))
-    x = variable(tensor_product(function_space(K, P), value_space((2,))), "x")
+    x = variable(tensor_product(function_space(K, P), euclidean_space(2)), "x")
     v = variable(function_space(D, P), "v")
     a = operator(integral(v, D), v)
-    W = forms.function_space("W", K, forms.value_space())
+    W = forms.function_space("W", K, forms.euclidean_space())
     if product_rule:
         rule = basix.make_quadrature(basix.CellType.interval, 2)
         quadrature = discrete_integral(forms.dual_space(W), rule, rule)

@@ -12,14 +12,14 @@ indices preserve the corresponding axes. component_tensor keeps existing
 value axes first and appends the specified axes. With no axes it returns
 the original expression.
 
->>> from uflx.forms import variable, value_space
->>> A = variable(value_space((2, 2)), "A")
+>>> from uflx.forms import euclidean_space, variable
+>>> A = variable(euclidean_space(2, 2), "A")
 >>> i, j = index("i"), index("j")
 >>> A[i, j].value_shape
 ()
 >>> A[i] is component_tensor(A[i, j], j)
 True
->>> B = variable(value_space((2, 3)), "B")
+>>> B = variable(euclidean_space(2, 3), "B")
 >>> component_tensor(B[i], i).value_shape
 (3, 2)
 >>> component_tensor(B, 4).value_shape

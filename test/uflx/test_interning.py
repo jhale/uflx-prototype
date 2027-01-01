@@ -21,7 +21,7 @@ from uflx._src.nodes import Base, Complex, Float, Index, Indexed, Integer, Sum, 
 from uflx._src.nodes.base import _digest_of
 from uflx.arithmetic import boolean, complex_literal, num
 from uflx.binding import occurs
-from uflx.forms import value_space
+from uflx.forms import euclidean_space
 
 from .spaces import space
 
@@ -146,9 +146,9 @@ def test_cache_hits_do_not_initialize_or_validate_again():
 def test_private_dataclass_storage_is_frozen():
     from dataclasses import FrozenInstanceError
 
-    from uflx.nodes import ValueSpace
+    from uflx.nodes import EuclideanSpace
 
-    domain = value_space((3,))
+    domain = euclidean_space(3)
     with pytest.raises(FrozenInstanceError):
         domain._value_shape = 4
     with pytest.raises(FrozenInstanceError):
@@ -156,7 +156,7 @@ def test_private_dataclass_storage_is_frozen():
     assert domain.value_shape == (3,)
     assert domain.construction_arguments == ((3,), "real")
     match domain:
-        case ValueSpace((dimension,), "real"):
+        case EuclideanSpace((dimension,), "real"):
             assert dimension == 3
         case _:
             pytest.fail("dataclass positional pattern did not match")

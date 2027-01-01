@@ -8,7 +8,7 @@
 from uflx._src.passes.contracts import core_normal_form, derivatives_expanded, reference_integration
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, integral
-from uflx.forms import value_space, variable
+from uflx.forms import euclidean_space, variable
 
 from ..uflx.library import runtime_array
 from ..uflx.spaces import space
@@ -16,7 +16,7 @@ from ..uflx.spaces import space
 
 def test_later_compiler_capabilities_are_not_checked():
     # An abstract coordinate-domain integral need not have a Basix quadrature rule.
-    e = integral(num(1), value_space((2,)))
+    e = integral(num(1), euclidean_space(2))
     assert not reference_integration(e)
     assert not core_normal_form(e)
     assert not core_normal_form(runtime_array("external-data", (2,)))

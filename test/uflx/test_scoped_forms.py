@@ -12,13 +12,13 @@ import pytest
 from uflx.arithmetic import conjugate
 from uflx.binding import occurs, replace
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, operator, value_space, variable
+from uflx.forms import apply, euclidean_space, operator, variable
 from uflx.passes import expand_applications
 from uflx.tensors import component_tensor, index, index_sum, tensor
 
 from .spaces import space
 
-V = value_space()
+V = euclidean_space()
 x, y, z, w = (variable(V, c) for c in "xyzw")
 
 
@@ -118,7 +118,7 @@ def test_structural_replacements_still_see_composite_keys_and_spaces():
     f = operator(x * (w + y), x)
     g = replace(f, {w + y: z, w: x})
     assert expand_applications(apply(g, x)) is x * z
-    plane = value_space((2,))
+    plane = euclidean_space(2)
     g = replace(operator(x, x), {V: plane})
     assert g.argument_spaces == (plane,)
     assert expand_applications(apply(g, tensor((y, z)))) is tensor((y, z))

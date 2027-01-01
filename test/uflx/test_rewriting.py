@@ -20,7 +20,7 @@ from uflx.algorithms import analyse, bottom_up, rewrite, top_down, walk
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import apply, operator, value_space, variable
+from uflx.forms import apply, euclidean_space, operator, variable
 from uflx.nodes import Tensor, Zero
 from uflx.passes import apply_gradients, lower
 from uflx.tensors import tensor
@@ -29,7 +29,7 @@ from .spaces import space
 
 
 def test_deep_form_preserves_shape_domain_and_inherited_slot():
-    domain = value_space((2,))
+    domain = euclidean_space(2)
     V = space("deep-form", domain, value_shape=(2,), scalar_type="real")
     x, y = variable(V, "x"), variable(V, "y")
     f = operator(x, x)
@@ -106,7 +106,7 @@ def test_partial_reuses_shared_body_across_unrelated_binders():
 
 @pytest.mark.parametrize("spatial", [False, True], ids=["directional", "gradient"])
 def test_lower_derivative_of_deep_sum_preserves_grouping(spatial):
-    domain = value_space((2,))
+    domain = euclidean_space(2)
     V = space("deep-sum", domain, scalar_type="real")
     w, h = variable(V, "w"), variable(V, "h")
     expression = w
@@ -230,7 +230,7 @@ def test_failed_rewrite_can_retry_the_same_root():
 
 
 def test_retained_gradient_is_not_reconstructed_on_each_visit():
-    P = value_space((2,))
+    P = euclidean_space(2)
     u = variable(space("field", P, value_shape=(2,)), "u")
     for e in (gradient(u, P), gradient(gradient(u, P), P)):
         assert apply_gradients(e) is e
@@ -398,8 +398,8 @@ def test_analyse_keeps_results_local_to_each_call():
 
 
 def test_field_direction_through_deep_forms():
-    x = variable(value_space(), "x")
-    h = variable(space("field", value_space((2,)), scalar_type="real"), "h")
+    x = variable(euclidean_space(), "x")
+    h = variable(space("field", euclidean_space(2), scalar_type="real"), "h")
     body, expected = x, h
 
     for _ in range(1200):
@@ -429,7 +429,7 @@ def test_top_down_prunes_and_reuses_shared_replacements():
 
 
 def test_lowering_inactive_passes_leave_binders_closed():
-    x = variable(value_space(), "x")
+    x = variable(euclidean_space(), "x")
     expression = operator(x * x, x)
 
     with patch.object(type(expression), "fresh_arguments", side_effect=AssertionError):
@@ -457,8 +457,8 @@ def test_spatial_lowering_resolves_derivatives_introduced_by_pullback():
     from uflx.nodes import AbstractExpression
     from uflx.passes import expand_pull_backs
 
-    line = value_space((1,))
-    x = variable(value_space(), "x")
+    line = euclidean_space(1)
+    x = variable(euclidean_space(), "x")
 
     class TangentField(AbstractExpression):
         identifier = "test.TangentField"

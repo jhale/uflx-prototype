@@ -12,7 +12,7 @@ import basix
 from uflx import forms
 from uflx.calculus import gradient, integral
 from uflx.domains import parametrised_domain
-from uflx.forms import operator, tensor_product, value_space, variable
+from uflx.forms import euclidean_space, operator, tensor_product, variable
 from uflx.geometry import composition, push_forward
 from uflx.passes import lower
 from uflx_basix.cells import cell
@@ -25,14 +25,14 @@ def test_pickled_poisson_form_in_spawned_process():
     T = cell(triangle)
     p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     V = function_space(T, p1)
-    x = variable(tensor_product(function_space(T, p1), value_space((T.dimension,))), "x")
+    x = variable(tensor_product(function_space(T, p1), euclidean_space(T.dimension)), "x")
     mesh = parametrised_domain(x)
 
     u, v = variable(V, "u"), variable(V, "v")
     gu, gv = (gradient(push_forward(f, mesh, composition), mesh) for f in (u, v))
     a_ref = lower(integral(gv @ gu, mesh))
     rule = basix.make_quadrature(triangle, 0)
-    W_star = forms.dual_space(forms.function_space("W", T, forms.value_space()))
+    W_star = forms.dual_space(forms.function_space("W", T, forms.euclidean_space()))
     a = operator(apply_quadrature(a_ref, discrete_integral(W_star, rule)), v, u)
 
     with ProcessPoolExecutor(

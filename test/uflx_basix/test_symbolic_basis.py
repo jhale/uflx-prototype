@@ -48,7 +48,7 @@ def test_poisson(monkeypatch):
 
 def test_same_space():
     Vh = spaces.function_space(p.K, p.P2)
-    W = forms.tensor_product(Vh, forms.value_space((6,)))
+    W = forms.tensor_product(Vh, forms.euclidean_space(6))
     B = forms.variable(W, "basis1")
     f = forms.variable(W, "f")
     E = forms.operator(B @ p.d, p.d)
@@ -78,11 +78,13 @@ def test_hessians():
 @pytest.mark.parametrize("family", [basix.ElementFamily.N1E, basix.ElementFamily.RT])
 def test_vector(family):
     element = basix.create_element(family, p.K.cell_type, 2)
-    U = forms.function_space("U", p.K, forms.value_space((2,)))
+    U = forms.function_space("U", p.K, forms.euclidean_space(2))
     u, v = (forms.variable(U, k) for k in ("u", "v"))
     a = forms.operator(calculus.integral(v @ u, p.K), v, u)
-    d = forms.variable(forms.value_space((element.dim,)), "d")
-    B = forms.variable(forms.function_space("basis", p.K, forms.value_space((element.dim, 2))), "B")
+    d = forms.variable(forms.euclidean_space(element.dim), "d")
+    B = forms.variable(
+        forms.function_space("basis", p.K, forms.euclidean_space(element.dim, 2)), "B"
+    )
     i = tensors.index("i")
     E = forms.operator(tensors.index_sum(d[i] * B[i], i), d)
     native = prepare(a, spaces.basis(spaces.function_space(p.K, element)))
@@ -122,18 +124,18 @@ def test_physical_poisson():
     from uflx import domains, geometry
 
     P1 = basix.create_element(basix.ElementFamily.P, p.K.cell_type, 1)
-    B1 = forms.variable(forms.function_space("W1", p.K, forms.value_space((3,))), "B1")
-    X = forms.variable(forms.value_space((3, 2)), "X")
+    B1 = forms.variable(forms.function_space("W1", p.K, forms.euclidean_space(3)), "B1")
+    X = forms.variable(forms.euclidean_space(3, 2), "X")
 
     def assemble(explicit):
         if explicit:
             x = tensors.transpose(X) @ B1
         else:
-            S = forms.tensor_product(spaces.function_space(p.K, P1), forms.value_space((2,)))
+            S = forms.tensor_product(spaces.function_space(p.K, P1), forms.euclidean_space(2))
             x = forms.apply(spaces.basis(S), X)
 
         M = domains.parametrised_domain(x)
-        V = forms.function_space("V", M, forms.value_space())
+        V = forms.function_space("V", M, forms.euclidean_space())
         v, u = (forms.variable(V, name) for name in ("v", "u"))
         a = forms.operator(calculus.integral(calculus.gradient(v) @ calculus.gradient(u), M), v, u)
 

@@ -10,7 +10,7 @@ from uflx.arithmetic import less_than, num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
 from uflx.domains import domain, parametrised_domain
-from uflx.forms import operator, tensor_product, value_space, variable
+from uflx.forms import euclidean_space, operator, tensor_product, variable
 from uflx.optimisation import lower_optimised
 from uflx_basix import interpolation
 from uflx_basix.cells import cell
@@ -25,7 +25,7 @@ from ..testutil import assert_reference_only
 def surface():
     K = cell(basix.CellType.triangle)
     P = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    x = variable(tensor_product(function_space(K, P), value_space((3,))), "x")
+    x = variable(tensor_product(function_space(K, P), euclidean_space(3)), "x")
     D = domain("surface", 2, 3)
     return D, x, P
 
@@ -82,7 +82,7 @@ def test_explicit_flux(surface):
 def test_vector_derivative_by_composition(surface, derivative_op):
     """Without a commuting Piola law the derivative must use the chain rule."""
     D, x, P = surface
-    vector = value_space((3,))
+    vector = euclidean_space(3)
     u = variable(tensor_product(function_space(D, P), vector), "u")
     a = variable(tensor_product(function_space(x.domain, P), vector), "a")
     M = parametrised_domain(x, D)
@@ -99,7 +99,7 @@ def test_explicit_poisson(surface):
     D, x, P = surface
     u, v = (variable(function_space(D, P), label) for label in ("u", "v"))
     a, b = (variable(function_space(x.domain, P), label) for label in ("a", "b"))
-    c = variable(value_space(), "c")
+    c = variable(euclidean_space(), "c")
     energy = integral(c * (gradient(u) @ gradient(v)), D)
 
     M = parametrised_domain(x, D)
@@ -120,7 +120,7 @@ def test_explicit_poisson(surface):
 def test_interpolation_binds_the_source():
     K = cell(basix.CellType.triangle)
     P = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    x = variable(tensor_product(function_space(K, P), value_space((2,))), "x")
+    x = variable(tensor_product(function_space(K, P), euclidean_space(2)), "x")
     D = domain("Ω", 2, 2)
     M = parametrised_domain(x, D)
     V = function_space(M, P)
@@ -145,19 +145,19 @@ def test_surface_interpolant_preserves_flux_space():
 
     K = cell(basix.CellType.triangle)
     P = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    x = variable(tensor_product(function_space(K, P), value_space((3,))), "x")
+    x = variable(tensor_product(function_space(K, P), euclidean_space(3)), "x")
     D = domain("Γ", 2, 3)
     R = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
     V = function_space(D, R)
     q = variable(V, "q")
-    W = forms.function_space("W", D, forms.value_space((3,)))
+    W = forms.function_space("W", D, forms.euclidean_space(3))
     I = variable(forms.linear_map_space(W, V), "I")
     projected = apply(I, coordinate(D))
 
     # The interpolant is tangential and can supply a physical flux argument.
     applied = apply(operator(divergence(q), q), projected)
     M = parametrised_domain(x, D)
-    Wh = forms.function_space("W", M, forms.value_space((3,)))
+    Wh = forms.function_space("W", M, forms.euclidean_space(3))
     Ih = interpolation.operator(Wh, function_space(M, R))
     left = replace(applied, {D: M, I: Ih})
     right = replace(divergence(projected), {D: M, I: Ih})

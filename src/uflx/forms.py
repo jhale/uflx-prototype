@@ -8,8 +8,8 @@
 A variable names a member of a space. An operator binds variables in
 an expression. Applying it supplies values for some or all of its slots.
 
->>> from uflx.forms import apply, operator, value_space, variable
->>> V = value_space()
+>>> from uflx.forms import apply, euclidean_space, operator, variable
+>>> V = euclidean_space()
 >>> x, y, w = (variable(V, name) for name in "xyw")
 >>> f = operator(x * y, x, y)
 >>> f is operator(y * x, y, x)
@@ -45,11 +45,11 @@ from ._src.nodes.mapped import transport
 from ._src.spaces import (
     conjugate_space,
     dual_space,
+    euclidean_space,
     expansion,
     function_space,
     linear_map_space,
     tensor_product,
-    value_space,
 )
 
 __all__ = [
@@ -57,12 +57,12 @@ __all__ = [
     "compose",
     "conjugate_space",
     "dual_space",
+    "euclidean_space",
     "expansion",
     "function_space",
     "linear_map_space",
     "operator",
     "tensor_product",
     "transport",
-    "value_space",
     "variable",
 ]

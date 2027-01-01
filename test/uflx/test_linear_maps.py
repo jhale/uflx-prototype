@@ -8,8 +8,8 @@ from uflx import arithmetic, binding, calculus, domains, forms, optimisation, pa
 
 def test_field_to_array_map():
     D = domains.domain("D", 2, 2)
-    V = forms.function_space("V", D, forms.value_space())
-    W = forms.value_space((3,))
+    V = forms.function_space("V", D, forms.euclidean_space())
+    W = forms.euclidean_space(3)
     T = forms.variable(forms.linear_map_space(V, W), "T")
     v, h = (forms.variable(V, name) for name in "vh")
     y = forms.apply(T, v)
@@ -19,12 +19,12 @@ def test_field_to_array_map():
     assert passes.apply_derivatives(calculus.directional_derivative(y, v, h)) is forms.apply(T, h)
 
     with pytest.raises(ValueError, match="scalar type"):
-        forms.linear_map_space(V, forms.value_space(scalar_type="complex"))
+        forms.linear_map_space(V, forms.euclidean_space(scalar_type="complex"))
 
 
 def test_mixed_source_and_map_valued_target():
-    R = forms.value_space()
-    V = forms.value_space((2,))
+    R = forms.euclidean_space()
+    V = forms.euclidean_space(2)
     W = forms.linear_map_space((R, V), forms.linear_map_space(V, R))
     T = forms.variable(W, "T")
     x, y = (forms.variable(V, name) for name in "xy")
@@ -37,7 +37,7 @@ def test_mixed_source_and_map_valued_target():
 
 
 def test_only_open_slots_must_be_linear():
-    R = forms.value_space()
+    R = forms.euclidean_space()
     x, h, t, c = (forms.variable(R, name) for name in "xhtc")
     L = forms.variable(forms.dual_space(R), "L")
     y = forms.apply(L, x)
@@ -65,7 +65,7 @@ def test_only_open_slots_must_be_linear():
 
 
 def test_complex_linear_maps_and_antiduals():
-    C = forms.value_space(scalar_type="complex")
+    C = forms.euclidean_space(scalar_type="complex")
     maps = forms.linear_map_space(C, C)
     dual = forms.dual_space(C)
     assert dual is forms.linear_map_space(forms.conjugate_space(C), C)

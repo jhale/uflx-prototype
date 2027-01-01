@@ -9,7 +9,7 @@ from uflx.arithmetic import num
 
 def test_identity_and_constant_fields():
     D = domains.domain("D", 1, 1)
-    R = forms.value_space()
+    R = forms.euclidean_space()
     V = forms.function_space("V", D, R)
     u, v = (forms.variable(V, name) for name in "uv")
     a = forms.operator(calculus.integral(u * v, D), u, v)
@@ -34,9 +34,9 @@ def test_restricted_polynomials():
     D = domains.domain("D", 1, 1)
     x = calculus.coordinate(D)[0]
     B = tensors.tensor((num(1), x, x * x))
-    d = forms.variable(forms.value_space((3,)), "d")
+    d = forms.variable(forms.euclidean_space(3), "d")
     E = forms.operator(B @ d, d)
-    z = forms.variable(forms.value_space((2,)), "z")
+    z = forms.variable(forms.euclidean_space(2), "z")
     R = forms.operator(tensors.tensor((num(0), z[0], z[1])), z)
     E0 = forms.compose(E, R)
     V = forms.function_space("P", D, E)
@@ -52,9 +52,9 @@ def test_restricted_polynomials():
 
 def test_expansion_dependencies():
     D = domains.domain("D", 1, 1)
-    W = forms.function_space("W", D, forms.value_space((3,)))
+    W = forms.function_space("W", D, forms.euclidean_space(3))
     B, A = (forms.variable(W, name) for name in ("B", "A"))
-    d = forms.variable(forms.value_space((3,)), "d")
+    d = forms.variable(forms.euclidean_space(3), "d")
     E = forms.operator(B @ d, d)
     V = forms.function_space("V", D, E)
     u = forms.variable(V, "u")
@@ -69,9 +69,9 @@ def test_expansion_dependencies():
 
 def test_invalid_expansions():
     D = domains.domain("D", 1, 1)
-    R = forms.value_space()
+    R = forms.euclidean_space()
     u, v = (forms.variable(R, name) for name in "uv")
-    with pytest.raises(TypeError, match="value space"):
+    with pytest.raises(TypeError, match="Euclidean space"):
         forms.function_space("V", D, ())
     with pytest.raises(ValueError, match="unary"):
         forms.function_space("V", D, forms.operator(u * v, u, v))

@@ -11,7 +11,7 @@ import numpy as np
 from uflx import geometry
 from uflx.calculus import coordinate
 from uflx.domains import disjoint_union, parametrised_domain
-from uflx.forms import tensor_product, value_space, variable
+from uflx.forms import euclidean_space, tensor_product, variable
 from uflx_basix.cells import BasixCell, cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table
@@ -24,7 +24,7 @@ from .cells import reference_simplex
 def single_cell_mesh(cell_type):
     T = cell(cell_type)
     P1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
-    x = variable(tensor_product(function_space(T, P1), value_space((T.dimension,))), "x")
+    x = variable(tensor_product(function_space(T, P1), euclidean_space(T.dimension)), "x")
     return parametrised_domain(x)
 
 
@@ -37,7 +37,7 @@ def vertex_mesh(T, cells, vertices, *, label="x"):
             basix.create_element(basix.ElementFamily.P, K.cell_type, 1) for K in T.cell_types
         )
         X = function_space(T, *elements)
-        x = variable(tensor_product(X, value_space(shape)), label)
+        x = variable(tensor_product(X, euclidean_space(*shape)), label)
         values = np.empty((sum(e.dim for e in elements), *shape))
         offset = 0
         for j, row in enumerate(cells):

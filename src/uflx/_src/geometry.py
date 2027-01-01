@@ -18,7 +18,7 @@ from .indices import derived_indices
 from .literals import num
 from .maps import physical_components, pull_back
 from .nodes import domains
-from .spaces import function_space, linear_map_space, value_space
+from .spaces import euclidean_space, function_space, linear_map_space
 from .tensors import component_tensor, determinant, gram, indexed, tensor
 
 
@@ -27,10 +27,10 @@ def trace_operators(facet: nodes.Domain) -> tuple[nodes.Variable, ...]:
     if facet.parents == ():
         raise ValueError("Expected a facet with incident sides")
 
-    values = function_space("uflx.facet.values", facet, value_space())
+    values = function_space("uflx.facet.values", facet, euclidean_space())
     operators = []
     for i, parent in enumerate(facet.parents):
-        scalar = function_space("uflx.facet.scalar", parent, value_space())
+        scalar = function_space("uflx.facet.scalar", parent, euclidean_space())
         operators.append(variable(linear_map_space(scalar, values), ("T", i)))
 
     return tuple(operators)
@@ -58,20 +58,22 @@ def normals(facet: nodes.Domain) -> tuple[nodes.Variable, ...]:
     if facet.parents == ():
         raise ValueError("Expected a facet with incident sides")
 
-    vectors = function_space("uflx.facet.vectors", facet, value_space((facet.geometric_dimension,)))
+    vectors = function_space(
+        "uflx.facet.vectors", facet, euclidean_space(facet.geometric_dimension)
+    )
     return tuple(variable(vectors, ("n", i)) for i in range(len(facet.parents)))
 
 
 def cell_choices(
     domain: types.FieldDomain,
-) -> Iterator[types.Argument[nodes.Inclusion | nodes.ValueSpace]]:
+) -> Iterator[types.Argument[nodes.Inclusion | nodes.EuclideanSpace]]:
     """Enumerate ordered cell choices without flattening nested or repeated factors."""
     match domain:
         case tuple():
             yield from product(*(cell_choices(factor) for factor in domain))
         case nodes.ParametrisedDomain() | nodes.AbstractReferenceCell() | nodes.DisjointUnion():
             yield from domain
-        case nodes.ValueSpace():
+        case nodes.EuclideanSpace():
             yield domain
         case _:
             raise TypeError("expected a field domain", domain)

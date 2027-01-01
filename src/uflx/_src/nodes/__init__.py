@@ -37,9 +37,9 @@ from .maps import DomainMap, Inclusion, PullBack
 from .spaces import (
     AbstractSpace,
     ConjugateSpace,
+    EuclideanSpace,
     LinearMapSpace,
     TensorProductSpace,
-    ValueSpace,
 )
 from .tensors import ComponentTensor, Determinant, Indexed, IndexSum, Inverse, Tensor
 
@@ -67,6 +67,7 @@ __all__ = [
     "Division",
     "Domain",
     "DomainMap",
+    "EuclideanSpace",
     "Float",
     "FunctionSpace",
     "Gradient",
@@ -93,7 +94,6 @@ __all__ = [
     "Sum",
     "Tensor",
     "TensorProductSpace",
-    "ValueSpace",
     "Variable",
     "Zero",
     "is_coordinate_domain",

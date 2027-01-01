@@ -37,10 +37,10 @@ def factor_leaves(space: nodes.AbstractSpace) -> Iterator[nodes.AbstractSpace]:
 
 def split_value(
     space: nodes.AbstractSpace,
-) -> tuple[tuple[nodes.AbstractSpace, ...], nodes.ValueSpace | None]:
+) -> tuple[tuple[nodes.AbstractSpace, ...], nodes.EuclideanSpace | None]:
     """Separate an optional trailing value factor from the spatial factors."""
     factors = tuple(factor_leaves(space))
-    if isinstance(factors[-1], nodes.ValueSpace):
+    if isinstance(factors[-1], nodes.EuclideanSpace):
         return factors[:-1], factors[-1]
 
     return factors, None
@@ -52,7 +52,7 @@ def coefficient_shape(factors):
 
     sizes = []
     for factor in factors:
-        if isinstance(factor, nodes.ValueSpace):
+        if isinstance(factor, nodes.EuclideanSpace):
             shape = factor.value_shape
             if any(not isinstance(n, int) for n in shape):
                 raise ValueError("finite element coefficients require fixed extents")
@@ -71,7 +71,7 @@ def check_coefficient_shape(actual, shape):
 
 
 @lru_cache
-def component_indices(space: nodes.ValueSpace) -> np.ndarray:
+def component_indices(space: nodes.EuclideanSpace) -> np.ndarray:
     """Coefficient indices arranged in the shape of the value."""
     positions = np.arange(prod(space.value_shape)).reshape(space.value_shape)
     positions.setflags(write=False)

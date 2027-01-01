@@ -24,17 +24,19 @@ from uflx_basix import cells, discretisation, sampling, spaces
 def test_basis_agrees_with_discretisation(family, degree, shape):
     K = cells.cell(basix.CellType.triangle)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    X = forms.tensor_product(spaces.function_space(K, P1), forms.value_space((2,)))
+    X = forms.tensor_product(spaces.function_space(K, P1), forms.euclidean_space(2))
     x = forms.variable(X, "x")
     coordinates = forms.apply(spaces.basis(X), discretisation.dofs(x))
     element = basix.create_element(family, K.cell_type, degree)
 
     for domain in (K, domains.parametrised_domain(x)):
-        V = forms.tensor_product(spaces.function_space(domain, element), forms.value_space(shape))
+        V = forms.tensor_product(
+            spaces.function_space(domain, element), forms.euclidean_space(*shape)
+        )
         B = spaces.basis(V)
         assert B.domain == domain
         assert B.value_shape == V.value_shape
-        assert B.argument_spaces == (forms.value_space((element.dim, *shape)),)
+        assert B.argument_spaces == (forms.euclidean_space(element.dim, *shape),)
 
         v = forms.variable(V, "v")
         d = forms.variable(B.argument_spaces[0], "d")
@@ -50,7 +52,7 @@ def test_basis_agrees_with_discretisation(family, degree, shape):
 def quadratic_triangle():
     K = cells.cell(basix.CellType.triangle)
     P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    X = forms.tensor_product(spaces.function_space(K, P2), forms.value_space((2,)))
+    X = forms.tensor_product(spaces.function_space(K, P2), forms.euclidean_space(2))
     x = forms.variable(X, "x")
     return K, P2, domains.parametrised_domain(x)
 
@@ -60,7 +62,7 @@ def test_hermite_chain_rule(quadratic_triangle):
     K, _, M = quadratic_triangle
     element = basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
     H = spaces.function_space(M, element)
-    d = forms.variable(forms.value_space((10,)), "d")
+    d = forms.variable(forms.euclidean_space(10), "d")
     u = forms.apply(spaces.basis(H), d)
 
     # Each vertex contributes a value and two derivatives, followed by the interior value.
@@ -87,12 +89,12 @@ def test_hermite_samples_geometry_at_vertices(quadratic_triangle, discontinuous)
     )
     H = spaces.function_space(M, element)
     B = spaces.basis(H)
-    assert B.argument_spaces == (forms.value_space((10,)),)
+    assert B.argument_spaces == (forms.euclidean_space(10),)
     d = forms.variable(B.argument_spaces[0], "d")
     u = forms.apply(B, d)
     local = optimisation.lower_optimised(forms.operator(calculus.integral(u, M), d))
 
-    W = forms.function_space("W", K, forms.value_space())
+    W = forms.function_space("W", K, forms.euclidean_space())
     points, weights = basix.make_quadrature(K.cell_type, 1)
     Q = quadrature.discrete_integral(forms.dual_space(W), (points, weights))
     sampled = quadrature.apply_quadrature(local, Q)
@@ -124,7 +126,7 @@ def test_hermite_quadrature_before_discretisation(quadratic_triangle):
     element = basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
     v = forms.variable(spaces.function_space(M, element), "v")
     a = forms.operator(calculus.integral(v, M), v)
-    W = forms.function_space("W", K, forms.value_space())
+    W = forms.function_space("W", K, forms.euclidean_space())
     Q = quadrature.discrete_integral(forms.dual_space(W), basix.make_quadrature(K.cell_type, 1))
 
     # Expanding the Hermite basis introduces coordinate reads at the vertices,
@@ -173,7 +175,7 @@ def test_basis_requires_a_map_for_physical_fields():
         spaces.basis(spaces.function_space(domains.domain("D", 2, 2), P1))
 
     K = cells.cell(triangle)
-    X = forms.tensor_product(spaces.function_space(K, P1), forms.value_space((3,)))
+    X = forms.tensor_product(spaces.function_space(K, P1), forms.euclidean_space(3))
     surface = domains.parametrised_domain(forms.variable(X, "x"))
     hermite = basix.create_element(basix.ElementFamily.Hermite, triangle, 3)
     with pytest.raises(NotImplementedError, match="planar Hermite triangle"):

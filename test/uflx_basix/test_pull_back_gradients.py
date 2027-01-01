@@ -14,7 +14,7 @@ from uflx.arithmetic import num
 from uflx.calculus import gradient
 from uflx.domains import disjoint_union
 from uflx.geometry import ambient_dimension, pull_back
-from uflx.nodes import ValueSpace
+from uflx.nodes import EuclideanSpace
 from uflx_basix.cells import cell
 
 from .meshes import square
@@ -120,7 +120,7 @@ def test_constant_form_gradient_preserves_free_indices_and_argument_spaces():
     from uflx.passes import expand_pull_backs
     from uflx.tensors import index
 
-    V = ValueSpace((4,), "complex")
+    V = EuclideanSpace((4,), "complex")
     u, i = variable(V, "u"), index("i")
     slope = gradient(operator(u[i], u), D)
     assert expand_pull_backs(pull_back(slope, D[0])) is Zero(

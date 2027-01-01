@@ -15,7 +15,7 @@ from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
 from uflx.domains import disjoint_union, parametrised_domain
-from uflx.forms import value_space, variable
+from uflx.forms import euclidean_space, variable
 from uflx.geometry import cell_coordinates, domain_map, pull_back
 from uflx.nodes import Base, Inclusion
 from uflx.passes import expand_integrals, expand_pull_backs
@@ -114,7 +114,7 @@ def test_coordinate_map_families_keep_array_indices_but_mesh_expansion_has_no_ce
     K, _, T, _ = configuration()
     i = index("parameter")
     psi = tensor((num(1), num(2)))[i] * coordinate(K)
-    A = domain_map(K, psi, value_space((2,)))
+    A = domain_map(K, psi, euclidean_space(2))
     assert A.free_indices == ((i, 2),)
     x = variable(space("coordinates", T, (2,), "real"), "x")
     D = parametrised_domain(x)

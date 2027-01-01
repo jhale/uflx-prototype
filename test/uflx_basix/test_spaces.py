@@ -12,7 +12,7 @@ import pytest
 
 from uflx import binding, forms, nodes
 from uflx.domains import disjoint_union
-from uflx.forms import tensor_product, value_space
+from uflx.forms import euclidean_space, tensor_product
 from uflx.nodes import IndexSum
 from uflx_basix._elements import element_data
 from uflx_basix.cells import cell
@@ -54,7 +54,7 @@ def test_printed_name_does_not_prescribe_a_basis():
     p = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     domain = disjoint_union(K, K)
     V = function_space(domain, p, p)
-    W = forms.function_space("triangle P1, triangle P1", domain, forms.value_space())
+    W = forms.function_space("triangle P1, triangle P1", domain, forms.euclidean_space())
     assert str(V) == str(W)
     assert V != W
     assert elements(V) == (p, p)
@@ -217,7 +217,7 @@ def test_reference_field_coefficient_axes_for_flat_and_nested_value_factors():
         )
         for label, degree in (("x", 2), ("y", 3))
     )
-    E = value_space((2,))
+    E = euclidean_space(2)
     points = (np.array([[0.3]]), np.array([[0.2], [0.7]]))
     flat = np.arange(24, dtype=float)
     for space, shape in (

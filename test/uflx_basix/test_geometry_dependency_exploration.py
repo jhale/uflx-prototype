@@ -22,13 +22,13 @@ from .shape_derivatives import D, K, functionals, p1, v0, v1, x0, x1
 
 
 def test_moving_points_and_fixed_reference_coefficients():
-    X = forms.tensor_product(function_space(K, p1), forms.value_space((2,)))
+    X = forms.tensor_product(function_space(K, p1), forms.euclidean_space(2))
     x, h = variable(X, "x"), variable(X, "h")
     target = domains.domain("Ω", 2, 2)
     mesh = domains.parametrised_domain(x, target)
     mapping = geometry.domain_map(K, x, target)
     u = variable(function_space(mesh, p1), "u")
-    a = variable(forms.function_space("W", target, forms.value_space()), "a")
+    a = variable(forms.function_space("W", target, forms.euclidean_space()), "a")
 
     fixed = pull_back(u, mesh)
     moving = pull_back(a, mapping)
@@ -53,7 +53,7 @@ def test_moving_points_and_fixed_reference_coefficients():
 
 
 def test_single_cell_reference_reads_expose_geometry():
-    X = forms.tensor_product(function_space(K, p1), forms.value_space((2,)))
+    X = forms.tensor_product(function_space(K, p1), forms.euclidean_space(2))
     x, h = variable(X, "x"), variable(X, "h")
     mesh = domains.parametrised_domain(x)
     u = variable(function_space(mesh, p1), "u")

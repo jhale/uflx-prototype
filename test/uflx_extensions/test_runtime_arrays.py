@@ -5,31 +5,31 @@ import pytest
 
 from uflx.calculus import coordinate
 from uflx.domains import parametrised_domain
-from uflx.forms import operator, value_space, variable
+from uflx.forms import euclidean_space, operator, variable
 from uflx.tensors import index, value_basis
 from uflx_extensions.runtime_arrays import runtime_extent
 
 
 def test_extent_as_scalar_and_axis() -> None:
     n = runtime_extent("n")
-    x = variable(value_space((2, n)), "x")
+    x = variable(euclidean_space(2, n), "x")
     i = index("i")
     assert dict(x[0, i].free_indices) == {i: n}
     kernel = operator(x / n, x)
     assert kernel.value_shape == (2, n)
     assert kernel.opened.body == kernel.bound()[0] / n
     with pytest.raises(ValueError, match="nonnegative"):
-        _ = value_space((-1, n))
+        _ = euclidean_space(-1, n)
 
 
 def test_symbolic_values_require_fixed_extents_for_geometry_and_basis() -> None:
     n = runtime_extent("n")
-    space = value_space((n, n))
+    space = euclidean_space(n, n)
     assert space.value_shape == (n, n)
     with pytest.raises(TypeError):
         _ = coordinate(space)
     with pytest.raises(ValueError, match="fixed length"):
-        _ = parametrised_domain(variable(value_space((n,)), "position"))
+        _ = parametrised_domain(variable(euclidean_space(n), "position"))
     with pytest.raises(ValueError, match="fixed extents"):
         _ = value_basis(space)
 
@@ -40,8 +40,8 @@ def test_invalid_coordinate_spaces(shape):
     from uflx.calculus import gradient, integral
     from uflx.geometry import ambient_dimension, domain_map, intrinsic_dimension
 
-    V = value_space(shape)
-    R = value_space((2,))
+    V = euclidean_space(*shape)
+    R = euclidean_space(2)
     u = variable(R, "u")
     for query in (coordinate, intrinsic_dimension, ambient_dimension, ambient_domain):
         with pytest.raises(TypeError):

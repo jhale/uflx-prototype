@@ -122,7 +122,7 @@ def admissible(
     from ..rules.coordinates import check_mapped_value
     from .domains import ParametrisedDomain, ambient_dimension, intrinsic_dimension
     from .mapped import transport
-    from .spaces import ValueSpace
+    from .spaces import EuclideanSpace
 
     for space, member in argument_pairs(V, value):
         if member.value_shape != space.value_shape:
@@ -135,7 +135,7 @@ def admissible(
             raise ValueError("argument scalar type does not match")
 
         if member.domain not in (None, space.domain) and not (
-            pointwise_parameters and isinstance(space, ValueSpace)
+            pointwise_parameters and isinstance(space, EuclideanSpace)
         ):
             raise ValueError("argument domain does not match")
 

@@ -76,10 +76,10 @@ indices on the final result.
 
    from uflx.binding import open_scope
    from uflx.calculus import directional_derivative
-   from uflx.forms import operator, variable, value_space
+   from uflx.forms import euclidean_space, operator, variable
    from uflx.tensors import component_tensor, index, index_sum, tensor
 
-   x, y = (variable(value_space(), name) for name in "xy")
+   x, y = (variable(euclidean_space(), name) for name in "xy")
    f = operator(x * x, x)
    assert f is operator(y * y, y)
    assert operator(x * y, x) is not operator(x * y, y)
@@ -114,23 +114,23 @@ from that expansion.
 * ``uflx.types`` names annotations and supporting values. For example,
   ``types.Extent`` is an integer or a symbolic ``nodes.AbstractExtent``.
 
-Every real value space of fixed shape supplies coordinates. A scalar has one
+Every real Euclidean space of fixed shape supplies coordinates. A scalar has one
 coordinate and no axes. A matrix retains both axes. Complex values and
 runtime extents are valid parameters but cannot supply coordinates.
 
 .. code-block:: python
 
    from uflx.calculus import coordinate, gradient
-   from uflx.forms import variable, value_space
+   from uflx.forms import euclidean_space, variable
    from uflx.geometry import coordinate_shape
 
-   R3 = value_space((3,))
+   R3 = euclidean_space(3)
    x = coordinate(R3)
    u = variable(R3, "u")
    assert x.domain is u.space
    assert u.domain is None
    assert coordinate_shape(R3) == (3,)
-   M = value_space((3, 3))
+   M = euclidean_space(3, 3)
    F = coordinate(M)
    assert gradient(F, M).value_shape == (3, 3, 3, 3)
 
@@ -200,7 +200,7 @@ where to evaluate it.
   ``pull_back(a, domain_map(K, x, D))`` evaluates a field on ``D`` at the
   points ``x`` on ``K``. An explicit source allows constant maps, and a
   free index can select a point from an array. In particular,
-  ``evaluate_at(a, p)`` uses ``domain_map(value_space((0,)), p, D)``
+  ``evaluate_at(a, p)`` uses ``domain_map(euclidean_space(0), p, D)``
   with a singleton source.
 
 The same coordinate field can play either role. A ``ParametrisedDomain``

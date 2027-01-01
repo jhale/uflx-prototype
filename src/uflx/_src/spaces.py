@@ -17,7 +17,7 @@ from .nodes.mapped import transport
 def function_space(
     label: types.Construction,
     domain: types.SpatialDomain | nodes.DisjointUnion,
-    definition: nodes.ValueSpace | nodes.Operator,
+    definition: nodes.EuclideanSpace | nodes.Operator,
 ) -> nodes.FunctionSpace:
     """Declare fields with given values or the image of a linear expansion.
 
@@ -40,13 +40,26 @@ def expansion(space: nodes.FunctionSpace) -> nodes.Operator:
     return operator(u, u)
 
 
-def value_space(
-    shape: tuple[types.Extent, ...] = (),
-    *,
+def euclidean_space(
+    *shape: types.Extent,
     scalar_type: types.NumericalScalarType = "real",
-) -> nodes.ValueSpace:
-    """Declare domain-independent values with fixed or runtime axes."""
-    return nodes.ValueSpace(shape, scalar_type)
+) -> nodes.EuclideanSpace:
+    """Declare a real or complex coordinate space with one extent per axis.
+
+    With no axes the space contains scalars. A single zero extent gives
+    the zero-dimensional space. Extents can be fixed or supplied at runtime.
+
+    >>> from uflx.forms import euclidean_space
+    >>> euclidean_space().value_shape
+    ()
+    >>> euclidean_space(0).value_shape
+    (0,)
+    >>> euclidean_space(3, 3).value_shape
+    (3, 3)
+    >>> euclidean_space(3, scalar_type="complex").scalar_type
+    'complex'
+    """
+    return nodes.EuclideanSpace(shape, scalar_type)
 
 
 def _fixed(shape: tuple[types.Extent, ...]) -> TypeGuard[tuple[int, ...]]:
@@ -54,7 +67,7 @@ def _fixed(shape: tuple[types.Extent, ...]) -> TypeGuard[tuple[int, ...]]:
 
 
 @cached
-def fixed_shape(space: nodes.ValueSpace) -> tuple[int, ...]:
+def fixed_shape(space: nodes.EuclideanSpace) -> tuple[int, ...]:
     """Require concrete sizes only for operations that enumerate entries."""
     shape = space.value_shape
     if not _fixed(shape):
@@ -71,7 +84,7 @@ def tensor_product(
 ) -> nodes.AbstractSpace:
     """Take the ordered tensor product of two or more spaces."""
     if (
-        isinstance(right, nodes.ValueSpace)
+        isinstance(right, nodes.EuclideanSpace)
         and right.value_shape == ()
         and right.scalar_type == left.scalar_type
         and len(others) == 0
@@ -80,7 +93,7 @@ def tensor_product(
 
     if (
         isinstance(left, nodes.FunctionSpace)
-        and isinstance(right, nodes.ValueSpace)
+        and isinstance(right, nodes.EuclideanSpace)
         and len(others) == 0
         and (left.value_shape == () or right.value_shape == ())
         and (mapping := transport(left)) is not None
@@ -137,7 +150,7 @@ def dual_space(
     from .nodes.validation import product_scalar_type
 
     scalar = product_scalar_type(space)
-    target = value_space(scalar_type=scalar)
+    target = euclidean_space(scalar_type=scalar)
     if isinstance(space, nodes.LinearMapSpace) and space.target == target:
         return conjugated(space.source) if scalar == "complex" else space.source
 

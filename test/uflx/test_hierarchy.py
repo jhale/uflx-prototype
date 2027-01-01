@@ -25,7 +25,7 @@ from uflx._src.nodes import (
 )
 from uflx.calculus import coordinate, directional_derivative
 from uflx.extension import binding, bound_body, label, operand, value
-from uflx.forms import apply, conjugate_space, dual_space, operator, value_space, variable
+from uflx.forms import apply, conjugate_space, dual_space, euclidean_space, operator, variable
 from uflx.geometry import domain_map, reference_topology
 from uflx.passes import apply_derivatives, expand_applications
 
@@ -41,7 +41,7 @@ OTHERS = [
     "Index",
     "ConjugateSpace",
     "LinearMapSpace",
-    "ValueSpace",
+    "EuclideanSpace",
     "ParametrisedDomain",
     "DomainMap",
     "Inclusion",
@@ -491,11 +491,11 @@ def test_every_concrete_class_is_final():
             pass
 
 
-def test_value_space_as_coordinate_domain():
+def test_euclidean_space_as_coordinate_domain():
     from uflx._src.nodes.domains import ambient_domain
     from uflx.geometry import ambient_dimension, intrinsic_dimension
 
-    R = value_space((3,))
+    R = euclidean_space(3)
     u = variable(R, "u")
     x = coordinate(R)
     assert x.domain is u.space is R
@@ -509,8 +509,8 @@ def test_coordinate_shape_and_dimension(shape, dimension):
     from uflx._src.extension import is_point_domain
     from uflx.geometry import ambient_dimension, coordinate_shape
 
-    V = value_space(shape)
-    D = value_space((dimension,))
+    V = euclidean_space(*shape)
+    D = euclidean_space(dimension)
     a, x = variable(V, "a"), coordinate(D)
     assert a.space is V and x.domain is D
     assert is_coordinate_domain(V)
@@ -521,16 +521,23 @@ def test_coordinate_shape_and_dimension(shape, dimension):
     assert a.value_shape == shape and a.domain is None
     assert x.value_shape == (dimension,)
     assert a.scalar_type == x.scalar_type == "real"
-    assert value_space() is value_space(())
-    assert value_space() is not value_space((1,))
+
+
+def test_euclidean_axes_are_positional():
+    assert euclidean_space().value_shape == ()
+    assert euclidean_space(0).value_shape == (0,)
+    assert euclidean_space(1).value_shape == (1,)
+    assert euclidean_space(3, 3).value_shape == (3, 3)
+    shape = (2, 3)
+    assert euclidean_space(*shape) is euclidean_space(2, 3)
 
 
 @pytest.mark.parametrize(
-    ("shape", "error"), [(2, TypeError), ((True,), TypeError), ((-1,), ValueError)]
+    ("extent", "error"), [((2,), TypeError), (True, TypeError), (1.5, TypeError), (-1, ValueError)]
 )
-def test_value_space_rejects_invalid_shapes(shape, error):
+def test_euclidean_space_rejects_invalid_extents(extent, error):
     with pytest.raises(error):
-        value_space(shape)
+        euclidean_space(3, extent)
 
 
 def test_a_custom_reference_cell_is_its_own_topology():
@@ -567,11 +574,11 @@ def test_nodes_are_immutable_and_take_their_arguments():
 
 
 @pytest.mark.parametrize("shape", [(), (0,), (2,), (2, 3)])
-def test_complex_value_space(shape):
-    real = value_space(shape)
-    V = value_space(shape, scalar_type="complex")
+def test_complex_euclidean_space(shape):
+    real = euclidean_space(*shape)
+    V = euclidean_space(*shape, scalar_type="complex")
     z = variable(V, "z")
-    assert real is value_space(shape, scalar_type="real")
+    assert real is euclidean_space(*shape, scalar_type="real")
     assert real is not V
     assert V.value_shape == real.value_shape
     assert (z.value_shape, z.scalar_type, z.domain, z.argument_spaces) == (
@@ -586,11 +593,11 @@ def test_complex_value_space(shape):
 
 
 def test_tensor_scalar_type_and_real_coordinate_domains():
-    line = value_space((1,))
-    C = value_space((1,), scalar_type="complex")
+    line = euclidean_space(1)
+    C = euclidean_space(1, scalar_type="complex")
     x = coordinate(line)
     with pytest.raises(ValueError, match="numerical"):
-        value_space(scalar_type="boolean")
+        euclidean_space(scalar_type="boolean")
     with pytest.raises(TypeError, match="domain"):
         coordinate((line, C))
     for source, target in ((line, C), (C, line)):
@@ -598,12 +605,3 @@ def test_tensor_scalar_type_and_real_coordinate_domains():
             nodes.DomainMap(source, x, target)
     with pytest.raises(TypeError, match="domain"):
         domain_map(line, x, C)
-
-
-def test_coordinate_dimensions_are_fixed_nonnegative_integers():
-    for invalid in (True, (2,), 1.5):
-        with pytest.raises(TypeError):
-            value_space((invalid,))
-    with pytest.raises(ValueError):
-        value_space((-1,))
-    assert coordinate(value_space((0,))).value_shape == (0,)

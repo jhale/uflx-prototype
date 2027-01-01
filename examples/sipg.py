@@ -17,7 +17,7 @@ from uflx_extensions import quadrature, runtime_arrays
 
 D = domains.domain("Ω", 2, 2)
 F = domains.facet("F", D, D)
-V = forms.function_space("V", D, forms.value_space())
+V = forms.function_space("V", D, forms.euclidean_space())
 u = forms.variable(V, "u")
 v = forms.variable(V, "v")
 n_plus, n_minus = geometry.normals(F)
@@ -52,7 +52,7 @@ T = domains.disjoint_union(K, K)
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 dg1 = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
 
-X = forms.tensor_product(spaces.function_space(T, p1, p1), forms.value_space((2,)))
+X = forms.tensor_product(spaces.function_space(T, p1, p1), forms.euclidean_space(2))
 x = forms.variable(X, "x")
 M = domains.parametrised_domain(x, D)
 
@@ -84,7 +84,7 @@ optimised = optimisation.optimise(local)
 
 # %%
 interval = substitutions[F].source
-W = forms.function_space("W", interval, forms.value_space())
+W = forms.function_space("W", interval, forms.euclidean_space())
 rule = basix.make_quadrature(interval.cell_type, degree=4)
 Q = quadrature.discrete_integral(forms.dual_space(W), rule)
 sampled = quadrature.apply_quadrature(optimised, Q)

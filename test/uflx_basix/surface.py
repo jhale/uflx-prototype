@@ -5,12 +5,12 @@
 # SPDX-License-Identifier:    MIT
 
 
-from uflx.forms import value_space
+from uflx.forms import euclidean_space
 
 from .integrals import SQUARE
 from .meshes import vertex_mesh
 
-R3 = value_space((3,))
+R3 = euclidean_space(3)
 
 # A surface folded along its diagonal: two triangles that are not coplanar.
 M, GEOMETRY = vertex_mesh(

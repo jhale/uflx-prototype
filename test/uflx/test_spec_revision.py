@@ -17,7 +17,7 @@ from uflx.arithmetic import add, conditional, divide, less_than, multiply, power
 from uflx.binding import replace
 from uflx.calculus import coordinate, gradient, integral
 from uflx.extension import unconjugated_space
-from uflx.forms import conjugate_space, dual_space, operator, value_space, variable
+from uflx.forms import conjugate_space, dual_space, euclidean_space, operator, variable
 from uflx.nodes import Float, Integer
 from uflx.tensors import component_tensor, index_sum, tensor
 
@@ -79,9 +79,9 @@ def test_empty_index_factories_and_nonempty_nodes():
     ],
 )
 def test_common_operand_domain(build):
-    domain = value_space((2,))
+    domain = euclidean_space(2)
     f = variable(space("V", domain, scalar_type="real"), "f")
-    g = variable(space("W", value_space((3,)), scalar_type="real"), "g")
+    g = variable(space("W", euclidean_space(3), scalar_type="real"), "g")
     literal = Integer(1)
     assert build(literal, literal).domain is None
     assert build(literal, f).domain is domain
@@ -92,15 +92,15 @@ def test_common_operand_domain(build):
 
 
 def test_calculus_domain_is_the_result_domain():
-    P = value_space((2,))
+    P = euclidean_space(2)
     X = coordinate(P)
     e = integral(X, P)
     assert e.domain is None and e.integration_domain is P
     assert gradient(Integer(1), P).domain is P
     with pytest.raises(ValueError):
-        gradient(X, value_space((3,)))
+        gradient(X, euclidean_space(3))
     with pytest.raises(ValueError):
-        X[0] + coordinate(value_space((3,)))[0]
+        X[0] + coordinate(euclidean_space(3))[0]
 
 
 def test_space_factories_and_substitution_keep_canonical_forms():

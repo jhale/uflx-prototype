@@ -42,7 +42,7 @@ def evaluate_at(
     over its singleton source removes that factor from the result.
     """
     from .maps import domain_map, pull_back
-    from .spaces import value_space
+    from .spaces import euclidean_space
 
     if isinstance(point, nodes.DomainMap):
         mapping = point
@@ -51,7 +51,7 @@ def evaluate_at(
         if not is_coordinate_target(target):
             raise ValueError("expected a field on a named or coordinate domain")
 
-        mapping = domain_map(value_space((0,)), point, target)
+        mapping = domain_map(euclidean_space(0), point, target)
 
     if not is_point_domain(mapping.source):
         raise ValueError("expected a point map from a singleton domain")

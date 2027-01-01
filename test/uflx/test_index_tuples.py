@@ -115,9 +115,9 @@ def test_tensor_body_keeps_value_axes_first():
 
 
 def test_componentwise_operator_application():
-    from uflx.forms import apply, linear_map_space, value_space, variable
+    from uflx.forms import apply, euclidean_space, linear_map_space, variable
 
-    T = variable(linear_map_space(value_space(), value_space((2,))), "T")
+    T = variable(linear_map_space(euclidean_space(), euclidean_space(2)), "T")
     A = runtime_array("A", (3, 4))
     i, j, side = map(index, "ijs")
     entry = apply(T, A[i, j])

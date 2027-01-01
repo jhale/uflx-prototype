@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from uflx.algorithms import walk
-from uflx.forms import apply, operator, value_space, variable
+from uflx.forms import apply, euclidean_space, operator, variable
 from uflx.passes import expand_applications
 from uflx_extensions.literals import ArrayLiteral, array, literal_values
 
@@ -52,8 +52,8 @@ def test_invalid(values):
 
 
 def test_partial_is_compact():
-    A = variable(value_space((128, 128)), "A")
-    x = variable(value_space((128,)), "x")
+    A = variable(euclidean_space(128, 128), "A")
+    x = variable(euclidean_space(128), "x")
     kernel = operator(A @ x, x, A)
     literal = array(np.eye(128))
     fixed = expand_applications(apply(kernel, Placeholder, literal))

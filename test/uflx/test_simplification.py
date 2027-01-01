@@ -2,7 +2,7 @@
 
 from uflx._src.optimisation.simplification import factor_measure
 from uflx.arithmetic import num, square_root
-from uflx.forms import operator, value_space, variable
+from uflx.forms import euclidean_space, operator, variable
 from uflx.nodes import ComponentTensor, Zero
 from uflx.optimisation import optimise, reduce_tensors, simplify
 from uflx.tensors import (
@@ -23,30 +23,30 @@ from .spaces import space
 
 
 def test_inverse_products_preserve_tangent_projection():
-    J = variable(value_space((3, 2)), "J")
+    J = variable(euclidean_space(3, 2), "J")
     K = inverse(J)
     assert optimise(K @ J) is identity(2)
     assert optimise(J @ K) is J @ K
-    A = variable(value_space((2, 2)), "A")
+    A = variable(euclidean_space(2, 2), "A")
     assert optimise(A @ inverse(A)) is identity(2)
     assert optimise(inverse(A) @ A) is identity(2)
     i = index("i")
     assert optimise(index_sum(J[i, 1] * K[0, i], i)) is num(0)
-    B = variable(value_space((3, 2)), "B")
+    B = variable(euclidean_space(3, 2), "B")
     assert optimise(K @ B) is K @ B
 
 
 def test_inverse_product_with_varying_matrix():
     i = index("i")
-    J = variable(value_space((3, 3, 2)), "J")[i, ...]
+    J = variable(euclidean_space(3, 3, 2), "J")[i, ...]
     varying = index_sum(inverse(J)[0, i] * J[i, 1], i)
     assert optimise(varying) is simplify(varying)
 
 
 def test_embedded_measure_weights():
-    J = variable(value_space((3, 2)), "J")
+    J = variable(euclidean_space(3, 2), "J")
     density = optimise(square_root(determinant(transpose(J) @ J)))
-    a, b = (variable(value_space(), name) for name in "ab")
+    a, b = (variable(euclidean_space(), name) for name in "ab")
     assert optimise((a / density) * density) is a
     assert optimise(density * ((a / density) * (b / density))) is (a * b) * (num(1) / density)
     mixed = (a / density + b) * density
@@ -54,7 +54,7 @@ def test_embedded_measure_weights():
 
 
 def test_real_measure_weights():
-    a, b, d = (variable(value_space(), name) for name in "abd")
+    a, b, d = (variable(euclidean_space(), name) for name in "abd")
     sign = abs(d) / d
     reciprocal = num(1) / abs(d)
     original = (a * (b / d)) * abs(d)
@@ -68,19 +68,19 @@ def test_real_measure_weights():
     )
     mixed = (a / d + b) * abs(d)
     assert optimise(mixed) is mixed
-    z = variable(value_space(scalar_type="complex"), "z")
+    z = variable(euclidean_space(scalar_type="complex"), "z")
     complex_weight = (a / z) * (b / z) * abs(z)
     assert optimise(complex_weight) is complex_weight
 
 
 def test_measure_divisor_must_be_independent_of_the_contraction():
     i, j = index("i"), index("j")
-    a, d = (variable(value_space((3,)), name) for name in "ad")
+    a, d = (variable(euclidean_space(3), name) for name in "ad")
     total = index_sum(a[i] / d[j], i)
     assert optimise(total * abs(d[j])) is index_sum(a[i], i) * (abs(d[j]) / d[j])
     bound = index_sum(a[i] / d[i], i) * abs(d[i])
     assert optimise(bound) is bound
-    empty = variable(value_space((0,)), "empty")
+    empty = variable(euclidean_space(0), "empty")
     expr = index_sum(empty[i] / d[j], i) * abs(d[j])
     assert optimise(expr) is expr
 
@@ -112,7 +112,7 @@ def test_zero_product_preserves_form_axis():
 
 
 def test_tensor_reduction_preserves_scalar_arithmetic():
-    x = variable(value_space((3,)), "x")
+    x = variable(euclidean_space(3), "x")
     i = index("i")
     ratios = component_tensor(num(0) / x[i], i)
     assert reduce_tensors(ratios[1]) is num(0) / x[1]
@@ -240,7 +240,7 @@ def test_identity_contraction_respects_scope_and_other_sums():
 def test_value_basis_contractions():
     a, b, i, j, k = map(index, "abijk")
     for shape in ((2, 3), (2, 2, 2)):
-        V = value_space(shape)
+        V = euclidean_space(*shape)
         E = value_basis(V)
         axes = (i, j, k)[: len(shape)]
         gram = index_sum(E[a, *axes] * E[b, *axes], *axes)
@@ -275,7 +275,7 @@ def test_constant_contraction_keeps_runtime_indices_and_argument_order():
 
 def test_constant_contraction_does_not_expand_a_large_outer_product():
     a, b, c, d, i = map(index, "abcdi")
-    E = value_basis(value_space((2, 2)))
+    E = value_basis(euclidean_space(2, 2))
     expr = index_sum(E[a, b, i] * E[c, d, i], i)
     assert optimise(expr) is expr
 
@@ -317,9 +317,9 @@ def test_full_contraction_of_symmetric_parts():
 
 
 def test_symmetric_contraction_with_scalar_factors():
-    a, b = (variable(value_space((3, 3)), name) for name in ("a", "b"))
-    p = variable(value_space(), "p")
-    q = variable(value_space((3,)), "q")
+    a, b = (variable(euclidean_space(3, 3), name) for name in ("a", "b"))
+    p = variable(euclidean_space(), "p")
+    q = variable(euclidean_space(3), "q")
     i, j, k = map(index, "ijk")
     left = a[i, j] + a[j, i]
     right = b[i, j] + b[j, i]
@@ -341,7 +341,7 @@ def test_symmetric_contraction_with_scalar_factors():
 
 
 def test_symmetric_contraction_keeps_division_inside_a_possibly_empty_sum():
-    p = variable(value_space(), "p")
+    p = variable(euclidean_space(), "p")
     i, j = index("i"), index("j")
     for n in (0, RuntimeExtent("n")):
         x = RuntimeArray("x", (n, n))
@@ -353,7 +353,7 @@ def test_symmetric_contraction_keeps_division_inside_a_possibly_empty_sum():
 def test_literal_coefficients_fold_only_when_exact():
     assert optimise(num(3) / num(4)) is num(0.75)
     assert optimise(num(0.25) * num(0.25)) is num(0.0625)
-    x = variable(value_space(), "x")
+    x = variable(euclidean_space(), "x")
     for expr in (
         num(1) / num(3),
         num(1) / num(0),
@@ -366,7 +366,7 @@ def test_literal_coefficients_fold_only_when_exact():
 
 
 def test_collect_scalar_terms():
-    x, y, z = (variable(value_space(), name) for name in "xyz")
+    x, y, z = (variable(euclidean_space(), name) for name in "xyz")
     expr = x * y + z + y * x
     assert simplify(expr) is expr
     assert optimise(expr) is num(2.0) * (x * y) + z
@@ -379,9 +379,9 @@ def test_collect_scalar_terms():
 
 def test_collect_preserves_indices_and_argument_order():
     i = index("i")
-    x = variable(value_space((3,)), "x")[i]
+    x = variable(euclidean_space(3), "x")[i]
     assert optimise(x - x) is Zero((), ((i, 3),), (), "real")
-    V = value_space()
+    V = euclidean_space()
     v, w = variable(V, "v"), variable(V, "w")
     a, b = operator(v, v), operator(w, w)
     # These have identical slot spaces, but opposite slot order.
@@ -390,7 +390,7 @@ def test_collect_preserves_indices_and_argument_order():
 
 
 def test_collect_shared_powers():
-    x, y, z = (variable(value_space(), name) for name in "xyz")
+    x, y, z = (variable(euclidean_space(), name) for name in "xyz")
     for _ in range(50):
         x = x * x
     assert optimise(x * y + z * x) is (y + z) * x
@@ -398,7 +398,7 @@ def test_collect_shared_powers():
 
 def test_extract_independent_scale():
     i, j = index("i"), index("j")
-    x, y = (variable(value_space((3,)), name) for name in "xy")
+    x, y = (variable(euclidean_space(3), name) for name in "xy")
     assert optimise(index_sum(x[i] * y[j], i)) is y[j] * index_sum(x[i], i)
     assert optimise(index_sum(y[j] * x[i], i)) is y[j] * index_sum(x[i], i)
     for n in (0, RuntimeExtent("n")):
@@ -411,7 +411,7 @@ def test_fixed_points_are_specific_to_the_algebra_rule(monkeypatch):
     from uflx._src.binding import scope
     from uflx.algorithms import rewrite
 
-    v = variable(value_space((2,)), "fixed-point")
+    v = variable(euclidean_space(2), "fixed-point")
     i = index("axis")
     total = index_sum(v[i] * num(1), i)
     assert reduce_tensors(total) is total
@@ -439,7 +439,7 @@ def test_fixed_points_are_specific_to_the_algebra_rule(monkeypatch):
 
 
 def test_collect_interior_sums():
-    a, b, x, y = (variable(value_space(), ("interior", name)) for name in "abxy")
+    a, b, x, y = (variable(euclidean_space(), ("interior", name)) for name in "abxy")
     assert optimise((a + a) + (num(2) + num(3))) is num(2.0) * a + num(5.0)
     assert optimise((a + b * num(0)) + x) is a + x
     # A prefix left uncollected in a larger sum can still be optimised on its own.
@@ -450,7 +450,7 @@ def test_collect_interior_sums():
 
 def test_collect_shared_prefix_in_either_output_order():
     for reverse in (False, True):
-        a, b, x, y = (variable(value_space(), ("prefix", reverse, name)) for name in "abxy")
+        a, b, x, y = (variable(euclidean_space(), ("prefix", reverse, name)) for name in "abxy")
         prefix = a * x + b * x
         total = prefix + a * y + a * b
         factored = (a + b) * x
@@ -465,7 +465,7 @@ def test_collect_shared_prefix_in_either_output_order():
 
 
 def test_collect_preserves_unfactored_shared_sum():
-    a, b, x, y = (variable(value_space(), ("shared", name)) for name in "abxy")
+    a, b, x, y = (variable(euclidean_space(), ("shared", name)) for name in "abxy")
     prefix = a * x + b
     total = prefix + a * y
 
@@ -475,7 +475,7 @@ def test_collect_preserves_unfactored_shared_sum():
 
 
 def test_collect_shared_sum_inside_form():
-    a, b, x, y = (variable(value_space(), ("inside", name)) for name in "abxy")
+    a, b, x, y = (variable(euclidean_space(), ("inside", name)) for name in "abxy")
     prefix = a * x + b * x
     factored = (a + b) * x
     expression = operator(tensor((prefix + a * y + a * b, prefix)), x)
@@ -486,7 +486,7 @@ def test_collect_shared_sum_inside_form():
 
 
 def test_collect_rewritten_prefix_is_local_to_its_consumer():
-    a, b, x, y = (variable(value_space(), ("local", name)) for name in "abxy")
+    a, b, x, y = (variable(euclidean_space(), ("local", name)) for name in "abxy")
     prefix = (a * x + num(0)) + b
     reduced = a * x + b
     total = reduced + a * y
@@ -497,7 +497,7 @@ def test_collect_rewritten_prefix_is_local_to_its_consumer():
 
 
 def test_collect_direct_factors():
-    a, b, x = (variable(value_space(), ("direct", name)) for name in "abx")
+    a, b, x = (variable(euclidean_space(), ("direct", name)) for name in "abx")
     for e in (a * b, a + b):
         for product in (x * e, e * x):
             assert optimise(product + e) is (x + num(1)) * e
@@ -517,7 +517,7 @@ def test_collect_work_scales_with_terms(monkeypatch):
 
     monkeypatch.setattr(simplification, "_factors", count)
     for n in (32, 64, 128):
-        terms = [variable(value_space(), ("scaling", n, i)) for i in range(n)]
+        terms = [variable(euclidean_space(), ("scaling", n, i)) for i in range(n)]
         chain = shared = terms[0]
         for x in terms[1:]:
             chain = chain + x
@@ -533,7 +533,7 @@ def test_collect_work_scales_with_terms(monkeypatch):
 
         # Each pair shares a different factor. Rebuilding the whole sum
         # after each extraction would still cost quadratic work.
-        pairs = [variable(value_space(), ("pair", n, i // 2)) * x for i, x in enumerate(terms)]
+        pairs = [variable(euclidean_space(), ("pair", n, i // 2)) * x for i, x in enumerate(terms)]
         paired = pairs[0]
         for product in pairs[1:]:
             paired = paired + product
@@ -545,7 +545,7 @@ def test_collect_work_scales_with_terms(monkeypatch):
 def test_factor_counts_share_product_subgraphs():
     from uflx._src.optimisation.simplification import _factors
 
-    x = variable(value_space(), "x")
+    x = variable(euclidean_space(), "x")
     product = x
     for _ in range(1200):
         product = product * product
@@ -559,7 +559,7 @@ def test_scale_hoisting_preserves_equal_form_slots():
     from uflx.forms import apply
     from uflx.passes import expand_applications
 
-    v, a, b = (variable(value_space((2,)), name) for name in "vab")
+    v, a, b = (variable(euclidean_space(2), name) for name in "vab")
     i = index("i")
     field = operator(v, v)
     scale = operator(v[0], v)

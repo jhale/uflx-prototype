@@ -16,7 +16,7 @@ from typing_extensions import override
 from .base import Base, label
 from .caching import cached
 from .expressions import AbstractExpression
-from .spaces import AbstractSpace, ValueSpace
+from .spaces import AbstractSpace, EuclideanSpace
 
 if TYPE_CHECKING:
     from .. import types
@@ -57,7 +57,7 @@ class FunctionSpace(AbstractSpace):
     identifier = "uflx.FunctionSpace"
     label: types.Construction = label()
     _domain: types.SpatialDomain | DisjointUnion
-    definition: ValueSpace | Operator
+    definition: EuclideanSpace | Operator
 
     @property
     def argument_spaces(self) -> tuple[()]:
@@ -83,7 +83,7 @@ class FunctionSpace(AbstractSpace):
             raise TypeError("Expected a field domain")
 
         match self.definition:
-            case ValueSpace():
+            case EuclideanSpace():
                 return
             case Operator() as E:
                 if E.arity != 1 or len(E.argument_spaces) != 1:
@@ -99,7 +99,7 @@ class FunctionSpace(AbstractSpace):
 
                 check_multilinear(E)
             case _:
-                raise TypeError("Expected a value space or an expansion operator")
+                raise TypeError("Expected a Euclidean space or an expansion operator")
 
 
 class AbstractReferenceCell(Base, ABC):
@@ -204,10 +204,10 @@ class ParametrisedDomain(Base):
             raise ValueError("domain coordinates must have no free indices")
 
 
-CoordinateDomain = AbstractReferenceCell | ValueSpace
+CoordinateDomain = AbstractReferenceCell | EuclideanSpace
 
 
-def _fixed_real_shape(space: ValueSpace) -> tuple[int, ...] | None:
+def _fixed_real_shape(space: EuclideanSpace) -> tuple[int, ...] | None:
     shape = space.value_shape
     if space.scalar_type == "real" and all(isinstance(n, int) for n in shape):
         return cast(tuple[int, ...], shape)
@@ -218,7 +218,7 @@ def _fixed_real_shape(space: ValueSpace) -> tuple[int, ...] | None:
 def is_coordinate_domain(domain: object) -> TypeGuard[CoordinateDomain]:
     """Accept reference cells and real values of fixed shape, including points."""
     return isinstance(domain, AbstractReferenceCell) or (
-        isinstance(domain, ValueSpace) and _fixed_real_shape(domain) is not None
+        isinstance(domain, EuclideanSpace) and _fixed_real_shape(domain) is not None
     )
 
 
@@ -232,7 +232,7 @@ def is_spatial_domain(domain: types.FieldDomain | None) -> TypeGuard[types.Spati
 
 def is_point_domain(domain: object) -> TypeGuard[CoordinateDomain]:
     """Identify a zero-dimensional coordinate domain, excluding meshes of vertices."""
-    if isinstance(domain, ValueSpace):
+    if isinstance(domain, EuclideanSpace):
         shape = _fixed_real_shape(domain)
         return shape is not None and 0 in shape
 
@@ -292,7 +292,7 @@ def intrinsic_dimension(domain: types.FieldDomain) -> int:
 
         return sum(intrinsic_dimension(d) for d in domain)
 
-    if isinstance(domain, ValueSpace):
+    if isinstance(domain, EuclideanSpace):
         return prod(coordinate_shape(domain))
 
     if isinstance(domain, Domain):
@@ -313,9 +313,9 @@ def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDoma
         return tuple(ambient_domain(d) for d in domain)
 
     if isinstance(domain, Domain):
-        from ..spaces import value_space
+        from ..spaces import euclidean_space
 
-        return value_space((domain.geometric_dimension,))
+        return euclidean_space(domain.geometric_dimension)
 
     if isinstance(domain, ParametrisedDomain):
         return ambient_domain(domain.target)
@@ -328,7 +328,7 @@ def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDoma
 
 def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
     """Shape of one point. Products concatenate the flattened factor coordinates."""
-    if isinstance(domain, ValueSpace):
+    if isinstance(domain, EuclideanSpace):
         shape = _fixed_real_shape(domain)
         if shape is None:
             raise TypeError("coordinate domain requires fixed real values")

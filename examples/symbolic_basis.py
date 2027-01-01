@@ -20,7 +20,7 @@ K = cells.cell(basix.CellType.triangle)
 # %% [markdown]
 # B is a field of six numbers. Its values and derivatives are still unknown.
 # %%
-C = forms.value_space((6,))
+C = forms.euclidean_space(6)
 W = forms.function_space("W", K, C)
 B = forms.variable(W, "B")
 d = forms.variable(C, "d")

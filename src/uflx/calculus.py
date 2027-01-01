@@ -9,8 +9,8 @@ Gradient, divergence and curl infer the domain of each field in a tuple.
 An explicit domain applies to every field, including constants. A tuple of
 coordinate domains denotes one product domain.
 
->>> from uflx.forms import value_space
->>> D, E = value_space((2,)), value_space((3,))
+>>> from uflx.forms import euclidean_space
+>>> D, E = euclidean_space(2), euclidean_space(3)
 >>> x, y = coordinate(D), coordinate(E)
 >>> gradient((x, y)) == (gradient(x, D), gradient(y, E))
 True
@@ -25,9 +25,9 @@ For a fixed point, the resulting operator is linear in the field.
 >>> from uflx.forms import operator, variable, function_space, apply
 >>> from uflx.domains import domain
 >>> from uflx.passes import expand_applications
->>> V = function_space("V", domain("Ω", 2, 2), value_space())
+>>> V = function_space("V", domain("Ω", 2, 2), euclidean_space())
 >>> u, v = variable(V, "u"), variable(V, "v")
->>> p = variable(value_space((2,)), "p")
+>>> p = variable(euclidean_space(2), "p")
 >>> delta = operator(evaluate_at(u, p), u)
 >>> expand_applications(apply(delta, v)) is evaluate_at(v, p)
 True
@@ -42,7 +42,7 @@ For directional derivatives, use a direction as the third positional argument. T
 defaults to the variable. Use ``at`` to specify another point.
 
 >>> from uflx.forms import variable
->>> x, a, h = (variable(value_space(), label) for label in "xah")
+>>> x, a, h = (variable(euclidean_space(), label) for label in "xah")
 >>> d = directional_derivative(x * x, x, h, at=a)
 >>> d.point is a and d.direction is h
 True

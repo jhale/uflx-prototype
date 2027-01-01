@@ -37,12 +37,12 @@ def reference_integral(f: nodes.AbstractExpression, cell: nodes.Inclusion) -> no
     return integral(integrand, cell.source)
 
 
-def _source(cell: nodes.Inclusion | nodes.ValueSpace) -> nodes.CoordinateDomain:
+def _source(cell: nodes.Inclusion | nodes.EuclideanSpace) -> nodes.CoordinateDomain:
     return cell.source if isinstance(cell, nodes.Inclusion) else cell
 
 
 def _product_geometry(
-    cells: tuple[types.Argument[nodes.Inclusion | nodes.ValueSpace], ...],
+    cells: tuple[types.Argument[nodes.Inclusion | nodes.EuclideanSpace], ...],
 ) -> tuple[
     tuple[types.SpatialDomain, ...], nodes.AbstractExpression, tuple[nodes.AbstractExpression, ...]
 ]:

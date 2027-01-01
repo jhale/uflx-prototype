@@ -21,7 +21,7 @@ from uflx._src.extension import (
     pack_tensor,
 )
 from uflx.binding import open_scope, value_substitution
-from uflx.forms import apply, linear_map_space, operator, transport, value_space, variable
+from uflx.forms import apply, euclidean_space, linear_map_space, operator, transport, variable
 from uflx.optimisation import lower_optimised, optimise, reduce_tensors
 from uflx_extensions import literals, quadrature
 
@@ -399,7 +399,7 @@ def facet_trace(
         if not isinstance(w, nodes.Variable) or w.domain != K:
             raise ValueError(f"Expected a reference field or gradient, got {type(e).__name__}")
 
-        samples = value_space((*grid, *e.value_shape), scalar_type=w.space.scalar_type)
+        samples = euclidean_space(*grid, *e.value_shape, scalar_type=w.space.scalar_type)
         space = linear_map_space(w.space, samples)
         # The closed definition is shared by all fields in the same space.
         op = variable(space, ("uflx_basix.facet", operator(e, w), (entity, order)))

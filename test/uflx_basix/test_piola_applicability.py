@@ -15,7 +15,7 @@ from uflx.arithmetic import num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import curl, directional_derivative, divergence, gradient
 from uflx.domains import disjoint_union, parametrised_domain
-from uflx.forms import function_space, operator, transport, value_space, variable
+from uflx.forms import euclidean_space, function_space, operator, transport, variable
 from uflx.geometry import (
     composition,
     covariant_piola,
@@ -169,7 +169,7 @@ def test_composite_field_reaches_cell_before_differentiation(derivative_op, vari
 def test_piola_products_preserve_form_slots(k, n, derivative_op, variance, weight, same_space):
     mesh, u = mapped(k, n, variance, weight)
     cell = mesh[0]
-    p = variable(value_space(), "p")
+    p = variable(euclidean_space(), "p")
     scalar = operator(p, p)
     field = u.expression
     vector = operator(field * p, p) if same_space else operator(field, field)
@@ -192,7 +192,7 @@ def test_piola_products_preserve_form_slots(k, n, derivative_op, variance, weigh
 def test_dual_pairing_keeps_equal_slots_in_source_order(scale_first):
     mesh, u = mapped(2, 3, "contravariant", 1)
     cell = mesh[0]
-    p = variable(value_space(), "p")
+    p = variable(euclidean_space(), "p")
     scale = operator(p, p)
     vector = push_forward(operator(u.expression * p, p), mesh, u.law)
     dual = push_forward(u.expression, mesh, transformation_law(("covariant",), 0))
@@ -316,7 +316,7 @@ def test_reference_components_use_the_jacobian_of_the_selected_cell():
 
 def test_reference_value_requires_a_mapped_function():
     with pytest.raises(TypeError, match="mapped function"):
-        reference_value(variable(value_space(), "c"))
+        reference_value(variable(euclidean_space(), "c"))
 
 
 def test_point_read_of_reference_coefficients_preserves_the_evaluation_point():
@@ -326,8 +326,8 @@ def test_point_read_of_reference_coefficients_preserves_the_evaluation_point():
     w = variable(space("tangent", K, (2,)), "w")
     V = function_space("V", mesh, operator(push_forward(w, mesh, covariant_piola), w))
     f = variable(V, "f")
-    point = variable(value_space((2,)), "p")
-    mapping = domain_map(value_space((0,)), point, K)
+    point = variable(euclidean_space(2), "p")
+    mapping = domain_map(euclidean_space(0), point, K)
 
     sample = pull_back(reference_value(f), mapping)
     assert lower(sample) is sample
@@ -337,7 +337,7 @@ def test_point_read_of_reference_coefficients_preserves_the_evaluation_point():
 def test_embedded_physical_round_trip_keeps_tangent_projection():
     mesh, u = mapped(2, 3, "contravariant", 1)
     target = function_space("V", mesh, operator(u, u.expression))
-    v = variable(value_space((3,)), "ambient")
+    v = variable(euclidean_space(3), "ambient")
     projected = push_forward(reference_components(v, target), mesh, u.law)
     result = expand_pull_backs(pull_back(projected, mesh[0]))
     assert result is not v

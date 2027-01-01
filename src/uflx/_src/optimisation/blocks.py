@@ -44,19 +44,19 @@ def extract_blocks(
 
     **Simple** — Recover the matrix of a bilinear pairing.
 
-    >>> from uflx.forms import operator, variable, value_space
+    >>> from uflx.forms import euclidean_space, operator, variable
     >>> from uflx.optimisation import extract_blocks
-    >>> v, u = (variable(value_space((3,)), name) for name in "vu")
+    >>> v, u = (variable(euclidean_space(3), name) for name in "vu")
     >>> a = operator(v @ u, v, u)
     >>> extract_blocks(a)[a.bound()].value_shape
     (3, 3)
 
     **Advanced** — The last mixed slot varies fastest, even for zero blocks.
 
-    >>> from uflx.forms import operator, variable, value_space
+    >>> from uflx.forms import euclidean_space, operator, variable
     >>> from uflx.optimisation import extract_blocks
-    >>> v, u = (variable(value_space((2,)), name) for name in "vu")
-    >>> q, p = (variable(value_space((3,)), name) for name in "qp")
+    >>> v, u = (variable(euclidean_space(2), name) for name in "vu")
+    >>> q, p = (variable(euclidean_space(3), name) for name in "qp")
     >>> a = operator(v @ u + q @ p, (v, q), (u, p))
     >>> [block.value_shape for block in extract_blocks(a).values()]
     [(2, 2), (2, 3), (3, 2), (3, 3)]
@@ -113,7 +113,9 @@ def _array_blocks(
 ) -> dict[tuple[nodes.Variable, ...], nodes.AbstractExpression]:
     """Select array columns of an open multilinear expression, preserving outer indices."""
     fields = tuple(f for slot in slots for f in slot)
-    if any(not isinstance(f.space, nodes.ValueSpace) or f.scalar_type != "real" for f in fields):
+    if any(
+        not isinstance(f.space, nodes.EuclideanSpace) or f.scalar_type != "real" for f in fields
+    ):
         raise ValueError("Expected real array arguments")
 
     axes = {f: derived_indices("output", (f,), len(f.value_shape)) for f in fields}
@@ -146,10 +148,10 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
 
     **Simple** — Add the summands under one shared index.
 
-    >>> from uflx.forms import variable, value_space
+    >>> from uflx.forms import euclidean_space, variable
     >>> from uflx.optimisation import group_reductions
     >>> from uflx.tensors import index, index_sum
-    >>> x, y = (variable(value_space((3,)), name) for name in "xy")
+    >>> x, y = (variable(euclidean_space(3), name) for name in "xy")
     >>> i, j = index("i"), index("j")
     >>> (total,) = group_reductions(index_sum(x[i], i) + index_sum(y[j], j))
     >>> total == index_sum(x[i] + y[i], i)
@@ -157,10 +159,10 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
 
     **Advanced** — Distinct bounds give separate contributions.
 
-    >>> from uflx.forms import variable, value_space
+    >>> from uflx.forms import euclidean_space, variable
     >>> from uflx.optimisation import group_reductions
     >>> from uflx.tensors import index, index_sum
-    >>> x, y = variable(value_space((2,)), "x"), variable(value_space((3,)), "y")
+    >>> x, y = variable(euclidean_space(2), "x"), variable(euclidean_space(3), "y")
     >>> i = index("i")
     >>> terms = group_reductions(index_sum(x[i], i) - index_sum(y[i], i))
     >>> [term.extents for term in terms]

@@ -12,7 +12,7 @@ from uflx._src.passes.contracts import core_normal_form
 from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
-from uflx.forms import apply, linear_map_space, operator, value_space, variable
+from uflx.forms import apply, euclidean_space, linear_map_space, operator, variable
 from uflx.geometry import domain_map, pull_back
 from uflx.passes import expand_applications, expand_pull_backs
 from uflx.tensors import index, tensor
@@ -22,7 +22,7 @@ from .cells import reference_simplex
 
 
 def setup():
-    P, K = value_space((1,)), reference_simplex(1)
+    P, K = euclidean_space(1), reference_simplex(1)
     x, t = coordinate(P)[0], coordinate(K)[0]
     v = variable(space("spatial-argument", P, scalar_type="real"), "v")
     A = operator(x * v, v)

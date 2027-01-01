@@ -12,7 +12,7 @@ import pytest
 from uflx._src import nodes
 from uflx._src.nodes.structure import value_operands
 from uflx.domains import parametrised_domain
-from uflx.forms import value_space
+from uflx.forms import euclidean_space
 
 from .spaces import space
 
@@ -92,7 +92,7 @@ def core_examples():
     matrix = nodes.Tensor((vector, vector, vector))
     i = nodes.Index("i")
     entry = nodes.Indexed(vector, (i,))
-    plane = value_space((2,))
+    plane = euclidean_space(2)
     x = nodes.Coordinate(plane)
     V = space("V", None, scalar_type="real")
     u = nodes.Variable(V, ("u", two))

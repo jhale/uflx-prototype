@@ -19,11 +19,11 @@ from uflx_basix import cells, discretisation, interpolation, sampling, spaces
 from uflx_extensions import quadrature
 
 D = domains.domain("Ω", 2, 2)
-plane = forms.value_space((2,))
-W = forms.function_space("W", D, forms.value_space())
-V = forms.function_space("V", D, forms.value_space())
+plane = forms.euclidean_space(2)
+W = forms.function_space("W", D, forms.euclidean_space())
+V = forms.function_space("V", D, forms.euclidean_space())
 R = forms.tensor_product(V, plane)
-S = forms.function_space("S", D, forms.value_space((2,)))
+S = forms.function_space("S", D, forms.euclidean_space(2))
 I = forms.variable(forms.linear_map_space(R, S), "I")
 
 w, v = forms.variable(W, "w"), forms.variable(W, "v")
@@ -62,7 +62,7 @@ a_h = binding.replace(a, {D: M, W: Wh, V: Vh, I: Ih})
 local = discretisation.discretise(a_h)
 optimised = optimisation.optimise(local)
 
-W_ref = forms.function_space("W_ref", K, forms.value_space())
+W_ref = forms.function_space("W_ref", K, forms.euclidean_space())
 rule = basix.make_quadrature(triangle, degree=2)
 Q = quadrature.discrete_integral(forms.dual_space(W_ref), rule)
 sampled = quadrature.apply_quadrature(optimised, Q)

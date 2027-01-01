@@ -28,6 +28,7 @@ from ._src.nodes import (
     Division,
     Domain,
     DomainMap,
+    EuclideanSpace,
     Float,
     FunctionSpace,
     Gradient,
@@ -54,7 +55,6 @@ from ._src.nodes import (
     Sum,
     Tensor,
     TensorProductSpace,
-    ValueSpace,
     Variable,
     Zero,
 )
@@ -82,6 +82,7 @@ __all__ = [
     "Division",
     "Domain",
     "DomainMap",
+    "EuclideanSpace",
     "Float",
     "FunctionSpace",
     "Gradient",
@@ -108,7 +109,6 @@ __all__ = [
     "Sum",
     "Tensor",
     "TensorProductSpace",
-    "ValueSpace",
     "Variable",
     "Zero",
 ]

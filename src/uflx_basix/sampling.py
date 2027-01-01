@@ -16,7 +16,7 @@ from uflx._src.extension import (
 )
 from uflx.arithmetic import zero
 from uflx.binding import free_variables, open_scope, value_substitution
-from uflx.forms import operator, value_space, variable
+from uflx.forms import euclidean_space, operator, variable
 from uflx.optimisation import group_reductions, optimise
 from uflx_extensions import literals
 
@@ -107,7 +107,7 @@ def _table_binder(
     """Name tables in first-use order without capturing user inputs."""
 
     def bind(data: NDArray[np.float64], name: str) -> nodes.Variable:
-        space = value_space(data.shape)
+        space = euclidean_space(*data.shape)
         i = len(tables)
         t = variable(space, f"{name}{i}" if i > 0 or name == "basis" else name)
         while t in reserved or t in tables:

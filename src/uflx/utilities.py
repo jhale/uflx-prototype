@@ -5,8 +5,8 @@
 # SPDX-License-Identifier:    MIT
 """Inspect UFLx expressions and spaces.
 
->>> from uflx.forms import operator, variable, value_space
->>> u, w = (variable(value_space(), name) for name in ("u", "w"))
+>>> from uflx.forms import euclidean_space, operator, variable
+>>> u, w = (variable(euclidean_space(), name) for name in ("u", "w"))
 >>> print(operator(u * w, u))
 Operator(v0)
 └── Product
@@ -14,12 +14,12 @@ Operator(v0)
     └── w
 
 >>> from uflx.forms import tensor_product
->>> print(tensor_product(value_space((2,)), value_space((3,))))
+>>> print(tensor_product(euclidean_space(2), euclidean_space(3)))
 TensorProductSpace
-├── ValueSpace(2)
-└── ValueSpace(3)
+├── EuclideanSpace(2)
+└── EuclideanSpace(3)
 
->>> a = operator(variable(value_space(), "v0"), u)
+>>> a = operator(variable(euclidean_space(), "v0"), u)
 >>> labels(a)[a.bound()[0]]
 'v1'
 """

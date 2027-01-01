@@ -17,7 +17,7 @@ import numpy as np
 from basix.finite_element import FiniteElement
 
 from uflx import calculus, geometry, nodes, tensors, types
-from uflx.forms import value_space, variable
+from uflx.forms import euclidean_space, variable
 from uflx_extensions import literals, quadrature
 
 from ._layout import reference_space, split_value
@@ -123,20 +123,20 @@ def _fixed(n: types.Extent) -> int:
     return n
 
 
-def _dof_space(space: nodes.AbstractSpace, factorise: bool) -> nodes.ValueSpace:
+def _dof_space(space: nodes.AbstractSpace, factorise: bool) -> nodes.EuclideanSpace:
     """Derive the coefficient array space directly from the basis."""
-    if isinstance(space, nodes.ValueSpace):
+    if isinstance(space, nodes.EuclideanSpace):
         return space
 
     if (E := _local_expansion(reference_space(space), factorise)) is not None:
         (C,) = E.argument_spaces
-        if not isinstance(C, nodes.ValueSpace):
-            raise ValueError("Local array expansion requires a value space")
+        if not isinstance(C, nodes.EuclideanSpace):
+            raise ValueError("Local array expansion requires a Euclidean space")
 
         return C
 
     factors, shape = _space_factors(space, factorise)
-    return value_space((*(_descriptors(f)[0].native.dim for f in factors), *shape))
+    return euclidean_space(*(_descriptors(f)[0].native.dim for f in factors), *shape)
 
 
 def _space_factors(

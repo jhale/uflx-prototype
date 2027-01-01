@@ -16,7 +16,7 @@ from uflx._src.passes.contracts import (
     reference_integration,
 )
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import operator, value_space, variable
+from uflx.forms import euclidean_space, operator, variable
 from uflx.passes import apply_derivatives, lower
 from uflx.tensors import tensor
 
@@ -42,7 +42,7 @@ def test_reports_multiple_failures_in_stable_order():
 
 
 def test_nonexpanded_gradient_is_allowed_at_earlier_boundaries():
-    P = value_space((2,))
+    P = euclidean_space(2)
     u = variable(space("gradient-contract", P), "u")
     e = gradient(u * u, P)
     assert not derivatives_expanded(e)
@@ -53,7 +53,7 @@ def test_nonexpanded_gradient_is_allowed_at_earlier_boundaries():
 
 
 def test_lowered_form_needs_no_named_opening(monkeypatch):
-    P = value_space((2,))
+    P = euclidean_space(2)
     u = variable(space("retained-gradient", P), "u")
     f = operator(gradient(u, P), u)
 
@@ -67,7 +67,7 @@ def test_lowered_form_needs_no_named_opening(monkeypatch):
 
 
 def test_diagnostics_use_the_opened_body():
-    P = value_space((2,))
+    P = euclidean_space(2)
     u = variable(space("expand-gradient", P), "u")
     f = operator(gradient(u * u, P), u)
     ((offender, reason),) = core_normal_form(f)
