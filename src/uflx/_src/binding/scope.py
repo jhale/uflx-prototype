@@ -80,7 +80,7 @@ def open_scope(binder: types.Binder) -> _Opening:
     >>> from uflx.binding import open_scope
     >>> from uflx.forms import operator, variable
     >>> from uflx.spaces import euclidean_space
-    >>> x = variable(euclidean_space(), "x")
+    >>> x = variable("x", euclidean_space())
     >>> view = open_scope(operator(x * x, x))
     >>> (v,) = view.arguments
     >>> view.body is v * v
@@ -91,7 +91,7 @@ def open_scope(binder: types.Binder) -> _Opening:
     >>> from uflx.binding import open_scope, value_substitution
     >>> from uflx.forms import apply, operator, variable
     >>> from uflx.spaces import euclidean_space
-    >>> x, y = (variable(euclidean_space(), c) for c in "xy")
+    >>> x, y = (variable(c, euclidean_space()) for c in "xy")
     >>> f = operator(x * y, x)
     >>> (v,) = open_scope(f).arguments
     >>> from uflx.passes import expand_applications
@@ -117,7 +117,7 @@ def open_fields(binder: nodes.Base) -> tuple[Construction, ...]:
 
     for i, name in enumerate(closed.bound()):
         label = (Local(frame, i),)
-        names[name] = index(label) if isinstance(name, nodes.Index) else variable(name.space, label)
+        names[name] = index(label) if isinstance(name, nodes.Index) else variable(label, name.space)
 
     return tuple(
         map_construction(construction_field(closed, field), lambda n: fill_slots(n, names))

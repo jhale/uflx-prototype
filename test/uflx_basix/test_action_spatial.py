@@ -25,7 +25,7 @@ from .cells import reference_simplex
 def setup():
     P, K = euclidean_space(1), reference_simplex(1)
     x, t = coordinate(P)[0], coordinate(K)[0]
-    v = variable(space("spatial-argument", P, scalar_type="real"), "v")
+    v = variable("v", space("spatial-argument", P, scalar_type="real"))
     A = operator(x * v, v)
     psi = domain_map(K, tensor((num(1) + num(2) * t,)), P)
     return P, K, x, v, A, psi
@@ -41,8 +41,8 @@ def test_side_pullback_transforms_output_before_deferral_and_keeps_tuple_family(
     D, E, _, _ = square(cell(basix.CellType.triangle))
     ((parent, inclusion, _),) = restrictions(D, E, "+")
     V = space("tuple-input", D, scalar_type="real")
-    A = variable(linear_map_space((V, V), V), "tuple-operator")
-    u, v = variable(V, "u"), variable(V, "v")
+    A = variable("tuple-operator", linear_map_space((V, V), V))
+    u, v = variable("u", V), variable("v", V)
     k = index("argument-family")
     g = (tensor((u, v))[k], v)
     original = pull_back(pull_back(apply(A, g), parent), inclusion)

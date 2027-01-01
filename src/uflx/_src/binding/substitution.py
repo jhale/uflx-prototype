@@ -156,7 +156,7 @@ def replace(e: nodes.Base, mapping: Mapping[_K, Construction]) -> Construction:
     >>> from uflx.forms import variable
     >>> from uflx.spaces import euclidean_space
     >>> plane, space = euclidean_space(2), euclidean_space(3)
-    >>> u = variable(plane, "u")
+    >>> u = variable("u", plane)
     >>> replace(u + u, {plane: space}).value_shape
     (3,)
     """
@@ -198,7 +198,7 @@ def value_substitution(mapping: Mapping[_K, Construction]) -> Callable[[nodes.Ba
     >>> from uflx.forms import variable
     >>> from uflx.spaces import euclidean_space
     >>> from uflx.tensors import index
-    >>> u, v = (variable(euclidean_space(3), label) for label in "uv")
+    >>> u, v = (variable(label, euclidean_space(3)) for label in "uv")
     >>> i = index("i")
     >>> select = value_substitution({i: 1})
     >>> select(u[i]) == u[1] and select(v[i]) == v[1]
@@ -209,7 +209,7 @@ def value_substitution(mapping: Mapping[_K, Construction]) -> Callable[[nodes.Ba
     >>> from uflx.binding import value_substitution
     >>> from uflx.forms import operator, variable
     >>> from uflx.spaces import euclidean_space
-    >>> x, y, z = (variable(euclidean_space(), name) for name in "xyz")
+    >>> x, y, z = (variable(name, euclidean_space()) for name in "xyz")
     >>> f = operator(x * y, y)
     >>> result = value_substitution({x: y})(f)
     >>> result is operator(y * z, z)

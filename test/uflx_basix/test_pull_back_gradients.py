@@ -33,7 +33,7 @@ def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
     from ..uflx.spaces import space
 
     V = space("displacement", D, (2,), "real")
-    A, B = (gradient(variable(V, name), D) for name in ("u", "v"))
+    A, B = (gradient(variable(name, V), D) for name in ("u", "v"))
     i, j = index("i"), index("j")
     symmetric = B[i, j] + B[j, i]
     full = index_sum((A[i, j] + A[j, i]) * symmetric, i, j)
@@ -55,9 +55,9 @@ def test_gradient_transport_uses_only_the_selected_reference_cell():
 
     cells = (K, cell(basix.CellType.quadrilateral))
     topology = disjoint_union(*cells)
-    X = variable(space("coordinates", topology, (2,), "real"), "X")
+    X = variable("X", space("coordinates", topology, (2,), "real"))
     mesh = parametrised_domain(X)
-    u = variable(space("scalar", mesh, (), "real"), "u")
+    u = variable("u", space("scalar", mesh, (), "real"))
 
     for slot, reference in enumerate(cells):
         mapping = mesh[slot]
@@ -121,7 +121,7 @@ def test_constant_form_gradient_preserves_free_indices_and_argument_spaces():
     from uflx.tensors import index
 
     V = EuclideanSpace((4,), "complex")
-    u, i = variable(V, "u"), index("i")
+    u, i = variable("u", V), index("i")
     slope = gradient(operator(u[i], u), D)
     assert expand_pull_backs(pull_back(slope, D[0])) is Zero(
         (ambient_dimension(D),), ((i, 4),), (V,), "complex"

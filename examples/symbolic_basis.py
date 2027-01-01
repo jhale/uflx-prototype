@@ -22,13 +22,13 @@ K = cells.cell(basix.CellType.triangle)
 # %%
 C = spaces.euclidean_space(6)
 W = spaces.function_space("W", K, C)
-B = forms.variable(W, "B")
-d = forms.variable(C, "d")
+B = forms.variable("B", W)
+d = forms.variable("d", C)
 
 E = forms.operator(B @ d, d)
 V = spaces.function_space("V", K, E)
-u = forms.variable(V, "u")
-v = forms.variable(V, "v")
+u = forms.variable("u", V)
+v = forms.variable("v", V)
 
 energy = calculus.gradient(v) @ calculus.gradient(u)
 a = forms.operator(calculus.integral(energy, K), v, u)

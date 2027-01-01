@@ -18,7 +18,7 @@ from uflx.domains import disjoint_union, domain, parametrised_domain
 from uflx.forms import operator, variable
 from uflx.geometry import intrinsic_dimension
 from uflx.nodes import PushForward, ReferenceValue
-from uflx.spaces import euclidean_space, tensor_product
+from uflx.spaces import euclidean_space, tensor_product_space
 from uflx.spaces import function_space as named_space
 from uflx.tensors import tensor
 from uflx_basix import interpolation, sampling
@@ -40,7 +40,9 @@ def test_incompatible_inputs_are_rejected():
         interpolation.operator(V, named_space("S", mesh, euclidean_space()))
 
     with pytest.raises(ValueError, match="input domain"):
-        interpolation.operator(named_space("R", domain("other", 2, 2), euclidean_space()), V)
+        interpolation.operator(
+            named_space("R", domain("other", 2, spaces.euclidean_space(2)), euclidean_space()), V
+        )
 
     with pytest.raises(ValueError, match="value shape"):
         interpolation.operator(named_space("R", mesh, euclidean_space(2)), V)
@@ -69,7 +71,7 @@ interpolation_cases = pytest.mark.parametrize(
 def interpolation_case(cell_type, family, degree, shape):
     mesh = single_cell_mesh(cell_type)
     element = basix.create_element(family, cell_type, degree)
-    V = tensor_product(function_space(mesh, element), euclidean_space(*shape))
+    V = tensor_product_space(function_space(mesh, element), euclidean_space(*shape))
     x = coordinate(mesh)
 
     def expression(shape, offset=1):
@@ -97,17 +99,17 @@ def test_interpolation_static_type(cell_type, family, degree, shape):
 def test_named_interpolation_uses_independent_points():
     """Nédélec moments sample edge midpoints even with a one-point cell rule."""
     triangle = basix.CellType.triangle
-    D = domain("plate", 2, 2)
+    D = domain("plate", 2, spaces.euclidean_space(2))
     R = named_space("R", D, euclidean_space(2))
     S = named_space("S", D, euclidean_space(2))
-    theta = variable(R, "theta")
-    I = variable(spaces.linear_map_space(R, S), "I")
+    theta = variable("theta", R)
+    I = variable("I", spaces.linear_map_space(R, S))
     projected = forms.apply(I, theta)
     assert projected.domain == D and projected.value_shape == (2,)
     a = operator(integral(projected[0], D), theta)
 
     with pytest.raises(ValueError, match="domain"):
-        forms.apply(I, coordinate(domain("other", 2, 2)))
+        forms.apply(I, coordinate(domain("other", 2, spaces.euclidean_space(2))))
 
     with pytest.raises(ValueError, match="value shape"):
         forms.apply(I, num(1))
@@ -116,9 +118,9 @@ def test_named_interpolation_uses_independent_points():
     P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
     N = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
     plane = euclidean_space(2)
-    x = variable(tensor_product(function_space(cell(triangle), P1), plane), "x")
+    x = variable("x", tensor_product_space(function_space(cell(triangle), P1), plane))
     M = parametrised_domain(x, D)
-    Rh = tensor_product(function_space(M, P2), plane)
+    Rh = tensor_product_space(function_space(M, P2), plane)
     Ih = interpolation.operator(Rh, function_space(M, N))
 
     a_h = replace(a, {D: M, R: Rh, I: Ih})
@@ -163,8 +165,8 @@ def test_interpolation_uses_the_element_of_each_cell():
     T = disjoint_union(K, K)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    X = tensor_product(function_space(T, P1, P1), euclidean_space(2))
-    M = parametrised_domain(variable(X, "x"))
+    X = tensor_product_space(function_space(T, P1, P1), euclidean_space(2))
+    M = parametrised_domain(variable("x", X))
     R = named_space("R", M, euclidean_space())
     V = function_space(M, P1, P2)
     with pytest.raises(ValueError, match="Select a cell"):

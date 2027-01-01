@@ -484,7 +484,7 @@ def vjp(
     """
     point = wrt if at is None else at
     if isinstance(residual, nodes.Operator) and residual.argument_spaces != ():
-        direction = variable(wrt.space, ("uflx.extensions.vjp", residual, wrt, point, seed))
+        direction = variable(("uflx.extensions.vjp", residual, wrt, point, seed), wrt.space)
         adjoint = _residual_vjp(residual, wrt, point, direction, seed)
         result = apply_external_derivatives(adjoint)
         assert isinstance(result, nodes.Operator)
@@ -500,5 +500,5 @@ def vjp(
     if any(x.scalar_type != "real" for x in (objective, wrt, seed)):
         raise ValueError("external adjoint action requires real values")
 
-    direction = variable(wrt.space, ("uflx.extensions.vjp", objective, wrt, point, seed))
+    direction = variable(("uflx.extensions.vjp", objective, wrt, point, seed), wrt.space)
     return operator(_pullback(objective, wrt, point, direction, seed), direction)

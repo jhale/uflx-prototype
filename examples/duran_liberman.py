@@ -19,16 +19,16 @@ from uflx_basix import cells, discretisation, interpolation, sampling
 from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature
 
-D = domains.domain("Ω", 2, 2)
 plane = spaces.euclidean_space(2)
+D = domains.domain("Ω", 2, plane)
 W = spaces.function_space("W", D, spaces.euclidean_space())
 V = spaces.function_space("V", D, spaces.euclidean_space())
-R = spaces.tensor_product(V, plane)
-S = spaces.function_space("S", D, spaces.euclidean_space(2))
-I = forms.variable(spaces.linear_map_space(R, S), "I")
+R = spaces.tensor_product_space(V, plane)
+S = spaces.function_space("S", D, plane)
+I = forms.variable("I", spaces.linear_map_space(R, S))
 
-w, v = forms.variable(W, "w"), forms.variable(W, "v")
-theta, eta = forms.variable(R, "theta"), forms.variable(R, "eta")
+w, v = forms.variable("w", W), forms.variable("v", W)
+theta, eta = forms.variable("theta", R), forms.variable("eta", R)
 
 # %% [markdown]
 # Pair the reduced shears of the test and trial fields, using the
@@ -50,12 +50,12 @@ p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 n1e = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 
-X = spaces.tensor_product(basix_spaces.function_space(K, p1), plane)
-x = forms.variable(X, "x")
+X = spaces.tensor_product_space(basix_spaces.function_space(K, p1), plane)
+x = forms.variable("x", X)
 M = domains.parametrised_domain(x, D)
 Wh = basix_spaces.function_space(M, p1)
 Vh = basix_spaces.function_space(M, p2)
-Rh = spaces.tensor_product(Vh, plane)
+Rh = spaces.tensor_product_space(Vh, plane)
 Sh = basix_spaces.function_space(M, n1e)
 Ih = interpolation.operator(Rh, Sh)
 

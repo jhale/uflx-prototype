@@ -24,4 +24,4 @@ c = index("load-entry")
 D, GEOMETRY = vertex_mesh(SQUARE, ((0, 1, 2), (0, 2, 3)), [(0, 0), (1, 0), (1, 1), (0, 1)])
 
 V = space("V", D)
-u = variable(V, "u")
+u = variable("u", V)

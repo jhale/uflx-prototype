@@ -26,11 +26,12 @@ from uflx_basix import cells, discretisation, facets, sampling
 from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature, runtime_arrays
 
-D = domains.domain("Ω", 2, 2)
+plane = spaces.euclidean_space(2)
+D = domains.domain("Ω", 2, plane)
 F = domains.facet("F", D, D)
 V = spaces.function_space("V", D, spaces.euclidean_space())
-u = forms.variable(V, "u")
-v = forms.variable(V, "v")
+u = forms.variable("u", V)
+v = forms.variable("v", V)
 n_plus, n_minus = geometry.normals(F)
 
 
@@ -63,8 +64,8 @@ T = domains.disjoint_union(K, K)
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 dg1 = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
 
-X = spaces.tensor_product(basix_spaces.function_space(T, p1, p1), spaces.euclidean_space(2))
-x = forms.variable(X, "x")
+X = spaces.tensor_product_space(basix_spaces.function_space(T, p1, p1), plane)
+x = forms.variable("x", X)
 M = domains.parametrised_domain(x, D)
 
 edges = runtime_arrays.runtime_array("facets", (2,), dtype=np.int32)

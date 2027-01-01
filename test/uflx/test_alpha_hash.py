@@ -24,7 +24,7 @@ from .spaces import space
 @pytest.mark.parametrize("kind", ["operator", "tensor", "sum", "derivative"])
 def test_class_and_factory_share_identity(kind):
     V = space("hash-real", None, scalar_type="real")
-    u, v, w = (variable(V, s) for s in ("u", "v", "w"))
+    u, v, w = (variable(s, V) for s in ("u", "v", "w"))
     i, j = index("i"), index("j")
     a = tensor((num(2), num(3)))
     match kind:
@@ -42,7 +42,7 @@ def test_class_and_factory_share_identity(kind):
 
 def test_shadowing_grouping_conjugation_and_free_identity():
     V = space("hash-complex", None, scalar_type="complex")
-    u, v, w, p = (variable(V, s) for s in ("u", "v", "w", "p"))
+    u, v, w, p = (variable(s, V) for s in ("u", "v", "w", "p"))
     left = operator(operator(u, v) + operator(u, u), u)
     right = operator(operator(w, p) + operator(p, p), w)
     assert left is right
@@ -64,17 +64,17 @@ def test_shadowing_grouping_conjugation_and_free_identity():
 @pytest.mark.parametrize("labels", [(1, 1.0), (0.0, -0.0)])
 def test_opaque_labels_preserve_numeric_types(labels):
     V = space("hash-labels", None, scalar_type="real")
-    a, b = (variable(V, ("label", label)) for label in labels)
+    a, b = (variable(("label", label), V) for label in labels)
     assert a.digest != b.digest
     assert operator(a, a) is operator(b, b)
-    left = variable(V, ("label", Operator(a, (a,))))
-    right = variable(V, ("label", Operator(b, (b,))))
+    left = variable(("label", Operator(a, (a,))), V)
+    right = variable(("label", Operator(b, (b,))), V)
     assert left is right
 
 
 def test_deep_dag_and_cache_reuse(monkeypatch):
     V = space("hash-deep", None, scalar_type="real")
-    u, v = variable(V, "u"), variable(V, "v")
+    u, v = variable("u", V), variable("v", V)
     a, b = u, v
     for _ in range(2000):
         a, b = a + a, b + b
@@ -93,7 +93,7 @@ def test_deep_dag_and_cache_reuse(monkeypatch):
 
 def test_dependency_and_irrelevant_scope_scaling(monkeypatch):
     V = space("hash-scaling", None, scalar_type="real")
-    u, v = variable(V, "u"), variable(V, "v")
+    u, v = variable("u", V), variable("v", V)
 
     created = 0
     original_node = locally_nameless._close_fields
@@ -109,7 +109,7 @@ def test_dependency_and_irrelevant_scope_scaling(monkeypatch):
         before = created
         body = num(1) if scoped else u
         for k in range(count):
-            body = operator(body, u) + operator(body, v) if scoped else body + variable(V, str(k))
+            body = operator(body, u) + operator(body, v) if scoped else body + variable(str(k), V)
         _ = body.digest
         return created - before
 
@@ -122,7 +122,7 @@ def test_cross_process_determinism():
     code = """
 from uflx.forms import operator, variable
 from test.uflx.spaces import space
-v = variable(space('hash', None, scalar_type='real'), 'v')
+v = variable('v', space('hash', None, scalar_type='real'))
 print(operator(v * v, v).digest)
 """
     outputs = set()
@@ -141,7 +141,7 @@ print(operator(v * v, v).digest)
 @pytest.mark.parametrize("kind", ["simple", "swap", "group", "conjugate", "shadow"])
 def test_form_fingerprints_ignore_parameter_names(kind):
     V = space("hash-rebind", None, scalar_type="complex")
-    u, v, w, p = (variable(V, name) for name in ("u", "v", "w", "p"))
+    u, v, w, p = (variable(name, V) for name in ("u", "v", "w", "p"))
     match kind:
         case "simple":
             left, right = operator(u * u + w, u), operator(v * v + w, v)
@@ -168,10 +168,10 @@ def test_rebind_index_fingerprints(constructor):
 
 def test_rebinding_preserves_the_hash_with_a_labelled_free_coefficient():
     V = space("hash-rebind-label", None, scalar_type="real")
-    u, v = variable(V, "u"), variable(V, "v")
-    c = variable(V, ("library.coefficient", u))
+    u, v = variable("u", V), variable("v", V)
+    c = variable(("library.coefficient", u), V)
     original = operator(c, u)
     renamed = operator(c, v)
     assert original is renamed
-    other = variable(V, ("library.coefficient", v))
+    other = variable(("library.coefficient", v), V)
     assert original.digest != operator(other, v).digest

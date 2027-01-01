@@ -7,11 +7,14 @@
 from __future__ import annotations
 
 from . import nodes, types
+from .spaces import euclidean_space
 
 
-def domain(label: types.Construction, dimension: int, geometric_dimension: int) -> nodes.Domain:
-    """Declare a domain by name, intrinsic dimension and ambient dimension."""
-    return nodes.Domain(label, dimension, geometric_dimension, ())
+def domain(
+    label: types.Construction, dimension: int, ambient: nodes.EuclideanSpace
+) -> nodes.Domain:
+    """Declare a named domain of the given intrinsic dimension in a real vector space."""
+    return nodes.Domain(label, dimension, ambient, ())
 
 
 def facet(label: types.Construction, parent: nodes.Domain, *others: nodes.Domain) -> nodes.Domain:
@@ -20,7 +23,7 @@ def facet(label: types.Construction, parent: nodes.Domain, *others: nodes.Domain
     Use facet("B", D) on a boundary and facet("F", D, D) between cells of D.
     Repeated parents represent distinct sides in the declared order.
     """
-    return nodes.Domain(label, parent.dimension - 1, parent.geometric_dimension, (parent, *others))
+    return nodes.Domain(label, parent.dimension - 1, parent.ambient, (parent, *others))
 
 
 def disjoint_union(
@@ -61,6 +64,6 @@ def parametrised_domain(
         raise TypeError("coordinate domain must be a reference topology")
 
     if target is None:
-        target = domain("image", source.dimension, shape[0])
+        target = domain("image", source.dimension, euclidean_space(shape[0]))
 
     return nodes.ParametrisedDomain(x, target)

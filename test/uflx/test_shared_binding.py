@@ -21,7 +21,7 @@ from uflx.tensors import component_tensor, index, index_sum, tensor
 from .spaces import space
 
 V = space("shared-binding", None, scalar_type="real")
-u, v, w, a = (variable(V, name) for name in ("u", "v", "w", "a"))
+u, v, w, a = (variable(name, V) for name in ("u", "v", "w", "a"))
 i, j, k = (index(name) for name in ("i", "j", "k"))
 vector = tensor((num(2), num(3)))
 
@@ -154,7 +154,7 @@ def test_alpha_comparison_distinguishes_shadowing_of_shared_leaves():
 
 
 def test_alpha_comparison_preserves_signatures_and_free_identity():
-    other = variable(space("other-binding", None, scalar_type="real"), "v")
+    other = variable("v", space("other-binding", None, scalar_type="real"))
     assert operator(u, u) is not operator(other, other)
     assert operator(u * w, u) is not operator(v * a, v)
     assert index_sum(vector[i], i) is not index_sum(tensor((num(2), num(3), num(4)))[j], j)
@@ -189,7 +189,7 @@ def test_application_and_pullback_keep_an_inspected_index_free(bind):
     assert applied is bind(vector[j] * vector[saved], j)
 
     line = euclidean_space(1)
-    field = variable(space("field", line, scalar_type="real"), "f")
+    field = variable("f", space("field", line, scalar_type="real"))
     g = bind(vector[i] * field, i)
     (saved,) = g.opened.indices
     mapping = domain_map(line, coordinate(line) * vector[saved], line)
@@ -199,7 +199,7 @@ def test_application_and_pullback_keep_an_inspected_index_free(bind):
 
 def test_spatial_partial_under_a_derivative_requires_fixed_point_and_direction():
     P = euclidean_space(1)
-    f = variable(space("field", P, scalar_type="real"), "f")
+    f = variable("f", space("field", P, scalar_type="real"))
     fixed = directional_derivative(f * f, f, w, at=v)
     assert apply_gradients(gradient(fixed, P)).value_shape == (1,)
     for point, direction in ((f, w), (v, f)):

@@ -149,7 +149,7 @@ def test_tuple_restrictions_preserve_repeated_and_reordered_parent_cells():
 
     K, _, _, mesh, _, _ = configuration()
     p2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    u = variable(function_space(mesh, p2, p2), "u")
+    u = variable("u", function_space(mesh, p2, p2))
     facets = (
         subentity(mesh[1], dimension=1, local_entity=2, permutation=1),
         subentity(mesh[0], dimension=1, local_entity=1),
@@ -185,7 +185,7 @@ def test_facet_as_physical_domain():
     E = parametrised_domain(pull_back(cell_coordinates(parent), A))
     P = basix.ElementFamily.P
     element = basix.create_element(P, basix.CellType.interval, 1)
-    p = variable(function_space(F, element), "p")
+    p = variable("p", function_space(F, element))
     assert F is E
     assert intrinsic_dimension(F) == 1 and ambient_dimension(F) == 2
     assert coordinate_shape(F) == (2,)
@@ -318,8 +318,8 @@ def test_composed_coordinates_on_an_oriented_side(slot, orientation):
     assert jacobian(side) is jacobian(mesh[0])
     assert density(side) is density(mesh[0])
 
-    u = variable(function_space("V", M.target, euclidean_space()), "u")
-    t = variable(euclidean_space(1), "t")
+    u = variable("u", function_space("V", M.target, euclidean_space()))
+    t = variable("t", euclidean_space(1))
     sample = domain_map(euclidean_space(0), t, F)
     direct = pull_back(u, compose(parent, compose(edge, sample)))
     staged = pull_back(pull_back(u, side), sample)

@@ -23,16 +23,16 @@ T = disjoint_union(K, K)
 BOUNDARY = boundary(T, I)
 p1 = basix.create_element(P, K.cell_type, 1)
 X = function_space(T, p1, p1)
-x0, x1 = variable(X, "x0"), variable(X, "x1")
-v0, v1 = variable(X, "v0"), variable(X, "v1")
+x0, x1 = variable("x0", X), variable("x1", X)
+v0, v1 = variable("v0", X), variable("v1", X)
 D = parametrised_domain(tensor((x0, x1)))
 
 
 def functionals():
     p2 = basix.create_element(P, K.cell_type, 2)
     rt = basix.create_element(RT, K.cell_type, 1)
-    u = push_forward(variable(function_space(T, p2, p2), "u"), D, composition)
-    w = push_forward(variable(function_space(T, rt, rt), "w"), D, contravariant_piola)
+    u = push_forward(variable("u", function_space(T, p2, p2)), D, composition)
+    w = push_forward(variable("w", function_space(T, rt, rt)), D, contravariant_piola)
     g, y = gradient(u, D), coordinate(D)
     return {
         "area": integral(num(1), D),

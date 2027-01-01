@@ -63,7 +63,7 @@ def walk(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
     >>> from uflx.forms import operator, variable
     >>> from uflx.spaces import euclidean_space
     >>> from uflx.nodes import Variable
-    >>> x, y = (variable(euclidean_space(), name) for name in ("x", "y"))
+    >>> x, y = (variable(name, euclidean_space()) for name in ("x", "y"))
     >>> f = operator(x * x + y, x)
     >>> [n for n in walk(f) if isinstance(n, Variable)] == [f.opened.arguments[0], y]
     True

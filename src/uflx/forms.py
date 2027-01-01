@@ -11,7 +11,7 @@ an expression. Applying it supplies values for some or all of its slots.
 >>> from uflx.forms import apply, operator, variable
 >>> from uflx.spaces import euclidean_space
 >>> V = euclidean_space()
->>> x, y, w = (variable(V, name) for name in "xyw")
+>>> x, y, w = (variable(name, V) for name in "xyw")
 >>> f = operator(x * y, x, y)
 >>> f is operator(y * x, y, x)
 True

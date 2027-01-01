@@ -43,7 +43,7 @@ def configuration():
 def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
     K, _, T, _ = configuration()
     V = space("coordinates", T, (2,), "real")
-    x, y = variable(V, "x"), variable(V, "y")
+    x, y = variable("x", V), variable("y", V)
     D, E = (
         parametrised_domain(x),
         parametrised_domain(y),
@@ -72,7 +72,7 @@ def test_cell_slots_have_no_indices_and_reconstruct_the_same_selection():
 @pytest.mark.parametrize("slot", [-1, 2])
 def test_cell_slot_bounds(select, slot):
     _, _, T, _ = configuration()
-    x = variable(space("coordinates", T, (2,), "real"), "x")
+    x = variable("x", space("coordinates", T, (2,), "real"))
     for parent in (T, parametrised_domain(x)):
         with pytest.raises(ValueError, match="invalid cell slot"):
             select(parent, slot)
@@ -80,7 +80,7 @@ def test_cell_slot_bounds(select, slot):
 
 def test_cell_selection_rejects_array_indices_and_nonreference_cells():
     _, _, T, _ = configuration()
-    x = variable(space("coordinates", T, (2,), "real"), "x")
+    x = variable("x", space("coordinates", T, (2,), "real"))
     for parent in (T, parametrised_domain(x)):
         for slot in (index("cell"), slice(None), (0,), True):
             with pytest.raises(TypeError):
@@ -99,12 +99,12 @@ def test_cell_selection_rejects_array_indices_and_nonreference_cells():
 
 def test_local_restrictions_on_topological_and_physical_cells():
     _K, F, T, S = configuration()
-    x = variable(space("coordinates", T, (2,), "real"), "x")
+    x = variable("x", space("coordinates", T, (2,), "real"))
     D = parametrised_domain(x)
     ((_, A, _),) = S
     for parent in (T, D):
         assert A.source is F
-        u = variable(space("field", parent), "u")
+        u = variable("u", space("field", parent))
         mapped = pull_back(pull_back(u, parent[0]), A)
         assert expand_pull_backs(mapped) is mapped
     with pytest.raises(ValueError, match="pull-back target differs"):
@@ -117,7 +117,7 @@ def test_coordinate_map_families_keep_array_indices_but_mesh_expansion_has_no_ce
     psi = tensor((num(1), num(2)))[i] * coordinate(K)
     A = domain_map(K, psi, euclidean_space(2))
     assert A.free_indices == ((i, 2),)
-    x = variable(space("coordinates", T, (2,), "real"), "x")
+    x = variable("x", space("coordinates", T, (2,), "real"))
     D = parametrised_domain(x)
     f = tensor((num(2), num(7)))[i]
     out = expand_integrals(integral(f, D))

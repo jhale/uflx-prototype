@@ -32,7 +32,7 @@ from .spaces import space
 def test_deep_form_preserves_shape_domain_and_inherited_slot():
     domain = euclidean_space(2)
     V = space("deep-form", domain, value_shape=(2,), scalar_type="real")
-    x, y = variable(V, "x"), variable(V, "y")
+    x, y = variable("x", V), variable("y", V)
     f = operator(x, x)
     for _ in range(1200):
         f = operator(f)
@@ -61,7 +61,7 @@ def test_mapping_nested_operands_reuses_unchanged_tuples():
 
 def test_deep_shared_graph_lowering_and_scoped_replacement():
     V = space("deep", None, scalar_type="real")
-    x, y = variable(V, "x"), variable(V, "y")
+    x, y = variable("x", V), variable("y", V)
     original, expected = x, y
     for _ in range(1000):
         original = original / original - original
@@ -78,9 +78,9 @@ def test_deep_shared_graph_lowering_and_scoped_replacement():
 
 def test_partial_reuses_shared_body_across_unrelated_binders():
     V = space("shared", None, scalar_type="real")
-    x, v = variable(V, "x"), variable(V, "v")
-    slots = tuple(variable(V, name) for name in "abcd")
-    fresh_slots = tuple(variable(V, name) for name in "ABCD")
+    x, v = variable("x", V), variable("v", V)
+    slots = tuple(variable(name, V) for name in "abcd")
+    fresh_slots = tuple(variable(name, V) for name in "ABCD")
 
     def nest(body, slots):
         for u in slots:
@@ -109,7 +109,7 @@ def test_partial_reuses_shared_body_across_unrelated_binders():
 def test_lower_derivative_of_deep_sum_preserves_grouping(spatial):
     domain = euclidean_space(2)
     V = space("deep-sum", domain, scalar_type="real")
-    w, h = variable(V, "w"), variable(V, "h")
+    w, h = variable("w", V), variable("h", V)
     expression = w
     for _ in range(1200):
         expression = expression + w
@@ -232,7 +232,7 @@ def test_failed_rewrite_can_retry_the_same_root():
 
 def test_retained_gradient_is_not_reconstructed_on_each_visit():
     P = euclidean_space(2)
-    u = variable(space("field", P, value_shape=(2,)), "u")
+    u = variable("u", space("field", P, value_shape=(2,)))
     for e in (gradient(u, P), gradient(gradient(u, P), P)):
         assert apply_gradients(e) is e
         assert rewrite(e, lambda n: n) is e
@@ -267,8 +267,8 @@ def test_spatial_growth_without_a_cycle_raises(monkeypatch):
 
 def test_derivative_of_wide_tensor_replays_once(monkeypatch):
     V = space("wide", None, scalar_type="real")
-    x, h = variable(V, "x"), variable(V, "h")
-    entries = (x, *(variable(V, str(i)) for i in range(63)))
+    x, h = variable("x", V), variable("h", V)
+    entries = (x, *(variable(str(i), V) for i in range(63)))
     wide = tensor(entries)
     variation = directional_derivative(wide, x, h)
     starts = 0
@@ -384,7 +384,7 @@ def test_rewrite_checks_replacement_shape_while_bottom_up_accepts_it():
 
 def test_walk_and_analyse_follow_values_and_skip_unused_declarations():
     V = space("unused", None, scalar_type="real")
-    x, y = variable(V, "x"), variable(V, "y")
+    x, y = variable("x", V), variable("y", V)
     root = operator(x, y)
     assert list(walk(root)) == [root, x]
     assert analyse(root, lambda _, children: len(children)) == {x: 0, root: 1}
@@ -399,8 +399,8 @@ def test_analyse_keeps_results_local_to_each_call():
 
 
 def test_field_direction_through_deep_forms():
-    x = variable(euclidean_space(), "x")
-    h = variable(space("field", euclidean_space(2), scalar_type="real"), "h")
+    x = variable("x", euclidean_space())
+    h = variable("h", space("field", euclidean_space(2), scalar_type="real"))
     body, expected = x, h
 
     for _ in range(1200):
@@ -430,7 +430,7 @@ def test_top_down_prunes_and_reuses_shared_replacements():
 
 
 def test_lowering_inactive_passes_leave_binders_closed():
-    x = variable(euclidean_space(), "x")
+    x = variable("x", euclidean_space())
     expression = operator(x * x, x)
 
     with patch.object(type(expression), "fresh_arguments", side_effect=AssertionError):
@@ -459,7 +459,7 @@ def test_spatial_lowering_resolves_derivatives_introduced_by_pullback():
     from uflx.passes import expand_pull_backs
 
     line = euclidean_space(1)
-    x = variable(euclidean_space(), "x")
+    x = variable("x", euclidean_space())
 
     class TangentField(AbstractExpression):
         identifier = "test.TangentField"

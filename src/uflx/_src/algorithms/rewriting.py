@@ -49,7 +49,7 @@ def top_down(
     >>> from uflx.algorithms import top_down
     >>> from uflx.forms import variable
     >>> from uflx.spaces import euclidean_space
-    >>> x, y = (variable(euclidean_space(), name) for name in ("x", "y"))
+    >>> x, y = (variable(name, euclidean_space()) for name in ("x", "y"))
     >>> product = x * x
     >>> replacements = {product: product, x: y}
     >>> top_down(product + x, replacements.get) == product + y
@@ -94,7 +94,7 @@ def bottom_up(
     >>> from uflx.arithmetic import num
     >>> from uflx.forms import variable
     >>> from uflx.spaces import euclidean_space
-    >>> x = variable(euclidean_space(), "x")
+    >>> x = variable("x", euclidean_space())
     >>> scaled = num(2) * x
     >>> bottom_up(x * x, lambda n: scaled if n == x else n) == scaled * scaled
     True
@@ -134,7 +134,7 @@ def rewrite(
     >>> from uflx.forms import variable
     >>> from uflx.spaces import euclidean_space
     >>> from uflx.tensors import index
-    >>> v = variable(euclidean_space(3), "v")
+    >>> v = variable("v", euclidean_space(3))
     >>> i = index("i")
     >>> entry = v[i]
     >>> result = rewrite(entry, lambda n: num(7) if n == entry else n)

@@ -60,7 +60,7 @@ def _cell_expansion(
 ) -> tuple[nodes.AbstractExpression, nodes.Variable]:
     """Contract local coefficients with the basis on one reference cell."""
     factors, _ = _space_factors(space, factorise)
-    d = variable(_dof_space(space, factorise), ("basis", space))
+    d = variable(("basis", space), _dof_space(space, factorise))
     domain = space.domain
 
     if len(factors) > 1:

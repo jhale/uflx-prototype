@@ -31,7 +31,7 @@ def trace_operators(facet: nodes.Domain) -> tuple[nodes.Variable, ...]:
     operators = []
     for i, parent in enumerate(facet.parents):
         scalar = function_space("uflx.facet.scalar", parent, euclidean_space())
-        operators.append(variable(linear_map_space(scalar, values), ("T", i)))
+        operators.append(variable(("T", i), linear_map_space(scalar, values)))
 
     return tuple(operators)
 
@@ -58,10 +58,8 @@ def normals(facet: nodes.Domain) -> tuple[nodes.Variable, ...]:
     if facet.parents == ():
         raise ValueError("Expected a facet with incident sides")
 
-    vectors = function_space(
-        "uflx.facet.vectors", facet, euclidean_space(facet.geometric_dimension)
-    )
-    return tuple(variable(vectors, ("n", i)) for i in range(len(facet.parents)))
+    vectors = function_space("uflx.facet.vectors", facet, facet.ambient)
+    return tuple(variable(("n", i), vectors) for i in range(len(facet.parents)))
 
 
 def cell_choices(

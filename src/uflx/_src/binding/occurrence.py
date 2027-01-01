@@ -29,7 +29,7 @@ def free_variables(expression: nodes.AbstractExpression) -> tuple[nodes.Variable
     >>> from uflx.binding import free_variables
     >>> from uflx.forms import variable
     >>> from uflx.spaces import euclidean_space
-    >>> u = variable(euclidean_space(), "u")
+    >>> u = variable("u", euclidean_space())
     >>> free_variables(u * u) == (u,)
     True
 
@@ -38,7 +38,7 @@ def free_variables(expression: nodes.AbstractExpression) -> tuple[nodes.Variable
     >>> from uflx.binding import free_variables
     >>> from uflx.forms import operator, variable
     >>> from uflx.spaces import euclidean_space
-    >>> v, c = (variable(euclidean_space(), name) for name in ("v", "c"))
+    >>> v, c = (variable(name, euclidean_space()) for name in ("v", "c"))
     >>> free_variables(operator(c * v, v)) == (c,)
     True
     """
@@ -60,7 +60,7 @@ def occurs(target: nodes.Base, node: Construction) -> bool:
     >>> from uflx.binding import occurs
     >>> from uflx.forms import variable
     >>> from uflx.spaces import euclidean_space
-    >>> u = variable(euclidean_space(), "u")
+    >>> u = variable("u", euclidean_space())
     >>> occurs(u, u * u)
     True
 
@@ -70,7 +70,7 @@ def occurs(target: nodes.Base, node: Construction) -> bool:
     >>> from uflx.forms import operator, variable
     >>> from uflx.spaces import euclidean_space
     >>> V = euclidean_space()
-    >>> u, v = variable(V, "u"), variable(V, "v")
+    >>> u, v = variable("u", V), variable("v", V)
     >>> f = operator(u * v, v)
     >>> occurs(v, f), occurs(V, f), occurs(u, f)
     (False, True, True)
@@ -90,7 +90,7 @@ def occurs_in_values(target: nodes.Base, node: Construction) -> bool:
     >>> from uflx.forms import variable
     >>> from uflx.spaces import euclidean_space
     >>> V = euclidean_space()
-    >>> u = variable(V, "u")
+    >>> u = variable("u", V)
     >>> occurs_in_values(u, u * u), occurs_in_values(V, u * u)
     (True, False)
 
@@ -102,7 +102,7 @@ def occurs_in_values(target: nodes.Base, node: Construction) -> bool:
     >>> from uflx.geometry import domain_map, pull_back
     >>> from uflx.spaces import euclidean_space
     >>> point, plane = euclidean_space(0), euclidean_space(2)
-    >>> position = variable(euclidean_space(2), "position")
+    >>> position = variable("position", euclidean_space(2))
     >>> sample = pull_back(coordinate(plane), domain_map(point, position, plane))
     >>> occurs_in_values(position, sample)
     True

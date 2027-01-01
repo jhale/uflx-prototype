@@ -14,13 +14,13 @@ the original expression.
 
 >>> from uflx.forms import variable
 >>> from uflx.spaces import euclidean_space
->>> A = variable(euclidean_space(2, 2), "A")
+>>> A = variable("A", euclidean_space(2, 2))
 >>> i, j = index("i"), index("j")
 >>> A[i, j].value_shape
 ()
 >>> A[i] is component_tensor(A[i, j], j)
 True
->>> B = variable(euclidean_space(2, 3), "B")
+>>> B = variable("B", euclidean_space(2, 3))
 >>> component_tensor(B[i], i).value_shape
 (3, 2)
 >>> component_tensor(B, 4).value_shape

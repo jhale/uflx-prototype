@@ -19,14 +19,15 @@ from uflx_basix import cells, discretisation, sampling
 from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature
 
-D = domains.domain("Ω", 2, 2)
-I = domains.domain("I", 1, 1)
+plane = spaces.euclidean_space(2)
+D = domains.domain("Ω", 2, plane)
+I = domains.domain("I", 1, spaces.euclidean_space(1))
 U = spaces.function_space("U", I, spaces.euclidean_space())
-w = forms.variable(spaces.tensor_product(U, U), "w")
+w = forms.variable("w", spaces.tensor_product_space(U, U))
 T = forms.operator(geometry.push_forward(w, D, geometry.composition), w)
 V = spaces.function_space("V", D, T)
 
-u, v = forms.variable(V, "u"), forms.variable(V, "v")
+u, v = forms.variable("u", V), forms.variable("v", V)
 mass = forms.operator(calculus.integral(v * u, D), v, u)
 
 # %% [markdown]
@@ -40,8 +41,8 @@ p4 = basix.create_element(
     basix.ElementFamily.P, interval.cell_type, 4, basix.LagrangeVariant.gll_warped
 )
 
-X = spaces.tensor_product(basix_spaces.function_space(K, q1), spaces.euclidean_space(2))
-x = forms.variable(X, "x")
+X = spaces.tensor_product_space(basix_spaces.function_space(K, q1), plane)
+x = forms.variable("x", X)
 M = domains.parametrised_domain(x, D)
 mass_h = binding.replace(mass, {D: M, U: basix_spaces.function_space(interval, p4)})
 

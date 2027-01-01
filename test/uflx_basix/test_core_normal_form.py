@@ -20,8 +20,8 @@ from .integrals import DIAGONAL, D, K, u
 from .meshes import restrictions
 
 V = space("V", None)
-v, w = variable(V, "v"), variable(V, "w")
-l = variable(dual_space(V), "l")
+v, w = variable("v", V), variable("w", V)
+l = variable("l", dual_space(V))
 cells = D[0]
 
 

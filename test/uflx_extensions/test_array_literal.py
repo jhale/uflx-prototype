@@ -53,8 +53,8 @@ def test_invalid(values):
 
 
 def test_partial_is_compact():
-    A = variable(euclidean_space(128, 128), "A")
-    x = variable(euclidean_space(128), "x")
+    A = variable("A", euclidean_space(128, 128))
+    x = variable("x", euclidean_space(128))
     kernel = operator(A @ x, x, A)
     literal = array(np.eye(128))
     fixed = expand_applications(apply(kernel, Placeholder, literal))

@@ -80,7 +80,7 @@ indices on the final result.
    from uflx.spaces import euclidean_space
    from uflx.tensors import component_tensor, index, index_sum, tensor
 
-   x, y = (variable(euclidean_space(), name) for name in "xy")
+   x, y = (variable(name, euclidean_space()) for name in "xy")
    f = operator(x * x, x)
    assert f is operator(y * y, y)
    assert operator(x * y, x) is not operator(x * y, y)
@@ -128,7 +128,7 @@ runtime extents are valid parameters but cannot supply coordinates.
 
    R3 = euclidean_space(3)
    x = coordinate(R3)
-   u = variable(R3, "u")
+   u = variable("u", R3)
    assert x.domain is u.space
    assert u.domain is None
    assert coordinate_shape(R3) == (3,)

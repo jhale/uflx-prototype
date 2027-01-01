@@ -18,7 +18,7 @@ from .integrals import D, K
 from .integrals import u as on_D
 
 V = space("V", None)
-u, h = variable(V, "u"), variable(V, "h")
+u, h = variable("u", V), variable("h", V)
 
 
 def test_a_zero_preserves_complex_type_but_may_lose_support():

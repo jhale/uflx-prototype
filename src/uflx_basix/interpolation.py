@@ -55,7 +55,7 @@ def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.
     if element.interpolation_nderivs:
         raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
-    f = forms.variable(source, "f")
+    f = forms.variable("f", source)
     if source.domain == ambient:
         point = geometry.domain_map(cell.source, geometry.cell_coordinates(cell), ambient)
         values = geometry.pull_back(f, point)

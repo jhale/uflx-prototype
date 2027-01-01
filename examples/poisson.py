@@ -24,8 +24,8 @@ p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 
 K = cells.cell(triangle)
-X = spaces.tensor_product(basix_spaces.function_space(K, p1), spaces.euclidean_space(2))
-x = forms.variable(X, "x")
+X = spaces.tensor_product_space(basix_spaces.function_space(K, p1), spaces.euclidean_space(2))
+x = forms.variable("x", X)
 domain = domains.parametrised_domain(x)
 
 # %% [markdown]
@@ -34,8 +34,8 @@ domain = domains.parametrised_domain(x)
 
 # %%
 V = basix_spaces.function_space(domain, p2)
-u = forms.variable(V, "u")
-v = forms.variable(V, "v")
+u = forms.variable("u", V)
+v = forms.variable("v", V)
 
 a = forms.operator(integral(gradient(u) @ gradient(v), domain), v, u)
 L = forms.operator(integral(v, domain), v)

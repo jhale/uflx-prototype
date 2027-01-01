@@ -15,12 +15,13 @@ from uflx_basix import cells, discretisation, sampling
 from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature
 
-D = domains.domain("Ω", 2, 2)
-V = spaces.function_space("V", D, spaces.euclidean_space(2))
+plane = spaces.euclidean_space(2)
+D = domains.domain("Ω", 2, plane)
+V = spaces.function_space("V", D, plane)
 Q = spaces.function_space("Q", D, spaces.euclidean_space())
 
-tau, sigma = forms.variable(V, "tau"), forms.variable(V, "sigma")
-v, u = forms.variable(Q, "v"), forms.variable(Q, "u")
+tau, sigma = forms.variable("tau", V), forms.variable("sigma", V)
+v, u = forms.variable("v", Q), forms.variable("u", Q)
 
 body = tau @ sigma + calculus.divergence(tau) * u + v * calculus.divergence(sigma)
 a = forms.operator(calculus.integral(body, D), (tau, v), (sigma, u))
@@ -35,8 +36,8 @@ K = cells.cell(triangle)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 dg1 = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
 
-X = spaces.tensor_product(basix_spaces.function_space(K, p2), spaces.euclidean_space(2))
-x = forms.variable(X, "x")
+X = spaces.tensor_product_space(basix_spaces.function_space(K, p2), plane)
+x = forms.variable("x", X)
 M = domains.parametrised_domain(x, D)
 Qh = basix_spaces.function_space(M, dg1)
 

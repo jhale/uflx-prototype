@@ -569,7 +569,7 @@ def reduce_tensors(expression: nodes.AbstractExpression) -> nodes.AbstractExpres
     >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import reduce_tensors
     >>> from uflx.tensors import component_tensor, index, index_sum
-    >>> A = variable(euclidean_space(2, 3), "A")
+    >>> A = variable("A", euclidean_space(2, 3))
     >>> i, j = index("i"), index("j")
     >>> rows = component_tensor(index_sum(A[i, j], j), i)
     >>> reduce_tensors(rows[1]) == index_sum(A[1, j], j)
@@ -598,7 +598,7 @@ def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import simplify
     >>> from uflx.tensors import identity, index, index_sum
-    >>> v = variable(euclidean_space(3), "v")
+    >>> v = variable("v", euclidean_space(3))
     >>> i = index("i")
     >>> expr = index_sum(identity(3)[1, i] * v[i], i)
     >>> simplify(expr) == v[1]
@@ -622,7 +622,7 @@ def optimise(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     >>> from uflx.forms import variable
     >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import optimise
-    >>> x = variable(euclidean_space(), "x")
+    >>> x = variable("x", euclidean_space())
     >>> optimise(x + x) == num(2.0) * x
     True
 

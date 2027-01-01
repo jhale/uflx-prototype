@@ -57,8 +57,13 @@ class Variable(AbstractExpression):
     identifier = "uflx.Variable"
     is_pointwise = False
 
-    space: AbstractSpace
     label: str | tuple[types.Construction, ...] = label()
+    space: AbstractSpace
+
+    @override
+    def _validate(self) -> None:
+        if not isinstance(self.space, AbstractSpace):
+            raise TypeError("Expected a variable space")
 
     def expand_pullback(
         self, mapping: DomainMap | Inclusion

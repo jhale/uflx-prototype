@@ -42,10 +42,10 @@ class FunctionSpace:
         # The toy represents vector functions as tensors of scalar fields.
         D = self.mesh.domain
         if self.shape == ():
-            return push_forward(variable(self.space, label), D, composition)
+            return push_forward(variable(label, self.space), D, composition)
         return tensor(
             tuple(
-                push_forward(variable(self.space, (label, k)), D, composition)
+                push_forward(variable((label, k), self.space), D, composition)
                 for k in range(self.shape[0])
             )
         )
@@ -68,13 +68,13 @@ def Coefficient(V, name):
 
 
 def Constant(name, shape=()):
-    return variable(field_space(name, None, shape, "real"), name)
+    return variable(name, field_space(name, None, shape, "real"))
 
 
 def FacetNormal(mesh):
     # A placeholder on the mesh, which restrict replaces by the normal of the facets.
     n = ambient_dimension(mesh.domain)
-    return variable(field_space("facet normal", mesh.domain, (n,), "real"), "facet normal")
+    return variable("facet normal", field_space("facet normal", mesh.domain, (n,), "real"))
 
 
 def is_facet_normal(obj):

@@ -74,7 +74,7 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
         is_pointwise = True
 
     line = euclidean_space(1)
-    u = variable(space("scalar field", line, scalar_type="real"), "u")
+    u = variable("u", space("scalar field", line, scalar_type="real"))
     mapping = domain_map(line, coordinate(line) * Integer(2), line)
     assert expand_pull_backs(pull_back(PointwiseOperation(u), mapping)) == PointwiseOperation(
         pull_back(u, mapping)
@@ -84,7 +84,7 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
 
     # A fixed read commutes with variation of the field even when a sibling
     # read moves. Only the latter needs a spatial derivative.
-    v = variable(u.space, "v")
+    v = variable("v", u.space)
     fixed = pull_back(FieldOperation(u), mapping)
     moving = pull_back(coordinate(line)[0], domain_map(line, tensor((u,)), line))
     expected = pull_back(v, mapping) + tensor((v,))[0]
@@ -165,7 +165,7 @@ def test_library_rule_checks_dependence_before_substituting_a_shared_point():
             return term
 
     scalar = EuclideanSpace((), "real")
-    u, a, h = (variable(scalar, label) for label in "uah")
+    u, a, h = (variable(label, scalar) for label in "uah")
     # Both factors have value a at the point, but only u varies.
     fixed = directional_derivative(Scaled(u, a), u, h, at=a)
     varying = directional_derivative(Scaled(u, u), u, h, at=a)
@@ -186,7 +186,7 @@ def test_library_operator_expands_in_gradients():
             return gradient(self.operand, self.domain)[0]
 
     line = euclidean_space(1)
-    u = variable(space("scalar field", line, scalar_type="real"), "u")
+    u = variable("u", space("scalar field", line, scalar_type="real"))
     assert apply_gradients(FirstPartial(u)) is gradient(u, line)[0]
 
 
@@ -204,7 +204,7 @@ def test_substitution_visits_free_index_inside_gather():
 
 def test_pullback_of_logarithm_on_a_coordinate_domain():
     line = euclidean_space(1)
-    u = variable(space("scalar field", line, scalar_type="real"), "u")
+    u = variable("u", space("scalar field", line, scalar_type="real"))
     mapping = domain_map(line, coordinate(line) * Integer(2), line)
 
     assert expand_pull_backs(pull_back(logarithm(u), mapping)) is logarithm(pull_back(u, mapping))
@@ -212,9 +212,9 @@ def test_pullback_of_logarithm_on_a_coordinate_domain():
 
 def test_construction_dependencies_and_value_operands_are_distinct():
     V = space("dependencies", None)
-    source = variable(V, "source")
-    f = variable(V, ("derived", source))
-    assert nodes_in(f, f.construction_fields) == (V, source)
+    source = variable("source", V)
+    f = variable(("derived", source), V)
+    assert nodes_in(f, f.construction_fields) == (source, V)
     assert nodes_in(f, f.lexical_fields) == (V,)
     assert nodes_in(f, f.operand_fields) == ()
     assert value_operands(f) == ()
@@ -226,7 +226,7 @@ def test_construction_dependencies_and_value_operands_are_distinct():
 
 
 def test_value_operands_preserve_order_and_repeated_occurrences():
-    x, y = (variable(euclidean_space(), name) for name in "xy")
+    x, y = (variable(name, euclidean_space()) for name in "xy")
     expr = (x + y) * (x + y)
     children = value_operands(expr)
 

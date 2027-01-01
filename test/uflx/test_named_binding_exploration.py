@@ -23,7 +23,7 @@ from uflx.spaces import dual_space, euclidean_space
 from .spaces import space
 
 V = space("binding-probe", None, scalar_type="real")
-u, v, w, p = (variable(V, name) for name in ("u", "v", "w", "p"))
+u, v, w, p = (variable(name, V) for name in ("u", "v", "w", "p"))
 
 
 def test_partial_is_simultaneous_and_keeps_remaining_slots():
@@ -90,7 +90,7 @@ def test_full_application_works_on_sums_and_nested_forms():
 def test_shared_and_independent_occurrences_agree_with_explicit_binders():
     # Free coefficients in one summand are bound names in the other.
     F, G = operator(u * v, u), operator(v * u, v)
-    a, b = variable(V, "a"), variable(V, "b")
+    a, b = variable("a", V), variable("b", V)
     shared = operator(a * v + a * u, a)
     independent = operator((a * v) * (b * v), a, b)
     for expr, explicit, values in ((F + G, shared, (w,)), (F * F, independent, (v, u))):
@@ -101,7 +101,7 @@ def test_shared_and_independent_occurrences_agree_with_explicit_binders():
 
 
 def test_curried_shared_product_preserves_grouping_and_capture():
-    a, b, c = (variable(V, name) for name in "abc")
+    a, b, c = (variable(name, V) for name in "abc")
     F = operator(u * w + v, (u, v))
     G = operator(u * w, u)
     expr = operator((F + F) * G, w)
@@ -114,7 +114,7 @@ def test_curried_shared_product_preserves_grouping_and_capture():
 
 
 def test_nested_named_and_inherited_slots_with_the_same_space():
-    a, b, c, d = (variable(V, name) for name in "abcd")
+    a, b, c, d = (variable(name, V) for name in "abcd")
     F = operator(u * w, u)
     G = operator(v * p, v)
     curried = operator(F * G, w, p)
@@ -141,7 +141,7 @@ def test_nested_named_and_inherited_slots_with_the_same_space():
 
 
 def test_nested_grouped_entry_is_one_slot_after_inherited_arguments():
-    a, b, c = (variable(V, name) for name in "abc")
+    a, b, c = (variable(name, V) for name in "abc")
     curried = operator(operator(u * w + v, u), (w, v))
     assert curried.argument_spaces == (V, (V, V))
     expected = a * b + c
@@ -156,7 +156,7 @@ def test_nested_grouped_entry_is_one_slot_after_inherited_arguments():
 
 def test_curried_conjugated_entry_preserves_the_inherited_value():
     C = space("curried-complex", None, scalar_type="complex")
-    x, y, z = (variable(C, name) for name in "xyz")
+    x, y, z = (variable(name, C) for name in "xyz")
     entry = conjugate(y)
     curried = operator(operator(x * y, x), entry)
     # The inherited argument is also the outer bound name.
@@ -189,7 +189,7 @@ def test_mixed_entries_preserve_grouping():
 
 def test_conjugated_entry_and_space_validation():
     C = space("complex-binding", None, scalar_type="complex")
-    c, d = variable(C, "c"), variable(C, "d")
+    c, d = variable("c", C), variable("d", C)
     f = operator(conjugate(c), conjugate(c))
     assert expand_applications(apply(f, d)) is conjugate(conjugate(d))
     assert f is operator(conjugate(d), conjugate(d))
@@ -198,7 +198,7 @@ def test_conjugated_entry_and_space_validation():
 
 
 def test_dual_argument_is_one_slot():
-    load = variable(dual_space(V), "load")
+    load = variable("load", dual_space(V))
     pairing = operator(apply(load, v), load, v)
     symbolic_load = operator(u * w, w)
     result = expand_applications(apply(pairing, symbolic_load))
@@ -225,7 +225,7 @@ def test_derivative_declaration_is_bound_but_point_and_direction_are_free():
 def geometry_data():
     P = euclidean_space(1)
     W = space("geometry-binding", P, value_shape=(1,), scalar_type="real")
-    x, y = variable(W, "x"), variable(W, "y")
+    x, y = variable("x", W), variable("y", W)
     return x, y, pull_back(num(1), domain_map(P, x, P))
 
 
@@ -237,7 +237,7 @@ def test_geometry_occurrence_and_capture():
     assert occurs(x, operator(e, y))
     assert not occurs(x, operator(e, x))
     replacement = operator(integral(e * y[0], euclidean_space(1)), y)
-    dual = variable(dual_space(y.space), "dual")
+    dual = variable("dual", dual_space(y.space))
     # A higher-order argument can carry the retained name only in its map data.
     staged = expand_applications(apply(operator(apply(dual, y), dual, x), replacement))
     assert occurs(x, staged)
@@ -253,13 +253,13 @@ def test_substitution_freshens_against_capture_inside_map():
 
 
 def test_identity_labels_do_not_create_free_occurrences():
-    labelled = variable(V, ("derived", u))
+    labelled = variable(("derived", u), V)
     assert not occurs(u, labelled)
     assert not occurs_in_metadata(u, labelled)
 
 
 def test_nested_product_is_one_complete_slot():
-    x, y, z = (variable(V, label) for label in ("x", "y", "z"))
+    x, y, z = (variable(label, V) for label in ("x", "y", "z"))
     slot = ((u, v), w)
     values = ((x, y), z)
     body = u + num(2) * v + num(3) * w

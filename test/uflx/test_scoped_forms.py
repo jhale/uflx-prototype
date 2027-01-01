@@ -20,7 +20,7 @@ from uflx.tensors import component_tensor, index, index_sum, tensor
 from .spaces import space
 
 V = euclidean_space()
-x, y, z, w = (variable(V, c) for c in "xyzw")
+x, y, z, w = (variable(c, V) for c in "xyzw")
 
 
 def test_replacement_and_application_do_not_capture_a_free_argument_name():
@@ -61,7 +61,7 @@ def test_grouping_swaps_and_retained_capture():
 
 def test_conjugation_and_unused_family():
     C = space("complex", None, scalar_type="complex")
-    a, b = variable(C, "a"), variable(C, "b")
+    a, b = variable("a", C), variable("b", C)
     f = operator(a, conjugate(a))
     assert f.opened.slots == (f.bound(),)
     assert expand_applications(apply(f, b)) is conjugate(b)

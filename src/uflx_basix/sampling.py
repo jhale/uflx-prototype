@@ -110,10 +110,10 @@ def _table_binder(
     def bind(data: NDArray[np.float64], name: str) -> nodes.Variable:
         space = euclidean_space(*data.shape)
         i = len(tables)
-        t = variable(space, f"{name}{i}" if i > 0 or name == "basis" else name)
+        t = variable(f"{name}{i}" if i > 0 or name == "basis" else name, space)
         while t in reserved or t in tables:
             i += 1
-            t = variable(space, f"{name}{i}")
+            t = variable(f"{name}{i}", space)
 
         tables[t] = literals.array(data)
         return t

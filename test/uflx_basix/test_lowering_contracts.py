@@ -32,10 +32,10 @@ def test_contract_stops_at_stored_geometry_and_reports_mesh_integrals():
     from .meshes import square
 
     D = square(cell(basix.CellType.triangle))[0]
-    q = variable(space("coordinates", D.source, value_shape=(2,), scalar_type="real"), "q")
+    q = variable("q", space("coordinates", D.source, value_shape=(2,), scalar_type="real"))
     coordinates = directional_derivative(q, q, q, at=D.expression)
     geometry = parametrised_domain(coordinates)
-    u = variable(space("geometry-contract", geometry), "u")
+    u = variable("u", space("geometry-contract", geometry))
     assert not derivatives_expanded(u)
     assert not core_normal_form(u)
     assert derivatives_expanded(coordinates)

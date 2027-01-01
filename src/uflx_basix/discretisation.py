@@ -25,7 +25,7 @@ def dofs(field: nodes.Variable, *, factorise: bool = False) -> nodes.Variable:
     if field.domain is None:
         raise ValueError("Expected a field")
 
-    return variable(_dof_space(field.space, factorise), ("dofs", field))
+    return variable(("dofs", field), _dof_space(field.space, factorise))
 
 
 def _coefficient(

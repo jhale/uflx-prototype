@@ -22,7 +22,7 @@ def poisson():
     triangle = basix.CellType.triangle
     mesh = single_cell_mesh(triangle)
     V = function_space(mesh, basix.create_element(basix.ElementFamily.P, triangle, 2))
-    u, v = variable(V, "u"), variable(V, "v")
+    u, v = variable("u", V), variable("v", V)
     body = integral(gradient(u, mesh) @ gradient(v, mesh), mesh)
     return mesh, u, v, body
 
@@ -31,7 +31,7 @@ def poisson():
 def test_stiffness_form(lower_first):
     mesh, u, v, body = poisson()
     f = operator(lower(body) if lower_first else body, v, u)
-    p, q = variable(v.space, "p"), variable(u.space, "q")
+    p, q = variable("p", v.space), variable("q", u.space)
     result = instantiate(f, (p, q))
     direct = integral(gradient(q, mesh) @ gradient(p, mesh), mesh)
     expected = lower(direct) if lower_first else direct
@@ -43,7 +43,7 @@ def test_stiffness_form(lower_first):
 def test_binding_coordinates_also_closes_the_dependent_spaces():
     mesh, _, _, body = poisson()
     x = mesh.expression
-    y = variable(x.space, "moved")
+    y = variable("moved", x.space)
     f = operator(body, x)
     assert instantiate(f, (x,)) is body
     moved = instantiate(f, (y,))
@@ -58,7 +58,7 @@ def test_poisson_form_and_incremental_application():
     f = operator(body, v, u)
     assert f.argument_spaces == (v.space, u.space)
     assert f.free_variables == ()
-    p, q = variable(v.space, "p"), variable(u.space, "q")
+    p, q = variable("p", v.space), variable("q", u.space)
     g = expand_applications(apply(f, p))
     assert g.argument_spaces == (u.space,)
     actual = expand_applications(apply(g, q))

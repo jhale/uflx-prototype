@@ -19,7 +19,7 @@ from uflx.geometry import (
     covariant_piola,
     transformation_law,
 )
-from uflx.spaces import tensor_product
+from uflx.spaces import tensor_product_space
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import reference_space, split_value
@@ -33,8 +33,8 @@ def _native_expansion(
     element = data.native
     values = spaces.euclidean_space(element.dim, *element.value_shape)
     W = spaces.function_space("Basis", domain, values)
-    B = variable(W, ("uflx_basix.basis", data))
-    d = variable(spaces.euclidean_space(element.dim, scalar_type=scalar_type), "d")
+    B = variable(("uflx_basix.basis", data), W)
+    d = variable("d", spaces.euclidean_space(element.dim, scalar_type=scalar_type))
     i = tensors.index("dof")
     return forms.operator(tensors.index_sum(d[i] * B[i], i), d)
 
@@ -141,7 +141,7 @@ def _check_hermite_triangle(
         len(native) != 1
         or native[0].family != basix.ElementFamily.Hermite
         or native[0].cell_type != basix.CellType.triangle
-        or domain.target.geometric_dimension != 2
+        or geometry.ambient_dimension(domain) != 2
     ):
         raise NotImplementedError("physical derivative DOFs require a planar Hermite triangle")
 
@@ -156,7 +156,7 @@ def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
         reference, law = data
         cell = space.domain[slot]
         domain = domains.parametrised_domain(geometry.cell_coordinates(cell))
-        w = variable(cell_space(reference, slot), "w")
+        w = variable("w", cell_space(reference, slot))
         T = forms.operator(geometry.push_forward(w, domain, law), w)
         return spaces.function_space(space.label, domain, T)
 
@@ -169,7 +169,7 @@ def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
         raise ValueError("Expected a reference topology")
 
     local = function_space(domain[slot].source, elements(base)[slot], scalar_type=base.scalar_type)
-    return local if values is None else tensor_product(local, values)
+    return local if values is None else tensor_product_space(local, values)
 
 
 def _local_expansion(space: nodes.AbstractSpace, factorise: bool) -> nodes.Operator | None:
@@ -206,7 +206,7 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Opera
     >>> P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     >>> V = basix_spaces.function_space(K, P2)
     >>> B = basix_spaces.basis(V)
-    >>> d = forms.variable(B.argument_spaces[0], "d")
+    >>> d = forms.variable("d", B.argument_spaces[0])
     >>> u = forms.apply(B, d)
     >>> d.value_shape, u.value_shape
     ((6,), ())
@@ -242,7 +242,7 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Opera
 
 def _cell_field(field: nodes.Variable, slot: int) -> nodes.Variable:
     space = cell_space(reference_space(field.space), slot)
-    return variable(space, ("cell", field, slot))
+    return variable(("cell", field, slot), space)
 
 
 def cell_fields(field: nodes.Variable) -> tuple[nodes.Variable, ...]:
@@ -298,6 +298,6 @@ def function_space(
     ):
         _check_hermite_triangle(reference, domain)
 
-    w = variable(reference, "w")
+    w = variable("w", reference)
     T = forms.operator(geometry.push_forward(w, domain, _law(elements[0].map_type)), w)
     return spaces.function_space((), domain, T)

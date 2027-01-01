@@ -23,7 +23,7 @@ from .cells import reference_simplex
 def geometry():
     T = reference_simplex(1)
     V = space("canonical-coordinates", T, value_shape=(2,), scalar_type="real")
-    x, y = variable(V, "x"), variable(V, "y")
+    x, y = variable("x", V), variable("y", V)
     return T, x, y, parametrised_domain(x)
 
 
@@ -42,7 +42,7 @@ def test_cell_construction_and_coordinate_replacement_keep_one_representation():
 
 def test_zero_reference_value_has_reference_shape():
     T, _, _, mesh = geometry()
-    w = variable(space("tangent", T, (1,)), "w")
+    w = variable("w", space("tangent", T, (1,)))
     V = function_space("V", mesh, operator(push_forward(w, mesh, covariant_piola), w))
     family = ((index("i"), 3),)
     physical = Zero((2,), family, (), "complex")

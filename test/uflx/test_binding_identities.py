@@ -24,9 +24,9 @@ from .spaces import space
 
 P = euclidean_space(2)
 V = space("identity-matrix", P, value_shape=(2, 2))
-A, B, C = (variable(V, label) for label in ("A", "B", "C"))
+A, B, C = (variable(label, V) for label in ("A", "B", "C"))
 W = space("identity-coordinate", P, value_shape=(2,), scalar_type="real")
-x, y = variable(W, "x"), variable(W, "y")
+x, y = variable("x", W), variable("y", W)
 D, E = domain_map(P, x, P), domain_map(P, y, P)
 
 
@@ -71,8 +71,8 @@ def test_geometry_identity_follows_parameterisation(factory):
     [
         (
             lambda a: gradient(a * a, P),
-            variable(space("scalar", P), "u"),
-            variable(space("scalar", P), "v"),
+            variable("u", space("scalar", P)),
+            variable("v", space("scalar", P)),
         ),
         (lambda a: gradient(transpose(a), P), A, B),
         (lambda a: jacobian(domain_map(P, a, P)), x, y),
@@ -100,7 +100,7 @@ def test_independent_intermediate_construction_shares_nodes():
 
 def test_free_substitution_preserves_the_anonymous_slot():
     V = space("identity-scalar", None)
-    u, v, w = (variable(V, name) for name in ("u", "v", "w"))
+    u, v, w = (variable(name, V) for name in ("u", "v", "w"))
     expression = operator(u * v, v)
     renamed = replace(expression, {u: v})
     assert replace(expression, {u: v}) is renamed
@@ -115,7 +115,7 @@ def test_free_substitution_preserves_the_anonymous_slot():
 
 def test_substitution_freshens_only_the_term_with_a_match():
     V = space("R", None, scalar_type="real")
-    x, w, z = (variable(V, name) for name in "xwz")
+    x, w, z = (variable(name, V) for name in "xwz")
     F, H = operator(x, x), operator(w * x, x)
     assert replace(F, {w: x}) is F
     result = replace(F + H, {w: x, z: x})
@@ -129,7 +129,7 @@ def test_substitution_freshens_only_the_term_with_a_match():
 
 def test_substitution_uses_only_eligible_outermost_matches_in_scope():
     V = space("R", None, scalar_type="real")
-    x, w, z = (variable(V, name) for name in "xwz")
+    x, w, z = (variable(name, V) for name in "xwz")
     body = w + z
     assert replace(operator(x * body, x), {body: num(3), w: x}) is operator(x * num(3), x)
     nested = operator(operator(w, w), x)
@@ -140,9 +140,9 @@ def test_substitution_uses_only_eligible_outermost_matches_in_scope():
 
 def test_label_reconstruction_and_original_matches_under_a_binder():
     V = space("R", None, scalar_type="real")
-    x, w = (variable(V, name) for name in "xw")
-    tagged_w = variable(V, ("tag", w))
-    tagged_x = variable(V, ("tag", x))
+    x, w = (variable(name, V) for name in "xw")
+    tagged_w = variable(("tag", w), V)
+    tagged_x = variable(("tag", x), V)
     original = operator(tagged_w, x)
     assert replace(original, {w: x}) is operator(tagged_x, x)
     assert value_substitution({w: x})(original) is original
@@ -155,8 +155,8 @@ def test_label_reconstruction_and_original_matches_under_a_binder():
 
 def test_rebinding_and_supplying_a_slot_preserve_the_free_coefficient():
     V = space("R", None, scalar_type="real")
-    u, v = (variable(V, name) for name in "uv")
-    w = variable(V, ("coefficient", u))
+    u, v = (variable(name, V) for name in "uv")
+    w = variable(("coefficient", u), V)
     original = operator(u * w, u)
     rebound = operator(v * w, v)
     assert rebound is original
@@ -167,18 +167,18 @@ def test_rebinding_and_supplying_a_slot_preserve_the_free_coefficient():
         assert lower(apply(f, a)) is a * w
     two_slots = operator(u * v * w, u, v)
     assert expand_applications(apply(two_slots, a)) is operator(a * v * w, v)
-    assert replace(w, {u: a}) is variable(V, ("coefficient", a))
+    assert replace(w, {u: a}) is variable(("coefficient", a), V)
 
 
 def test_capture_avoidance_and_explicit_replacement_in_the_same_label():
     V = space("R", None, scalar_type="real")
-    u, v = (variable(V, name) for name in "uv")
-    coefficient = variable(V, ("coefficient", u, v))
+    u, v = (variable(name, V) for name in "uv")
+    coefficient = variable(("coefficient", u, v), V)
     f = operator(u * v * coefficient, v)
     result = replace(f, {u: v})
     (fresh,) = result.opened.arguments
     assert fresh is not v
-    assert result.opened.body is v * fresh * variable(V, ("coefficient", v, v))
+    assert result.opened.body is v * fresh * variable(("coefficient", v, v), V)
 
 
 def test_index_substitution_freshens_for_a_used_zero_family_index():
@@ -213,7 +213,7 @@ def test_rebuilt_sum_index_is_fresh_for_inserted_values():
     i, j = (index(("test.axis", field, 0)) for field in (A, B))
     a = tensor((num(2), num(3)))
     b = tensor((num(5), num(7), num(11)))
-    w = variable(space("scalar", None, scalar_type="real"), "w")
+    w = variable("w", space("scalar", None, scalar_type="real"))
     out = replace(index_sum(a[i] * w, i), {A: B, w: b[j]})
 
     (p,) = out.opened.indices

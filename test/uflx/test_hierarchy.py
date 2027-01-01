@@ -59,7 +59,7 @@ def test_the_classes_follow_the_hierarchy_of_the_specification():
 
 def test_a_curried_form_has_the_argument_spaces_of_its_expression_first():
     V, W = space("V", None), space("W", None)
-    u, v, w = Variable(V, "u"), Variable(V, "v"), Variable(W, "w")
+    u, v, w = Variable("u", V), Variable("v", V), Variable("w", W)
     inner = Operator(Product(u, v), (v,))
     assert inner.argument_spaces == (V,)
     assert Operator(Product(inner, w), (Conjugate(w),)).argument_spaces == (V, ConjugateSpace(W))
@@ -71,13 +71,13 @@ def test_conjugating_an_argument_space_twice_gives_it_back():
     V, R = space("V", None), space("R", None, scalar_type="real")
     assert conjugate_space(R) is R
     assert Conjugate(
-        Conjugate(Operator(Variable(V, "v"), (Variable(V, "v"),)))
+        Conjugate(Operator(Variable("v", V), (Variable("v", V),)))
     ).argument_spaces == (V,)
 
 
 def test_a_dual_space_has_the_conjugate_argument_space():
     V, Q = space("V", None), space("Q", None)
-    l = Variable(dual_space(V), "l")
+    l = Variable("l", dual_space(V))
     assert l.argument_spaces == (ConjugateSpace(V),) and l.value_shape == ()
     assert dual_space((V, Q)).argument_spaces == ((ConjugateSpace(V), ConjugateSpace(Q)),)
     assert dual_space(dual_space(V)) is V
@@ -319,7 +319,7 @@ def test_joint_linearity_shares_arguments_and_varies_both_operands():
         scalar_type = "real"
 
     V = space("V", None, scalar_type="real")
-    u, v = variable(V, "u"), variable(V, "v")
+    u, v = variable("u", V), variable("v", V)
     F = operator(u, u)
     assert PairSum(F, F).argument_spaces == (V,)
     assert expand_applications(apply(PairSum(F, F), v)) is PairSum(v, v)
@@ -343,7 +343,7 @@ def test_sharing_arguments_alone_does_not_supply_a_derivative():
         scalar_type = "real"
 
     V = space("V", None, scalar_type="real")
-    u, v = variable(V, "u"), variable(V, "v")
+    u, v = variable("u", V), variable("v", V)
     assert expand_applications(apply(Read(operator(u, u)), v)) is Read(v)
     with pytest.raises(TypeError, match="no derivative rule for Read"):
         apply_derivatives(directional_derivative(Read(u), u, v))
@@ -386,7 +386,7 @@ def test_application_rejects_an_extension_with_unexplained_slots():
         scalar_type = "real"
         argument_spaces = (W,)
 
-    u, w = variable(V, "u"), variable(W, "w")
+    u, w = variable("u", V), variable("w", W)
     for expression in (u, operator(u, u), operator(w, w)):
         with pytest.raises(TypeError, match="no application rule for ChangeSpace"):
             expand_applications(apply(ChangeSpace(expression), w))
@@ -394,7 +394,7 @@ def test_application_rejects_an_extension_with_unexplained_slots():
 
 def test_same_result_signature_can_share_or_split_arguments():
     V = space("V", None, scalar_type="real")
-    u, v, w = (variable(V, name) for name in "uvw")
+    u, v, w = (variable(name, V) for name in "uvw")
     F, G = operator(u, u), operator(u * v, u, v)
     assert (G + G).argument_spaces == (F * F).argument_spaces == (V, V)
     assert expand_applications(apply(G + G, v, w)) is v * w + v * w
@@ -421,7 +421,7 @@ def test_binding_composition_orders_occurrences_even_when_all_operands_coincide(
             return ((second,), (first, third))
 
     V = space("V", None, scalar_type="real")
-    u, v, w = (variable(V, name) for name in "uvw")
+    u, v, w = (variable(name, V) for name in "uvw")
     F = operator(u, u)
     expr = Pair(F, F, F, "split")
     assert expr.argument_spaces == (V, V)
@@ -497,7 +497,7 @@ def test_euclidean_space_as_coordinate_domain():
     from uflx.geometry import ambient_dimension, intrinsic_dimension
 
     R = euclidean_space(3)
-    u = variable(R, "u")
+    u = variable("u", R)
     x = coordinate(R)
     assert x.domain is u.space is R
     assert u.domain is None and (x + u).domain is R
@@ -512,7 +512,7 @@ def test_coordinate_shape_and_dimension(shape, dimension):
 
     V = euclidean_space(*shape)
     D = euclidean_space(dimension)
-    a, x = variable(V, "a"), coordinate(D)
+    a, x = variable("a", V), coordinate(D)
     assert a.space is V and x.domain is D
     assert is_coordinate_domain(V)
     assert coordinate(V).value_shape == coordinate_shape(V) == shape
@@ -578,7 +578,7 @@ def test_nodes_are_immutable_and_take_their_arguments():
 def test_complex_euclidean_space(shape):
     real = euclidean_space(*shape)
     V = euclidean_space(*shape, scalar_type="complex")
-    z = variable(V, "z")
+    z = variable("z", V)
     assert real is euclidean_space(*shape, scalar_type="real")
     assert real is not V
     assert V.value_shape == real.value_shape

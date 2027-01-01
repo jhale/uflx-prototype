@@ -80,7 +80,7 @@ def evaluate_reference_field(
 
     Coefficients have one axis per leaf factor, with the last factor varying
     fastest. For scalar interval spaces U = P2, V = P3 and E = euclidean_space(2),
-    both tensor_product(U, V, E) and tensor_product(U, tensor_product(V, E))
+    both tensor_product_space(U, V, E) and tensor_product_space(U, tensor_product_space(V, E))
     accept coefficients shaped (3, 4, 2) or a flat array of length 24,
     with entry ``(i * 4 + j) * 2 + k`` giving component ``k`` for DOFs ``i, j``.
 

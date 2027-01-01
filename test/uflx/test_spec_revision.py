@@ -81,8 +81,8 @@ def test_empty_index_factories_and_nonempty_nodes():
 )
 def test_common_operand_domain(build):
     domain = euclidean_space(2)
-    f = variable(space("V", domain, scalar_type="real"), "f")
-    g = variable(space("W", euclidean_space(3), scalar_type="real"), "g")
+    f = variable("f", space("V", domain, scalar_type="real"))
+    g = variable("g", space("W", euclidean_space(3), scalar_type="real"))
     literal = Integer(1)
     assert build(literal, literal).domain is None
     assert build(literal, f).domain is domain
@@ -113,13 +113,13 @@ def test_space_factories_and_substitution_keep_canonical_forms():
     assert dual_space(dual_space(V)) is V
     assert dual_space(dual_space((V, V))) == (V, V)
     assert replace(conjugate_space(V), {V: R}) is R
-    u = variable(V, "u")
-    assert replace(u, {V: R}) is variable(R, "u")
+    u = variable("u", V)
+    assert replace(u, {V: R}) is variable("u", R)
 
 
 def test_replacement_is_simultaneous_and_dictionary_order_independent():
     V = space("R", None, scalar_type="real")
-    u, v, w = (variable(V, name) for name in ("u", "v", "w"))
+    u, v, w = (variable(name, V) for name in ("u", "v", "w"))
     assert replace(u, {u: v, v: w}) is v
     assert replace(u + v, {u + v: w, u: Integer(1)}) is w
     e = operator(u + w, v)

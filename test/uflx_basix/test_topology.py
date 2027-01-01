@@ -27,7 +27,7 @@ def test_a_mesh_and_its_sides_have_topologies():
 
 def test_a_restriction_is_a_pull_back_by_an_inclusion():
     ((parent, inclusion, _),) = restrictions(D, DIAGONAL, "+")
-    u = variable(space("V", D), "u")
+    u = variable("u", space("V", D))
     f = pull_back(pull_back(u, parent), inclusion)
     assert f.map is inclusion and f.domain is interval and f.free_indices == ()
 

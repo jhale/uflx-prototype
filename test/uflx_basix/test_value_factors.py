@@ -10,7 +10,7 @@ import pytest
 
 from uflx.calculus import integral
 from uflx.forms import operator, variable
-from uflx.spaces import euclidean_space, tensor_product, transport
+from uflx.spaces import euclidean_space, tensor_product_space, transport
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs
 from uflx_basix.spaces import elements, function_space
@@ -27,9 +27,9 @@ def test_value_factors_are_independent_of_element():
         function_space(T, elements(scalar)[0], scalar_type="boolean")
     for n in (0, runtime_extent("n"), 3):
         value = euclidean_space(n)
-        assert tensor_product(scalar, value).factors == (scalar, value)
+        assert tensor_product_space(scalar, value).factors == (scalar, value)
     rt = function_space(T, basix.create_element(basix.ElementFamily.RT, triangle, 1))
-    space = tensor_product(rt, euclidean_space(2))
+    space = tensor_product_space(rt, euclidean_space(2))
     assert space.domain == T
     assert space.value_shape == (2, 2)
 
@@ -37,9 +37,9 @@ def test_value_factors_are_independent_of_element():
 def test_mapped_tensor_survives_scalar_extension():
     mesh = single_cell_mesh(basix.CellType.triangle)
     p1 = basix.create_element(basix.ElementFamily.P, basix.CellType.triangle, 1)
-    field = tensor_product(function_space(mesh, p1), euclidean_space(3, 3))
+    field = tensor_product_space(function_space(mesh, p1), euclidean_space(3, 3))
     complex_scalars = euclidean_space(scalar_type="complex")
-    promoted = tensor_product(field, complex_scalars)
+    promoted = tensor_product_space(field, complex_scalars)
     reference, law = transport(field)
     extended, extended_law = transport(promoted)
     assert promoted.domain is mesh and extended_law == law
@@ -57,12 +57,12 @@ def test_vector_basis_preserves_product_order():
     p = function_space(interval, basix.create_element(basix.ElementFamily.P, interval.cell_type, 1))
 
     for factors, shape in [((rt, p), (3, 2)), ((p, rt), (2, 3))]:
-        V = tensor_product(*factors)
-        u, v = variable(V, "u"), variable(V, "v")
+        V = tensor_product_space(*factors)
+        u, v = variable("u", V), variable("v", V)
         mass = operator(integral(v @ u, V.domain), v, u)
         local = discretise(mass)
         assert [arg.value_shape for arg in local.bound()] == [shape, shape]
 
     for other in (rt, euclidean_space(2)):
         with pytest.raises(ValueError, match="at most one non-scalar factor"):
-            dofs(variable(tensor_product(rt, other), "w"))
+            dofs(variable("w", tensor_product_space(rt, other)))

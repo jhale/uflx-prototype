@@ -36,7 +36,7 @@ def expansion(space: nodes.FunctionSpace) -> nodes.Operator:
     if isinstance(space.definition, nodes.Operator):
         return space.definition
 
-    u = variable(space, "u")
+    u = variable("u", space)
     return operator(u, u)
 
 
@@ -97,7 +97,7 @@ def fixed_shape(space: nodes.EuclideanSpace) -> tuple[int, ...]:
     return shape
 
 
-def tensor_product(
+def tensor_product_space(
     left: nodes.AbstractSpace,
     /,
     right: nodes.AbstractSpace,
@@ -128,7 +128,7 @@ def tensor_product(
         assert isinstance(
             target, nodes.Domain | nodes.ParametrisedDomain | nodes.AbstractReferenceCell
         )
-        w = variable(nodes.TensorProductSpace((reference, right)), "w")
+        w = variable("w", nodes.TensorProductSpace((reference, right)))
         T = operator(push_forward(w, target, law), w)
         return function_space(left.label, target, T)
 

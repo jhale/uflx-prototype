@@ -39,8 +39,8 @@ def test_agrees_with_construction_encoding(left, right):
 @pytest.mark.parametrize(("first", "second"), [(1, 1.0), (0.0, -0.0)])
 def test_rebuild_does_not_discard_identity_changes(first, second):
     V = space("construction-equality", None, scalar_type="real")
-    original = variable(V, ("label", first))
-    expected = variable(V, ("label", second))
+    original = variable(("label", first), V)
+    expected = variable(("label", second), V)
     assert original is not expected
     (label,) = original.labels
     assert rebuild_fields(original, {label: ("label", second)}) is expected
@@ -49,7 +49,7 @@ def test_rebuild_does_not_discard_identity_changes(first, second):
 
 def test_embedded_nodes_use_their_interned_identity():
     V = space("opaque-construction", None, scalar_type="real")
-    u, v = variable(V, "u"), variable(V, "v")
+    u, v = variable("u", V), variable("v", V)
     a, b = Operator(u, (u,)), Operator(v, (v,))
     assert a is b
     assert construction_equal(("label", a), ("label", b))

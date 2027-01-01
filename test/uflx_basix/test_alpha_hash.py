@@ -29,7 +29,7 @@ def test_rebinding_mesh_coordinates_preserves_the_form_fingerprint():
 
 def test_inner_coordinate_binder_shadows_a_slot_on_its_mesh():
     x, _, c = geometry()
-    p = variable(c.space, "p")
+    p = variable("p", c.space)
 
     def nested(slot, coefficient):
         term = integral(coefficient, coefficient.domain)

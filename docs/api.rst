@@ -21,6 +21,31 @@ Core language
 ``uflx.domains``
 ~~~~~~~~~~~~~~~~
 
+A named domain has an intrinsic dimension and an ambient space. For example,
+a surface in three dimensions has two independent directions at each point.
+Its boundary is a curve in the same ambient space.
+
+.. code-block:: python
+
+   from uflx import domains, forms, spaces
+
+   R3 = spaces.euclidean_space(3)
+   surface = domains.domain("Ω", 2, R3)
+   boundary = domains.facet("Γ", surface)
+
+   assert boundary.dimension == 1
+   assert boundary.ambient is R3
+
+   V = spaces.function_space("V", surface, spaces.euclidean_space())
+   W = spaces.tensor_product_space(V, R3)
+   w = forms.variable("w", W)
+
+   assert w.domain is surface
+   assert w.value_shape == (3,)
+
+The ambient space must be a real vector space of fixed dimension. Here
+the same space also supplies the three components of the field ``w``.
+
 .. automodule:: uflx.domains
    :members:
    :undoc-members:
@@ -58,11 +83,11 @@ can later be realised by multiplication with a matrix.
 
    V = spaces.euclidean_space(3)
    W = spaces.euclidean_space(2)
-   T = forms.variable(spaces.linear_map_space(V, W), "T")
-   x = forms.variable(V, "x")
+   T = forms.variable("T", spaces.linear_map_space(V, W))
+   x = forms.variable("x", V)
    evaluate = forms.operator(forms.apply(T, x), T)
 
-   A = forms.variable(spaces.euclidean_space(2, 3), "A")
+   A = forms.variable("A", spaces.euclidean_space(2, 3))
    multiply = forms.operator(A @ x, x)
    assert passes.expand_applications(forms.apply(evaluate, multiply)) is A @ x
 
@@ -84,10 +109,10 @@ scalar identity defines constant functions on any interval.
 
    from uflx import domains, forms, spaces
 
-   D = domains.domain("interval", 1, 1)
+   D = domains.domain("interval", 1, spaces.euclidean_space(1))
    R = spaces.euclidean_space()
    V = spaces.function_space("V", D, R)
-   c = forms.variable(R, "c")
+   c = forms.variable("c", R)
    E = forms.operator(c, c)
    P0 = spaces.function_space("P0", D, E)
 
@@ -114,8 +139,8 @@ fix the first argument of a product and then supply the second.
    from uflx import forms, nodes, passes, spaces
 
    R = spaces.euclidean_space()
-   x = forms.variable(R, "x")
-   y = forms.variable(R, "y")
+   x = forms.variable("x", R)
+   y = forms.variable("y", R)
    product = forms.operator(x * y, x, y)
 
    times_x = forms.apply(product, x)
@@ -266,10 +291,10 @@ For example, transport a two-component flux to a surface in three dimensions.
    K = cells.cell(basix.CellType.triangle)
    RT = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
    V_ref = basix_spaces.function_space(K, RT)
-   D = domains.domain("surface", 2, 3)
+   D = domains.domain("surface", 2, spaces.euclidean_space(3))
    V = basix_spaces.function_space(D, RT)
 
-   w = forms.variable(V_ref, "w")
+   w = forms.variable("w", V_ref)
    T = forms.operator(geometry.push_forward(w, D, geometry.contravariant_piola), w)
    assert spaces.expansion(V) is T
    assert V_ref.value_shape == (2,)
@@ -311,7 +336,7 @@ field that needs interpolating.
    from uflx_basix import interpolation
 
    I = interpolation.operator(R, S)
-   theta = forms.variable(R, "theta")
+   theta = forms.variable("theta", R)
    projected = forms.apply(I, theta)
 
 The target element supplies its own interpolation points and functionals.
@@ -545,11 +570,11 @@ the global mesh.
    from uflx import binding, calculus, domains, forms, geometry, spaces
    from uflx_basix import cells, discretisation, facets, spaces as basix_spaces
 
-   D = domains.domain("Ω", 2, 2)
+   D = domains.domain("Ω", 2, spaces.euclidean_space(2))
    F = domains.facet("F", D, D)
    V = spaces.function_space("V", D, spaces.euclidean_space())
-   u = forms.variable(V, "u")
-   v = forms.variable(V, "v")
+   u = forms.variable("u", V)
+   v = forms.variable("v", V)
    up, um = geometry.traces(u, F)
    vp, vm = geometry.traces(v, F)
    a = forms.operator(calculus.integral((up - um) * (vp - vm), F), v, u)
@@ -559,8 +584,8 @@ the global mesh.
    dg = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
    K = cells.cell(triangle)
    T = domains.disjoint_union(K, K)
-   X = spaces.tensor_product(basix_spaces.function_space(T, p1, p1), spaces.euclidean_space(2))
-   x = forms.variable(X, "x")
+   X = spaces.tensor_product_space(basix_spaces.function_space(T, p1, p1), spaces.euclidean_space(2))
+   x = forms.variable("x", X)
    M = domains.parametrised_domain(x, D)
 
    sides = (
@@ -635,14 +660,14 @@ integrand once and leave the choice of integration open.
    from uflx import calculus, domains, forms, geometry, passes, spaces, tensors
    from uflx_extensions import literals, quadrature
 
-   D = domains.domain("Ω", 2, 2)
+   D = domains.domain("Ω", 2, spaces.euclidean_space(2))
    V = spaces.function_space("V", D, spaces.euclidean_space())
-   v = forms.variable(V, "v")
-   u = forms.variable(V, "u")
+   v = forms.variable("v", V)
+   u = forms.variable("u", V)
 
    W = spaces.function_space("W", D, spaces.euclidean_space())
    W_star = spaces.dual_space(W)
-   dx = forms.variable(W_star, "dx")
+   dx = forms.variable("dx", W_star)
    f = calculus.gradient(v) @ calculus.gradient(u)
    a = forms.operator(forms.apply(dx, f), dx, v, u)
 
@@ -657,7 +682,7 @@ one point of weight one.
    weights = literals.table([1.0])
    Q = quadrature.discrete_integral(W_star, (rows, weights))
 
-   g = forms.variable(W, "g")
+   g = forms.variable("g", W)
    I = forms.operator(calculus.integral(g, D), g)
 
    exact = passes.expand_applications(forms.apply(a, I))
@@ -748,7 +773,7 @@ body. For a symmetric matrix, swapping the two axes preserves the sign.
    from uflx_extensions.symmetry import symmetry_basis
 
    B = table(symmetry_basis((3, 3), [((1, 0), 1)]))
-   c = variable(euclidean_space(6), "c")
+   c = variable("c", euclidean_space(6))
    a = index("a")
    A = index_sum(c[a] * B[a], a)
    f = operator(A[0, 1], c)

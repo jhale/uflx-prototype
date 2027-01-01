@@ -188,7 +188,7 @@ def linearize(residual: nodes.Operator, wrt: nodes.Variable) -> nodes.Operator:
         raise ValueError("expected a scalar residual with one test slot")
 
     test = view.arguments[0]
-    direction = variable(wrt.space, ("uflx.linearize", residual, wrt))
+    direction = variable(("uflx.linearize", residual, wrt), wrt.space)
     derivative = directional_derivative(residual, wrt, direction)
 
     # Keep the test value outside the derivative, including when it depends on wrt.
@@ -212,7 +212,7 @@ def expand_divergence(
 
 
 def expand_curl(f: nodes.AbstractExpression, P: types.SpatialDomain) -> nodes.AbstractExpression:
-    if isinstance(P, nodes.Domain) and P.dimension < P.geometric_dimension:
+    if isinstance(P, nodes.Domain) and P.dimension < ambient_dimension(P):
         # The ordered tangents are only known when a parametrised domain is supplied.
         return curl(f, P)
 

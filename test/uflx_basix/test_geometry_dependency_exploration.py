@@ -22,13 +22,13 @@ from .shape_derivatives import D, K, functionals, p1, v0, v1, x0, x1
 
 
 def test_moving_points_and_fixed_reference_coefficients():
-    X = spaces.tensor_product(function_space(K, p1), spaces.euclidean_space(2))
-    x, h = variable(X, "x"), variable(X, "h")
-    target = domains.domain("Ω", 2, 2)
+    X = spaces.tensor_product_space(function_space(K, p1), spaces.euclidean_space(2))
+    x, h = variable("x", X), variable("h", X)
+    target = domains.domain("Ω", 2, spaces.euclidean_space(2))
     mesh = domains.parametrised_domain(x, target)
     mapping = geometry.domain_map(K, x, target)
-    u = variable(function_space(mesh, p1), "u")
-    a = variable(spaces.function_space("W", target, spaces.euclidean_space()), "a")
+    u = variable("u", function_space(mesh, p1))
+    a = variable("a", spaces.function_space("W", target, spaces.euclidean_space()))
 
     fixed = pull_back(u, mesh)
     moving = pull_back(a, mapping)
@@ -53,10 +53,10 @@ def test_moving_points_and_fixed_reference_coefficients():
 
 
 def test_single_cell_reference_reads_expose_geometry():
-    X = spaces.tensor_product(function_space(K, p1), spaces.euclidean_space(2))
-    x, h = variable(X, "x"), variable(X, "h")
+    X = spaces.tensor_product_space(function_space(K, p1), spaces.euclidean_space(2))
+    x, h = variable("x", X), variable("h", X)
     mesh = domains.parametrised_domain(x)
-    u = variable(function_space(mesh, p1), "u")
+    u = variable("u", function_space(mesh, p1))
 
     def variation(field):
         return lower(directional_derivative(pull_back(field, mesh), x, h))
@@ -68,7 +68,7 @@ def test_single_cell_reference_reads_expose_geometry():
 
 
 def test_reference_read_on_several_cells_needs_a_slot_for_geometry():
-    u = variable(function_space(D, p1, p1), "u")
+    u = variable("u", function_space(D, p1, p1))
     read = pull_back(gradient(u), D)
     assert lower(read) is read
     with pytest.raises(ValueError, match="unresolved geometry"):
@@ -88,7 +88,7 @@ def test_geometry_dependence_is_detected_even_with_value_dependence():
 
 
 def test_unknown_geometry_dependent_space_is_rejected():
-    u = variable(space("unknown-physical", D, scalar_type="real"), "u")
+    u = variable("u", space("unknown-physical", D, scalar_type="real"))
     with pytest.raises(ValueError, match="unresolved geometry or space dependence"):
         apply_derivatives(directional_derivative(u, x0, v0, at=x0))
     # An unused declaration still carries its parameter-space dependency.
@@ -97,13 +97,13 @@ def test_unknown_geometry_dependent_space_is_rejected():
 
 def test_ordinary_coefficient_derivative_preserves_geometry():
     V = space("physical-coefficient", D, scalar_type="real")
-    u, w = variable(V, "u"), variable(V, "w")
+    u, w = variable("u", V), variable("w", V)
     assert not occurs_in_metadata(u, u * u)
     assert apply_derivatives(directional_derivative(u * u, u, w, at=u)) is w * u + u * w
 
 
 def test_dependent_binder_spaces_are_explicitly_unsupported():
-    u = variable(space("dependent-parameter", D, scalar_type="real"), "u")
+    u = variable("u", space("dependent-parameter", D, scalar_type="real"))
     with pytest.raises(ValueError, match="argument space depends"):
         operator(u, x0, u)
     with pytest.raises(ValueError, match="variable spaces must be independent"):
@@ -125,14 +125,14 @@ def test_nested_hidden_geometry_derivative_is_resolved_inside_out():
 
 
 def test_dependent_inherited_slots_are_also_rejected():
-    u = variable(space("dependent-inner-parameter", D, scalar_type="real"), "u")
+    u = variable("u", space("dependent-inner-parameter", D, scalar_type="real"))
     with pytest.raises(ValueError, match="argument space depends"):
         operator(operator(u, u), x0)
 
 
 def test_application_preserves_a_shape_derivatives_slot_space():
     V = function_space(D, p1, p1)
-    u, v, p = (variable(V, label) for label in ("u", "v", "p"))
+    u, v, p = (variable(label, V) for label in ("u", "v", "p"))
     residual = operator(integral(gradient(u, D) @ gradient(v, D), D), v)
     variation = directional_derivative(residual, x0, v0)
     action = apply(variation, p)

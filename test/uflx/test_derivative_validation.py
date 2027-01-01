@@ -22,7 +22,7 @@ from .spaces import space
 @pytest.fixture
 def variables():
     V = space("validation", None)
-    return tuple(variable(V, label) for label in ("u", "v", "w", "z"))
+    return tuple(variable(label, V) for label in ("u", "v", "w", "z"))
 
 
 @pytest.mark.parametrize(
@@ -46,7 +46,7 @@ def test_rejected_derivative_inputs(variables, arguments, message):
 def test_real_variable_rejects_complex_point_but_mixed_variables_are_valid(variables):
     u, _, w, _ = variables
     R = space("real-validation", None, scalar_type="real")
-    r, s = variable(R, "r"), variable(R, "s")
+    r, s = variable("r", R), variable("s", R)
     with pytest.raises(ValueError, match="scalar type"):
         directional_derivative(r, r, s, at=num(1j))
     d = directional_derivative(r * u, (r, u), (s, w), at=(r, u))
@@ -73,18 +73,18 @@ def test_directions_are_expressions_not_declarations(variables):
 
 def test_point_support_and_no_support():
     V = space("supported", euclidean_space(2))
-    u, w = variable(V, "u"), variable(V, "w")
-    other = variable(space("other-domain", euclidean_space(3)), "a")
+    u, w = variable("u", V), variable("w", V)
+    other = variable("a", space("other-domain", euclidean_space(3)))
     with pytest.raises(ValueError, match="domain"):
         directional_derivative(u, u, w, at=other)
-    for point in (num(2), variable(V, "a")):
+    for point in (num(2), variable("a", V)):
         assert operator(directional_derivative(u, u, w, at=point), w).argument_spaces == (V,)
 
 
 def test_pointwise_parameter_domains_and_nested_derivatives():
     line = euclidean_space(1)
     t = coordinate(line)[0]
-    F = variable(euclidean_space(2, 2), "F")
+    F = variable("F", euclidean_space(2, 2))
     I = identity(2)
     W = determinant(F)
     for point, direction in ((t * I, I), (I, t * I), (t * I, t * I)):
@@ -92,13 +92,13 @@ def test_pointwise_parameter_domains_and_nested_derivatives():
         assert d.domain is line
         assert apply_derivatives(d).domain is line
 
-    q = variable(euclidean_space(), "q")
+    q = variable("q", euclidean_space())
     first = directional_derivative(q * q * q, q, num(1))
     second = directional_derivative(first, q, num(1), at=t)
     assert second.domain is apply_derivatives(second).domain is line
     with pytest.raises(ValueError, match="domains differ"):
         directional_derivative(W, F, coordinate(euclidean_space(2))[0] * I, at=t * I)
-    r = variable(q.space, "r")
+    r = variable("r", q.space)
     nonlocal_law = directional_derivative(integral(r * r, line), r, num(1), at=q)
     for law in (integral(q * q, line), gradient(q, line), nonlocal_law):
         d = directional_derivative(law, q, num(1), at=t)
@@ -115,8 +115,8 @@ def test_pointwise_law_rejects_parameter_dependent_dimensions_and_nonlocal_appli
         identifier = "test.ParameterExtent"
         size: Variable
 
-    q = variable(euclidean_space(), "q")
-    r = variable(q.space, "r")
+    q = variable("q", euclidean_space())
+    r = variable("r", q.space)
     line = euclidean_space(1)
     t = coordinate(line)[0]
     varying_shape = directional_derivative(broadcast_to(q, (ParameterExtent(q),)), q, num(1), at=t)
@@ -132,7 +132,7 @@ def test_pointwise_law_rejects_parameter_dependent_dimensions_and_nonlocal_appli
 def test_map_valued_variable_is_bindable(variables):
     u, _, _, _ = variables
     operator_space = ConjugateSpace(dual_space(u.space))
-    x, h = variable(operator_space, "x"), variable(operator_space, "h")
+    x, h = variable("x", operator_space), variable("h", operator_space)
     assert apply_derivatives(directional_derivative(x, x, h, at=x)) is h
     assert operator(x, x).argument_spaces == (*x.argument_spaces, operator_space)
 
@@ -140,7 +140,7 @@ def test_map_valued_variable_is_bindable(variables):
 def test_dual_variable_accepts_symbolic_form_point(variables):
     u, v, _, _ = variables
     D = dual_space(u.space)
-    x, h = variable(D, "load"), variable(D, "direction")
+    x, h = variable("load", D), variable("direction", D)
     point = operator(conjugate(v), conjugate(v))
     F = apply(x, conjugate(u))
     assert operator(directional_derivative(F, x, h, at=point), h).argument_spaces == (D,)
@@ -192,7 +192,7 @@ def test_only_one_derivative_primitive_is_exported():
 
 def test_different_slots_may_have_different_scalar_types(variables):
     u, _, _, _ = variables
-    r = variable(space("real-slot", None, scalar_type="real"), "r")
+    r = variable("r", space("real-slot", None, scalar_type="real"))
     f = operator(u * r, u, r)
     assert f.argument_spaces == (u.space, r.space)
 

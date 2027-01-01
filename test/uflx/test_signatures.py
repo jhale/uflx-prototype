@@ -206,7 +206,7 @@ def test_spaces_and_forms_have_distinct_public_interfaces():
         "euclidean_space",
         "function_space",
         "linear_map_space",
-        "tensor_product",
+        "tensor_product_space",
         "dual_space",
         "conjugate_space",
         "expansion",

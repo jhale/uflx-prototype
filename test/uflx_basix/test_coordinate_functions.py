@@ -28,7 +28,7 @@ VERTICES = np.array([(0, 0), (1, 0), (1, 1), (0, 1)], dtype=float)
 def coordinates(degree, discontinuous=False):
     element = basix.create_element(P, K.cell_type, degree, discontinuous=discontinuous)
     X = function_space(T, element, element)
-    x0, x1 = variable(X, "x0"), variable(X, "x1")
+    x0, x1 = variable("x0", X), variable("x1", X)
     return X, x0, x1, tensor((x0, x1))
 
 

@@ -52,8 +52,8 @@ def test_partial_applications_of_transformed_operators_remain_and_are_accepted()
     P = euclidean_space(1)
     V = space("operator-input", P, scalar_type="real")
     maps = spaces.linear_map_space(V, V)
-    A = variable(spaces.linear_map_space(V, maps), "operator")
-    u, v = variable(V, "u"), variable(V, "v")
+    A = variable("operator", spaces.linear_map_space(V, maps))
+    u, v = variable("u", V), variable("v", V)
     e = apply(gradient(A, P), v, u)
     assert expand_applications(e) is e
     assert applications_expanded(e)
@@ -65,9 +65,9 @@ def test_dual_of_a_real_operator_accepts_the_original_operator_signature():
     P = euclidean_space(1)
     V = space("complex-input", P, scalar_type="complex")
     S = OperatorSpace(P, (V,))
-    A = variable(S, "A")
+    A = variable("A", S)
     for slot, value in ((S, A), ((S, S), (A, A))):
-        ell = variable(dual_space(slot), "ell")
+        ell = variable("ell", dual_space(slot))
         assert ell.argument_spaces == (slot,)
         assert apply(ell, value).argument_spaces == ()
 
@@ -87,10 +87,10 @@ def test_sum_of_integrals_and_cartesian_product():
 
 @pytest.mark.parametrize("shape", [(), (2,)])
 def test_integration_over_one_factor(shape):
-    X = domains.domain("X", 1, 1)
-    Y = domains.domain("Y", 1, 1)
+    X = domains.domain("X", 1, spaces.euclidean_space(1))
+    Y = domains.domain("Y", 1, spaces.euclidean_space(1))
     W = spaces.function_space("W", (X, Y), spaces.euclidean_space(*shape))
-    z = variable(W, "z")
+    z = variable("z", W)
     value = calculus.integral(z, X)
     assert value.domain == Y and value.value_shape == shape
     assert value.argument_spaces == ()
@@ -106,16 +106,16 @@ def test_integration_over_one_factor(shape):
 
 
 def test_integration_domain_and_constant_fields():
-    X = domains.domain("X", 1, 1)
-    Y = domains.domain("Y", 1, 1)
+    X = domains.domain("X", 1, spaces.euclidean_space(1))
+    Y = domains.domain("Y", 1, spaces.euclidean_space(1))
     value = calculus.integral(arithmetic.num(1), X)
     assert value.integration_domain is X and value.domain is None
     assert optimisation.lower_optimised(gradient(value, Y)) == arithmetic.zero((1,), (), (), "real")
 
-    z = variable(spaces.function_space("W", (X, Y), spaces.euclidean_space()), "z")
+    z = variable("z", spaces.function_space("W", (X, Y), spaces.euclidean_space()))
     with pytest.raises(ValueError, match="domain"):
-        calculus.integral(z, domains.domain("Z", 1, 1))
+        calculus.integral(z, domains.domain("Z", 1, spaces.euclidean_space(1)))
 
-    repeated = variable(spaces.function_space("W", (X, X), spaces.euclidean_space()), "repeated")
+    repeated = variable("repeated", spaces.function_space("W", (X, X), spaces.euclidean_space()))
     with pytest.raises(ValueError, match="more than once"):
         calculus.integral(repeated, X)

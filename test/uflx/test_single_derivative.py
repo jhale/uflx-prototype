@@ -20,8 +20,8 @@ from .spaces import space
 
 def test_apply_derivative_of_a_functional_keeps_its_argument_fixed():
     V = space("scalar", None, scalar_type="real")
-    A, H = (variable(dual_space(V), name) for name in ("A", "H"))
-    v = variable(V, "v")
+    A, H = (variable(name, dual_space(V)) for name in ("A", "H"))
+    v = variable("v", V)
     g = apply(A, v)
     derivative = directional_derivative(A, A, H, at=A)
     action = apply(derivative, g)
@@ -36,7 +36,7 @@ def test_apply_derivative_of_a_functional_keeps_its_argument_fixed():
 
 def test_derivative_at_the_variable_is_the_same_node():
     V = space("shorthand", None, scalar_type="real")
-    u, v, a, h, k = (variable(V, name) for name in "uvahk")
+    u, v, a, h, k = (variable(name, V) for name in "uvahk")
     body = u * v
     for wrt, point, direction in ((u, a, h), ((u, v), (a, v), (h, k))):
         expected = DirectionalDerivative(body, wrt, wrt, direction)
@@ -56,7 +56,7 @@ def test_derivative_at_the_variable_is_the_same_node():
 @pytest.mark.parametrize("complex_", [False, True])
 def test_factory_is_interned_and_point_substitution_commutes(complex_):
     V = space("factory", None, scalar_type="complex" if complex_ else "real")
-    u, a, b, w = (variable(V, label) for label in ("u", "a", "b", "w"))
+    u, a, b, w = (variable(label, V) for label in ("u", "a", "b", "w"))
     F = u * u
     e = operator(directional_derivative(F, u, w, at=a), w)
     assert operator(directional_derivative(F, u, w, at=a), w) is e
@@ -68,7 +68,7 @@ def test_factory_is_interned_and_point_substitution_commutes(complex_):
 @pytest.mark.parametrize("conjugated", [False, True])
 def test_duplicate_tuple_direction_binders_are_rejected(conjugated):
     V = space("tuple", None)
-    u, v, w = (variable(V, label) for label in ("u", "v", "w"))
+    u, v, w = (variable(label, V) for label in ("u", "v", "w"))
     entry = conjugate(w) if conjugated else w
     with pytest.raises(ValueError, match="operator binders must be distinct"):
         operator(directional_derivative(u * v, (u, v), (entry, entry), at=(u, v)), (entry, entry))
@@ -78,7 +78,7 @@ def test_point_evaluation_reuses_product_prefixes(monkeypatch):
     from uflx._src.binding import substitution
 
     V = space("product", None, scalar_type="real")
-    x, a, h = (variable(V, name) for name in "xah")
+    x, a, h = (variable(name, V) for name in "xah")
     body = x
     for _ in range(64):
         body = body * x

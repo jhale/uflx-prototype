@@ -118,7 +118,7 @@ def test_componentwise_operator_application():
     from uflx.forms import apply, variable
     from uflx.spaces import euclidean_space, linear_map_space
 
-    T = variable(linear_map_space(euclidean_space(), euclidean_space(2)), "T")
+    T = variable("T", linear_map_space(euclidean_space(), euclidean_space(2)))
     A = runtime_array("A", (3, 4))
     i, j, side = map(index, "ijs")
     entry = apply(T, A[i, j])

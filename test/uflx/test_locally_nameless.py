@@ -29,7 +29,7 @@ from uflx.tensors import component_tensor, index, index_sum, tensor, transpose
 from .spaces import space
 
 V = euclidean_space()
-x, y, z, w = (variable(V, c) for c in "xyzw")
+x, y, z, w = (variable(c, V) for c in "xyzw")
 i, j = index("i"), index("j")
 a = tensor((num(2), num(3)))
 b = tensor((num(5), num(7), num(11)))
@@ -38,7 +38,7 @@ b = tensor((num(5), num(7), num(11)))
 def test_interning_forgets_only_bound_names():
     s = operator(x * w, x)
     assert s is operator(y * w, y)
-    slot = variable(V, (Bound(0, 0),))
+    slot = variable((Bound(0, 0),), V)
     assert s is operator(slot * w, slot)
     assert s.opened.body.second is w
     assert pickle.loads(pickle.dumps(s)) is s
@@ -104,21 +104,21 @@ def test_derivative_only_binds_its_expression():
 def test_only_structural_replacement_follows_a_name_inside_a_label():
     from uflx._src.binding.substitution import fill_slots
 
-    coefficient = variable(V, ("coefficient", y))
+    coefficient = variable(("coefficient", y), V)
     f = operator(x * coefficient, x)
     # A name inside a label is absent from the cached free names of the form.
     assert not occurs(y, f)
     assert fill_slots(f, {y: z}) is f
     assert value_substitution({y: z})(f) is f
-    assert replace(f, {y: z}) is operator(x * variable(V, ("coefficient", z)), x)
+    assert replace(f, {y: z}) is operator(x * variable(("coefficient", z), V), x)
 
 
 def test_cached_indices_do_not_hide_structural_replacements_in_labels():
     from uflx._src.binding.substitution import fill_slots
 
-    coefficient = variable(V, ("axis", i))
+    coefficient = variable(("axis", i), V)
     assert analysis.analyse(coefficient).indices == frozenset()
-    assert replace(coefficient, {i: j}) is variable(V, ("axis", j))
+    assert replace(coefficient, {i: j}) is variable(("axis", j), V)
     assert value_substitution({i: j})(coefficient) is coefficient
     assert fill_slots(coefficient, {i: j}) is coefficient
 
@@ -137,7 +137,7 @@ def test_height_preserving_substitution_scales_linearly(monkeypatch):
     monkeypatch.setattr(substitution, "_rewrite_fields", counted)
 
     def work(depth):
-        arguments = [variable(V, ("nested", k)) for k in range(depth)]
+        arguments = [variable(("nested", k), V) for k in range(depth)]
         body, expected = x, z
 
         # Use every argument in the innermost body.
@@ -203,7 +203,7 @@ def test_selecting_a_zero_component_removes_only_the_selected_index():
 
 
 def test_labels_are_opaque():
-    tag = variable(V, ("coefficient", x))
+    tag = variable(("coefficient", x), V)
     assert instantiate(operator(tag * x, x), (y,)) is tag * y
 
 
@@ -215,7 +215,7 @@ def test_labels_are_opaque():
         operator(index_sum(a[i] * x, i), x),
         component_tensor(a[i], i, 3),
         directional_derivative(x * x, x, w, at=x),
-        transpose(variable(euclidean_space(2, 3), "A")),
+        transpose(variable("A", euclidean_space(2, 3))),
     ],
 )
 def test_reconstruction_preserves_identity(expression):
@@ -226,7 +226,7 @@ def test_reconstruction_preserves_identity(expression):
 
 def test_conjugation_is_part_of_the_signature():
     C = space("complex", None, scalar_type="complex")
-    u = variable(C, "u")
+    u = variable("u", C)
     f = operator(u, conjugate(u))
     assert f is not operator(u, u)
     assert f.bound() == (f.opened.body,)
@@ -365,7 +365,7 @@ def test_partial_keeps_inserted_tensor_construction():
 
 def test_binding_analysis_ignores_labels_and_removes_bound_indices():
     k = index("remaining")
-    data = variable(euclidean_space(2, 3, 4), (index("opaque"),))
+    data = variable((index("opaque"),), euclidean_space(2, 3, 4))
     entry = data[i, j, k]
     assert analysis.cached_indices(entry) is None
 
@@ -378,7 +378,7 @@ def test_binding_analysis_ignores_labels_and_removes_bound_indices():
 
 
 def test_missing_and_empty_binding_facts_are_distinct():
-    u = variable(V, "no-dependencies")
+    u = variable("no-dependencies", V)
     assert analysis.cached_indices(u) is None
     assert analysis.height(u) == 0
     assert analysis.cached_indices(u) == frozenset()
@@ -390,7 +390,7 @@ def test_occurrence_caches_separate_queries_and_release_targets():
     assert occurs(V, x)
     assert not occurs_in_values(V, x)
 
-    target = variable(V, "temporary-query")
+    target = variable("temporary-query", V)
     ref = weakref.ref(target)
     assert not occurs(target, x)
     assert not occurs_in_values(target, x)
@@ -402,7 +402,7 @@ def test_occurrence_caches_separate_queries_and_release_targets():
 
 def test_canonical_cache_releases_form_and_coefficient():
     def references():
-        coefficient = variable(V, "canonical-lifetime")
+        coefficient = variable("canonical-lifetime", V)
         f = operator(x * coefficient, x)
         return weakref.ref(f), weakref.ref(coefficient)
 
@@ -428,7 +428,7 @@ def test_forwarding_reuses_closed_inner_forms(monkeypatch):
 
 
 def test_form_does_not_retain_source_names_or_reclose(monkeypatch):
-    x = variable(V, "temporary-view")
+    x = variable("temporary-view", V)
     ref = weakref.ref(x)
     f = operator(x * w, x)
     del x
@@ -477,7 +477,7 @@ def test_a_shadowed_argument_does_not_change_its_derived_axis():
 
 
 def test_compound_axis_labels_disappear_and_free_labels_remain_opaque():
-    tag = variable(V, ("coefficient", x))
+    tag = variable(("coefficient", x), V)
     axis = index(("axis", (x + y, tag)))
     f = operator(index_sum(a[axis] * x * tag, axis), x, y)
     changed = expand_applications(apply(f, z))
@@ -539,7 +539,7 @@ def test_inserting_a_binder_restores_the_same_form_as_direct_construction():
 
 
 def test_rebuilt_coefficient_label_cannot_capture_a_derivative_variable():
-    u, v = (variable(V, ("coefficient", k)) for k in (x, y))
+    u, v = (variable(("coefficient", k), V) for k in (x, y))
     d = directional_derivative(u * v, u, w, at=z)
     changed = replace(d, {y: x})
     assert occurs(u, changed)
@@ -783,7 +783,7 @@ from uflx.forms import operator, variable
 from functools import Placeholder
 from uflx.spaces import euclidean_space
 
-x = variable(euclidean_space(), "x")
+x = variable("x", euclidean_space())
 view = open_scope(operator(x, x))
 pickle.dump(view.arguments[0], sys.stdout.buffer)
 """
@@ -839,7 +839,7 @@ def test_selecting_a_saved_index_changes_only_free_uses(bind):
 def test_local_algebra_preserves_free_indices():
     from uflx.optimisation import optimise, reduce_tensors, simplify
 
-    v = variable(euclidean_space(2), "local-algebra")
+    v = variable("local-algebra", euclidean_space(2))
     expr = index_sum((v[i] * num(1)) * b[j], i)
     expected = index_sum(v[i] * b[j], i)
     hoisted = b[j] * index_sum(v[i], i)
@@ -853,7 +853,7 @@ def test_reconstructed_slice_does_not_capture_outer_index():
     from uflx.optimisation import optimise, reduce_tensors, simplify
 
     # Both axes have extent two, so accidental capture would pass validation.
-    matrix = variable(euclidean_space(2, 2), "matrix")
+    matrix = variable("matrix", euclidean_space(2, 2))
     row = tensor((matrix[i, 0], matrix[i, 1]))
     expr = index_sum(row, i)
     expected = index_sum(matrix[i], i)
@@ -866,7 +866,7 @@ def test_contracting_first_axis_renumbers_remaining_slot():
     from uflx.optimisation import simplify
     from uflx.tensors import identity
 
-    v = variable(euclidean_space(2), "vector")
+    v = variable("vector", euclidean_space(2))
     total = index_sum(identity(2)[i, j] * v[i], i, j)
     assert simplify(total) is index_sum(v[j], j)
 
@@ -874,13 +874,13 @@ def test_contracting_first_axis_renumbers_remaining_slot():
 def test_removing_inner_scope_lowers_outer_slot():
     from uflx.optimisation import simplify
 
-    v = variable(euclidean_space(2), "vector")
+    v = variable("vector", euclidean_space(2))
     inner = component_tensor(v[i] * b[j], j)
     assert simplify(index_sum(inner[0], i)) is index_sum(v[i] * num(5), i)
 
 
 def test_repetition_without_bound_axes_still_repairs_inner_scopes():
-    v = variable(euclidean_space(3), "repeated")
+    v = variable("repeated", euclidean_space(3))
     repeated = component_tensor(index_sum(v[i] * w, i), 3)
     value = index_sum(v[i], i)
     actual = instantiate(operator(repeated, w), (value,))

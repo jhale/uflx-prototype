@@ -26,9 +26,9 @@ For a fixed point, the resulting operator is linear in the field.
 >>> from uflx.spaces import function_space
 >>> from uflx.domains import domain
 >>> from uflx.passes import expand_applications
->>> V = function_space("V", domain("Ω", 2, 2), euclidean_space())
->>> u, v = variable(V, "u"), variable(V, "v")
->>> p = variable(euclidean_space(2), "p")
+>>> V = function_space("V", domain("Ω", 2, euclidean_space(2)), euclidean_space())
+>>> u, v = variable("u", V), variable("v", V)
+>>> p = variable("p", euclidean_space(2))
 >>> delta = operator(evaluate_at(u, p), u)
 >>> expand_applications(apply(delta, v)) is evaluate_at(v, p)
 True
@@ -43,7 +43,7 @@ For directional derivatives, use a direction as the third positional argument. T
 defaults to the variable. Use ``at`` to specify another point.
 
 >>> from uflx.forms import variable
->>> x, a, h = (variable(euclidean_space(), label) for label in "xah")
+>>> x, a, h = (variable(label, euclidean_space()) for label in "xah")
 >>> d = directional_derivative(x * x, x, h, at=a)
 >>> d.point is a and d.direction is h
 True

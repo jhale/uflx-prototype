@@ -13,7 +13,7 @@ from uflx.domains import disjoint_union, domain, facet, parametrised_domain
 from uflx.forms import operator, variable
 from uflx.geometry import traces
 from uflx.optimisation import extract_blocks
-from uflx.spaces import euclidean_space, tensor_product
+from uflx.spaces import euclidean_space, tensor_product_space
 from uflx_basix import facets, sampling
 from uflx_basix import spaces as basix_spaces
 from uflx_basix.bindings import KernelInput, bind_kernel
@@ -29,10 +29,10 @@ from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 def triangle():
     K = cell(basix.CellType.triangle)
     P, Q = (basix.create_element(basix.ElementFamily.P, K.cell_type, i) for i in (1, 2))
-    X = tensor_product(function_space(K, P), euclidean_space(2))
+    X = tensor_product_space(function_space(K, P), euclidean_space(2))
     W = spaces.function_space("W", K, spaces.euclidean_space())
     rule = basix.make_quadrature(K.cell_type, 4)
-    return variable(X, "x"), P, Q, discrete_integral(spaces.dual_space(W), rule)
+    return variable("x", X), P, Q, discrete_integral(spaces.dual_space(W), rule)
 
 
 def _reference(a):
@@ -43,7 +43,7 @@ def test_discretise_physical_and_reference_forms(triangle):
     x, P, _, _ = triangle
     M = parametrised_domain(x)
     V = function_space(M, P)
-    u = variable(V, "u")
+    u = variable("u", V)
     a = operator(integral(u, M), u)
 
     assert discretise(a) == discretise(passes.expand_integrals(a)) == discretise(_reference(a))
@@ -62,7 +62,7 @@ def test_discretise_preserves_addition(triangle, operation):
     """Expand both occurrences of u and leave collecting them to the optimiser."""
     x, P, _, _ = triangle
     K = x.domain
-    u = variable(function_space(K, P), "u")
+    u = variable("u", function_space(K, P))
     local = discretise(operator(operation(u + u, K), u))
 
     sums = [node for node in algorithms.walk(local) if isinstance(node, nodes.Sum)]
@@ -77,9 +77,9 @@ def test_discretise_preserves_addition(triangle, operation):
 
 def test_poisson(triangle):
     x, P, Q, rule = triangle
-    D = domain("D", 2, 2)
+    D = domain("D", 2, spaces.euclidean_space(2))
     V = function_space(D, Q)
-    v, u = (variable(V, name) for name in "vu")
+    v, u = (variable(name, V) for name in "vu")
     a = operator(integral(gradient(v) @ gradient(u), D), v, u)
     substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
@@ -145,11 +145,11 @@ Operator(v1, v2)
 
 def test_mixed_coefficients(triangle):
     x, P, Q, rule = triangle
-    D = domain("D", 2, 2)
+    D = domain("D", 2, spaces.euclidean_space(2))
     V, W = function_space(D, Q), function_space(D, P)
-    v, u, k = (variable(V, name) for name in "vuk")
-    q, p = (variable(W, name) for name in "qp")
-    scale = variable(euclidean_space(), "scale")
+    v, u, k = (variable(name, V) for name in "vuk")
+    q, p = (variable(name, W) for name in "qp")
+    scale = variable("scale", euclidean_space())
     a = operator(integral(scale * k * (v * u + q * p), D), (v, q), (u, p))
     substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
@@ -193,13 +193,13 @@ def test_mixed_coefficients(triangle):
 @pytest.mark.parametrize("named", [False, True])
 def test_coefficient_identity_on_parametrisation(triangle, named):
     x, P, Q, rule = triangle
-    D = domain("D", 2, 2)
+    D = domain("D", 2, spaces.euclidean_space(2))
     V = function_space(D, P)
     if named:
         V = spaces.function_space("conductivity", D, spaces.expansion(V))
 
-    k = variable(V, "k")
-    h = variable(function_space(D, Q), "k")
+    k = variable("k", V)
+    h = variable("k", function_space(D, Q))
     a = operator(integral(k * h, D))
     substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
@@ -221,15 +221,15 @@ def test_coefficient_identity_on_parametrisation(triangle, named):
 @pytest.mark.parametrize("direct", [False, True])
 def test_custom_array(triangle, direct):
     x, P, _, rule = triangle
-    D = domain("D", 2, 2)
+    D = domain("D", 2, spaces.euclidean_space(2))
     V = function_space(D, P)
-    v, k = (variable(V, name) for name in "vk")
+    v, k = (variable(name, V) for name in "vk")
     a = operator(integral(k * v, D), v)
     substitutions = {D: parametrised_domain(x, D)}
     a_h = replace(a, substitutions)
     field = replace(k, substitutions)
 
-    data = variable(euclidean_space(P.dim), "data")
+    data = variable("data", euclidean_space(P.dim))
     coefficients = {field: data}
     a_ref = _reference(a_h)
     if direct:
@@ -254,15 +254,15 @@ def test_custom_array(triangle, direct):
 def test_facet_sources(triangle):
     x, P, _, _ = triangle
     T = disjoint_union(x.domain, x.domain)
-    D = domain("D", 2, 2)
+    D = domain("D", 2, spaces.euclidean_space(2))
     F = facet("F", D, D)
     V = function_space(D, P)
-    v, k = (variable(V, name) for name in "vk")
+    v, k = (variable(name, V) for name in "vk")
     left, right = traces(k * v, F)
     a = operator(integral(left - right, F), v)
 
-    X = tensor_product(function_space(T, P, P), euclidean_space(2))
-    coordinates = variable(X, "x")
+    X = tensor_product_space(function_space(T, P, P), euclidean_space(2))
+    coordinates = variable("x", X)
     x, y = basix_spaces.cell_fields(coordinates)
     M = parametrised_domain(coordinates, D)
     sides = tuple(facets.subentity(M[i], dimension=1, local_entity=i) for i in range(2))
@@ -295,16 +295,16 @@ def test_mixed_trace_operators(triangle):
     """Two incidence maps of the same domain give independent mixed slots."""
     x, P, Q, _ = triangle
     T = disjoint_union(x.domain, x.domain)
-    D = domain("D", 2, 2)
+    D = domain("D", 2, spaces.euclidean_space(2))
     F = facet("F", D, D)
     V = spaces.function_space("V", D, spaces.euclidean_space())
     W = spaces.function_space("W", D, spaces.euclidean_space())
-    u, v = variable(V, "u"), variable(W, "v")
+    u, v = variable("u", V), variable("v", W)
     plus, minus = traces(u + v, F)
     a = operator(integral(plus - minus, F), (u, v))
 
-    X = tensor_product(function_space(T, P, P), euclidean_space(2))
-    M = parametrised_domain(variable(X, "x"), D)
+    X = tensor_product_space(function_space(T, P, P), euclidean_space(2))
+    M = parametrised_domain(variable("x", X), D)
     sides = tuple(facets.subentity(M[i], dimension=1, local_entity=0) for i in range(2))
     substitutions = facets.trace_substitutions(F, sides)
     substitutions[V] = function_space(M, P, Q)
@@ -341,16 +341,18 @@ def test_mixed_trace_operators(triangle):
         facets.trace_substitutions(F, sides[:1])
 
     with pytest.raises(ValueError, match="another parent"):
-        facets.trace_substitutions(facet("G", domain("other", 2, 2)), sides[:1])
+        facets.trace_substitutions(
+            facet("G", domain("other", 2, spaces.euclidean_space(2))), sides[:1]
+        )
 
 
 def test_trace_sources_on_distinct_domains(triangle):
     x, P, _, _ = triangle
-    y = variable(x.space, "y")
-    A, B = domain("A", 2, 2), domain("B", 2, 2)
+    y = variable("y", x.space)
+    A, B = domain("A", 2, spaces.euclidean_space(2)), domain("B", 2, spaces.euclidean_space(2))
     F = facet("F", A, B)
-    u = variable(function_space(A, P), "u")
-    v = variable(function_space(B, P), "v")
+    u = variable("u", function_space(A, P))
+    v = variable("v", function_space(B, P))
     left, right = traces((gradient(u), gradient(v)), F)
     a = operator(integral(left @ right, F))
 
@@ -372,7 +374,7 @@ def test_trace_sources_on_distinct_domains(triangle):
 def test_parametrisation_functional(triangle):
     x, P, _, rule = triangle
     mesh = parametrised_domain(x)
-    k = variable(function_space(mesh, P), "k")
+    k = variable("k", function_space(mesh, P))
     a = operator(integral(k * k, mesh))
     local = discretise(_reference(a))
     grouped, tables = sampling.sample(apply_quadrature(local, rule))
@@ -392,12 +394,12 @@ def test_parametrisation_functional(triangle):
 
 def test_binding_is_external(triangle):
     x, P, _, rule = triangle
-    D = domain("D", 2, 2)
+    D = domain("D", 2, spaces.euclidean_space(2))
     V = function_space(D, P)
-    v = variable(V, "v")
+    v = variable("v", V)
 
     def lower(name):
-        f = variable(V, name)
+        f = variable(name, V)
         a = operator(integral(f * v, D), v)
         substitutions = {D: parametrised_domain(x, D)}
         a_h = replace(a, substitutions)
@@ -417,11 +419,11 @@ def test_binding_is_external(triangle):
 def test_factor_points(product_rule):
     """Each interval table records exactly the coordinates used for that factor."""
     K = cell(basix.CellType.quadrilateral)
-    D = domain("D", 2, 2)
+    D = domain("D", 2, spaces.euclidean_space(2))
     args = basix.ElementFamily.P, K.cell_type, 1, basix.LagrangeVariant.equispaced
     P = basix.create_element(*args, dof_ordering=basix.finite_element.tp_dof_ordering(*args))
-    x = variable(tensor_product(function_space(K, P), euclidean_space(2)), "x")
-    v = variable(function_space(D, P), "v")
+    x = variable("x", tensor_product_space(function_space(K, P), euclidean_space(2)))
+    v = variable("v", function_space(D, P))
     a = operator(integral(v, D), v)
     W = spaces.function_space("W", K, spaces.euclidean_space())
     if product_rule:
@@ -449,9 +451,9 @@ def test_factor_points(product_rule):
 
 def test_mixed_output_order(triangle):
     x, P, Q, rule = triangle
-    D = domain("mixed", 2, 2)
-    v = variable(function_space(D, Q), "v")
-    q = variable(function_space(D, P), "q")
+    D = domain("mixed", 2, spaces.euclidean_space(2))
+    v = variable("v", function_space(D, Q))
+    q = variable("q", function_space(D, P))
     a = operator(integral(v + q, D), (v, q))
     a_h = replace(a, {D: parametrised_domain(x, D)})
     local = discretise(_reference(a_h))
@@ -467,8 +469,8 @@ def test_mixed_output_order(triangle):
 
 def test_wrong_nesting(triangle):
     x, P, _, rule = triangle
-    D = domain("nesting", 2, 2)
-    v, q, r = (variable(function_space(D, P), n) for n in "vqr")
+    D = domain("nesting", 2, spaces.euclidean_space(2))
+    v, q, r = (variable(n, function_space(D, P)) for n in "vqr")
     a = operator(integral(v + q + r, D), ((v, q), r))
     a_h = replace(a, {D: parametrised_domain(x, D)})
     local = discretise(_reference(a_h))

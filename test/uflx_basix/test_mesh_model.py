@@ -23,7 +23,7 @@ from .meshes import vertex_mesh
 def test_mesh_identity_and_geometry_follow_coordinate_replacement():
     K = reference_simplex(1)
     V = space("coordinate", K, value_shape=(1,), scalar_type="real")
-    x, y = variable(V, "x"), variable(V, "y")
+    x, y = variable("x", V), variable("y", V)
     D, E = (
         parametrised_domain(x),
         parametrised_domain(y),
@@ -31,7 +31,7 @@ def test_mesh_identity_and_geometry_follow_coordinate_replacement():
     assert isinstance(D, ParametrisedDomain)
     assert D.construction_arguments == (x, D.target)
     assert parametrised_domain(x) is D
-    line = domain("line", 1, 1)
+    line = domain("line", 1, euclidean_space(1))
     mesh = parametrised_domain(x, line)
     assert mesh.target is line and mesh.expression is x
     assert cell_coordinates(mesh[0]) is cell_coordinates(D[0])
@@ -52,7 +52,7 @@ def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
         parametrised_domain(coordinates, D.target)
     assert domain_map(K, coordinates, D.target).free_indices == ((q, 2),)
     # A symbolic scalar parameter is fine; only an unbound family index is excluded.
-    scale = variable(space("scale", None, scalar_type="real"), "scale")
+    scale = variable("scale", space("scale", None, scalar_type="real"))
     symbolic = parametrised_domain(scale * D.expression)
     assert replace(symbolic, {scale: num(2)}) is parametrised_domain(num(2) * D.expression)
     with pytest.raises(ValueError, match="no free indices"):
@@ -80,7 +80,7 @@ def test_vertex_mesh_is_not_a_point_domain():
     point = reference_simplex(0)
     topology = disjoint_union(point, point)
     coordinates = space("vertices", topology, value_shape=(3,), scalar_type="real")
-    mesh = parametrised_domain(variable(coordinates, "x"))
+    mesh = parametrised_domain(variable("x", coordinates))
     assert intrinsic_dimension(mesh) == intrinsic_dimension(point) == 0
     assert coordinate_shape(mesh) == (3,)
     assert is_point_domain(point)
@@ -92,8 +92,8 @@ def test_parametrisation_and_coordinate_substitution_have_distinct_dependencies(
 
     K = reference_simplex(2)
     V = space("coordinates", K, value_shape=(2,), scalar_type="real")
-    x, y = variable(V, "x"), variable(V, "y")
-    mesh = parametrised_domain(x, domain("Ω", 2, 2))
+    x, y = variable("x", V), variable("y", V)
+    mesh = parametrised_domain(x, domain("Ω", 2, euclidean_space(2)))
     point_map = domain_map(K, x, mesh.target)
     assert mesh is not point_map
 
@@ -108,14 +108,14 @@ def test_parametrisation_and_coordinate_substitution_have_distinct_dependencies(
 def test_parametrisation_and_moving_point_can_share_a_named_target():
     from uflx.binding import value_substitution
 
-    D = domain("Ω", 1, 2)
+    D = domain("Ω", 1, euclidean_space(2))
     K = reference_simplex(1)
     X = space("coordinates", K, value_shape=(2,), scalar_type="real")
-    x = variable(X, "x")
+    x = variable("x", X)
     mesh = parametrised_domain(x, D)
 
-    p = variable(euclidean_space(2), "p")
-    q = variable(euclidean_space(2), "q")
+    p = variable("p", euclidean_space(2))
+    q = variable("q", euclidean_space(2))
     point = domain_map(euclidean_space(0), p, D)
 
     assert isinstance(mesh, ParametrisedDomain)
@@ -133,7 +133,7 @@ def test_parametrisation_coordinates_depend_on_the_selected_role():
     K = reference_simplex(2)
     T = disjoint_union(K, K)
     V = space("coordinates", T, value_shape=(3,), scalar_type="real")
-    x, y = variable(V, "x"), variable(V, "y")
+    x, y = variable("x", V), variable("y", V)
     M = parametrised_domain(x)
     cell = M[1]
     local = cell_coordinates(cell)
@@ -160,12 +160,12 @@ def test_composition_into_a_named_domain_does_not_declare_a_parametrisation():
     from uflx.spaces import function_space
 
     K = reference_simplex(2)
-    D = domain("Ω", 2, 2)
+    D = domain("Ω", 2, euclidean_space(2))
     plane = euclidean_space(2)
     inner = domain_map(K, coordinate(K), plane)
     outer = domain_map(plane, coordinate(plane), D)
     mapping = compose(outer, inner)
-    u = variable(function_space("V", D, euclidean_space()), "u")
+    u = variable("u", function_space("V", D, euclidean_space()))
 
     assert mapping is domain_map(K, mapping.expression, D)
     assert mapping is not parametrised_domain(mapping.expression, D)
@@ -177,10 +177,10 @@ def test_named_parametrisation_requires_a_matching_reference_topology():
     import pytest
 
     K = reference_simplex(1)
-    x = variable(space("X", K, (2,), "real"), "x")
+    x = variable("x", space("X", K, (2,), "real"))
     with pytest.raises(ValueError, match="dimensions differ"):
-        parametrised_domain(x, domain("Ω", 2, 2))
+        parametrised_domain(x, domain("Ω", 2, euclidean_space(2)))
     with pytest.raises(TypeError, match="named domain"):
         parametrised_domain(x, euclidean_space(2))
     with pytest.raises(ValueError, match="coordinate expression"):
-        parametrised_domain(x, domain("Ω", 1, 3))
+        parametrised_domain(x, domain("Ω", 1, euclidean_space(3)))

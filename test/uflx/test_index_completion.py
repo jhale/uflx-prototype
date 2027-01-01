@@ -21,7 +21,7 @@ from .spaces import space
 
 @pytest.mark.parametrize("kind", ["real", "complex"])
 def test_derivative_restores_only_externally_visible_point_indices(kind):
-    u = variable(space("family-point", None, scalar_type=kind), "u")
+    u = variable("u", space("family-point", None, scalar_type=kind))
     k = index("k")
     a = tensor((num(2), num(3)))[k]
     derivative = directional_derivative(u, u, num(1), at=a)

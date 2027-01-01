@@ -16,7 +16,7 @@ from ._src.spaces import (
     expansion,
     function_space,
     linear_map_space,
-    tensor_product,
+    tensor_product_space,
     transport,
 )
 
@@ -27,6 +27,6 @@ __all__ = [
     "expansion",
     "function_space",
     "linear_map_space",
-    "tensor_product",
+    "tensor_product_space",
     "transport",
 ]

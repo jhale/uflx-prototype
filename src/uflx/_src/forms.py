@@ -20,31 +20,31 @@ _Variable: TypeAlias = nodes.Variable | tuple["_Variable", ...]
 
 @overload
 def variable(
-    space: nodes.AbstractSpace, label: str | tuple[Construction, ...]
+    label: str | tuple[Construction, ...], space: nodes.AbstractSpace
 ) -> nodes.Variable: ...
 
 
 @overload
 def variable(
-    space: tuple[nodes.AbstractSpace, ...], label: str | tuple[Construction, ...]
+    label: str | tuple[Construction, ...], space: tuple[nodes.AbstractSpace, ...]
 ) -> tuple[nodes.Variable, ...]: ...
 
 
 @overload
 def variable(
-    space: _Space,
     label: str | tuple[Construction, ...],
+    space: _Space,
 ) -> _Variable: ...
 
 
-def variable(space: _Space, label: str | tuple[Construction, ...]) -> _Variable:
+def variable(label: str | tuple[Construction, ...], space: _Space) -> _Variable:
     """Name a variable or a tuple of variables with the same grouping as the spaces.
 
     Each tuple needs at least two members and all leaves must share a scalar type.
     A leaf at zero-based path p has label ``("uflx.variable", label, p)``.
     """
     if not isinstance(space, tuple):
-        return nodes.Variable(space, label)
+        return nodes.Variable(label, space)
 
     _ = product_scalar_type(space)
 
@@ -52,7 +52,7 @@ def variable(space: _Space, label: str | tuple[Construction, ...]) -> _Variable:
         if isinstance(member, tuple):
             return tuple(visit(child, (*path, i)) for i, child in enumerate(member))
 
-        return nodes.Variable(member, ("uflx.variable", label, path))
+        return nodes.Variable(("uflx.variable", label, path), member)
 
     return visit(space, ())
 

@@ -95,8 +95,8 @@ def core_examples():
     plane = euclidean_space(2)
     x = nodes.Coordinate(plane)
     V = space("V", None, scalar_type="real")
-    u = nodes.Variable(V, ("u", two))
-    v = nodes.Variable(V, "v")
+    u = nodes.Variable(("u", two), V)
+    v = nodes.Variable("v", V)
     form = nodes.Operator(u + v, ((u, v),))
     predicate = nodes.LessThan(one, two)
 
@@ -150,7 +150,7 @@ def core_examples():
 
     triangle = Cell(2)
     topology = triangle
-    coords = nodes.Variable(space("coords", topology, (2,), "real"), "coords")
+    coords = nodes.Variable("coords", space("coords", topology, (2,), "real"))
     mesh = parametrised_domain(coords)
     law = ((), 0)
     yield nodes.PushForward(one, mesh, law)

@@ -25,7 +25,7 @@ from .spaces import space
 
 
 def test_reports_shared_nodes_once_and_does_not_lower():
-    u, h = (variable(space("contract", None), name) for name in ("u", "h"))
+    u, h = (variable(name, space("contract", None)) for name in ("u", "h"))
     d = directional_derivative(u * u, u, h, at=u)
     e = tensor((d, d))
     assert derivatives_expanded(e) == ((d, "directional derivative remains"),)
@@ -34,7 +34,7 @@ def test_reports_shared_nodes_once_and_does_not_lower():
 
 
 def test_reports_multiple_failures_in_stable_order():
-    u, h = (variable(space("contract-order", None), name) for name in ("u", "h"))
+    u, h = (variable(name, space("contract-order", None)) for name in ("u", "h"))
     first = directional_derivative(u, u, h, at=u)
     second = directional_derivative(u * u, u, h, at=u)
     e = tensor((first, second, first))
@@ -44,7 +44,7 @@ def test_reports_multiple_failures_in_stable_order():
 
 def test_nonexpanded_gradient_is_allowed_at_earlier_boundaries():
     P = euclidean_space(2)
-    u = variable(space("gradient-contract", P), "u")
+    u = variable("u", space("gradient-contract", P))
     e = gradient(u * u, P)
     assert not derivatives_expanded(e)
     assert not reference_integration(e)
@@ -55,7 +55,7 @@ def test_nonexpanded_gradient_is_allowed_at_earlier_boundaries():
 
 def test_lowered_form_needs_no_named_opening(monkeypatch):
     P = euclidean_space(2)
-    u = variable(space("retained-gradient", P), "u")
+    u = variable("u", space("retained-gradient", P))
     f = operator(gradient(u, P), u)
 
     def unexpected(*args):
@@ -69,7 +69,7 @@ def test_lowered_form_needs_no_named_opening(monkeypatch):
 
 def test_diagnostics_use_the_opened_body():
     P = euclidean_space(2)
-    u = variable(space("expand-gradient", P), "u")
+    u = variable("u", space("expand-gradient", P))
     f = operator(gradient(u * u, P), u)
     ((offender, reason),) = core_normal_form(f)
     assert offender is f.opened.body

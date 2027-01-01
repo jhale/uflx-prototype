@@ -41,9 +41,9 @@ from .cells import reference_simplex
 
 def mapped(k, n, variance, weight):
     K = reference_simplex(k)
-    x = variable(space("piola-coordinates", K, value_shape=(n,), scalar_type="real"), "x")
+    x = variable("x", space("piola-coordinates", K, value_shape=(n,), scalar_type="real"))
     D = parametrised_domain(x)
-    f = variable(space("piola-field", K, value_shape=(k,)), "f")
+    f = variable("f", space("piola-field", K, value_shape=(k,)))
     return D, push_forward(f, D, transformation_law((variance,), weight))
 
 
@@ -131,7 +131,7 @@ def test_gradient_of_composite_divergence():
 
 def test_gradient_pairing_and_index_dependent_scale():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    p = variable(space("scalar", mesh.source, value_shape=()), "p")
+    p = variable("p", space("scalar", mesh.source, value_shape=()))
     h = push_forward(p, mesh, transformation_law((), 0))
     cell = mesh[0]
     dp = gradient(pull_back(p, mesh.source[0]), cell.source)
@@ -170,7 +170,7 @@ def test_composite_field_reaches_cell_before_differentiation(derivative_op, vari
 def test_piola_products_preserve_form_slots(k, n, derivative_op, variance, weight, same_space):
     mesh, u = mapped(k, n, variance, weight)
     cell = mesh[0]
-    p = variable(euclidean_space(), "p")
+    p = variable("p", euclidean_space())
     scalar = operator(p, p)
     field = u.expression
     vector = operator(field * p, p) if same_space else operator(field, field)
@@ -193,7 +193,7 @@ def test_piola_products_preserve_form_slots(k, n, derivative_op, variance, weigh
 def test_dual_pairing_keeps_equal_slots_in_source_order(scale_first):
     mesh, u = mapped(2, 3, "contravariant", 1)
     cell = mesh[0]
-    p = variable(euclidean_space(), "p")
+    p = variable("p", euclidean_space())
     scale = operator(p, p)
     vector = push_forward(operator(u.expression * p, p), mesh, u.law)
     dual = push_forward(u.expression, mesh, transformation_law(("covariant",), 0))
@@ -230,7 +230,7 @@ def test_reference_read_cancels_only_matching_transport(k, n, variance, weight):
 def test_composition_and_reference_components_on_a_surface(variance, weight):
     mesh, u = mapped(2, 3, variance, weight)
     V = function_space("V", mesh, operator(u, u.expression))
-    field = variable(V, "v")
+    field = variable("v", V)
     physical = pull_back(field, mesh)
     reference = reference_value(field)
     assert isinstance(physical, ReferenceValue)
@@ -248,7 +248,7 @@ def test_composition_and_reference_components_on_a_surface(variance, weight):
 
     # The stored coefficients supply reference components. Substituting an
     # arbitrary physical field must instead evaluate the change of components.
-    ambient = variable(space("ambient", mesh, (3,)), "a")
+    ambient = variable("a", space("ambient", mesh, (3,)))
     a = pull_back(ambient, mesh[0])
     a_hat = value_substitution({field: ambient})(v_hat)
     assert bottom_up(v_hat, lambda node: ambient if node is field else node) is a_hat
@@ -268,9 +268,9 @@ def test_composition_and_reference_components_on_a_surface(variance, weight):
 def test_reference_read_distinguishes_substitution_from_changing_the_parametrisation():
     mesh, u = mapped(2, 3, "contravariant", 1)
     V = function_space("V", mesh, operator(u, u.expression))
-    v = variable(V, "v")
+    v = variable("v", V)
     x = mesh.expression
-    y = variable(x.space, "y")
+    y = variable("y", x.space)
     w = replace(v, {x: y})
     read = reference_value(v)
 
@@ -285,8 +285,8 @@ def test_reference_read_preserves_the_original_law_for_another_mapped_function()
     mesh, u = mapped(2, 3, "contravariant", 1)
     a = u.expression
     V = function_space("V", mesh, operator(push_forward(a, mesh, covariant_piola), a))
-    v = variable(V, "v")
-    w = variable(function_space("V", mesh, operator(u, u.expression)), "w")
+    v = variable("v", V)
+    w = variable("w", function_space("V", mesh, operator(u, u.expression)))
     cell = mesh.source[0]
     read = pull_back(reference_value(v), cell)
     expected = lower_optimised(pull_back(w, mesh[0]) @ jacobian(mesh[0]))
@@ -303,11 +303,11 @@ def test_reference_components_use_the_jacobian_of_the_selected_cell():
 
     K, L = cell(basix.CellType.triangle), cell(basix.CellType.quadrilateral)
     T = disjoint_union(K, L)
-    x = variable(space("geometry", T, (3,), scalar_type="real"), "x")
+    x = variable("x", space("geometry", T, (3,), scalar_type="real"))
     mesh = parametrised_domain(x)
-    w = variable(space("tangent", T, (2,)), "w")
+    w = variable("w", space("tangent", T, (2,)))
     V = function_space("V", mesh, operator(push_forward(w, mesh, covariant_piola), w))
-    u = variable(space("ambient", mesh, (3,)), "u")
+    u = variable("u", space("ambient", mesh, (3,)))
     reference = reference_components(u, V)
 
     for i in (0, 1):
@@ -317,17 +317,17 @@ def test_reference_components_use_the_jacobian_of_the_selected_cell():
 
 def test_reference_value_requires_a_mapped_function():
     with pytest.raises(TypeError, match="mapped function"):
-        reference_value(variable(euclidean_space(), "c"))
+        reference_value(variable("c", euclidean_space()))
 
 
 def test_point_read_of_reference_coefficients_preserves_the_evaluation_point():
     K = reference_simplex(2)
-    x = variable(space("coordinates", K, (3,), scalar_type="real"), "x")
+    x = variable("x", space("coordinates", K, (3,), scalar_type="real"))
     mesh = parametrised_domain(x)
-    w = variable(space("tangent", K, (2,)), "w")
+    w = variable("w", space("tangent", K, (2,)))
     V = function_space("V", mesh, operator(push_forward(w, mesh, covariant_piola), w))
-    f = variable(V, "f")
-    point = variable(euclidean_space(2), "p")
+    f = variable("f", V)
+    point = variable("p", euclidean_space(2))
     mapping = domain_map(euclidean_space(0), point, K)
 
     sample = pull_back(reference_value(f), mapping)
@@ -338,7 +338,7 @@ def test_point_read_of_reference_coefficients_preserves_the_evaluation_point():
 def test_embedded_physical_round_trip_keeps_tangent_projection():
     mesh, u = mapped(2, 3, "contravariant", 1)
     target = function_space("V", mesh, operator(u, u.expression))
-    v = variable(euclidean_space(3), "ambient")
+    v = variable("ambient", euclidean_space(3))
     projected = push_forward(reference_components(v, target), mesh, u.law)
     result = expand_pull_backs(pull_back(projected, mesh[0]))
     assert result is not v
@@ -348,9 +348,9 @@ def test_embedded_physical_round_trip_keeps_tangent_projection():
 def test_reference_transport_depends_on_law_and_mesh_only():
     mesh, u = mapped(2, 3, "contravariant", 1)
     source = function_space("V", mesh, operator(u, u.expression))
-    w = variable(space("other", mesh.source, value_shape=(2,)), "w")
+    w = variable("w", space("other", mesh.source, value_shape=(2,)))
     other = function_space("W", mesh, operator(push_forward(w, mesh, u.law), w))
-    field = variable(source, "v")
+    field = variable("v", source)
 
     reference = reference_components(field, other)
     assert reference is reference_value(field)
@@ -361,7 +361,7 @@ def test_reference_transport_depends_on_law_and_mesh_only():
 def test_mapped_field_pullback_pairs_reference_read_with_component_law():
     mesh, u = mapped(2, 3, "contravariant", 1)
     V = function_space("V", mesh, operator(u, u.expression))
-    field = variable(V, "v")
+    field = variable("v", V)
 
     reference = pull_back(reference_value(field), mesh.source[0])
     assert field.expand_pullback(mesh[0]) == (reference, u.law)
@@ -381,7 +381,7 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
     V = function_space(
         mesh, basix.create_element(basix.ElementFamily.RT, basix.CellType.triangle, 1)
     )
-    v, w, f = (variable(V, name) for name in ("v", "w", "f"))
+    v, w, f = (variable(name, V) for name in ("v", "w", "f"))
     physical = operator(integral(v @ f, mesh), (v, w))
     reference = expand_pull_backs(expand_integrals(physical))
     local, ((a, b),) = open_scope(discretise(reference))
@@ -416,12 +416,12 @@ def test_named_flux_combination():
 
     triangle = basix.CellType.triangle
     K = cell(triangle)
-    D = domain("Ω", 2, 2)
+    D = domain("Ω", 2, euclidean_space(2))
     V = function_space(D, basix.create_element(basix.ElementFamily.RT, triangle, 2))
-    q, r = variable(V, "q"), variable(V, "r")
-    x = variable(space("coordinates", K, value_shape=(2,), scalar_type="real"), "x")
+    q, r = variable("q", V), variable("r", V)
+    x = variable("x", space("coordinates", K, value_shape=(2,), scalar_type="real"))
     reference, law = transport(V)
-    a, b = variable(reference, "a"), variable(reference, "b")
+    a, b = variable("a", reference), variable("b", reference)
     M = parametrised_domain(x, D)
     substitutions = {
         D: M,

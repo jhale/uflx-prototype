@@ -158,7 +158,7 @@ class PushForward(AbstractExpression):
                 factors = source if isinstance(source, tuple) else (source,)
                 if not all(
                     isinstance(d, AbstractReferenceCell)
-                    or (isinstance(d, Domain) and d.dimension == d.geometric_dimension)
+                    or (isinstance(d, Domain) and d.dimension == ambient_dimension(d))
                     for d in factors
                 ):
                     raise ValueError("Expected full-dimensional source domains or reference cells")

@@ -16,13 +16,13 @@ from .spaces import space
 
 
 def test_lowering_is_idempotent():
-    x = variable(space("lower-idempotent", None), "x")
+    x = variable("x", space("lower-idempotent", None))
     out = lower(directional_derivative(x * x, x, num(1), at=x))
     assert lower(out) is out
 
 
 def test_reference_lowering_preserves_singularities():
-    x = variable(euclidean_space(), "x")
+    x = variable("x", euclidean_space())
     for expression in (num(0) / x, num(0) * (num(1) / x)):
         assert lower(expression) is expression
 
@@ -30,7 +30,7 @@ def test_reference_lowering_preserves_singularities():
 def test_optimised_lowering_simplifies_components_introduced_by_expansion():
     plane = euclidean_space(2)
     V = space("vector", plane, (2,), "real")
-    u, v = variable(V, "u"), variable(V, "v")
+    u, v = variable("u", V), variable("v", V)
     identity = gradient(coordinate(plane), plane)
     expression = (identity @ (u + v))[0]
     expected = u[0] + v[0]
@@ -42,7 +42,7 @@ def test_optimised_energy_derivatives():
     from uflx.tensors import index, index_sum
 
     V = euclidean_space(2)
-    u, v, h = (variable(V, name) for name in "uvh")
+    u, v, h = (variable(name, V) for name in "uvh")
     i = index("i")
     dot = lambda a, b: index_sum(a[i] * b[i], i)
     energy = num(0.5) * dot(u, u) - u[0] + num(1.5) * u[0] * u[0]
@@ -53,7 +53,7 @@ def test_optimised_energy_derivatives():
 
 
 def test_lowered_arithmetic_still_receives_algebraic_optimisation():
-    x = variable(euclidean_space(), "x")
+    x = variable("x", euclidean_space())
     expression = x + x
     assert lower(expression) is expression
     assert lower_optimised(expression) == num(2.0) * x

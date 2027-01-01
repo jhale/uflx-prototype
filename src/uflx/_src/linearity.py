@@ -66,7 +66,7 @@ def check_multilinear(a: nodes.AbstractExpression) -> None:
     >>> from uflx.forms import operator, variable
     >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import check_multilinear
-    >>> u, v = (variable(euclidean_space(), name) for name in "uv")
+    >>> u, v = (variable(name, euclidean_space()) for name in "uv")
     >>> check_multilinear(operator(u * v, u, v))
 
     **Advanced** — Each term uses one member of a mixed argument.
@@ -74,7 +74,7 @@ def check_multilinear(a: nodes.AbstractExpression) -> None:
     >>> from uflx.forms import operator, variable
     >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import check_multilinear
-    >>> u, v, p = (variable(euclidean_space(), name) for name in "uvp")
+    >>> u, v, p = (variable(name, euclidean_space()) for name in "uvp")
     >>> check_multilinear(operator(u * v + p * v, (u, p), v))
     """
     if isinstance(a, nodes.Variable | nodes.Zero) or a.argument_spaces == ():
@@ -86,7 +86,7 @@ def check_multilinear(a: nodes.AbstractExpression) -> None:
 
     # Expose all open slots, including inherited slots and partial applications.
     arguments = tuple(
-        variable(space, ("linear", a, i)) for i, space in enumerate(a.argument_spaces)
+        variable(("linear", a, i), space) for i, space in enumerate(a.argument_spaces)
     )
     _ = multilinear_body(operator(apply(a, *arguments), *arguments))
 

@@ -6,20 +6,20 @@ import pytest
 from uflx.arithmetic import conditional, less_than, num, zero
 from uflx.forms import apply, operator, variable
 from uflx.optimisation import check_multilinear, extract_blocks, group_reductions, simplify
-from uflx.spaces import dual_space, euclidean_space, tensor_product
+from uflx.spaces import dual_space, euclidean_space, tensor_product_space
 from uflx.tensors import component_tensor, determinant, index, index_sum, tensor
 
 
 def test_nonlinear_parameter_before_tensor_extraction():
-    x, y = (variable(euclidean_space(2), name) for name in "xy")
-    k = variable(euclidean_space(), "k")
+    x, y = (variable(name, euclidean_space(2)) for name in "xy")
+    k = variable("k", euclidean_space())
     square = operator(k * k, k)
     a = operator(apply(square, k) * (x @ y), k, x, y)
 
     with pytest.raises(ValueError, match="multilinearity"):
         extract_blocks(a)
 
-    c = variable(euclidean_space(), "c")
+    c = variable("c", euclidean_space())
     supplied = apply(a, c)
     check_multilinear(supplied)
     expected = operator(c * c * (x @ y), x, y)
@@ -32,8 +32,8 @@ def test_nonlinear_parameter_before_tensor_extraction():
 
 def test_dual_pairing_groups_mixed_components():
     V = euclidean_space()
-    u, v, p = (variable(V, name) for name in "uvp")
-    op = variable(dual_space((V, V)), "op")
+    u, v, p = (variable(name, V) for name in "uvp")
+    op = variable("op", dual_space((V, V)))
     pair = apply(op, (u, p))
     check_multilinear(operator(pair, op, (u, p)))
 
@@ -41,14 +41,14 @@ def test_dual_pairing_groups_mixed_components():
         check_multilinear(operator(pair, op, u, p))
 
     # Distinct dual factors each take one independent argument.
-    B = variable(tensor_product(dual_space(V), dual_space(V)), "B")
+    B = variable("B", tensor_product_space(dual_space(V), dual_space(V)))
     check_multilinear(operator(apply(B, u, v), B, u, v))
     with pytest.raises(ValueError, match="multilinearity"):
         check_multilinear(operator(apply(B, u, u), u))
 
 
 def test_mixed_slot():
-    u, p, v = (variable(euclidean_space(), name) for name in "upv")
+    u, p, v = (variable(name, euclidean_space()) for name in "upv")
     check_multilinear(operator(u * v + p * v, (u, p), v))
     with pytest.raises(ValueError, match="multilinearity"):
         check_multilinear(operator(u * p, (u, p)))
@@ -58,9 +58,9 @@ def test_mixed_slot():
 
 
 def test_nested_blocks():
-    v, u = (variable(euclidean_space(2), name) for name in "vu")
-    p = variable(euclidean_space(3), "p")
-    r = variable(euclidean_space(), "r")
+    v, u = (variable(name, euclidean_space(2)) for name in "vu")
+    p = variable("p", euclidean_space(3))
+    r = variable("r", euclidean_space())
     a = operator(tensor((v @ u, r * u[0])), ((v, p), r), u)
     v, p, r, u = a.bound()
     blocks = extract_blocks(a)
@@ -72,7 +72,7 @@ def test_nested_blocks():
 
 
 def test_zero_branch():
-    u, k = (variable(euclidean_space(), name) for name in "uk")
+    u, k = (variable(name, euclidean_space()) for name in "uk")
     predicate = less_than(k, num(0))
     check_multilinear(operator(conditional(predicate, u, num(0)), u))
 
@@ -84,7 +84,7 @@ def test_zero_branch():
 
 
 def test_determinant_rows():
-    u, v = (variable(euclidean_space(2), name) for name in "uv")
+    u, v = (variable(name, euclidean_space(2)) for name in "uv")
     value = determinant(tensor((u, v)))
     vanishing = determinant(tensor((zero((2,), (), (), "real"), v)))
     check_multilinear(operator(value + vanishing, u, v))
@@ -95,7 +95,7 @@ def test_determinant_rows():
 
 def test_group_by_extent():
     i, j = index("i"), index("j")
-    x, y = variable(euclidean_space(2), "x"), variable(euclidean_space(3), "y")
+    x, y = variable("x", euclidean_space(2)), variable("y", euclidean_space(3))
     a, b = index_sum(x[i], i), index_sum(y[j], j)
     first, second = group_reductions(a - b + a)
     assert first.extents == (2,)
@@ -108,8 +108,8 @@ def test_group_by_extent():
 
 def test_group_sums_inside_a_component_tensor():
     i, q = index("i"), index("q")
-    x = variable(euclidean_space(2, 3), "x")
-    y = variable(euclidean_space(2, 4), "y")
+    x = variable("x", euclidean_space(2, 3))
+    y = variable("y", euclidean_space(2, 4))
     v = component_tensor(index_sum(x[i, q], q) + index_sum(y[i, q], q), i)
 
     a, b = group_reductions(v)
@@ -118,8 +118,8 @@ def test_group_sums_inside_a_component_tensor():
 
 
 def test_extract_blocks_on_independent_grids():
-    v = variable(euclidean_space(2), "v")
-    q = variable(euclidean_space(3), "q")
+    v = variable("v", euclidean_space(2))
+    q = variable("q", euclidean_space(3))
     i, j = index("i"), index("j")
     left = index_sum(v[i], i)
     right = index_sum(q[j], j)

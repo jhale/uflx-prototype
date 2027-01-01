@@ -85,7 +85,7 @@ def _inner_bindings(
         yield name.space, outer
         space = done[name.space, outer]
         assert isinstance(space, nodes.AbstractSpace)
-        local.append((name, variable(space, label)))
+        local.append((name, variable(label, space)))
 
     return inherited + tuple(local)
 

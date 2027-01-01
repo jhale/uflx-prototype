@@ -38,7 +38,7 @@ def test_mesh_cells_retain_selection_after_geometry_substitution():
     K = reference_simplex(1)
     T = disjoint_union(K, K)
     V = space("coordinates", T, (1,), "real")
-    x, y = variable(V, "x"), variable(V, "y")
+    x, y = variable("x", V), variable("y", V)
     D, E = (
         parametrised_domain(x),
         parametrised_domain(y),

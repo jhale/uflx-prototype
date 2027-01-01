@@ -31,22 +31,26 @@ class Domain(Base):
     identifier = "uflx.Domain"
     label: types.Construction = label()
     dimension: int
-    geometric_dimension: int
+    ambient: EuclideanSpace
     parents: tuple[Domain, ...]
 
     @override
     def _validate(self) -> None:
-        if type(self.dimension) is not int or type(self.geometric_dimension) is not int:
-            raise TypeError("Domain dimensions must be integers")
+        if type(self.dimension) is not int:
+            raise TypeError("The intrinsic dimension must be an integer")
 
-        if not 0 <= self.dimension <= self.geometric_dimension:
+        if not isinstance(self.ambient, EuclideanSpace):
+            raise TypeError("Expected a Euclidean ambient space")
+
+        shape = _fixed_real_shape(self.ambient)
+        if shape is None or len(shape) != 1:
+            raise ValueError("Expected a fixed-dimensional real vector space")
+
+        if not 0 <= self.dimension <= shape[0]:
             raise ValueError("Invalid intrinsic and geometric dimensions")
 
         for parent in self.parents:
-            if (
-                parent.dimension != self.dimension + 1
-                or parent.geometric_dimension != self.geometric_dimension
-            ):
+            if parent.dimension != self.dimension + 1 or parent.ambient != self.ambient:
                 raise ValueError("Facet and parent dimensions are incompatible")
 
 
@@ -313,9 +317,7 @@ def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDoma
         return tuple(ambient_domain(d) for d in domain)
 
     if isinstance(domain, Domain):
-        from ..spaces import euclidean_space
-
-        return euclidean_space(domain.geometric_dimension)
+        return domain.ambient
 
     if isinstance(domain, ParametrisedDomain):
         return ambient_domain(domain.target)
@@ -342,7 +344,7 @@ def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
         return (sum(ambient_dimension(d) for d in domain),)
 
     if isinstance(domain, Domain):
-        return (domain.geometric_dimension,)
+        return coordinate_shape(domain.ambient)
 
     if isinstance(domain, ParametrisedDomain):
         return coordinate_shape(domain.target)

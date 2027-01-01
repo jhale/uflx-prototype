@@ -163,7 +163,7 @@ def discrete_integral(
         mapping = domain_map(euclidean_space(0), tensor(tuple(coordinates)), domain)
         weight = reduce(multiply, weights)
 
-    g = variable(W, ("quadrature", mapping, weight))
+    g = variable(("quadrature", mapping, weight), W)
     return operator(index_sum(weight * evaluate_at(g, mapping), *axes), g)
 
 

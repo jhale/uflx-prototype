@@ -16,8 +16,8 @@ from .spaces import space
 def test_sequential_substitution_captures(monkeypatch):
     # Binding the members of a tuple entry one at a time captures a later member's function.
     y0, y1 = (
-        variable(space("V", None, scalar_type="real"), "y0"),
-        variable(space("V", None, scalar_type="real"), "y1"),
+        variable("y0", space("V", None, scalar_type="real")),
+        variable("y1", space("V", None, scalar_type="real")),
     )
     f = operator(multiply(y0, y1), (y0, y1))
     detached = f.bound()[1]

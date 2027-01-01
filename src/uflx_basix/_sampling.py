@@ -403,7 +403,7 @@ def facet_trace(
         samples = euclidean_space(*grid, *e.value_shape, scalar_type=w.space.scalar_type)
         space = linear_map_space(w.space, samples)
         # The closed definition is shared by all fields in the same space.
-        op = variable(space, ("uflx_basix.facet", operator(e, w), (entity, order)))
+        op = variable(("uflx_basix.facet", operator(e, w), (entity, order)), space)
         return apply(op, w)[row, orientation]
 
     return algorithms.top_down(expression, evaluate)

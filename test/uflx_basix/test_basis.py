@@ -25,13 +25,13 @@ from uflx_basix import spaces as basix_spaces
 def test_basis_agrees_with_discretisation(family, degree, shape):
     K = cells.cell(basix.CellType.triangle)
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    X = spaces.tensor_product(basix_spaces.function_space(K, P1), spaces.euclidean_space(2))
-    x = forms.variable(X, "x")
+    X = spaces.tensor_product_space(basix_spaces.function_space(K, P1), spaces.euclidean_space(2))
+    x = forms.variable("x", X)
     coordinates = forms.apply(basix_spaces.basis(X), discretisation.dofs(x))
     element = basix.create_element(family, K.cell_type, degree)
 
     for domain in (K, domains.parametrised_domain(x)):
-        V = spaces.tensor_product(
+        V = spaces.tensor_product_space(
             basix_spaces.function_space(domain, element), spaces.euclidean_space(*shape)
         )
         B = basix_spaces.basis(V)
@@ -39,8 +39,8 @@ def test_basis_agrees_with_discretisation(family, degree, shape):
         assert B.value_shape == V.value_shape
         assert B.argument_spaces == (spaces.euclidean_space(element.dim, *shape),)
 
-        v = forms.variable(V, "v")
-        d = forms.variable(B.argument_spaces[0], "d")
+        v = forms.variable("v", V)
+        d = forms.variable("d", B.argument_spaces[0])
         a = forms.operator(calculus.integral(v, domain), v)
         expected = discretisation.discretise(passes.lower(a))
 
@@ -53,8 +53,8 @@ def test_basis_agrees_with_discretisation(family, degree, shape):
 def quadratic_triangle():
     K = cells.cell(basix.CellType.triangle)
     P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    X = spaces.tensor_product(basix_spaces.function_space(K, P2), spaces.euclidean_space(2))
-    x = forms.variable(X, "x")
+    X = spaces.tensor_product_space(basix_spaces.function_space(K, P2), spaces.euclidean_space(2))
+    x = forms.variable("x", X)
     return K, P2, domains.parametrised_domain(x)
 
 
@@ -63,7 +63,7 @@ def test_hermite_chain_rule(quadratic_triangle):
     K, _, M = quadratic_triangle
     element = basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
     H = basix_spaces.function_space(M, element)
-    d = forms.variable(spaces.euclidean_space(10), "d")
+    d = forms.variable("d", spaces.euclidean_space(10))
     u = forms.apply(basix_spaces.basis(H), d)
 
     # Each vertex contributes a value and two derivatives, followed by the interior value.
@@ -91,7 +91,7 @@ def test_hermite_samples_geometry_at_vertices(quadratic_triangle, discontinuous)
     H = basix_spaces.function_space(M, element)
     B = basix_spaces.basis(H)
     assert B.argument_spaces == (spaces.euclidean_space(10),)
-    d = forms.variable(B.argument_spaces[0], "d")
+    d = forms.variable("d", B.argument_spaces[0])
     u = forms.apply(B, d)
     local = optimisation.lower_optimised(forms.operator(calculus.integral(u, M), d))
 
@@ -112,7 +112,7 @@ def test_hermite_samples_geometry_at_vertices(quadratic_triangle, discontinuous)
         (values,) = (t.values for t in tables.values() if t.value_shape == expected.shape)
         np.testing.assert_allclose(values, expected, atol=1e-14)
 
-    v = forms.variable(H, "v")
+    v = forms.variable("v", H)
     a = forms.operator(calculus.integral(v, M), v)
     physical = discretisation.discretise(a)
     reference = discretisation.discretise(passes.lower(a))
@@ -125,7 +125,7 @@ def test_hermite_samples_geometry_at_vertices(quadratic_triangle, discontinuous)
 def test_hermite_quadrature_before_discretisation(quadratic_triangle):
     K, _, M = quadratic_triangle
     element = basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
-    v = forms.variable(basix_spaces.function_space(M, element), "v")
+    v = forms.variable("v", basix_spaces.function_space(M, element))
     a = forms.operator(calculus.integral(v, M), v)
     W = spaces.function_space("W", K, spaces.euclidean_space())
     Q = quadrature.discrete_integral(spaces.dual_space(W), basix.make_quadrature(K.cell_type, 1))
@@ -155,7 +155,7 @@ def test_basis_restricts_to_the_selected_cell():
     topology = domains.disjoint_union(K, K)
     P2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
     V = basix_spaces.function_space(topology, P1, P2)
-    u = forms.variable(V, "u")
+    u = forms.variable("u", V)
     with pytest.raises(ValueError, match="Select a cell"):
         basix_spaces.basis(V)
 
@@ -175,11 +175,13 @@ def test_basis_requires_a_map_for_physical_fields():
     triangle = basix.CellType.triangle
     P1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
     with pytest.raises(ValueError, match="parametrised domain"):
-        basix_spaces.basis(basix_spaces.function_space(domains.domain("D", 2, 2), P1))
+        basix_spaces.basis(
+            basix_spaces.function_space(domains.domain("D", 2, spaces.euclidean_space(2)), P1)
+        )
 
     K = cells.cell(triangle)
-    X = spaces.tensor_product(basix_spaces.function_space(K, P1), spaces.euclidean_space(3))
-    surface = domains.parametrised_domain(forms.variable(X, "x"))
+    X = spaces.tensor_product_space(basix_spaces.function_space(K, P1), spaces.euclidean_space(3))
+    surface = domains.parametrised_domain(forms.variable("x", X))
     hermite = basix.create_element(basix.ElementFamily.Hermite, triangle, 3)
     with pytest.raises(NotImplementedError, match="planar Hermite triangle"):
         basix_spaces.function_space(surface, hermite)

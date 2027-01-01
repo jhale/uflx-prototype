@@ -70,7 +70,7 @@ def complete_slots(
 ]:
     """Fill open positions with distinct temporary parameters of their declared spaces."""
     names = tuple(
-        variable(space, ("apply", node.operator, node.arguments, i))
+        variable(("apply", node.operator, node.arguments, i), space)
         for i, space in enumerate(node.argument_spaces)
     )
     holes = iter(names)

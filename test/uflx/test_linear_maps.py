@@ -7,11 +7,11 @@ from uflx import arithmetic, binding, calculus, domains, forms, optimisation, pa
 
 
 def test_field_to_array_map():
-    D = domains.domain("D", 2, 2)
+    D = domains.domain("D", 2, spaces.euclidean_space(2))
     V = spaces.function_space("V", D, spaces.euclidean_space())
     W = spaces.euclidean_space(3)
-    T = forms.variable(spaces.linear_map_space(V, W), "T")
-    v, h = (forms.variable(V, name) for name in "vh")
+    T = forms.variable("T", spaces.linear_map_space(V, W))
+    v, h = (forms.variable(name, V) for name in "vh")
     y = forms.apply(T, v)
     assert y.domain is None
     assert y.value_shape == (3,)
@@ -26,9 +26,9 @@ def test_mixed_source_and_map_valued_target():
     R = spaces.euclidean_space()
     V = spaces.euclidean_space(2)
     W = spaces.linear_map_space((R, V), spaces.linear_map_space(V, R))
-    T = forms.variable(W, "T")
-    x, y = (forms.variable(V, name) for name in "xy")
-    s = forms.variable(R, "s")
+    T = forms.variable("T", W)
+    x, y = (forms.variable(name, V) for name in "xy")
+    s = forms.variable("s", R)
     assert T.argument_spaces == (V, (R, V))
     pair = forms.apply(T, x, (s, y))
     optimisation.check_multilinear(forms.operator(pair, T, x, (s, y)))
@@ -38,8 +38,8 @@ def test_mixed_source_and_map_valued_target():
 
 def test_only_open_slots_must_be_linear():
     R = spaces.euclidean_space()
-    x, h, t, c = (forms.variable(R, name) for name in "xhtc")
-    L = forms.variable(spaces.dual_space(R), "L")
+    x, h, t, c = (forms.variable(name, R) for name in "xhtc")
+    L = forms.variable("L", spaces.dual_space(R))
     y = forms.apply(L, x)
     evaluate = forms.operator(y, L)
     square = forms.operator(t * t, t)
@@ -72,8 +72,8 @@ def test_complex_linear_maps_and_antiduals():
     assert spaces.dual_space(dual) is C
     assert spaces.dual_space(maps) is spaces.conjugate_space(C)
 
-    z = forms.variable(C, "z")
-    A = forms.variable(maps, "A")
+    z = forms.variable("z", C)
+    A = forms.variable("A", maps)
     evaluate = forms.operator(forms.apply(A, z), A)
     identity = forms.operator(z, z)
     assert passes.expand_applications(forms.apply(evaluate, identity)) is z

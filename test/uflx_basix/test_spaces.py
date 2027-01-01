@@ -13,7 +13,7 @@ import pytest
 from uflx import binding, nodes, spaces
 from uflx.domains import disjoint_union
 from uflx.nodes import IndexSum
-from uflx.spaces import euclidean_space, tensor_product
+from uflx.spaces import euclidean_space, tensor_product_space
 from uflx_basix._elements import element_data
 from uflx_basix.cells import cell
 from uflx_basix.evaluation import evaluate_reference_field
@@ -184,7 +184,7 @@ def test_reference_field_contracts_one_spatial_factor_per_stage():
     interval = basix.CellType.interval
     p1 = basix.create_element(basix.ElementFamily.P, interval, 1)
     v = function_space(cell(interval), p1)
-    space = tensor_product(v, v)
+    space = tensor_product_space(v, v)
     points = (np.array([[0.2], [0.8]]), np.array([[0.1], [0.4], [0.9]]))
     values = evaluate_reference_field(space, np.ones((2, 2)), points)
     outer = values.opened.body
@@ -221,8 +221,8 @@ def test_reference_field_coefficient_axes_for_flat_and_nested_value_factors():
     points = (np.array([[0.3]]), np.array([[0.2], [0.7]]))
     flat = np.arange(24, dtype=float)
     for space, shape in (
-        (tensor_product(U, V, E), (3, 4, 2)),
-        (tensor_product(U, tensor_product(V, E)), (3, 4, 2)),
+        (tensor_product_space(U, V, E), (3, 4, 2)),
+        (tensor_product_space(U, tensor_product_space(V, E)), (3, 4, 2)),
     ):
         shaped = evaluate_reference_field(space, flat.reshape(shape), points)
         assert shaped.value_shape == (1, 2, 2)

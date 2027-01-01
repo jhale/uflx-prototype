@@ -36,14 +36,14 @@ def rebuild_fields(
     if construction_equal(values, arguments):
         return e
 
-    from ..spaces import conjugate_space, tensor_product
+    from ..spaces import conjugate_space, tensor_product_space
 
     if isinstance(e, nodes.ConjugateSpace):
         return conjugate_space(cast("nodes.AbstractSpace", values[0]))
 
     if isinstance(e, nodes.TensorProductSpace):
         factors = cast("tuple[nodes.AbstractSpace, ...]", values[0])
-        return tensor_product(factors[0], factors[1], *factors[2:])
+        return tensor_product_space(factors[0], factors[1], *factors[2:])
 
     return type(e)(*values)
 

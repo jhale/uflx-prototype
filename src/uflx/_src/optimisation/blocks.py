@@ -47,7 +47,7 @@ def extract_blocks(
     >>> from uflx.forms import operator, variable
     >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import extract_blocks
-    >>> v, u = (variable(euclidean_space(3), name) for name in "vu")
+    >>> v, u = (variable(name, euclidean_space(3)) for name in "vu")
     >>> a = operator(v @ u, v, u)
     >>> extract_blocks(a)[a.bound()].value_shape
     (3, 3)
@@ -57,8 +57,8 @@ def extract_blocks(
     >>> from uflx.forms import operator, variable
     >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import extract_blocks
-    >>> v, u = (variable(euclidean_space(2), name) for name in "vu")
-    >>> q, p = (variable(euclidean_space(3), name) for name in "qp")
+    >>> v, u = (variable(name, euclidean_space(2)) for name in "vu")
+    >>> q, p = (variable(name, euclidean_space(3)) for name in "qp")
     >>> a = operator(v @ u + q @ p, (v, q), (u, p))
     >>> [block.value_shape for block in extract_blocks(a).values()]
     [(2, 2), (2, 3), (3, 2), (3, 3)]
@@ -154,7 +154,7 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
     >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import group_reductions
     >>> from uflx.tensors import index, index_sum
-    >>> x, y = (variable(euclidean_space(3), name) for name in "xy")
+    >>> x, y = (variable(name, euclidean_space(3)) for name in "xy")
     >>> i, j = index("i"), index("j")
     >>> (total,) = group_reductions(index_sum(x[i], i) + index_sum(y[j], j))
     >>> total == index_sum(x[i] + y[i], i)
@@ -166,7 +166,7 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
     >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import group_reductions
     >>> from uflx.tensors import index, index_sum
-    >>> x, y = variable(euclidean_space(2), "x"), variable(euclidean_space(3), "y")
+    >>> x, y = variable("x", euclidean_space(2)), variable("y", euclidean_space(3))
     >>> i = index("i")
     >>> terms = group_reductions(index_sum(x[i], i) - index_sum(y[i], i))
     >>> [term.extents for term in terms]

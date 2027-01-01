@@ -25,9 +25,9 @@ def geometry():
     K = reference_simplex(1)
     topology = K
     X = space("alpha-coordinates", topology, value_shape=(1,), scalar_type="real")
-    x, y = variable(X, "x"), variable(X, "y")
+    x, y = variable("x", X), variable("y", X)
     V = space("alpha-physical", parametrised_domain(x), scalar_type="real")
-    return x, y, variable(V, "c")
+    return x, y, variable("c", V)
 
 
 def test_geometry_dependent_coefficient_uses_the_canonical_slot():
@@ -78,7 +78,7 @@ def test_indexed_partial_skips_slot_completion_without_geometry_dependence(
     x, y, c = geometry()
     measure = operator(integral(num(0), c.domain), x)
     label = ("coefficient", measure) if geometry_in_label else "coefficient"
-    z = variable(x.space, label)
+    z = variable(label, x.space)
     f = operator(z[0] * x[0] * y[0], x, y)
     family = tensor((x, y))[index("field")]
 
@@ -111,8 +111,8 @@ def test_indexed_coordinates_forwarded_to_an_inner_form():
 def test_partial_avoids_capture_when_geometry_rebuilds_a_free_coefficient():
     x, y, c = geometry()
     D = parametrised_domain(y)
-    slot = variable(space("alpha-physical", D, scalar_type="real"), "c")
-    fresh = variable(slot.space, "fresh")
+    slot = variable("c", space("alpha-physical", D, scalar_type="real"))
+    fresh = variable("fresh", slot.space)
     body = integral(c, c.domain) * integral(slot, D)
     original = operator(body, x, slot)
 
@@ -128,7 +128,7 @@ def test_partial_avoids_capture_when_geometry_rebuilds_a_free_coefficient():
 def test_partial_allows_a_rebuilt_name_bound_by_an_inner_form():
     x, y, c = geometry()
     D = parametrised_domain(y)
-    slot = variable(space("alpha-physical", D, scalar_type="real"), "c")
+    slot = variable("c", space("alpha-physical", D, scalar_type="real"))
     inner = operator(integral(c, c.domain), c)
     value = num(3)
     body = apply(inner, value) * integral(slot, D)
@@ -140,10 +140,10 @@ def test_partial_allows_a_rebuilt_name_bound_by_an_inner_form():
 def test_partial_preserves_alpha_equivalence_when_coefficient_spaces_coincide(bind_on_x):
     x, y, cx = geometry()
     D = parametrised_domain(y)
-    cy = variable(space("alpha-physical", D, scalar_type="real"), "c")
+    cy = variable("c", space("alpha-physical", D, scalar_type="real"))
     slot = cx if bind_on_x else cy
     inner = operator(integral(cx, cx.domain) * integral(cy, D), slot)
-    fresh = variable(slot.space, "fresh")
+    fresh = variable("fresh", slot.space)
     renamed = operator(replace(integral(cx, cx.domain) * integral(cy, D), {slot: fresh}), fresh)
     two = num(2)
     outer = operator(apply(inner, two) - apply(renamed, two), x)
@@ -164,16 +164,16 @@ def test_inner_parameter_space_must_be_independent_of_outer_binding(used):
 @pytest.mark.parametrize("rebuild_slot", [False, True])
 def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
     x, y, _ = geometry()
-    w = variable(x.space, "w")
+    w = variable("w", x.space)
     M = parametrised_domain(x)
     T = operator(push_forward(w, M, ((), 0)), w)
-    cx = variable(function_space("V", M, T), "c")
+    cx = variable("c", function_space("V", M, T))
     cy = replace(cx, {x: y})
     slot, coordinates = (cx, cy) if rebuild_slot else (cy, cx)
     mesh = parametrised_domain(reference_value(coordinates))
-    p = variable(space("pressure", mesh, scalar_type="real"), "p")
+    p = variable("p", space("pressure", mesh, scalar_type="real"))
     inner = operator(num(0), slot, p)
-    renamed = operator(num(0), variable(slot.space, "fresh"), p)
+    renamed = operator(num(0), variable("fresh", slot.space), p)
     values = (tensor((num(2),)), num(3))
 
     def outer(inner_form):
@@ -187,8 +187,8 @@ def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
 def test_free_identity_and_space_differences_are_preserved():
     x, _, c = geometry()
     left = operator(integral(c, c.domain), x)
-    other_label = variable(c.space, "another-coefficient")
-    other_space = variable(space("another-space", c.domain, scalar_type="real"), "c")
+    other_label = variable("another-coefficient", c.space)
+    other_space = variable("c", space("another-space", c.domain, scalar_type="real"))
     assert left is not operator(integral(other_label, c.domain), x)
     assert left is not operator(integral(other_space, c.domain), x)
     # A bound name does not make arbitrary differences in parameter types equal.

@@ -77,9 +77,9 @@ def form_with_fixed_argument(op, position, value):
             arguments.append(value)
             continue
         if isinstance(space, tuple):
-            entry = tuple(variable(V, (*label, slot, i)) for i, V in enumerate(space))
+            entry = tuple(variable((*label, slot, i), V) for i, V in enumerate(space))
         else:
-            entry = variable(space, (*label, slot))
+            entry = variable((*label, slot), space)
         declarations.append(entry)
         arguments.append(entry)
     body = apply(op, *arguments)
