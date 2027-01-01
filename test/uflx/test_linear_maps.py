@@ -112,11 +112,17 @@ def test_inverse_before_choosing_a_matrix():
     X = spaces.euclidean_space(2)
     T = forms.variable("T", spaces.linear_map_space(X, X))
     b = forms.variable("b", X)
-    solution = forms.apply(forms.inverse(T), b)
+    B = forms.inverse(T)
+    assert B is tensors.inverse(T)
+    assert B.operand is T
+    assert not B.is_pointwise
+    solution = forms.apply(B, b)
 
     M = forms.variable("M", spaces.euclidean_space(2, 2))
     A = forms.as_operator(M, X)
     u = binding.replace(solution, {T: A})
+    assert u.operator.operand is A
+    assert tensors.inverse(M).is_pointwise
     lower = optimisation.lower_optimised
     assert lower(u) == lower(tensors.inverse(M) @ b)
 
@@ -198,3 +204,48 @@ def test_multilinear_tensor_preserves_slot_order():
 
     with pytest.raises(ValueError, match="mixed"):
         tensors.tensor(forms.operator(x @ x + y @ y, (x, y)))
+
+
+def test_inverse_between_field_spaces():
+    D = domains.domain("D", 2, spaces.euclidean_space(2))
+    V = spaces.function_space("V", D, spaces.euclidean_space())
+    W = spaces.function_space("W", D, spaces.euclidean_space(2))
+    A = forms.variable("A", spaces.linear_map_space(V, W))
+    H = forms.variable("H", A.space)
+    B = forms.inverse(A)
+    x = forms.variable("x", V)
+    y = forms.variable("y", W)
+    u = forms.apply(B, y)
+
+    assert B.argument_spaces == (W,)
+    assert B.target is V
+    assert u.value_shape == ()
+    assert optimisation.lower_optimised(u) is u
+    assert optimisation.optimise(forms.inverse(B)) is A
+    assert optimisation.optimise(forms.apply(A, u)) is y
+    assert optimisation.optimise(forms.apply(B, forms.apply(A, x))) is x
+
+    du = calculus.directional_derivative(u, A, H)
+    assert passes.apply_derivatives(du) == -forms.apply(B, forms.apply(H, u))
+
+
+def test_inverse_from_a_dual_space():
+    D = domains.domain("D", 2, spaces.euclidean_space(2))
+    V = spaces.function_space("V", D, spaces.euclidean_space())
+    dual = spaces.dual_space(V)
+    A = forms.variable("A", spaces.linear_map_space(V, dual))
+    b = forms.variable("b", dual)
+    B = forms.inverse(A)
+    u = forms.apply(B, b)
+
+    assert A.argument_spaces == (V, V)
+    assert B.argument_spaces == (dual,)
+    assert forms.inverse(B).argument_spaces == A.argument_spaces
+    assert u.domain is D
+    assert optimisation.lower_optimised(u) is u
+
+    v = forms.variable("v", V)
+    H = forms.variable("H", A.space)
+    du = calculus.directional_derivative(u, A, H)
+    variation = forms.operator(forms.apply(H, v, u), v)
+    assert passes.apply_derivatives(du) == -forms.apply(B, variation)

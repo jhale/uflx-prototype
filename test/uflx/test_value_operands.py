@@ -48,7 +48,7 @@ def test_pull_back_is_composition_and_component_changes_are_linear():
 
 
 def test_core_pointwise_classes_match_pb06():
-    assert {cls for cls in CORE_EXPRESSIONS if cls.is_pointwise} == {
+    assert {cls for cls in CORE_EXPRESSIONS if cls.is_pointwise is True} == {
         nodes.Sum,
         nodes.Product,
         nodes.Division,
@@ -61,7 +61,6 @@ def test_core_pointwise_classes_match_pb06():
         nodes.ImaginaryPart,
         nodes.SquareRoot,
         nodes.Logarithm,
-        nodes.Inverse,
         nodes.Determinant,
         nodes.Tensor,
         nodes.Indexed,

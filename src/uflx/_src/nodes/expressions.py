@@ -38,7 +38,10 @@ class AbstractExpression(Base, ABC):
 
     is_terminal: ClassVar[bool]
     # Whether the result depends only on the operands' values at the current point.
-    is_pointwise: ClassVar[bool]
+    if TYPE_CHECKING:
+
+        @property
+        def is_pointwise(self) -> bool: ...
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
@@ -54,9 +57,9 @@ class AbstractExpression(Base, ABC):
                 validate_blocks("linear_in", cls.linear_in, cls.value_fields)
 
             cls.is_terminal = cls.value_fields == ()
-            if type(getattr(cls, "is_pointwise", None)) is not bool:
+            if not isinstance(getattr(cls, "is_pointwise", None), bool | property):
                 raise TypeError(
-                    f"{cls.__name__} must declare or inherit is_pointwise as True or False"
+                    f"{cls.__name__} must declare or inherit is_pointwise as a boolean or property"
                 )
 
     def __post_init__(self) -> None:

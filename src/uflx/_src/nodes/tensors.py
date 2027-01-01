@@ -21,6 +21,7 @@ from .scalar_types import common_scalar_type, numerical_type
 if TYPE_CHECKING:
     from .. import types
     from .maps import DomainMap, Inclusion
+    from .spaces import AbstractSpace
 
 
 @final
@@ -200,10 +201,51 @@ class IndexSum(AbstractExpression):
 @final
 class Inverse(AbstractExpression):
     identifier = "uflx.Inverse"
-    is_pointwise = True
-    domain = property(common_operand_domain)
+    operand: AbstractExpression = value()
 
-    matrix: AbstractExpression = value()
+    @property
+    @override
+    def is_pointwise(self) -> bool:
+        return self.target is None
+
+    @property
+    def has_coordinates(self) -> bool:
+        """Both spaces have a finite coordinate representation."""
+        return (
+            self.domain is None
+            and self.operand.domain is None
+            and len(self.argument_spaces) == len(self.operand.argument_spaces) == 1
+        )
+
+    @property
+    @cached
+    def target(self) -> AbstractSpace | None:
+        """The original source space, or None for pointwise matrix inversion."""
+        from .spaces import AbstractSpace
+
+        if self.operand.argument_spaces == ():
+            return None
+
+        source = self.operand.argument_spaces[-1]
+        if not isinstance(source, AbstractSpace):
+            raise ValueError("Expected a single source space")
+
+        return source
+
+    @property
+    @override
+    @cached
+    def argument_spaces(self) -> tuple[types.Argument[AbstractSpace], ...]:
+        from ..forms import map_target
+
+        if self.target is None:
+            return ()
+
+        return (*self.target.argument_spaces, map_target(self.operand))
+
+    @property
+    def domain(self) -> types.FieldDomain | None:
+        return self.operand.domain if self.target is None else self.target.domain
 
     def forward_derivative(
         self,
@@ -213,8 +255,23 @@ class Inverse(AbstractExpression):
     ) -> AbstractExpression:
         from ..tensors import inverse, transpose
 
-        matrix = at(self.matrix)
-        matrix_derivative = d(self.matrix)
+        if self.target is not None:
+            from functools import Placeholder
+
+            from ..forms import apply, map_target, operator, variable
+
+            B = inverse(at(self.operand))
+            y = variable(("uflx.inverse.direction", self), map_target(self.operand))
+            H = d(self.operand)
+
+            # Supply the source slot last, leaving slots of the result open.
+            x_slots = (Placeholder,) * len(self.target.argument_spaces)
+            y_slots = (Placeholder,) * len(y.argument_spaces)
+            change = apply(H, *y_slots, apply(B, *x_slots, y))
+            return operator(-apply(B, *x_slots, change), y, target=self.target)
+
+        matrix = at(self.operand)
+        matrix_derivative = d(self.operand)
         inv = inverse(matrix)
         inverse_derivative = -(inv @ matrix_derivative @ inv)
 
@@ -230,16 +287,45 @@ class Inverse(AbstractExpression):
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return tuple(reversed(self.matrix.value_shape))
+        if self.target is not None:
+            return self.target.value_shape
+
+        return tuple(reversed(self.operand.value_shape))
 
     @property
     @cached
     def scalar_type(self) -> scalar_types.NumericalScalarType:
-        return numerical_type(self.matrix.scalar_type)
+        if self.target is not None:
+            return self.target.scalar_type
+
+        return numerical_type(self.operand.scalar_type)
 
     @override
     def _validate(self) -> None:
-        _matrix_operand(self.matrix, rectangular=True)
+        from math import prod
+
+        from .. import spaces
+        from ..forms import map_target
+
+        X = self.target
+        if X is None:
+            _matrix_operand(self.operand, rectangular=True)
+            return
+
+        Y = map_target(self.operand)
+        if (
+            self.operand.argument_spaces != (*Y.argument_spaces, X)
+            or Y.domain != self.operand.domain
+        ):
+            raise ValueError("Expected a unary map with a declared target or Euclidean output")
+
+        if not self.has_coordinates:
+            return
+
+        source = spaces.fixed_shape(spaces.coordinate_space(X))
+        target = spaces.fixed_shape(spaces.coordinate_space(Y))
+        if prod(source) != prod(target):
+            raise ValueError("Expected a square linear map")
 
 
 @final

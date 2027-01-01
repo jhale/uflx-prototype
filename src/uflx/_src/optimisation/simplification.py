@@ -485,8 +485,14 @@ def _collect(node: nodes.Sum, boundaries: set[nodes.Sum]) -> nodes.AbstractExpre
 
 def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match node:
-        case nodes.Inverse(nodes.Inverse(matrix)):
-            return matrix
+        case nodes.Inverse(nodes.Inverse(A)):
+            return A
+        case nodes.Application(
+            nodes.Inverse(A), (nodes.Application(B, (nodes.AbstractExpression() as x,)),)
+        ) | nodes.Application(
+            A, (nodes.Application(nodes.Inverse(B), (nodes.AbstractExpression() as x,)),)
+        ) if A == B and node.domain == x.domain and node.scalar_type == x.scalar_type:
+            return x
 
         case nodes.Tensor(entries) if all(isinstance(x, nodes.Zero) for x in entries):
             return zero_like(node, node.argument_spaces)
@@ -533,8 +539,8 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 
 def _scalarisation_rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    if isinstance(node, nodes.Inverse):
-        x = node.matrix
+    if isinstance(node, nodes.Inverse) and node.target is None:
+        x = node.operand
         if x.value_shape[0] != x.value_shape[1]:
             return inverse(gram(x)) @ transpose(x)
 

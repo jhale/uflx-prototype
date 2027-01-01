@@ -121,7 +121,7 @@ def tensor(
 
     check_multilinear(A)
     value = forms.apply(A, *columns)
-    Y = forms._target(A)
+    Y = forms.map_target(A)
     if isinstance(Y, nodes.Image) and Y.domain is None:
         value = forms.apply(forms._coordinates(Y), value)
 
@@ -242,8 +242,9 @@ def index_sum(expression: nodes.AbstractExpression, /, *axes: _Axis) -> nodes.Ab
     return nodes.IndexSum(expression, axes)
 
 
-def inverse(matrix: nodes.AbstractExpression) -> nodes.Inverse:
-    return nodes.Inverse(matrix)
+def inverse(operand: nodes.AbstractExpression) -> nodes.Inverse:
+    """Invert a matrix pointwise or reverse a linear map symbolically."""
+    return nodes.Inverse(operand)
 
 
 @cached

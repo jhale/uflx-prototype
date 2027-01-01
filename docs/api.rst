@@ -169,7 +169,13 @@ before a concrete tensor is supplied.
    u = binding.replace(solution, {T: forms.as_operator(M, X)})
    assert optimisation.lower_optimised(u) == optimisation.lower_optimised(tensors.inverse(M) @ b)
 
-The inverse uses row-major coordinates internally. For example, the
+Both ``forms.inverse`` and ``tensors.inverse`` construct the same ``Inverse``
+node. For a map from X to Y, its inverse takes an argument in Y and returns
+a value in X. Substitution can therefore replace T before choosing coordinates.
+An inverse between function spaces stays symbolic and does not run a solver.
+
+When expanding an application of a finite-dimensional inverse, UFLx uses
+row-major coordinates. For example, the
 symmetric elasticity operator above requires a 6 by 6 inverse. UFLx can
 represent this symbolically. FFCx currently expands explicit inverses
 only up to 3 by 3.

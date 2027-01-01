@@ -25,6 +25,9 @@ def application_retained(f: nodes.AbstractExpression) -> bool:
     if isinstance(f, nodes.DirectionalDerivative):
         return any(occurs(v, f.opened.body.argument_spaces) for v in f.bound())
 
+    if isinstance(f, nodes.Inverse):
+        return not f.has_coordinates
+
     return isinstance(f, nodes.Variable | nodes.Gradient | nodes.PullBack) or field_terminal(f)
 
 
@@ -82,6 +85,11 @@ def complete_slots(
 def apply_arguments(
     f: nodes.AbstractExpression, args: tuple[types.Argument[nodes.AbstractExpression], ...]
 ) -> nodes.AbstractExpression:
+    if isinstance(f, nodes.Inverse) and f.target is not None:
+        from ..forms import inverse_operator, map_target
+
+        return inverse_operator(f.operand, f.target, map_target(f.operand)).expand_application(args)
+
     if isinstance(f, protocols.SupportsApplication):
         return f.expand_application(args)
 

@@ -41,6 +41,7 @@ slots first, followed by their own declarations.
 True
 """
 
-from ._src.forms import apply, as_operator, compose, inverse, operator, variable
+from ._src.forms import apply, as_operator, compose, operator, variable
+from ._src.tensors import inverse
 
 __all__ = ["apply", "as_operator", "compose", "inverse", "operator", "variable"]

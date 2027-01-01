@@ -20,6 +20,9 @@ def linear_support(
     match e:
         case nodes.Zero() | nodes.Integer(0) | nodes.Float(0.0):
             return None
+        case nodes.Application(nodes.Inverse(A), args):
+            groups = tuple(map(argument_leaves, args))
+            fixed = ((A,),)
         case nodes.Application(
             nodes.Variable(space=nodes.LinearMapSpace() | nodes.TensorProductSpace()) as op, args
         ):
@@ -77,6 +80,13 @@ def check_multilinear(a: nodes.AbstractExpression) -> None:
     >>> u, v, p = (variable(name, euclidean_space()) for name in "uvp")
     >>> check_multilinear(operator(u * v + p * v, (u, p), v))
     """
+    if isinstance(a, nodes.Application) and isinstance(a.operator, nodes.Variable):
+        return
+
+    if isinstance(a, nodes.Inverse) and a.target is not None:
+        check_multilinear(a.operand)
+        return
+
     if isinstance(a, nodes.Variable | nodes.Zero) or a.argument_spaces == ():
         return
 

@@ -101,13 +101,15 @@ def as_operator(
     return operator(component_tensor(index_sum(entry, *columns), *rows), x)
 
 
-def _target(A: nodes.AbstractExpression) -> nodes.AbstractSpace:
+def map_target(A: nodes.AbstractExpression) -> nodes.AbstractSpace:
     """Use the declared codomain when a map has one."""
     from .nodes.scalar_types import numerical_type
     from .spaces import euclidean_space
 
     match A:
         case nodes.Variable(space=nodes.LinearMapSpace(target=Y)):
+            return Y
+        case nodes.Inverse(target=nodes.AbstractSpace() as Y):
             return Y
         case nodes.Operator(target=Y) if isinstance(Y, nodes.AbstractSpace):
             return Y
@@ -135,24 +137,15 @@ def _coordinates(Y: nodes.Image) -> nodes.Operator:
     return as_operator(_inverse_coefficients(E, source, target), Y)
 
 
-def inverse(A: nodes.AbstractExpression) -> nodes.Operator:
-    """Invert a square linear map in independent coordinates.
-
-    The expansions must have independent columns and the map must be invertible.
-    """
+def inverse_operator(
+    A: nodes.AbstractExpression, X: nodes.AbstractSpace, Y: nodes.AbstractSpace
+) -> nodes.Operator:
+    """Realise an inverse in independent coordinates when expanding its application."""
     from . import spaces
-
-    match A.argument_spaces:
-        case (nodes.AbstractSpace() as X,) if A.domain is None:
-            Y = _target(A)
-        case _:
-            raise ValueError("Expected a map between Euclidean spaces or their images")
 
     source = spaces.fixed_shape(spaces.coordinate_space(X))
     coordinates = spaces.coordinate_space(Y)
     target = spaces.fixed_shape(coordinates)
-    if prod(target) != prod(source):
-        raise ValueError("Expected a square linear map")
 
     B = as_operator(_inverse_coefficients(A, source, target), coordinates)
     if isinstance(Y, nodes.Image):
@@ -220,7 +213,20 @@ def apply(
     return apply_slots(expression, tuple(slots))
 
 
-def compose(outer: nodes.Operator, /, *operators: types.Argument[nodes.Operator]) -> nodes.Operator:
+def _explicit(op: nodes.AbstractExpression) -> nodes.Operator:
+    if isinstance(op, nodes.Operator):
+        return op
+
+    if len(op.argument_spaces) != 1:
+        raise ValueError("Expected a unary operator")
+
+    x = variable(("uflx.compose", op), op.argument_spaces[0])
+    return operator(apply(op, x), x, target=map_target(op))
+
+
+def compose(
+    outer: nodes.AbstractExpression, /, *operators: types.Argument[nodes.AbstractExpression]
+) -> nodes.Operator:
     """Precompose each argument with a unary operator, preserving mixed slots.
 
     For instance, ``compose(a, B, B)`` takes independent inputs p and q and
@@ -231,11 +237,12 @@ def compose(outer: nodes.Operator, /, *operators: types.Argument[nodes.Operator]
     if len(operators) != len(outer.argument_spaces):
         raise ValueError("Expected one operator per argument slot")
 
+    outer = _explicit(outer)
     if operators == ():
         return outer
 
     def opened(
-        op: types.Argument[nodes.Operator],
+        op: types.Argument[nodes.AbstractExpression],
     ) -> tuple[
         types.Argument[nodes.AbstractExpression], types.Argument[nodes.Variable | nodes.Conjugate]
     ]:
@@ -243,7 +250,8 @@ def compose(outer: nodes.Operator, /, *operators: types.Argument[nodes.Operator]
             parts = tuple(map(opened, op))
             return tuple(v for v, _ in parts), tuple(d for _, d in parts)
 
-        if not isinstance(op, nodes.Operator) or op.arity != 1 or len(op.argument_spaces) != 1:
+        op = _explicit(op)
+        if op.arity != 1 or len(op.argument_spaces) != 1:
             raise ValueError("Expected a unary operator")
 
         # Open each occurrence separately, even when the same operator is used twice.
