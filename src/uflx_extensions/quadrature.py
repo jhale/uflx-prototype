@@ -16,16 +16,16 @@ from uflx import nodes, types
 from uflx._src.extension import (
     derived_index,
     derived_indices,
-    expand_application,
     is_point_domain,
     is_statically_empty_sum,
     multilinear_body,
 )
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import multiply
-from uflx.calculus import evaluate_at
+from uflx.calculus import evaluate_at, integral
 from uflx.forms import apply, operator, variable
-from uflx.geometry import Coordinates, ambient_dimension
+from uflx.geometry import Coordinates, ambient_dimension, pull_back
+from uflx.passes import expand_applications
 from uflx.spaces import euclidean_space
 from uflx.tensors import component_tensor, index_sum, tensor
 
@@ -76,7 +76,10 @@ def evaluate_at_points(
 
         mapping = _point_map(expression.domain, points, q)
 
-    return evaluate_at(expression, mapping)
+    if not is_point_domain(mapping.source):
+        raise ValueError("expected a point map from a singleton domain")
+
+    return integral(pull_back(expression, mapping), mapping.source)
 
 
 def _weight(weights: _Array, q: nodes.Index, n: types.Extent) -> nodes.AbstractExpression:
@@ -164,7 +167,13 @@ def discrete_integral(
         weight = reduce(multiply, weights)
 
     g = variable(("quadrature", domain, mapping.expression, weight), W)
-    return operator(index_sum(weight * evaluate_at(g, mapping), *axes), g)
+    # Reference grids retain the cell and row map for table discovery.
+    if isinstance(domain, nodes.AbstractReferenceCell):
+        values = evaluate_at_points(g, mapping)
+    else:
+        values = evaluate_at(g, mapping)
+
+    return operator(index_sum(weight * values, *axes), g)
 
 
 @overload
@@ -215,7 +224,7 @@ def apply_quadrature(
             raise ValueError("functional does not match the integration domain")
 
         axes = derived_indices("uflx.integrand", (e, Q), len(e.value_shape))
-        value = expand_application(apply(Q, e.expression[axes]))
+        value = expand_applications(apply(Q, e.expression[axes]))
         return component_tensor(value, *axes)
 
     return bottom_up(a, sample)

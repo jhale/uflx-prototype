@@ -36,22 +36,24 @@ def coordinate(domain: types.SpatialDomain) -> nodes.Coordinate:
 
 def evaluate_at(
     expression: nodes.AbstractExpression, point: nodes.AbstractExpression | Coordinates
-) -> nodes.Integral:
+) -> nodes.AbstractExpression:
     """Evaluate a field at one point, retaining any free point indices.
 
-    A point map can select a single factor of a product domain. Integration
-    over its singleton source removes that factor from the result.
+    An explicit point map can select one factor of a product domain.
     """
-    from .spaces import euclidean_space
-
     if isinstance(point, Coordinates):
         if not is_point_domain(point.source):
             raise ValueError("expected a point map from a singleton domain")
 
-        return integral(pull_back(expression, point), point.source)
+        if point.target != expression.domain or point.expression.domain is not None:
+            return integral(pull_back(expression, point), point.source)
 
-    singleton = euclidean_space(0)
-    return integral(pull_back(expression, point, source=singleton), singleton)
+        point = point.expression
+
+    if expression.domain is None or expression.argument_spaces != () or point.domain is not None:
+        raise ValueError("expected a field and a single point")
+
+    return apply(expression, point)
 
 
 def _differentiate(

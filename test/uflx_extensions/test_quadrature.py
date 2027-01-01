@@ -95,7 +95,9 @@ def test_poisson_integration_slot():
     assert I.argument_spaces == Q.argument_spaces == dx.argument_spaces
 
     exact = forms.operator(calculus.integral(f, D), v, u)
-    samples = calculus.evaluate_at(f, points)
+    samples = forms.apply(calculus.gradient(v), rows[q]) @ forms.apply(
+        calculus.gradient(u), rows[q]
+    )
     total = tensors.index_sum(w[q] * samples, q)
     sampled = forms.operator(total, v, u)
     optimisation.check_multilinear(exact)

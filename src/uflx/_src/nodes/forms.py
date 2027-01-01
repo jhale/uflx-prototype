@@ -208,12 +208,26 @@ class Operator(AbstractExpression):
 
 @final
 class Application(AbstractExpression):
-    """Symbolic application. Each empty tuple represents one open argument slot."""
+    """Supply operator slots or evaluate a field at one point.
+
+    Each empty tuple marks an open slot. A spatial point is supplied only
+    once the operator has no remaining slots.
+    """
 
     identifier = "uflx.Application"
     is_pointwise = False
     operator: AbstractExpression = value()
     arguments: tuple[types.Argument[AbstractExpression], ...] = value()
+
+    @property
+    def point(self) -> AbstractExpression | None:
+        """The spatial argument may be a fixed point or a coordinate field."""
+        if self.operator.argument_spaces == () and len(self.arguments) == 1:
+            point = self.arguments[0]
+            if isinstance(point, AbstractExpression):
+                return point
+
+        return None
 
     def forward_derivative(
         self,
@@ -224,6 +238,11 @@ class Application(AbstractExpression):
         """Vary the operator and each dependent argument slot in turn."""
         from ..arithmetic import total
         from ..forms import apply_slots
+
+        if (point := self.point) is not None:
+            from ..rules.applications import evaluation_derivative
+
+            return evaluation_derivative(self.operator, point, at, d, depends)
 
         points = tuple(map_argument(at, slot) for slot in self.arguments)
         terms = []
@@ -246,6 +265,9 @@ class Application(AbstractExpression):
     @override
     @cached
     def dtype(self) -> np.dtype | None:
+        if self.point is not None:
+            return self.operator.dtype
+
         body, arguments = self.operator, self.arguments
 
         while isinstance(body, Operator) and any(
@@ -269,6 +291,9 @@ class Application(AbstractExpression):
     @override
     @cached
     def argument_spaces(self) -> tuple[types.Argument[AbstractSpace], ...]:
+        if self.point is not None:
+            return ()
+
         return tuple(
             space
             for space, arg in zip(self.operator.argument_spaces, self.arguments, strict=True)
@@ -277,18 +302,37 @@ class Application(AbstractExpression):
 
     @property
     @cached
-    def scalar_type(self) -> scalar_types.NumericalScalarType:
+    def scalar_type(self) -> scalar_types.ExpressionScalarType:
+        if self.point is not None:
+            return self.operator.scalar_type
+
         return numerical_type(self.operator.scalar_type)
 
     @property
     @cached
     def domain(self) -> types.FieldDomain | None:
-        return self.operator.domain
+        return point.domain if (point := self.point) is not None else self.operator.domain
 
     @override
     def _validate(self) -> None:
         from ..application_validation import validate_indexed_application
         from .validation import admissible
+
+        if (point := self.point) is not None:
+            from .domains import is_coordinate_target, validate_coordinates
+
+            if point.argument_spaces != () or point.scalar_type != "real":
+                raise ValueError("invalid coordinate expression")
+
+            # Substitution can turn the field into a constant.
+            domain = self.operator.domain
+            if domain is not None:
+                if not is_coordinate_target(domain):
+                    raise ValueError("expected a coordinate target for the field")
+
+                validate_coordinates(point, domain)
+
+            return
 
         if len(self.arguments) != len(self.operator.argument_spaces) or all(
             arg == () for arg in self.arguments

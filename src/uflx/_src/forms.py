@@ -164,7 +164,7 @@ def apply_slots(
     slots: tuple[types.Argument[nodes.AbstractExpression], ...],
 ) -> nodes.Application:
     """Apply a complete slot vector, with () marking an unfilled slot."""
-    if isinstance(expression, nodes.Application):
+    if isinstance(expression, nodes.Application) and expression.argument_spaces != ():
         supplied = iter(slots)
         return nodes.Application(
             expression.operator,
@@ -190,13 +190,7 @@ def apply(
     if size == 0 and expression.domain is not None and len(arguments) == 1:
         point = arguments[0]
         if isinstance(point, nodes.AbstractExpression):
-            from .calculus import evaluate_at
-            from .maps import pull_back
-
-            if point.domain is None:
-                return evaluate_at(expression, point)
-
-            return pull_back(expression, point)
+            return apply_slots(expression, (point,))
 
     if len(arguments) > size:
         raise ValueError("too many arguments for application")
@@ -243,15 +237,41 @@ def _explicit(op: nodes.AbstractExpression) -> nodes.Operator:
     return operator(apply(op, x), x, target=map_target(op))
 
 
+@overload
+def compose(
+    outer: nodes.Operator, /, *operators: types.Argument[nodes.AbstractExpression]
+) -> nodes.Operator: ...
+
+
+@overload
 def compose(
     outer: nodes.AbstractExpression, /, *operators: types.Argument[nodes.AbstractExpression]
-) -> nodes.Operator:
-    """Precompose each argument with a unary operator, preserving mixed slots.
+) -> nodes.Operator | nodes.Application: ...
 
-    For instance, ``compose(a, B, B)`` takes independent inputs p and q and
+
+def compose(
+    outer: nodes.AbstractExpression, /, *operators: types.Argument[nodes.AbstractExpression]
+) -> nodes.Operator | nodes.Application:
+    """Compose fields in spatial coordinates or precompose the slots of an operator.
+
+    For fields u and F, compose(u, F) represents X ↦ u(F(X)) on F's domain.
+    For an operator a, compose(a, B, B) takes independent inputs p and q and
     evaluates a(B(p), B(q)). Supply a tuple of operators for a mixed slot.
     """
     from .binding.scope import open_scope
+
+    if (
+        not isinstance(outer, nodes.Operator)
+        and outer.argument_spaces == ()
+        and outer.domain is not None
+        and len(operators) == 1
+    ):
+        inner = operators[0]
+        if isinstance(inner, nodes.AbstractExpression) and inner.argument_spaces == ():
+            if inner.domain is None:
+                raise ValueError("Expected a coordinate field for composition")
+
+            return apply_slots(outer, (inner,))
 
     outer = _explicit(outer)
     if len(operators) != len(outer.argument_spaces):

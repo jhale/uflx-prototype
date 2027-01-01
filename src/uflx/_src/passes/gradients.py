@@ -19,7 +19,7 @@ from ..forms import apply_slots
 from ..nodes.arguments import argument_leaves
 from ..nodes.domains import ambient_dimension, intrinsic_dimension
 from ..nodes.maps import Coordinates
-from ..rules.applications import expand_application
+from ..rules.applications import evaluation_motion, expand_application
 from ..rules.coordinates import (
     coordinate_partial,
     mapped_coordinates,
@@ -53,7 +53,7 @@ def _spatial_partial(
     component = gradient_component(f, P, j)
 
     match f:
-        case nodes.Application(form, arguments):
+        case nodes.Application(form, arguments, point=None):
             result = apply_slots(d(form), arguments)
 
         case _ if f.domain is None:
@@ -61,6 +61,9 @@ def _spatial_partial(
                 raise ValueError("Boolean values have no gradient")
 
             return zero_like(component, component.argument_spaces)
+
+        case nodes.Application(field, point=nodes.AbstractExpression() as point):
+            result = evaluation_motion(field, point, d(point))
 
         case nodes.Coordinate() if intrinsic_dimension(P) == ambient_dimension(P):
             result = coordinate_partial(P, j)
@@ -105,7 +108,7 @@ def apply_gradients(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
         match node:
             case protocols.SupportsGradientExpansion() if piola_law(node) is None:
                 return node.expand_in_gradients()
-            case nodes.Gradient(nodes.Application(form, arguments), p):
+            case nodes.Gradient(nodes.Application(form, arguments, point=None), p):
                 return apply_slots(gradient(form, p), arguments)
             case nodes.Gradient(g, p) if not gradient_remains(g, p):
                 return gradient_from_partials(g, p, partial)

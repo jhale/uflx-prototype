@@ -11,7 +11,7 @@ from collections.abc import Callable
 
 from .. import nodes, protocols, types
 from ..algorithms.reconstruction import map_values
-from ..forms import apply_slots
+from ..forms import apply, apply_slots
 from ..geometry import jacobian
 from ..maps import compose, on_reference_cell, pull_back
 from ..nodes.maps import Coordinates
@@ -33,10 +33,12 @@ def expand_pullback(
     match operand, m:
         case nodes.Operator(), _:
             return pointwise(operand, m)
-        case nodes.Application(form, arguments), _:
+        case nodes.Application(form, arguments, point=None), _:
             return apply_slots(expand(pull_back(form, m)), arguments)
         case _, _ if operand.domain is None:
             return operand
+        case nodes.Application(field, point=nodes.AbstractExpression() as point), _:
+            return apply(field, expand(pull_back(point, m)))
         case _, nodes.Inclusion(nodes.AbstractReferenceCell()):
             return operand
 

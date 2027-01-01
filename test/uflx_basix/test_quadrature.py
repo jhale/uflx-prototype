@@ -213,8 +213,9 @@ def test_point_map_selects_the_cell_and_carries_its_row_index():
     rows = table([[0.2], [0.8]])
     mapping = Coordinates(euclidean_space(0), rows[q], K)
     x = coordinate(K)
-    assert evaluate_at(x, rows[q]) is evaluate_at_points(x, mapping)
-    assert evaluate_at(x, rows[q]) is evaluate_at_points(x, rows, q)
+    grid = evaluate_at_points(x, mapping)
+    assert grid is evaluate_at_points(x, rows, q)
+    assert lower_optimised(grid) is lower_optimised(evaluate_at(x, rows[q]))
     with pytest.raises(ValueError, match="point map"):
         evaluate_at_points(x, Coordinates(K, x, K))
     # Construction binds the row before application, so a caller can reuse q.
@@ -434,8 +435,7 @@ def test_evaluate_restriction_at_facet_point(permutation):
         evaluate = operator(evaluate_at(field, x), x)
         direct = expand_applications(apply(evaluate, point))
         restricted = lower_optimised(evaluate_at(pull_back(field, edge), s))
-        assert restricted.expression.expression is direct.expression.expression
-        assert lower_optimised(restricted.expression.map) is point
+        assert restricted is lower_optimised(direct)
 
 
 @pytest.mark.parametrize("permutation", [0, 1])

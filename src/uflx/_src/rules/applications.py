@@ -7,12 +7,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TypeGuard
 
 from .. import nodes, protocols, types
-from ..algorithms.reconstruction import map_value_fields
+from ..algorithms.reconstruction import map_value_fields, map_values
 from ..binding.occurrence import occurs
 from ..forms import apply, operator, variable
+from ..nodes.maps import Coordinates
 from ..nodes.static import field_terminal
 from ..nodes.structure import bind
 
@@ -33,14 +35,101 @@ def application_retained(f: nodes.AbstractExpression) -> bool:
 
 def requires_application(node: nodes.AbstractExpression) -> TypeGuard[nodes.Application]:
     """Open slots require binders even when the complete application is retained."""
-    return isinstance(node, nodes.Application) and (
-        () in node.arguments or not application_retained(node.operator)
+    if not isinstance(node, nodes.Application):
+        return False
+
+    if (point := node.point) is not None:
+        field = node.operator
+        if isinstance(point, nodes.Coordinate) and point.domain == field.domain:
+            return True
+
+        if isinstance(field, nodes.Application) and field.point is not None:
+            return True
+
+        if isinstance(field, nodes.PullBack) and isinstance(field.mapping, Coordinates):
+            return field.expression.domain == field.mapping.target
+
+        return field.domain is None or field.is_pointwise or isinstance(field, nodes.Coordinate)
+
+    return () in node.arguments or not application_retained(node.operator)
+
+
+def _evaluate(
+    field: nodes.AbstractExpression, point: nodes.AbstractExpression
+) -> nodes.AbstractExpression:
+    """Distribute evaluation through pointwise algebra, leaving opaque fields applied."""
+    if field.domain is None or (
+        isinstance(point, nodes.Coordinate) and point.domain == field.domain
+    ):
+        return field
+
+    if isinstance(field, nodes.Coordinate):
+        return point
+
+    def sample(child: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        return child if child.domain is None else apply(child, point)
+
+    # (f ∘ F)(p) = f(F(p)). Only the spatial argument is evaluated.
+    if isinstance(field, nodes.Application) and field.point is not None:
+        return apply(field.operator, sample(field.point))
+
+    # Partial coordinate maps leave other factors free.
+    if isinstance(field, nodes.PullBack) and isinstance(field.mapping, Coordinates):
+        return apply(field.expression, sample(field.mapping.expression))
+
+    return map_values(
+        field,
+        sample,
+        arguments=field.fresh_arguments(),
     )
+
+
+def evaluation_derivative(
+    field: nodes.AbstractExpression,
+    point: nodes.AbstractExpression,
+    at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+    d: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+    depends: Callable[[nodes.AbstractExpression], bool],
+) -> nodes.AbstractExpression:
+    """Differentiate u(p) as δu(p) + Du(p) δp."""
+    position = at(point)
+    if not depends(field):
+        return evaluation_motion(at(field), position, d(point))
+
+    variation = d(field)
+    value = variation if variation.domain is None else apply(variation, position)
+    if not depends(point):
+        return value
+
+    return value + evaluation_motion(at(field), position, d(point))
+
+
+def evaluation_motion(
+    field: nodes.AbstractExpression,
+    point: nodes.AbstractExpression,
+    velocity: nodes.AbstractExpression,
+) -> nodes.AbstractExpression:
+    """Contract the spatial derivative at the evaluation point with its velocity."""
+    from ..calculus import gradient
+    from ..indices import derived_indices
+    from ..tensors import index_sum, indexed
+
+    if field.domain is None:
+        from ..algorithms.completion import zero_like
+
+        return zero_like(field, (), point, velocity)
+
+    axes = derived_indices("uflx.evaluation", (field, point, velocity), len(point.value_shape))
+    derivative = apply(gradient(field), point)
+    return index_sum(derivative[..., *axes] * indexed(velocity, *axes), *axes)
 
 
 def expand_application(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     if not requires_application(node):
         return node
+
+    if (point := node.point) is not None:
+        return _evaluate(node.operator, point)
 
     if () in node.arguments:
         return _open_application(node)

@@ -55,7 +55,7 @@ the same space also supplies the three components of the field ``w``.
 
 Pass one extent per axis to ``euclidean_space``. With no arguments you get
 the scalar space. A single zero gives the zero-dimensional space, whose
-only point is used for point evaluation.
+only point can serve as the source of an explicit sampling map.
 
 .. code-block:: python
 
@@ -269,6 +269,62 @@ fix the first argument of a product and then supply the second.
    assert result.operator is product
    assert result.arguments == (x, x)
    assert passes.expand_applications(result) is x * x
+
+When a field has no open operator arguments, ``forms.apply(u, p)`` evaluates
+it at a point. The result is an ``Application`` with the field's value shape
+and no spatial domain. On a surface, supply the ambient coordinates of the
+point. Evaluation distributes through pointwise algebra during expansion.
+
+.. code-block:: python
+
+   from uflx import calculus, domains, forms, nodes, passes, spaces
+
+   plane = spaces.euclidean_space(2)
+   D = domains.domain("D", 2, plane)
+   V = spaces.function_space("V", D, spaces.euclidean_space())
+   u = forms.variable("u", V)
+   p = forms.variable("p", plane)
+
+   value = forms.apply(u, p)
+   assert isinstance(value, nodes.Application)
+   assert value.domain is None
+   assert passes.expand_applications(forms.apply(u * u, p)) is value * value
+
+   A = forms.variable("A", spaces.linear_map_space(V, V))
+   field = forms.apply(A, u)
+   assert forms.apply(field, p).operator is field
+
+Evaluation is linear in the field at a fixed point. If both vary, the
+variation of :math:`u(p)` is :math:`(\delta u)(p) + Du(p)\,\delta p`.
+Use ``calculus.evaluate_at`` with an explicit point map to select one
+factor of a product domain.
+
+For a field :math:`u` on :math:`D` and coordinates :math:`F: K \to D`,
+``forms.compose(u, F)`` represents :math:`u \circ F` on :math:`K`.
+The spatial argument stays implicit, so composition adds no operator slots.
+Evaluation at a point gives :math:`u(F(p))`.
+
+.. code-block:: python
+
+   from uflx import optimisation
+
+   K = domains.domain("K", 2, plane)
+   F = forms.variable("F", spaces.function_space("X", K, plane))
+
+   field = forms.compose(u, F)
+   assert field.domain is K
+   assert field.argument_spaces == ()
+   value = forms.apply(field, p)
+   assert passes.expand_applications(value) is forms.apply(u, forms.apply(F, p))
+
+   parent_gradient = forms.compose(calculus.gradient(u), F)
+   chain = parent_gradient @ calculus.gradient(F)
+   assert optimisation.lower_optimised(calculus.gradient(field)) is optimisation.lower_optimised(chain)
+
+For a curve in the plane, the parent gradient has two components.
+The derivative along the curve has one component, obtained by contracting
+the parent gradient with the tangent. Composition itself leaves the field's
+components unchanged.
 
 For an operator ``a``, ``a.opened.arguments`` retains the full argument tree.
 ``a.opened.slots`` lists the underlying variables within each explicit slot.
@@ -859,7 +915,7 @@ The rule is an ordinary UFLx operator. The free index selects a row of
 coordinates. Applying a field to a domain-free point gives a single value,
 equivalent to ``calculus.evaluate_at(g, rows[q])``.
 
-Applying a field to coordinates ``x`` defined on a reference cell gives a
+Composing a field with coordinates ``x`` defined on a reference cell gives a
 field on that cell. This evaluates the field without scaling it. To transform
 a whole integral, ``geometry.change_variables(calculus.integral(g, D), x)``
 also multiplies by the geometric density and changes the integration domain.

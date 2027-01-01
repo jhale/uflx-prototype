@@ -138,7 +138,9 @@ def multilinear_body(a: nodes.Operator) -> nodes.AbstractExpression:
                     raise ValueError("Projection is not complex linear")
 
                 return active
-            case nodes.PullBack(x, point):
+            case nodes.PullBack(x, point) | nodes.Application(
+                x, point=nodes.AbstractExpression() as point
+            ):
                 if isinstance(point, nodes.AbstractExpression) and any(
                     occurs_in_values(arg, point) for arg in slots
                 ):
