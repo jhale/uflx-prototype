@@ -8,9 +8,8 @@
 from uflx._src.maps import cell_map
 from uflx._src.nodes import Inclusion
 from uflx.binding import replace
-from uflx.domains import parametrised_domain
 from uflx.forms import variable
-from uflx.geometry import covariant_piola, jacobian, transform_components
+from uflx.geometry import covariant_piola, jacobian, parametrisation, transform_components
 from uflx.nodes import Zero
 from uflx.tensors import index
 
@@ -22,18 +21,18 @@ def geometry():
     T = reference_simplex(1)
     V = space("canonical-coordinates", T, value_shape=(2,), scalar_type="real")
     x, y = variable("x", V), variable("y", V)
-    return T, x, y, parametrised_domain(x)
+    return T, x, y, parametrisation(x)
 
 
 def test_cell_construction_and_coordinate_replacement_keep_one_representation():
     _T, x, y, D = geometry()
     C = D[0]
-    manual = cell_map(D, 0)
+    manual = cell_map(D.target, 0, x)
     assert isinstance(C, Inclusion)
     assert manual is C
-    assert manual.target is D and manual.slot == 0
+    assert manual.target is D.target and manual.slot == 0
     assert jacobian(manual) is jacobian(C)
-    E = parametrised_domain(y)
+    E = parametrisation(y)
     assert replace(C, {x: y}) is E[0]
     assert replace(jacobian(C), {x: y}) is jacobian(E[0])
 

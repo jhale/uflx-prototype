@@ -10,7 +10,7 @@ from operator import index
 import basix
 import numpy as np
 
-from uflx import domains, forms, geometry, nodes, spaces
+from uflx import forms, geometry, nodes, spaces
 from uflx.calculus import coordinate
 from uflx.geometry import Coordinates
 from uflx_extensions.literals import table
@@ -58,7 +58,7 @@ _Selection = tuple[nodes.Inclusion, Coordinates, nodes.AbstractExpression | None
 
 
 def subentity(
-    cell: BasixCell | nodes.Domain | nodes.Inclusion,
+    cell: BasixCell | Coordinates | nodes.Inclusion,
     *,
     dimension: int,
     local_entity: int | nodes.AbstractExpression,
@@ -68,11 +68,12 @@ def subentity(
 
     The vector includes the reference facet's measure scaling. The third
     entry is None for subentities of higher codimension. For a multi-cell
-    mesh, select a cell first. Use geometry.induced_domain(cell, inclusion)
+    mesh, select a cell first. Use geometry.induced_map(cell, inclusion)
     for integration, nested selections and intrinsic fields.
     """
     if not isinstance(cell, nodes.Inclusion):
-        if len(geometry.reference_topology(cell).cell_types) != 1:
+        topology = cell.source if isinstance(cell, Coordinates) else cell
+        if not isinstance(topology, nodes.AbstractReferenceCell):
             raise ValueError("select a parent cell before taking a subentity")
 
         cell = cell[0]
@@ -111,9 +112,9 @@ def interface_coordinates(sides: tuple[_Selection, ...]) -> nodes.AbstractExpres
     return common
 
 
-def interface_domain(sides: tuple[_Selection, ...]) -> nodes.Domain:
+def interface_map(sides: tuple[_Selection, ...]) -> Coordinates:
     """Use the common interface coordinates to define a physical domain."""
-    return domains.parametrised_domain(interface_coordinates(sides))
+    return geometry.parametrisation(interface_coordinates(sides))
 
 
 def interface_values(
@@ -121,7 +122,8 @@ def interface_values(
     sides: tuple[_Selection, ...],
 ) -> tuple[nodes.PullBack, ...]:
     """Restrict a common expression or one expression per incident cell."""
-    common = interface_domain(sides)
+    common = interface_map(sides).target
+    assert isinstance(common, nodes.Domain)
     fields = expression if isinstance(expression, tuple) else (expression,) * len(sides)
     return tuple(
         geometry.restrict(field, cell, inclusion, domain=common)
@@ -131,7 +133,8 @@ def interface_values(
 
 def interface_normals(sides: tuple[_Selection, ...]) -> tuple[nodes.PullBack, ...]:
     """Return each side's outward unit conormal on the common domain."""
-    common = interface_domain(sides)
+    common = interface_map(sides).target
+    assert isinstance(common, nodes.Domain)
     return tuple(
         geometry.conormal(cell, inclusion, area, domain=common) for cell, inclusion, area in sides
     )
@@ -142,7 +145,7 @@ def measure_substitution(
 ) -> dict[nodes.AbstractExpression, nodes.AbstractExpression]:
     """Reuse the first conormal's length in the interface measure.
 
-    Apply after passes.expand_integrals when the form already uses the
+    Apply after geometry.change_variables when the form already uses the
     first normal. The surface Jacobian equals the parent measure density
     times the length of the transformed reference area vector.
     """
@@ -170,33 +173,20 @@ def trace_substitutions(
 
     operators = geometry.trace_operators(facet)
     substitutions: dict[nodes.Base, nodes.Base] = {}
-    placements = {}
-    fields = []
-    for i, (parent, (cell, _, _)) in enumerate(zip(facet.parents, sides, strict=True)):
-        mesh = cell.target
-        if not isinstance(mesh, nodes.Domain) or mesh.unparametrised != parent:
+    coordinates = {}
+    for i, (parent, op, side) in enumerate(zip(facet.parents, operators, sides, strict=True)):
+        cell, inclusion, _ = side
+        if cell.target != parent:
             raise ValueError("Facet side belongs to another parent domain")
 
-        placement = (mesh, cell.coordinates)
-        if placements.setdefault(parent, placement) != placement:
+        if coordinates.setdefault(parent, cell.coordinates) != cell.coordinates:
             raise ValueError("Use one parametrisation for each parent domain")
-
-        if mesh != parent:
-            substitutions[parent] = mesh
 
         if cell.slot != facet.parents[:i].count(parent):
             raise ValueError("Select each parent's cells in trace order")
 
-        fields.append(
-            forms.variable("g", spaces.function_space("scalar", mesh, spaces.euclidean_space()))
-        )
-
-    common = interface_domain(sides) if substitutions else facet
-    if common != facet:
-        substitutions[facet] = common
-
-    for op, g, (cell, inclusion, _) in zip(operators, fields, sides, strict=True):
-        trace = geometry.restrict(g, cell, inclusion, domain=common)
+        g = forms.variable("g", spaces.function_space("scalar", parent, spaces.euclidean_space()))
+        trace = geometry.restrict(g, cell, inclusion, domain=facet)
         substitutions[op] = forms.operator(trace, g)
 
     return substitutions

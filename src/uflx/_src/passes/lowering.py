@@ -13,7 +13,6 @@ from ..rules.normal_form import allowed_in_core_normal_form
 from .arithmetic import expand_arithmetic
 from .contracts import core_normal_form
 from .derivatives import apply_derivatives
-from .integrals import expand_integrals
 from .spatial import lower_spatial
 
 
@@ -55,8 +54,7 @@ def already_lowered(f: nodes.AbstractExpression) -> bool:
 
 def expand_to_core(physical: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Expand a differentiated expression into reference-cell scalar arithmetic."""
-    reference = expand_integrals(physical)
-    spatial = lower_spatial(reference)
+    spatial = lower_spatial(physical)
     return expand_arithmetic(spatial)
 
 

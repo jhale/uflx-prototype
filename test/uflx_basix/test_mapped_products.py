@@ -7,9 +7,9 @@ import pytest
 from uflx import forms, geometry, optimisation, passes, spaces
 from uflx.binding import occurs_in_values, replace
 from uflx.calculus import coordinate, integral
-from uflx.domains import domain, facet, parametrised_domain
+from uflx.domains import domain, facet
 from uflx.forms import operator, variable
-from uflx.geometry import composition, contravariant_piola, covariant_piola, traces
+from uflx.geometry import composition, contravariant_piola, covariant_piola, parametrisation, traces
 from uflx.optimisation import lower_optimised
 from uflx.spaces import euclidean_space, function_space, image, tensor_product_space
 from uflx.tensors import tensor
@@ -38,7 +38,7 @@ def test_product_trace(lower):
     Q1 = basix.create_element(P, K.cell_type, 1)
     x = variable("x", tensor_product_space(basis_space(K, Q1), euclidean_space(2)))
     P1, P2 = (basix.create_element(P, basix.CellType.interval, i) for i in (1, 2))
-    M = parametrised_domain(x, D)
+    M = parametrisation(x, D)
     side = facets.subentity(M, dimension=1, local_entity=0, permutation=1)
     substitutions = facets.trace_substitutions(F, (side,))
     substitutions[U] = basis_space(K.factors[0], P1)
@@ -55,7 +55,7 @@ def test_product_trace(lower):
     P = spaces.expansion(coefficient.space)
     c_hat = variable("c", reference)
     transported = replace(forms.compose(a_h, P), {coefficient: forms.apply(P, c_hat)})
-    a_ref = lower(passes.expand_integrals(transported))
+    a_ref = lower(geometry.change_variables(transported, facets.interface_coordinates((side,))))
     local = discretise(a_ref, coefficients={c_hat: dofs(coefficient)})
     sampled = apply_quadrature(local, rule)
     evaluated, _ = sampling.sample(sampled)
@@ -87,9 +87,9 @@ def test_transport_law_applies_to_whole_field():
     phi = geometry.Coordinates(K, coordinate(K), K.factors)
     W = image(operator(geometry.pull_back(p, phi), p))
     w = variable("w", tensor_product_space(W, euclidean_space(2)))
-    M = parametrised_domain(x, D)
+    M = parametrisation(x, D)
     _, field_law = spaces.transport(field.space)
-    physical = geometry.pull_back(w, geometry.inverse(M), field_law)
+    physical = geometry.pull_back(w, geometry.inverse(M.target), field_law)
     ref = operator(geometry.pull_back(physical, M[0]), w)
     assert w.value_shape == (2,)
     assert dofs(w).value_shape == (2, 2, 2)
@@ -138,9 +138,9 @@ def test_interpolation_uses_declared_law():
         result = forms.apply(I, field)
         assert result.domain == D
         assert result.value_shape == field.value_shape
-        M = parametrised_domain(x, D)
-        Ih = interpolation.operator(replace(R, {D: M}), replace(space, {D: M}), M[0])
-        physical = replace(result, {D: M, I: Ih})
+        M = parametrisation(x, D)
+        Ih = interpolation.operator(R, space, M[0])
+        physical = replace(result, {I: Ih})
         local = passes.expand_pull_backs(geometry.pull_back(physical, M[0]))
         assert local.value_shape == field.value_shape
 

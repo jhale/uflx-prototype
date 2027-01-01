@@ -13,6 +13,6 @@ def test_projection_remains():
     # On a surface the gradient of the coordinates is the projection, which needs a cell.
     from .surface import M
 
-    pi = gradient(coordinate(M), M)
+    pi = gradient(coordinate(M.target), M.target)
     assert gradients.apply_gradients(pi) == pi
     assert in_core_normal_form(pi)

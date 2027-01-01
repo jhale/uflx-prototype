@@ -25,7 +25,6 @@ from .domains import (
     Domain,
     FunctionSpace,
     is_coordinate_domain,
-    is_parametrised,
 )
 from .expressions import AbstractExpression
 from .forms import Application, Operator, Variable
@@ -95,5 +94,4 @@ __all__ = [
     "Variable",
     "Zero",
     "is_coordinate_domain",
-    "is_parametrised",
 ]

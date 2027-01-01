@@ -79,7 +79,7 @@ can later be realised by multiplication with a matrix.
 
 .. code-block:: python
 
-   from uflx import forms, optimisation, passes, spaces, tensors
+   from uflx import forms, geometry, optimisation, passes, spaces, tensors
 
    V = spaces.euclidean_space(3)
    W = spaces.euclidean_space(2)
@@ -493,8 +493,8 @@ uses the P2 space on that cell.
 The expansion :math:`P` of the physical space maps a reference P2 field
 to a physical one. Compose both arguments with :math:`P` to obtain
 :math:`(\hat v, \hat u) \mapsto a(P\hat v, P\hat u)`. The integral still
-lives on the physical triangle. Then ``lower_optimised`` changes the
-integration domain and expands the physical derivatives. Use ``passes.lower``
+lives on the physical triangle. Call ``geometry.change_variables`` to change the
+integration domain and ``lower_optimised`` to expand the physical derivatives. Use ``passes.lower``
 instead to skip algebraic optimisation.
 
 On the reference triangle, ``discretise`` composes the fields with their
@@ -502,7 +502,7 @@ basis expansions. Its arguments are local DOF arrays.
 
 .. code-block:: python
 
-   from uflx import forms, optimisation, passes, spaces
+   from uflx import forms, geometry, optimisation, passes, spaces
    from uflx.binding import value_substitution
    from uflx.forms import operator
    from uflx_basix.bindings import bind_kernel
@@ -511,7 +511,8 @@ basis expansions. Its arguments are local DOF arrays.
    from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
    P = spaces.expansion(V)
-   a_ref = optimisation.lower_optimised(forms.compose(a, P, P))
+   transported = forms.compose(a, P, P)
+   a_ref = optimisation.lower_optimised(geometry.change_variables(transported, x))
    local = discretise(a_ref)
    optimised = optimisation.optimise(local)
 
@@ -571,17 +572,16 @@ and the binding identifies ``k`` as its physical source. Ordinary DOF
 arrays already identify their source.
 
 For forms that leave the element choice open, :doc:`/examples/mixed_poisson`
-shows how to substitute a parametrised domain ``M`` and finite element
-spaces together. If the original form already has finite element spaces
-on a named domain ``D``, the substitution is simply ``{D: M}``. Compose
-the resulting slots with their expansions before lowering.
+shows how to substitute finite element spaces on the same domain ``D``.
+Compose the slots with their expansions and call
+``geometry.change_variables(transported, x)`` before lowering.
 
 For a physical coefficient ``k``, bind it as an extra slot with
 ``forms.operator(a, k)``. Compose that slot too, run the same lowering
 and discretisation steps, then supply ``dofs(k)`` with ``forms.apply``.
 This keeps the coefficient's physical identity even if two fields share
 a reference space. Passing the original form to ``bind_kernel`` associates
-the coefficient on ``M`` with the matching field on ``D``.
+the coefficient array with its field on ``D``.
 
 On a local topology with several cells, ``basix_spaces.cell_fields(k)`` gives
 the coefficient fields in cell order. Each has its own DOF array. The
@@ -680,8 +680,7 @@ coefficients to a physical P2 field. Applying it to both arguments gives
    p, q = a_h.bound()
    assert p.value_shape == q.value_shape == (6,)
 
-The integral in ``a_h`` is still on the physical cell, with ``x`` in its
-parametrisation. Each argument can use a different basis, including a
+The integral in ``a_h`` is still on ``D``. Supply ``x`` when changing variables. Each argument can use a different basis, including a
 form written directly in physical coordinates. For a mixed slot, pass a
 tuple of bases in the same order as the fields.
 
@@ -699,7 +698,7 @@ fields remain free until ``sampling.sample`` supplies their values and derivativ
 On a planar cubic Hermite triangle, each vertex gradient is a physical
 DOF. Its reference components depend on the Jacobian at that vertex,
 independently of the quadrature points. To keep physical gradients as
-inputs, compose with ``basix_spaces.basis(V)`` before lowering or taking
+inputs, compose with ``basix_spaces.basis(V, cell=M[0])`` before lowering or taking
 a geometry derivative. The full basis is
 :math:`P \circ B \circ C`, where :math:`C` converts each vertex gradient
 by :math:`J^T`, :math:`B` evaluates the reference basis and :math:`P`
@@ -760,18 +759,20 @@ the global mesh.
    T = domains.disjoint_union(K, K)
    X = spaces.tensor_product_space(basix_spaces.function_space(T, p1, p1), spaces.euclidean_space(2))
    x = forms.variable("x", X)
-   M = domains.parametrised_domain(x, D)
+   M = geometry.parametrisation(x, D)
 
    sides = (
        facets.subentity(M[0], dimension=1, local_entity=2),
        facets.subentity(M[1], dimension=1, local_entity=2, permutation=1),
    )
    substitutions = facets.trace_substitutions(F, sides)
-   Vh = basix_spaces.function_space(M, dg, dg)
+   Vh = basix_spaces.function_space(D, dg, dg)
    substitutions[V] = Vh
    a_h = binding.replace(a, substitutions)
    P = spaces.expansion(Vh)
-   a_ref = optimisation.lower_optimised(forms.compose(a_h, P, P))
+   transported = forms.compose(a_h, P, P)
+   reference = geometry.change_variables(transported, facets.interface_coordinates(sides))
+   a_ref = optimisation.lower_optimised(reference)
    local = discretisation.discretise(a_ref)
 
 Each selection contains the parent cell, the oriented reference inclusion
@@ -788,15 +789,16 @@ the two normal fields before calling ``binding.replace``.
 .. code-block:: python
 
    n_plus, n_minus = geometry.normals(F)
-   substitutions[n_plus], substitutions[n_minus] = facets.interface_normals(sides)
+   substitutions[n_plus], substitutions[n_minus] = (
+       geometry.conormal(*side, domain=F) for side in sides
+   )
 
 The unit normals live on the common physical facet. Write both the
 edge length and the outer integral with ``calculus.integral(..., F)``.
-During lowering, ``passes.expand_integrals`` changes variables in
-the inner integral first and supplies the measure factor for each integral.
-To reuse the normalisation of the first normal in the measure, apply
-``passes.expand_integrals(forms.compose(a_h, P, P))`` explicitly, substitute
-``facets.measure_substitution(sides)``, then lower the result before discretising.
+The call to ``geometry.change_variables`` changes variables in the inner
+integral first and supplies the measure factor for each integral.
+To reuse the normalisation of the first normal in the measure, substitute
+``facets.measure_substitution(sides)`` into ``reference`` before lowering.
 See :doc:`/examples/sipg`.
 
 Prescribing reference fields
@@ -805,7 +807,7 @@ Prescribing reference fields
 Use ``geometry.pull_back(u, mapping)`` to evaluate ``u`` at mapped points.
 It preserves the physical components. To prescribe a reference field,
 transport it using the law of the physical space first. For example, given
-a Raviart–Thomas space ``V`` on a parametrised domain ``M`` and a reference
+a Raviart–Thomas space ``V`` on ``M.target`` and a reference
 field ``q_hat``,
 
 .. code-block:: python

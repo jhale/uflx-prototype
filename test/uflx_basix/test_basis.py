@@ -8,6 +8,8 @@ import pytest
 import uflx_extensions.literals as literals
 import uflx_extensions.quadrature as quadrature
 from uflx import binding, calculus, domains, forms, geometry, optimisation, passes, spaces, tensors
+from uflx.calculus import reference_integral
+from uflx.geometry import parametrisation
 from uflx_basix import cells, discretisation, sampling
 from uflx_basix import spaces as basix_spaces
 
@@ -30,7 +32,7 @@ def test_basis_agrees_with_discretisation(family, degree, shape):
     coordinates = forms.apply(basix_spaces.basis(X), discretisation.dofs(x))
     element = basix.create_element(family, K.cell_type, degree)
 
-    for domain in (K, domains.parametrised_domain(x)):
+    for domain in (K, parametrisation(x).target):
         V = spaces.tensor_product_space(
             basix_spaces.function_space(domain, element), spaces.euclidean_space(*shape)
         )
@@ -43,6 +45,7 @@ def test_basis_agrees_with_discretisation(family, degree, shape):
         d = forms.variable("d", B.argument_spaces[0])
         a = forms.operator(calculus.integral(v, domain), v)
         if domain is not K:
+            a = geometry.change_variables(a, x)
             a_ref = forms.compose(a, spaces.expansion(V))
         else:
             a_ref = a
@@ -59,16 +62,16 @@ def quadratic_triangle():
     P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     X = spaces.tensor_product_space(basix_spaces.function_space(K, P2), spaces.euclidean_space(2))
     x = forms.variable("x", X)
-    return K, P2, domains.parametrised_domain(x)
+    return K, P2, parametrisation(x)
 
 
 def test_hermite_chain_rule(quadratic_triangle):
     """The pull-back gradient in direction b is the physical gradient dotted with J[:, b]."""
     K, _, M = quadratic_triangle
     element = basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
-    H = basix_spaces.function_space(M, element)
+    H = basix_spaces.function_space(M.target, element)
     d = forms.variable("d", spaces.euclidean_space(10))
-    u = forms.apply(basix_spaces.basis(H), d)
+    u = forms.apply(basix_spaces.basis(H, cell=M[0]), d)
 
     # Each vertex contributes a value and two derivatives, followed by the interior value.
     R = literals.array(np.eye(10)[[1, 2, 4, 5, 7, 8]].reshape(3, 2, 10))
@@ -92,12 +95,12 @@ def test_hermite_samples_geometry_at_vertices(quadratic_triangle, discontinuous)
     element = basix.create_element(
         basix.ElementFamily.Hermite, K.cell_type, 3, discontinuous=discontinuous
     )
-    H = basix_spaces.function_space(M, element)
-    B = basix_spaces.basis(H)
+    H = basix_spaces.function_space(M.target, element)
+    B = basix_spaces.basis(H, cell=M[0])
     assert B.argument_spaces == (spaces.euclidean_space(10),)
     d = forms.variable("d", B.argument_spaces[0])
     u = forms.apply(B, d)
-    local = optimisation.lower_optimised(forms.operator(calculus.integral(u, M), d))
+    local = optimisation.lower_optimised(forms.operator(reference_integral(u, M), d))
 
     W = spaces.function_space("W", K, spaces.euclidean_space())
     points, weights = basix.make_quadrature(K.cell_type, 1)
@@ -117,34 +120,36 @@ def test_hermite_samples_geometry_at_vertices(quadratic_triangle, discontinuous)
         np.testing.assert_allclose(values, expected, atol=1e-14)
 
     v = forms.variable("v", H)
-    a = forms.operator(calculus.integral(v, M), v)
-    reference = discretisation.discretise(passes.lower(forms.compose(a, basix_spaces.basis(H))))
-    coordinates = forms.apply(
-        basix_spaces.basis(M.coordinates.space), discretisation.dofs(M.coordinates)
+    a = forms.operator(reference_integral(v, M), v)
+    reference = discretisation.discretise(
+        passes.lower(forms.compose(a, basix_spaces.basis(H, cell=M[0])))
     )
-    explicit = binding.replace(local, {M.coordinates: coordinates})
+    coordinates = forms.apply(
+        basix_spaces.basis(M.expression.space), discretisation.dofs(M.expression)
+    )
+    explicit = binding.replace(local, {M.expression: coordinates})
     assert optimisation.lower_optimised(explicit) == optimisation.optimise(reference)
     assert tuple(f for f in reference.free_variables if f.domain is None) == (
-        discretisation.dofs(M.coordinates),
+        discretisation.dofs(M.expression),
     )
 
 
 def test_hermite_quadrature_before_discretisation(quadratic_triangle):
     K, _, M = quadratic_triangle
     element = basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
-    v = forms.variable("v", basix_spaces.function_space(M, element))
-    a = forms.operator(calculus.integral(v, M), v)
+    v = forms.variable("v", basix_spaces.function_space(M.target, element))
+    a = forms.operator(reference_integral(v, M), v)
     W = spaces.function_space("W", K, spaces.euclidean_space())
     Q = quadrature.discrete_integral(spaces.dual_space(W), basix.make_quadrature(K.cell_type, 1))
 
-    a = forms.compose(a, basix_spaces.basis(v.space))
+    a = forms.compose(a, basix_spaces.basis(v.space, cell=M[0]))
 
     # Expanding the Hermite basis introduces coordinate reads at the vertices,
     # in addition to the Jacobian already sampled at the quadrature point.
     sampled = quadrature.apply_quadrature(passes.lower(a), Q)
     local = discretisation.discretise(sampled)
     assert tuple(f for f in local.free_variables if f.domain is None) == (
-        discretisation.dofs(M.coordinates),
+        discretisation.dofs(M.expression),
     )
 
     expected = quadrature.apply_quadrature(discretisation.discretise(passes.lower(a)), Q)
@@ -188,27 +193,29 @@ def test_only_derivative_dofs_require_geometry_before_expanding_the_basis():
     assert basix_spaces.basis(V).domain == D
 
     hermite = basix.create_element(basix.ElementFamily.Hermite, triangle, 3)
-    with pytest.raises(ValueError, match="parametrised domain"):
+    with pytest.raises(ValueError, match="physical cell"):
         basix_spaces.basis(basix_spaces.function_space(D, hermite))
 
     K = cells.cell(triangle)
     X = spaces.tensor_product_space(basix_spaces.function_space(K, P1), spaces.euclidean_space(3))
-    surface = domains.parametrised_domain(forms.variable("x", X))
+    surface = parametrisation(forms.variable("x", X))
     with pytest.raises(NotImplementedError, match="planar Hermite triangle"):
-        basix_spaces.function_space(surface, hermite)
+        basix_spaces.function_space(surface.target, hermite)
 
 
 def test_chained_expansion_transforms_hermite_dofs_once(quadratic_triangle):
     K, _, M = quadratic_triangle
     element = basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
-    H = basix_spaces.function_space(M, element)
+    H = basix_spaces.function_space(M.target, element)
     h = forms.variable("h", H)
     scale = forms.operator(-h, h)
     V = spaces.image(scale)
     v = forms.variable("v", V)
 
     assert discretisation.dofs(v).value_shape == (10,)
-    assert basix_spaces.basis(V) == forms.compose(scale, basix_spaces.basis(H))
+    assert basix_spaces.basis(V, cell=M[0]) == forms.compose(
+        scale, basix_spaces.basis(H, cell=M[0])
+    )
 
 
 def test_conjugate_field_keeps_its_coefficient_space(quadratic_triangle):

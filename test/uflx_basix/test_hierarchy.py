@@ -19,14 +19,14 @@ from .integrals import D, c
 
 
 def test_the_static_type_is_computed_once():
-    e = Indexed(Coordinate(D), (0,))
+    e = Indexed(Coordinate(D.target), (0,))
     assert e.value_shape is e.value_shape
     assert e.free_indices is e.free_indices
 
 
 def test_a_pull_back_leaves_a_gathered_entry_unchanged():
     g = runtime_array("permutation", (2,), dtype=np.int32)[c]
-    out = pullbacks.expand_pull_backs(pull_back(Indexed(Coordinate(D), (g,)), D[0]))
+    out = pullbacks.expand_pull_backs(pull_back(Indexed(Coordinate(D.target), (g,)), D[0]))
     assert isinstance(out, Indexed) and out.indices == (g,) and out.indices[0] is g
     # The coordinates of a cell of a mesh are the read of its coordinate function on the cell.
     assert out.expression == cell_coordinates(D[0])
@@ -42,9 +42,9 @@ def test_a_reference_cell_is_a_coordinate_domain_and_a_topology():
 
 def test_cell_maps_select_local_slots_of_the_mesh():
     cell = D[0]
-    assert cell == cell_map(D, 0)
+    assert cell == cell_map(D.target, 0, D.expression)
     assert cell.free_indices == ()
     assert cell.source == D.source.cell_types[0]
-    x = D.coordinates
+    x = D.expression
     assert cell_coordinates(cell) == pull_back(x, cell_map(x.domain, 0))
     assert cell_coordinates(D[1]) == pull_back(x, cell_map(x.domain, 1))

@@ -7,23 +7,38 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from functools import reduce
+from itertools import product
+from typing import TypeAlias
 
 from .. import nodes, types
 from ..algorithms.rewriting import top_down
 from ..arithmetic import multiply, total
 from ..calculus import coordinate, gradient, integral
-from ..geometry import cell_choices, coordinate_ranges, density
+from ..geometry import coordinate_ranges, density
 from ..literals import zero
 from ..maps import cell_coordinates, pull_back
 from ..nodes.arguments import argument_leaves, map_argument
 from ..nodes.domains import ambient_domain
+from ..nodes.maps import Coordinates
 from ..tensors import inverse, tensor
 from .coordinates import coordinate_entries, coordinate_projection
 
+_Factor: TypeAlias = Coordinates | nodes.CoordinateDomain | tuple["_Factor", ...]
 
-def reference_integral(f: nodes.AbstractExpression, cell: nodes.Inclusion) -> nodes.Integral:
-    """Express one local mesh cell's integral on its reference cell."""
+
+def reference_integral(
+    f: nodes.AbstractExpression,
+    cell: nodes.Inclusion | Coordinates | tuple[_Factor, ...],
+) -> nodes.AbstractExpression:
+    """Express an integral on the reference cells of a map, a selection or a product."""
+    if isinstance(cell, tuple):
+        return _reference_product(f, cell)
+
+    if isinstance(cell, Coordinates):
+        return total(reference_integral(f, selection) for selection in cell)
+
     D = cell.target
     if not isinstance(D, nodes.Domain):
         raise TypeError("reference integration requires a physical cell")
@@ -98,15 +113,41 @@ def _sample_coordinates(
     return top_down(f, sample)
 
 
-def reference_product(
-    f: nodes.AbstractExpression, domain: tuple[types.SpatialDomain, ...]
+def _cell_choices(
+    domain: _Factor,
+) -> Iterator[types.Argument[nodes.Inclusion | nodes.EuclideanSpace]]:
+    """Enumerate ordered cell choices without flattening nested or repeated factors."""
+    match domain:
+        case tuple():
+            yield from product(*(_cell_choices(factor) for factor in domain))
+        case Coordinates() | nodes.AbstractReferenceCell():
+            yield from domain
+        case nodes.EuclideanSpace():
+            yield domain
+        case _:
+            raise TypeError("expected a field domain", domain)
+
+
+def _target(cell: nodes.Inclusion | nodes.EuclideanSpace) -> nodes.Domain | nodes.CoordinateDomain:
+    if isinstance(cell, nodes.Inclusion):
+        if isinstance(cell.target, nodes.DisjointUnion):
+            raise TypeError("expected a spatial domain")
+
+        return cell.target
+
+    return cell
+
+
+def _reference_product(
+    f: nodes.AbstractExpression,
+    domain: tuple[_Factor, ...],
 ) -> nodes.AbstractExpression:
     """Pull a coordinate kernel and its measure back to a fixed product of cells."""
-    x = coordinate(domain)
     pieces = []
 
-    for cells in cell_choices(domain):
+    for cells in _cell_choices(domain):
         assert isinstance(cells, tuple)
+        x = coordinate(tuple(map_argument(_target, cell) for cell in cells))
         reference, point, weights = _product_geometry(cells)
         value = _sample_coordinates(f, x, point, reference)
         pieces.append(integral(reduce(multiply, weights, value), reference))

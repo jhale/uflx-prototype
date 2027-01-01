@@ -155,12 +155,11 @@ def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
     """Restrict a finite element space to one cell, preserving its component law."""
     if (
         isinstance(space, nodes.Image)
-        and domains.is_parametrised(space.domain)
+        and isinstance(space.domain, nodes.Domain)
         and (data := spaces.transport(space)) is not None
     ):
         reference, law = data
-        cell = space.domain[slot]
-        domain = domains.parametrised_domain(geometry.cell_coordinates(cell))
+        domain = space.domain
         w = variable("w", cell_space(reference, slot))
         T = forms.operator(geometry.pull_back(w, geometry.inverse(domain), law), w)
         return spaces.image(T)
@@ -220,7 +219,9 @@ def _componentwise(
     return forms.operator(tensors.component_tensor(component, *axes), w), blocked
 
 
-def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Operator:
+def basis(
+    space: nodes.AbstractSpace, *, factorise: bool = False, cell: nodes.Inclusion | None = None
+) -> nodes.Operator:
     """Return the linear operator taking real local coefficients to a field.
 
     The first coefficient axis follows Basix DOF ordering. A trailing value
@@ -253,7 +254,7 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Opera
     from .basis import _cell_expansion, _hermite_transform
 
     domain = space.domain
-    topology = domain.source if domains.is_parametrised(domain) else domain
+    topology = reference_space(space).domain
     if isinstance(topology, nodes.DisjointUnion):
         raise ValueError("Select a cell before constructing its basis")
 
@@ -265,17 +266,17 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Opera
     if isinstance(source, nodes.EuclideanSpace):
         return E
 
-    B = basis(source, factorise=factorise)
+    B = basis(source, factorise=factorise, cell=cell)
     if isinstance(domain, nodes.Domain) and spaces.transport(space) is not None:
         base, _ = element_and_value(source)
         if base is not None and any(d.native.interpolation_nderivs for d in _descriptors(base)):
-            if not domains.is_parametrised(domain):
-                raise ValueError("Derivative DOFs require a parametrised domain")
+            if cell is None or cell.target != domain or cell.source != source.domain:
+                raise ValueError("Derivative DOFs require the physical cell")
 
             _check_hermite_triangle(base, domain)
             (coefficients,) = B.argument_spaces
             assert isinstance(coefficients, nodes.EuclideanSpace)
-            C = _hermite_transform(elements(base)[0], domain, coefficients)
+            C = _hermite_transform(elements(base)[0], cell, coefficients)
             B = forms.compose(B, C)
 
     return forms.compose(E, B)
@@ -288,8 +289,7 @@ def _cell_field(field: nodes.Variable, slot: int) -> nodes.Variable:
 
 def cell_fields(field: nodes.Variable) -> tuple[nodes.Variable, ...]:
     """Return the separate coefficient fields of a local topology in cell order."""
-    domain = field.domain
-    topology = domain.source if domains.is_parametrised(domain) else domain
+    topology = reference_space(field.space).domain
     if not isinstance(topology, nodes.DisjointUnion):
         return (field,)
 
@@ -322,13 +322,9 @@ def function_space(
         values = spaces.euclidean_space(*elements[0].value_shape, scalar_type=scalar_type)
         return spaces.function_space((name, data), domain, values)
 
-    if not domains.is_parametrised(domain):
-        topology = domains.disjoint_union(*(cell(e.cell_type) for e in elements))
-    else:
-        topology = domain.source
-
+    topology = domains.disjoint_union(*(cell(e.cell_type) for e in elements))
     reference = function_space(topology, *elements, scalar_type=scalar_type)
-    if domains.is_parametrised(domain) and any(e.interpolation_nderivs > 0 for e in elements):
+    if any(e.interpolation_nderivs > 0 for e in elements):
         _check_hermite_triangle(reference, domain)
 
     w = variable("w", reference)

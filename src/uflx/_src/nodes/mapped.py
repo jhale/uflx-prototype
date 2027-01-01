@@ -57,26 +57,17 @@ def component_shape(
 
 def validate_reference_field(expression: AbstractExpression, domain: Domain) -> None:
     """Check that each physical cell can read the supplied reference field."""
-    from ..maps import on_reference_cell
+    source = expression.domain
+    if source is None:
+        return
 
-    source, target = expression.domain, domain
-    match target:
-        case Domain(coordinates=()):
-            factors = source if isinstance(source, tuple) else (source,)
-            if not all(
-                isinstance(d, AbstractReferenceCell | DisjointUnion)
-                or (isinstance(d, Domain) and d.dimension == ambient_dimension(d))
-                for d in factors
-            ):
-                raise ValueError("Expected full-dimensional source domains or reference cells")
+    factors = source if isinstance(source, tuple) else (source,)
+    if not all(
+        isinstance(d, AbstractReferenceCell | DisjointUnion)
+        or (isinstance(d, Domain) and d.dimension == ambient_dimension(d))
+        for d in factors
+    ):
+        raise ValueError("Expected full-dimensional source domains or reference cells")
 
-            if source is None or intrinsic_dimension(source) != target.dimension:
-                raise ValueError("Source and target dimensions must agree")
-
-        case Domain():
-            if source not in (None, target.source):
-                for cell in target:
-                    _ = on_reference_cell(expression, cell)
-
-        case _:
-            raise TypeError("Expected a physical domain")
+    if intrinsic_dimension(source) != domain.dimension:
+        raise ValueError("Source and target dimensions must agree")

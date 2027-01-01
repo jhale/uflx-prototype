@@ -75,7 +75,7 @@ def _cell_expansion(space: nodes.AbstractSpace, factorise: bool) -> nodes.Operat
 
 def _hermite_transform(
     element: FiniteElement[np.float32] | FiniteElement[np.float64],
-    domain: nodes.Domain,
+    cell: nodes.Inclusion,
     coefficients: nodes.EuclideanSpace,
 ) -> nodes.Operator:
     """Map physical vertex gradients to reference gradients by the chain rule."""
@@ -93,7 +93,7 @@ def _hermite_transform(
     # R selects one vertex gradient. Its transpose restores the same DOF slots.
     i = tensors.index("vertex")
     R = literals.array(gradients[vertices])[i]
-    J = quadrature.evaluate_at_points(geometry.jacobian(domain), element.points[vertices], i)
+    J = quadrature.evaluate_at_points(geometry.jacobian(cell), element.points[vertices], i)
     gradient = tensors.transpose(J) @ (R @ d)
     derivatives = tensors.index_sum(tensors.transpose(R) @ gradient, i)
 

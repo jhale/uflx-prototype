@@ -40,7 +40,7 @@ def test_side_pullback_transforms_output_before_deferral_and_keeps_tuple_family(
 
     D, E, _, _ = square(cell(basix.CellType.triangle))
     ((parent, inclusion, _),) = restrictions(D, E, "+")
-    V = space("tuple-input", D, scalar_type="real")
+    V = space("tuple-input", D.target, scalar_type="real")
     A = variable("tuple-operator", linear_map_space((V, V), V))
     u, v = variable("u", V), variable("v", V)
     k = index("argument-family")

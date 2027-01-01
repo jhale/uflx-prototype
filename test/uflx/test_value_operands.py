@@ -11,7 +11,7 @@ import pytest
 
 from uflx._src import nodes
 from uflx._src.nodes.structure import value_operands
-from uflx.domains import parametrised_domain
+from uflx.geometry import parametrisation
 from uflx.spaces import euclidean_space
 
 from .spaces import space
@@ -148,11 +148,11 @@ def core_examples():
     triangle = Cell(2)
     topology = triangle
     coords = nodes.Variable("coords", space("coords", topology, (2,), "real"))
-    mesh = parametrised_domain(coords)
+    mesh = parametrisation(coords)
     law = ((), 0)
-    yield nodes.PullBack(one, nodes.InverseMap(mesh), law, ())
+    yield nodes.PullBack(one, nodes.InverseMap(mesh.target), law, ())
     yield nodes.PullBack(coords, topology[0], law, ())
-    yield nodes.PullBack(nodes.Coordinate(mesh), mesh[0], law, ())
+    yield nodes.PullBack(nodes.Coordinate(mesh.target), mesh[0], law, ())
 
 
 def test_value_operands_follow_expression_construction_arguments():

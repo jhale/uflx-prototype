@@ -3,11 +3,10 @@
 
 from collections.abc import Container, Mapping
 
-from uflx import algorithms, domains, forms, nodes, passes
+from uflx import algorithms, forms, nodes, passes
 from uflx._src.extension import argument_leaves, is_point_domain, map_argument
 from uflx.binding import free_variables, open_scope
 from uflx.geometry import Coordinates
-from uflx.spaces import transport
 
 from . import spaces
 from .basis import _dof_space
@@ -17,15 +16,6 @@ from .spaces import cell_fields
 
 def dofs(field: nodes.Variable, *, factorise: bool = False) -> nodes.Variable:
     """Return the array associated with a free finite element field."""
-    if (
-        isinstance(field.domain, nodes.Domain)
-        and not domains.is_parametrised(field.domain)
-        and transport(field.space) is not None
-    ):
-        raise ValueError(
-            "Choose a parametrised domain before discretising fields on a named domain"
-        )
-
     if field.domain is None:
         raise ValueError("Expected a field")
 

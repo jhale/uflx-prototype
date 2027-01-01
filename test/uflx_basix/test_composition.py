@@ -20,6 +20,8 @@ from uflx import (
     tensors,
 )
 from uflx.arithmetic import num
+from uflx.calculus import reference_integral
+from uflx.geometry import parametrisation
 from uflx_basix import bindings, cells, discretisation, sampling
 from uflx_basix import spaces as basix_spaces
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
@@ -37,9 +39,9 @@ def test_inverse_parametrisation_cancels_on_a_curved_cell():
     # Choose the geometry after defining the physical field.
     X = calculus.coordinate(K)
     x = tensors.tensor((X[0] + X[0] * X[0], X[1]))
-    M = domains.parametrised_domain(x, D)
-    field = binding.replace(u, {D: M})
-    assert field.map is geometry.inverse(M)
+    M = parametrisation(x, D)
+    field = u
+    assert field.map is geometry.inverse(M.target)
     assert passes.expand_pull_backs(geometry.pull_back(field, M[0])) is f
 
     local_gradient = geometry.pull_back(calculus.gradient(field), M[0])
@@ -50,7 +52,7 @@ def test_inverse_parametrisation_cancels_on_a_curved_cell():
 def test_inverse_parametrisation_is_independent_of_component_law(triangle):
     K, _, M = triangle
     f = forms.variable("f", spaces.function_space("V", K, spaces.euclidean_space(2)))
-    mapping = geometry.inverse(M)
+    mapping = geometry.inverse(M.target)
     circulation = geometry.pull_back(f, mapping, geometry.covariant_piola)
     flux = geometry.pull_back(f, mapping, geometry.contravariant_piola)
 
@@ -121,20 +123,20 @@ def triangle():
     P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     X = spaces.tensor_product_space(basix_spaces.function_space(K, P2), spaces.euclidean_space(2))
     x = forms.variable("x", X)
-    return K, x, domains.parametrised_domain(x)
+    return K, x, parametrisation(x)
 
 
 @pytest.mark.parametrize("nonlinear", [False, True])
 def test_bind_compose_apply_preserves_coefficient_sources(triangle, nonlinear):
     K, x, M = triangle
     P1, P2 = (basix.create_element(basix.ElementFamily.P, K.cell_type, i) for i in (1, 2))
-    V = basix_spaces.function_space(M, P2)
-    W = basix_spaces.function_space(M, P1)
+    V = basix_spaces.function_space(M.target, P2)
+    W = basix_spaces.function_space(M.target, P1)
     v, u = forms.variable("v", V), forms.variable("u", V)
     k = forms.variable("k", W)
     weight = k * k if nonlinear else k
     energy = calculus.gradient(u) @ calculus.gradient(v)
-    a = forms.operator(calculus.integral(weight * energy, M), v, u)
+    a = forms.operator(reference_integral(weight * energy, M), v, u)
 
     # Leave k bound across both changes of representation.
     P = spaces.expansion(V)
@@ -171,12 +173,12 @@ def test_mixed_poisson_matches_explicit_composition(triangle):
     K, x, M = triangle
     RT = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
     DG = basix.create_element(basix.ElementFamily.P, K.cell_type, 0, discontinuous=True)
-    V = basix_spaces.function_space(M, RT)
-    Q = basix_spaces.function_space(M, DG)
+    V = basix_spaces.function_space(M.target, RT)
+    Q = basix_spaces.function_space(M.target, DG)
     tau, v = forms.variable("test", (V, Q))
     sigma, u = forms.variable("trial", (V, Q))
     body = tau @ sigma + v * calculus.divergence(sigma) + calculus.divergence(tau) * u
-    a = forms.operator(calculus.integral(body, M), (tau, v), (sigma, u))
+    a = forms.operator(reference_integral(body, M), (tau, v), (sigma, u))
 
     P = (spaces.expansion(V), spaces.expansion(Q))
     reference = passes.lower(forms.compose(a, P, P))
@@ -194,12 +196,12 @@ def test_mixed_poisson_matches_explicit_composition(triangle):
 def test_hermite_expands_both_the_argument_and_the_coefficient(triangle):
     K, x, M = triangle
     element = basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
-    V = basix_spaces.function_space(M, element)
+    V = basix_spaces.function_space(M.target, element)
     v, f = forms.variable("v", V), forms.variable("f", V)
     c = forms.variable("c", spaces.euclidean_space())
-    a = forms.operator(calculus.integral(c * v * f, M), v)
+    a = forms.operator(reference_integral(c * v * f, M), v)
     X, F = discretisation.dofs(x), discretisation.dofs(f)
-    B = basix_spaces.basis(V)
+    B = basix_spaces.basis(V, cell=M[0])
     lifted = forms.compose(forms.operator(a, f), B, B)
     local = discretisation.discretise(passes.lower(forms.apply(lifted, _, F)))
 
@@ -209,7 +211,7 @@ def test_hermite_expands_both_the_argument_and_the_coefficient(triangle):
     # Holding the physical coefficients fixed must still vary the vertex Jacobians.
     p = forms.variable("p", F.space)
     body = c * forms.apply(B, p) * forms.apply(B, F)
-    explicit = forms.operator(calculus.integral(body, M), p)
+    explicit = forms.operator(reference_integral(body, M), p)
     coordinates = forms.apply(basix_spaces.basis(x.space), X)
     explicit = binding.replace(explicit, {x: coordinates, F: F})
     assert optimisation.optimise(local) == optimisation.lower_optimised(explicit)
@@ -217,7 +219,7 @@ def test_hermite_expands_both_the_argument_and_the_coefficient(triangle):
 
 def test_functional_has_no_new_slots(triangle):
     _, x, M = triangle
-    a = forms.operator(calculus.integral(num(1), M))
+    a = forms.operator(reference_integral(num(1), M))
     local = discretisation.discretise(passes.lower(a))
     assert local.argument_spaces == ()
     assert tuple(f for f in local.free_variables if f.domain is None) == (discretisation.dofs(x),)
@@ -231,7 +233,7 @@ def test_product_basis_preserves_factor_order_and_value_axes(physical):
     Q1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     X = spaces.tensor_product_space(basix_spaces.function_space(K, Q1), spaces.euclidean_space(2))
     x = forms.variable("x", X)
-    domain = domains.parametrised_domain(x) if physical else K
+    domain = parametrisation(x).target if physical else K
 
     U = spaces.tensor_product_space(
         basix_spaces.function_space(I, P1), basix_spaces.function_space(I, P2)
@@ -246,6 +248,8 @@ def test_product_basis_preserves_factor_order_and_value_axes(physical):
     v = forms.variable("v", V)
     a = forms.operator(calculus.integral(calculus.gradient(v), domain), v)
 
+    if physical:
+        a = geometry.change_variables(a, x)
     source = forms.compose(a, T) if physical else a
     local = discretisation.discretise(passes.lower(source))
     assert local.argument_spaces == (spaces.euclidean_space(2, 3, 2),)
@@ -310,12 +314,12 @@ def test_transport_as_a_field_expansion(family):
     K = cells.cell(basix.CellType.triangle)
     p = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     X = spaces.tensor_product_space(basix_spaces.function_space(K, p), spaces.euclidean_space(2))
-    M = domains.parametrised_domain(forms.variable("x", X))
+    M = parametrisation(forms.variable("x", X))
     element = basix.create_element(family, K.cell_type, 1)
-    mapped = basix_spaces.function_space(M, element)
+    mapped = basix_spaces.function_space(M.target, element)
     V, law = spaces.transport(mapped)
     w = forms.variable("w", V)
-    transport = forms.operator(geometry.pull_back(w, geometry.inverse(M), law), w)
+    transport = forms.operator(geometry.pull_back(w, geometry.inverse(M.target), law), w)
     W = spaces.image(transport)
     assert W.value_shape == mapped.value_shape
     assert spaces.expansion(W).argument_spaces == (V,)
@@ -352,10 +356,9 @@ def test_transport_of_restricted_basis_before_choosing_coordinates():
     U = spaces.image(T)
     assert spaces.transport(U) == (W, geometry.composition)
 
-    X = spaces.tensor_product_space(V, spaces.euclidean_space(3))
-    M = domains.parametrised_domain(forms.variable("x", X), D)
-    local = binding.replace(U, {D: M})
-    physical = binding.replace(forms.compose(T, E), {D: M})
+    spaces.tensor_product_space(V, spaces.euclidean_space(3))
+    local = U
+    physical = forms.compose(T, E)
     assert basix_spaces.basis(local) is physical
     assert discretisation.dofs(forms.variable("u", local)).space == z.space
 

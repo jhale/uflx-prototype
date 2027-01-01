@@ -7,10 +7,31 @@
 from __future__ import annotations
 
 from . import nodes, types
-from .domains import parametrised_domain
+from .domains import domain
 from .nodes.domains import is_coordinate_target, is_spatial_domain
 from .nodes.maps import Coordinates
 from .transformations import composition
+
+
+def parametrisation(x: nodes.AbstractExpression, target: nodes.Domain | None = None) -> Coordinates:
+    """Group a coordinate field and its physical target outside the graph."""
+    from .nodes.domains import parametrisation_source
+    from .spaces import euclidean_space
+
+    if target is None:
+        if len(x.value_shape) != 1 or not isinstance(x.value_shape[0], int):
+            raise ValueError("domain coordinates require a vector of fixed length")
+
+        source = x.domain
+        if not isinstance(source, nodes.AbstractReferenceCell | nodes.DisjointUnion):
+            raise TypeError("coordinate domain must be a reference topology")
+
+        target = domain("image", source.dimension, euclidean_space(x.value_shape[0]))
+
+    if not isinstance(target, nodes.Domain):
+        raise TypeError("a parametrisation requires a named domain")
+
+    return Coordinates(parametrisation_source(x, target), x, target)
 
 
 def cell_map(
@@ -24,10 +45,7 @@ def cell_map(
 
 def cell_coordinates(cell: nodes.Inclusion) -> nodes.AbstractExpression:
     """Restrict the coordinate field to the selected reference cell."""
-    if not isinstance(cell.target, nodes.Domain):
-        raise TypeError("cell coordinates require a parametrised domain")
-
-    x = cell.coordinates if cell.coordinates != () else cell.target.coordinates
+    x = cell.coordinates
     if not isinstance(x, nodes.AbstractExpression):
         raise TypeError("cell coordinates require a parametrised domain")
 
@@ -40,7 +58,7 @@ def cell_coordinates(cell: nodes.Inclusion) -> nodes.AbstractExpression:
 def inverse(domain: nodes.Domain) -> nodes.InverseMap:
     """Refer to the local inverse of a parametrisation, without solving for a point.
 
-    A named domain can acquire its parametrisation later by substitution.
+    The coordinate field is supplied when changing variables or selecting a cell.
     """
     return nodes.InverseMap(domain)
 
@@ -88,9 +106,9 @@ def pull_back(
     return nodes.PullBack(expression, map, law, ())
 
 
-def compose(outer: Coordinates | nodes.Domain, inner: Coordinates | nodes.Inclusion) -> Coordinates:
+def compose(outer: Coordinates, inner: Coordinates | nodes.Inclusion) -> Coordinates:
     """Compose A → B and B → C in mathematical order, outer after inner."""
-    if not isinstance(outer, Coordinates | nodes.Domain):
+    if not isinstance(outer, Coordinates):
         raise TypeError("the outer map must supply a coordinate expression")
 
     if not isinstance(inner, nodes.Inclusion | Coordinates):
@@ -98,10 +116,6 @@ def compose(outer: Coordinates | nodes.Domain, inner: Coordinates | nodes.Inclus
 
     if inner.target != outer.source:
         raise ValueError("the inner target must match the outer source")
-
-    if isinstance(outer, nodes.Domain):
-        assert isinstance(outer.coordinates, nodes.AbstractExpression)
-        return Coordinates(inner.source, pull_back(outer.coordinates, inner), outer.unparametrised)
 
     return Coordinates(inner.source, pull_back(outer.expression, inner), outer.target)
 
@@ -123,9 +137,9 @@ def induced_coordinates(cell: nodes.Inclusion, inclusion: Coordinates) -> nodes.
     return pull_back(cell_coordinates(cell), inclusion)
 
 
-def induced_domain(cell: nodes.Inclusion, inclusion: Coordinates) -> nodes.Domain:
+def induced_map(cell: nodes.Inclusion, inclusion: Coordinates) -> Coordinates:
     """Use the image of a reference subentity as an integration domain."""
-    return parametrised_domain(induced_coordinates(cell, inclusion))
+    return parametrisation(induced_coordinates(cell, inclusion))
 
 
 def physical_components(
@@ -136,14 +150,15 @@ def physical_components(
 ) -> nodes.PullBack:
     """Align restrictions from different parents on a common domain."""
     if domain is None:
-        domain = induced_domain(cell, inclusion)
+        target = induced_map(cell, inclusion).target
+        assert isinstance(target, nodes.Domain)
+        domain = target
     elif (
         not isinstance(cell.target, nodes.Domain)
         or inclusion.target != cell.source
         or not isinstance(inclusion.source, nodes.AbstractReferenceCell)
         or inclusion.source.dimension >= cell.source.dimension
         or domain.dimension != inclusion.source.dimension
-        or (nodes.is_parametrised(domain) and domain.source != inclusion.source)
         or cell.target.ambient != domain.ambient
     ):
         raise ValueError("interface sides must share reference and ambient domains")

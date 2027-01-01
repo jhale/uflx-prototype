@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
@@ -49,13 +49,13 @@ class Inclusion(Base):
     @cached
     def topology(self) -> AbstractReferenceCell | DisjointUnion:
         if self.coordinates == ():
+            if isinstance(self.target, Domain):
+                raise TypeError("a physical cell requires coordinates")
+
             return reference_topology(self.target)
 
         if not isinstance(self.target, Domain):
             raise TypeError("reference cells have intrinsic coordinates")
-
-        if self.target.coordinates != ():
-            raise ValueError("cell coordinates already supplied")
 
         if not isinstance(self.coordinates, AbstractExpression):
             raise TypeError("expected a coordinate expression")
@@ -98,6 +98,22 @@ class Coordinates:
     @property
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
         return self.expression.free_indices
+
+    def __getitem__(self, slot: int) -> Inclusion:
+        """Select a cell when these coordinates parametrise a physical region."""
+        from ..maps import cell_map
+
+        if not isinstance(self.target, Domain):
+            raise TypeError("cell selection requires a physical target")
+
+        return cell_map(self.target, slot, self.expression)
+
+    def __iter__(self) -> Iterator[Inclusion]:
+        if not isinstance(self.source, AbstractReferenceCell | DisjointUnion):
+            raise TypeError("expected a reference topology")
+
+        for slot in range(len(self.source.cell_types)):
+            yield self[slot]
 
     def __post_init__(self) -> None:
         validate_coordinates(self.expression, self.target)

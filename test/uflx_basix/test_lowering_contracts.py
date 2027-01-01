@@ -5,9 +5,9 @@
 # SPDX-License-Identifier:    MIT
 """Diagnostic contracts are read-only checks, independent of lowering recipes."""
 
-from uflx._src.passes.contracts import core_normal_form, derivatives_expanded, reference_integration
+from uflx._src.passes.contracts import core_normal_form, derivatives_expanded
 from uflx.arithmetic import num
-from uflx.calculus import directional_derivative, integral
+from uflx.calculus import directional_derivative, integral, reference_integral
 from uflx.forms import variable
 from uflx.spaces import euclidean_space
 
@@ -18,28 +18,27 @@ from ..uflx.spaces import space
 def test_later_compiler_capabilities_are_not_checked():
     # An abstract coordinate-domain integral need not have a Basix quadrature rule.
     e = integral(num(1), euclidean_space(2))
-    assert not reference_integration(e)
     assert not core_normal_form(e)
     assert not core_normal_form(runtime_array("external-data", (2,)))
 
 
-def test_contract_stops_at_stored_geometry_and_reports_mesh_integrals():
+def test_field_and_integral_are_independent_of_the_coordinate_derivative():
     import basix
 
-    from uflx.domains import parametrised_domain
+    from uflx.geometry import parametrisation
     from uflx_basix.cells import cell
 
     from .meshes import square
 
     D = square(cell(basix.CellType.triangle))[0]
     q = variable("q", space("coordinates", D.source, value_shape=(2,), scalar_type="real"))
-    coordinates = directional_derivative(q, q, q, at=D.coordinates)
-    geometry = parametrised_domain(coordinates)
-    u = variable("u", space("geometry-contract", geometry))
+    coordinates = directional_derivative(q, q, q, at=D.expression)
+    geometry = parametrisation(coordinates)
+    u = variable("u", space("geometry-contract", geometry.target))
     assert not derivatives_expanded(u)
     assert not core_normal_form(u)
     assert derivatives_expanded(coordinates)
-    e = integral(u, geometry)
+    e = integral(u, geometry.target)
     assert not derivatives_expanded(e)
-    assert reference_integration(e) == ((e, "mesh integral remains"),)
-    assert core_normal_form(e) == ((e, "Integral is outside core normal form"),)
+    assert core_normal_form(e) == ()
+    assert derivatives_expanded(reference_integral(u, geometry))

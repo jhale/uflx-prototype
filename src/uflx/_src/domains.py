@@ -7,14 +7,13 @@
 from __future__ import annotations
 
 from . import nodes, types
-from .spaces import euclidean_space
 
 
 def domain(
     label: types.Construction, dimension: int, ambient: nodes.EuclideanSpace
 ) -> nodes.Domain:
     """Declare a named domain of the given intrinsic dimension in a real vector space."""
-    return nodes.Domain(label, dimension, ambient, (), ())
+    return nodes.Domain(label, dimension, ambient, ())
 
 
 def facet(label: types.Construction, parent: nodes.Domain, *others: nodes.Domain) -> nodes.Domain:
@@ -23,7 +22,7 @@ def facet(label: types.Construction, parent: nodes.Domain, *others: nodes.Domain
     Use facet("B", D) on a boundary and facet("F", D, D) between cells of D.
     Repeated parents represent distinct sides in the declared order.
     """
-    return nodes.Domain(label, parent.dimension - 1, parent.ambient, (parent, *others), ())
+    return nodes.Domain(label, parent.dimension - 1, parent.ambient, (parent, *others))
 
 
 def disjoint_union(
@@ -45,28 +44,3 @@ def disjoint_union(
         return cells[0]
 
     return nodes.DisjointUnion(cells)
-
-
-def parametrised_domain(
-    x: nodes.AbstractExpression, target: nodes.Domain | None = None
-) -> nodes.Domain:
-    """Parametrise a named domain or use the image of x as the physical domain.
-
-    The coordinate field must be regular on each cell. UFLx checks the
-    dimensions symbolically and assumes full rank of the cell Jacobian.
-    """
-    shape = x.value_shape
-    if len(shape) != 1 or not isinstance(shape[0], int):
-        raise ValueError("domain coordinates require a vector of fixed length")
-
-    source = x.domain
-    if not isinstance(source, nodes.AbstractReferenceCell | nodes.DisjointUnion):
-        raise TypeError("coordinate domain must be a reference topology")
-
-    if target is None:
-        return nodes.Domain("image", source.dimension, euclidean_space(shape[0]), (), x)
-
-    if not isinstance(target, nodes.Domain) or nodes.is_parametrised(target):
-        raise TypeError("a parametrisation requires a named domain")
-
-    return nodes.Domain(target.label, target.dimension, target.ambient, target.parents, x)

@@ -14,9 +14,9 @@ from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
-from uflx.domains import disjoint_union, domain, parametrised_domain
+from uflx.domains import disjoint_union, domain
 from uflx.forms import operator, variable
-from uflx.geometry import intrinsic_dimension
+from uflx.geometry import intrinsic_dimension, parametrisation
 from uflx.spaces import euclidean_space, tensor_product_space
 from uflx.spaces import function_space as named_space
 from uflx.tensors import tensor
@@ -33,10 +33,10 @@ def test_incompatible_inputs_are_rejected():
     mesh = single_cell_mesh(basix.CellType.triangle)
     K = mesh[0].source
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
-    V = function_space(mesh, P1)
+    V = function_space(mesh.target, P1)
 
     with pytest.raises(TypeError, match="mapped Basix"):
-        interpolation.operator(V, named_space("S", mesh, euclidean_space()), mesh[0])
+        interpolation.operator(V, named_space("S", mesh.target, euclidean_space()), mesh[0])
 
     with pytest.raises(ValueError, match="input domain"):
         interpolation.operator(
@@ -46,10 +46,12 @@ def test_incompatible_inputs_are_rejected():
         )
 
     with pytest.raises(ValueError, match="value shape"):
-        interpolation.operator(named_space("R", mesh, euclidean_space(2)), V, mesh[0])
+        interpolation.operator(named_space("R", mesh.target, euclidean_space(2)), V, mesh[0])
 
     with pytest.raises(NotImplementedError, match="derivative DOFs"):
-        H = function_space(mesh, basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3))
+        H = function_space(
+            mesh.target, basix.create_element(basix.ElementFamily.Hermite, K.cell_type, 3)
+        )
         interpolation.operator(V, H, mesh[0])
 
 
@@ -72,16 +74,16 @@ interpolation_cases = pytest.mark.parametrize(
 def interpolation_case(cell_type, family, degree, shape):
     mesh = single_cell_mesh(cell_type)
     element = basix.create_element(family, cell_type, degree)
-    V = tensor_product_space(function_space(mesh, element), euclidean_space(*shape))
-    x = coordinate(mesh)
+    V = tensor_product_space(function_space(mesh.target, element), euclidean_space(*shape))
+    x = coordinate(mesh.target)
 
     def expression(shape, offset=1):
         if not shape:
-            return num(offset) * (num(1) + x[0] ** num(2) + x[intrinsic_dimension(mesh) - 1])
+            return num(offset) * (num(1) + x[0] ** num(2) + x[intrinsic_dimension(mesh.target) - 1])
         return tensor(tuple(expression(shape[1:], offset * (i + 1)) for i in range(shape[0])))
 
     f = expression(V.value_shape)
-    R = named_space("R", mesh, euclidean_space(*V.value_shape))
+    R = named_space("R", mesh.target, euclidean_space(*V.value_shape))
     I = interpolation.operator(R, V, mesh[0])
     assert isinstance(I, nodes.Operator)
     assert I.argument_spaces == (R,)
@@ -120,14 +122,14 @@ def test_named_interpolation_uses_independent_points():
     N = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
     plane = euclidean_space(2)
     x = variable("x", tensor_product_space(function_space(cell(triangle), P1), plane))
-    M = parametrised_domain(x, D)
-    Rh = tensor_product_space(function_space(M, P2), plane)
-    Ih = interpolation.operator(Rh, function_space(M, N), M[0])
+    M = parametrisation(x, D)
+    Rh = tensor_product_space(function_space(M.target, P2), plane)
+    Ih = interpolation.operator(Rh, function_space(M.target, N), M[0])
 
-    a_h = replace(a, {D: M, R: Rh, I: Ih})
+    a_h = replace(a, {R: Rh, I: Ih})
     assert I not in a_h.free_variables
     a_ref = passes.expand_pull_backs(
-        passes.expand_integrals(forms.compose(a_h, spaces.expansion(Rh)))
+        geometry.change_variables(forms.compose(a_h, spaces.expansion(Rh)), x)
     )
     local = discretise(a_ref)
     assert not any(
@@ -152,10 +154,10 @@ def test_named_interpolation_uses_independent_points():
 def test_interpolation_of_ambient_coordinates():
     M = single_cell_mesh(basix.CellType.triangle)
     P1 = basix.create_element(basix.ElementFamily.P, M.source.cell_type, 1)
-    V = function_space(M, P1)
-    ambient = geometry.ambient_domain(M)
+    V = function_space(M.target, P1)
+    ambient = geometry.ambient_domain(M.target)
     W = named_space("W", ambient, euclidean_space())
-    R = named_space("R", M, euclidean_space())
+    R = named_space("R", M.target, euclidean_space())
 
     def local(source):
         I = interpolation.operator(source, V, M[0])
@@ -171,19 +173,19 @@ def test_interpolation_uses_the_element_of_each_cell():
     P1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
     X = tensor_product_space(function_space(T, P1, P1), euclidean_space(2))
-    M = parametrised_domain(variable("x", X))
-    R = named_space("R", M, euclidean_space())
-    V = function_space(M, P1, P2)
+    M = parametrisation(variable("x", X))
+    R = named_space("R", M.target, euclidean_space())
+    V = function_space(M.target, P1, P2)
     with pytest.raises(ValueError, match="Select a cell"):
         interpolation.operator(R, V, M[0])
 
     for parent, element in zip(M, (P1, P2), strict=True):
-        local = parametrised_domain(geometry.cell_coordinates(parent))
-        source = named_space("R", local, euclidean_space())
+        local = parametrisation(geometry.cell_coordinates(parent))
+        source = named_space("R", local.target, euclidean_space())
         target = cell_space(V, parent.slot)
-        assert target == function_space(local, element)
+        assert target == function_space(local.target, element)
         I = interpolation.operator(source, target, local[0])
-        projected = forms.apply(I, coordinate(local)[0] ** num(2))
+        projected = forms.apply(I, coordinate(local.target)[0] ** num(2))
         expression = optimisation.lower_optimised(geometry.pull_back(projected, local[0]))
         (basis,) = (f for f in forms.operator(expression).free_variables if f.domain == K)
         assert basis.value_shape == (element.dim,)

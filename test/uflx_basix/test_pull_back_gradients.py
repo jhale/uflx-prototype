@@ -11,7 +11,7 @@ from uflx import types
 from uflx._src.nodes import Inverse
 from uflx.algorithms import walk
 from uflx.arithmetic import num
-from uflx.calculus import gradient
+from uflx.calculus import gradient, reference_integral
 from uflx.domains import disjoint_union
 from uflx.geometry import ambient_dimension, pull_back
 from uflx.nodes import EuclideanSpace
@@ -24,7 +24,6 @@ D, _, _, GEOMETRY = square(K)
 
 
 def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
-    from uflx.calculus import integral
     from uflx.forms import variable
     from uflx.optimisation import lower_optimised
     from uflx.passes import lower
@@ -32,13 +31,13 @@ def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
 
     from ..uflx.spaces import space
 
-    V = space("displacement", D, (2,), "real")
-    A, B = (gradient(variable(name, V), D) for name in ("u", "v"))
+    V = space("displacement", D.target, (2,), "real")
+    A, B = (gradient(variable(name, V), D.target) for name in ("u", "v"))
     i, j = index("i"), index("j")
     symmetric = B[i, j] + B[j, i]
     full = index_sum((A[i, j] + A[j, i]) * symmetric, i, j)
     reduced = num(2.0) * index_sum(A[i, j] * symmetric, i, j)
-    original, expected = integral(full, D), integral(reduced, D)
+    original, expected = reference_integral(full, D), reference_integral(reduced, D)
     assert lower(original) is not lower(expected)
     result = lower_optimised(original)
     assert result is lower_optimised(expected)
@@ -46,8 +45,8 @@ def test_optimised_lowering_contracts_symmetric_gradients_before_pullback():
 
 
 def test_gradient_transport_uses_only_the_selected_reference_cell():
-    from uflx.domains import parametrised_domain
     from uflx.forms import variable
+    from uflx.geometry import parametrisation
     from uflx.nodes import Gradient
     from uflx.passes import expand_pull_backs
 
@@ -56,12 +55,12 @@ def test_gradient_transport_uses_only_the_selected_reference_cell():
     cells = (K, cell(basix.CellType.quadrilateral))
     topology = disjoint_union(*cells)
     X = variable("X", space("coordinates", topology, (2,), "real"))
-    mesh = parametrised_domain(X)
-    u = variable("u", space("scalar", mesh, (), "real"))
+    mesh = parametrisation(X)
+    u = variable("u", space("scalar", mesh.target, (), "real"))
 
     for slot, reference in enumerate(cells):
         mapping = mesh[slot]
-        result = expand_pull_backs(pull_back(gradient(u, mesh), mapping))
+        result = expand_pull_backs(pull_back(gradient(u, mesh.target), mapping))
         assert result.domain is reference
         assert Gradient(pull_back(u, mapping), reference) in walk(result)
 
@@ -88,10 +87,10 @@ def test_extension_can_request_transport_only_on_the_matching_mesh_cell():
         def expand_pullback(self, mapping):
             return coordinate(self.reference), transformation_law((), 0)
 
-    assert expand_pull_backs(pull_back(LocalField(D, K), D[0])) is coordinate(K)
+    assert expand_pull_backs(pull_back(LocalField(D.target, K), D[0])) is coordinate(K)
     other = cell(basix.CellType.quadrilateral)
     with pytest.raises(ValueError, match="different cell"):
-        expand_pull_backs(pull_back(LocalField(D, other), D[0]))
+        expand_pull_backs(pull_back(LocalField(D.target, other), D[0]))
     identity = Coordinates(other, coordinate(other), other)
     with pytest.raises(ValueError, match="requires a mesh cell"):
         expand_pull_backs(pull_back(LocalField(other, other), identity))
@@ -99,14 +98,14 @@ def test_extension_can_request_transport_only_on_the_matching_mesh_cell():
 
 def test_constant_gradient_preserves_embedding_shape():
     from uflx._src.nodes import Zero
-    from uflx.domains import parametrised_domain
+    from uflx.geometry import parametrisation
     from uflx.passes import expand_pull_backs
     from uflx.tensors import tensor
 
-    embedded = parametrised_domain(
-        tensor((D.coordinates[0], D.coordinates[1], num(0))),
+    embedded = parametrisation(
+        tensor((D.expression[0], D.expression[1], num(0))),
     )
-    original = pull_back(gradient(num(2j), embedded), embedded[0])
+    original = pull_back(gradient(num(2j), embedded.target), embedded[0])
     result = expand_pull_backs(original)
     assert isinstance(result, Zero)
     assert result.value_shape == (3,)
@@ -122,9 +121,9 @@ def test_constant_form_gradient_preserves_free_indices_and_argument_spaces():
 
     V = EuclideanSpace((4,), "complex")
     u, i = variable("u", V), index("i")
-    slope = gradient(operator(u[i], u), D)
+    slope = gradient(operator(u[i], u), D.target)
     assert expand_pull_backs(pull_back(slope, D[0])) is Zero(
-        (ambient_dimension(D),), ((i, 4),), (V,), "complex"
+        (ambient_dimension(D.target),), ((i, 4),), (V,), "complex"
     )
 
 
@@ -134,8 +133,10 @@ def test_reference_constant_with_piola_mapping_is_not_a_physical_constant():
     from uflx.passes import expand_pull_backs
     from uflx.tensors import tensor
 
-    mapped = pull_back(tensor((num(1), num(2))), inverse(D), transformation_law(("covariant",), 0))
-    result = expand_pull_backs(pull_back(gradient(mapped, D), D[0]))
+    mapped = pull_back(
+        tensor((num(1), num(2))), inverse(D.target), transformation_law(("covariant",), 0)
+    )
+    result = expand_pull_backs(pull_back(gradient(mapped, D.target), D[0]))
     assert not isinstance(result, Zero)
     assert any(isinstance(n, Inverse) for n in walk(result))
 
@@ -150,7 +151,7 @@ def test_gradient_uses_the_expanded_value_of_a_node_pullback():
         identifier = "test.ConstantField"
         is_pointwise = False
         value_shape = free_indices = argument_spaces = ()
-        domain = D
+        domain = D.target
         scalar_type = "real"
         deferred: int
 
@@ -161,8 +162,8 @@ def test_gradient_uses_the_expanded_value_of_a_node_pullback():
     cell = D[0]
     for field in (ConstantField(0), ConstantField(1)):
         value = pull_back(field, cell)
-        slope = pull_back(gradient(field, D), cell)
-        zero = Zero((ambient_dimension(D),), (), (), "real")
+        slope = pull_back(gradient(field, D.target), cell)
+        zero = Zero((ambient_dimension(D.target),), (), (), "real")
         assert expand_pull_backs(value) is num(3)
         assert expand_pull_backs(slope) is zero
         # Both requests share the same completed field pullback in either order.

@@ -6,6 +6,8 @@ import pytest
 
 from examples import symbolic_basis as p
 from uflx import binding, calculus, forms, optimisation, spaces, tensors
+from uflx.calculus import reference_integral
+from uflx.geometry import parametrisation
 from uflx_basix import discretisation, sampling, tabulation
 from uflx_basix import spaces as basix_spaces
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
@@ -122,7 +124,7 @@ def test_invalid_bindings():
 
 def test_physical_poisson():
     """A P1 geometry and P2 trial and test functions share one sampling grid."""
-    from uflx import domains, geometry
+    from uflx import geometry
 
     P1 = basix.create_element(basix.ElementFamily.P, p.K.cell_type, 1)
     B1 = forms.variable("B1", spaces.function_space("W1", p.K, spaces.euclidean_space(3)))
@@ -137,16 +139,16 @@ def test_physical_poisson():
             )
             x = forms.apply(basix_spaces.basis(S), X)
 
-        M = domains.parametrised_domain(x)
-        V = spaces.function_space("V", M, spaces.euclidean_space())
+        M = parametrisation(x)
+        V = spaces.function_space("V", M.target, spaces.euclidean_space())
         v, u = (forms.variable(name, V) for name in ("v", "u"))
-        a = forms.operator(calculus.integral(calculus.gradient(v) @ calculus.gradient(u), M), v, u)
+        a = forms.operator(reference_integral(calculus.gradient(v) @ calculus.gradient(u), M), v, u)
 
         if explicit:
-            field = geometry.pull_back(p.d @ p.B, geometry.inverse(M), geometry.composition)
+            field = geometry.pull_back(p.d @ p.B, geometry.inverse(M.target), geometry.composition)
             E = forms.operator(field, p.d)
         else:
-            E = basix_spaces.basis(basix_spaces.function_space(M, p.P2))
+            E = basix_spaces.basis(basix_spaces.function_space(M.target, p.P2))
 
         sampled = prepare(a, E)
         if explicit:

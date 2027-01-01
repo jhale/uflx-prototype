@@ -13,13 +13,14 @@ from uflx._src.rules.normal_form import allowed_in_core_normal_form
 from uflx.algorithms import bottom_up, top_down, walk
 from uflx.arithmetic import num
 from uflx.binding import replace, value_substitution
-from uflx.calculus import curl, directional_derivative, divergence, gradient
-from uflx.domains import disjoint_union, parametrised_domain
+from uflx.calculus import curl, directional_derivative, divergence, gradient, reference_integral
+from uflx.domains import disjoint_union
 from uflx.forms import apply, compose, operator, variable
 from uflx.geometry import (
     Coordinates,
     covariant_piola,
     jacobian,
+    parametrisation,
     piola_scale,
     pull_back,
     transform_components,
@@ -28,7 +29,7 @@ from uflx.geometry import (
 from uflx.geometry import inverse as inverse_map
 from uflx.nodes import InverseMap, PullBack
 from uflx.optimisation import lower_optimised
-from uflx.passes import apply_gradients, expand_integrals, expand_pull_backs, lower
+from uflx.passes import apply_gradients, expand_pull_backs, lower
 from uflx.spaces import euclidean_space, expansion, image, transport
 from uflx.tensors import index, index_sum, inverse, transpose
 
@@ -39,15 +40,15 @@ from .cells import reference_simplex
 def mapped(k, n, variance, weight):
     K = reference_simplex(k)
     x = variable("x", space("piola-coordinates", K, value_shape=(n,), scalar_type="real"))
-    D = parametrised_domain(x)
+    D = parametrisation(x)
     f = variable("f", space("piola-field", K, value_shape=(k,)))
-    return D, pull_back(f, inverse_map(D), transformation_law((variance,), weight))
+    return D, pull_back(f, inverse_map(D.target), transformation_law((variance,), weight))
 
 
 @pytest.mark.parametrize("k,n", [(2, 2), (3, 3), (2, 3)])
 def test_divergence_identity_and_noncell_reads_agree_across_passes(k, n):
     D, f = mapped(k, n, "contravariant", 1)
-    e = divergence(f, D)
+    e = divergence(f, D.target)
     assert piola_law(e) == transformation_law((), 1)
     assert apply_gradients(e) is e
     assert allowed_in_core_normal_form(e)
@@ -60,7 +61,7 @@ def test_divergence_identity_and_noncell_reads_agree_across_passes(k, n):
 @pytest.mark.parametrize("k,n", [(2, 2), (3, 3), (2, 3)])
 def test_curl_identity_uses_intrinsic_dimension(k, n):
     D, f = mapped(k, n, "covariant", 0)
-    e = curl(f, D)
+    e = curl(f, D.target)
     assert e.value_shape == ((3,) if k == 3 else ())
     assert piola_law(e) == transformation_law(("contravariant",) if k == 3 else (), 1)
     assert apply_gradients(e) is e
@@ -71,12 +72,12 @@ def test_curl_identity_uses_intrinsic_dimension(k, n):
 
 def test_wrong_mapping_laws_do_not_trigger_identities():
     D, f = mapped(2, 2, "covariant", 0)
-    div = divergence(f, D)
+    div = divergence(f, D.target)
     assert piola_law(div) is None
     read = pull_back(div, D[0])
     assert expand_pull_backs(read) is read
     D, f = mapped(2, 2, "contravariant", 1)
-    rot = curl(f, D)
+    rot = curl(f, D.target)
     assert piola_law(rot) is None
     read = pull_back(rot, D[0])
     assert expand_pull_backs(read) is read
@@ -85,41 +86,47 @@ def test_wrong_mapping_laws_do_not_trigger_identities():
 @pytest.mark.parametrize("k,n", [(2, 2), (3, 3), (2, 3)])
 def test_dual_pairing_preserves_density(k, n):
     mesh, u = mapped(k, n, "contravariant", 1)
-    v = pull_back(u.expression, inverse_map(mesh), transformation_law(("covariant",), 0))
+    v = pull_back(u.expression, inverse_map(mesh.target), transformation_law(("covariant",), 0))
     cell = mesh[0]
 
     def read(f):
         return expand_pull_backs(pull_back(f, cell))
 
     reference = pull_back(u.expression, mesh.source[0])
-    expected = read(pull_back(reference @ reference, inverse_map(mesh), transformation_law((), 1)))
+    expected = read(
+        pull_back(reference @ reference, inverse_map(mesh.target), transformation_law((), 1))
+    )
     assert read(u @ v) == read(v @ u) == expected
     assert read(u @ u) != expected
     assert read(v @ v) != expected
 
     # Sums with a common law can be paired. Mixed sums use ordinary gradients.
     assert read((u + u) @ v) == read(
-        pull_back((reference + reference) @ reference, inverse_map(mesh), transformation_law((), 1))
+        pull_back(
+            (reference + reference) @ reference, inverse_map(mesh.target), transformation_law((), 1)
+        )
     )
-    mixed = pull_back(divergence(u + v, mesh), cell)
+    mixed = pull_back(divergence(u + v, mesh.target), cell)
     assert expand_pull_backs(mixed) is mixed
     assert lower(mixed) == lower(pull_back(apply_gradients(mixed.expression), cell))
 
 
 def test_composite_without_cell_expands_normally():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    expr = divergence(num(2) * u, mesh)
+    expr = divergence(num(2) * u, mesh.target)
     assert lower(expr) == lower(apply_gradients(expr))
 
 
 def test_gradient_of_composite_divergence():
     mesh, u = mapped(2, 3, "contravariant", 1)
     cell = mesh[0]
-    div = divergence(num(2) * u, mesh)
-    result = lower(pull_back(gradient(div, mesh), cell))
+    div = divergence(num(2) * u, mesh.target)
+    result = lower(pull_back(gradient(div, mesh.target), cell))
     reference = expand_pull_backs(pull_back(div, cell))
     expected = pull_back(
-        gradient(reference, cell.source), inverse_map(mesh), transformation_law(("covariant",), 0)
+        gradient(reference, cell.source),
+        inverse_map(mesh.target),
+        transformation_law(("covariant",), 0),
     )
     assert result == lower(pull_back(expected, cell))
 
@@ -127,17 +134,19 @@ def test_gradient_of_composite_divergence():
 def test_gradient_pairing_and_index_dependent_scale():
     mesh, u = mapped(2, 3, "contravariant", 1)
     p = variable("p", space("scalar", mesh.source, value_shape=()))
-    h = pull_back(p, inverse_map(mesh), transformation_law((), 0))
+    h = pull_back(p, inverse_map(mesh.target), transformation_law((), 0))
     cell = mesh[0]
     dp = gradient(pull_back(p, mesh.source[0]), cell.source)
     expected = pull_back(
-        dp @ pull_back(u.expression, mesh.source[0]), inverse_map(mesh), transformation_law((), 1)
+        dp @ pull_back(u.expression, mesh.source[0]),
+        inverse_map(mesh.target),
+        transformation_law((), 1),
     )
-    assert lower(pull_back(gradient(h, mesh) @ u, cell)) == lower(pull_back(expected, cell))
+    assert lower(pull_back(gradient(h, mesh.target) @ u, cell)) == lower(pull_back(expected, cell))
 
     # A component-dependent scale prevents contraction of the two maps.
     i = index("i")
-    v = pull_back(u.expression, inverse_map(mesh), transformation_law(("covariant",), 0))
+    v = pull_back(u.expression, inverse_map(mesh.target), transformation_law(("covariant",), 0))
     weighted = index_sum((u[i] * u)[i] * v[i], i)
     assert dual_pairing(weighted, cell) is None
 
@@ -152,9 +161,13 @@ def test_composite_field_reaches_cell_before_differentiation(derivative_op, vari
     field = u + u * num(2)
     ref = pull_back(u.expression, mesh.source[0])
     expected = pull_back(
-        derivative_op(ref + ref * num(2), cell.source), inverse_map(mesh), transformation_law((), 1)
+        derivative_op(ref + ref * num(2), cell.source),
+        inverse_map(mesh.target),
+        transformation_law((), 1),
     )
-    assert lower(pull_back(derivative_op(field, mesh), cell)) == lower(pull_back(expected, cell))
+    assert lower(pull_back(derivative_op(field, mesh.target), cell)) == lower(
+        pull_back(expected, cell)
+    )
 
 
 @pytest.mark.parametrize("k,n", [(2, 2), (2, 3), (3, 3)])
@@ -169,7 +182,7 @@ def test_piola_products_preserve_form_slots(k, n, derivative_op, variance, weigh
     scalar = operator(p, p)
     field = u.expression
     vector = operator(field * p, p) if same_space else operator(field, field)
-    mapped_vector = pull_back(vector, inverse_map(mesh), u.law)
+    mapped_vector = pull_back(vector, inverse_map(mesh.target), u.law)
     reference = pull_back(mapped_vector.expression, mesh.source[0])
 
     # Comparing spaces alone cannot detect a permutation of equal slots.
@@ -177,10 +190,10 @@ def test_piola_products_preserve_form_slots(k, n, derivative_op, variance, weigh
         (scalar * mapped_vector, scalar * reference),
         (mapped_vector * scalar, reference * scalar),
     ):
-        read = pull_back(derivative_op(physical, mesh), cell)
+        read = pull_back(derivative_op(physical, mesh.target), cell)
         result = expand_pull_backs(read)
         assert result.argument_spaces == read.argument_spaces
-        local_result, _ = derivative_op(physical, mesh).expand_pullback(cell)
+        local_result, _ = derivative_op(physical, mesh.target).expand_pullback(cell)
         assert local_result is derivative_op(local, cell.source).expand_in_gradients()
 
 
@@ -190,8 +203,8 @@ def test_dual_pairing_keeps_equal_slots_in_source_order(scale_first):
     cell = mesh[0]
     p = variable("p", euclidean_space())
     scale = operator(p, p)
-    vector = pull_back(operator(u.expression * p, p), inverse_map(mesh), u.law)
-    dual = pull_back(u.expression, inverse_map(mesh), transformation_law(("covariant",), 0))
+    vector = pull_back(operator(u.expression * p, p), inverse_map(mesh.target), u.law)
+    dual = pull_back(u.expression, inverse_map(mesh.target), transformation_law(("covariant",), 0))
 
     def scaled(v):
         return scale * v if scale_first else v * scale
@@ -210,7 +223,7 @@ def test_dual_pairing_keeps_equal_slots_in_source_order(scale_first):
 def test_inverse_component_map(k, n, variance, weight):
     mesh, u = mapped(k, n, variance, weight)
     J = jacobian(mesh[0])
-    v = variable("v", space("ambient", mesh, (n,)))
+    v = variable("v", space("ambient", mesh.target, (n,)))
     physical = pull_back(v, mesh[0])
     reference = transform_components(physical, u.law, J, inverse_map=True)
     assert physical.value_shape == (n,)
@@ -244,20 +257,20 @@ def test_composition_and_components_on_a_surface(variance, weight):
 
 def test_cell_read_distinguishes_substitution_from_changing_the_parametrisation():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    x = mesh.coordinates
+    x = mesh.expression
     y = variable("y", x.space)
     w = replace(u, {x: y})
     read = pull_back(u, mesh[0])
-    expected = pull_back(w, w.domain[0])
+    assert w is u
+    expected = pull_back(u, parametrisation(y, mesh.target)[0])
     assert replace(read, {x: y}) is expected
     assert replace(read, {x: y, u: w}) is expected
-    with pytest.raises(ValueError, match="target"):
-        value_substitution({u: w})(read)
+    assert value_substitution({u: w})(read) is read
 
 
 def test_inverse_map_preserves_its_law_under_substitution_and_differentiation():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    v = variable("v", space("ambient", mesh, (3,)))
+    v = variable("v", space("ambient", mesh.target, (3,)))
     J = jacobian(mesh[0])
     read = transform_components(pull_back(v, mesh[0]), covariant_piola, J, inverse_map=True)
     expected = lower_optimised(pull_back(u, mesh[0]) @ J)
@@ -274,8 +287,8 @@ def test_inverse_map_uses_the_jacobian_of_the_selected_cell():
     K, L = cell(basix.CellType.triangle), cell(basix.CellType.quadrilateral)
     T = disjoint_union(K, L)
     x = variable("x", space("geometry", T, (3,), scalar_type="real"))
-    mesh = parametrised_domain(x)
-    u = variable("u", space("ambient", mesh, (3,)))
+    mesh = parametrisation(x)
+    u = variable("u", space("ambient", mesh.target, (3,)))
     for i in (0, 1):
         physical = pull_back(u, mesh[i])
         reference = transform_components(
@@ -298,7 +311,7 @@ def test_embedded_physical_round_trip_keeps_tangent_projection():
     mesh, u = mapped(2, 3, "contravariant", 1)
     v = variable("ambient", euclidean_space(3))
     reference = transform_components(v, u.law, jacobian(mesh[0]), inverse_map=True)
-    projected = pull_back(reference, inverse_map(mesh), u.law)
+    projected = pull_back(reference, inverse_map(mesh.target), u.law)
     result = expand_pull_backs(pull_back(projected, mesh[0]))
     assert result is not v
     assert result.value_shape == (3,)
@@ -308,7 +321,6 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
     import basix
 
     from uflx.binding import open_scope
-    from uflx.calculus import integral
     from uflx_basix.discretisation import discretise, dofs
     from uflx_basix.spaces import function_space
 
@@ -316,14 +328,14 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
 
     mesh = single_cell_mesh(basix.CellType.triangle)
     V = function_space(
-        mesh, basix.create_element(basix.ElementFamily.RT, basix.CellType.triangle, 1)
+        mesh.target, basix.create_element(basix.ElementFamily.RT, basix.CellType.triangle, 1)
     )
     v, w, f = (variable(name, V) for name in ("v", "w", "f"))
-    physical = operator(integral(v @ f, mesh), (v, w))
+    physical = operator(reference_integral(v @ f, mesh), (v, w))
     P = expansion(V)
     f_hat = variable("f", P.argument_spaces[0])
     lifted = value_substitution({f: apply(P, f_hat)})(compose(physical, (P, P)))
-    reference = expand_pull_backs(expand_integrals(lifted))
+    reference = expand_pull_backs(lifted)
     local, ((a, b),) = open_scope(discretise(reference, coefficients={f_hat: dofs(f)}))
     assert a.space == b.space == dofs(f).space
     assert a in set(walk(local)) and b not in set(walk(local))
@@ -342,10 +354,10 @@ def test_physical_cell_agrees_with_composed_operator(k, n, derivative_op, varian
     # A declared field has no implicit choice of reference coefficients.
     read = pull_back(v, mesh[0])
     assert expand_pull_backs(read) is read
-    assert piola_law(derivative_op(v, mesh)) is None
-    assert piola_law(derivative_op(field, mesh)) is not None
+    assert piola_law(derivative_op(v, mesh.target)) is None
+    assert piola_law(derivative_op(field, mesh.target)) is not None
 
-    for op in (lambda f: f, lambda f: derivative_op(f, mesh)):
+    for op in (lambda f: f, lambda f: derivative_op(f, mesh.target)):
         direct = operator(pull_back(op(field), mesh[0]), field.expression)
         staged = compose(operator(pull_back(op(v), mesh[0]), v), P)
         assert lower(direct) is lower(staged)
@@ -368,11 +380,10 @@ def test_named_flux_combination():
     x = variable("x", space("coordinates", K, value_shape=(2,), scalar_type="real"))
     reference, law = transport(V)
     a, b = variable("a", reference), variable("b", reference)
-    M = parametrised_domain(x, D)
+    M = parametrisation(x, D)
     substitutions = {
-        D: M,
-        q: geometry.pull_back(a, geometry.inverse(M), law),
-        r: geometry.pull_back(b, geometry.inverse(M), law),
+        q: geometry.pull_back(a, geometry.inverse(M.target), law),
+        r: geometry.pull_back(b, geometry.inverse(M.target), law),
     }
     field = (q + r * num(2)) / num(3)
     reference = (a + b * num(2)) / num(3)

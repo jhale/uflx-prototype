@@ -16,7 +16,7 @@ from uflx.geometry import (
     ambient_dimension,
     composition,
     conormal,
-    induced_domain,
+    induced_map,
     inverse,
     pull_back,
     restrict,
@@ -41,7 +41,7 @@ class FunctionSpace:
 
     def variable(self, label):
         # The toy represents vector functions as tensors of scalar fields.
-        D = self.mesh.domain
+        D = self.mesh.domain.target
         if self.shape == ():
             return pull_back(variable(label, self.space), inverse(D), composition)
         return tensor(
@@ -53,7 +53,7 @@ class FunctionSpace:
 
 
 def VectorFunctionSpace(mesh, family, degree):
-    return FunctionSpace(mesh, family, degree, (ambient_dimension(mesh.domain),))
+    return FunctionSpace(mesh, family, degree, (ambient_dimension(mesh.domain.target),))
 
 
 def TestFunction(V):
@@ -74,8 +74,8 @@ def Constant(name, shape=()):
 
 def FacetNormal(mesh):
     # A placeholder on the mesh, which restrict replaces by the normal of the facets.
-    n = ambient_dimension(mesh.domain)
-    return variable("facet normal", field_space("facet normal", mesh.domain, (n,), "real"))
+    n = ambient_dimension(mesh.domain.target)
+    return variable("facet normal", field_space("facet normal", mesh.domain.target, (n,), "real"))
 
 
 def is_facet_normal(obj):
@@ -162,12 +162,17 @@ class Measure:
         elif self.integral_type == "ds":
             region = mesh.boundary
         if region is None:
-            expression = integral(integrand, integrand.domain if mesh is None else mesh.domain)
+            expression = (
+                integral(integrand, integrand.domain)
+                if mesh is None
+                else reference_integral(integrand, mesh.domain)
+            )
         elif self.integral_type == "dx":
             expression = sum(reference_integral(integrand, c) for c in region)
         else:
             expression = sum(
-                integral(trace_integrand(integrand, f), induced_domain(f[0], f[1])) for f in region
+                reference_integral(trace_integrand(integrand, f), induced_map(f[0], f[1]))
+                for f in region
             )
         args = arguments(expression)
         if not args:

@@ -46,7 +46,10 @@ def _field_law(expression: nodes.AbstractExpression) -> types.TransformationLaw 
     match expression:
         case nodes.PullBack(_, nodes.InverseMap(), law):
             return law
-        case nodes.Variable() if nodes.is_parametrised(expression.domain):
+        case nodes.Application(nodes.Variable(space=nodes.LinearMapSpace(target=target)), _):
+            data = transport(target)
+            return data[1] if data is not None else None
+        case nodes.Variable() if isinstance(expression.domain, nodes.Domain):
             data = transport(expression.space)
             return data[1] if data is not None else None
         case _:

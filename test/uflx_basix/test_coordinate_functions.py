@@ -9,9 +9,9 @@ import numpy as np
 
 from uflx._src.maps import cell_map
 from uflx._src.transformations import is_physical_cell
-from uflx.domains import disjoint_union, parametrised_domain
+from uflx.domains import disjoint_union
 from uflx.forms import variable
-from uflx.geometry import cell_coordinates, induced_domain, pull_back
+from uflx.geometry import cell_coordinates, induced_map, parametrisation, pull_back
 from uflx.tensors import tensor
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
@@ -36,12 +36,12 @@ def p1_mesh():
     # The library gathers shared vertex coordinates into the two local cells.
     _, x0, x1, x = coordinates(1)
     packed = VERTICES[[0, 1, 2, 0, 2, 3]]
-    return parametrised_domain(x), {x0: packed[:, 0], x1: packed[:, 1]}
+    return parametrisation(x), {x0: packed[:, 0], x1: packed[:, 1]}
 
 
 def test_a_mesh_from_a_coordinate_function_has_the_topology_and_the_cells_of_the_draft():
     D, _ = p1_mesh()
-    x = D.coordinates
+    x = D.expression
     assert D.source == T and x.domain == T
     C = D[1]
     assert cell_coordinates(C) == pull_back(x, cell_map(T, 1)) and is_physical_cell(C)
@@ -53,7 +53,7 @@ def test_a_side_domain_is_the_mesh_of_the_trace_of_the_coordinate_function():
     I = cell(basix.CellType.interval)
     S = diagonal(T, I)
     ((parent, mapping, _),) = restrictions(D, S, "+")
-    E = induced_domain(parent, mapping)
+    E = induced_map(parent, mapping)
     assert E.source == I
-    ((slot, inclusion, _),) = restrictions(T, S, "+")
-    assert E.coordinates == pull_back(pull_back(D.coordinates, slot), inclusion)
+    ((slot, inclusion, _),) = S["+"]
+    assert E.expression == pull_back(pull_back(D.expression, slot), inclusion)

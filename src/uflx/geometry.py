@@ -16,13 +16,9 @@ Use cell_map(D, i, x) to select cell i of a coordinate field x on a
 reference topology. Use change_variables(a, x) for an integral on D or
 an operator binding that integral. D and its field spaces stay fixed.
 
-For M = domains.parametrised_domain(x, D), index M or its reference
-topology by i to select the i-th cell. For a physical cell C,
-cell_coordinates(C) gives its coordinates on the reference cell.
-
-For a field u on M, pull_back(u, M[i]) reads its physical components on
-cell i. For a field a on D, pull_back(a, x) evaluates
-a at the points x on K. The map compose(outer, inner) applies inner first.
+For repeated cell selections, M = parametrisation(x, D) groups x and D
+outside the graph. M[i] is cell_map(D, i, x). Only the selected cell
+carries geometry into the graph.
 
 Use pull_back(u_hat, inverse(D), law) to define a physical field from reference
 components. The law can be composition to keep components, covariant_piola
@@ -31,7 +27,7 @@ For an operator on transported spaces, use forms.compose with the space
 expansions before lowering. To convert physical components back on a cell,
 use transform_components with its Jacobian and inverse_map=True.
 
-For a physical cell C and reference inclusion A, induced_domain(C, A)
+For a physical cell C and reference inclusion A, induced_map(C, A)
 composes their coordinates. Pass domain= to restrict and conormal to align
 several sides on a common integration domain.
 """
@@ -52,8 +48,9 @@ from ._src.maps import (
     cell_map,
     compose,
     induced_coordinates,
-    induced_domain,
+    induced_map,
     inverse,
+    parametrisation,
     pull_back,
     restrict,
 )
@@ -91,13 +88,14 @@ __all__ = [
     "density",
     "dual_law",
     "induced_coordinates",
-    "induced_domain",
+    "induced_map",
     "intrinsic_dimension",
     "inverse",
     "jacobian",
     "mapped_shape",
     "measure_density",
     "normals",
+    "parametrisation",
     "piola_scale",
     "pull_back",
     "reference_topology",

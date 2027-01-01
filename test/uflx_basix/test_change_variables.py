@@ -6,6 +6,7 @@ import pytest
 
 from uflx import binding, calculus, domains, forms, geometry, optimisation, passes, spaces
 from uflx.arithmetic import num
+from uflx.geometry import parametrisation
 from uflx_basix import cells
 from uflx_basix import spaces as basix_spaces
 
@@ -29,10 +30,11 @@ def test_one_poisson_form_on_two_geometries():
     assert first != second
     assert binding.replace(first, {x: y}) is second
     assert not binding.occurs(x, transported)
-    assert not domains.is_parametrised(D)
+    assert not hasattr(D, "coordinates")
 
-    mesh = domains.parametrised_domain(x, D)
-    expected = binding.replace(transported, {D: mesh})
+    mesh = parametrisation(x, D)
+    body, arguments = transported.opened
+    expected = forms.operator(calculus.reference_integral(body.expression, mesh[0]), *arguments)
     assert optimisation.lower_optimised(first) == optimisation.lower_optimised(expected)
     variation = calculus.directional_derivative(first, x, y)
     reference = calculus.directional_derivative(expected, x, y)
@@ -72,8 +74,23 @@ def test_cell_selection_requires_matching_dimensions_and_unique_coordinates():
     assert geometry.cell_coordinates(cell) is x
     assert cell.target is D
 
-    with pytest.raises(ValueError, match="already supplied"):
-        geometry.cell_map(domains.parametrised_domain(x, D), 0, x)
+    with pytest.raises(TypeError, match="requires coordinates"):
+        geometry.cell_map(D, 0)
 
     with pytest.raises(ValueError, match="dimensions"):
         geometry.cell_map(domains.facet("F", D), 0, x)
+
+
+def test_distinct_regions_can_share_a_coordinate_field():
+    K = cells.cell(basix.CellType.triangle)
+    plane = spaces.euclidean_space(2)
+    fluid = domains.domain("fluid", 2, plane)
+    solid = domains.domain("solid", 2, plane)
+    x = calculus.coordinate(K)
+    first = parametrisation(x, fluid)
+    second = parametrisation(x, solid)
+    assert first[0] != second[0]
+    assert geometry.cell_coordinates(first[0]) is geometry.cell_coordinates(second[0]) is x
+    u = forms.variable("u", spaces.function_space("V", fluid, plane))
+    with pytest.raises(ValueError):
+        geometry.pull_back(u, second[0])

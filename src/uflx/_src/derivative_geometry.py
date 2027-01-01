@@ -46,11 +46,9 @@ def _reference_body(
     body: nodes.AbstractExpression, variables: tuple[nodes.Variable, ...]
 ) -> nodes.AbstractExpression:
     """Expose moving geometry as value operands on fixed reference domains."""
-    from .passes.integrals import expand_reference_integrals
     from .passes.spatial import lower_spatial
 
-    reference = expand_reference_integrals(body, varying=variables)
-    result = lower_spatial(reference)
+    result = lower_spatial(body)
 
     if any(occurs_in_metadata(v, result) for v in variables):
         raise ValueError(

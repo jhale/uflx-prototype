@@ -18,7 +18,7 @@ from collections.abc import Callable
 
 from .. import nodes
 from ..algorithms.traversal import canonical_values, walk
-from ..rules.normal_form import allowed_in_core_normal_form, requires_reference_integration
+from ..rules.normal_form import allowed_in_core_normal_form
 from ..rules.normal_form import in_core_normal_form as in_core_normal_form
 
 
@@ -38,16 +38,6 @@ def _derivative(node: nodes.AbstractExpression) -> str | None:
     )
 
 
-def _reference_integral(node: nodes.AbstractExpression) -> str | None:
-    if (reason := _derivative(node)) is not None:
-        return reason
-
-    if requires_reference_integration(node):
-        return "mesh integral remains"
-
-    return None
-
-
 def derivatives_expanded(
     expression: nodes.AbstractExpression,
 ) -> tuple[tuple[nodes.AbstractExpression, str], ...]:
@@ -57,19 +47,6 @@ def derivatives_expanded(
     certify preservation of an input's original spatial notation or domains.
     """
     return _violations(expression, _derivative)
-
-
-def reference_integration(
-    expression: nodes.AbstractExpression,
-) -> tuple[tuple[nodes.AbstractExpression, str], ...]:
-    """Check the derivative-free boundary after mesh integral expansion.
-
-    Full mesh integrals and directional derivatives must be expanded. Application
-    integrals over mesh factors, actions, gradients and pull-backs are permitted. No quadrature rule
-    or basis tabulation capability is required. This is a cumulative recipe
-    boundary, not the postcondition of integral expansion on arbitrary input.
-    """
-    return _violations(expression, _reference_integral)
 
 
 def core_normal_form(

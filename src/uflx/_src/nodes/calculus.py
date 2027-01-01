@@ -20,12 +20,11 @@ from .domains import (
     ambient_domain,
     coordinate_shape,
     intrinsic_dimension,
-    is_parametrised,
     is_spatial_domain,
     replace_factor,
 )
 from .expressions import AbstractExpression
-from .maps import Coordinates, Inclusion
+from .maps import Coordinates, Inclusion, PullBack
 from .scalar_types import numerical_type
 from .structure import ArgumentBlock
 
@@ -276,14 +275,30 @@ class Curl(AbstractExpression):
     def expand_in_gradients(self) -> AbstractExpression:
         from ..calculus import expand_curl
 
+        if isinstance(self.domain, Domain) and self.domain.dimension < ambient_dimension(
+            self.domain
+        ):
+            return self
+
         return expand_curl(self.expression, self.domain)
 
     def expand_pullback(
         self, mapping: Coordinates | Inclusion
     ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
+        from ..calculus import expand_curl
+        from ..maps import pull_back
         from ..rules.coordinates import piola_pullback
 
-        return piola_pullback(self, mapping)
+        local = piola_pullback(self, mapping)
+        if (
+            isinstance(mapping, Inclusion)
+            and isinstance(local, PullBack)
+            and isinstance(self.domain, Domain)
+            and self.domain.dimension < ambient_dimension(self.domain)
+        ):
+            return pull_back(expand_curl(self.expression, self.domain), mapping)
+
+        return local
 
     @property
     @cached
@@ -313,7 +328,7 @@ class Integral(AbstractExpression):
         if source is None or source == region:
             return None
 
-        if is_parametrised(region) and source == ambient_domain(region):
+        if isinstance(region, Domain) and source == ambient_domain(region):
             return None
 
         return replace_factor(source, region, None)

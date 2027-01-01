@@ -9,10 +9,9 @@ import pytest
 
 from uflx.arithmetic import num
 from uflx.binding import replace
-from uflx.calculus import integral
-from uflx.domains import parametrised_domain
+from uflx.calculus import integral, reference_integral
 from uflx.forms import apply, operator, variable
-from uflx.geometry import inverse, pull_back
+from uflx.geometry import parametrisation, pull_back
 from uflx.passes import expand_applications
 from uflx.spaces import image
 from uflx.tensors import component_tensor, index, tensor
@@ -21,12 +20,19 @@ from ..uflx.spaces import space
 from .cells import reference_simplex
 
 
+def dependent_space(x):
+    # A reference read carries geometry in the expansion, independently of the domain.
+    M = parametrisation(x)
+    w = variable("w", space("alpha-physical", M.target, scalar_type="real"))
+    return image(operator(pull_back(w, M[0]), w))
+
+
 def geometry():
     K = reference_simplex(1)
     topology = K
     X = space("alpha-coordinates", topology, value_shape=(1,), scalar_type="real")
     x, y = variable("x", X), variable("y", X)
-    V = space("alpha-physical", parametrised_domain(x), scalar_type="real")
+    V = dependent_space(x)
     return x, y, variable("c", V)
 
 
@@ -35,38 +41,39 @@ def test_geometry_dependent_coefficient_uses_the_canonical_slot():
     left = operator(integral(c, c.domain), x)
     right = operator(integral(replace(c, {x: y}), replace(c.domain, {x: y})), y)
     assert left is right
-    assert left.opened.body.expression.space.domain.coordinates is left.opened.arguments[0]
+    assert (
+        left.opened.body.expression.space.expansion.opened.body.map.coordinates
+        is left.opened.arguments[0]
+    )
     assert expand_applications(apply(left, x)) is integral(c, c.domain)
     assert expand_applications(apply(left, y)) is replace(integral(c, c.domain), {x: y})
 
 
 def test_form_output_domain_is_independent_of_bound_functions():
     x, y, c = geometry()
-    with pytest.raises(ValueError, match="output domain depends on a bound variable"):
-        operator(c - c, x)
-    with pytest.raises(ValueError, match="output domain depends on a bound variable"):
-        operator(c - c, (y, x))
+    assert operator(c - c, x).domain is c.domain
+    assert operator(c - c, (y, x)).domain is c.domain
 
     assert operator(c, c).domain is c.domain
 
 
 def test_only_the_mesh_coordinate_slot_requires_an_unindexed_field():
-    x, y, c = geometry()
+    x, y, _c = geometry()
     family = tensor((x, y))[index("field")]
     slot = (x, y)
-    F = operator(integral(num(0), c.domain) * y[0], slot)
+    F = operator(reference_integral(num(0), parametrisation(x)) * y[0], slot)
 
     for coordinates in (x, y):
-        mesh = parametrised_domain(coordinates)
+        mesh = parametrisation(coordinates)
         assert (
             expand_applications(apply(F, (coordinates, family)))
-            is integral(num(0), mesh) * family[0]
+            is reference_integral(num(0), mesh) * family[0]
         )
 
     with pytest.raises(ValueError, match="domain coordinates must have no free indices"):
         apply(F, (family, y))
     with pytest.raises(ValueError, match="domain coordinates must have no free indices"):
-        apply(operator(integral(num(0), c.domain) * y[0], x, y), family)
+        apply(operator(reference_integral(num(0), parametrisation(x)) * y[0], x, y), family)
 
 
 @pytest.mark.parametrize("geometry_in_label", [False, True])
@@ -75,8 +82,8 @@ def test_indexed_partial_skips_slot_completion_without_geometry_dependence(
 ):
     from uflx._src import application_validation
 
-    x, y, c = geometry()
-    measure = operator(integral(num(0), c.domain), x)
+    x, y, _c = geometry()
+    measure = operator(reference_integral(num(0), parametrisation(x)), x)
     label = ("coefficient", measure) if geometry_in_label else "coefficient"
     z = variable(label, x.space)
     f = operator(z[0] * x[0] * y[0], x, y)
@@ -92,9 +99,9 @@ def test_indexed_partial_skips_slot_completion_without_geometry_dependence(
 
 
 def test_indexed_coordinates_forwarded_to_an_inner_form():
-    x, y, c = geometry()
+    x, y, _c = geometry()
     family = tensor((x, y))[index("i")]
-    measure = operator(integral(num(0), c.domain), x)
+    measure = operator(reference_integral(num(0), parametrisation(x)), x)
     forwarded = measure
     for _ in range(120):
         forwarded = operator(apply(forwarded, y), y)
@@ -110,8 +117,8 @@ def test_indexed_coordinates_forwarded_to_an_inner_form():
 
 def test_partial_avoids_capture_when_geometry_rebuilds_a_free_coefficient():
     x, y, c = geometry()
-    D = parametrised_domain(y)
-    slot = variable("c", space("alpha-physical", D, scalar_type="real"))
+    D = y.domain
+    slot = variable("c", dependent_space(y))
     fresh = variable("fresh", slot.space)
     body = integral(c, c.domain) * integral(slot, D)
     original = operator(body, x, slot)
@@ -127,8 +134,8 @@ def test_partial_avoids_capture_when_geometry_rebuilds_a_free_coefficient():
 
 def test_partial_allows_a_rebuilt_name_bound_by_an_inner_form():
     x, y, c = geometry()
-    D = parametrised_domain(y)
-    slot = variable("c", space("alpha-physical", D, scalar_type="real"))
+    D = y.domain
+    slot = variable("c", dependent_space(y))
     inner = operator(integral(c, c.domain), c)
     value = num(3)
     body = apply(inner, value) * integral(slot, D)
@@ -139,8 +146,8 @@ def test_partial_allows_a_rebuilt_name_bound_by_an_inner_form():
 @pytest.mark.parametrize("bind_on_x", [False, True])
 def test_partial_preserves_alpha_equivalence_when_coefficient_spaces_coincide(bind_on_x):
     x, y, cx = geometry()
-    D = parametrised_domain(y)
-    cy = variable("c", space("alpha-physical", D, scalar_type="real"))
+    D = y.domain
+    cy = variable("c", dependent_space(y))
     slot = cx if bind_on_x else cy
     inner = operator(integral(cx, cx.domain) * integral(cy, D), slot)
     fresh = variable("fresh", slot.space)
@@ -164,17 +171,13 @@ def test_inner_parameter_space_must_be_independent_of_outer_binding(used):
 @pytest.mark.parametrize("rebuild_slot", [False, True])
 def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
     x, y, _ = geometry()
-    w = variable("w", x.space)
-    M = parametrised_domain(x)
-    T = operator(pull_back(w, inverse(M), ((), 0)), w)
-    cx = variable("c", image(T))
+    cx = variable("c", dependent_space(x))
     cy = replace(cx, {x: y})
     slot, coordinates = (cx, cy) if rebuild_slot else (cy, cx)
-    mesh = parametrised_domain(pull_back(coordinates, coordinates.domain[0]))
-    p = variable("p", space("pressure", mesh, scalar_type="real"))
+    p = variable("p", dependent_space(tensor((coordinates,))))
     inner = operator(num(0), slot, p)
     renamed = operator(num(0), variable("fresh", slot.space), p)
-    values = (tensor((num(2),)), num(3))
+    values = (num(2), num(3))
 
     def outer(inner_form):
         return operator(apply(inner_form, *values), x)

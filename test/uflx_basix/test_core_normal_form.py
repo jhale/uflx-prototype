@@ -8,7 +8,7 @@
 from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, conjugate, multiply, num
-from uflx.calculus import coordinate, directional_derivative, gradient, integral
+from uflx.calculus import coordinate, directional_derivative, gradient, integral, reference_integral
 from uflx.forms import apply, operator, variable
 from uflx.geometry import pull_back
 from uflx.passes import expand_pull_backs
@@ -35,9 +35,9 @@ def test_pullback_checks_distinguish_side_reads_from_cell_expansions():
 
     for expr in (
         pull_back(coordinate(K), inclusion),
-        pull_back(coordinate(D), cells),
+        pull_back(coordinate(D.target), cells),
         pull_back(pull_back(num(3), parent), inclusion),
-        pull_back(pull_back(coordinate(D), parent), inclusion),
+        pull_back(pull_back(coordinate(D.target), parent), inclusion),
     ):
         assert not pull_backs_expanded(expr)
         assert not in_core_normal_form(expr)
@@ -48,12 +48,14 @@ def test_the_core_normal_form_allows_the_classes_of_its_table():
     for e in (
         num(1),
         coordinate(K),
-        gradient(u, D),
-        gradient(gradient(u, D), D),
+        gradient(u, D.target),
+        gradient(gradient(u, D.target), D.target),
         integral(num(1), K),
         pull_back(u, cells),
         operator(multiply(v, w), v),
         apply(l, conjugate(w)),
+        reference_integral(u, D),
+        add(num(1), reference_integral(u, D)),
         runtime_array("q", (2,)),
     ):
         assert in_core_normal_form(e), e
@@ -62,14 +64,12 @@ def test_the_core_normal_form_allows_the_classes_of_its_table():
 def test_the_core_normal_form_rejects_what_its_table_leaves_out():
     for e in (
         gradient(coordinate(K), K),
-        gradient(multiply(u, u), D),
-        integral(u, D),
+        gradient(multiply(u, u), D.target),
         pull_back(multiply(u, u), cells),
         # A cell of the dimension of the domain of the gradient, so the pass rewrites it.
-        pull_back(gradient(u, D), cells),
+        pull_back(gradient(u, D.target), cells),
         directional_derivative(multiply(v, v), v, w, at=v),
         operator(directional_derivative(multiply(v, v), v, w, at=v), w),
         apply(operator(multiply(v, w), v), w),
-        add(num(1), integral(u, D)),
     ):
         assert not in_core_normal_form(e), e

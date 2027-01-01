@@ -177,14 +177,12 @@ Use ``argument_names`` to inspect the public constructor names. A field's
 storage. For example, ``Zero.field_named("free_indices").name`` is
 ``"_free_indices"``.
 
-A parametrised domain records the geometry of a physical field space.
-For a coordinate field ``x`` on a reference topology ``T``, write
-``M = domains.parametrised_domain(x, D)`` to parametrise a named domain ``D``.
-Use ``domains.parametrised_domain(x)`` when only the image of ``x`` matters.
-Both ``D`` and ``M`` are ``Domain`` nodes. The latter retains the name, ambient
-space, dimension and facet parents of the former. Its coordinate field is
-``M.coordinates``, its reference topology is ``M.source``, and
-``M.unparametrised`` recovers ``D``.
+A named domain ``D`` identifies a region independently of its coordinates.
+Given a coordinate field ``x`` on a reference topology ``T``, write
+``M = geometry.parametrisation(x, D)``. This gives a ``Coordinates`` record
+outside the graph with ``M.source == T``, ``M.expression == x`` and ``M.target == D``.
+Use ``geometry.parametrisation(x)`` for the default target named ``"image"``.
+Give distinct regions their own names when their dimensions agree.
 
 For one cell, use its reference cell ``K`` directly. For a pair of
 triangles sharing a facet, ``T = domains.disjoint_union(K, K)`` gives
@@ -209,10 +207,8 @@ where to evaluate it.
   one factor of a product. The endpoints remain fixed under substitution.
 * An ``InverseMap`` denotes the local inverse of a parametrisation.
 
-A ``Domain`` stores its coordinates as a construction field.
-A ``PullBack`` stores the evaluation coordinates as an operand. Value
-substitution can therefore move a point while keeping a field space fixed.
-Structural replacement can change both.
+A physical cell inclusion carries the coordinates used to select the cell.
+Replacing those coordinates in the pull-back leaves the field space fixed.
 
 For coordinate expressions, ``PullBack.mapping`` exposes the endpoints
 and expression together as a ``geometry.Coordinates`` record outside the
@@ -229,10 +225,10 @@ a domain for integration there.
 
    parent = compose(M, T[i])
    side = compose(parent, F)
-   facet = induced_domain(M[i], F)
-   assert side.expression is facet.coordinates
+   facet = induced_map(M[i], F)
+   assert side.expression is facet.expression
 
-For a field ``u`` on ``M``, select a cell with ``pull_back(u, M[i])``.
+For a field ``u`` on ``D``, select a cell with ``pull_back(u, M[i])``.
 At a reference point :math:`\xi` the result is :math:`u(x_i(\xi))`.
 This evaluation preserves the physical components.
 
@@ -243,7 +239,8 @@ a bilinear form on ``V`` becomes a bilinear form on its reference space.
 .. code-block:: python
 
    P = spaces.expansion(V)
-   reference = passes.lower(forms.compose(a, P, P))
+   transported = forms.compose(a, P, P)
+   reference = passes.lower(geometry.change_variables(transported, x))
 
 For a triangle in 3D with the covariant Piola map, the reference field
 has two components and the physical field has three. To convert an

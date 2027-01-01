@@ -8,10 +8,10 @@
 import basix
 import numpy as np
 
-from uflx import geometry
 from uflx.calculus import coordinate
-from uflx.domains import disjoint_union, parametrised_domain
+from uflx.domains import disjoint_union
 from uflx.forms import variable
+from uflx.geometry import parametrisation
 from uflx.spaces import euclidean_space, tensor_product_space
 from uflx_basix.cells import BasixCell, cell
 from uflx_basix.spaces import function_space
@@ -26,7 +26,7 @@ def single_cell_mesh(cell_type):
     T = cell(cell_type)
     P1 = basix.create_element(basix.ElementFamily.P, cell_type, 1)
     x = variable("x", tensor_product_space(function_space(T, P1), euclidean_space(T.dimension)))
-    return parametrised_domain(x)
+    return parametrisation(x)
 
 
 def vertex_mesh(T, cells, vertices, *, label="x"):
@@ -62,13 +62,13 @@ def vertex_mesh(T, cells, vertices, *, label="x"):
                 for j, (cell, row) in enumerate(zip(T.cell_types, cells, strict=True))
             }
         }
-    return parametrised_domain(x), bindings
+    return parametrisation(x), bindings
 
 
 def restrictions(domain, sides, selection):
     """Bind a fixture's explicit facet selections to their parent domain."""
     entries = sides[selection]
-    if any(parent.target != geometry.reference_topology(domain) for parent, _, _ in entries):
+    if any(parent.target != domain.source for parent, _, _ in entries):
         raise ValueError("fixture side has a different parent")
     return tuple((domain[parent.slot], inclusion, normal) for parent, inclusion, normal in entries)
 

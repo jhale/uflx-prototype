@@ -37,12 +37,12 @@ def test_value_factors_are_independent_of_element():
 def test_mapped_tensor_survives_scalar_extension():
     mesh = single_cell_mesh(basix.CellType.triangle)
     p1 = basix.create_element(basix.ElementFamily.P, basix.CellType.triangle, 1)
-    field = tensor_product_space(function_space(mesh, p1), euclidean_space(3, 3))
+    field = tensor_product_space(function_space(mesh.target, p1), euclidean_space(3, 3))
     complex_scalars = euclidean_space(scalar_type="complex")
     promoted = tensor_product_space(field, complex_scalars)
     reference, law = transport(field)
     extended, extended_law = transport(promoted)
-    assert promoted.domain is mesh and extended_law == law
+    assert promoted.domain is mesh.target and extended_law == law
     assert promoted.scalar_type == "complex"
     assert promoted.value_shape == (3, 3)
     assert extended.factors == (reference, complex_scalars)

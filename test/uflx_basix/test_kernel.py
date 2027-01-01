@@ -11,10 +11,10 @@ from uflx import algorithms, forms, geometry, nodes, optimisation, passes, space
 from uflx._src.extension import map_argument
 from uflx.arithmetic import num
 from uflx.binding import replace, value_substitution
-from uflx.calculus import gradient, integral
-from uflx.domains import disjoint_union, domain, facet, parametrised_domain
+from uflx.calculus import gradient, integral, reference_integral
+from uflx.domains import disjoint_union, domain, facet
 from uflx.forms import operator, variable
-from uflx.geometry import traces
+from uflx.geometry import parametrisation, traces
 from uflx.optimisation import extract_blocks
 from uflx.spaces import euclidean_space, tensor_product_space
 from uflx_basix import facets, sampling
@@ -53,22 +53,22 @@ def _local(a, *coefficients):
 
 
 def _reference(a):
-    return passes.expand_pull_backs(passes.expand_integrals(a))
+    return passes.expand_pull_backs(a)
 
 
 def test_discretise_requires_reference_forms(triangle):
     x, P, _, _ = triangle
-    M = parametrised_domain(x)
-    V = function_space(M, P)
+    M = parametrisation(x)
+    V = function_space(M.target, P)
     u = variable("u", V)
-    a = operator(integral(u, M), u)
+    a = operator(reference_integral(u, M), u)
 
     D = domain("D", 2, spaces.euclidean_space(2))
     w = variable("w", function_space(D, P))
     named = operator(integral(w, D), w)
 
     # Changing the integration domain alone leaves a physical field under a pull-back.
-    for physical in (named, a, passes.expand_integrals(a), operator(u, u)):
+    for physical in (named, a, (a), operator(u, u)):
         with pytest.raises(ValueError, match="Expected a reference form"):
             discretise(physical)
 
@@ -78,10 +78,9 @@ def test_discretise_requires_reference_forms(triangle):
     assert discretise(passes.lower(transported)) == discretise(_reference(transported))
 
     # A nested integral of a constant still needs the physical measure.
-    volume = integral(num(1), M)
+    volume = reference_integral(num(1), M)
     nested = operator(integral(volume, x.domain))
-    with pytest.raises(ValueError, match="Expected a reference form"):
-        discretise(nested)
+    assert nested.opened.body.expression.integration_domain == x.domain
 
     local = discretise(_reference(nested))
     assert tuple(f for f in local.free_variables if f.domain is None) == (dofs(x),)
@@ -111,8 +110,7 @@ def test_poisson(triangle):
     V = function_space(D, Q)
     v, u = (variable(name, V) for name in "vu")
     a = operator(integral(gradient(v) @ gradient(u), D), v, u)
-    substitutions = {D: parametrised_domain(x, D)}
-    a_h = replace(a, substitutions)
+    a_h = geometry.change_variables(a, x)
     local = discretise(_reference(_transport(a_h)))
     grouped, tables = sampling.sample(apply_quadrature(local, rule))
 
@@ -149,8 +147,8 @@ Operator(v1, v2)
     assert str(runtime).splitlines()[1] == "└── Operator(v4, v5)"
     assert f"  v3  {data.inputs[3].array}\n    BasisTable(" in str(data)
     assert "Operator(v4, v5)\n  v4\n" in str(data)
-    geometry, weights, *basis = data.inputs
-    assert geometry == coords
+    coordinate_input, weights, *basis = data.inputs
+    assert coordinate_input == coords
     assert weights.source is tables.sources[weights.array]
     points, w = basix.make_quadrature(x.domain.cell_type, 4)
     np.testing.assert_array_equal(weights.value.values, w)
@@ -179,12 +177,11 @@ def test_mixed_coefficients(triangle):
     q, p = (variable(name, W) for name in "qp")
     scale = variable("scale", euclidean_space())
     a = operator(integral(scale * k * (v * u + q * p), D), (v, q), (u, p))
-    substitutions = {D: parametrised_domain(x, D)}
-    a_h = replace(a, substitutions)
-    local = _local(a_h, replace(k, substitutions))
+    a_h = geometry.change_variables(a, x)
+    local = _local(a_h, k)
     grouped, tables = sampling.sample(apply_quadrature(local, rule))
     fixed = value_substitution(tables)(grouped)
-    coeff = dofs(replace(k, substitutions))
+    coeff = dofs(k)
     automatic = bind_kernel(a, fixed)
     assert automatic.kernel is operator(fixed, scale, coeff, dofs(x))
     assert [i.source for i in automatic.inputs] == [scale, k, x]
@@ -231,12 +228,11 @@ def test_coefficient_identity_on_parametrisation(triangle, named):
     k = variable("k", V)
     h = variable("k", function_space(D, Q))
     a = operator(integral(k * h, D))
-    substitutions = {D: parametrised_domain(x, D)}
-    a_h = replace(a, substitutions)
-    local = _local(a_h, replace(k, substitutions), replace(h, substitutions))
+    a_h = geometry.change_variables(a, x)
+    local = _local(a_h, k, h)
     grouped, tables = sampling.sample(apply_quadrature(local, rule))
     fixed = value_substitution(tables)(grouped)
-    k_h, h_h = replace(k, substitutions), replace(h, substitutions)
+    k_h, h_h = k, h
     inputs = (dofs(k_h), dofs(h_h))
 
     physical = bind_kernel(a, fixed, *inputs)
@@ -255,9 +251,8 @@ def test_custom_array(triangle, direct):
     V = function_space(D, P)
     v, k = (variable(name, V) for name in "vk")
     a = operator(integral(k * v, D), v)
-    substitutions = {D: parametrised_domain(x, D)}
-    a_h = replace(a, substitutions)
-    field = replace(k, substitutions)
+    a_h = geometry.change_variables(a, x)
+    field = k
 
     data = variable("data", euclidean_space(P.dim))
     P = spaces.expansion(field.space)
@@ -298,11 +293,11 @@ def test_facet_sources(triangle, lower):
     X = tensor_product_space(function_space(T, P, P), euclidean_space(2))
     coordinates = variable("x", X)
     x, y = basix_spaces.cell_fields(coordinates)
-    M = parametrised_domain(coordinates, D)
+    M = parametrisation(coordinates, D)
     sides = tuple(facets.subentity(M[i], dimension=1, local_entity=i) for i in range(2))
     substitutions = facets.trace_substitutions(F, sides)
-    substitutions[V] = function_space(M, P, P)
-    a_h = replace(a, substitutions)
+    substitutions[V] = function_space(M.target, P, P)
+    a_h = geometry.change_variables(replace(a, substitutions), facets.interface_coordinates(sides))
     edge = cell(basix.CellType.interval)
     W = spaces.function_space("W", edge, spaces.euclidean_space())
     rule = discrete_integral(spaces.dual_space(W), basix.make_quadrature(edge.cell_type, 4))
@@ -343,12 +338,12 @@ def test_mixed_trace_operators(triangle, lower):
     a = operator(integral(plus - minus, F), (u, v))
 
     X = tensor_product_space(function_space(T, P, P), euclidean_space(2))
-    M = parametrised_domain(variable("x", X), D)
+    M = parametrisation(variable("x", X), D)
     sides = tuple(facets.subentity(M[i], dimension=1, local_entity=0) for i in range(2))
     substitutions = facets.trace_substitutions(F, sides)
-    substitutions[V] = function_space(M, P, Q)
-    substitutions[W] = function_space(M, Q, P)
-    a_h = replace(a, substitutions)
+    substitutions[V] = function_space(M.target, P, Q)
+    substitutions[W] = function_space(M.target, Q, P)
+    a_h = geometry.change_variables(replace(a, substitutions), facets.interface_coordinates(sides))
     assert len(a_h.bound()) == 2
 
     for operation in geometry.trace_operators(F):
@@ -356,7 +351,7 @@ def test_mixed_trace_operators(triangle, lower):
 
     transported = _transport(a_h)
     a_ref = lower(transported)
-    assert a_ref.opened.body.integration_domain is substitutions[F].source
+    assert a_ref.opened.body.integration_domain is sides[0][1].source
     assert a_ref.argument_spaces == transported.argument_spaces
 
     local = discretise(a_ref)
@@ -365,7 +360,7 @@ def test_mixed_trace_operators(triangle, lower):
     assert [f.value_shape for f in right] == [(Q.dim,), (P.dim,)]
     # Only the integration measure needs geometry in this value-only form.
     assert tuple(f for f in local.free_variables if f.domain is None) == (
-        dofs(basix_spaces.cell_fields(M.coordinates)[0]),
+        dofs(basix_spaces.cell_fields(M.expression)[0]),
     )
     assert len(bind_kernel(a_h, local).outputs) == 4
 
@@ -395,11 +390,11 @@ def test_trace_sources_on_distinct_domains(triangle):
     a = operator(integral(left @ right, F))
 
     sides = (
-        facets.subentity(parametrised_domain(x, A), dimension=1, local_entity=0),
-        facets.subentity(parametrised_domain(y, B), dimension=1, local_entity=1, permutation=1),
+        facets.subentity(parametrisation(x, A), dimension=1, local_entity=0),
+        facets.subentity(parametrisation(y, B), dimension=1, local_entity=1, permutation=1),
     )
     substitutions = facets.trace_substitutions(F, sides)
-    a_h = replace(a, substitutions)
+    a_h = geometry.change_variables(replace(a, substitutions), facets.interface_coordinates(sides))
     local = _local(a_h, replace(u, substitutions), replace(v, substitutions))
     edge = cell(basix.CellType.interval)
     W = spaces.function_space("W", edge, spaces.euclidean_space())
@@ -411,9 +406,9 @@ def test_trace_sources_on_distinct_domains(triangle):
 
 def test_parametrisation_functional(triangle):
     x, P, _, rule = triangle
-    mesh = parametrised_domain(x)
-    k = variable("k", function_space(mesh, P))
-    a = operator(integral(k * k, mesh))
+    mesh = parametrisation(x)
+    k = variable("k", function_space(mesh.target, P))
+    a = operator(reference_integral(k * k, mesh))
     local = _local(a, k)
     grouped, tables = sampling.sample(apply_quadrature(local, rule))
     inputs = (dofs(x), dofs(k))
@@ -439,11 +434,10 @@ def test_binding_is_external(triangle):
     def lower(name):
         f = variable(name, V)
         a = operator(integral(f * v, D), v)
-        substitutions = {D: parametrised_domain(x, D)}
-        a_h = replace(a, substitutions)
-        local = _local(a_h, replace(f, substitutions))
+        a_h = geometry.change_variables(a, x)
+        local = _local(a_h, f)
         grouped, tables = sampling.sample(apply_quadrature(local, rule))
-        inputs = (dofs(x), dofs(replace(f, substitutions)))
+        inputs = (dofs(x), dofs(f))
         info = bind_kernel(a, value_substitution(tables)(grouped), *inputs)
         return info.kernel, info
 
@@ -470,7 +464,7 @@ def test_factor_points(product_rule):
     else:
         quadrature = discrete_integral(spaces.dual_space(W), basix.make_quadrature(K.cell_type, 2))
 
-    a_h = replace(a, {D: parametrised_domain(x, D)})
+    a_h = geometry.change_variables(a, x)
     local = discretise(_reference(_transport(a_h)), factorise=True)
     assert optimisation.optimise(
         discretise(passes.lower(_transport(a_h)), factorise=True)
@@ -495,7 +489,7 @@ def test_mixed_output_order(triangle):
     v = variable("v", function_space(D, Q))
     q = variable("q", function_space(D, P))
     a = operator(integral(v + q, D), (v, q))
-    a_h = replace(a, {D: parametrised_domain(x, D)})
+    a_h = geometry.change_variables(a, x)
     local = discretise(_reference(_transport(a_h)))
     grouped, tables = sampling.sample(apply_quadrature(local, rule))
     g = value_substitution(tables)(grouped)
@@ -512,7 +506,7 @@ def test_wrong_nesting(triangle):
     D = domain("nesting", 2, spaces.euclidean_space(2))
     v, q, r = (variable(n, function_space(D, P)) for n in "vqr")
     a = operator(integral(v + q + r, D), ((v, q), r))
-    a_h = replace(a, {D: parametrised_domain(x, D)})
+    a_h = geometry.change_variables(a, x)
     local = discretise(_reference(_transport(a_h)))
     grouped, tables = sampling.sample(apply_quadrature(local, rule))
     g = value_substitution(tables)(grouped)

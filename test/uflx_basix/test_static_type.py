@@ -26,7 +26,7 @@ def test_a_zero_preserves_complex_type_but_may_lose_support():
     out = apply_derivatives(e)
     assert (e.scalar_type, e.domain, out.scalar_type, out.domain) == (
         "complex",
-        D,
+        D.target,
         "complex",
         None,
     )

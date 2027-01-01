@@ -63,21 +63,6 @@ def normals(facet: nodes.Domain) -> tuple[nodes.Variable, ...]:
     return tuple(variable(("n", i), vectors) for i in range(len(facet.parents)))
 
 
-def cell_choices(
-    domain: types.FieldDomain,
-) -> Iterator[types.Argument[nodes.Inclusion | nodes.EuclideanSpace]]:
-    """Enumerate ordered cell choices without flattening nested or repeated factors."""
-    match domain:
-        case tuple():
-            yield from product(*(cell_choices(factor) for factor in domain))
-        case nodes.Domain() | nodes.AbstractReferenceCell() | nodes.DisjointUnion():
-            yield from domain
-        case nodes.EuclideanSpace():
-            yield domain
-        case _:
-            raise TypeError("expected a field domain", domain)
-
-
 def coordinate_ranges(factors: tuple[types.FieldDomain, ...]) -> Iterator[range]:
     """Locate consecutive factors in a packed point, including zero-width factors."""
     start = 0
@@ -92,9 +77,8 @@ def change_variables(
 ) -> nodes.AbstractExpression:
     """Change variables in an integral and nested integrals over the same region."""
     from .algorithms.rewriting import bottom_up
-    from .arithmetic import total
     from .calculus import integral
-    from .maps import cell_map
+    from .maps import parametrisation
     from .nodes.domains import intrinsic_dimension, is_coordinate_target, validate_coordinates
     from .rules.integration import reference_integral
 
@@ -116,18 +100,18 @@ def change_variables(
     if isinstance(source, nodes.AbstractReferenceCell | nodes.DisjointUnion) and isinstance(
         target, nodes.Domain
     ):
-        cells = tuple(cell_map(target, i, coordinates) for i in range(len(source.cell_types)))
+        mesh = parametrisation(coordinates, target)
     elif isinstance(source, nodes.DisjointUnion):
         raise TypeError("multiple cells require a named target")
     else:
-        cells = ()
+        mesh = None
 
     def transform(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         if not isinstance(node, nodes.Integral) or node.integration_domain != target:
             return node
 
-        if cells != ():
-            return total(reference_integral(node.expression, cell) for cell in cells)
+        if mesh is not None:
+            return reference_integral(node.expression, mesh)
 
         value = pull_back(node.expression, coordinates, target=target)
         assert nodes.is_coordinate_domain(source)
@@ -137,7 +121,7 @@ def change_variables(
 
 
 def jacobian(
-    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion | nodes.Domain,
+    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion,
 ) -> nodes.Gradient:
     """Differentiate the parameterisation with respect to its source coordinates."""
     from .maps import cell_coordinates
@@ -149,16 +133,12 @@ def jacobian(
     if not (isinstance(source, tuple) or nodes.is_coordinate_domain(source)):
         raise TypeError("geometry requires a coordinate parameter domain")
 
-    if isinstance(map, nodes.Domain):
-        assert isinstance(map.coordinates, nodes.AbstractExpression)
-        return gradient(map.coordinates, source)
-
     x = cell_coordinates(map) if isinstance(map, nodes.Inclusion) else map.expression
     return gradient(x, source)
 
 
 def density(
-    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion | nodes.Domain,
+    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion,
 ) -> nodes.AbstractExpression:
     """Return the local measure scaling, including for embedded domains."""
     J = jacobian(map)

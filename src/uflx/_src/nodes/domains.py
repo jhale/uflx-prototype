@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, TypeGuard, TypeVar, cast, final
 from typing_extensions import override
 
 from .base import Base, label
-from .caching import cached
 from .expressions import AbstractExpression
 from .spaces import AbstractSpace, EuclideanSpace, Image
 
@@ -25,41 +24,13 @@ if TYPE_CHECKING:
 
 @final
 class Domain(Base):
-    """A named domain, with coordinates when a reference topology has been chosen."""
+    """A named region with an intrinsic dimension and an ambient space."""
 
     identifier = "uflx.Domain"
     label: types.Construction = label()
     dimension: int
     ambient: EuclideanSpace
     parents: tuple[Domain, ...]
-    coordinates: AbstractExpression | tuple[()]
-
-    @property
-    @cached
-    def source(self) -> AbstractReferenceCell | DisjointUnion:
-        if not isinstance(self.coordinates, AbstractExpression):
-            raise TypeError("domain has no parametrisation")
-
-        return parametrisation_source(self.coordinates, self)
-
-    @property
-    @cached
-    def unparametrised(self) -> Domain:
-        from ..domains import domain, facet
-
-        if self.parents != ():
-            return facet(self.label, *self.parents)
-
-        return domain(self.label, self.dimension, self.ambient)
-
-    def __getitem__(self, slot: int) -> Inclusion:
-        from ..maps import cell_map
-
-        return cell_map(self, slot)
-
-    def __iter__(self) -> Iterator[Inclusion]:
-        for slot in range(len(self.source.cell_types)):
-            yield self[slot]
 
     @override
     def _validate(self) -> None:
@@ -79,9 +50,6 @@ class Domain(Base):
         for parent in self.parents:
             if parent.dimension != self.dimension + 1 or parent.ambient != self.ambient:
                 raise ValueError("Facet and parent dimensions are incompatible")
-
-        if self.coordinates != ():
-            _ = self.source
 
 
 @final
@@ -179,11 +147,6 @@ class DisjointUnion(Base):
             yield self[slot]
 
 
-def is_parametrised(domain: object) -> TypeGuard[Domain]:
-    """Does the domain have a coordinate field on a reference topology?"""
-    return isinstance(domain, Domain) and isinstance(domain.coordinates, AbstractExpression)
-
-
 CoordinateDomain = AbstractReferenceCell | EuclideanSpace
 
 
@@ -252,16 +215,13 @@ def replace_factor(
 
 
 def reference_topology(
-    domain: AbstractReferenceCell | DisjointUnion | Domain,
+    domain: AbstractReferenceCell | DisjointUnion,
 ) -> AbstractReferenceCell | DisjointUnion:
-    """Return the reference cells used to index a topology or a parametrised domain."""
-    match domain:
-        case AbstractReferenceCell() | DisjointUnion():
-            return domain
-        case Domain() if is_parametrised(domain):
-            return domain.source
-        case _:
-            raise TypeError("expected a topology or a parametrised domain")
+    """Validate a reference topology."""
+    if not isinstance(domain, AbstractReferenceCell | DisjointUnion):
+        raise TypeError("expected a reference topology")
+
+    return domain
 
 
 def intrinsic_dimension(domain: types.FieldDomain) -> int:

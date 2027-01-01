@@ -11,9 +11,9 @@ import numpy as np
 import pytest
 
 from uflx.binding import replace
-from uflx.domains import disjoint_union, parametrised_domain
+from uflx.domains import disjoint_union
 from uflx.forms import variable
-from uflx.geometry import cell_coordinates
+from uflx.geometry import cell_coordinates, parametrisation
 from uflx.nodes import Zero
 from uflx.tensors import index
 from uflx_extensions.runtime_arrays import runtime_array
@@ -40,8 +40,8 @@ def test_mesh_cells_retain_selection_after_geometry_substitution():
     V = space("coordinates", T, (1,), "real")
     x, y = variable("x", V), variable("y", V)
     D, E = (
-        parametrised_domain(x),
-        parametrised_domain(y),
+        parametrisation(x),
+        parametrisation(y),
     )
     C = D[1]
     assert C.slot == 1 and C.free_indices == ()
