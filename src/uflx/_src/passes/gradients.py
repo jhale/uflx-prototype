@@ -16,7 +16,7 @@ from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import canonical_values, tensor_requests
 from ..binding.occurrence import occurs_in_values
 from ..binding.scope import open_scope
-from ..calculus import directional_derivative, gradient, restrict
+from ..calculus import gradient, restrict
 from ..forms import apply_slots, operator
 from ..nodes.arguments import argument_leaves
 from ..rules.applications import evaluation_motion, expand_application
@@ -28,7 +28,7 @@ from ..rules.gradients import (
     gradient_remains,
     integral_partial,
 )
-from .derivatives import apply_derivatives
+from .derivatives import apply_derivatives, differentiate_at
 
 
 def _spatial_partial(
@@ -64,7 +64,7 @@ def _spatial_partial(
             direction = coordinate_partial(P, j)
             body, (x,) = open_scope(f.operator)
             assert isinstance(x, nodes.Variable)
-            result = apply_derivatives(directional_derivative(body, x, direction))
+            result = differentiate_at(apply_derivatives(body), {x: x}, {x: direction}, {})
             if occurs_in_values(x, result):
                 result = restrict(operator(result, x), P)
 
@@ -77,9 +77,9 @@ def _spatial_partial(
             x.domain is not None for x in argument_leaves((f.point, f.direction))
         ):
             raise TypeError("cannot commute through dependent operands of DirectionalDerivative")
-        case nodes.Operator() | nodes.DirectionalDerivative():
+        case nodes.DirectionalDerivative():
             result = map_values(f, d, (f.scope[0],))
-        case _ if f.is_pointwise:
+        case _ if f.is_pointwise or isinstance(f, nodes.Operator):
             result = derivative_of_node(
                 f, at=lambda b: b, d=d, depends=lambda b: b.domain is not None
             )

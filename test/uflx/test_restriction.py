@@ -168,3 +168,22 @@ def test_symbolic_and_partial_composition_keep_independent_slots():
     assert passes.expand_applications(forms.apply(independent, x, y)) == (
         forms.apply(F, x)[0] * forms.apply(F, y)[1]
     )
+
+
+def test_gradient_of_restricted_directional_derivative():
+    from uflx.arithmetic import num
+
+    real = spaces.euclidean_space()
+    x, y, a = (forms.variable(name, real) for name in ("x", "y", "a"))
+    # D(y³)[a] at x is 3ax². Its spatial derivative at x = 2 is 12a.
+    body = calculus.directional_derivative(y * y * y, y, a, at=x)
+    u = calculus.restrict(forms.operator(body, x), real)
+    gradient = calculus.gradient(u)
+    value = optimisation.lower_optimised(forms.apply(gradient, num(2)))
+    assert value == num(12.0) * a
+
+    # Varying the point commutes with binding the independent coefficient.
+    law = forms.operator(u, a)
+    assert optimisation.lower_optimised(calculus.gradient(law)) == optimisation.lower_optimised(
+        forms.operator(gradient, a)
+    )

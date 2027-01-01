@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import cache
 from typing import TYPE_CHECKING
 
-from .. import nodes
+from .. import nodes, types
 from ..algorithms.completion import check_signature, promote, zero_like
 from ..algorithms.rewriting import rewrite
 from ..algorithms.scheduler import resolve_requests
@@ -49,10 +49,23 @@ def expand_directional_derivative(
 ) -> nodes.AbstractExpression:
     """Evaluate undifferentiated operands at the point and insert directions unchanged."""
     body, x = open_scope(derivative)
-    field_parameters = frozenset(v for v, _ in derivative.field_arguments(x))
-    f = prepare_derivative_body(body, x, field_parameters=field_parameters)
     points = {v: promote(v, p) for v, p in argument_pairs(x, derivative.point)}
     directions = {v: promote(v, h) for v, h in argument_pairs(x, derivative.direction)}
+    field_domains = {v: value.domain for v, value in derivative.field_arguments(x)}
+    return differentiate_at(body, points, directions, field_domains)
+
+
+def differentiate_at(
+    body: nodes.AbstractExpression,
+    points: dict[nodes.Variable, nodes.AbstractExpression],
+    directions: dict[nodes.Variable, nodes.AbstractExpression],
+    field_domains: dict[nodes.Variable, types.SpatialDomain | None],
+) -> nodes.AbstractExpression:
+    """Differentiate an open expression with one point and direction per variable.
+
+    Field-valued arguments lift only the subexpressions that depend on them.
+    """
+    f = prepare_derivative_body(body, tuple(points), field_parameters=frozenset(field_domains))
     supplied = (*points.values(), *directions.values())
 
     at = value_substitution(points)
@@ -75,8 +88,9 @@ def expand_directional_derivative(
             out = derivative_of_node(e, at, d, depends)
 
         # A subexpression inside an independent integral keeps its own spatial domain.
-        lifted = any(occurs_in_values(v, e) for v in field_parameters)
-        domain = derivative.domain if lifted else e.domain
+        domain = next(
+            (domain for v, domain in field_domains.items() if occurs_in_values(v, e)), e.domain
+        )
 
         return check_signature(e, out, domain, free_indices(e, *supplied))
 
