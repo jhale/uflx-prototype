@@ -154,7 +154,6 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             | nodes.Gradient(a)
             | nodes.PullBack(a)
             | nodes.PushForward(a)
-            | nodes.ReferenceValue(a)
         ) if _zero(a):
             return zero_like(node, node.argument_spaces)
 

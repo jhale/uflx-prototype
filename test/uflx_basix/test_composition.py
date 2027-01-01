@@ -1,12 +1,26 @@
 # SPDX-License-Identifier: MIT
 """Discretise physical forms by composing the arguments with local bases."""
 
+from functools import Placeholder as _
+
 import basix
 import pytest
 
-from uflx import binding, calculus, domains, forms, geometry, optimisation, passes, spaces, tensors
+from uflx import (
+    algorithms,
+    binding,
+    calculus,
+    domains,
+    forms,
+    geometry,
+    nodes,
+    optimisation,
+    passes,
+    spaces,
+    tensors,
+)
 from uflx.arithmetic import num
-from uflx_basix import cells, discretisation
+from uflx_basix import bindings, cells, discretisation, sampling
 from uflx_basix import spaces as basix_spaces
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
@@ -68,6 +82,46 @@ def triangle():
     return K, x, domains.parametrised_domain(x)
 
 
+@pytest.mark.parametrize("nonlinear", [False, True])
+def test_bind_compose_apply_preserves_coefficient_sources(triangle, nonlinear):
+    K, x, M = triangle
+    P1, P2 = (basix.create_element(basix.ElementFamily.P, K.cell_type, i) for i in (1, 2))
+    V = basix_spaces.function_space(M, P2)
+    W = basix_spaces.function_space(M, P1)
+    v, u = forms.variable("v", V), forms.variable("u", V)
+    k = forms.variable("k", W)
+    weight = k * k if nonlinear else k
+    energy = calculus.gradient(u) @ calculus.gradient(v)
+    a = forms.operator(calculus.integral(weight * energy, M), v, u)
+
+    # Leave k bound across both changes of representation.
+    P = spaces.expansion(V)
+    R = spaces.expansion(W)
+    lifted = forms.compose(forms.operator(a, k), P, P, R)
+    reference = optimisation.lower_optimised(lifted)
+
+    local = discretisation.discretise(reference)
+    assert [f.value_shape for f in local.bound()] == [(6,), (6,), (3,)]
+    data = discretisation.dofs(k)
+    result = passes.expand_applications(forms.apply(local, _, _, data))
+    assert all(f.domain is K for f in reference.bound())
+    assert not any(isinstance(e, nodes.PushForward) for e in algorithms.walk(reference))
+    B = basix_spaces.basis(V)
+    direct = forms.compose(forms.operator(a, k), B, B, basix_spaces.basis(W))
+    expected = forms.apply(direct, _, _, data)
+    coordinates = forms.apply(basix_spaces.basis(x.space), discretisation.dofs(x))
+    expected = binding.replace(expected, {x: coordinates, data: data})
+    assert optimisation.optimise(result) == optimisation.lower_optimised(expected)
+
+    integrands = spaces.function_space("I", K, spaces.euclidean_space())
+    Q = discrete_integral(spaces.dual_space(integrands), basix.make_quadrature(K.cell_type, 6))
+    evaluated, tables = sampling.sample(apply_quadrature(result, Q))
+    fixed = binding.value_substitution(tables)(evaluated)
+    kernel = bindings.bind_kernel(a, fixed)
+    assert {arg.array: arg.source for arg in kernel.inputs} == {data: k, discretisation.dofs(x): x}
+    assert kernel.outputs == (a.bound(),)
+
+
 def test_mixed_poisson_matches_explicit_composition(triangle):
     K, x, M = triangle
     RT = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
@@ -79,7 +133,11 @@ def test_mixed_poisson_matches_explicit_composition(triangle):
     body = tau @ sigma + v * calculus.divergence(sigma) + calculus.divergence(tau) * u
     a = forms.operator(calculus.integral(body, M), (tau, v), (sigma, u))
 
-    local = discretisation.discretise(passes.lower(a))
+    P = (spaces.expansion(V), spaces.expansion(Q))
+    reference = passes.lower(forms.compose(a, P, P))
+    local = discretisation.discretise(reference)
+    assert all(f.domain is K for f in reference.bound())
+
     bases = (basix_spaces.basis(V), basix_spaces.basis(Q))
     explicit = forms.compose(a, bases, bases)
     coordinates = forms.apply(basix_spaces.basis(x.space), discretisation.dofs(x))
@@ -95,14 +153,15 @@ def test_hermite_expands_both_the_argument_and_the_coefficient(triangle):
     v, f = forms.variable("v", V), forms.variable("f", V)
     c = forms.variable("c", spaces.euclidean_space())
     a = forms.operator(calculus.integral(c * v * f, M), v)
-    local = discretisation.discretise(passes.lower(a))
-
     X, F = discretisation.dofs(x), discretisation.dofs(f)
+    B = basix_spaces.basis(V)
+    lifted = forms.compose(forms.operator(a, f), B, B)
+    local = discretisation.discretise(passes.lower(forms.apply(lifted, _, F)))
+
     assert {f for f in local.free_variables if f.domain is None} == {X, F, c}
     assert local.argument_spaces == (F.space,)
 
     # Holding the physical coefficients fixed must still vary the vertex Jacobians.
-    B = basix_spaces.basis(V)
     p = forms.variable("p", F.space)
     body = c * forms.apply(B, p) * forms.apply(B, F)
     explicit = forms.operator(calculus.integral(body, M), p)
@@ -138,7 +197,8 @@ def test_product_basis_preserves_factor_order_and_value_axes(physical):
     v = forms.variable("v", V)
     a = forms.operator(calculus.integral(calculus.gradient(v), domain), v)
 
-    local = discretisation.discretise(passes.lower(a))
+    source = forms.compose(a, T) if physical else a
+    local = discretisation.discretise(passes.lower(source))
     assert local.argument_spaces == (spaces.euclidean_space(2, 3, 2),)
     explicit = forms.compose(a, basix_spaces.basis(V))
     coordinates = forms.apply(basix_spaces.basis(X), discretisation.dofs(x))

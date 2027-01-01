@@ -32,7 +32,7 @@ from .forms import Application, Operator, Variable
 from .indices import AbstractExtent, Index
 from .literals import Boolean, Complex, Float, Integer, Zero
 from .logic import Conditional, LessThan
-from .mapped import PushForward, ReferenceValue
+from .mapped import PushForward
 from .maps import DomainMap, Inclusion, PullBack
 from .spaces import (
     AbstractSpace,
@@ -89,7 +89,6 @@ __all__ = [
     "PullBack",
     "PushForward",
     "RealPart",
-    "ReferenceValue",
     "SquareRoot",
     "Sum",
     "Tensor",

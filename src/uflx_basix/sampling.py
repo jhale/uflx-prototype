@@ -7,7 +7,7 @@ import numpy as np
 from basix.finite_element import FiniteElement
 from numpy.typing import NDArray
 
-from uflx import algorithms, calculus, nodes, passes, tensors
+from uflx import algorithms, nodes, passes
 from uflx._src.extension import (
     allowed_in_core_normal_form,
     explicit_operator,
@@ -31,7 +31,6 @@ from .discretisation import (
     _has_coefficients,
     _lower_form,
     _point_map,
-    discretise,
 )
 from .spaces import cell_fields
 
@@ -66,41 +65,6 @@ def _cellwise_terms(e: nodes.AbstractExpression) -> tuple[nodes.AbstractExpressi
             return (e,)
 
 
-def _orientations(
-    a: nodes.Operator,
-    factorise: bool,
-    coefficients: Mapping[nodes.Variable, nodes.AbstractExpression] | None,
-) -> tuple[nodes.AbstractExpression, ...]:
-    """The sign of a regular square map's Jacobian is constant on the cell."""
-    denominators = {
-        e.denominator
-        for e in algorithms.walk(a.opened.body)
-        if isinstance(e, nodes.Division) and isinstance(e.denominator, nodes.Determinant)
-    }
-    if not bool(denominators):
-        return ()
-
-    domains = dict.fromkeys(
-        f.domain
-        for f in (*a.bound(), *a.free_variables)
-        if isinstance(f.domain, nodes.ParametrisedDomain)
-    )
-    signs = []
-
-    for domain in domains:
-        x = domain.expression
-        if not isinstance(x.domain, BasixCell) or x.value_shape != (x.domain.dimension,):
-            continue
-
-        det = tensors.determinant(calculus.gradient(x, x.domain))
-        if det in denominators:
-            sign = operator(abs(det) / det)
-            local = discretise(sign, factorise=factorise, coefficients=coefficients)
-            signs.append(local.opened.body)
-
-    return tuple(signs)
-
-
 def _table_binder(
     tables: dict[nodes.Variable, literals.ArrayLiteral],
     reserved: set[nodes.Variable],
@@ -127,7 +91,7 @@ def sample(
     *,
     factorise: bool = False,
     coefficients: Mapping[nodes.Variable, nodes.AbstractExpression] | None = None,
-    cellwise: tuple[nodes.AbstractExpression, ...] | None = None,
+    cellwise: tuple[nodes.AbstractExpression, ...] = (),
     transform: ProductEvaluation | None = None,
 ) -> tuple[nodes.Operator, Tables]:
     """Evaluate reference fields at the points of a quadrature form.
@@ -147,9 +111,9 @@ def sample(
 
     Free fields become ``dofs(field, factorise=factorise)`` unless overridden
     by ``coefficients``. For product bases, ``transform`` can represent a
-    separable evaluation with fixed factor matrices. By default, evaluate
-    regular square maps' orientation once per cell. Supply ``cellwise`` to
-    choose the invariants explicitly.
+    separable evaluation with fixed factor matrices. Supply discretised
+    expressions known to be constant on the cell in ``cellwise``, for
+    example the orientation of a regular square map.
 
     tables.sources maps each table to its basis request or weights.
     Apply ``value_substitution(tables)`` to fix weights and basis tables,
@@ -186,9 +150,6 @@ def sample(
     has_fields = any(f.domain is not None for f in (*a.bound(), *a.free_variables))
     if any(is_statically_empty_sum(term) for term in terms):
         raise ValueError("Expected nonempty quadrature arrays")
-
-    if cellwise is None:
-        cellwise = _orientations(a, factorise, coefficients) if has_fields else ()
 
     reserved = set(free_variables(body))
     if coefficients is not None:

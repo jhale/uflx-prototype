@@ -47,7 +47,7 @@ def gradient_remains(f: nodes.AbstractExpression, P: types.SpatialDomain) -> boo
     # Inner differential operators have either expanded already or await a cell pullback.
     leaf = (
         field_terminal(f)
-        or isinstance(f, nodes.PullBack | nodes.ReferenceValue)
+        or isinstance(f, nodes.PullBack)
         or (not f.is_pointwise and isinstance(f, protocols.SupportsPullback))
     )
 

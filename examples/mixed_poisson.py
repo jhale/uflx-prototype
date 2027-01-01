@@ -54,7 +54,9 @@ for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
     Vh = basix_spaces.function_space(M, element)
     a_h = binding.replace(a, {D: M, V: Vh, Q: Qh})
 
-    a_ref = optimisation.lower_optimised(a_h)
+    # Transport both mixed slots from the reference triangle.
+    P = (spaces.expansion(Vh), spaces.expansion(Qh))
+    a_ref = optimisation.lower_optimised(forms.compose(a_h, P, P))
     local = discretisation.discretise(a_ref)
     optimised = optimisation.optimise(local)
     sampled = quadrature.apply_quadrature(optimised, dx)

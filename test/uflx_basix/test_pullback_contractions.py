@@ -9,11 +9,9 @@ from uflx._src.maps import cell_map
 from uflx._src.nodes import Inclusion
 from uflx.binding import replace
 from uflx.domains import parametrised_domain
-from uflx.forms import operator, variable
-from uflx.geometry import covariant_piola, jacobian, push_forward, reference_components
+from uflx.forms import variable
+from uflx.geometry import covariant_piola, jacobian, transform_components
 from uflx.nodes import Zero
-from uflx.optimisation import simplify
-from uflx.spaces import function_space
 from uflx.tensors import index
 
 from ..uflx.spaces import space
@@ -40,10 +38,10 @@ def test_cell_construction_and_coordinate_replacement_keep_one_representation():
     assert replace(jacobian(C), {x: y}) is jacobian(E[0])
 
 
-def test_zero_reference_value_has_reference_shape():
-    T, _, _, mesh = geometry()
-    w = variable("w", space("tangent", T, (1,)))
-    V = function_space("V", mesh, operator(push_forward(w, mesh, covariant_piola), w))
+def test_inverse_map_of_zero_has_reference_shape():
+    _, _, _, mesh = geometry()
     family = ((index("i"), 3),)
     physical = Zero((2,), family, (), "complex")
-    assert simplify(reference_components(physical, V)) is Zero((1,), family, (), "complex")
+    assert transform_components(
+        physical, covariant_piola, jacobian(mesh[0]), inverse_map=True
+    ) is Zero((1,), family, (), "complex")

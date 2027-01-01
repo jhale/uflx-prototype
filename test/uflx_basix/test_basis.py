@@ -42,7 +42,11 @@ def test_basis_agrees_with_discretisation(family, degree, shape):
         v = forms.variable("v", V)
         d = forms.variable("d", B.argument_spaces[0])
         a = forms.operator(calculus.integral(v, domain), v)
-        expected = discretisation.discretise(passes.lower(a))
+        if domain is not K:
+            a_ref = forms.compose(a, spaces.expansion(V))
+        else:
+            a_ref = a
+        expected = discretisation.discretise(passes.lower(a_ref))
 
         local = forms.operator(forms.apply(a, forms.apply(B, d)), d)
         expanded = binding.replace(local, {x: coordinates})
@@ -77,9 +81,9 @@ def test_hermite_chain_rule(quadratic_triangle):
     coefficients = tensors.component_tensor(values[j] * d[j] + derivatives, j)
     H_ref, _ = spaces.transport(H)
     expected = forms.apply(basix_spaces.basis(H_ref), coefficients)
-    assert optimisation.lower_optimised(geometry.pull_back(u, M)) == optimisation.lower_optimised(
-        expected
-    )
+    assert optimisation.lower_optimised(
+        geometry.pull_back(u, M[0])
+    ) == optimisation.lower_optimised(expected)
 
 
 @pytest.mark.parametrize("discontinuous", [False, True])
@@ -114,7 +118,7 @@ def test_hermite_samples_geometry_at_vertices(quadratic_triangle, discontinuous)
 
     v = forms.variable("v", H)
     a = forms.operator(calculus.integral(v, M), v)
-    reference = discretisation.discretise(passes.lower(a))
+    reference = discretisation.discretise(passes.lower(forms.compose(a, basix_spaces.basis(H))))
     coordinates = forms.apply(
         basix_spaces.basis(M.expression.space), discretisation.dofs(M.expression)
     )
@@ -132,6 +136,8 @@ def test_hermite_quadrature_before_discretisation(quadratic_triangle):
     a = forms.operator(calculus.integral(v, M), v)
     W = spaces.function_space("W", K, spaces.euclidean_space())
     Q = quadrature.discrete_integral(spaces.dual_space(W), basix.make_quadrature(K.cell_type, 1))
+
+    a = forms.compose(a, basix_spaces.basis(v.space))
 
     # Expanding the Hermite basis introduces coordinate reads at the vertices,
     # in addition to the Jacobian already sampled at the quadrature point.

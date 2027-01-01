@@ -42,16 +42,9 @@ def domain_map(
 
 def pull_back(
     expression: nodes.AbstractExpression,
-    map: nodes.DomainMap | nodes.Inclusion | nodes.ParametrisedDomain,
-) -> nodes.PullBack | nodes.ReferenceValue:
-    """Compose a field with a map, retaining its physical components.
-
-    For a parametrised domain, read the field on its reference topology.
-    A domain map supplies evaluation points and an inclusion selects a cell.
-    """
-    if isinstance(map, nodes.ParametrisedDomain):
-        return nodes.ReferenceValue(expression, map, composition)
-
+    map: nodes.DomainMap | nodes.Inclusion,
+) -> nodes.PullBack:
+    """Evaluate a field along a map or a cell inclusion, keeping its physical components."""
     return nodes.PullBack(expression, map)
 
 
@@ -128,7 +121,6 @@ def on_reference_cell(
         return pull_back(field, domain_map(K, coordinate(K), K.factors))
 
     # A field already local to one cell of a larger topology needs no selection.
-    # On a single-cell domain, retain the slot until any mapped fields are resolved.
     if field.domain == K and cell.target.source != K:
         return field
 

@@ -356,14 +356,19 @@ Continue from :doc:`/examples/poisson`. The coordinate field ``x`` maps
 the reference triangle ``K`` to the physical cell. The bilinear form ``a``
 uses the P2 space on that cell.
 
-First, ``lower_optimised`` changes variables to the reference triangle
-and expands physical derivatives. Then ``discretise`` expands the
-reference fields in their bases. The arguments become local DOF arrays.
-Use ``passes.lower`` for the first step to skip algebraic optimisation.
+The expansion :math:`P` of the physical space maps a reference P2 field
+to a physical one. Compose both arguments with :math:`P` to obtain
+:math:`(\hat v, \hat u) \mapsto a(P\hat v, P\hat u)`. The integral still
+lives on the physical triangle. Then ``lower_optimised`` changes the
+integration domain and expands the physical derivatives. Use ``passes.lower``
+instead to skip algebraic optimisation.
+
+On the reference triangle, ``discretise`` composes the fields with their
+basis expansions. Its arguments are local DOF arrays.
 
 .. code-block:: python
 
-   from uflx import optimisation, passes, spaces
+   from uflx import forms, optimisation, passes, spaces
    from uflx.binding import value_substitution
    from uflx.forms import operator
    from uflx_basix.bindings import bind_kernel
@@ -371,7 +376,8 @@ Use ``passes.lower`` for the first step to skip algebraic optimisation.
    from uflx_basix.discretisation import discretise, dofs
    from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
-   a_ref = optimisation.lower_optimised(a)
+   P = spaces.expansion(V)
+   a_ref = optimisation.lower_optimised(forms.compose(a, P, P))
    local = discretise(a_ref)
    optimised = optimisation.optimise(local)
 
@@ -432,10 +438,16 @@ arrays already identify their source.
 
 For forms that leave the element choice open, :doc:`/examples/mixed_poisson`
 shows how to substitute a parametrised domain ``M`` and finite element
-spaces together before lowering. If the original form already has finite
-element spaces on a named domain ``D``, only ``{D: M}`` is needed. Passing
-that original form to ``bind_kernel`` associates each coefficient on ``M``
-with the matching field on ``D``.
+spaces together. If the original form already has finite element spaces
+on a named domain ``D``, the substitution is simply ``{D: M}``. Compose
+the resulting slots with their expansions before lowering.
+
+For a physical coefficient ``k``, bind it as an extra slot with
+``forms.operator(a, k)``. Compose that slot too, run the same lowering
+and discretisation steps, then supply ``dofs(k)`` with ``forms.apply``.
+This keeps the coefficient's physical identity even if two fields share
+a reference space. Passing the original form to ``bind_kernel`` associates
+the coefficient on ``M`` with the matching field on ``D``.
 
 On a local topology with several cells, ``basix_spaces.cell_fields(k)`` gives
 the coefficient fields in cell order. Each has its own DOF array. The
@@ -498,10 +510,24 @@ refer to the arguments of the returned array form.
 
 .. code-block:: python
 
-   sampled = apply_quadrature(passes.lower(a), Q)
+   sampled = apply_quadrature(a_ref, Q)
    evaluated, tables = sampling.sample(sampled)
    blocks = optimisation.extract_blocks(evaluated)
    matrix = blocks[evaluated.bound()]
+
+For a regular cell with a square Jacobian, its determinant has constant
+sign. A reference form alone cannot distinguish the coordinate field
+from an arbitrary vector field. To precompute the divergence blocks of
+mixed Poisson, supply the discretised sign in ``cellwise`` when sampling.
+For example, on a single triangle with coordinate field ``x`` use
+
+.. code-block:: python
+
+   from uflx import calculus, tensors
+
+   det = tensors.determinant(calculus.gradient(x, x.domain))
+   sign = discretise(forms.operator(abs(det) / det)).opened.body
+   evaluated, tables = sampling.sample(sampled, cellwise=(sign,))
 
 Choosing a basis explicitly
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -526,16 +552,18 @@ form written directly in physical coordinates. For a mixed slot, pass a
 tuple of bases in the same order as the fields.
 
 On the reference cell, ``discretise(a_ref)`` selects the local bases automatically.
-It expands the free coefficients and coordinates as well. Each reference
-basis is an ordinary field with a leading DOF axis. These fields remain
-free until ``sampling.sample`` supplies their values and derivatives.
+It temporarily binds free fields to compose them just like the arguments.
+It supplies their coefficient arrays and leaves the original arguments open.
+Each reference basis is an ordinary field with a leading DOF axis. These
+fields remain free until ``sampling.sample`` supplies their values and derivatives.
 
 On a planar cubic Hermite triangle, each vertex gradient is a physical
 DOF. Its reference components depend on the Jacobian at that vertex,
-independently of the quadrature points. Discretisation includes these
-vertex Jacobians. If you differentiate with respect to the geometry
-before lowering, compose the Hermite basis explicitly first so that
-the derivative includes the change of DOFs.
+independently of the quadrature points. To keep physical gradients as
+inputs, compose with ``basix_spaces.basis(V)`` before lowering or taking
+a geometry derivative. The full basis includes the vertex Jacobians.
+Composing with ``spaces.expansion(V)`` alone selects reference gradients
+as inputs.
 
 Spatial products keep one coefficient axis per factor in declaration order.
 For example, a product of P1 and P2 intervals takes a ``(2, 3)`` array.
@@ -597,9 +625,11 @@ the global mesh.
        facets.subentity(M[1], dimension=1, local_entity=2, permutation=1),
    )
    substitutions = facets.trace_substitutions(F, sides)
-   substitutions[V] = basix_spaces.function_space(M, dg, dg)
+   Vh = basix_spaces.function_space(M, dg, dg)
+   substitutions[V] = Vh
    a_h = binding.replace(a, substitutions)
-   a_ref = optimisation.lower_optimised(a_h)
+   P = spaces.expansion(Vh)
+   a_ref = optimisation.lower_optimised(forms.compose(a_h, P, P))
    local = discretisation.discretise(a_ref)
 
 Each selection contains the parent cell, the oriented reference inclusion
@@ -623,7 +653,7 @@ edge length and the outer integral with ``calculus.integral(..., F)``.
 During lowering, ``passes.expand_integrals`` changes variables in
 the inner integral first and supplies the measure factor for each integral.
 To reuse the normalisation of the first normal in the measure, apply
-``passes.expand_integrals(a_h)`` explicitly, substitute
+``passes.expand_integrals(forms.compose(a_h, P, P))`` explicitly, substitute
 ``facets.measure_substitution(sides)``, then lower the result before discretising.
 See :doc:`/examples/sipg`.
 

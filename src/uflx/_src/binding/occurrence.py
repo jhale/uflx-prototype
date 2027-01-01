@@ -15,7 +15,6 @@ from ..algorithms.scheduler import resolve
 from ..algorithms.traversal import walk_graph
 from ..nodes.base import construction_field, template
 from ..nodes.structure import construction_nodes, nodes_in
-from ..spaces import transport
 from ..types import Construction
 from .analysis import occurrence_cache
 from .scope import binding_signature
@@ -123,22 +122,7 @@ def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
 
         seen.add(current)
 
-        # A mapped function's reference coefficients are held fixed under mesh motion.
-        if (
-            isinstance(current, nodes.ReferenceValue)
-            and (space := current.coefficient_space) is not None
-        ):
-            if occurs(target, space):
-                return True
-
-            continue
-
-        signature = tuple(
-            mapped[0] if (mapped := transport(s)) is not None else s
-            for s in binding_signature(current)
-        )
-
-        if occurs(target, signature):
+        if occurs(target, binding_signature(current)):
             return True
 
         for field in _scoped(current, current.lexical_fields, bound_in(target, current)):

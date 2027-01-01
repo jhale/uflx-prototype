@@ -16,15 +16,12 @@ from .base import value
 from .caching import cached
 from .domains import (
     AbstractReferenceCell,
-    DisjointUnion,
     Domain,
     ParametrisedDomain,
     ambient_dimension,
     intrinsic_dimension,
 )
 from .expressions import AbstractExpression
-from .forms import Variable
-from .spaces import AbstractSpace
 
 if TYPE_CHECKING:
     from .. import types
@@ -62,65 +59,6 @@ def component_shape(
         raise ValueError("transformed axes have the wrong extent")
 
     return (*shape[: len(shape) - rank], *(target,) * rank)
-
-
-@final
-class ReferenceValue(AbstractExpression):
-    """Read a physical field on the reference topology with the specified component law."""
-
-    identifier = "uflx.ReferenceValue"
-    is_pointwise = False
-
-    expression: AbstractExpression = value()
-    physical_domain: ParametrisedDomain
-    law: types.TransformationLaw
-    linear_in = ((expression,),)
-
-    @property
-    @cached
-    def coefficient_space(self) -> AbstractSpace | None:
-        """A function already stores reference coefficients in its own representation."""
-        from ..spaces import transport
-
-        if not isinstance(self.expression, Variable):
-            return None
-
-        match transport(self.expression.space):
-            case reference, self.law:
-                return reference
-            case _:
-                return None
-
-    @property
-    def domain(self) -> AbstractReferenceCell | DisjointUnion:
-        return self.physical_domain.source
-
-    @property
-    @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return mapped_shape(
-            self.law, self.expression.value_shape, self.physical_domain, inverse_map=True
-        )
-
-    @property
-    def scalar_type(self) -> scalar_types.ExpressionScalarType:
-        from ..transformations import composition
-
-        if self.law == composition:
-            return self.expression.scalar_type
-
-        return scalar_types.numerical_type(self.expression.scalar_type)
-
-    @override
-    def _validate(self) -> None:
-        domain = self.physical_domain
-        if not isinstance(domain, ParametrisedDomain) or self.expression.domain not in (
-            None,
-            domain,
-        ):
-            raise ValueError("reference value requires a field on the parametrised domain")
-
-        _ = self.value_shape
 
 
 @final

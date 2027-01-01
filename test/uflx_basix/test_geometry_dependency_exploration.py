@@ -12,7 +12,7 @@ from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx.arithmetic import num
 from uflx.binding import occurs, replace, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import apply, operator, variable
+from uflx.forms import apply, compose, operator, variable
 from uflx.geometry import pull_back
 from uflx.passes import apply_derivatives, expand_applications, lower
 from uflx_basix.spaces import function_space
@@ -27,19 +27,21 @@ def test_moving_points_and_fixed_reference_coefficients():
     target = domains.domain("Ω", 2, spaces.euclidean_space(2))
     mesh = domains.parametrised_domain(x, target)
     mapping = geometry.domain_map(K, x, target)
-    u = variable("u", function_space(mesh, p1))
+    P = spaces.expansion(function_space(mesh, p1))
+    u_hat = variable("u", P.argument_spaces[0])
+    u = apply(P, u_hat)
     a = variable("a", spaces.function_space("W", target, spaces.euclidean_space()))
 
-    fixed = pull_back(u, mesh)
+    fixed = lower(pull_back(u, mesh[0]))
     moving = pull_back(a, mapping)
-    assert fixed is geometry.reference_value(u)
+    assert fixed is u_hat
     assert isinstance(moving, nodes.PullBack)
 
     with pytest.raises(TypeError, match="coordinate map or cell inclusion"):
-        nodes.PullBack(u, mesh)
+        pull_back(u, mesh)
 
-    with pytest.raises(ValueError, match="parametrised domain"):
-        pull_back(a, mesh)
+    with pytest.raises(ValueError, match="pull-back target"):
+        pull_back(a, mesh[0])
 
     with pytest.raises(ValueError, match="pull-back target"):
         pull_back(u, mapping)
@@ -56,10 +58,12 @@ def test_single_cell_reference_reads_expose_geometry():
     X = spaces.tensor_product_space(function_space(K, p1), spaces.euclidean_space(2))
     x, h = variable("x", X), variable("h", X)
     mesh = domains.parametrised_domain(x)
-    u = variable("u", function_space(mesh, p1))
+    P = spaces.expansion(function_space(mesh, p1))
+    u_hat = variable("u", P.argument_spaces[0])
+    u = apply(P, u_hat)
 
     def variation(field):
-        return lower(directional_derivative(pull_back(field, mesh), x, h))
+        return lower(directional_derivative(pull_back(field, mesh[0]), x, h))
 
     assert isinstance(variation(u * u), nodes.Zero)
     assert variation(coordinate(mesh)) is h
@@ -68,17 +72,15 @@ def test_single_cell_reference_reads_expose_geometry():
 
 
 def test_reference_read_on_several_cells_needs_a_slot_for_geometry():
-    u = variable("u", function_space(D, p1, p1))
-    read = pull_back(gradient(u), D)
-    assert lower(read) is read
-    with pytest.raises(ValueError, match="unresolved geometry"):
-        lower(directional_derivative(read, x0, v0))
+    P = spaces.expansion(function_space(D, p1, p1))
+    u = apply(P, variable("u", P.argument_spaces[0]))
+    with pytest.raises(TypeError, match="cell inclusion"):
+        pull_back(gradient(u), D)
 
     for i in (0, 1):
-        staged = pull_back(read, D.source[i])
         direct = pull_back(gradient(u), D[i])
-        assert lower(directional_derivative(staged, x0, v0)) is lower(
-            directional_derivative(direct, x0, v0)
+        assert lower(directional_derivative(direct, x0, v0)) is lower(
+            directional_derivative(lower(direct), x0, v0)
         )
 
 
@@ -132,11 +134,16 @@ def test_dependent_inherited_slots_are_also_rejected():
 
 def test_application_preserves_a_shape_derivatives_slot_space():
     V = function_space(D, p1, p1)
-    u, v, p = (variable(label, V) for label in ("u", "v", "p"))
+    u, v = variable("u", V), variable("v", V)
     residual = operator(integral(gradient(u, D) @ gradient(v, D), D), v)
+    P = spaces.expansion(V)
+    residual = compose(residual, P)
+    u_hat, p = (variable(label, P.argument_spaces[0]) for label in ("u", "p"))
+    residual = value_substitution({u: apply(P, u_hat)})(residual)
     variation = directional_derivative(residual, x0, v0)
     action = apply(variation, p)
-    assert expand_applications(action) is action
+    assert variation.argument_spaces == (p.space,)
+    assert expand_applications(action).argument_spaces == ()
     staged = apply(apply_derivatives(variation), p)
     assert lower(action) is lower(staged)
 

@@ -60,7 +60,8 @@ Sh = basix_spaces.function_space(M, n1e)
 Ih = interpolation.operator(Rh, Sh)
 
 a_h = binding.replace(a, {D: M, W: Wh, V: Vh, I: Ih})
-a_ref = optimisation.lower_optimised(a_h)
+P = (spaces.expansion(Wh), spaces.expansion(Rh))
+a_ref = optimisation.lower_optimised(forms.compose(a_h, P, P))
 local = discretisation.discretise(a_ref)
 optimised = optimisation.optimise(local)
 

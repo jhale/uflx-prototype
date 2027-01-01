@@ -34,11 +34,13 @@ def surface():
 def test_composition_preserves_boolean_fields(surface):
     D, x, P = surface
     M = parametrised_domain(x, D)
-    u = variable("u", function_space(M, P))
+    P = spaces.expansion(function_space(M, P))
+    u_hat = variable("u", P.argument_spaces[0])
+    u = forms.apply(P, u_hat)
     condition = less_than(u, num(1))
-    read = geometry.pull_back(condition, M)
+    read = geometry.pull_back(condition, M[0])
     assert read.scalar_type == "boolean"
-    assert passes.lower(read) is passes.lower(geometry.pull_back(condition, M[0]))
+    assert passes.lower(read) is less_than(u_hat, num(1))
 
 
 @pytest.mark.parametrize("family", [basix.ElementFamily.RT, basix.ElementFamily.N1E])
@@ -46,16 +48,17 @@ def test_surface_motion_changes_physical_components(surface, family):
     D, x, _ = surface
     M = parametrised_domain(x, D)
     element = basix.create_element(family, x.domain.cell_type, 1)
-    q = variable("q", function_space(M, element))
+    P = spaces.expansion(function_space(M, element))
+    q_hat = variable("q", P.argument_spaces[0])
+    q = forms.apply(P, q_hat)
     h = variable("h", x.space)
 
     def variation(read):
         return passes.lower(directional_derivative(read, x, h))
 
-    physical = variation(geometry.pull_back(q, M))
-    assert physical is variation(geometry.pull_back(q, M[0]))
+    physical = variation(geometry.pull_back(q, M[0]))
     assert not isinstance(physical, nodes.Zero)
-    assert isinstance(variation(geometry.reference_value(q)), nodes.Zero)
+    assert isinstance(variation(q_hat), nodes.Zero)
 
 
 def test_explicit_flux(surface):
@@ -114,7 +117,7 @@ def test_explicit_poisson(surface):
     expected = discretise(operator(local, a, b))
     original = operator(energy, u, v)
     a_h = replace(original, {D: M})
-    a_ref = passes.expand_pull_backs(passes.expand_integrals(a_h))
+    a_ref = passes.expand_pull_backs(passes.expand_integrals(forms.compose(a_h, T, T)))
     assert expected == discretise(a_ref)
 
 

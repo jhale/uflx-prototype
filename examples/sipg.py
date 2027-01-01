@@ -76,7 +76,8 @@ sides = tuple(
 )
 
 substitutions = facets.trace_substitutions(F, sides)
-substitutions[V] = basix_spaces.function_space(M, dg1, dg1)
+Vh = basix_spaces.function_space(M, dg1, dg1)
+substitutions[V] = Vh
 substitutions[n_plus], substitutions[n_minus] = facets.interface_normals(sides)
 a_h = binding.replace(a, substitutions)
 
@@ -85,7 +86,8 @@ a_h = binding.replace(a, substitutions)
 # computed when normalising the plus conormal.
 
 # %%
-integrals = passes.expand_integrals(a_h)
+P = spaces.expansion(Vh)
+integrals = passes.expand_integrals(forms.compose(a_h, P, P))
 integrals = binding.replace(integrals, facets.measure_substitution(sides))
 a_ref = optimisation.lower_optimised(integrals)
 local = discretisation.discretise(a_ref)

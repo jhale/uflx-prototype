@@ -44,8 +44,7 @@ CORE_EXPRESSIONS = {
 
 def test_pull_back_is_composition_and_component_changes_are_linear():
     assert nodes.PullBack.argument_names == ("expression", "map")
-    for cls in (nodes.ReferenceValue, nodes.PushForward):
-        assert cls.linear_in == ((cls.field_named("expression"),),)
+    assert nodes.PushForward.linear_in == ((nodes.PushForward.field_named("expression"),),)
 
 
 def test_core_pointwise_classes_match_pb06():
@@ -154,7 +153,6 @@ def core_examples():
     mesh = parametrised_domain(coords)
     law = ((), 0)
     yield nodes.PushForward(one, mesh, law)
-    yield nodes.ReferenceValue(one, mesh, law)
     yield nodes.PullBack(coords, topology[0])
     yield nodes.PullBack(nodes.Coordinate(mesh), mesh[0])
 

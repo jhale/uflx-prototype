@@ -13,7 +13,7 @@ from ..algorithms.rewriting import value_rewriter
 from ..algorithms.traversal import canonical_values, contains_operation
 from ..maps import domain_map, pull_back
 from ..rules.applications import expand_application
-from ..rules.pullbacks import expand_pullback, pullback_remains, reference_on_cell
+from ..rules.pullbacks import expand_pullback, pullback_remains
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -30,14 +30,6 @@ def expand_selected_pull_backs(
     """Expand reads along the selected maps, including those exposed by composition."""
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
-        if isinstance(node, nodes.ReferenceValue):
-            if pullback_remains(node):
-                return node
-
-            # The reference domain is itself a cell, so the slot is unambiguous.
-            cell = node.physical_domain[0]
-            return reference_on_cell(node, cell) if select(cell) else node
-
         if not isinstance(node, nodes.PullBack):
             return expand_application(node)
 
@@ -54,7 +46,7 @@ def expand_selected_pull_backs(
 
         return expand_pullback(node, expand)
 
-    if not contains_operation(f, nodes.PullBack, nodes.ReferenceValue, nodes.Application):
+    if not contains_operation(f, nodes.PullBack, nodes.Application):
         return f
 
     expand = value_rewriter(rule)
@@ -63,7 +55,5 @@ def expand_selected_pull_backs(
 
 def pull_backs_expanded(e: nodes.AbstractExpression) -> bool:
     return all(
-        pullback_remains(node)
-        for node in canonical_values(e)
-        if isinstance(node, nodes.PullBack | nodes.ReferenceValue)
+        pullback_remains(node) for node in canonical_values(e) if isinstance(node, nodes.PullBack)
     )

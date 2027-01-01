@@ -12,7 +12,7 @@ from uflx.binding import replace
 from uflx.calculus import integral
 from uflx.domains import parametrised_domain
 from uflx.forms import apply, operator, variable
-from uflx.geometry import push_forward, reference_value
+from uflx.geometry import pull_back, push_forward
 from uflx.passes import expand_applications
 from uflx.spaces import function_space
 from uflx.tensors import component_tensor, index, tensor
@@ -170,7 +170,7 @@ def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
     cx = variable("c", function_space("V", M, T))
     cy = replace(cx, {x: y})
     slot, coordinates = (cx, cy) if rebuild_slot else (cy, cx)
-    mesh = parametrised_domain(reference_value(coordinates))
+    mesh = parametrised_domain(pull_back(coordinates, coordinates.domain[0]))
     p = variable("p", space("pressure", mesh, scalar_type="real"))
     inner = operator(num(0), slot, p)
     renamed = operator(num(0), variable("fresh", slot.space), p)

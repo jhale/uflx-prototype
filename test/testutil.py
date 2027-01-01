@@ -40,7 +40,6 @@ def assert_reference_only(*roots):
         nodes.Coordinate,
         nodes.PullBack,
         nodes.PushForward,
-        nodes.ReferenceValue,
     )
 
     for node in walk_graph(roots, lambda n: nodes_in(n, n.construction_fields)):
@@ -111,14 +110,7 @@ def passed(n):
             return ("entries",)
         case Operator() | ComponentTensor() | IndexSum() | DirectionalDerivative():
             return ("_body",)
-        case (
-            Indexed()
-            | Gradient()
-            | Integral()
-            | PullBack()
-            | nodes.PushForward()
-            | nodes.ReferenceValue()
-        ):
+        case Indexed() | Gradient() | Integral() | PullBack() | nodes.PushForward():
             return ("expression",)
         case Application():
             return ("operator", "arguments")

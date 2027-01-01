@@ -23,7 +23,7 @@ from uflx._src.extension import (
 from uflx.binding import open_scope, value_substitution
 from uflx.forms import apply, operator, variable
 from uflx.optimisation import lower_optimised, optimise, reduce_tensors
-from uflx.spaces import euclidean_space, linear_map_space, transport
+from uflx.spaces import euclidean_space, linear_map_space
 from uflx_extensions import literals, quadrature
 
 from . import cells
@@ -117,29 +117,17 @@ def _product(
     selected component. Unsupported fields and constant axes return None
     so discretise can expand the field as an explicit sum.
     """
-    base = _gradient_base(node)
-
-    # Coordinates already live on the reference cell after geometry lowering.
-    if isinstance(base, nodes.Variable) and isinstance(base.domain, cells.BasixCell):
-        value = base
-    elif (
-        isinstance(base, nodes.PullBack)
-        and isinstance(base.map, nodes.Inclusion)
-        and base.map.slot == 0
-    ):
-        value = base.expression
-    else:
-        return None
-
-    match value:
-        case nodes.ReferenceValue(expression=nodes.Variable() as f) if (
-            value.coefficient_space is not None
-        ):
-            field = f
-        case nodes.Variable() if transport(value.space) is None:
-            field = value
-        case _:
+    # A product map only regroups coordinates. Derivatives of its operand
+    # therefore have the same ordering as derivatives on the whole cell.
+    if isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.DomainMap):
+        if _product_cell(node.map) is None:
             return None
+
+        node = node.expression
+
+    field = _gradient_base(node)
+    if not isinstance(field, nodes.Variable):
+        return None
 
     data = inputs.get(field)
     if not isinstance(data, nodes.Variable):
@@ -152,7 +140,7 @@ def _product(
         return None
 
     shape = tuple(map(_fixed, node.value_shape))
-    rank = len(base.value_shape)
+    rank = len(field.value_shape)
     entries = []
     dimensions = tuple(_fixed(point.value_shape[-1]) for point in points)
 

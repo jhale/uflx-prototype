@@ -13,9 +13,8 @@ from .. import nodes, protocols, types
 from ..algorithms.reconstruction import map_values
 from ..forms import apply_slots
 from ..geometry import jacobian
-from ..maps import compose, on_reference_cell, pull_back
+from ..maps import compose, pull_back
 from ..nodes.static import field_terminal
-from ..spaces import transport
 from ..transformations import is_physical_cell
 from .coordinates import piola_law, transform_components
 
@@ -28,11 +27,6 @@ def expand_pullback(
     operand, m = node.expression, node.map
 
     match operand, m:
-        case nodes.ReferenceValue(coefficient_space=None) as read, nodes.Inclusion(slot=i):
-            return reference_on_cell(read, read.physical_domain[i])
-        case nodes.ReferenceValue(), _:
-            return node
-
         case nodes.Operator(), _:
             return pointwise(operand, m)
         case nodes.Application(form, arguments), _:
@@ -70,20 +64,6 @@ def _composable(read: nodes.PullBack, inner: nodes.Inclusion | nodes.DomainMap) 
     return read.map.source == inner.target and read.expression.domain == read.map.target
 
 
-def reference_on_cell(
-    read: nodes.ReferenceValue, cell: nodes.Inclusion
-) -> nodes.AbstractExpression:
-    """Convert the physical components on this cell to reference components."""
-    # On an embedded cell KJ is the identity, while JK is a projector.
-    match read.expression:
-        case nodes.PushForward(source, read.physical_domain, read.law):
-            return on_reference_cell(source, cell)
-
-        case _:
-            value = pull_back(read.expression, cell)
-            return transform_components(value, read.law, jacobian(cell), inverse_map=True)
-
-
 def _transport(
     reference: nodes.AbstractExpression,
     law: types.TransformationLaw,
@@ -110,13 +90,8 @@ def pointwise(
     )
 
 
-def pullback_remains(node: nodes.PullBack | nodes.ReferenceValue) -> bool:
+def pullback_remains(node: nodes.PullBack) -> bool:
     """Whether the core representation permits this pull-back as a retained read."""
-    if isinstance(node, nodes.ReferenceValue):
-        return node.coefficient_space is not None or not isinstance(
-            node.domain, nodes.AbstractReferenceCell
-        )
-
     f = node.expression
     if f.domain is None:
         return False
@@ -132,12 +107,8 @@ def pullback_remains(node: nodes.PullBack | nodes.ReferenceValue) -> bool:
         case nodes.PullBack(_, nodes.DomainMap()):
             return not _composable(f, node.map)
 
-        case nodes.ReferenceValue():
-            return not on_cell or f.coefficient_space is not None
         case nodes.PushForward() | nodes.Gradient():
             return not on_cell
-        case nodes.Variable():
-            return not on_cell or transport(f.space) is None
         case nodes.Divergence() | nodes.Curl():
             return not on_cell and piola_law(f) is not None
 

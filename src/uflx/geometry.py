@@ -16,18 +16,16 @@ For M = domains.parametrised_domain(x, D), index M or its reference
 topology by i to select the i-th cell. For a physical cell C,
 cell_coordinates(C) gives its coordinates on the reference cell.
 
-For a field u on M, pull_back(u, M) reads its physical components on the
-reference topology. For a field a on D, pull_back(a, domain_map(K, x, D))
-evaluates a at the points x on K. Only the latter treats x as a variable
-evaluation point. The map compose(outer, inner) applies inner first.
+For a field u on M, pull_back(u, M[i]) reads its physical components on
+cell i. For a field a on D, pull_back(a, domain_map(K, x, D)) evaluates
+a at the points x on K. The map compose(outer, inner) applies inner first.
 
-Use reference_value(u) to read a mapped function's stored reference
-components. Use reference_components(e, V) to express a physical field e
-in the reference components of V. Its law can be composition to keep
-components, covariant_piola to preserve circulation, or contravariant_piola
-to preserve flux. Use push_forward(u_hat, D, law) to define a physical
-field before choosing coordinates. Once D is parametrised, a pull-back
-can evaluate the transformation using the cell Jacobian.
+Use push_forward(u_hat, D, law) to define a physical field from reference
+components. The law can be composition to keep components, covariant_piola
+to preserve circulation, or contravariant_piola to preserve flux.
+For an operator on transported spaces, use forms.compose with the space
+expansions before lowering. To convert physical components back on a cell,
+use transform_components with its Jacobian and inverse_map=True.
 
 For a physical cell C and reference inclusion A, induced_domain(C, A)
 composes their coordinates. Pass domain= to restrict and conormal to align
@@ -67,8 +65,6 @@ from ._src.transformations import (
     covariant_piola,
     dual_law,
     push_forward,
-    reference_components,
-    reference_value,
     transformation_law,
 )
 
@@ -94,9 +90,7 @@ __all__ = [
     "piola_scale",
     "pull_back",
     "push_forward",
-    "reference_components",
     "reference_topology",
-    "reference_value",
     "restrict",
     "trace_operators",
     "traces",

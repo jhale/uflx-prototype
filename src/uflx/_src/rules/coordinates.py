@@ -11,7 +11,7 @@ from collections.abc import Callable
 from itertools import product
 from typing import cast
 
-from .. import nodes, protocols, types
+from .. import nodes, types
 from ..algorithms.scheduler import resolve_requests
 from ..arithmetic import divide, multiply
 from ..calculus import coordinate
@@ -45,10 +45,8 @@ def _field_law(expression: nodes.AbstractExpression) -> types.TransformationLaw 
     match expression:
         case nodes.PushForward(law=law):
             return law
-        case protocols.SupportsPullback() if isinstance(
-            expression.domain, nodes.ParametrisedDomain
-        ):
-            data = transport(getattr(expression, "space", None))
+        case nodes.Variable() if isinstance(expression.domain, nodes.ParametrisedDomain):
+            data = transport(expression.space)
             return data[1] if data is not None else None
         case _:
             return None
@@ -149,14 +147,13 @@ def _local_field(
     if value.domain != cell.target:
         return None
 
-    if isinstance(value, protocols.SupportsPullback) and (
-        (isinstance(value, nodes.Gradient) and len(value.value_shape) == 1)
-        or _field_law(value) is not None
-    ):
-        local = value.expand_pullback(cell)
-        return local if isinstance(local, tuple) else None
-
     match value:
+        case nodes.PushForward():
+            return value.expand_pullback(cell)
+        case nodes.Gradient() if len(value.value_shape) == 1:
+            local = value.expand_pullback(cell)
+            return local if isinstance(local, tuple) else None
+
         case nodes.Sum(a, b):
             left = read(a, cell)
             if left is None:
@@ -203,8 +200,8 @@ def piola_law(expression: nodes.AbstractExpression) -> types.TransformationLaw |
     """Recognise an operator that can be retained without selecting a cell."""
     if isinstance(expression, nodes.Divergence | nodes.Curl):
         field = expression.expression
-        if field.domain == expression.domain and (law := _field_law(field)) is not None:
-            return _operator_law(expression, law)
+        if isinstance(field, nodes.PushForward) and field.domain == expression.domain:
+            return _operator_law(expression, field.law)
 
     return None
 

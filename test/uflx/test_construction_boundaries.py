@@ -52,7 +52,6 @@ BUILDERS = {
         pull_back="PullBack",
     ),
     "transformations": dict(
-        reference_components="ReferenceValue",
         push_forward="PushForward",
     ),
     "spaces": dict(
@@ -76,7 +75,6 @@ ALLOWED = {
     for module, builders in BUILDERS.items()
     for function, node in builders.items()
 }
-ALLOWED.add(("uflx._src.maps", "pull_back", "ReferenceValue"))
 ALLOWED.update(("uflx._src.literals", "num", name) for name in ("Integer", "Float"))
 
 

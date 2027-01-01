@@ -3,10 +3,9 @@
 
 from collections.abc import Container, Mapping
 
-from uflx import algorithms, nodes, passes
+from uflx import algorithms, forms, nodes, passes
 from uflx._src.extension import argument_leaves, is_point_domain, map_argument
-from uflx.binding import free_variables, open_scope, value_substitution
-from uflx.forms import operator, variable
+from uflx.binding import free_variables, open_scope
 from uflx.spaces import transport
 
 from . import spaces
@@ -25,7 +24,7 @@ def dofs(field: nodes.Variable, *, factorise: bool = False) -> nodes.Variable:
     if field.domain is None:
         raise ValueError("Expected a field")
 
-    return variable(("dofs", field), _dof_space(field.space, factorise))
+    return forms.variable(("dofs", field), _dof_space(field.space, factorise))
 
 
 def _coefficient(
@@ -65,61 +64,41 @@ def _has_coefficients(field: nodes.Variable) -> bool:
             return field.domain is not None
 
 
-def _expand_fields(
+def _compose_bases(
     body: nodes.AbstractExpression,
-    factorise: bool,
-    coefficients: Mapping[nodes.Variable, nodes.AbstractExpression] | None,
-    bases: Container[nodes.Variable],
-) -> nodes.AbstractExpression:
-    """Apply each field's basis to its local arrays, leaving parameters alone."""
-    replacements = {}
-    for field in free_variables(body):
-        if field in bases or not _has_coefficients(field):
-            continue
-
-        data = _coefficient(field, factorise, coefficients)
-        B = spaces.basis(field.space, factorise=factorise)
-        replacements[field] = B.expand_application((data,))
-
-    return value_substitution(replacements)(body)
-
-
-def _reference_reads(
-    body: nodes.AbstractExpression,
+    fields: tuple[nodes.Variable, ...],
     factorise: bool,
     coefficients: Mapping[nodes.Variable, nodes.AbstractExpression] | None,
 ) -> nodes.AbstractExpression:
-    """Resolve stored reference values without evaluating their physical fields."""
+    """Bind all field reads, compose with their expansions, then supply the arrays."""
+    if not fields:
+        return body
 
-    def read(e: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
-        domain = e.integration_domain if isinstance(e, nodes.Integral) else e.domain
-        if any(
-            isinstance(d, nodes.Domain | nodes.ParametrisedDomain) for d in argument_leaves(domain)
+    bases = tuple(spaces.basis(f.space, factorise=factorise) for f in fields)
+    data = tuple(_coefficient(f, factorise, coefficients) for f in fields)
+    local = forms.compose(forms.operator(body, *fields), *bases)
+    return local.expand_application(data)
+
+
+def _reference_read(e: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
+    """Check the integration and evaluation domains and select individual cells."""
+    domain = e.integration_domain if isinstance(e, nodes.Integral) else e.domain
+    if any(isinstance(d, nodes.Domain | nodes.ParametrisedDomain) for d in argument_leaves(domain)):
+        raise ValueError(
+            "Expected a reference form. Compose transported fields with their expansions "
+            "and lower the form before discretise."
+        )
+
+    match e:
+        case nodes.PullBack(
+            nodes.Variable() as field, nodes.Inclusion(nodes.DisjointUnion(), slot)
         ):
-            raise ValueError(
-                "Expected a reference form. Use passes.lower or optimisation.lower_optimised "
-                "before discretise."
-            )
+            return spaces._cell_field(field, slot)
 
-        match e:
-            case nodes.PullBack(value, nodes.Inclusion(nodes.DisjointUnion(), slot)):
-                if isinstance(value, nodes.ReferenceValue) and value.coefficient_space is not None:
-                    value = value.expression
+        case nodes.Variable(domain=nodes.DisjointUnion()):
+            raise ValueError("Select a cell before discretising a field on a disjoint union")
 
-                if isinstance(value, nodes.Variable):
-                    return spaces._cell_field(value, slot)
-
-            case nodes.ReferenceValue(nodes.Variable() as field) if e.coefficient_space is not None:
-                B = spaces._reference_basis(field.space, factorise)
-                data = _coefficient(field, factorise, coefficients)
-                return B.expand_application((data,))
-
-            case nodes.Variable(domain=nodes.DisjointUnion()):
-                raise ValueError("Select a cell before discretising a field on a disjoint union")
-
-        return None
-
-    return algorithms.top_down(body, read)
+    return None
 
 
 def _lower_operand(e: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
@@ -141,10 +120,11 @@ def _lower_form(
     sampled: bool,
     bases: Container[nodes.Variable],
 ) -> nodes.AbstractExpression:
-    # A reference basis can itself depend on coordinates at other points,
-    # for example through the vertex Jacobians of a Hermite triangle.
-    local = _reference_reads(body, factorise, coefficients)
-    reference = _expand_fields(local, factorise, coefficients, bases)
+    local = algorithms.top_down(body, _reference_read)
+
+    fields = tuple(f for f in free_variables(local) if f not in bases and _has_coefficients(f))
+    reference = _compose_bases(local, fields, factorise, coefficients)
+
     # Basis substitution exposes reference derivatives and tensor contractions.
     if sampled:
         return algorithms.top_down(reference, _lower_operand)
@@ -172,8 +152,11 @@ def discretise(
 ) -> nodes.Operator:
     """Compose a reference form with the bases of its fields.
 
-    Pull back physical fields and integrals first with passes.lower or
-    optimisation.lower_optimised.
+    First compose transported arguments with their expansions, then pull
+    back the integral with passes.lower or optimisation.lower_optimised.
+
+    The open body treats arguments and free fields alike. Compose their
+    bases, supply coefficient arrays, then bind only the original slots.
 
     Each expanded argument becomes an array of local coefficients. Mixed
     slots stay together on each cell. Free fields with expansions, including
@@ -192,7 +175,7 @@ def discretise(
     )
     local = _lower_form(body, factorise, coefficients, sampled=sampled, bases=())
     slots = _arrays(_cell_arguments(arguments, cell_fields), factorise)
-    return operator(local, *slots)
+    return forms.operator(local, *slots)
 
 
 def _point_map(e: nodes.AbstractExpression) -> nodes.DomainMap | None:

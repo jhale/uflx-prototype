@@ -25,7 +25,6 @@ from .structure import ArgumentBlock
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent
-    from .maps import DomainMap, Inclusion
 
 
 def entry_variable(m: Variable | Conjugate) -> Variable:
@@ -64,24 +63,6 @@ class Variable(AbstractExpression):
     def _validate(self) -> None:
         if not isinstance(self.space, AbstractSpace):
             raise TypeError("Expected a variable space")
-
-    def expand_pullback(
-        self, mapping: DomainMap | Inclusion
-    ) -> tuple[AbstractExpression, types.TransformationLaw] | None:
-        """Read the stored reference coefficients and return the field's component law."""
-        from ..maps import pull_back
-        from ..spaces import transport
-        from ..transformations import is_physical_cell, reference_value
-
-        if not is_physical_cell(mapping) or mapping.target != self.domain:
-            return None
-
-        if transport(self.space) is None:
-            return None
-
-        read = reference_value(self)
-        cell = read.physical_domain.source[mapping.slot]
-        return pull_back(read, cell), read.law
 
     @property
     @cached

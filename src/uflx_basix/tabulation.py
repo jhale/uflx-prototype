@@ -102,17 +102,14 @@ def _outside(node: nodes.AbstractExpression) -> _Request:
 
 
 def _field_elements(
-    node: nodes.Variable | nodes.ReferenceValue, cell: nodes.Inclusion, split: bool
+    node: nodes.Variable, cell: nodes.Inclusion, split: bool
 ) -> tuple[BuiltinElement | CustomElement, ...]:
     """Identify native elements of a field before expansion into basis functions."""
     from ._layout import factor_leaves
     from .spaces import _descriptors, element_and_value
 
-    space = node.coefficient_space if isinstance(node, nodes.ReferenceValue) else node.space
-    if space is None:
-        return ()
-
-    if isinstance(node, nodes.Variable) and isinstance(space, nodes.TensorProductSpace):
+    space = node.space
+    if isinstance(space, nodes.TensorProductSpace):
         factors = (f for f in factor_leaves(space) if f.domain == cell.target)
     elif node.domain != cell.target:
         return ()
@@ -243,7 +240,7 @@ def basis_table_requests(
                 bases is not None and node in bases and node.domain == cell.target
             ):
                 elements = (element_data(bases[node]),)
-            case nodes.Variable() | nodes.ReferenceValue():
+            case nodes.Variable():
                 elements = _field_elements(node, cell, include_product_factors)
             case _:
                 continue

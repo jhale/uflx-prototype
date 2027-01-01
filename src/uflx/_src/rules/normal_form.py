@@ -79,7 +79,7 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             return gradient_remains(f, p)
         case nodes.Integral():
             return not requires_reference_integration(e)
-        case nodes.PullBack() | nodes.ReferenceValue():
+        case nodes.PullBack():
             return pullback_remains(e)
         case nodes.Application():
             return not requires_application(e)

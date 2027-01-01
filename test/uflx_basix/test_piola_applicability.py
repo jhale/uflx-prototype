@@ -15,24 +15,21 @@ from uflx.arithmetic import num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import curl, directional_derivative, divergence, gradient
 from uflx.domains import disjoint_union, parametrised_domain
-from uflx.forms import operator, variable
+from uflx.forms import apply, compose, operator, variable
 from uflx.geometry import (
-    composition,
     covariant_piola,
     domain_map,
-    dual_law,
     jacobian,
     piola_scale,
     pull_back,
     push_forward,
-    reference_components,
-    reference_value,
+    transform_components,
     transformation_law,
 )
-from uflx.nodes import PushForward, ReferenceValue
+from uflx.nodes import PushForward
 from uflx.optimisation import lower_optimised
 from uflx.passes import apply_gradients, expand_integrals, expand_pull_backs, lower
-from uflx.spaces import euclidean_space, function_space, transport
+from uflx.spaces import euclidean_space, expansion, function_space, transport
 from uflx.tensors import index, index_sum, inverse, transpose
 
 from ..uflx.spaces import space
@@ -55,9 +52,7 @@ def test_divergence_identity_and_noncell_reads_agree_across_passes(k, n):
     assert apply_gradients(e) is e
     assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, D[0]))
-    assert all(
-        not isinstance(node, Divergence | PushForward | ReferenceValue) for node in walk(out)
-    )
+    assert all(not isinstance(node, Divergence | PushForward) for node in walk(out))
     # The identity must not differentiate the geometric Jacobian.
     assert all(not isinstance(node, Gradient) or node.expression is not f for node in walk(out))
 
@@ -71,7 +66,7 @@ def test_curl_identity_uses_intrinsic_dimension(k, n):
     assert apply_gradients(e) is e
     assert allowed_in_core_normal_form(e)
     out = expand_pull_backs(pull_back(e, D[0]))
-    assert all(not isinstance(node, Curl | PushForward | ReferenceValue) for node in walk(out))
+    assert all(not isinstance(node, Curl | PushForward) for node in walk(out))
 
 
 def test_wrong_mapping_laws_do_not_trigger_identities():
@@ -212,91 +207,66 @@ def test_dual_pairing_keeps_equal_slots_in_source_order(scale_first):
 
 @pytest.mark.parametrize("k,n", [(2, 2), (2, 3), (3, 3)])
 @pytest.mark.parametrize("variance,weight", [("covariant", 0), ("contravariant", 1)])
-def test_reference_read_cancels_only_matching_transport(k, n, variance, weight):
+def test_inverse_component_map(k, n, variance, weight):
     mesh, u = mapped(k, n, variance, weight)
-    reference = u.expression
-    cell = mesh.source[0]
+    J = jacobian(mesh[0])
+    v = variable("v", space("ambient", mesh, (n,)))
+    physical = pull_back(v, mesh[0])
+    reference = transform_components(physical, u.law, J, inverse_map=True)
+    assert physical.value_shape == (n,)
+    assert reference.value_shape == (k,)
+    if u.law == covariant_piola:
+        expected = physical @ J
+    else:
+        expected = (physical @ transpose(inverse(J))) * piola_scale(J)
 
-    def read(law):
-        space = function_space("V", mesh, operator(push_forward(reference, mesh, law), reference))
-        return expand_pull_backs(pull_back(reference_components(u, space), cell))
-
-    assert read(u.law) is reference
-    assert read(transformation_law((variance,), weight + 1)) is not reference
-    assert read(transformation_law(dual_law(u.law)[0], weight)) is not reference
+    assert lower_optimised(reference) is lower_optimised(expected)
+    assert value_substitution({v: u})(reference) is transform_components(
+        pull_back(u, mesh[0]), u.law, J, inverse_map=True
+    )
+    assert bottom_up(reference, lambda e: u if e is v else e) is top_down(reference, {v: u}.get)
 
 
 @pytest.mark.parametrize("variance, weight", [("covariant", 0), ("contravariant", 1)])
-def test_composition_and_reference_components_on_a_surface(variance, weight):
+def test_composition_and_components_on_a_surface(variance, weight):
     mesh, u = mapped(2, 3, variance, weight)
     V = function_space("V", mesh, operator(u, u.expression))
     field = variable("v", V)
-    physical = pull_back(field, mesh)
-    reference = reference_value(field)
-    assert isinstance(physical, ReferenceValue)
-    assert physical.law == composition
-    assert physical.domain is reference.domain is mesh.source
-    assert physical.value_shape == field.value_shape == (3,)
-    assert reference.value_shape == (2,)
-
-    cell = mesh.source[0]
+    read = operator(pull_back(field, mesh[0]), field)
+    transported = compose(read, expansion(V))
+    assert transported.argument_spaces == (u.expression.space,)
+    assert transported.value_shape == (3,)
     J = jacobian(mesh[0])
-    v = pull_back(physical, cell)
-    v_hat = pull_back(reference, cell)
-    assert lower(v) is lower(pull_back(field, mesh[0]))
-    assert expand_pull_backs(v_hat) is v_hat
-
-    # The stored coefficients supply reference components. Substituting an
-    # arbitrary physical field must instead evaluate the change of components.
-    ambient = variable("a", space("ambient", mesh, (3,)))
-    a = pull_back(ambient, mesh[0])
-    a_hat = value_substitution({field: ambient})(v_hat)
-    assert bottom_up(v_hat, lambda node: ambient if node is field else node) is a_hat
-    assert top_down(v_hat, {field: ambient}.get) is a_hat
-
-    if u.law == covariant_piola:
-        expected_v = v_hat @ inverse(J)
-        expected_a_hat = a @ J
-    else:
-        expected_v = (v_hat @ transpose(J)) / piola_scale(J)
-        expected_a_hat = (a @ transpose(inverse(J))) * piola_scale(J)
-
-    assert lower_optimised(v) is lower_optimised(expected_v)
-    assert lower_optimised(a_hat) is lower_optimised(expected_a_hat)
+    v = u.expression
+    expected = v @ inverse(J) if u.law == covariant_piola else (v @ transpose(J)) / piola_scale(J)
+    assert lower_optimised(transported) is lower_optimised(operator(expected, v))
 
 
-def test_reference_read_distinguishes_substitution_from_changing_the_parametrisation():
+def test_cell_read_distinguishes_substitution_from_changing_the_parametrisation():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    V = function_space("V", mesh, operator(u, u.expression))
-    v = variable("v", V)
     x = mesh.expression
     y = variable("y", x.space)
-    w = replace(v, {x: y})
-    read = reference_value(v)
+    w = replace(u, {x: y})
+    read = pull_back(u, mesh[0])
+    expected = pull_back(w, w.domain[0])
+    assert replace(read, {x: y}) is expected
+    assert replace(read, {x: y, u: w}) is expected
+    with pytest.raises(ValueError, match="target"):
+        value_substitution({u: w})(read)
 
-    assert replace(read, {x: y}) is reference_value(w)
-    assert replace(read, {x: y, v: w}) is reference_value(w)
 
-    with pytest.raises(ValueError, match="parametrised domain"):
-        value_substitution({v: w})(read)
-
-
-def test_reference_read_preserves_the_original_law_for_another_mapped_function():
+def test_inverse_map_preserves_its_law_under_substitution_and_differentiation():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    a = u.expression
-    V = function_space("V", mesh, operator(push_forward(a, mesh, covariant_piola), a))
-    v = variable("v", V)
-    w = variable("w", function_space("V", mesh, operator(u, u.expression)))
-    cell = mesh.source[0]
-    read = pull_back(reference_value(v), cell)
-    expected = lower_optimised(pull_back(w, mesh[0]) @ jacobian(mesh[0]))
-
-    assert lower_optimised(value_substitution({v: w})(read)) is expected
-    assert lower_optimised(directional_derivative(read, v, w)) is expected
-    assert lower_optimised(pull_back(reference_value(w), cell)) is not expected
+    v = variable("v", space("ambient", mesh, (3,)))
+    J = jacobian(mesh[0])
+    read = transform_components(pull_back(v, mesh[0]), covariant_piola, J, inverse_map=True)
+    expected = lower_optimised(pull_back(u, mesh[0]) @ J)
+    assert lower_optimised(value_substitution({v: u})(read)) is expected
+    assert lower_optimised(directional_derivative(read, v, u)) is expected
+    assert lower_optimised(u.expression) is not expected
 
 
-def test_reference_components_use_the_jacobian_of_the_selected_cell():
+def test_inverse_map_uses_the_jacobian_of_the_selected_cell():
     import basix
 
     from uflx_basix.cells import cell
@@ -305,66 +275,33 @@ def test_reference_components_use_the_jacobian_of_the_selected_cell():
     T = disjoint_union(K, L)
     x = variable("x", space("geometry", T, (3,), scalar_type="real"))
     mesh = parametrised_domain(x)
-    w = variable("w", space("tangent", T, (2,)))
-    V = function_space("V", mesh, operator(push_forward(w, mesh, covariant_piola), w))
     u = variable("u", space("ambient", mesh, (3,)))
-    reference = reference_components(u, V)
-
     for i in (0, 1):
-        expected = pull_back(u, mesh[i]) @ jacobian(mesh[i])
-        assert lower_optimised(pull_back(reference, T[i])) is lower_optimised(expected)
+        physical = pull_back(u, mesh[i])
+        reference = transform_components(
+            physical, covariant_piola, jacobian(mesh[i]), inverse_map=True
+        )
+        assert reference.domain is T[i].source
+        assert lower_optimised(reference) is lower_optimised(physical @ jacobian(mesh[i]))
 
 
-def test_reference_value_requires_a_mapped_function():
-    with pytest.raises(TypeError, match="mapped function"):
-        reference_value(variable("c", euclidean_space()))
-
-
-def test_point_read_of_reference_coefficients_preserves_the_evaluation_point():
-    K = reference_simplex(2)
-    x = variable("x", space("coordinates", K, (3,), scalar_type="real"))
-    mesh = parametrised_domain(x)
-    w = variable("w", space("tangent", K, (2,)))
-    V = function_space("V", mesh, operator(push_forward(w, mesh, covariant_piola), w))
-    f = variable("f", V)
+def test_point_read_preserves_the_evaluation_point():
+    mesh, u = mapped(2, 3, "covariant", 0)
     point = variable("p", euclidean_space(2))
-    mapping = domain_map(euclidean_space(0), point, K)
-
-    sample = pull_back(reference_value(f), mapping)
+    mapping = domain_map(euclidean_space(0), point, mesh.source)
+    sample = pull_back(u.expression, mapping)
     assert lower(sample) is sample
     assert sample.value_shape == (2,)
 
 
 def test_embedded_physical_round_trip_keeps_tangent_projection():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    target = function_space("V", mesh, operator(u, u.expression))
     v = variable("ambient", euclidean_space(3))
-    projected = push_forward(reference_components(v, target), mesh, u.law)
+    reference = transform_components(v, u.law, jacobian(mesh[0]), inverse_map=True)
+    projected = push_forward(reference, mesh, u.law)
     result = expand_pull_backs(pull_back(projected, mesh[0]))
     assert result is not v
     assert result.value_shape == (3,)
-
-
-def test_reference_transport_depends_on_law_and_mesh_only():
-    mesh, u = mapped(2, 3, "contravariant", 1)
-    source = function_space("V", mesh, operator(u, u.expression))
-    w = variable("w", space("other", mesh.source, value_shape=(2,)))
-    other = function_space("W", mesh, operator(push_forward(w, mesh, u.law), w))
-    field = variable("v", source)
-
-    reference = reference_components(field, other)
-    assert reference is reference_value(field)
-    assert reference.coefficient_space is u.expression.space
-    assert reference.value_shape == (2,)
-
-
-def test_mapped_field_pullback_pairs_reference_read_with_component_law():
-    mesh, u = mapped(2, 3, "contravariant", 1)
-    V = function_space("V", mesh, operator(u, u.expression))
-    field = variable("v", V)
-
-    reference = pull_back(reference_value(field), mesh.source[0])
-    assert field.expand_pullback(mesh[0]) == (reference, u.law)
 
 
 def test_discretisation_preserves_mixed_slots_and_free_coefficients():
@@ -383,25 +320,34 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
     )
     v, w, f = (variable(name, V) for name in ("v", "w", "f"))
     physical = operator(integral(v @ f, mesh), (v, w))
-    reference = expand_pull_backs(expand_integrals(physical))
-    local, ((a, b),) = open_scope(discretise(reference))
+    P = expansion(V)
+    f_hat = variable("f", P.argument_spaces[0])
+    lifted = value_substitution({f: apply(P, f_hat)})(compose(physical, (P, P)))
+    reference = expand_pull_backs(expand_integrals(lifted))
+    local, ((a, b),) = open_scope(discretise(reference, coefficients={f_hat: dofs(f)}))
     assert a.space == b.space == dofs(f).space
     assert a in set(walk(local)) and b not in set(walk(local))
     assert dofs(f) in set(walk(local))
-    assert not any(isinstance(n, PushForward | ReferenceValue) for n in walk(local))
+    assert not any(isinstance(n, PushForward) for n in walk(local))
 
 
 @pytest.mark.parametrize("k,n", [(2, 2), (2, 3), (3, 3)])
 @pytest.mark.parametrize(
     "derivative_op,variance,weight", [(curl, "covariant", 0), (divergence, "contravariant", 1)]
 )
-def test_physical_cell_agrees_with_parametrisation_then_reference_cell(
-    k, n, derivative_op, variance, weight
-):
+def test_physical_cell_agrees_with_composed_operator(k, n, derivative_op, variance, weight):
     mesh, field = mapped(k, n, variance, weight)
-    for value in (field, derivative_op(field, mesh)):
-        direct = pull_back(value, mesh[0])
-        staged = pull_back(pull_back(value, mesh), mesh.source[0])
+    P = operator(field, field.expression)
+    v = variable("v", function_space("V", mesh, P))
+    # A declared field has no implicit choice of reference coefficients.
+    read = pull_back(v, mesh[0])
+    assert expand_pull_backs(read) is read
+    assert piola_law(derivative_op(v, mesh)) is None
+    assert piola_law(derivative_op(field, mesh)) is not None
+
+    for op in (lambda f: f, lambda f: derivative_op(f, mesh)):
+        direct = operator(pull_back(op(field), mesh[0]), field.expression)
+        staged = compose(operator(pull_back(op(v), mesh[0]), v), P)
         assert lower(direct) is lower(staged)
 
 

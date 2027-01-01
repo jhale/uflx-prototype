@@ -225,46 +225,39 @@ a domain for integration there.
    facet = induced_domain(M[i], F)
    assert side.expression is facet.expression
 
-For a field ``u`` on ``M``, the operation ``pull_back(u, M)`` gives a
-``ReferenceValue`` on ``T`` with the law ``composition``. Its value at a
-reference point is :math:`u(x(\xi))`. Selecting a cell before or after
-composition gives the same value.
+For a field ``u`` on ``M``, select a cell with ``pull_back(u, M[i])``.
+At a reference point :math:`\xi` the result is :math:`u(x_i(\xi))`.
+This evaluation preserves the physical components.
+
+A transported space ``V`` defines a map from reference fields to physical
+fields. Compose an operator with that map before lowering. For instance,
+a bilinear form on ``V`` becomes a bilinear form on its reference space.
 
 .. code-block:: python
 
-   direct = pull_back(u, M[i])
-   staged = pull_back(pull_back(u, M), T[i])
-   assert lower(direct) is lower(staged)
+   P = spaces.expansion(V)
+   reference = passes.lower(forms.compose(a, P, P))
 
-Changing components is a separate operation. Consider a triangle in 3D and
-a vector field ``v`` in a space ``V`` with the covariant Piola map.
-A pull-back keeps the three physical components. The reference element
-uses two components, obtained by multiplying by the transpose of the
-cell Jacobian.
+For a triangle in 3D with the covariant Piola map, the reference field
+has two components and the physical field has three. To convert an
+arbitrary physical field back, apply the inverse component transformation
+using the selected cell's Jacobian.
 
 .. code-block:: python
 
-   physical = pull_back(v, M)
-   reference = reference_value(v)
+   v_hat = forms.variable("v_hat", P.argument_spaces[0])
+   v = forms.apply(P, v_hat)
+   physical = pull_back(v, M[i])
+   J = jacobian(M[i])
+   reference = transform_components(physical, covariant_piola, J, inverse_map=True)
    assert physical.value_shape == (3,)
    assert reference.value_shape == (2,)
 
-``reference_value(v)`` reads a mapped function's stored reference components.
-Use ``reference_components(e, V)`` to convert an arbitrary physical expression.
-Both operations record the physical domain and transformation law.
-Substituting a different field leaves both in place. UFLx applies the
-conversion once it knows the cell. If the reference topology is itself
-a reference cell, no explicit selection is needed.
-
-For a scalar Lagrange field with fixed coefficients, ``pull_back(u, M)``
-and ``reference_value(u)`` give the same read. Moving the coordinates
-leaves this read unchanged. A physical gradient also depends on the cell
-Jacobian, so its pull-back can vary under the same motion.
-
-``PushForward`` uses the same law in the other direction, defining a physical
-field from its reference components. On a surface, converting an arbitrary
-physical vector to reference components and back projects it onto the
-tangent plane.
+On a surface this inverse acts as the transpose of the Jacobian.
+Converting a physical vector to reference components and back projects
+it onto the tangent plane. For a scalar Lagrange field with fixed
+reference coefficients, moving the coordinates leaves the reference
+field unchanged. Its physical gradient still depends on the Jacobian.
 
 Each binder declares exactly one ``bound_body()`` field and
 at least one ``binding()`` field. The derived ``scope`` covers the body and
