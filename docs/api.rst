@@ -79,7 +79,7 @@ can later be realised by multiplication with a matrix.
 
 .. code-block:: python
 
-   from uflx import forms, passes, spaces
+   from uflx import forms, optimisation, passes, spaces, tensors
 
    V = spaces.euclidean_space(3)
    W = spaces.euclidean_space(2)
@@ -88,13 +88,40 @@ can later be realised by multiplication with a matrix.
    evaluate = forms.operator(forms.apply(T, x), T)
 
    A = forms.variable("A", spaces.euclidean_space(2, 3))
-   multiply = forms.operator(A @ x, x)
+   multiply = forms.as_operator(A)
    assert passes.expand_applications(forms.apply(evaluate, multiply)) is A @ x
+   assert optimisation.lower_optimised(tensors.as_matrix(multiply)) is A
 
 The source and target share a scalar type. A tuple source describes one
 mixed argument. For a map-valued target its arguments come first, just as
 for nested explicit operators. UFLx checks linearity in every open slot
 when supplying an explicit operator. A fixed parameter can enter nonlinearly.
+
+For a linear operator on vectors, ``tensors.as_matrix(T)`` constructs
+column :math:`j` by applying ``T`` to the canonical basis vector :math:`e_j`.
+The output index comes first. This works for rectangular matrices too.
+
+For a square map between fixed-size Euclidean vector spaces, invertibility
+is assumed. The inverse is an ordinary operator that can be composed or
+applied before a concrete matrix is supplied.
+
+.. code-block:: python
+
+   from uflx import binding, forms, optimisation, spaces, tensors
+
+   X = spaces.euclidean_space(2)
+   T = forms.variable("T", spaces.linear_map_space(X, X))
+   b = forms.variable("b", X)
+
+   solution = forms.apply(forms.inverse(T), b)
+
+   M = forms.variable("M", spaces.euclidean_space(2, 2))
+   u = binding.replace(solution, {T: forms.as_operator(M)})
+   assert optimisation.lower_optimised(u) == optimisation.lower_optimised(tensors.inverse(M) @ b)
+
+For a matrix field ``J``, use ``tensors.inverse(J)`` for pointwise inversion.
+A tall real matrix gives the left pseudoinverse under the full-column-rank
+assumption.
 
 For a real field space V, ``dual_space(V)`` is
 ``linear_map_space(V, euclidean_space())``. Over complex scalars UFLx uses the

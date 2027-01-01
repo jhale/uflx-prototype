@@ -33,6 +33,7 @@ True
 
 from ._src.indices import index
 from ._src.tensors import (
+    as_matrix,
     broadcast_to,
     component_tensor,
     determinant,
@@ -46,6 +47,7 @@ from ._src.tensors import (
 )
 
 __all__ = [
+    "as_matrix",
     "broadcast_to",
     "component_tensor",
     "determinant",

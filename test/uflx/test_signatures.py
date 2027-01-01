@@ -201,7 +201,14 @@ def test_nodes_types_and_protocols_have_disjoint_exports():
 
 
 def test_spaces_and_forms_have_distinct_public_interfaces():
-    assert set(forms.__all__) == {"variable", "operator", "apply", "compose"}
+    assert set(forms.__all__) == {
+        "variable",
+        "operator",
+        "apply",
+        "compose",
+        "as_operator",
+        "inverse",
+    }
     assert set(spaces.__all__) == {
         "euclidean_space",
         "function_space",

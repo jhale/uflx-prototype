@@ -485,6 +485,9 @@ def _collect(node: nodes.Sum, boundaries: set[nodes.Sum]) -> nodes.AbstractExpre
 
 def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match node:
+        case nodes.Inverse(nodes.Inverse(matrix)):
+            return matrix
+
         case nodes.Tensor(entries) if all(isinstance(x, nodes.Zero) for x in entries):
             return zero_like(node, node.argument_spaces)
 

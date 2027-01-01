@@ -3,7 +3,17 @@
 
 import pytest
 
-from uflx import arithmetic, binding, calculus, domains, forms, optimisation, passes, spaces
+from uflx import (
+    arithmetic,
+    binding,
+    calculus,
+    domains,
+    forms,
+    optimisation,
+    passes,
+    spaces,
+    tensors,
+)
 
 
 def test_field_to_array_map():
@@ -81,3 +91,59 @@ def test_complex_linear_maps_and_antiduals():
     for body in (arithmetic.conjugate(z), arithmetic.real_part(z), arithmetic.imaginary_part(z)):
         with pytest.raises(ValueError, match="complex linear"):
             forms.apply(evaluate, forms.operator(body, z))
+
+
+def test_matrix_columns_follow_the_input_axis():
+    M = forms.variable("M", spaces.euclidean_space(2, 3))
+    A = forms.as_operator(M)
+    x = forms.variable("x", spaces.euclidean_space(3))
+    assert passes.expand_applications(forms.apply(A, x)) is M @ x
+    assert optimisation.lower_optimised(tensors.as_matrix(A)) is M
+
+    (block,) = optimisation.extract_blocks(A).values()
+    assert optimisation.optimise(tensors.transpose(block)) is M
+
+    with pytest.raises(ValueError, match="square"):
+        forms.inverse(A)
+
+
+def test_inverse_before_choosing_a_matrix():
+    X = spaces.euclidean_space(2)
+    T = forms.variable("T", spaces.linear_map_space(X, X))
+    b = forms.variable("b", X)
+    solution = forms.apply(forms.inverse(T), b)
+
+    M = forms.variable("M", spaces.euclidean_space(2, 2))
+    A = forms.as_operator(M)
+    u = binding.replace(solution, {T: A})
+    lower = optimisation.lower_optimised
+    assert lower(u) == lower(tensors.inverse(M) @ b)
+
+    H = forms.variable("H", M.space)
+    K = tensors.inverse(M)
+    du = calculus.directional_derivative(u, M, H)
+    assert lower(du) == lower(-(K @ H @ K) @ b)
+
+
+def test_composed_inverse_in_coordinates():
+    M = forms.variable("M", spaces.euclidean_space(2, 2))
+    A = forms.as_operator(M)
+    B = forms.inverse(A)
+    for product in (forms.compose(A, B), forms.compose(B, A)):
+        assert optimisation.lower_optimised(tensors.as_matrix(product)) is tensors.identity(2)
+
+    assert optimisation.lower_optimised(tensors.as_matrix(forms.inverse(B))) is M
+
+
+def test_pointwise_matrix_and_nonlinear_operator():
+    D = domains.domain("D", 2, spaces.euclidean_space(2))
+    G = forms.variable("G", spaces.function_space("G", D, spaces.euclidean_space(2, 2)))
+    A = forms.as_operator(G)
+    assert optimisation.lower_optimised(tensors.as_matrix(A)) is G
+
+    with pytest.raises(ValueError, match="Euclidean"):
+        forms.inverse(A)
+
+    x = forms.variable("x", spaces.euclidean_space(2))
+    with pytest.raises(ValueError, match="multilinearity"):
+        tensors.as_matrix(forms.operator((x @ x) * x, x))

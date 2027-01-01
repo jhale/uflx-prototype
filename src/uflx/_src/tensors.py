@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, TypeAlias, overload
 
 from . import nodes, types
 from .arithmetic import multiply
-from .indices import derived_indices
+from .indices import derived_index, derived_indices
 from .literals import num, zero
 from .nodes.caching import cached
 from .nodes.scalar_types import numerical_type
@@ -162,6 +162,21 @@ def index_sum(expression: nodes.AbstractExpression, /, *axes: _Axis) -> nodes.Ab
         return expression
 
     return nodes.IndexSum(expression, axes)
+
+
+def as_matrix(A: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    """Form the matrix of a linear map by taking A(e_j) as column j."""
+    from .forms import apply
+    from .linearity import check_multilinear
+
+    match A.argument_spaces:
+        case (nodes.EuclideanSpace(value_shape=(_,)) as X,) if len(A.value_shape) == 1:
+            check_multilinear(A)
+        case _:
+            raise ValueError("Expected a linear operator from vectors to vectors")
+
+    j = derived_index("uflx.as_matrix", A)
+    return component_tensor(apply(A, value_basis(X)[j]), j)
 
 
 def inverse(matrix: nodes.AbstractExpression) -> nodes.Inverse:

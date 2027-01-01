@@ -41,6 +41,6 @@ slots first, followed by their own declarations.
 True
 """
 
-from ._src.forms import apply, compose, operator, variable
+from ._src.forms import apply, as_operator, compose, inverse, operator, variable
 
-__all__ = ["apply", "compose", "operator", "variable"]
+__all__ = ["apply", "as_operator", "compose", "inverse", "operator", "variable"]

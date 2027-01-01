@@ -73,6 +73,39 @@ def operator(expression: nodes.AbstractExpression, /, *arguments: _Parameter) ->
     return nodes.Operator(expression, arguments)
 
 
+def as_operator(matrix: nodes.AbstractExpression) -> nodes.Operator:
+    """Represent a matrix M by the linear operator x ↦ M @ x."""
+    from .nodes.scalar_types import numerical_type
+    from .spaces import euclidean_space
+
+    if matrix.argument_spaces != () or len(matrix.value_shape) != 2:
+        raise ValueError("Expected a matrix with no open arguments")
+
+    _, n = matrix.value_shape
+    X = euclidean_space(n, scalar_type=numerical_type(matrix.scalar_type))
+    x = variable(("uflx.as_operator", matrix), X)
+    return operator(matrix @ x, x)
+
+
+def inverse(A: nodes.AbstractExpression) -> nodes.Operator:
+    """Invert a square linear map between Euclidean vector spaces in coordinates.
+
+    Invertibility is assumed. Use tensors.inverse for pointwise matrix
+    inversion and for the left pseudoinverse of a tall matrix.
+    """
+    from . import tensors
+
+    if A.domain is not None:
+        raise ValueError("Expected a map between Euclidean vector spaces")
+
+    matrix = tensors.as_matrix(A)
+    m, n = matrix.value_shape
+    if m != n:
+        raise ValueError("Expected a square linear map")
+
+    return as_operator(tensors.inverse(matrix))
+
+
 def apply_slots(
     expression: nodes.AbstractExpression,
     slots: tuple[types.Argument[nodes.AbstractExpression], ...],
