@@ -14,7 +14,6 @@ from ..nodes.static import field_terminal
 from .applications import requires_application
 from .coordinates import piola_law
 from .gradients import gradient_remains
-from .pullbacks import pullback_remains
 
 
 def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
@@ -60,7 +59,7 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
         case nodes.Integral():
             return True
         case nodes.PullBack():
-            return pullback_remains(e)
+            return True
         case nodes.Application():
             return not requires_application(e)
         case _:

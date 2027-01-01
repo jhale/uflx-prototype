@@ -20,7 +20,6 @@ from .scalar_types import common_scalar_type, numerical_type
 
 if TYPE_CHECKING:
     from .. import types
-    from .maps import Inclusion
     from .spaces import AbstractSpace
 
 
@@ -168,14 +167,6 @@ class IndexSum(AbstractExpression):
     _axes: tuple[Index | int | AbstractExtent, ...] = binding()
     linear_in = ((_body,),)
 
-    def expand_pullback(
-        self, mapping: Inclusion
-    ) -> tuple[AbstractExpression, types.TransformationLaw] | None:
-        from ..rules.coordinates import dual_pairing
-        from ..transformations import is_physical_cell
-
-        return dual_pairing(self, mapping) if is_physical_cell(mapping) else None
-
     opened = property(_opened_axes)
     canonical = property(_canonical_axes)
     extents = property(_bound_extents)
@@ -244,7 +235,7 @@ class Inverse(AbstractExpression):
         return (*self.target.argument_spaces, map_target(self.operand))
 
     @property
-    def domain(self) -> types.FieldDomain | None:
+    def domain(self) -> types.SpatialDomain | None:
         return self.operand.domain if self.target is None else self.target.domain
 
     def forward_derivative(

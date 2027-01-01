@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
 from math import prod
 from typing import TYPE_CHECKING, TypeGuard, TypeVar, cast, final
 
@@ -19,7 +18,6 @@ from .spaces import AbstractSpace, EuclideanSpace, Image
 
 if TYPE_CHECKING:
     from .. import types
-    from .maps import Inclusion
 
 
 @final
@@ -58,7 +56,7 @@ class FunctionSpace(AbstractSpace):
 
     identifier = "uflx.FunctionSpace"
     label: types.Construction = label()
-    _domain: types.SpatialDomain | DisjointUnion
+    _domain: types.SpatialDomain
     values: EuclideanSpace | Image
 
     @property
@@ -66,7 +64,7 @@ class FunctionSpace(AbstractSpace):
         return ()
 
     @property
-    def domain(self) -> types.SpatialDomain | DisjointUnion:
+    def domain(self) -> types.SpatialDomain:
         return self._domain
 
     @property
@@ -79,7 +77,7 @@ class FunctionSpace(AbstractSpace):
 
     @override
     def _validate(self) -> None:
-        if not isinstance(self.domain, DisjointUnion) and not is_spatial_domain(self.domain):
+        if not is_spatial_domain(self.domain):
             raise TypeError("Expected a field domain")
 
         if not isinstance(self.values, EuclideanSpace | Image) or self.values.domain is not None:
@@ -88,18 +86,6 @@ class FunctionSpace(AbstractSpace):
 
 class AbstractReferenceCell(Base, ABC):
     """A reference cell with intrinsic coordinates."""
-
-    @property
-    def cell_types(self) -> tuple[AbstractReferenceCell]:
-        return (self,)
-
-    def __getitem__(self, slot: int) -> Inclusion:
-        from ..maps import cell_map
-
-        return cell_map(self, slot)
-
-    def __iter__(self) -> Iterator[Inclusion]:
-        yield self[0]
 
     @property
     @abstractmethod
@@ -113,38 +99,6 @@ class AbstractReferenceCell(Base, ABC):
     @property
     @abstractmethod
     def num_vertices(self) -> int: ...
-
-
-@final
-class DisjointUnion(Base):
-    """An ordered disjoint union of reference cells of equal dimension."""
-
-    identifier = "uflx.DisjointUnion"
-    cell_types: tuple[AbstractReferenceCell, ...]
-
-    @override
-    def _validate(self) -> None:
-        if not isinstance(self.cell_types, tuple) or len(self.cell_types) < 2:
-            raise ValueError("a disjoint union requires at least two cells")
-
-        if not all(isinstance(K, AbstractReferenceCell) for K in self.cell_types):
-            raise TypeError("expected reference cells")
-
-        if any(K.dimension != self.dimension for K in self.cell_types[1:]):
-            raise ValueError("reference cells must have the same dimension")
-
-    @property
-    def dimension(self) -> int:
-        return self.cell_types[0].dimension
-
-    def __getitem__(self, slot: int) -> Inclusion:
-        from ..maps import cell_map
-
-        return cell_map(self, slot)
-
-    def __iter__(self) -> Iterator[Inclusion]:
-        for slot in range(len(self.cell_types)):
-            yield self[slot]
 
 
 CoordinateDomain = AbstractReferenceCell | EuclideanSpace
@@ -165,7 +119,7 @@ def is_coordinate_domain(domain: object) -> TypeGuard[CoordinateDomain]:
     )
 
 
-def is_spatial_domain(domain: types.FieldDomain | None) -> TypeGuard[types.SpatialDomain]:
+def is_spatial_domain(domain: types.SpatialDomain | None) -> TypeGuard[types.SpatialDomain]:
     """Check a spatial argument, including every factor of a product."""
     if isinstance(domain, tuple):
         return len(domain) >= 2 and all(is_spatial_domain(d) for d in domain)
@@ -186,7 +140,7 @@ _D = TypeVar("_D", bound=Base)
 
 
 def replace_factor(
-    domain: types.Argument[_D], factor: types.FieldDomain, replacement: types.Argument[_D] | None
+    domain: types.Argument[_D], factor: types.SpatialDomain, replacement: types.Argument[_D] | None
 ) -> types.Argument[_D] | None:
     """Replace a unique factor, or remove it and unwrap singleton groups."""
     matches = 0
@@ -214,17 +168,7 @@ def replace_factor(
     return result
 
 
-def reference_topology(
-    domain: AbstractReferenceCell | DisjointUnion,
-) -> AbstractReferenceCell | DisjointUnion:
-    """Validate a reference topology."""
-    if not isinstance(domain, AbstractReferenceCell | DisjointUnion):
-        raise TypeError("expected a reference topology")
-
-    return domain
-
-
-def intrinsic_dimension(domain: types.FieldDomain) -> int:
+def intrinsic_dimension(domain: types.SpatialDomain) -> int:
     """Return intrinsic dimension, adding dimensions for product factors."""
     if isinstance(domain, tuple):
         if len(domain) < 2:
@@ -238,7 +182,7 @@ def intrinsic_dimension(domain: types.FieldDomain) -> int:
     if isinstance(domain, Domain):
         return domain.dimension
 
-    if isinstance(domain, AbstractReferenceCell | DisjointUnion):
+    if isinstance(domain, AbstractReferenceCell):
         return domain.dimension
 
     raise TypeError("expected a spatial domain")
@@ -261,7 +205,7 @@ def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDoma
     raise TypeError("expected a spatial domain")
 
 
-def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
+def coordinate_shape(domain: types.SpatialDomain) -> tuple[int, ...]:
     """Shape of one point. Products concatenate the flattened factor coordinates."""
     if isinstance(domain, EuclideanSpace):
         shape = _fixed_real_shape(domain)
@@ -279,18 +223,18 @@ def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
     if isinstance(domain, Domain):
         return coordinate_shape(domain.ambient)
 
-    if isinstance(domain, AbstractReferenceCell | DisjointUnion):
+    if isinstance(domain, AbstractReferenceCell):
         return (domain.dimension,)
 
     raise TypeError("expected a spatial domain")
 
 
-def ambient_dimension(domain: types.FieldDomain) -> int:
+def ambient_dimension(domain: types.SpatialDomain) -> int:
     """Number of ambient scalar coordinates, including one for a scalar point."""
     return prod(coordinate_shape(domain))
 
 
-def factor_coordinate_range(domain: types.FieldDomain, factor: types.FieldDomain) -> range:
+def factor_coordinate_range(domain: types.SpatialDomain, factor: types.SpatialDomain) -> range:
     """Locate a factor already validated as unique, including a grouped product."""
     pending = [domain]
     start = 0
@@ -322,21 +266,3 @@ def validate_coordinates(x: AbstractExpression, target: types.SpatialDomain) -> 
         or x.value_shape != coordinate_shape(target)
     ):
         raise ValueError("invalid coordinate expression")
-
-
-def parametrisation_source(
-    x: AbstractExpression, target: Domain
-) -> AbstractReferenceCell | DisjointUnion:
-    """Check the reference topology and dimensions of a physical coordinate field."""
-    source = x.domain
-    if not isinstance(source, AbstractReferenceCell | DisjointUnion):
-        raise TypeError("coordinate domain must be a reference topology")
-
-    validate_coordinates(x, target)
-    if source.dimension != target.dimension:
-        raise ValueError("reference and target dimensions differ")
-
-    if x.free_indices != ():
-        raise ValueError("domain coordinates must have no free indices")
-
-    return source

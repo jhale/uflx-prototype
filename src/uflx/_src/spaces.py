@@ -16,7 +16,7 @@ from .nodes.spaces import unconjugated_space
 
 def function_space(
     label: types.Construction,
-    domain: types.SpatialDomain | nodes.DisjointUnion,
+    domain: types.SpatialDomain,
     values: nodes.EuclideanSpace | nodes.Image,
 ) -> nodes.FunctionSpace:
     """Declare fields on a domain with the given pointwise value space."""
@@ -135,7 +135,7 @@ def tensor_product_space(
         and (mapping := transport(left)) is not None
     ):
         from .forms import operator, variable
-        from .maps import transport as transport_field
+        from .transformations import transport as transport_field
 
         # Apply the law once to the whole field, including the new components.
         reference, law = mapping

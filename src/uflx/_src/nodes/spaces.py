@@ -32,7 +32,7 @@ class AbstractSpace(Base, ABC):
 
     @property
     @abstractmethod
-    def domain(self) -> types.FieldDomain | None: ...
+    def domain(self) -> types.SpatialDomain | None: ...
 
     @property
     @abstractmethod
@@ -56,7 +56,7 @@ class TensorProductSpace(AbstractSpace):
 
     @property
     @cached
-    def domain(self) -> types.FieldDomain | None:
+    def domain(self) -> types.SpatialDomain | None:
         domains = tuple(d for factor in self.factors if (d := factor.domain) is not None)
         if len(domains) < 2:
             return next(iter(domains), None)
@@ -136,7 +136,7 @@ class Image(AbstractSpace):
         return ()
 
     @property
-    def domain(self) -> types.FieldDomain | None:
+    def domain(self) -> types.SpatialDomain | None:
         target = self.expansion.target
         return target.domain if isinstance(target, AbstractSpace) else self.expansion.domain
 
@@ -169,7 +169,7 @@ class ConjugateSpace(AbstractSpace):
     space: AbstractSpace
 
     @property
-    def domain(self) -> types.FieldDomain | None:
+    def domain(self) -> types.SpatialDomain | None:
         return self.space.domain
 
     @property
@@ -211,7 +211,7 @@ class LinearMapSpace(AbstractSpace):
     target: AbstractSpace
 
     @property
-    def domain(self) -> types.FieldDomain | None:
+    def domain(self) -> types.SpatialDomain | None:
         return self.target.domain
 
     @property

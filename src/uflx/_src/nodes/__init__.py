@@ -21,7 +21,6 @@ from .calculus import Coordinate, Curl, DirectionalDerivative, Divergence, Gradi
 from .domains import (
     AbstractReferenceCell,
     CoordinateDomain,
-    DisjointUnion,
     Domain,
     FunctionSpace,
     is_coordinate_domain,
@@ -31,7 +30,7 @@ from .forms import Application, Operator, Variable
 from .indices import AbstractExtent, Index
 from .literals import Boolean, Complex, Float, Integer, Zero
 from .logic import Conditional, LessThan
-from .maps import Inclusion, PullBack
+from .mapped import PullBack
 from .spaces import (
     AbstractSpace,
     ConjugateSpace,
@@ -61,7 +60,6 @@ __all__ = [
     "Curl",
     "Determinant",
     "DirectionalDerivative",
-    "DisjointUnion",
     "Divergence",
     "Division",
     "Domain",
@@ -71,7 +69,6 @@ __all__ = [
     "Gradient",
     "Image",
     "ImaginaryPart",
-    "Inclusion",
     "Index",
     "IndexSum",
     "Indexed",

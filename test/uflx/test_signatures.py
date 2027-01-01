@@ -238,18 +238,12 @@ def test_annotations_across_public_namespaces_resolve_at_runtime():
         get_type_hints(nodes.AbstractExpression.scalar_type.fget)["return"]
         == types.ExpressionScalarType
     )
-    assert (
-        get_type_hints(domains.disjoint_union)["return"]
-        == nodes.AbstractReferenceCell | nodes.DisjointUnion
-    )
 
 
 def test_extension_signatures_expose_callbacks_and_variance_choices():
     rule = get_type_hints(protocols.SupportsForwardDerivative.forward_derivative)
     assert rule["at"] == rule["d"] == Callable[[nodes.AbstractExpression], nodes.AbstractExpression]
     assert rule["depends"] == Callable[[nodes.AbstractExpression], bool]
-    pullback = inspect.signature(protocols.SupportsPullback.expand_pullback)
-    assert tuple(pullback.parameters) == ("self", "mapping")
     law = get_type_hints(geometry.transformation_law)
     assert law["variances"] == tuple[Literal["covariant", "contravariant"], ...]
 

@@ -61,7 +61,6 @@ from ._src.calculus import (
     integral,
     linearize,
 )
-from ._src.rules.integration import reference_integral
 
 __all__ = [
     "coordinate",
@@ -72,5 +71,4 @@ __all__ = [
     "gradient",
     "integral",
     "linearize",
-    "reference_integral",
 ]

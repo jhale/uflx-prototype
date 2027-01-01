@@ -45,7 +45,7 @@ def check_rewrite(
 def check_signature(
     original: nodes.AbstractExpression,
     replacement: nodes.AbstractExpression,
-    domain: types.FieldDomain | None,
+    domain: types.SpatialDomain | None,
     indices: tuple[tuple[nodes.Index, int | nodes.AbstractExtent], ...],
 ) -> nodes.AbstractExpression:
     """Check a local rewrite with its expected result domain and index family."""

@@ -13,7 +13,7 @@ class FieldSpace(AbstractSpace):
     identifier = "test.FieldSpace"
     name: str
     _value_shape: tuple
-    support: types.FieldDomain
+    support: types.SpatialDomain
     _scalar_type: str
     argument_spaces = ()
 

@@ -37,13 +37,11 @@ def lower(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
 def already_lowered(f: nodes.AbstractExpression) -> bool:
     """Certify ordinary core arithmetic in one walk.
 
-    Retained reads may hide maps, and extensions may still request expansion.
+    Applications and extension operations may still request expansion.
     Leave these decisions to the spatial passes.
     """
     for node in canonical_values(f):
-        if isinstance(
-            node, (nodes.PullBack, nodes.Application, protocols.SupportsGradientExpansion)
-        ):
+        if isinstance(node, (nodes.Application, protocols.SupportsGradientExpansion)):
             return False
 
         if not allowed_in_core_normal_form(node):
@@ -72,7 +70,6 @@ def checked_core(out: nodes.AbstractExpression) -> nodes.AbstractExpression:
             nodes.Gradient,
             nodes.Integral,
             nodes.Product,
-            nodes.PullBack,
             nodes.Sum,
         )
 

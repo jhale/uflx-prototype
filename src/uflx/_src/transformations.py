@@ -41,6 +41,13 @@ def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
     )
 
 
-def is_physical_cell(m: nodes.Inclusion) -> bool:
-    """Whether a map selects a cell of a parametrised domain."""
-    return isinstance(m.target, nodes.Domain)
+def transport(
+    expression: nodes.AbstractExpression,
+    domain: nodes.Domain,
+    law: types.TransformationLaw,
+) -> nodes.PullBack:
+    """Define a physical field by its reference components and transformation law.
+
+    Use transform_components with a Jacobian for explicit physical values.
+    """
+    return nodes.PullBack(expression, domain, law)

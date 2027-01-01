@@ -26,7 +26,6 @@ from uflx._src.nodes import (
 from uflx.calculus import coordinate, directional_derivative
 from uflx.extension import binding, bound_body, label, operand, value
 from uflx.forms import apply, operator, variable
-from uflx.geometry import reference_topology
 from uflx.passes import apply_derivatives, expand_applications
 from uflx.spaces import conjugate_space, dual_space, euclidean_space
 
@@ -44,7 +43,6 @@ OTHERS = [
     "LinearMapSpace",
     "EuclideanSpace",
     "Domain",
-    "Inclusion",
 ]
 
 
@@ -270,13 +268,20 @@ def test_static_linearity_is_checked_at_class_definition(groups, error):
             linear_in = groups(first)
 
 
-@pytest.mark.parametrize(("cls", "name"), [(nodes.Indexed, "indices"), (nodes.PullBack, "map")])
-def test_indices_and_maps_are_operands_outside_value_rewrites(cls, name):
-    expression = cls.field_named("expression")
-    other = cls.field_named(name)
-    assert cls.operand_fields == (expression, other)
-    assert cls.value_fields == (expression,)
-    assert cls.binding_fields == cls.labels == ()
+def test_indices_are_operands_outside_value_rewrites():
+    expression = nodes.Indexed.field_named("expression")
+    indices = nodes.Indexed.field_named("indices")
+    assert nodes.Indexed.operand_fields == (expression, indices)
+    assert nodes.Indexed.value_fields == (expression,)
+    assert nodes.Indexed.binding_fields == nodes.Indexed.labels == ()
+
+
+def test_transport_target_is_structural():
+    assert (
+        nodes.PullBack.operand_fields
+        == nodes.PullBack.value_fields
+        == (nodes.PullBack.field_named("expression"),)
+    )
 
 
 @pytest.mark.parametrize("role", ["index", "bound", "foreign"])
@@ -544,7 +549,7 @@ def test_euclidean_space_rejects_invalid_extents(extent, error):
         euclidean_space(3, extent)
 
 
-def test_a_custom_reference_cell_is_its_own_topology():
+def test_a_custom_reference_cell_has_structural_data():
     class Polygon(nodes.AbstractReferenceCell):
         identifier = "test.Polygon"
         vertices: int
@@ -555,8 +560,6 @@ def test_a_custom_reference_cell_is_its_own_topology():
             return self.vertices
 
     polygon = Polygon(5)
-    assert reference_topology(polygon) is polygon
-    assert polygon.cell_types == (polygon,)
     assert polygon.dimension == 2 and polygon.num_vertices == 5
     (vertices,) = polygon.construction_fields
     assert rebuild_fields(polygon, {vertices: 3}).num_vertices == 3

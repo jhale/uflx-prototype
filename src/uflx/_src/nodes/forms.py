@@ -82,7 +82,7 @@ class Variable(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> types.FieldDomain | None:
+    def domain(self) -> types.SpatialDomain | None:
         return self.space.domain
 
 
@@ -170,7 +170,7 @@ class Operator(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> types.FieldDomain | None:
+    def domain(self) -> types.SpatialDomain | None:
         return self._body.domain
 
     @override
@@ -310,12 +310,11 @@ class Application(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> types.FieldDomain | None:
+    def domain(self) -> types.SpatialDomain | None:
         return point.domain if (point := self.point) is not None else self.operator.domain
 
     @override
     def _validate(self) -> None:
-        from ..application_validation import validate_indexed_application
         from .validation import admissible
 
         if (point := self.point) is not None:
@@ -342,5 +341,3 @@ class Application(AbstractExpression):
         for space, argument in zip(self.operator.argument_spaces, self.arguments, strict=True):
             if argument != ():
                 admissible(space, argument)
-
-        validate_indexed_application(self)

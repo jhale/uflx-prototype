@@ -35,7 +35,6 @@ def assert_reference_only(*roots):
     """Check spaces, labels and bound definitions as well as value operands."""
     forbidden = (
         nodes.Domain,
-        nodes.Inclusion,
         nodes.Coordinate,
         nodes.PullBack,
     )

@@ -147,7 +147,7 @@ def dtype_operands(e: AbstractExpression) -> tuple[AbstractExpression, ...]:
     return value_operands(e)
 
 
-def merge_domains(*values: types.FieldDomain | None) -> types.FieldDomain | None:
+def merge_domains(*values: types.SpatialDomain | None) -> types.SpatialDomain | None:
     domains = set(values)
     domains.discard(None)
     if len(domains) > 1:

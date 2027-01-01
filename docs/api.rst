@@ -355,6 +355,55 @@ into one tuple in declaration order.
    :members:
    :undoc-members:
 
+Two local fields on an interior facet
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For a physical field on a region ``D``, the facet ``domains.facet("F", D, D)``
+has two incident sides. The local problem uses one independent field per
+side. Group them into a single operator argument. The two entries may share
+the same reference space and still vary independently.
+
+.. code-block:: python
+
+   from uflx import calculus, domains, forms, geometry, optimisation, spaces, tensors
+   from uflx.arithmetic import num
+
+   plane = spaces.euclidean_space(2)
+   K = domains.domain("K", 2, plane)
+   E = domains.domain("E", 1, spaces.euclidean_space(1))
+
+   V = spaces.function_space("V", K, spaces.euclidean_space())
+   X = spaces.function_space("X", K, plane)
+   u = forms.variable("u", (V, V))
+   v = forms.variable("v", (V, V))
+   F = forms.variable("F", (X, X))
+
+The common parameter runs along the two reference edges in opposite
+directions. Each coordinate field maps its edge to the same physical
+point. The caller supplies this geometric correspondence.
+
+.. code-block:: python
+
+   t = calculus.coordinate(E)[0]
+   plus = tensors.tensor((t, num(0)))
+   minus = tensors.tensor((num(1) - t, num(0)))
+
+   jump_u = forms.compose(u[0], plus) - forms.compose(u[1], minus)
+   jump_v = forms.compose(v[0], plus) - forms.compose(v[1], minus)
+
+   edge = forms.compose(F[0], plus)
+   ds = geometry.density(edge)
+   penalty = calculus.integral(jump_u * jump_v * ds, E)
+   a = forms.operator(penalty, v, u)
+
+   assert a.argument_spaces == ((V, V), (V, V))
+   optimisation.check_multilinear(a)
+
+The first side supplies the length measure once. For a flux term, use
+``geometry.conormal(F[1], minus, n)`` with the outward reference normal
+``n`` of the second side. The result is a field on ``E``. The number of
+cells in the global mesh does not enter the local signature.
+
 ``uflx.tensors``
 ~~~~~~~~~~~~~~~~
 
@@ -537,19 +586,6 @@ the spaces of the test and trial fields. See :doc:`/examples/duran_liberman`.
    changed = geometry.change_variables(a, x)
    reduced = discretisation.interpolate(changed, {I: Sh})
    reference = discretisation.reference_fields(reduced, {W: Wh, R: Rh})
-
-For a standalone operator with source space ``R`` and target finite element space ``S`` on a
-domain ``D``, specify the cell whose interpolation points are used.
-
-.. code-block:: python
-
-   from uflx import forms, geometry
-   from uflx_basix import interpolation
-
-   cell = geometry.cell_map(D, 0, x)
-   I = interpolation.operator(R, S, cell)
-   theta = forms.variable("theta", R)
-   projected = forms.apply(I, theta)
 
 The target element supplies its own interpolation points and functionals.
 For instance, the lowest-order Nédélec element on a triangle uses the
@@ -768,23 +804,13 @@ fields remain free until ``sampling.sample`` supplies their values and derivativ
 
 On a planar cubic Hermite triangle, each vertex gradient is a physical
 DOF. Its reference components depend on the Jacobian at that vertex,
-independently of the quadrature points. To keep physical gradients as
-inputs, compose the reference form with
-``basix_spaces.hermite_basis(H, geometry.cell_map(D, 0, x))`` for the
-reference Hermite space ``H``. This operator converts gradients by
-:math:`J^T` at each vertex before applying the reference basis.
-Use it before lowering or taking a geometry derivative.
+independently of the quadrature points. The conversion from physical
+gradients to reference components uses :math:`J^T` at each vertex.
 
 Spatial products keep one coefficient axis per factor in declaration order.
 For example, a product of P1 and P2 intervals takes a ``(2, 3)`` array.
 Use ``factorise=True`` to expose the axes of a native tensor-product element
 with Basix tensor-product DOF ordering on a single cell.
-
-On an interior facet, each trace selects its parent cell before basis expansion.
-To construct a basis or interpolation operator explicitly, first select the
-space with ``basix_spaces.cell_space(V, slot)``. For a mixed slot ``(u, v)``,
-``discretise`` groups the arrays by cell as ``((u0, v0), (u1, v1))``.
-The facet maps still determine evaluation points and orientation.
 
 .. automodule:: uflx_basix.discretisation
    :members: reference_fields, on_facet, interpolate, discretise, dofs
@@ -797,79 +823,6 @@ The facet maps still determine evaluation points and orientation.
 
 .. automodule:: uflx_basix.bindings
    :members: bind_kernel, KernelBindings, KernelInput, Tables
-
-Specialising an interior facet
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-For a facet ``F = domains.facet("F", D, D)``, the two occurrences of ``D``
-describe the two traces of one physical field. A local topology holds
-the two incident cells in trace order. It does not specify the size of
-the global mesh.
-
-.. code-block:: python
-
-   import basix
-   from uflx import binding, calculus, domains, forms, geometry, optimisation, spaces
-   from uflx_basix import cells, discretisation, facets, spaces as basix_spaces
-
-   D = domains.domain("Ω", 2, spaces.euclidean_space(2))
-   F = domains.facet("F", D, D)
-   V = spaces.function_space("V", D, spaces.euclidean_space())
-   u = forms.variable("u", V)
-   v = forms.variable("v", V)
-   up, um = geometry.traces(u, F)
-   vp, vm = geometry.traces(v, F)
-   a = forms.operator(calculus.integral((up - um) * (vp - vm), F), v, u)
-
-   triangle = basix.CellType.triangle
-   p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
-   dg = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
-   K = cells.cell(triangle)
-   T = domains.disjoint_union(K, K)
-   X = spaces.tensor_product_space(basix_spaces.function_space(T, p1, p1), spaces.euclidean_space(2))
-   x = forms.variable("x", X)
-   M = geometry.parametrisation(x, D)
-
-   sides = (
-       facets.subentity(M[0], dimension=1, local_entity=2),
-       facets.subentity(M[1], dimension=1, local_entity=2, permutation=1),
-   )
-   changed = discretisation.on_facet(a, sides)
-   Vh = basix_spaces.function_space(T, dg, dg)
-   reference = discretisation.reference_fields(changed, {V: Vh})
-   a_ref = optimisation.lower_optimised(reference)
-   local = discretisation.discretise(a_ref)
-
-Each selection contains the parent cell, the oriented reference inclusion
-and the outward reference area vector. The length of that vector accounts
-for the measure of the selected edge of the reference triangle.
-
-``on_facet`` selects the oriented traces and supplies the outward normals
-requested by ``geometry.normals(F)``. It changes variables in nested
-integrals such as the edge length before the outer integral. The first
-side supplies the common integration domain and the measure.
-
-The test and trial slots in ``changed`` still hold one field each.
-In ``local``, each slot contains two DOF arrays, giving four possible blocks.
-See :doc:`/examples/sipg`.
-
-Prescribing reference fields
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Use ``geometry.pull_back(u, M[i])`` to read ``u`` on a selected cell.
-It preserves the physical components. To prescribe a reference field,
-transport it using the law of the physical space first. For example, given
-a Raviart–Thomas space ``V`` on ``M.target`` and a reference
-field ``q_hat``,
-
-.. code-block:: python
-
-   from uflx import calculus, forms, geometry, passes, spaces
-
-   T = spaces.expansion(V)
-   q = forms.apply(T, q_hat)
-   div_q = calculus.divergence(q)
-   local = passes.expand_pull_backs(geometry.pull_back(div_q, M[0]))
 
 ``uflx_basix.tabulation``
 ~~~~~~~~~~~~~~~~~~~~~~~~~

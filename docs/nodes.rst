@@ -113,7 +113,7 @@ from that expansion.
 * ``uflx.nodes`` contains the symbolic class hierarchy. A concrete
   ``nodes.FunctionSpace`` inherits from ``nodes.AbstractSpace``.
 * ``uflx.protocols`` describes optional operations. For example,
-  ``protocols.SupportsPullback`` describes the local pull-back rule.
+  ``protocols.SupportsGradientExpansion`` expresses a differential operator in terms of gradients.
 * ``uflx.types`` names annotations and supporting values. For example,
   ``types.Extent`` is an integer or a symbolic ``nodes.AbstractExtent``.
 
@@ -178,74 +178,28 @@ storage. For example, ``Zero.field_named("free_indices").name`` is
 ``"_free_indices"``.
 
 A named domain ``D`` identifies a region independently of its coordinates.
-Given a coordinate field ``x`` on a reference topology ``T``, write
-``M = geometry.parametrisation(x, D)``. This groups the cells for selection or iteration
-outside the graph with ``M.source == T``, ``M.expression == x`` and ``M.target == D``.
-Use ``geometry.parametrisation(x)`` for the default target named ``"image"``.
-Give distinct regions their own names when their dimensions agree.
+For two local fields on the same reference domain, use a structured
+argument ``u = forms.variable("u", (V, V))``. Its entries have distinct
+labels even when their spaces coincide. In contrast, a field on the
+product domain ``(K, K)`` depends on two independent spatial points.
 
-For one cell, use its reference cell ``K`` directly. For a pair of
-triangles sharing a facet, ``T = domains.disjoint_union(K, K)`` gives
-two distinct inclusions ``T[0]`` and ``T[1]`` with the same source ``K``.
-The union records the order of the cells. Separate facet maps specify
-which edges meet and how they are oriented.
+A coordinate field is an ordinary expression. If ``F`` maps a reference
+cell into physical space and ``A`` maps an edge into that cell, the
+physical edge coordinates are ``forms.compose(F, A)``. This uses the same
+``Application`` node as evaluation at a single point.
 
-A ``PullBack`` records a field and either a cell inclusion or the
-physical domain to which it is transported.
-
-.. code-block:: python
-
-   expression: AbstractExpression = value()
-   map: Inclusion | Domain = operand()
-
-* An ``Inclusion`` selects a fixed cell. ``T[i]`` reads a reference field
-  and ``M[i]`` reads a physical field. Both have the same reference cell as
-  source. Use ``cell_coordinates(M[i])`` for the coordinate field on that cell.
-* For ``geometry.transport(w, D, law)``, the operand is the physical domain
-  ``D``. Reading the result on a cell selects the reference field and
-  applies the component law using that cell's Jacobian.
-
-A physical cell inclusion carries the coordinates used to select the cell.
-Replacing those coordinates in the pull-back leaves the field space fixed.
-
-A coordinate field is an ordinary expression. For maps ``inner`` from A to B
-and ``outer`` from B to C, ``forms.compose(outer, inner)`` gives a field on A.
-It uses the same ``Application`` node as evaluation at a single point.
-For example, let ``F`` map a reference facet into a cell. The physical
-facet coordinates are the composition of the cell coordinates with ``F``.
+The remaining ``PullBack`` node represents physical transport. It records
+the reference field, physical target and component transformation law.
+For explicit component values on the parameter domain use
+``geometry.transform_components``. For example, a covariant vector on a
+triangle in three dimensions has two reference and three physical components.
 
 .. code-block:: python
 
-   parent = geometry.cell_coordinates(M[i])
-   side = forms.compose(parent, F)
-   assert side is geometry.induced_coordinates(M[i], F)
-
-For a field ``u`` on ``D``, select a cell with ``pull_back(u, M[i])``.
-At a reference point :math:`\xi` the result is :math:`u(x_i(\xi))`.
-This evaluation preserves the physical components.
-
-A transported space ``V`` defines a map from reference fields to physical
-fields. Compose an operator with that map before lowering. For instance,
-a bilinear form on ``V`` becomes a bilinear form on its reference space.
-
-.. code-block:: python
-
-   P = spaces.expansion(V)
-   transported = forms.compose(a, P, P)
-   reference = passes.lower(geometry.change_variables(transported, x))
-
-For a triangle in 3D with the covariant Piola map, the reference field
-has two components and the physical field has three. To convert an
-arbitrary physical field back, apply the inverse component transformation
-using the selected cell's Jacobian.
-
-.. code-block:: python
-
-   v_hat = forms.variable("v_hat", P.argument_spaces[0])
-   v = forms.apply(P, v_hat)
-   physical = pull_back(v, M[i])
-   J = jacobian(M[i])
-   reference = transform_components(physical, covariant_piola, J, inverse_map=True)
+   J = geometry.jacobian(F)
+   law = geometry.covariant_piola
+   physical = geometry.transform_components(v_hat, law, J)
+   reference = geometry.transform_components(physical, law, J, inverse_map=True)
    assert physical.value_shape == (3,)
    assert reference.value_shape == (2,)
 
@@ -276,7 +230,7 @@ value field. A terminal may have structural dependencies such as a function
 space. Extensions must omit ``is_terminal`` from their declarations.
 
 Every concrete expression must declare or inherit the Boolean flag
-``is_pointwise``. When it is true, a pull-back can act on the operands at
+``is_pointwise``. When it is true, evaluation can act on the operands at
 the same spatial point. Declare the domain rule separately.
 
 For example, ``Sum`` and ``IndexSum`` both use these declarations.
@@ -291,7 +245,7 @@ For example, ``Sum`` and ``IndexSum`` both use these declarations.
 Construction evaluates the expression's ``domain`` property.
 ``common_operand_domain`` checks that all value operands with a domain share
 one and returns that domain. It returns ``None`` if all are domain-free.
-Operations such as integration and pull-back supply their own domain rules.
+Operations such as integration and transport supply their own domain rules.
 
 If the result has a different domain but the inputs must still agree, check
 them explicitly.
@@ -405,8 +359,8 @@ forward rule. It takes precedence over the block rule. For example,
 ``Division`` is linear in its numerator for fixed denominator, yet the
 quotient rule must also account for a varying denominator.
 
-Local derivative and pullback rules
------------------------------------
+Local derivative rules
+----------------------
 
 Implement ``forward_derivative(self, at, d, depends)`` for a local
 forward rule. Call the three functions on the original operands. For
@@ -430,32 +384,6 @@ spatial partials of pointwise nodes, ``at(e)`` returns ``e`` and
 
 The forward rule receives the callbacks positionally. A rule can leave a
 callback unused, for example ``forward_derivative(self, at, d, _depends)``.
-
-Implement ``expand_pullback(self, mapping)`` for a local pullback rule.
-The mapping is an ``Inclusion`` selecting a cell. The core applies the
-component law on that cell.
-Return a replacement expression or ``None`` to try the shared rules. The
-pass expands any new pullbacks in the replacement.
-
-For a physical mesh cell, the rule can also return a pair
-``(reference_expression, transformation_law)``. The expression belongs to
-that reference cell or has no domain. The pass expands its pullbacks
-before applying the law. The law is an ordinary pair of tensor axis
-variances and an integer density weight. Use ``transformation_law`` to
-validate the pair and ``dual_law`` to obtain its dual.
-
-The cell rule for ``Gradient`` is
-
-.. code-block:: python
-
-   reference = gradient(pull_back(self.expression, mapping), mapping.source)
-   return reference, transformation_law(("covariant",), 0)
-
-If the field becomes spatially constant on the cell, its reference
-gradient is zero. Transport then gives a zero with the physical shape,
-without constructing an inverse Jacobian. The order matters for mapped
-fields. A constant reference vector can have varying physical components
-on a curved cell.
 
 Binding and application rules
 -----------------------------

@@ -12,7 +12,6 @@ from ._src.protocols import (
     SupportsApplication,
     SupportsForwardDerivative,
     SupportsGradientExpansion,
-    SupportsPullback,
     SupportsReverseDerivative,
 )
 
@@ -20,6 +19,5 @@ __all__ = [
     "SupportsApplication",
     "SupportsForwardDerivative",
     "SupportsGradientExpansion",
-    "SupportsPullback",
     "SupportsReverseDerivative",
 ]

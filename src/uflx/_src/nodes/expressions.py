@@ -130,7 +130,7 @@ class AbstractExpression(Base, ABC):
 
     @property
     @abstractmethod
-    def domain(self) -> types.FieldDomain | None: ...
+    def domain(self) -> types.SpatialDomain | None: ...
 
     @property
     @abstractmethod
@@ -279,7 +279,7 @@ class AbstractExpression(Base, ABC):
 
 
 @cached
-def common_operand_domain(e: AbstractExpression) -> types.FieldDomain | None:
+def common_operand_domain(e: AbstractExpression) -> types.SpatialDomain | None:
     """Return the common domain of the value operands, ignoring domain-free values."""
     from .structure import merge_domains, value_operands
 

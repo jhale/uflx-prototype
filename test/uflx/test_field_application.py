@@ -3,6 +3,7 @@
 import pytest
 
 from uflx import (
+    algorithms,
     binding,
     calculus,
     domains,
@@ -218,32 +219,76 @@ def test_differentiate_spatial_composition():
     )
 
 
-def test_cell_selection_is_linear_and_facet_coordinates_are_fields():
-    class Cell(nodes.AbstractReferenceCell):
-        identifier = "test.FieldApplicationCell"
-        _dimension: int
-
-        @property
-        def dimension(self):
-            return self._dimension
-
-        @property
-        def num_vertices(self):
-            return self.dimension + 1
-
-    K, edge = Cell(2), Cell(1)
+def test_physical_transport_is_linear_in_reference_components():
     plane = spaces.euclidean_space(2)
-    F = forms.variable("F", spaces.function_space("X", K, plane))
-    cells = geometry.parametrisation(F)
-    cell = cells[0]
-    V = spaces.function_space("V", cells.target, spaces.euclidean_space())
+    K = domains.domain("K", 2, plane)
+    D = domains.domain("D", 2, plane)
+    V = spaces.function_space("V", K, plane)
     u, v = forms.variable("u", V), forms.variable("v", V)
-    local = geometry.pull_back(u, cell)
-    optimisation.check_multilinear(forms.operator(local, u))
-    variation = calculus.directional_derivative(local, u, v)
-    assert passes.apply_derivatives(variation) is geometry.pull_back(v, cell)
+    physical = geometry.transport(u, D, geometry.covariant_piola)
+    optimisation.check_multilinear(forms.operator(physical, u))
+    variation = calculus.directional_derivative(physical, u, v)
+    assert passes.apply_derivatives(variation) is geometry.transport(v, D, geometry.covariant_piola)
 
-    t = calculus.coordinate(edge)[0]
-    inclusion = tensors.tensor((t, num(1) - t))
-    assert geometry.induced_coordinates(cell, inclusion) is forms.compose(F, inclusion)
-    assert geometry.restrict(u, cell, inclusion).expression is forms.compose(local, inclusion)
+
+def test_two_sided_penalty_with_reversed_orientation():
+    plane = spaces.euclidean_space(2)
+    K = domains.domain("K", 2, plane)
+    E = domains.domain("E", 1, spaces.euclidean_space(1))
+    V = spaces.function_space("V", K, spaces.euclidean_space())
+    X = spaces.function_space("X", K, plane)
+    u = forms.variable("u", (V, V))
+    v = forms.variable("v", (V, V))
+    F = forms.variable("F", (X, X))
+    assert u[0] != u[1] and F[0] != F[1]
+
+    t = calculus.coordinate(E)[0]
+    plus = tensors.tensor((t, num(0)))
+    minus = tensors.tensor((num(1) - t, num(0)))
+    jump_u = forms.compose(u[0], plus) - forms.compose(u[1], minus)
+    jump_v = forms.compose(v[0], plus) - forms.compose(v[1], minus)
+    edge = forms.compose(F[0], plus)
+    ds = geometry.density(edge)
+    a = forms.operator(calculus.integral(jump_u * jump_v * ds, E), v, u)
+    assert a.argument_spaces == ((V, V), (V, V))
+    optimisation.check_multilinear(a)
+    assert not any(isinstance(n, nodes.PullBack) for n in algorithms.walk(a))
+    assert passes.lower(a).argument_spaces == a.argument_spaces
+
+    # The same physical x coordinate has opposite local parametrisations.
+    x = calculus.coordinate(K)[0]
+    jump = forms.operator(jump_u, u)
+    continuous = forms.apply(jump, (x, num(1) - x))
+    reversed_side = forms.apply(jump, (x, x))
+
+    for i in (0, 1):
+        point = tensors.tensor((num(i),))
+        assert optimisation.lower_optimised(forms.apply(continuous, point)) in (
+            nodes.Zero((), (), (), "real"),
+            num(0.0),
+        )
+        assert optimisation.lower_optimised(forms.apply(reversed_side, point)) == num(2 * i - 1)
+
+    n = tensors.tensor((num(0), num(-1)))
+    normal = geometry.conormal(F[1], minus, n)
+    assert normal.domain == E
+    assert normal.value_shape == (2,)
+    assert passes.lower(normal).value_shape == (2,)
+
+
+def test_conormal_on_an_embedded_surface_uses_ambient_components():
+    K = domains.domain("K", 2, spaces.euclidean_space(2))
+    E = domains.domain("E", 1, spaces.euclidean_space(1))
+    F = forms.variable("F", spaces.function_space("X", K, spaces.euclidean_space(3)))
+    t = calculus.coordinate(E)[0]
+    edge = tensors.tensor((t, num(0)))
+    n = tensors.tensor((num(0), num(-1)))
+    normal = geometry.conormal(F, edge, n)
+    assert normal.domain == E
+    assert passes.lower(normal).value_shape == (3,)
+
+    with pytest.raises(ValueError, match="codimension-one"):
+        geometry.conormal(F, calculus.coordinate(K), n)
+
+    with pytest.raises(ValueError, match="wrong shape"):
+        geometry.conormal(F, edge, tensors.tensor((num(0), num(1), num(0))))

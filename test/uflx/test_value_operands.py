@@ -11,7 +11,7 @@ import pytest
 
 from uflx._src import nodes
 from uflx._src.nodes.structure import value_operands
-from uflx.geometry import parametrisation
+from uflx.domains import domain
 from uflx.spaces import euclidean_space
 
 from .spaces import space
@@ -42,8 +42,8 @@ CORE_EXPRESSIONS = {
 }
 
 
-def test_cell_reads_and_component_changes_are_linear():
-    assert nodes.PullBack.argument_names == ("expression", "map", "law")
+def test_physical_transport_is_linear():
+    assert nodes.PullBack.argument_names == ("expression", "target", "law")
     assert nodes.PullBack.linear_in == ((nodes.PullBack.field_named("expression"),),)
 
 
@@ -147,13 +147,11 @@ def core_examples():
             return self.dimension + 1
 
     triangle = Cell(2)
-    topology = triangle
-    coords = nodes.Variable("coords", space("coords", topology, (2,), "real"))
-    mesh = parametrisation(coords)
+    coords = nodes.Variable("coords", space("coords", triangle, (2,), "real"))
+    D = domain("D", 2, plane)
     law = ((), 0)
-    yield nodes.PullBack(one, mesh.target, law)
-    yield nodes.PullBack(coords, topology[0], law)
-    yield nodes.PullBack(nodes.Coordinate(mesh.target), mesh[0], law)
+    yield nodes.PullBack(one, D, law)
+    yield nodes.PullBack(coords, D, law)
 
 
 def test_value_operands_follow_expression_construction_arguments():
@@ -168,10 +166,7 @@ def test_value_operands_follow_expression_construction_arguments():
         expected = tuple(
             child
             for field, argument in zip(fields(node), node.construction_arguments, strict=True)
-            if not (cls is nodes.PullBack and field.name == "map")
-            and cls not in TERMINALS
-            and field.name not in declarations
-            and field.name != "label"
+            if cls not in TERMINALS and field.name not in declarations and field.name != "label"
             for child in expression_leaves(argument)
         )
         assert value_operands(node) == expected, cls.__name__

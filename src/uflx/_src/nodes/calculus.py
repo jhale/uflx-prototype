@@ -24,7 +24,6 @@ from .domains import (
     replace_factor,
 )
 from .expressions import AbstractExpression
-from .maps import Inclusion, PullBack
 from .scalar_types import numerical_type
 from .structure import ArgumentBlock
 
@@ -101,7 +100,7 @@ class DirectionalDerivative(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> types.FieldDomain | None:
+    def domain(self) -> types.SpatialDomain | None:
         from .structure import merge_domains
 
         domain = self._body.domain
@@ -146,11 +145,6 @@ class Coordinate(AbstractExpression):
 
     _domain: types.SpatialDomain
 
-    def expand_pullback(self, mapping: Inclusion) -> AbstractExpression:
-        from ..maps import cell_coordinates
-
-        return cell_coordinates(mapping)
-
     @property
     def domain(self) -> types.SpatialDomain:
         return self._domain
@@ -184,26 +178,6 @@ class Gradient(AbstractExpression):
     def _validate(self) -> None:
         _validate_calculus(self)
 
-    def expand_pullback(
-        self, mapping: Inclusion
-    ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
-        from ..calculus import gradient
-        from ..maps import pull_back
-        from ..rules.gradients import gradient_remains
-        from ..transformations import covariant_piola, is_physical_cell
-
-        if not is_physical_cell(mapping):
-            return pull_back(self, mapping)
-
-        # Differentiate composite fields in physical coordinates before transport.
-        if self.expression.domain is not None and not gradient_remains(
-            self.expression, self.domain
-        ):
-            return pull_back(self, mapping)
-
-        reference = gradient(pull_back(self.expression, mapping), mapping.source)
-        return reference, covariant_piola
-
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
@@ -234,13 +208,6 @@ class Divergence(AbstractExpression):
         from ..calculus import expand_divergence
 
         return expand_divergence(self.expression, self.domain)
-
-    def expand_pullback(
-        self, mapping: Inclusion
-    ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
-        from ..rules.coordinates import piola_pullback
-
-        return piola_pullback(self, mapping)
 
     @property
     @cached
@@ -278,23 +245,6 @@ class Curl(AbstractExpression):
 
         return expand_curl(self.expression, self.domain)
 
-    def expand_pullback(
-        self, mapping: Inclusion
-    ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
-        from ..calculus import expand_curl
-        from ..maps import pull_back
-        from ..rules.coordinates import piola_pullback
-
-        local = piola_pullback(self, mapping)
-        if (
-            isinstance(local, PullBack)
-            and isinstance(self.domain, Domain)
-            and self.domain.dimension < ambient_dimension(self.domain)
-        ):
-            return pull_back(expand_curl(self.expression, self.domain), mapping)
-
-        return local
-
     @property
     @cached
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
@@ -318,7 +268,7 @@ class Integral(AbstractExpression):
 
     @property
     @cached
-    def domain(self) -> types.FieldDomain | None:
+    def domain(self) -> types.SpatialDomain | None:
         source, region = self.expression.domain, self.integration_domain
         if source is None or source == region:
             return None

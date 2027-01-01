@@ -49,7 +49,7 @@ __all__ = [
 class OutputType(NamedTuple):
     value_shape: tuple[int | nodes.AbstractExtent, ...]
     scalar_type: types.ExpressionScalarType
-    domain: types.FieldDomain | None
+    domain: types.SpatialDomain | None
 
 
 _OutputRule: TypeAlias = Callable[[tuple[nodes.AbstractExpression, ...]], OutputType]
@@ -58,7 +58,7 @@ _OutputRule: TypeAlias = Callable[[tuple[nodes.AbstractExpression, ...]], Output
 def output_type(
     value_shape: tuple[int | nodes.AbstractExtent, ...],
     scalar_type: types.ExpressionScalarType,
-    domain: types.FieldDomain | None,
+    domain: types.SpatialDomain | None,
 ) -> OutputType:
     """Describe the value returned by an external operation."""
     return OutputType(value_shape, scalar_type, domain)
@@ -217,7 +217,7 @@ class ExternalOperator(extension.AbstractExpression):
         return self.output_type.scalar_type
 
     @property
-    def domain(self) -> types.FieldDomain | None:
+    def domain(self) -> types.SpatialDomain | None:
         return self.output_type.domain
 
     @property

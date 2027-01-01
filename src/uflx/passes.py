@@ -10,13 +10,11 @@ from ._src.passes.arithmetic import expand_arithmetic
 from ._src.passes.derivatives import apply_derivatives
 from ._src.passes.gradients import apply_gradients
 from ._src.passes.lowering import lower
-from ._src.passes.pullbacks import expand_pull_backs
 
 __all__ = [
     "apply_derivatives",
     "apply_gradients",
     "expand_applications",
     "expand_arithmetic",
-    "expand_pull_backs",
     "lower",
 ]

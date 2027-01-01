@@ -51,21 +51,6 @@ class SupportsGradientExpansion(Protocol):
 
 
 @runtime_checkable
-class SupportsPullback(Protocol):
-    """A local pullback rule for an expression."""
-
-    def expand_pullback(
-        self, mapping: nodes.Inclusion, /
-    ) -> nodes.AbstractExpression | tuple[nodes.AbstractExpression, types.TransformationLaw] | None:
-        """Return a replacement or None to try the shared rules.
-
-        For a mesh cell, a rule can return a reference expression and its
-        transformation law. The pass expands the expression before transport.
-        """
-        ...
-
-
-@runtime_checkable
 class SupportsReverseDerivative(Protocol):
     """A local adjoint rule over the node's ordered value operands."""
 

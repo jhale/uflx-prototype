@@ -6,17 +6,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from itertools import product
 from typing import cast
 
-from . import nodes, types
+from . import nodes
 from .arithmetic import square_root
 from .calculus import gradient
 from .forms import apply, compose, variable
 from .indices import derived_indices
 from .literals import num
-from .maps import physical_components
 from .nodes import domains
 from .spaces import euclidean_space, function_space, linear_map_space
 from .tensors import component_tensor, determinant, gram, indexed, tensor
@@ -60,15 +58,6 @@ def normals(facet: nodes.Domain) -> tuple[nodes.Variable, ...]:
 
     vectors = function_space("uflx.facet.vectors", facet, facet.ambient)
     return tuple(variable(("n", i), vectors) for i in range(len(facet.parents)))
-
-
-def coordinate_ranges(factors: tuple[types.FieldDomain, ...]) -> Iterator[range]:
-    """Locate consecutive factors in a packed point, including zero-width factors."""
-    start = 0
-    for factor in factors:
-        stop = start + domains.ambient_dimension(factor)
-        yield range(start, stop)
-        start = stop
 
 
 def change_variables(
@@ -118,23 +107,14 @@ def change_variables(
     return bottom_up(a, transform)
 
 
-def jacobian(
-    map: nodes.AbstractExpression | nodes.Inclusion,
-) -> nodes.Gradient:
-    """Differentiate the parameterisation with respect to its source coordinates."""
-    from .maps import cell_coordinates
-
-    if isinstance(map, nodes.AbstractExpression):
-        return gradient(map)
-
-    return gradient(cell_coordinates(map), map.source)
+def jacobian(coordinates: nodes.AbstractExpression) -> nodes.Gradient:
+    """Differentiate the coordinate field on its parameter domain."""
+    return gradient(coordinates)
 
 
-def density(
-    map: nodes.AbstractExpression | nodes.Inclusion,
-) -> nodes.AbstractExpression:
+def density(coordinates: nodes.AbstractExpression) -> nodes.AbstractExpression:
     """Return the local measure scaling, including for embedded domains."""
-    J = jacobian(map)
+    J = jacobian(coordinates)
     matrix: nodes.AbstractExpression
     source = domains.coordinate_shape(J.domain)
 
@@ -174,28 +154,28 @@ def measure_density(J: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 
 def conormal(
-    cell: nodes.Inclusion,
+    coordinates: nodes.AbstractExpression,
     inclusion: nodes.AbstractExpression,
-    reference_normal: nodes.AbstractExpression | None,
-    *,
-    domain: nodes.Domain | None = None,
-) -> nodes.PullBack:
-    """Transform an outward reference normal or area vector to a unit conormal."""
+    reference_normal: nodes.AbstractExpression,
+) -> nodes.AbstractExpression:
+    """Return the outward unit conormal on the facet parameter domain."""
     from .tensors import inverse
 
     source = inclusion.domain
-    if (
-        reference_normal is None
-        or not isinstance(cell.target, nodes.Domain)
-        or not isinstance(source, nodes.AbstractReferenceCell)
-        or source.dimension + 1 != cell.source.dimension
-    ):
-        raise ValueError("conormal requires a physical facet")
+    parent = coordinates.domain
+    if not domains.is_spatial_domain(source) or not domains.is_spatial_domain(parent):
+        raise ValueError("expected coordinate fields on a parent and facet")
+
+    if domains.ambient_dimension(parent) != domains.intrinsic_dimension(parent):
+        raise ValueError("expected a full-dimensional parent parameter domain")
+
+    if domains.intrinsic_dimension(source) + 1 != domains.intrinsic_dimension(parent):
+        raise ValueError("expected a codimension-one facet")
 
     if reference_normal.domain not in (None, source):
         raise ValueError("reference conormal has the wrong domain")
 
-    if reference_normal.value_shape != (cell.source.dimension,):
+    if reference_normal.value_shape != domains.coordinate_shape(parent):
         raise ValueError("reference conormal has the wrong shape")
 
     if reference_normal.scalar_type != "real" or reference_normal.argument_spaces != ():
@@ -204,6 +184,6 @@ def conormal(
     if reference_normal.free_indices != ():
         raise ValueError("reference conormal must have no free indices")
 
-    inverse_jacobian = compose(inverse(jacobian(cell)), inclusion)
+    inverse_jacobian = compose(inverse(jacobian(coordinates)), inclusion)
     normal = reference_normal @ inverse_jacobian
-    return physical_components(normal / square_root(normal @ normal), cell, inclusion, domain)
+    return normal / square_root(normal @ normal)

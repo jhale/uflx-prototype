@@ -240,14 +240,13 @@ def test_retained_gradient_is_not_reconstructed_on_each_visit():
 
 def test_spatial_round_trip_is_a_cycle_not_a_fixed_point(monkeypatch):
     monkeypatch.setattr(spatial, "apply_gradients", lambda e: num(2))
-    monkeypatch.setattr(spatial, "expand_pull_backs", lambda e: num(1))
+    monkeypatch.setattr(spatial, "apply_derivatives", lambda e: num(1))
     with pytest.raises(ValueError, match="spatial lowering cycle"):
         lowering.lower_spatial(num(1))
 
 
 def test_spatial_cycle_across_rounds_raises(monkeypatch):
     monkeypatch.setattr(spatial, "apply_gradients", lambda e: num(2) if e == num(1) else num(1))
-    monkeypatch.setattr(spatial, "expand_pull_backs", lambda e: e)
     with pytest.raises(ValueError, match="spatial lowering cycle"):
         lowering.lower_spatial(num(1))
 
@@ -452,31 +451,20 @@ def test_conditional_requests_survive_rule_exception_handlers():
     assert resolve_requests(rule)(1200) == 1200
 
 
-def test_spatial_lowering_resolves_derivatives_introduced_by_pullback():
-    from uflx.calculus import coordinate
-    from uflx.geometry import parametrisation, pull_back
-    from uflx.nodes import AbstractExpression, AbstractReferenceCell
-    from uflx.passes import expand_pull_backs
+def test_spatial_lowering_resolves_derivatives_introduced_by_gradient_expansion():
+    from uflx.nodes import AbstractExpression
 
-    class Interval(AbstractReferenceCell):
-        identifier = "test.TangentInterval"
-        dimension = 1
-        num_vertices = 2
-
-    cells = parametrisation(coordinate(Interval()))
-    line = cells.target
     x = variable("x", euclidean_space())
 
     class TangentField(AbstractExpression):
         identifier = "test.TangentField"
         is_pointwise = False
         value_shape = free_indices = argument_spaces = ()
-        domain = line
+        domain = None
         scalar_type = "real"
 
-        def expand_pullback(self, mapping):
+        def expand_in_gradients(self):
             return directional_derivative(x, x, num(3))
 
-    read = pull_back(TangentField(), cells[0])
-    assert expand_pull_backs(read) is directional_derivative(x, x, num(3))
-    assert lower(read) is num(3)
+    assert apply_gradients(TangentField()) is directional_derivative(x, x, num(3))
+    assert lower(TangentField()) is num(3)

@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import cast
 
-from .. import nodes, protocols, types
+from .. import nodes, types
 from ..calculus import gradient, integral
 from ..indices import derived_indices
 from ..literals import zero
@@ -43,11 +43,8 @@ def gradient_remains(f: nodes.AbstractExpression, P: types.SpatialDomain) -> boo
     """ST12. Retain whole gradients of fields and mapped values."""
     identity = isinstance(f, nodes.Coordinate) and intrinsic_dimension(P) == ambient_dimension(P)
 
-    # Inner differential operators have either expanded already or await a cell pullback.
-    leaf = (
-        field_terminal(f)
-        or isinstance(f, nodes.PullBack)
-        or (not f.is_pointwise and isinstance(f, protocols.SupportsPullback))
+    leaf = field_terminal(f) or isinstance(
+        f, nodes.PullBack | nodes.Gradient | nodes.Divergence | nodes.Curl
     )
 
     return f.domain is not None and leaf and not identity

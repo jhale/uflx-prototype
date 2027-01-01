@@ -38,18 +38,13 @@ BUILDERS = {
         coordinate="Coordinate", directional_derivative="DirectionalDerivative", integral="Integral"
     ),
     "domains": dict(
-        disjoint_union="DisjointUnion",
         domain="Domain",
         facet="Domain",
     ),
     "forms": dict(variable="Variable", operator="Operator", apply_slots="Application"),
     "indices": dict(index="Index"),
     "literals": dict(boolean="Boolean", complex_literal="Complex", zero="Zero"),
-    "maps": dict(
-        cell_map="Inclusion",
-        transport="PullBack",
-        pull_back="PullBack",
-    ),
+    "transformations": dict(transport="PullBack"),
     "spaces": dict(
         function_space="FunctionSpace",
         image="Image",

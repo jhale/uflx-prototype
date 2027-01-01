@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from . import nodes, types
 from .algorithms.traversal import walk_graph
-from .binding.occurrence import occurs, occurs_in_metadata, occurs_in_values
+from .binding.occurrence import occurs, occurs_in_metadata
 from .nodes.arguments import argument_leaves
 
 
@@ -21,7 +21,6 @@ def prepare_derivative_body(
 ) -> nodes.AbstractExpression:
     """Resolve pointwise laws and expose dependencies on geometry before differentiation."""
     from .passes.derivatives import apply_derivatives
-    from .passes.pullbacks import expand_selected_pull_backs
 
     variables = argument_leaves(variable)
     varying_geometry = any(occurs_in_metadata(v, body) for v in variables)
@@ -35,11 +34,7 @@ def prepare_derivative_body(
     if varying_geometry:
         return _reference_body(body, variables)
 
-    # Only a moving read needs a spatial derivative. Fixed reads can
-    # commute with D even if the field has no pull-back rule.
-    return expand_selected_pull_backs(
-        body, lambda m: any(occurs_in_values(v, m) for v in variables)
-    )
+    return body
 
 
 def _reference_body(

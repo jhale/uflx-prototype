@@ -30,7 +30,7 @@ class Convert(extension.AbstractExpression):
         return self.operand.scalar_type
 
     @property
-    def domain(self) -> types.FieldDomain | None:
+    def domain(self) -> types.SpatialDomain | None:
         return self.operand.domain
 
     @property

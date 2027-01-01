@@ -13,7 +13,6 @@ from . import nodes, types
 from .binding.scope import open_scope
 from .forms import apply, operator, variable
 from .indices import derived_index, derived_indices
-from .maps import transport
 from .nodes.arguments import map_argument
 from .nodes.domains import (
     ambient_dimension,
@@ -21,7 +20,7 @@ from .nodes.domains import (
     is_spatial_domain,
 )
 from .tensors import index_sum, permutation_tensor
-from .transformations import transformation_law
+from .transformations import transformation_law, transport
 
 _Fields: TypeAlias = types.Argument[nodes.AbstractExpression]
 _Op = TypeVar("_Op", bound=nodes.AbstractExpression)

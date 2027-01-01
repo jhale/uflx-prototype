@@ -23,24 +23,3 @@ def facet(label: types.Construction, parent: nodes.Domain, *others: nodes.Domain
     Repeated parents represent distinct sides in the declared order.
     """
     return nodes.Domain(label, parent.dimension - 1, parent.ambient, (parent, *others))
-
-
-def disjoint_union(
-    *cells: nodes.AbstractReferenceCell,
-) -> nodes.AbstractReferenceCell | nodes.DisjointUnion:
-    """Join reference cells in order, keeping repeated copies distinct.
-
-    All cells must have the same dimension. A single cell represents itself.
-    For T = disjoint_union(K, K), the inclusions T[0] and T[1] select the
-    two copies. Their vertices and facet orientations are independent.
-    """
-    if len(cells) == 0:
-        raise ValueError("expected at least one cell")
-
-    if len(cells) == 1:
-        if not isinstance(cells[0], nodes.AbstractReferenceCell):
-            raise TypeError("expected a reference cell")
-
-        return cells[0]
-
-    return nodes.DisjointUnion(cells)
