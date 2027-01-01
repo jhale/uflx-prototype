@@ -16,7 +16,7 @@ from typing import TypeAlias, TypeVar, cast, final, overload
 from uuid import uuid4
 
 from .. import nodes, types
-from ..algorithms.completion import complete_family, promote
+from ..algorithms.completion import complete_domain, complete_family, promote
 from ..algorithms.reconstruction import map_construction
 from ..arithmetic import conjugate
 from ..forms import operator, variable
@@ -141,11 +141,8 @@ def instantiate(
     """Supply values simultaneously. An empty tuple keeps a whole operator argument open."""
     from .substitution import fill_slots
 
-    # Family completion can construct new binders around a partial result.
-    # Keep retained arguments as ordinary names until the final operator is closed.
     if isinstance(binder, nodes.Operator):
-        view = open_scope(binder) if () in values else binder.canonical
-        return _apply_operator(view, values, binder.target)
+        return _apply_operator(binder, values)
 
     scope = template(binder)
     names = scope.bound()
@@ -175,12 +172,13 @@ def instantiate(
     return body
 
 
-def _apply_operator(
-    scope: types.OpenOperator, values: _Inputs, target: nodes.AbstractSpace | tuple[()]
-) -> nodes.AbstractExpression:
+def _apply_operator(binder: nodes.Operator, values: _Inputs) -> nodes.AbstractExpression:
     """Match grouped arguments before filling the underlying variable slots."""
     from .substitution import fill_slots
 
+    # Completion can introduce binders. Keep retained arguments as ordinary
+    # names until the final operator is closed.
+    scope = open_scope(binder) if () in values else binder.canonical
     if len(values) != len(scope.arguments):
         raise ValueError("expected one value per operator argument")
 
@@ -210,8 +208,9 @@ def _apply_operator(
     assert isinstance(body, nodes.AbstractExpression)
 
     body = complete_family(indices, body)
+    body = complete_domain(binder.domain, body)
 
     if len(remaining) != 0:
-        return operator(body, *remaining, target=target)
+        return operator(body, *remaining, target=binder.target)
 
     return body

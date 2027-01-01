@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Declared field spaces and images of linear expansions."""
 
+from functools import Placeholder
+
 import pytest
 
 from uflx import binding, calculus, domains, forms, nodes, optimisation, passes, spaces, tensors
@@ -35,6 +37,33 @@ def test_identity_and_constant_fields():
     stiffness = forms.operator(calculus.gradient(u) @ calculus.gradient(v), u, v)
     local = optimisation.lower_optimised(forms.compose(stiffness, E, E))
     assert isinstance(local.opened.body, nodes.Zero)
+
+
+@pytest.mark.parametrize("dimension", [1, 2])
+def test_constant_fields_survive_expansion(dimension):
+    D = domains.domain("D", dimension, spaces.euclidean_space(2))
+    R = spaces.euclidean_space()
+    V = spaces.function_space("V", D, R)
+    u = forms.variable("u", V)
+    x = forms.variable("x", D.ambient)
+    c = forms.variable("c", R)
+    E = forms.operator(c, c, target=V)
+
+    field = passes.expand_applications(forms.apply(E, c))
+    assert field is calculus.restrict(forms.operator(c, x), D)
+    assert passes.expand_applications(forms.apply(field, x)) is c
+    assert isinstance(optimisation.lower_optimised(calculus.gradient(field)), nodes.Zero)
+
+    square = forms.operator(u * u, u)
+    composed = forms.compose(square, E)
+    expected = calculus.restrict(forms.operator(c * c, x), D)
+    assert passes.expand_applications(forms.apply(composed, c)) is expected
+    assert passes.expand_applications(forms.apply(square, c)) is expected
+
+    product = forms.operator(u * c, u, c)
+    partial = passes.expand_applications(forms.apply(product, c, Placeholder))
+    assert partial.domain == D
+    assert passes.expand_applications(forms.apply(partial, c)) is expected
 
 
 def test_restricted_polynomials():

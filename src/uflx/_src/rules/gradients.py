@@ -11,6 +11,7 @@ from collections.abc import Callable
 from typing import cast
 
 from .. import nodes, types
+from ..binding.occurrence import occurs_in_values
 from ..calculus import gradient, integral
 from ..indices import derived_indices
 from ..literals import zero
@@ -42,7 +43,12 @@ def gradient_from_partials(
 def gradient_remains(f: nodes.AbstractExpression, P: types.SpatialDomain) -> bool:
     """ST12. Retain whole gradients of fields and mapped values."""
     if isinstance(f, nodes.Restriction):
-        return intrinsic_dimension(P) != ambient_dimension(P)
+        if intrinsic_dimension(P) == ambient_dimension(P):
+            return False
+
+        # Only coordinate-dependent restrictions need the tangential projection.
+        (x,) = f.operator.bound()
+        return occurs_in_values(x, f.operator.opened.body)
 
     leaf = field_terminal(f) or isinstance(f, nodes.Gradient | nodes.Divergence | nodes.Curl)
     return f.domain is not None and leaf

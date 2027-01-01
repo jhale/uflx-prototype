@@ -3,7 +3,7 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Check mathematical signatures and restore missing index families."""
+"""Check mathematical signatures and restore missing domains and index families."""
 
 from __future__ import annotations
 
@@ -70,6 +70,23 @@ def _check_indices(
 ) -> None:
     if not dict(actual).items() <= dict(expected).items():
         raise ValueError("a replacement introduces an index or changes its extent")
+
+
+def complete_domain(
+    domain: types.SpatialDomain | None, replacement: nodes.AbstractExpression
+) -> nodes.AbstractExpression:
+    """Represent a spatially constant field as the restriction of x ↦ replacement."""
+    if domain is None or replacement.domain is not None or replacement.argument_spaces != ():
+        return replacement
+
+    from ..calculus import restrict
+    from ..forms import operator, variable
+    from ..nodes.domains import coordinate_shape
+    from ..spaces import euclidean_space
+
+    point_space = euclidean_space(*coordinate_shape(domain))
+    x = variable(("uflx.constant", domain, replacement), point_space)
+    return restrict(operator(replacement, x), domain)
 
 
 def complete_family(
