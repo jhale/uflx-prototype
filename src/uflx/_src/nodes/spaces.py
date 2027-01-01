@@ -137,8 +137,7 @@ class Image(AbstractSpace):
 
     @property
     def domain(self) -> types.SpatialDomain | None:
-        target = self.expansion.target
-        return target.domain if isinstance(target, AbstractSpace) else self.expansion.domain
+        return self.expansion.domain
 
     @property
     def value_shape(self) -> tuple[types.Extent, ...]:

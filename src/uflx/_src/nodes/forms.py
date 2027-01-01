@@ -171,6 +171,9 @@ class Operator(AbstractExpression):
     @property
     @cached
     def domain(self) -> types.SpatialDomain | None:
+        if isinstance(self.target, AbstractSpace):
+            return self.target.domain
+
         return self._body.domain
 
     @override

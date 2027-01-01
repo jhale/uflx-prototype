@@ -20,11 +20,18 @@ def test_identity_and_constant_fields():
     c = forms.variable("c", R)
     E = forms.operator(c, c, target=V)
     P0 = spaces.image(E)
-    assert E.domain is None
+    assert E.domain == D
     assert P0.domain == D
     assert spaces.expansion(P0) is E
     assert P0.argument_spaces == ()
     assert forms.compose(a, E, E).argument_spaces == (R, R)
+
+    field = forms.apply(E, c)
+    x = forms.variable("x", D.ambient)
+    assert field.domain == D
+    assert passes.expand_applications(forms.apply(field, x)) is c
+    assert isinstance(optimisation.lower_optimised(calculus.gradient(field)), nodes.Zero)
+
     stiffness = forms.operator(calculus.gradient(u) @ calculus.gradient(v), u, v)
     local = optimisation.lower_optimised(forms.compose(stiffness, E, E))
     assert isinstance(local.opened.body, nodes.Zero)
