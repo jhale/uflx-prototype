@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Function spaces specified by values or by one linear representation."""
+"""Declared field spaces and images of linear expansions."""
 
 import pytest
 
@@ -18,8 +18,8 @@ def test_identity_and_constant_fields():
     assert forms.compose(a, I, I) is a
 
     c = forms.variable("c", R)
-    E = forms.operator(c, c)
-    P0 = spaces.function_space("P0", D, E)
+    E = forms.operator(c, c, target=V)
+    P0 = spaces.image(E)
     assert E.domain is None
     assert P0.domain == D
     assert spaces.expansion(P0) is E
@@ -39,8 +39,8 @@ def test_restricted_polynomials():
     z = forms.variable("z", spaces.euclidean_space(2))
     R = forms.operator(tensors.tensor((num(0), z[0], z[1])), z)
     E0 = forms.compose(E, R)
-    V = spaces.function_space("P", D, E)
-    W = spaces.function_space("P", D, E0)
+    V = spaces.image(E)
+    W = spaces.image(E0)
     assert V != W
     assert V.value_shape == W.value_shape == ()
     assert W.scalar_type == "real"
@@ -56,7 +56,7 @@ def test_expansion_dependencies():
     B, A = (forms.variable(name, W) for name in ("B", "A"))
     d = forms.variable("d", spaces.euclidean_space(3))
     E = forms.operator(B @ d, d)
-    V = spaces.function_space("V", D, E)
+    V = spaces.image(E)
     u = forms.variable("u", V)
     a = forms.operator(u * u, u)
     assert a.free_variables == ()
@@ -74,16 +74,58 @@ def test_invalid_expansions():
     with pytest.raises(TypeError, match="Euclidean space"):
         spaces.function_space("V", D, ())
     with pytest.raises(ValueError, match="unary"):
-        spaces.function_space("V", D, forms.operator(u * v, u, v))
+        spaces.image(forms.operator(u * v, u, v))
     with pytest.raises(ValueError, match="unary"):
-        spaces.function_space("V", D, forms.operator(forms.operator(u * v, u), v))
+        spaces.image(forms.operator(forms.operator(u * v, u), v))
     with pytest.raises(ValueError, match="multilinearity"):
-        spaces.function_space("V", D, forms.operator(u * u, u))
+        spaces.image(forms.operator(u * u, u))
     x = calculus.coordinate(D)
     i = tensors.index("i")
     with pytest.raises(ValueError, match="free indices"):
-        spaces.function_space("V", D, forms.operator(u * x[i], u))
-    with pytest.raises(ValueError, match="same domain"):
-        spaces.function_space(
-            "V", domains.domain("other", 1, spaces.euclidean_space(1)), forms.operator(u * x, u)
-        )
+        spaces.image(forms.operator(u * x[i], u))
+    other = domains.domain("other", 1, spaces.euclidean_space(1))
+    W = spaces.function_space("W", other, R)
+    with pytest.raises(ValueError, match="domain"):
+        forms.operator(u * x[0], u, target=W)
+
+
+def test_domain_free_image():
+    X = spaces.euclidean_space(2)
+    c = forms.variable("c", X)
+    E = forms.operator(tensors.tensor((c[0], c[1], c[0] + c[1])), c)
+    S = spaces.image(E)
+    v = forms.variable("v", S)
+    assert S.domain is None
+    assert v.value_shape == (3,)
+    assert spaces.expansion(S) is E
+
+    A = forms.operator(v + v, v, target=S)
+    assert tensors.tensor(A).value_shape == (2, 2)
+    assert forms.compose(A, A).target is S
+    B = forms.inverse(A)
+    assert B.target is S
+    assert B.argument_spaces == (S,)
+    assert forms.inverse(B).argument_spaces == (S,)
+
+
+def test_image_of_a_field_is_distinct_from_a_constant_field():
+    X = spaces.euclidean_space(2)
+    c = forms.variable("c", X)
+    E = forms.operator(c, c)
+    D = domains.domain("D", 2, X)
+    V = spaces.function_space("V", D, X)
+    constant = spaces.image(forms.operator(c, c, target=V))
+    assert spaces.image(E).domain is None
+    assert constant.domain is D
+    assert constant != V
+
+    field = spaces.image(forms.operator(calculus.coordinate(D) @ c, c))
+    assert field.domain is D
+    with pytest.raises(TypeError, match="domain-independent"):
+        spaces.function_space("W", D, field)
+
+    with pytest.raises(ValueError, match="multilinearity"):
+        spaces.image(forms.operator(c @ c, c))
+
+    with pytest.raises(ValueError, match="shape"):
+        forms.operator(c @ c, c, target=spaces.image(E))

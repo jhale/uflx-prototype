@@ -16,11 +16,10 @@ from typing_extensions import override
 from .base import Base, label
 from .caching import cached
 from .expressions import AbstractExpression
-from .spaces import AbstractSpace, EuclideanSpace
+from .spaces import AbstractSpace, EuclideanSpace, Image
 
 if TYPE_CHECKING:
     from .. import types
-    from .forms import Operator
     from .maps import Inclusion
 
 
@@ -56,12 +55,12 @@ class Domain(Base):
 
 @final
 class FunctionSpace(AbstractSpace):
-    """Fields on a domain, specified by their values or a linear expansion."""
+    """Fields on a fixed domain with values in a domain-independent space."""
 
     identifier = "uflx.FunctionSpace"
     label: types.Construction = label()
     _domain: types.SpatialDomain | DisjointUnion
-    definition: EuclideanSpace | Operator
+    values: EuclideanSpace | Image
 
     @property
     def argument_spaces(self) -> tuple[()]:
@@ -73,37 +72,19 @@ class FunctionSpace(AbstractSpace):
 
     @property
     def value_shape(self) -> tuple[types.Extent, ...]:
-        return self.definition.value_shape
+        return self.values.value_shape
 
     @property
     def scalar_type(self) -> types.NumericalScalarType:
-        return self.definition.scalar_type
+        return self.values.scalar_type
 
     @override
     def _validate(self) -> None:
-        from .forms import Operator
-
         if not isinstance(self.domain, DisjointUnion) and not is_spatial_domain(self.domain):
             raise TypeError("Expected a field domain")
 
-        match self.definition:
-            case EuclideanSpace():
-                return
-            case Operator() as E:
-                if E.arity != 1 or len(E.argument_spaces) != 1:
-                    raise ValueError("Expected a unary expansion")
-
-                if E.free_indices != ():
-                    raise ValueError("An expansion cannot have free indices")
-
-                if E.domain is not None and E.domain != self.domain:
-                    raise ValueError("Expansion and space must have the same domain")
-
-                from ..linearity import check_multilinear
-
-                check_multilinear(E)
-            case _:
-                raise TypeError("Expected a Euclidean space or an expansion operator")
+        if not isinstance(self.values, EuclideanSpace | Image) or self.values.domain is not None:
+            raise TypeError("Expected a Euclidean space or a domain-independent image")
 
 
 class AbstractReferenceCell(Base, ABC):

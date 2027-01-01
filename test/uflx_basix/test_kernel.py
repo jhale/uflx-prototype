@@ -125,24 +125,22 @@ def test_poisson(triangle):
     (coords,) = bindings.inputs
     assert coords.source is x and coords.array == dofs(x)
     assert bindings.outputs == (a.bound(),)
-    assert str(x.space) == (
-        "TensorProductSpace\n├── FunctionSpace(triangle P1)\n└── EuclideanSpace(2)"
-    )
+    assert str(x.space) == ("TensorProductSpace\n├── Image(triangle P1)\n└── EuclideanSpace(2)")
     assert str(kernel).splitlines()[:2] == ["Operator(v0)", "└── Operator(v1, v2)"]
     assert (
         str(bindings)
         == """Operator(v0)
   v0  x
     TensorProductSpace
-    ├── FunctionSpace(triangle P1)
+    ├── Image(triangle P1)
     └── EuclideanSpace(2)
 Operator(v1, v2)
   v1
-    FunctionSpace(on D)
-    └── FunctionSpace(triangle P2)
+    Image(on D)
+    └── Image(triangle P2)
   v2
-    FunctionSpace(on D)
-    └── FunctionSpace(triangle P2)"""
+    Image(on D)
+    └── Image(triangle P2)"""
     )
 
     data = bind_kernel(a, grouped, dofs(x), *tables.inputs)
@@ -226,7 +224,9 @@ def test_coefficient_identity_on_parametrisation(triangle, named):
     D = domain("D", 2, spaces.euclidean_space(2))
     V = function_space(D, P)
     if named:
-        V = spaces.function_space("conductivity", D, spaces.expansion(V))
+        field = spaces.function_space("conductivity", D, spaces.euclidean_space())
+        body, (w,) = spaces.expansion(V).opened
+        V = spaces.image(operator(body, w, target=field))
 
     k = variable("k", V)
     h = variable("k", function_space(D, Q))

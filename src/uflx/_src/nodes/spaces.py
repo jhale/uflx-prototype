@@ -19,6 +19,7 @@ from .scalar_types import numerical_type
 
 if TYPE_CHECKING:
     from .. import types
+    from .forms import Operator
 
 
 class AbstractSpace(Base, ABC):
@@ -121,6 +122,45 @@ class EuclideanSpace(AbstractSpace):
 
             if axis < 0:
                 raise ValueError("space extents must be nonnegative")
+
+
+@final
+class Image(AbstractSpace):
+    """The values or fields produced by a linear expansion."""
+
+    identifier = "uflx.Image"
+    expansion: Operator
+
+    @property
+    def argument_spaces(self) -> tuple[()]:
+        return ()
+
+    @property
+    def domain(self) -> types.FieldDomain | None:
+        target = self.expansion.target
+        return target.domain if isinstance(target, AbstractSpace) else self.expansion.domain
+
+    @property
+    def value_shape(self) -> tuple[types.Extent, ...]:
+        return self.expansion.value_shape
+
+    @property
+    def scalar_type(self) -> types.NumericalScalarType:
+        return self.expansion.scalar_type
+
+    @override
+    def _validate(self) -> None:
+        from ..linearity import check_multilinear
+        from .forms import Operator
+
+        E = self.expansion
+        if not isinstance(E, Operator) or E.arity != 1 or len(E.argument_spaces) != 1:
+            raise ValueError("Expected a unary expansion")
+
+        if E.free_indices != ():
+            raise ValueError("An expansion cannot have free indices")
+
+        check_multilinear(E)
 
 
 @final

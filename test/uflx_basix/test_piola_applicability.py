@@ -29,7 +29,7 @@ from uflx.geometry import (
 from uflx.nodes import PushForward
 from uflx.optimisation import lower_optimised
 from uflx.passes import apply_gradients, expand_integrals, expand_pull_backs, lower
-from uflx.spaces import euclidean_space, expansion, function_space, transport
+from uflx.spaces import euclidean_space, expansion, image, transport
 from uflx.tensors import index, index_sum, inverse, transpose
 
 from ..uflx.spaces import space
@@ -230,7 +230,7 @@ def test_inverse_component_map(k, n, variance, weight):
 @pytest.mark.parametrize("variance, weight", [("covariant", 0), ("contravariant", 1)])
 def test_composition_and_components_on_a_surface(variance, weight):
     mesh, u = mapped(2, 3, variance, weight)
-    V = function_space("V", mesh, operator(u, u.expression))
+    V = image(operator(u, u.expression))
     field = variable("v", V)
     read = operator(pull_back(field, mesh[0]), field)
     transported = compose(read, expansion(V))
@@ -338,7 +338,7 @@ def test_discretisation_preserves_mixed_slots_and_free_coefficients():
 def test_physical_cell_agrees_with_composed_operator(k, n, derivative_op, variance, weight):
     mesh, field = mapped(k, n, variance, weight)
     P = operator(field, field.expression)
-    v = variable("v", function_space("V", mesh, P))
+    v = variable("v", image(P))
     # A declared field has no implicit choice of reference coefficients.
     read = pull_back(v, mesh[0])
     assert expand_pull_backs(read) is read

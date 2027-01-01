@@ -35,3 +35,20 @@ def test_matrix_component_order():
         i, j = np.tril_indices(n)
         np.testing.assert_array_equal(B[:, i, j], np.eye(slots))
         np.testing.assert_array_equal(B[:, j, i], np.eye(slots))
+
+
+def test_symmetric_operator_coordinates():
+    from uflx import forms, spaces, tensors
+    from uflx_extensions.literals import array
+
+    B = symmetry_basis((3, 3), [((1, 0), 1)])
+    E = forms.as_operator(array(B.transpose(1, 2, 0)), spaces.euclidean_space(6))
+    S = spaces.image(E)
+    C = forms.variable("C", spaces.linear_map_space(S, S))
+    stress = forms.variable("stress", S)
+    compliance = forms.inverse(C)
+
+    assert stress.value_shape == (3, 3)
+    assert forms.apply(compliance, stress).value_shape == (3, 3)
+    assert tensors.tensor(C).value_shape == (6, 6)
+    assert tensors.tensor(compliance).value_shape == (6, 6)

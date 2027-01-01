@@ -26,7 +26,7 @@ B = forms.variable("B", W)
 d = forms.variable("d", C)
 
 E = forms.operator(B @ d, d)
-V = spaces.function_space("V", K, E)
+V = spaces.image(E)
 u = forms.variable("u", V)
 v = forms.variable("v", V)
 

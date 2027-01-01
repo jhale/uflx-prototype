@@ -14,7 +14,7 @@ from uflx.domains import parametrised_domain
 from uflx.forms import apply, operator, variable
 from uflx.geometry import pull_back, push_forward
 from uflx.passes import expand_applications
-from uflx.spaces import function_space
+from uflx.spaces import image
 from uflx.tensors import component_tensor, index, tensor
 
 from ..uflx.spaces import space
@@ -167,7 +167,7 @@ def test_partial_avoids_capture_in_an_unused_slots_space(rebuild_slot):
     w = variable("w", x.space)
     M = parametrised_domain(x)
     T = operator(push_forward(w, M, ((), 0)), w)
-    cx = variable("c", function_space("V", M, T))
+    cx = variable("c", image(T))
     cy = replace(cx, {x: y})
     slot, coordinates = (cx, cy) if rebuild_slot else (cy, cx)
     mesh = parametrised_domain(pull_back(coordinates, coordinates.domain[0]))

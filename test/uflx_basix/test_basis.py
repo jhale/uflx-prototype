@@ -202,7 +202,7 @@ def test_chained_expansion_transforms_hermite_dofs_once(quadratic_triangle):
     H = basix_spaces.function_space(M, element)
     h = forms.variable("h", H)
     scale = forms.operator(-h, h)
-    V = spaces.function_space("V", M, scale)
+    V = spaces.image(scale)
     v = forms.variable("v", V)
 
     assert discretisation.dofs(v).value_shape == (10,)

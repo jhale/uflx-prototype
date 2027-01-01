@@ -95,10 +95,11 @@ def test_complex_linear_maps_and_antiduals():
 
 def test_matrix_columns_follow_the_input_axis():
     M = forms.variable("M", spaces.euclidean_space(2, 3))
-    A = forms.as_operator(M)
-    x = forms.variable("x", spaces.euclidean_space(3))
+    X = spaces.euclidean_space(3)
+    A = forms.as_operator(M, X)
+    x = forms.variable("x", X)
     assert passes.expand_applications(forms.apply(A, x)) is M @ x
-    assert optimisation.lower_optimised(tensors.as_matrix(A)) is M
+    assert optimisation.lower_optimised(tensors.tensor(A)) is M
 
     (block,) = optimisation.extract_blocks(A).values()
     assert optimisation.optimise(tensors.transpose(block)) is M
@@ -114,7 +115,7 @@ def test_inverse_before_choosing_a_matrix():
     solution = forms.apply(forms.inverse(T), b)
 
     M = forms.variable("M", spaces.euclidean_space(2, 2))
-    A = forms.as_operator(M)
+    A = forms.as_operator(M, X)
     u = binding.replace(solution, {T: A})
     lower = optimisation.lower_optimised
     assert lower(u) == lower(tensors.inverse(M) @ b)
@@ -127,23 +128,73 @@ def test_inverse_before_choosing_a_matrix():
 
 def test_composed_inverse_in_coordinates():
     M = forms.variable("M", spaces.euclidean_space(2, 2))
-    A = forms.as_operator(M)
+    A = forms.as_operator(M, spaces.euclidean_space(2))
     B = forms.inverse(A)
     for product in (forms.compose(A, B), forms.compose(B, A)):
-        assert optimisation.lower_optimised(tensors.as_matrix(product)) is tensors.identity(2)
+        assert optimisation.lower_optimised(tensors.tensor(product)) is tensors.identity(2)
 
-    assert optimisation.lower_optimised(tensors.as_matrix(forms.inverse(B))) is M
+    assert optimisation.lower_optimised(tensors.tensor(forms.inverse(B))) is M
 
 
 def test_pointwise_matrix_and_nonlinear_operator():
     D = domains.domain("D", 2, spaces.euclidean_space(2))
     G = forms.variable("G", spaces.function_space("G", D, spaces.euclidean_space(2, 2)))
-    A = forms.as_operator(G)
-    assert optimisation.lower_optimised(tensors.as_matrix(A)) is G
+    A = forms.as_operator(G, spaces.euclidean_space(2))
+    assert optimisation.lower_optimised(tensors.tensor(A)) is G
 
     with pytest.raises(ValueError, match="Euclidean"):
         forms.inverse(A)
 
     x = forms.variable("x", spaces.euclidean_space(2))
     with pytest.raises(ValueError, match="multilinearity"):
-        tensors.as_matrix(forms.operator((x @ x) * x, x))
+        tensors.tensor(forms.operator((x @ x) * x, x))
+
+
+@pytest.mark.parametrize(
+    "source,target",
+    [((), ()), ((), (3,)), ((2, 3), ()), ((2, 3), (4,)), ((3, 3), (3, 3))],
+)
+def test_tensor_coordinates(source, target):
+    X = spaces.euclidean_space(*source)
+    T = forms.variable("T", spaces.euclidean_space(*target, *source))
+    A = forms.as_operator(T, X)
+
+    assert A.argument_spaces == (X,)
+    assert A.value_shape == target
+    assert optimisation.lower_optimised(tensors.tensor(A)) is T
+
+
+def test_tensor_inverse_exchanges_axis_groups():
+    X = spaces.euclidean_space(2, 3)
+    Y = spaces.euclidean_space(3, 2)
+    T = forms.variable("T", spaces.euclidean_space(3, 2, 2, 3))
+    A = forms.as_operator(T, X)
+    B = forms.inverse(A)
+    assert B.argument_spaces == (Y,)
+    assert B.value_shape == X.value_shape
+
+    # The inverse reads the flattened input row and output column.
+    flat = tensors.tensor(
+        tuple(
+            tensors.tensor(tuple(T[i, j, k, l] for k in range(2) for l in range(3)))
+            for i in range(3)
+            for j in range(2)
+        )
+    )
+    lower = optimisation.lower_optimised
+    assert lower(tensors.tensor(B)[1, 0, 2, 1]) == tensors.inverse(flat)[3, 5]
+    assert lower(tensors.tensor(forms.inverse(B))) is T
+
+
+def test_multilinear_tensor_preserves_slot_order():
+    x = forms.variable("x", spaces.euclidean_space(2))
+    y = forms.variable("y", spaces.euclidean_space(3))
+    M = forms.variable("M", spaces.euclidean_space(2, 3))
+    a = forms.operator(x @ (M @ y), x, y)
+    assert optimisation.lower_optimised(tensors.tensor(a)) is M
+
+    with pytest.raises(ValueError, match="trailing axes"):
+        forms.as_operator(M, x.space)
+
+    with pytest.raises(ValueError, match="mixed"):
+        tensors.tensor(forms.operator(x @ x + y @ y, (x, y)))

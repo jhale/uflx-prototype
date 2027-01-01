@@ -94,6 +94,7 @@ class Operator(AbstractExpression):
     is_pointwise = False
     _body: AbstractExpression = bound_body()
     _arguments: tuple[types.Argument[Variable | Conjugate], ...] = binding()
+    target: AbstractSpace | tuple[()]
     linear_in = ((_body,),)
 
     @property
@@ -180,6 +181,16 @@ class Operator(AbstractExpression):
         # Cache the inherited output type while the immediate body is available.
         _ = self.value_shape
         domain = self.domain
+
+        if self.target != ():
+            from .validation import admissible
+
+            if not isinstance(self.target, AbstractSpace):
+                raise TypeError("Expected an operator target space")
+
+            admissible(self.target, self._body)
+            if any(occurs(v, self.target) for v in self.bound()):
+                raise ValueError("An operator target cannot depend on its arguments")
 
         for entry in self._arguments:
             _ = product_scalar_type(entry_space(entry))

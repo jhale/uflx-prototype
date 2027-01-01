@@ -6,13 +6,15 @@
 
 from __future__ import annotations
 
-from itertools import combinations
+from functools import reduce
+from itertools import combinations, product
 from math import prod
+from operator import mul
 from typing import TYPE_CHECKING, TypeAlias, overload
 
 from . import nodes, types
 from .arithmetic import multiply
-from .indices import derived_index, derived_indices
+from .indices import derived_indices
 from .literals import num, zero
 from .nodes.caching import cached
 from .nodes.scalar_types import numerical_type
@@ -59,8 +61,71 @@ def broadcast_to(
     return component_tensor(indexed(value, *selectors), *axes)
 
 
-def tensor(entries: tuple[nodes.AbstractExpression, ...]) -> nodes.Tensor:
-    return nodes.Tensor(entries)
+def basis_columns(
+    shape: tuple[types.Extent, ...], axes: tuple[nodes.Index, ...]
+) -> nodes.AbstractExpression:
+    """Select one canonical basis per axis without a flattened identity."""
+    if axes == ():
+        return num(1)
+
+    inner = derived_indices("column", axes, len(axes))
+    factors = []
+    for n, i, j in zip(shape, axes, inner, strict=True):
+        if not isinstance(n, int):
+            raise ValueError("Basis columns require fixed extents")
+
+        factors.append(identity(n)[i, j])
+
+    return component_tensor(reduce(mul, factors), *inner)
+
+
+@overload
+def tensor(entries: tuple[nodes.AbstractExpression, ...]) -> nodes.Tensor: ...
+
+
+@overload
+def tensor(entries: nodes.AbstractExpression) -> nodes.AbstractExpression: ...
+
+
+def tensor(
+    entries: tuple[nodes.AbstractExpression, ...] | nodes.AbstractExpression,
+) -> nodes.AbstractExpression:
+    """Stack entries or express a multilinear map in canonical coordinates.
+
+    Output axes come first, followed by the input axes in argument order.
+    """
+    if not isinstance(entries, nodes.AbstractExpression):
+        return nodes.Tensor(entries)
+
+    from . import forms, spaces
+    from .linearity import check_multilinear
+
+    A = entries
+    if A.argument_spaces == ():
+        raise ValueError("Expected a tuple of entries or an operator")
+
+    axes = []
+    columns = []
+    for k, space in enumerate(A.argument_spaces):
+        if isinstance(space, tuple):
+            raise ValueError("Use extract_blocks for mixed slots")
+
+        shape = spaces.coordinate_space(space).value_shape
+        indices = derived_indices("uflx.tensor", (A, k), len(shape))
+        column = basis_columns(shape, indices)
+        if isinstance(space, nodes.Image):
+            column = forms.apply(spaces.expansion(space), column)
+
+        columns.append(column)
+        axes.extend(indices)
+
+    check_multilinear(A)
+    value = forms.apply(A, *columns)
+    Y = forms._target(A)
+    if isinstance(Y, nodes.Image) and Y.domain is None:
+        value = forms.apply(forms._coordinates(Y), value)
+
+    return component_tensor(value, *axes)
 
 
 def pack_tensor(
@@ -79,6 +144,19 @@ def pack_tensor(
         return tensor(tuple(pack(axis + 1) for _ in range(shape[axis])))
 
     return pack(0)
+
+
+def reshape(value: nodes.AbstractExpression, shape: tuple[int, ...]) -> nodes.AbstractExpression:
+    """Regroup fixed tensor axes in row-major order."""
+    if value.value_shape == shape:
+        return value
+
+    old = fixed_shape(euclidean_space(*value.value_shape))
+    if prod(old) == prod(shape) == 0:
+        return zero(shape, value.free_indices, (), numerical_type(value.scalar_type))
+
+    indices = product(*(range(n) for n in old))
+    return pack_tensor(shape, tuple(indexed(value, *i) for i in indices))
 
 
 def indexed(
@@ -162,21 +240,6 @@ def index_sum(expression: nodes.AbstractExpression, /, *axes: _Axis) -> nodes.Ab
         return expression
 
     return nodes.IndexSum(expression, axes)
-
-
-def as_matrix(A: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Form the matrix of a linear map by taking A(e_j) as column j."""
-    from .forms import apply
-    from .linearity import check_multilinear
-
-    match A.argument_spaces:
-        case (nodes.EuclideanSpace(value_shape=(_,)) as X,) if len(A.value_shape) == 1:
-            check_multilinear(A)
-        case _:
-            raise ValueError("Expected a linear operator from vectors to vectors")
-
-    j = derived_index("uflx.as_matrix", A)
-    return component_tensor(apply(A, value_basis(X)[j]), j)
 
 
 def inverse(matrix: nodes.AbstractExpression) -> nodes.Inverse:

@@ -112,6 +112,12 @@ def labels(expression: nodes.AbstractExpression) -> dict[nodes.AbstractExpressio
                 continue
 
             item = construction_field(node, field)
+            if isinstance(node, nodes.Operator) and field.name == "target":
+                if item != ():
+                    name += f" → {inline(item)}"
+
+                continue
+
             if field.name == "indices" and isinstance(item, tuple):
                 name += f"[{', '.join(map(inline, item))}]"
             elif field not in node.labels or isinstance(item, str):
@@ -133,6 +139,12 @@ def space_label(space: nodes.AbstractSpace) -> str:
     match space:
         case nodes.EuclideanSpace():
             return f"EuclideanSpace({', '.join(map(str, space.value_shape))})"
+
+        case nodes.Image(expansion=nodes.Operator(target=nodes.FunctionSpace(label=str(name)))):
+            return f"Image({name})"
+
+        case nodes.Image(domain=nodes.Domain(label=str(name))):
+            return f"Image(on {name})"
 
         case nodes.FunctionSpace(label=(), domain=nodes.Domain(label=str(name))):
             return f"FunctionSpace(on {name})"

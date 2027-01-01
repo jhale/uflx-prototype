@@ -76,7 +76,7 @@ def test_facet_identity_and_substitution():
         p, m = traces(gradient(u), boundary)
         n, k = normals(boundary)
         assert p != m and n != k
-        assert n.space.definition is boundary.ambient
+        assert n.space.values is boundary.ambient
         assert all(x.domain == boundary and x.value_shape == (3,) for x in (p, m, n, k))
         return operator(integral(p @ n + m @ k, boundary), u)
 

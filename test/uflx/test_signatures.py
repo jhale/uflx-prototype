@@ -212,6 +212,7 @@ def test_spaces_and_forms_have_distinct_public_interfaces():
     assert set(spaces.__all__) == {
         "euclidean_space",
         "function_space",
+        "image",
         "linear_map_space",
         "tensor_product_space",
         "dual_space",

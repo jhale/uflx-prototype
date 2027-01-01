@@ -17,42 +17,57 @@ from .nodes.spaces import unconjugated_space
 def function_space(
     label: types.Construction,
     domain: types.SpatialDomain | nodes.DisjointUnion,
-    definition: nodes.EuclideanSpace | nodes.Operator,
+    values: nodes.EuclideanSpace | nodes.Image,
 ) -> nodes.FunctionSpace:
-    """Declare fields with given values or the image of a linear expansion.
+    """Declare fields on a domain with the given pointwise value space."""
+    return nodes.FunctionSpace(label, domain, values)
 
-    The domain also specifies where a spatially constant expansion lives.
+
+def image(E: nodes.Operator) -> nodes.Image:
+    """Declare the range of a unary linear operator.
+
+    The result lives on the domain of E. For a spatially constant
+    expansion, give E an explicit function space as its target.
     """
-    return nodes.FunctionSpace(label, domain, definition)
+    return nodes.Image(E)
 
 
-def expansion(space: nodes.FunctionSpace) -> nodes.Operator:
-    """Return the defining linear operator, or the identity for a declared field space."""
+def coordinate_space(space: nodes.AbstractSpace) -> nodes.EuclideanSpace:
+    """Return the independent coordinates of a Euclidean space or a linear image."""
+    match space:
+        case nodes.EuclideanSpace():
+            return space
+        case nodes.Image(
+            domain=None, expansion=nodes.Operator(argument_spaces=(nodes.EuclideanSpace() as X,))
+        ):
+            return X
+        case _:
+            raise ValueError(
+                "Expected a Euclidean space or a domain-free image with Euclidean coordinates"
+            )
+
+
+def expansion(space: nodes.FunctionSpace | nodes.Image) -> nodes.Operator:
+    """Return the defining operator of an image or the identity on a field space."""
     from .forms import operator, variable
 
-    if not isinstance(space, nodes.FunctionSpace):
-        raise TypeError("Expected a function space")
-
-    if isinstance(space.definition, nodes.Operator):
-        return space.definition
-
-    u = variable("u", space)
-    return operator(u, u)
+    match space:
+        case nodes.Image(E):
+            return E
+        case nodes.FunctionSpace():
+            u = variable("u", space)
+            return operator(u, u)
+        case _:
+            raise TypeError("Expected a function space or an image")
 
 
 def transport(space: object) -> tuple[nodes.AbstractSpace, types.TransformationLaw] | None:
-    """Return the reference space and law for a direct push-forward expansion.
-
-    Only the map w ↦ push_forward(w) identifies the field's own reference
-    coefficients. An expansion containing a push-forward can also change basis.
-    """
+    """Return the reference space and law for a direct push-forward expansion."""
     space = unconjugated_space(space)
-    if not isinstance(space, nodes.FunctionSpace) or not isinstance(
-        space.definition, nodes.Operator
-    ):
+    if not isinstance(space, nodes.Image):
         return None
 
-    match space.definition.opened:
+    match space.expansion.opened:
         case nodes.PushForward(nodes.Variable(space=reference) as w, _, law), (argument,) if (
             w is argument and reference.domain is not None
         ):
@@ -113,7 +128,7 @@ def tensor_product_space(
         return left
 
     if (
-        isinstance(left, nodes.FunctionSpace)
+        isinstance(left, nodes.Image)
         and isinstance(right, nodes.EuclideanSpace)
         and len(others) == 0
         and (left.value_shape == () or right.value_shape == ())
@@ -128,7 +143,7 @@ def tensor_product_space(
         assert isinstance(target, nodes.Domain | nodes.ParametrisedDomain)
         w = variable("w", nodes.TensorProductSpace((reference, right)))
         T = operator(push_forward(w, target, law), w)
-        return function_space(left.label, target, T)
+        return image(T)
 
     return nodes.TensorProductSpace((left, right, *others))
 

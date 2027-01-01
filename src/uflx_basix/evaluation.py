@@ -89,7 +89,7 @@ def evaluate_reference_field(
     """
     factors = tuple(map(_cell_factor, factor_leaves(space)))
     grids = tuple(as_real_array(grid) for grid in points)
-    spatial = sum(isinstance(factor, nodes.FunctionSpace) for factor in factors)
+    spatial = sum(isinstance(factor, nodes.Image) for factor in factors)
 
     if len(grids) != spatial:
         raise ValueError(f"expected {spatial} factor point sets, got {len(grids)}")
@@ -129,7 +129,7 @@ def evaluate_reference_field(
             "uflx_basix.field_component", (*operands, pos), len(factor.value_shape)
         )
 
-        if isinstance(factor, nodes.FunctionSpace):
+        if isinstance(factor, nodes.Image):
             grid, q = next(samples)
             basis = evaluate_at_points(_basis_field(factor), grid, q)
             terms.append((basis[dof, *axes], dof))

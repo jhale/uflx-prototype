@@ -62,7 +62,7 @@ def test_factory_is_interned_and_point_substitution_commutes(complex_):
     assert operator(directional_derivative(F, u, w, at=a), w) is e
     assert replace(e, {a: b}) is operator(directional_derivative(F, u, w, at=b), w)
     if not complex_:
-        assert e is Operator(DirectionalDerivative(F, u, a, w), (w,))
+        assert e is Operator(DirectionalDerivative(F, u, a, w), (w,), ())
 
 
 @pytest.mark.parametrize("conjugated", [False, True])

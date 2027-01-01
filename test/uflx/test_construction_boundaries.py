@@ -56,6 +56,7 @@ BUILDERS = {
     ),
     "spaces": dict(
         function_space="FunctionSpace",
+        image="Image",
         euclidean_space="EuclideanSpace",
         tensor_product_space="TensorProductSpace",
         conjugate_space="ConjugateSpace",

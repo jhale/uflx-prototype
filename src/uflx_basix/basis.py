@@ -27,15 +27,14 @@ from .spaces import _descriptors, _local_expansion
 from .spaces import function_space as element_space
 
 
-def _basis_field(space: nodes.FunctionSpace) -> nodes.Variable:
+def _basis_field(space: nodes.Image) -> nodes.Variable:
     """One reference field with a leading DOF axis, supplied by the native element."""
-    assert isinstance(space.definition, nodes.Operator)
-    (B,) = space.definition.free_variables
+    (B,) = space.expansion.free_variables
     return B
 
 
 def _projected_bases(
-    factors: tuple[nodes.FunctionSpace, ...], domain: types.SpatialDomain
+    factors: tuple[nodes.Image, ...], domain: types.SpatialDomain
 ) -> tuple[nodes.PullBack, ...]:
     """Pull each basis back along its coordinate projection, in DOF axis order."""
     x = calculus.coordinate(domain)
@@ -133,14 +132,14 @@ def _dof_space(space: nodes.AbstractSpace, factorise: bool) -> nodes.EuclideanSp
 
 
 def _coefficient_space(
-    factors: tuple[nodes.FunctionSpace, ...], shape: tuple[int, ...]
+    factors: tuple[nodes.Image, ...], shape: tuple[int, ...]
 ) -> nodes.EuclideanSpace:
     return euclidean_space(*(_descriptors(f)[0].native.dim for f in factors), *shape)
 
 
 def _space_factors(
     space: nodes.AbstractSpace, factorise: bool
-) -> tuple[tuple[nodes.FunctionSpace, ...], tuple[int, ...]]:
+) -> tuple[tuple[nodes.Image, ...], tuple[int, ...]]:
     if space.scalar_type != "real":
         raise ValueError("Expected a real field")
 
@@ -150,7 +149,7 @@ def _space_factors(
     if not bool(leaves) or not all(_descriptors(s) for s in leaves):
         raise ValueError("Expected Basix factors")
 
-    factors = cast(tuple[nodes.FunctionSpace, ...], leaves)
+    factors = cast(tuple[nodes.Image, ...], leaves)
     if sum(bool(s.value_shape) for s in factors) + bool(shape) > 1:
         raise ValueError("Expected at most one non-scalar factor")
 

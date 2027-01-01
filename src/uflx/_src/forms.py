@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from functools import Placeholder, _PlaceholderType
+from math import prod
 from typing import TypeAlias, overload
 
 from . import nodes, types
@@ -60,50 +61,109 @@ def variable(label: str | tuple[Construction, ...], space: _Space) -> _Variable:
 _Parameter: TypeAlias = nodes.Variable | nodes.Conjugate | tuple["_Parameter", ...]
 
 
-def operator(expression: nodes.AbstractExpression, /, *arguments: _Parameter) -> nodes.Operator:
+def operator(
+    expression: nodes.AbstractExpression,
+    /,
+    *arguments: _Parameter,
+    target: nodes.AbstractSpace | tuple[()] = (),
+) -> nodes.Operator:
     """Bind the given variables in an expression, with one slot per argument.
 
     A tuple declares one mixed slot. Slots inherited from the expression
     come first. The body determines the result and may depend nonlinearly
-    on the arguments.
+    on the arguments. Specify a target when the output shape alone does
+    not identify its coordinate space.
     """
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("expected an expression for the operator body")
 
-    return nodes.Operator(expression, arguments)
+    return nodes.Operator(expression, arguments, target)
 
 
-def as_operator(matrix: nodes.AbstractExpression) -> nodes.Operator:
-    """Represent a matrix M by the linear operator x ↦ M @ x."""
+def as_operator(
+    T: nodes.AbstractExpression, X: nodes.EuclideanSpace | nodes.Image
+) -> nodes.Operator:
+    """Contract the trailing axes of T against one argument from X."""
+    from .indices import derived_indices
+    from .tensors import component_tensor, index_sum, indexed
+
+    if not isinstance(X, nodes.EuclideanSpace | nodes.Image) or X.domain is not None:
+        raise TypeError("Expected a Euclidean input space or a domain-free image")
+
+    split = len(T.value_shape) - len(X.value_shape)
+    if T.argument_spaces != () or split < 0 or T.value_shape[split:] != X.value_shape:
+        raise ValueError("Expected a tensor with trailing axes matching the input space")
+
+    x = variable(("uflx.as_operator", T), X)
+    axes = derived_indices("uflx.as_operator", (T, x), len(T.value_shape))
+    rows, columns = axes[:split], axes[split:]
+    entry = indexed(T, *axes) * indexed(x, *columns)
+    return operator(component_tensor(index_sum(entry, *columns), *rows), x)
+
+
+def _target(A: nodes.AbstractExpression) -> nodes.AbstractSpace:
+    """Use the declared codomain when a map has one."""
     from .nodes.scalar_types import numerical_type
     from .spaces import euclidean_space
 
-    if matrix.argument_spaces != () or len(matrix.value_shape) != 2:
-        raise ValueError("Expected a matrix with no open arguments")
+    match A:
+        case nodes.Variable(space=nodes.LinearMapSpace(target=Y)):
+            return Y
+        case nodes.Operator(target=Y) if isinstance(Y, nodes.AbstractSpace):
+            return Y
+        case _:
+            return euclidean_space(*A.value_shape, scalar_type=numerical_type(A.scalar_type))
 
-    _, n = matrix.value_shape
-    X = euclidean_space(n, scalar_type=numerical_type(matrix.scalar_type))
-    x = variable(("uflx.as_operator", matrix), X)
-    return operator(matrix @ x, x)
+
+def _inverse_coefficients(
+    A: nodes.AbstractExpression, source: tuple[int, ...], target: tuple[int, ...]
+) -> nodes.AbstractExpression:
+    """Flatten only for inversion, then exchange the two groups of axes."""
+    from . import tensors
+
+    matrix = tensors.reshape(tensors.tensor(A), (prod(target), prod(source)))
+    return tensors.reshape(tensors.inverse(matrix), source + target)
+
+
+def _coordinates(Y: nodes.Image) -> nodes.Operator:
+    """Recover coefficients with the left inverse of the expansion."""
+    from . import spaces
+
+    E = spaces.expansion(Y)
+    source = spaces.fixed_shape(spaces.coordinate_space(Y))
+    target = spaces.fixed_shape(spaces.euclidean_space(*Y.value_shape))
+    return as_operator(_inverse_coefficients(E, source, target), Y)
 
 
 def inverse(A: nodes.AbstractExpression) -> nodes.Operator:
-    """Invert a square linear map between Euclidean vector spaces in coordinates.
+    """Invert a square linear map in independent coordinates.
 
-    Invertibility is assumed. Use tensors.inverse for pointwise matrix
-    inversion and for the left pseudoinverse of a tall matrix.
+    The expansions must have independent columns and the map must be invertible.
     """
-    from . import tensors
+    from . import spaces
 
-    if A.domain is not None:
-        raise ValueError("Expected a map between Euclidean vector spaces")
+    match A.argument_spaces:
+        case (nodes.AbstractSpace() as X,) if A.domain is None:
+            Y = _target(A)
+        case _:
+            raise ValueError("Expected a map between Euclidean spaces or their images")
 
-    matrix = tensors.as_matrix(A)
-    m, n = matrix.value_shape
-    if m != n:
+    source = spaces.fixed_shape(spaces.coordinate_space(X))
+    coordinates = spaces.coordinate_space(Y)
+    target = spaces.fixed_shape(coordinates)
+    if prod(target) != prod(source):
         raise ValueError("Expected a square linear map")
 
-    return as_operator(tensors.inverse(matrix))
+    B = as_operator(_inverse_coefficients(A, source, target), coordinates)
+    if isinstance(Y, nodes.Image):
+        B = compose(B, _coordinates(Y))
+
+    if isinstance(X, nodes.Image):
+        y = variable(("uflx.inverse", A), Y)
+        value = apply(spaces.expansion(X), apply(B, y))
+        return operator(value, y, target=X)
+
+    return B
 
 
 def apply_slots(
@@ -192,4 +252,4 @@ def compose(outer: nodes.Operator, /, *operators: types.Argument[nodes.Operator]
 
     pairs = tuple(map(opened, operators))
     body = outer.expand_application(tuple(v for v, _ in pairs))
-    return operator(body, *(d for _, d in pairs))
+    return operator(body, *(d for _, d in pairs), target=outer.target)

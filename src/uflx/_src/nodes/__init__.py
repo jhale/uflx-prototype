@@ -38,6 +38,7 @@ from .spaces import (
     AbstractSpace,
     ConjugateSpace,
     EuclideanSpace,
+    Image,
     LinearMapSpace,
     TensorProductSpace,
 )
@@ -71,6 +72,7 @@ __all__ = [
     "Float",
     "FunctionSpace",
     "Gradient",
+    "Image",
     "ImaginaryPart",
     "Inclusion",
     "Index",

@@ -163,3 +163,34 @@ def test_physical_poisson():
 
     symbolic = assemble(True)
     assert symbolic == assemble(False)
+
+
+def test_symmetric_fields_and_their_discrete_image():
+    # Three independent components at each point.
+    X = spaces.euclidean_space(3)
+    c = forms.variable("c", X)
+    row0 = tensors.tensor((c[0], c[1]))
+    row1 = tensors.tensor((c[1], c[2]))
+    E = forms.operator(tensors.tensor((row0, row1)), c)
+    S = spaces.image(E)
+    V = spaces.function_space("stress", p.K, S)
+    assert V.values is S
+    assert spaces.expansion(V).argument_spaces == (V,)
+
+    # Six spatial basis functions, each carrying one symmetric value.
+    d = forms.variable("d", spaces.euclidean_space(6, 3))
+    i = tensors.index("i")
+    field = tensors.index_sum(p.B[i] * forms.apply(E, d[i]), i)
+    B = forms.operator(field, d, target=V)
+    Vh = spaces.image(B)
+
+    assert Vh.domain == V.domain == p.K
+    assert Vh.value_shape == V.value_shape == (2, 2)
+    assert spaces.expansion(Vh).target is V
+
+    stress = forms.variable("stress", Vh)
+    assert discretisation.dofs(stress).space == d.space
+    local = discretisation.discretise(forms.operator(stress, stress))
+    assert local.argument_spaces == (d.space,)
+    result = optimisation.lower_optimised(forms.apply(local, d))
+    assert optimisation.optimise(result[0, 1]) == optimisation.optimise(result[1, 0])

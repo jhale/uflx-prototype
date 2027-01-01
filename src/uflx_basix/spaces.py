@@ -37,7 +37,11 @@ def _native_expansion(
     B = variable(("uflx_basix.basis", data), W)
     d = variable("d", spaces.euclidean_space(element.dim, scalar_type=scalar_type))
     i = tensors.index("dof")
-    return forms.operator(tensors.index_sum(d[i] * B[i], i), d)
+    name = f"{element.cell_type.name} {element.family.name}{element.degree}"
+    target = spaces.function_space(
+        name, domain, spaces.euclidean_space(*element.value_shape, scalar_type=scalar_type)
+    )
+    return forms.operator(tensors.index_sum(d[i] * B[i], i), d, target=target)
 
 
 def _basis_data(e: nodes.AbstractExpression) -> BuiltinElement | CustomElement | None:
@@ -52,7 +56,7 @@ def _basis_data(e: nodes.AbstractExpression) -> BuiltinElement | CustomElement |
 def _descriptors(space: nodes.AbstractSpace) -> tuple[BuiltinElement | CustomElement, ...]:
     """Recognise native expansions without mistaking a change of basis for the original."""
     match space:
-        case nodes.FunctionSpace(domain=BasixCell() as K, definition=nodes.Operator() as E):
+        case nodes.Image(expansion=E, domain=BasixCell() as K):
             if len(E.free_variables) != 1:
                 return ()
 
@@ -117,12 +121,12 @@ def _law(map_type: basix.MapType) -> types.TransformationLaw:
 
 def element_and_value(
     space: nodes.AbstractSpace,
-) -> tuple[nodes.FunctionSpace | None, nodes.EuclideanSpace | None]:
+) -> tuple[nodes.Image | nodes.FunctionSpace | None, nodes.EuclideanSpace | None]:
     """Separate a native basis and an optional independent value factor."""
     factors, value = split_value(space)
     if (
         len(factors) != 1
-        or not isinstance(factors[0], nodes.FunctionSpace)
+        or not isinstance(factors[0], nodes.Image | nodes.FunctionSpace)
         or not _descriptors(factors[0])
     ):
         return None, None
@@ -135,7 +139,7 @@ def element_and_value(
 
 
 def _check_hermite_triangle(
-    reference: nodes.FunctionSpace, domain: nodes.ParametrisedDomain
+    reference: nodes.Image | nodes.FunctionSpace, domain: nodes.ParametrisedDomain
 ) -> None:
     native = elements(reference)
     if (
@@ -150,7 +154,7 @@ def _check_hermite_triangle(
 def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
     """Restrict a finite element space to one cell, preserving its component law."""
     if (
-        isinstance(space, nodes.FunctionSpace)
+        isinstance(space, nodes.Image)
         and isinstance(space.domain, nodes.ParametrisedDomain)
         and (data := spaces.transport(space)) is not None
     ):
@@ -159,7 +163,7 @@ def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
         domain = domains.parametrised_domain(geometry.cell_coordinates(cell))
         w = variable("w", cell_space(reference, slot))
         T = forms.operator(geometry.push_forward(w, domain, law), w)
-        return spaces.function_space(space.label, domain, T)
+        return spaces.image(T)
 
     base, values = element_and_value(space)
     if base is None:
@@ -179,12 +183,12 @@ def _local_expansion(
     """Follow one field expansion unless native tensor factors were requested."""
     space = unconjugated_space(space)
     match space:
-        case nodes.FunctionSpace(definition=nodes.Operator() as E):
+        case nodes.Image(E):
             if factorise and _descriptors(space):
                 return None
 
         case nodes.TensorProductSpace(
-            factors=(nodes.FunctionSpace() as field, nodes.EuclideanSpace() as values)
+            factors=(nodes.Image() as field, nodes.EuclideanSpace() as values)
         ) if not field.value_shape and not _descriptors(field):
             step = _local_expansion(field, factorise)
             return None if step is None else _componentwise(*step, values)
@@ -299,7 +303,7 @@ def function_space(
     | nodes.ParametrisedDomain,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
-) -> nodes.FunctionSpace:
+) -> nodes.Image | nodes.FunctionSpace:
     """Declare a space on a named domain, reference topology or mesh.
 
     On a named domain, supply one element. Its map determines the physical
@@ -311,13 +315,13 @@ def function_space(
             raise ValueError("numerical operand required")
 
         _check_elements(domain, elements)
-        name = ", ".join(f"{e.cell_type.name} {e.family.name}{e.degree}" for e in elements)
         data = tuple(element_data(element) for element in elements)
         if isinstance(domain, BasixCell):
             E = _native_expansion(domain, data[0], scalar_type)
-            return spaces.function_space(name, domain, E)
+            return spaces.image(E)
 
         # A union has one expansion per cell. Defer the choice to cell_space.
+        name = ", ".join(f"{e.cell_type.name} {e.family.name}{e.degree}" for e in elements)
         values = spaces.euclidean_space(*elements[0].value_shape, scalar_type=scalar_type)
         return spaces.function_space((name, data), domain, values)
 
@@ -337,4 +341,4 @@ def function_space(
 
     w = variable("w", reference)
     T = forms.operator(geometry.push_forward(w, domain, _law(elements[0].map_type)), w)
-    return spaces.function_space((), domain, T)
+    return spaces.image(T)

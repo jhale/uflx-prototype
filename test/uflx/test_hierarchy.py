@@ -60,9 +60,12 @@ def test_the_classes_follow_the_hierarchy_of_the_specification():
 def test_a_curried_form_has_the_argument_spaces_of_its_expression_first():
     V, W = space("V", None), space("W", None)
     u, v, w = Variable("u", V), Variable("v", V), Variable("w", W)
-    inner = Operator(Product(u, v), (v,))
+    inner = Operator(Product(u, v), (v,), ())
     assert inner.argument_spaces == (V,)
-    assert Operator(Product(inner, w), (Conjugate(w),)).argument_spaces == (V, ConjugateSpace(W))
+    assert Operator(Product(inner, w), (Conjugate(w),), ()).argument_spaces == (
+        V,
+        ConjugateSpace(W),
+    )
     assert Conjugate(inner).argument_spaces == (ConjugateSpace(V),)
     assert RealPart(u).argument_spaces == ()
 
@@ -71,7 +74,7 @@ def test_conjugating_an_argument_space_twice_gives_it_back():
     V, R = space("V", None), space("R", None, scalar_type="real")
     assert conjugate_space(R) is R
     assert Conjugate(
-        Conjugate(Operator(Variable("v", V), (Variable("v", V),)))
+        Conjugate(Operator(Variable("v", V), (Variable("v", V),), ()))
     ).argument_spaces == (V,)
 
 
@@ -192,7 +195,8 @@ def test_binders_require_a_declaration():
 
 
 def test_scope_includes_only_the_body_and_declarations():
-    body, arguments = fields(Operator)
+    body, arguments, target = fields(Operator)
+    assert Operator.lexical_fields == (body, arguments, target)
     assert Operator.scope == (body, arguments)
     assert Operator.binding_fields == (arguments,)
     assert Operator.operand_fields == Operator.value_fields == (body,)
@@ -571,7 +575,7 @@ def test_nodes_are_immutable_and_take_their_arguments():
         rebuild_fields(e, {nodes.Sum.field_named("first"): 3})
     assert rebuild_fields(e, {e.field_named("value"): 2}) is nodes.Integer(2)
     assert nodes.Sum.argument_names == ("first", "second")
-    assert nodes.Operator.argument_names == ("body", "arguments")
+    assert nodes.Operator.argument_names == ("body", "arguments", "target")
 
 
 @pytest.mark.parametrize("shape", [(), (0,), (2,), (2, 3)])

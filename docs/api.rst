@@ -88,22 +88,72 @@ can later be realised by multiplication with a matrix.
    evaluate = forms.operator(forms.apply(T, x), T)
 
    A = forms.variable("A", spaces.euclidean_space(2, 3))
-   multiply = forms.as_operator(A)
+   multiply = forms.as_operator(A, V)
    assert passes.expand_applications(forms.apply(evaluate, multiply)) is A @ x
-   assert optimisation.lower_optimised(tensors.as_matrix(multiply)) is A
+   assert optimisation.lower_optimised(tensors.tensor(multiply)) is A
 
 The source and target share a scalar type. A tuple source describes one
 mixed argument. For a map-valued target its arguments come first, just as
 for nested explicit operators. UFLx checks linearity in every open slot
 when supplying an explicit operator. A fixed parameter can enter nonlinearly.
 
-For a linear operator on vectors, ``tensors.as_matrix(T)`` constructs
-column :math:`j` by applying ``T`` to the canonical basis vector :math:`e_j`.
-The output index comes first. This works for rectangular matrices too.
+The input space determines which trailing axes to contract. For example,
+a fourth-order tensor can act on a second-order tensor by summing over
+its last two axes. The first two axes give the shape of the result.
 
-For a square map between fixed-size Euclidean vector spaces, invertibility
-is assumed. The inverse is an ordinary operator that can be composed or
-applied before a concrete matrix is supplied.
+.. code-block:: python
+
+   from uflx import forms, optimisation, spaces, tensors
+
+   X = spaces.euclidean_space(3, 3)
+   C = forms.variable("C", spaces.euclidean_space(3, 3, 3, 3))
+   A = forms.as_operator(C, X)
+   assert optimisation.lower_optimised(tensors.tensor(A)) is C
+
+In small-strain elasticity the strain and stress are symmetric. A stiffness
+tensor with the usual minor symmetries annihilates skew tensors, so its
+action on all nine components is singular. In three dimensions choose six
+orthonormal basis tensors for the symmetric subspace. Normalising the shear
+tensors gives Mandel coordinates, in which the Frobenius inner product
+is the ordinary dot product.
+
+.. code-block:: python
+
+   import numpy as np
+   from uflx import forms, spaces, tensors
+   from uflx_extensions import literals, symmetry
+
+   B = symmetry.symmetry_basis((3, 3), [((1, 0), 1)])
+   B = B / np.linalg.norm(B, axis=(1, 2), keepdims=True)
+
+   X = spaces.euclidean_space(6)
+   expand = forms.as_operator(literals.array(B.transpose(1, 2, 0)), X)
+   S = spaces.image(expand)
+   elasticity = forms.variable("C", spaces.linear_map_space(S, S))
+   compliance = forms.inverse(elasticity)
+
+   strain = forms.variable("strain", S)
+   stress = forms.apply(elasticity, strain)
+   assert strain.value_shape == stress.value_shape == (3, 3)
+   assert tensors.tensor(compliance).value_shape == (6, 6)
+
+The space remembers the expansion from six coordinates to a symmetric
+tensor. To recover coordinates UFLx uses the left inverse of the expansion,
+so an unnormalised real basis also works. Its columns must be independent.
+For an explicit operator, declare the result space when its shape alone
+does not determine the coordinates, as in
+``forms.operator(strain + strain, strain, target=S)``. The user is
+responsible for the result belonging to that space.
+
+For a multilinear operator, ``tensors.tensor`` applies the operator to the
+basis of each fixed-size argument. The output coordinate axes
+come first, followed by the input axes in slot order. For mixed arguments,
+use ``optimisation.extract_blocks``, which places slot axes first in each block.
+
+An inverse exchanges the two groups of axes. The source and target must
+have the same number of scalar components. Invertibility is assumed.
+The inverse is an ordinary operator that can be composed or applied
+before a concrete tensor is supplied.
 
 .. code-block:: python
 
@@ -116,8 +166,13 @@ applied before a concrete matrix is supplied.
    solution = forms.apply(forms.inverse(T), b)
 
    M = forms.variable("M", spaces.euclidean_space(2, 2))
-   u = binding.replace(solution, {T: forms.as_operator(M)})
+   u = binding.replace(solution, {T: forms.as_operator(M, X)})
    assert optimisation.lower_optimised(u) == optimisation.lower_optimised(tensors.inverse(M) @ b)
+
+The inverse uses row-major coordinates internally. For example, the
+symmetric elasticity operator above requires a 6 by 6 inverse. UFLx can
+represent this symbolically. FFCx currently expands explicit inverses
+only up to 3 by 3.
 
 For a matrix field ``J``, use ``tensors.inverse(J)`` for pointwise inversion.
 A tall real matrix gives the left pseudoinverse under the full-column-rank
@@ -128,9 +183,41 @@ For a real field space V, ``dual_space(V)`` is
 antidual, so the source is the conjugate space. UFLx identifies the
 double dual with the original space.
 
-Declare a function space with a Euclidean space or a unary linear operator. The
-domain is explicit even for a constant expansion. For instance, the same
-scalar identity defines constant functions on any interval.
+A function space specifies a domain and the space of values at each
+point. Its values can themselves be the image of an expansion. For example,
+a symmetric tensor field has three independent components at each point
+in two dimensions. Declaring the field leaves its spatial basis open.
+
+.. code-block:: python
+
+   from uflx import domains, forms, spaces, tensors
+
+   D = domains.domain("D", 2, spaces.euclidean_space(2))
+   c = forms.variable("c", spaces.euclidean_space(3))
+   row0 = tensors.tensor((c[0], c[1]))
+   row1 = tensors.tensor((c[1], c[2]))
+   E = forms.operator(tensors.tensor((row0, row1)), c)
+
+   S = spaces.image(E)
+   V = spaces.function_space("stress", D, S)
+   assert V.values is S
+   assert V.value_shape == (2, 2)
+
+   # Six spatial basis functions with three coefficients each.
+   W = spaces.function_space("basis", D, spaces.euclidean_space(6))
+   phi = forms.variable("phi", W)
+   d = forms.variable("d", spaces.euclidean_space(6, 3))
+   i = tensors.index("i")
+
+   field = tensors.index_sum(phi[i] * forms.apply(E, d[i]), i)
+   B = forms.operator(field, d, target=V)
+   Vh = spaces.image(B)
+   assert Vh.domain is D
+   assert spaces.expansion(Vh).argument_spaces == (d.space,)
+
+The image of B is a space of fields with eighteen independent degrees of
+freedom. Its domain comes from the expansion. For a spatially constant
+expression, declare the target to say where the field lives.
 
 .. code-block:: python
 
@@ -140,9 +227,9 @@ scalar identity defines constant functions on any interval.
    R = spaces.euclidean_space()
    V = spaces.function_space("V", D, R)
    c = forms.variable("c", R)
-   E = forms.operator(c, c)
-   P0 = spaces.function_space("P0", D, E)
+   P0 = spaces.image(forms.operator(c, c, target=V))
 
+   assert P0.domain is D
    assert spaces.expansion(V).argument_spaces == (V,)
    assert spaces.expansion(P0).argument_spaces == (R,)
 

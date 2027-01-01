@@ -58,7 +58,7 @@ def _check_coefficients(
 def _has_coefficients(field: nodes.Variable) -> bool:
     """Arrays and fields declared only by their values stay as they are."""
     match field.space:
-        case nodes.FunctionSpace(definition=nodes.EuclideanSpace()):
+        case nodes.FunctionSpace():
             return False
         case _:
             return field.domain is not None

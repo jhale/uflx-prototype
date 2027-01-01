@@ -197,7 +197,7 @@ def test_product_basis_preserves_factor_order_and_value_axes(physical):
     else:
         phi = geometry.domain_map(K, calculus.coordinate(K), K.factors)
         T = forms.operator(geometry.pull_back(w, phi), w)
-    V = spaces.function_space("V", domain, T)
+    V = spaces.image(T)
     v = forms.variable("v", V)
     a = forms.operator(calculus.integral(calculus.gradient(v), domain), v)
 
@@ -220,7 +220,7 @@ def test_prism_coordinates_are_an_ordinary_pull_back():
     p = forms.variable("p", spaces.tensor_product_space(U, W))
     phi = geometry.domain_map(K, calculus.coordinate(K), K.factors)
     T = forms.operator(geometry.pull_back(p, phi), p)
-    V = spaces.function_space("V", K, T)
+    V = spaces.image(T)
 
     B = basix_spaces.basis(V)
     assert B == forms.compose(T, basix_spaces.basis(p.space))
@@ -239,7 +239,7 @@ def test_restricted_expansion_uses_its_own_coefficients():
     z = forms.variable("z", spaces.euclidean_space(2))
     R = forms.operator(tensors.tensor((num(0), z[0], z[1])), z)
     E0 = forms.compose(E, R)
-    V0 = spaces.function_space("restricted", K, E0)
+    V0 = spaces.image(E0)
 
     with pytest.raises(ValueError, match="finite element"):
         basix_spaces.elements(V0)
@@ -271,7 +271,7 @@ def test_transport_as_a_field_expansion(family):
     V, law = spaces.transport(mapped)
     w = forms.variable("w", V)
     transport = forms.operator(geometry.push_forward(w, M, law), w)
-    W = spaces.function_space("W", M, transport)
+    W = spaces.image(transport)
     assert W.value_shape == mapped.value_shape
     assert spaces.expansion(W).argument_spaces == (V,)
     assert forms.compose(spaces.expansion(W), spaces.expansion(V)) is basix_spaces.basis(mapped)
@@ -282,7 +282,7 @@ def test_discretise_leaves_declared_fields_alone():
     R = spaces.euclidean_space()
     V = spaces.function_space("V", D, R)
     c = forms.variable("c", R)
-    P0 = spaces.function_space("P0", D, forms.operator(c, c))
+    P0 = spaces.image(forms.operator(c, c, target=V))
     u = forms.variable("u", V)
     v = forms.variable("v", P0)
     a = forms.operator(calculus.integral(u * v, D), u, v)
@@ -299,12 +299,12 @@ def test_transport_of_restricted_basis_before_choosing_coordinates():
     z = forms.variable("z", spaces.euclidean_space(2))
     R = forms.operator(tensors.tensor((num(0), z[0], z[1])), z)
     E = forms.compose(spaces.expansion(V), R)
-    W = spaces.function_space("W", K, E)
+    W = spaces.image(E)
 
     D = domains.domain("surface", 2, spaces.euclidean_space(3))
     w = forms.variable("w", W)
     T = forms.operator(geometry.push_forward(w, D, geometry.composition), w)
-    U = spaces.function_space("U", D, T)
+    U = spaces.image(T)
     assert spaces.transport(U) == (W, geometry.composition)
 
     X = spaces.tensor_product_space(V, spaces.euclidean_space(3))
@@ -316,6 +316,6 @@ def test_transport_of_restricted_basis_before_choosing_coordinates():
 
     # The composed expansion already accepts arrays. Unwrapping its push-forward
     # as though it took a field would discard the coefficient constraint.
-    direct = spaces.function_space("direct", M, physical)
+    direct = spaces.image(physical)
     assert spaces.transport(direct) is None
     assert basix_spaces.basis(direct) is physical

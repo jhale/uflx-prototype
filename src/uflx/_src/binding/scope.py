@@ -145,7 +145,7 @@ def instantiate(
     # Keep retained arguments as ordinary names until the final operator is closed.
     if isinstance(binder, nodes.Operator):
         view = open_scope(binder) if () in values else binder.canonical
-        return _apply_operator(view, values)
+        return _apply_operator(view, values, binder.target)
 
     scope = template(binder)
     names = scope.bound()
@@ -175,7 +175,9 @@ def instantiate(
     return body
 
 
-def _apply_operator(scope: types.OpenOperator, values: _Inputs) -> nodes.AbstractExpression:
+def _apply_operator(
+    scope: types.OpenOperator, values: _Inputs, target: nodes.AbstractSpace | tuple[()]
+) -> nodes.AbstractExpression:
     """Match grouped arguments before filling the underlying variable slots."""
     from .substitution import fill_slots
 
@@ -210,6 +212,6 @@ def _apply_operator(scope: types.OpenOperator, values: _Inputs) -> nodes.Abstrac
     body = complete_family(indices, body)
 
     if len(remaining) != 0:
-        return operator(body, *remaining)
+        return operator(body, *remaining, target=target)
 
     return body

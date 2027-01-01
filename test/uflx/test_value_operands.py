@@ -96,7 +96,7 @@ def core_examples():
     V = space("V", None, scalar_type="real")
     u = nodes.Variable(("u", two), V)
     v = nodes.Variable("v", V)
-    form = nodes.Operator(u + v, ((u, v),))
+    form = nodes.Operator(u + v, ((u, v),), ())
     predicate = nodes.LessThan(one, two)
 
     yield from (

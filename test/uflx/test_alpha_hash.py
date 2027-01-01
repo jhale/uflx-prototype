@@ -29,7 +29,7 @@ def test_class_and_factory_share_identity(kind):
     a = tensor((num(2), num(3)))
     match kind:
         case "operator":
-            left, right = Operator(u * w, (u,)), operator(v * w, v)
+            left, right = Operator(u * w, (u,), ()), operator(v * w, v)
         case "tensor":
             left, right = ComponentTensor(a[i], (i,)), component_tensor(a[j], j)
         case "sum":
@@ -67,8 +67,8 @@ def test_opaque_labels_preserve_numeric_types(labels):
     a, b = (variable(("label", label), V) for label in labels)
     assert a.digest != b.digest
     assert operator(a, a) is operator(b, b)
-    left = variable(("label", Operator(a, (a,))), V)
-    right = variable(("label", Operator(b, (b,))), V)
+    left = variable(("label", Operator(a, (a,), ())), V)
+    right = variable(("label", Operator(b, (b,), ())), V)
     assert left is right
 
 

@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Extract array blocks and combine linear sums over shared axes."""
 
-from functools import cache, reduce
+from functools import cache
 from itertools import product
-from operator import mul
 
 from .. import nodes, types
 from ..algorithms.completion import zero_like
@@ -11,27 +10,10 @@ from ..algorithms.reconstruction import map_values
 from ..binding.substitution import value_substitution
 from ..indices import derived_indices
 from ..linearity import linear_support, multilinear_body
-from ..literals import num, zero
+from ..literals import zero
 from ..passes.applications import explicit_operator
-from ..tensors import component_tensor, identity, index_sum, repetition_axes
+from ..tensors import basis_columns, component_tensor, index_sum, repetition_axes
 from .simplification import optimise, simplify
-
-
-def basis_columns(
-    arg: nodes.AbstractExpression, axes: tuple[nodes.Index, ...]
-) -> nodes.AbstractExpression:
-    """Select one canonical basis per trailing axis without a flattened identity."""
-    if axes == ():
-        return num(1)
-
-    inner = derived_indices("column", (arg,), len(axes))
-    factors = []
-    for n, i, j in zip(arg.value_shape[-len(axes) :], axes, inner, strict=True):
-        if not isinstance(n, int):
-            raise ValueError("Basis columns require fixed extents")
-        factors.append(identity(n)[i, j])
-
-    return component_tensor(reduce(mul, factors), *inner)
 
 
 def extract_blocks(
@@ -121,7 +103,7 @@ def _array_blocks(
         raise ValueError("Expected real array arguments")
 
     axes = {f: derived_indices("output", (f,), len(f.value_shape)) for f in fields}
-    columns = {f: basis_columns(f, axes[f]) for f in fields}
+    columns = {f: basis_columns(f.value_shape, axes[f]) for f in fields}
     zeros = {f: zero_like(f, ()) for f in fields}
     components = derived_indices("result", (body,), len(body.value_shape))
 

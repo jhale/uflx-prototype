@@ -35,7 +35,7 @@ def test_native_variant_precision_and_dof_order_are_part_of_the_space():
     element = create(order)
     K = cell(element.cell_type)
     V = function_space(K, element)
-    assert isinstance(V, nodes.FunctionSpace)
+    assert isinstance(V, nodes.Image)
     assert V.domain is K
     assert elements(V)[0] is element
     same_space = function_space(K, create(order))

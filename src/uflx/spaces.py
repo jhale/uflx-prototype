@@ -6,7 +6,7 @@
 """Spaces of values, fields and linear maps.
 
 Use a space to declare a variable with ``uflx.forms.variable``.
-The expansion of a function space is itself a UFLx operator.
+Use image to describe a space by a linear expansion.
 """
 
 from ._src.spaces import (
@@ -15,6 +15,7 @@ from ._src.spaces import (
     euclidean_space,
     expansion,
     function_space,
+    image,
     linear_map_space,
     tensor_product_space,
     transport,
@@ -26,6 +27,7 @@ __all__ = [
     "euclidean_space",
     "expansion",
     "function_space",
+    "image",
     "linear_map_space",
     "tensor_product_space",
     "transport",

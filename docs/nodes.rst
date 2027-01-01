@@ -5,8 +5,8 @@ The interpreter represents expressions as graphs of immutable nodes. The
 public :doc:`Python API <api>` builds those graphs. Use this reference when
 inspecting an expression, writing a rewrite rule or implementing a language
 extension. For example, :func:`uflx.forms.operator` creates a
-:class:`~uflx.nodes.Operator` node whose fields hold the expression and its
-argument bindings. Concrete node signatures list the construction fields in
+:class:`~uflx.nodes.Operator` node whose fields hold the expression, its
+argument bindings and its declared target when present. Concrete node signatures list the construction fields in
 positional order.
 
 Use the functions in :doc:`the Python API <api>` to build expressions.
@@ -102,9 +102,10 @@ indices on the final result.
    d = directional_derivative(x * x, x, y, at=x)
    assert directional_derivative(*open_scope(d), d.direction, at=d.point) is d
 
-A physical field and a reference field can both belong to a
-``nodes.FunctionSpace``. The expansion of a transported space takes a
-reference field as its argument and returns its push-forward.
+A ``nodes.FunctionSpace`` records a field domain and a pointwise value
+space. A ``nodes.Image`` records a linear expansion. Its values may be
+domain-independent tensors or fields. For example, the expansion of a
+transported space takes a reference field and returns its push-forward.
 ``spaces.transport(V)`` recovers the reference space and transformation law
 from that expansion.
 

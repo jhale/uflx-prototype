@@ -53,18 +53,18 @@ def test_free_labels_preserve_exact_construction_identity(kind, first, second):
 def test_labels_receive_already_closed_binders():
     V = space("alpha-opaque-label", None, scalar_type="real")
     u, v = variable("u", V), variable("v", V)
-    f, g = Operator(u, (u,)), Operator(v, (v,))
+    f, g = Operator(u, (u,), ()), Operator(v, (v,), ())
     assert f is g
     assert variable(("label", f), V) is variable(("label", g), V)
-    assert variable(("label", f), V) is not variable(("label", Operator(u, (v,))), V)
+    assert variable(("label", f), V) is not variable(("label", Operator(u, (v,), ())), V)
 
 
 def test_composite_expressions_share_identity():
     V = space("alpha-composite", None, scalar_type="real")
     u, v = variable("u", V), variable("v", V)
     shared = num(3) * num(4)
-    assert shared * Operator(u, (u,)) is shared * Operator(v, (v,))
-    assert shared * Operator(u, (u,)) is not shared * Operator(u, (v,))
+    assert shared * Operator(u, (u,), ()) is shared * Operator(v, (v,), ())
+    assert shared * Operator(u, (u,), ()) is not shared * Operator(u, (v,), ())
 
 
 def test_deep_shared_graph_without_changing_recursion_limit():
@@ -95,8 +95,8 @@ def test_renaming_does_not_accumulate_interning_keys():
 
     V = space("alpha-cache", None, scalar_type="real")
     u = variable("u", V)
-    f = Operator(u, (u,))
+    f = Operator(u, (u,), ())
     for k in range(100):
         v = variable(("fresh", k), V)
-        assert Operator(v, (v,)) is f
+        assert Operator(v, (v,), ()) is f
     assert [key for key, node in _table.items() if node is f] == [(Operator, f.digest)]
