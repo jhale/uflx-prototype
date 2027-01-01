@@ -288,3 +288,48 @@ def test_only_explicit_singleton_integrals_reduce_to_point_values():
     assert optimisation.lower_optimised(calculus.integral(value, point)) is value
     total = calculus.integral(value, vertices)
     assert optimisation.lower_optimised(total) is total
+
+
+def test_restricted_polynomial_accepts_symbolic_and_derivative_functionals():
+    line = spaces.euclidean_space(1)
+    I = domains.domain("I", 1, line)
+    W = spaces.function_space("W", I, spaces.euclidean_space())
+    x = forms.variable("x", line)
+    u = calculus.restrict(forms.operator(x[0] * x[0], x), I)
+    a = calculus.integral(u, I)
+
+    dx = forms.variable("dx", spaces.dual_space(W))
+    symbolic = forms.operator(quadrature.apply_quadrature(a, dx), dx)
+    points = literals.table([[0.25], [0.75]])
+    Q = quadrature.discrete_integral(dx.space, (points, [0.5, 0.5]))
+    g = forms.variable("g", W)
+    derivative = forms.operator(forms.apply(calculus.gradient(g), points[0])[0], g)
+
+    for functional in (Q, derivative):
+        late = forms.apply(symbolic, functional)
+        direct = quadrature.apply_quadrature(a, functional)
+        assert passes.expand_applications(late) == direct
+
+    assert optimisation.lower_optimised(forms.apply(symbolic, derivative)) == arithmetic.num(0.5)
+
+
+def test_nested_restrictions_keep_repeated_factors_independent():
+    line = spaces.euclidean_space(1)
+    I = domains.domain("I", 1, line)
+    W = spaces.function_space("W", I, spaces.euclidean_space())
+    V = spaces.function_space("V", (I, I), spaces.euclidean_space())
+    u = forms.variable("u", V)
+    x, y = (forms.variable(name, line) for name in ("x", "y"))
+    value = forms.apply(u, tensors.tensor((x[0], y[0])))
+    inner = calculus.integral(calculus.restrict(forms.operator(value, x), I), I)
+    total = calculus.integral(calculus.restrict(forms.operator(inner, y), I), I)
+
+    points = literals.table([[0.25], [0.75]])
+    weights = literals.table([0.5, 0.5])
+    Q = quadrature.discrete_integral(spaces.dual_space(W), (points, weights))
+    i, j = tensors.index("i"), tensors.index("j")
+    sample = forms.apply(u, tensors.tensor((points[i, 0], points[j, 0])))
+    row = tensors.index_sum(weights[i] * sample, i)
+    expected = tensors.index_sum(weights[j] * row, j)
+    sampled = quadrature.apply_quadrature(total, Q)
+    assert optimisation.lower_optimised(sampled) == optimisation.lower_optimised(expected)

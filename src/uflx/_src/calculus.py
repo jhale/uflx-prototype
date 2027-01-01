@@ -11,11 +11,12 @@ from typing import TypeAlias, TypeVar, overload
 
 from . import nodes, types
 from .binding.scope import open_scope
-from .forms import apply, operator, variable
+from .forms import apply, compose, explicit_operator, operator, variable
 from .indices import derived_index, derived_indices
 from .nodes.arguments import map_argument
 from .nodes.domains import (
     ambient_dimension,
+    coordinate_shape,
     is_spatial_domain,
 )
 from .tensors import index_sum, permutation_tensor
@@ -24,9 +25,42 @@ _Fields: TypeAlias = types.Argument[nodes.AbstractExpression]
 _Op = TypeVar("_Op", bound=nodes.AbstractExpression)
 
 
-def coordinate(domain: types.SpatialDomain) -> nodes.Coordinate:
-    """Return a point with the domain's coordinate shape."""
-    return nodes.Coordinate(domain)
+def coordinate(domain: types.SpatialDomain) -> nodes.AbstractExpression:
+    """Restrict the ambient identity map to the domain."""
+    from .spaces import euclidean_space
+
+    x = variable(("coordinate", domain), euclidean_space(*coordinate_shape(domain)))
+    return restrict(operator(x, x), domain)
+
+
+def restrict(
+    expression: nodes.AbstractExpression, domain: types.SpatialDomain
+) -> nodes.AbstractExpression:
+    """Restrict an ambient map to a region or a parent field to its facet.
+
+    A restriction supplies no side information. Use geometry.traces for
+    independent one-sided limits of a field on an interior facet.
+    """
+    if not is_spatial_domain(domain):
+        raise TypeError("Expected a spatial domain")
+
+    source = expression.domain
+    if source is None:
+        return nodes.Restriction(explicit_operator(expression), domain)
+
+    if expression.argument_spaces != ():
+        raise ValueError("Expected a field without open arguments")
+
+    if source == domain:
+        return expression
+
+    if not isinstance(domain, nodes.Domain) or source not in (*domain.parents, domain.ambient):
+        raise ValueError("Cannot restrict a field to an unrelated domain")
+
+    if isinstance(expression, nodes.Restriction):
+        return nodes.Restriction(expression.operator, domain)
+
+    return compose(expression, coordinate(domain))
 
 
 def evaluate_at(

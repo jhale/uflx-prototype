@@ -219,7 +219,8 @@ def apply(
     return apply_slots(expression, tuple(slots))
 
 
-def _explicit(op: nodes.AbstractExpression) -> nodes.Operator:
+def explicit_operator(op: nodes.AbstractExpression) -> nodes.Operator:
+    """Expose the arguments of an operator or the point argument of a field."""
     if isinstance(op, nodes.Operator):
         return op
 
@@ -273,7 +274,7 @@ def compose(
 
             return apply_slots(outer, (inner,))
 
-    outer = _explicit(outer)
+    outer = explicit_operator(outer)
     if len(operators) != len(outer.argument_spaces):
         raise ValueError("Expected one operator per argument slot")
 
@@ -289,7 +290,7 @@ def compose(
             parts = tuple(map(opened, op))
             return tuple(v for v, _ in parts), tuple(d for _, d in parts)
 
-        op = _explicit(op)
+        op = explicit_operator(op)
         if op.arity != 1 or len(op.argument_spaces) != 1:
             raise ValueError("Expected a unary operator")
 

@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, TypeVar, cast, final
+from typing import TYPE_CHECKING, TypeVar, final
 
 from typing_extensions import override
 
@@ -29,7 +29,7 @@ from .structure import ArgumentBlock
 
 if TYPE_CHECKING:
     from .. import types
-    from .forms import Variable
+    from .forms import Operator, Variable
     from .indices import AbstractExtent
 
 
@@ -137,29 +137,6 @@ def _numerical_scalar_type(
 
 
 @final
-class Coordinate(AbstractExpression):
-    identifier = "uflx.Coordinate"
-    is_pointwise = False
-
-    scalar_type = cast('Literal["real"]', "real")
-
-    _domain: types.SpatialDomain
-
-    @property
-    def domain(self) -> types.SpatialDomain:
-        return self._domain
-
-    @property
-    @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return coordinate_shape(self.domain)
-
-    @override
-    def _validate(self) -> None:
-        _validate_calculus(self)
-
-
-@final
 class Gradient(AbstractExpression):
     identifier = "uflx.Gradient"
     is_pointwise = False
@@ -252,6 +229,59 @@ class Curl(AbstractExpression):
 
 
 @final
+class Restriction(AbstractExpression):
+    """An ambient operator whose point argument is supplied by the domain."""
+
+    identifier = "uflx.Restriction"
+    is_pointwise = False
+    operator: Operator = value()
+    _domain: types.SpatialDomain
+    linear_in = ((operator,),)
+
+    @property
+    def is_identity(self) -> bool:
+        view = self.operator.opened
+        return view.body is view.arguments[0]
+
+    @override
+    def argument_blocks(self) -> tuple[()]:
+        return ()
+
+    @property
+    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
+        return self.operator.value_shape
+
+    @property
+    def scalar_type(self) -> scalar_types.NumericalScalarType:
+        return self.operator.scalar_type
+
+    @property
+    def domain(self) -> types.SpatialDomain:
+        return self._domain
+
+    @override
+    def _validate(self) -> None:
+        from ..spaces import euclidean_space
+        from .forms import Operator, Variable
+
+        op = self.operator
+        if (
+            not isinstance(op, Operator)
+            or op.domain is not None
+            or not is_spatial_domain(self.domain)
+        ):
+            raise ValueError("Expected an ambient operator and a spatial domain")
+
+        space = euclidean_space(*coordinate_shape(self.domain))
+        if (
+            op.arity != 1
+            or op.argument_spaces != (space,)
+            or not isinstance(op.opened.arguments[0], Variable)
+        ):
+            raise ValueError("Expected one operator argument matching the ambient coordinates")
+
+
+@final
 class Integral(AbstractExpression):
     identifier = "uflx.Integral"
     is_pointwise = False
@@ -283,12 +313,12 @@ class Integral(AbstractExpression):
         _validate_calculus(self)
 
 
-def _validate_calculus(e: Coordinate | Gradient | Divergence | Curl | Integral) -> None:
+def _validate_calculus(e: Gradient | Divergence | Curl | Integral) -> None:
     P = e.integration_domain if isinstance(e, Integral) else e.domain
     if not is_spatial_domain(P):
         raise TypeError("spatial calculus requires a spatial domain")
 
-    if isinstance(e, Coordinate | Integral):
+    if isinstance(e, Integral):
         return
 
     f = e.expression

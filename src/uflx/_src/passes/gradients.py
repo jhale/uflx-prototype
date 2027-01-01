@@ -14,10 +14,11 @@ from ..algorithms.reconstruction import map_values
 from ..algorithms.rewriting import rewrite
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import canonical_values, tensor_requests
-from ..calculus import gradient
-from ..forms import apply_slots
+from ..binding.occurrence import occurs_in_values
+from ..binding.scope import open_scope
+from ..calculus import directional_derivative, gradient, restrict
+from ..forms import apply_slots, operator
 from ..nodes.arguments import argument_leaves
-from ..nodes.domains import ambient_dimension, intrinsic_dimension
 from ..rules.applications import evaluation_motion, expand_application
 from ..rules.coordinates import coordinate_partial
 from ..rules.differentiation import derivative_of_node
@@ -27,6 +28,7 @@ from ..rules.gradients import (
     gradient_remains,
     integral_partial,
 )
+from .derivatives import apply_derivatives
 
 
 def _spatial_partial(
@@ -58,8 +60,14 @@ def _spatial_partial(
         case nodes.Application(field, point=nodes.AbstractExpression() as point):
             result = evaluation_motion(field, point, d(point))
 
-        case nodes.Coordinate() if intrinsic_dimension(P) == ambient_dimension(P):
-            result = coordinate_partial(P, j)
+        case nodes.Restriction() if not gradient_remains(f, P):
+            direction = coordinate_partial(P, j)
+            body, (x,) = open_scope(f.operator)
+            assert isinstance(x, nodes.Variable)
+            result = apply_derivatives(directional_derivative(body, x, direction))
+            if occurs_in_values(x, result):
+                result = restrict(operator(result, x), P)
+
         case nodes.Integral():
             result = integral_partial(f, j)
 

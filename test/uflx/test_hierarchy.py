@@ -34,7 +34,7 @@ from .spaces import space
 EXPRESSIONS = (
     "Integer Float Complex Zero Sum Product Division Power Absolute Conjugate RealPart "
     "ImaginaryPart SquareRoot Logarithm Tensor Indexed ComponentTensor IndexSum Inverse "
-    "Coordinate Gradient DirectionalDerivative Integral "
+    "Restriction Gradient DirectionalDerivative Integral "
     "Variable Operator Application "
 ).split()
 OTHERS = [

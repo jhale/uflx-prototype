@@ -17,7 +17,7 @@ from .arithmetic import (
     Sum,
 )
 from .base import Base
-from .calculus import Coordinate, Curl, DirectionalDerivative, Divergence, Gradient, Integral
+from .calculus import Curl, DirectionalDerivative, Divergence, Gradient, Integral, Restriction
 from .domains import Domain, FunctionSpace
 from .expressions import AbstractExpression
 from .forms import Application, Operator, Variable
@@ -47,7 +47,6 @@ __all__ = [
     "Conditional",
     "Conjugate",
     "ConjugateSpace",
-    "Coordinate",
     "Curl",
     "Determinant",
     "DirectionalDerivative",
@@ -73,6 +72,7 @@ __all__ = [
     "Power",
     "Product",
     "RealPart",
+    "Restriction",
     "SquareRoot",
     "Sum",
     "Tensor",

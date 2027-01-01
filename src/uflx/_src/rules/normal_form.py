@@ -39,7 +39,7 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             | nodes.IndexSum()
             | nodes.Inverse()
             | nodes.Determinant()
-            | nodes.Coordinate()
+            | nodes.Restriction()
             | nodes.Variable()
             | nodes.Operator()
         ):

@@ -35,7 +35,7 @@ BUILDERS = {
         conditional="Conditional",
     ),
     "calculus": dict(
-        coordinate="Coordinate", directional_derivative="DirectionalDerivative", integral="Integral"
+        restrict="Restriction", directional_derivative="DirectionalDerivative", integral="Integral"
     ),
     "domains": dict(
         domain="Domain",

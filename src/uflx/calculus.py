@@ -33,6 +33,14 @@ For a fixed point, the resulting operator is linear in the field.
 >>> expand_applications(apply(delta, v)) is evaluate_at(v, p)
 True
 
+Restrict a function of ambient coordinates to a domain. A parent field
+can also be restricted to a facet. Use traces for distinct one-sided values.
+
+>>> f = operator(p[0] * p[1], p)
+>>> w = restrict(f, V.domain)
+>>> expand_applications(evaluate_at(w, p)) == p[0] * p[1]
+True
+
 Likewise, bind the integrand to pass integration itself as an operator argument.
 
 >>> I = operator(integral(u, V.domain), u)
@@ -60,6 +68,7 @@ from ._src.calculus import (
     gradient,
     integral,
     linearize,
+    restrict,
 )
 
 __all__ = [
@@ -71,4 +80,5 @@ __all__ = [
     "gradient",
     "integral",
     "linearize",
+    "restrict",
 ]

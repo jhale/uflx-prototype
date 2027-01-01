@@ -39,13 +39,21 @@ def requires_application(node: nodes.AbstractExpression) -> TypeGuard[nodes.Appl
 
     if (point := node.point) is not None:
         field = node.operator
-        if isinstance(point, nodes.Coordinate) and point.domain == field.domain:
+        if (
+            isinstance(point, nodes.Restriction)
+            and point.is_identity
+            and point.domain == field.domain
+        ):
             return True
 
         if isinstance(field, nodes.Application) and field.point is not None:
             return True
 
-        return field.domain is None or field.is_pointwise or isinstance(field, nodes.Coordinate)
+        if isinstance(field, nodes.Restriction):
+            # Keep compositions intact until the inner field supplies a point.
+            return field.is_identity or point.domain is None
+
+        return field.domain is None or field.is_pointwise
 
     return () in node.arguments or not application_retained(node.operator)
 
@@ -55,12 +63,12 @@ def _evaluate(
 ) -> nodes.AbstractExpression:
     """Distribute evaluation through pointwise algebra, leaving opaque fields applied."""
     if field.domain is None or (
-        isinstance(point, nodes.Coordinate) and point.domain == field.domain
+        isinstance(point, nodes.Restriction) and point.is_identity and point.domain == field.domain
     ):
         return field
 
-    if isinstance(field, nodes.Coordinate):
-        return point
+    if isinstance(field, nodes.Restriction):
+        return point if field.is_identity else apply(field.operator, point)
 
     def sample(child: nodes.AbstractExpression) -> nodes.AbstractExpression:
         return child if child.domain is None else apply(child, point)

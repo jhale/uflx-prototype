@@ -22,7 +22,6 @@ TERMINALS = {
     nodes.Complex,
     nodes.Zero,
     nodes.Variable,
-    nodes.Coordinate,
 }
 
 # SB02-SB04 give the declarations and the fields where each declaration is in scope.
@@ -85,7 +84,8 @@ def core_examples():
     i = nodes.Index("i")
     entry = nodes.Indexed(vector, (i,))
     plane = euclidean_space(2)
-    x = nodes.Coordinate(plane)
+    point = nodes.Variable("p", plane)
+    x = nodes.Restriction(nodes.Operator(point, (point,), ()), plane)
     V = space("V", None, scalar_type="real")
     u = nodes.Variable(("u", two), V)
     v = nodes.Variable("v", V)
