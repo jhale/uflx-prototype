@@ -13,7 +13,7 @@ from typing import cast
 from . import nodes, types
 from .arithmetic import square_root
 from .calculus import gradient
-from .forms import apply, variable
+from .forms import apply, compose, variable
 from .indices import derived_indices
 from .literals import num
 from .maps import physical_components, pull_back
@@ -75,12 +75,14 @@ def coordinate_ranges(factors: tuple[types.FieldDomain, ...]) -> Iterator[range]
 def change_variables(
     a: nodes.AbstractExpression, coordinates: nodes.AbstractExpression
 ) -> nodes.AbstractExpression:
-    """Change variables in an integral and nested integrals over the same region."""
+    """Rewrite integrals on D along a single coordinate field F from K to D.
+
+    The parameter domain K must be full-dimensional. D may be embedded.
+    The caller supplies a regular parametrisation covering D once.
+    Nested integrals on D are transformed from the inside out.
+    """
     from .algorithms.rewriting import bottom_up
     from .calculus import integral
-    from .maps import parametrisation
-    from .nodes.domains import intrinsic_dimension, is_coordinate_target, validate_coordinates
-    from .rules.integration import reference_integral
 
     body = a.opened.body if isinstance(a, nodes.Operator) else a
     if not isinstance(body, nodes.Integral):
@@ -88,34 +90,31 @@ def change_variables(
 
     source = coordinates.domain
     target = body.integration_domain
-    if not (
-        nodes.is_coordinate_domain(source) or isinstance(source, nodes.DisjointUnion)
-    ) or not is_coordinate_target(target):
-        raise ValueError("expected reference coordinates and a named or coordinate target")
+    if not domains.is_spatial_domain(source) or not domains.is_coordinate_target(target):
+        raise ValueError("expected one spatial parameter domain and a coordinate target")
 
-    if intrinsic_dimension(source) != intrinsic_dimension(target):
+    dimension = domains.intrinsic_dimension(source)
+    if dimension != domains.intrinsic_dimension(target):
         raise ValueError("source and target dimensions must agree")
 
-    validate_coordinates(coordinates, target)
-    if isinstance(source, nodes.AbstractReferenceCell | nodes.DisjointUnion) and isinstance(
-        target, nodes.Domain
-    ):
-        mesh = parametrisation(coordinates, target)
-    elif isinstance(source, nodes.DisjointUnion):
-        raise TypeError("multiple cells require a named target")
-    else:
-        mesh = None
+    if domains.ambient_dimension(source) != dimension:
+        raise ValueError("expected a full-dimensional parameter domain")
+
+    domains.validate_coordinates(coordinates, target)
+    scale = density(coordinates)
 
     def transform(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         if not isinstance(node, nodes.Integral) or node.integration_domain != target:
             return node
 
-        if mesh is not None:
-            return reference_integral(node.expression, mesh)
+        f = node.expression
+        if f.domain is not None:
+            if f.domain not in (target, domains.ambient_domain(target)):
+                raise ValueError("partial changes of variables on product domains are unsupported")
 
-        value = pull_back(node.expression, coordinates, target=target)
-        assert nodes.is_coordinate_domain(source)
-        return integral(value * density(coordinates), source)
+            f = compose(f, coordinates)
+
+        return integral(f * scale, source)
 
     return bottom_up(a, transform)
 

@@ -12,9 +12,13 @@ The trace of gradient(u) retains the full parent derivative. Applying gradient
 to a trace differentiates along the facet, in ambient coordinates. A field
 defined on F itself can be used directly, without a trace.
 
+For a single parametrisation F from K to D, change_variables(a, F)
+integrates compose(f, F) * density(F) over K for each integral of f on D.
+An enclosing operator keeps its argument spaces. K must be full-dimensional
+and D may be embedded. Cell selection is a separate operation.
+
 Use cell_map(D, i, x) to select cell i of a coordinate field x on a
-reference topology. Use change_variables(a, x) for an integral on D or
-an operator binding that integral. D and its field spaces stay fixed.
+reference topology.
 
 For repeated cell selections, M = parametrisation(x, D) groups x and D
 outside the graph. M[i] is cell_map(D, i, x). Only the selected cell
