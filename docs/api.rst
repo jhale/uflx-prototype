@@ -398,8 +398,13 @@ A disjoint union retains the per-cell descriptors in its label until a cell
 is selected. Call ``spaces.expansion(basix_spaces.cell_space(V, i))`` for cell i.
 Use ``basix_spaces.elements(V)`` to recover the native elements in cell order.
 
-On a physical domain the expansion maps a reference field to its
-push-forward. The component count is known before choosing coordinates.
+On a cell with parametrisation :math:`F`, pulling a scalar field
+:math:`\hat u` back along its inverse gives :math:`u = \hat u \circ F^{-1}`.
+Reading this field on the cell recovers :math:`\hat u` directly, even for curved
+cells. For vector fields the component law determines how the Jacobian
+transforms the values. The same inverse map can be used with different laws.
+
+The component count is known before choosing coordinates.
 For example, transport a two-component flux to a surface in three dimensions.
 
 .. code-block:: python
@@ -415,7 +420,8 @@ For example, transport a two-component flux to a surface in three dimensions.
    V = basix_spaces.function_space(D, RT)
 
    w = forms.variable("w", V_ref)
-   T = forms.operator(geometry.push_forward(w, D, geometry.contravariant_piola), w)
+   mapping = geometry.inverse(D)
+   T = forms.operator(geometry.pull_back(w, mapping, geometry.contravariant_piola), w)
    assert spaces.expansion(V) is T
    assert V_ref.value_shape == (2,)
    assert V.value_shape == (3,)
@@ -423,7 +429,7 @@ For example, transport a two-component flux to a surface in three dimensions.
 For a coordinate field ``x`` on ``K``, substitute
 ``M = domains.parametrised_domain(x, D)`` for ``D`` using
 ``binding.replace(V, {D: M})``. The local basis for this element is the
-composition of the push-forward with the reference basis.
+composition of T with the reference basis.
 
 .. automodule:: uflx_basix.spaces
    :members:
@@ -855,14 +861,19 @@ The first application gives the usual integral. The second gives a finite
 sum of weighted point evaluations. Both leave ``v`` and ``u`` open. Two
 integration slots can take different functionals on the same domain.
 
-The rule is an ordinary UFLx operator. Its point map has a zero-dimensional
-source and target ``D``. Its free index selects a row.
+The rule is an ordinary UFLx operator. The free index selects a row of
+coordinates. Applying a field to a domain-free point gives a single value,
+equivalent to ``calculus.evaluate_at(g, rows[q])``.
+
+Applying a field to coordinates ``x`` defined on a reference cell gives a
+field on that cell. This evaluates the field without scaling it. To transform
+a whole integral, ``geometry.change_variables(calculus.integral(g, D), x)``
+also multiplies by the geometric density and changes the integration domain.
 
 .. code-block:: python
 
    q = tensors.index("q")
-   points = geometry.domain_map(spaces.euclidean_space(0), rows[q], D)
-   samples = calculus.evaluate_at(g, points)
+   samples = forms.apply(g, rows[q])
    assert Q == forms.operator(tensors.index_sum(weights[q] * samples, q), g)
 
 For an existing form of integrals, apply the same rule to the whole form.

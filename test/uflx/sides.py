@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Library constructors for explicit relations and separately chosen orientation."""
 
-from uflx.geometry import domain_map
+from uflx.geometry import Coordinates
 
 from .inclusions import affine_map, reference_normal, vertex_rows
 
@@ -13,7 +13,7 @@ from .inclusions import affine_map, reference_normal, vertex_rows
 def restriction(parent, F, positions):
     """Orient an affine facet away from its convex parent's centroid."""
     K = parent.source
-    inclusion = domain_map(F, affine_map(F, positions), K)
+    inclusion = Coordinates(F, affine_map(F, positions), K)
     normal = reference_normal(inclusion, positions, K) if F.dimension == K.dimension - 1 else None
     return parent, inclusion, normal
 

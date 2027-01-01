@@ -139,7 +139,8 @@ def test_interpolation_binds_the_source():
     local = evaluate(a)
     assert a in set(walk(local)) and u not in set(walk(local))
     assert all(
-        not isinstance(n, nodes.PullBack) or isinstance(n.map, nodes.DomainMap) for n in walk(local)
+        not isinstance(n, nodes.PullBack) or isinstance(n.map, nodes.AbstractExpression)
+        for n in walk(local)
     )
     assert value_substitution({a: b})(local) == evaluate(b)
 

@@ -24,7 +24,7 @@ D = domains.domain("Ω", 2, plane)
 I = domains.domain("I", 1, spaces.euclidean_space(1))
 U = spaces.function_space("U", I, spaces.euclidean_space())
 w = forms.variable("w", spaces.tensor_product_space(U, U))
-T = forms.operator(geometry.push_forward(w, D, geometry.composition), w)
+T = forms.operator(geometry.pull_back(w, geometry.inverse(D), geometry.composition), w)
 V = spaces.image(T)
 
 u, v = forms.variable("u", V), forms.variable("v", V)

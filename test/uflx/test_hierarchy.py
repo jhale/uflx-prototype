@@ -26,7 +26,7 @@ from uflx._src.nodes import (
 from uflx.calculus import coordinate, directional_derivative
 from uflx.extension import binding, bound_body, label, operand, value
 from uflx.forms import apply, operator, variable
-from uflx.geometry import domain_map, reference_topology
+from uflx.geometry import Coordinates, pull_back, reference_topology
 from uflx.passes import apply_derivatives, expand_applications
 from uflx.spaces import conjugate_space, dual_space, euclidean_space
 
@@ -35,7 +35,7 @@ from .spaces import space
 EXPRESSIONS = (
     "Integer Float Complex Zero Sum Product Division Power Absolute Conjugate RealPart "
     "ImaginaryPart SquareRoot Logarithm Tensor Indexed ComponentTensor IndexSum Inverse "
-    "Coordinate Gradient DirectionalDerivative Integral PullBack PushForward "
+    "Coordinate Gradient DirectionalDerivative Integral PullBack "
     "Variable Operator Application "
 ).split()
 OTHERS = [
@@ -44,7 +44,7 @@ OTHERS = [
     "LinearMapSpace",
     "EuclideanSpace",
     "ParametrisedDomain",
-    "DomainMap",
+    "InverseMap",
     "Inclusion",
 ]
 
@@ -607,6 +607,7 @@ def test_tensor_scalar_type_and_real_coordinate_domains():
         coordinate((line, C))
     for source, target in ((line, C), (C, line)):
         with pytest.raises(TypeError, match="domain"):
-            nodes.DomainMap(source, x, target)
-    with pytest.raises(TypeError, match="domain"):
-        domain_map(line, x, C)
+            Coordinates(source, x, target)
+
+    with pytest.raises(ValueError, match="coordinate target"):
+        pull_back(x, x, target=C)

@@ -6,6 +6,7 @@ from collections.abc import Container, Mapping
 from uflx import algorithms, forms, nodes, passes
 from uflx._src.extension import argument_leaves, is_point_domain, map_argument
 from uflx.binding import free_variables, open_scope
+from uflx.geometry import Coordinates
 from uflx.spaces import transport
 
 from . import spaces
@@ -106,7 +107,7 @@ def _lower_operand(e: nodes.AbstractExpression) -> nodes.AbstractExpression | No
     if e.is_pointwise or isinstance(e, nodes.Integral):
         return None
 
-    if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.DomainMap):
+    if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.AbstractExpression):
         return None
 
     return passes.lower(e) if e.domain is not None else e
@@ -178,9 +179,9 @@ def discretise(
     return forms.operator(local, *slots)
 
 
-def _point_map(e: nodes.AbstractExpression) -> nodes.DomainMap | None:
+def _point_map(e: nodes.AbstractExpression) -> Coordinates | None:
     match e:
-        case nodes.PullBack(_, nodes.DomainMap(source) as mapping) if is_point_domain(source):
+        case nodes.PullBack(_, mapping=Coordinates(source) as mapping) if is_point_domain(source):
             return mapping
         case _:
             return None

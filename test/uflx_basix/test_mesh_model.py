@@ -5,12 +5,13 @@
 # SPDX-License-Identifier:    MIT
 """Concrete checks of mesh support versus explicit integration geometry."""
 
-from uflx._src.nodes import DomainMap, Inclusion, ParametrisedDomain
+from uflx._src.nodes import Inclusion, ParametrisedDomain
 from uflx.arithmetic import num
 from uflx.binding import replace
+from uflx.calculus import coordinate
 from uflx.domains import disjoint_union, domain, parametrised_domain
 from uflx.forms import variable
-from uflx.geometry import cell_coordinates, domain_map, jacobian
+from uflx.geometry import Coordinates, cell_coordinates, jacobian, pull_back
 from uflx.spaces import euclidean_space
 from uflx.tensors import index
 
@@ -50,7 +51,7 @@ def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
         parametrised_domain(coordinates)
     with pytest.raises(ValueError, match="no free indices"):
         parametrised_domain(coordinates, D.target)
-    assert domain_map(K, coordinates, D.target).free_indices == ((q, 2),)
+    assert Coordinates(K, coordinates, D.target).free_indices == ((q, 2),)
     # A symbolic scalar parameter is fine; only an unbound family index is excluded.
     scale = variable("scale", space("scale", None, scalar_type="real"))
     symbolic = parametrised_domain(scale * D.expression)
@@ -94,7 +95,7 @@ def test_parametrisation_and_coordinate_substitution_have_distinct_dependencies(
     V = space("coordinates", K, value_shape=(2,), scalar_type="real")
     x, y = variable("x", V), variable("y", V)
     mesh = parametrised_domain(x, domain("Ω", 2, euclidean_space(2)))
-    point_map = domain_map(K, x, mesh.target)
+    point_map = pull_back(coordinate(mesh.target), x)
     assert mesh is not point_map
 
     assert not occurs_in_values(x, mesh)
@@ -102,7 +103,7 @@ def test_parametrisation_and_coordinate_substitution_have_distinct_dependencies(
     assert replace(mesh, {x: y}).expression is y
     substitute = value_substitution({x: y})
     assert substitute(mesh) is mesh
-    assert substitute(point_map).expression is y
+    assert substitute(point_map).map is y
 
 
 def test_parametrisation_and_moving_point_can_share_a_named_target():
@@ -116,13 +117,13 @@ def test_parametrisation_and_moving_point_can_share_a_named_target():
 
     p = variable("p", euclidean_space(2))
     q = variable("q", euclidean_space(2))
-    point = domain_map(euclidean_space(0), p, D)
+    point = pull_back(coordinate(D), p)
 
     assert isinstance(mesh, ParametrisedDomain)
-    assert isinstance(point, DomainMap)
+    assert isinstance(point.mapping, Coordinates)
     assert isinstance(mesh[0], Inclusion) and cell_coordinates(mesh[0]) is x
-    assert point.target is mesh.target
-    assert value_substitution({p: q})(point).expression is q
+    assert point.mapping.target is mesh.target
+    assert value_substitution({p: q})(point).map is q
 
 
 def test_parametrisation_coordinates_depend_on_the_selected_role():
@@ -137,7 +138,7 @@ def test_parametrisation_coordinates_depend_on_the_selected_role():
     M = parametrised_domain(x)
     cell = M[1]
     local = cell_coordinates(cell)
-    point = domain_map(K, local, ambient_domain(M))
+    point = pull_back(coordinate(ambient_domain(M)), local)
     substitute = value_substitution({x: y})
 
     assert not occurs_in_values(x, cell)
@@ -162,15 +163,15 @@ def test_composition_into_a_named_domain_does_not_declare_a_parametrisation():
     K = reference_simplex(2)
     D = domain("Ω", 2, euclidean_space(2))
     plane = euclidean_space(2)
-    inner = domain_map(K, coordinate(K), plane)
-    outer = domain_map(plane, coordinate(plane), D)
+    inner = Coordinates(K, coordinate(K), plane)
+    outer = Coordinates(plane, coordinate(plane), D)
     mapping = compose(outer, inner)
     u = variable("u", function_space("V", D, euclidean_space()))
 
-    assert mapping is domain_map(K, mapping.expression, D)
+    assert mapping == Coordinates(K, mapping.expression, D)
     assert mapping is not parametrised_domain(mapping.expression, D)
     assert lower(pull_back(pull_back(u, outer), inner)) is lower(pull_back(u, mapping))
-    assert lower(pull_back(u, mapping)) is pull_back(u, domain_map(K, coordinate(K), D))
+    assert lower(pull_back(u, mapping)) is pull_back(u, Coordinates(K, coordinate(K), D))
 
 
 def test_named_parametrisation_requires_a_matching_reference_topology():

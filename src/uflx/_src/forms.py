@@ -181,11 +181,23 @@ def apply(
 ) -> nodes.AbstractExpression:
     """Supply slots in argument_spaces order, leaving placeholders and trailing slots open.
 
+    For a field with no open slots, one coordinate argument evaluates the field.
     A tuple supplies one mixed slot. Further calls fill open slots in order
     in a single Application node. With no supplied values, return the original
     expression. Use expand_applications to substitute into explicit operators.
     """
     size = len(expression.argument_spaces)
+    if size == 0 and expression.domain is not None and len(arguments) == 1:
+        point = arguments[0]
+        if isinstance(point, nodes.AbstractExpression):
+            from .calculus import evaluate_at
+            from .maps import pull_back
+
+            if point.domain is None:
+                return evaluate_at(expression, point)
+
+            return pull_back(expression, point)
+
     if len(arguments) > size:
         raise ValueError("too many arguments for application")
 
@@ -217,6 +229,13 @@ def _explicit(op: nodes.AbstractExpression) -> nodes.Operator:
     if isinstance(op, nodes.Operator):
         return op
 
+    if op.argument_spaces == () and op.domain is not None:
+        from .nodes.domains import coordinate_shape
+        from .spaces import euclidean_space
+
+        point = variable(("uflx.point", op), euclidean_space(*coordinate_shape(op.domain)))
+        return operator(apply(op, point), point)
+
     if len(op.argument_spaces) != 1:
         raise ValueError("Expected a unary operator")
 
@@ -234,10 +253,10 @@ def compose(
     """
     from .binding.scope import open_scope
 
+    outer = _explicit(outer)
     if len(operators) != len(outer.argument_spaces):
         raise ValueError("Expected one operator per argument slot")
 
-    outer = _explicit(outer)
     if operators == ():
         return outer
 

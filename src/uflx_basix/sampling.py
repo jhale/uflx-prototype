@@ -17,6 +17,7 @@ from uflx._src.extension import (
 from uflx.arithmetic import zero
 from uflx.binding import free_variables, open_scope, value_substitution
 from uflx.forms import operator, variable
+from uflx.geometry import Coordinates
 from uflx.optimisation import group_reductions, optimise
 from uflx.spaces import euclidean_space
 from uflx_extensions import literals
@@ -35,7 +36,7 @@ from .discretisation import (
 from .spaces import cell_fields
 
 
-def _point_maps(body: nodes.AbstractExpression) -> Iterator[nodes.DomainMap]:
+def _point_maps(body: nodes.AbstractExpression) -> Iterator[Coordinates]:
     for node in algorithms.walk(body):
         if not isinstance(node, nodes.PullBack) or (mapping := _point_map(node)) is None:
             continue

@@ -68,7 +68,7 @@ def test_gradient_transport_uses_only_the_selected_reference_cell():
 
 def test_extension_can_request_transport_only_on_the_matching_mesh_cell():
     from uflx.calculus import coordinate
-    from uflx.geometry import domain_map, transformation_law
+    from uflx.geometry import Coordinates, transformation_law
     from uflx.nodes import AbstractExpression, AbstractReferenceCell
     from uflx.passes import expand_pull_backs
 
@@ -92,7 +92,7 @@ def test_extension_can_request_transport_only_on_the_matching_mesh_cell():
     other = cell(basix.CellType.quadrilateral)
     with pytest.raises(ValueError, match="different cell"):
         expand_pull_backs(pull_back(LocalField(D, other), D[0]))
-    identity = domain_map(other, coordinate(other), other)
+    identity = Coordinates(other, coordinate(other), other)
     with pytest.raises(ValueError, match="requires a mesh cell"):
         expand_pull_backs(pull_back(LocalField(other, other), identity))
 
@@ -130,11 +130,11 @@ def test_constant_form_gradient_preserves_free_indices_and_argument_spaces():
 
 def test_reference_constant_with_piola_mapping_is_not_a_physical_constant():
     from uflx._src.nodes import Zero
-    from uflx.geometry import push_forward, transformation_law
+    from uflx.geometry import inverse, pull_back, transformation_law
     from uflx.passes import expand_pull_backs
     from uflx.tensors import tensor
 
-    mapped = push_forward(tensor((num(1), num(2))), D, transformation_law(("covariant",), 0))
+    mapped = pull_back(tensor((num(1), num(2))), inverse(D), transformation_law(("covariant",), 0))
     result = expand_pull_backs(pull_back(gradient(mapped, D), D[0]))
     assert not isinstance(result, Zero)
     assert any(isinstance(n, Inverse) for n in walk(result))

@@ -13,7 +13,7 @@ from uflx.arithmetic import num, zero
 from uflx.binding import value_substitution
 from uflx.calculus import coordinate, evaluate_at, gradient, integral
 from uflx.forms import apply, operator, variable
-from uflx.geometry import domain_map, pull_back
+from uflx.geometry import Coordinates, pull_back
 from uflx.optimisation import extract_blocks, lower_optimised
 from uflx.passes import expand_applications
 from uflx.spaces import dual_space, euclidean_space, tensor_product_space
@@ -197,7 +197,7 @@ def test_factor_rules_follow_reference_cell_order():
 def test_weights_must_match_the_sample_index():
     K = cell(basix.CellType.interval)
     q = index("q")
-    points = domain_map(euclidean_space(0), table([[0.5]])[q], K)
+    points = Coordinates(euclidean_space(0), table([[0.5]])[q], K)
 
     W_star = spaces.dual_space(spaces.function_space("W", K, spaces.euclidean_space()))
     with pytest.raises(ValueError, match="point index"):
@@ -211,12 +211,12 @@ def test_point_map_selects_the_cell_and_carries_its_row_index():
     K = cell(basix.CellType.interval)
     q = index("q")
     rows = table([[0.2], [0.8]])
-    mapping = domain_map(euclidean_space(0), rows[q], K)
+    mapping = Coordinates(euclidean_space(0), rows[q], K)
     x = coordinate(K)
     assert evaluate_at(x, rows[q]) is evaluate_at_points(x, mapping)
     assert evaluate_at(x, rows[q]) is evaluate_at_points(x, rows, q)
     with pytest.raises(ValueError, match="point map"):
-        evaluate_at_points(x, domain_map(K, x, K))
+        evaluate_at_points(x, Coordinates(K, x, K))
     # Construction binds the row before application, so a caller can reuse q.
     W_star = spaces.dual_space(spaces.function_space("W", K, spaces.euclidean_space()))
     Q = discrete_integral(W_star, (mapping, [0.5, 0.5]))
@@ -398,7 +398,7 @@ def test_projected_basis_uses_only_its_coordinate(dense):
     interval = K.factors[1]
     element = basix.create_element(basix.ElementFamily.P, interval.cell_type, 2)
     phi = _basis_field(function_space(interval, element))
-    projection = domain_map(K, tensor((coordinate(K)[1],)), interval)
+    projection = Coordinates(K, tensor((coordinate(K)[1],)), interval)
     dy = lower_optimised(gradient(pull_back(phi, projection), K)[0, 1])
     a = operator(integral(dy, K))
     W_star = spaces.dual_space(spaces.function_space("W", K, spaces.euclidean_space()))
@@ -435,7 +435,7 @@ def test_evaluate_restriction_at_facet_point(permutation):
         direct = expand_applications(apply(evaluate, point))
         restricted = lower_optimised(evaluate_at(pull_back(field, edge), s))
         assert restricted.expression.expression is direct.expression.expression
-        assert lower_optimised(restricted.expression.map.expression) is point
+        assert lower_optimised(restricted.expression.map) is point
 
 
 @pytest.mark.parametrize("permutation", [0, 1])

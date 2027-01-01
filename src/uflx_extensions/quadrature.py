@@ -25,7 +25,7 @@ from uflx.algorithms import bottom_up
 from uflx.arithmetic import multiply
 from uflx.calculus import evaluate_at
 from uflx.forms import apply, operator, variable
-from uflx.geometry import ambient_dimension, domain_map
+from uflx.geometry import Coordinates, ambient_dimension
 from uflx.spaces import euclidean_space
 from uflx.tensors import component_tensor, index_sum, tensor
 
@@ -44,17 +44,17 @@ def _point_rows(points: _Array, dimension: int) -> nodes.AbstractExpression:
 
 def _point_map(
     domain: nodes.AbstractReferenceCell | nodes.Domain, points: _Array, q: nodes.Index
-) -> nodes.DomainMap:
+) -> Coordinates:
     if not isinstance(q, nodes.Index):
         raise TypeError("expected an index for the point rows")
 
     rows = _point_rows(points, ambient_dimension(domain))
-    return domain_map(euclidean_space(0), rows[q], domain)
+    return Coordinates(euclidean_space(0), rows[q], domain)
 
 
 def evaluate_at_points(
     expression: nodes.AbstractExpression,
-    points: nodes.DomainMap | _Array,
+    points: Coordinates | _Array,
     q: nodes.Index | None = None,
 ) -> nodes.Integral:
     """Sample with a map from the one-point domain into the field's domain.
@@ -62,7 +62,7 @@ def evaluate_at_points(
     The target selects the sampled factor of a product. For a field on one
     reference cell, a coordinate array and row index construct the same map.
     """
-    if isinstance(points, nodes.DomainMap):
+    if isinstance(points, Coordinates):
         if q is not None:
             raise TypeError("a point map already carries its indices")
 
@@ -103,7 +103,7 @@ def _integrand_space(Q: nodes.LinearMapSpace | nodes.Operator) -> nodes.Abstract
 
 def discrete_integral(
     W_star: nodes.LinearMapSpace,
-    *rule: tuple[_Array | nodes.DomainMap, _Array],
+    *rule: tuple[_Array | Coordinates, _Array],
 ) -> nodes.Operator:
     """Return the linear form taking g to the weighted sum of its point values.
 
@@ -127,7 +127,7 @@ def discrete_integral(
 
     if len(rule) == 1:
         rows, w = rule[0]
-        if isinstance(rows, nodes.DomainMap):
+        if isinstance(rows, Coordinates):
             if rows.target != domain:
                 raise ValueError("point map target does not match the integration domain")
 
@@ -153,17 +153,17 @@ def discrete_integral(
         weights = []
 
         for factor, (rows, w), q in zip(domain.factors, rule, axes, strict=True):
-            if isinstance(rows, nodes.DomainMap):
+            if isinstance(rows, Coordinates):
                 raise TypeError("provide a coordinate array for each factor")
 
             table = _point_rows(rows, factor.dimension)
             coordinates.extend(table[q, i] for i in range(factor.dimension))
             weights.append(_weight(w, q, table.value_shape[0]))
 
-        mapping = domain_map(euclidean_space(0), tensor(tuple(coordinates)), domain)
+        mapping = Coordinates(euclidean_space(0), tensor(tuple(coordinates)), domain)
         weight = reduce(multiply, weights)
 
-    g = variable(("quadrature", mapping, weight), W)
+    g = variable(("quadrature", domain, mapping.expression, weight), W)
     return operator(index_sum(weight * evaluate_at(g, mapping), *axes), g)
 
 
@@ -225,9 +225,8 @@ def keeps_quadrature_point(node: nodes.AbstractExpression) -> bool:
     return (
         node.is_pointwise
         or (isinstance(node, nodes.Integral) and node.domain is not None)
-        or isinstance(
-            node, (nodes.Operator, nodes.Gradient, nodes.Divergence, nodes.Curl, nodes.PushForward)
-        )
+        or isinstance(node, (nodes.Operator, nodes.Gradient, nodes.Divergence, nodes.Curl))
+        or (isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.InverseMap))
         or (
             isinstance(node, nodes.PullBack)
             and isinstance(node.map, nodes.Inclusion)
@@ -237,7 +236,7 @@ def keeps_quadrature_point(node: nodes.AbstractExpression) -> bool:
 
 
 def sampled_points(
-    mapping: nodes.DomainMap,
+    mapping: Coordinates,
 ) -> tuple[nodes.AbstractExpression, nodes.Index, nodes.AbstractReferenceCell] | None:
     """Identify the reference cell and row selected by evaluate_at_points."""
     if not (
@@ -264,7 +263,7 @@ def sampled_points(
 
 
 def sampled_grid(
-    mapping: nodes.DomainMap,
+    mapping: Coordinates,
 ) -> (
     tuple[tuple[nodes.Index, ...], tuple[nodes.AbstractExpression, ...], nodes.AbstractExpression]
     | None
@@ -341,7 +340,7 @@ def sampled_quadrature(
 
             match sample:
                 case nodes.Integral(
-                    nodes.PullBack(_, nodes.DomainMap() as mapping) as pullback,
+                    nodes.PullBack(_, mapping=Coordinates() as mapping) as pullback,
                     domain,
                 ) if is_point_domain(domain):
                     source = sampled_points(mapping)

@@ -9,7 +9,7 @@ from uflx.binding import occurs, occurs_in_values, value_substitution
 from uflx.calculus import coordinate, directional_derivative, evaluate_at, gradient
 from uflx.domains import domain
 from uflx.forms import apply, operator, variable
-from uflx.geometry import compose, domain_map, pull_back
+from uflx.geometry import Coordinates, compose, pull_back
 from uflx.nodes import Integer, Zero
 from uflx.optimisation import lower_optimised
 from uflx.passes import apply_derivatives, expand_applications, lower
@@ -26,13 +26,13 @@ u, q = (variable(name, V) for name in "uq")
 
 
 def sample(field, position):
-    return pull_back(field, domain_map(point, position, plane))
+    return pull_back(field, position, target=plane)
 
 
 def test_operand_walk_includes_the_position_but_preserves_types_and_labels():
     e = sample(u, a)
     assert nodes_in(e, e.operand_fields) == (u, e.map)
-    assert nodes_in(e.map, e.map.operand_fields) == (a,)
+    assert e.map is a
     assert value_operands(e) == (u,)
     assert value_operands(e.map) == ()
     assert occurs(a, e) and occurs_in_values(a, e)
@@ -50,7 +50,7 @@ def test_operand_walk_includes_the_position_but_preserves_types_and_labels():
 def test_one_substitution_updates_field_and_position_simultaneously():
     e = sample(u, a)
     assert value_substitution({u: q, a: b, b: h})(e) is sample(q, b)
-    assert value_substitution({e.map: domain_map(point, h, plane), a: b})(e) is sample(u, h)
+    assert value_substitution({e: sample(u, h), a: b})(e) is sample(u, h)
 
 
 def test_bound_position_is_protected_but_the_derivative_point_is_free():
@@ -86,7 +86,7 @@ def test_position_is_an_operand_even_when_the_field_is_spatially_constant():
 def test_coordinate_sample_and_composition_reduce_before_differentiating():
     x = coordinate(plane)
     assert apply_derivatives(directional_derivative(sample(x[0], a), a, h, at=b)) is h[0]
-    translated = pull_back(u, domain_map(plane, x + a, plane))
+    translated = pull_back(u, x + a)
     # Both the inner translation and the outer position vary.
     e = sample(translated, a)
     expected = sample(gradient(u, plane), b + b) @ (h + h)
@@ -98,10 +98,10 @@ def test_moving_point_contracts_only_coordinate_axes(shape):
     domain = euclidean_space(*shape)
     x, y, direction = (variable(name, domain) for name in ("x", "y", "direction"))
     field = variable("field", space("vector", domain, (4,), "real"))
-    sample = pull_back(field, domain_map(point, x, domain))
+    sample = pull_back(field, x, target=domain)
     result = lower(directional_derivative(sample, x, direction, at=y))
 
-    G = pull_back(gradient(field, domain), domain_map(point, y, domain))
+    G = pull_back(gradient(field, domain), y, target=domain)
     axes = tuple(index(name) for name in "ijk"[: len(shape)])
     expected = index_sum(G[(..., *axes)] * direction[axes], *axes)
     assert result.value_shape == (4,)
@@ -284,9 +284,9 @@ def test_point_on_embedded_domain_uses_ambient_coordinates():
 
 def test_composed_maps_associate_before_and_after_differentiation():
     x = coordinate(plane)
-    translate = domain_map(plane, x + a, plane)
-    shift = domain_map(plane, x + b, plane)
-    start = domain_map(point, h, plane)
+    translate = Coordinates(plane, x + a, plane)
+    shift = Coordinates(plane, x + b, plane)
+    start = Coordinates(point, h, plane)
     left = compose(compose(translate, shift), start)
     right = compose(translate, compose(shift, start))
 
@@ -303,22 +303,22 @@ def test_composed_maps_associate_before_and_after_differentiation():
 
 def test_composition_checks_endpoints_even_when_the_outer_map_is_constant():
     line = euclidean_space(1)
-    constant = domain_map(line, b, plane)
-    projection = domain_map(plane, tensor((coordinate(plane)[0],)), line)
+    constant = Coordinates(line, b, plane)
+    projection = Coordinates(plane, tensor((coordinate(plane)[0],)), line)
     mapping = compose(constant, projection)
     assert mapping.source is plane and mapping.target is plane
     assert mapping.expression is pull_back(b, projection)
     assert lower(mapping.expression) is b
 
     with pytest.raises(ValueError, match="inner target"):
-        compose(constant, domain_map(point, a, plane))
+        compose(constant, Coordinates(point, a, plane))
 
 
 def test_composition_through_a_product_preserves_repeated_factor_order():
     product = (plane, plane)
     x, y = coordinate(plane), coordinate(product)
-    duplicate = domain_map(plane, tensor((x[0], x[1], x[1], x[0])), product)
-    second = domain_map(product, tensor((y[2], y[3])), plane)
+    duplicate = Coordinates(plane, tensor((x[0], x[1], x[1], x[0])), product)
+    second = Coordinates(product, tensor((y[2], y[3])), plane)
     flip = compose(second, duplicate)
 
     assert lower_optimised(flip.expression) is tensor((x[1], x[0]))
@@ -330,7 +330,7 @@ def test_factorwise_evaluations_keep_the_untouched_domains():
     f = variable("f", space("product", (plane, line), scalar_type="real"))
     t = variable("t", line)
     first = sample(f, a)
-    second = pull_back(first, domain_map(point, t, line))
+    second = pull_back(first, t, target=line)
 
     assert first.domain == (point, line)
     assert second.domain == (point, point)

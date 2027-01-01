@@ -18,7 +18,7 @@ from ..calculus import coordinate
 from ..geometry import piola_scale
 from ..indices import derived_index, derived_indices
 from ..literals import num, zero
-from ..maps import domain_map, pull_back
+from ..maps import on_reference_cell, pull_back
 from ..nodes.domains import (
     ambient_dimension,
     coordinate_shape,
@@ -26,6 +26,7 @@ from ..nodes.domains import (
     replace_factor,
 )
 from ..nodes.mapped import component_shape
+from ..nodes.maps import Coordinates
 from ..nodes.static import is_statically_zero
 from ..nodes.structure import value_operands
 from ..spaces import transport
@@ -43,7 +44,7 @@ from ..transformations import is_physical_cell, transformation_law
 
 def _field_law(expression: nodes.AbstractExpression) -> types.TransformationLaw | None:
     match expression:
-        case nodes.PushForward(law=law):
+        case nodes.PullBack(_, nodes.InverseMap(), law):
             return law
         case nodes.Variable() if isinstance(expression.domain, nodes.ParametrisedDomain):
             data = transport(expression.space)
@@ -148,8 +149,8 @@ def _local_field(
         return None
 
     match value:
-        case nodes.PushForward():
-            return value.expand_pullback(cell)
+        case nodes.PullBack(reference, nodes.InverseMap(), law):
+            return on_reference_cell(reference, cell), law
         case nodes.Gradient() if len(value.value_shape) == 1:
             local = value.expand_pullback(cell)
             return local if isinstance(local, tuple) else None
@@ -200,7 +201,11 @@ def piola_law(expression: nodes.AbstractExpression) -> types.TransformationLaw |
     """Recognise an operator that can be retained without selecting a cell."""
     if isinstance(expression, nodes.Divergence | nodes.Curl):
         field = expression.expression
-        if isinstance(field, nodes.PushForward) and field.domain == expression.domain:
+        if (
+            isinstance(field, nodes.PullBack)
+            and isinstance(field.map, nodes.InverseMap)
+            and field.domain == expression.domain
+        ):
             return _operator_law(expression, field.law)
 
     return None
@@ -208,7 +213,7 @@ def piola_law(expression: nodes.AbstractExpression) -> types.TransformationLaw |
 
 def piola_pullback(
     operator: nodes.Divergence | nodes.Curl,
-    mapping: nodes.DomainMap | nodes.Inclusion,
+    mapping: Coordinates | nodes.Inclusion,
 ) -> nodes.AbstractExpression | _Local:
     """Commute divergence or curl with transport when the field has the required law."""
     from ..calculus import curl, divergence
@@ -254,7 +259,7 @@ def dual_pairing(value: nodes.IndexSum, cell: nodes.Inclusion) -> _Local | None:
 
 def chained(f: nodes.AbstractExpression) -> bool:
     # A pull-back by a domain map, whose gradient is the chain rule.
-    return isinstance(f, nodes.PullBack) and isinstance(f.map, nodes.DomainMap)
+    return isinstance(f, nodes.PullBack) and isinstance(f.map, nodes.AbstractExpression)
 
 
 def coordinate_partial(
@@ -287,23 +292,21 @@ def coordinate_entries(
 
 def coordinate_projection(
     domain: tuple[types.SpatialDomain, ...], factor: nodes.CoordinateDomain, axes: range
-) -> nodes.DomainMap:
+) -> Coordinates:
     """Project onto a factor by position, even when the same domain occurs twice."""
     x = coordinate(domain)
     local = tuple(x[i] for i in axes)
     shape = coordinate_shape(factor)
     point = pack_tensor(shape, local) if local != () else zero(shape, (), (), "real")
-    return domain_map(domain, point, factor)
+    return Coordinates(domain, point, factor)
 
 
-def pullback_target(g: nodes.AbstractExpression, phi: nodes.DomainMap) -> types.SpatialDomain:
+def pullback_target(g: nodes.AbstractExpression, phi: Coordinates) -> types.SpatialDomain:
     """The full target of a pull-back, including untouched product factors."""
     return cast("types.SpatialDomain", g.domain) if isinstance(g.domain, tuple) else phi.target
 
 
-def mapped_coordinates(
-    target: types.SpatialDomain, phi: nodes.DomainMap
-) -> nodes.AbstractExpression:
+def mapped_coordinates(target: types.SpatialDomain, phi: Coordinates) -> nodes.AbstractExpression:
     """Coordinates of the product map, with identity on every untouched factor."""
     if target == phi.target or not isinstance(target, tuple):
         return phi.expression
@@ -328,7 +331,7 @@ def mapped_coordinates(
 
 def pullback_motion(
     field: nodes.AbstractExpression,
-    point: nodes.DomainMap,
+    point: Coordinates,
     target: types.SpatialDomain,
     velocity: nodes.AbstractExpression,
     partial: Callable[
@@ -337,7 +340,11 @@ def pullback_motion(
     ],
 ) -> nodes.AbstractExpression:
     """D14, CC01. Contract the field derivative with the motion of the evaluation point."""
-    axes = derived_indices("uflx.evaluation", (field, point, velocity), len(velocity.value_shape))
+    axes = derived_indices(
+        "uflx.evaluation",
+        (field, point.source, point.expression, point.target, velocity),
+        len(velocity.value_shape),
+    )
     component = partial(field, target, axes)
     if component.domain is not None:
         component = pull_back(component, point)

@@ -29,7 +29,7 @@ def test_a_restriction_is_a_pull_back_by_an_inclusion():
     ((parent, inclusion, _),) = restrictions(D, DIAGONAL, "+")
     u = variable("u", space("V", D))
     f = pull_back(pull_back(u, parent), inclusion)
-    assert f.map is inclusion and f.domain is interval and f.free_indices == ()
+    assert f.map is inclusion.expression and f.domain is interval and f.free_indices == ()
 
 
 def test_a_side_domain_takes_the_side_on_the_topology_of_the_domain():

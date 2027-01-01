@@ -27,7 +27,7 @@ def test_product_trace(lower):
     U, W = function_space("U", A, euclidean_space()), function_space("W", B, euclidean_space())
     D = domain("D", 2, spaces.euclidean_space(2))
     w = variable("w", tensor_product_space(U, W))
-    V = image(operator(geometry.push_forward(w, D, composition), w))
+    V = image(operator(geometry.pull_back(w, geometry.inverse(D), composition), w))
     F = facet("boundary", D)
     u, c = variable("u", V), variable("c", V)
     (trace,) = traces(u * c, F)
@@ -72,7 +72,7 @@ def test_transport_law_applies_to_whole_field():
     D = domain("surface", 2, spaces.euclidean_space(3))
     law = contravariant_piola
     v = variable("v", source)
-    V = image(operator(geometry.push_forward(v, D, law), v))
+    V = image(operator(geometry.pull_back(v, geometry.inverse(D), law), v))
     assert V.value_shape == (3,)
     u = variable("u", V)
 
@@ -84,12 +84,12 @@ def test_transport_law_applies_to_whole_field():
     field = replace(u, substitutions)
     product = tensor_product_space(basis_space(K.factors[0], P1), basis_space(K.factors[1], P1))
     p = variable("p", product)
-    phi = geometry.domain_map(K, coordinate(K), K.factors)
+    phi = geometry.Coordinates(K, coordinate(K), K.factors)
     W = image(operator(geometry.pull_back(p, phi), p))
     w = variable("w", tensor_product_space(W, euclidean_space(2)))
     M = parametrised_domain(x, D)
     _, field_law = spaces.transport(field.space)
-    physical = geometry.push_forward(w, M, field_law)
+    physical = geometry.pull_back(w, geometry.inverse(M), field_law)
     ref = operator(geometry.pull_back(physical, M[0]), w)
     assert w.value_shape == (2,)
     assert dofs(w).value_shape == (2, 2, 2)
@@ -97,7 +97,7 @@ def test_transport_law_applies_to_whole_field():
     assert lower_optimised(ref) == lower_optimised(operator(flux(w, x), w))
 
     with pytest.raises(ValueError, match="dimensions"):
-        geometry.push_forward(v, domain("volume", 3, spaces.euclidean_space(3)), law)
+        geometry.pull_back(v, geometry.inverse(domain("volume", 3, spaces.euclidean_space(3))), law)
 
 
 @pytest.mark.parametrize(
@@ -115,7 +115,7 @@ def test_named_basis_is_mapped_reference_basis(family, law):
     reference = basis_space(K, element)
     w = variable("w", reference)
     assert spaces.expansion(basis_space(D, element)) is operator(
-        geometry.push_forward(w, D, law), w
+        geometry.pull_back(w, geometry.inverse(D), law), w
     )
 
 
@@ -131,7 +131,7 @@ def test_interpolation_uses_declared_law():
     X = coordinate(D)
     flux_space = basis_space(D, RT)
     w = variable("w", basis_space(K, RT))
-    pair_space = image(operator(geometry.push_forward(w, D, composition), w))
+    pair_space = image(operator(geometry.pull_back(w, geometry.inverse(D), composition), w))
     for field, space in [(X, flux_space), (tensor((X[0], X[1])), pair_space)]:
         R = function_space("R", D, euclidean_space(*field.value_shape))
         I = variable("I", spaces.linear_map_space(R, space))

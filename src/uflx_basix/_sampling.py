@@ -22,6 +22,7 @@ from uflx._src.extension import (
 )
 from uflx.binding import open_scope, value_substitution
 from uflx.forms import apply, operator, variable
+from uflx.geometry import Coordinates
 from uflx.optimisation import lower_optimised, optimise, reduce_tensors
 from uflx.spaces import euclidean_space, linear_map_space
 from uflx_extensions import literals, quadrature
@@ -119,8 +120,8 @@ def _product(
     """
     # A product map only regroups coordinates. Derivatives of its operand
     # therefore have the same ordering as derivatives on the whole cell.
-    if isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.DomainMap):
-        if _product_cell(node.map) is None:
+    if isinstance(node, nodes.PullBack) and isinstance(node.mapping, Coordinates):
+        if _product_cell(node.mapping) is None:
             return None
 
         node = node.expression
@@ -160,7 +161,7 @@ def _product(
 
 def sample_products(
     term: nodes.IndexSum,
-    point: nodes.DomainMap,
+    point: Coordinates,
     inputs: Mapping[nodes.Variable, nodes.AbstractExpression],
     transform: ProductEvaluation,
     factor: _Factor,
@@ -191,7 +192,7 @@ def sample_products(
     @cache
     def read(e: nodes.AbstractExpression, inside: bool = False) -> nodes.AbstractExpression:
         match e:
-            case nodes.PullBack(_, mapping) if mapping == point:
+            case nodes.PullBack(_, mapping=mapping) if mapping == point:
                 return map_values(e, lambda child: read(child, True))
             case nodes.Division(nodes.Absolute(det), nodes.Determinant() as denominator) if (
                 det == denominator
@@ -231,7 +232,7 @@ def _selection(
 
 
 def _map_points(
-    inclusion: nodes.DomainMap, points: nodes.AbstractExpression
+    inclusion: Coordinates, points: nodes.AbstractExpression
 ) -> nodes.AbstractExpression:
     """Map all reference points, retaining the map's entity and orientation selectors."""
     X = _literal(points)
@@ -469,8 +470,8 @@ def sample_reference(
 
         operand = node
         offset = None
-        if isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.DomainMap):
-            axis = _projection_axis(node.map)
+        if isinstance(node, nodes.PullBack) and isinstance(node.mapping, Coordinates):
+            axis = _projection_axis(node.mapping)
             if axis is None:
                 continue
 
@@ -508,11 +509,11 @@ def sample_reference(
 def _basis_sampler(
     expression: nodes.IndexSum,
     factor: _Factor | None,
-    map_points: Callable[[nodes.DomainMap, nodes.AbstractExpression], nodes.AbstractExpression],
+    map_points: Callable[[Coordinates, nodes.AbstractExpression], nodes.AbstractExpression],
     bind: _Bind,
     sources: dict[nodes.Variable, TableSource],
     bases: Mapping[nodes.Variable, _Element],
-) -> Callable[[nodes.DomainMap, nodes.Variable, int, int | None], nodes.AbstractExpression]:
+) -> Callable[[Coordinates, nodes.Variable, int, int | None], nodes.AbstractExpression]:
     """Plan derivative orders once and share table rows across all uses in the sum."""
     requests = basis_table_requests(expression, map_points=map_points, bases=bases)
     orders = {(r.point_source, r.element): r.order for r in requests}
@@ -538,7 +539,7 @@ def _basis_sampler(
 
     @cache
     def sample(
-        mapping: nodes.DomainMap, phi: nodes.Variable, order: int, axis: int | None
+        mapping: Coordinates, phi: nodes.Variable, order: int, axis: int | None
     ) -> nodes.AbstractExpression:
         grid = sampled_grid(mapping)
         if grid is None:
@@ -619,7 +620,7 @@ def sample_sum(
     sample = _basis_sampler(expression, factor, map_points, bind, sources, bases)
 
     @cache
-    def parent_grid(mapping: nodes.DomainMap | None, inclusion: nodes.DomainMap) -> nodes.DomainMap:
+    def parent_grid(mapping: Coordinates | None, inclusion: Coordinates) -> Coordinates:
         if mapping is None or mapping.target != inclusion.source:
             raise ValueError("Expected a sampled reference inclusion")
 
@@ -628,9 +629,7 @@ def sample_sum(
             raise NotImplementedError("Expected a dense grid on the reference inclusion")
 
         points, q, _ = grid
-        return geometry.domain_map(
-            mapping.source, map_points(inclusion, points)[q], inclusion.target
-        )
+        return Coordinates(mapping.source, map_points(inclusion, points)[q], inclusion.target)
 
     @cache
     def facet_basis(
@@ -644,18 +643,18 @@ def sample_sum(
         sources[table] = e
         return table
 
-    grids: set[nodes.DomainMap] = set()
+    grids: set[Coordinates] = set()
     summand, indices = expression.opened
     point_axes = set(indices)
 
     @cache
     def read(
-        e: nodes.AbstractExpression, mapping: nodes.DomainMap | None = None
+        e: nodes.AbstractExpression, mapping: Coordinates | None = None
     ) -> nodes.AbstractExpression:
         match e:
             case nodes.Conjugate(x) | nodes.RealPart(x) if x.scalar_type == "real":
                 return read(x, mapping)
-            case nodes.PullBack(body, nodes.DomainMap() as inclusion) if (
+            case nodes.PullBack(body, mapping=Coordinates() as inclusion) if (
                 _product_cell(inclusion) is not None
             ):
                 return read(body, mapping)
@@ -669,7 +668,9 @@ def sample_sum(
                 # outside both maps and can share the outer rule's table.
                 return tensors.index_sum(read(w) * read(sample_at_point, mapping), q)
 
-            case nodes.PullBack(body, nodes.DomainMap(source) as point) if is_point_domain(source):
+            case nodes.PullBack(body, mapping=Coordinates(source) as point) if is_point_domain(
+                source
+            ):
                 # Nested interpolation can use a separate set of points.
                 if mapping is None:
                     if set(dict(point.free_indices)) != point_axes:
@@ -708,10 +709,10 @@ def sample_sum(
 
         axis = None
 
-        if isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.DomainMap):
-            axis = _projection_axis(e.map)
+        if isinstance(e, nodes.PullBack) and isinstance(e.mapping, Coordinates):
+            axis = _projection_axis(e.mapping)
             if axis is None:
-                parent = parent_grid(mapping, e.map)
+                parent = parent_grid(mapping, e.mapping)
                 grids.add(parent)
                 return read(e.expression, parent)
 

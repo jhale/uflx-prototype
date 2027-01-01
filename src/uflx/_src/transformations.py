@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Literal, TypeGuard
 
 from . import nodes, types
+from .nodes.maps import Coordinates
 
 
 def transformation_law(
@@ -41,18 +42,6 @@ def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
     )
 
 
-def push_forward(
-    expression: nodes.AbstractExpression,
-    domain: nodes.ParametrisedDomain | nodes.Domain,
-    law: types.TransformationLaw,
-) -> nodes.PushForward:
-    """Transport a field with a prescribed law, optionally before choosing coordinates."""
-    if not isinstance(expression, nodes.AbstractExpression):
-        raise TypeError("push_forward requires an expression")
-
-    return nodes.PushForward(expression, domain, law)
-
-
-def is_physical_cell(m: nodes.DomainMap | nodes.Inclusion) -> TypeGuard[nodes.Inclusion]:
+def is_physical_cell(m: Coordinates | nodes.Inclusion) -> TypeGuard[nodes.Inclusion]:
     """Whether a map selects a cell of a parametrised domain."""
     return isinstance(m, nodes.Inclusion) and isinstance(m.target, nodes.ParametrisedDomain)

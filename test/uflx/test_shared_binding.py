@@ -13,7 +13,7 @@ from uflx.arithmetic import num
 from uflx.binding import occurs, replace, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.forms import apply, operator, variable
-from uflx.geometry import domain_map, pull_back
+from uflx.geometry import Coordinates, pull_back
 from uflx.passes import apply_derivatives, apply_gradients, expand_applications, expand_pull_backs
 from uflx.spaces import euclidean_space
 from uflx.tensors import component_tensor, index, index_sum, tensor
@@ -192,7 +192,7 @@ def test_application_and_pullback_keep_an_inspected_index_free(bind):
     field = variable("f", space("field", line, scalar_type="real"))
     g = bind(vector[i] * field, i)
     (saved,) = g.opened.indices
-    mapping = domain_map(line, coordinate(line) * vector[saved], line)
+    mapping = Coordinates(line, coordinate(line) * vector[saved], line)
     pulled = expand_pull_backs(pull_back(g, mapping))
     assert pulled is bind(vector[j] * pull_back(field, mapping), j)
 

@@ -100,7 +100,7 @@ def test_integration_over_one_factor(shape):
     derivative = gradient(value)[..., 0]
     assert optimisation.lower_optimised(derivative) == optimisation.lower_optimised(expected)
 
-    point = geometry.domain_map(euclidean_space(0), tensors.tensor((arithmetic.num(0.5),)), X)
+    point = geometry.Coordinates(euclidean_space(0), tensors.tensor((arithmetic.num(0.5),)), X)
     sample = lower(calculus.evaluate_at(z, point))
     assert sample.domain == Y and sample.value_shape == shape
 

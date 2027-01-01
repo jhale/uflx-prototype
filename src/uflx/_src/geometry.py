@@ -18,6 +18,7 @@ from .indices import derived_indices
 from .literals import num
 from .maps import physical_components, pull_back
 from .nodes import domains
+from .nodes.maps import Coordinates
 from .spaces import euclidean_space, function_space, linear_map_space
 from .tensors import component_tensor, determinant, gram, indexed, tensor
 
@@ -86,9 +87,32 @@ def coordinate_ranges(factors: tuple[types.FieldDomain, ...]) -> Iterator[range]
         start = stop
 
 
-def jacobian(map: nodes.DomainMap | nodes.Inclusion | nodes.ParametrisedDomain) -> nodes.Gradient:
+def change_variables(a: nodes.Integral, coordinates: nodes.AbstractExpression) -> nodes.Integral:
+    """Transform a single integral by a coordinate field on a reference domain."""
+    from .calculus import integral
+    from .nodes.domains import intrinsic_dimension, is_coordinate_target, validate_coordinates
+
+    source = coordinates.domain
+    target = a.integration_domain
+    if not nodes.is_coordinate_domain(source) or not is_coordinate_target(target):
+        raise ValueError("expected reference coordinates and a named or coordinate target")
+
+    if intrinsic_dimension(source) != intrinsic_dimension(target):
+        raise ValueError("source and target dimensions must agree")
+
+    validate_coordinates(coordinates, target)
+    value = pull_back(a.expression, coordinates, target=target)
+    return integral(value * density(coordinates), source)
+
+
+def jacobian(
+    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion | nodes.ParametrisedDomain,
+) -> nodes.Gradient:
     """Differentiate the parameterisation with respect to its source coordinates."""
     from .maps import cell_coordinates
+
+    if isinstance(map, nodes.AbstractExpression):
+        return gradient(map)
 
     source = map.source
     if not (isinstance(source, tuple) or nodes.is_coordinate_domain(source)):
@@ -99,7 +123,7 @@ def jacobian(map: nodes.DomainMap | nodes.Inclusion | nodes.ParametrisedDomain) 
 
 
 def density(
-    map: nodes.DomainMap | nodes.Inclusion | nodes.ParametrisedDomain,
+    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion | nodes.ParametrisedDomain,
 ) -> nodes.AbstractExpression:
     """Return the local measure scaling, including for embedded domains."""
     J = jacobian(map)
@@ -143,11 +167,11 @@ def measure_density(J: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 def conormal(
     cell: nodes.Inclusion,
-    inclusion: nodes.DomainMap,
+    inclusion: Coordinates,
     reference_normal: nodes.AbstractExpression | None,
     *,
     domain: nodes.ParametrisedDomain | None = None,
-) -> nodes.PushForward:
+) -> nodes.PullBack:
     """Transform an outward reference normal or area vector to a unit conormal."""
     from .tensors import inverse
 

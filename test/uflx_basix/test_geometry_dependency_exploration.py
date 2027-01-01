@@ -26,7 +26,7 @@ def test_moving_points_and_fixed_reference_coefficients():
     x, h = variable("x", X), variable("h", X)
     target = domains.domain("Ω", 2, spaces.euclidean_space(2))
     mesh = domains.parametrised_domain(x, target)
-    mapping = geometry.domain_map(K, x, target)
+    mapping = geometry.Coordinates(K, x, target)
     P = spaces.expansion(function_space(mesh, p1))
     u_hat = variable("u", P.argument_spaces[0])
     u = apply(P, u_hat)
@@ -37,7 +37,9 @@ def test_moving_points_and_fixed_reference_coefficients():
     assert fixed is u_hat
     assert isinstance(moving, nodes.PullBack)
 
-    with pytest.raises(TypeError, match="coordinate map or cell inclusion"):
+    with pytest.raises(
+        TypeError, match="coordinate map, cell inclusion or inverse parametrisation"
+    ):
         pull_back(u, mesh)
 
     with pytest.raises(ValueError, match="pull-back target"):
@@ -48,7 +50,7 @@ def test_moving_points_and_fixed_reference_coefficients():
 
     substitute = value_substitution({x: h})
     assert substitute(fixed) is fixed
-    assert substitute(moving) is pull_back(a, geometry.domain_map(K, h, target))
+    assert substitute(moving) is pull_back(a, geometry.Coordinates(K, h, target))
 
     assert isinstance(lower(directional_derivative(fixed, x, h)), nodes.Zero)
     assert lower(directional_derivative(moving, x, h)) is lower(pull_back(gradient(a), mapping) @ h)

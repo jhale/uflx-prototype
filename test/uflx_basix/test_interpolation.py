@@ -17,7 +17,6 @@ from uflx.calculus import coordinate, integral
 from uflx.domains import disjoint_union, domain, parametrised_domain
 from uflx.forms import operator, variable
 from uflx.geometry import intrinsic_dimension
-from uflx.nodes import PushForward
 from uflx.spaces import euclidean_space, tensor_product_space
 from uflx.spaces import function_space as named_space
 from uflx.tensors import tensor
@@ -129,7 +128,11 @@ def test_named_interpolation_uses_independent_points():
         passes.expand_integrals(forms.compose(a_h, spaces.expansion(Rh)))
     )
     local = discretise(a_ref)
-    assert not any(isinstance(node, nodes.Application | PushForward) for node in walk(local))
+    assert not any(
+        isinstance(node, nodes.Application)
+        or (isinstance(node, nodes.PullBack) and isinstance(node.map, nodes.InverseMap))
+        for node in walk(local)
+    )
 
     rule = basix.make_quadrature(triangle, 1)
     W_star = spaces.dual_space(spaces.function_space("W", x.domain, spaces.euclidean_space()))

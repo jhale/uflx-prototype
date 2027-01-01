@@ -47,8 +47,7 @@ def _projected_bases(
 
         stop = start + factor.domain.dimension
         coordinates = tensors.tensor(tuple(x[k] for k in range(start, stop)))
-        projection = geometry.domain_map(domain, coordinates, factor.domain)
-        columns.append(geometry.pull_back(_basis_field(factor), projection))
+        columns.append(geometry.pull_back(_basis_field(factor), coordinates, source=domain))
         start = stop
 
     return tuple(columns)

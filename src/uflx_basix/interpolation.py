@@ -57,8 +57,7 @@ def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.
 
     f = forms.variable("f", source)
     if source.domain == ambient:
-        point = geometry.domain_map(cell.source, geometry.cell_coordinates(cell), ambient)
-        values = geometry.pull_back(f, point)
+        values = geometry.pull_back(f, geometry.cell_coordinates(cell), source=cell.source)
     else:
         values = geometry.pull_back(f, cell)
 

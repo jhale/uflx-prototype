@@ -18,6 +18,7 @@ from ..calculus import gradient
 from ..forms import apply_slots
 from ..nodes.arguments import argument_leaves
 from ..nodes.domains import ambient_dimension, intrinsic_dimension
+from ..nodes.maps import Coordinates
 from ..rules.applications import expand_application
 from ..rules.coordinates import (
     coordinate_partial,
@@ -66,7 +67,7 @@ def _spatial_partial(
         case nodes.Integral():
             result = integral_partial(f, j)
 
-        case nodes.PullBack(g, nodes.DomainMap() as phi):
+        case nodes.PullBack(g, mapping=Coordinates() as phi):
             target = pullback_target(g, phi)
             velocity = d(mapped_coordinates(target, phi))
             result = pullback_motion(g, phi, target, velocity, partial)

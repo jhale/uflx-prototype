@@ -454,7 +454,7 @@ def test_conditional_requests_survive_rule_exception_handlers():
 
 def test_spatial_lowering_resolves_derivatives_introduced_by_pullback():
     from uflx.calculus import coordinate
-    from uflx.geometry import domain_map, pull_back
+    from uflx.geometry import Coordinates, pull_back
     from uflx.nodes import AbstractExpression
     from uflx.passes import expand_pull_backs
 
@@ -471,7 +471,7 @@ def test_spatial_lowering_resolves_derivatives_introduced_by_pullback():
         def expand_pullback(self, mapping):
             return directional_derivative(x, x, num(3))
 
-    mapping = domain_map(line, coordinate(line), line)
+    mapping = Coordinates(line, coordinate(line), line)
     read = pull_back(TangentField(), mapping)
     assert expand_pull_backs(read) is directional_derivative(x, x, num(3))
     assert lower(read) is num(3)

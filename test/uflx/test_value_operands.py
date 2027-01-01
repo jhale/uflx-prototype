@@ -43,8 +43,7 @@ CORE_EXPRESSIONS = {
 
 
 def test_pull_back_is_composition_and_component_changes_are_linear():
-    assert nodes.PullBack.argument_names == ("expression", "map")
-    assert nodes.PushForward.linear_in == ((nodes.PushForward.field_named("expression"),),)
+    assert nodes.PullBack.argument_names == ("expression", "map", "law", "endpoints")
 
 
 def test_core_pointwise_classes_match_pb06():
@@ -131,7 +130,7 @@ def core_examples():
         nodes.Curl(x, plane),
         nodes.Divergence(x, plane),
         nodes.Integral(one, plane),
-        nodes.PullBack(x, nodes.DomainMap(plane, x, plane)),
+        nodes.PullBack(x, x, ((), 0), (plane, plane)),
     )
 
     class Cell(nodes.AbstractReferenceCell):
@@ -151,9 +150,9 @@ def core_examples():
     coords = nodes.Variable("coords", space("coords", topology, (2,), "real"))
     mesh = parametrised_domain(coords)
     law = ((), 0)
-    yield nodes.PushForward(one, mesh, law)
-    yield nodes.PullBack(coords, topology[0])
-    yield nodes.PullBack(nodes.Coordinate(mesh), mesh[0])
+    yield nodes.PullBack(one, nodes.InverseMap(mesh), law, ())
+    yield nodes.PullBack(coords, topology[0], law, ())
+    yield nodes.PullBack(nodes.Coordinate(mesh), mesh[0], law, ())
 
 
 def test_value_operands_follow_expression_construction_arguments():
@@ -168,7 +167,10 @@ def test_value_operands_follow_expression_construction_arguments():
         expected = tuple(
             child
             for field, argument in zip(fields(node), node.construction_arguments, strict=True)
-            if cls not in TERMINALS and field.name not in declarations and field.name != "label"
+            if not (cls is nodes.PullBack and field.name == "map")
+            and cls not in TERMINALS
+            and field.name not in declarations
+            and field.name != "label"
             for child in expression_leaves(argument)
         )
         assert value_operands(node) == expected, cls.__name__

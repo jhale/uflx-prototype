@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from . import nodes, types
 from .domains import parametrised_domain
-from .nodes.domains import ambient_domain
-from .transformations import composition, push_forward
+from .nodes.domains import ambient_domain, is_coordinate_target, is_spatial_domain
+from .nodes.maps import Coordinates
+from .transformations import composition
 
 
 def cell_map(
@@ -31,40 +32,74 @@ def cell_coordinates(cell: nodes.Inclusion) -> nodes.AbstractExpression:
     return pull_back(domain.expression, domain.source[cell.slot])
 
 
-def domain_map(
-    source: nodes.CoordinateDomain | nodes.DisjointUnion | tuple[types.SpatialDomain, ...],
-    expression: nodes.AbstractExpression,
-    target: types.Argument[nodes.CoordinateDomain] | nodes.Domain,
-) -> nodes.DomainMap:
-    """Give target coordinates on the source, including constant and indexed maps."""
-    return nodes.DomainMap(source, expression, target)
+def inverse(domain: nodes.Domain | nodes.ParametrisedDomain) -> nodes.InverseMap:
+    """Refer to the local inverse of a parametrisation, without solving for a point.
+
+    A named domain can acquire its parametrisation later by substitution.
+    """
+    return nodes.InverseMap(domain)
 
 
 def pull_back(
     expression: nodes.AbstractExpression,
-    map: nodes.DomainMap | nodes.Inclusion,
+    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion | nodes.InverseMap,
+    law: types.TransformationLaw = composition,
+    *,
+    source: types.FieldDomain | None = None,
+    target: types.FieldDomain | None = None,
 ) -> nodes.PullBack:
-    """Evaluate a field along a map or a cell inclusion, keeping its physical components."""
-    return nodes.PullBack(expression, map)
+    """Read a field along a map, preserving components under ordinary composition.
+
+    Along an inverse parametrisation the law specifies how to transform
+    reference components when the physical cell is selected.
+    """
+    if isinstance(map, nodes.AbstractExpression):
+        from .spaces import euclidean_space
+
+        if source is None:
+            source = map.domain if map.domain is not None else euclidean_space(0)
+
+        if target is None:
+            target = expression.domain
+
+        if not is_coordinate_target(target):
+            raise ValueError("expected a coordinate target for the field")
+
+        if not (
+            isinstance(source, nodes.DisjointUnion)
+            or nodes.is_coordinate_domain(source)
+            or (is_spatial_domain(source) and isinstance(source, tuple))
+        ):
+            raise TypeError("expected a coordinate domain as source")
+
+        return nodes.PullBack(expression, map, law, (source, target))
+
+    if source is not None or target is not None:
+        raise TypeError("source and target apply only to coordinate expressions")
+
+    if isinstance(map, Coordinates):
+        return nodes.PullBack(expression, map.expression, law, (map.source, map.target))
+
+    return nodes.PullBack(expression, map, law, ())
 
 
 def compose(
-    outer: nodes.DomainMap | nodes.ParametrisedDomain, inner: nodes.DomainMap | nodes.Inclusion
-) -> nodes.DomainMap:
+    outer: Coordinates | nodes.ParametrisedDomain, inner: Coordinates | nodes.Inclusion
+) -> Coordinates:
     """Compose A → B and B → C in mathematical order, outer after inner."""
-    if not isinstance(outer, nodes.DomainMap | nodes.ParametrisedDomain):
+    if not isinstance(outer, Coordinates | nodes.ParametrisedDomain):
         raise TypeError("the outer map must supply a coordinate expression")
 
-    if not isinstance(inner, nodes.Inclusion | nodes.DomainMap):
+    if not isinstance(inner, nodes.Inclusion | Coordinates):
         raise TypeError("expected an inner map or cell inclusion")
 
     if inner.target != outer.source:
         raise ValueError("the inner target must match the outer source")
 
-    return domain_map(inner.source, pull_back(outer.expression, inner), outer.target)
+    return Coordinates(inner.source, pull_back(outer.expression, inner), outer.target)
 
 
-def induced_domain(cell: nodes.Inclusion, inclusion: nodes.DomainMap) -> nodes.ParametrisedDomain:
+def induced_domain(cell: nodes.Inclusion, inclusion: Coordinates) -> nodes.ParametrisedDomain:
     """Compose the cell coordinates with a proper reference inclusion."""
     if inclusion.target != cell.source:
         raise ValueError("inclusion must target the parent reference cell")
@@ -84,9 +119,9 @@ def induced_domain(cell: nodes.Inclusion, inclusion: nodes.DomainMap) -> nodes.P
 def physical_components(
     value: nodes.AbstractExpression,
     cell: nodes.Inclusion,
-    inclusion: nodes.DomainMap,
+    inclusion: Coordinates,
     domain: nodes.ParametrisedDomain | None,
-) -> nodes.PushForward:
+) -> nodes.PullBack:
     """Align restrictions from different parents on a common domain."""
     induced = induced_domain(cell, inclusion)
     if domain is None:
@@ -94,16 +129,16 @@ def physical_components(
     elif induced.source != domain.source or ambient_domain(induced) != ambient_domain(domain):
         raise ValueError("interface sides must share reference and ambient domains")
 
-    return push_forward(value, domain, composition)
+    return pull_back(value, inverse(domain), composition)
 
 
 def restrict(
     expression: nodes.AbstractExpression,
     cell: nodes.Inclusion,
-    inclusion: nodes.DomainMap,
+    inclusion: Coordinates,
     *,
     domain: nodes.ParametrisedDomain | None = None,
-) -> nodes.PushForward:
+) -> nodes.PullBack:
     """Read physical components on the induced domain or an aligned interface domain."""
     value = pull_back(pull_back(expression, cell), inclusion)
     return physical_components(value, cell, inclusion, domain)
@@ -118,7 +153,7 @@ def on_reference_cell(
     assert isinstance(cell.target, nodes.ParametrisedDomain)
     K = cell.source
     if K.factors != () and field.domain == K.factors:
-        return pull_back(field, domain_map(K, coordinate(K), K.factors))
+        return pull_back(field, coordinate(K))
 
     # A field already local to one cell of a larger topology needs no selection.
     if field.domain == K and cell.target.source != K:

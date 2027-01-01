@@ -87,7 +87,7 @@ def test_poisson_integration_slot():
 
     q = tensors.index("q")
     rows = literals.table([[0.25, 0.25], [0.75, 0.75]])
-    points = geometry.domain_map(spaces.euclidean_space(0), rows[q], D)
+    points = geometry.Coordinates(spaces.euclidean_space(0), rows[q], D)
     w = literals.table([0.5, 0.5])
     g = forms.variable("g", W)
     I = forms.operator(calculus.integral(g, D), g)
@@ -148,7 +148,7 @@ def test_constant_integrand_still_checks_the_domain():
     one = arithmetic.num(1)
     volume = forms.operator(forms.apply(dx, one), dx)
     q = tensors.index("q")
-    points = geometry.domain_map(spaces.euclidean_space(0), literals.table([[0.5]])[q], E)
+    points = geometry.Coordinates(spaces.euclidean_space(0), literals.table([[0.5]])[q], E)
     g = forms.variable("g", spaces.function_space("W", E, spaces.euclidean_space()))
     Q = forms.operator(tensors.index_sum(calculus.evaluate_at(g, points), q), g)
 
@@ -174,7 +174,7 @@ def test_runtime_quadrature_binds_only_its_own_index():
     rows = forms.variable("rows", spaces.euclidean_space(n, 2))
     weights = forms.variable("weights", spaces.euclidean_space(n))
     q = tensors.index("q")
-    points = geometry.domain_map(spaces.euclidean_space(0), rows[q], D)
+    points = geometry.Coordinates(spaces.euclidean_space(0), rows[q], D)
     W = spaces.function_space("W", D, spaces.euclidean_space())
     W_star = spaces.dual_space(W)
     g = forms.variable("g", W)
@@ -205,11 +205,11 @@ def test_quadrature_requires_one_index_on_a_point_map():
     q = tensors.index("q")
 
     with pytest.raises(ValueError, match="one free row index"):
-        quadrature.discrete_integral(W_star, (geometry.domain_map(point, rows[0], D), [1.0]))
+        quadrature.discrete_integral(W_star, (geometry.Coordinates(point, rows[0], D), [1.0]))
 
     with pytest.raises(ValueError, match="singleton"):
         line = spaces.euclidean_space(1)
-        quadrature.discrete_integral(W_star, (geometry.domain_map(line, rows[q], D), [0.5, 0.5]))
+        quadrature.discrete_integral(W_star, (geometry.Coordinates(line, rows[q], D), [0.5, 0.5]))
 
 
 def test_reject_nonlinear_integration():

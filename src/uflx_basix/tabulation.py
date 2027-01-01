@@ -21,6 +21,7 @@ from uflx._src.extension import (
     value_operands,
     walk_graph,
 )
+from uflx.geometry import Coordinates
 from uflx_extensions.quadrature import (
     keeps_quadrature_point,
     sampled_grid,
@@ -52,7 +53,7 @@ class BasisTable:
         return (self.element, *(f.native for f in self._element_data.tensor_factors))
 
 
-def _product_cell(mapping: nodes.DomainMap) -> nodes.AbstractReferenceCell | None:
+def _product_cell(mapping: Coordinates) -> nodes.AbstractReferenceCell | None:
     """A product map groups the same coordinates into factor domains."""
     if (
         isinstance(mapping.source, nodes.AbstractReferenceCell)
@@ -64,7 +65,7 @@ def _product_cell(mapping: nodes.DomainMap) -> nodes.AbstractReferenceCell | Non
     return None
 
 
-def _projection_axis(mapping: nodes.DomainMap) -> int | None:
+def _projection_axis(mapping: Coordinates) -> int | None:
     """Recognise the contiguous reference coordinates of one spatial factor."""
     source = mapping.source
     factors = source.factors if isinstance(source, nodes.AbstractReferenceCell) else source
@@ -133,7 +134,7 @@ def basis_table_requests(
     *,
     include_product_factors: bool = True,
     bases: Mapping[nodes.Variable, FiniteElement] | None = None,
-    map_points: Callable[[nodes.DomainMap, nodes.AbstractExpression], nodes.AbstractExpression]
+    map_points: Callable[[Coordinates, nodes.AbstractExpression], nodes.AbstractExpression]
     | None = None,
 ) -> tuple[BasisTable, ...]:
     """Return the optional basis-table inputs of a reference-cell form in traversal order.
@@ -149,7 +150,7 @@ def basis_table_requests(
     from .spaces import _basis_data
 
     def mapped(
-        body: nodes.AbstractExpression, mapping: nodes.DomainMap, grid: _Grid | None, order: int
+        body: nodes.AbstractExpression, mapping: Coordinates, grid: _Grid | None, order: int
     ) -> Sequence[_Request]:
         source, target = mapping.source, mapping.target
         if isinstance(target, nodes.AbstractReferenceCell) and (sample := sampled_grid(mapping)):
@@ -206,7 +207,7 @@ def basis_table_requests(
                 if node.domain is None or grid is None or domain == grid[1].target:
                     return (_outside(body),)
 
-            case nodes.PullBack(body, nodes.DomainMap() as mapping):
+            case nodes.PullBack(body, mapping=Coordinates() as mapping):
                 return mapped(body, mapping, grid, order)
 
             case _ if grid is None or not keeps_quadrature_point(node):

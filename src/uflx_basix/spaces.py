@@ -162,7 +162,7 @@ def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
         cell = space.domain[slot]
         domain = domains.parametrised_domain(geometry.cell_coordinates(cell))
         w = variable("w", cell_space(reference, slot))
-        T = forms.operator(geometry.push_forward(w, domain, law), w)
+        T = forms.operator(geometry.pull_back(w, geometry.inverse(domain), law), w)
         return spaces.image(T)
 
     base, values = element_and_value(space)
@@ -234,7 +234,7 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Opera
     A field defined in terms of another field inherits its coefficients.
     Compose the declared expansions until the argument is a coefficient array.
 
-    On a parametrised cell the result includes the space's push-forward.
+    On a parametrised cell the result includes the transformation of the reference basis.
     Cubic Hermite triangles take physical Cartesian derivatives at each
     vertex. Apply the operator before lowering to retain their geometry dependence.
 
@@ -340,5 +340,6 @@ def function_space(
         _check_hermite_triangle(reference, domain)
 
     w = variable("w", reference)
-    T = forms.operator(geometry.push_forward(w, domain, _law(elements[0].map_type)), w)
+    law = _law(elements[0].map_type)
+    T = forms.operator(geometry.pull_back(w, geometry.inverse(domain), law), w)
     return spaces.image(T)

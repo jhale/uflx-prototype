@@ -13,7 +13,8 @@ from .. import nodes, protocols, types
 from ..algorithms.reconstruction import map_values
 from ..forms import apply_slots
 from ..geometry import jacobian
-from ..maps import compose, pull_back
+from ..maps import compose, on_reference_cell, pull_back
+from ..nodes.maps import Coordinates
 from ..nodes.static import field_terminal
 from ..transformations import is_physical_cell
 from .coordinates import piola_law, transform_components
@@ -24,7 +25,10 @@ def expand_pullback(
     expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
     """Evaluate a field at a mapped point or on a selected cell."""
-    operand, m = node.expression, node.map
+    operand, m = node.expression, node.mapping
+
+    if isinstance(m, nodes.InverseMap):
+        return node
 
     match operand, m:
         case nodes.Operator(), _:
@@ -36,8 +40,11 @@ def expand_pullback(
         case _, nodes.Inclusion(nodes.AbstractReferenceCell()):
             return operand
 
-        case nodes.PullBack(g, nodes.DomainMap() as phi) as read, _ if _composable(read, m):
+        case nodes.PullBack(g, mapping=Coordinates() as phi), _ if _composable(g, phi, m):
             return pull_back(g, compose(phi, m))
+        case nodes.PullBack(reference, nodes.InverseMap(), law), _ if is_physical_cell(m):
+            return _transport(on_reference_cell(reference, m), law, m, expand)
+
         case nodes.PullBack(), _:
             return node
 
@@ -59,15 +66,19 @@ def expand_pullback(
             raise TypeError(f"no pull-back rule for {type(operand).__name__}")
 
 
-def _composable(read: nodes.PullBack, inner: nodes.Inclusion | nodes.DomainMap) -> bool:
+def _composable(
+    field: nodes.AbstractExpression,
+    outer: Coordinates,
+    inner: nodes.Inclusion | Coordinates,
+) -> bool:
     """A factorwise read must preserve the untouched product coordinates."""
-    return read.map.source == inner.target and read.expression.domain == read.map.target
+    return outer.source == inner.target and field.domain == outer.target
 
 
 def _transport(
     reference: nodes.AbstractExpression,
     law: types.TransformationLaw,
-    m: nodes.DomainMap | nodes.Inclusion,
+    m: Coordinates | nodes.Inclusion,
     expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
     """Resolve the reference value on its cell before applying the transformation law."""
@@ -81,7 +92,7 @@ def _transport(
 
 
 def pointwise(
-    f: nodes.AbstractExpression, m: nodes.DomainMap | nodes.Inclusion
+    f: nodes.AbstractExpression, m: Coordinates | nodes.Inclusion
 ) -> nodes.AbstractExpression:
     return map_values(
         f,
@@ -92,11 +103,14 @@ def pointwise(
 
 def pullback_remains(node: nodes.PullBack) -> bool:
     """Whether the core representation permits this pull-back as a retained read."""
+    if isinstance(node.mapping, nodes.InverseMap):
+        return True
+
     f = node.expression
     if f.domain is None:
         return False
 
-    on_cell = isinstance(node.map, nodes.Inclusion)
+    on_cell = isinstance(node.mapping, nodes.Inclusion)
 
     match f:
         case nodes.Application() | nodes.Operator() | nodes.Coordinate():
@@ -104,10 +118,10 @@ def pullback_remains(node: nodes.PullBack) -> bool:
         case nodes.PullBack(_, nodes.Inclusion()) | nodes.Integral():
             return True
 
-        case nodes.PullBack(_, nodes.DomainMap()):
-            return not _composable(f, node.map)
+        case nodes.PullBack(g, mapping=Coordinates() as phi):
+            return not _composable(g, phi, node.mapping)
 
-        case nodes.PushForward() | nodes.Gradient():
+        case nodes.PullBack(_, nodes.InverseMap()) | nodes.Gradient():
             return not on_cell
         case nodes.Divergence() | nodes.Curl():
             return not on_cell and piola_law(f) is not None

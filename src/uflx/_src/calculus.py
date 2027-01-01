@@ -13,16 +13,17 @@ from . import nodes, types
 from .binding.scope import open_scope
 from .forms import apply, operator, variable
 from .indices import derived_index, derived_indices
+from .maps import inverse, pull_back
 from .nodes.arguments import map_argument
 from .nodes.domains import (
     ambient_dimension,
     intrinsic_dimension,
-    is_coordinate_target,
     is_point_domain,
     is_spatial_domain,
 )
+from .nodes.maps import Coordinates
 from .tensors import index_sum, permutation_tensor
-from .transformations import push_forward, transformation_law
+from .transformations import transformation_law
 
 _Fields: TypeAlias = types.Argument[nodes.AbstractExpression]
 _Op = TypeVar("_Op", bound=nodes.AbstractExpression)
@@ -34,29 +35,23 @@ def coordinate(domain: types.SpatialDomain) -> nodes.Coordinate:
 
 
 def evaluate_at(
-    expression: nodes.AbstractExpression, point: nodes.AbstractExpression | nodes.DomainMap
+    expression: nodes.AbstractExpression, point: nodes.AbstractExpression | Coordinates
 ) -> nodes.Integral:
     """Evaluate a field at one point, retaining any free point indices.
 
     A point map can select a single factor of a product domain. Integration
     over its singleton source removes that factor from the result.
     """
-    from .maps import domain_map, pull_back
     from .spaces import euclidean_space
 
-    if isinstance(point, nodes.DomainMap):
-        mapping = point
-    else:
-        target = expression.domain
-        if not is_coordinate_target(target):
-            raise ValueError("expected a field on a named or coordinate domain")
+    if isinstance(point, Coordinates):
+        if not is_point_domain(point.source):
+            raise ValueError("expected a point map from a singleton domain")
 
-        mapping = domain_map(euclidean_space(0), point, target)
+        return integral(pull_back(expression, point), point.source)
 
-    if not is_point_domain(mapping.source):
-        raise ValueError("expected a point map from a singleton domain")
-
-    return integral(pull_back(expression, mapping), mapping.source)
+    singleton = euclidean_space(0)
+    return integral(pull_back(expression, point, source=singleton), singleton)
 
 
 def _differentiate(
@@ -224,7 +219,7 @@ def expand_curl(f: nodes.AbstractExpression, P: types.SpatialDomain) -> nodes.Ab
     ):
         # J ε Jᵀ / area contracts the ambient gradient against the oriented tangent plane.
         law = transformation_law(("contravariant", "contravariant"), 1)
-        epsilon = push_forward(permutation_tensor(2), P, law)
+        epsilon = pull_back(permutation_tensor(2), inverse(P), law)
     else:
         epsilon = permutation_tensor(ambient_dimension(P))
 

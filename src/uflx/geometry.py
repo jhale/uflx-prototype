@@ -17,10 +17,10 @@ topology by i to select the i-th cell. For a physical cell C,
 cell_coordinates(C) gives its coordinates on the reference cell.
 
 For a field u on M, pull_back(u, M[i]) reads its physical components on
-cell i. For a field a on D, pull_back(a, domain_map(K, x, D)) evaluates
+cell i. For a field a on D, pull_back(a, x) evaluates
 a at the points x on K. The map compose(outer, inner) applies inner first.
 
-Use push_forward(u_hat, D, law) to define a physical field from reference
+Use pull_back(u_hat, inverse(D), law) to define a physical field from reference
 components. The law can be composition to keep components, covariant_piola
 to preserve circulation, or contravariant_piola to preserve flux.
 For an operator on transported spaces, use forms.compose with the space
@@ -33,6 +33,7 @@ several sides on a common integration domain.
 """
 
 from ._src.geometry import (
+    change_variables,
     conormal,
     density,
     jacobian,
@@ -45,8 +46,8 @@ from ._src.geometry import (
 from ._src.maps import (
     cell_coordinates,
     compose,
-    domain_map,
     induced_domain,
+    inverse,
     pull_back,
     restrict,
 )
@@ -58,20 +59,22 @@ from ._src.nodes.domains import (
     reference_topology,
 )
 from ._src.nodes.mapped import mapped_shape
+from ._src.nodes.maps import Coordinates
 from ._src.rules.coordinates import transform_components
 from ._src.transformations import (
     composition,
     contravariant_piola,
     covariant_piola,
     dual_law,
-    push_forward,
     transformation_law,
 )
 
 __all__ = [
+    "Coordinates",
     "ambient_dimension",
     "ambient_domain",
     "cell_coordinates",
+    "change_variables",
     "compose",
     "composition",
     "conormal",
@@ -79,17 +82,16 @@ __all__ = [
     "coordinate_shape",
     "covariant_piola",
     "density",
-    "domain_map",
     "dual_law",
     "induced_domain",
     "intrinsic_dimension",
+    "inverse",
     "jacobian",
     "mapped_shape",
     "measure_density",
     "normals",
     "piola_scale",
     "pull_back",
-    "push_forward",
     "reference_topology",
     "restrict",
     "trace_operators",

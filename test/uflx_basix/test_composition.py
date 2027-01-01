@@ -25,6 +25,48 @@ from uflx_basix import spaces as basix_spaces
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
 
+def test_inverse_parametrisation_cancels_on_a_curved_cell():
+    K = cells.cell(basix.CellType.triangle)
+    D = domains.domain("D", 2, spaces.euclidean_space(2))
+    f = forms.variable("f", spaces.function_space("V", K, spaces.euclidean_space()))
+    u = geometry.pull_back(f, geometry.inverse(D), geometry.composition)
+    assert u.domain is D
+    assert u.map is geometry.inverse(D)
+    assert u.law == geometry.composition
+
+    # Choose the geometry after defining the physical field.
+    X = calculus.coordinate(K)
+    x = tensors.tensor((X[0] + X[0] * X[0], X[1]))
+    M = domains.parametrised_domain(x, D)
+    field = binding.replace(u, {D: M})
+    assert field.map is geometry.inverse(M)
+    assert passes.expand_pull_backs(geometry.pull_back(field, M[0])) is f
+
+    local_gradient = geometry.pull_back(calculus.gradient(field), M[0])
+    expected = calculus.gradient(f) @ tensors.inverse(calculus.gradient(x))
+    assert passes.lower(local_gradient) == passes.lower(expected)
+
+
+def test_inverse_parametrisation_is_independent_of_component_law(triangle):
+    K, _, M = triangle
+    f = forms.variable("f", spaces.function_space("V", K, spaces.euclidean_space(2)))
+    mapping = geometry.inverse(M)
+    circulation = geometry.pull_back(f, mapping, geometry.covariant_piola)
+    flux = geometry.pull_back(f, mapping, geometry.contravariant_piola)
+
+    assert circulation.map is flux.map is mapping
+    assert circulation != flux
+
+    cell = M[0]
+    for field in (circulation, flux):
+        local = geometry.pull_back(field, cell)
+        expected = geometry.transform_components(f, field.law, geometry.jacobian(cell))
+        assert passes.expand_pull_backs(local) == passes.expand_pull_backs(expected)
+
+    with pytest.raises(ValueError, match="inverse parametrisation"):
+        geometry.pull_back(flux, cell, geometry.contravariant_piola)
+
+
 def test_physical_polynomials_without_a_reference_cell():
     D = domains.domain("D", 2, spaces.euclidean_space(2))
     V = spaces.function_space("V", D, spaces.euclidean_space())
@@ -105,7 +147,10 @@ def test_bind_compose_apply_preserves_coefficient_sources(triangle, nonlinear):
     data = discretisation.dofs(k)
     result = passes.expand_applications(forms.apply(local, _, _, data))
     assert all(f.domain is K for f in reference.bound())
-    assert not any(isinstance(e, nodes.PushForward) for e in algorithms.walk(reference))
+    assert not any(
+        isinstance(e, nodes.PullBack) and isinstance(e.map, nodes.InverseMap)
+        for e in algorithms.walk(reference)
+    )
     B = basix_spaces.basis(V)
     direct = forms.compose(forms.operator(a, k), B, B, basix_spaces.basis(W))
     expected = forms.apply(direct, _, _, data)
@@ -193,9 +238,9 @@ def test_product_basis_preserves_factor_order_and_value_axes(physical):
     )
     w = forms.variable("w", spaces.tensor_product_space(U, spaces.euclidean_space(2)))
     if physical:
-        T = forms.operator(geometry.push_forward(w, domain, geometry.composition), w)
+        T = forms.operator(geometry.pull_back(w, geometry.inverse(domain), geometry.composition), w)
     else:
-        phi = geometry.domain_map(K, calculus.coordinate(K), K.factors)
+        phi = geometry.Coordinates(K, calculus.coordinate(K), K.factors)
         T = forms.operator(geometry.pull_back(w, phi), w)
     V = spaces.image(T)
     v = forms.variable("v", V)
@@ -218,7 +263,7 @@ def test_prism_coordinates_are_an_ordinary_pull_back():
     U = basix_spaces.function_space(triangle, basix.create_element(P, triangle.cell_type, 1))
     W = basix_spaces.function_space(interval, basix.create_element(P, interval.cell_type, 2))
     p = forms.variable("p", spaces.tensor_product_space(U, W))
-    phi = geometry.domain_map(K, calculus.coordinate(K), K.factors)
+    phi = geometry.Coordinates(K, calculus.coordinate(K), K.factors)
     T = forms.operator(geometry.pull_back(p, phi), p)
     V = spaces.image(T)
 
@@ -227,7 +272,7 @@ def test_prism_coordinates_are_an_ordinary_pull_back():
     assert B.argument_spaces == (spaces.euclidean_space(3, 3),)
 
     with pytest.raises(TypeError, match="physical domain"):
-        geometry.push_forward(p, K, geometry.composition)
+        geometry.pull_back(p, geometry.inverse(K), geometry.composition)
 
 
 def test_restricted_expansion_uses_its_own_coefficients():
@@ -270,7 +315,7 @@ def test_transport_as_a_field_expansion(family):
     mapped = basix_spaces.function_space(M, element)
     V, law = spaces.transport(mapped)
     w = forms.variable("w", V)
-    transport = forms.operator(geometry.push_forward(w, M, law), w)
+    transport = forms.operator(geometry.pull_back(w, geometry.inverse(M), law), w)
     W = spaces.image(transport)
     assert W.value_shape == mapped.value_shape
     assert spaces.expansion(W).argument_spaces == (V,)
@@ -303,7 +348,7 @@ def test_transport_of_restricted_basis_before_choosing_coordinates():
 
     D = domains.domain("surface", 2, spaces.euclidean_space(3))
     w = forms.variable("w", W)
-    T = forms.operator(geometry.push_forward(w, D, geometry.composition), w)
+    T = forms.operator(geometry.pull_back(w, geometry.inverse(D), geometry.composition), w)
     U = spaces.image(T)
     assert spaces.transport(U) == (W, geometry.composition)
 

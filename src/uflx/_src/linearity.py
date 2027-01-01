@@ -5,6 +5,7 @@ from collections.abc import Callable
 from functools import cache
 
 from . import nodes
+from .binding.occurrence import occurs_in_values
 from .forms import apply, operator, variable
 from .nodes.arguments import argument_leaves
 from .nodes.structure import expressions_in
@@ -137,7 +138,12 @@ def multilinear_body(a: nodes.Operator) -> nodes.AbstractExpression:
                     raise ValueError("Projection is not complex linear")
 
                 return active
-            case nodes.PullBack(x, _):
+            case nodes.PullBack(x, point):
+                if isinstance(point, nodes.AbstractExpression) and any(
+                    occurs_in_values(arg, point) for arg in slots
+                ):
+                    raise ValueError("Operator argument in evaluation point")
+
                 return visit(x, conjugated)
             case nodes.Determinant(nodes.Tensor(rows)):
                 # A directional derivative replaces one row at a time.

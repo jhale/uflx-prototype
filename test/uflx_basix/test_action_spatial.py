@@ -13,7 +13,7 @@ from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
 from uflx.forms import apply, operator, variable
-from uflx.geometry import domain_map, pull_back
+from uflx.geometry import Coordinates, pull_back
 from uflx.passes import expand_applications, expand_pull_backs
 from uflx.spaces import euclidean_space, linear_map_space
 from uflx.tensors import index, tensor
@@ -27,7 +27,7 @@ def setup():
     x, t = coordinate(P)[0], coordinate(K)[0]
     v = variable("v", space("spatial-argument", P, scalar_type="real"))
     A = operator(x * v, v)
-    psi = domain_map(K, tensor((num(1) + num(2) * t,)), P)
+    psi = Coordinates(K, tensor((num(1) + num(2) * t,)), P)
     return P, K, x, v, A, psi
 
 

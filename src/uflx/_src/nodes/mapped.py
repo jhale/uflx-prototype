@@ -7,13 +7,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING
 
-from typing_extensions import override
-
-from . import scalar_types
-from .base import value
-from .caching import cached
 from .domains import (
     AbstractReferenceCell,
     Domain,
@@ -26,7 +21,6 @@ from .expressions import AbstractExpression
 if TYPE_CHECKING:
     from .. import types
     from .indices import AbstractExtent
-    from .maps import DomainMap, Inclusion
 
 
 def mapped_shape(
@@ -61,66 +55,30 @@ def component_shape(
     return (*shape[: len(shape) - rank], *(target,) * rank)
 
 
-@final
-class PushForward(AbstractExpression):
-    """The physical field defined by a reference expression and its component law."""
+def validate_reference_field(
+    expression: AbstractExpression, domain: Domain | ParametrisedDomain
+) -> None:
+    """Check that each physical cell can read the supplied reference field."""
+    from ..maps import on_reference_cell
 
-    identifier = "uflx.PushForward"
-    is_pointwise = False
+    source, target = expression.domain, domain
+    match target:
+        case Domain():
+            factors = source if isinstance(source, tuple) else (source,)
+            if not all(
+                isinstance(d, AbstractReferenceCell)
+                or (isinstance(d, Domain) and d.dimension == ambient_dimension(d))
+                for d in factors
+            ):
+                raise ValueError("Expected full-dimensional source domains or reference cells")
 
-    expression: AbstractExpression = value()
-    physical_domain: ParametrisedDomain | Domain
-    law: types.TransformationLaw
-    linear_in = ((expression,),)
+            if source is None or intrinsic_dimension(source) != target.dimension:
+                raise ValueError("Source and target dimensions must agree")
 
-    @property
-    def domain(self) -> ParametrisedDomain | Domain:
-        return self.physical_domain
+        case ParametrisedDomain():
+            if source not in (None, target.source):
+                for cell in target:
+                    _ = on_reference_cell(expression, cell)
 
-    @property
-    @cached
-    def value_shape(self) -> tuple[int | AbstractExtent, ...]:
-        return mapped_shape(self.law, self.expression.value_shape, self.physical_domain)
-
-    @property
-    def scalar_type(self) -> scalar_types.NumericalScalarType:
-        return scalar_types.numerical_type(self.expression.scalar_type)
-
-    @override
-    def _validate(self) -> None:
-        from ..maps import on_reference_cell
-
-        source, target = self.expression.domain, self.domain
-        match target:
-            case Domain():
-                factors = source if isinstance(source, tuple) else (source,)
-                if not all(
-                    isinstance(d, AbstractReferenceCell)
-                    or (isinstance(d, Domain) and d.dimension == ambient_dimension(d))
-                    for d in factors
-                ):
-                    raise ValueError("Expected full-dimensional source domains or reference cells")
-
-                if source is None or intrinsic_dimension(source) != target.dimension:
-                    raise ValueError("Source and target dimensions must agree")
-
-            case ParametrisedDomain():
-                if source not in (None, target.source):
-                    for cell in target:
-                        _ = on_reference_cell(self.expression, cell)
-
-            case _:
-                raise TypeError("Expected a physical domain")
-
-        _ = self.value_shape
-
-    def expand_pullback(
-        self, mapping: DomainMap | Inclusion
-    ) -> tuple[AbstractExpression, types.TransformationLaw] | None:
-        from ..maps import on_reference_cell
-        from ..transformations import is_physical_cell
-
-        if not is_physical_cell(mapping) or mapping.target != self.physical_domain:
-            return None
-
-        return on_reference_cell(self.expression, mapping), self.law
+        case _:
+            raise TypeError("Expected a physical domain")

@@ -32,8 +32,7 @@ from .forms import Application, Operator, Variable
 from .indices import AbstractExtent, Index
 from .literals import Boolean, Complex, Float, Integer, Zero
 from .logic import Conditional, LessThan
-from .mapped import PushForward
-from .maps import DomainMap, Inclusion, PullBack
+from .maps import Inclusion, InverseMap, PullBack
 from .spaces import (
     AbstractSpace,
     ConjugateSpace,
@@ -67,7 +66,6 @@ __all__ = [
     "Divergence",
     "Division",
     "Domain",
-    "DomainMap",
     "EuclideanSpace",
     "Float",
     "FunctionSpace",
@@ -81,6 +79,7 @@ __all__ = [
     "Integer",
     "Integral",
     "Inverse",
+    "InverseMap",
     "LessThan",
     "LinearMapSpace",
     "Logarithm",
@@ -89,7 +88,6 @@ __all__ = [
     "Power",
     "Product",
     "PullBack",
-    "PushForward",
     "RealPart",
     "SquareRoot",
     "Sum",

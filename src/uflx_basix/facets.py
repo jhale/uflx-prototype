@@ -12,6 +12,7 @@ import numpy as np
 
 from uflx import forms, geometry, nodes, spaces
 from uflx.calculus import coordinate
+from uflx.geometry import Coordinates
 from uflx_extensions.literals import table
 from uflx_extensions.reference_geometry import conormal_density
 
@@ -28,7 +29,7 @@ def subentity_inclusion(
     dimension: int,
     local_entity: int | nodes.AbstractExpression,
     permutation: int | nodes.AbstractExpression = 0,
-) -> nodes.DomainMap:
+) -> Coordinates:
     """Map the oriented reference subentity into K.
 
     The parameter domain is the reference cell of the selected entity in
@@ -49,11 +50,11 @@ def subentity_inclusion(
         tangents = points[:, :, d + 1] - origins
         coordinates = coordinates + table(tangents)[row, permutation] * coordinate(F)[d]
 
-    return geometry.domain_map(F, coordinates, K)
+    return Coordinates(F, coordinates, K)
 
 
 # A facet also carries its outward reference area vector.
-_Selection = tuple[nodes.Inclusion, nodes.DomainMap, nodes.AbstractExpression | None]
+_Selection = tuple[nodes.Inclusion, Coordinates, nodes.AbstractExpression | None]
 
 
 def subentity(
@@ -113,7 +114,7 @@ def interface_domain(sides: tuple[_Selection, ...]) -> nodes.ParametrisedDomain:
 def interface_values(
     expression: nodes.AbstractExpression | tuple[nodes.AbstractExpression, ...],
     sides: tuple[_Selection, ...],
-) -> tuple[nodes.PushForward, ...]:
+) -> tuple[nodes.PullBack, ...]:
     """Restrict a common expression or one expression per incident cell."""
     common = interface_domain(sides)
     fields = expression if isinstance(expression, tuple) else (expression,) * len(sides)
@@ -123,7 +124,7 @@ def interface_values(
     )
 
 
-def interface_normals(sides: tuple[_Selection, ...]) -> tuple[nodes.PushForward, ...]:
+def interface_normals(sides: tuple[_Selection, ...]) -> tuple[nodes.PullBack, ...]:
     """Return each side's outward unit conormal on the common domain."""
     common = interface_domain(sides)
     return tuple(

@@ -105,7 +105,8 @@ indices on the final result.
 A ``nodes.FunctionSpace`` records a field domain and a pointwise value
 space. A ``nodes.Image`` records a linear expansion. Its values may be
 domain-independent tensors or fields. For example, the expansion of a
-transported space takes a reference field and returns its push-forward.
+transported space reads a reference field along the inverse parametrisation using
+``geometry.pull_back``.
 ``spaces.transport(V)`` recovers the reference space and transformation law
 from that expansion.
 
@@ -194,23 +195,25 @@ where to evaluate it.
 .. code-block:: python
 
    expression: AbstractExpression = value()
-   map: DomainMap | Inclusion = operand()
+   map: AbstractExpression | Inclusion | InverseMap = operand()
 
 * An ``Inclusion`` selects a fixed cell. ``T[i]`` reads a reference field
   and ``M[i]`` reads a physical field. Both have the same reference cell as
   source. Use ``cell_coordinates(M[i])`` for the coordinate field on that cell.
-* A ``DomainMap`` gives evaluation points. For example,
-  ``pull_back(a, domain_map(K, x, D))`` evaluates a field on ``D`` at the
-  points ``x`` on ``K``. An explicit source allows constant maps, and a
-  free index can select a point from an array. In particular,
-  ``evaluate_at(a, p)`` uses ``domain_map(euclidean_space(0), p, D)``
-  with a singleton source.
+* A coordinate expression gives evaluation points. For example,
+  ``pull_back(a, x)`` reads a field on ``D`` at points ``x`` on ``K``.
+  Use ``source=K`` for a constant map on ``K``, or ``target=D`` to select
+  one factor of a product. The endpoints remain fixed under substitution.
+* An ``InverseMap`` denotes the local inverse of a parametrisation.
 
-The same coordinate field can play either role. A ``ParametrisedDomain``
-stores its coordinates as a construction field. A ``DomainMap`` declares
-the coordinates as an ``operand()``. Value substitution can therefore move
-an evaluation point while keeping a field space fixed. Structural
-replacement can change both.
+A ``ParametrisedDomain`` stores its coordinates as a construction field.
+A ``PullBack`` stores the evaluation coordinates as an operand. Value
+substitution can therefore move a point while keeping a field space fixed.
+Structural replacement can change both.
+
+For coordinate expressions, ``PullBack.mapping`` exposes the endpoints
+and expression together as a ``geometry.Coordinates`` record outside the
+graph. This record also describes a standalone map before a field is known.
 
 For maps ``inner`` from A to B and ``outer`` from B to C, the composition
 ``compose(outer, inner)`` is a coordinate substitution from A to C.
@@ -270,8 +273,7 @@ Operators and directional derivatives flatten grouped arguments into variables.
 Index sums and component tensors return indices, excluding any explicit
 repetition extents.
 
-For example, substitution follows ``PullBack.map`` into
-``DomainMap.expression`` while preserving the map's source and target
+For example, substitution follows the coordinate expression in ``PullBack.map`` while preserving the map's source and target
 (SH09–SH12). Similarly, it follows ``Indexed.indices`` to reach a component
 selector. Each local derivative rule chooses which tangents it needs.
 
@@ -438,7 +440,7 @@ The forward rule receives the callbacks positionally. A rule can leave a
 callback unused, for example ``forward_derivative(self, at, d, _depends)``.
 
 Implement ``expand_pullback(self, mapping)`` for a local pullback rule.
-The mapping is a ``DomainMap`` or an ``Inclusion``. The core applies the
+The mapping is a ``Coordinates`` record or an ``Inclusion``. The core applies the
 component law when a cell is selected.
 Return a replacement expression or ``None`` to try the shared rules. The
 pass expands any new pullbacks in the replacement.

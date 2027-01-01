@@ -48,11 +48,8 @@ BUILDERS = {
     "literals": dict(boolean="Boolean", complex_literal="Complex", zero="Zero"),
     "maps": dict(
         cell_map="Inclusion",
-        domain_map="DomainMap",
+        inverse="InverseMap",
         pull_back="PullBack",
-    ),
-    "transformations": dict(
-        push_forward="PushForward",
     ),
     "spaces": dict(
         function_space="FunctionSpace",

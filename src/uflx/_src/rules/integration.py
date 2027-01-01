@@ -15,7 +15,7 @@ from ..arithmetic import multiply, total
 from ..calculus import coordinate, gradient, integral
 from ..geometry import cell_choices, coordinate_ranges, density
 from ..literals import zero
-from ..maps import cell_coordinates, domain_map, pull_back
+from ..maps import cell_coordinates, pull_back
 from ..nodes.arguments import argument_leaves, map_argument
 from ..nodes.domains import ambient_domain
 from ..tensors import inverse, tensor
@@ -29,11 +29,12 @@ def reference_integral(f: nodes.AbstractExpression, cell: nodes.Inclusion) -> no
         raise TypeError("reference integration requires a physical cell")
 
     ambient = ambient_domain(D)
-    mapping = (
-        domain_map(cell.source, cell_coordinates(cell), ambient) if f.domain == ambient else cell
-    )
+    if f.domain == ambient:
+        value = pull_back(f, cell_coordinates(cell), source=cell.source)
+    else:
+        value = pull_back(f, cell)
 
-    integrand = pull_back(f, mapping) * density(cell)
+    integrand = value * density(cell)
     return integral(integrand, cell.source)
 
 
