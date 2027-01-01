@@ -46,7 +46,8 @@ x = forms.variable("x", X)
 M = domains.parametrised_domain(x, D)
 mass_h = binding.replace(mass, {D: M, U: basix_spaces.function_space(interval, p4)})
 
-local = discretisation.discretise(mass_h)
+mass_ref = optimisation.lower_optimised(mass_h)
+local = discretisation.discretise(mass_ref)
 optimised = optimisation.optimise(local)
 
 # %% [markdown]

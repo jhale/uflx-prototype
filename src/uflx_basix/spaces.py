@@ -211,32 +211,44 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Opera
     >>> d.value_shape, u.value_shape
     ((6,), ())
     """
-    from .basis import _cell_expansion
-
     domain = space.domain
     mapping = spaces.transport(space)
     if mapping is not None and isinstance(domain, nodes.Domain):
         raise ValueError("Choose a parametrised domain before expanding a mapped basis")
 
+    E = _reference_basis(space, factorise)
+    if mapping is None:
+        return E
+
+    if E.domain == mapping[0].domain:
+        assert isinstance(space, nodes.FunctionSpace)
+        return forms.compose(spaces.expansion(space), E)
+
+    # Product bases are already projected onto the single reference cell.
+    if isinstance(domain, nodes.ParametrisedDomain):
+        field = geometry.push_forward(E.opened.body, domain, mapping[1])
+        return forms.operator(field, *E.bound())
+
+    return E
+
+
+def _reference_basis(space: nodes.AbstractSpace, factorise: bool) -> nodes.Operator:
+    """Map local DOFs to reference values, including the Hermite change of DOFs."""
+    from .basis import _cell_expansion
+
+    domain = space.domain
     topology = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
     if isinstance(topology, nodes.DisjointUnion):
         raise ValueError("Select a cell before constructing its basis")
 
     reference = reference_space(space)
     if (E := _local_expansion(reference, factorise)) is not None:
-        if mapping is None:
+        if reference == space or not any(
+            d.native.interpolation_nderivs for d in _descriptors(reference)
+        ):
             return E
 
-        # Derivative DOFs need a geometry-dependent change of coefficients.
-        if not any(d.native.interpolation_nderivs for d in _descriptors(reference)):
-            assert isinstance(space, nodes.FunctionSpace)
-            return forms.compose(spaces.expansion(space), E)
-
     field, argument = _cell_expansion(space, factorise)
-
-    if mapping is not None and isinstance(domain, nodes.ParametrisedDomain):
-        field = geometry.push_forward(field, domain, mapping[1])
-
     return forms.operator(field, argument)
 
 

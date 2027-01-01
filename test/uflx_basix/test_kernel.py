@@ -39,22 +39,32 @@ def _reference(a):
     return passes.expand_pull_backs(passes.expand_integrals(a))
 
 
-def test_discretise_physical_and_reference_forms(triangle):
+def test_discretise_requires_reference_forms(triangle):
     x, P, _, _ = triangle
     M = parametrised_domain(x)
     V = function_space(M, P)
     u = variable("u", V)
     a = operator(integral(u, M), u)
 
-    assert discretise(a) == discretise(passes.expand_integrals(a)) == discretise(_reference(a))
-    assert discretise(operator(u, u)) == basix_spaces.basis(V)
+    D = domain("D", 2, spaces.euclidean_space(2))
+    w = variable("w", function_space(D, P))
+    named = operator(integral(w, D), w)
+
+    # Changing the integration domain alone leaves a physical field under a pull-back.
+    for physical in (named, a, passes.expand_integrals(a), operator(u, u)):
+        with pytest.raises(ValueError, match="Expected a reference form"):
+            discretise(physical)
+
+    assert discretise(passes.lower(a)) == discretise(_reference(a))
 
     # A nested integral of a constant still needs the physical measure.
     volume = integral(num(1), M)
     nested = operator(integral(volume, x.domain))
-    local = discretise(nested)
+    with pytest.raises(ValueError, match="Expected a reference form"):
+        discretise(nested)
+
+    local = discretise(_reference(nested))
     assert tuple(f for f in local.free_variables if f.domain is None) == (dofs(x),)
-    assert local == discretise(_reference(nested))
 
 
 @pytest.mark.parametrize("operation", [integral, gradient])
@@ -251,7 +261,8 @@ def test_custom_array(triangle, direct):
         bind_kernel(a, fixed, KernelInput(data, k), data)
 
 
-def test_facet_sources(triangle):
+@pytest.mark.parametrize("lower", [_reference, passes.lower])
+def test_facet_sources(triangle, lower):
     x, P, _, _ = triangle
     T = disjoint_union(x.domain, x.domain)
     D = domain("D", 2, spaces.euclidean_space(2))
@@ -272,8 +283,7 @@ def test_facet_sources(triangle):
     edge = cell(basix.CellType.interval)
     W = spaces.function_space("W", edge, spaces.euclidean_space())
     rule = discrete_integral(spaces.dual_space(W), basix.make_quadrature(edge.cell_type, 4))
-    local = discretise(_reference(a_h))
-    assert optimisation.optimise(discretise(a_h)) == optimisation.optimise(local)
+    local = discretise(lower(a_h))
     sampled = apply_quadrature(local, rule)
     grouped, tables = sampling.sample(sampled)
     fixed = value_substitution(tables)(grouped)
@@ -291,7 +301,8 @@ def test_facet_sources(triangle):
     }
 
 
-def test_mixed_trace_operators(triangle):
+@pytest.mark.parametrize("lower", [_reference, passes.lower])
+def test_mixed_trace_operators(triangle, lower):
     """Two incidence maps of the same domain give independent mixed slots."""
     x, P, Q, _ = triangle
     T = disjoint_union(x.domain, x.domain)
@@ -315,13 +326,11 @@ def test_mixed_trace_operators(triangle):
     for operation in geometry.trace_operators(F):
         assert isinstance(substitutions[operation], nodes.Operator)
 
-    integrals = passes.expand_integrals(a_h)
-    a_ref = passes.expand_pull_backs(integrals)
+    a_ref = lower(a_h)
     assert a_ref.opened.body.integration_domain is substitutions[F].source
     assert a_ref.argument_spaces == a_h.argument_spaces
 
     local = discretise(a_ref)
-    assert optimisation.optimise(discretise(a_h)) == optimisation.optimise(local)
     ((left, right),) = local.opened.arguments
     assert [f.value_shape for f in left] == [(P.dim,), (Q.dim,)]
     assert [f.value_shape for f in right] == [(Q.dim,), (P.dim,)]
@@ -434,7 +443,9 @@ def test_factor_points(product_rule):
 
     a_h = replace(a, {D: parametrised_domain(x, D)})
     local = discretise(_reference(a_h), factorise=True)
-    assert optimisation.optimise(discretise(a_h, factorise=True)) == optimisation.optimise(local)
+    assert optimisation.optimise(
+        discretise(passes.lower(a_h), factorise=True)
+    ) == optimisation.optimise(local)
     grouped, tables = sampling.sample(apply_quadrature(local, quadrature))
     bindings = bind_kernel(a, grouped, dofs(x, factorise=True), *tables.inputs)
     assert bindings.inputs[0].source is x

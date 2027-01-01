@@ -87,7 +87,8 @@ a_h = binding.replace(a, substitutions)
 # %%
 integrals = passes.expand_integrals(a_h)
 integrals = binding.replace(integrals, facets.measure_substitution(sides))
-local = discretisation.discretise(integrals)
+a_ref = optimisation.lower_optimised(integrals)
+local = discretisation.discretise(a_ref)
 optimised = optimisation.optimise(local)
 
 # %% [markdown]

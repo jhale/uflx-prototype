@@ -54,7 +54,8 @@ for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
     Vh = basix_spaces.function_space(M, element)
     a_h = binding.replace(a, {D: M, V: Vh, Q: Qh})
 
-    local = discretisation.discretise(a_h)
+    a_ref = optimisation.lower_optimised(a_h)
+    local = discretisation.discretise(a_ref)
     optimised = optimisation.optimise(local)
     sampled = quadrature.apply_quadrature(optimised, dx)
     evaluated, _ = sampling.sample(sampled)

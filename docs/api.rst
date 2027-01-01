@@ -356,9 +356,10 @@ Continue from :doc:`/examples/poisson`. The coordinate field ``x`` maps
 the reference triangle ``K`` to the physical cell. The bilinear form ``a``
 uses the P2 space on that cell.
 
-``discretise`` composes each field with its finite element basis, changes
-variables to the reference cell and expands spatial derivatives. The
-result is a form whose arguments are local DOF arrays.
+First, ``lower_optimised`` changes variables to the reference triangle
+and expands physical derivatives. Then ``discretise`` expands the
+reference fields in their bases. The arguments become local DOF arrays.
+Use ``passes.lower`` for the first step to skip algebraic optimisation.
 
 .. code-block:: python
 
@@ -370,7 +371,8 @@ result is a form whose arguments are local DOF arrays.
    from uflx_basix.discretisation import discretise, dofs
    from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
-   local = discretise(a)
+   a_ref = optimisation.lower_optimised(a)
+   local = discretise(a_ref)
    optimised = optimisation.optimise(local)
 
 The last step is optional. It can combine repeated terms such as
@@ -523,15 +525,17 @@ parametrisation. Each argument can use a different basis, including a
 form written directly in physical coordinates. For a mixed slot, pass a
 tuple of bases in the same order as the fields.
 
-For Basix spaces, ``discretise(a)`` selects these bases automatically.
+On the reference cell, ``discretise(a_ref)`` selects the local bases automatically.
 It expands the free coefficients and coordinates as well. Each reference
 basis is an ordinary field with a leading DOF axis. These fields remain
 free until ``sampling.sample`` supplies their values and derivatives.
 
 On a planar cubic Hermite triangle, each vertex gradient is a physical
 DOF. Its reference components depend on the Jacobian at that vertex,
-independently of the quadrature points. Composing before pull-back keeps
-this dependence in the form.
+independently of the quadrature points. Discretisation includes these
+vertex Jacobians. If you differentiate with respect to the geometry
+before lowering, compose the Hermite basis explicitly first so that
+the derivative includes the change of DOFs.
 
 Spatial products keep one coefficient axis per factor in declaration order.
 For example, a product of P1 and P2 intervals takes a ``(2, 3)`` array.
@@ -567,7 +571,7 @@ the global mesh.
 .. code-block:: python
 
    import basix
-   from uflx import binding, calculus, domains, forms, geometry, spaces
+   from uflx import binding, calculus, domains, forms, geometry, optimisation, spaces
    from uflx_basix import cells, discretisation, facets, spaces as basix_spaces
 
    D = domains.domain("Ω", 2, spaces.euclidean_space(2))
@@ -595,7 +599,8 @@ the global mesh.
    substitutions = facets.trace_substitutions(F, sides)
    substitutions[V] = basix_spaces.function_space(M, dg, dg)
    a_h = binding.replace(a, substitutions)
-   local = discretisation.discretise(a_h)
+   a_ref = optimisation.lower_optimised(a_h)
+   local = discretisation.discretise(a_ref)
 
 Each selection contains the parent cell, the oriented reference inclusion
 and the outward reference area vector. The length of that vector accounts
@@ -615,11 +620,11 @@ the two normal fields before calling ``binding.replace``.
 
 The unit normals live on the common physical facet. Write both the
 edge length and the outer integral with ``calculus.integral(..., F)``.
-During discretisation, ``passes.expand_integrals`` changes variables in
+During lowering, ``passes.expand_integrals`` changes variables in
 the inner integral first and supplies the measure factor for each integral.
 To reuse the normalisation of the first normal in the measure, apply
 ``passes.expand_integrals(a_h)`` explicitly, substitute
-``facets.measure_substitution(sides)``, then call ``discretise`` on the result.
+``facets.measure_substitution(sides)``, then lower the result before discretising.
 See :doc:`/examples/sipg`.
 
 Prescribing reference fields

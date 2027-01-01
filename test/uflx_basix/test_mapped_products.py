@@ -10,7 +10,7 @@ from uflx.calculus import coordinate, integral
 from uflx.domains import domain, facet, parametrised_domain
 from uflx.forms import operator, variable
 from uflx.geometry import composition, contravariant_piola, covariant_piola, traces
-from uflx.optimisation import lower_optimised, optimise
+from uflx.optimisation import lower_optimised
 from uflx.spaces import euclidean_space, function_space, tensor_product_space
 from uflx.tensors import tensor
 from uflx_basix import facets, interpolation, sampling
@@ -21,7 +21,8 @@ from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 from uflx_extensions.reference_geometry import flux
 
 
-def test_product_trace():
+@pytest.mark.parametrize("lower", [passes.expand_pull_backs, passes.lower])
+def test_product_trace(lower):
     A, B = domain("A", 1, spaces.euclidean_space(1)), domain("B", 1, spaces.euclidean_space(1))
     U, W = function_space("U", A, euclidean_space()), function_space("W", B, euclidean_space())
     D = domain("D", 2, spaces.euclidean_space(2))
@@ -51,9 +52,8 @@ def test_product_trace():
     edge = cell(basix.CellType.interval)
     W_star = spaces.dual_space(spaces.function_space("W", edge, spaces.euclidean_space()))
     rule = discrete_integral(W_star, basix.make_quadrature(edge.cell_type, 4))
-    a_ref = passes.expand_pull_backs(passes.expand_integrals(a_h))
+    a_ref = lower(passes.expand_integrals(a_h))
     local = discretise(a_ref)
-    assert optimise(discretise(a_h)) == optimise(local)
     sampled = apply_quadrature(local, rule)
     evaluated, _ = sampling.sample(sampled)
     blocks = optimisation.extract_blocks(evaluated)

@@ -114,10 +114,13 @@ def test_hermite_samples_geometry_at_vertices(quadratic_triangle, discontinuous)
 
     v = forms.variable("v", H)
     a = forms.operator(calculus.integral(v, M), v)
-    physical = discretisation.discretise(a)
     reference = discretisation.discretise(passes.lower(a))
-    assert optimisation.optimise(physical) == optimisation.optimise(reference)
-    assert tuple(f for f in physical.free_variables if f.domain is None) == (
+    coordinates = forms.apply(
+        basix_spaces.basis(M.expression.space), discretisation.dofs(M.expression)
+    )
+    explicit = binding.replace(local, {M.expression: coordinates})
+    assert optimisation.lower_optimised(explicit) == optimisation.optimise(reference)
+    assert tuple(f for f in reference.free_variables if f.domain is None) == (
         discretisation.dofs(M.expression),
     )
 
@@ -138,7 +141,7 @@ def test_hermite_quadrature_before_discretisation(quadratic_triangle):
         discretisation.dofs(M.expression),
     )
 
-    expected = quadrature.apply_quadrature(discretisation.discretise(a), Q)
+    expected = quadrature.apply_quadrature(discretisation.discretise(passes.lower(a)), Q)
     evaluated, tables = sampling.sample(expected)
     blocks = optimisation.extract_blocks(evaluated)
     load = binding.value_substitution(tables)(blocks[evaluated.bound()])

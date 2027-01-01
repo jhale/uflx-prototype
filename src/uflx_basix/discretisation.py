@@ -4,7 +4,7 @@
 from collections.abc import Container, Mapping
 
 from uflx import algorithms, nodes, passes
-from uflx._src.extension import is_point_domain, map_argument
+from uflx._src.extension import argument_leaves, is_point_domain, map_argument
 from uflx.binding import free_variables, open_scope, value_substitution
 from uflx.forms import operator, variable
 from uflx.spaces import transport
@@ -77,13 +77,6 @@ def _expand_fields(
         if field in bases or not _has_coefficients(field):
             continue
 
-        domain = field.domain
-        topology = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
-        if isinstance(topology, nodes.DisjointUnion):
-            # A field on a union has no single local basis. Its restrictions
-            # become individual fields once geometry lowering selects a cell.
-            continue
-
         data = _coefficient(field, factorise, coefficients)
         B = spaces.basis(field.space, factorise=factorise)
         replacements[field] = B.expand_application((data,))
@@ -91,21 +84,42 @@ def _expand_fields(
     return value_substitution(replacements)(body)
 
 
-def _select_cell(e: nodes.AbstractExpression) -> nodes.Variable | None:
-    match e:
-        case nodes.PullBack(value, nodes.Inclusion(nodes.DisjointUnion(), slot)):
-            if isinstance(value, nodes.ReferenceValue) and value.coefficient_space is not None:
-                value = value.expression
+def _reference_reads(
+    body: nodes.AbstractExpression,
+    factorise: bool,
+    coefficients: Mapping[nodes.Variable, nodes.AbstractExpression] | None,
+) -> nodes.AbstractExpression:
+    """Resolve stored reference values without evaluating their physical fields."""
 
-            if isinstance(value, nodes.Variable):
-                return spaces._cell_field(value, slot)
-
-        case nodes.Variable(
-            domain=nodes.DisjointUnion() | nodes.ParametrisedDomain(source=nodes.DisjointUnion())
+    def read(e: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
+        domain = e.integration_domain if isinstance(e, nodes.Integral) else e.domain
+        if any(
+            isinstance(d, nodes.Domain | nodes.ParametrisedDomain) for d in argument_leaves(domain)
         ):
-            raise ValueError("Select a cell before discretising a field on a disjoint union")
+            raise ValueError(
+                "Expected a reference form. Use passes.lower or optimisation.lower_optimised "
+                "before discretise."
+            )
 
-    return None
+        match e:
+            case nodes.PullBack(value, nodes.Inclusion(nodes.DisjointUnion(), slot)):
+                if isinstance(value, nodes.ReferenceValue) and value.coefficient_space is not None:
+                    value = value.expression
+
+                if isinstance(value, nodes.Variable):
+                    return spaces._cell_field(value, slot)
+
+            case nodes.ReferenceValue(nodes.Variable() as field) if e.coefficient_space is not None:
+                B = spaces._reference_basis(field.space, factorise)
+                data = _coefficient(field, factorise, coefficients)
+                return B.expand_application((data,))
+
+            case nodes.Variable(domain=nodes.DisjointUnion()):
+                raise ValueError("Select a cell before discretising a field on a disjoint union")
+
+        return None
+
+    return algorithms.top_down(body, read)
 
 
 def _lower_operand(e: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
@@ -127,18 +141,15 @@ def _lower_form(
     sampled: bool,
     bases: Container[nodes.Variable],
 ) -> nodes.AbstractExpression:
-    # Hold physical DOFs fixed when differentiating. A sampled form already
-    # lives on the reference cell and must keep its quadrature axes.
-    local = _expand_fields(body, factorise, coefficients, bases)
-    if not sampled:
-        physical = passes.apply_derivatives(local)
-        local = passes.expand_pull_backs(passes.expand_integrals(physical))
-
-    # Both the pull-back and the basis itself (e.g. Hermite vertex gradients)
-    # can introduce coordinate fields that were absent from the original form.
-    local = algorithms.top_down(local, _select_cell)
+    # A reference basis can itself depend on coordinates at other points,
+    # for example through the vertex Jacobians of a Hermite triangle.
+    local = _reference_reads(body, factorise, coefficients)
     reference = _expand_fields(local, factorise, coefficients, bases)
-    return algorithms.top_down(reference, _lower_operand) if sampled else passes.lower(reference)
+    # Basis substitution exposes reference derivatives and tensor contractions.
+    if sampled:
+        return algorithms.top_down(reference, _lower_operand)
+
+    return passes.lower(reference)
 
 
 def _arrays(arguments, factorise: bool):
@@ -159,7 +170,10 @@ def discretise(
     factorise: bool = False,
     coefficients: Mapping[nodes.Variable, nodes.AbstractExpression] | None = None,
 ) -> nodes.Operator:
-    """Compose a physical or reference form with the bases of its fields.
+    """Compose a reference form with the bases of its fields.
+
+    Pull back physical fields and integrals first with passes.lower or
+    optimisation.lower_optimised.
 
     Each expanded argument becomes an array of local coefficients. Mixed
     slots stay together on each cell. Free fields with expansions, including
@@ -173,11 +187,11 @@ def discretise(
     """
     _check_coefficients(a, factorise, coefficients)
     body, arguments = open_scope(a)
-    slots = _arrays(_cell_arguments(arguments, cell_fields), factorise)
     sampled = not isinstance(body, nodes.Integral) and any(
         _point_map(e) is not None for e in algorithms.walk(body)
     )
     local = _lower_form(body, factorise, coefficients, sampled=sampled, bases=())
+    slots = _arrays(_cell_arguments(arguments, cell_fields), factorise)
     return operator(local, *slots)
 
 

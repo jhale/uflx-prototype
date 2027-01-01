@@ -68,7 +68,7 @@ def triangle():
     return K, x, domains.parametrised_domain(x)
 
 
-def test_automatic_mixed_poisson_matches_reference_discretisation(triangle):
+def test_mixed_poisson_matches_explicit_composition(triangle):
     K, x, M = triangle
     RT = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
     DG = basix.create_element(basix.ElementFamily.P, K.cell_type, 0, discontinuous=True)
@@ -79,9 +79,12 @@ def test_automatic_mixed_poisson_matches_reference_discretisation(triangle):
     body = tau @ sigma + v * calculus.divergence(sigma) + calculus.divergence(tau) * u
     a = forms.operator(calculus.integral(body, M), (tau, v), (sigma, u))
 
-    local = discretisation.discretise(a)
-    expected = discretisation.discretise(passes.lower(a))
-    assert optimisation.optimise(local) == optimisation.optimise(expected)
+    local = discretisation.discretise(passes.lower(a))
+    bases = (basix_spaces.basis(V), basix_spaces.basis(Q))
+    explicit = forms.compose(a, bases, bases)
+    coordinates = forms.apply(basix_spaces.basis(x.space), discretisation.dofs(x))
+    expected = binding.replace(explicit, {x: coordinates})
+    assert optimisation.optimise(local) == optimisation.lower_optimised(expected)
     assert tuple(f for f in local.free_variables if f.domain is None) == (discretisation.dofs(x),)
 
 
@@ -92,7 +95,7 @@ def test_hermite_expands_both_the_argument_and_the_coefficient(triangle):
     v, f = forms.variable("v", V), forms.variable("f", V)
     c = forms.variable("c", spaces.euclidean_space())
     a = forms.operator(calculus.integral(c * v * f, M), v)
-    local = discretisation.discretise(a)
+    local = discretisation.discretise(passes.lower(a))
 
     X, F = discretisation.dofs(x), discretisation.dofs(f)
     assert {f for f in local.free_variables if f.domain is None} == {X, F, c}
@@ -111,12 +114,9 @@ def test_hermite_expands_both_the_argument_and_the_coefficient(triangle):
 def test_functional_has_no_new_slots(triangle):
     _, x, M = triangle
     a = forms.operator(calculus.integral(num(1), M))
-    local = discretisation.discretise(a)
+    local = discretisation.discretise(passes.lower(a))
     assert local.argument_spaces == ()
     assert tuple(f for f in local.free_variables if f.domain is None) == (discretisation.dofs(x),)
-    assert optimisation.optimise(local) == optimisation.optimise(
-        discretisation.discretise(passes.lower(a))
-    )
 
 
 @pytest.mark.parametrize("physical", [False, True])
@@ -138,10 +138,12 @@ def test_product_basis_preserves_factor_order_and_value_axes(physical):
     v = forms.variable("v", V)
     a = forms.operator(calculus.integral(calculus.gradient(v), domain), v)
 
-    local = discretisation.discretise(a)
+    local = discretisation.discretise(passes.lower(a))
     assert local.argument_spaces == (spaces.euclidean_space(2, 3, 2),)
-    expected = discretisation.discretise(passes.lower(a))
-    assert optimisation.optimise(local) == optimisation.optimise(expected)
+    explicit = forms.compose(a, basix_spaces.basis(V))
+    coordinates = forms.apply(basix_spaces.basis(X), discretisation.dofs(x))
+    expected = binding.replace(explicit, {x: coordinates})
+    assert optimisation.optimise(local) == optimisation.lower_optimised(expected)
 
 
 def test_restricted_expansion_uses_its_own_coefficients():
@@ -192,7 +194,7 @@ def test_transport_as_a_field_expansion(family):
 
 
 def test_discretise_leaves_declared_fields_alone():
-    D = domains.domain("D", 1, spaces.euclidean_space(1))
+    D = cells.cell(basix.CellType.interval)
     R = spaces.euclidean_space()
     V = spaces.function_space("V", D, R)
     c = forms.variable("c", R)
