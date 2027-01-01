@@ -21,7 +21,9 @@ def test_poisson_on_named_domains():
     scale = abs(tensors.determinant(calculus.gradient(F)))
     expected = calculus.integral(forms.compose(energy, F) * scale, K)
     assert changed == forms.operator(expected, v, u)
-    assert not any(isinstance(node, nodes.PullBack) for node in algorithms.walk(changed))
+    assert any(
+        isinstance(node, nodes.Application) and node.point == F for node in algorithms.walk(changed)
+    )
 
 
 def test_average_on_embedded_curve():

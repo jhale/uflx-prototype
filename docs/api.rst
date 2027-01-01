@@ -355,6 +355,53 @@ into one tuple in declaration order.
    :members:
    :undoc-members:
 
+Physical fields from reference fields
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Let :math:`F:K\to D` parametrise a surface and let :math:`G:D\to K`
+give its inverse coordinates. For a scalar field, the physical value at
+:math:`x` is :math:`\hat u(G(x))`.
+
+.. code-block:: python
+
+   from uflx import calculus, domains, forms, geometry, spaces
+
+   plane = spaces.euclidean_space(2)
+   K = domains.domain("K", 2, plane)
+   D = domains.domain("surface", 2, spaces.euclidean_space(3))
+   F = forms.variable("F", spaces.function_space("X", K, D.ambient))
+   G = forms.variable("G", spaces.function_space("Y", D, plane))
+
+   V = spaces.function_space("V", K, spaces.euclidean_space())
+   u_hat = forms.variable("u_hat", V)
+   u = forms.compose(u_hat, G)
+   assert u.domain == D
+
+For a flux, the contravariant Piola transformation gives three physical
+components at each reference point. A local integral on ``K`` can use
+these components directly. Only the expression on ``D`` needs ``G``.
+
+.. code-block:: python
+
+   W = spaces.function_space("W", K, plane)
+   q_hat = forms.variable("q_hat", W)
+   J = calculus.gradient(F)
+   local = geometry.transform_components(q_hat, geometry.contravariant_piola, J)
+   assert local.domain == K
+   assert local.value_shape == (3,)
+
+   q = forms.compose(local, G)
+   E = forms.operator(q, q_hat)
+   flux_space = spaces.image(E)
+   assert flux_space.domain == D
+   assert spaces.expansion(flux_space) is E
+
+The caller supplies the inverse relationship between ``F`` and ``G``.
+UFLx treats them as independent fields. Differentiating with respect to
+``F`` holds ``G`` fixed unless its dependence is expressed explicitly.
+The component formula gives a tangential flux. UFLx checks argument
+shapes and domains but does not prove that arbitrary inputs are tangent.
+
 Two local fields on an interior facet
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -510,51 +557,6 @@ The examples use ``from uflx_basix import spaces as basix_spaces`` alongside
 ``basix_spaces.function_space`` defines a UFLx function
 space by its expansion. The basis field in that form carries the native
 element descriptor. Use ``spaces.expansion(V)`` to obtain the form.
-
-A disjoint union retains the per-cell descriptors in its label until a cell
-is selected. Call ``spaces.expansion(basix_spaces.cell_space(V, i))`` for cell i.
-Use ``basix_spaces.elements(V)`` to recover the native elements in cell order.
-
-On a cell with parametrisation :math:`F`, pulling a scalar field
-:math:`\hat u` back along its inverse gives :math:`u = \hat u \circ F^{-1}`.
-Reading this field on the cell recovers :math:`\hat u` directly, even for curved
-cells. For vector fields the component law determines how the Jacobian
-transforms the values. The law can be chosen before the cell coordinates are known.
-
-The component count is known before choosing coordinates.
-For example, transport a two-component flux to a surface in three dimensions.
-
-.. code-block:: python
-
-   import basix
-   from uflx import domains, forms, geometry, spaces
-   from uflx_basix import cells, spaces as basix_spaces
-
-   K = cells.cell(basix.CellType.triangle)
-   RT = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
-   V_ref = basix_spaces.function_space(K, RT)
-   D = domains.domain("surface", 2, spaces.euclidean_space(3))
-   V = basix_spaces.function_space(D, RT)
-
-   w = forms.variable("w", V_ref)
-   flux = geometry.transport(w, D, geometry.contravariant_piola)
-   T = forms.operator(flux, w)
-   assert spaces.expansion(V) is T
-   assert V_ref.value_shape == (2,)
-   assert V.value_shape == (3,)
-
-The expansion ``T`` can be composed with a form on ``D`` before
-choosing any coordinates. For a bilinear form ``a`` on ``V`` with one
-integral, use the same transported form on different cells.
-
-.. code-block:: python
-
-   transported = forms.compose(a, T, T)
-   reference = geometry.change_variables(transported, x)
-
-Here ``x`` maps the reference cell into ``D``. The change of variables
-supplies the Jacobian for the component transformation and scales the
-measure. Nested integrals on the same domain use the same coordinates.
 
 .. automodule:: uflx_basix.spaces
    :members:

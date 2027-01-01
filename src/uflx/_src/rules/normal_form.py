@@ -12,7 +12,6 @@ from ..algorithms.traversal import canonical_values
 from ..nodes.domains import ambient_dimension
 from ..nodes.static import field_terminal
 from .applications import requires_application
-from .coordinates import piola_law
 from .gradients import gradient_remains
 
 
@@ -52,13 +51,9 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             return True
         case nodes.Curl(domain=nodes.Domain(dimension=2) as D) if ambient_dimension(D) == 3:
             return True
-        case nodes.Divergence() | nodes.Curl():
-            return piola_law(e) is not None
         case nodes.Gradient(f, p):
             return gradient_remains(f, p)
         case nodes.Integral():
-            return True
-        case nodes.PullBack():
             return True
         case nodes.Application():
             return not requires_application(e)

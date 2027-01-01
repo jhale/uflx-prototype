@@ -104,11 +104,10 @@ indices on the final result.
 
 A ``nodes.FunctionSpace`` records a field domain and a pointwise value
 space. A ``nodes.Image`` records a linear expansion. Its values may be
-domain-independent tensors or fields. For example, the expansion of a
-transported space uses ``geometry.transport(w, D, law)`` to express a physical
-field in terms of a reference field ``w``.
-``spaces.transport(V)`` recovers the reference space and transformation law
-from that expansion.
+domain-independent tensors or fields. For example, with inverse coordinates
+``G`` on the physical domain, ``forms.operator(forms.compose(w, G), w)``
+maps a reference field to a physical field. Use ``spaces.image(E)`` for
+the resulting space and ``spaces.expansion(V)`` to recover its defining operator.
 
 * ``uflx.nodes`` contains the symbolic class hierarchy. A concrete
   ``nodes.FunctionSpace`` inherits from ``nodes.AbstractSpace``.
@@ -188,8 +187,8 @@ cell into physical space and ``A`` maps an edge into that cell, the
 physical edge coordinates are ``forms.compose(F, A)``. This uses the same
 ``Application`` node as evaluation at a single point.
 
-The remaining ``PullBack`` node represents physical transport. It records
-the reference field, physical target and component transformation law.
+A component transformation builds tensor algebra on the parameter domain.
+Composition with an inverse coordinate field changes the domain of evaluation.
 For explicit component values on the parameter domain use
 ``geometry.transform_components``. For example, a covariant vector on a
 triangle in three dimensions has two reference and three physical components.
@@ -245,7 +244,7 @@ For example, ``Sum`` and ``IndexSum`` both use these declarations.
 Construction evaluates the expression's ``domain`` property.
 ``common_operand_domain`` checks that all value operands with a domain share
 one and returns that domain. It returns ``None`` if all are domain-free.
-Operations such as integration and transport supply their own domain rules.
+Integration and field evaluation supply their own domain rules.
 
 If the result has a different domain but the inputs must still agree, check
 them explicitly.

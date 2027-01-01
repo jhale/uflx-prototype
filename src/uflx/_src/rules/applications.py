@@ -29,7 +29,7 @@ def application_retained(f: nodes.AbstractExpression) -> bool:
     if isinstance(f, nodes.Inverse):
         return not f.has_coordinates
 
-    return isinstance(f, nodes.Variable | nodes.Gradient | nodes.PullBack) or field_terminal(f)
+    return isinstance(f, nodes.Variable | nodes.Gradient) or field_terminal(f)
 
 
 def requires_application(node: nodes.AbstractExpression) -> TypeGuard[nodes.Application]:

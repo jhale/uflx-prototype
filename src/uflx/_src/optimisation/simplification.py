@@ -152,7 +152,6 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             | nodes.ComponentTensor(opened=(a, _))
             | nodes.IndexSum(opened=(a, _))
             | nodes.Gradient(a)
-            | nodes.PullBack(a)
         ) if _zero(a):
             return zero_like(node, node.argument_spaces)
 

@@ -34,7 +34,7 @@ from .spaces import space
 EXPRESSIONS = (
     "Integer Float Complex Zero Sum Product Division Power Absolute Conjugate RealPart "
     "ImaginaryPart SquareRoot Logarithm Tensor Indexed ComponentTensor IndexSum Inverse "
-    "Coordinate Gradient DirectionalDerivative Integral PullBack "
+    "Coordinate Gradient DirectionalDerivative Integral "
     "Variable Operator Application "
 ).split()
 OTHERS = [
@@ -210,7 +210,7 @@ def test_linear_in_is_available_before_constructing_an_expression():
     assert nodes.Sum.linear_in == (fields(nodes.Sum),)
     _, yes, no = fields(nodes.Conditional)
     assert nodes.Conditional.linear_in == ((yes, no),)
-    for cls in (Operator, nodes.Indexed, nodes.PullBack):
+    for cls in (Operator, nodes.Indexed):
         assert cls.linear_in == ((fields(cls)[0],),)
     assert nodes.DirectionalDerivative.linear_in == ()
 
@@ -274,14 +274,6 @@ def test_indices_are_operands_outside_value_rewrites():
     assert nodes.Indexed.operand_fields == (expression, indices)
     assert nodes.Indexed.value_fields == (expression,)
     assert nodes.Indexed.binding_fields == nodes.Indexed.labels == ()
-
-
-def test_transport_target_is_structural():
-    assert (
-        nodes.PullBack.operand_fields
-        == nodes.PullBack.value_fields
-        == (nodes.PullBack.field_named("expression"),)
-    )
 
 
 @pytest.mark.parametrize("role", ["index", "bound", "foreign"])

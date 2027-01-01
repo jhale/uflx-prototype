@@ -11,7 +11,6 @@ from typing import TypeGuard, overload
 from . import nodes, types
 from .nodes.arguments import argument_leaves, map_argument
 from .nodes.caching import cached
-from .nodes.spaces import unconjugated_space
 
 
 def function_space(
@@ -59,21 +58,6 @@ def expansion(space: nodes.FunctionSpace | nodes.Image) -> nodes.Operator:
             return operator(u, u)
         case _:
             raise TypeError("Expected a function space or an image")
-
-
-def transport(space: object) -> tuple[nodes.AbstractSpace, types.TransformationLaw] | None:
-    """Return the reference space and law for a field transported to a physical domain."""
-    space = unconjugated_space(space)
-    if not isinstance(space, nodes.Image):
-        return None
-
-    match space.expansion.opened:
-        case nodes.PullBack(nodes.Variable(space=reference) as w, nodes.Domain(), law), (
-            argument,
-        ) if w is argument and reference.domain is not None:
-            return reference, law
-        case _:
-            return None
 
 
 def euclidean_space(
@@ -126,24 +110,6 @@ def tensor_product_space(
         and len(others) == 0
     ):
         return left
-
-    if (
-        isinstance(left, nodes.Image)
-        and isinstance(right, nodes.EuclideanSpace)
-        and len(others) == 0
-        and (left.value_shape == () or right.value_shape == ())
-        and (mapping := transport(left)) is not None
-    ):
-        from .forms import operator, variable
-        from .transformations import transport as transport_field
-
-        # Apply the law once to the whole field, including the new components.
-        reference, law = mapping
-        target = left.domain
-        assert isinstance(target, nodes.Domain)
-        w = variable("w", nodes.TensorProductSpace((reference, right)))
-        T = operator(transport_field(w, target, law), w)
-        return image(T)
 
     return nodes.TensorProductSpace((left, right, *others))
 

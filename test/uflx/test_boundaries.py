@@ -206,7 +206,6 @@ def test_private_helpers_stay_in_their_module():
     ("module", "forbidden"),
     [
         ("nodes.expressions", {"algorithms", "binding", "optimisation", "rules", "passes"}),
-        ("nodes.mapped", {"passes"}),
         ("nodes.structure", {"algorithms", "binding", "optimisation", "rules", "passes"}),
         ("nodes.static", {"algorithms", "binding", "optimisation", "passes"}),
         ("algorithms", {"binding", "optimisation", "rules", "passes"}),

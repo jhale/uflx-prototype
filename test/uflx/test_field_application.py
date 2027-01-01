@@ -219,18 +219,6 @@ def test_differentiate_spatial_composition():
     )
 
 
-def test_physical_transport_is_linear_in_reference_components():
-    plane = spaces.euclidean_space(2)
-    K = domains.domain("K", 2, plane)
-    D = domains.domain("D", 2, plane)
-    V = spaces.function_space("V", K, plane)
-    u, v = forms.variable("u", V), forms.variable("v", V)
-    physical = geometry.transport(u, D, geometry.covariant_piola)
-    optimisation.check_multilinear(forms.operator(physical, u))
-    variation = calculus.directional_derivative(physical, u, v)
-    assert passes.apply_derivatives(variation) is geometry.transport(v, D, geometry.covariant_piola)
-
-
 def test_two_sided_penalty_with_reversed_orientation():
     plane = spaces.euclidean_space(2)
     K = domains.domain("K", 2, plane)
@@ -252,7 +240,9 @@ def test_two_sided_penalty_with_reversed_orientation():
     a = forms.operator(calculus.integral(jump_u * jump_v * ds, E), v, u)
     assert a.argument_spaces == ((V, V), (V, V))
     optimisation.check_multilinear(a)
-    assert not any(isinstance(n, nodes.PullBack) for n in algorithms.walk(a))
+    assert {plus, minus} <= {
+        n.point for n in algorithms.walk(a) if isinstance(n, nodes.Application)
+    }
     assert passes.lower(a).argument_spaces == a.argument_spaces
 
     # The same physical x coordinate has opposite local parametrisations.
@@ -292,3 +282,72 @@ def test_conormal_on_an_embedded_surface_uses_ambient_components():
 
     with pytest.raises(ValueError, match="wrong shape"):
         geometry.conormal(F, edge, tensors.tensor((num(0), num(1), num(0))))
+
+
+def test_scalar_field_on_a_physical_domain_uses_inverse_coordinates():
+    plane = spaces.euclidean_space(2)
+    K = domains.domain("K", 2, plane)
+    D = domains.domain("D", 2, plane)
+    V = spaces.function_space("V", K, spaces.euclidean_space())
+    u = forms.variable("u", V)
+    x = calculus.coordinate(D)
+    G = tensors.tensor((x[1], x[0]))
+    physical = forms.compose(u, G)
+    assert physical.domain == D
+    assert physical.operator is u
+    assert physical.point is G
+
+    X = calculus.coordinate(K)
+    F = tensors.tensor((X[1], X[0]))
+    recovered = forms.compose(physical, F)
+    assert optimisation.lower_optimised(recovered) is u
+
+    expected = forms.compose(calculus.gradient(u), G) @ calculus.gradient(G)
+    assert optimisation.lower_optimised(
+        calculus.gradient(physical)
+    ) is optimisation.lower_optimised(expected)
+
+
+@pytest.mark.parametrize("ambient_dim", [2, 3])
+@pytest.mark.parametrize("law", [geometry.covariant_piola, geometry.contravariant_piola])
+def test_piola_image_from_explicit_coordinate_fields(ambient_dim, law):
+    plane = spaces.euclidean_space(2)
+    K = domains.domain("K", 2, plane)
+    D = domains.domain("D", 2, spaces.euclidean_space(ambient_dim))
+    F = forms.variable("F", spaces.function_space("X", K, D.ambient))
+    G = forms.variable("G", spaces.function_space("Y", D, plane))
+    V = spaces.function_space("V", K, plane)
+    u, v = forms.variable("u", V), forms.variable("v", V)
+    J = calculus.gradient(F)
+
+    local = geometry.transform_components(u, law, J)
+    assert local.domain == K
+    if law == geometry.covariant_piola:
+        expected = u @ tensors.inverse(J)
+    else:
+        expected = (u @ tensors.transpose(J)) / geometry.piola_scale(J)
+
+    assert optimisation.lower_optimised(local) is optimisation.lower_optimised(expected)
+    physical = forms.compose(local, G)
+    E = forms.operator(physical, u)
+    W = spaces.image(E)
+    assert W.domain == D
+    assert W.value_shape == (ambient_dim,)
+    assert spaces.expansion(W) is E
+
+    variation = calculus.directional_derivative(physical, u, v)
+    assert passes.lower(variation) == passes.lower(forms.apply(E, v))
+    assert passes.lower(calculus.divergence(physical)).value_shape == ()
+
+
+def test_component_transform_checks_reference_axes():
+    plane = spaces.euclidean_space(2)
+    K = domains.domain("K", 2, plane)
+    F = forms.variable("F", spaces.function_space("X", K, spaces.euclidean_space(3)))
+    w = forms.variable("w", spaces.function_space("V", K, spaces.euclidean_space(3)))
+    J = calculus.gradient(F)
+    law = geometry.contravariant_piola
+    with pytest.raises(ValueError, match="wrong extent"):
+        geometry.transform_components(w, law, J)
+
+    assert geometry.transform_components(w, law, J, inverse_map=True).value_shape == (2,)

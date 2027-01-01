@@ -30,7 +30,6 @@ from .forms import Application, Operator, Variable
 from .indices import AbstractExtent, Index
 from .literals import Boolean, Complex, Float, Integer, Zero
 from .logic import Conditional, LessThan
-from .mapped import PullBack
 from .spaces import (
     AbstractSpace,
     ConjugateSpace,
@@ -81,7 +80,6 @@ __all__ = [
     "Operator",
     "Power",
     "Product",
-    "PullBack",
     "RealPart",
     "SquareRoot",
     "Sum",

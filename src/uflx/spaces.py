@@ -18,7 +18,6 @@ from ._src.spaces import (
     image,
     linear_map_space,
     tensor_product_space,
-    transport,
 )
 
 __all__ = [
@@ -30,5 +29,4 @@ __all__ = [
     "image",
     "linear_map_space",
     "tensor_product_space",
-    "transport",
 ]

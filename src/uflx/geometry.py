@@ -22,12 +22,9 @@ a point. Group independent cell fields as forms.variable("u", (V, V)).
 Use conormal(F, A, n) for the unit conormal along a facet parametrised
 by F composed with A.
 
-Use transport(u_hat, D, law) to define a physical field from reference
-components. The law can be composition to keep components, covariant_piola
-to preserve circulation, or contravariant_piola to preserve flux.
-For an operator on transported spaces, use forms.compose with the space
-expansions before lowering. To convert physical components back on a cell,
-use transform_components with its Jacobian and inverse_map=True.
+Use transform_components(w, law, J) to express physical components on
+the parameter domain. For a field on the physical domain, compose these
+values with an inverse coordinate field. The caller supplies that field.
 """
 
 from ._src.geometry import (
@@ -47,15 +44,14 @@ from ._src.nodes.domains import (
     coordinate_shape,
     intrinsic_dimension,
 )
-from ._src.nodes.mapped import mapped_shape
 from ._src.rules.coordinates import transform_components
 from ._src.transformations import (
     composition,
     contravariant_piola,
     covariant_piola,
     dual_law,
+    mapped_shape,
     transformation_law,
-    transport,
 )
 
 __all__ = [
@@ -79,5 +75,4 @@ __all__ = [
     "traces",
     "transform_components",
     "transformation_law",
-    "transport",
 ]

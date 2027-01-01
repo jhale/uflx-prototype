@@ -43,9 +43,7 @@ def gradient_remains(f: nodes.AbstractExpression, P: types.SpatialDomain) -> boo
     """ST12. Retain whole gradients of fields and mapped values."""
     identity = isinstance(f, nodes.Coordinate) and intrinsic_dimension(P) == ambient_dimension(P)
 
-    leaf = field_terminal(f) or isinstance(
-        f, nodes.PullBack | nodes.Gradient | nodes.Divergence | nodes.Curl
-    )
+    leaf = field_terminal(f) or isinstance(f, nodes.Gradient | nodes.Divergence | nodes.Curl)
 
     return f.domain is not None and leaf and not identity
 

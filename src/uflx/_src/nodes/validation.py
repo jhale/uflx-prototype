@@ -119,9 +119,6 @@ def admissible(
     *,
     pointwise_parameters: bool = False,
 ) -> None:
-    from ..rules.coordinates import check_mapped_value
-    from ..spaces import transport
-    from .domains import Domain, ambient_dimension, intrinsic_dimension
     from .spaces import EuclideanSpace
 
     for space, member in argument_pairs(V, value):
@@ -143,9 +140,3 @@ def admissible(
             from ..linearity import check_multilinear
 
             check_multilinear(member)
-
-        domain = space.domain
-        if isinstance(domain, Domain) and intrinsic_dimension(domain) < ambient_dimension(domain):
-            mapped = transport(space)
-            if mapped is not None and mapped[1][0] != ():
-                check_mapped_value(member, mapped[1])

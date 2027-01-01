@@ -19,7 +19,7 @@ from ..forms import apply_slots
 from ..nodes.arguments import argument_leaves
 from ..nodes.domains import ambient_dimension, intrinsic_dimension
 from ..rules.applications import evaluation_motion, expand_application
-from ..rules.coordinates import coordinate_partial, piola_law
+from ..rules.coordinates import coordinate_partial
 from ..rules.differentiation import derivative_of_node
 from ..rules.gradients import (
     gradient_component,
@@ -94,7 +94,7 @@ def apply_gradients(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         match node:
-            case protocols.SupportsGradientExpansion() if piola_law(node) is None:
+            case protocols.SupportsGradientExpansion():
                 return node.expand_in_gradients()
             case nodes.Gradient(nodes.Application(form, arguments, point=None), p):
                 return apply_slots(gradient(form, p), arguments)

@@ -20,7 +20,6 @@ from uflx._src.nodes import (
     Integral,
     Operator,
     Product,
-    PullBack,
     Sum,
     Tensor,
 )
@@ -36,7 +35,6 @@ def assert_reference_only(*roots):
     forbidden = (
         nodes.Domain,
         nodes.Coordinate,
-        nodes.PullBack,
     )
 
     for node in walk_graph(roots, lambda n: nodes_in(n, n.construction_fields)):
@@ -107,7 +105,7 @@ def passed(n):
             return ("entries",)
         case Operator() | ComponentTensor() | IndexSum() | DirectionalDerivative():
             return ("_body",)
-        case Indexed() | Gradient() | Integral() | PullBack():
+        case Indexed() | Gradient() | Integral():
             return ("expression",)
         case Application():
             return ("operator", "arguments")

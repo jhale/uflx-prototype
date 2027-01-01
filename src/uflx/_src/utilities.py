@@ -157,10 +157,10 @@ def space_label(space: nodes.AbstractSpace) -> str:
 
 
 def _subspaces(space: nodes.AbstractSpace) -> tuple[nodes.AbstractSpace, ...]:
-    from .spaces import transport
+    if isinstance(space, nodes.Image):
+        from .nodes.arguments import argument_leaves
 
-    if (data := transport(space)) is not None:
-        return (data[0],)
+        return argument_leaves(space.expansion.argument_spaces[0])
 
     return tuple(
         s for s in nodes_in(space, space.construction_fields) if isinstance(s, nodes.AbstractSpace)

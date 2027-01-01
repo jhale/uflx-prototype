@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Literal
 
 from . import nodes, types
+from .nodes.domains import ambient_dimension, intrinsic_dimension
 
 
 def transformation_law(
@@ -41,13 +42,31 @@ def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
     )
 
 
-def transport(
-    expression: nodes.AbstractExpression,
-    domain: nodes.Domain,
+def mapped_shape(
     law: types.TransformationLaw,
-) -> nodes.PullBack:
-    """Define a physical field by its reference components and transformation law.
+    shape: tuple[int | nodes.AbstractExtent, ...],
+    domain: nodes.Domain | nodes.AbstractReferenceCell,
+    *,
+    inverse_map: bool = False,
+) -> tuple[int | nodes.AbstractExtent, ...]:
+    """Change the trailing axis extents between reference and physical coordinates."""
+    source, target = intrinsic_dimension(domain), ambient_dimension(domain)
+    if inverse_map:
+        source, target = target, source
 
-    Use transform_components with a Jacobian for explicit physical values.
-    """
-    return nodes.PullBack(expression, domain, law)
+    return component_shape(law, shape, source, target)
+
+
+def component_shape(
+    law: types.TransformationLaw,
+    shape: tuple[int | nodes.AbstractExtent, ...],
+    source: int | nodes.AbstractExtent,
+    target: int | nodes.AbstractExtent,
+) -> tuple[int | nodes.AbstractExtent, ...]:
+    """Transform the trailing axes using the dimensions of the parametrised domain."""
+    variances, _ = transformation_law(*law)
+    rank = len(variances)
+    if rank > 0 and shape[-rank:] != (source,) * rank:
+        raise ValueError("transformed axes have the wrong extent")
+
+    return (*shape[: len(shape) - rank], *(target,) * rank)

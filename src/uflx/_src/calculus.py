@@ -16,11 +16,9 @@ from .indices import derived_index, derived_indices
 from .nodes.arguments import map_argument
 from .nodes.domains import (
     ambient_dimension,
-    intrinsic_dimension,
     is_spatial_domain,
 )
 from .tensors import index_sum, permutation_tensor
-from .transformations import transformation_law, transport
 
 _Fields: TypeAlias = types.Argument[nodes.AbstractExpression]
 _Op = TypeVar("_Op", bound=nodes.AbstractExpression)
@@ -195,11 +193,5 @@ def expand_divergence(
 
 def expand_curl(f: nodes.AbstractExpression, P: types.SpatialDomain) -> nodes.AbstractExpression:
     j, k = derived_indices("uflx.curl", (f, P), 2)
-    if isinstance(P, nodes.Domain) and intrinsic_dimension(P) == 2 and ambient_dimension(P) == 3:
-        # J ε Jᵀ / area contracts the ambient gradient against the oriented tangent plane.
-        law = transformation_law(("contravariant", "contravariant"), 1)
-        epsilon = transport(permutation_tensor(2), P, law)
-    else:
-        epsilon = permutation_tensor(ambient_dimension(P))
-
+    epsilon = permutation_tensor(ambient_dimension(P))
     return index_sum(epsilon[..., j, k] * gradient(f, P)[k, j], j, k)

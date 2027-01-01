@@ -218,7 +218,6 @@ def test_spaces_and_forms_have_distinct_public_interfaces():
         "dual_space",
         "conjugate_space",
         "expansion",
-        "transport",
     }
 
 
@@ -226,9 +225,6 @@ def test_annotations_across_public_namespaces_resolve_at_runtime():
     assert get_type_hints(spaces.euclidean_space)["return"] is nodes.EuclideanSpace
     assert get_type_hints(spaces.function_space)["return"] is nodes.FunctionSpace
     assert get_type_hints(spaces.linear_map_space)["return"] is nodes.LinearMapSpace
-    assert get_type_hints(spaces.transport)["return"] == (
-        tuple[nodes.AbstractSpace, types.TransformationLaw] | None
-    )
     assert get_type_hints(forms.operator)["return"] is nodes.Operator
     assert get_type_hints(get_overloads(forms.variable)[0])["return"] is nodes.Variable
     single, grouped = get_args(get_type_hints(forms.variable)["return"])
@@ -246,10 +242,6 @@ def test_extension_signatures_expose_callbacks_and_variance_choices():
     assert rule["depends"] == Callable[[nodes.AbstractExpression], bool]
     law = get_type_hints(geometry.transformation_law)
     assert law["variances"] == tuple[Literal["covariant", "contravariant"], ...]
-
-
-def test_values_have_no_transport():
-    assert spaces.transport(spaces.euclidean_space(2)) is None
 
 
 @pytest.mark.parametrize(

@@ -11,7 +11,6 @@ import pytest
 
 from uflx._src import nodes
 from uflx._src.nodes.structure import value_operands
-from uflx.domains import domain
 from uflx.spaces import euclidean_space
 
 from .spaces import space
@@ -40,11 +39,6 @@ CORE_EXPRESSIONS = {
     and issubclass(cls, nodes.AbstractExpression)
     and "identifier" in vars(cls)
 }
-
-
-def test_physical_transport_is_linear():
-    assert nodes.PullBack.argument_names == ("expression", "target", "law")
-    assert nodes.PullBack.linear_in == ((nodes.PullBack.field_named("expression"),),)
 
 
 def test_core_pointwise_classes_match_pb06():
@@ -133,25 +127,6 @@ def core_examples():
         nodes.Integral(one, plane),
         nodes.Application(x, (x,)),
     )
-
-    class Cell(nodes.AbstractReferenceCell):
-        identifier = "test.OperandCell"
-        _dimension: int
-
-        @property
-        def dimension(self):
-            return self._dimension
-
-        @property
-        def num_vertices(self):
-            return self.dimension + 1
-
-    triangle = Cell(2)
-    coords = nodes.Variable("coords", space("coords", triangle, (2,), "real"))
-    D = domain("D", 2, plane)
-    law = ((), 0)
-    yield nodes.PullBack(one, D, law)
-    yield nodes.PullBack(coords, D, law)
 
 
 def test_value_operands_follow_expression_construction_arguments():
