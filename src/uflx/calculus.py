@@ -9,7 +9,7 @@ Gradient, divergence and curl infer the domain of each field in a tuple.
 An explicit domain applies to every field, including constants. A tuple of
 coordinate domains denotes one product domain.
 
->>> from uflx.forms import euclidean_space
+>>> from uflx.spaces import euclidean_space
 >>> D, E = euclidean_space(2), euclidean_space(3)
 >>> x, y = coordinate(D), coordinate(E)
 >>> gradient((x, y)) == (gradient(x, D), gradient(y, E))
@@ -22,7 +22,8 @@ takes the tangential gradients of the traces.
 Bind the field, the point or both to make evaluation an ordinary form.
 For a fixed point, the resulting operator is linear in the field.
 
->>> from uflx.forms import operator, variable, function_space, apply
+>>> from uflx.forms import operator, variable, apply
+>>> from uflx.spaces import function_space
 >>> from uflx.domains import domain
 >>> from uflx.passes import expand_applications
 >>> V = function_space("V", domain("Ω", 2, 2), euclidean_space())

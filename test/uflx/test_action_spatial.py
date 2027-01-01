@@ -9,13 +9,23 @@ from __future__ import annotations
 
 import pytest
 
-from uflx import arithmetic, calculus, domains, forms, geometry, optimisation, tensors, types
+from uflx import (
+    arithmetic,
+    calculus,
+    domains,
+    geometry,
+    optimisation,
+    spaces,
+    tensors,
+    types,
+)
 from uflx._src.nodes import AbstractSpace
 from uflx._src.passes.applications import applications_expanded
 from uflx._src.passes.contracts import core_normal_form
 from uflx.calculus import gradient
-from uflx.forms import apply, dual_space, euclidean_space, variable
+from uflx.forms import apply, variable
 from uflx.passes import expand_applications, lower
+from uflx.spaces import dual_space, euclidean_space
 
 from .spaces import space
 
@@ -41,8 +51,8 @@ class OperatorSpace(AbstractSpace):
 def test_partial_applications_of_transformed_operators_remain_and_are_accepted():
     P = euclidean_space(1)
     V = space("operator-input", P, scalar_type="real")
-    maps = forms.linear_map_space(V, V)
-    A = variable(forms.linear_map_space(V, maps), "operator")
+    maps = spaces.linear_map_space(V, V)
+    A = variable(spaces.linear_map_space(V, maps), "operator")
     u, v = variable(V, "u"), variable(V, "v")
     e = apply(gradient(A, P), v, u)
     assert expand_applications(e) is e
@@ -79,7 +89,7 @@ def test_sum_of_integrals_and_cartesian_product():
 def test_integration_over_one_factor(shape):
     X = domains.domain("X", 1, 1)
     Y = domains.domain("Y", 1, 1)
-    W = forms.function_space("W", (X, Y), forms.euclidean_space(*shape))
+    W = spaces.function_space("W", (X, Y), spaces.euclidean_space(*shape))
     z = variable(W, "z")
     value = calculus.integral(z, X)
     assert value.domain == Y and value.value_shape == shape
@@ -102,10 +112,10 @@ def test_integration_domain_and_constant_fields():
     assert value.integration_domain is X and value.domain is None
     assert optimisation.lower_optimised(gradient(value, Y)) == arithmetic.zero((1,), (), (), "real")
 
-    z = variable(forms.function_space("W", (X, Y), forms.euclidean_space()), "z")
+    z = variable(spaces.function_space("W", (X, Y), spaces.euclidean_space()), "z")
     with pytest.raises(ValueError, match="domain"):
         calculus.integral(z, domains.domain("Z", 1, 1))
 
-    repeated = variable(forms.function_space("W", (X, X), forms.euclidean_space()), "repeated")
+    repeated = variable(spaces.function_space("W", (X, X), spaces.euclidean_space()), "repeated")
     with pytest.raises(ValueError, match="more than once"):
         calculus.integral(repeated, X)

@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 
 
-from uflx.forms import euclidean_space
+from uflx.spaces import euclidean_space
 
 from .integrals import SQUARE
 from .meshes import vertex_mesh

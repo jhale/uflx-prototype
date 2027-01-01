@@ -24,8 +24,9 @@ from uflx._src.extension import (
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import multiply
 from uflx.calculus import evaluate_at
-from uflx.forms import apply, euclidean_space, operator, variable
+from uflx.forms import apply, operator, variable
 from uflx.geometry import ambient_dimension, domain_map
+from uflx.spaces import euclidean_space
 from uflx.tensors import component_tensor, index_sum, tensor
 
 from .literals import as_real_array

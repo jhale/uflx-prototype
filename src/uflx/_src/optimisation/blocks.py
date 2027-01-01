@@ -44,7 +44,8 @@ def extract_blocks(
 
     **Simple** — Recover the matrix of a bilinear pairing.
 
-    >>> from uflx.forms import euclidean_space, operator, variable
+    >>> from uflx.forms import operator, variable
+    >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import extract_blocks
     >>> v, u = (variable(euclidean_space(3), name) for name in "vu")
     >>> a = operator(v @ u, v, u)
@@ -53,7 +54,8 @@ def extract_blocks(
 
     **Advanced** — The last mixed slot varies fastest, even for zero blocks.
 
-    >>> from uflx.forms import euclidean_space, operator, variable
+    >>> from uflx.forms import operator, variable
+    >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import extract_blocks
     >>> v, u = (variable(euclidean_space(2), name) for name in "vu")
     >>> q, p = (variable(euclidean_space(3), name) for name in "qp")
@@ -148,7 +150,8 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
 
     **Simple** — Add the summands under one shared index.
 
-    >>> from uflx.forms import euclidean_space, variable
+    >>> from uflx.forms import variable
+    >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import group_reductions
     >>> from uflx.tensors import index, index_sum
     >>> x, y = (variable(euclidean_space(3), name) for name in "xy")
@@ -159,7 +162,8 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
 
     **Advanced** — Distinct bounds give separate contributions.
 
-    >>> from uflx.forms import euclidean_space, variable
+    >>> from uflx.forms import variable
+    >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import group_reductions
     >>> from uflx.tensors import index, index_sum
     >>> x, y = variable(euclidean_space(2), "x"), variable(euclidean_space(3), "y")

@@ -18,14 +18,13 @@ from .domains import (
     AbstractReferenceCell,
     DisjointUnion,
     Domain,
-    FunctionSpace,
     ParametrisedDomain,
     ambient_dimension,
     intrinsic_dimension,
 )
 from .expressions import AbstractExpression
-from .forms import Operator, Variable
-from .spaces import AbstractSpace, unconjugated_space
+from .forms import Variable
+from .spaces import AbstractSpace
 
 if TYPE_CHECKING:
     from .. import types
@@ -65,25 +64,6 @@ def component_shape(
     return (*shape[: len(shape) - rank], *(target,) * rank)
 
 
-def transport(space: object) -> tuple[AbstractSpace, types.TransformationLaw] | None:
-    """Return the reference space and law for a direct push-forward expansion.
-
-    Only the map w ↦ push_forward(w) identifies the field's own reference
-    coefficients. An expansion containing a push-forward can also change basis.
-    """
-    space = unconjugated_space(space)
-    if not isinstance(space, FunctionSpace) or not isinstance(space.definition, Operator):
-        return None
-
-    match space.definition.opened:
-        case PushForward(Variable(space=reference) as w, _, law), (argument,) if (
-            w is argument and reference.domain is not None
-        ):
-            return reference, law
-        case _:
-            return None
-
-
 @final
 class ReferenceValue(AbstractExpression):
     """Read a physical field on the reference topology with the specified component law."""
@@ -100,6 +80,8 @@ class ReferenceValue(AbstractExpression):
     @cached
     def coefficient_space(self) -> AbstractSpace | None:
         """A function already stores reference coefficients in its own representation."""
+        from ..spaces import transport
+
         if not isinstance(self.expression, Variable):
             return None
 

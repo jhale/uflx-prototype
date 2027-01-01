@@ -3,12 +3,13 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Variables, function spaces, operators and applications.
+"""Variables, operators and applications.
 
 A variable names a member of a space. An operator binds variables in
 an expression. Applying it supplies values for some or all of its slots.
 
->>> from uflx.forms import apply, euclidean_space, operator, variable
+>>> from uflx.forms import apply, operator, variable
+>>> from uflx.spaces import euclidean_space
 >>> V = euclidean_space()
 >>> x, y, w = (variable(V, name) for name in "xyw")
 >>> f = operator(x * y, x, y)
@@ -41,28 +42,5 @@ True
 """
 
 from ._src.forms import apply, compose, operator, variable
-from ._src.nodes.mapped import transport
-from ._src.spaces import (
-    conjugate_space,
-    dual_space,
-    euclidean_space,
-    expansion,
-    function_space,
-    linear_map_space,
-    tensor_product,
-)
 
-__all__ = [
-    "apply",
-    "compose",
-    "conjugate_space",
-    "dual_space",
-    "euclidean_space",
-    "expansion",
-    "function_space",
-    "linear_map_space",
-    "operator",
-    "tensor_product",
-    "transport",
-    "variable",
-]
+__all__ = ["apply", "compose", "operator", "variable"]

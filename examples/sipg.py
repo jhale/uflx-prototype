@@ -11,13 +11,24 @@ The test and trial sides select four blocks of the facet matrix.
 import basix
 import numpy as np
 
-from uflx import arithmetic, binding, calculus, domains, forms, geometry, optimisation, passes
-from uflx_basix import cells, discretisation, facets, sampling, spaces
+from uflx import (
+    arithmetic,
+    binding,
+    calculus,
+    domains,
+    forms,
+    geometry,
+    optimisation,
+    passes,
+    spaces,
+)
+from uflx_basix import cells, discretisation, facets, sampling
+from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature, runtime_arrays
 
 D = domains.domain("Ω", 2, 2)
 F = domains.facet("F", D, D)
-V = forms.function_space("V", D, forms.euclidean_space())
+V = spaces.function_space("V", D, spaces.euclidean_space())
 u = forms.variable(V, "u")
 v = forms.variable(V, "v")
 n_plus, n_minus = geometry.normals(F)
@@ -52,7 +63,7 @@ T = domains.disjoint_union(K, K)
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 dg1 = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
 
-X = forms.tensor_product(spaces.function_space(T, p1, p1), forms.euclidean_space(2))
+X = spaces.tensor_product(basix_spaces.function_space(T, p1, p1), spaces.euclidean_space(2))
 x = forms.variable(X, "x")
 M = domains.parametrised_domain(x, D)
 
@@ -64,7 +75,7 @@ sides = tuple(
 )
 
 substitutions = facets.trace_substitutions(F, sides)
-substitutions[V] = spaces.function_space(M, dg1, dg1)
+substitutions[V] = basix_spaces.function_space(M, dg1, dg1)
 substitutions[n_plus], substitutions[n_minus] = facets.interface_normals(sides)
 a_h = binding.replace(a, substitutions)
 
@@ -84,9 +95,9 @@ optimised = optimisation.optimise(local)
 
 # %%
 interval = substitutions[F].source
-W = forms.function_space("W", interval, forms.euclidean_space())
+W = spaces.function_space("W", interval, spaces.euclidean_space())
 rule = basix.make_quadrature(interval.cell_type, degree=4)
-Q = quadrature.discrete_integral(forms.dual_space(W), rule)
+Q = quadrature.discrete_integral(spaces.dual_space(W), rule)
 sampled = quadrature.apply_quadrature(optimised, Q)
 evaluated, _ = sampling.sample(sampled)
 blocks = optimisation.extract_blocks(evaluated)

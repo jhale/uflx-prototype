@@ -11,7 +11,7 @@ element only when tabulating the sampled form.
 
 import basix
 
-from uflx import calculus, forms, optimisation
+from uflx import calculus, forms, optimisation, spaces
 from uflx_basix import cells, discretisation, sampling
 from uflx_extensions import quadrature
 
@@ -20,13 +20,13 @@ K = cells.cell(basix.CellType.triangle)
 # %% [markdown]
 # B is a field of six numbers. Its values and derivatives are still unknown.
 # %%
-C = forms.euclidean_space(6)
-W = forms.function_space("W", K, C)
+C = spaces.euclidean_space(6)
+W = spaces.function_space("W", K, C)
 B = forms.variable(W, "B")
 d = forms.variable(C, "d")
 
 E = forms.operator(B @ d, d)
-V = forms.function_space("V", K, E)
+V = spaces.function_space("V", K, E)
 u = forms.variable(V, "u")
 v = forms.variable(V, "v")
 
@@ -41,7 +41,7 @@ assert local.argument_spaces == (C, C)
 assert local.free_variables == (B,)
 
 rule = basix.make_quadrature(K.cell_type, 4)
-Q = quadrature.discrete_integral(forms.dual_space(V), rule)
+Q = quadrature.discrete_integral(spaces.dual_space(V), rule)
 sampled = quadrature.apply_quadrature(optimisation.lower_optimised(local), Q)
 assert sampled.free_variables == (B,)
 

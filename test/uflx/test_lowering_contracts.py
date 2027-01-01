@@ -16,8 +16,9 @@ from uflx._src.passes.contracts import (
     reference_integration,
 )
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import euclidean_space, operator, variable
+from uflx.forms import operator, variable
 from uflx.passes import apply_derivatives, lower
+from uflx.spaces import euclidean_space
 from uflx.tensors import tensor
 
 from .spaces import space

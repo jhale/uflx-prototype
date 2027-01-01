@@ -8,23 +8,23 @@
 import numpy as np
 from basix.finite_element import FiniteElement
 
-from uflx import forms, geometry, nodes
+from uflx import forms, geometry, nodes, spaces
 from uflx.tensors import component_tensor, index, index_sum
 from uflx_extensions.literals import table
 from uflx_extensions.quadrature import evaluate_at_points
 
-from . import spaces
+from . import spaces as basix_spaces
 
 
 def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.Operator:
     """Construct the interpolation operator from source to target on a parametrised domain.
 
     Apply it with ``forms.apply(I, f)``. For a disjoint union, select the target
-    with ``spaces.cell_space(V, slot)`` first. The operator evaluates the interpolation
+    with ``basix_spaces.cell_space(V, slot)`` first. The operator evaluates the interpolation
     functionals, independently of the quadrature used to integrate the resulting
     field. The source may also be a field on the ambient coordinate space.
     """
-    mapping = forms.transport(target)
+    mapping = spaces.transport(target)
     if mapping is None or not isinstance(target.domain, nodes.ParametrisedDomain):
         raise TypeError("expected a mapped Basix interpolation target on a parametrised domain")
 
@@ -43,7 +43,7 @@ def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.
     if source.scalar_type != target.scalar_type:
         raise ValueError("input and target scalar types must match")
 
-    reference, _ = spaces.element_and_value(reference_space)
+    reference, _ = basix_spaces.element_and_value(reference_space)
     if reference is None:
         raise ValueError("expected one Basix element per cell of the interpolation target")
 
@@ -51,7 +51,7 @@ def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.
         raise ValueError("Select a cell before constructing the interpolation operator")
 
     cell = domain[0]
-    (element,) = spaces.elements(reference)
+    (element,) = basix_spaces.elements(reference)
     if element.interpolation_nderivs:
         raise NotImplementedError("interpolation with derivative DOFs is not supported")
 
@@ -63,7 +63,7 @@ def operator(source: nodes.AbstractSpace, target: nodes.AbstractSpace) -> nodes.
         values = geometry.pull_back(f, cell)
 
     local = geometry.transform_components(values, law, geometry.jacobian(cell), inverse_map=True)
-    return forms.operator(forms.apply(spaces.basis(target), _dofs(local, element)), f)
+    return forms.operator(forms.apply(basix_spaces.basis(target), _dofs(local, element)), f)
 
 
 def _dofs(

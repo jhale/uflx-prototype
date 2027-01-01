@@ -9,9 +9,10 @@ from uflx._src.passes.contracts import in_core_normal_form
 from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import add, conjugate, multiply, num
 from uflx.calculus import coordinate, directional_derivative, gradient, integral
-from uflx.forms import apply, dual_space, operator, variable
+from uflx.forms import apply, operator, variable
 from uflx.geometry import pull_back
 from uflx.passes import expand_pull_backs
+from uflx.spaces import dual_space
 
 from ..uflx.library import runtime_array
 from ..uflx.spaces import space

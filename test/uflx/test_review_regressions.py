@@ -16,10 +16,11 @@ from uflx.arithmetic import logarithm
 from uflx.binding import occurs_in_values, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.extension import common_operand_domain, label, value
-from uflx.forms import euclidean_space, variable
+from uflx.forms import variable
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Complex, EuclideanSpace, Integer
 from uflx.passes import apply_derivatives, apply_gradients, expand_pull_backs, lower
+from uflx.spaces import euclidean_space
 from uflx.tensors import index, index_sum, tensor
 
 from .spaces import space

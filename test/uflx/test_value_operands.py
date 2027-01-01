@@ -12,7 +12,7 @@ import pytest
 from uflx._src import nodes
 from uflx._src.nodes.structure import value_operands
 from uflx.domains import parametrised_domain
-from uflx.forms import euclidean_space
+from uflx.spaces import euclidean_space
 
 from .spaces import space
 

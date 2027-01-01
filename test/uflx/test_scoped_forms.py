@@ -12,8 +12,9 @@ import pytest
 from uflx.arithmetic import conjugate
 from uflx.binding import occurs, replace
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, euclidean_space, operator, variable
+from uflx.forms import apply, operator, variable
 from uflx.passes import expand_applications
+from uflx.spaces import euclidean_space
 from uflx.tensors import component_tensor, index, index_sum, tensor
 
 from .spaces import space

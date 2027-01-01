@@ -10,8 +10,8 @@ from uflx._src.extension import is_coordinate_domain
 from uflx._src.maps import cell_map
 from uflx._src.nodes import Coordinate, Indexed
 from uflx._src.passes import pullbacks
-from uflx.forms import euclidean_space
 from uflx.geometry import cell_coordinates, pull_back
+from uflx.spaces import euclidean_space
 from uflx_extensions.runtime_arrays import runtime_array
 
 from .cells import reference_simplex

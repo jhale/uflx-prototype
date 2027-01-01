@@ -9,8 +9,9 @@ from uflx._src.nodes import DomainMap, Inclusion, ParametrisedDomain
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.domains import disjoint_union, domain, parametrised_domain
-from uflx.forms import euclidean_space, variable
+from uflx.forms import variable
 from uflx.geometry import cell_coordinates, domain_map, jacobian
+from uflx.spaces import euclidean_space
 from uflx.tensors import index
 
 from ..testutil import table
@@ -154,9 +155,9 @@ def test_parametrisation_coordinates_depend_on_the_selected_role():
 
 def test_composition_into_a_named_domain_does_not_declare_a_parametrisation():
     from uflx.calculus import coordinate
-    from uflx.forms import function_space
     from uflx.geometry import compose, pull_back
     from uflx.passes import lower
+    from uflx.spaces import function_space
 
     K = reference_simplex(2)
     D = domain("Ω", 2, 2)

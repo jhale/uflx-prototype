@@ -14,8 +14,8 @@ from ..algorithms.reconstruction import map_values
 from ..forms import apply_slots
 from ..geometry import jacobian
 from ..maps import compose, on_reference_cell, pull_back
-from ..nodes.mapped import transport
 from ..nodes.static import field_terminal
+from ..spaces import transport
 from ..transformations import is_physical_cell
 from .coordinates import piola_law, transform_components
 

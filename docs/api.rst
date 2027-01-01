@@ -25,8 +25,8 @@ Core language
    :members:
    :undoc-members:
 
-``uflx.forms``
-~~~~~~~~~~~~~~
+``uflx.spaces``
+~~~~~~~~~~~~~~~
 
 Pass one extent per axis to ``euclidean_space``. With no arguments you get
 the scalar space. A single zero gives the zero-dimensional space, whose
@@ -34,39 +34,19 @@ only point is used for point evaluation.
 
 .. code-block:: python
 
-   from uflx import forms
+   from uflx import spaces
 
-   R = forms.euclidean_space()
-   R3 = forms.euclidean_space(3)
-   M = forms.euclidean_space(3, 3)
-   C3 = forms.euclidean_space(3, scalar_type="complex")
-   point = forms.euclidean_space(0)
+   R = spaces.euclidean_space()
+   R3 = spaces.euclidean_space(3)
+   M = spaces.euclidean_space(3, 3)
+   C3 = spaces.euclidean_space(3, scalar_type="complex")
+   point = spaces.euclidean_space(0)
 
    shape = (3, 3)
-   assert forms.euclidean_space(*shape) is M
+   assert spaces.euclidean_space(*shape) is M
 
 Real spaces of fixed shape can serve as coordinate domains. Complex
 spaces and spaces with runtime extents can supply parameters and field values.
-
-A variable names a member of a space. An operator binds variables in an
-expression. Use ``apply`` to supply some or all arguments. For example,
-fix the first argument of a product and then supply the second.
-
-.. code-block:: python
-
-   from uflx import forms, nodes, passes
-
-   R = forms.euclidean_space()
-   x = forms.variable(R, "x")
-   y = forms.variable(R, "y")
-   product = forms.operator(x * y, x, y)
-
-   times_x = forms.apply(product, x)
-   result = forms.apply(times_x, x)
-   assert isinstance(result, nodes.Application)
-   assert result.operator is product
-   assert result.arguments == (x, x)
-   assert passes.expand_applications(result) is x * x
 
 Use ``linear_map_space(V, W)`` to declare a linear map from V to W before
 choosing its formula. For example, a map from three inputs to two outputs
@@ -74,15 +54,15 @@ can later be realised by multiplication with a matrix.
 
 .. code-block:: python
 
-   from uflx import forms, passes
+   from uflx import forms, passes, spaces
 
-   V = forms.euclidean_space(3)
-   W = forms.euclidean_space(2)
-   T = forms.variable(forms.linear_map_space(V, W), "T")
+   V = spaces.euclidean_space(3)
+   W = spaces.euclidean_space(2)
+   T = forms.variable(spaces.linear_map_space(V, W), "T")
    x = forms.variable(V, "x")
    evaluate = forms.operator(forms.apply(T, x), T)
 
-   A = forms.variable(forms.euclidean_space(2, 3), "A")
+   A = forms.variable(spaces.euclidean_space(2, 3), "A")
    multiply = forms.operator(A @ x, x)
    assert passes.expand_applications(forms.apply(evaluate, multiply)) is A @ x
 
@@ -102,21 +82,48 @@ scalar identity defines constant functions on any interval.
 
 .. code-block:: python
 
-   from uflx import domains, forms
+   from uflx import domains, forms, spaces
 
    D = domains.domain("interval", 1, 1)
-   R = forms.euclidean_space()
-   V = forms.function_space("V", D, R)
+   R = spaces.euclidean_space()
+   V = spaces.function_space("V", D, R)
    c = forms.variable(R, "c")
    E = forms.operator(c, c)
-   P0 = forms.function_space("P0", D, E)
+   P0 = spaces.function_space("P0", D, E)
 
-   assert forms.expansion(V).argument_spaces == (V,)
-   assert forms.expansion(P0).argument_spaces == (R,)
+   assert spaces.expansion(V).argument_spaces == (V,)
+   assert spaces.expansion(P0).argument_spaces == (R,)
 
 An expansion acts once. Its argument may itself be a field. Use
 ``forms.compose(a, E, E)`` to apply the same expansion to two independent
 slots. A tuple of operators supplies the members of one mixed slot.
+
+.. automodule:: uflx.spaces
+   :members:
+   :undoc-members:
+
+``uflx.forms``
+~~~~~~~~~~~~~~
+
+A variable names a member of a space. An operator binds variables in an
+expression. Use ``apply`` to supply some or all arguments. For example,
+fix the first argument of a product and then supply the second.
+
+.. code-block:: python
+
+   from uflx import forms, nodes, passes, spaces
+
+   R = spaces.euclidean_space()
+   x = forms.variable(R, "x")
+   y = forms.variable(R, "y")
+   product = forms.operator(x * y, x, y)
+
+   times_x = forms.apply(product, x)
+   result = forms.apply(times_x, x)
+   assert isinstance(result, nodes.Application)
+   assert result.operator is product
+   assert result.arguments == (x, x)
+   assert passes.expand_applications(result) is x * x
 
 For an operator ``a``, ``a.opened.arguments`` retains the full argument tree.
 ``a.opened.slots`` lists the underlying variables within each explicit slot.
@@ -236,13 +243,15 @@ Basix integration
 ``uflx_basix.spaces``
 ~~~~~~~~~~~~~~~~~~~~~
 
-On one reference cell, ``spaces.function_space`` defines a UFLx function
+The examples use ``from uflx_basix import spaces as basix_spaces`` alongside
+``from uflx import spaces``. On one reference cell,
+``basix_spaces.function_space`` defines a UFLx function
 space by its expansion. The basis field in that form carries the native
-element descriptor. Use ``forms.expansion(V)`` to obtain the form.
+element descriptor. Use ``spaces.expansion(V)`` to obtain the form.
 
 A disjoint union retains the per-cell descriptors in its label until a cell
-is selected. Call ``forms.expansion(spaces.cell_space(V, i))`` for cell i.
-Use ``spaces.elements(V)`` to recover the native elements in cell order.
+is selected. Call ``spaces.expansion(basix_spaces.cell_space(V, i))`` for cell i.
+Use ``basix_spaces.elements(V)`` to recover the native elements in cell order.
 
 On a physical domain the expansion maps a reference field to its
 push-forward. The component count is known before choosing coordinates.
@@ -251,18 +260,18 @@ For example, transport a two-component flux to a surface in three dimensions.
 .. code-block:: python
 
    import basix
-   from uflx import domains, forms, geometry
-   from uflx_basix import cells, spaces
+   from uflx import domains, forms, geometry, spaces
+   from uflx_basix import cells, spaces as basix_spaces
 
    K = cells.cell(basix.CellType.triangle)
    RT = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
-   V_ref = spaces.function_space(K, RT)
+   V_ref = basix_spaces.function_space(K, RT)
    D = domains.domain("surface", 2, 3)
-   V = spaces.function_space(D, RT)
+   V = basix_spaces.function_space(D, RT)
 
    w = forms.variable(V_ref, "w")
    T = forms.operator(geometry.push_forward(w, D, geometry.contravariant_piola), w)
-   assert forms.expansion(V) is T
+   assert spaces.expansion(V) is T
    assert V_ref.value_shape == (2,)
    assert V.value_shape == (3,)
 
@@ -328,7 +337,7 @@ result is a form whose arguments are local DOF arrays.
 
 .. code-block:: python
 
-   from uflx import forms, optimisation, passes
+   from uflx import optimisation, passes, spaces
    from uflx.binding import value_substitution
    from uflx.forms import operator
    from uflx_basix.bindings import bind_kernel
@@ -346,9 +355,9 @@ integral until the quadrature functional ``Q`` is applied.
 
 .. code-block:: python
 
-   W = forms.function_space("W", K, forms.euclidean_space())
+   W = spaces.function_space("W", K, spaces.euclidean_space())
    rule = basix.make_quadrature(triangle, degree=2)
-   Q = discrete_integral(forms.dual_space(W), rule)
+   Q = discrete_integral(spaces.dual_space(W), rule)
    sampled = apply_quadrature(optimised, Q)
    grouped, tables = sampling.sample(sampled)
 
@@ -401,7 +410,7 @@ element spaces on a named domain ``D``, only ``{D: M}`` is needed. Passing
 that original form to ``bind_kernel`` associates each coefficient on ``M``
 with the matching field on ``D``.
 
-On a local topology with several cells, ``spaces.cell_fields(k)`` gives
+On a local topology with several cells, ``basix_spaces.cell_fields(k)`` gives
 the coefficient fields in cell order. Each has its own DOF array. The
 binding of a traced coefficient records the cell as ``input.side``. Use
 ``KernelInput(data, k, side=1)`` for a custom array on the second side.
@@ -477,9 +486,9 @@ coefficients to a physical P2 field. Applying it to both arguments gives
 .. code-block:: python
 
    from uflx import forms
-   from uflx_basix import spaces
+   from uflx_basix import spaces as basix_spaces
 
-   B = spaces.basis(V)
+   B = basix_spaces.basis(V)
    a_h = forms.compose(a, B, B)
    p, q = a_h.bound()
    assert p.value_shape == q.value_shape == (6,)
@@ -506,7 +515,7 @@ with Basix tensor-product DOF ordering on a single cell.
 
 On an interior facet, each trace selects its parent cell before basis expansion.
 To construct a basis or interpolation operator explicitly, first select the
-space with ``spaces.cell_space(V, slot)``. For a mixed slot ``(u, v)``,
+space with ``basix_spaces.cell_space(V, slot)``. For a mixed slot ``(u, v)``,
 ``discretise`` groups the arrays by cell as ``((u0, v0), (u1, v1))``.
 The facet maps still determine evaluation points and orientation.
 
@@ -533,12 +542,12 @@ the global mesh.
 .. code-block:: python
 
    import basix
-   from uflx import binding, calculus, domains, forms, geometry
-   from uflx_basix import cells, discretisation, facets, spaces
+   from uflx import binding, calculus, domains, forms, geometry, spaces
+   from uflx_basix import cells, discretisation, facets, spaces as basix_spaces
 
    D = domains.domain("Ω", 2, 2)
    F = domains.facet("F", D, D)
-   V = forms.function_space("V", D, forms.euclidean_space())
+   V = spaces.function_space("V", D, spaces.euclidean_space())
    u = forms.variable(V, "u")
    v = forms.variable(V, "v")
    up, um = geometry.traces(u, F)
@@ -550,7 +559,7 @@ the global mesh.
    dg = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
    K = cells.cell(triangle)
    T = domains.disjoint_union(K, K)
-   X = forms.tensor_product(spaces.function_space(T, p1, p1), forms.euclidean_space(2))
+   X = spaces.tensor_product(basix_spaces.function_space(T, p1, p1), spaces.euclidean_space(2))
    x = forms.variable(X, "x")
    M = domains.parametrised_domain(x, D)
 
@@ -559,7 +568,7 @@ the global mesh.
        facets.subentity(M[1], dimension=1, local_entity=2, permutation=1),
    )
    substitutions = facets.trace_substitutions(F, sides)
-   substitutions[V] = spaces.function_space(M, dg, dg)
+   substitutions[V] = basix_spaces.function_space(M, dg, dg)
    a_h = binding.replace(a, substitutions)
    local = discretisation.discretise(a_h)
 
@@ -599,9 +608,9 @@ field ``q_hat``,
 
 .. code-block:: python
 
-   from uflx import calculus, forms, geometry, passes
+   from uflx import calculus, forms, geometry, passes, spaces
 
-   T = forms.expansion(V)
+   T = spaces.expansion(V)
    q = forms.apply(T, q_hat)
    div_q = calculus.divergence(q)
    local = passes.expand_pull_backs(geometry.pull_back(div_q, M[0]))
@@ -623,16 +632,16 @@ integrand once and leave the choice of integration open.
 
 .. code-block:: python
 
-   from uflx import calculus, domains, forms, geometry, passes, tensors
+   from uflx import calculus, domains, forms, geometry, passes, spaces, tensors
    from uflx_extensions import literals, quadrature
 
    D = domains.domain("Ω", 2, 2)
-   V = forms.function_space("V", D, forms.euclidean_space())
+   V = spaces.function_space("V", D, spaces.euclidean_space())
    v = forms.variable(V, "v")
    u = forms.variable(V, "u")
 
-   W = forms.function_space("W", D, forms.euclidean_space())
-   W_star = forms.dual_space(W)
+   W = spaces.function_space("W", D, spaces.euclidean_space())
+   W_star = spaces.dual_space(W)
    dx = forms.variable(W_star, "dx")
    f = calculus.gradient(v) @ calculus.gradient(u)
    a = forms.operator(forms.apply(dx, f), dx, v, u)
@@ -664,7 +673,7 @@ source and target ``D``. Its free index selects a row.
 .. code-block:: python
 
    q = tensors.index("q")
-   points = geometry.domain_map(forms.euclidean_space(0), rows[q], D)
+   points = geometry.domain_map(spaces.euclidean_space(0), rows[q], D)
    samples = calculus.evaluate_at(g, points)
    assert Q == forms.operator(tensors.index_sum(weights[q] * samples, q), g)
 
@@ -732,7 +741,8 @@ body. For a symmetric matrix, swapping the two axes preserves the sign.
 
 .. code-block:: python
 
-   from uflx.forms import operator, variable, euclidean_space
+   from uflx.forms import operator, variable
+   from uflx.spaces import euclidean_space
    from uflx.tensors import index, index_sum
    from uflx_extensions.literals import table
    from uflx_extensions.symmetry import symmetry_basis

@@ -7,9 +7,10 @@
 
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative, gradient
-from uflx.forms import euclidean_space, variable
+from uflx.forms import variable
 from uflx.optimisation import lower_optimised
 from uflx.passes import lower
+from uflx.spaces import euclidean_space
 
 from .spaces import space
 

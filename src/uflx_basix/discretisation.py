@@ -6,7 +6,8 @@ from collections.abc import Container, Mapping
 from uflx import algorithms, nodes, passes
 from uflx._src.extension import is_point_domain, map_argument
 from uflx.binding import free_variables, open_scope, value_substitution
-from uflx.forms import operator, transport, variable
+from uflx.forms import operator, variable
+from uflx.spaces import transport
 
 from . import spaces
 from .basis import _dof_space

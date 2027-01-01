@@ -28,12 +28,13 @@ from uflx import (
     optimisation,
     passes,
     protocols,
+    spaces,
     tensors,
     types,
 )
 from uflx._src import extension as internal_extension
 
-LANGUAGE_MODULES = (arithmetic, calculus, domains, forms, geometry, passes, tensors)
+LANGUAGE_MODULES = (arithmetic, calculus, domains, forms, geometry, passes, spaces, tensors)
 
 
 def specification_path() -> Path:
@@ -199,7 +200,27 @@ def test_nodes_types_and_protocols_have_disjoint_exports():
             assert not issubclass(obj, nodes.Base), name
 
 
+def test_spaces_and_forms_have_distinct_public_interfaces():
+    assert set(forms.__all__) == {"variable", "operator", "apply", "compose"}
+    assert set(spaces.__all__) == {
+        "euclidean_space",
+        "function_space",
+        "linear_map_space",
+        "tensor_product",
+        "dual_space",
+        "conjugate_space",
+        "expansion",
+        "transport",
+    }
+
+
 def test_annotations_across_public_namespaces_resolve_at_runtime():
+    assert get_type_hints(spaces.euclidean_space)["return"] is nodes.EuclideanSpace
+    assert get_type_hints(spaces.function_space)["return"] is nodes.FunctionSpace
+    assert get_type_hints(spaces.linear_map_space)["return"] is nodes.LinearMapSpace
+    assert get_type_hints(spaces.transport)["return"] == (
+        tuple[nodes.AbstractSpace, types.TransformationLaw] | None
+    )
     assert get_type_hints(forms.operator)["return"] is nodes.Operator
     assert get_type_hints(get_overloads(forms.variable)[0])["return"] is nodes.Variable
     single, grouped = get_args(get_type_hints(forms.variable)["return"])
@@ -226,7 +247,7 @@ def test_extension_signatures_expose_callbacks_and_variance_choices():
 
 
 def test_values_have_no_transport():
-    assert forms.transport(forms.euclidean_space(2)) is None
+    assert spaces.transport(spaces.euclidean_space(2)) is None
 
 
 @pytest.mark.parametrize(

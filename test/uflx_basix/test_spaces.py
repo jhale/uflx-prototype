@@ -10,10 +10,10 @@ import basix
 import numpy as np
 import pytest
 
-from uflx import binding, forms, nodes
+from uflx import binding, nodes, spaces
 from uflx.domains import disjoint_union
-from uflx.forms import euclidean_space, tensor_product
 from uflx.nodes import IndexSum
+from uflx.spaces import euclidean_space, tensor_product
 from uflx_basix._elements import element_data
 from uflx_basix.cells import cell
 from uflx_basix.evaluation import evaluate_reference_field
@@ -54,7 +54,7 @@ def test_printed_name_does_not_prescribe_a_basis():
     p = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     domain = disjoint_union(K, K)
     V = function_space(domain, p, p)
-    W = forms.function_space("triangle P1, triangle P1", domain, forms.euclidean_space())
+    W = spaces.function_space("triangle P1, triangle P1", domain, spaces.euclidean_space())
     assert str(V) == str(W)
     assert V != W
     assert elements(V) == (p, p)

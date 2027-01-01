@@ -61,7 +61,7 @@ def walk(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
 
     >>> from uflx.algorithms import walk
     >>> from uflx.forms import operator, variable
-    >>> from uflx.forms import euclidean_space
+    >>> from uflx.spaces import euclidean_space
     >>> from uflx.nodes import Variable
     >>> x, y = (variable(euclidean_space(), name) for name in ("x", "y"))
     >>> f = operator(x * x + y, x)

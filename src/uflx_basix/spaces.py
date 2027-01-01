@@ -11,14 +11,15 @@ from __future__ import annotations
 import basix
 from basix.finite_element import FiniteElement
 
-from uflx import domains, forms, geometry, nodes, tensors, types
-from uflx.forms import tensor_product, variable
+from uflx import domains, forms, geometry, nodes, spaces, tensors, types
+from uflx.forms import variable
 from uflx.geometry import (
     composition,
     contravariant_piola,
     covariant_piola,
     transformation_law,
 )
+from uflx.spaces import tensor_product
 
 from ._elements import BuiltinElement, CustomElement, element_data
 from ._layout import reference_space, split_value
@@ -30,10 +31,10 @@ def _native_expansion(
 ) -> nodes.Operator:
     """Contract the native basis with a single array of local coefficients."""
     element = data.native
-    values = forms.euclidean_space(element.dim, *element.value_shape)
-    W = forms.function_space("Basis", domain, values)
+    values = spaces.euclidean_space(element.dim, *element.value_shape)
+    W = spaces.function_space("Basis", domain, values)
     B = variable(W, ("uflx_basix.basis", data))
-    d = variable(forms.euclidean_space(element.dim, scalar_type=scalar_type), "d")
+    d = variable(spaces.euclidean_space(element.dim, scalar_type=scalar_type), "d")
     i = tensors.index("dof")
     return forms.operator(tensors.index_sum(d[i] * B[i], i), d)
 
@@ -150,14 +151,14 @@ def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
     if (
         isinstance(space, nodes.FunctionSpace)
         and isinstance(space.domain, nodes.ParametrisedDomain)
-        and (data := forms.transport(space)) is not None
+        and (data := spaces.transport(space)) is not None
     ):
         reference, law = data
         cell = space.domain[slot]
         domain = domains.parametrised_domain(geometry.cell_coordinates(cell))
         w = variable(cell_space(reference, slot), "w")
         T = forms.operator(geometry.push_forward(w, domain, law), w)
-        return forms.function_space(space.label, domain, T)
+        return spaces.function_space(space.label, domain, T)
 
     base, values = element_and_value(space)
     if base is None:
@@ -200,11 +201,11 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Opera
 
     >>> import basix
     >>> from uflx import forms
-    >>> from uflx_basix import cells, spaces
+    >>> from uflx_basix import cells, spaces as basix_spaces
     >>> K = cells.cell(basix.CellType.triangle)
     >>> P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
-    >>> V = spaces.function_space(K, P2)
-    >>> B = spaces.basis(V)
+    >>> V = basix_spaces.function_space(K, P2)
+    >>> B = basix_spaces.basis(V)
     >>> d = forms.variable(B.argument_spaces[0], "d")
     >>> u = forms.apply(B, d)
     >>> d.value_shape, u.value_shape
@@ -213,7 +214,7 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Opera
     from .basis import _cell_expansion
 
     domain = space.domain
-    mapping = forms.transport(space)
+    mapping = spaces.transport(space)
     if mapping is not None and isinstance(domain, nodes.Domain):
         raise ValueError("Choose a parametrised domain before expanding a mapped basis")
 
@@ -229,7 +230,7 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Opera
         # Derivative DOFs need a geometry-dependent change of coefficients.
         if not any(d.native.interpolation_nderivs for d in _descriptors(reference)):
             assert isinstance(space, nodes.FunctionSpace)
-            return forms.compose(forms.expansion(space), E)
+            return forms.compose(spaces.expansion(space), E)
 
     field, argument = _cell_expansion(space, factorise)
 
@@ -277,11 +278,11 @@ def function_space(
         data = tuple(element_data(element) for element in elements)
         if isinstance(domain, BasixCell):
             E = _native_expansion(domain, data[0], scalar_type)
-            return forms.function_space(name, domain, E)
+            return spaces.function_space(name, domain, E)
 
         # A union has one expansion per cell. Defer the choice to cell_space.
-        values = forms.euclidean_space(*elements[0].value_shape, scalar_type=scalar_type)
-        return forms.function_space((name, data), domain, values)
+        values = spaces.euclidean_space(*elements[0].value_shape, scalar_type=scalar_type)
+        return spaces.function_space((name, data), domain, values)
 
     if isinstance(domain, nodes.Domain):
         if len(elements) != 1:
@@ -299,4 +300,4 @@ def function_space(
 
     w = variable(reference, "w")
     T = forms.operator(geometry.push_forward(w, domain, _law(elements[0].map_type)), w)
-    return forms.function_space((), domain, T)
+    return spaces.function_space((), domain, T)

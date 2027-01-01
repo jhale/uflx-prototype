@@ -6,11 +6,12 @@
 
 import pytest
 
-from uflx import calculus, domains, forms
+from uflx import calculus, domains, forms, spaces
 from uflx.arithmetic import num
 from uflx.calculus import coordinate, directional_derivative
-from uflx.forms import euclidean_space, variable
+from uflx.forms import variable
 from uflx.passes import apply_derivatives
+from uflx.spaces import euclidean_space
 from uflx.tensors import index, tensor
 from uflx_extensions.external_operators import (
     apply_external_derivatives,
@@ -102,7 +103,7 @@ def test_action_point_defaults_to_variable_and_is_keyword_only(action):
 
 def test_adjoint_pairs_components_before_integration():
     D = domains.domain("D", 2, 2)
-    W = forms.function_space("W", D, forms.euclidean_space())
+    W = spaces.function_space("W", D, spaces.euclidean_space())
     u = variable(W, "u")
     law = operation("vector_law", 1, lambda operands: output_type((2,), "real", D))
     field = external_operator(law, u)

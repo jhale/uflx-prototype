@@ -9,7 +9,8 @@ import basix
 import pytest
 
 from uflx.calculus import integral
-from uflx.forms import euclidean_space, operator, tensor_product, transport, variable
+from uflx.forms import operator, variable
+from uflx.spaces import euclidean_space, tensor_product, transport
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs
 from uflx_basix.spaces import elements, function_space

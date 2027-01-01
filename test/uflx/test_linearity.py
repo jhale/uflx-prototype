@@ -4,8 +4,9 @@
 import pytest
 
 from uflx.arithmetic import conditional, less_than, num, zero
-from uflx.forms import apply, dual_space, euclidean_space, operator, tensor_product, variable
+from uflx.forms import apply, operator, variable
 from uflx.optimisation import check_multilinear, extract_blocks, group_reductions, simplify
+from uflx.spaces import dual_space, euclidean_space, tensor_product
 from uflx.tensors import component_tensor, determinant, index, index_sum, tensor
 
 

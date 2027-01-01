@@ -47,7 +47,8 @@ def top_down(
     **Advanced** — Keep a product intact while changing a shared operand elsewhere.
 
     >>> from uflx.algorithms import top_down
-    >>> from uflx.forms import euclidean_space, variable
+    >>> from uflx.forms import variable
+    >>> from uflx.spaces import euclidean_space
     >>> x, y = (variable(euclidean_space(), name) for name in ("x", "y"))
     >>> product = x * x
     >>> replacements = {product: product, x: y}
@@ -92,7 +93,7 @@ def bottom_up(
     >>> from uflx.algorithms import bottom_up
     >>> from uflx.arithmetic import num
     >>> from uflx.forms import variable
-    >>> from uflx.forms import euclidean_space
+    >>> from uflx.spaces import euclidean_space
     >>> x = variable(euclidean_space(), "x")
     >>> scaled = num(2) * x
     >>> bottom_up(x * x, lambda n: scaled if n == x else n) == scaled * scaled
@@ -131,7 +132,7 @@ def rewrite(
     >>> from uflx.algorithms import rewrite
     >>> from uflx.arithmetic import num
     >>> from uflx.forms import variable
-    >>> from uflx.forms import euclidean_space
+    >>> from uflx.spaces import euclidean_space
     >>> from uflx.tensors import index
     >>> v = variable(euclidean_space(3), "v")
     >>> i = index("i")

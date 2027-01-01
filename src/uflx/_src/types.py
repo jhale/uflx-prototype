@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, NamedTuple, TypeAlias, TypeVar
+from typing import Literal, NamedTuple, TypeAlias, TypeAliasType, TypeVar
 
 from . import nodes
 from .nodes.arguments import argument_leaves
@@ -17,7 +17,7 @@ from .nodes.scalar_types import NumericalScalarType as NumericalScalarType
 from .nodes.structure import ArgumentBlock as ArgumentBlock
 
 _Leaf = TypeVar("_Leaf", bound=nodes.Base | int)
-Argument: TypeAlias = _Leaf | tuple["Argument[_Leaf]", ...]
+Argument = TypeAliasType("Argument", _Leaf | tuple["Argument[_Leaf]", ...], type_params=(_Leaf,))
 
 TransformationLaw: TypeAlias = tuple[tuple[Literal["covariant", "contravariant"], ...], int]
 CoordinateDomain: TypeAlias = nodes.CoordinateDomain
@@ -27,7 +27,9 @@ FieldDomain: TypeAlias = Argument[
 ]
 
 # Values stored on nodes and their index signatures.
-Construction: TypeAlias = nodes.Base | int | float | str | bytes | tuple["Construction", ...]
+Construction = TypeAliasType(
+    "Construction", nodes.Base | int | float | str | bytes | tuple["Construction", ...]
+)
 Extent: TypeAlias = int | nodes.AbstractExtent
 IndexEntry: TypeAlias = int | nodes.Index | nodes.AbstractExpression
 

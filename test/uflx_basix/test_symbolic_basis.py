@@ -5,8 +5,9 @@ import basix
 import pytest
 
 from examples import symbolic_basis as p
-from uflx import binding, calculus, forms, optimisation, tensors
-from uflx_basix import discretisation, sampling, spaces, tabulation
+from uflx import binding, calculus, forms, optimisation, spaces, tensors
+from uflx_basix import discretisation, sampling, tabulation
+from uflx_basix import spaces as basix_spaces
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
 
 
@@ -32,29 +33,29 @@ def check(native, symbolic, field, element):
 
 
 def test_poisson(monkeypatch):
-    Vh = spaces.function_space(p.K, p.P2)
-    native = prepare(p.a, spaces.basis(Vh))
+    Vh = basix_spaces.function_space(p.K, p.P2)
+    native = prepare(p.a, basix_spaces.basis(Vh))
     _, tables = check(native, p.sampled, p.B, p.P2)
 
     # Native basis construction is deliberately disabled during the explicit path.
     def forbidden(*args, **kwargs):
         pytest.fail("Constructed an implicit basis")
 
-    monkeypatch.setattr(spaces, "basis", forbidden)
+    monkeypatch.setattr(basix_spaces, "basis", forbidden)
     grouped, group_tables = sampling.sample(p.sampled, {p.B: p.P2})
     assert tuple(group_tables) == tuple(tables)
     assert set(grouped.free_variables) == set(tables)
 
 
 def test_same_space():
-    Vh = spaces.function_space(p.K, p.P2)
-    W = forms.tensor_product(Vh, forms.euclidean_space(6))
+    Vh = basix_spaces.function_space(p.K, p.P2)
+    W = spaces.tensor_product(Vh, spaces.euclidean_space(6))
     B = forms.variable(W, "basis1")
     f = forms.variable(W, "f")
     E = forms.operator(B @ p.d, p.d)
     integrand = f[0] * (p.v * p.u + p.energy)
     a = forms.operator(calculus.integral(integrand, p.K), p.v, p.u)
-    native = prepare(a, spaces.basis(Vh))
+    native = prepare(a, basix_spaces.basis(Vh))
     symbolic = prepare(a, E)
     assert set(symbolic.free_variables) == {f, B}
     A, tables = check(native, symbolic, B, p.P2)
@@ -69,7 +70,7 @@ def test_hessians():
     Hu = calculus.gradient(calculus.gradient(p.u))
     h = tensors.index_sum(Hv[i, j] * Hu[i, j], i, j)
     a = forms.operator(calculus.integral(h + p.v * p.u, p.K), p.v, p.u)
-    native = prepare(a, spaces.basis(spaces.function_space(p.K, p.P2)))
+    native = prepare(a, basix_spaces.basis(basix_spaces.function_space(p.K, p.P2)))
     symbolic = prepare(a, p.E)
     _, tables = check(native, symbolic, p.B, p.P2)
     assert [s.order for s in tables.sources.values() if isinstance(s, tabulation.BasisTable)] == [2]
@@ -78,21 +79,21 @@ def test_hessians():
 @pytest.mark.parametrize("family", [basix.ElementFamily.N1E, basix.ElementFamily.RT])
 def test_vector(family):
     element = basix.create_element(family, p.K.cell_type, 2)
-    U = forms.function_space("U", p.K, forms.euclidean_space(2))
+    U = spaces.function_space("U", p.K, spaces.euclidean_space(2))
     u, v = (forms.variable(U, k) for k in ("u", "v"))
     a = forms.operator(calculus.integral(v @ u, p.K), v, u)
-    d = forms.variable(forms.euclidean_space(element.dim), "d")
+    d = forms.variable(spaces.euclidean_space(element.dim), "d")
     B = forms.variable(
-        forms.function_space("basis", p.K, forms.euclidean_space(element.dim, 2)), "B"
+        spaces.function_space("basis", p.K, spaces.euclidean_space(element.dim, 2)), "B"
     )
     i = tensors.index("i")
     E = forms.operator(tensors.index_sum(d[i] * B[i], i), d)
-    native = prepare(a, spaces.basis(spaces.function_space(p.K, element)))
+    native = prepare(a, basix_spaces.basis(basix_spaces.function_space(p.K, element)))
     check(native, prepare(a, E), B, element)
 
 
 def test_two_grids():
-    Q2 = discrete_integral(forms.dual_space(p.V), basix.make_quadrature(p.K.cell_type, 2))
+    Q2 = discrete_integral(spaces.dual_space(p.V), basix.make_quadrature(p.K.cell_type, 2))
 
     def both(E):
         a = prepare(p.a, E)
@@ -100,7 +101,7 @@ def test_two_grids():
         v, u = a.bound()
         return forms.operator(a.opened.body + b.expand_application((v, u)), v, u)
 
-    native = both(spaces.basis(spaces.function_space(p.K, p.P2)))
+    native = both(basix_spaces.basis(basix_spaces.function_space(p.K, p.P2)))
     actual = both(p.E)
     _, tables = check(native, actual, p.B, p.P2)
     assert len(tables) == 4
@@ -124,18 +125,20 @@ def test_physical_poisson():
     from uflx import domains, geometry
 
     P1 = basix.create_element(basix.ElementFamily.P, p.K.cell_type, 1)
-    B1 = forms.variable(forms.function_space("W1", p.K, forms.euclidean_space(3)), "B1")
-    X = forms.variable(forms.euclidean_space(3, 2), "X")
+    B1 = forms.variable(spaces.function_space("W1", p.K, spaces.euclidean_space(3)), "B1")
+    X = forms.variable(spaces.euclidean_space(3, 2), "X")
 
     def assemble(explicit):
         if explicit:
             x = tensors.transpose(X) @ B1
         else:
-            S = forms.tensor_product(spaces.function_space(p.K, P1), forms.euclidean_space(2))
-            x = forms.apply(spaces.basis(S), X)
+            S = spaces.tensor_product(
+                basix_spaces.function_space(p.K, P1), spaces.euclidean_space(2)
+            )
+            x = forms.apply(basix_spaces.basis(S), X)
 
         M = domains.parametrised_domain(x)
-        V = forms.function_space("V", M, forms.euclidean_space())
+        V = spaces.function_space("V", M, spaces.euclidean_space())
         v, u = (forms.variable(V, name) for name in ("v", "u"))
         a = forms.operator(calculus.integral(calculus.gradient(v) @ calculus.gradient(u), M), v, u)
 
@@ -143,7 +146,7 @@ def test_physical_poisson():
             field = geometry.push_forward(p.d @ p.B, M, geometry.composition)
             E = forms.operator(field, p.d)
         else:
-            E = spaces.basis(spaces.function_space(M, p.P2))
+            E = basix_spaces.basis(basix_spaces.function_space(M, p.P2))
 
         sampled = prepare(a, E)
         if explicit:

@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Literal, TypeGuard
 
 from . import nodes, types
-from .nodes.mapped import transport
+from .spaces import transport
 
 
 def transformation_law(

@@ -63,14 +63,16 @@ def check_multilinear(a: nodes.AbstractExpression) -> None:
 
     **Simple** — The two factors occupy distinct slots.
 
-    >>> from uflx.forms import euclidean_space, operator, variable
+    >>> from uflx.forms import operator, variable
+    >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import check_multilinear
     >>> u, v = (variable(euclidean_space(), name) for name in "uv")
     >>> check_multilinear(operator(u * v, u, v))
 
     **Advanced** — Each term uses one member of a mixed argument.
 
-    >>> from uflx.forms import euclidean_space, operator, variable
+    >>> from uflx.forms import operator, variable
+    >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import check_multilinear
     >>> u, v, p = (variable(euclidean_space(), name) for name in "uvp")
     >>> check_multilinear(operator(u * v + p * v, (u, p), v))

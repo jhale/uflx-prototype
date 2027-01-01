@@ -21,7 +21,7 @@ def lower_optimised(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     >>> from uflx.arithmetic import num
     >>> from uflx.calculus import directional_derivative
     >>> from uflx.forms import variable
-    >>> from uflx.forms import euclidean_space
+    >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import lower_optimised
     >>> x = variable(euclidean_space(), "x")
     >>> lower_optimised(directional_derivative(x * x, x, num(1))) == num(2.0) * x
@@ -32,7 +32,7 @@ def lower_optimised(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
     >>> from uflx.arithmetic import num
     >>> from uflx.calculus import directional_derivative
     >>> from uflx.forms import variable
-    >>> from uflx.forms import euclidean_space
+    >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import lower_optimised
     >>> from uflx.tensors import index, index_sum
     >>> V = euclidean_space(3)

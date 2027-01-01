@@ -8,8 +8,9 @@ import numpy as np
 import pytest
 
 from uflx.algorithms import walk
-from uflx.forms import apply, euclidean_space, operator, variable
+from uflx.forms import apply, operator, variable
 from uflx.passes import expand_applications
+from uflx.spaces import euclidean_space
 from uflx_extensions.literals import ArrayLiteral, array, literal_values
 
 

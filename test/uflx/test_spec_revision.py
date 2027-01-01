@@ -17,8 +17,9 @@ from uflx.arithmetic import add, conditional, divide, less_than, multiply, power
 from uflx.binding import replace
 from uflx.calculus import coordinate, gradient, integral
 from uflx.extension import unconjugated_space
-from uflx.forms import conjugate_space, dual_space, euclidean_space, operator, variable
+from uflx.forms import operator, variable
 from uflx.nodes import Float, Integer
+from uflx.spaces import conjugate_space, dual_space, euclidean_space
 from uflx.tensors import component_tensor, index_sum, tensor
 
 from .spaces import space

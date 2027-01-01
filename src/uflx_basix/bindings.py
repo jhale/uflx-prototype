@@ -9,8 +9,9 @@ from textwrap import indent
 from uflx import nodes, types
 from uflx._src.extension import argument_leaves, map_argument
 from uflx.binding import replace
-from uflx.forms import operator, transport
+from uflx.forms import operator
 from uflx.passes import expand_applications
+from uflx.spaces import transport
 from uflx.utilities import labels
 from uflx_extensions.literals import ArrayLiteral
 

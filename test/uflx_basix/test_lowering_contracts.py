@@ -8,7 +8,8 @@
 from uflx._src.passes.contracts import core_normal_form, derivatives_expanded, reference_integration
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative, integral
-from uflx.forms import euclidean_space, variable
+from uflx.forms import variable
+from uflx.spaces import euclidean_space
 
 from ..uflx.library import runtime_array
 from ..uflx.spaces import space

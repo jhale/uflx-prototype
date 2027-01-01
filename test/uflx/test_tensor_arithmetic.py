@@ -8,8 +8,8 @@
 import pytest
 
 from uflx.arithmetic import num
-from uflx.forms import euclidean_space
 from uflx.optimisation import simplify
+from uflx.spaces import euclidean_space
 from uflx.tensors import identity, tensor, value_basis
 
 from .library import runtime_array

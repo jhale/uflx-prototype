@@ -25,9 +25,10 @@ from ..nodes.domains import (
     factor_coordinate_range,
     replace_factor,
 )
-from ..nodes.mapped import component_shape, transport
+from ..nodes.mapped import component_shape
 from ..nodes.static import is_statically_zero
 from ..nodes.structure import value_operands
+from ..spaces import transport
 from ..tensors import (
     component_tensor,
     identity,

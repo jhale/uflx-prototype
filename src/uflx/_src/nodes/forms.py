@@ -65,8 +65,8 @@ class Variable(AbstractExpression):
     ) -> tuple[AbstractExpression, types.TransformationLaw] | None:
         """Read the stored reference coefficients and return the field's component law."""
         from ..maps import pull_back
+        from ..spaces import transport
         from ..transformations import is_physical_cell, reference_value
-        from .mapped import transport
 
         if not is_physical_cell(mapping) or mapping.target != self.domain:
             return None

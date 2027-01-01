@@ -21,7 +21,7 @@ from uflx._src.nodes import Base, Complex, Float, Index, Indexed, Integer, Sum, 
 from uflx._src.nodes.base import _digest_of
 from uflx.arithmetic import boolean, complex_literal, num
 from uflx.binding import occurs
-from uflx.forms import euclidean_space
+from uflx.spaces import euclidean_space
 
 from .spaces import space
 

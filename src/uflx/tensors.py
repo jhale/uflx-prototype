@@ -12,7 +12,8 @@ indices preserve the corresponding axes. component_tensor keeps existing
 value axes first and appends the specified axes. With no axes it returns
 the original expression.
 
->>> from uflx.forms import euclidean_space, variable
+>>> from uflx.forms import variable
+>>> from uflx.spaces import euclidean_space
 >>> A = variable(euclidean_space(2, 2), "A")
 >>> i, j = index("i"), index("j")
 >>> A[i, j].value_shape

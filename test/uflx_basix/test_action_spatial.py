@@ -12,9 +12,10 @@ from uflx._src.passes.contracts import core_normal_form
 from uflx._src.passes.pullbacks import pull_backs_expanded
 from uflx.arithmetic import num
 from uflx.calculus import coordinate
-from uflx.forms import apply, euclidean_space, linear_map_space, operator, variable
+from uflx.forms import apply, operator, variable
 from uflx.geometry import domain_map, pull_back
 from uflx.passes import expand_applications, expand_pull_backs
+from uflx.spaces import euclidean_space, linear_map_space
 from uflx.tensors import index, tensor
 
 from ..uflx.spaces import space

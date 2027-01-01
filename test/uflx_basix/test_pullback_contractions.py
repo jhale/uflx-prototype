@@ -9,10 +9,11 @@ from uflx._src.maps import cell_map
 from uflx._src.nodes import Inclusion
 from uflx.binding import replace
 from uflx.domains import parametrised_domain
-from uflx.forms import function_space, operator, variable
+from uflx.forms import operator, variable
 from uflx.geometry import covariant_piola, jacobian, push_forward, reference_components
 from uflx.nodes import Zero
 from uflx.optimisation import simplify
+from uflx.spaces import function_space
 from uflx.tensors import index
 
 from ..uflx.spaces import space

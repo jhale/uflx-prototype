@@ -14,10 +14,11 @@ from uflx._src.nodes import Application
 from uflx.arithmetic import conjugate, num
 from uflx.binding import free_variables, occurs, occurs_in_values, replace
 from uflx.calculus import directional_derivative, integral
-from uflx.forms import apply, dual_space, euclidean_space, operator, variable
+from uflx.forms import apply, operator, variable
 from uflx.geometry import domain_map, pull_back
 from uflx.nodes import Zero
 from uflx.passes import expand_applications
+from uflx.spaces import dual_space, euclidean_space
 
 from .spaces import space
 

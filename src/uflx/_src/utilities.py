@@ -145,7 +145,7 @@ def space_label(space: nodes.AbstractSpace) -> str:
 
 
 def _subspaces(space: nodes.AbstractSpace) -> tuple[nodes.AbstractSpace, ...]:
-    from .nodes.mapped import transport
+    from .spaces import transport
 
     if (data := transport(space)) is not None:
         return (data[0],)

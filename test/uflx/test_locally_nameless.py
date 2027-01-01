@@ -20,9 +20,10 @@ from uflx.algorithms import bottom_up, walk
 from uflx.arithmetic import conjugate, num
 from uflx.binding import occurs, occurs_in_values, open_scope, replace, value_substitution
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, euclidean_space, operator, variable
+from uflx.forms import apply, operator, variable
 from uflx.nodes import Product
 from uflx.passes import expand_applications
+from uflx.spaces import euclidean_space
 from uflx.tensors import component_tensor, index, index_sum, tensor, transpose
 
 from .spaces import space
@@ -780,7 +781,7 @@ from uflx.binding import open_scope
 from functools import Placeholder
 from uflx.forms import operator, variable
 from functools import Placeholder
-from uflx.forms import euclidean_space
+from uflx.spaces import euclidean_space
 
 x = variable(euclidean_space(), "x")
 view = open_scope(operator(x, x))

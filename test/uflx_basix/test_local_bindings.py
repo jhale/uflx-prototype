@@ -9,7 +9,7 @@ import basix
 import numpy as np
 import pytest
 
-from uflx.forms import euclidean_space, tensor_product
+from uflx.spaces import euclidean_space, tensor_product
 from uflx_basix._layout import coefficient_shape
 from uflx_basix.cells import cell
 from uflx_basix.spaces import cell_space, function_space

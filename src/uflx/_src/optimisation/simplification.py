@@ -566,7 +566,7 @@ def reduce_tensors(expression: nodes.AbstractExpression) -> nodes.AbstractExpres
     **Advanced** — Select a row of a matrix before summing its entries.
 
     >>> from uflx.forms import variable
-    >>> from uflx.forms import euclidean_space
+    >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import reduce_tensors
     >>> from uflx.tensors import component_tensor, index, index_sum
     >>> A = variable(euclidean_space(2, 3), "A")
@@ -595,7 +595,7 @@ def simplify(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
     **Advanced** — Collapse an indexed sum against a row of the identity matrix.
 
     >>> from uflx.forms import variable
-    >>> from uflx.forms import euclidean_space
+    >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import simplify
     >>> from uflx.tensors import identity, index, index_sum
     >>> v = variable(euclidean_space(3), "v")
@@ -620,7 +620,7 @@ def optimise(expression: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
     >>> from uflx.arithmetic import num
     >>> from uflx.forms import variable
-    >>> from uflx.forms import euclidean_space
+    >>> from uflx.spaces import euclidean_space
     >>> from uflx.optimisation import optimise
     >>> x = variable(euclidean_space(), "x")
     >>> optimise(x + x) == num(2.0) * x

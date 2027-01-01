@@ -11,7 +11,8 @@ import numpy as np
 from uflx import geometry
 from uflx.calculus import coordinate
 from uflx.domains import disjoint_union, parametrised_domain
-from uflx.forms import euclidean_space, tensor_product, variable
+from uflx.forms import variable
+from uflx.spaces import euclidean_space, tensor_product
 from uflx_basix.cells import BasixCell, cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.literals import table

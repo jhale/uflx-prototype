@@ -25,9 +25,10 @@ from uflx._src.nodes import (
 )
 from uflx.calculus import coordinate, directional_derivative
 from uflx.extension import binding, bound_body, label, operand, value
-from uflx.forms import apply, conjugate_space, dual_space, euclidean_space, operator, variable
+from uflx.forms import apply, operator, variable
 from uflx.geometry import domain_map, reference_topology
 from uflx.passes import apply_derivatives, expand_applications
+from uflx.spaces import conjugate_space, dual_space, euclidean_space
 
 from .spaces import space
 

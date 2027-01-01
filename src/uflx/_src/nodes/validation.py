@@ -120,8 +120,8 @@ def admissible(
     pointwise_parameters: bool = False,
 ) -> None:
     from ..rules.coordinates import check_mapped_value
+    from ..spaces import transport
     from .domains import ParametrisedDomain, ambient_dimension, intrinsic_dimension
-    from .mapped import transport
     from .spaces import EuclideanSpace
 
     for space, member in argument_pairs(V, value):

@@ -13,10 +13,11 @@ from uflx._src.tensors import gram
 from uflx.arithmetic import add, multiply, num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import directional_derivative, gradient
-from uflx.forms import apply, euclidean_space, operator, variable
+from uflx.forms import apply, operator, variable
 from uflx.geometry import domain_map, jacobian
 from uflx.nodes import Zero
 from uflx.passes import expand_applications, lower
+from uflx.spaces import euclidean_space
 from uflx.tensors import component_tensor, index, index_sum, matrix_product, tensor, transpose
 
 from .spaces import space

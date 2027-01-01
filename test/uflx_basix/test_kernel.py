@@ -5,15 +5,17 @@ import basix
 import numpy as np
 import pytest
 
-from uflx import algorithms, forms, geometry, nodes, optimisation, passes
+from uflx import algorithms, geometry, nodes, optimisation, passes, spaces
 from uflx.arithmetic import num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import gradient, integral
 from uflx.domains import disjoint_union, domain, facet, parametrised_domain
-from uflx.forms import euclidean_space, operator, tensor_product, variable
+from uflx.forms import operator, variable
 from uflx.geometry import traces
 from uflx.optimisation import extract_blocks
-from uflx_basix import facets, sampling, spaces
+from uflx.spaces import euclidean_space, tensor_product
+from uflx_basix import facets, sampling
+from uflx_basix import spaces as basix_spaces
 from uflx_basix.bindings import KernelInput, bind_kernel
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise, dofs
@@ -28,9 +30,9 @@ def triangle():
     K = cell(basix.CellType.triangle)
     P, Q = (basix.create_element(basix.ElementFamily.P, K.cell_type, i) for i in (1, 2))
     X = tensor_product(function_space(K, P), euclidean_space(2))
-    W = forms.function_space("W", K, forms.euclidean_space())
+    W = spaces.function_space("W", K, spaces.euclidean_space())
     rule = basix.make_quadrature(K.cell_type, 4)
-    return variable(X, "x"), P, Q, discrete_integral(forms.dual_space(W), rule)
+    return variable(X, "x"), P, Q, discrete_integral(spaces.dual_space(W), rule)
 
 
 def _reference(a):
@@ -45,7 +47,7 @@ def test_discretise_physical_and_reference_forms(triangle):
     a = operator(integral(u, M), u)
 
     assert discretise(a) == discretise(passes.expand_integrals(a)) == discretise(_reference(a))
-    assert discretise(operator(u, u)) == spaces.basis(V)
+    assert discretise(operator(u, u)) == basix_spaces.basis(V)
 
     # A nested integral of a constant still needs the physical measure.
     volume = integral(num(1), M)
@@ -194,7 +196,7 @@ def test_coefficient_identity_on_parametrisation(triangle, named):
     D = domain("D", 2, 2)
     V = function_space(D, P)
     if named:
-        V = forms.function_space("conductivity", D, forms.expansion(V))
+        V = spaces.function_space("conductivity", D, spaces.expansion(V))
 
     k = variable(V, "k")
     h = variable(function_space(D, Q), "k")
@@ -261,21 +263,21 @@ def test_facet_sources(triangle):
 
     X = tensor_product(function_space(T, P, P), euclidean_space(2))
     coordinates = variable(X, "x")
-    x, y = spaces.cell_fields(coordinates)
+    x, y = basix_spaces.cell_fields(coordinates)
     M = parametrised_domain(coordinates, D)
     sides = tuple(facets.subentity(M[i], dimension=1, local_entity=i) for i in range(2))
     substitutions = facets.trace_substitutions(F, sides)
     substitutions[V] = function_space(M, P, P)
     a_h = replace(a, substitutions)
     edge = cell(basix.CellType.interval)
-    W = forms.function_space("W", edge, forms.euclidean_space())
-    rule = discrete_integral(forms.dual_space(W), basix.make_quadrature(edge.cell_type, 4))
+    W = spaces.function_space("W", edge, spaces.euclidean_space())
+    rule = discrete_integral(spaces.dual_space(W), basix.make_quadrature(edge.cell_type, 4))
     local = discretise(_reference(a_h))
     assert optimisation.optimise(discretise(a_h)) == optimisation.optimise(local)
     sampled = apply_quadrature(local, rule)
     grouped, tables = sampling.sample(sampled)
     fixed = value_substitution(tables)(grouped)
-    arrays = tuple(map(dofs, spaces.cell_fields(replace(k, substitutions))))
+    arrays = tuple(map(dofs, basix_spaces.cell_fields(replace(k, substitutions))))
     bindings = bind_kernel(a, fixed, *arrays, dofs(x), dofs(y))
     (argument,) = a.bound()
     assert bindings.slots == ((argument, argument),)
@@ -295,8 +297,8 @@ def test_mixed_trace_operators(triangle):
     T = disjoint_union(x.domain, x.domain)
     D = domain("D", 2, 2)
     F = facet("F", D, D)
-    V = forms.function_space("V", D, forms.euclidean_space())
-    W = forms.function_space("W", D, forms.euclidean_space())
+    V = spaces.function_space("V", D, spaces.euclidean_space())
+    W = spaces.function_space("W", D, spaces.euclidean_space())
     u, v = variable(V, "u"), variable(W, "v")
     plus, minus = traces(u + v, F)
     a = operator(integral(plus - minus, F), (u, v))
@@ -325,7 +327,7 @@ def test_mixed_trace_operators(triangle):
     assert [f.value_shape for f in right] == [(Q.dim,), (P.dim,)]
     # Only the integration measure needs geometry in this value-only form.
     assert tuple(f for f in local.free_variables if f.domain is None) == (
-        dofs(spaces.cell_fields(M.expression)[0]),
+        dofs(basix_spaces.cell_fields(M.expression)[0]),
     )
     assert len(bind_kernel(a_h, local).outputs) == 4
 
@@ -360,8 +362,8 @@ def test_trace_sources_on_distinct_domains(triangle):
     a_h = replace(a, substitutions)
     local = discretise(_reference(a_h))
     edge = cell(basix.CellType.interval)
-    W = forms.function_space("W", edge, forms.euclidean_space())
-    rule = discrete_integral(forms.dual_space(W), basix.make_quadrature(edge.cell_type, 4))
+    W = spaces.function_space("W", edge, spaces.euclidean_space())
+    rule = discrete_integral(spaces.dual_space(W), basix.make_quadrature(edge.cell_type, 4))
     grouped, tables = sampling.sample(apply_quadrature(local, rule))
     inputs = bind_kernel(a, value_substitution(tables)(grouped)).inputs
     assert {i.source: i.side for i in inputs} == {u: 0, v: 1, x: None, y: None}
@@ -421,12 +423,12 @@ def test_factor_points(product_rule):
     x = variable(tensor_product(function_space(K, P), euclidean_space(2)), "x")
     v = variable(function_space(D, P), "v")
     a = operator(integral(v, D), v)
-    W = forms.function_space("W", K, forms.euclidean_space())
+    W = spaces.function_space("W", K, spaces.euclidean_space())
     if product_rule:
         rule = basix.make_quadrature(basix.CellType.interval, 2)
-        quadrature = discrete_integral(forms.dual_space(W), rule, rule)
+        quadrature = discrete_integral(spaces.dual_space(W), rule, rule)
     else:
-        quadrature = discrete_integral(forms.dual_space(W), basix.make_quadrature(K.cell_type, 2))
+        quadrature = discrete_integral(spaces.dual_space(W), basix.make_quadrature(K.cell_type, 2))
 
     a_h = replace(a, {D: parametrised_domain(x, D)})
     local = discretise(_reference(a_h), factorise=True)

@@ -10,13 +10,14 @@ multiply each other, so their block is zero for either choice.
 # %%
 import basix
 
-from uflx import binding, calculus, domains, forms, optimisation
-from uflx_basix import cells, discretisation, sampling, spaces
+from uflx import binding, calculus, domains, forms, optimisation, spaces
+from uflx_basix import cells, discretisation, sampling
+from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature
 
 D = domains.domain("Ω", 2, 2)
-V = forms.function_space("V", D, forms.euclidean_space(2))
-Q = forms.function_space("Q", D, forms.euclidean_space())
+V = spaces.function_space("V", D, spaces.euclidean_space(2))
+Q = spaces.function_space("Q", D, spaces.euclidean_space())
 
 tau, sigma = forms.variable(V, "tau"), forms.variable(V, "sigma")
 v, u = forms.variable(Q, "v"), forms.variable(Q, "u")
@@ -34,14 +35,14 @@ K = cells.cell(triangle)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 dg1 = basix.create_element(basix.ElementFamily.P, triangle, 1, discontinuous=True)
 
-X = forms.tensor_product(spaces.function_space(K, p2), forms.euclidean_space(2))
+X = spaces.tensor_product(basix_spaces.function_space(K, p2), spaces.euclidean_space(2))
 x = forms.variable(X, "x")
 M = domains.parametrised_domain(x, D)
-Qh = spaces.function_space(M, dg1)
+Qh = basix_spaces.function_space(M, dg1)
 
-W = forms.function_space("W", K, forms.euclidean_space())
+W = spaces.function_space("W", K, spaces.euclidean_space())
 rule = basix.make_quadrature(triangle, degree=8)
-dx = quadrature.discrete_integral(forms.dual_space(W), rule)
+dx = quadrature.discrete_integral(spaces.dual_space(W), rule)
 
 # %% [markdown]
 # The test field selects the block row and the trial field selects the column.
@@ -49,7 +50,7 @@ dx = quadrature.discrete_integral(forms.dual_space(W), rule)
 # %%
 for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
     element = basix.create_element(family, triangle, 2)
-    Vh = spaces.function_space(M, element)
+    Vh = basix_spaces.function_space(M, element)
     a_h = binding.replace(a, {D: M, V: Vh, Q: Qh})
 
     local = discretisation.discretise(a_h)

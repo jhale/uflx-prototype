@@ -16,8 +16,9 @@ from uflx._src.extension import (
 )
 from uflx.arithmetic import zero
 from uflx.binding import free_variables, open_scope, value_substitution
-from uflx.forms import euclidean_space, operator, variable
+from uflx.forms import operator, variable
 from uflx.optimisation import group_reductions, optimise
+from uflx.spaces import euclidean_space
 from uflx_extensions import literals
 
 from ._sampling import ProductEvaluation, TableSource, factor_tables, sample_products, sample_sum

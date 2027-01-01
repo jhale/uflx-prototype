@@ -11,8 +11,9 @@ from uflx._src.nodes import DirectionalDerivative, Operator
 from uflx.arithmetic import conjugate
 from uflx.binding import replace
 from uflx.calculus import directional_derivative
-from uflx.forms import apply, dual_space, operator, variable
+from uflx.forms import apply, operator, variable
 from uflx.passes import apply_derivatives, expand_applications, lower
+from uflx.spaces import dual_space
 
 from .spaces import space
 

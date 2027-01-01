@@ -76,7 +76,8 @@ indices on the final result.
 
    from uflx.binding import open_scope
    from uflx.calculus import directional_derivative
-   from uflx.forms import euclidean_space, operator, variable
+   from uflx.forms import operator, variable
+   from uflx.spaces import euclidean_space
    from uflx.tensors import component_tensor, index, index_sum, tensor
 
    x, y = (variable(euclidean_space(), name) for name in "xy")
@@ -104,7 +105,7 @@ indices on the final result.
 A physical field and a reference field can both belong to a
 ``nodes.FunctionSpace``. The expansion of a transported space takes a
 reference field as its argument and returns its push-forward.
-``forms.transport(V)`` recovers the reference space and transformation law
+``spaces.transport(V)`` recovers the reference space and transformation law
 from that expansion.
 
 * ``uflx.nodes`` contains the symbolic class hierarchy. A concrete
@@ -121,7 +122,8 @@ runtime extents are valid parameters but cannot supply coordinates.
 .. code-block:: python
 
    from uflx.calculus import coordinate, gradient
-   from uflx.forms import euclidean_space, variable
+   from uflx.forms import variable
+   from uflx.spaces import euclidean_space
    from uflx.geometry import coordinate_shape
 
    R3 = euclidean_space(3)

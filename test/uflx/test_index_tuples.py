@@ -115,7 +115,8 @@ def test_tensor_body_keeps_value_axes_first():
 
 
 def test_componentwise_operator_application():
-    from uflx.forms import apply, euclidean_space, linear_map_space, variable
+    from uflx.forms import apply, variable
+    from uflx.spaces import euclidean_space, linear_map_space
 
     T = variable(linear_map_space(euclidean_space(), euclidean_space(2)), "T")
     A = runtime_array("A", (3, 4))

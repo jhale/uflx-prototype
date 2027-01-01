@@ -10,7 +10,7 @@ from operator import index
 import basix
 import numpy as np
 
-from uflx import forms, geometry, nodes
+from uflx import forms, geometry, nodes, spaces
 from uflx.calculus import coordinate
 from uflx_extensions.literals import table
 from uflx_extensions.reference_geometry import conormal_density
@@ -176,7 +176,7 @@ def trace_substitutions(
             raise ValueError("Select each parent's cells in trace order")
 
         fields.append(
-            forms.variable(forms.function_space("scalar", mesh, forms.euclidean_space()), "g")
+            forms.variable(spaces.function_space("scalar", mesh, spaces.euclidean_space()), "g")
         )
 
     traces = interface_values(tuple(fields), sides)

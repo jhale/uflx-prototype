@@ -2,9 +2,10 @@
 
 from uflx._src.optimisation.simplification import factor_measure
 from uflx.arithmetic import num, square_root
-from uflx.forms import euclidean_space, operator, variable
+from uflx.forms import operator, variable
 from uflx.nodes import ComponentTensor, Zero
 from uflx.optimisation import optimise, reduce_tensors, simplify
+from uflx.spaces import euclidean_space
 from uflx.tensors import (
     broadcast_to,
     component_tensor,

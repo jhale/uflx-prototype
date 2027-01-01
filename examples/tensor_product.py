@@ -14,16 +14,17 @@ Use the same degree-four space on each interval. Its tensor square gives
 # %%
 import basix
 
-from uflx import binding, calculus, domains, forms, geometry, optimisation
-from uflx_basix import cells, discretisation, sampling, spaces
+from uflx import binding, calculus, domains, forms, geometry, optimisation, spaces
+from uflx_basix import cells, discretisation, sampling
+from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature
 
 D = domains.domain("Ω", 2, 2)
 I = domains.domain("I", 1, 1)
-U = forms.function_space("U", I, forms.euclidean_space())
-w = forms.variable(forms.tensor_product(U, U), "w")
+U = spaces.function_space("U", I, spaces.euclidean_space())
+w = forms.variable(spaces.tensor_product(U, U), "w")
 T = forms.operator(geometry.push_forward(w, D, geometry.composition), w)
-V = forms.function_space("V", D, T)
+V = spaces.function_space("V", D, T)
 
 u, v = forms.variable(V, "u"), forms.variable(V, "v")
 mass = forms.operator(calculus.integral(v * u, D), v, u)
@@ -39,10 +40,10 @@ p4 = basix.create_element(
     basix.ElementFamily.P, interval.cell_type, 4, basix.LagrangeVariant.gll_warped
 )
 
-X = forms.tensor_product(spaces.function_space(K, q1), forms.euclidean_space(2))
+X = spaces.tensor_product(basix_spaces.function_space(K, q1), spaces.euclidean_space(2))
 x = forms.variable(X, "x")
 M = domains.parametrised_domain(x, D)
-mass_h = binding.replace(mass, {D: M, U: spaces.function_space(interval, p4)})
+mass_h = binding.replace(mass, {D: M, U: basix_spaces.function_space(interval, p4)})
 
 local = discretisation.discretise(mass_h)
 optimised = optimisation.optimise(local)
@@ -53,8 +54,8 @@ optimised = optimisation.optimise(local)
 
 # %%
 rule = basix.make_quadrature(interval.cell_type, degree=9)
-W = forms.function_space("W", K, forms.euclidean_space())
-Q = quadrature.discrete_integral(forms.dual_space(W), rule, rule)
+W = spaces.function_space("W", K, spaces.euclidean_space())
+Q = quadrature.discrete_integral(spaces.dual_space(W), rule, rule)
 sampled = quadrature.apply_quadrature(optimised, Q)
 evaluated, _ = sampling.sample(sampled)
 blocks = optimisation.extract_blocks(evaluated)

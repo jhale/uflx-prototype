@@ -3,14 +3,14 @@
 
 import pytest
 
-from uflx import arithmetic, binding, calculus, domains, forms, optimisation, passes
+from uflx import arithmetic, binding, calculus, domains, forms, optimisation, passes, spaces
 
 
 def test_field_to_array_map():
     D = domains.domain("D", 2, 2)
-    V = forms.function_space("V", D, forms.euclidean_space())
-    W = forms.euclidean_space(3)
-    T = forms.variable(forms.linear_map_space(V, W), "T")
+    V = spaces.function_space("V", D, spaces.euclidean_space())
+    W = spaces.euclidean_space(3)
+    T = forms.variable(spaces.linear_map_space(V, W), "T")
     v, h = (forms.variable(V, name) for name in "vh")
     y = forms.apply(T, v)
     assert y.domain is None
@@ -19,27 +19,27 @@ def test_field_to_array_map():
     assert passes.apply_derivatives(calculus.directional_derivative(y, v, h)) is forms.apply(T, h)
 
     with pytest.raises(ValueError, match="scalar type"):
-        forms.linear_map_space(V, forms.euclidean_space(scalar_type="complex"))
+        spaces.linear_map_space(V, spaces.euclidean_space(scalar_type="complex"))
 
 
 def test_mixed_source_and_map_valued_target():
-    R = forms.euclidean_space()
-    V = forms.euclidean_space(2)
-    W = forms.linear_map_space((R, V), forms.linear_map_space(V, R))
+    R = spaces.euclidean_space()
+    V = spaces.euclidean_space(2)
+    W = spaces.linear_map_space((R, V), spaces.linear_map_space(V, R))
     T = forms.variable(W, "T")
     x, y = (forms.variable(V, name) for name in "xy")
     s = forms.variable(R, "s")
     assert T.argument_spaces == (V, (R, V))
     pair = forms.apply(T, x, (s, y))
     optimisation.check_multilinear(forms.operator(pair, T, x, (s, y)))
-    assert forms.dual_space((R, V)) is forms.linear_map_space((R, V), R)
-    assert forms.dual_space(forms.dual_space((R, V))) == (R, V)
+    assert spaces.dual_space((R, V)) is spaces.linear_map_space((R, V), R)
+    assert spaces.dual_space(spaces.dual_space((R, V))) == (R, V)
 
 
 def test_only_open_slots_must_be_linear():
-    R = forms.euclidean_space()
+    R = spaces.euclidean_space()
     x, h, t, c = (forms.variable(R, name) for name in "xhtc")
-    L = forms.variable(forms.dual_space(R), "L")
+    L = forms.variable(spaces.dual_space(R), "L")
     y = forms.apply(L, x)
     evaluate = forms.operator(y, L)
     square = forms.operator(t * t, t)
@@ -65,12 +65,12 @@ def test_only_open_slots_must_be_linear():
 
 
 def test_complex_linear_maps_and_antiduals():
-    C = forms.euclidean_space(scalar_type="complex")
-    maps = forms.linear_map_space(C, C)
-    dual = forms.dual_space(C)
-    assert dual is forms.linear_map_space(forms.conjugate_space(C), C)
-    assert forms.dual_space(dual) is C
-    assert forms.dual_space(maps) is forms.conjugate_space(C)
+    C = spaces.euclidean_space(scalar_type="complex")
+    maps = spaces.linear_map_space(C, C)
+    dual = spaces.dual_space(C)
+    assert dual is spaces.linear_map_space(spaces.conjugate_space(C), C)
+    assert spaces.dual_space(dual) is C
+    assert spaces.dual_space(maps) is spaces.conjugate_space(C)
 
     z = forms.variable(C, "z")
     A = forms.variable(maps, "A")

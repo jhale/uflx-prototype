@@ -14,16 +14,17 @@ equation with a unit source.
 # %%
 import basix
 
-from uflx import domains, forms
+from uflx import domains, forms, spaces
 from uflx.calculus import gradient, integral
-from uflx_basix import cells, spaces
+from uflx_basix import cells
+from uflx_basix import spaces as basix_spaces
 
 triangle = basix.CellType.triangle
 p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 
 K = cells.cell(triangle)
-X = forms.tensor_product(spaces.function_space(K, p1), forms.euclidean_space(2))
+X = spaces.tensor_product(basix_spaces.function_space(K, p1), spaces.euclidean_space(2))
 x = forms.variable(X, "x")
 domain = domains.parametrised_domain(x)
 
@@ -32,7 +33,7 @@ domain = domains.parametrised_domain(x)
 # and `u` the trial function.
 
 # %%
-V = spaces.function_space(domain, p2)
+V = basix_spaces.function_space(domain, p2)
 u = forms.variable(V, "u")
 v = forms.variable(V, "v")
 

@@ -9,12 +9,13 @@ from concurrent.futures import ProcessPoolExecutor
 
 import basix
 
-from uflx import forms
+from uflx import spaces
 from uflx.calculus import gradient, integral
 from uflx.domains import parametrised_domain
-from uflx.forms import euclidean_space, operator, tensor_product, variable
+from uflx.forms import operator, variable
 from uflx.geometry import composition, push_forward
 from uflx.passes import lower
+from uflx.spaces import euclidean_space, tensor_product
 from uflx_basix.cells import cell
 from uflx_basix.spaces import function_space
 from uflx_extensions.quadrature import apply_quadrature, discrete_integral
@@ -32,7 +33,7 @@ def test_pickled_poisson_form_in_spawned_process():
     gu, gv = (gradient(push_forward(f, mesh, composition), mesh) for f in (u, v))
     a_ref = lower(integral(gv @ gu, mesh))
     rule = basix.make_quadrature(triangle, 0)
-    W_star = forms.dual_space(forms.function_space("W", T, forms.euclidean_space()))
+    W_star = spaces.dual_space(spaces.function_space("W", T, spaces.euclidean_space()))
     a = operator(apply_quadrature(a_ref, discrete_integral(W_star, rule)), v, u)
 
     with ProcessPoolExecutor(

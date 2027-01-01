@@ -4,13 +4,14 @@
 import basix
 import pytest
 
-from uflx import forms, geometry, optimisation, passes
+from uflx import forms, geometry, optimisation, passes, spaces
 from uflx.binding import occurs_in_values, replace
 from uflx.calculus import coordinate, integral
 from uflx.domains import domain, facet, parametrised_domain
-from uflx.forms import euclidean_space, function_space, operator, tensor_product, variable
+from uflx.forms import operator, variable
 from uflx.geometry import composition, contravariant_piola, covariant_piola, traces
 from uflx.optimisation import lower_optimised, optimise
+from uflx.spaces import euclidean_space, function_space, tensor_product
 from uflx.tensors import tensor
 from uflx_basix import facets, interpolation, sampling
 from uflx_basix.cells import cell
@@ -42,13 +43,13 @@ def test_product_trace():
     substitutions[U] = basis_space(K.factors[0], P1)
     substitutions[W] = basis_space(K.factors[1], P2)
     a_h = replace(a, substitutions)
-    reference, law = forms.transport(a_h.argument_spaces[0])
+    reference, law = spaces.transport(a_h.argument_spaces[0])
     assert law == composition
     assert reference.factors == (substitutions[U], substitutions[W])
     coefficient = replace(c, substitutions)
     assert dofs(coefficient).value_shape == (2, 3)
     edge = cell(basix.CellType.interval)
-    W_star = forms.dual_space(forms.function_space("W", edge, forms.euclidean_space()))
+    W_star = spaces.dual_space(spaces.function_space("W", edge, spaces.euclidean_space()))
     rule = discrete_integral(W_star, basix.make_quadrature(edge.cell_type, 4))
     a_ref = passes.expand_pull_backs(passes.expand_integrals(a_h))
     local = discretise(a_ref)
@@ -76,14 +77,14 @@ def test_transport_law_applies_to_whole_field():
     Q1 = basix.create_element(basix.ElementFamily.P, K.cell_type, 1)
     x = variable(tensor_product(basis_space(K, Q1), euclidean_space(3)), "x")
     P1 = basix.create_element(basix.ElementFamily.P, basix.CellType.interval, 1)
-    spaces = {U: basis_space(A, P1), W: basis_space(B, P1)}
-    field = replace(u, spaces)
+    substitutions = {U: basis_space(A, P1), W: basis_space(B, P1)}
+    field = replace(u, substitutions)
     product = tensor_product(basis_space(K.factors[0], P1), basis_space(K.factors[1], P1))
     p = variable(product, "p")
     W = function_space("W", K, operator(geometry.push_forward(p, K, composition), p))
     w = variable(tensor_product(W, euclidean_space(2)), "w")
     M = parametrised_domain(x, D)
-    _, field_law = forms.transport(field.space)
+    _, field_law = spaces.transport(field.space)
     physical = geometry.push_forward(w, M, field_law)
     ref = operator(geometry.pull_back(physical, M[0]), w)
     assert w.value_shape == (2,)
@@ -107,7 +108,9 @@ def test_named_basis_is_mapped_reference_basis(family, law):
     element = basix.create_element(family, K.cell_type, 1)
     reference = basis_space(K, element)
     w = variable(reference, "w")
-    assert forms.expansion(basis_space(D, element)) is operator(geometry.push_forward(w, D, law), w)
+    assert spaces.expansion(basis_space(D, element)) is operator(
+        geometry.push_forward(w, D, law), w
+    )
 
 
 def test_interpolation_uses_declared_law():
@@ -125,7 +128,7 @@ def test_interpolation_uses_declared_law():
     pair_space = function_space("pair", D, operator(geometry.push_forward(w, D, composition), w))
     for field, space in [(X, flux_space), (tensor((X[0], X[1])), pair_space)]:
         R = function_space("R", D, euclidean_space(*field.value_shape))
-        I = variable(forms.linear_map_space(R, space), "I")
+        I = variable(spaces.linear_map_space(R, space), "I")
         result = forms.apply(I, field)
         assert result.domain == D
         assert result.value_shape == field.value_shape

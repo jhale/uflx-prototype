@@ -12,9 +12,10 @@ from uflx.algorithms import bottom_up, rewrite
 from uflx.arithmetic import num
 from uflx.binding import occurs, replace, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient
-from uflx.forms import apply, euclidean_space, operator, variable
+from uflx.forms import apply, operator, variable
 from uflx.geometry import domain_map, pull_back
 from uflx.passes import apply_derivatives, apply_gradients, expand_applications, expand_pull_backs
+from uflx.spaces import euclidean_space
 from uflx.tensors import component_tensor, index, index_sum, tensor
 
 from .spaces import space

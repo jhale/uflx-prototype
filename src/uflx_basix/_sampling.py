@@ -21,8 +21,9 @@ from uflx._src.extension import (
     pack_tensor,
 )
 from uflx.binding import open_scope, value_substitution
-from uflx.forms import apply, euclidean_space, linear_map_space, operator, transport, variable
+from uflx.forms import apply, operator, variable
 from uflx.optimisation import lower_optimised, optimise, reduce_tensors
+from uflx.spaces import euclidean_space, linear_map_space, transport
 from uflx_extensions import literals, quadrature
 
 from . import cells

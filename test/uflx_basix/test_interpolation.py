@@ -9,16 +9,17 @@ import basix
 import numpy as np
 import pytest
 
-from uflx import forms, geometry, nodes, optimisation, passes
+from uflx import forms, geometry, nodes, optimisation, passes, spaces
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate, integral
 from uflx.domains import disjoint_union, domain, parametrised_domain
-from uflx.forms import euclidean_space, operator, tensor_product, variable
-from uflx.forms import function_space as named_space
+from uflx.forms import operator, variable
 from uflx.geometry import intrinsic_dimension
 from uflx.nodes import PushForward, ReferenceValue
+from uflx.spaces import euclidean_space, tensor_product
+from uflx.spaces import function_space as named_space
 from uflx.tensors import tensor
 from uflx_basix import interpolation, sampling
 from uflx_basix.cells import cell
@@ -100,7 +101,7 @@ def test_named_interpolation_uses_independent_points():
     R = named_space("R", D, euclidean_space(2))
     S = named_space("S", D, euclidean_space(2))
     theta = variable(R, "theta")
-    I = variable(forms.linear_map_space(R, S), "I")
+    I = variable(spaces.linear_map_space(R, S), "I")
     projected = forms.apply(I, theta)
     assert projected.domain == D and projected.value_shape == (2,)
     a = operator(integral(projected[0], D), theta)
@@ -129,7 +130,7 @@ def test_named_interpolation_uses_independent_points():
     )
 
     rule = basix.make_quadrature(triangle, 1)
-    W_star = forms.dual_space(forms.function_space("W", x.domain, forms.euclidean_space()))
+    W_star = spaces.dual_space(spaces.function_space("W", x.domain, spaces.euclidean_space()))
     sampled = apply_quadrature(local, discrete_integral(W_star, rule))
     evaluated, tables = sampling.sample(sampled)
     blocks = optimisation.extract_blocks(evaluated)

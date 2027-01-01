@@ -10,9 +10,10 @@ import pytest
 from uflx._src.nodes import ConjugateSpace
 from uflx.arithmetic import conjugate, num
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
-from uflx.forms import apply, dual_space, euclidean_space, operator, variable
+from uflx.forms import apply, operator, variable
 from uflx.nodes import AbstractExtent, Variable
 from uflx.passes import apply_derivatives, lower
+from uflx.spaces import dual_space, euclidean_space
 from uflx.tensors import broadcast_to, determinant, identity, index, tensor
 
 from .spaces import space

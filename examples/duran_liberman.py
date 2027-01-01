@@ -14,17 +14,18 @@ Nédélec space. Basix samples its tangential component at each edge midpoint.
 # %%
 import basix
 
-from uflx import binding, calculus, domains, forms, optimisation
-from uflx_basix import cells, discretisation, interpolation, sampling, spaces
+from uflx import binding, calculus, domains, forms, optimisation, spaces
+from uflx_basix import cells, discretisation, interpolation, sampling
+from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature
 
 D = domains.domain("Ω", 2, 2)
-plane = forms.euclidean_space(2)
-W = forms.function_space("W", D, forms.euclidean_space())
-V = forms.function_space("V", D, forms.euclidean_space())
-R = forms.tensor_product(V, plane)
-S = forms.function_space("S", D, forms.euclidean_space(2))
-I = forms.variable(forms.linear_map_space(R, S), "I")
+plane = spaces.euclidean_space(2)
+W = spaces.function_space("W", D, spaces.euclidean_space())
+V = spaces.function_space("V", D, spaces.euclidean_space())
+R = spaces.tensor_product(V, plane)
+S = spaces.function_space("S", D, spaces.euclidean_space(2))
+I = forms.variable(spaces.linear_map_space(R, S), "I")
 
 w, v = forms.variable(W, "w"), forms.variable(W, "v")
 theta, eta = forms.variable(R, "theta"), forms.variable(R, "eta")
@@ -49,22 +50,22 @@ p1 = basix.create_element(basix.ElementFamily.P, triangle, 1)
 p2 = basix.create_element(basix.ElementFamily.P, triangle, 2)
 n1e = basix.create_element(basix.ElementFamily.N1E, triangle, 1)
 
-X = forms.tensor_product(spaces.function_space(K, p1), plane)
+X = spaces.tensor_product(basix_spaces.function_space(K, p1), plane)
 x = forms.variable(X, "x")
 M = domains.parametrised_domain(x, D)
-Wh = spaces.function_space(M, p1)
-Vh = spaces.function_space(M, p2)
-Rh = forms.tensor_product(Vh, plane)
-Sh = spaces.function_space(M, n1e)
+Wh = basix_spaces.function_space(M, p1)
+Vh = basix_spaces.function_space(M, p2)
+Rh = spaces.tensor_product(Vh, plane)
+Sh = basix_spaces.function_space(M, n1e)
 Ih = interpolation.operator(Rh, Sh)
 
 a_h = binding.replace(a, {D: M, W: Wh, V: Vh, I: Ih})
 local = discretisation.discretise(a_h)
 optimised = optimisation.optimise(local)
 
-W_ref = forms.function_space("W_ref", K, forms.euclidean_space())
+W_ref = spaces.function_space("W_ref", K, spaces.euclidean_space())
 rule = basix.make_quadrature(triangle, degree=2)
-Q = quadrature.discrete_integral(forms.dual_space(W_ref), rule)
+Q = quadrature.discrete_integral(spaces.dual_space(W_ref), rule)
 sampled = quadrature.apply_quadrature(optimised, Q)
 evaluated, _ = sampling.sample(sampled)
 blocks = optimisation.extract_blocks(evaluated)

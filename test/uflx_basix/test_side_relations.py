@@ -302,8 +302,9 @@ def test_reference_facet_in_the_parent_domain_and_its_image_parametrisation():
 
 @pytest.mark.parametrize("slot,orientation", [(0, 0), (1, 1)])
 def test_composed_coordinates_on_an_oriented_side(slot, orientation):
-    from uflx.forms import euclidean_space, function_space, variable
+    from uflx.forms import variable
     from uflx.passes import lower
+    from uflx.spaces import euclidean_space, function_space
 
     K, F, T, M, _, _ = configuration()
     c, edge, _ = subentity(M[slot], dimension=1, local_entity=0, permutation=orientation)

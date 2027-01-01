@@ -11,7 +11,7 @@ from typing import TypeGuard, overload
 from . import nodes, types
 from .nodes.arguments import argument_leaves, map_argument
 from .nodes.caching import cached
-from .nodes.mapped import transport
+from .nodes.spaces import unconjugated_space
 
 
 def function_space(
@@ -40,6 +40,27 @@ def expansion(space: nodes.FunctionSpace) -> nodes.Operator:
     return operator(u, u)
 
 
+def transport(space: object) -> tuple[nodes.AbstractSpace, types.TransformationLaw] | None:
+    """Return the reference space and law for a direct push-forward expansion.
+
+    Only the map w ↦ push_forward(w) identifies the field's own reference
+    coefficients. An expansion containing a push-forward can also change basis.
+    """
+    space = unconjugated_space(space)
+    if not isinstance(space, nodes.FunctionSpace) or not isinstance(
+        space.definition, nodes.Operator
+    ):
+        return None
+
+    match space.definition.opened:
+        case nodes.PushForward(nodes.Variable(space=reference) as w, _, law), (argument,) if (
+            w is argument and reference.domain is not None
+        ):
+            return reference, law
+        case _:
+            return None
+
+
 def euclidean_space(
     *shape: types.Extent,
     scalar_type: types.NumericalScalarType = "real",
@@ -49,7 +70,7 @@ def euclidean_space(
     With no axes the space contains scalars. A single zero extent gives
     the zero-dimensional space. Extents can be fixed or supplied at runtime.
 
-    >>> from uflx.forms import euclidean_space
+    >>> from uflx.spaces import euclidean_space
     >>> euclidean_space().value_shape
     ()
     >>> euclidean_space(0).value_shape

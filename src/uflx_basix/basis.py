@@ -17,7 +17,8 @@ import numpy as np
 from basix.finite_element import FiniteElement
 
 from uflx import calculus, geometry, nodes, tensors, types
-from uflx.forms import euclidean_space, variable
+from uflx.forms import variable
+from uflx.spaces import euclidean_space
 from uflx_extensions import literals, quadrature
 
 from ._layout import reference_space, split_value

@@ -11,7 +11,7 @@ from math import prod
 
 import numpy as np
 
-from uflx import forms, nodes
+from uflx import nodes, spaces
 from uflx.arithmetic import zero
 from uflx.extension import unconjugated_space
 from uflx.tensors import tensor
@@ -20,7 +20,7 @@ from uflx.tensors import tensor
 def reference_space(space: nodes.AbstractSpace) -> nodes.AbstractSpace:
     """Strip conjugation and physical mapping before inspecting the reference basis."""
     space = unconjugated_space(space)
-    if (data := forms.transport(space)) is not None:
+    if (data := spaces.transport(space)) is not None:
         return unconjugated_space(data[0])
 
     return space

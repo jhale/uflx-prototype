@@ -11,9 +11,10 @@ from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import integral
 from uflx.domains import parametrised_domain
-from uflx.forms import apply, function_space, operator, variable
+from uflx.forms import apply, operator, variable
 from uflx.geometry import push_forward, reference_value
 from uflx.passes import expand_applications
+from uflx.spaces import function_space
 from uflx.tensors import component_tensor, index, tensor
 
 from ..uflx.spaces import space

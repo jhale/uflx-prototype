@@ -4,14 +4,15 @@
 import basix
 import pytest
 
-from uflx import forms, geometry, nodes, passes
+from uflx import forms, geometry, nodes, passes, spaces
 from uflx.algorithms import walk
 from uflx.arithmetic import less_than, num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import coordinate, curl, directional_derivative, divergence, gradient, integral
 from uflx.domains import domain, parametrised_domain
-from uflx.forms import euclidean_space, operator, tensor_product, variable
+from uflx.forms import operator, variable
 from uflx.optimisation import lower_optimised
+from uflx.spaces import euclidean_space, tensor_product
 from uflx_basix import interpolation
 from uflx_basix.cells import cell
 from uflx_basix.discretisation import discretise
@@ -64,7 +65,7 @@ def test_explicit_flux(surface):
     q = variable(function_space(D, R), "q")
     q_hat = variable(function_space(K, R), "q_hat")
     M = parametrised_domain(x, D)
-    T = replace(forms.expansion(q.space), {D: M})
+    T = replace(spaces.expansion(q.space), {D: M})
     q_M = forms.apply(T, q_hat)
 
     physical = passes.expand_pull_backs(geometry.pull_back(q_M, M[0]))
@@ -86,7 +87,7 @@ def test_vector_derivative_by_composition(surface, derivative_op):
     u = variable(tensor_product(function_space(D, P), vector), "u")
     a = variable(tensor_product(function_space(x.domain, P), vector), "a")
     M = parametrised_domain(x, D)
-    T = replace(forms.expansion(u.space), {D: M})
+    T = replace(spaces.expansion(u.space), {D: M})
     field = forms.apply(T, a)
     local = passes.lower(geometry.pull_back(derivative_op(field), M[0]))
 
@@ -103,7 +104,7 @@ def test_explicit_poisson(surface):
     energy = integral(c * (gradient(u) @ gradient(v)), D)
 
     M = parametrised_domain(x, D)
-    T = replace(forms.expansion(u.space), {D: M})
+    T = replace(spaces.expansion(u.space), {D: M})
     substitutions = {D: M, u: forms.apply(T, a), v: forms.apply(T, b)}
     physical = replace(energy, substitutions)
     local = passes.expand_pull_backs(passes.expand_integrals(physical))
@@ -129,7 +130,7 @@ def test_interpolation_binds_the_source():
     interpolant = forms.apply(interpolation.operator(V, V), u)
 
     def evaluate(field):
-        physical = replace(interpolant, {u: forms.apply(forms.expansion(V), field)})
+        physical = replace(interpolant, {u: forms.apply(spaces.expansion(V), field)})
         return passes.expand_pull_backs(geometry.pull_back(physical, M[0]))
 
     local = evaluate(a)
@@ -150,14 +151,14 @@ def test_surface_interpolant_preserves_flux_space():
     R = basix.create_element(basix.ElementFamily.RT, K.cell_type, 1)
     V = function_space(D, R)
     q = variable(V, "q")
-    W = forms.function_space("W", D, forms.euclidean_space(3))
-    I = variable(forms.linear_map_space(W, V), "I")
+    W = spaces.function_space("W", D, spaces.euclidean_space(3))
+    I = variable(spaces.linear_map_space(W, V), "I")
     projected = apply(I, coordinate(D))
 
     # The interpolant is tangential and can supply a physical flux argument.
     applied = apply(operator(divergence(q), q), projected)
     M = parametrised_domain(x, D)
-    Wh = forms.function_space("W", M, forms.euclidean_space(3))
+    Wh = spaces.function_space("W", M, spaces.euclidean_space(3))
     Ih = interpolation.operator(Wh, function_space(M, R))
     left = replace(applied, {D: M, I: Ih})
     right = replace(divergence(projected), {D: M, I: Ih})

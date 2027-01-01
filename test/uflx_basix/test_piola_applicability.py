@@ -15,7 +15,7 @@ from uflx.arithmetic import num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import curl, directional_derivative, divergence, gradient
 from uflx.domains import disjoint_union, parametrised_domain
-from uflx.forms import euclidean_space, function_space, operator, transport, variable
+from uflx.forms import operator, variable
 from uflx.geometry import (
     composition,
     covariant_piola,
@@ -32,6 +32,7 @@ from uflx.geometry import (
 from uflx.nodes import PushForward, ReferenceValue
 from uflx.optimisation import lower_optimised
 from uflx.passes import apply_gradients, expand_integrals, expand_pull_backs, lower
+from uflx.spaces import euclidean_space, function_space, transport
 from uflx.tensors import index, index_sum, inverse, transpose
 
 from ..uflx.spaces import space
