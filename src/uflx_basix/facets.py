@@ -10,7 +10,7 @@ from operator import index
 import basix
 import numpy as np
 
-from uflx import forms, geometry, nodes, spaces
+from uflx import domains, forms, geometry, nodes, spaces
 from uflx.calculus import coordinate
 from uflx.geometry import Coordinates
 from uflx_extensions.literals import table
@@ -58,7 +58,7 @@ _Selection = tuple[nodes.Inclusion, Coordinates, nodes.AbstractExpression | None
 
 
 def subentity(
-    cell: BasixCell | nodes.ParametrisedDomain | nodes.Inclusion,
+    cell: BasixCell | nodes.Domain | nodes.Inclusion,
     *,
     dimension: int,
     local_entity: int | nodes.AbstractExpression,
@@ -89,7 +89,7 @@ def subentity(
     return cell, inclusion, area
 
 
-def interface_domain(sides: tuple[_Selection, ...]) -> nodes.ParametrisedDomain:
+def interface_domain(sides: tuple[_Selection, ...]) -> nodes.Domain:
     """Choose the first of a nonempty sequence of aligned parametrised domains."""
     if sides == ():
         raise ValueError("Expected at least one side")
@@ -103,7 +103,7 @@ def interface_domain(sides: tuple[_Selection, ...]) -> nodes.ParametrisedDomain:
     for parent, inclusion, _ in sides[1:]:
         if (
             inclusion.source != common.source
-            or not isinstance(parent.target, nodes.ParametrisedDomain)
+            or not domains.is_parametrised(parent.target)
             or geometry.ambient_domain(parent.target) != geometry.ambient_domain(common)
         ):
             raise ValueError("Interface sides must share reference and ambient domains")
@@ -167,7 +167,7 @@ def trace_substitutions(
     fields = []
     for i, (parent, (cell, _, _)) in enumerate(zip(facet.parents, sides, strict=True)):
         mesh = cell.target
-        if not isinstance(mesh, nodes.ParametrisedDomain) or mesh.target != parent:
+        if not domains.is_parametrised(mesh) or mesh.unparametrised != parent:
             raise ValueError("Facet side belongs to another parent domain")
 
         if substitutions.setdefault(parent, mesh) != mesh:

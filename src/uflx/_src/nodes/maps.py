@@ -21,7 +21,6 @@ from .domains import (
     CoordinateDomain,
     DisjointUnion,
     Domain,
-    ParametrisedDomain,
     is_coordinate_domain,
     is_spatial_domain,
     reference_topology,
@@ -41,7 +40,7 @@ class Inclusion(Base):
 
     identifier = "uflx.Inclusion"
 
-    target: AbstractReferenceCell | DisjointUnion | ParametrisedDomain
+    target: AbstractReferenceCell | DisjointUnion | Domain
     slot: int
 
     @property
@@ -100,11 +99,11 @@ class InverseMap(Base):
     """Local inverse of a physical domain's parametrisation."""
 
     identifier = "uflx.InverseMap"
-    source: Domain | ParametrisedDomain
+    source: Domain
 
     @override
     def _validate(self) -> None:
-        if not isinstance(self.source, Domain | ParametrisedDomain):
+        if not isinstance(self.source, Domain):
             raise TypeError("Expected a physical domain")
 
 

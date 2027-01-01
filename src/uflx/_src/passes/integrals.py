@@ -30,7 +30,7 @@ def expand_reference_integrals(
             return node
 
         domain = node.integration_domain
-        if isinstance(domain, nodes.ParametrisedDomain):
+        if nodes.is_parametrised(domain):
             return total(reference_integral(node.expression, cell) for cell in domain)
 
         # Differentiate in physical coordinates before sampling on the product cell.

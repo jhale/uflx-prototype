@@ -14,7 +14,7 @@ from .transformations import composition
 
 
 def cell_map(
-    target: nodes.AbstractReferenceCell | nodes.DisjointUnion | nodes.ParametrisedDomain, slot: int
+    target: nodes.AbstractReferenceCell | nodes.DisjointUnion | nodes.Domain, slot: int
 ) -> nodes.Inclusion:
     """Select one fixed cell of a topology or parametrised domain."""
     return nodes.Inclusion(target, slot)
@@ -23,16 +23,18 @@ def cell_map(
 def cell_coordinates(cell: nodes.Inclusion) -> nodes.AbstractExpression:
     """Restrict the coordinate field to the selected reference cell."""
     domain = cell.target
-    if not isinstance(domain, nodes.ParametrisedDomain):
+    if not isinstance(domain, nodes.Domain) or not isinstance(
+        domain.coordinates, nodes.AbstractExpression
+    ):
         raise TypeError("cell coordinates require a parametrised domain")
 
     if domain.source == cell.source:
-        return domain.expression
+        return domain.coordinates
 
-    return pull_back(domain.expression, domain.source[cell.slot])
+    return pull_back(domain.coordinates, domain.source[cell.slot])
 
 
-def inverse(domain: nodes.Domain | nodes.ParametrisedDomain) -> nodes.InverseMap:
+def inverse(domain: nodes.Domain) -> nodes.InverseMap:
     """Refer to the local inverse of a parametrisation, without solving for a point.
 
     A named domain can acquire its parametrisation later by substitution.
@@ -83,11 +85,9 @@ def pull_back(
     return nodes.PullBack(expression, map, law, ())
 
 
-def compose(
-    outer: Coordinates | nodes.ParametrisedDomain, inner: Coordinates | nodes.Inclusion
-) -> Coordinates:
+def compose(outer: Coordinates | nodes.Domain, inner: Coordinates | nodes.Inclusion) -> Coordinates:
     """Compose A → B and B → C in mathematical order, outer after inner."""
-    if not isinstance(outer, Coordinates | nodes.ParametrisedDomain):
+    if not isinstance(outer, Coordinates | nodes.Domain):
         raise TypeError("the outer map must supply a coordinate expression")
 
     if not isinstance(inner, nodes.Inclusion | Coordinates):
@@ -96,10 +96,14 @@ def compose(
     if inner.target != outer.source:
         raise ValueError("the inner target must match the outer source")
 
+    if isinstance(outer, nodes.Domain):
+        assert isinstance(outer.coordinates, nodes.AbstractExpression)
+        return Coordinates(inner.source, pull_back(outer.coordinates, inner), outer.unparametrised)
+
     return Coordinates(inner.source, pull_back(outer.expression, inner), outer.target)
 
 
-def induced_domain(cell: nodes.Inclusion, inclusion: Coordinates) -> nodes.ParametrisedDomain:
+def induced_domain(cell: nodes.Inclusion, inclusion: Coordinates) -> nodes.Domain:
     """Compose the cell coordinates with a proper reference inclusion."""
     if inclusion.target != cell.source:
         raise ValueError("inclusion must target the parent reference cell")
@@ -110,7 +114,7 @@ def induced_domain(cell: nodes.Inclusion, inclusion: Coordinates) -> nodes.Param
     if inclusion.source.dimension >= cell.source.dimension:
         raise ValueError("expected a proper subentity")
 
-    if not isinstance(cell.target, nodes.ParametrisedDomain):
+    if not nodes.is_parametrised(cell.target):
         raise TypeError("geometry requires a physical parent")
 
     return parametrised_domain(pull_back(cell_coordinates(cell), inclusion))
@@ -120,7 +124,7 @@ def physical_components(
     value: nodes.AbstractExpression,
     cell: nodes.Inclusion,
     inclusion: Coordinates,
-    domain: nodes.ParametrisedDomain | None,
+    domain: nodes.Domain | None,
 ) -> nodes.PullBack:
     """Align restrictions from different parents on a common domain."""
     induced = induced_domain(cell, inclusion)
@@ -137,7 +141,7 @@ def restrict(
     cell: nodes.Inclusion,
     inclusion: Coordinates,
     *,
-    domain: nodes.ParametrisedDomain | None = None,
+    domain: nodes.Domain | None = None,
 ) -> nodes.PullBack:
     """Read physical components on the induced domain or an aligned interface domain."""
     value = pull_back(pull_back(expression, cell), inclusion)
@@ -150,7 +154,7 @@ def on_reference_cell(
     """Select a topology slot or identify a product with its reference cell."""
     from .calculus import coordinate
 
-    assert isinstance(cell.target, nodes.ParametrisedDomain)
+    assert nodes.is_parametrised(cell.target)
     K = cell.source
     if K.factors != () and field.domain == K.factors:
         return pull_back(field, coordinate(K))

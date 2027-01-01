@@ -70,7 +70,7 @@ def cell_choices(
     match domain:
         case tuple():
             yield from product(*(cell_choices(factor) for factor in domain))
-        case nodes.ParametrisedDomain() | nodes.AbstractReferenceCell() | nodes.DisjointUnion():
+        case nodes.Domain() | nodes.AbstractReferenceCell() | nodes.DisjointUnion():
             yield from domain
         case nodes.EuclideanSpace():
             yield domain
@@ -106,7 +106,7 @@ def change_variables(a: nodes.Integral, coordinates: nodes.AbstractExpression) -
 
 
 def jacobian(
-    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion | nodes.ParametrisedDomain,
+    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion | nodes.Domain,
 ) -> nodes.Gradient:
     """Differentiate the parameterisation with respect to its source coordinates."""
     from .maps import cell_coordinates
@@ -118,12 +118,16 @@ def jacobian(
     if not (isinstance(source, tuple) or nodes.is_coordinate_domain(source)):
         raise TypeError("geometry requires a coordinate parameter domain")
 
+    if isinstance(map, nodes.Domain):
+        assert isinstance(map.coordinates, nodes.AbstractExpression)
+        return gradient(map.coordinates, source)
+
     x = cell_coordinates(map) if isinstance(map, nodes.Inclusion) else map.expression
     return gradient(x, source)
 
 
 def density(
-    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion | nodes.ParametrisedDomain,
+    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion | nodes.Domain,
 ) -> nodes.AbstractExpression:
     """Return the local measure scaling, including for embedded domains."""
     J = jacobian(map)
@@ -170,7 +174,7 @@ def conormal(
     inclusion: Coordinates,
     reference_normal: nodes.AbstractExpression | None,
     *,
-    domain: nodes.ParametrisedDomain | None = None,
+    domain: nodes.Domain | None = None,
 ) -> nodes.PullBack:
     """Transform an outward reference normal or area vector to a unit conormal."""
     from .tensors import inverse
@@ -178,7 +182,7 @@ def conormal(
     source = inclusion.source
     if (
         reference_normal is None
-        or not isinstance(cell.target, nodes.ParametrisedDomain)
+        or not nodes.is_parametrised(cell.target)
         or not isinstance(source, nodes.AbstractReferenceCell)
         or source.dimension + 1 != cell.source.dimension
     ):

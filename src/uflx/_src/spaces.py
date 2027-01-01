@@ -140,7 +140,7 @@ def tensor_product_space(
         # Apply the law once to the whole field, including the new components.
         reference, law = mapping
         target = left.domain
-        assert isinstance(target, nodes.Domain | nodes.ParametrisedDomain)
+        assert isinstance(target, nodes.Domain)
         w = variable("w", nodes.TensorProductSpace((reference, right)))
         T = operator(pull_back(w, inverse(target), law), w)
         return image(T)

@@ -14,14 +14,17 @@ T = disjoint_union(K, K) provides distinct inclusions T[0] and T[1].
 
 A coordinate field x on the reference cells parametrises a physical domain.
 Use M = parametrised_domain(x, D) to parametrise D, or parametrised_domain(x)
-when only the image of x matters.
+when only the image of x matters. Both M and D are domains. M.coordinates
+is x and M.unparametrised is D.
 """
 
 from ._src.domains import disjoint_union, domain, facet, parametrised_domain
+from ._src.nodes.domains import is_parametrised
 
 __all__ = [
     "disjoint_union",
     "domain",
     "facet",
+    "is_parametrised",
     "parametrised_domain",
 ]

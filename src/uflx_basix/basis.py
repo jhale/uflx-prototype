@@ -75,7 +75,7 @@ def _cell_expansion(space: nodes.AbstractSpace, factorise: bool) -> nodes.Operat
 
 def _hermite_transform(
     element: FiniteElement[np.float32] | FiniteElement[np.float64],
-    domain: nodes.ParametrisedDomain,
+    domain: nodes.Domain,
     coefficients: nodes.EuclideanSpace,
 ) -> nodes.Operator:
     """Map physical vertex gradients to reference gradients by the chain rule."""

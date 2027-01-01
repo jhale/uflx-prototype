@@ -3,7 +3,7 @@
 
 from collections.abc import Container, Mapping
 
-from uflx import algorithms, forms, nodes, passes
+from uflx import algorithms, domains, forms, nodes, passes
 from uflx._src.extension import argument_leaves, is_point_domain, map_argument
 from uflx.binding import free_variables, open_scope
 from uflx.geometry import Coordinates
@@ -17,7 +17,11 @@ from .spaces import cell_fields
 
 def dofs(field: nodes.Variable, *, factorise: bool = False) -> nodes.Variable:
     """Return the array associated with a free finite element field."""
-    if isinstance(field.domain, nodes.Domain) and transport(field.space) is not None:
+    if (
+        isinstance(field.domain, nodes.Domain)
+        and not domains.is_parametrised(field.domain)
+        and transport(field.space) is not None
+    ):
         raise ValueError(
             "Choose a parametrised domain before discretising fields on a named domain"
         )
@@ -84,7 +88,7 @@ def _compose_bases(
 def _reference_read(e: nodes.AbstractExpression) -> nodes.AbstractExpression | None:
     """Check the integration and evaluation domains and select individual cells."""
     domain = e.integration_domain if isinstance(e, nodes.Integral) else e.domain
-    if any(isinstance(d, nodes.Domain | nodes.ParametrisedDomain) for d in argument_leaves(domain)):
+    if any(isinstance(d, nodes.Domain) for d in argument_leaves(domain)):
         raise ValueError(
             "Expected a reference form. Compose transported fields with their expansions "
             "and lower the form before discretise."

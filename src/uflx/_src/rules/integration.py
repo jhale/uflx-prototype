@@ -25,7 +25,7 @@ from .coordinates import coordinate_entries, coordinate_projection
 def reference_integral(f: nodes.AbstractExpression, cell: nodes.Inclusion) -> nodes.Integral:
     """Express one local mesh cell's integral on its reference cell."""
     D = cell.target
-    if not isinstance(D, nodes.ParametrisedDomain):
+    if not nodes.is_parametrised(D):
         raise TypeError("reference integration requires a physical cell")
 
     ambient = ambient_domain(D)
@@ -56,7 +56,7 @@ def _product_geometry(
 
     for cell, span in zip(argument_leaves(cells), spans, strict=True):
         match cell:
-            case nodes.Inclusion(target=nodes.ParametrisedDomain() as mesh):
+            case nodes.Inclusion(target=nodes.Domain() as mesh):
                 projection = coordinate_projection(reference, cell.source, span)
                 value = pull_back(cell_coordinates(cell), projection)
                 position.extend(coordinate_entries(value, mesh))

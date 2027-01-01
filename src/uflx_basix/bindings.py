@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from itertools import chain, product
 from textwrap import indent
 
-from uflx import nodes, types
+from uflx import domains, nodes, types
 from uflx._src.extension import argument_leaves, map_argument
 from uflx.binding import replace
 from uflx.forms import operator
@@ -159,7 +159,7 @@ def _input(
             "dofs",
             nodes.Variable(label=("cell", nodes.Variable() as field, int() as side)) as local,
         ):
-            if not isinstance(field.domain, nodes.ParametrisedDomain):
+            if not domains.is_parametrised(field.domain):
                 return KernelInput(arg, local)
 
             reference = local.space
@@ -171,10 +171,10 @@ def _input(
     # Undo the parametrisation only when the complete field belongs to the original form.
     if (
         field not in coefficients
-        and isinstance(field.domain, nodes.ParametrisedDomain)
+        and domains.is_parametrised(field.domain)
         and (mapping := transport(field.space)) is not None
     ):
-        substitutions: dict[nodes.Base, nodes.Base] = {field.domain: field.domain.target}
+        substitutions: dict[nodes.Base, nodes.Base] = {field.domain: field.domain.unparametrised}
         if reference is not None:
             source, _ = mapping
             substitutions[source] = reference

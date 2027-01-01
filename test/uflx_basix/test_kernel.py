@@ -365,7 +365,7 @@ def test_mixed_trace_operators(triangle, lower):
     assert [f.value_shape for f in right] == [(Q.dim,), (P.dim,)]
     # Only the integration measure needs geometry in this value-only form.
     assert tuple(f for f in local.free_variables if f.domain is None) == (
-        dofs(basix_spaces.cell_fields(M.expression)[0]),
+        dofs(basix_spaces.cell_fields(M.coordinates)[0]),
     )
     assert len(bind_kernel(a_h, local).outputs) == 4
 

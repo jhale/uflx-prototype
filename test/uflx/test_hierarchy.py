@@ -43,7 +43,7 @@ OTHERS = [
     "ConjugateSpace",
     "LinearMapSpace",
     "EuclideanSpace",
-    "ParametrisedDomain",
+    "Domain",
     "InverseMap",
     "Inclusion",
 ]

@@ -41,7 +41,7 @@ BUILDERS = {
         disjoint_union="DisjointUnion",
         domain="Domain",
         facet="Domain",
-        parametrised_domain="ParametrisedDomain",
+        parametrised_domain="Domain",
     ),
     "forms": dict(variable="Variable", operator="Operator", apply_slots="Application"),
     "indices": dict(index="Index"),

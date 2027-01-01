@@ -181,7 +181,10 @@ A parametrised domain records the geometry of a physical field space.
 For a coordinate field ``x`` on a reference topology ``T``, write
 ``M = domains.parametrised_domain(x, D)`` to parametrise a named domain ``D``.
 Use ``domains.parametrised_domain(x)`` when only the image of ``x`` matters.
-In either case ``M.source`` is ``T``.
+Both ``D`` and ``M`` are ``Domain`` nodes. The latter retains the name, ambient
+space, dimension and facet parents of the former. Its coordinate field is
+``M.coordinates``, its reference topology is ``M.source``, and
+``M.unparametrised`` recovers ``D``.
 
 For one cell, use its reference cell ``K`` directly. For a pair of
 triangles sharing a facet, ``T = domains.disjoint_union(K, K)`` gives
@@ -206,7 +209,7 @@ where to evaluate it.
   one factor of a product. The endpoints remain fixed under substitution.
 * An ``InverseMap`` denotes the local inverse of a parametrisation.
 
-A ``ParametrisedDomain`` stores its coordinates as a construction field.
+A ``Domain`` stores its coordinates as a construction field.
 A ``PullBack`` stores the evaluation coordinates as an operand. Value
 substitution can therefore move a point while keeping a field space fixed.
 Structural replacement can change both.
@@ -227,7 +230,7 @@ a domain for integration there.
    parent = compose(M, T[i])
    side = compose(parent, F)
    facet = induced_domain(M[i], F)
-   assert side.expression is facet.expression
+   assert side.expression is facet.coordinates
 
 For a field ``u`` on ``M``, select a cell with ``pull_back(u, M[i])``.
 At a reference point :math:`\xi` the result is :math:`u(x_i(\xi))`.

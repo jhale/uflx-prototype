@@ -19,4 +19,4 @@ M, GEOMETRY = vertex_mesh(
     ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.5), (0.0, 1.0, 1.0)),
     label="fold",
 )
-FOLD = M.expression
+FOLD = M.coordinates

@@ -25,13 +25,45 @@ if TYPE_CHECKING:
 
 @final
 class Domain(Base):
-    """A named integration domain, independent of any parametrisation."""
+    """A named domain, with coordinates when a reference topology has been chosen."""
 
     identifier = "uflx.Domain"
     label: types.Construction = label()
     dimension: int
     ambient: EuclideanSpace
     parents: tuple[Domain, ...]
+    coordinates: AbstractExpression | tuple[()]
+
+    @property
+    @cached
+    def source(self) -> AbstractReferenceCell | DisjointUnion:
+        if not isinstance(self.coordinates, AbstractExpression):
+            raise TypeError("domain has no parametrisation")
+
+        source = self.coordinates.domain
+        if not isinstance(source, AbstractReferenceCell | DisjointUnion):
+            raise TypeError("coordinate domain must be a reference topology")
+
+        return source
+
+    @property
+    @cached
+    def unparametrised(self) -> Domain:
+        from ..domains import domain, facet
+
+        if self.parents != ():
+            return facet(self.label, *self.parents)
+
+        return domain(self.label, self.dimension, self.ambient)
+
+    def __getitem__(self, slot: int) -> Inclusion:
+        from ..maps import cell_map
+
+        return cell_map(self, slot)
+
+    def __iter__(self) -> Iterator[Inclusion]:
+        for slot in range(len(self.source.cell_types)):
+            yield self[slot]
 
     @override
     def _validate(self) -> None:
@@ -51,6 +83,19 @@ class Domain(Base):
         for parent in self.parents:
             if parent.dimension != self.dimension + 1 or parent.ambient != self.ambient:
                 raise ValueError("Facet and parent dimensions are incompatible")
+
+        if self.coordinates == ():
+            return
+
+        if not isinstance(self.coordinates, AbstractExpression):
+            raise TypeError("expected a coordinate expression")
+
+        validate_coordinates(self.coordinates, self)
+        if self.source.dimension != self.dimension:
+            raise ValueError("reference and target dimensions differ")
+
+        if self.coordinates.free_indices != ():
+            raise ValueError("domain coordinates must have no free indices")
 
 
 @final
@@ -148,45 +193,9 @@ class DisjointUnion(Base):
             yield self[slot]
 
 
-@final
-class ParametrisedDomain(Base):
-    """A physical domain parametrised by a coordinate field on a reference topology."""
-
-    identifier = "uflx.ParametrisedDomain"
-
-    expression: AbstractExpression
-    target: Domain
-
-    @property
-    @cached
-    def source(self) -> AbstractReferenceCell | DisjointUnion:
-        domain = self.expression.domain
-        if not isinstance(domain, AbstractReferenceCell | DisjointUnion):
-            raise TypeError("coordinate domain must be a reference topology")
-
-        return domain
-
-    def __getitem__(self, slot: int) -> Inclusion:
-        from ..maps import cell_map
-
-        return cell_map(self, slot)
-
-    def __iter__(self) -> Iterator[Inclusion]:
-        for slot in range(len(self.source.cell_types)):
-            yield self[slot]
-
-    @override
-    def _validate(self) -> None:
-        if not isinstance(self.target, Domain):
-            raise TypeError("a parametrised domain requires a named domain")
-
-        validate_coordinates(self.expression, self.target)
-
-        if self.source.dimension != self.target.dimension:
-            raise ValueError("reference and target dimensions differ")
-
-        if self.expression.free_indices != ():
-            raise ValueError("domain coordinates must have no free indices")
+def is_parametrised(domain: object) -> TypeGuard[Domain]:
+    """Does the domain have a coordinate field on a reference topology?"""
+    return isinstance(domain, Domain) and isinstance(domain.coordinates, AbstractExpression)
 
 
 CoordinateDomain = AbstractReferenceCell | EuclideanSpace
@@ -212,7 +221,7 @@ def is_spatial_domain(domain: types.FieldDomain | None) -> TypeGuard[types.Spati
     if isinstance(domain, tuple):
         return len(domain) >= 2 and all(is_spatial_domain(d) for d in domain)
 
-    return isinstance(domain, Domain | ParametrisedDomain) or is_coordinate_domain(domain)
+    return isinstance(domain, Domain) or is_coordinate_domain(domain)
 
 
 def is_point_domain(domain: object) -> TypeGuard[CoordinateDomain]:
@@ -257,13 +266,13 @@ def replace_factor(
 
 
 def reference_topology(
-    domain: AbstractReferenceCell | DisjointUnion | ParametrisedDomain,
+    domain: AbstractReferenceCell | DisjointUnion | Domain,
 ) -> AbstractReferenceCell | DisjointUnion:
     """Return the reference cells used to index a topology or a parametrised domain."""
     match domain:
         case AbstractReferenceCell() | DisjointUnion():
             return domain
-        case ParametrisedDomain():
+        case Domain() if is_parametrised(domain):
             return domain.source
         case _:
             raise TypeError("expected a topology or a parametrised domain")
@@ -283,8 +292,8 @@ def intrinsic_dimension(domain: types.FieldDomain) -> int:
     if isinstance(domain, Domain):
         return domain.dimension
 
-    if isinstance(domain, AbstractReferenceCell | DisjointUnion | ParametrisedDomain):
-        return reference_topology(domain).dimension
+    if isinstance(domain, AbstractReferenceCell | DisjointUnion):
+        return domain.dimension
 
     raise TypeError("expected a spatial domain")
 
@@ -299,9 +308,6 @@ def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDoma
 
     if isinstance(domain, Domain):
         return domain.ambient
-
-    if isinstance(domain, ParametrisedDomain):
-        return ambient_domain(domain.target)
 
     if is_coordinate_domain(domain):
         return domain
@@ -326,9 +332,6 @@ def coordinate_shape(domain: types.FieldDomain) -> tuple[int, ...]:
 
     if isinstance(domain, Domain):
         return coordinate_shape(domain.ambient)
-
-    if isinstance(domain, ParametrisedDomain):
-        return coordinate_shape(domain.target)
 
     if isinstance(domain, AbstractReferenceCell | DisjointUnion):
         return (domain.dimension,)

@@ -14,7 +14,7 @@ def domain(
     label: types.Construction, dimension: int, ambient: nodes.EuclideanSpace
 ) -> nodes.Domain:
     """Declare a named domain of the given intrinsic dimension in a real vector space."""
-    return nodes.Domain(label, dimension, ambient, ())
+    return nodes.Domain(label, dimension, ambient, (), ())
 
 
 def facet(label: types.Construction, parent: nodes.Domain, *others: nodes.Domain) -> nodes.Domain:
@@ -23,7 +23,7 @@ def facet(label: types.Construction, parent: nodes.Domain, *others: nodes.Domain
     Use facet("B", D) on a boundary and facet("F", D, D) between cells of D.
     Repeated parents represent distinct sides in the declared order.
     """
-    return nodes.Domain(label, parent.dimension - 1, parent.ambient, (parent, *others))
+    return nodes.Domain(label, parent.dimension - 1, parent.ambient, (parent, *others), ())
 
 
 def disjoint_union(
@@ -49,7 +49,7 @@ def disjoint_union(
 
 def parametrised_domain(
     x: nodes.AbstractExpression, target: nodes.Domain | None = None
-) -> nodes.ParametrisedDomain:
+) -> nodes.Domain:
     """Parametrise a named domain or use the image of x as the physical domain.
 
     The coordinate field must be regular on each cell. UFLx checks the
@@ -64,6 +64,9 @@ def parametrised_domain(
         raise TypeError("coordinate domain must be a reference topology")
 
     if target is None:
-        target = domain("image", source.dimension, euclidean_space(shape[0]))
+        return nodes.Domain("image", source.dimension, euclidean_space(shape[0]), (), x)
 
-    return nodes.ParametrisedDomain(x, target)
+    if not isinstance(target, nodes.Domain) or nodes.is_parametrised(target):
+        raise TypeError("a parametrisation requires a named domain")
+
+    return nodes.Domain(target.label, target.dimension, target.ambient, target.parents, x)

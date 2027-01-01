@@ -244,7 +244,7 @@ def test_composition_and_components_on_a_surface(variance, weight):
 
 def test_cell_read_distinguishes_substitution_from_changing_the_parametrisation():
     mesh, u = mapped(2, 3, "contravariant", 1)
-    x = mesh.expression
+    x = mesh.coordinates
     y = variable("y", x.space)
     w = replace(u, {x: y})
     read = pull_back(u, mesh[0])

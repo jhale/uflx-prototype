@@ -34,7 +34,7 @@ from uflx.tensors import tensor
 def assert_reference_only(*roots):
     """Check spaces, labels and bound definitions as well as value operands."""
     forbidden = (
-        nodes.ParametrisedDomain,
+        nodes.Domain,
         nodes.Inclusion,
         nodes.Coordinate,
         nodes.PullBack,

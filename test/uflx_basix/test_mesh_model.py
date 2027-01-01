@@ -5,7 +5,7 @@
 # SPDX-License-Identifier:    MIT
 """Concrete checks of mesh support versus explicit integration geometry."""
 
-from uflx._src.nodes import Inclusion, ParametrisedDomain
+from uflx._src.nodes import Domain, Inclusion
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate
@@ -29,15 +29,37 @@ def test_mesh_identity_and_geometry_follow_coordinate_replacement():
         parametrised_domain(x),
         parametrised_domain(y),
     )
-    assert isinstance(D, ParametrisedDomain)
-    assert D.construction_arguments == (x, D.target)
+    assert isinstance(D, Domain)
+    assert D.coordinates is x
     assert parametrised_domain(x) is D
     line = domain("line", 1, euclidean_space(1))
     mesh = parametrised_domain(x, line)
-    assert mesh.target is line and mesh.expression is x
+    assert mesh.unparametrised is line and mesh.coordinates is x
     assert cell_coordinates(mesh[0]) is cell_coordinates(D[0])
     assert replace(D, {x: y}) is E
     assert replace(jacobian(D[0]), {x: y}) is jacobian(E[0])
+
+
+def test_parametrising_a_facet_preserves_side_identity():
+    import pytest
+
+    from uflx import domains
+
+    D = domain("Ω", 2, euclidean_space(2))
+    F = domains.facet("F", D, D)
+    K = reference_simplex(1)
+    x = variable("x", space("coordinates", K, value_shape=(2,), scalar_type="real"))
+    M = parametrised_domain(x, F)
+
+    assert type(M) is type(F) is Domain
+    assert M.parents == (D, D)
+    assert M.unparametrised is F
+    assert M.source is K
+    assert M.coordinates is x
+    assert domains.is_parametrised(M) and not domains.is_parametrised(F)
+
+    with pytest.raises(TypeError, match="named domain"):
+        parametrised_domain(x, M)
 
 
 def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
@@ -46,16 +68,16 @@ def test_mesh_rejects_free_coordinate_indices_but_keeps_symbolic_coordinates():
     K = reference_simplex(1)
     D, _ = vertex_mesh(K, ((0, 1),), [(0,), (1,)])
     q = index("configuration")
-    coordinates = table([2, 3])[q] * D.expression
+    coordinates = table([2, 3])[q] * D.coordinates
     with pytest.raises(ValueError, match="no free indices"):
         parametrised_domain(coordinates)
     with pytest.raises(ValueError, match="no free indices"):
-        parametrised_domain(coordinates, D.target)
-    assert Coordinates(K, coordinates, D.target).free_indices == ((q, 2),)
+        parametrised_domain(coordinates, D.unparametrised)
+    assert Coordinates(K, coordinates, D.unparametrised).free_indices == ((q, 2),)
     # A symbolic scalar parameter is fine; only an unbound family index is excluded.
     scale = variable("scale", space("scale", None, scalar_type="real"))
-    symbolic = parametrised_domain(scale * D.expression)
-    assert replace(symbolic, {scale: num(2)}) is parametrised_domain(num(2) * D.expression)
+    symbolic = parametrised_domain(scale * D.coordinates)
+    assert replace(symbolic, {scale: num(2)}) is parametrised_domain(num(2) * D.coordinates)
     with pytest.raises(ValueError, match="no free indices"):
         replace(symbolic, {scale: table([2, 3])[q]})
 
@@ -95,12 +117,12 @@ def test_parametrisation_and_coordinate_substitution_have_distinct_dependencies(
     V = space("coordinates", K, value_shape=(2,), scalar_type="real")
     x, y = variable("x", V), variable("y", V)
     mesh = parametrised_domain(x, domain("Ω", 2, euclidean_space(2)))
-    point_map = pull_back(coordinate(mesh.target), x)
+    point_map = pull_back(coordinate(mesh.unparametrised), x)
     assert mesh is not point_map
 
     assert not occurs_in_values(x, mesh)
     assert occurs_in_values(x, point_map)
-    assert replace(mesh, {x: y}).expression is y
+    assert replace(mesh, {x: y}).coordinates is y
     substitute = value_substitution({x: y})
     assert substitute(mesh) is mesh
     assert substitute(point_map).map is y
@@ -119,10 +141,10 @@ def test_parametrisation_and_moving_point_can_share_a_named_target():
     q = variable("q", euclidean_space(2))
     point = pull_back(coordinate(D), p)
 
-    assert isinstance(mesh, ParametrisedDomain)
+    assert isinstance(mesh, Domain)
     assert isinstance(point.mapping, Coordinates)
     assert isinstance(mesh[0], Inclusion) and cell_coordinates(mesh[0]) is x
-    assert point.mapping.target is mesh.target
+    assert point.mapping.target is mesh.unparametrised
     assert value_substitution({p: q})(point).map is q
 
 

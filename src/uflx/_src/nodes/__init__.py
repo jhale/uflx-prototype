@@ -24,8 +24,8 @@ from .domains import (
     DisjointUnion,
     Domain,
     FunctionSpace,
-    ParametrisedDomain,
     is_coordinate_domain,
+    is_parametrised,
 )
 from .expressions import AbstractExpression
 from .forms import Application, Operator, Variable
@@ -84,7 +84,6 @@ __all__ = [
     "LinearMapSpace",
     "Logarithm",
     "Operator",
-    "ParametrisedDomain",
     "Power",
     "Product",
     "PullBack",
@@ -96,4 +95,5 @@ __all__ = [
     "Variable",
     "Zero",
     "is_coordinate_domain",
+    "is_parametrised",
 ]

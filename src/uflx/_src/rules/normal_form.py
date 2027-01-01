@@ -28,7 +28,7 @@ def requires_reference_integration(
         return False
 
     match e.integration_domain:
-        case nodes.ParametrisedDomain():
+        case nodes.Domain() as D if nodes.is_parametrised(D):
             return True
         case tuple() as factors:
             return any(occurs(v, factors) for v in varying)
@@ -70,7 +70,9 @@ def allowed_in_core_normal_form(e: nodes.AbstractExpression) -> bool:
             return e.value_shape == ()
         case _ if field_terminal(e):
             return True
-        case nodes.Curl(domain=nodes.Domain(dimension=2) as D) if ambient_dimension(D) == 3:
+        case nodes.Curl(domain=nodes.Domain(dimension=2) as D) if (
+            not nodes.is_parametrised(D) and ambient_dimension(D) == 3
+        ):
             return True
         case nodes.Divergence() | nodes.Curl():
             return piola_law(e) is not None

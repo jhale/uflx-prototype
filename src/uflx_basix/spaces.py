@@ -139,7 +139,7 @@ def element_and_value(
 
 
 def _check_hermite_triangle(
-    reference: nodes.Image | nodes.FunctionSpace, domain: nodes.ParametrisedDomain
+    reference: nodes.Image | nodes.FunctionSpace, domain: nodes.Domain
 ) -> None:
     native = elements(reference)
     if (
@@ -155,7 +155,7 @@ def cell_space(space: nodes.AbstractSpace, slot: int) -> nodes.AbstractSpace:
     """Restrict a finite element space to one cell, preserving its component law."""
     if (
         isinstance(space, nodes.Image)
-        and isinstance(space.domain, nodes.ParametrisedDomain)
+        and domains.is_parametrised(space.domain)
         and (data := spaces.transport(space)) is not None
     ):
         reference, law = data
@@ -253,7 +253,7 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Opera
     from .basis import _cell_expansion, _hermite_transform
 
     domain = space.domain
-    topology = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
+    topology = domain.source if domains.is_parametrised(domain) else domain
     if isinstance(topology, nodes.DisjointUnion):
         raise ValueError("Select a cell before constructing its basis")
 
@@ -265,11 +265,15 @@ def basis(space: nodes.AbstractSpace, *, factorise: bool = False) -> nodes.Opera
     if isinstance(source, nodes.EuclideanSpace):
         return E
 
-    if isinstance(domain, nodes.Domain) and spaces.transport(space) is not None:
+    if (
+        isinstance(domain, nodes.Domain)
+        and not domains.is_parametrised(domain)
+        and spaces.transport(space) is not None
+    ):
         raise ValueError("Choose a parametrised domain before expanding a mapped basis")
 
     B = basis(source, factorise=factorise)
-    if isinstance(domain, nodes.ParametrisedDomain) and source.domain == domain.source:
+    if domains.is_parametrised(domain) and source.domain == domain.source:
         base, _ = element_and_value(source)
         if base is not None and any(d.native.interpolation_nderivs for d in _descriptors(base)):
             _check_hermite_triangle(base, domain)
@@ -289,7 +293,7 @@ def _cell_field(field: nodes.Variable, slot: int) -> nodes.Variable:
 def cell_fields(field: nodes.Variable) -> tuple[nodes.Variable, ...]:
     """Return the separate coefficient fields of a local topology in cell order."""
     domain = field.domain
-    topology = domain.source if isinstance(domain, nodes.ParametrisedDomain) else domain
+    topology = domain.source if domains.is_parametrised(domain) else domain
     if not isinstance(topology, nodes.DisjointUnion):
         return (field,)
 
@@ -297,10 +301,7 @@ def cell_fields(field: nodes.Variable) -> tuple[nodes.Variable, ...]:
 
 
 def function_space(
-    domain: nodes.AbstractReferenceCell
-    | nodes.DisjointUnion
-    | nodes.Domain
-    | nodes.ParametrisedDomain,
+    domain: nodes.AbstractReferenceCell | nodes.DisjointUnion | nodes.Domain,
     *elements: FiniteElement,
     scalar_type: types.NumericalScalarType = "real",
 ) -> nodes.Image | nodes.FunctionSpace:
@@ -325,7 +326,7 @@ def function_space(
         values = spaces.euclidean_space(*elements[0].value_shape, scalar_type=scalar_type)
         return spaces.function_space((name, data), domain, values)
 
-    if isinstance(domain, nodes.Domain):
+    if not domains.is_parametrised(domain):
         if len(elements) != 1:
             raise ValueError("Supply one element for a named domain")
 
@@ -334,9 +335,7 @@ def function_space(
         topology = domain.source
 
     reference = function_space(topology, *elements, scalar_type=scalar_type)
-    if isinstance(domain, nodes.ParametrisedDomain) and any(
-        e.interpolation_nderivs > 0 for e in elements
-    ):
+    if domains.is_parametrised(domain) and any(e.interpolation_nderivs > 0 for e in elements):
         _check_hermite_triangle(reference, domain)
 
     w = variable("w", reference)

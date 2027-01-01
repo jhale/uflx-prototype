@@ -8,7 +8,7 @@
 import basix
 import pytest
 
-from uflx._src.nodes import DisjointUnion, ParametrisedDomain
+from uflx._src.nodes import DisjointUnion, Domain
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import coordinate
@@ -97,7 +97,7 @@ def test_arbitrary_reference_positions_and_cuts():
     P = cell(basix.CellType.point)
     xi = tensor((num(0.25), num(0.5)))
     point = Coordinates(P, xi, K)
-    positions = tuple(induced_domain(c, point).expression for c in D)
+    positions = tuple(induced_domain(c, point).coordinates for c in D)
     assert positions == tuple(pull_back(cell_coordinates(c), point) for c in D)
     assert positions[0] != positions[1]
     mapping = tensor((coordinate(F)[0], num(0.25)))
@@ -115,12 +115,12 @@ def test_nested_restriction_of_an_oriented_facet():
     assert area is reference_facet_area_vector(K, 0)
     E = induced_domain(parent, inclusion)
     assert E.source is inclusion.source
-    mapping = Coordinates(inclusion.source, E.expression, ambient_domain(E))
+    mapping = Coordinates(inclusion.source, E.coordinates, ambient_domain(E))
     assert jacobian(E[0]) is jacobian(mapping)
     assert density(E[0]) is density(mapping)
     cell, end, _ = subentity(E, dimension=0, local_entity=0)
     point = induced_domain(cell, end)
-    assert lower(point.expression) is lower(pull_back(E.expression, end))
+    assert lower(point.coordinates) is lower(pull_back(E.coordinates, end))
 
 
 def test_subentity_of_one_cell_needs_no_slot():
@@ -283,17 +283,17 @@ def test_reference_facet_in_the_parent_domain_and_its_image_parametrisation():
 
     _, F, T, M, A, _ = configuration()
     xf = pull_back(cell_coordinates(M[1]), A)
-    side = Coordinates(F, xf, M.target)
+    side = Coordinates(F, xf, M.unparametrised)
     image = induced_domain(M[1], A)
 
     assert reference_topology(M) is T
-    assert side.target is M.target
+    assert side.target is M.unparametrised
     assert isinstance(side, Coordinates)
-    assert isinstance(image, ParametrisedDomain) and image.source is F
-    assert image.expression is side.expression
-    assert occurs_in_values(M.expression, side.expression)
-    assert not occurs_in_values(M.expression, image)
-    assert expand_pull_backs(pull_back(coordinate(M.target), side)) is expand_pull_backs(xf)
+    assert isinstance(image, Domain) and image.source is F
+    assert image.coordinates is side.expression
+    assert occurs_in_values(M.coordinates, side.expression)
+    assert not occurs_in_values(M.coordinates, image)
+    assert expand_pull_backs(pull_back(coordinate(M.unparametrised), side)) is expand_pull_backs(xf)
 
     with pytest.raises(TypeError):
         side[0]
@@ -314,12 +314,12 @@ def test_composed_coordinates_on_an_oriented_side(slot, orientation):
     mesh = induced_domain(c, edge)
 
     assert parent.source is K and parent.expression is cell_coordinates(c)
-    assert side.source is F and side.target is M.target
-    assert side.expression is mesh.expression
+    assert side.source is F and side.target is M.unparametrised
+    assert side.expression is mesh.coordinates
     assert jacobian(side) is jacobian(mesh[0])
     assert density(side) is density(mesh[0])
 
-    u = variable("u", function_space("V", M.target, euclidean_space()))
+    u = variable("u", function_space("V", M.unparametrised, euclidean_space()))
     t = variable("t", euclidean_space(1))
     sample = Coordinates(euclidean_space(0), t, F)
     direct = pull_back(u, compose(parent, compose(edge, sample)))
@@ -339,7 +339,7 @@ def test_composed_side_keeps_runtime_orientation_and_cell_slot_independent():
     edge = subentity_inclusion(K, dimension=1, local_entity=sides[i, 0], permutation=sides[i, 1])
     side = compose(compose(M, T[1]), edge)
 
-    assert side.source is F and side.target is M.target
+    assert side.source is F and side.target is M.unparametrised
     assert side.free_indices == ((i, 4),)
     assert occurs_in_values(sides, side.expression)
     assert side.expression is pull_back(cell_coordinates(M[1]), edge)

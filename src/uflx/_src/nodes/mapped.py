@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 from .domains import (
     AbstractReferenceCell,
     Domain,
-    ParametrisedDomain,
     ambient_dimension,
     intrinsic_dimension,
 )
@@ -26,7 +25,7 @@ if TYPE_CHECKING:
 def mapped_shape(
     law: types.TransformationLaw,
     shape: tuple[int | AbstractExtent, ...],
-    domain: ParametrisedDomain | Domain | AbstractReferenceCell,
+    domain: Domain | AbstractReferenceCell,
     *,
     inverse_map: bool = False,
 ) -> tuple[int | AbstractExtent, ...]:
@@ -55,15 +54,13 @@ def component_shape(
     return (*shape[: len(shape) - rank], *(target,) * rank)
 
 
-def validate_reference_field(
-    expression: AbstractExpression, domain: Domain | ParametrisedDomain
-) -> None:
+def validate_reference_field(expression: AbstractExpression, domain: Domain) -> None:
     """Check that each physical cell can read the supplied reference field."""
     from ..maps import on_reference_cell
 
     source, target = expression.domain, domain
     match target:
-        case Domain():
+        case Domain(coordinates=()):
             factors = source if isinstance(source, tuple) else (source,)
             if not all(
                 isinstance(d, AbstractReferenceCell)
@@ -75,7 +72,7 @@ def validate_reference_field(
             if source is None or intrinsic_dimension(source) != target.dimension:
                 raise ValueError("Source and target dimensions must agree")
 
-        case ParametrisedDomain():
+        case Domain():
             if source not in (None, target.source):
                 for cell in target:
                     _ = on_reference_cell(expression, cell)
