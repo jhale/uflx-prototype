@@ -18,13 +18,7 @@ from .arithmetic import (
 )
 from .base import Base
 from .calculus import Coordinate, Curl, DirectionalDerivative, Divergence, Gradient, Integral
-from .domains import (
-    AbstractReferenceCell,
-    CoordinateDomain,
-    Domain,
-    FunctionSpace,
-    is_coordinate_domain,
-)
+from .domains import Domain, FunctionSpace
 from .expressions import AbstractExpression
 from .forms import Application, Operator, Variable
 from .indices import AbstractExtent, Index
@@ -44,7 +38,6 @@ __all__ = [
     "Absolute",
     "AbstractExpression",
     "AbstractExtent",
-    "AbstractReferenceCell",
     "AbstractSpace",
     "Application",
     "Base",
@@ -55,7 +48,6 @@ __all__ = [
     "Conjugate",
     "ConjugateSpace",
     "Coordinate",
-    "CoordinateDomain",
     "Curl",
     "Determinant",
     "DirectionalDerivative",
@@ -87,5 +79,4 @@ __all__ = [
     "TensorProductSpace",
     "Variable",
     "Zero",
-    "is_coordinate_domain",
 ]

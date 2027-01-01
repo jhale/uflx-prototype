@@ -20,8 +20,7 @@ _Leaf = TypeVar("_Leaf", bound=nodes.Base | int)
 Argument = TypeAliasType("Argument", _Leaf | tuple["Argument[_Leaf]", ...], type_params=(_Leaf,))
 
 TransformationLaw: TypeAlias = tuple[tuple[Literal["covariant", "contravariant"], ...], int]
-CoordinateDomain: TypeAlias = nodes.CoordinateDomain
-SpatialDomain: TypeAlias = Argument[CoordinateDomain | nodes.Domain]
+SpatialDomain: TypeAlias = Argument[nodes.EuclideanSpace | nodes.Domain]
 
 # Values stored on nodes and their index signatures.
 Construction = TypeAliasType(

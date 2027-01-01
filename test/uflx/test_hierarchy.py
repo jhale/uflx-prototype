@@ -12,7 +12,6 @@ import pytest
 from uflx import types
 from uflx._src import nodes
 from uflx._src.algorithms.reconstruction import map_values, rebuild_fields
-from uflx._src.extension import is_coordinate_domain
 from uflx._src.nodes import (
     AbstractExpression,
     Base,
@@ -24,6 +23,7 @@ from uflx._src.nodes import (
     Variable,
 )
 from uflx.calculus import coordinate, directional_derivative
+from uflx.domains import domain
 from uflx.extension import binding, bound_body, label, operand, value
 from uflx.forms import apply, operator, variable
 from uflx.passes import apply_derivatives, expand_applications
@@ -514,7 +514,6 @@ def test_coordinate_shape_and_dimension(shape, dimension):
     D = euclidean_space(dimension)
     a, x = variable("a", V), coordinate(D)
     assert a.space is V and x.domain is D
-    assert is_coordinate_domain(V)
     assert coordinate(V).value_shape == coordinate_shape(V) == shape
     assert ambient_dimension(V) == dimension
     assert is_point_domain(V) == (dimension == 0)
@@ -541,20 +540,12 @@ def test_euclidean_space_rejects_invalid_extents(extent, error):
         euclidean_space(3, extent)
 
 
-def test_a_custom_reference_cell_has_structural_data():
-    class Polygon(nodes.AbstractReferenceCell):
-        identifier = "test.Polygon"
-        vertices: int
-        dimension = 2
-
-        @property
-        def num_vertices(self):
-            return self.vertices
-
-    polygon = Polygon(5)
-    assert polygon.dimension == 2 and polygon.num_vertices == 5
-    (vertices,) = polygon.construction_fields
-    assert rebuild_fields(polygon, {vertices: 3}).num_vertices == 3
+def test_named_regions_are_distinct_in_the_same_ambient_space():
+    plane = euclidean_space(2)
+    triangle = domain("triangle", 2, plane)
+    square = domain("square", 2, plane)
+    assert triangle != square
+    assert coordinate(triangle) != coordinate(square)
 
 
 def test_nodes_are_immutable_and_take_their_arguments():

@@ -12,6 +12,11 @@ the traces and normals on the facet.
 For two incident cells with the same local space V, use a grouped
 argument on (V, V) and compose each field with its facet coordinates.
 
+A reference triangle can be declared as domain("triangle", 2, R2), with
+R2 = spaces.euclidean_space(2). For a square with independent quadrature
+axes, use (I, I) where I = domain("I", 1, spaces.euclidean_space(1)).
+The label distinguishes regions and does not prescribe their geometry.
+
 Geometry is supplied separately through geometry.change_variables.
 """
 

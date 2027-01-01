@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
 from math import prod
 from typing import TYPE_CHECKING, TypeGuard, TypeVar, cast, final
 
@@ -84,26 +83,6 @@ class FunctionSpace(AbstractSpace):
             raise TypeError("Expected a Euclidean space or a domain-independent image")
 
 
-class AbstractReferenceCell(Base, ABC):
-    """A reference cell with intrinsic coordinates."""
-
-    @property
-    @abstractmethod
-    def dimension(self) -> int: ...
-
-    @property
-    def factors(self) -> tuple[AbstractReferenceCell, ...]:
-        """Ordered Cartesian factors in reference-coordinate order."""
-        return ()
-
-    @property
-    @abstractmethod
-    def num_vertices(self) -> int: ...
-
-
-CoordinateDomain = AbstractReferenceCell | EuclideanSpace
-
-
 def _fixed_real_shape(space: EuclideanSpace) -> tuple[int, ...] | None:
     shape = space.value_shape
     if space.scalar_type == "real" and all(isinstance(n, int) for n in shape):
@@ -112,28 +91,23 @@ def _fixed_real_shape(space: EuclideanSpace) -> tuple[int, ...] | None:
     return None
 
 
-def is_coordinate_domain(domain: object) -> TypeGuard[CoordinateDomain]:
-    """Accept reference cells and real values of fixed shape, including points."""
-    return isinstance(domain, AbstractReferenceCell) or (
-        isinstance(domain, EuclideanSpace) and _fixed_real_shape(domain) is not None
-    )
-
-
 def is_spatial_domain(domain: types.SpatialDomain | None) -> TypeGuard[types.SpatialDomain]:
     """Check a spatial argument, including every factor of a product."""
     if isinstance(domain, tuple):
         return len(domain) >= 2 and all(is_spatial_domain(d) for d in domain)
 
-    return isinstance(domain, Domain) or is_coordinate_domain(domain)
+    return isinstance(domain, Domain) or (
+        isinstance(domain, EuclideanSpace) and _fixed_real_shape(domain) is not None
+    )
 
 
-def is_point_domain(domain: object) -> TypeGuard[CoordinateDomain]:
-    """Identify a zero-dimensional coordinate domain, excluding meshes of vertices."""
-    if isinstance(domain, EuclideanSpace):
-        shape = _fixed_real_shape(domain)
-        return shape is not None and 0 in shape
-
-    return isinstance(domain, AbstractReferenceCell) and domain.dimension == 0
+def is_point_domain(domain: object) -> TypeGuard[EuclideanSpace]:
+    """Only a zero-dimensional Euclidean space explicitly denotes a singleton."""
+    return (
+        isinstance(domain, EuclideanSpace)
+        and (shape := _fixed_real_shape(domain)) is not None
+        and 0 in shape
+    )
 
 
 _D = TypeVar("_D", bound=Base)
@@ -182,14 +156,11 @@ def intrinsic_dimension(domain: types.SpatialDomain) -> int:
     if isinstance(domain, Domain):
         return domain.dimension
 
-    if isinstance(domain, AbstractReferenceCell):
-        return domain.dimension
-
     raise TypeError("expected a spatial domain")
 
 
-def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDomain]:
-    """Return the coordinate domain of a mesh or each factor of a product."""
+def ambient_domain(domain: types.SpatialDomain) -> types.Argument[EuclideanSpace]:
+    """Return the ambient space of a domain or each factor of a product."""
     if isinstance(domain, tuple):
         if len(domain) < 2:
             raise ValueError("a product domain needs at least two factors")
@@ -199,7 +170,7 @@ def ambient_domain(domain: types.SpatialDomain) -> types.Argument[CoordinateDoma
     if isinstance(domain, Domain):
         return domain.ambient
 
-    if is_coordinate_domain(domain):
+    if isinstance(domain, EuclideanSpace) and _fixed_real_shape(domain) is not None:
         return domain
 
     raise TypeError("expected a spatial domain")
@@ -222,9 +193,6 @@ def coordinate_shape(domain: types.SpatialDomain) -> tuple[int, ...]:
 
     if isinstance(domain, Domain):
         return coordinate_shape(domain.ambient)
-
-    if isinstance(domain, AbstractReferenceCell):
-        return (domain.dimension,)
 
     raise TypeError("expected a spatial domain")
 

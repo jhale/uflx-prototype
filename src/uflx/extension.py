@@ -8,7 +8,6 @@
 from ._src.nodes import (
     AbstractExpression,
     AbstractExtent,
-    AbstractReferenceCell,
     AbstractSpace,
     Base,
 )
@@ -20,7 +19,6 @@ from ._src.nodes.spaces import unconjugated_space
 __all__ = [
     "AbstractExpression",
     "AbstractExtent",
-    "AbstractReferenceCell",
     "AbstractSpace",
     "Base",
     "binding",

@@ -229,21 +229,8 @@ def test_quadrature_requires_scalar_output():
             quadrature.apply_quadrature(calculus.integral(forms.variable("g", W), D), Q)
 
 
-def test_reference_cell_quadrature_uses_field_application():
-    from uflx import nodes
-
-    class Interval(nodes.AbstractReferenceCell):
-        identifier = "test.QuadratureInterval"
-        dimension = 1
-        num_vertices = 2
-
-    class Square(nodes.AbstractReferenceCell):
-        identifier = "test.QuadratureSquare"
-        dimension = 2
-        num_vertices = 4
-        factors = (Interval(), Interval())
-
-    K = Interval()
+def test_dense_and_product_quadrature_use_field_application():
+    K = domains.domain("I", 1, spaces.euclidean_space(1))
     W = spaces.function_space("W", K, spaces.euclidean_space())
     rows = literals.table([[0.25], [0.75]])
     weights = literals.table([0.5, 0.5])
@@ -257,8 +244,47 @@ def test_reference_cell_quadrature_uses_field_application():
     assert quadrature.sampled_grid(sample) == ((q,), (rows,), rows)
     assert quadrature.sampled_quadrature(body) == (g, K, rows, weights)
 
-    V = spaces.function_space("V", Square(), spaces.euclidean_space())
+    V = spaces.function_space("V", (K, K), spaces.euclidean_space())
     Q = quadrature.discrete_integral(spaces.dual_space(V), rule, rule)
     product, axes = Q.opened.body.opened
     sample = product.second
     assert quadrature.sampled_grid(sample) == (axes, (rows, rows), sample.point)
+    assert len(set(axes)) == 2
+
+    with pytest.raises(ValueError, match="per domain factor"):
+        quadrature.discrete_integral(spaces.dual_space(V), rule, rule, rule)
+
+    with pytest.raises(ValueError, match="product domain"):
+        quadrature.discrete_integral(spaces.dual_space(W), rule, rule)
+
+
+def test_product_quadrature_uses_ambient_widths():
+    edge = domains.domain("edge", 1, spaces.euclidean_space(2))
+    D = (edge, spaces.euclidean_space(1))
+    W = spaces.function_space("W", D, spaces.euclidean_space())
+    a = literals.table([[0.25, 0.0], [0.75, 0.0]])
+    b = literals.table([[0.5]])
+    Q = quadrature.discrete_integral(spaces.dual_space(W), (a, [0.5, 0.5]), (b, [1.0]))
+    product, axes = Q.opened.body.opened
+    sample = product.second
+    assert sample.point.value_shape == (3,)
+    assert quadrature.sampled_grid(sample) == (axes, (a, b), sample.point)
+
+
+@pytest.mark.parametrize(("shape", "row"), [((), [0.5]), ((2, 2), [1.0, 2.0, 3.0, 4.0])])
+def test_dense_rule_restores_coordinate_shape(shape, row):
+    W = spaces.function_space("W", spaces.euclidean_space(*shape), spaces.euclidean_space())
+    Q = quadrature.discrete_integral(spaces.dual_space(W), ([row], [1.0]))
+    body, (g,) = Q.opened
+    product, (q,) = body.opened
+    assert product.second.point.value_shape == shape
+    assert product.second is quadrature.evaluate_at_points(g, [row], q)
+
+
+def test_only_explicit_singleton_integrals_reduce_to_point_values():
+    point = spaces.euclidean_space(0)
+    vertices = domains.domain("vertices", 0, point)
+    value = arithmetic.num(3)
+    assert optimisation.lower_optimised(calculus.integral(value, point)) is value
+    total = calculus.integral(value, vertices)
+    assert optimisation.lower_optimised(total) is total

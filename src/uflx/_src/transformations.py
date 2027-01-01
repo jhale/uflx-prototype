@@ -45,7 +45,7 @@ def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
 def mapped_shape(
     law: types.TransformationLaw,
     shape: tuple[int | nodes.AbstractExtent, ...],
-    domain: nodes.Domain | nodes.AbstractReferenceCell,
+    domain: types.SpatialDomain,
     *,
     inverse_map: bool = False,
 ) -> tuple[int | nodes.AbstractExtent, ...]:

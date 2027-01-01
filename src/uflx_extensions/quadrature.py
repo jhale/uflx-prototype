@@ -19,12 +19,13 @@ from uflx._src.extension import (
     is_point_domain,
     is_statically_empty_sum,
     multilinear_body,
+    reshape,
 )
 from uflx.algorithms import bottom_up
-from uflx.arithmetic import multiply
+from uflx.arithmetic import multiply, zero
 from uflx.calculus import evaluate_at
 from uflx.forms import apply, operator, variable
-from uflx.geometry import ambient_dimension
+from uflx.geometry import ambient_dimension, coordinate_shape
 from uflx.passes import expand_applications
 from uflx.spaces import euclidean_space
 from uflx.tensors import component_tensor, index_sum, tensor
@@ -53,7 +54,7 @@ def evaluate_at_points(
         raise ValueError("point evaluation needs a field")
 
     rows = _point_rows(points, ambient_dimension(expression.domain))
-    return evaluate_at(expression, rows[q])
+    return evaluate_at(expression, reshape(rows[q], coordinate_shape(expression.domain)))
 
 
 def _weight(weights: _Array, q: nodes.Index, n: types.Extent) -> nodes.AbstractExpression:
@@ -88,14 +89,14 @@ def discrete_integral(
 
     Supply the rule as one (points, weights) pair for dense quadrature,
     or one pair per factor in product order for independent summation indices.
+    Each point row lists the ambient coordinates in row-major order.
     """
     if not isinstance(W_star, nodes.LinearMapSpace):
         raise TypeError("expected the dual space of the integrands")
 
     W = _integrand_space(W_star)
     domain = W.domain
-    if not isinstance(domain, nodes.AbstractReferenceCell | nodes.Domain):
-        raise TypeError("expected a named domain or reference cell")
+    assert domain is not None
 
     if rule == () or any(not isinstance(pair, tuple) or len(pair) != 2 for pair in rule):
         raise TypeError("expected one or more (points, weights) pairs")
@@ -104,27 +105,28 @@ def discrete_integral(
         rows, w = rule[0]
         q = derived_index("uflx.quadrature", domain)
         table = _point_rows(rows, ambient_dimension(domain))
-        point = table[q]
+        point = reshape(table[q], coordinate_shape(domain))
 
         axes = (q,)
         weight = _weight(w, q, table.value_shape[0])
     else:
-        if not isinstance(domain, nodes.AbstractReferenceCell) or domain.factors == ():
-            raise ValueError("factor rules require a reference product cell")
+        if not isinstance(domain, tuple):
+            raise ValueError("factor rules require a product domain")
 
-        if len(rule) != len(domain.factors):
-            raise ValueError("supply one (points, weights) pair per reference factor")
+        if len(rule) != len(domain):
+            raise ValueError("supply one (points, weights) pair per domain factor")
 
         axes = derived_indices("uflx.product_quadrature", (domain,), len(rule))
         coordinates = []
         weights = []
 
-        for factor, (rows, w), q in zip(domain.factors, rule, axes, strict=True):
-            table = _point_rows(rows, factor.dimension)
-            coordinates.extend(table[q, i] for i in range(factor.dimension))
+        for factor, (rows, w), q in zip(domain, rule, axes, strict=True):
+            width = ambient_dimension(factor)
+            table = _point_rows(rows, width)
+            coordinates.extend(table[q, i] for i in range(width))
             weights.append(_weight(w, q, table.value_shape[0]))
 
-        point = tensor(tuple(coordinates))
+        point = tensor(tuple(coordinates)) if len(coordinates) > 0 else zero((0,), (), (), "real")
         weight = reduce(multiply, weights)
 
     g = variable(("quadrature", domain, point, weight), W)
@@ -195,10 +197,10 @@ def keeps_quadrature_point(node: nodes.AbstractExpression) -> bool:
 
 def sampled_points(
     sample: nodes.Application,
-) -> tuple[nodes.AbstractExpression, nodes.Index, nodes.AbstractReferenceCell] | None:
-    """Identify a dense reference-cell sample by its row index."""
+) -> tuple[nodes.AbstractExpression, nodes.Index, types.SpatialDomain] | None:
+    """Identify a dense vector-coordinate sample by its row index."""
     cell = sample.operator.domain
-    if not isinstance(cell, nodes.AbstractReferenceCell):
+    if cell is None:
         return None
 
     match sample.point:
@@ -234,15 +236,16 @@ def sampled_grid(
 
     cell = sample.operator.domain
     point = sample.point
-    if not isinstance(cell, nodes.AbstractReferenceCell) or not isinstance(point, nodes.Tensor):
+    if not isinstance(cell, tuple) or not isinstance(point, nodes.Tensor):
         return None
 
     factors: dict[nodes.Index, nodes.AbstractExpression] = {}
     entries = point.entries
     start = 0
 
-    for factor in cell.factors:
-        stop = start + factor.dimension
+    for factor in cell:
+        width = ambient_dimension(factor)
+        stop = start + width
 
         match entries[start:stop]:
             case (nodes.Indexed(x, (nodes.Index() as q, 0)), *_) if (
@@ -250,8 +253,8 @@ def sampled_grid(
                 and x.domain is None
                 and x.argument_spaces == ()
                 and x.free_indices == ()
-                and x.value_shape[1:] == (factor.dimension,)
-                and all(entries[start + j] == x[q, j] for j in range(1, factor.dimension))
+                and x.value_shape[1:] == (width,)
+                and all(entries[start + j] == x[q, j] for j in range(1, width))
             ):
                 factors[q] = x
 
@@ -271,7 +274,7 @@ def sampled_quadrature(
 ) -> (
     tuple[
         nodes.AbstractExpression,
-        nodes.AbstractReferenceCell,
+        types.SpatialDomain,
         nodes.AbstractExpression,
         nodes.AbstractExpression,
     ]
