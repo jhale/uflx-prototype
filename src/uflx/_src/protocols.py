@@ -12,7 +12,6 @@ from collections.abc import Callable
 from typing_extensions import Protocol, runtime_checkable
 
 from . import nodes, types
-from .nodes.maps import Coordinates
 
 
 @runtime_checkable
@@ -56,7 +55,7 @@ class SupportsPullback(Protocol):
     """A local pullback rule for an expression."""
 
     def expand_pullback(
-        self, mapping: Coordinates | nodes.Inclusion, /
+        self, mapping: nodes.Inclusion, /
     ) -> nodes.AbstractExpression | tuple[nodes.AbstractExpression, types.TransformationLaw] | None:
         """Return a replacement or None to try the shared rules.
 

@@ -7,8 +7,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
 from typing_extensions import override
@@ -18,15 +16,10 @@ from .base import Base, operand, value
 from .caching import cached
 from .domains import (
     AbstractReferenceCell,
-    CoordinateDomain,
     DisjointUnion,
     Domain,
-    is_coordinate_domain,
-    is_spatial_domain,
     parametrisation_source,
     reference_topology,
-    replace_factor,
-    validate_coordinates,
 )
 from .expressions import AbstractExpression
 
@@ -83,55 +76,9 @@ class Inclusion(Base):
             raise ValueError("cell must be a reference cell")
 
 
-@dataclass(frozen=True, slots=True)
-class Coordinates:
-    """A standalone coordinate specification for composition and sampling.
-
-    This record is outside the graph. A pull-back stores its coordinate
-    expression as an operand and its endpoints as structural information.
-    """
-
-    source: CoordinateDomain | DisjointUnion | tuple[types.SpatialDomain, ...]
-    expression: AbstractExpression
-    target: types.Argument[CoordinateDomain] | Domain
-
-    @property
-    def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        return self.expression.free_indices
-
-    def __getitem__(self, slot: int) -> Inclusion:
-        """Select a cell when these coordinates parametrise a physical region."""
-        from ..maps import cell_map
-
-        if not isinstance(self.target, Domain):
-            raise TypeError("cell selection requires a physical target")
-
-        return cell_map(self.target, slot, self.expression)
-
-    def __iter__(self) -> Iterator[Inclusion]:
-        if not isinstance(self.source, AbstractReferenceCell | DisjointUnion):
-            raise TypeError("expected a reference topology")
-
-        for slot in range(len(self.source.cell_types)):
-            yield self[slot]
-
-    def __post_init__(self) -> None:
-        validate_coordinates(self.expression, self.target)
-        source = self.source
-        if not (
-            isinstance(source, DisjointUnion)
-            or is_coordinate_domain(source)
-            or (isinstance(source, tuple) and is_spatial_domain(source))
-        ):
-            raise TypeError("expected a coordinate domain as source")
-
-        if self.expression.domain not in (None, source):
-            raise ValueError("coordinate expression belongs to a different source domain")
-
-
 @final
 class PullBack(AbstractExpression):
-    """Read a field at coordinates or on a cell, or transport it to a physical domain.
+    """Read a field on a cell or transport it to a physical domain.
 
     A domain records where reference components live after transport.
     Its coordinates are supplied by the enclosing cell read.
@@ -141,55 +88,9 @@ class PullBack(AbstractExpression):
     is_pointwise = False
 
     expression: AbstractExpression = value()
-    map: AbstractExpression | Inclusion | Domain = operand()
+    map: Inclusion | Domain = operand()
     law: types.TransformationLaw
-    endpoints: (
-        tuple[()]
-        | tuple[
-            CoordinateDomain | DisjointUnion | tuple[types.SpatialDomain, ...],
-            types.Argument[CoordinateDomain] | Domain,
-        ]
-    )
-
-    @property
-    @cached
-    def mapping(self) -> Coordinates | Inclusion | Domain:
-        """Group the coordinates and their domains for geometric rules."""
-        if isinstance(self.map, AbstractExpression):
-            if len(self.endpoints) != 2:
-                raise ValueError("coordinate reads require source and target domains")
-
-            source, target = self.endpoints
-            return Coordinates(source, self.map, target)
-
-        if self.endpoints != ():
-            raise ValueError("only coordinate reads have explicit endpoints")
-
-        return self.map
-
-    def forward_derivative(
-        self,
-        at: Callable[[AbstractExpression], AbstractExpression],
-        d: Callable[[AbstractExpression], AbstractExpression],
-        depends: Callable[[AbstractExpression], bool],
-    ) -> AbstractExpression:
-        """Vary the field and the evaluation point independently."""
-        from ..maps import pull_back
-        from ..rules.coordinates import mapped_coordinates, pullback_motion, pullback_target
-        from ..rules.gradients import gradient_component
-
-        f, phi = self.expression, self.mapping
-        if not isinstance(phi, Coordinates) or not depends(phi.expression):
-            from ..algorithms.reconstruction import map_values
-
-            return map_values(self, d)
-
-        point = Coordinates(phi.source, at(phi.expression), phi.target)
-        target = pullback_target(f, phi)
-        velocity = d(mapped_coordinates(target, phi))
-        motion = pullback_motion(at(f), point, target, velocity, gradient_component)
-
-        return pull_back(d(f), point) + motion if depends(f) else motion
+    linear_in = ((expression,),)
 
     @property
     @cached
@@ -205,11 +106,6 @@ class PullBack(AbstractExpression):
     @override
     @cached
     def free_indices(self) -> tuple[tuple[Index, int | AbstractExtent], ...]:
-        from .validation import merge_indices
-
-        if isinstance(self.map, AbstractExpression):
-            return merge_indices(self.expression.free_indices, self.map.free_indices)
-
         return self.expression.free_indices
 
     @property
@@ -223,40 +119,23 @@ class PullBack(AbstractExpression):
     @property
     @cached
     def domain(self) -> types.FieldDomain | None:
-        mapping = self.mapping
-        target = self.expression.domain
-        if (
-            isinstance(mapping, Coordinates)
-            and isinstance(target, tuple)
-            and target != mapping.target
-        ):
-            if not is_coordinate_domain(mapping.source):
-                raise ValueError("a factorwise map requires a coordinate parameter domain")
-
-            return replace_factor(target, mapping.target, mapping.source)
-
-        return mapping if isinstance(mapping, Domain) else mapping.source
+        return self.map if isinstance(self.map, Domain) else self.map.source
 
     @override
     def _validate(self) -> None:
         from ..transformations import composition
         from .mapped import validate_reference_field
 
-        mapping = self.mapping
-        if isinstance(mapping, Domain):
-            validate_reference_field(self.expression, mapping)
+        if isinstance(self.map, Domain):
+            validate_reference_field(self.expression, self.map)
             _ = self.value_shape
             return
 
-        if not isinstance(mapping, Coordinates | Inclusion):
-            raise TypeError("expected a coordinate map, cell inclusion or physical domain")
+        if not isinstance(self.map, Inclusion):
+            raise TypeError("expected a cell inclusion or physical domain")
 
         if self.law != composition:
             raise ValueError("component transformations require a physical domain")
 
-        if isinstance(mapping, Coordinates) and isinstance(self.expression.domain, tuple):
-            _ = self.domain
-        elif self.expression.domain not in (None, mapping.target):
+        if self.expression.domain not in (None, self.map.target):
             raise ValueError("pull-back target differs from expression domain")
-
-        _ = self.free_indices

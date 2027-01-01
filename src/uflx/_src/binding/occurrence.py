@@ -98,11 +98,11 @@ def occurs_in_values(target: nodes.Base, node: Construction) -> bool:
     >>> from uflx.binding import occurs_in_values
     >>> from uflx.calculus import coordinate
     >>> from uflx.forms import variable
-    >>> from uflx.geometry import pull_back
+    >>> from uflx.forms import apply
     >>> from uflx.spaces import euclidean_space
     >>> point, plane = euclidean_space(0), euclidean_space(2)
     >>> position = variable("position", euclidean_space(2))
-    >>> sample = pull_back(coordinate(plane), position)
+    >>> sample = apply(coordinate(plane), position)
     >>> occurs_in_values(position, sample)
     True
     """

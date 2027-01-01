@@ -22,7 +22,6 @@ from ..nodes.domains import (
 )
 from ..nodes.static import field_terminal
 from ..tensors import component_tensor, indexed, pack_tensor, repetition_axes
-from .coordinates import chained
 
 
 def gradient_from_partials(
@@ -51,7 +50,7 @@ def gradient_remains(f: nodes.AbstractExpression, P: types.SpatialDomain) -> boo
         or (not f.is_pointwise and isinstance(f, protocols.SupportsPullback))
     )
 
-    return f.domain is not None and leaf and not identity and not chained(f)
+    return f.domain is not None and leaf and not identity
 
 
 def gradient_component(

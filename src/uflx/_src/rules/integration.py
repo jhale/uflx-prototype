@@ -16,27 +16,27 @@ from .. import nodes, types
 from ..algorithms.rewriting import top_down
 from ..arithmetic import multiply, total
 from ..calculus import coordinate, gradient, integral
+from ..forms import compose
 from ..geometry import coordinate_ranges, density
 from ..literals import zero
-from ..maps import cell_coordinates, pull_back
+from ..maps import Parametrisation, cell_coordinates, pull_back
 from ..nodes.arguments import argument_leaves, map_argument
 from ..nodes.domains import ambient_domain
-from ..nodes.maps import Coordinates
 from ..tensors import inverse, tensor
 from .coordinates import coordinate_entries, coordinate_projection
 
-_Factor: TypeAlias = Coordinates | nodes.CoordinateDomain | tuple["_Factor", ...]
+_Factor: TypeAlias = Parametrisation | nodes.CoordinateDomain | tuple["_Factor", ...]
 
 
 def reference_integral(
     f: nodes.AbstractExpression,
-    cell: nodes.Inclusion | Coordinates | tuple[_Factor, ...],
+    cell: nodes.Inclusion | Parametrisation | tuple[_Factor, ...],
 ) -> nodes.AbstractExpression:
     """Express an integral on the reference cells of a map, a selection or a product."""
     if isinstance(cell, tuple):
         return _reference_product(f, cell)
 
-    if isinstance(cell, Coordinates):
+    if isinstance(cell, Parametrisation):
         return total(reference_integral(f, selection) for selection in cell)
 
     D = cell.target
@@ -45,7 +45,7 @@ def reference_integral(
 
     ambient = ambient_domain(D)
     if f.domain == ambient:
-        value = pull_back(f, cell_coordinates(cell), source=cell.source)
+        value = compose(f, cell_coordinates(cell))
     else:
         value = pull_back(f, cell)
 
@@ -73,9 +73,9 @@ def _product_geometry(
         match cell:
             case nodes.Inclusion(target=nodes.Domain() as mesh):
                 projection = coordinate_projection(reference, cell.source, span)
-                value = pull_back(cell_coordinates(cell), projection)
+                value = compose(cell_coordinates(cell), projection)
                 position.extend(coordinate_entries(value, mesh))
-                weights.append(pull_back(density(cell), projection))
+                weights.append(compose(density(cell), projection))
             case _:
                 # Reference factors already occupy their packed coordinate range.
                 position.extend(x[i] for i in span)
@@ -120,7 +120,7 @@ def _cell_choices(
     match domain:
         case tuple():
             yield from product(*(_cell_choices(factor) for factor in domain))
-        case Coordinates() | nodes.AbstractReferenceCell():
+        case Parametrisation() | nodes.AbstractReferenceCell():
             yield from domain
         case nodes.EuclideanSpace():
             yield domain

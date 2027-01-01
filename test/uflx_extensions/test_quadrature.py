@@ -8,7 +8,6 @@ from uflx import (
     calculus,
     domains,
     forms,
-    geometry,
     optimisation,
     passes,
     spaces,
@@ -87,7 +86,7 @@ def test_poisson_integration_slot():
 
     q = tensors.index("q")
     rows = literals.table([[0.25, 0.25], [0.75, 0.75]])
-    points = geometry.Coordinates(spaces.euclidean_space(0), rows[q], D)
+    points = rows[q]
     w = literals.table([0.5, 0.5])
     g = forms.variable("g", W)
     I = forms.operator(calculus.integral(g, D), g)
@@ -107,7 +106,7 @@ def test_poisson_integration_slot():
     assert quadrature.apply_quadrature(exact, Q) == sampled
     assert quadrature.apply_quadrature(exact, dx) == forms.operator(forms.apply(dx, f), v, u)
     assert quadrature.apply_quadrature(sampled, Q) == sampled
-    rule = quadrature.discrete_integral(dx.space, (points, w))
+    rule = quadrature.discrete_integral(dx.space, (rows, w))
     assert rule == Q
     assert quadrature.apply_quadrature(calculus.integral(f, D), rule) == total
 
@@ -150,7 +149,7 @@ def test_constant_integrand_still_checks_the_domain():
     one = arithmetic.num(1)
     volume = forms.operator(forms.apply(dx, one), dx)
     q = tensors.index("q")
-    points = geometry.Coordinates(spaces.euclidean_space(0), literals.table([[0.5]])[q], E)
+    points = literals.table([[0.5]])[q]
     g = forms.variable("g", spaces.function_space("W", E, spaces.euclidean_space()))
     Q = forms.operator(tensors.index_sum(calculus.evaluate_at(g, points), q), g)
 
@@ -163,9 +162,6 @@ def test_constant_integrand_still_checks_the_domain():
     with pytest.raises(ValueError, match="integration domain"):
         quadrature.apply_quadrature(calculus.integral(one, E), dx)
 
-    with pytest.raises(ValueError, match="integration domain"):
-        quadrature.discrete_integral(dx.space, (points, [1.0]))
-
     with pytest.raises(TypeError, match="UFLx operator"):
         quadrature.apply_quadrature(forms.operator(calculus.integral(one, D)), ([[0.5]], [1.0]))
 
@@ -176,7 +172,7 @@ def test_runtime_quadrature_binds_only_its_own_index():
     rows = forms.variable("rows", spaces.euclidean_space(n, 2))
     weights = forms.variable("weights", spaces.euclidean_space(n))
     q = tensors.index("q")
-    points = geometry.Coordinates(spaces.euclidean_space(0), rows[q], D)
+    points = rows[q]
     W = spaces.function_space("W", D, spaces.euclidean_space())
     W_star = spaces.dual_space(W)
     g = forms.variable("g", W)
@@ -196,22 +192,19 @@ def test_runtime_quadrature_binds_only_its_own_index():
     assert quadrature.apply_quadrature(calculus.integral(f, D), rule) == result
 
     with pytest.raises(ValueError, match="point index"):
-        quadrature.discrete_integral(W_star, (points, [1.0]))
+        quadrature.discrete_integral(W_star, (rows, [1.0]))
 
 
-def test_quadrature_requires_one_index_on_a_point_map():
-    D = domains.domain("D", 1, spaces.euclidean_space(1))
+def test_quadrature_requires_point_rows_of_the_ambient_dimension():
+    D = domains.domain("D", 1, spaces.euclidean_space(2))
     W_star = spaces.dual_space(spaces.function_space("W", D, spaces.euclidean_space()))
-    point = spaces.euclidean_space(0)
     rows = literals.table([[0.25], [0.75]])
-    q = tensors.index("q")
 
-    with pytest.raises(ValueError, match="one free row index"):
-        quadrature.discrete_integral(W_star, (geometry.Coordinates(point, rows[0], D), [1.0]))
+    with pytest.raises(ValueError, match="points of shape"):
+        quadrature.discrete_integral(W_star, (rows, [0.5, 0.5]))
 
-    with pytest.raises(ValueError, match="singleton"):
-        line = spaces.euclidean_space(1)
-        quadrature.discrete_integral(W_star, (geometry.Coordinates(line, rows[q], D), [0.5, 0.5]))
+    with pytest.raises(ValueError, match="points of shape"):
+        quadrature.discrete_integral(W_star, (rows[0], [1.0]))
 
 
 def test_reject_nonlinear_integration():
@@ -234,3 +227,38 @@ def test_quadrature_requires_scalar_output():
 
         with pytest.raises(ValueError, match="scalar output"):
             quadrature.apply_quadrature(calculus.integral(forms.variable("g", W), D), Q)
+
+
+def test_reference_cell_quadrature_uses_field_application():
+    from uflx import nodes
+
+    class Interval(nodes.AbstractReferenceCell):
+        identifier = "test.QuadratureInterval"
+        dimension = 1
+        num_vertices = 2
+
+    class Square(nodes.AbstractReferenceCell):
+        identifier = "test.QuadratureSquare"
+        dimension = 2
+        num_vertices = 4
+        factors = (Interval(), Interval())
+
+    K = Interval()
+    W = spaces.function_space("W", K, spaces.euclidean_space())
+    rows = literals.table([[0.25], [0.75]])
+    weights = literals.table([0.5, 0.5])
+    rule = (rows, weights)
+    Q = quadrature.discrete_integral(spaces.dual_space(W), rule)
+    body, (g,) = Q.opened
+    product, (q,) = body.opened
+    sample = forms.apply(g, rows[q])
+    assert product is weights[q] * sample
+    assert quadrature.evaluate_at_points(g, rows, q) is sample
+    assert quadrature.sampled_grid(sample) == ((q,), (rows,), rows)
+    assert quadrature.sampled_quadrature(body) == (g, K, rows, weights)
+
+    V = spaces.function_space("V", Square(), spaces.euclidean_space())
+    Q = quadrature.discrete_integral(spaces.dual_space(V), rule, rule)
+    product, axes = Q.opened.body.opened
+    sample = product.second
+    assert quadrature.sampled_grid(sample) == (axes, (rows, rows), sample.point)

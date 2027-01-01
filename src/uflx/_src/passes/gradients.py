@@ -18,15 +18,8 @@ from ..calculus import gradient
 from ..forms import apply_slots
 from ..nodes.arguments import argument_leaves
 from ..nodes.domains import ambient_dimension, intrinsic_dimension
-from ..nodes.maps import Coordinates
 from ..rules.applications import evaluation_motion, expand_application
-from ..rules.coordinates import (
-    coordinate_partial,
-    mapped_coordinates,
-    piola_law,
-    pullback_motion,
-    pullback_target,
-)
+from ..rules.coordinates import coordinate_partial, piola_law
 from ..rules.differentiation import derivative_of_node
 from ..rules.gradients import (
     gradient_component,
@@ -69,11 +62,6 @@ def _spatial_partial(
             result = coordinate_partial(P, j)
         case nodes.Integral():
             result = integral_partial(f, j)
-
-        case nodes.PullBack(g, mapping=Coordinates() as phi):
-            target = pullback_target(g, phi)
-            velocity = d(mapped_coordinates(target, phi))
-            result = pullback_motion(g, phi, target, velocity, partial)
 
         case _ if gradient_remains(f, P):
             return component

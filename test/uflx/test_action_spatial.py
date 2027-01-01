@@ -13,7 +13,6 @@ from uflx import (
     arithmetic,
     calculus,
     domains,
-    geometry,
     optimisation,
     spaces,
     tensors,
@@ -100,8 +99,8 @@ def test_integration_over_one_factor(shape):
     derivative = gradient(value)[..., 0]
     assert optimisation.lower_optimised(derivative) == optimisation.lower_optimised(expected)
 
-    point = geometry.Coordinates(euclidean_space(0), tensors.tensor((arithmetic.num(0.5),)), X)
-    sample = lower(calculus.evaluate_at(z, point))
+    point = tensors.tensor((arithmetic.num(0.5), calculus.coordinate(Y)[0]))
+    sample = lower(apply(z, point))
     assert sample.domain == Y and sample.value_shape == shape
 
 

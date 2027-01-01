@@ -454,11 +454,17 @@ def test_conditional_requests_survive_rule_exception_handlers():
 
 def test_spatial_lowering_resolves_derivatives_introduced_by_pullback():
     from uflx.calculus import coordinate
-    from uflx.geometry import Coordinates, pull_back
-    from uflx.nodes import AbstractExpression
+    from uflx.geometry import parametrisation, pull_back
+    from uflx.nodes import AbstractExpression, AbstractReferenceCell
     from uflx.passes import expand_pull_backs
 
-    line = euclidean_space(1)
+    class Interval(AbstractReferenceCell):
+        identifier = "test.TangentInterval"
+        dimension = 1
+        num_vertices = 2
+
+    cells = parametrisation(coordinate(Interval()))
+    line = cells.target
     x = variable("x", euclidean_space())
 
     class TangentField(AbstractExpression):
@@ -471,7 +477,6 @@ def test_spatial_lowering_resolves_derivatives_introduced_by_pullback():
         def expand_pullback(self, mapping):
             return directional_derivative(x, x, num(3))
 
-    mapping = Coordinates(line, coordinate(line), line)
-    read = pull_back(TangentField(), mapping)
+    read = pull_back(TangentField(), cells[0])
     assert expand_pull_backs(read) is directional_derivative(x, x, num(3))
     assert lower(read) is num(3)

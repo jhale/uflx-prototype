@@ -296,8 +296,20 @@ point. Evaluation distributes through pointwise algebra during expansion.
 
 Evaluation is linear in the field at a fixed point. If both vary, the
 variation of :math:`u(p)` is :math:`(\delta u)(p) + Du(p)\,\delta p`.
-Use ``calculus.evaluate_at`` with an explicit point map to select one
-factor of a product domain.
+To fix the first coordinate of a field ``f`` on a product of two lines,
+compose with the map that leaves the second coordinate free.
+
+.. code-block:: python
+
+   from uflx import calculus, tensors
+
+   line = spaces.euclidean_space(1)
+   W = spaces.function_space("W", (line, line), spaces.euclidean_space())
+   f = forms.variable("f", W)
+   a = forms.variable("a", spaces.euclidean_space())
+   t = calculus.coordinate(line)[0]
+   section = forms.compose(f, tensors.tensor((a, t)))
+   assert section.domain == line
 
 For a field :math:`u` on :math:`D` and coordinates :math:`F: K \to D`,
 ``forms.compose(u, F)`` represents :math:`u \circ F` on :math:`K`.
@@ -844,7 +856,7 @@ See :doc:`/examples/sipg`.
 Prescribing reference fields
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Use ``geometry.pull_back(u, mapping)`` to evaluate ``u`` at mapped points.
+Use ``geometry.pull_back(u, M[i])`` to read ``u`` on a selected cell.
 It preserves the physical components. To prescribe a reference field,
 transport it using the law of the physical space first. For example, given
 a Raviart–Thomas space ``V`` on ``M.target`` and a reference

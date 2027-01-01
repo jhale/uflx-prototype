@@ -16,10 +16,9 @@ from uflx.arithmetic import logarithm
 from uflx.binding import occurs_in_values, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.extension import common_operand_domain, label, value
-from uflx.forms import variable
-from uflx.geometry import Coordinates, pull_back
+from uflx.forms import compose, variable
 from uflx.nodes import Complex, EuclideanSpace, Integer
-from uflx.passes import apply_derivatives, apply_gradients, expand_pull_backs, lower
+from uflx.passes import apply_derivatives, apply_gradients, expand_applications, lower
 from uflx.spaces import euclidean_space
 from uflx.tensors import index, index_sum, tensor
 
@@ -57,7 +56,7 @@ def test_unknown_library_operation_is_not_a_terminal():
     assert lower(terminal) is terminal
 
 
-def test_pullback_of_library_operation_respects_its_pointwise_declaration():
+def test_composition_of_library_operation_respects_its_pointwise_declaration():
     class FieldOperation(ExternalOperation):
         identifier = "library.FieldOperation"
         is_pointwise = False
@@ -75,19 +74,19 @@ def test_pullback_of_library_operation_respects_its_pointwise_declaration():
 
     line = euclidean_space(1)
     u = variable("u", space("scalar field", line, scalar_type="real"))
-    mapping = Coordinates(line, coordinate(line) * Integer(2), line)
-    assert expand_pull_backs(pull_back(PointwiseOperation(u), mapping)) == PointwiseOperation(
-        pull_back(u, mapping)
+    mapping = coordinate(line) * Integer(2)
+    assert expand_applications(compose(PointwiseOperation(u), mapping)) == PointwiseOperation(
+        compose(u, mapping)
     )
-    with pytest.raises(TypeError, match="no pull-back rule"):
-        expand_pull_backs(pull_back(FieldOperation(u), mapping))
+    opaque = compose(FieldOperation(u), mapping)
+    assert expand_applications(opaque) is opaque
 
     # A fixed read commutes with variation of the field even when a sibling
     # read moves. Only the latter needs a spatial derivative.
     v = variable("v", u.space)
-    fixed = pull_back(FieldOperation(u), mapping)
-    moving = pull_back(coordinate(line)[0], Coordinates(line, tensor((u,)), line))
-    expected = pull_back(v, mapping) + tensor((v,))[0]
+    fixed = compose(FieldOperation(u), mapping)
+    moving = compose(coordinate(line)[0], tensor((u,)))
+    expected = compose(v, mapping) + tensor((v,))[0]
     assert lower(directional_derivative(fixed + moving, u, v)) is lower(expected)
 
 
@@ -205,9 +204,9 @@ def test_substitution_visits_free_index_inside_gather():
 def test_pullback_of_logarithm_on_a_coordinate_domain():
     line = euclidean_space(1)
     u = variable("u", space("scalar field", line, scalar_type="real"))
-    mapping = Coordinates(line, coordinate(line) * Integer(2), line)
+    mapping = coordinate(line) * Integer(2)
 
-    assert expand_pull_backs(pull_back(logarithm(u), mapping)) is logarithm(pull_back(u, mapping))
+    assert expand_applications(compose(logarithm(u), mapping)) is logarithm(compose(u, mapping))
 
 
 def test_construction_dependencies_and_value_operands_are_distinct():

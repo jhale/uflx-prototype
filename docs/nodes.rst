@@ -179,7 +179,7 @@ storage. For example, ``Zero.field_named("free_indices").name`` is
 
 A named domain ``D`` identifies a region independently of its coordinates.
 Given a coordinate field ``x`` on a reference topology ``T``, write
-``M = geometry.parametrisation(x, D)``. This gives a ``Coordinates`` record
+``M = geometry.parametrisation(x, D)``. This groups the cells for selection or iteration
 outside the graph with ``M.source == T``, ``M.expression == x`` and ``M.target == D``.
 Use ``geometry.parametrisation(x)`` for the default target named ``"image"``.
 Give distinct regions their own names when their dimensions agree.
@@ -190,21 +190,17 @@ two distinct inclusions ``T[0]`` and ``T[1]`` with the same source ``K``.
 The union records the order of the cells. Separate facet maps specify
 which edges meet and how they are oriented.
 
-A ``PullBack`` records a field and either a map for evaluating it or the
+A ``PullBack`` records a field and either a cell inclusion or the
 physical domain to which it is transported.
 
 .. code-block:: python
 
    expression: AbstractExpression = value()
-   map: AbstractExpression | Inclusion | Domain = operand()
+   map: Inclusion | Domain = operand()
 
 * An ``Inclusion`` selects a fixed cell. ``T[i]`` reads a reference field
   and ``M[i]`` reads a physical field. Both have the same reference cell as
   source. Use ``cell_coordinates(M[i])`` for the coordinate field on that cell.
-* A coordinate expression gives evaluation points. For example,
-  ``pull_back(a, x)`` reads a field on ``D`` at points ``x`` on ``K``.
-  Use ``source=K`` for a constant map on ``K``, or ``target=D`` to select
-  one factor of a product. The endpoints remain fixed under substitution.
 * For ``geometry.transport(w, D, law)``, the operand is the physical domain
   ``D``. Reading the result on a cell selects the reference field and
   applies the component law using that cell's Jacobian.
@@ -212,23 +208,17 @@ physical domain to which it is transported.
 A physical cell inclusion carries the coordinates used to select the cell.
 Replacing those coordinates in the pull-back leaves the field space fixed.
 
-For coordinate expressions, ``PullBack.mapping`` exposes the endpoints
-and expression together as a ``geometry.Coordinates`` record outside the
-graph. This record also describes a standalone map before a field is known.
-
-For maps ``inner`` from A to B and ``outer`` from B to C, the composition
-``compose(outer, inner)`` is a coordinate substitution from A to C.
-Its expression is ``pull_back(outer.expression, inner)``. On a multi-cell
-topology ``T``, let ``F`` map a reference facet into the selected cell.
-The same coordinates let us read a parent field on the facet and define
-a domain for integration there.
+A coordinate field is an ordinary expression. For maps ``inner`` from A to B
+and ``outer`` from B to C, ``forms.compose(outer, inner)`` gives a field on A.
+It uses the same ``Application`` node as evaluation at a single point.
+For example, let ``F`` map a reference facet into a cell. The physical
+facet coordinates are the composition of the cell coordinates with ``F``.
 
 .. code-block:: python
 
-   parent = compose(M, T[i])
-   side = compose(parent, F)
-   facet = induced_map(M[i], F)
-   assert side.expression is facet.expression
+   parent = geometry.cell_coordinates(M[i])
+   side = forms.compose(parent, F)
+   assert side is geometry.induced_coordinates(M[i], F)
 
 For a field ``u`` on ``D``, select a cell with ``pull_back(u, M[i])``.
 At a reference point :math:`\xi` the result is :math:`u(x_i(\xi))`.
@@ -275,8 +265,8 @@ Operators and directional derivatives flatten grouped arguments into variables.
 Index sums and component tensors return indices, excluding any explicit
 repetition extents.
 
-For example, substitution follows the coordinate expression in ``PullBack.map`` while preserving the map's source and target
-(SH09–SH12). Similarly, it follows ``Indexed.indices`` to reach a component
+For example, substitution follows both the field and the point in
+``forms.apply(u, p)``. Similarly, it follows ``Indexed.indices`` to reach a component
 selector. Each local derivative rule chooses which tangents it needs.
 
 UFLx derives ``is_terminal`` when it creates a concrete expression class.
@@ -442,8 +432,8 @@ The forward rule receives the callbacks positionally. A rule can leave a
 callback unused, for example ``forward_derivative(self, at, d, _depends)``.
 
 Implement ``expand_pullback(self, mapping)`` for a local pullback rule.
-The mapping is a ``Coordinates`` record or an ``Inclusion``. The core applies the
-component law when a cell is selected.
+The mapping is an ``Inclusion`` selecting a cell. The core applies the
+component law on that cell.
 Return a replacement expression or ``None`` to try the shared rules. The
 pass expands any new pullbacks in the replacement.
 

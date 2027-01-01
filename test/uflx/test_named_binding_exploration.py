@@ -13,9 +13,8 @@ from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx._src.nodes import Application
 from uflx.arithmetic import conjugate, num
 from uflx.binding import free_variables, occurs, occurs_in_values, replace
-from uflx.calculus import directional_derivative, integral
+from uflx.calculus import coordinate, directional_derivative, integral
 from uflx.forms import apply, operator, variable
-from uflx.geometry import Coordinates, pull_back
 from uflx.nodes import Zero
 from uflx.passes import expand_applications
 from uflx.spaces import dual_space, euclidean_space
@@ -226,7 +225,7 @@ def geometry_data():
     P = euclidean_space(1)
     W = space("geometry-binding", P, value_shape=(1,), scalar_type="real")
     x, y = variable("x", W), variable("y", W)
-    return x, y, pull_back(num(1), Coordinates(P, x, P))
+    return x, y, apply(coordinate(P)[0], x)
 
 
 def test_geometry_occurrence_and_capture():

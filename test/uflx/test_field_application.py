@@ -37,7 +37,7 @@ def test_sample_composition_and_substitution():
 
     constant = binding.replace(sample, {u: num(1)})
     assert passes.expand_applications(constant) is num(1)
-    assert geometry.pull_back(u, b, source=plane).domain == plane
+    assert forms.apply(u, calculus.coordinate(plane)).domain == plane
     assert sample.domain is None
 
     optimisation.check_multilinear(forms.operator(sample, u))
@@ -216,3 +216,34 @@ def test_differentiate_spatial_composition():
     assert optimisation.lower_optimised(calculus.gradient(result)) is optimisation.lower_optimised(
         calculus.gradient(polynomial)
     )
+
+
+def test_cell_selection_is_linear_and_facet_coordinates_are_fields():
+    class Cell(nodes.AbstractReferenceCell):
+        identifier = "test.FieldApplicationCell"
+        _dimension: int
+
+        @property
+        def dimension(self):
+            return self._dimension
+
+        @property
+        def num_vertices(self):
+            return self.dimension + 1
+
+    K, edge = Cell(2), Cell(1)
+    plane = spaces.euclidean_space(2)
+    F = forms.variable("F", spaces.function_space("X", K, plane))
+    cells = geometry.parametrisation(F)
+    cell = cells[0]
+    V = spaces.function_space("V", cells.target, spaces.euclidean_space())
+    u, v = forms.variable("u", V), forms.variable("v", V)
+    local = geometry.pull_back(u, cell)
+    optimisation.check_multilinear(forms.operator(local, u))
+    variation = calculus.directional_derivative(local, u, v)
+    assert passes.apply_derivatives(variation) is geometry.pull_back(v, cell)
+
+    t = calculus.coordinate(edge)[0]
+    inclusion = tensors.tensor((t, num(1) - t))
+    assert geometry.induced_coordinates(cell, inclusion) is forms.compose(F, inclusion)
+    assert geometry.restrict(u, cell, inclusion).expression is forms.compose(local, inclusion)

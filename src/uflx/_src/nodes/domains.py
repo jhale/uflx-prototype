@@ -308,28 +308,12 @@ def factor_coordinate_range(domain: types.FieldDomain, factor: types.FieldDomain
     raise ValueError("expression and domain are not a valid pair")
 
 
-def is_coordinate_product(domain: types.FieldDomain) -> TypeGuard[types.Argument[CoordinateDomain]]:
-    if isinstance(domain, tuple):
-        return len(domain) >= 2 and all(is_coordinate_product(d) for d in domain)
-
-    return is_coordinate_domain(domain)
-
-
-def is_coordinate_target(
-    target: types.FieldDomain | None,
-) -> TypeGuard[types.Argument[CoordinateDomain] | Domain]:
-    """Points can lie in a named domain or a product of coordinate domains."""
-    return isinstance(target, Domain) or (target is not None and is_coordinate_product(target))
-
-
-def validate_coordinates(
-    x: AbstractExpression, target: types.Argument[CoordinateDomain] | Domain
-) -> None:
+def validate_coordinates(x: AbstractExpression, target: types.SpatialDomain) -> None:
     """Check the value at one source point against the target's ambient coordinates."""
     if not isinstance(x, AbstractExpression):
         raise TypeError("expected a coordinate expression")
 
-    if not is_coordinate_target(target):
+    if not is_spatial_domain(target):
         raise TypeError("expected a coordinate domain as target")
 
     if (

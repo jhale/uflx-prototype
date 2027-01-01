@@ -13,15 +13,13 @@ from . import nodes, types
 from .binding.scope import open_scope
 from .forms import apply, operator, variable
 from .indices import derived_index, derived_indices
-from .maps import pull_back, transport
+from .maps import transport
 from .nodes.arguments import map_argument
 from .nodes.domains import (
     ambient_dimension,
     intrinsic_dimension,
-    is_point_domain,
     is_spatial_domain,
 )
-from .nodes.maps import Coordinates
 from .tensors import index_sum, permutation_tensor
 from .transformations import transformation_law
 
@@ -35,21 +33,9 @@ def coordinate(domain: types.SpatialDomain) -> nodes.Coordinate:
 
 
 def evaluate_at(
-    expression: nodes.AbstractExpression, point: nodes.AbstractExpression | Coordinates
+    expression: nodes.AbstractExpression, point: nodes.AbstractExpression
 ) -> nodes.AbstractExpression:
-    """Evaluate a field at one point, retaining any free point indices.
-
-    An explicit point map can select one factor of a product domain.
-    """
-    if isinstance(point, Coordinates):
-        if not is_point_domain(point.source):
-            raise ValueError("expected a point map from a singleton domain")
-
-        if point.target != expression.domain or point.expression.domain is not None:
-            return integral(pull_back(expression, point), point.source)
-
-        point = point.expression
-
+    """Evaluate a field at one point, retaining any free point indices."""
     if expression.domain is None or expression.argument_spaces != () or point.domain is not None:
         raise ValueError("expected a field and a single point")
 

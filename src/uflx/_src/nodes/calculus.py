@@ -24,7 +24,7 @@ from .domains import (
     replace_factor,
 )
 from .expressions import AbstractExpression
-from .maps import Coordinates, Inclusion, PullBack
+from .maps import Inclusion, PullBack
 from .scalar_types import numerical_type
 from .structure import ArgumentBlock
 
@@ -146,14 +146,10 @@ class Coordinate(AbstractExpression):
 
     _domain: types.SpatialDomain
 
-    def expand_pullback(self, mapping: Coordinates | Inclusion) -> AbstractExpression | None:
+    def expand_pullback(self, mapping: Inclusion) -> AbstractExpression:
         from ..maps import cell_coordinates
-        from ..rules.coordinates import mapped_coordinates
 
-        if isinstance(mapping, Inclusion):
-            return cell_coordinates(mapping)
-
-        return mapped_coordinates(self.domain, mapping)
+        return cell_coordinates(mapping)
 
     @property
     def domain(self) -> types.SpatialDomain:
@@ -189,7 +185,7 @@ class Gradient(AbstractExpression):
         _validate_calculus(self)
 
     def expand_pullback(
-        self, mapping: Coordinates | Inclusion
+        self, mapping: Inclusion
     ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..calculus import gradient
         from ..maps import pull_back
@@ -240,7 +236,7 @@ class Divergence(AbstractExpression):
         return expand_divergence(self.expression, self.domain)
 
     def expand_pullback(
-        self, mapping: Coordinates | Inclusion
+        self, mapping: Inclusion
     ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..rules.coordinates import piola_pullback
 
@@ -283,7 +279,7 @@ class Curl(AbstractExpression):
         return expand_curl(self.expression, self.domain)
 
     def expand_pullback(
-        self, mapping: Coordinates | Inclusion
+        self, mapping: Inclusion
     ) -> AbstractExpression | tuple[AbstractExpression, types.TransformationLaw]:
         from ..calculus import expand_curl
         from ..maps import pull_back
@@ -291,8 +287,7 @@ class Curl(AbstractExpression):
 
         local = piola_pullback(self, mapping)
         if (
-            isinstance(mapping, Inclusion)
-            and isinstance(local, PullBack)
+            isinstance(local, PullBack)
             and isinstance(self.domain, Domain)
             and self.domain.dimension < ambient_dimension(self.domain)
         ):

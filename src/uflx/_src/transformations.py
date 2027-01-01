@@ -6,10 +6,9 @@
 
 from __future__ import annotations
 
-from typing import Literal, TypeGuard
+from typing import Literal
 
 from . import nodes, types
-from .nodes.maps import Coordinates
 
 
 def transformation_law(
@@ -42,6 +41,6 @@ def dual_law(law: types.TransformationLaw) -> types.TransformationLaw:
     )
 
 
-def is_physical_cell(m: Coordinates | nodes.Inclusion) -> TypeGuard[nodes.Inclusion]:
+def is_physical_cell(m: nodes.Inclusion) -> bool:
     """Whether a map selects a cell of a parametrised domain."""
-    return isinstance(m, nodes.Inclusion) and isinstance(m.target, nodes.Domain)
+    return isinstance(m.target, nodes.Domain)

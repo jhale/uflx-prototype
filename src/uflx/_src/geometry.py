@@ -16,9 +16,8 @@ from .calculus import gradient
 from .forms import apply, compose, variable
 from .indices import derived_indices
 from .literals import num
-from .maps import physical_components, pull_back
+from .maps import physical_components
 from .nodes import domains
-from .nodes.maps import Coordinates
 from .spaces import euclidean_space, function_space, linear_map_space
 from .tensors import component_tensor, determinant, gram, indexed, tensor
 
@@ -90,7 +89,7 @@ def change_variables(
 
     source = coordinates.domain
     target = body.integration_domain
-    if not domains.is_spatial_domain(source) or not domains.is_coordinate_target(target):
+    if not domains.is_spatial_domain(source) or not domains.is_spatial_domain(target):
         raise ValueError("expected one spatial parameter domain and a coordinate target")
 
     dimension = domains.intrinsic_dimension(source)
@@ -120,7 +119,7 @@ def change_variables(
 
 
 def jacobian(
-    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion,
+    map: nodes.AbstractExpression | nodes.Inclusion,
 ) -> nodes.Gradient:
     """Differentiate the parameterisation with respect to its source coordinates."""
     from .maps import cell_coordinates
@@ -128,16 +127,11 @@ def jacobian(
     if isinstance(map, nodes.AbstractExpression):
         return gradient(map)
 
-    source = map.source
-    if not (isinstance(source, tuple) or nodes.is_coordinate_domain(source)):
-        raise TypeError("geometry requires a coordinate parameter domain")
-
-    x = cell_coordinates(map) if isinstance(map, nodes.Inclusion) else map.expression
-    return gradient(x, source)
+    return gradient(cell_coordinates(map), map.source)
 
 
 def density(
-    map: nodes.AbstractExpression | Coordinates | nodes.Inclusion,
+    map: nodes.AbstractExpression | nodes.Inclusion,
 ) -> nodes.AbstractExpression:
     """Return the local measure scaling, including for embedded domains."""
     J = jacobian(map)
@@ -181,7 +175,7 @@ def measure_density(J: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 def conormal(
     cell: nodes.Inclusion,
-    inclusion: Coordinates,
+    inclusion: nodes.AbstractExpression,
     reference_normal: nodes.AbstractExpression | None,
     *,
     domain: nodes.Domain | None = None,
@@ -189,7 +183,7 @@ def conormal(
     """Transform an outward reference normal or area vector to a unit conormal."""
     from .tensors import inverse
 
-    source = inclusion.source
+    source = inclusion.domain
     if (
         reference_normal is None
         or not isinstance(cell.target, nodes.Domain)
@@ -210,6 +204,6 @@ def conormal(
     if reference_normal.free_indices != ():
         raise ValueError("reference conormal must have no free indices")
 
-    inverse_jacobian = pull_back(inverse(jacobian(cell)), inclusion)
+    inverse_jacobian = compose(inverse(jacobian(cell)), inclusion)
     normal = reference_normal @ inverse_jacobian
     return physical_components(normal / square_root(normal @ normal), cell, inclusion, domain)

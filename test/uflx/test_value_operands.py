@@ -42,8 +42,9 @@ CORE_EXPRESSIONS = {
 }
 
 
-def test_pull_back_is_composition_and_component_changes_are_linear():
-    assert nodes.PullBack.argument_names == ("expression", "map", "law", "endpoints")
+def test_cell_reads_and_component_changes_are_linear():
+    assert nodes.PullBack.argument_names == ("expression", "map", "law")
+    assert nodes.PullBack.linear_in == ((nodes.PullBack.field_named("expression"),),)
 
 
 def test_core_pointwise_classes_match_pb06():
@@ -130,7 +131,7 @@ def core_examples():
         nodes.Curl(x, plane),
         nodes.Divergence(x, plane),
         nodes.Integral(one, plane),
-        nodes.PullBack(x, x, ((), 0), (plane, plane)),
+        nodes.Application(x, (x,)),
     )
 
     class Cell(nodes.AbstractReferenceCell):
@@ -150,9 +151,9 @@ def core_examples():
     coords = nodes.Variable("coords", space("coords", topology, (2,), "real"))
     mesh = parametrisation(coords)
     law = ((), 0)
-    yield nodes.PullBack(one, mesh.target, law, ())
-    yield nodes.PullBack(coords, topology[0], law, ())
-    yield nodes.PullBack(nodes.Coordinate(mesh.target), mesh[0], law, ())
+    yield nodes.PullBack(one, mesh.target, law)
+    yield nodes.PullBack(coords, topology[0], law)
+    yield nodes.PullBack(nodes.Coordinate(mesh.target), mesh[0], law)
 
 
 def test_value_operands_follow_expression_construction_arguments():

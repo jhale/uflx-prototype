@@ -11,8 +11,6 @@ from collections.abc import Callable
 from .. import nodes, types
 from ..algorithms.rewriting import value_rewriter
 from ..algorithms.traversal import canonical_values, contains_operation
-from ..maps import pull_back
-from ..nodes.maps import Coordinates
 from ..rules.applications import expand_application
 from ..rules.coordinates import field_resolver
 from ..rules.pullbacks import expand_pullback, pullback_remains
@@ -24,7 +22,7 @@ def expand_pull_backs(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
 def expand_selected_pull_backs(
     f: nodes.AbstractExpression,
-    select: Callable[[nodes.AbstractExpression | nodes.Inclusion], bool],
+    select: Callable[[nodes.Inclusion], bool],
 ) -> nodes.AbstractExpression:
     """Expand reads along the selected maps, including those exposed by composition."""
 
@@ -49,7 +47,7 @@ def substitute_fields(
 
 def _expand(
     f: nodes.AbstractExpression,
-    select: Callable[[nodes.AbstractExpression | nodes.Inclusion], bool],
+    select: Callable[[nodes.Inclusion], bool],
     resolve: Callable[[nodes.AbstractExpression, nodes.Inclusion], nodes.AbstractExpression | None]
     | None,
 ) -> nodes.AbstractExpression:
@@ -57,28 +55,17 @@ def _expand(
         if not isinstance(node, nodes.PullBack):
             return expand_application(node)
 
-        if isinstance(node.map, nodes.Domain) or not select(node.map):
+        mapping = node.map
+        if isinstance(mapping, nodes.Domain) or not select(mapping):
             return node
 
-        mapping = node.mapping
-        if (
-            resolve is not None
-            and isinstance(mapping, nodes.Inclusion)
-            and isinstance(mapping.target, nodes.Domain)
-        ):
+        if resolve is not None and isinstance(mapping.target, nodes.Domain):
             replacement = resolve(node.expression, mapping)
             if replacement is not None:
                 return replacement
 
             if isinstance(node.expression, nodes.Divergence | nodes.Curl):
                 return node
-
-        # Value traversal visits the field. A substitution can also carry
-        # nested reads in its coordinates, especially after composition.
-        if isinstance(mapping, Coordinates):
-            x = expand(mapping.expression)
-            if x != mapping.expression:
-                return pull_back(node.expression, x, source=mapping.source, target=mapping.target)
 
         return expand_pullback(node, expand)
 

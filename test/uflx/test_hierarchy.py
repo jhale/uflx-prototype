@@ -26,7 +26,7 @@ from uflx._src.nodes import (
 from uflx.calculus import coordinate, directional_derivative
 from uflx.extension import binding, bound_body, label, operand, value
 from uflx.forms import apply, operator, variable
-from uflx.geometry import Coordinates, pull_back, reference_topology
+from uflx.geometry import reference_topology
 from uflx.passes import apply_derivatives, expand_applications
 from uflx.spaces import conjugate_space, dual_space, euclidean_space
 
@@ -212,9 +212,9 @@ def test_linear_in_is_available_before_constructing_an_expression():
     assert nodes.Sum.linear_in == (fields(nodes.Sum),)
     _, yes, no = fields(nodes.Conditional)
     assert nodes.Conditional.linear_in == ((yes, no),)
-    for cls in (Operator, nodes.Indexed):
+    for cls in (Operator, nodes.Indexed, nodes.PullBack):
         assert cls.linear_in == ((fields(cls)[0],),)
-    assert nodes.PullBack.linear_in == nodes.DirectionalDerivative.linear_in == ()
+    assert nodes.DirectionalDerivative.linear_in == ()
 
     one = nodes.Integer(1)
     assert Product(one, one).linear_in is Product.linear_in
@@ -604,9 +604,10 @@ def test_tensor_scalar_type_and_real_coordinate_domains():
         euclidean_space(scalar_type="boolean")
     with pytest.raises(TypeError, match="domain"):
         coordinate((line, C))
-    for source, target in ((line, C), (C, line)):
-        with pytest.raises(TypeError, match="domain"):
-            Coordinates(source, x, target)
+    with pytest.raises(TypeError, match="domain"):
+        coordinate(C)
 
-    with pytest.raises(ValueError, match="coordinate target"):
-        pull_back(x, x, target=C)
+    from uflx.forms import apply
+
+    with pytest.raises(ValueError, match="invalid coordinate"):
+        apply(x, variable("z", C))

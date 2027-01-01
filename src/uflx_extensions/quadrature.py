@@ -22,9 +22,9 @@ from uflx._src.extension import (
 )
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import multiply
-from uflx.calculus import evaluate_at, integral
+from uflx.calculus import evaluate_at
 from uflx.forms import apply, operator, variable
-from uflx.geometry import Coordinates, ambient_dimension, pull_back
+from uflx.geometry import ambient_dimension
 from uflx.passes import expand_applications
 from uflx.spaces import euclidean_space
 from uflx.tensors import component_tensor, index_sum, tensor
@@ -42,44 +42,18 @@ def _point_rows(points: _Array, dimension: int) -> nodes.AbstractExpression:
     return rows
 
 
-def _point_map(
-    domain: nodes.AbstractReferenceCell | nodes.Domain, points: _Array, q: nodes.Index
-) -> Coordinates:
+def evaluate_at_points(
+    expression: nodes.AbstractExpression, points: _Array, q: nodes.Index
+) -> nodes.AbstractExpression:
+    """Sample a field at the points in the rows of an array."""
     if not isinstance(q, nodes.Index):
         raise TypeError("expected an index for the point rows")
 
-    rows = _point_rows(points, ambient_dimension(domain))
-    return Coordinates(euclidean_space(0), rows[q], domain)
+    if expression.domain is None:
+        raise ValueError("point evaluation needs a field")
 
-
-def evaluate_at_points(
-    expression: nodes.AbstractExpression,
-    points: Coordinates | _Array,
-    q: nodes.Index | None = None,
-) -> nodes.Integral:
-    """Sample with a map from the one-point domain into the field's domain.
-
-    The target selects the sampled factor of a product. For a field on one
-    reference cell, a coordinate array and row index construct the same map.
-    """
-    if isinstance(points, Coordinates):
-        if q is not None:
-            raise TypeError("a point map already carries its indices")
-
-        mapping = points
-    else:
-        if q is None:
-            raise TypeError("an array of points requires a row index")
-
-        if not isinstance(expression.domain, nodes.AbstractReferenceCell):
-            raise ValueError("point evaluation needs a reference cell")
-
-        mapping = _point_map(expression.domain, points, q)
-
-    if not is_point_domain(mapping.source):
-        raise ValueError("expected a point map from a singleton domain")
-
-    return integral(pull_back(expression, mapping), mapping.source)
+    rows = _point_rows(points, ambient_dimension(expression.domain))
+    return evaluate_at(expression, rows[q])
 
 
 def _weight(weights: _Array, q: nodes.Index, n: types.Extent) -> nodes.AbstractExpression:
@@ -106,7 +80,7 @@ def _integrand_space(Q: nodes.LinearMapSpace | nodes.Operator) -> nodes.Abstract
 
 def discrete_integral(
     W_star: nodes.LinearMapSpace,
-    *rule: tuple[_Array | Coordinates, _Array],
+    *rule: tuple[_Array, _Array],
 ) -> nodes.Operator:
     """Return the linear form taking g to the weighted sum of its point values.
 
@@ -114,8 +88,6 @@ def discrete_integral(
 
     Supply the rule as one (points, weights) pair for dense quadrature,
     or one pair per factor in product order for independent summation indices.
-    For a dense rule the points may also be a map from the singleton domain
-    indexed by one row index.
     """
     if not isinstance(W_star, nodes.LinearMapSpace):
         raise TypeError("expected the dual space of the integrands")
@@ -130,20 +102,12 @@ def discrete_integral(
 
     if len(rule) == 1:
         rows, w = rule[0]
-        if isinstance(rows, Coordinates):
-            if rows.target != domain:
-                raise ValueError("point map target does not match the integration domain")
+        q = derived_index("uflx.quadrature", domain)
+        table = _point_rows(rows, ambient_dimension(domain))
+        point = table[q]
 
-            mapping = rows
-        else:
-            mapping = _point_map(domain, rows, derived_index("uflx.quadrature", domain))
-
-        if len(mapping.free_indices) != 1:
-            raise ValueError("a quadrature point map requires one free row index")
-
-        ((q, n),) = mapping.free_indices
         axes = (q,)
-        weight = _weight(w, q, n)
+        weight = _weight(w, q, table.value_shape[0])
     else:
         if not isinstance(domain, nodes.AbstractReferenceCell) or domain.factors == ():
             raise ValueError("factor rules require a reference product cell")
@@ -156,24 +120,15 @@ def discrete_integral(
         weights = []
 
         for factor, (rows, w), q in zip(domain.factors, rule, axes, strict=True):
-            if isinstance(rows, Coordinates):
-                raise TypeError("provide a coordinate array for each factor")
-
             table = _point_rows(rows, factor.dimension)
             coordinates.extend(table[q, i] for i in range(factor.dimension))
             weights.append(_weight(w, q, table.value_shape[0]))
 
-        mapping = Coordinates(euclidean_space(0), tensor(tuple(coordinates)), domain)
+        point = tensor(tuple(coordinates))
         weight = reduce(multiply, weights)
 
-    g = variable(("quadrature", domain, mapping.expression, weight), W)
-    # Reference grids retain the cell and row map for table discovery.
-    if isinstance(domain, nodes.AbstractReferenceCell):
-        values = evaluate_at_points(g, mapping)
-    else:
-        values = evaluate_at(g, mapping)
-
-    return operator(index_sum(weight * values, *axes), g)
+    g = variable(("quadrature", domain, point, weight), W)
+    return operator(index_sum(weight * evaluate_at(g, point), *axes), g)
 
 
 @overload
@@ -245,17 +200,14 @@ def keeps_quadrature_point(node: nodes.AbstractExpression) -> bool:
 
 
 def sampled_points(
-    mapping: Coordinates,
+    sample: nodes.Application,
 ) -> tuple[nodes.AbstractExpression, nodes.Index, nodes.AbstractReferenceCell] | None:
-    """Identify the reference cell and row selected by evaluate_at_points."""
-    if not (
-        is_point_domain(mapping.source) and isinstance(mapping.target, nodes.AbstractReferenceCell)
-    ):
+    """Identify a dense reference-cell sample by its row index."""
+    cell = sample.operator.domain
+    if not isinstance(cell, nodes.AbstractReferenceCell):
         return None
 
-    cell = mapping.target
-
-    match mapping.expression:
+    match sample.point:
         case nodes.ComponentTensor(opened=(nodes.Indexed(points, (q, j)), (k,))) if (
             j == k
             and q != j
@@ -272,7 +224,7 @@ def sampled_points(
 
 
 def sampled_grid(
-    mapping: Coordinates,
+    sample: nodes.Application,
 ) -> (
     tuple[tuple[nodes.Index, ...], tuple[nodes.AbstractExpression, ...], nodes.AbstractExpression]
     | None
@@ -282,23 +234,20 @@ def sampled_grid(
     A dense rule is identified by its point table. A Cartesian product of
     factor rules is identified by its indexed coordinate tensor.
     """
-    if (source := sampled_points(mapping)) is not None:
+    if (source := sampled_points(sample)) is not None:
         points, q, _ = source
         return (q,), (points,), points
 
-    if not (
-        is_point_domain(mapping.source)
-        and isinstance(mapping.target, nodes.AbstractReferenceCell)
-        and isinstance(mapping.expression, nodes.Tensor)
-        and len(mapping.expression.entries) > 1
-    ):
+    cell = sample.operator.domain
+    point = sample.point
+    if not isinstance(cell, nodes.AbstractReferenceCell) or not isinstance(point, nodes.Tensor):
         return None
 
     factors: dict[nodes.Index, nodes.AbstractExpression] = {}
-    entries = mapping.expression.entries
+    entries = point.entries
     start = 0
 
-    for factor in mapping.target.factors:
+    for factor in cell.factors:
         stop = start + factor.dimension
 
         match entries[start:stop]:
@@ -320,7 +269,7 @@ def sampled_grid(
     if start != len(entries):
         return None
 
-    return tuple(factors), tuple(factors.values()), mapping.expression
+    return tuple(factors), tuple(factors.values()), point
 
 
 def sampled_quadrature(
@@ -347,30 +296,19 @@ def sampled_quadrature(
             if isinstance(sample, nodes.Indexed):
                 sample, components = sample.expression, sample.indices
 
-            match sample:
-                case nodes.Integral(
-                    nodes.PullBack(_, mapping=Coordinates() as mapping) as pullback,
-                    domain,
-                ) if is_point_domain(domain):
-                    source = sampled_points(mapping)
-                    if (
-                        source is not None
-                        and mapping.source == domain
-                        and source[1] == q
-                        and weights.domain is None
-                        and weights.argument_spaces == ()
-                        and weights.free_indices == ()
-                        and weights.scalar_type == "real"
-                        and sample not in bindings
-                        and (sample, domain) not in bindings
-                    ):
-                        points, _, cell = source
-                        return pullback.expression[components], cell, points, weights
+            if isinstance(sample, nodes.Application) and sample not in bindings:
+                source = sampled_points(sample)
+                if (
+                    source is not None
+                    and source[1] == q
+                    and weights.domain is None
+                    and weights.argument_spaces == ()
+                    and weights.free_indices == ()
+                    and weights.scalar_type == "real"
+                ):
+                    points, _, cell = source
+                    return sample.operator[components], cell, points, weights
 
-                case _:
-                    return None
-
+            return None
         case _:
             return None
-
-    return None

@@ -39,7 +39,7 @@ def test_symbolic_values_require_fixed_extents_for_geometry_and_basis() -> None:
 def test_invalid_coordinate_spaces(shape):
     from uflx._src.nodes.domains import ambient_domain
     from uflx.calculus import gradient, integral
-    from uflx.geometry import Coordinates, ambient_dimension, intrinsic_dimension
+    from uflx.geometry import ambient_dimension, intrinsic_dimension
 
     V = euclidean_space(*shape)
     R = euclidean_space(2)
@@ -53,7 +53,3 @@ def test_invalid_coordinate_spaces(shape):
         gradient(u, V)
     with pytest.raises(TypeError):
         integral(u, V)
-    with pytest.raises(TypeError):
-        Coordinates(V, u, R)
-    with pytest.raises(TypeError):
-        Coordinates(R, u, V)

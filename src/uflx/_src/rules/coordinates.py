@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from itertools import product
-from typing import cast
 
 from .. import nodes, types
 from ..algorithms.scheduler import resolve_requests
@@ -19,14 +18,8 @@ from ..geometry import jacobian, piola_scale
 from ..indices import derived_index, derived_indices
 from ..literals import num, zero
 from ..maps import on_reference_cell, pull_back
-from ..nodes.domains import (
-    ambient_dimension,
-    coordinate_shape,
-    factor_coordinate_range,
-    replace_factor,
-)
+from ..nodes.domains import coordinate_shape
 from ..nodes.mapped import component_shape
-from ..nodes.maps import Coordinates
 from ..nodes.static import is_statically_zero
 from ..nodes.structure import value_operands
 from ..spaces import transport
@@ -37,7 +30,6 @@ from ..tensors import (
     indexed,
     inverse,
     pack_tensor,
-    tensor,
 )
 from ..transformations import is_physical_cell, transformation_law
 
@@ -216,7 +208,7 @@ def piola_law(expression: nodes.AbstractExpression) -> types.TransformationLaw |
 
 def piola_pullback(
     operator: nodes.Divergence | nodes.Curl,
-    mapping: Coordinates | nodes.Inclusion,
+    mapping: nodes.Inclusion,
 ) -> nodes.AbstractExpression | _Local:
     """Commute divergence or curl with transport when the field has the required law."""
     if not is_physical_cell(mapping) or mapping.target != operator.domain:
@@ -308,11 +300,6 @@ def dual_pairing(value: nodes.IndexSum, cell: nodes.Inclusion) -> _Local | None:
             return None
 
 
-def chained(f: nodes.AbstractExpression) -> bool:
-    # A pull-back by a domain map, whose gradient is the chain rule.
-    return isinstance(f, nodes.PullBack) and isinstance(f.map, nodes.AbstractExpression)
-
-
 def coordinate_partial(
     P: types.SpatialDomain, j: tuple[nodes.Index, ...]
 ) -> nodes.AbstractExpression:
@@ -343,64 +330,12 @@ def coordinate_entries(
 
 def coordinate_projection(
     domain: tuple[types.SpatialDomain, ...], factor: nodes.CoordinateDomain, axes: range
-) -> Coordinates:
+) -> nodes.AbstractExpression:
     """Project onto a factor by position, even when the same domain occurs twice."""
     x = coordinate(domain)
     local = tuple(x[i] for i in axes)
     shape = coordinate_shape(factor)
-    point = pack_tensor(shape, local) if local != () else zero(shape, (), (), "real")
-    return Coordinates(domain, point, factor)
-
-
-def pullback_target(g: nodes.AbstractExpression, phi: Coordinates) -> types.SpatialDomain:
-    """The full target of a pull-back, including untouched product factors."""
-    return cast("types.SpatialDomain", g.domain) if isinstance(g.domain, tuple) else phi.target
-
-
-def mapped_coordinates(target: types.SpatialDomain, phi: Coordinates) -> nodes.AbstractExpression:
-    """Coordinates of the product map, with identity on every untouched factor."""
-    if target == phi.target or not isinstance(target, tuple):
-        return phi.expression
-
-    assert nodes.is_coordinate_domain(phi.source)
-
-    domain = replace_factor(target, phi.target, phi.source)
-    assert isinstance(domain, tuple)
-
-    x = coordinate(domain)
-    target_axes = factor_coordinate_range(target, phi.target)
-    source_axes = range(target_axes.start, target_axes.start + ambient_dimension(phi.source))
-    entries = [x[i] for i in range(ambient_dimension(domain))]
-    value = phi.expression
-
-    if value.domain is not None:
-        value = pull_back(value, coordinate_projection(domain, phi.source, source_axes))
-
-    entries[source_axes.start : source_axes.stop] = coordinate_entries(value, phi.target)
-    return tensor(tuple(entries)) if len(entries) != 0 else zero((0,), phi.free_indices, (), "real")
-
-
-def pullback_motion(
-    field: nodes.AbstractExpression,
-    point: Coordinates,
-    target: types.SpatialDomain,
-    velocity: nodes.AbstractExpression,
-    partial: Callable[
-        [nodes.AbstractExpression, types.SpatialDomain, tuple[nodes.Index, ...]],
-        nodes.AbstractExpression,
-    ],
-) -> nodes.AbstractExpression:
-    """D14, CC01. Contract the field derivative with the motion of the evaluation point."""
-    axes = derived_indices(
-        "uflx.evaluation",
-        (field, point.source, point.expression, point.target, velocity),
-        len(velocity.value_shape),
-    )
-    component = partial(field, target, axes)
-    if component.domain is not None:
-        component = pull_back(component, point)
-
-    return index_sum(component * indexed(velocity, *axes), *axes)
+    return pack_tensor(shape, local) if local != () else zero(shape, (), (), "real")
 
 
 def transform_components(

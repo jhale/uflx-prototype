@@ -14,7 +14,6 @@ from .. import nodes, protocols, types
 from ..algorithms.reconstruction import map_value_fields, map_values
 from ..binding.occurrence import occurs
 from ..forms import apply, operator, variable
-from ..nodes.maps import Coordinates
 from ..nodes.static import field_terminal
 from ..nodes.structure import bind
 
@@ -46,9 +45,6 @@ def requires_application(node: nodes.AbstractExpression) -> TypeGuard[nodes.Appl
         if isinstance(field, nodes.Application) and field.point is not None:
             return True
 
-        if isinstance(field, nodes.PullBack) and isinstance(field.mapping, Coordinates):
-            return field.expression.domain == field.mapping.target
-
         return field.domain is None or field.is_pointwise or isinstance(field, nodes.Coordinate)
 
     return () in node.arguments or not application_retained(node.operator)
@@ -72,10 +68,6 @@ def _evaluate(
     # (f ∘ F)(p) = f(F(p)). Only the spatial argument is evaluated.
     if isinstance(field, nodes.Application) and field.point is not None:
         return apply(field.operator, sample(field.point))
-
-    # Partial coordinate maps leave other factors free.
-    if isinstance(field, nodes.PullBack) and isinstance(field.mapping, Coordinates):
-        return apply(field.expression, sample(field.mapping.expression))
 
     return map_values(
         field,

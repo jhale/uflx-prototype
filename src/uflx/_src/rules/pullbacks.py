@@ -3,7 +3,7 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""PB01-PB06. Pointwise preservation, composition and retained pull-backs."""
+"""PB01-PB06. Pointwise preservation, cell reads and transport."""
 
 from __future__ import annotations
 
@@ -13,19 +13,18 @@ from .. import nodes, protocols, types
 from ..algorithms.reconstruction import map_values
 from ..forms import apply, apply_slots
 from ..geometry import jacobian
-from ..maps import compose, on_reference_cell, pull_back
-from ..nodes.maps import Coordinates
+from ..maps import on_reference_cell, pull_back
 from ..nodes.static import field_terminal
 from ..transformations import is_physical_cell
-from .coordinates import piola_law, transform_components
+from .coordinates import transform_components
 
 
 def expand_pullback(
     node: nodes.PullBack,
     expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
-    """Evaluate a field at a mapped point or on a selected cell."""
-    operand, m = node.expression, node.mapping
+    """Read a field on a selected cell."""
+    operand, m = node.expression, node.map
 
     if isinstance(m, nodes.Domain):
         return node
@@ -42,8 +41,6 @@ def expand_pullback(
         case _, nodes.Inclusion(nodes.AbstractReferenceCell()):
             return operand
 
-        case nodes.PullBack(g, mapping=Coordinates() as phi), _ if _composable(g, phi, m):
-            return pull_back(g, compose(phi, m))
         case nodes.PullBack(reference, nodes.Domain(), law), _ if is_physical_cell(m):
             return _transport(on_reference_cell(reference, m), law, m, expand)
 
@@ -68,19 +65,10 @@ def expand_pullback(
             raise TypeError(f"no pull-back rule for {type(operand).__name__}")
 
 
-def _composable(
-    field: nodes.AbstractExpression,
-    outer: Coordinates,
-    inner: nodes.Inclusion | Coordinates,
-) -> bool:
-    """A factorwise read must preserve the untouched product coordinates."""
-    return outer.source == inner.target and field.domain == outer.target
-
-
 def _transport(
     reference: nodes.AbstractExpression,
     law: types.TransformationLaw,
-    m: Coordinates | nodes.Inclusion,
+    m: nodes.Inclusion,
     expand: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
     """Resolve the reference value on its cell before applying the transformation law."""
@@ -93,9 +81,7 @@ def _transport(
     return transform_components(expand(reference), law, jacobian(m))
 
 
-def pointwise(
-    f: nodes.AbstractExpression, m: Coordinates | nodes.Inclusion
-) -> nodes.AbstractExpression:
+def pointwise(f: nodes.AbstractExpression, m: nodes.Inclusion) -> nodes.AbstractExpression:
     return map_values(
         f,
         lambda operand: operand if operand.domain is None else pull_back(operand, m),
@@ -105,14 +91,12 @@ def pointwise(
 
 def pullback_remains(node: nodes.PullBack) -> bool:
     """Whether the core representation permits this pull-back as a retained read."""
-    if isinstance(node.mapping, nodes.Domain):
+    if isinstance(node.map, nodes.Domain):
         return True
 
     f = node.expression
     if f.domain is None:
         return False
-
-    on_cell = isinstance(node.mapping, nodes.Inclusion)
 
     match f:
         case nodes.Application() | nodes.Operator() | nodes.Coordinate():
@@ -120,13 +104,9 @@ def pullback_remains(node: nodes.PullBack) -> bool:
         case nodes.PullBack(_, nodes.Inclusion()) | nodes.Integral():
             return True
 
-        case nodes.PullBack(g, mapping=Coordinates() as phi):
-            return not _composable(g, phi, node.mapping)
-
-        case nodes.PullBack(_, nodes.Domain()) | nodes.Gradient():
-            return not on_cell
-        case nodes.Divergence() | nodes.Curl():
-            return not on_cell and piola_law(f) is not None
-
+        case (
+            nodes.PullBack(_, nodes.Domain()) | nodes.Gradient() | nodes.Divergence() | nodes.Curl()
+        ):
+            return False
         case _:
             return field_terminal(f)

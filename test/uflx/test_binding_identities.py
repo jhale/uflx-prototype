@@ -14,7 +14,7 @@ from uflx.arithmetic import add, multiply, num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import directional_derivative, gradient
 from uflx.forms import apply, operator, variable
-from uflx.geometry import Coordinates, jacobian
+from uflx.geometry import jacobian
 from uflx.nodes import Zero
 from uflx.passes import expand_applications, lower
 from uflx.spaces import euclidean_space
@@ -27,7 +27,6 @@ V = space("identity-matrix", P, value_shape=(2, 2))
 A, B, C = (variable(label, V) for label in ("A", "B", "C"))
 W = space("identity-coordinate", P, value_shape=(2,), scalar_type="real")
 x, y = variable("x", W), variable("y", W)
-D, E = Coordinates(P, x, P), Coordinates(P, y, P)
 
 
 @pytest.mark.parametrize(
@@ -61,9 +60,9 @@ def test_derived_indices_allow_a_later_whole_expression_match():
 
 @pytest.mark.parametrize("factory", [jacobian, lambda mapping: gram(jacobian(mapping))])
 def test_geometry_identity_follows_parameterisation(factory):
-    original = factory(D)
-    assert factory(D) is original
-    assert replace(original, {x: y}) is factory(E)
+    original = factory(x)
+    assert factory(x) is original
+    assert replace(original, {x: y}) is factory(y)
 
 
 @pytest.mark.parametrize(
@@ -75,8 +74,8 @@ def test_geometry_identity_follows_parameterisation(factory):
             variable("v", space("scalar", P)),
         ),
         (lambda a: gradient(transpose(a), P), A, B),
-        (lambda a: jacobian(Coordinates(P, a, P)), x, y),
-        (lambda a: gram(jacobian(Coordinates(P, a, P))), x, y),
+        (jacobian, x, y),
+        (lambda a: gram(jacobian(a)), x, y),
     ],
     ids=["scalar-gradient", "tensor-gradient", "jacobian", "metric"],
 )

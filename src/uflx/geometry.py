@@ -18,7 +18,8 @@ An enclosing operator keeps its argument spaces. K must be full-dimensional
 and D may be embedded. Cell selection is a separate operation.
 
 Use cell_map(D, i, x) to select cell i of a coordinate field x on a
-reference topology.
+reference topology. Use pull_back(u, cell) for a selected cell,
+forms.compose(u, F) for a coordinate field and forms.apply(u, p) for a point.
 
 For repeated cell selections, M = parametrisation(x, D) groups x and D
 outside the graph. M[i] is cell_map(D, i, x). Only the selected cell
@@ -50,7 +51,6 @@ from ._src.geometry import (
 from ._src.maps import (
     cell_coordinates,
     cell_map,
-    compose,
     induced_coordinates,
     induced_map,
     parametrisation,
@@ -66,7 +66,6 @@ from ._src.nodes.domains import (
     reference_topology,
 )
 from ._src.nodes.mapped import mapped_shape
-from ._src.nodes.maps import Coordinates
 from ._src.rules.coordinates import transform_components
 from ._src.transformations import (
     composition,
@@ -77,13 +76,11 @@ from ._src.transformations import (
 )
 
 __all__ = [
-    "Coordinates",
     "ambient_dimension",
     "ambient_domain",
     "cell_coordinates",
     "cell_map",
     "change_variables",
-    "compose",
     "composition",
     "conormal",
     "contravariant_piola",

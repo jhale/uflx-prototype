@@ -319,7 +319,7 @@ class Application(AbstractExpression):
         from .validation import admissible
 
         if (point := self.point) is not None:
-            from .domains import is_coordinate_target, validate_coordinates
+            from .domains import is_spatial_domain, validate_coordinates
 
             if point.argument_spaces != () or point.scalar_type != "real":
                 raise ValueError("invalid coordinate expression")
@@ -327,7 +327,7 @@ class Application(AbstractExpression):
             # Substitution can turn the field into a constant.
             domain = self.operator.domain
             if domain is not None:
-                if not is_coordinate_target(domain):
+                if not is_spatial_domain(domain):
                     raise ValueError("expected a coordinate target for the field")
 
                 validate_coordinates(point, domain)
