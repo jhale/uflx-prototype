@@ -8,7 +8,6 @@
 import pytest
 
 from uflx import domains, geometry, nodes, spaces
-from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx.arithmetic import num
 from uflx.binding import occurs, replace, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient, reference_integral
@@ -80,7 +79,7 @@ def test_reference_read_on_several_cells_needs_a_slot_for_geometry():
 
 def test_geometry_dependence_is_detected_even_with_value_dependence():
     f = functionals()["area"] * x0
-    assert occurs_in_metadata(x0, f)
+    assert occurs(x0, value_substitution({x0: v0})(f))
 
 
 def dependent_space():
@@ -99,7 +98,6 @@ def test_unknown_geometry_dependent_space_is_rejected():
 def test_ordinary_coefficient_derivative_preserves_geometry():
     V = space("physical-coefficient", D.target, scalar_type="real")
     u, w = variable("u", V), variable("w", V)
-    assert not occurs_in_metadata(u, u * u)
     assert apply_derivatives(directional_derivative(u * u, u, w, at=u)) is w * u + u * w
 
 

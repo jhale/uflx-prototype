@@ -12,7 +12,7 @@ from typing import TypeVar, TypeVarTuple
 
 from .. import nodes, types
 from ..nodes.base import template
-from ..nodes.structure import construction_nodes, value_operands
+from ..nodes.structure import construction_nodes, nodes_in, value_operands
 
 _Args = TypeVarTuple("_Args")
 _R = TypeVar("_R")
@@ -30,6 +30,11 @@ def walk_graph(roots: Sequence[_K], children: Callable[[_K], Sequence[_K]]) -> I
             seen.add(node)
             yield node
             pending.extend(reversed(children(node)))
+
+
+def canonical_operands(root: nodes.Base) -> Iterator[nodes.Base]:
+    """Visit operand nodes with bound names represented by their private slots."""
+    return walk_graph((root,), lambda n: nodes_in(template(n), n.operand_fields))
 
 
 def canonical_values(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:

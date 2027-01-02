@@ -3,7 +3,7 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Free occurrence queries over construction dependencies, values and metadata."""
+"""Free occurrence queries over construction dependencies and operands."""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ from dataclasses import Field
 
 from .. import nodes
 from ..algorithms.scheduler import resolve
-from ..algorithms.traversal import walk_graph
-from ..nodes.base import construction_field, template
+from ..algorithms.traversal import canonical_operands
+from ..nodes.base import template
 from ..nodes.structure import construction_nodes, nodes_in
 from ..types import Construction
 from .analysis import occurrence_cache
@@ -46,7 +46,7 @@ def free_variables(expression: nodes.AbstractExpression) -> tuple[nodes.Variable
     # Canonical slots distinguish bound uses from free variables with the same label.
     return tuple(
         n
-        for n in walk_graph((expression,), lambda n: nodes_in(template(n), n.operand_fields))
+        for n in canonical_operands(expression)
         if isinstance(n, nodes.Variable) and not is_bound(n)
     )
 
@@ -113,32 +113,6 @@ def occurs(target: nodes.Base, node: Construction) -> bool:
         return found
 
     return any(resolve((target, child), visit, done) for child in construction_nodes(node))
-
-
-def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
-    """Detect dependencies outside the operands, including nested metadata."""
-
-    pending = list(construction_nodes(node))
-    seen: set[nodes.Base] = set()
-
-    while len(pending) > 0:
-        current = pending.pop()
-        if current in seen:
-            continue
-
-        seen.add(current)
-
-        if occurs(target, binding_signature(current)):
-            return True
-
-        for field in _scoped(current, bound_in(target, current)):
-            operand = construction_field(template(current), field)
-            if field in current.operand_fields:
-                pending.extend(construction_nodes(operand))
-            elif occurs(target, operand):
-                return True
-
-    return False
 
 
 def _scoped(node: nodes.Base, shadowed: bool) -> list[Field[Construction]]:

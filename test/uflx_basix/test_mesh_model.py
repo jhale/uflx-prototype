@@ -148,8 +148,7 @@ def test_parametrisation_and_moving_point_can_share_a_named_target():
 
 
 def test_parametrisation_coordinates_depend_on_the_selected_role():
-    from uflx._src.binding.occurrence import occurs_in_metadata
-    from uflx.binding import free_variables, value_substitution
+    from uflx.binding import free_variables, occurs, value_substitution
     from uflx.geometry import ambient_domain
 
     K = reference_simplex(2)
@@ -162,15 +161,14 @@ def test_parametrisation_coordinates_depend_on_the_selected_role():
     point = pull_back(coordinate(ambient_domain(M.target)), local)
     substitute = value_substitution({x: y})
 
-    assert occurs_in_metadata(x, cell)
+    assert occurs(x, cell)
     assert substitute(cell) is cell
     assert replace(cell, {x: y}) is parametrisation(y)[1]
     assert substitute(T[1]) is T[1]
-    assert not occurs_in_metadata(x, T[1])
+    assert not occurs(x, T[1])
 
     for value in (local, point):
         assert x in free_variables(value)
-        assert not occurs_in_metadata(x, value)
         assert substitute(value) is replace(value, {x: y})
 
 

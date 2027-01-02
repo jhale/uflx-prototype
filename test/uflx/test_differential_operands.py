@@ -2,7 +2,6 @@
 
 import pytest
 
-from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx._src.nodes.structure import nodes_in, value_operands
 from uflx.arithmetic import conditional, less_than
 from uflx.binding import free_variables, occurs, value_substitution
@@ -31,10 +30,9 @@ def test_operand_walk_includes_the_position_but_preserves_types_and_labels():
     assert value_operands(e) == (u, a)
     assert value_operands(e.point) == ()
     assert occurs(a, e) and a in free_variables(e)
-    assert not occurs_in_metadata(a, e)
     assert a in free_variables(e.point)
     assert value_substitution({a: b})(e.point) is apply(u, b).point
-    assert occurs_in_metadata(plane, e) and free_variables(e) == (u, a)
+    assert occurs(plane, e) and free_variables(e) == (u, a)
     assert value_substitution({a: b})(e) is apply(u, b)
     assert value_substitution({plane: point})(e) is e
     labelled = variable(("field", a), V)

@@ -233,6 +233,19 @@ def test_expansion_dependencies():
     assert passes.expand_applications(forms.apply(E, d)) == B @ d
 
 
+def test_derivative_requires_fixed_spaces():
+    R = spaces.euclidean_space()
+    x, h, c = (forms.variable(name, R) for name in "xhc")
+    V = spaces.image(forms.operator(x * c, c))
+    u = forms.variable("u", V)
+
+    # Dependence can be hidden in a space, shared with a value, or confined
+    # to the declaration of an unused argument.
+    for body in (u, x * u, forms.operator(num(1), u)):
+        with pytest.raises(ValueError, match="unresolved geometry or space dependence"):
+            passes.apply_derivatives(calculus.directional_derivative(body, x, h))
+
+
 def test_invalid_expansions():
     D = domains.domain("D", 1, spaces.euclidean_space(1))
     R = spaces.euclidean_space()

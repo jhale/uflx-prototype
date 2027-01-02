@@ -70,6 +70,19 @@ def test_inverse_contraction_with_indirect_row_or_column():
         assert optimise(expr) is expr
 
 
+def test_derivative_exposes_a_parameter_in_extension_data():
+    class Scaled(ExternalOperation):
+        identifier = "library.Scaled"
+        factor: AbstractExpression
+
+        def expand_in_gradients(self):
+            return self.operand * self.factor
+
+    x, y, h = (variable(name, euclidean_space()) for name in "xyh")
+    derivative = directional_derivative(Scaled(y, x), x, h)
+    assert apply_derivatives(derivative) is y * h
+
+
 def test_unknown_library_operation_is_not_a_terminal():
     with pytest.raises(TypeError, match="ExternalOperation"):
         lower(ExternalOperation(Integer(2)))

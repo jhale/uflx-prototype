@@ -8,9 +8,11 @@
 from __future__ import annotations
 
 from . import nodes, types
-from .algorithms.traversal import walk_graph
-from .binding.occurrence import occurs, occurs_in_metadata
+from .algorithms.traversal import canonical_operands, walk_graph
+from .binding.occurrence import occurs
 from .nodes.arguments import argument_leaves
+from .nodes.base import template
+from .nodes.structure import nodes_in, value_operands
 
 
 def prepare_derivative_body(
@@ -21,9 +23,24 @@ def prepare_derivative_body(
 ) -> nodes.AbstractExpression:
     """Resolve pointwise laws and expose dependencies on geometry before differentiation."""
     from .passes.derivatives import apply_derivatives
+    from .passes.gradients import lower_spatial
 
     variables = argument_leaves(variable)
-    varying_geometry = any(occurs_in_metadata(v, body) for v in variables)
+
+    def metadata_varies(expression: nodes.AbstractExpression) -> bool:
+        # A declaration carries its space even when its slot is unused.
+        for node in canonical_operands(expression):
+            if node.lexical_fields == node.operand_fields:
+                continue
+
+            fields = tuple(f for f in node.lexical_fields if f not in node.operand_fields)
+            data = nodes_in(template(node), fields)
+            if any(occurs(v, data) for v in variables):
+                return True
+
+        return False
+
+    varying_geometry = metadata_varies(body)
 
     if len(field_parameters) > 0 or varying_geometry:
         body = apply_derivatives(body)
@@ -32,34 +49,20 @@ def prepare_derivative_body(
         _require_pointwise_dependence(body, field_parameters)
 
     if varying_geometry:
-        return _reference_body(body, variables)
+        body = lower_spatial(body)
+        if metadata_varies(body):
+            raise ValueError(
+                "differentiation has unresolved geometry or space dependence; "
+                "an explicit reference representation or derivative rule is required"
+            )
 
     return body
-
-
-def _reference_body(
-    body: nodes.AbstractExpression, variables: tuple[nodes.Variable, ...]
-) -> nodes.AbstractExpression:
-    """Expose moving geometry as value operands on fixed reference domains."""
-    from .passes.gradients import lower_spatial
-
-    result = lower_spatial(body)
-
-    if any(occurs_in_metadata(v, result) for v in variables):
-        raise ValueError(
-            "differentiation has unresolved geometry or space dependence; "
-            "an explicit reference representation or derivative rule is required"
-        )
-
-    return result
 
 
 def _require_pointwise_dependence(
     body: nodes.AbstractExpression, parameters: frozenset[nodes.Variable]
 ) -> None:
     """A field may replace a parameter only where the law uses its point value."""
-
-    from .nodes.structure import nodes_in, value_operands
 
     def children(
         state: tuple[nodes.AbstractExpression, frozenset[nodes.Variable]],

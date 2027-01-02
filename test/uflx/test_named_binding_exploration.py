@@ -9,7 +9,6 @@ from functools import Placeholder
 
 import pytest
 
-from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx._src.nodes import Application
 from uflx.arithmetic import conjugate, num
 from uflx.binding import free_variables, occurs, replace
@@ -238,7 +237,6 @@ def geometry_data():
 def test_geometry_occurrence_and_capture():
     x, y, e = geometry_data()
     assert occurs(x, e)
-    assert not occurs_in_metadata(x, e)
     assert x in free_variables(e)
     assert occurs(x, operator(e, y))
     assert not occurs(x, operator(e, x))
@@ -261,7 +259,7 @@ def test_substitution_freshens_against_capture_inside_map():
 def test_identity_labels_do_not_create_free_occurrences():
     labelled = variable(("derived", u), V)
     assert not occurs(u, labelled)
-    assert not occurs_in_metadata(u, labelled)
+    assert free_variables(labelled) == (labelled,)
 
 
 def test_nested_product_is_one_complete_slot():
