@@ -14,7 +14,6 @@ from .nodes.arguments import argument_leaves
 from .nodes.forms import entry_variable
 from .nodes.scalar_types import ExpressionScalarType as ExpressionScalarType
 from .nodes.scalar_types import NumericalScalarType as NumericalScalarType
-from .nodes.structure import ArgumentBlock as ArgumentBlock
 
 _Leaf = TypeVar("_Leaf", bound=nodes.Base | int)
 Argument = TypeAliasType("Argument", _Leaf | tuple["Argument[_Leaf]", ...], type_params=(_Leaf,))

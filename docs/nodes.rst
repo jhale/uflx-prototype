@@ -387,22 +387,18 @@ callback unused, for example ``forward_derivative(self, at, d, _depends)``.
 Binding and application rules
 -----------------------------
 
-With no declared linear blocks, the default ``argument_blocks()`` shares
-one argument list across all value fields and supplies no derivative rule.
-An extension can override ``argument_blocks()`` to specify application
-independently. For instance, ``DirectionalDerivative`` supplies only its
-body with arguments, keeping the point and direction fixed.
+By default each group in ``linear_in`` receives one argument list. Without
+declared groups, all value fields share a single argument list. Sharing
+arguments alone supplies no derivative rule. Structural application
+freshens bound names and supplies all selected fields in one rebuild.
 
-.. code-block:: python
+Some nodes have their own signatures. A ``Restriction`` has no open
+arguments. A ``DirectionalDerivative`` evaluates the body's argument spaces
+at the differentiation point. Applying it supplies values to the body
+alone, keeping the point and direction fixed.
 
-   def argument_blocks(self):
-       return self.arguments_from(self.scope[0])
-
-Structural application freshens bound names and supplies all selected fields
-in one rebuild.
-
-An explicit ``Operator`` extends the same bindings with a block for its named
-arguments. In ``operator(F * G, w)``, where ``F`` and ``G`` each take one
+An explicit ``Operator`` appends its declared argument spaces to those of
+its body. In ``operator(F * G, w)``, where ``F`` and ``G`` each take one
 argument, the body receives the first two positions and the declaration of
 ``w`` receives the third. The same positions select spaces during
 validation and values during application. Use ``apply(f, _, _, c)`` with

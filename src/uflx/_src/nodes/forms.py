@@ -20,7 +20,6 @@ from .caching import cached
 from .expressions import AbstractExpression
 from .scalar_types import numerical_type
 from .spaces import AbstractSpace
-from .structure import ArgumentBlock
 
 if TYPE_CHECKING:
     from .. import types
@@ -155,12 +154,13 @@ class Operator(AbstractExpression):
     def value_shape(self) -> tuple[int | AbstractExtent, ...]:
         return self._body.value_shape
 
+    @property
     @override
-    def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
-        declared = ArgumentBlock(
-            self.binding_fields, tuple(map(entry_space, self.opened.arguments))
-        )
-        return (*super().argument_blocks(), declared)
+    @cached
+    def argument_spaces(self) -> tuple[types.Argument[AbstractSpace], ...]:
+        """Inherited slots precede the arguments declared by this operator."""
+        body, arguments = self.opened
+        return (*body.argument_spaces, *map(entry_space, arguments))
 
     @property
     @cached

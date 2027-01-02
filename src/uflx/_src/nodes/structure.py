@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from dataclasses import Field
-from typing import TYPE_CHECKING, NamedTuple, TypeVar
+from typing import TYPE_CHECKING, TypeVar, cast
 
 from .base import Base, construction_field
 from .caching import cached
@@ -62,15 +62,7 @@ def value_operands(e: Base) -> tuple[AbstractExpression, ...]:
 _T = TypeVar("_T")
 
 
-class ArgumentBlock(NamedTuple):
-    """Fields sharing one ordered sequence of argument spaces."""
-
-    fields: tuple[Field[types.Construction], ...]
-    spaces: tuple[types.Argument[AbstractSpace], ...]
-
-
-def validate_blocks(
-    name: str,
+def validate_linear_in(
     blocks: tuple[tuple[object, ...], ...],
     allowed: tuple[Field[types.Construction], ...],
 ) -> None:
@@ -81,42 +73,50 @@ def validate_blocks(
     if not isinstance(blocks, tuple) or any(
         not isinstance(block, tuple) or block == () for block in blocks
     ):
-        raise TypeError(f"{name} must be a tuple of nonempty field tuples")
+        raise TypeError("linear_in must be a tuple of nonempty field tuples")
 
     fields = tuple(field for block in blocks for field in block)
     if len(set(fields)) != len(fields) or not set(fields) <= set(allowed):
-        raise ValueError(f"{name} requires distinct fields from {tuple(f.name for f in allowed)}")
+        names = tuple(f.name for f in allowed)
+        raise ValueError(f"linear_in requires distinct fields from {names}")
 
 
-@cached
-def argument_bindings(e: AbstractExpression) -> tuple[ArgumentBlock, ...]:
-    """Independent blocks consume successive arguments in composition order."""
+def argument_groups(
+    e: AbstractExpression,
+) -> Iterator[
+    tuple[tuple[Field[types.Construction], ...], tuple[types.Argument[AbstractSpace], ...]]
+]:
+    """Each jointly linear group shares a signature and consumes its arguments once."""
+    operands = value_operands(e)
+    if all(child.argument_spaces == () for child in operands):
+        return
 
-    # No default argument group can consume a slot if no operand supplies one.
-    cls = type(e)
-    if (
-        cls.argument_blocks is AbstractExpression.argument_blocks
-        and cls.arguments_from is AbstractExpression.arguments_from
-        and all(child.argument_spaces == () for child in value_operands(e))
-    ):
-        return ()
+    groups = cast("tuple[tuple[Field[types.Construction], ...], ...]", e.linear_in)
+    if groups == ():
+        # Sharing arguments by default makes no claim about differentiability.
+        groups = (e.value_fields,)
 
-    blocks = e.argument_blocks()
-    validate_blocks(
-        "argument_blocks", tuple(b.fields for b in blocks), e.value_fields + e.binding_fields
-    )
+    for fields in groups:
+        children = operands if fields == e.value_fields else expressions_in(e, fields)
+        if children == ():
+            continue
 
-    return tuple(block for block in blocks if block.spaces != ())
+        spaces = children[0].argument_spaces
+        if any(child.argument_spaces != spaces for child in children[1:]):
+            raise ValueError(f"{type(e).__name__} operands must have the same argument spaces")
+
+        if spaces != ():
+            yield fields, spaces
 
 
-def bind(
+def bind_arguments(
     e: AbstractExpression, values: tuple[_T, ...]
 ) -> dict[Field[types.Construction], tuple[_T, ...]]:
-    """Project argument spaces or supplied values onto the same fields."""
+    """Supply successive groups with disjoint slices of the argument list."""
     result = {}
     start = 0
 
-    for fields, spaces in argument_bindings(e):
+    for fields, spaces in argument_groups(e):
         end = start + len(spaces)
         for field in fields:
             result[field] = values[start:end]

@@ -242,7 +242,6 @@ def _seal(node: Base) -> Base:
         "scalar_type",
         "domain",
         "argument_spaces",
-        "argument_bindings",
         "free_indices",
         "common_operand_domain",
     )

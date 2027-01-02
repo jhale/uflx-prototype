@@ -14,7 +14,7 @@ from ..algorithms.reconstruction import map_value_fields, map_values
 from ..binding.occurrence import occurs
 from ..forms import apply, operator, variable
 from ..nodes.static import field_terminal
-from ..nodes.structure import bind
+from ..nodes.structure import bind_arguments
 
 
 def application_retained(f: nodes.AbstractExpression) -> bool:
@@ -174,7 +174,7 @@ def apply_arguments(
         raise TypeError(f"no application rule for {type(f).__name__}")
 
     # Instantiate all formal parameters simultaneously, after avoiding capture.
-    values = bind(f, args)
+    values = bind_arguments(f, args)
     return map_value_fields(
         f,
         values.keys(),

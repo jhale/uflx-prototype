@@ -7,7 +7,6 @@
 
 from ._src.types import (
     Argument,
-    ArgumentBlock,
     Axis,
     Construction,
     ExpressionScalarType,
@@ -23,7 +22,6 @@ from ._src.types import (
 
 __all__ = [
     "Argument",
-    "ArgumentBlock",
     "Axis",
     "Construction",
     "ExpressionScalarType",

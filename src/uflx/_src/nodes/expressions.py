@@ -8,8 +8,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import Field
-from typing import TYPE_CHECKING, ClassVar, Literal, Never, Self, cast
+from typing import TYPE_CHECKING, ClassVar, Literal, Never, Self
 
 import numpy as np
 from ml_dtypes import finfo
@@ -27,7 +26,6 @@ if TYPE_CHECKING:
     from .arithmetic import Absolute, Division, Power, Product, Sum
     from .indices import AbstractExtent, Index
     from .spaces import AbstractSpace
-    from .structure import ArgumentBlock
 
 
 class AbstractExpression(Base, ABC):
@@ -51,10 +49,10 @@ class AbstractExpression(Base, ABC):
 
         # A node declares its own identifier when it becomes constructible.
         if "identifier" in vars(cls):
-            from .structure import validate_blocks
+            from .structure import validate_linear_in
 
             if isinstance(cls.linear_in, tuple):
-                validate_blocks("linear_in", cls.linear_in, cls.value_fields)
+                validate_linear_in(cls.linear_in, cls.value_fields)
 
             cls.is_terminal = cls.value_fields == ()
             if not isinstance(getattr(cls, "is_pointwise", None), bool | property):
@@ -63,13 +61,13 @@ class AbstractExpression(Base, ABC):
                 )
 
     def __post_init__(self) -> None:
-        from .structure import operand_indices, validate_blocks
+        from .structure import operand_indices, validate_linear_in
 
         super().__post_init__()
 
         # An extension may compute its groups from the instance.
         if not isinstance(type(self).linear_in, tuple):
-            validate_blocks("linear_in", self.linear_in, self.value_fields)
+            validate_linear_in(self.linear_in, self.value_fields)
 
         _ = self.dtype
         _ = self.domain
@@ -90,43 +88,12 @@ class AbstractExpression(Base, ABC):
 
         return operand_indices(self)
 
-    def arguments_from(self, *fields: Field[types.Construction]) -> tuple[ArgumentBlock, ...]:
-        """Share one argument list across the selected value fields."""
-        from .structure import ArgumentBlock, expressions_in, value_operands
-
-        if fields == self.value_fields:
-            operands = value_operands(self)
-        else:
-            if not set(fields) <= set(self.value_fields):
-                raise ValueError("arguments_from requires value fields")
-
-            operands = expressions_in(self, fields)
-
-        if operands == ():
-            return ()
-
-        spaces = operands[0].argument_spaces
-        if any(other.argument_spaces != spaces for other in operands[1:]):
-            raise ValueError(f"{type(self).__name__} operands must have the same argument spaces")
-
-        return (ArgumentBlock(fields, spaces),)
-
-    def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
-        """Concatenate independent bindings in the order of application."""
-        # validate_blocks has checked membership in value_fields.
-        groups = cast("tuple[tuple[Field[types.Construction], ...], ...]", self.linear_in)
-        if groups == ():
-            # Sharing a signature by default makes no claim about differentiability.
-            return self.arguments_from(*self.value_fields)
-
-        return tuple(block for fields in groups for block in self.arguments_from(*fields))
-
     @property
     @cached
     def argument_spaces(self) -> tuple[types.Argument[AbstractSpace], ...]:
-        from .structure import argument_bindings
+        from .structure import argument_groups
 
-        return tuple(space for block in argument_bindings(self) for space in block.spaces)
+        return tuple(space for _, spaces in argument_groups(self) for space in spaces)
 
     @property
     @abstractmethod

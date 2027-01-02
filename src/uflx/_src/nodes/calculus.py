@@ -25,12 +25,12 @@ from .domains import (
 )
 from .expressions import AbstractExpression
 from .scalar_types import numerical_type
-from .structure import ArgumentBlock
 
 if TYPE_CHECKING:
     from .. import types
     from .forms import Operator, Variable
     from .indices import AbstractExtent
+    from .spaces import AbstractSpace
 
 
 _Metadata = TypeVar("_Metadata", bound=Base)
@@ -67,14 +67,23 @@ class DirectionalDerivative(AbstractExpression):
 
         return evaluate_metadata(metadata, dict(argument_pairs(self.opened.variable, self.point)))
 
+    @property
     @override
-    def argument_blocks(self) -> tuple[ArgumentBlock, ...]:
-        spaces = self.opened.body.argument_spaces
-        if spaces == ():
-            return ()
+    @cached
+    def argument_spaces(self) -> tuple[types.Argument[AbstractSpace], ...]:
+        return tuple(map_argument(self._at_point, s) for s in self.opened.body.argument_spaces)
 
-        return (
-            ArgumentBlock((self.scope[0],), tuple(map_argument(self._at_point, s) for s in spaces)),
+    def expand_application(
+        self, arguments: tuple[types.Argument[AbstractExpression], ...]
+    ) -> AbstractExpression:
+        """Supply the body's arguments while keeping the point and direction fixed."""
+        from ..binding.scope import open_scope
+        from ..calculus import directional_derivative
+        from ..forms import apply
+
+        view = open_scope(self)
+        return directional_derivative(
+            apply(view.body, *arguments), view.variable, self.direction, at=self.point
         )
 
     @property
@@ -243,8 +252,9 @@ class Restriction(AbstractExpression):
         view = self.operator.opened
         return view.body is view.arguments[0]
 
+    @property
     @override
-    def argument_blocks(self) -> tuple[()]:
+    def argument_spaces(self) -> tuple[()]:
         return ()
 
     @property

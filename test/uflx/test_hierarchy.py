@@ -9,7 +9,6 @@ from functools import cached_property
 
 import pytest
 
-from uflx import types
 from uflx._src import nodes
 from uflx._src.algorithms.reconstruction import map_values, rebuild_fields
 from uflx._src.nodes import (
@@ -445,42 +444,43 @@ def test_binding_composition_orders_occurrences_even_when_all_operands_coincide(
     )
 
 
-@pytest.mark.parametrize("field", ["label", "missing", "operand", "raw"])
-def test_shared_arguments_require_distinct_value_fields(field):
-    class BadBinding(AbstractExpression):
-        identifier = "test.BadBinding"
+def test_derivative_application_keeps_the_supplied_variable_free():
+    R = euclidean_space()
+    x, y, h, p = (variable(name, R) for name in "xyhp")
+    derivative = directional_derivative(operator(x * y, y), x, h, at=p)
+    supplied = derivative.opened.variable
+
+    applied = expand_applications(apply(derivative, supplied))
+    assert applied is directional_derivative(x * supplied, x, h, at=p)
+    assert apply_derivatives(applied) is h * supplied
+
+
+def test_explicit_application_can_share_arguments_across_independent_linear_factors():
+    class Diagonal(AbstractExpression):
+        identifier = "test.Diagonal"
         is_pointwise = True
-        operand: AbstractExpression = value()
-        label: str = label()
+        first: AbstractExpression = value()
+        second: AbstractExpression = value()
+        linear_in = ((first,), (second,))
         domain = None
         value_shape = ()
         scalar_type = "real"
 
-        def argument_blocks(self):
-            if field == "raw":
-                return (types.ArgumentBlock(self.labels, ()),)
-            (body,) = self.value_fields
-            other = {"operand": body, "label": self.labels[0], "missing": fields(Product)[0]}[field]
-            return self.arguments_from(body, other)
+        @property
+        def argument_spaces(self):
+            return self.first.argument_spaces
 
-    with pytest.raises(ValueError, match=r"require.*fields"):
-        BadBinding(nodes.Integer(1), "x")
+        def expand_application(self, arguments):
+            return Diagonal(apply(self.first, *arguments), apply(self.second, *arguments))
 
-
-def test_a_field_cannot_consume_two_independent_blocks():
-    class Duplicate(AbstractExpression):
-        identifier = "test.Duplicate"
-        is_pointwise = True
-        operand: AbstractExpression = value()
-        domain = None
-        value_shape = ()
-        scalar_type = "real"
-
-        def argument_blocks(self):
-            return self.arguments_from(*self.value_fields) + self.arguments_from(*self.value_fields)
-
-    with pytest.raises(ValueError, match="distinct fields"):
-        Duplicate(nodes.Integer(1))
+    V = euclidean_space()
+    u, v, w = (variable(name, V) for name in "uvw")
+    F = operator(u, u)
+    diagonal = Diagonal(F, F)
+    assert diagonal.argument_spaces == (V,)
+    assert expand_applications(apply(diagonal, w)) is Diagonal(w, w)
+    derivative = directional_derivative(Diagonal(u, u), u, w, at=v)
+    assert apply_derivatives(derivative) is Diagonal(w, v) + Diagonal(v, w)
 
 
 def test_every_concrete_class_is_final():
