@@ -15,7 +15,8 @@ from uflx import (
     spaces,
     tensors,
 )
-from uflx.arithmetic import num
+from uflx._src.linearity import structural_zero
+from uflx.arithmetic import num, zero
 
 
 def test_sample_composition_and_substitution():
@@ -43,6 +44,16 @@ def test_sample_composition_and_substitution():
     optimisation.check_multilinear(forms.operator(sample, u))
     with pytest.raises(ValueError, match="evaluation point"):
         optimisation.check_multilinear(forms.operator(sample * b[0], b))
+
+
+def test_zero_field_and_zero_point():
+    plane = spaces.euclidean_space(2)
+    D = domains.domain("D", 2, plane)
+    u = forms.variable("u", spaces.function_space("V", D, spaces.euclidean_space()))
+    b = forms.variable("b", plane)
+
+    assert structural_zero(forms.apply(num(0) * u, b))
+    assert not structural_zero(forms.apply(u, zero((2,), (), (), "real")))
 
 
 def test_moving_point_derivative():

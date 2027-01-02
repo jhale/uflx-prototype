@@ -5,7 +5,7 @@ from functools import cache
 from math import inf
 
 from uflx import nodes, passes
-from uflx._src.linearity import is_zero, linear_operands
+from uflx._src.linearity import linear_operands, structural_zero
 
 
 def degree(expression, bounds, dimension):
@@ -17,23 +17,6 @@ def degree(expression, bounds, dimension):
     """
     if dimension < 1:
         raise ValueError("Expected a positive coordinate dimension")
-
-    @cache
-    def structural_zero(e):
-        if is_zero(e):
-            return True
-
-        if e.is_terminal or isinstance(e, nodes.Operator) or e.scalar_type == "boolean":
-            return False
-
-        if isinstance(e, nodes.Division) and structural_zero(e.denominator):
-            return False
-
-        if isinstance(e, nodes.Determinant) and structural_zero(e.matrix):
-            return e.matrix.value_shape[0] != 0
-
-        groups, _ = linear_operands(e)
-        return any(group and all(map(structural_zero, group)) for group in groups)
 
     constant = (0,) * (dimension + 1)
     zero = (-inf,) * (dimension + 1)

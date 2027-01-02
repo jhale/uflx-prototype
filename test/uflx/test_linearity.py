@@ -3,7 +3,7 @@
 
 import pytest
 
-from uflx.arithmetic import conditional, less_than, num, zero
+from uflx.arithmetic import conditional, conjugate, less_than, num, zero
 from uflx.calculus import directional_derivative
 from uflx.forms import apply, operator, variable
 from uflx.optimisation import (
@@ -134,6 +134,48 @@ def test_zero_factor_is_independent_of_product_order():
 
     undefined = num(0) / num(0)
     assert simplify(undefined) is undefined
+    with pytest.raises(ValueError, match="Division by zero"):
+        check_multilinear(operator(undefined * u, u))
+
+
+def test_structural_zero_precedes_nonlinear_factors():
+    u, v = (variable(name, euclidean_space()) for name in "uv")
+    z = zero((), (), (), "real")
+    branches = conditional(less_than(v, num(0)), z, z)
+    det = determinant(zero((2, 2), (), (), "real"))
+
+    for factor in (z * v, branches, det):
+        for value in (factor * (u * u), (u * u) * factor):
+            check_multilinear(operator(value, u, v))
+            assert simplify(value) is z
+
+    with pytest.raises(ValueError, match="multilinearity"):
+        check_multilinear(operator((u * u) * conditional(less_than(v, num(0)), z, v), u, v))
+
+
+def test_zero_and_coefficient_have_different_support_requirements():
+    u, v = (variable(name, euclidean_space()) for name in "uv")
+    z = zero((), (), (), "real")
+    check_multilinear(operator(z * u, u, v))
+    check_multilinear(operator(u + z * v, u))
+
+    with pytest.raises(ValueError, match="Unused"):
+        check_multilinear(operator(u + z * v, u, v))
+
+    with pytest.raises(ValueError, match="multilinearity"):
+        check_multilinear(operator(u + num(1), u))
+
+
+def test_structural_zero_precedes_complex_linearity():
+    V = euclidean_space(scalar_type="complex")
+    u, v = (variable(name, V) for name in "uv")
+    factor = zero((), (), (), "complex") * v
+
+    for value in (factor * conjugate(u), conjugate(u) * factor):
+        check_multilinear(operator(value, u))
+
+    with pytest.raises(ValueError, match="complex linearity"):
+        check_multilinear(operator(conjugate(u), u))
 
 
 def test_zero_requires_both_conditional_branches():
@@ -183,6 +225,10 @@ def test_zero_determinant_requires_a_row():
     empty = determinant(zero((0, 0), (), (), "real"))
     assert simplify(empty) is empty
 
+    u = variable("u", euclidean_space())
+    with pytest.raises(ValueError, match="multilinearity"):
+        check_multilinear(operator(empty * (u * u), u))
+
 
 def test_determinant_rows():
     u, v = (variable(name, euclidean_space(2)) for name in "uv")
@@ -205,6 +251,17 @@ def test_group_by_extent():
     for expression in (a * b, a / b, abs(a), a + num(1)):
         with pytest.raises(ValueError, match="linear"):
             group_reductions(expression)
+
+
+def test_group_reductions_ignores_structural_zeros():
+    i = index("i")
+    x, y = variable("x", euclidean_space(2)), variable("y", euclidean_space(3))
+    a, b = index_sum(x[i], i), index_sum(y[i], i)
+    z = zero((), (), (), "real")
+    factor = z * variable("v", euclidean_space())
+
+    for term in (z, factor * (b * b), (b * b) * factor):
+        assert group_reductions(a + term) == (a,)
 
 
 def test_group_reductions_preserves_shared_terms_and_coefficients():

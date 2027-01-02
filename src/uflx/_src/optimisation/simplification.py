@@ -20,7 +20,7 @@ from ..algorithms.scheduler import resolve
 from ..algorithms.traversal import canonical_values, fresh_operands, walk_graph
 from ..binding.occurrence import occurs
 from ..binding.scope import instantiate, open_scope
-from ..linearity import has_zero_group, is_zero, linear_operands
+from ..linearity import literal_zero, structural_zero
 from ..literals import num
 from ..nodes.base import template
 from ..nodes.domains import is_point_domain
@@ -41,22 +41,6 @@ def _local(
     rule: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
 ) -> nodes.AbstractExpression:
     return value_rewriter(rule, normal="uflx.normal." + rule.__name__)(expression)
-
-
-def _vanishes(node: nodes.AbstractExpression) -> bool:
-    """A multilinear operation vanishes if one whole argument group is zero."""
-    # Keep explicit binders intact, including the operator of a restriction.
-    if node.is_terminal or isinstance(node, nodes.Operator) or node.scalar_type == "boolean":
-        return False
-
-    if isinstance(node, nodes.Division) and is_zero(node.denominator):
-        return False
-
-    if isinstance(node, nodes.Determinant) and isinstance(node.matrix, nodes.Zero):
-        return node.matrix.value_shape[0] != 0
-
-    groups, _ = linear_operands(node)
-    return has_zero_group(groups)
 
 
 def _reconstruct(tensor: nodes.Tensor) -> nodes.AbstractExpression:
@@ -148,20 +132,20 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match template(node):
         case nodes.Integral(value, region) if value.domain is None and is_point_domain(region):
             return value
-        case nodes.Sum(a, b) if is_zero(a):
+        case nodes.Sum(a, b) if literal_zero(a):
             return b
-        case nodes.Sum(a, b) if is_zero(b):
+        case nodes.Sum(a, b) if literal_zero(b):
             return a
         case nodes.Product(nodes.Integer(1) | nodes.Float(1.0), b):
             return b
         case nodes.Product(a, nodes.Integer(1) | nodes.Float(1.0)):
             return a
         # Keep integer table rows intact for exact contraction and fixed indexing.
-        case nodes.Tensor() as table if is_zero(table):
+        case nodes.Tensor() as table if literal_zero(table):
             return node
         case nodes.Indexed(nodes.Tensor(), (int(), *_)):
             return _reduce_tensors(node)
-        case value if _vanishes(value):
+        case value if not value.is_terminal and structural_zero(value):
             return zero_like(node, node.argument_spaces)
 
         case nodes.IndexSum(opened=(body, _)):
@@ -313,10 +297,10 @@ def _cofactor(
 
 def _fold_pair(node: nodes.Sum) -> nodes.AbstractExpression:
     a, b = node.first, node.second
-    if is_zero(a):
+    if literal_zero(a):
         return b
 
-    if is_zero(b):
+    if literal_zero(b):
         return a
 
     if isinstance(a, nodes.Integer | nodes.Float) and isinstance(b, nodes.Integer | nodes.Float):
@@ -533,7 +517,9 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             numerator, scale = factor_measure(x, m)
             return numerator * scale if scale is not None else _simplify(node)
 
-        case nodes.IndexSum(canonical=view) if view.repetitions == () and not is_zero(view.body):
+        case nodes.IndexSum(canonical=view) if view.repetitions == () and not literal_zero(
+            view.body
+        ):
             factors = _factors(view.body, {})
         case _:
             return _simplify(node)

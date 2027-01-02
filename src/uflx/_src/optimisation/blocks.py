@@ -10,7 +10,7 @@ from ..arithmetic import total
 from ..binding.occurrence import occurs_in_values
 from ..binding.substitution import value_substitution
 from ..indices import derived_indices
-from ..linearity import linear_support, multilinear_body
+from ..linearity import linear_support, multilinear_body, structural_zero
 from ..nodes.structure import value_operands
 from ..passes.applications import explicit_operator
 from ..tensors import basis_columns, component_tensor, index_sum
@@ -170,7 +170,7 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
     outer: dict[nodes.AbstractExpression, tuple[nodes.AbstractExpression, ...]] = {}
 
     @cache
-    def visit(e: nodes.AbstractExpression) -> set[int] | None:
+    def visit(e: nodes.AbstractExpression) -> set[int]:
         if isinstance(e, nodes.IndexSum):
             groups.setdefault(e.extents, []).append(e)
             # All sums are alternatives for the same linear slot.
@@ -183,7 +183,7 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
 
         return support
 
-    if not bool(visit(expression)):
+    if structural_zero(expression) or not bool(visit(expression)):
         raise ValueError("Expected a linear combination of discrete sums")
 
     result = []

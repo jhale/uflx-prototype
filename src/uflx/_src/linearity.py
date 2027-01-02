@@ -9,11 +9,12 @@ from .algorithms.traversal import canonical_values
 from .binding.occurrence import occurs_in_values
 from .forms import apply, operator, variable
 from .nodes.arguments import argument_leaves
+from .nodes.caching import cached
 from .nodes.structure import expressions_in, value_operands
 from .passes.applications import expand_applications
 
 
-def is_zero(e: nodes.AbstractExpression) -> bool:
+def literal_zero(e: nodes.AbstractExpression) -> bool:
     """Recognise literal and typed zeros without evaluating an expression."""
     match e:
         case nodes.Zero() | nodes.Integer(0) | nodes.Float(0.0):
@@ -42,6 +43,8 @@ def linear_operands(
     match e:
         case nodes.Determinant(nodes.Tensor(rows)):
             return tuple((row,) for row in rows), ()
+        case nodes.Application(field, point=nodes.AbstractExpression() as point):
+            return ((field,),), (point,)
         case nodes.Application(nodes.Inverse(A), args):
             return tuple(map(argument_leaves, args)), (A,)
         case nodes.Application(
@@ -67,40 +70,51 @@ def linear_operands(
     return groups, tuple(x for values in operands.values() for x in values)
 
 
-def has_zero_group(groups: tuple[tuple[nodes.AbstractExpression, ...], ...]) -> bool:
-    """One zero argument suffices, but every component of that argument must vanish."""
-    return any(group != () and all(map(is_zero, group)) for group in groups)
+@cached
+def structural_zero(node: nodes.AbstractExpression) -> bool:
+    """A multilinear operation vanishes if one whole argument group is zero."""
+    if literal_zero(node):
+        return True
+
+    # Keep explicit binders intact, including the operator of a restriction.
+    if node.is_terminal or isinstance(node, nodes.Operator) or node.scalar_type == "boolean":
+        return False
+
+    if isinstance(node, nodes.Division) and structural_zero(node.denominator):
+        return False
+
+    if isinstance(node, nodes.Determinant) and structural_zero(node.matrix):
+        return node.matrix.value_shape[0] != 0
+
+    groups, _ = linear_operands(node)
+    return any(group != () and all(map(structural_zero, group)) for group in groups)
 
 
 def linear_support(
-    e: nodes.AbstractExpression, visit: Callable[[nodes.AbstractExpression], set[int] | None]
-) -> set[int] | None:
-    """Operands in one linear block share slots. Different blocks must be disjoint."""
-    # None denotes an identically zero operand. An empty set denotes a
-    # coefficient, which need not vanish when the arguments are zero.
-    if is_zero(e):
-        return None
+    e: nodes.AbstractExpression, visit: Callable[[nodes.AbstractExpression], set[int]]
+) -> set[int]:
+    """Find the slots used by a structurally nonzero expression.
+
+    Within a linear group, nonzero operands must use the same slots.
+    Distinct groups must use disjoint slots.
+    """
+    if isinstance(e, nodes.Division) and structural_zero(e.denominator):
+        raise ValueError("Division by zero in linearity analysis")
 
     groups, fixed = linear_operands(e)
-
-    # Check every group before descending into a potentially nonlinear factor.
-    if len(groups) > 1 and has_zero_group(groups):
-        return None
-
     result: set[int] = set()
     for group in groups:
-        active = [visit(x) for x in group]
-        nonzero = [slots for slots in active if slots is not None]
-        if not bool(nonzero):
-            return None
+        supports = [visit(x) for x in group if not structural_zero(x)]
+        if len(supports) == 0:
+            continue
 
-        first, *rest = nonzero
+        first, *rest = supports
         if not result.isdisjoint(first) or any(slots != first for slots in rest):
             raise ValueError(f"Cannot establish multilinearity through {type(e).__name__}")
 
         result.update(first)
 
-    if any(visit(x) for x in fixed):
+    if any(visit(x) for x in fixed if not structural_zero(x)):
         raise ValueError(f"Nonlinear argument in {type(e).__name__}")
 
     return result
@@ -170,7 +184,7 @@ def multilinear_body(a: nodes.Operator) -> nodes.AbstractExpression:
     }
 
     @cache
-    def visit(e: nodes.AbstractExpression, conjugated: bool = False) -> set[int] | None:
+    def visit(e: nodes.AbstractExpression, conjugated: bool = False) -> set[int]:
         if e in slots:
             if e.scalar_type == "complex" and (e in conjugates) != conjugated:
                 raise ValueError("Operator argument has the wrong complex linearity")
@@ -182,9 +196,7 @@ def multilinear_body(a: nodes.Operator) -> nodes.AbstractExpression:
                 return visit(x, not conjugated)
             case nodes.RealPart(x) | nodes.ImaginaryPart(x):
                 active = visit(x, conjugated)
-                if active is not None and any(
-                    arguments[i][0].scalar_type == "complex" for i in active
-                ):
+                if any(arguments[i][0].scalar_type == "complex" for i in active):
                     raise ValueError("Projection is not complex linear")
 
                 return active
@@ -197,9 +209,8 @@ def multilinear_body(a: nodes.Operator) -> nodes.AbstractExpression:
                 return linear_support(e, lambda x: visit(x, conjugated))
 
     # Check only the selected components, preserving the expanded body for callers.
-    used = visit(reduce_tensors(body))
-    # An identically zero form is linear in every slot.
-    if used is not None and len(used) != len(arguments):
+    selected = reduce_tensors(body)
+    if not structural_zero(selected) and len(visit(selected)) != len(arguments):
         raise ValueError("Unused operator argument")
 
     return body
