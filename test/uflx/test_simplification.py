@@ -37,6 +37,27 @@ def test_inverse_products_preserve_tangent_projection():
     assert optimise(K @ B) is K @ B
 
 
+def test_inverse_contraction_through_products_and_sums():
+    i, j, k = map(index, "ijk")
+    J = variable("J", euclidean_space(3, 2))
+    K = inverse(J)
+    x = variable("x", euclidean_space(2))
+    a = variable("a", euclidean_space())
+    assert optimise(K @ (J @ x)) is x
+    assert optimise((x @ K) @ J) is x
+    y = variable("y", euclidean_space(2))
+    assert optimise((x @ K) @ (J @ y)) is x @ y
+    assert optimise(index_sum(J[k, j] * a * K[i, k] * x[j], j, k)) is a * x[i]
+    assert optimise(index_sum(K[i, k] * J[k, i], i, k)) is num(2)
+    assert optimise(index_sum(K[i, k] * a * J[k, j], k)) is identity(2)[i, j] * a
+
+    weight = variable("w", euclidean_space(3))
+    weighted = index_sum(K[i, k] * weight[k] * J[k, j], k)
+    assert optimise(weighted) is weighted
+    repeated = index_sum(K[i, k] * J[k, j] * J[k, j], k)
+    assert optimise(repeated) is repeated
+
+
 def test_inverse_product_with_varying_matrix():
     i = index("i")
     J = variable("J", euclidean_space(3, 3, 2))[i, ...]
@@ -276,6 +297,16 @@ def test_constant_contraction_keeps_runtime_indices_and_argument_order():
     assert optimise(result) is result
 
 
+def test_disjoint_literal_contractions_stay_factored():
+    i, j, k, q = map(index, "ijkq")
+    A = tensor(tuple(tensor((num(n), num(2))) for n in range(6)))
+    B = tensor(tuple(tensor((num(n), num(3))) for n in range(6)))
+    a = tensor(tuple(num(n + 2) for n in range(6)))
+    b = tensor(tuple(num(n + 3) for n in range(6)))
+    result = optimise(index_sum(A[i, k] * B[j, q], k, q))
+    assert result in (a[i] * b[j], b[j] * a[i])
+
+
 def test_constant_contraction_does_not_expand_a_large_outer_product():
     a, b, c, d, i = map(index, "abcdi")
     E = value_basis(euclidean_space(2, 2))
@@ -312,11 +343,14 @@ def test_full_contraction_of_symmetric_parts():
         a[k, l] * (b[l, k] + b[k, l]), k, l
     )
     reduction = index_sum(left * right, i)
-    assert optimise(reduction) is reduction
+    # Partial contraction only extracts the two halves.
+    assert optimise(reduction) is num(0.25) * index_sum(
+        (a[i, j] + a[j, i]) * (b[j, i] + b[i, j]), i
+    )
     indexed_matrix = broadcast_to(a[i, j], (3, 3))
     dependent = indexed_matrix[i, j] + indexed_matrix[j, i]
     full = index_sum(dependent * right, i, j)
-    assert optimise(full) is full
+    assert optimise(full) is half * index_sum(dependent * (b[j, i] + b[i, j]), i, j)
 
 
 def test_symmetric_contraction_with_scalar_factors():
@@ -408,6 +442,68 @@ def test_extract_independent_scale():
         v = RuntimeArray("v", (n,))
         expr = index_sum((num(1) / y[j]) * v[i], i)
         assert optimise(expr) is expr
+
+
+def test_separate_independent_sums():
+    i, j, k = map(index, "ijk")
+    x, y, z = (variable(name, euclidean_space(3)) for name in "xyz")
+    A = variable("A", euclidean_space(3, 3))
+    assert optimise(index_sum(x[i] * y[j], i, j)) is index_sum(x[i], i) * index_sum(y[j], j)
+
+    # The first and last factors are coupled through j, even with y in between.
+    expr = index_sum(A[i, j] * y[k] * x[j], k, i, j)
+    expected = index_sum(A[i, j] * x[j], i, j) * index_sum(y[k], k)
+    assert optimise(expr) is expected
+    assert optimise(expected) is expected
+
+    joined = index_sum(x[i] * z[k] * A[i, j] * A[j, k], i, j, k)
+    assert optimise(joined) is joined
+
+
+def test_separate_sums_with_shared_free_index():
+    i, j, k = map(index, "ijk")
+    A = variable("A", euclidean_space(3, 3))
+    expr = index_sum(A[i, k] * A[j, k], i, j)
+    column = index_sum(A[i, k], i)
+    assert optimise(expr) is column * column
+
+
+def test_separation_preserves_possibly_empty_ranges():
+    i, j = index("i"), index("j")
+    x = variable("x", euclidean_space(3))
+    for n in (0, RuntimeExtent("n")):
+        v = RuntimeArray("v", (n,))
+        expr = index_sum(v[i] * (num(1) / x[j]), i, j)
+        assert optimise(expr) is expr
+
+
+def test_separation_preserves_interleaved_operator_slots():
+    i, j = index("i"), index("j")
+    v = variable("v", euclidean_space(3))
+    field = operator(v, v)
+    expr = index_sum(field[i] * field[j] * field[i], i, j)
+    assert optimise(expr) is expr
+
+
+def test_nested_sum_factors_into_two_dot_products():
+    i, j = index("i"), index("j")
+    x, y, z = (variable(name, euclidean_space(3)) for name in "xyz")
+    expr = index_sum(z[i] * index_sum(y[j] * x[i] * z[j], j), i)
+    assert optimise(expr) is (y @ z) * (z @ x)
+
+
+def test_extract_scale_only_from_product_leaves():
+    i = index("i")
+    x = variable("x", euclidean_space(3))
+    a = variable("a", euclidean_space())
+    body = x[i] * a * (a + x[i])
+    assert optimise(index_sum(body, i)) is a * index_sum(x[i] * (a + x[i]), i)
+
+    for _ in range(50):
+        body = body * body
+
+    result = optimise(index_sum(body, i))
+    assert optimise(result) is result
 
 
 def test_fixed_points_are_specific_to_the_algebra_rule(monkeypatch):
@@ -566,8 +662,9 @@ def test_scale_hoisting_preserves_equal_form_slots():
     i = index("i")
     field = operator(v, v)
     scale = operator(v[0], v)
-    product = index_sum(field[i] * scale, i)
+    c = variable("c", euclidean_space())
+    product = index_sum(field[i] * c * scale, i)
 
     # Moving scale to the front would silently give the first argument to scale.
     applied = expand_applications(apply(optimise(product), a, b))
-    assert optimise(applied) is optimise(index_sum(a[i] * b[0], i))
+    assert optimise(applied) is optimise(c * index_sum(a[i] * b[0], i))

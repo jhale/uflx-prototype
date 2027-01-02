@@ -18,9 +18,10 @@ from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.extension import common_operand_domain, label, value
 from uflx.forms import compose, variable
 from uflx.nodes import Complex, EuclideanSpace, Integer
+from uflx.optimisation import optimise
 from uflx.passes import apply_derivatives, apply_gradients, expand_applications, lower
 from uflx.spaces import euclidean_space
-from uflx.tensors import index, index_sum, tensor
+from uflx.tensors import index, index_sum, inverse, tensor
 
 from .spaces import space
 
@@ -47,6 +48,25 @@ class LibraryTerminal(AbstractExpression):
     argument_spaces = ()
     domain = None
     scalar_type = "real"
+
+
+def test_indirect_selector_connects_summation_axes():
+    i, j = index("i"), index("j")
+    A = variable("A", euclidean_space(2, 2))
+    x = variable("x", euclidean_space(2))
+    row = LibraryTerminal("row")[i]
+    expr = index_sum(x[i] * A[row, j], i, j)
+    assert optimise(expr) is expr
+
+
+def test_inverse_contraction_with_indirect_row_or_column():
+    i, k = index("i"), index("k")
+    A = variable("A", euclidean_space(2, 2))
+    K = inverse(A)
+    row = LibraryTerminal("row")[k]
+    for body in (K[row, k] * A[k, i], A[i, k] * K[k, row]):
+        expr = index_sum(body, k)
+        assert optimise(expr) is expr
 
 
 def test_unknown_library_operation_is_not_a_terminal():

@@ -31,7 +31,7 @@ from .contractions import (
     contract_identity,
     contract_inverse,
     contract_symmetric,
-    extract_scale,
+    separate_sum,
 )
 
 
@@ -540,7 +540,7 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         contract_symmetric,
         contract_identity,
         contract_constants,
-        extract_scale,
+        separate_sum,
     ):
         result = rule(node, factors)
         if result is not None:
