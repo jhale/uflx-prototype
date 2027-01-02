@@ -127,7 +127,9 @@ def test_point_value_is_spatially_constant():
     u = forms.variable("u", spaces.function_space("V", D, spaces.euclidean_space()))
     p = forms.variable("p", plane)
     sample = forms.apply(u, p)
-    assert isinstance(optimisation.lower_optimised(calculus.gradient(sample, D)), nodes.Zero)
+    result = optimisation.lower_optimised(calculus.gradient(sample, D))
+    assert result.domain is D
+    assert isinstance(passes.expand_applications(forms.apply(result, p)), nodes.Zero)
 
 
 def test_spatial_composition_and_evaluation():

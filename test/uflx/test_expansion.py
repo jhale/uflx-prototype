@@ -5,8 +5,19 @@ from functools import Placeholder
 
 import pytest
 
-from uflx import binding, calculus, domains, forms, nodes, optimisation, passes, spaces, tensors
-from uflx.arithmetic import num
+from uflx import (
+    algorithms,
+    binding,
+    calculus,
+    domains,
+    forms,
+    nodes,
+    optimisation,
+    passes,
+    spaces,
+    tensors,
+)
+from uflx.arithmetic import boolean, less_than, num
 
 
 def test_identity_and_constant_fields():
@@ -44,11 +55,14 @@ def test_identity_and_constant_fields():
     field = forms.apply(E, c)
     assert field.domain == D
     assert passes.expand_applications(forms.apply(field, x)) is c
-    assert isinstance(optimisation.lower_optimised(calculus.gradient(field)), nodes.Zero)
+    gradient = optimisation.lower_optimised(calculus.gradient(field))
+    assert gradient.domain is D
+    assert isinstance(passes.expand_applications(forms.apply(gradient, x)), nodes.Zero)
 
     stiffness = forms.operator(calculus.gradient(u) @ calculus.gradient(v), u, v)
     local = optimisation.lower_optimised(forms.compose(stiffness, E, E))
-    assert isinstance(local.opened.body, nodes.Zero)
+    assert local.domain is D
+    assert isinstance(passes.expand_applications(forms.apply(local.opened.body, x)), nodes.Zero)
 
 
 @pytest.mark.parametrize("dimension", [1, 2])
@@ -65,7 +79,9 @@ def test_constant_fields_survive_expansion(dimension):
     field = passes.expand_applications(forms.apply(E, c))
     assert field is constant
     assert passes.expand_applications(forms.apply(field, x)) is c
-    assert isinstance(optimisation.lower_optimised(calculus.gradient(field)), nodes.Zero)
+    gradient = optimisation.lower_optimised(calculus.gradient(field))
+    assert gradient.domain is D
+    assert isinstance(passes.expand_applications(forms.apply(gradient, x)), nodes.Zero)
 
     square = forms.operator(u * u, u)
     composed = forms.compose(square, E)
@@ -90,6 +106,73 @@ def test_simplifying_a_field_argument_preserves_its_domain():
     expression = forms.apply(L, u - u + num(1))
     one = calculus.restrict(forms.operator(num(1), x), D)
     assert optimisation.lower_optimised(expression) is forms.apply(L, one)
+
+
+@pytest.mark.parametrize("transform", [optimisation.optimise, optimisation.lower_optimised])
+def test_constant_fields_can_be_optimised_independently(transform):
+    R = spaces.euclidean_space()
+    D = domains.domain("D", 2, spaces.euclidean_space(2))
+    K = domains.domain("K", 2, D.ambient)
+    V = spaces.function_space("V", D, R)
+    u = forms.variable("u", V)
+    L = forms.variable("L", spaces.dual_space(V))
+    F = forms.variable("F", spaces.function_space("X", K, D.ambient))
+
+    w = u - u + num(1)
+    one = transform(w)
+    assert one.domain is D
+    assert transform(one) is one
+    assert transform(one * u) is u
+    assert transform(forms.apply(L, one)) is transform(forms.apply(L, w))
+    assert transform(calculus.integral(one, D)) is transform(calculus.integral(w, D))
+
+    composed = transform(forms.compose(one, F))
+    assert composed.domain is K
+    assert binding.free_variables(composed) == ()
+    assert composed is transform(forms.compose(w, F))
+
+    predicate = transform(less_than(w, num(3)))
+    assert predicate.domain is D
+    assert predicate.scalar_type == "boolean"
+    assert transform(predicate) is predicate
+
+
+def test_rewrite_can_return_a_boolean_literal():
+    D = domains.domain("D", 2, spaces.euclidean_space(2))
+    u = forms.variable("u", spaces.function_space("V", D, spaces.euclidean_space()))
+    predicate = less_than(u, u)
+    result = algorithms.rewrite(predicate, lambda e: boolean(False) if e is predicate else e)
+    assert result is boolean(False)
+
+
+def test_constant_operator_outputs_keep_their_domains_and_slots():
+    D = domains.domain("D", 2, spaces.euclidean_space(2))
+    V = spaces.function_space("V", D, spaces.euclidean_space())
+    u, v = forms.variable("u", V), forms.variable("v", V)
+    w = u - u + num(1)
+    lower = optimisation.lower_optimised
+
+    A = forms.operator(w, u)
+    assert lower(A).domain is D
+    assert lower(forms.apply(lower(A), v)) is lower(w)
+    assert lower(forms.operator(A, v)).domain is D
+    partial = lower(forms.apply(forms.operator(w, u, v), v))
+    assert partial.domain is D
+    assert partial.argument_spaces == (V,)
+
+    gradient = lower(calculus.gradient(w))
+    assert lower(calculus.gradient(lower(w))) is gradient
+    assert lower(u + gradient[0]) is u
+    derivative = lower(calculus.gradient(A))
+    assert derivative.domain is D
+    assert derivative.argument_spaces == (V,)
+    assert lower(forms.apply(derivative, v)) is gradient
+
+    L = forms.variable("L", spaces.dual_space(V))
+    scaled = lower(w * L)
+    assert scaled.domain is D
+    assert scaled.argument_spaces == (V,)
+    assert lower(forms.apply(scaled, v)) is lower(forms.apply(w * L, v))
 
 
 def test_composition_preserves_constant_fields_inside_integrals():

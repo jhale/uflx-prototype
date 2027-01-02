@@ -40,6 +40,23 @@ def constant_field(
     """Restrict the constant map x ↦ value to the given domain."""
     from .spaces import euclidean_space
 
+    # A predicate cannot be the body of a numerical operator.
+    if isinstance(value, nodes.LessThan):
+        from .arithmetic import less_than
+
+        return less_than(constant_field(value.first, domain), value.second)
+
+    # Keep ordinary arguments outside the map binding the spatial point.
+    if value.argument_spaces != ():
+        args = tuple(
+            variable(("uflx.parameter", value, i), space)
+            for i, space in enumerate(value.argument_spaces)
+        )
+        body = (
+            value.expand_application(args) if isinstance(value, nodes.Zero) else apply(value, *args)
+        )
+        return operator(constant_field(body, domain), *args)
+
     x = variable(("uflx.constant", domain, value), euclidean_space(*coordinate_shape(domain)))
     return restrict(operator(value, x), domain)
 

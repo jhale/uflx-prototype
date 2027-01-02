@@ -11,7 +11,7 @@ from collections.abc import Callable, Generator
 
 from .. import nodes
 from .completion import check_rewrite
-from .reconstruction import rebuild_values
+from .reconstruction import preserve_domain, rebuild_values
 from .scheduler import resolve
 from .traversal import fresh_operands, postorder
 
@@ -117,6 +117,8 @@ def rewrite(
     a compatible shape, argument spaces, domain and scalar type. A rewrite
     can drop free indices but cannot introduce them or change their extents.
     Bind before rewriting or save the ranges to bind the result afterwards.
+    Spatially constant numerical results retain their field domain.
+    An explicit Boolean literal remains a domain-independent truth value.
     Cycles raise ``ValueError``. The rule must also avoid generating an endless
     sequence of distinct expressions.
 
@@ -189,6 +191,6 @@ def value_rewriter(
         return done[replacement]
 
     def transform(root: nodes.AbstractExpression) -> nodes.AbstractExpression:
-        return resolve(root, visit, done, active)
+        return preserve_domain(root, resolve(root, visit, done, active))
 
     return transform

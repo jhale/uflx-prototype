@@ -137,29 +137,37 @@ def map_value_fields(
     return cast("_Expression", rebuild_fields(e, changes, arguments=arguments))
 
 
+def preserve_domain(
+    original: nodes.AbstractExpression, result: nodes.AbstractExpression
+) -> nodes.AbstractExpression:
+    """Restore a field's domain when its last spatial dependence cancels."""
+    if result is original or result.domain is not None or original.domain is None:
+        return result
+
+    # A user rewrite may explicitly replace a predicate with a truth value.
+    # Boolean literals are domain-independent and cannot be operator bodies.
+    if isinstance(result, nodes.Boolean):
+        return result
+
+    from ..calculus import constant_field
+
+    return constant_field(result, original.domain)
+
+
 def rebuild_values(
     node: _Expression,
     done: Mapping[nodes.AbstractExpression, nodes.AbstractExpression],
     arguments: tuple[Construction, ...] | None = None,
 ) -> _Expression:
     """Reuse the node unless one of its value operands changed."""
-    if isinstance(node, nodes.Application) and node.point is None:
-        # A rewrite can cancel the last spatial dependence of a field argument.
-        def replace(child: nodes.AbstractExpression) -> nodes.AbstractExpression:
-            result = done[child]
-            if (
-                result is not child
-                and child.domain is not None
-                and result.domain is None
-                and child.argument_spaces == ()
-            ):
-                from ..calculus import constant_field
-
-                return constant_field(result, child.domain)
-
-            return result
-
-        return map_values(node, replace, arguments=arguments)
+    # Bound outputs and supplied arguments must remain fields. Arithmetic
+    # operands can lose their domain until the enclosing field is complete.
+    if isinstance(node, nodes.Operator) or (
+        isinstance(node, nodes.Application) and node.point is None
+    ):
+        return map_values(
+            node, lambda child: preserve_domain(child, done[child]), arguments=arguments
+        )
 
     if arguments is not None:
         return map_values(node, done.__getitem__, arguments=arguments)

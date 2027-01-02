@@ -18,6 +18,7 @@ from ..algorithms.reconstruction import rebuild_values
 from ..algorithms.rewriting import value_rewriter
 from ..algorithms.scheduler import resolve
 from ..algorithms.traversal import canonical_values, fresh_operands, walk_graph
+from ..binding.occurrence import occurs
 from ..binding.scope import instantiate, open_scope
 from ..literals import num
 from ..nodes.base import template
@@ -485,6 +486,16 @@ def _collect(node: nodes.Sum, boundaries: set[nodes.Sum]) -> nodes.AbstractExpre
 
 def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match node:
+        case nodes.Restriction(operator=op):
+            # Within algebra, a constant field contributes its value.
+            (x,) = op.bound()
+            return node if occurs(x, op.opened.body) else op.opened.body
+
+        case nodes.Application(operator=field, point=nodes.AbstractExpression()) if (
+            field.domain is None
+        ):
+            return field
+
         case nodes.Inverse(nodes.Inverse(A)):
             return A
         case nodes.Application(

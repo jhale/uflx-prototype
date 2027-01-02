@@ -109,7 +109,10 @@ def test_integration_domain_and_constant_fields():
     Y = domains.domain("Y", 1, spaces.euclidean_space(1))
     value = calculus.integral(arithmetic.num(1), X)
     assert value.integration_domain is X and value.domain is None
-    assert optimisation.lower_optimised(gradient(value, Y)) == arithmetic.zero((1,), (), (), "real")
+    result = optimisation.lower_optimised(gradient(value, Y))
+    assert result.domain is Y
+    y = variable("y", Y.ambient)
+    assert expand_applications(apply(result, y)) == arithmetic.zero((1,), (), (), "real")
 
     z = variable("z", spaces.function_space("W", (X, Y), spaces.euclidean_space()))
     with pytest.raises(ValueError, match="domain"):
