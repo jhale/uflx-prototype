@@ -131,11 +131,13 @@ def test_tensor_projection():
     assert reduce_tensors(tensor((rows, rows))[1, 0, 2]) is a[2]
 
 
-def test_tensor_projection_preserves_type_and_free_indices():
+def test_tensor_projection_preserves_type_and_drops_unused_indices():
     i = index("i")
     a = variable("a", space("vector", None, (3,)))
     entries = tensor((Zero((), (), (), "real"), a[i]))
-    assert reduce_tensors(entries[0]) is Zero((), ((i, 3),), (), "complex")
+    projected = reduce_tensors(entries[0])
+    assert projected is Zero((), (), (), "complex")
+    assert component_tensor(projected, *entries.free_indices).value_shape == (3,)
 
 
 def test_tensor_reconstruction():

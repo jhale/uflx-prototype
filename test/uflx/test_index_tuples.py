@@ -76,6 +76,39 @@ def test_ellipsis_respects_full_index_validation():
         indexed(A, ..., i)
 
 
+@pytest.mark.parametrize("bind", [index_sum, component_tensor])
+@pytest.mark.parametrize("n", [0, 1, 3, runtime_extent("n")])
+def test_explicit_ranges_bind_or_repeat(bind, n):
+    i, j = index("i"), index("j")
+    a = runtime_array("a", (n, 4))
+    axes = a[i, j].free_indices
+    b = runtime_array("b", (4,))
+
+    assert bind(a[i, j], *axes) is bind(a[i, j], i, j)
+    assert bind(b[j], *axes) is bind(b[j], n, j)
+    assert bind(b, (i, n)) is bind(b, n)
+    assert bind(b[j], (i, n), 2, j) is bind(b[j], n, 2, j)
+
+
+@pytest.mark.parametrize("bind", [index_sum, component_tensor])
+def test_explicit_range_validation(bind):
+    i = index("i")
+    a = runtime_array("a", (3,))
+
+    with pytest.raises(ValueError, match="inconsistent extents"):
+        bind(a[i], (i, 4))
+    with pytest.raises(ValueError, match="distinct"):
+        bind(num(2), (i, 3), (i, 3))
+    with pytest.raises(ValueError, match="distinct"):
+        bind(a[i], i, (i, 3))
+    with pytest.raises(ValueError, match="nonnegative"):
+        bind(num(2), (i, -1))
+    with pytest.raises(TypeError):
+        bind(num(2), (i, True))
+    with pytest.raises(TypeError):
+        bind(num(2), (3, i))
+
+
 def test_tensor_summation_only_binds_the_named_free_indices():
     A = runtime_array("A", (2, 3, 4, 2))
     i, j = index("i"), index("j")

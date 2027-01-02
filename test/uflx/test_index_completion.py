@@ -3,11 +3,10 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Free families are restored at the result boundary and consumed by binders."""
+"""Binders retain ranges when rewrites remove index dependencies."""
 
 import pytest
 
-from uflx._src.algorithms.completion import complete_indices
 from uflx._src.nodes import Zero
 from uflx.algorithms import rewrite
 from uflx.arithmetic import num
@@ -28,25 +27,34 @@ def test_unused_argument_repeats_directly_at_the_binder(n):
     constant = operator(num(2), x)
     entry = apply(constant, a[i])
 
-    assert expand_applications(entry).free_indices == ((i, n),)
-    assert expand_applications(index_sum(entry, i)) is index_sum(num(2), n)
-    assert expand_applications(component_tensor(entry, i)) is component_tensor(num(2), n)
+    axes = entry.free_indices
+    result = expand_applications(entry)
+    assert result is num(2)
+    assert axes == ((i, n),)
+
+    for bind in (index_sum, component_tensor):
+        assert bind(result, *axes) is bind(num(2), n)
+        assert expand_applications(bind(entry, i)) is bind(result, *axes)
 
 
-def test_unused_index_survives_partial_application_and_composition():
+def test_partial_application_and_composition_drop_unused_indices():
     x, y = (variable(name, euclidean_space()) for name in "xy")
     a = variable("a", euclidean_space(3))
     i = index("i")
 
-    partial = expand_applications(apply(operator(y, x, y), a[i]))
-    assert partial is operator(component_tensor(y, 3)[i], y)
+    entry = a[i]
+    partial = expand_applications(apply(operator(y, x, y), entry))
+    assert partial is operator(y, y)
+    assert expand_applications(apply(partial, num(5))) is num(5)
 
-    composed = compose(operator(num(2), x), operator(a[i] * y, y))
-    assert composed is operator(component_tensor(num(2), 3)[i], y)
+    composed = compose(operator(num(2), x), operator(entry * y, y))
+    assert composed is operator(num(2), y)
+    result = expand_applications(apply(composed, num(5)))
+    assert index_sum(result, *entry.free_indices) is index_sum(num(2), 3)
 
 
 @pytest.mark.parametrize("kind", ["real", "complex"])
-def test_derivative_restores_only_externally_visible_point_indices(kind):
+def test_derivative_drops_unused_point_index_but_preserves_bound_ranges(kind):
     u = variable("u", space("family-point", None, scalar_type=kind))
     k = index("k")
     a = tensor((num(2), num(3)))[k]
@@ -55,10 +63,14 @@ def test_derivative_restores_only_externally_visible_point_indices(kind):
     assert constant.scalar_type == kind
     assert constant.free_indices == ()
 
-    assert apply_derivatives(derivative).free_indices == ((k, 2),)
+    axes = derivative.free_indices
+    result = apply_derivatives(derivative)
+    assert result is constant
+    assert component_tensor(result, *axes) is component_tensor(constant, 2)
     assert apply_derivatives(component_tensor(derivative, k)) is component_tensor(constant, 2)
 
     total = apply_derivatives(index_sum(derivative, k))
+    assert total is index_sum(result, *axes)
     assert total.extents == (2,)
     assert total.opened.body is constant
     assert total.free_indices == ()
@@ -83,6 +95,11 @@ def test_lost_axis_becomes_repetition_in_its_original_position():
     assert out is component_tensor(a[i] * num(7) + a[k], 3, 4, i)
     assert out.free_indices == ((k, 2),)
 
+    reduced = rewrite(body, replace_b)
+    assert reduced.free_indices == ((i, 2), (k, 2))
+    assert component_tensor(reduced, (j, 3), 4, i) is out
+    assert index_sum(reduced, (j, 3), i) is rewrite(index_sum(body, j, i), replace_b)
+
 
 def test_rewrite_does_not_restore_an_index_inside_a_sum():
     from uflx.nodes import Indexed
@@ -99,18 +116,18 @@ def test_rewrite_does_not_restore_an_index_inside_a_sum():
         rewrite(total, lambda e: a[i] if isinstance(e, Indexed) else e)
 
 
-def test_completion_is_idempotent_and_accepts_reordered_indices():
+def test_rewrite_accepts_removed_and_reordered_indices():
     i, j = index("i"), index("j")
     original = Zero((), ((i, 2), (j, 3)), (), "real")
-    out = complete_indices(original, num(1))
-    assert out.free_indices == original.free_indices
-    assert complete_indices(original, out) is out
+    out = rewrite(original, lambda e: num(1))
+    assert out is num(1)
+    assert component_tensor(out, *original.free_indices).value_shape == (2, 3)
     reordered = Zero((), ((j, 3), (i, 2)), (), "real")
-    assert complete_indices(original, reordered) is reordered
+    assert rewrite(original, lambda e: reordered) is reordered
 
 
 @pytest.mark.parametrize("kind", ["extra", "extent", "shape", "arity"])
-def test_completion_rejects_incompatible_replacements(kind):
+def test_rewrite_rejects_incompatible_replacements(kind):
     i, j = index("i"), index("j")
     original = Zero((), ((i, 2),), (), "real")
     replacement = {
@@ -120,7 +137,7 @@ def test_completion_rejects_incompatible_replacements(kind):
         "arity": Zero((), ((i, 2),), (space("slot", None),), "real"),
     }[kind]
     with pytest.raises(ValueError):
-        complete_indices(original, replacement)
+        rewrite(original, lambda e: replacement)
 
 
 def test_free_index_extents_must_agree():

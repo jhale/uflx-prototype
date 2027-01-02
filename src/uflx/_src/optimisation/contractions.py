@@ -15,7 +15,7 @@ from ..binding.locally_nameless import bind_indices
 from ..binding.substitution import value_substitution
 from ..literals import num
 from ..nodes.static import free_indices, is_statically_nonempty_sum
-from ..tensors import identity, index_sum, indexed, repetition_axes, tensor
+from ..tensors import identity, index_sum, indexed, tensor
 
 
 def _sum(
@@ -24,9 +24,11 @@ def _sum(
     eliminated: tuple[nodes.Index, ...] = (),
 ) -> nodes.AbstractExpression:
     """Drop contracted axes and repeat over any remaining unused axes."""
-    indices = node.canonical.indices
-    axes = repetition_axes(body, indices, node.extents)
-    remaining = tuple(a for i, a in zip(indices, axes, strict=True) if i not in eliminated)
+    remaining = tuple(
+        (i, n)
+        for i, n in zip(node.canonical.indices, node.extents, strict=True)
+        if i not in eliminated
+    )
     if remaining == ():
         return body
 

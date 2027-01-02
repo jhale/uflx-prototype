@@ -12,10 +12,19 @@ indices preserve the corresponding axes. component_tensor keeps existing
 value axes first and appends the specified axes. With no axes it returns
 the original expression.
 
+In either binder, an index alone takes its extent from the expression.
+A pair (i, n) specifies the range explicitly. The extent must match if i
+occurs in the expression. If i is absent, the binder repeats the expression
+n times, just as it does for a bare extent n.
+
 >>> from uflx.forms import variable
 >>> from uflx.spaces import euclidean_space
 >>> A = variable("A", euclidean_space(2, 2))
 >>> i, j = index("i"), index("j")
+>>> component_tensor(A[i, j], (i, 2), (j, 2)) is component_tensor(A[i, j], i, j)
+True
+>>> index_sum(A, (i, 3)) is index_sum(A, 3)
+True
 >>> A[i, j].value_shape
 ()
 >>> A[i] is component_tensor(A[i, j], j)

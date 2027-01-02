@@ -3,7 +3,7 @@
 # This file is part of uflx-core-experimental (https://fenics.github.io/uflx/language/)
 #
 # SPDX-License-Identifier:    MIT
-"""Check mathematical signatures and restore missing index families."""
+"""Validate rewrite signatures and preserve scalar types."""
 
 from __future__ import annotations
 
@@ -28,13 +28,6 @@ def zero_like(
     )
 
 
-def complete_indices(
-    original: nodes.AbstractExpression, replacement: nodes.AbstractExpression
-) -> nodes.AbstractExpression:
-    """Restore the free family of a completed result."""
-    return _restore_family(original.free_indices, check_rewrite(original, replacement))
-
-
 def check_rewrite(
     original: nodes.AbstractExpression, replacement: nodes.AbstractExpression
 ) -> nodes.AbstractExpression:
@@ -53,7 +46,7 @@ def check_signature(
         original.value_shape != replacement.value_shape
         or original.argument_spaces != replacement.argument_spaces
     ):
-        raise ValueError("index completion requires matching shapes and argument spaces")
+        raise ValueError("a rewrite requires matching shapes and argument spaces")
 
     if replacement.domain not in (None, domain):
         raise ValueError("a replacement changes domain")
@@ -70,39 +63,6 @@ def _check_indices(
 ) -> None:
     if not dict(actual).items() <= dict(expected).items():
         raise ValueError("a replacement introduces an index or changes its extent")
-
-
-def _restore_family(
-    indices: tuple[tuple[nodes.Index, types.Extent], ...],
-    replacement: nodes.AbstractExpression,
-) -> nodes.AbstractExpression:
-    """Restore axes after the caller has checked the subset relation."""
-    if len(indices) == len(replacement.free_indices):
-        return replacement
-
-    if isinstance(replacement, nodes.Operator):
-        # Keep a partial application callable by repeating its body.
-        from ..forms import operator
-
-        body, arguments = replacement.opened
-        return operator(_restore_family(indices, body), *arguments)
-
-    if isinstance(replacement, nodes.Zero):
-        return zero(
-            replacement.value_shape, indices, replacement.argument_spaces, replacement.scalar_type
-        )
-
-    from ..indices import derived_indices
-    from ..tensors import component_tensor, repetition_axes
-
-    # Restore the whole family in order. Appending a missing leading index
-    # would transpose the result when later indices are still present.
-    names, sizes = zip(*indices, strict=True)
-    family = repetition_axes(replacement, names, sizes)
-    values = derived_indices(
-        "uflx.complete_indices", (indices, replacement), len(replacement.value_shape)
-    )
-    return component_tensor(replacement[values], *family, *values)[names]
 
 
 def promote(

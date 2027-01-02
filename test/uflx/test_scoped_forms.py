@@ -67,7 +67,9 @@ def test_conjugation_and_unused_family():
     assert expand_applications(apply(f, b)) is conjugate(b)
     i = index("i")
     value = tensor((x, y))[i]
-    assert expand_applications(apply(operator(w, x), value)).free_indices == ((i, 2),)
+    result = expand_applications(apply(operator(w, x), value))
+    assert result is w
+    assert component_tensor(result, *value.free_indices) is component_tensor(w, 2)
 
 
 def test_renaming_a_bound_argument_preserves_the_free_coefficient():

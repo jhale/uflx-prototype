@@ -118,7 +118,7 @@ def _array_blocks(
             continue
 
         entry = selected[components]
-        blocks[key] = component_tensor(entry, *repetition_axes(entry, indices, shape))
+        blocks[key] = component_tensor(entry, *zip(indices, shape, strict=True))
 
     return blocks
 
@@ -200,7 +200,7 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
 
         summand = simplify(replacements[expression])
         if not isinstance(summand, nodes.Zero):
-            first, *rest = repetition_axes(summand, axes, shape)
+            first, *rest = zip(axes, shape, strict=True)
             result.append(index_sum(summand, first, *rest))
 
     return tuple(result)

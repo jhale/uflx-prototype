@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Generator
 
 from .. import nodes
-from .completion import check_rewrite, complete_indices
+from .completion import check_rewrite
 from .reconstruction import rebuild_values
 from .scheduler import resolve
 from .traversal import fresh_operands, postorder
@@ -114,9 +114,11 @@ def rewrite(
     """Transform operands first, then check and visit each replacement.
 
     Return the node unchanged to finish its visit. A replacement must have
-    a compatible shape, argument spaces, domain and scalar type. Missing
-    free indices are restored on the returned expression. Cycles raise ``ValueError``. The rule must
-    also avoid generating an endless sequence of distinct expressions.
+    a compatible shape, argument spaces, domain and scalar type. A rewrite
+    can drop free indices but cannot introduce them or change their extents.
+    Bind before rewriting or save the ranges to bind the result afterwards.
+    Cycles raise ``ValueError``. The rule must also avoid generating an endless
+    sequence of distinct expressions.
 
     **Simple** — Follow a replacement chain to its end.
 
@@ -133,12 +135,15 @@ def rewrite(
     >>> from uflx.arithmetic import num
     >>> from uflx.forms import variable
     >>> from uflx.spaces import euclidean_space
-    >>> from uflx.tensors import index
+    >>> from uflx.tensors import index, index_sum
     >>> v = variable("v", euclidean_space(3))
     >>> i = index("i")
     >>> entry = v[i]
+    >>> axes = entry.free_indices
     >>> result = rewrite(entry, lambda n: num(7) if n == entry else n)
-    >>> result.free_indices == ((i, 3),)
+    >>> result is num(7)
+    True
+    >>> index_sum(result, *axes) is index_sum(num(7), 3)
     True
     """
     return value_rewriter(rule)(f)
@@ -184,10 +189,6 @@ def value_rewriter(
         return done[replacement]
 
     def transform(root: nodes.AbstractExpression) -> nodes.AbstractExpression:
-        result = resolve(root, visit, done, active)
-        if result is root or result.free_indices == root.free_indices:
-            return result
-
-        return complete_indices(root, result)
+        return resolve(root, visit, done, active)
 
     return transform

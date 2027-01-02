@@ -10,7 +10,7 @@ from functools import reduce
 from itertools import combinations, product
 from math import prod
 from operator import mul
-from typing import TYPE_CHECKING, TypeAlias, overload
+from typing import TYPE_CHECKING, TypeAlias, cast, overload
 
 from . import nodes, types
 from .arithmetic import multiply
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from types import EllipsisType
 
 _Axis: TypeAlias = nodes.Index | types.Extent
+_Binding: TypeAlias = _Axis | tuple[nodes.Index, types.Extent]
 
 
 def broadcast_to(
@@ -187,20 +188,55 @@ def repetition_axes(
     )
 
 
+def _binding_axes(body: nodes.AbstractExpression, axes: tuple[_Binding, ...]) -> tuple[_Axis, ...]:
+    """Resolve explicit ranges to bound indices or anonymous repetitions."""
+    if not any(isinstance(axis, tuple) for axis in axes):
+        return cast("tuple[_Axis, ...]", axes)
+
+    from .nodes.validation import extent
+
+    free = dict(body.free_indices)
+    seen = set()
+    result: list[_Axis] = []
+
+    for axis in axes:
+        match axis:
+            case (nodes.Index() as i, (int() | nodes.AbstractExtent()) as n):
+                extent(n)
+                if i in free and free[i] != n:
+                    raise ValueError("one index has inconsistent extents")
+
+                result.append(i if i in free else n)
+            case tuple():
+                raise TypeError("expected an (index, extent) pair")
+            case nodes.Index() as i:
+                result.append(i)
+            case _:
+                result.append(axis)
+                continue
+
+        if i in seen:
+            raise ValueError("bound indices must be distinct")
+
+        seen.add(i)
+
+    return tuple(result)
+
+
 @overload
 def component_tensor(
-    expression: nodes.AbstractExpression, /, *axes: *tuple[_Axis, *tuple[_Axis, ...]]
+    expression: nodes.AbstractExpression, /, *axes: *tuple[_Binding, *tuple[_Binding, ...]]
 ) -> nodes.ComponentTensor: ...
 
 
 @overload
 def component_tensor(
-    expression: nodes.AbstractExpression, /, *axes: _Axis
+    expression: nodes.AbstractExpression, /, *axes: _Binding
 ) -> nodes.AbstractExpression: ...
 
 
 def component_tensor(
-    expression: nodes.AbstractExpression, /, *axes: _Axis
+    expression: nodes.AbstractExpression, /, *axes: _Binding
 ) -> nodes.AbstractExpression:
     """Append one axis per bound index or repetition extent after the value axes."""
     if not isinstance(expression, nodes.AbstractExpression):
@@ -209,29 +245,30 @@ def component_tensor(
     if axes == ():
         return expression
 
+    bound = _binding_axes(expression, axes)
     if expression.value_shape != ():
         # Keep the node scalar by binding the existing components first.
         components = derived_indices(
-            "uflx.component_tensor", (expression, *axes), len(expression.value_shape)
+            "uflx.component_tensor", (expression, *bound), len(expression.value_shape)
         )
-        return nodes.ComponentTensor(indexed(expression, *components), (*components, *axes))
+        return nodes.ComponentTensor(indexed(expression, *components), (*components, *bound))
 
-    return nodes.ComponentTensor(expression, axes)
+    return nodes.ComponentTensor(expression, bound)
 
 
 @overload
 def index_sum(
-    expression: nodes.AbstractExpression, /, *axes: *tuple[_Axis, *tuple[_Axis, ...]]
+    expression: nodes.AbstractExpression, /, *axes: *tuple[_Binding, *tuple[_Binding, ...]]
 ) -> nodes.IndexSum: ...
 
 
 @overload
 def index_sum(
-    expression: nodes.AbstractExpression, /, *axes: _Axis
+    expression: nodes.AbstractExpression, /, *axes: _Binding
 ) -> nodes.AbstractExpression: ...
 
 
-def index_sum(expression: nodes.AbstractExpression, /, *axes: _Axis) -> nodes.AbstractExpression:
+def index_sum(expression: nodes.AbstractExpression, /, *axes: _Binding) -> nodes.AbstractExpression:
     """Sum over named indices and repeat the summand once per anonymous axis entry."""
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("expected a summand expression")
@@ -239,7 +276,7 @@ def index_sum(expression: nodes.AbstractExpression, /, *axes: _Axis) -> nodes.Ab
     if axes == ():
         return expression
 
-    return nodes.IndexSum(expression, axes)
+    return nodes.IndexSum(expression, _binding_axes(expression, axes))
 
 
 def inverse(operand: nodes.AbstractExpression) -> nodes.Inverse:

@@ -262,7 +262,7 @@ def _precompose(
     outer: nodes.Operator, operators: tuple[types.Argument[nodes.AbstractExpression], ...]
 ) -> nodes.Operator:
     """Bind the input of each inner operator independently."""
-    from .algorithms.completion import complete_indices
+    from .algorithms.completion import check_rewrite
     from .binding.scope import open_scope
 
     if len(operators) != len(outer.argument_spaces):
@@ -290,5 +290,5 @@ def _precompose(
 
     pairs = tuple(map(opened, operators))
     values = tuple(v for v, _ in pairs)
-    body = complete_indices(apply(outer, *values), outer.expand_application(values))
+    body = check_rewrite(apply(outer, *values), outer.expand_application(values))
     return operator(body, *(d for _, d in pairs))
