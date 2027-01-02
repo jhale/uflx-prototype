@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: MIT
 """Check linear dependence on operator arguments and expression operands."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from functools import cache
 
 from . import nodes
+from .algorithms.scheduler import resolve
 from .algorithms.traversal import canonical_values
 from .binding.occurrence import free_variables
 from .forms import apply, operator, variable
 from .nodes.arguments import argument_leaves
-from .nodes.caching import cached
 from .nodes.structure import expressions_in, value_operands
 from .passes.applications import expand_applications
 
@@ -70,24 +70,58 @@ def linear_operands(
     return groups, tuple(x for values in operands.values() for x in values)
 
 
-@cached
-def structural_zero(node: nodes.AbstractExpression) -> bool:
+def structural_zero(root: nodes.AbstractExpression) -> bool:
     """A multilinear operation vanishes if one whole argument group is zero."""
-    if literal_zero(node):
+    key = "uflx.structural_zero"
+    if isinstance(known := vars(root).get(key), bool):
+        return known
+
+    done: dict[nodes.AbstractExpression, bool] = {}
+
+    def zero(child: nodes.AbstractExpression) -> Generator[nodes.AbstractExpression, None, bool]:
+        if isinstance(known := vars(child).get(key), bool):
+            return known
+
+        yield child
+        return done[child]
+
+    def all_zero(
+        group: tuple[nodes.AbstractExpression, ...],
+    ) -> Generator[nodes.AbstractExpression, None, bool]:
+        # Resume at the next operand after a cache miss, without replaying the prefix.
+        for child in group:
+            if not (yield from zero(child)):
+                return False
+
         return True
 
-    # Keep explicit binders intact, including the operator of a restriction.
-    if node.is_terminal or isinstance(node, nodes.Operator) or node.scalar_type == "boolean":
+    def visit(node: nodes.AbstractExpression) -> Generator[nodes.AbstractExpression, None, bool]:
+        # Tensor entries already form one linear group. A separate literal
+        # check would walk each nested tensor again at every enclosing level.
+        if node.is_terminal:
+            return literal_zero(node)
+
+        if isinstance(node, nodes.Operator) or node.scalar_type == "boolean":
+            return False
+
+        if isinstance(node, nodes.Division) and (yield from zero(node.denominator)):
+            return False
+
+        if isinstance(node, nodes.Determinant) and (yield from zero(node.matrix)):
+            return node.matrix.value_shape[0] != 0
+
+        groups, _ = linear_operands(node)
+        for group in groups:
+            if group != () and (yield from all_zero(group)):
+                return True
+
         return False
 
-    if isinstance(node, nodes.Division) and structural_zero(node.denominator):
-        return False
+    result = resolve(root, visit, done)
+    for node, value in done.items():
+        vars(node)[key] = value
 
-    if isinstance(node, nodes.Determinant) and structural_zero(node.matrix):
-        return node.matrix.value_shape[0] != 0
-
-    groups, _ = linear_operands(node)
-    return any(group != () and all(map(structural_zero, group)) for group in groups)
+    return result
 
 
 def linear_support(

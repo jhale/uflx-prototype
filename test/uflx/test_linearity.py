@@ -3,6 +3,7 @@
 
 import pytest
 
+from uflx._src import linearity
 from uflx.arithmetic import conditional, conjugate, less_than, num, zero
 from uflx.calculus import directional_derivative
 from uflx.forms import apply, operator, variable
@@ -152,6 +153,43 @@ def test_zero_factor_is_independent_of_product_order():
     assert simplify(undefined) is undefined
     with pytest.raises(ValueError, match="Division by zero"):
         check_multilinear(operator(undefined * u, u))
+
+
+def test_structural_zero_deep_shared_sum():
+    u = variable("u", euclidean_space())
+    value = num(0) * u
+    for _ in range(1200):
+        value = value + value
+
+    assert linearity.structural_zero(value)
+    assert not linearity.structural_zero(value + u)
+    assert not linearity.structural_zero(value / value)
+
+
+def test_structural_zero_visits_shared_tensors_once(monkeypatch):
+    x = variable("shared tensor", euclidean_space())
+    value = num(0) * x
+    levels = []
+    for _ in range(32):
+        value = tensor((value, value))
+        levels.append(value)
+
+    visits = []
+    operands = linearity.linear_operands
+    literal = linearity.literal_zero
+
+    def counted(node):
+        visits.append(node)
+        return operands(node)
+
+    def check_literal(node):
+        assert node.is_terminal
+        return literal(node)
+
+    monkeypatch.setattr(linearity, "linear_operands", counted)
+    monkeypatch.setattr(linearity, "literal_zero", check_literal)
+    assert linearity.structural_zero(value)
+    assert visits == [*reversed(levels), num(0) * x]
 
 
 def test_structural_zero_precedes_nonlinear_factors():

@@ -537,6 +537,22 @@ def test_fixed_points_are_specific_to_the_algebra_rule(monkeypatch):
     assert seen == [v, v]
 
 
+def test_optimise_deep_scalar_sum():
+    expr = num(1)
+    for i in range(1200):
+        expr = expr + variable(("long sum", i), euclidean_space())
+
+    assert optimise(expr) is expr
+
+
+def test_collect_terms_exposed_by_local_rewrites():
+    a, b, x, y = (variable(("exposed", name), euclidean_space()) for name in "abxy")
+    prefix = a * x + b
+    expected = (x + y) * a + b
+    assert optimise((prefix + num(0)) + a * y) is expected
+    assert optimise(prefix * num(1) + a * y) is expected
+
+
 def test_collect_interior_sums():
     a, b, x, y = (variable(("interior", name), euclidean_space()) for name in "abxy")
     assert optimise((a + a) + (num(2) + num(3))) is num(2.0) * a + num(5.0)

@@ -101,11 +101,13 @@ def fresh_operands(node: nodes.AbstractExpression) -> tuple[_Operands, _Argument
 def postorder(
     root: nodes.AbstractExpression,
     done: Container[nodes.AbstractExpression],
-    *,
-    fresh: bool,
+    operands: Callable[[nodes.AbstractExpression], tuple[_Operands, _Arguments]],
 ) -> Iterator[tuple[nodes.AbstractExpression, _Operands, _Arguments]]:
     """Yield a fixed DAG in operand order. The caller records each result in done."""
-    children, arguments = fresh_operands(root) if fresh else (value_operands(root), None)
+    if root in done:
+        return
+
+    children, arguments = operands(root)
     pending = [(root, children, arguments, iter(children))]
 
     while len(pending) > 0:
@@ -116,7 +118,7 @@ def postorder(
             _ = pending.pop()
             yield node, children, arguments
         elif child not in done:
-            edges, opening = fresh_operands(child) if fresh else (value_operands(child), None)
+            edges, opening = operands(child)
             if len(edges) == 0:
                 yield child, edges, opening
             else:
@@ -159,7 +161,7 @@ def analyse(
     done: dict[nodes.AbstractExpression, _R] = {}
     lookup = done.__getitem__
 
-    for node, children, _ in postorder(root, done, fresh=False):
+    for node, children, _ in postorder(root, done, lambda x: (value_operands(x), None)):
         done[node] = combine(node, tuple(map(lookup, children)))
 
     return done

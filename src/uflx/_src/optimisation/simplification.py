@@ -10,14 +10,15 @@ from collections.abc import Callable, Generator
 from fractions import Fraction
 from functools import cache, reduce
 from math import prod
-from operator import add, mul
+from operator import mul
 
 from .. import nodes
 from ..algorithms.completion import check_rewrite, zero_like
 from ..algorithms.reconstruction import rebuild_values
 from ..algorithms.rewriting import value_rewriter
 from ..algorithms.scheduler import resolve
-from ..algorithms.traversal import canonical_values, fresh_operands, walk_graph
+from ..algorithms.traversal import canonical_values, fresh_operands, postorder, walk_graph
+from ..arithmetic import total
 from ..binding.occurrence import occurs
 from ..binding.scope import instantiate, open_scope
 from ..linearity import literal_zero, structural_zero
@@ -68,17 +69,23 @@ def _factors(
 ) -> Counter[nodes.AbstractExpression]:
     """Count repeated factors without expanding shared products."""
 
-    def visit(
-        node: nodes.AbstractExpression,
-    ) -> Generator[nodes.AbstractExpression, None, Counter[nodes.AbstractExpression]]:
-        if isinstance(node, nodes.Product):
-            yield node.first
-            yield node.second
-            return done[node.first] + done[node.second]
+    for node, _, _ in postorder(root, done, _product_operands):
+        match node:
+            case nodes.Product(a, b):
+                done[node] = done[a] + done[b]
+            case _:
+                done[node] = Counter((node,))
 
-        return Counter((node,))
+    return done[root]
 
-    return resolve(root, visit, done)
+
+def _product_operands(
+    node: nodes.AbstractExpression,
+) -> tuple[tuple[nodes.AbstractExpression, ...], None]:
+    if isinstance(node, nodes.Product):
+        return (node.first, node.second), None
+
+    return (), None
 
 
 def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
@@ -350,49 +357,43 @@ def _sum_operands(
 ) -> Generator[nodes.AbstractExpression, None, nodes.AbstractExpression]:
     """Fold interior additions locally and collect only at the root of a scalar sum."""
 
-    # Interior sums are not fixed points. Keep them out of the rewrite cache
-    # so another consumer can still optimise them independently.
+    # Interior additions are local to this consumer. Their folded values may
+    # still be collected differently when requested as independent outputs.
     local: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
-
-    # A rewritten prefix can coincide with an unrelated term in another output.
-    # Preserve it only in the sum that used the original prefix.
     boundaries: set[nodes.Sum] = set()
-    pending = [node]
 
-    while len(pending) > 0:
-        term = pending[-1]
-        a, b = term.first, term.second
+    def operands(
+        term: nodes.AbstractExpression,
+    ) -> tuple[tuple[nodes.AbstractExpression, ...], None]:
+        if isinstance(term, nodes.Sum) and (term is node or term not in shared):
+            return (term.first, term.second), None
 
-        # A repeated operand can itself be a large sum. Let the scheduler
-        # optimise it once for both the addition and the multiplication.
-        paired = a is b or _cofactor(a, b) is not None or _cofactor(b, a) is not None
+        return (), None
 
-        for child in (a, b):
-            if child in local:
-                continue
-
-            if isinstance(child, nodes.Sum) and not paired and child not in shared:
-                pending.append(child)
-                break
-
-            yield child
-            result = done[child]
-            if child in shared and isinstance(result, nodes.Sum):
+    for term, children, _ in postorder(node, local, operands):
+        if children == ():
+            yield term
+            result = done[term]
+            local[term] = result
+            if term in shared and isinstance(result, nodes.Sum):
                 boundaries.add(result)
 
-            local[child] = result
-        else:
-            _ = pending.pop()
-            rebuilt = term if local[a] is a and local[b] is b else local[a] + local[b]
-            assert isinstance(rebuilt, nodes.Sum)
+            continue
 
-            folded = _collect(rebuilt, boundaries) if term is node else _fold_pair(rebuilt)
-            if folded is not rebuilt:
-                folded = check_rewrite(rebuilt, folded)
-                yield folded
-                folded = done[folded]
+        assert isinstance(term, nodes.Sum)
+        a, b = children
+        rebuilt = term if local[a] is a and local[b] is b else local[a] + local[b]
+        assert isinstance(rebuilt, nodes.Sum)
+        folded = _fold_pair(rebuilt)
+        if term is node and folded is rebuilt:
+            folded = _collect(rebuilt, boundaries)
 
-            local[term] = folded
+        if folded is not rebuilt:
+            folded = check_rewrite(rebuilt, folded)
+            yield folded
+            folded = done[folded]
+
+        local[term] = folded
 
     return local[node]
 
@@ -443,21 +444,20 @@ def _factor_groups(products: list[Counter[nodes.AbstractExpression]]) -> list[li
 
 def _factor_group(products: list[Counter[nodes.AbstractExpression]]) -> nodes.AbstractExpression:
     """Extract the common powers, leaving numerical coefficients to add exactly."""
-    powers = reduce(lambda a, b: a & b, products)
+    first, *rest = products
     common = Counter(
-        {x: n for x, n in powers.items() if not isinstance(x, nodes.Float | nodes.Integer)}
+        {x: n for x, n in first.items() if not isinstance(x, nodes.Float | nodes.Integer)}
     )
+    for factors in rest:
+        common &= factors
 
-    coefficient = reduce(add, (_product(product - common) for product in products))
+    coefficient = total(_product(factors - common) for factors in products)
     return coefficient * _product(common)
 
 
 def _collect(node: nodes.Sum, boundaries: set[nodes.Sum]) -> nodes.AbstractExpression:
     """Collect products in a scalar sum, keeping products of sums factored."""
-    folded = _fold_pair(node)
-    if folded is not node:
-        return folded
-
+    # Folding can expose new sums, e.g. by removing a multiplication by one.
     terms = _additive_terms(node, boundaries)
     factors: dict[nodes.AbstractExpression, Counter[nodes.AbstractExpression]] = {}
     products = [_factors(term, factors) for term in terms]
@@ -466,12 +466,14 @@ def _collect(node: nodes.Sum, boundaries: set[nodes.Sum]) -> nodes.AbstractExpre
         return node
 
     # Keep each group at its first occurrence and unrelated terms in place.
-    removed: set[int] = set()
+    remaining = dict(enumerate(terms))
     for group in groups:
-        terms[group[0]] = _factor_group([products[k] for k in group])
-        removed.update(group[1:])
+        first, *rest = group
+        remaining[first] = _factor_group([products[k] for k in group])
+        for k in rest:
+            del remaining[k]
 
-    return reduce(add, (term for k, term in enumerate(terms) if k not in removed))
+    return total(remaining.values())
 
 
 def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:

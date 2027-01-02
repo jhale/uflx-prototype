@@ -101,7 +101,7 @@ def bottom_up(
     """
     done: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {}
 
-    for node, _, arguments in postorder(f, done, fresh=True):
+    for node, _, arguments in postorder(f, done, fresh_operands):
         done[node] = rewrite(rebuild_values(node, done, arguments))
 
     return done[f]
