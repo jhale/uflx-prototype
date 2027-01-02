@@ -28,13 +28,13 @@ def test_integrand_degrees():
     assert degree(u * v, p) == (6, 6, 6)
     assert degree(u * v, {u: (2, 4), v: (2, 4)}) == (12, 4, 8)
     assert degree(x[0] * x[0] * x[1], {}) == (3, 2, 1)
-    assert degree(u * v, {}) is None
-    assert degree(u / (v + arithmetic.num(1)), p) is None
+    assert degree(u * v, {}) == (inf,) * 3
+    assert degree(u / (v + arithmetic.num(1)), p) == (inf,) * 3
     assert degree(u / arithmetic.num(2), p) == (3, 3, 3)
-    assert degree(u / arithmetic.num(0), p) is None
+    assert degree(u / arithmetic.num(0), p) == (inf,) * 3
     assert degree(arithmetic.num(0) * (u * v), {}) == (-inf,) * 3
     assert degree(u ** arithmetic.num(2), p) == (6, 6, 6)
-    assert degree(arithmetic.logarithm(u), p) is None
+    assert degree(arithmetic.logarithm(u), p) == (inf,) * 3
     assert degree(du[0], {u: (0, 3)}) == (-inf,) * 3
     assert degree(tensors.determinant(tensors.tensor((x, x))), {}) == (2, 2, 2)
     assert degree(calculus.gradient(du)[0, 0] * calculus.gradient(dv)[0, 0], p) == (2, 2, 2)
@@ -53,7 +53,7 @@ def test_composition_and_change_of_variables():
     assert degree(forms.compose(p, F), {}) == (5, 4, 1)
     assert degree(forms.compose(u, F), {u: 3}) == (6, 6, 3)
     assert degree(forms.compose(u, F), {u: (2, 2)}) == (6, 4, 2)
-    assert degree(geometry.change_variables(integral, F).expression, {}) is None
+    assert degree(geometry.change_variables(integral, F).expression, {}) == (inf,) * 3
 
     L = tensors.tensor((X[0] + X[1], X[1]))
     assert degree(forms.compose(p, L), {}) == (3, 2, 3)
@@ -96,3 +96,75 @@ def test_degree_infers_ambient_dimension():
     x = calculus.coordinate(curve)
     assert degree(x[2], {}) == (1, 0, 0, 1)
     assert degree(arithmetic.num(2), {}) == (0,)
+
+
+def test_nested_integrals():
+    A, B, C = (domains.domain(name, 1, spaces.euclidean_space(1)) for name in "ABC")
+    x = calculus.coordinate((A, B, C))
+    f = x[0] ** arithmetic.num(2) * x[1] ** arithmetic.num(3) * x[2]
+    g = calculus.integral(f, B)
+    h = calculus.integral(g, A)
+
+    assert degree(f, {}) == (6, 2, 3, 1)
+    assert degree(g, {}) == (3, 2, 1)
+    assert degree(h, {}) == (1, 1)
+    assert degree(calculus.integral(h, C), {}) == (0,)
+    assert degree(calculus.integral(f, (A, B, C)), {}) == (0,)
+
+
+def test_integral_of_grouped_factor():
+    A, B, C = (domains.domain(name, 1, spaces.euclidean_space(1)) for name in "ABC")
+    D = (A, (B, C))
+    x = calculus.coordinate(D)
+    u = forms.variable("u", spaces.function_space("V", D, spaces.euclidean_space()))
+    assert degree(calculus.integral(u, (B, C)), {u: 3}) == (3, 3)
+    assert degree(calculus.integral(u, (B, C)), {u: (2, 4, 6)}) == (2, 2)
+    assert degree(calculus.integral(arithmetic.logarithm(x[1]) * x[0], (B, C)), {}) == (1, 1)
+
+
+def test_integral_as_constant():
+    D = domains.domain("D", 2, spaces.euclidean_space(2))
+    x = calculus.coordinate(D)
+    u = forms.variable("u", spaces.function_space("V", D, spaces.euclidean_space()))
+    mass = calculus.integral(u, D)
+
+    assert degree(mass, {}) == (0,)
+    assert degree(x[0] / mass, {}) == (1, 1, 0)
+    assert degree(calculus.integral(arithmetic.num(0), D), {}) == (-inf,)
+    assert degree(calculus.integral(calculus.coordinate(D.ambient), D), {}) == (0,)
+
+
+def test_directional_nonpolynomial_bounds():
+    x = calculus.coordinate(spaces.euclidean_space(2))
+    f = arithmetic.logarithm(x[0])
+    assert degree(f, {}) == (inf, inf, 0)
+    assert degree(f * x[1] ** arithmetic.num(2), {}) == (inf, inf, 2)
+    assert degree(x[1] / x[0], {}) == (inf, inf, 1)
+    assert degree(x[0] ** x[1], {}) == (inf, inf, inf)
+    assert degree(f ** arithmetic.num(0), {}) == (0, 0, 0)
+    assert degree(calculus.gradient(f)[1], {}) == (-inf,) * 3
+    assert degree(calculus.gradient(f)[1] * f, {}) == (-inf,) * 3
+
+
+def test_composition_with_nonpolynomial_component():
+    plane = spaces.euclidean_space(2)
+    D = domains.domain("D", 2, plane)
+    u = forms.variable("u", spaces.function_space("V", D, spaces.euclidean_space()))
+    x = calculus.coordinate(plane)
+    point = tensors.tensor((arithmetic.logarithm(x[0]), x[1]))
+    f = forms.compose(u, point)
+    assert degree(f, {u: 0}) == (0, 0, 0)
+    assert degree(f, {u: (0, 2)}) == (2, 0, 2)
+    assert degree(f, {u: 2}) == (inf, inf, 2)
+
+
+def test_degree_of_restricted_operators():
+    plane = spaces.euclidean_space(2)
+    D = domains.domain("D", 2, plane)
+    z = forms.variable("z", plane)
+    p = forms.operator(z[0] ** arithmetic.num(2) + z[0] * z[1], z)
+    assert degree(calculus.restrict(p, D), {}) == (2, 2, 1)
+
+    A = forms.variable("A", spaces.linear_map_space(plane, plane))
+    op = forms.operator(forms.apply(A, z), z)
+    assert degree(calculus.restrict(op, D), {}) == (inf,) * 3
