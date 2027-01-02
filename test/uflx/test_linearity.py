@@ -126,12 +126,26 @@ def test_zero_requires_both_conditional_branches():
     assert simplify(one_branch) is one_branch
 
 
+def test_derivative_groups_mixed_components_but_varies_distinct_slots():
+    V = euclidean_space()
+    u, h = (variable(name, V) for name in "uh")
+    L = variable("L", dual_space((V, V)))
+    B = variable("B", tensor_product_space(dual_space(V), dual_space(V)))
+
+    mixed = directional_derivative(apply(L, (u, u)), u, h)
+    assert apply_derivatives(mixed) is apply(L, (h, h))
+
+    separate = directional_derivative(apply(B, u, u), u, h)
+    assert apply_derivatives(separate) is apply(B, h, u) + apply(B, u, h)
+
+
 def test_derivative_of_explicit_determinant_rows():
     u, v, h = (variable(name, euclidean_space(2)) for name in "uvh")
     value = determinant(tensor((u, v)))
     derivative = apply_derivatives(directional_derivative(value, u, h))
     check_multilinear(operator(derivative, h, v))
     expected = determinant(tensor((h, v)))
+    assert derivative is expected
     assert simplify(derivative) is expected
     assert optimise(derivative) is expected
 

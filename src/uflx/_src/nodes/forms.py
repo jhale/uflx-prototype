@@ -233,22 +233,10 @@ class Application(AbstractExpression):
 
             return evaluation_derivative(self.operator, point, at, d, depends)
 
-        points = tuple(map_argument(at, slot) for slot in self.arguments)
-        terms = []
+        from ..rules.differentiation import variations
 
-        if depends(self.operator):
-            terms.append(apply_slots(d(self.operator), points))
-
-        for i, slot in enumerate(self.arguments):
-            if not any(map(depends, argument_leaves(slot))):
-                continue
-
-            arguments = list(points)
-            arguments[i] = map_argument(d, slot)
-            terms.append(apply_slots(at(self.operator), tuple(arguments)))
-
-        # The pass has already returned a typed zero for an independent application.
-        return total(terms)
+        slots = (self.operator, *self.arguments)
+        return total(apply_slots(v[0], v[1:]) for v in variations(slots, at, d, depends))
 
     @property
     @override

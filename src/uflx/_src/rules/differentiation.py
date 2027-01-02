@@ -7,12 +7,30 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from typing import TypeVar, cast
 
-from .. import nodes, protocols
+from .. import nodes, protocols, types
 from ..algorithms.reconstruction import map_value_fields
 from ..arithmetic import total
+from ..nodes.arguments import argument_leaves, map_argument
 from ..nodes.structure import expressions_in
+
+_Slots = TypeVar("_Slots", bound=tuple[types.Argument[nodes.AbstractExpression], ...])
+
+
+def variations(
+    slots: _Slots,
+    at: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+    d: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
+    depends: Callable[[nodes.AbstractExpression], bool],
+) -> Iterator[_Slots]:
+    """Replace one dependent slot at a time, keeping mixed components together."""
+    points = tuple(map_argument(at, slot) for slot in slots)
+
+    for i, slot in enumerate(slots):
+        if any(map(depends, argument_leaves(slot))):
+            yield cast(_Slots, (*points[:i], map_argument(d, slot), *points[i + 1 :]))
 
 
 def differentiate_multilinear(

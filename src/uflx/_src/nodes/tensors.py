@@ -335,7 +335,7 @@ class Determinant(AbstractExpression):
         self,
         at: Callable[[AbstractExpression], AbstractExpression],
         d: Callable[[AbstractExpression], AbstractExpression],
-        _depends: Callable[[AbstractExpression], bool],
+        depends: Callable[[AbstractExpression], bool],
     ) -> AbstractExpression:
         from ..algorithms.completion import zero_like
         from ..arithmetic import total
@@ -347,18 +347,19 @@ class Determinant(AbstractExpression):
         if n == 0:
             return zero_like(self, self.argument_spaces)
 
-        matrix_derivative = d(self.matrix)
-
         if n == 1:
-            return matrix_derivative[0, 0]
+            return d(self.matrix)[0, 0]
 
-        matrix = at(self.matrix)
-        rows = tuple(matrix[r] for r in range(n))
+        if isinstance(self.matrix, Tensor):
+            from ..rules.differentiation import variations
 
-        # Row multilinearity holds even at singular matrices.
-        return total(
-            determinant(tensor((*rows[:r], matrix_derivative[r], *rows[r + 1 :]))) for r in range(n)
-        )
+            terms = variations(self.matrix.entries, at, d, depends)
+        else:
+            matrix, change = at(self.matrix), d(self.matrix)
+            rows = tuple(matrix[i] for i in range(n))
+            terms = ((*rows[:i], change[i], *rows[i + 1 :]) for i in range(n))
+
+        return total(determinant(tensor(rows)) for rows in terms)
 
     @property
     @cached
