@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MIT
-"""Checks for the experimental Cartesian degree estimator."""
+"""Cartesian polynomial degrees through the public analysis API."""
 
 from math import inf
 
-from experiments.polynomial_degree import degree
+import pytest
+
 from uflx import arithmetic, calculus, domains, forms, geometry, spaces, tensors
+from uflx.analysis import degree
 
 
 def test_integrand_degrees():
@@ -58,3 +60,35 @@ def test_composition_and_change_of_variables():
     assert degree(forms.compose(u, L), {u: 3}, 2) == (3, 3, 3)
     assert degree(forms.compose(u, L), {u: (2, 2)}, 2) == (4, 2, 4)
     assert degree(geometry.change_variables(integral, L).expression, {}, 2) == (3, 2, 3)
+
+
+def test_degree_on_a_parametrised_curve():
+    plane = spaces.euclidean_space(2)
+    D = domains.domain("D", 2, plane)
+    u = forms.variable("u", spaces.function_space("V", D, spaces.euclidean_space()))
+    t = calculus.coordinate(spaces.euclidean_space(1))[0]
+    curve = tensors.tensor((t, t * t))
+
+    assert degree(forms.compose(u, curve), {u: 3}, 1) == (6, 6)
+    assert degree(forms.compose(u, curve), {u: (2, 3)}, 1) == (8, 8)
+
+
+def test_degree_of_deep_sum():
+    x = calculus.coordinate(spaces.euclidean_space(2))
+    term = x[0] * x[1]
+    value = term
+    for _ in range(1200):
+        value = value + term
+
+    assert degree(value, {}, 2) == (2, 1, 1)
+
+
+def test_invalid_degree_bounds():
+    D = domains.domain("D", 2, spaces.euclidean_space(2))
+    u = forms.variable("u", spaces.function_space("V", D, spaces.euclidean_space()))
+    with pytest.raises(ValueError, match="positive coordinate dimension"):
+        degree(u, {}, 0)
+
+    for invalid in (-1, (2,), (1, -1), True):
+        with pytest.raises(ValueError, match="nonnegative"):
+            degree(u, {u: invalid}, 2)

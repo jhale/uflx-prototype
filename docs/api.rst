@@ -4,6 +4,12 @@ Python API
 Core language
 -------------
 
+``uflx.analysis``
+~~~~~~~~~~~~~~~~~
+
+.. automodule:: uflx.analysis
+   :members:
+
 ``uflx.arithmetic``
 ~~~~~~~~~~~~~~~~~~~
 
