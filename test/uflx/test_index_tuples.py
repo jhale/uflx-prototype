@@ -6,12 +6,37 @@
 
 import pytest
 
+from uflx._src.binding.scope import instantiate
 from uflx._src.tensors import indexed
+from uflx.algorithms import rewrite
 from uflx.arithmetic import num
-from uflx.binding import replace
+from uflx.binding import open_scope, replace
+from uflx.nodes import Indexed
 from uflx.tensors import component_tensor, index, index_sum
 
 from .library import runtime_array, runtime_extent
+
+
+@pytest.mark.parametrize("bind", [index_sum, component_tensor])
+def test_mixed_ranges_survive_opening_and_rewriting(bind):
+    n = runtime_extent("n")
+    a = runtime_array("a", (5,))
+    i, j, k = map(index, "ijk")
+    mixed = bind(a[i], (j, n), i, (k, 4))
+    assert mixed is bind(a[j], n, j, 4)
+
+    (live,) = mixed.bound()
+    assert mixed.opened.axes == (((), n), (live, 5), ((), 4))
+    assert mixed.opened.repetitions == (n, 4)
+
+    view = open_scope(mixed)
+    assert bind(view.body, *view.axes) is mixed
+    assert instantiate(mixed, (2,)) is a[2]
+    assert replace(mixed, {n: 0}) is bind(a[i], 0, i, 4)
+
+    reduced = rewrite(mixed, lambda e: num(7) if isinstance(e, Indexed) else e)
+    assert reduced is bind(num(7), n, 5, 4)
+    assert reduced.bound() == ()
 
 
 def test_scalar_empty_index_identities():
@@ -177,7 +202,7 @@ def test_summation_bounds_survive_opening_and_replacement():
     assert replace(total, {n: 4}).extents == (3, 4)
 
     constant = index_sum(num(7), 3)
-    assert constant.opened.axes == (3,)
+    assert constant.opened.axes == (((), 3),)
     assert constant.bound() == ()
     assert instantiate(constant, ()) is num(7)
 

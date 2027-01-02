@@ -127,7 +127,7 @@ class ComponentTensor(AbstractExpression):
     domain = property(common_operand_domain)
 
     _body: AbstractExpression = bound_body()
-    _axes: tuple[Index | int | AbstractExtent, ...] = binding()
+    _axes: tuple[types.Axis, ...] = binding()
     linear_in = ((_body,),)
 
     opened = property(_opened_axes)
@@ -164,7 +164,7 @@ class IndexSum(AbstractExpression):
     domain = property(common_operand_domain)
 
     _body: AbstractExpression = bound_body()
-    _axes: tuple[Index | int | AbstractExtent, ...] = binding()
+    _axes: tuple[types.Axis, ...] = binding()
     linear_in = ((_body,),)
 
     opened = property(_opened_axes)
@@ -373,25 +373,24 @@ class Determinant(AbstractExpression):
 def _axis_extents(view: types.OpenAxes) -> tuple[types.Extent, ...]:
     from .validation import extent
 
-    if view.axes == () or len(set(view.indices)) != len(view.indices):
+    names = view.indices
+    if view.axes == () or len(set(names)) != len(names):
         raise ValueError("bound indices must be nonempty and distinct")
 
     free = dict(view.body.free_indices)
-    sizes = []
-    for axis in view.axes:
-        if isinstance(axis, Index):
-            if axis not in free:
-                raise ValueError("bound index is not free")
+    for i, n in view.axes:
+        if not isinstance(n, int | AbstractExtent):
+            raise TypeError("expected an extent")
 
-            sizes.append(free[axis])
-        else:
-            if not isinstance(axis, int | AbstractExtent):
-                raise TypeError("expected an index or repetition extent")
+        extent(n)
+        if isinstance(i, Index):
+            if free.get(i) != n:
+                raise ValueError("one index has inconsistent extents")
 
-            extent(axis)
-            sizes.append(axis)
+        elif i != ():
+            raise TypeError("expected an index or an anonymous slot")
 
-    return tuple(sizes)
+    return tuple(n for _, n in view.axes)
 
 
 def _matrix_operand(f: AbstractExpression, rectangular: bool = False) -> None:

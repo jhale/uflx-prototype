@@ -144,7 +144,7 @@ def test_tensor_reconstruction():
     a = variable("a", space("matrix", None, (2, 3)))
     i = index("i")
     assert reduce_tensors(tensor((a[0], a[1]))) is a
-    for build in (component_tensor, lambda e, i: ComponentTensor(e, (i,))):
+    for build in (component_tensor, lambda e, i: ComponentTensor(e, ((i, 3),))):
         rows = tuple(build(a[k, i], i) for k in range(2))
         assert rows[0] is a[0]
         assert reduce_tensors(tensor(rows)) is a

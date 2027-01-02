@@ -12,7 +12,7 @@ from ..indices import derived_indices
 from ..linearity import linear_support, multilinear_body
 from ..literals import zero
 from ..passes.applications import explicit_operator
-from ..tensors import basis_columns, component_tensor, index_sum, repetition_axes
+from ..tensors import basis_columns, component_tensor, index_sum
 from .simplification import optimise, simplify
 
 
@@ -66,7 +66,7 @@ def extract_blocks(
                 _ = result.setdefault(key, zero(entry.value_shape, (), (), "real"))
                 continue
 
-            first, *rest = repetition_axes(entry, axes, term.extents)
+            first, *rest = axes
             value = index_sum(entry, first, *rest)
             previous = result.get(key)
             result[key] = (
@@ -189,7 +189,9 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
         for term in terms:
             opened: types.OpenAxes = term.opened
             names = {
-                i: j for i, j in zip(opened.axes, axes, strict=True) if isinstance(i, nodes.Index)
+                i: j
+                for (i, _), j in zip(opened.axes, axes, strict=True)
+                if isinstance(i, nodes.Index)
             }
             replacements[term] = value_substitution(names)(opened.body)
 

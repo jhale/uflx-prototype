@@ -24,7 +24,7 @@ from ..nodes.base import template
 from ..nodes.domains import is_point_domain
 from ..nodes.static import is_statically_nonempty_sum
 from ..rules.arithmetic import expand_arithmetic_node
-from ..tensors import gram, index_sum, indexed, inverse, repetition_axes, transpose
+from ..tensors import gram, index_sum, indexed, inverse, transpose
 from .contractions import (
     contract_constants,
     contract_identity,
@@ -94,17 +94,18 @@ def _reduce_tensors(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
         case nodes.Indexed(nodes.IndexSum() as total, selectors):
             # A selector may itself be an index from the cached opening.
-            body, indices = open_scope(total)
-            return index_sum(indexed(body, *selectors), *indices)
+            body, axes = open_scope(total)
+            return index_sum(indexed(body, *selectors), *axes)
 
         case nodes.Indexed(nodes.ComponentTensor() as tensor, selectors) if (
-            tensor.canonical.axes == tensor.canonical.indices
+            tensor.canonical.repetitions == ()
         ):
             return instantiate(tensor, selectors)
 
-        case nodes.ComponentTensor(opened=(nodes.Indexed(a, selectors), axes)) as tensor if (
-            selectors == axes == tensor.opened.indices
-            and set(axes).isdisjoint(dict(a.free_indices))
+        case nodes.ComponentTensor(opened=(nodes.Indexed(a, selectors), _)) as tensor if (
+            tensor.opened.repetitions == ()
+            and selectors == tensor.opened.indices
+            and set(selectors).isdisjoint(dict(a.free_indices))
         ):
             return a
 
@@ -118,8 +119,9 @@ def _repeat_sum(node: nodes.IndexSum) -> nodes.AbstractExpression:
         return zero_like(node, node.argument_spaces)
 
     view = node.opened
-    count = prod(a for a in view.axes if isinstance(a, int))
-    runtime = tuple(a for a in view.axes if isinstance(a, nodes.AbstractExtent))
+    repetitions = view.repetitions
+    count = prod(a for a in repetitions if isinstance(a, int))
+    runtime = tuple(a for a in repetitions if isinstance(a, nodes.AbstractExtent))
 
     # Keep runtime repetitions outside the named contraction. This lets
     # contraction rules simplify the body even when the range may be empty.
@@ -157,7 +159,7 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
 
         case nodes.IndexSum(opened=(body, _)):
             assert isinstance(node, nodes.IndexSum)
-            if node.canonical.axes != node.canonical.indices:
+            if node.canonical.repetitions != ():
                 return _repeat_sum(node)
 
             result = contract_identity(node, _factors(body, {}))
@@ -234,13 +236,13 @@ def _remove_divisor(
                 elif m == n and n > 0:
                     return x + y, n
 
-            case nodes.IndexSum(opened=(a, indices)) if set(indices).isdisjoint(
+            case nodes.IndexSum(opened=(a, axes)) if set(e.opened.indices).isdisjoint(
                 dict(divisor.free_indices)
             ):
                 if is_statically_nonempty_sum(e):
                     yield a
                     x, n = done[a]
-                    return index_sum(x, *repetition_axes(x, indices, e.extents)), n
+                    return index_sum(x, *axes), n
 
             case _:
                 pass
@@ -517,7 +519,7 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             numerator, scale = factor_measure(x, m)
             return numerator * scale if scale is not None else _simplify(node)
 
-        case nodes.IndexSum(canonical=view) if view.axes == view.indices and not _zero(view.body):
+        case nodes.IndexSum(canonical=view) if view.repetitions == () and not _zero(view.body):
             factors = _factors(view.body, {})
         case _:
             return _simplify(node)

@@ -151,7 +151,9 @@ def instantiate(
         raise ValueError("expected one value per bound slot")
 
     replacements: dict[nodes.Base, nodes.Base | int] = {}
-    extents = dict(scope.opened.body.free_indices)
+    extents = (
+        dict(scope.opened.axes) if isinstance(scope, nodes.ComponentTensor | nodes.IndexSum) else {}
+    )
 
     for name, value in zip(names, values, strict=True):
         if isinstance(name, nodes.Index):

@@ -225,7 +225,7 @@ def _selection(
     if isinstance(x, nodes.ComponentTensor) and isinstance(x.opened.body, nodes.Indexed):
         entry = x.opened.body
         rank = len(x.value_shape)
-        if rank > 0 and entry.indices[-rank:] == x.opened.axes:
+        if rank > 0 and entry.indices[-rank:] == x.opened.indices:
             return entry.expression, entry.indices[:-rank]
 
     return x, ()
@@ -644,8 +644,8 @@ def sample_sum(
         return table
 
     grids: set[Coordinates] = set()
-    summand, indices = expression.opened
-    point_axes = set(indices)
+    summand = expression.opened.body
+    point_axes = set(expression.opened.indices)
 
     @cache
     def read(
@@ -661,7 +661,7 @@ def sample_sum(
             case nodes.Integral(body, domain) if is_point_domain(domain):
                 return read(body, mapping)
 
-            case nodes.IndexSum(opened=(nodes.Product(w, sample_at_point), (q,))) if (
+            case nodes.IndexSum(opened=(nodes.Product(w, sample_at_point), ((q, _),))) if (
                 mapping is not None and quadrature.sampled_quadrature(e) is not None
             ):
                 # A nested measure has its own point map. Its weights belong

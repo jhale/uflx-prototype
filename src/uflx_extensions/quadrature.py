@@ -209,7 +209,7 @@ def sampled_points(
         return None
 
     match sample.point:
-        case nodes.ComponentTensor(opened=(nodes.Indexed(points, (q, j)), (k,))) if (
+        case nodes.ComponentTensor(opened=(nodes.Indexed(points, (q, j)), ((k, _),))) if (
             j == k
             and q != j
             and isinstance(q, nodes.Index)
@@ -287,9 +287,9 @@ def sampled_quadrature(
 ):
     """Read the weighted reference-point sum by its algebra, independently of index labels."""
     match node:
-        case nodes.IndexSum(opened=(nodes.Product(nodes.Indexed(weights, (w,)), sample), (q,))) if (
-            w == q
-        ):
+        case nodes.IndexSum(
+            opened=(nodes.Product(nodes.Indexed(weights, (w,)), sample), ((q, _),))
+        ) if w == q:
             if is_statically_empty_sum(node):
                 return None
 

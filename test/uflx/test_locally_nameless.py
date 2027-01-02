@@ -633,8 +633,8 @@ def test_canonical_inspection_reads_stored_slots_without_opening(monkeypatch):
     outer = matrix.canonical
     assert outer is matrix.canonical
     (row,) = outer.indices
-    assert outer.axes == (row, 4)
-    product, (column,) = outer.body.canonical
+    assert outer.axes == ((row, 2), ((), 4))
+    product, ((column, _),) = outer.body.canonical
     assert product.first.indices == (row,)
     assert product.second.indices == (column,)
     assert row is not column
@@ -659,12 +659,12 @@ def test_canonical_slots_can_be_shared_but_opened_names_are_distinct():
 
 def test_open_component_tensor_keeps_repetition_axes_in_place():
     repeated = component_tensor(a[i], 3, i, 4)
-    assert repeated.bound() == (repeated.opened.axes[1],)
+    assert repeated.bound() == repeated.opened.indices
 
     view = open_scope(repeated)
     (k,) = view.indices
     assert view.body is a[k]
-    assert view.axes == (3, k, 4)
+    assert view.axes == (((), 3), (k, 2), ((), 4))
     assert component_tensor(view.body, *view.axes) is repeated
     assert repeated.value_shape == (3, 2, 4)
 

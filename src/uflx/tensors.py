@@ -17,6 +17,10 @@ A pair (i, n) specifies the range explicitly. The extent must match if i
 occurs in the expression. If i is absent, the binder repeats the expression
 n times, just as it does for a bare extent n.
 
+The opened view records each range in order in .axes, using (i, n)
+for a bound index and ((), n) for repetition. Its .indices gives the
+bound names and .repetitions gives the extents of anonymous ranges.
+
 >>> from uflx.forms import variable
 >>> from uflx.spaces import euclidean_space
 >>> A = variable("A", euclidean_space(2, 2))

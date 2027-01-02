@@ -27,6 +27,7 @@ Construction = TypeAliasType(
     "Construction", nodes.Base | int | float | str | bytes | tuple["Construction", ...]
 )
 Extent: TypeAlias = int | nodes.AbstractExtent
+Axis: TypeAlias = tuple[nodes.Index | tuple[()], Extent]
 IndexEntry: TypeAlias = int | nodes.Index | nodes.AbstractExpression
 
 
@@ -48,15 +49,18 @@ class OpenOperator(NamedTuple):
 
 
 class OpenAxes(NamedTuple):
-    """A body and its ordered axes, including anonymous repetitions."""
+    """Ordered ranges (i, n) bind i, while ((), n) repeats the body n times."""
 
     body: nodes.AbstractExpression
-    axes: tuple[nodes.Index | Extent, ...]
+    axes: tuple[Axis, ...]
 
     @property
     def indices(self) -> tuple[nodes.Index, ...]:
-        """Only axes that bind indices."""
-        return tuple(i for i in self.axes if isinstance(i, nodes.Index))
+        return tuple(i for i, _ in self.axes if isinstance(i, nodes.Index))
+
+    @property
+    def repetitions(self) -> tuple[Extent, ...]:
+        return tuple(n for i, n in self.axes if i == ())
 
 
 class OpenDerivative(NamedTuple):

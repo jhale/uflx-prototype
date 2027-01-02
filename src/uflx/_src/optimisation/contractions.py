@@ -24,11 +24,7 @@ def _sum(
     eliminated: tuple[nodes.Index, ...] = (),
 ) -> nodes.AbstractExpression:
     """Drop contracted axes and repeat over any remaining unused axes."""
-    remaining = tuple(
-        (i, n)
-        for i, n in zip(node.canonical.indices, node.extents, strict=True)
-        if i not in eliminated
-    )
+    remaining = tuple((i, n) for i, n in node.canonical.axes if i not in eliminated)
     if remaining == ():
         return body
 

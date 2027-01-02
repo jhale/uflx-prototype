@@ -10,7 +10,7 @@ from functools import reduce
 from itertools import combinations, product
 from math import prod
 from operator import mul
-from typing import TYPE_CHECKING, TypeAlias, cast, overload
+from typing import TYPE_CHECKING, TypeAlias, overload
 
 from . import nodes, types
 from .arithmetic import multiply
@@ -23,8 +23,7 @@ from .spaces import euclidean_space, fixed_shape
 if TYPE_CHECKING:
     from types import EllipsisType
 
-_Axis: TypeAlias = nodes.Index | types.Extent
-_Binding: TypeAlias = _Axis | tuple[nodes.Index, types.Extent]
+_Binding: TypeAlias = nodes.Index | types.Extent | types.Axis
 
 
 def broadcast_to(
@@ -175,50 +174,38 @@ def indexed(
     return nodes.Indexed(expression, indices)
 
 
-def repetition_axes(
-    body: nodes.AbstractExpression,
-    axes: tuple[_Axis, ...],
-    shape: tuple[types.Extent, ...],
-) -> tuple[_Axis, ...]:
-    """Turn a lost index into repetition over its original extent."""
+def binding_axes(
+    body: nodes.AbstractExpression, axes: tuple[_Binding, ...]
+) -> tuple[types.Axis, ...]:
+    """Resolve inferred extents and anonymise ranges unused by the body."""
     free = dict(body.free_indices)
-    return tuple(
-        i if isinstance(i, nodes.Index) and i in free else n
-        for i, n in zip(axes, shape, strict=True)
-    )
-
-
-def _binding_axes(body: nodes.AbstractExpression, axes: tuple[_Binding, ...]) -> tuple[_Axis, ...]:
-    """Resolve explicit ranges to bound indices or anonymous repetitions."""
-    if not any(isinstance(axis, tuple) for axis in axes):
-        return cast("tuple[_Axis, ...]", axes)
-
-    from .nodes.validation import extent
-
-    free = dict(body.free_indices)
-    seen = set()
-    result: list[_Axis] = []
+    result: list[types.Axis] = []
+    seen: set[nodes.Index] = set()
 
     for axis in axes:
         match axis:
-            case (nodes.Index() as i, (int() | nodes.AbstractExtent()) as n):
-                extent(n)
-                if i in free and free[i] != n:
-                    raise ValueError("one index has inconsistent extents")
-
-                result.append(i if i in free else n)
-            case tuple():
-                raise TypeError("expected an (index, extent) pair")
             case nodes.Index() as i:
-                result.append(i)
-            case _:
-                result.append(axis)
-                continue
+                if i not in free:
+                    raise ValueError("bound index is not free")
 
+                n = free[i]
+            case ((), n):
+                result.append(((), n))
+                continue
+            case (nodes.Index() as i, n):
+                pass
+            case int() | nodes.AbstractExtent():
+                result.append(((), axis))
+                continue
+            case _:
+                raise TypeError("expected an index, extent or (index, extent) pair")
+
+        # Check before erasing unused names, including duplicate repetitions.
         if i in seen:
             raise ValueError("bound indices must be distinct")
 
         seen.add(i)
+        result.append((i if i in free else (), n))
 
     return tuple(result)
 
@@ -245,13 +232,16 @@ def component_tensor(
     if axes == ():
         return expression
 
-    bound = _binding_axes(expression, axes)
+    bound = binding_axes(expression, axes)
     if expression.value_shape != ():
         # Keep the node scalar by binding the existing components first.
         components = derived_indices(
             "uflx.component_tensor", (expression, *bound), len(expression.value_shape)
         )
-        return nodes.ComponentTensor(indexed(expression, *components), (*components, *bound))
+        return nodes.ComponentTensor(
+            indexed(expression, *components),
+            (*zip(components, expression.value_shape, strict=True), *bound),
+        )
 
     return nodes.ComponentTensor(expression, bound)
 
@@ -276,7 +266,7 @@ def index_sum(expression: nodes.AbstractExpression, /, *axes: _Binding) -> nodes
     if axes == ():
         return expression
 
-    return nodes.IndexSum(expression, _binding_axes(expression, axes))
+    return nodes.IndexSum(expression, binding_axes(expression, axes))
 
 
 def inverse(operand: nodes.AbstractExpression) -> nodes.Inverse:

@@ -27,8 +27,8 @@ def test_repeated_axes_are_not_bound_names():
     assert isinstance(expr, ComponentTensor)
     (i,) = expr.bound()
     j = index("j")
-    assert expr.opened.axes == (n, n, i)
-    assert expr is ComponentTensor(v[j], (n, n, j))
+    assert expr.opened.axes == (((), n), ((), n), (i, 2))
+    assert expr is ComponentTensor(v[j], (((), n), ((), n), (j, 2)))
     assert expr.scalar_type == "boolean"
     assert broadcast_to(v, v.value_shape) is v
 

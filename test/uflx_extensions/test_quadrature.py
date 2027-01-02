@@ -247,7 +247,7 @@ def test_dense_and_product_quadrature_use_field_application():
     rule = (rows, weights)
     Q = quadrature.discrete_integral(spaces.dual_space(W), rule)
     body, (g,) = Q.opened
-    product, (q,) = body.opened
+    product, ((q, _),) = body.opened
     sample = forms.apply(g, rows[q])
     assert product is weights[q] * sample
     assert quadrature.evaluate_at_points(g, rows, q) is sample
@@ -256,10 +256,10 @@ def test_dense_and_product_quadrature_use_field_application():
 
     V = spaces.function_space("V", (K, K), spaces.euclidean_space())
     Q = quadrature.discrete_integral(spaces.dual_space(V), rule, rule)
-    product, axes = Q.opened.body.opened
-    sample = product.second
-    assert quadrature.sampled_grid(sample) == (axes, (rows, rows), sample.point)
-    assert len(set(axes)) == 2
+    view = Q.opened.body.opened
+    sample = view.body.second
+    assert quadrature.sampled_grid(sample) == (view.indices, (rows, rows), sample.point)
+    assert len(set(view.indices)) == 2
 
     with pytest.raises(ValueError, match="per domain factor"):
         quadrature.discrete_integral(spaces.dual_space(V), rule, rule, rule)
@@ -275,10 +275,10 @@ def test_product_quadrature_uses_ambient_widths():
     a = literals.table([[0.25, 0.0], [0.75, 0.0]])
     b = literals.table([[0.5]])
     Q = quadrature.discrete_integral(spaces.dual_space(W), (a, [0.5, 0.5]), (b, [1.0]))
-    product, axes = Q.opened.body.opened
-    sample = product.second
+    view = Q.opened.body.opened
+    sample = view.body.second
     assert sample.point.value_shape == (3,)
-    assert quadrature.sampled_grid(sample) == (axes, (a, b), sample.point)
+    assert quadrature.sampled_grid(sample) == (view.indices, (a, b), sample.point)
 
 
 @pytest.mark.parametrize(("shape", "row"), [((), [0.5]), ((2, 2), [1.0, 2.0, 3.0, 4.0])])
@@ -286,7 +286,7 @@ def test_dense_rule_restores_coordinate_shape(shape, row):
     W = spaces.function_space("W", spaces.euclidean_space(*shape), spaces.euclidean_space())
     Q = quadrature.discrete_integral(spaces.dual_space(W), ([row], [1.0]))
     body, (g,) = Q.opened
-    product, (q,) = body.opened
+    product, ((q, _),) = body.opened
     assert product.second.point.value_shape == shape
     assert product.second is quadrature.evaluate_at_points(g, [row], q)
 
