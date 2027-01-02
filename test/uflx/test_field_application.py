@@ -4,6 +4,7 @@ import pytest
 
 from uflx import (
     algorithms,
+    analysis,
     binding,
     calculus,
     domains,
@@ -41,9 +42,9 @@ def test_sample_composition_and_substitution():
     assert forms.apply(u, calculus.coordinate(plane)).domain == plane
     assert sample.domain is None
 
-    optimisation.check_multilinear(forms.operator(sample, u))
+    analysis.check_multilinear(forms.operator(sample, u))
     with pytest.raises(ValueError, match="evaluation point"):
-        optimisation.check_multilinear(forms.operator(sample * b[0], b))
+        analysis.check_multilinear(forms.operator(sample * b[0], b))
 
 
 def test_zero_field_and_zero_point():
@@ -251,7 +252,7 @@ def test_two_sided_penalty_with_reversed_orientation():
     ds = geometry.density(edge)
     a = forms.operator(calculus.integral(jump_u * jump_v * ds, E), v, u)
     assert a.argument_spaces == ((V, V), (V, V))
-    optimisation.check_multilinear(a)
+    analysis.check_multilinear(a)
     assert {plus, minus} <= {
         n.point for n in algorithms.walk(a) if isinstance(n, nodes.Application)
     }

@@ -4,6 +4,7 @@
 import pytest
 
 from uflx import (
+    analysis,
     arithmetic,
     calculus,
     domains,
@@ -28,7 +29,7 @@ def test_quadrature_is_weighted_point_evaluation():
     q = tensors.index("q")
     values = tensors.component_tensor(forms.apply(g, rows[q]), q)
     S = forms.operator(values, g)
-    optimisation.check_multilinear(S)
+    analysis.check_multilinear(S)
     assert S.value_shape == (2,)
 
     weighted = forms.operator(weights @ forms.apply(S, g), g)
@@ -86,7 +87,7 @@ def test_poisson_integration_slot():
     dx = forms.variable("dx", spaces.dual_space(W))
     f = calculus.gradient(v) @ calculus.gradient(u)
     a = forms.operator(forms.apply(dx, f), dx, v, u)
-    optimisation.check_multilinear(a)
+    analysis.check_multilinear(a)
 
     q = tensors.index("q")
     rows = literals.table([[0.25, 0.25], [0.75, 0.75]])
@@ -103,7 +104,7 @@ def test_poisson_integration_slot():
     )
     total = tensors.index_sum(w[q] * samples, q)
     sampled = forms.operator(total, v, u)
-    optimisation.check_multilinear(exact)
+    analysis.check_multilinear(exact)
     assert passes.expand_applications(exact) is exact
     assert passes.expand_applications(forms.apply(a, I)) == exact
     assert passes.expand_applications(forms.apply(a, Q)) == sampled
@@ -136,14 +137,14 @@ def test_nonlinear_measure_and_its_variation():
     a = forms.operator(body, ds, v, u)
 
     with pytest.raises(ValueError, match="Nonlinear argument in Division"):
-        optimisation.check_multilinear(a)
+        analysis.check_multilinear(a)
 
-    optimisation.check_multilinear(forms.operator(body, v, u))
+    analysis.check_multilinear(forms.operator(body, v, u))
     variation = passes.apply_derivatives(calculus.directional_derivative(body, ds, dt))
     change = -(f * forms.apply(dt, one)) / length
     expected = forms.apply(dt, f) + forms.apply(ds, change)
     assert optimisation.simplify(variation) == optimisation.simplify(expected)
-    optimisation.check_multilinear(forms.operator(variation, dt, v, u))
+    analysis.check_multilinear(forms.operator(variation, dt, v, u))
 
 
 def test_constant_integrand_still_checks_the_domain():

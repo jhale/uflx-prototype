@@ -14,11 +14,12 @@ from uflx._src.extension import (
     is_statically_empty_sum,
     map_values,
 )
+from uflx.analysis import group_reductions
 from uflx.arithmetic import zero
 from uflx.binding import free_variables, open_scope, value_substitution
 from uflx.forms import operator, variable
 from uflx.geometry import Coordinates
-from uflx.optimisation import group_reductions, optimise
+from uflx.optimisation import optimise
 from uflx.spaces import euclidean_space
 from uflx_extensions import literals
 
@@ -98,7 +99,7 @@ def sample(
     """Evaluate reference fields at the points of a quadrature form.
 
     The result retains the original argument groups with fields replaced
-    by coefficient arrays. Use optimisation.extract_blocks for individual
+    by coefficient arrays. Use analysis.extract_blocks for individual
     tensor blocks. Each grid shares its tables across all arguments.
 
     A binding bases={B: element} supplies a free reference field B and its

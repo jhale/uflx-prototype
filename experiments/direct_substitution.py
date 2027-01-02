@@ -10,7 +10,7 @@ from functools import Placeholder
 import basix
 import ffcx
 
-from uflx import binding, calculus, domains, forms, geometry, optimisation, passes, spaces
+from uflx import analysis, binding, calculus, domains, forms, geometry, optimisation, passes, spaces
 from uflx_basix import cells, discretisation, facets, interpolation, sampling
 from uflx_basix import spaces as fe
 from uflx_basix.discretisation import interpolate, on_facet, reference_fields
@@ -69,7 +69,7 @@ def source(a, x, *coefficients):
     local = discretisation.discretise(optimisation.lower_optimised(a))
     sampled = quadrature.apply_quadrature(optimisation.optimise(local), dx)
     evaluated, tables = sampling.sample(sampled)
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     fixed = binding.value_substitution(tables)
     inputs = tuple(
         discretisation.dofs(c) for field in (x, *coefficients) for c in fe.cell_fields(field)

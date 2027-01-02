@@ -9,13 +9,13 @@ import pytest
 
 from uflx import algorithms, forms, geometry, nodes, optimisation, passes, spaces
 from uflx._src.extension import map_argument
+from uflx.analysis import extract_blocks
 from uflx.arithmetic import num
 from uflx.binding import replace, value_substitution
 from uflx.calculus import gradient, integral, reference_integral
 from uflx.domains import disjoint_union, domain, facet
 from uflx.forms import operator, variable
 from uflx.geometry import parametrisation, traces
-from uflx.optimisation import extract_blocks
 from uflx.spaces import euclidean_space, tensor_product_space
 from uflx_basix import facets, sampling
 from uflx_basix import spaces as basix_spaces

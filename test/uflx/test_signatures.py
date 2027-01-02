@@ -17,6 +17,7 @@ from typing_extensions import Protocol
 
 from uflx import (
     algorithms,
+    analysis,
     arithmetic,
     binding,
     calculus,
@@ -145,6 +146,7 @@ def facade_declarations(source):
     [
         *LANGUAGE_MODULES,
         algorithms,
+        analysis,
         binding,
         optimisation,
         nodes,
@@ -168,16 +170,19 @@ def test_graph_operations_have_distinct_public_and_internal_interfaces():
         "replace",
         "value_substitution",
     }
-    assert set(optimisation.__all__) == {
+    assert set(analysis.__all__) == {
         "check_multilinear",
+        "degree",
         "extract_blocks",
         "group_reductions",
+    }
+    assert set(optimisation.__all__) == {
         "lower_optimised",
         "optimise",
         "reduce_tensors",
         "simplify",
     }
-    modules = (algorithms, binding, optimisation, internal_extension)
+    modules = (algorithms, analysis, binding, optimisation, internal_extension)
     functions = [getattr(module, name) for module in modules for name in module.__all__]
     assert len(functions) == len(set(functions))
 

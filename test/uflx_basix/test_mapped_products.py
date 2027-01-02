@@ -4,7 +4,7 @@
 import basix
 import pytest
 
-from uflx import forms, geometry, optimisation, passes, spaces
+from uflx import analysis, forms, geometry, passes, spaces
 from uflx.binding import free_variables, replace
 from uflx.calculus import coordinate, integral
 from uflx.domains import domain, facet
@@ -59,7 +59,7 @@ def test_product_trace(lower):
     local = discretise(a_ref, coefficients={c_hat: dofs(coefficient)})
     sampled = apply_quadrature(local, rule)
     evaluated, _ = sampling.sample(sampled)
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     (expr,) = blocks.values()
     assert expr.value_shape == (2, 3)
     assert dofs(coefficient) in free_variables(expr)

@@ -8,13 +8,14 @@ import basix
 import numpy as np
 import pytest
 
-from uflx import nodes, optimisation, spaces
+from uflx import analysis, nodes, spaces
+from uflx.analysis import extract_blocks
 from uflx.arithmetic import num, zero
 from uflx.binding import value_substitution
 from uflx.calculus import coordinate, gradient, integral
 from uflx.forms import apply, operator, variable
 from uflx.geometry import Coordinates, pull_back
-from uflx.optimisation import extract_blocks, lower_optimised
+from uflx.optimisation import lower_optimised
 from uflx.passes import expand_applications
 from uflx.spaces import dual_space, euclidean_space, tensor_product_space
 from uflx.tensors import component_tensor, index, tensor
@@ -57,7 +58,7 @@ def test_nested_measure_leaves_two_linear_slots():
     assert apply_quadrature(operator(exact, v, u), Q) == expand_applications(sampled)
 
     evaluated, tables = sampling.sample(sampled)
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     matrix = blocks[evaluated.bound()]
     assert matrix.value_shape == (2, 2)
     assert len(tables) == 2  # Both sums share the same weights.
@@ -96,7 +97,7 @@ def test_selective_quadrature_on_one_reference_cell():
     assert sampled == operator(expected, v, u)
 
     evaluated, _ = sampling.sample(sampled)
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     assert blocks[evaluated.bound()].value_shape == (6, 6)
 
 
@@ -162,7 +163,7 @@ def test_supply_one_functional_for_scalar_and_vector_integrals():
     assert expand_applications(sampled) == direct
 
     evaluated, tables = sampling.sample(sampled)
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     assert blocks[evaluated.bound()].value_shape == (2, 2)
     assert len(tables) == 2
 
@@ -257,10 +258,10 @@ def test_sampling_before_discretisation(factorise):
         )
     a = operator(sampled, v, u)
     result_form, tables = sampling.sample(a, factorise=factorise)
-    result = optimisation.extract_blocks(result_form)
+    result = analysis.extract_blocks(result_form)
     local = discretise(a, factorise=factorise)
     expected_form, data = sampling.sample(local)
-    expected = optimisation.extract_blocks(expected_form)
+    expected = analysis.extract_blocks(expected_form)
     assert list(result) == [result_form.bound()]
     assert list(expected) == [expected_form.bound()]
     assert value_substitution(tables)(result[result_form.bound()]) == value_substitution(data)(
@@ -281,7 +282,7 @@ def test_sampled_mixed_form():
         (u, p),
     )
     actual_form, direct = sampling.sample(a)
-    actual = optimisation.extract_blocks(actual_form)
+    actual = analysis.extract_blocks(actual_form)
     v, q, u, p = actual_form.bound()
     assert list(actual) == [(v, u), (v, p), (q, u), (q, p)]
     assert isinstance(actual[v, u], nodes.Zero)
@@ -290,7 +291,7 @@ def test_sampled_mixed_form():
     fix = value_substitution(direct)
     local = discretise(a)
     expected_form, tables = sampling.sample(local)
-    expected = optimisation.extract_blocks(expected_form)
+    expected = analysis.extract_blocks(expected_form)
     fields = dict(zip(expected_form.bound(), actual_form.bound(), strict=True))
     substitute = value_substitution(tables)
     assert {key: fix(body) for key, body in actual.items()} == {
@@ -560,7 +561,7 @@ def test_fixed_tables_without_a_coordinate_field():
     W_star = spaces.dual_space(spaces.function_space("W", K, spaces.euclidean_space()))
     a = apply_quadrature(operator(integral(k * u * v, K), v), discrete_integral(W_star, rule))
     evaluated, tables = sampling.sample(a)
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     value = value_substitution(tables)(blocks[evaluated.bound()])
 
     assert set(operator(value).free_variables) == {dofs(k), dofs(u)}
@@ -583,7 +584,7 @@ def test_fixed_tables_across_grids():
     def block(body):
         a = operator(body, v)
         evaluated, tables = sampling.sample(a)
-        blocks = optimisation.extract_blocks(evaluated)
+        blocks = analysis.extract_blocks(evaluated)
         return value_substitution(tables)(blocks[evaluated.bound()])
 
     assert block(mass + load) == block(mass) + block(load)
@@ -606,7 +607,7 @@ def test_rectangular_zero_blocks(expand):
     W_star = spaces.dual_space(spaces.function_space("W", K, spaces.euclidean_space()))
     sampled = apply_quadrature(a, discrete_integral(W_star, basix.make_quadrature(K.cell_type, 4)))
     evaluated, tables = sampling.sample(sampled)
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     v, q, u, p = evaluated.bound()
     assert list(blocks) == [(v, u), (v, p), (q, u), (q, p)]
     assert isinstance(blocks[v, u], nodes.Zero)
@@ -623,7 +624,7 @@ def test_functional_has_one_empty_key():
     W_star = spaces.dual_space(spaces.function_space("W", K, spaces.euclidean_space()))
     sampled = apply_quadrature(a, discrete_integral(W_star, basix.make_quadrature(K.cell_type, 2)))
     evaluated, tables = sampling.sample(sampled)
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     assert list(blocks) == [()]
     assert blocks[()].value_shape == ()
     assert operator(value_substitution(tables)(blocks[()])).free_variables == (dofs(u),)
@@ -639,12 +640,12 @@ def test_zero_form_preserves_dof_and_value_axes():
         operator(integral(num(0) * v * u, K), v, u), discrete_integral(W_star, rule)
     )
     evaluated, _ = sampling.sample(a)
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     assert blocks == {evaluated.bound(): zero((2, 2), (), (), "real")}
 
     vector = operator(zero((3,), (), (), "real"), v, u)
     evaluated, tables = sampling.sample(vector)
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     assert blocks == {evaluated.bound(): zero((2, 2, 3), (), (), "real")}
     assert tables == {}
 
@@ -658,6 +659,6 @@ def test_table_names_do_not_capture_coefficients():
     rule = discrete_integral(W_star, basix.make_quadrature(K.cell_type, 2))
     a = apply_quadrature(operator(integral(u * v, K), v), rule)
     evaluated, tables = sampling.sample(a, coefficients={u: data})
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     assert data not in tables
     assert operator(value_substitution(tables)(blocks[evaluated.bound()])).free_variables == (data,)

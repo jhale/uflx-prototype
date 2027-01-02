@@ -14,7 +14,7 @@ Use the same degree-four space on each interval. Its tensor square gives
 # %%
 import basix
 
-from uflx import calculus, domains, forms, geometry, optimisation, spaces
+from uflx import analysis, calculus, domains, forms, geometry, optimisation, spaces
 from uflx_basix import cells, discretisation, sampling
 from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature
@@ -56,7 +56,7 @@ W = spaces.function_space("W", K, spaces.euclidean_space())
 Q = quadrature.discrete_integral(spaces.dual_space(W), rule, rule)
 sampled = quadrature.apply_quadrature(optimised, Q)
 evaluated, _ = sampling.sample(sampled)
-blocks = optimisation.extract_blocks(evaluated)
+blocks = analysis.extract_blocks(evaluated)
 
 # Each argument keeps one DOF axis per interval. The four axes of the
 # mass matrix are the two test axes followed by the two trial axes.

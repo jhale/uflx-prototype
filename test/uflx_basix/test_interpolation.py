@@ -9,7 +9,7 @@ import basix
 import numpy as np
 import pytest
 
-from uflx import forms, geometry, nodes, optimisation, passes, spaces
+from uflx import analysis, forms, geometry, nodes, optimisation, passes, spaces
 from uflx.algorithms import walk
 from uflx.arithmetic import num
 from uflx.binding import replace
@@ -87,7 +87,7 @@ def interpolation_case(cell_type, family, degree, shape):
     I = interpolation.operator(R, V, mesh[0])
     assert isinstance(I, nodes.Operator)
     assert I.argument_spaces == (R,)
-    optimisation.check_multilinear(I)
+    analysis.check_multilinear(I)
     result = forms.apply(I, f)
     return V, f, result
 
@@ -142,7 +142,7 @@ def test_named_interpolation_uses_independent_points():
     W_star = spaces.dual_space(spaces.function_space("W", x.domain, spaces.euclidean_space()))
     sampled = apply_quadrature(local, discrete_integral(W_star, rule))
     evaluated, tables = sampling.sample(sampled)
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     assert blocks[evaluated.bound()].value_shape == (P2.dim, 2)
 
     # Evaluate the input at edge midpoints and the interpolant at the cell quadrature point.

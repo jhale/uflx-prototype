@@ -4,6 +4,7 @@
 import pytest
 
 from uflx import (
+    analysis,
     arithmetic,
     binding,
     calculus,
@@ -41,7 +42,7 @@ def test_mixed_source_and_map_valued_target():
     s = forms.variable("s", R)
     assert T.argument_spaces == (V, (R, V))
     pair = forms.apply(T, x, (s, y))
-    optimisation.check_multilinear(forms.operator(pair, T, x, (s, y)))
+    analysis.check_multilinear(forms.operator(pair, T, x, (s, y)))
     assert spaces.dual_space((R, V)) is spaces.linear_map_space((R, V), R)
     assert spaces.dual_space(spaces.dual_space((R, V))) == (R, V)
 
@@ -101,7 +102,7 @@ def test_matrix_columns_follow_the_input_axis():
     assert passes.expand_applications(forms.apply(A, x)) is M @ x
     assert optimisation.lower_optimised(tensors.tensor(A)) is M
 
-    (block,) = optimisation.extract_blocks(A).values()
+    (block,) = analysis.extract_blocks(A).values()
     assert optimisation.optimise(tensors.transpose(block)) is M
 
     with pytest.raises(ValueError, match="square"):

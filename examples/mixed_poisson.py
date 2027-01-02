@@ -10,7 +10,7 @@ multiply each other, so their block is zero for either choice.
 # %%
 import basix
 
-from uflx import calculus, domains, forms, geometry, optimisation, spaces
+from uflx import analysis, calculus, domains, forms, geometry, optimisation, spaces
 from uflx_basix import cells, discretisation, sampling
 from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature
@@ -58,7 +58,7 @@ for family in (basix.ElementFamily.RT, basix.ElementFamily.BDM):
     optimised = optimisation.optimise(local)
     sampled = quadrature.apply_quadrature(optimised, dx)
     evaluated, _ = sampling.sample(sampled)
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
 
     (tau_h, v_h), (sigma_h, u_h) = evaluated.opened.arguments
     scalar = blocks[v_h, u_h]

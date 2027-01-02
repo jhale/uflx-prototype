@@ -164,7 +164,7 @@ of the expansion.
 For a multilinear operator, ``tensors.tensor`` applies the operator to the
 basis of each fixed-size argument. The output coordinate axes
 come first, followed by the input axes in slot order. For mixed arguments,
-use ``optimisation.extract_blocks``, which places slot axes first in each block.
+use ``analysis.extract_blocks``, which places slot axes first in each block.
 
 An inverse exchanges the two groups of axes. The source and target must
 have the same number of scalar components. Invertibility is assumed.
@@ -444,7 +444,7 @@ the same reference space and still vary independently.
 
 .. code-block:: python
 
-   from uflx import calculus, domains, forms, geometry, optimisation, spaces, tensors
+   from uflx import analysis, calculus, domains, forms, geometry, spaces, tensors
    from uflx.arithmetic import num
 
    plane = spaces.euclidean_space(2)
@@ -476,7 +476,7 @@ point. The caller supplies this geometric correspondence.
    a = forms.operator(penalty, v, u)
 
    assert a.argument_spaces == ((V, V), (V, V))
-   optimisation.check_multilinear(a)
+   analysis.check_multilinear(a)
 
 The first side supplies the length measure once. For a flux term, use
 ``geometry.conormal(F[1], minus, n)`` with the outward reference normal
@@ -514,9 +514,9 @@ Rewriting and lowering
 Choosing an operation
 ~~~~~~~~~~~~~~~~~~~~~
 
-Every function in ``uflx.algorithms``, ``uflx.binding`` and ``uflx.optimisation``
-has two self-contained examples. The examples use ``==`` to check the
-structure of a symbolic result.
+Every function in ``uflx.algorithms``, ``uflx.analysis``, ``uflx.binding`` and
+``uflx.optimisation`` has two self-contained examples. The examples use
+``==`` to check the structure of a symbolic result.
 
 * **Inspect an expression.** Use :func:`~uflx.algorithms.walk` to visit
   distinct nodes or :func:`~uflx.algorithms.analyse` to compute a result
@@ -536,10 +536,13 @@ structure of a symbolic result.
 * **Reduce arithmetic.** Start with :func:`~uflx.optimisation.reduce_tensors`
   to keep scalar arithmetic intact. Use :func:`~uflx.optimisation.simplify`
   for identities or :func:`~uflx.optimisation.optimise` when rounding may change.
-* **Check linearity.** Use :func:`~uflx.optimisation.check_multilinear` to
-  check the argument slots of a lowered form. Use
-  :func:`~uflx.optimisation.group_reductions` to combine finite sums with
-  the same bounds in a linear combination.
+* **Analyse an operator.** Use :func:`~uflx.analysis.check_multilinear` to
+  check its argument slots and :func:`~uflx.analysis.extract_blocks` to
+  obtain array blocks for each combination of mixed components.
+* **Group finite sums.** Use :func:`~uflx.analysis.group_reductions` to
+  combine sums with the same bounds in a linear combination.
+* **Estimate polynomial degree.** Use :func:`~uflx.analysis.degree` for
+  total and directional bounds on a Cartesian integrand.
 * **Lower a form.** Choose :func:`~uflx.passes.lower` to preserve explicit
   arithmetic or :func:`~uflx.optimisation.lower_optimised` to optimise as well.
 
@@ -751,14 +754,16 @@ With FFCx, pair input sources with buffer layouts by position.
 
 Sampling preserves the argument groups and returns shared basis and weight
 tables. To obtain a tensor for each choice of one function per argument slot,
-apply ``optimisation.extract_blocks`` to the returned form.
+apply ``analysis.extract_blocks`` to the returned form.
 
 For a Poisson matrix the only key is ``grouped.bound()``. For a functional
 with no arguments the only key is ``()``.
 
 .. code-block:: python
 
-   blocks = optimisation.extract_blocks(grouped)
+   from uflx import analysis
+
+   blocks = analysis.extract_blocks(grouped)
    matrix = blocks[grouped.bound()]
    fixed = operator(value_substitution(tables)(matrix), dofs(x))
    runtime = operator(matrix, dofs(x), *tables)
@@ -774,7 +779,7 @@ of its row and column spaces.
 .. code-block:: python
 
    evaluated, tables = sampling.sample(sampled_mixed)
-   blocks = optimisation.extract_blocks(evaluated)
+   blocks = analysis.extract_blocks(evaluated)
    (v, q), (u, p) = evaluated.opened.slots
    assert list(blocks) == [(v, u), (v, p), (q, u), (q, p)]
    fix = value_substitution(tables)
@@ -788,7 +793,7 @@ refer to the arguments of the returned array form.
 
    sampled = apply_quadrature(a_ref, Q)
    evaluated, tables = sampling.sample(sampled)
-   blocks = optimisation.extract_blocks(evaluated)
+   blocks = analysis.extract_blocks(evaluated)
    matrix = blocks[evaluated.bound()]
 
 For a regular cell with a square Jacobian, its determinant has constant
@@ -948,7 +953,7 @@ an integral.
 
 .. code-block:: python
 
-   from uflx import arithmetic, optimisation
+   from uflx import analysis, arithmetic
 
    x = forms.variable("x", D.ambient)
    one = calculus.restrict(forms.operator(arithmetic.num(1), x), D)
@@ -957,7 +962,7 @@ an integral.
    A = forms.operator(body, dx, v, u)
 
    sampled = forms.apply(A, Q)
-   optimisation.check_multilinear(sampled)
+   analysis.check_multilinear(sampled)
    expanded = passes.expand_applications(sampled)
 
 Here ``Q`` is the form on ``W`` defined above. ``sampled`` is a symbolic

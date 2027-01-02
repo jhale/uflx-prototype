@@ -10,14 +10,14 @@ import inspect
 
 import pytest
 
-from uflx import algorithms, binding, optimisation
+from uflx import algorithms, analysis, binding, optimisation
 
 
 @pytest.mark.parametrize(
     "function",
     [
         getattr(module, name)
-        for module in (algorithms, binding, optimisation)
+        for module in (algorithms, analysis, binding, optimisation)
         for name in module.__all__
     ],
     ids=lambda f: f.__name__,

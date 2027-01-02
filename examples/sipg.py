@@ -12,6 +12,7 @@ import basix
 import numpy as np
 
 from uflx import (
+    analysis,
     arithmetic,
     calculus,
     domains,
@@ -92,7 +93,7 @@ rule = basix.make_quadrature(interval.cell_type, degree=4)
 Q = quadrature.discrete_integral(spaces.dual_space(W), rule)
 sampled = quadrature.apply_quadrature(optimised, Q)
 evaluated, _ = sampling.sample(sampled)
-blocks = optimisation.extract_blocks(evaluated)
+blocks = analysis.extract_blocks(evaluated)
 
 (vp, vm), (up, um) = evaluated.opened.arguments
 print("Test side / trial side")

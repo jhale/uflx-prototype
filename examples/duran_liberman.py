@@ -14,7 +14,7 @@ Nédélec space. Basix samples its tangential component at each edge midpoint.
 # %%
 import basix
 
-from uflx import calculus, domains, forms, geometry, optimisation, spaces
+from uflx import analysis, calculus, domains, forms, geometry, optimisation, spaces
 from uflx_basix import cells, discretisation, sampling
 from uflx_basix import spaces as basix_spaces
 from uflx_extensions import quadrature
@@ -68,7 +68,7 @@ rule = basix.make_quadrature(triangle, degree=2)
 Q = quadrature.discrete_integral(spaces.dual_space(W_ref), rule)
 sampled = quadrature.apply_quadrature(optimised, Q)
 evaluated, _ = sampling.sample(sampled)
-blocks = optimisation.extract_blocks(evaluated)
+blocks = analysis.extract_blocks(evaluated)
 
 # Interpolation changes the shear inside the integral. Each rotation
 # still has six P2 nodes with two components per node.

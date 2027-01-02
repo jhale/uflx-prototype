@@ -13,15 +13,10 @@ optimising u - u returns a zero field that can still be evaluated at a
 point, differentiated or supplied to a functional on the same domain.
 """
 
-from ._src.linearity import check_multilinear
-from ._src.optimisation.blocks import extract_blocks, group_reductions
 from ._src.optimisation.lowering import lower_optimised
 from ._src.optimisation.simplification import optimise, reduce_tensors, simplify
 
 __all__ = [
-    "check_multilinear",
-    "extract_blocks",
-    "group_reductions",
     "lower_optimised",
     "optimise",
     "reduce_tensors",

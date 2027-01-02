@@ -4,20 +4,20 @@
 from collections.abc import Generator
 from itertools import product
 
-from .. import nodes, types
-from ..algorithms.completion import zero_like
-from ..algorithms.reconstruction import map_values
-from ..algorithms.scheduler import resolve
-from ..arithmetic import total
-from ..binding.occurrence import free_variables
-from ..binding.substitution import value_substitution
-from ..indices import derived_indices
-from ..linearity import linear_support, multilinear_body, structural_zero
-from ..literals import zero
-from ..nodes.structure import value_operands
-from ..passes.applications import explicit_operator
-from ..tensors import basis_columns, component_tensor, index_sum
-from .simplification import optimise, simplify
+from . import nodes, types
+from .algorithms.completion import zero_like
+from .algorithms.reconstruction import map_values
+from .algorithms.scheduler import resolve
+from .arithmetic import total
+from .binding.occurrence import free_variables
+from .binding.substitution import value_substitution
+from .indices import derived_indices
+from .linearity import linear_support, multilinear_body, structural_zero
+from .literals import zero
+from .nodes.structure import value_operands
+from .optimisation.simplification import optimise, simplify
+from .passes.applications import explicit_operator
+from .tensors import basis_columns, component_tensor, index_sum
 
 
 def extract_blocks(
@@ -34,7 +34,7 @@ def extract_blocks(
 
     >>> from uflx.forms import operator, variable
     >>> from uflx.spaces import euclidean_space
-    >>> from uflx.optimisation import extract_blocks
+    >>> from uflx.analysis import extract_blocks
     >>> v, u = (variable(name, euclidean_space(3)) for name in "vu")
     >>> a = operator(v @ u, v, u)
     >>> extract_blocks(a)[a.bound()].value_shape
@@ -44,7 +44,7 @@ def extract_blocks(
 
     >>> from uflx.forms import operator, variable
     >>> from uflx.spaces import euclidean_space
-    >>> from uflx.optimisation import extract_blocks
+    >>> from uflx.analysis import extract_blocks
     >>> v, u = (variable(name, euclidean_space(2)) for name in "vu")
     >>> q, p = (variable(name, euclidean_space(3)) for name in "qp")
     >>> a = operator(v @ u + q @ p, (v, q), (u, p))
@@ -156,7 +156,7 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
 
     >>> from uflx.forms import variable
     >>> from uflx.spaces import euclidean_space
-    >>> from uflx.optimisation import group_reductions
+    >>> from uflx.analysis import group_reductions
     >>> from uflx.tensors import index, index_sum
     >>> x, y = (variable(name, euclidean_space(3)) for name in "xy")
     >>> i, j = index("i"), index("j")
@@ -168,7 +168,7 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
 
     >>> from uflx.forms import variable
     >>> from uflx.spaces import euclidean_space
-    >>> from uflx.optimisation import group_reductions
+    >>> from uflx.analysis import group_reductions
     >>> from uflx.tensors import index, index_sum
     >>> x, y = variable("x", euclidean_space(2)), variable("y", euclidean_space(3))
     >>> i = index("i")

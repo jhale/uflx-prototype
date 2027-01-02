@@ -7,7 +7,18 @@ import pytest
 
 import uflx_extensions.literals as literals
 import uflx_extensions.quadrature as quadrature
-from uflx import binding, calculus, domains, forms, geometry, optimisation, passes, spaces, tensors
+from uflx import (
+    analysis,
+    binding,
+    calculus,
+    domains,
+    forms,
+    geometry,
+    optimisation,
+    passes,
+    spaces,
+    tensors,
+)
 from uflx.calculus import reference_integral
 from uflx.geometry import parametrisation
 from uflx_basix import cells, discretisation, sampling
@@ -107,7 +118,7 @@ def test_hermite_samples_geometry_at_vertices(quadratic_triangle, discontinuous)
     Q = quadrature.discrete_integral(spaces.dual_space(W), (points, weights))
     sampled = quadrature.apply_quadrature(local, Q)
     evaluated, tables = sampling.sample(sampled)
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     assert blocks[evaluated.bound()].value_shape == (10,)
 
     # Even a one-point rule needs all three vertex Jacobians on a curved cell.
@@ -154,11 +165,11 @@ def test_hermite_quadrature_before_discretisation(quadratic_triangle):
 
     expected = quadrature.apply_quadrature(discretisation.discretise(passes.lower(a)), Q)
     evaluated, tables = sampling.sample(expected)
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     load = binding.value_substitution(tables)(blocks[evaluated.bound()])
     for f in (sampled, local):
         evaluated, tables = sampling.sample(f)
-        blocks = optimisation.extract_blocks(evaluated)
+        blocks = analysis.extract_blocks(evaluated)
         assert binding.value_substitution(tables)(blocks[evaluated.bound()]) == load
 
 

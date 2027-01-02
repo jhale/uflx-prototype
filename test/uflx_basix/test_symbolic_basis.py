@@ -5,7 +5,7 @@ import basix
 import pytest
 
 from examples import symbolic_basis as p
-from uflx import binding, calculus, forms, optimisation, spaces, tensors
+from uflx import analysis, binding, calculus, forms, optimisation, spaces, tensors
 from uflx.calculus import reference_integral
 from uflx.geometry import parametrisation
 from uflx_basix import discretisation, sampling, tabulation
@@ -21,9 +21,9 @@ def prepare(a, E, Q=p.Q):
 def check(native, symbolic, field, element):
     assert field in symbolic.free_variables
     evaluated, tables = sampling.sample(symbolic, {field: element})
-    blocks = optimisation.extract_blocks(evaluated)
+    blocks = analysis.extract_blocks(evaluated)
     ref_form, expected = sampling.sample(native)
-    ref = optimisation.extract_blocks(ref_form)
+    ref = analysis.extract_blocks(ref_form)
     (A,) = blocks.values()
     (matrix,) = ref.values()
     assert field not in forms.operator(A).free_variables
@@ -154,10 +154,10 @@ def test_physical_poisson():
         if explicit:
             assert set(sampled.free_variables) == {p.B, B1, X}
             evaluated, tables = sampling.sample(sampled, {p.B: p.P2, B1: P1})
-            blocks = optimisation.extract_blocks(evaluated)
+            blocks = analysis.extract_blocks(evaluated)
         else:
             evaluated, tables = sampling.sample(sampled)
-            blocks = optimisation.extract_blocks(evaluated)
+            blocks = analysis.extract_blocks(evaluated)
 
         A = binding.value_substitution(tables)(blocks[evaluated.bound()])
         assert forms.operator(A).free_variables == (X,)

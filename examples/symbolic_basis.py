@@ -11,7 +11,7 @@ element only when tabulating the sampled form.
 
 import basix
 
-from uflx import calculus, forms, optimisation, spaces
+from uflx import analysis, calculus, forms, optimisation, spaces
 from uflx_basix import cells, discretisation, sampling
 from uflx_extensions import quadrature
 
@@ -50,7 +50,7 @@ assert sampled.free_variables == (B,)
 # %%
 P2 = basix.create_element(basix.ElementFamily.P, K.cell_type, 2)
 evaluated, tables = sampling.sample(sampled, {B: P2})
-blocks = optimisation.extract_blocks(evaluated)
+blocks = analysis.extract_blocks(evaluated)
 A = blocks[evaluated.bound()]
 
 if __name__ == "__main__":

@@ -4,13 +4,11 @@
 import pytest
 
 from uflx._src import linearity
+from uflx.analysis import check_multilinear, extract_blocks, group_reductions
 from uflx.arithmetic import conditional, conjugate, less_than, num, zero
 from uflx.calculus import directional_derivative
 from uflx.forms import apply, operator, variable
 from uflx.optimisation import (
-    check_multilinear,
-    extract_blocks,
-    group_reductions,
     optimise,
     simplify,
 )

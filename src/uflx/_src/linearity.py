@@ -180,7 +180,7 @@ def check_multilinear(a: nodes.AbstractExpression) -> None:
 
     >>> from uflx.forms import operator, variable
     >>> from uflx.spaces import euclidean_space
-    >>> from uflx.optimisation import check_multilinear
+    >>> from uflx.analysis import check_multilinear
     >>> u, v = (variable(name, euclidean_space()) for name in "uv")
     >>> check_multilinear(operator(u * v, u, v))
 
@@ -188,7 +188,7 @@ def check_multilinear(a: nodes.AbstractExpression) -> None:
 
     >>> from uflx.forms import operator, variable
     >>> from uflx.spaces import euclidean_space
-    >>> from uflx.optimisation import check_multilinear
+    >>> from uflx.analysis import check_multilinear
     >>> u, v, p = (variable(name, euclidean_space()) for name in "uvp")
     >>> check_multilinear(operator(u * v + p * v, (u, p), v))
     """

@@ -8,6 +8,7 @@ import pytest
 
 from uflx import (
     algorithms,
+    analysis,
     binding,
     calculus,
     domains,
@@ -90,7 +91,7 @@ def test_physical_polynomials_without_a_reference_cell():
     Q = discrete_integral(spaces.dual_space(V), (points, weights))
     sampled = apply_quadrature(optimisation.lower_optimised(local), Q)
     arrays = optimisation.lower_optimised(sampled)
-    mass = optimisation.extract_blocks(arrays)[arrays.bound()]
+    mass = analysis.extract_blocks(arrays)[arrays.bound()]
     assert mass.value_shape == (3, 3)
     assert set(arrays.free_variables) == {points, weights}
 
