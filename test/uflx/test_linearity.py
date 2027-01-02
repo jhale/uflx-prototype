@@ -129,3 +129,29 @@ def test_extract_blocks_on_independent_grids():
     for field, expected in zip(a.bound(), (operator(left, v), operator(right, q)), strict=True):
         (value,) = extract_blocks(expected).values()
         assert blocks[field,] == value
+
+
+def test_group_reductions_after_block_extraction():
+    v = variable("v", euclidean_space(2))
+    A = variable("A", euclidean_space(3, 2))
+    B = variable("B", euclidean_space(4, 2))
+    i, q = index("i"), index("q")
+    left = index_sum(A[q, i] * v[i], i)
+    right = index_sum(B[q, i] * v[i], i)
+    a = operator(index_sum(left, q) + index_sum(right, q), v)
+
+    (block,) = extract_blocks(a).values()
+    assert block is component_tensor(index_sum(A[q, i], q) + index_sum(B[q, i], q), i)
+    assert group_reductions(block) == (index_sum(A[q, ...], q), index_sum(B[q, ...], q))
+
+
+def test_block_extraction_commutes_with_separating_sums():
+    v = variable("v", euclidean_space(2))
+    u = variable("u", euclidean_space(3))
+    i, j = index("i"), index("j")
+    together = index_sum(v[i] * u[j], i, j)
+    apart = index_sum(v[i], i) * index_sum(u[j], j)
+
+    for body in (together, apart):
+        (block,) = extract_blocks(operator(body, v, u)).values()
+        assert block is component_tensor(num(1), 2, 3)

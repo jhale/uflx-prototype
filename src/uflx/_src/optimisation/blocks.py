@@ -10,7 +10,6 @@ from ..algorithms.reconstruction import map_values
 from ..binding.substitution import value_substitution
 from ..indices import derived_indices
 from ..linearity import linear_support, multilinear_body
-from ..literals import zero
 from ..passes.applications import explicit_operator
 from ..tensors import basis_columns, component_tensor, index_sum
 from .simplification import optimise, simplify
@@ -23,6 +22,8 @@ def extract_blocks(
 
     Each key selects one leaf from each argument of a.opened. The selected
     array axes precede the value axes. Missing blocks are shaped zeros.
+    Each block evaluates the complete operator on the selected basis columns,
+    with all other components of each mixed argument set to zero.
 
     **Simple** — Recover the matrix of a bilinear pairing.
 
@@ -50,53 +51,7 @@ def extract_blocks(
     if a.free_indices != () or body.argument_spaces != () or a.scalar_type != "real":
         raise ValueError("Expected a real array form without inherited slots or free indices")
 
-    # Selection commutes with finite sums. Keep each reduction outside
-    # its tensor so that independent grids remain separate contributions.
-    slots = a.opened.slots
-    reductions = _reductions(body) if len(slots) > 0 else []
-    if len(reductions) == 0:
-        blocks = _array_blocks(body, slots)
-        return {key: optimise(value) for key, value in blocks.items()}
-
-    result: dict[tuple[nodes.Variable, ...], nodes.AbstractExpression] = {}
-    for term in reductions:
-        summand, axes = term.opened
-        for key, entry in _array_blocks(summand, slots).items():
-            if isinstance(entry, nodes.Zero):
-                _ = result.setdefault(key, zero(entry.value_shape, (), (), "real"))
-                continue
-
-            first, *rest = axes
-            value = index_sum(entry, first, *rest)
-            previous = result.get(key)
-            result[key] = (
-                value if previous is None or isinstance(previous, nodes.Zero) else previous + value
-            )
-
-    return result
-
-
-def _reductions(body: nodes.AbstractExpression) -> list[nodes.IndexSum]:
-    """Collect additive reductions in order, falling back for a general expression."""
-    pending = [body]
-    terms = []
-    while len(pending) > 0:
-        match pending.pop():
-            case nodes.Sum(left, right):
-                pending.extend((right, left))
-            case nodes.IndexSum() as term:
-                terms.append(term)
-            case _:
-                return []
-
-    return terms
-
-
-def _array_blocks(
-    body: nodes.AbstractExpression, slots: tuple[tuple[nodes.Variable, ...], ...]
-) -> dict[tuple[nodes.Variable, ...], nodes.AbstractExpression]:
-    """Select array columns of an open multilinear expression, preserving outer indices."""
-    fields = tuple(f for slot in slots for f in slot)
+    fields = a.bound()
     if any(
         not isinstance(f.space, nodes.EuclideanSpace) or f.scalar_type != "real" for f in fields
     ):
@@ -108,17 +63,14 @@ def _array_blocks(
     components = derived_indices("result", (body,), len(body.value_shape))
 
     blocks: dict[tuple[nodes.Variable, ...], nodes.AbstractExpression] = {}
-    for key in product(*slots):
+    for key in product(*a.opened.slots):
         values = {f: columns[f] if f in key else zeros[f] for f in fields}
-        selected = optimise(value_substitution(values)(body))
+        selected = value_substitution(values)(body)
+
         indices = tuple(i for f in key for i in axes[f]) + components
         shape = tuple(n for f in key for n in f.value_shape) + body.value_shape
-        if isinstance(selected, nodes.Zero):
-            blocks[key] = zero(shape, body.free_indices, (), "real")
-            continue
-
-        entry = selected[components]
-        blocks[key] = component_tensor(entry, *zip(indices, shape, strict=True))
+        block = component_tensor(selected[components], *zip(indices, shape, strict=True))
+        blocks[key] = optimise(block)
 
     return blocks
 
@@ -129,6 +81,8 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
     Each result contributes additively to the original expression. Groups
     follow the order of first use. Repeated axes align by position even
     when different terms use different subsets of the indices.
+    A product of independent sums is not a linear combination of those
+    sums and raises ValueError.
 
     **Simple** — Add the summands under one shared index.
 
