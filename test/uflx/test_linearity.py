@@ -155,6 +155,37 @@ def test_zero_factor_is_independent_of_product_order():
         check_multilinear(operator(undefined * u, u))
 
 
+def test_multilinearity_of_deep_sum():
+    x = variable("x", euclidean_space())
+    value = x
+    for _ in range(1200):
+        value = value + x
+
+    check_multilinear(operator(value, x))
+    with pytest.raises(ValueError, match="multilinearity"):
+        check_multilinear(operator(value * x, x))
+
+
+def test_shared_expression_in_both_conjugation_contexts():
+    u = variable("u", euclidean_space(scalar_type="complex"))
+    shared = num(2) * u
+    with pytest.raises(ValueError, match="complex linearity"):
+        check_multilinear(operator(shared + conjugate(shared), u))
+
+
+def test_group_reductions_of_deep_sum():
+    x = variable("x", euclidean_space(3))
+    i = index("i")
+    term = index_sum(x[i], i)
+    value = term
+    expected = x[i]
+    for _ in range(1200):
+        value = value + term
+        expected = expected + x[i]
+
+    assert group_reductions(value) == (index_sum(expected, i),)
+
+
 def test_structural_zero_deep_shared_sum():
     u = variable("u", euclidean_space())
     value = num(0) * u

@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MIT
 """Extract array blocks and combine linear sums over shared axes."""
 
-from functools import cache
+from collections.abc import Generator
 from itertools import product
 
 from .. import nodes, types
 from ..algorithms.completion import zero_like
 from ..algorithms.reconstruction import map_values
+from ..algorithms.scheduler import resolve
 from ..arithmetic import total
 from ..binding.occurrence import free_variables
 from ..binding.substitution import value_substitution
@@ -181,21 +182,25 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
     groups: dict[tuple[types.Extent, ...], list[nodes.IndexSum]] = {}
     outer: dict[nodes.AbstractExpression, tuple[nodes.AbstractExpression, ...]] = {}
 
-    @cache
-    def visit(e: nodes.AbstractExpression) -> set[int]:
+    done: dict[nodes.AbstractExpression, set[int]] = {}
+
+    def visit(e: nodes.AbstractExpression) -> Generator[nodes.AbstractExpression, None, set[int]]:
         if isinstance(e, nodes.IndexSum):
             groups.setdefault(e.extents, []).append(e)
             # All sums are alternatives for the same linear slot.
             return {0}
 
-        support = linear_support(e, visit) if e.is_pointwise else set()
+        if not e.is_pointwise:
+            return set()
+
+        support = yield from linear_support(e, done, lambda x: x)
         if bool(support):
             # Keep the original opening for sums that refer to enclosing bound indices.
             outer[e] = value_operands(e)
 
         return support
 
-    if structural_zero(expression) or not bool(visit(expression)):
+    if structural_zero(expression) or not bool(resolve(expression, visit, done)):
         raise ValueError("Expected a linear combination of discrete sums")
 
     result = []

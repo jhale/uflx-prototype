@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Check linear dependence on operator arguments and expression operands."""
 
-from collections.abc import Callable, Generator
-from functools import cache
+from collections.abc import Callable, Generator, Iterator
+from typing import TypeVar
 
 from . import nodes
 from .algorithms.scheduler import resolve
@@ -124,32 +124,47 @@ def structural_zero(root: nodes.AbstractExpression) -> bool:
     return result
 
 
-def linear_support(
-    e: nodes.AbstractExpression, visit: Callable[[nodes.AbstractExpression], set[int]]
-) -> set[int]:
-    """Find the slots used by a structurally nonzero expression.
+def _include_group(
+    e: nodes.AbstractExpression, result: set[int], supports: Iterator[set[int]]
+) -> None:
+    """Alternatives use identical slots. Independent groups use disjoint slots."""
+    first = next(supports, None)
+    if first is None:
+        return
 
-    Within a linear group, nonzero operands must use the same slots.
-    Distinct groups must use disjoint slots.
-    """
+    if not result.isdisjoint(first) or any(slots != first for slots in supports):
+        raise ValueError(f"Cannot establish multilinearity through {type(e).__name__}")
+
+    result.update(first)
+
+
+_Key = TypeVar("_Key")
+
+
+def linear_support(
+    e: nodes.AbstractExpression,
+    done: dict[_Key, set[int]],
+    key: Callable[[nodes.AbstractExpression], _Key],
+) -> Generator[_Key, None, set[int]]:
+    """Skip vanishing operands, retaining constants with empty support."""
     if isinstance(e, nodes.Division) and structural_zero(e.denominator):
         raise ValueError("Division by zero in linearity analysis")
 
     groups, fixed = linear_operands(e)
     result: set[int] = set()
     for group in groups:
-        supports = [visit(x) for x in group if not structural_zero(x)]
-        if len(supports) == 0:
+        active = [key(x) for x in group if not structural_zero(x)]
+        yield from active
+        _include_group(e, result, (done[k] for k in active))
+
+    for child in fixed:
+        if structural_zero(child):
             continue
 
-        first, *rest = supports
-        if not result.isdisjoint(first) or any(slots != first for slots in rest):
-            raise ValueError(f"Cannot establish multilinearity through {type(e).__name__}")
-
-        result.update(first)
-
-    if any(visit(x) for x in fixed if not structural_zero(x)):
-        raise ValueError(f"Nonlinear argument in {type(e).__name__}")
+        k = key(child)
+        yield k
+        if len(done[k]) > 0:
+            raise ValueError(f"Nonlinear argument in {type(e).__name__}")
 
     return result
 
@@ -217,8 +232,13 @@ def multilinear_body(a: nodes.Operator) -> nodes.AbstractExpression:
         if isinstance(entry, nodes.Conjugate)
     }
 
-    @cache
-    def visit(e: nodes.AbstractExpression, conjugated: bool = False) -> set[int]:
+    done: dict[tuple[nodes.AbstractExpression, bool], set[int]] = {}
+
+    def visit(
+        key: tuple[nodes.AbstractExpression, bool],
+    ) -> Generator[tuple[nodes.AbstractExpression, bool], None, set[int]]:
+        e, conjugated = key
+
         if e in slots:
             if e.scalar_type == "complex" and (e in conjugates) != conjugated:
                 raise ValueError("Operator argument has the wrong complex linearity")
@@ -227,9 +247,11 @@ def multilinear_body(a: nodes.Operator) -> nodes.AbstractExpression:
 
         match e:
             case nodes.Conjugate(x):
-                return visit(x, not conjugated)
+                yield x, not conjugated
+                return done[x, not conjugated]
             case nodes.RealPart(x) | nodes.ImaginaryPart(x):
-                active = visit(x, conjugated)
+                yield x, conjugated
+                active = done[x, conjugated]
                 if any(arguments[i][0].scalar_type == "complex" for i in active):
                     raise ValueError("Projection is not complex linear")
 
@@ -238,13 +260,18 @@ def multilinear_body(a: nodes.Operator) -> nodes.AbstractExpression:
                 if any(arg in slots for arg in free_variables(point)):
                     raise ValueError("Operator argument in evaluation point")
 
-                return visit(x, conjugated)
+                yield x, conjugated
+                return done[x, conjugated]
             case _:
-                return linear_support(e, lambda x: visit(x, conjugated))
+                return (yield from linear_support(e, done, lambda x: (x, conjugated)))
 
     # Check only the selected components, preserving the expanded body for callers.
     selected = reduce_tensors(body)
-    if not structural_zero(selected) and len(visit(selected)) != len(arguments):
+    if structural_zero(selected):
+        return body
+
+    support = resolve((selected, False), visit, done)
+    if len(support) != len(arguments):
         raise ValueError("Unused operator argument")
 
     return body
