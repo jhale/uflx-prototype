@@ -98,6 +98,22 @@ def test_successive_mixed_projections():
             assert block == zero(a.value_shape + b.value_shape, (), (), "real")
 
 
+def test_zero_mixed_projections_preserve_result_axes():
+    x, y = (variable(name, euclidean_space(2)) for name in "xy")
+    p, q = (variable(name, euclidean_space()) for name in "pq")
+    form = operator(num(0) * (x @ y) * x, (x, p), (y, q))
+    x, p, y, q = form.bound()
+    blocks = extract_blocks(form)
+
+    assert list(blocks) == [(x, y), (x, q), (p, y), (p, q)]
+    for (a, b), block in blocks.items():
+        assert block == zero(a.value_shape + b.value_shape + (2,), (), (), "real")
+
+
+def test_scalar_form_preserves_literal_zero():
+    assert extract_blocks(operator(num(0))) == {(): num(0)}
+
+
 def test_zero_branch():
     u, k = (variable(name, euclidean_space()) for name in "uk")
     predicate = less_than(k, num(0))

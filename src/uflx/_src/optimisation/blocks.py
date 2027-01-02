@@ -2,6 +2,7 @@
 """Extract array blocks and combine linear sums over shared axes."""
 
 from functools import cache
+from itertools import product
 
 from .. import nodes, types
 from ..algorithms.completion import zero_like
@@ -11,6 +12,7 @@ from ..binding.occurrence import occurs_in_values
 from ..binding.substitution import value_substitution
 from ..indices import derived_indices
 from ..linearity import linear_support, multilinear_body, structural_zero
+from ..literals import zero
 from ..nodes.structure import value_operands
 from ..passes.applications import explicit_operator
 from ..tensors import basis_columns, component_tensor, index_sum
@@ -62,31 +64,41 @@ def extract_blocks(
     axes = {f: derived_indices("output", (f,), len(f.value_shape)) for f in fields}
     columns = {f: basis_columns(f.value_shape, axes[f]) for f in fields}
 
-    # Project one slot at a time so later choices share the simplified expression.
-    partials: dict[tuple[nodes.Variable, ...], nodes.AbstractExpression] = {(): body}
+    # Every extension of a zero projection vanishes by multilinearity.
+    slots = a.opened.slots
+    partials: dict[tuple[nodes.Variable, ...], nodes.AbstractExpression] = {}
+    if slots == () or not structural_zero(body):
+        partials[()] = body
 
-    for slot in a.opened.slots:
+    for slot in slots:
+        if len(partials) == 0:
+            break
+
         zeros = {f: zero_like(f, ()) for f in slot}
-        projections = {f: value_substitution(zeros | {f: columns[f]}) for f in slot}
-
         projected: dict[tuple[nodes.Variable, ...], nodes.AbstractExpression] = {}
-        for key, expression in partials.items():
-            for field, project in projections.items():
-                if occurs_in_values(field, expression):
-                    selected = simplify(project(expression))
-                else:
-                    # Multilinearity forces the restriction to this component to vanish.
-                    selected = zero_like(body, ())
+        for field in slot:
+            project = value_substitution(zeros | {field: columns[field]})
+            for key, expression in partials.items():
+                if not occurs_in_values(field, expression):
+                    continue
 
-                projected[(*key, field)] = selected
+                selected = simplify(project(expression))
+                if not structural_zero(selected):
+                    projected[(*key, field)] = selected
 
         partials = projected
 
     components = derived_indices("result", (body,), len(body.value_shape))
     blocks: dict[tuple[nodes.Variable, ...], nodes.AbstractExpression] = {}
-    for key, selected in partials.items():
-        indices = tuple(i for f in key for i in axes[f]) + components
+    # Restore the complete Cartesian product in declaration order.
+    for key in product(*slots):
         shape = tuple(n for f in key for n in f.value_shape) + body.value_shape
+        selected = partials.get(key)
+        if selected is None:
+            blocks[key] = zero(shape, (), (), "real")
+            continue
+
+        indices = tuple(i for f in key for i in axes[f]) + components
         block = component_tensor(selected[components], *zip(indices, shape, strict=True))
         blocks[key] = optimise(block)
 
