@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT
+"""Checks for the experimental Cartesian degree estimator."""
+
+from math import inf
+
+from experiments.polynomial_degree import degree
+from uflx import arithmetic, calculus, domains, forms, geometry, spaces, tensors
+
+
+def test_integrand_degrees():
+    D = domains.domain("D", 2, spaces.euclidean_space(2))
+    V = spaces.function_space("V", D, spaces.euclidean_space())
+    u, v = (forms.variable(name, V) for name in "uv")
+    x = calculus.coordinate(D)
+    du, dv = calculus.gradient(u), calculus.gradient(v)
+    dx, dy = (du[i] * dv[i] for i in range(2))
+    p = {u: 3, v: 3}
+    q = {u: (3, 3), v: (3, 3)}
+
+    assert degree(dx + dy, p, 2) == (4, 4, 4)
+    assert degree(dx, q, 2) == (10, 4, 6)
+    assert degree(dy, q, 2) == (10, 6, 4)
+    assert degree(dx + dy, q, 2) == (10, 6, 6)
+    assert degree(du @ dv, q, 2) == (10, 6, 6)
+    assert degree(du @ dv, p, 2) == (4, 4, 4)
+    assert degree(u * v, p, 2) == (6, 6, 6)
+    assert degree(u * v, {u: (2, 4), v: (2, 4)}, 2) == (12, 4, 8)
+    assert degree(x[0] * x[0] * x[1], {}, 2) == (3, 2, 1)
+    assert degree(u * v, {}, 2) is None
+    assert degree(u / (v + arithmetic.num(1)), p, 2) is None
+    assert degree(u / arithmetic.num(2), p, 2) == (3, 3, 3)
+    assert degree(u / arithmetic.num(0), p, 2) is None
+    assert degree(arithmetic.num(0) * (u * v), {}, 2) == (-inf,) * 3
+    assert degree(u ** arithmetic.num(2), p, 2) == (6, 6, 6)
+    assert degree(arithmetic.logarithm(u), p, 2) is None
+    assert degree(du[0], {u: (0, 3)}, 2) == (-inf,) * 3
+    assert degree(tensors.determinant(tensors.tensor((x, x))), {}, 2) == (2, 2, 2)
+    assert degree(calculus.gradient(du)[0, 0] * calculus.gradient(dv)[0, 0], p, 2) == (2, 2, 2)
+
+
+def test_composition_and_change_of_variables():
+    K = spaces.euclidean_space(2)
+    D = domains.domain("D", 2, K)
+    X = calculus.coordinate(K)
+    x = calculus.coordinate(D)
+    p = x[0] * x[0] * x[1]
+    u = forms.variable("u", spaces.function_space("V", D, spaces.euclidean_space()))
+    integral = calculus.integral(p, D)
+
+    F = tensors.tensor((X[0] + X[0] * X[0], X[1]))
+    assert degree(forms.compose(p, F), {}, 2) == (5, 4, 1)
+    assert degree(forms.compose(u, F), {u: 3}, 2) == (6, 6, 3)
+    assert degree(forms.compose(u, F), {u: (2, 2)}, 2) == (6, 4, 2)
+    assert degree(geometry.change_variables(integral, F).expression, {}, 2) is None
+
+    L = tensors.tensor((X[0] + X[1], X[1]))
+    assert degree(forms.compose(p, L), {}, 2) == (3, 2, 3)
+    assert degree(forms.compose(u, L), {u: 3}, 2) == (3, 3, 3)
+    assert degree(forms.compose(u, L), {u: (2, 2)}, 2) == (4, 2, 4)
+    assert degree(geometry.change_variables(integral, L).expression, {}, 2) == (3, 2, 3)
