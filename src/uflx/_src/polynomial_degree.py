@@ -140,7 +140,7 @@ def degree(
             return done[x] if x.domain == domain else unknown
 
         match e:
-            case nodes.Integer() | nodes.Float() | nodes.Complex():
+            case nodes.Integer() | nodes.Float() | nodes.Complex() | nodes.Boolean():
                 return constant
             case nodes.Variable():
                 if e in bounds:
@@ -210,22 +210,8 @@ def degree(
                 return _power(operand(A), size)
             case nodes.Division(_, y) if structural_zero(y):
                 return unknown
-            case (
-                nodes.Sum()
-                | nodes.Product()
-                | nodes.Tensor()
-                | nodes.ComponentTensor()
-                | nodes.IndexSum()
-                | nodes.Determinant()
-                | nodes.Conjugate()
-                | nodes.RealPart()
-                | nodes.ImaginaryPart()
-                | nodes.Division()
-                | nodes.Power()
-                | nodes.Absolute()
-                | nodes.Logarithm()
-                | nodes.SquareRoot()
-            ):
+            case _ if e.is_pointwise:
+                # Take maxima within linear groups and add across independent slots.
                 groups, fixed = linear_operands(e)
                 if groups == () and fixed == ():
                     return unknown

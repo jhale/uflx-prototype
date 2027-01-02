@@ -5,7 +5,7 @@ from math import inf
 
 import pytest
 
-from uflx import arithmetic, calculus, domains, forms, geometry, spaces, tensors
+from uflx import arithmetic, calculus, domains, extension, forms, geometry, spaces, tensors
 from uflx.analysis import degree
 
 
@@ -168,3 +168,87 @@ def test_degree_of_restricted_operators():
     A = forms.variable("A", spaces.linear_map_space(plane, plane))
     op = forms.operator(forms.apply(A, z), z)
     assert degree(calculus.restrict(op, D), {}) == (inf,) * 3
+
+
+def test_pointwise_extension_linear_groups():
+    class WeightedSum(extension.AbstractExpression):
+        identifier = "test.DegreeWeightedSum"
+        is_pointwise = True
+        weight: extension.AbstractExpression = extension.value()
+        first: extension.AbstractExpression = extension.value()
+        second: extension.AbstractExpression = extension.value()
+        linear_in = ((weight,), (first, second))
+        domain = property(extension.common_operand_domain)
+        value_shape = ()
+        scalar_type = "real"
+
+    x = calculus.coordinate(spaces.euclidean_space(2))
+    f = WeightedSum(x[0], x[0] * x[0], x[1])
+    assert degree(f, {}) == (3, 3, 1)
+
+
+def test_pointwise_extension_fixed_operand():
+    class Scale(extension.AbstractExpression):
+        identifier = "test.DegreeScale"
+        is_pointwise = True
+        parameter: extension.AbstractExpression = extension.value()
+        argument: extension.AbstractExpression = extension.value()
+        linear_in = ((argument,),)
+        domain = property(extension.common_operand_domain)
+        value_shape = ()
+        scalar_type = "real"
+
+    x = calculus.coordinate(spaces.euclidean_space(2))
+    assert degree(Scale(x[0], x[1]), {}) == (inf, inf, 1)
+    assert degree(Scale(arithmetic.num(1), x[1]), {}) == (1, 0, 1)
+
+
+def test_pointwise_extension_without_operands():
+    class Opaque(extension.AbstractExpression):
+        identifier = "test.DegreeOpaque"
+        is_pointwise = True
+        domain = spaces.euclidean_space(2)
+        value_shape = ()
+        scalar_type = "real"
+
+    assert degree(Opaque(), {}) == (inf,) * 3
+
+
+def test_conditional_degree():
+    x = calculus.coordinate(spaces.euclidean_space(2))
+    test = arithmetic.less_than(x[0], arithmetic.num(0))
+    assert degree(arithmetic.conditional(test, x[1], x[1] * x[1]), {}) == (inf, inf, 2)
+    assert degree(arithmetic.conditional(arithmetic.boolean(True), x[0], x[1]), {}) == (1, 1, 1)
+
+
+def test_degree_of_constant_nonlinear_expression():
+    c = forms.variable("c", spaces.euclidean_space())
+    assert degree(arithmetic.logarithm(c), {}) == (0,)
+    assert degree(arithmetic.square_root(c), {}) == (0,)
+
+
+def test_negative_power_preserves_constant_directions():
+    x = calculus.coordinate(spaces.euclidean_space(2))
+    assert degree(x[1] ** arithmetic.num(-1), {}) == (inf, 0, inf)
+
+
+def test_degree_of_determinant():
+    D = spaces.euclidean_space(2)
+    V = spaces.function_space("V", D, spaces.euclidean_space(2, 2))
+    A = forms.variable("A", V)
+    assert degree(tensors.determinant(A), {A: 3}) == (6, 6, 6)
+    x = calculus.coordinate(D)
+    row = tensors.tensor((x[0], x[0] * x[0]))
+    assert degree(tensors.determinant(tensors.tensor((row, x))), {}) == (3, 3, 1)
+
+
+def test_scalar_coordinate():
+    x = calculus.coordinate(spaces.euclidean_space())
+    assert degree(x * x, {}) == (2, 2)
+    assert degree(calculus.gradient(x * x), {}) == (1, 1)
+
+
+def test_zero_argument_of_linear_map():
+    R = spaces.euclidean_space()
+    A = forms.variable("A", spaces.linear_map_space(R, R))
+    assert degree(forms.apply(A, arithmetic.num(0)), {}) == (-inf,)
