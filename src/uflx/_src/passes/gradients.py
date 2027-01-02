@@ -28,7 +28,7 @@ from ..rules.gradients import (
     gradient_remains,
     integral_partial,
 )
-from .derivatives import apply_derivatives, differentiate_at
+from .derivatives import apply_derivatives, differentiate_at, expand_directional_derivative
 
 
 def _spatial_partial(
@@ -90,20 +90,50 @@ def _spatial_partial(
 
 
 def apply_gradients(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
-    """Expand spatial differential operators, visiting inner gradients first."""
+    """Expand spatial operators, leaving directional derivatives for a later pass."""
+    return _expand(f, derivatives=False)
+
+
+def lower_spatial(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
+    """Resolve spatial operations and any derivatives exposed by their replacements."""
+    return _expand(f, derivatives=True)
+
+
+def _expand(f: nodes.AbstractExpression, *, derivatives: bool) -> nodes.AbstractExpression:
     if not any(
-        isinstance(n, nodes.Application | protocols.SupportsGradientExpansion)
+        (derivatives and isinstance(n, nodes.DirectionalDerivative))
+        or isinstance(n, nodes.Application | protocols.SupportsGradientExpansion)
         or (isinstance(n, nodes.Gradient) and not gradient_remains(n.expression, n.domain))
         for n in canonical_values(f)
     ):
         return f
 
     partial = resolve_requests(_spatial_partial, batch=tensor_requests)
+    extension_budget: int | None = None
 
     def rule(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        nonlocal extension_budget
+
         match node:
-            case protocols.SupportsGradientExpansion():
+            case nodes.DirectionalDerivative() if derivatives:
+                return expand_directional_derivative(node)
+            case nodes.Curl() | nodes.Divergence():
                 return node.expand_in_gradients()
+            case protocols.SupportsGradientExpansion():
+                # A nonterminating extension can generate distinct nodes forever.
+                # Reserve one expansion per input node plus room for new operations.
+                if extension_budget is None:
+                    extension_budget = 1024 + sum(1 for _ in canonical_values(f))
+
+                if extension_budget == 0:
+                    raise ValueError("spatial extension expansion limit exceeded", node)
+
+                extension_budget -= 1
+                return node.expand_in_gradients()
+
+            case nodes.Gradient(nodes.Operator() as op, p):
+                view = open_scope(op)
+                return operator(gradient(view.body, p), *view.arguments)
             case nodes.Gradient(nodes.Application(form, arguments, point=None), p):
                 return apply_slots(gradient(form, p), arguments)
             case nodes.Gradient(g, p) if not gradient_remains(g, p):

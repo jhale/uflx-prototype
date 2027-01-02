@@ -15,13 +15,14 @@ from uflx._src.algorithms.scheduler import resolve_requests
 from uflx._src.algorithms.traversal import tensor_requests
 from uflx._src.binding import locally_nameless
 from uflx._src.binding.scope import instantiate
-from uflx._src.passes import derivatives, lowering, spatial
+from uflx._src.passes import derivatives
 from uflx.algorithms import analyse, bottom_up, rewrite, top_down, walk
 from uflx.arithmetic import num
 from uflx.binding import replace
 from uflx.calculus import directional_derivative, gradient
+from uflx.extension import value
 from uflx.forms import apply, operator, variable
-from uflx.nodes import Tensor, Zero
+from uflx.nodes import AbstractExpression, Tensor, Zero
 from uflx.passes import apply_gradients, lower
 from uflx.spaces import euclidean_space
 from uflx.tensors import tensor
@@ -238,30 +239,79 @@ def test_retained_gradient_is_not_reconstructed_on_each_visit():
         assert rewrite(e, lambda n: n) is e
 
 
-def test_spatial_round_trip_is_a_cycle_not_a_fixed_point(monkeypatch):
-    monkeypatch.setattr(spatial, "apply_gradients", lambda e: num(2))
-    monkeypatch.setattr(spatial, "apply_derivatives", lambda e: num(1))
-    with pytest.raises(ValueError, match="spatial lowering cycle"):
-        lowering.lower_spatial(num(1))
+def test_spatial_gradient_preserves_operator_arguments():
+    P = euclidean_space(2)
+    V = space("field", P, scalar_type="real")
+    u, v = variable("u", V), variable("v", V)
+    f = operator(u * v, (u, v))
+    expected = operator(apply_gradients(gradient(u * v)), (u, v))
+    assert apply_gradients(gradient(f)) is expected
+    assert lower(gradient(f)) is lower(expected)
 
 
-def test_spatial_cycle_across_rounds_raises(monkeypatch):
-    monkeypatch.setattr(spatial, "apply_gradients", lambda e: num(2) if e == num(1) else num(1))
-    with pytest.raises(ValueError, match="spatial lowering cycle"):
-        lowering.lower_spatial(num(1))
+def test_spatial_lowering_follows_alternating_extension_and_derivative_rules():
+    x = variable("x", euclidean_space())
+
+    class Stage(AbstractExpression):
+        identifier = "test.Stage"
+        is_pointwise = False
+        value_shape = free_indices = argument_spaces = ()
+        domain = None
+        scalar_type = "real"
+        steps: int
+
+        def expand_in_gradients(self):
+            if self.steps == 0:
+                return num(3)
+
+            return directional_derivative(Law(x, self.steps), x, num(1))
+
+    class Law(AbstractExpression):
+        identifier = "test.Law"
+        is_pointwise = False
+        value_shape = free_indices = argument_spaces = ()
+        domain = None
+        scalar_type = "real"
+        operand: AbstractExpression = value()
+        steps: int
+
+        def forward_derivative(self, at, d, depends):
+            return Stage(self.steps - 1)
+
+    assert lower(Stage(12)) is num(3)
 
 
-def test_spatial_convergence_on_last_round(monkeypatch):
-    outputs = iter(num(i) for i in (1, 2, 3, 4, 5, 6, 7, 7))
-    monkeypatch.setattr(spatial, "apply_derivatives", lambda e: next(outputs))
-    assert spatial.lower_spatial(num(0)) == num(7)
+def test_spatial_extension_cycle_through_derivative():
+    x = variable("x", euclidean_space())
+
+    class RecursiveField(AbstractExpression):
+        identifier = "test.RecursiveField"
+        is_pointwise = False
+        value_shape = free_indices = argument_spaces = ()
+        domain = None
+        scalar_type = "real"
+
+        def expand_in_gradients(self):
+            return directional_derivative(x, x, self)
+
+    with pytest.raises(ValueError, match="rewrite cycle"):
+        lower(RecursiveField())
 
 
-def test_spatial_growth_without_a_cycle_raises(monkeypatch):
-    outputs = iter(num(i) for i in range(1, 9))
-    monkeypatch.setattr(spatial, "apply_derivatives", lambda e: next(outputs))
-    with pytest.raises(ValueError, match="spatial lowering did not converge after 8 rounds"):
-        spatial.lower_spatial(num(0))
+def test_spatial_extension_growth_without_a_cycle():
+    class GrowingField(AbstractExpression):
+        identifier = "test.GrowingField"
+        is_pointwise = False
+        value_shape = free_indices = argument_spaces = ()
+        domain = None
+        scalar_type = "real"
+        step: int
+
+        def expand_in_gradients(self):
+            return GrowingField(self.step + 1)
+
+    with pytest.raises(ValueError, match="spatial extension expansion limit exceeded"):
+        lower(GrowingField(0))
 
 
 def test_derivative_of_wide_tensor_replays_once(monkeypatch):
@@ -452,8 +502,6 @@ def test_conditional_requests_survive_rule_exception_handlers():
 
 
 def test_spatial_lowering_resolves_derivatives_introduced_by_gradient_expansion():
-    from uflx.nodes import AbstractExpression
-
     x = variable("x", euclidean_space())
 
     class TangentField(AbstractExpression):

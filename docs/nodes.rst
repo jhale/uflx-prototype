@@ -113,6 +113,13 @@ the resulting space and ``spaces.expansion(V)`` to recover its defining operator
   ``nodes.FunctionSpace`` inherits from ``nodes.AbstractSpace``.
 * ``uflx.protocols`` describes optional operations. For example,
   ``protocols.SupportsGradientExpansion`` expresses a differential operator in terms of gradients.
+  ``apply_gradients`` leaves directional derivatives introduced by extensions
+  available for inspection. During ``lower``, spatial lowering follows each
+  replacement and evaluates these derivatives before returning to its parent.
+  Rewriting rejects cycles. To guard against rules that keep generating
+  distinct nodes, each spatial traversal allows as many extension expansions
+  as there are distinct input value nodes, plus 1,024. Built-in differential
+  operators do not consume this allowance.
 * ``uflx.types`` names annotations and supporting values. For example,
   ``types.Extent`` is an integer or a symbolic ``nodes.AbstractExtent``.
 

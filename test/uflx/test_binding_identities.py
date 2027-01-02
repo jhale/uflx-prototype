@@ -8,7 +8,7 @@
 import pytest
 
 from uflx._src.nodes import Index
-from uflx._src.passes.lowering import lower_spatial
+from uflx._src.passes.gradients import lower_spatial
 from uflx._src.tensors import gram
 from uflx.arithmetic import add, multiply, num
 from uflx.binding import replace, value_substitution

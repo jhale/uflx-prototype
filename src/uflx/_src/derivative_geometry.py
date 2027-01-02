@@ -41,7 +41,7 @@ def _reference_body(
     body: nodes.AbstractExpression, variables: tuple[nodes.Variable, ...]
 ) -> nodes.AbstractExpression:
     """Expose moving geometry as value operands on fixed reference domains."""
-    from .passes.spatial import lower_spatial
+    from .passes.gradients import lower_spatial
 
     result = lower_spatial(body)
 

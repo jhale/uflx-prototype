@@ -13,7 +13,7 @@ from ..rules.normal_form import allowed_in_core_normal_form
 from .arithmetic import expand_arithmetic
 from .contracts import core_normal_form
 from .derivatives import apply_derivatives
-from .spatial import lower_spatial
+from .gradients import lower_spatial
 
 
 def lower(f: nodes.AbstractExpression) -> nodes.AbstractExpression:
