@@ -207,6 +207,27 @@ def test_group_by_extent():
             group_reductions(expression)
 
 
+def test_group_reductions_preserves_shared_terms_and_coefficients():
+    i, j = index("i"), index("j")
+    x, y = variable("x", euclidean_space(2)), variable("y", euclidean_space(3))
+    c = variable("c", euclidean_space())
+    a, b = index_sum(x[i], i), index_sum(y[j], j)
+    z = zero((), (), (), "real")
+
+    first, second = group_reductions(tensor((c * a, b, a + a)))
+    assert first == index_sum(tensor((c * x[i], z, x[i] + x[i])), i)
+    assert second == index_sum(tensor((z, y[j], z)), j)
+
+
+def test_group_reductions_aligns_repeated_axes_by_position():
+    i, j = index("i"), index("j")
+    x, y = variable("x", euclidean_space(2)), variable("y", euclidean_space(3))
+    a = index_sum(x[i], i, 3)
+    b = index_sum(y[j], 2, j)
+
+    assert group_reductions(a + b) == (index_sum(x[i] + y[j], i, j),)
+
+
 def test_group_sums_inside_a_component_tensor():
     i, q = index("i"), index("q")
     x = variable("x", euclidean_space(2, 3))

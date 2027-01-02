@@ -6,10 +6,12 @@ from functools import cache
 from .. import nodes, types
 from ..algorithms.completion import zero_like
 from ..algorithms.reconstruction import map_values
+from ..arithmetic import total
 from ..binding.occurrence import occurs_in_values
 from ..binding.substitution import value_substitution
 from ..indices import derived_indices
 from ..linearity import linear_support, multilinear_body
+from ..nodes.structure import value_operands
 from ..passes.applications import explicit_operator
 from ..tensors import basis_columns, component_tensor, index_sum
 from .simplification import optimise, simplify
@@ -91,6 +93,43 @@ def extract_blocks(
     return blocks
 
 
+def _aligned_body(term: nodes.IndexSum, axes: tuple[nodes.Index, ...]) -> nodes.AbstractExpression:
+    """Match named axes by position. Repeated axes have no index to replace."""
+    body, bindings = term.opened
+    names = {i: j for (i, _), j in zip(bindings, axes, strict=True) if isinstance(i, nodes.Index)}
+    return value_substitution(names)(body)
+
+
+def _project_reductions(
+    expression: nodes.AbstractExpression,
+    terms: list[nodes.IndexSum],
+    indices: tuple[nodes.Index, ...],
+    outer: dict[nodes.AbstractExpression, tuple[nodes.AbstractExpression, ...]],
+) -> nodes.AbstractExpression:
+    """Keep only contributions to these bounds in the original opening."""
+    values: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {
+        term: _aligned_body(term, indices) for term in terms
+    }
+
+    def select(child: nodes.AbstractExpression) -> nodes.AbstractExpression:
+        if child in values:
+            return values[child]
+
+        if child in outer or isinstance(child, nodes.IndexSum):
+            return zero_like(child, child.argument_spaces)
+
+        return child
+
+    for node, children in outer.items():
+        present = [values[x] for x in children if x in values]
+        if len(present) == 0:
+            continue
+
+        values[node] = total(present) if isinstance(node, nodes.Sum) else map_values(node, select)
+
+    return select(expression)
+
+
 def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexSum, ...]:
     """Fuse a linear combination of finite sums with equal bounds.
 
@@ -128,51 +167,31 @@ def group_reductions(expression: nodes.AbstractExpression) -> tuple[nodes.IndexS
         return (expression,)
 
     groups: dict[tuple[types.Extent, ...], list[nodes.IndexSum]] = {}
-    outer: list[nodes.AbstractExpression] = []
+    outer: dict[nodes.AbstractExpression, tuple[nodes.AbstractExpression, ...]] = {}
 
     @cache
     def visit(e: nodes.AbstractExpression) -> set[int] | None:
         if isinstance(e, nodes.IndexSum):
             groups.setdefault(e.extents, []).append(e)
-            # All the sums are alternatives for the same linear slot.
+            # All sums are alternatives for the same linear slot.
             return {0}
 
         support = linear_support(e, visit) if e.is_pointwise else set()
         if bool(support):
-            outer.append(e)
+            # Keep the original opening for sums that refer to enclosing bound indices.
+            outer[e] = value_operands(e)
 
         return support
 
     if not bool(visit(expression)):
         raise ValueError("Expected a linear combination of discrete sums")
 
-    zeros: dict[nodes.AbstractExpression, nodes.AbstractExpression] = {
-        term: zero_like(term, term.argument_spaces) for group in groups.values() for term in group
-    }
     result = []
-
     for shape, terms in groups.items():
-        # Project onto this group by setting every other sum to zero.
-        axes = derived_indices("reduction", tuple(terms), len(shape))
-        replacements = zeros.copy()
-
-        for term in terms:
-            opened: types.OpenAxes = term.opened
-            names = {
-                i: j
-                for (i, _), j in zip(opened.axes, axes, strict=True)
-                if isinstance(i, nodes.Index)
-            }
-            replacements[term] = value_substitution(names)(opened.body)
-
-        # Rebuild in the same opening used to collect the sums. A sum inside
-        # a component tensor can refer to the tensor's bound indices.
-        for node in outer:
-            replacements[node] = map_values(node, lambda child: replacements.get(child, child))
-
-        summand = simplify(replacements[expression])
+        indices = derived_indices("reduction", tuple(terms), len(shape))
+        summand = simplify(_project_reductions(expression, terms, indices, outer))
         if not isinstance(summand, nodes.Zero):
-            first, *rest = zip(axes, shape, strict=True)
+            first, *rest = zip(indices, shape, strict=True)
             result.append(index_sum(summand, first, *rest))
 
     return tuple(result)
