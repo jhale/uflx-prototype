@@ -79,6 +79,25 @@ def test_nested_blocks():
     assert simplify(blocks[r, u][0, 1]) == num(1)
 
 
+def test_successive_mixed_projections():
+    x, y = (variable(name, euclidean_space(2)) for name in "xy")
+    u, v = (variable(name, euclidean_space(3)) for name in "uv")
+    p, q = (variable(name, euclidean_space()) for name in "pq")
+    form = operator((x @ y) * p + (u @ v) * q, (x, u), (y, v), (p, q))
+
+    blocks = extract_blocks(form)
+    x, u, y, v, p, q = form.bound()
+    assert list(blocks) == [(a, b, c) for a in (x, u) for b in (y, v) for c in (p, q)]
+
+    for key, block in blocks.items():
+        a, b, _ = key
+        if key in ((x, y, p), (u, v, q)):
+            (expected,) = extract_blocks(operator(a @ b, a, b)).values()
+            assert block == expected
+        else:
+            assert block == zero(a.value_shape + b.value_shape, (), (), "real")
+
+
 def test_zero_branch():
     u, k = (variable(name, euclidean_space()) for name in "uk")
     predicate = less_than(k, num(0))
